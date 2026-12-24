@@ -1,0 +1,296 @@
+"""Internal file of `linalg` (decision 0040): `eigh_tridiagonal` and `eigvalsh_tridiagonal`, for a
+symmetric matrix of three diagonals (roadmap 3.10.20).
+
+All vectors at once come from `diagonalize`, the last step of `eigh`. A few of a large matrix come
+in two steps whose time rises with the matrix's length only. Bisection, LAPACK's `stebz`, finds an
+eigenvalue by counting how many lie below a number. Inverse iteration, LAPACK's `stein`, solves with
+the matrix less that eigenvalue, which makes a vector grow along the eigenvalue's own vector.
+"""
+
+from math import fabs, floor, sqrt
+from linalg_common import LinAlgError, epsilon, scaling_power, times_power_of_two
+from linalg_symmetric import sort_ascending
+from linalg_tridiagonal import diagonalize
+
+# The most rows of a matrix whose vectors are always all computed.
+SMALL: Final = 64
+# Inverse iteration is used for at most one vector in so many.
+FEW: Final = 8
+# How often inverse iteration solves for each vector. The second solution is as good as rounding
+# allows; the others are for a start that happens to be nearly orthogonal to the vector.
+SOLUTIONS: Final = 4
+# The least pivot of a count of eigenvalues, 2⁻¹⁰⁰: far below a rounding of a matrix whose
+# largest entry is about 1, and no square of an entry divided by it is too large for a number.
+TINY: Final = 7.888609052210118e-31
+
+
+def eigh_tridiagonal[T: Float](
+    d: Array[T, 1], e: Array[T, 1],
+) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
+    """The eigenvalues `w`, in ascending order, and unit eigenvectors, the columns of `v`, of the
+    symmetric matrix with the diagonal `d` and the entries `e` beside it, as
+    `scipy.linalg.eigh_tridiagonal(d, e)`: `v[:, i]` belongs to `w[i]`.
+
+    About 3n³ multiply-adds, on every core past 64 rows. The Schrödinger equation on a grid is
+    such a matrix; where a few states are enough, `select="i"` finds them in a fraction of the time.
+    Each vector's sign is the algorithm's, as in SciPy, whose signs can differ. Raises `LinAlgError`
+    when the iteration does not converge; panics when `e` is not one shorter than `d`.
+    """
+    n = len(d)
+    v = Array.zeros((n, n), T)
+    for i in range(n):
+        v[i, i] = 1.0
+    w = _eigen(d, e, v, True)
+    return w, v
+
+
+def eigh_tridiagonal(
+    d: Array[f64, 1], e: Array[f64, 1], *, select: Literal["i"], select_range: tuple[int, int],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], LinAlgError]:
+    """The eigenvalues from the first to the second place of `select_range`, both included and
+    counted from 0, and their vectors: `select_range=(0, 4)` gives the lowest five.
+
+    Past 64 rows, at most one in eight of the vectors are found one by one, about `100 * n`
+    operations each and `8 * n` for every pair of them; otherwise all are computed. The two ways
+    agree to within rounding, not to the last bit. Panics when the places are not in order or not in
+    the matrix.
+    """
+    first, last = select_range
+    assert 0 <= first and first <= last and last < len(d), (
+        "eigh_tridiagonal needs a select_range of places in the matrix, the lower first"
+    )
+    return _selected(d, e, first, last + 1)
+
+
+def eigh_tridiagonal(
+    d: Array[f64, 1], e: Array[f64, 1], *, select: Literal["v"], select_range: tuple[f64, f64],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], LinAlgError]:
+    """The eigenvalues above the first and up to the second number of `select_range`, and their
+    vectors, computed as with `select="i"`. There may be none. Panics when the first number is not
+    below the second.
+    """
+    low, high = select_range
+    assert low < high, "eigh_tridiagonal needs a select_range whose first number is the lower"
+    _check_lengths(len(d), len(e))
+    power = _power(d, e, 0)
+    diagonal, beside = _scaled(d, e, power)
+    first = _count_up_to(diagonal, beside, times_power_of_two(low, -power))
+    stop = _count_up_to(diagonal, beside, times_power_of_two(high, -power))
+    return _selected(d, e, first, max(first, stop))
+
+
+def eigvalsh_tridiagonal[T: Float](
+    d: Array[T, 1], e: Array[T, 1],
+) -> Raises[Array[T, 1], LinAlgError]:
+    """The eigenvalues of `eigh_tridiagonal(d, e)` in ascending order, bit for bit, without the
+    vectors, as `scipy.linalg.eigvalsh_tridiagonal(d, e)`: about 25n² operations.
+    """
+    v = Array.zeros((0, 0), T)
+    return _eigen(d, e, v, False)
+
+
+def _eigen[T: Float](
+    d: Array[T, 1], e: Array[T, 1], v: InOut[Array[T, 2]], vectors: bool,
+) -> Raises[Array[T, 1], LinAlgError]:
+    """The eigenvalues in ascending order; with `vectors`, `v` turns from the unit matrix into the
+    vectors, and otherwise it is not read.
+    """
+    n = len(d)
+    _check_lengths(n, len(e))
+    w = Array.zeros(n, T)
+    if n == 0:
+        return w
+    power = _power(d, e, 458)
+    beside = Array.zeros(n, T)
+    for i in range(n):
+        w[i] = times_power_of_two(d[i], -power)
+        if i > 0:
+            beside[i] = times_power_of_two(e[i - 1], -power)
+    diagonalize(v, w, beside, vectors)
+    for i in range(n):
+        w[i] = times_power_of_two(w[i], power)
+    sort_ascending(w, v, vectors)
+    return w
+
+
+def _check_lengths(diagonal: int, beside: int):
+    """Stops the program unless `e`, of length `beside`, is one shorter than `d`."""
+    assert beside == max(diagonal - 1, 0), "eigh_tridiagonal needs e one shorter than d"
+
+
+def _power[T: Float](d: Array[T, 1], e: Array[T, 1], limit: int) -> int:
+    """The power of two to divide both diagonals by first: with the `limit` of `eigh`, 458, as it
+    divides its matrix, and with 0 so that the largest entry comes to [1, 2).
+    """
+    both = Array.zeros((2, len(d)), T)
+    for i in range(len(d)):
+        both[0, i] = d[i]
+        if i < len(e):
+            both[1, i] = e[i]
+    return scaling_power(both, limit, min(limit, 39))
+
+
+def _scaled(
+    d: Array[f64, 1], e: Array[f64, 1], power: int,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """Both diagonals divided by two to the `power`, the second with a zero at its end."""
+    n = len(d)
+    diagonal = Array.zeros(n, f64)
+    beside = Array.zeros(n, f64)
+    for i in range(n):
+        diagonal[i] = times_power_of_two(d[i], -power)
+        if i + 1 < n:
+            beside[i] = times_power_of_two(e[i], -power)
+    return diagonal, beside
+
+
+def _selected(
+    d: Array[f64, 1], e: Array[f64, 1], first: int, stop: int,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], LinAlgError]:
+    """The eigenvalues from place `first` up to `stop`, not included, and their vectors."""
+    n = len(d)
+    _check_lengths(n, len(e))
+    count = stop - first
+    if n <= SMALL or count * FEW > n:
+        w, v = eigh_tridiagonal(d, e)
+        return w[first:stop].copy(), v[:, first:stop].copy()
+    power = _power(d, e, 0)
+    diagonal, beside = _scaled(d, e, power)
+    size = 0.0
+    for i in range(n):
+        size = max(size, fabs(diagonal[i]) + fabs(beside[i]))
+    values = Array.zeros(count, f64)
+    for k in prange(count):
+        values[k] = _eigenvalue(diagonal, beside, size, first + k)
+    # The vectors lie along memory while they are worked on.
+    found = Array.zeros((count, n), f64)
+    for k in range(count):
+        _invert(diagonal, beside, size, values, found, k)
+    for k in range(count):
+        values[k] = times_power_of_two(values[k], power)
+    return values, found.T.copy()
+
+
+def _count_up_to(d: Array[f64, 1], e: Array[f64, 1], x: f64) -> int:
+    """How many eigenvalues are `x` or less, to within rounding: as many as elimination of the
+    matrix less `x`, without exchanges, has negative pivots, by Sylvester's law of inertia. A pivot
+    of zero counts as negative.
+    """
+    count = 0
+    pivot = 1.0
+    before = 0.0
+    for i in range(len(d)):
+        pivot = d[i] - x - before * before / pivot
+        if fabs(pivot) < TINY:
+            pivot = -TINY
+        if pivot < 0.0:
+            count += 1
+        before = e[i]
+    return count
+
+
+def _eigenvalue(d: Array[f64, 1], e: Array[f64, 1], size: f64, place: int) -> f64:
+    """The eigenvalue with `place` smaller ones, by bisection down to two neighbouring numbers or
+    to a billionth of a rounding of `size`, whichever is wider."""
+    # No eigenvalue is larger than the largest row sum, which is at most twice `size`.
+    low = -2.0 * size
+    high = 2.0 * size
+    while high - low > 1e-25 * size:
+        middle = low + 0.5 * (high - low)
+        if middle <= low or middle >= high:
+            break
+        if _count_up_to(d, e, middle) > place:
+            high = middle
+        else:
+            low = middle
+    return low + 0.5 * (high - low)
+
+
+def _invert(
+    d: Array[f64, 1], e: Array[f64, 1], size: f64, values: Array[f64, 1],
+    found: InOut[Array[f64, 2]], k: int,
+):
+    """Puts the unit eigenvector of `values[k]` in `found[k, :]` by inverse iteration.
+
+    `size` is the matrix's largest row sum but for the entry before the diagonal. Vectors of
+    eigenvalues within a thousandth of it are nearly parallel in what the iteration finds, so each
+    solution is made orthogonal to those before it, as LAPACK does.
+    """
+    n = len(d)
+    smallest_pivot = epsilon(size) * size
+    if smallest_pivot == 0.0:
+        smallest_pivot = 1.0
+    near = k
+    while near > 0 and values[k] - values[near - 1] <= 0.001 * size:
+        near -= 1
+    # The matrix less the eigenvalue, factored with exchanges of rows as `solve_banded` factors it:
+    # each row of `rows` is a pivot and the two entries after it.
+    rows = Array.zeros((n, 3), f64)
+    factors = Array.zeros(n, f64)
+    exchanged = Array.zeros(n, bool)
+    pivot = d[0] - values[k]
+    after = e[0]
+    for i in range(n - 1):
+        below = e[i]
+        diagonal = d[i + 1] - values[k]
+        if fabs(pivot) >= fabs(below):
+            if fabs(pivot) < smallest_pivot:
+                pivot = smallest_pivot
+            factors[i] = below / pivot
+            rows[i, 0] = pivot
+            rows[i, 1] = after
+            pivot = diagonal - factors[i] * after
+            after = e[i + 1]
+        else:
+            exchanged[i] = True
+            factors[i] = pivot / below
+            rows[i, 0] = below
+            rows[i, 1] = diagonal
+            rows[i, 2] = e[i + 1]
+            pivot = after - factors[i] * diagonal
+            after = -factors[i] * e[i + 1]
+    rows[n - 1, 0] = pivot if fabs(pivot) >= smallest_pivot else smallest_pivot
+    # A start without a pattern, another for each vector: steps of the golden ratio.
+    x = Array.zeros(n, f64)
+    for i in range(n):
+        place = (i + 1) * 0.6180339887498949 * (k + 1)
+        x[i] = place - floor(place) - 0.5
+    for _ in range(SOLUTIONS):
+        for i in range(n - 1):
+            if exchanged[i]:
+                held = x[i]
+                x[i] = x[i + 1]
+                x[i + 1] = held - factors[i] * x[i + 1]
+            else:
+                x[i + 1] -= factors[i] * x[i]
+        x[n - 1] /= rows[n - 1, 0]
+        if n > 1:
+            x[n - 2] = (x[n - 2] - rows[n - 2, 1] * x[n - 1]) / rows[n - 2, 0]
+        for i in range(n - 3, -1, -1):
+            x[i] = (x[i] - rows[i, 1] * x[i + 1] - rows[i, 2] * x[i + 2]) / rows[i, 0]
+        _to_unit_length(x)
+        for other in range(near, k):
+            along = 0.0
+            for i in range(n):
+                along += found[other, i] * x[i]
+            for i in range(n):
+                x[i] -= along * found[other, i]
+        _to_unit_length(x)
+    for i in range(n):
+        found[k, i] = x[i]
+
+
+def _to_unit_length(x: InOut[Array[f64, 1]]):
+    """Divides `x` by its length, by its largest entry first so that no square overflows."""
+    largest = 0.0
+    for i in range(len(x)):
+        largest = max(largest, fabs(x[i]))
+    if largest == 0.0:
+        return
+    total = 0.0
+    for i in range(len(x)):
+        x[i] /= largest
+        total += x[i] * x[i]
+    length = sqrt(total)
+    for i in range(len(x)):
+        x[i] /= length
