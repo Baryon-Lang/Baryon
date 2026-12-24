@@ -62,6 +62,21 @@ NumPy and SciPy instead.
 | `focus_shares` | Published: the manual, and Perlin and Hoffert (1989) for the midpoint. Our own: how the distance is measured in each shape |
 | `seamlessly_blurred` | Published: the manual |
 
+## Tone mapping and dithering (`images_range`, `images_stress`, `images_dither`)
+
+These are not compared with GIMP. They follow published papers.
+
+| Function | Source |
+| --- | --- |
+| `adapted` | Published: Reinhard and Devlin (2005), "Dynamic range reduction inspired by photoreceptor physiology". Of the two means of the luminance it names, the logarithmic one gives the contrast and the plain one the light the eye is used to. Equal to the formulas in NumPy |
+| `without_shade` | Published: Petro, Sbert and Morel (2014), "Multiscale Retinex", algorithm MSRCP. That 1 is added before the logarithm is our own. The blurs are the recursive filter of `images_gauss`: with a true Gaussian and scales of 2 and 5 pixels the numbers differ by up to 0.06 |
+| `stressed`, `greyed` | Published: Kolås, Farup and Rizzi (2011), "Spatio-temporal Retinex-inspired envelope with stochastic sampling". One table of random places for all pixels is our own. Equal to the equations in NumPy with the same places |
+| `diffused` | Published: Floyd and Steinberg (1976), and Ulichney (1987) for every second row the other way. Equal to a plain loop in Python |
+| `bayer_matrix` | Published: Bayer (1973). Equal to the matrix built by its rule of doubling |
+| `blue_noise` | Published: Ulichney (1993), "The void-and-cluster method for dither array generation" |
+
+Not built: Destripe, Fattal, Lischinski and Werman (2002), and Mantiuk, Myszkowski and Seidel (2006).
+
 ## The whole picture first (`images_spread`)
 
 | Function | Source |
@@ -166,4 +181,122 @@ than GIMP.
 | `cut_out` in `images_matting` | Published: Levin, Lischinski and Weiss (2006), solved as Hestenes and Stiefel (1952) and Tatebe (1993) describe. |
 | What is past the picture's edges, in all of them | Published: the manual's "Selected areas continue outside the image" |
 
-Distort is left out.
+## Paths (`images_paths_curves`, `images_paths_areas`, `images_paths_strokes`,
+`images_paths_fit`, `images_paths_svg`)
+
+These are not compared with GIMP. The words for a stroke are those of PDF and SVG, which define them.
+
+| Function | Source |
+| --- | --- |
+| `place_on`, `split_at`, `bounds_of` | Published: the cubic Bézier curve, as in ISO 32000-1, 8.5.2.2, and de Casteljau's halving |
+| `direction_on` | Published: SVG 2, 9.4, where a curve stands still |
+| `flattened` | Published: Wang (1984), in Sederberg, "Computer Aided Geometric Design", chapter 10 |
+| `length_of` | Published: Gauss and Legendre's rule, on halves until they agree |
+| `inside` | Published: the two rules of ISO 32000-1, 8.5.3.3. The areas follow from them |
+| `outlines` | Published: ISO 32000-1, 8.4.3.3 to 8.4.3.5, and SVG 2, 9.5.3, for a line of no length |
+| `spans` | Published: ISO 32000-1, 8.4.3.6, and SVG 2 for an odd number of lengths. That a closed line's last dash joins the first is our choice, which both leave open |
+| `outlines_of` in `images_paths_fit` | Published: marching squares, the two-dimensional case of Lorensen and Cline (1987). That the mean settles pixels that touch by a corner is our choice |
+| `_corners` | Published: Chetverikov and Szabó (1999). The sizes of the triangles are our choice. |
+| `_fit` | Published: Schneider (1990), written from the text. That a run within the distance of a straight line becomes one is our choice |
+| `curves_of`, `text_of` in `images_paths_svg` | Published: SVG 2, 9.3 for the commands and the grammar, 9.5 for arcs out of range |
+| `_read_arc` | Published: SVG 2, appendix B.2, for the middle of an arc. The handles, which put the middle of each quarter on the ellipse, follow from that |
+
+Stroking with a paint tool is under "Brushes" below. Not built: ready-made dash patterns, for which a
+program gives the lengths, and Distort.
+
+## Brushes (`images_brushes_dabs`, `images_brushes_strokes`)
+
+| Function | Source |
+| --- | --- |
+| `cover` | Published: `smoothstep` of the RenderMan Interface Specification 3.2, section 15, for the soft edge; Taubin (1991), "Estimation of planar curves, surfaces, and nonplanar space curves", for the distance to it. Lines of a hard round brush cover their width to 0.002 of a pixel |
+| `stroked` | Published: the union of fuzzy sets, Zadeh (1965), "Fuzzy Sets". That a mark goes only the share `flow` of the way is our own |
+| `dabs_along` | Our own, from what GIMP's manual says the settings and dynamics are for. It gives no formula |
+| Airbrush and ink, `rate` | Our own, from what GIMP's manual says the two tools are for. It gives no formula |
+| `Stamp` | Published: copies halved again and again, Williams (1983), "Pyramidal parametrics"; coloured marks over each other, Porter and Duff (1984), "Compositing digital images". Marks at their own size on whole pixels equal GIMP 2.10's within 1 of 255, for 36 brush files |
+| `Brush.paint`, `Brush.erase` | Our own: a layer of one colour under `with_layer` with the stroke as its selection, and alpha times what the stroke leaves |
+
+Not built: brushes with spikes.
+
+## Fills (`images.fills`)
+
+| Function | Source |
+| --- | --- |
+| `Gradient`, linear and radial, and `Spread` | Published: SVG 2, section 14.2. Equal to Chromium's SVG gradients within 1 of 255 |
+| `Gradient`, conic | Published: CSS Images Module Level 4, section 3.3. Equal to Chromium's within 1 of 255 |
+| `Gradient`, square and spiral | Our own geometry: the larger of two distances, and Archimedes' spiral. Equal to the same formulas in NumPy |
+| Colours between two stops | Published: CSS Images Module Level 3, section 3.4.2, alpha multiplied in. Within 2 of 255 of Chromium where clear |
+| `tiled`, `fill` | Our own: a picture repeated, and `with_layer` |
+
+Not built: gradients that follow an outline, and dithered ones.
+
+## Resource files (`images.resources`)
+
+| Function | Source |
+| --- | --- |
+| `load_brush` | Published: the pages gbr and gih there, and GIMP's manual, "Creating animated brushes", for what chooses a picture. Measured: white in a grey brush paints in full. The speed that counts as full is our own |
+| `load_palette`, `load_gradient`, `load_pattern` | Published: the pages gpl, ggr and pat of GIMP's developer site, https://developer.gimp.org/core/standards/. The order of the bytes in a pattern is not stated there; it is that of the files GIMP 2.10 installs |
+
+Read alike: 40 palettes and 58 patterns by a reader in Python, and 36 gradients by GIMP 2.10 itself,
+201 places each, within 0.006 of 1. Not built: curved, sinusoidal and spherical pieces, whose
+formulas the page does not give, and Photoshop's brushes (ABR), which Adobe's published format does
+not describe.
+
+## Rendering (`images.render`, `images_render_noise`, `images_render_cells`,
+`images_render_patterns`, `images_render_fractals`, `images.flames`, `images.figures`)
+
+GIMP's manual says what each filter of its Render menu is for. The random numbers are Baryon's own.
+
+| Function | Source |
+| --- | --- |
+| `lattice_noise` | Published: Perlin (2002), "Improving noise"; Gustavson and McEwan (2022), "Tiling simplex noise and flow noise in two and three dimensions"; Perlin (1985), "An image synthesizer", for octaves and turbulence. Their hashes are replaced by a table that `random.Philox` draws. Within 0.0000001 of the formulas in NumPy |
+| `scattered`, `nearest` | Published: Worley (1996), "A cellular texture basis function". Minkowski's distances for every shape between a diamond and a square. Within 0.0000001 of NumPy, which tries every point |
+| `checked`, `ruled` | Plain geometry: the share of each pixel that is covered |
+| `rippled` | Published: Young's rule of superposition (1802) |
+| `swayed` | Published: Kaneko (1989), "Pattern dynamics in spatiotemporal chaos", Physica D 34. Equal to the same steps in NumPy |
+| `escapes` | Published: Peitgen and Richter (1986), "The Beauty of Fractals"; Vepstas (1997), "Renormalizing the Mandelbrot escape", for parts of a round. The Mandelbrot set has the area of the literature, 1.51 |
+| `flame` | Published: Barnsley (1988), "Fractals Everywhere"; Draves and Reckase (2003, revised 2008), "The fractal flame algorithm", for the variations, the colours, the logarithm of the count, the last map and the symmetry. That the brightest pixel is 1 and brightness is alpha are our own. Equal to the same jumps in NumPy |
+| `spirograph`, `lissajous` | Textbook curves: hypotrochoid, epitrochoid and the figures of Lissajous |
+| `maze` | Published: depth first search, and Prim (1957), "Shortest connection networks and some generalizations", the two methods that GIMP's manual names |
+| `color_by_brightness` | GIMP's manual for what it is for. Brightness is the grey of `convert("L")` |
+
+GIMP's Solid Noise and Plasma have no function of their own: octaves of noise do the same. Not built
+of its Fractal Explorer: Barnsley 1 to 3, Spider and Man-o-War.
+
+## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`, `images_retouch_light`)
+
+| Function | Source |
+| --- | --- |
+| `clone` | Our own: the picture moved, and `with_layer` in the selection |
+| `along_plane` | Published: Heckbert (1989), "Fundamentals of texture mapping and image warping", section 2.2. Within 0.00001 of 1 of OpenCV's `getPerspectiveTransform` and `remap` |
+| `healed` | Published: Pérez, Gangnet and Blake (2003), "Poisson image editing", equations 2 to 7, solved as in Tatebe (1993), "The multigrid preconditioned conjugate gradient method". Within 0.000004 of 1 of SciPy's direct solver on 13,984 pixels |
+| `dragged` | Published: the upwind scheme of Courant, Isaacson and Rees (1952), "On the solution of nonlinear hyperbolic differential equations by finite differences". Equal to the same steps in NumPy |
+| `lit` | Published: photographic stops, and the lightness of CIE 15. The three ranges of tones are our own: Bernstein's polynomials (1912). Equal to the formula in NumPy |
+
+Not built: GIMP's modes for keeping the strokes of a clone aligned.
+
+## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
+`images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`,
+`images_fonts_along`, `images_fonts_breaks`, `images_fonts_breakclasses`, `images_fonts_fill`, `images_fonts_folders`)
+
+These are not compared with GIMP, which leaves them to other libraries. FreeType was run to compare: every glyph of 57 TrueType fonts,
+172,397 in all, has the same points, widths and characters, but for FreeType's rounding of scaled
+parts to whole units. HarfBuzz was run too: seven lines of text in 105 fonts have the same glyphs at
+the same places, but in one font, which lacks a letter that HarfBuzz puts together from two; an
+eighth, of accents, differs in 31 fonts that have no rule for some of them.
+
+| Function | Source |
+| --- | --- |
+| `read_font`, `advance`, `bearing` | Published: OpenType 1.9.1, the font file, `head`, `hhea`, `hmtx`, `maxp`, and bit 7 of `fsSelection` in `OS/2` |
+| `glyph_of` | Published: OpenType 1.9.1, `cmap`, layouts 0, 4, 6, 10 and 12 |
+| `truetype_curves` | Published: OpenType 1.9.1, `glyf` and `loca`, and Apple's TrueType Reference Manual, chapter 6. How deep parts may lie in parts is our choice |
+| `laid_out` | Published: OpenType 1.9.1, `hmtx` |
+| `rules_of`, `coverage_of`, `class_of`, `is_passed` | Published: OpenType 1.9.1, "OpenType Layout Common Table Formats", chapter 2, and `GDEF`. Which features are on follows what the registry of features says of each |
+| `found_in` | Published: the sequence contexts of the same chapter |
+| `shaped` | Published: OpenType 1.9.1, `GSUB`, `GPOS` and `kern`. A mark has no width since `GDEF` calls it non-spacing |
+| `read_postscript`, `postscript_curves` | Published: Adobe Technical Notes 5176 and 5177. All 461,409 glyphs of 47 fonts, and 17,936 of a divided Japanese one, have the points FreeType gives. Commands that calculate, which no font at hand uses, are an error; an accent put on a letter by the last command, which the note calls obsolete, is left out |
+| `Font.path_along`, `track_of`, `stand` | Published: SVG 2, section 11.8.3, "Text on a path layout rules". The nodes of 156 letters on three paths are within 0.003 of a pixel of the same rules worked out with svgpathtools and HarfBuzz, but for loose accents, which HarfBuzz first joins to their letters. Chromium sets letters on a circle about a third of a pixel farther along |
+| `breaks_of`, `break_classes` | Published: Unicode Standard Annex 14 and the Unicode Character Database, version 18.0.0. All 13,256 of the examples in `LineBreakTest.txt` that are in the scripts drawn come out right |
+| `filled`, `widen` | Published: Unicode Standard Annex 14, section 5.4, for soft hyphens; CSS Text Module Level 3, `text-justify`, "inter-word". Lines as full as they go are our own choice |
+| `default_font` | The outlines of `dejavu_sans`, whose origin `THIRD-PARTY-NOTICES.md` states, laid out by OpenType 1.9.1. Equal to `DejaVuSans.ttf` read as a file |
+| `font_folders` | Published: the XDG Base Directory Specification, and the folders that Font Book on a Mac installs fonts into |
+| `_needs_shaping` | Our choice, from the Unicode Standard's list of blocks |

@@ -56,9 +56,18 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
         let lengths = self.reshape_lengths(arguments);
+        // One tuple held in a variable or read from another array, `a.reshape(b.shape)`, gives
+        // as many dimensions as it has items (roadmap 1.7.100).
+        let mut dimensions = lengths.len();
         let mut failed = false;
         for &length in &lengths {
             let found = self.expression(length, Some(int));
+            if let (TypeKind::Tuple(items), 1) = (found.kind(self.db), lengths.len())
+                && items.iter().all(|&item| item == int)
+            {
+                dimensions = items.len();
+                continue;
+            }
             failed |= !relations::compatible(self.db, int, found);
             self.expect(length, int, found, "each length is");
             if self.is_minus_one(length) {
@@ -82,9 +91,8 @@ impl<'db> Body<'db> {
                 None,
             );
         }
-        if lengths.is_empty() || lengths.len() > 4 {
-            let found = lengths.len();
-            let message = format!("`reshape` takes 1 to 4 lengths, found {found}");
+        if dimensions == 0 || dimensions > 4 {
+            let message = format!("`reshape` takes 1 to 4 lengths, found {dimensions}");
             return self.lowerer.error(
                 node,
                 &message,
@@ -110,7 +118,7 @@ impl<'db> Body<'db> {
         if failed {
             return self.lowerer.unknown();
         }
-        let rank = u32::try_from(lengths.len()).unwrap_or(4);
+        let rank = u32::try_from(dimensions).unwrap_or(4);
         Type::new(self.db, TypeKind::Array { element, rank })
     }
 

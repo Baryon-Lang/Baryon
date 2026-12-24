@@ -17,6 +17,7 @@ from astrobaryon_table_columns import checked_columns
 from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
 from astrobaryon_table_text import table_is_text, text_cells
 from astrobaryon_table_votable import table_is_votable, votable_cells
+from frame_csv_parts import csv_one_part
 
 
 def ecsv_cells(
@@ -29,7 +30,7 @@ def ecsv_cells(
     units: list[str],
     scales: list[float],
     bases: list[str],
-) -> Raises[tuple[Array[u8, 1], list[int], list[float], list[str], int], OSError | ValueError]:
+) -> Raises[tuple[Array[u8, 1], Array[i64, 2], list[float], list[str], int], OSError | ValueError]:
     """Reads the ECSV file, VOTable or table of text `path` and finds the cells of the columns
     `names`. `readme` is the file that describes a table of the CDS, or empty. The lists after
     `names` say what each one's field holds: its type in ECSV's names, `float64`, or `Time` or
@@ -62,7 +63,7 @@ def ecsv_cells(
         for position in positions:
             bounds.append(fields[2 * position])
             bounds.append(fields[2 * position + 1])
-    return (file.data, bounds, factors, kinds, len(positions))
+    return (file.data, csv_one_part(bounds, len(positions)), factors, kinds, len(positions))
 
 
 def ecsv_widened(values: InOut[Array[f64, 1]], kinds: list[str], column: int) -> None:

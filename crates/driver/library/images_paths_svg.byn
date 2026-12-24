@@ -1,0 +1,333 @@
+"""Internal file of the image library (roadmap 4.8.14.5): curves read from the path text of SVG, and
+written as such. A program cannot import this file.
+
+Source: SVG 2, 9.3.9 for the grammar, 9.5 for arcs out of range and reflected handles, and its
+implementation notes for the way from the ends of an arc to its middle. A quarter of an ellipse or
+less is one cubic curve, whose handles put its middle on the ellipse.
+"""
+
+from math import atan2, ceil, cos, hypot, isfinite, pi, radians, sin, sqrt, tan
+
+from images_paths_curves import Curve, Node, join_ends, pieces_of
+
+
+class _Reader(Struct):
+    """The text being read and how far it has been."""
+
+    data: Array[u8, 1]
+    at: int
+
+
+def curves_of(text: str) -> Raises[list[Curve], ValueError]:
+    """The curves that `text` describes with the commands M, L, H, V, C, S, Q, T, A and Z, and small
+    letters for places relative to the last one. Quadratic curves and arcs become cubic ones.
+
+    `ValueError` says at which character the text stops being a path."""
+    reader = _Reader(text.encode(), 0)
+    curves: list[Curve] = []
+    last = (0.0, 0.0)  # the place reached so far
+    start = (0.0, 0.0)  # where the curve being drawn began, to which Z goes back
+    handle = (0.0, 0.0)  # the last handle, for the commands that reflect it
+    before = " "  # the command before, as a capital
+    _skip_spaces(reader)
+    while reader.at < reader.data.size:
+        letter = _character(reader)
+        command = letter.upper()
+        if command == "" or command not in "MLHVCSQTAZ" or (before == " " and command != "M"):
+            raise _error(reader)
+        reader.at += 1
+        if command == "Z":
+            join_ends(curves[len(curves) - 1])
+            last = start
+            before = "Z"
+            _skip_spaces(reader)
+            continue
+        first = True
+        going = True
+        while going:
+            if not first:
+                _skip_comma(reader)
+            origin = last if letter != command else (0.0, 0.0)
+            if command == "M" and first:
+                last = _read_place(reader, origin)
+                start = last
+                curves.append(Curve([Node(last, last, last)], False))
+                first = False
+                before = "M"
+                going = _has_number(reader)
+                continue
+            if before == "Z":
+                # Without an M a new curve starts where the closed one did.
+                curves.append(Curve([Node(start, start, start)], False))
+            nodes = Curve([Node(last, last, last)], False)
+            if command == "M" or command == "L" or command == "H" or command == "V":
+                last = _read_line_end(reader, command, last, origin)
+                nodes.nodes.append(Node(last, last, last))
+            elif command == "A":
+                last = _read_arc(reader, nodes, last, origin)
+            else:
+                last, handle = _read_curve(reader, nodes, command, before, last, handle, origin)
+            _go_on(curves[len(curves) - 1], nodes)
+            before = command.copy()
+            first = False
+            going = _has_number(reader)
+    return curves
+
+
+def text_of(curves: list[Curve]) -> str:
+    """`curves` as path text, with the commands M, L, C and Z. Each number is the shortest that
+    reads back as the same."""
+    words: list[str] = []
+    for curve in curves:
+        count = len(curve.nodes)
+        if count == 0:
+            continue
+        words.append("M " + _written(curve.nodes[0].point))
+        for k in range(pieces_of(curve)):
+            a, b = curve.nodes[k], curve.nodes[(k + 1) % count]
+            if not _same(a.after, a.point) or not _same(b.before, b.point):
+                handles = _written(a.after) + " " + _written(b.before)
+                words.append("C " + handles + " " + _written(b.point))
+            elif k + 1 < count:
+                words.append("L " + _written(b.point))
+        if curve.closed:
+            words.append("Z")
+    return " ".join(words)
+
+
+def _same(a: tuple[f64, f64], b: tuple[f64, f64]) -> bool:
+    """Whether `a` and `b` are the same place."""
+    return a[0] == b[0] and a[1] == b[1]
+
+
+def _written(place: tuple[f64, f64]) -> str:
+    """The two numbers of `place`, whole ones without a point."""
+    words: list[str] = []
+    for value in [place[0], place[1]]:
+        text = f"{value}"
+        words.append(text[:len(text) - 2].copy() if text.endswith(".0") else text)
+    return ",".join(words)
+
+
+def _go_on(curve: InOut[Curve], more: Curve) -> None:
+    """Adds the nodes of `more` to `curve`, whose last node is the first of `more`."""
+    last = len(curve.nodes) - 1
+    end = curve.nodes[last]
+    curve.nodes[last] = Node(end.point, end.before, more.nodes[0].after)
+    for k in range(1, len(more.nodes)):
+        curve.nodes.append(more.nodes[k])
+
+
+def _read_line_end(
+    reader: InOut[_Reader], command: str, last: tuple[f64, f64], origin: tuple[f64, f64]
+) -> Raises[tuple[f64, f64], ValueError]:
+    """Where the line of an L, H or V ends, or of an M after its first place."""
+    if command == "H":
+        return (origin[0] + _read_number(reader), last[1])
+    if command == "V":
+        return (last[0], origin[1] + _read_number(reader))
+    return _read_place(reader, origin)
+
+
+def _read_curve(
+    reader: InOut[_Reader],
+    curve: InOut[Curve],
+    command: str,
+    before: str,
+    last: tuple[f64, f64],
+    handle: tuple[f64, f64],
+    origin: tuple[f64, f64],
+) -> Raises[tuple[tuple[f64, f64], tuple[f64, f64]], ValueError]:
+    """Adds the end of a C, S, Q or T to `curve`, which holds its start. Gives the place it reaches
+    and the last handle as written, which an S or T that follows reflects."""
+    cubic = command == "C" or command == "S"
+    first = last
+    if command == "C" or command == "Q":
+        first = _read_place(reader, origin)
+        _skip_comma(reader)
+    elif (cubic and before in "CS") or (not cubic and before in "QT"):
+        first = (2.0 * last[0] - handle[0], 2.0 * last[1] - handle[1])
+    second = first
+    if cubic:
+        second = _read_place(reader, origin)
+        _skip_comma(reader)
+    end = _read_place(reader, origin)
+    after, into = first, second
+    if not cubic:
+        # The cubic curve that is the same as a quadratic one.
+        after = (last[0] + (first[0] - last[0]) / 1.5, last[1] + (first[1] - last[1]) / 1.5)
+        into = (end[0] + (first[0] - end[0]) / 1.5, end[1] + (first[1] - end[1]) / 1.5)
+    curve.nodes[0] = Node(last, last, after)
+    curve.nodes.append(Node(end, into, end))
+    return (end, second)
+
+
+def _read_arc(
+    reader: InOut[_Reader],
+    curve: InOut[Curve],
+    last: tuple[f64, f64],
+    origin: tuple[f64, f64],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """Adds the arc of an A to `curve`, which holds its start, and gives the place it reaches."""
+    across = abs(_read_number(reader))
+    _skip_comma(reader)
+    down = abs(_read_number(reader))
+    _skip_comma(reader)
+    tilt = radians(_read_number(reader))
+    _skip_comma(reader)
+    large = _read_flag(reader)
+    _skip_comma(reader)
+    rising = _read_flag(reader)
+    _skip_comma(reader)
+    end = _read_place(reader, origin)
+    if _same(end, last):
+        return end
+    if across == 0.0 or down == 0.0:
+        curve.nodes.append(Node(end, end, end))
+        return end
+    # Seen along the axes of the ellipse and in units of its radii, it is a circle of radius 1.
+    c, s = cos(tilt), sin(tilt)
+    half_x, half_y = 0.5 * (last[0] - end[0]), 0.5 * (last[1] - end[1])
+    x, y = (c * half_x + s * half_y) / across, (c * half_y - s * half_x) / down
+    reach = hypot(x, y)
+    if reach > 1.0:
+        # Too small to join the two places: as large as it must be.
+        across, down = across * reach, down * reach
+        x, y, reach = x / reach, y / reach, 1.0
+    if reach == 0.0:
+        curve.nodes.append(Node(end, end, end))
+        return end
+    off = sqrt(max(1.0 - reach * reach, 0.0)) / reach
+    if large == rising:
+        off = -off
+    middle_x, middle_y = off * y, -off * x
+    first = atan2(y - middle_y, x - middle_x)
+    turn = atan2(-y - middle_y, -x - middle_x) - first
+    if rising and turn < 0.0:
+        turn += 2.0 * pi
+    elif not rising and turn > 0.0:
+        turn -= 2.0 * pi
+    pieces = max(1, ceil(abs(turn) / (0.5 * pi) - 1e-9))
+    pull = 4.0 / 3.0 * tan(0.25 * turn / pieces)
+    centre = (0.5 * (last[0] + end[0]), 0.5 * (last[1] + end[1]))
+    for k in range(pieces + 1):
+        angle = first + turn * k / pieces
+        px, py = middle_x + cos(angle), middle_y + sin(angle)
+        # The direction there, as long as a handle.
+        wx, wy = -pull * sin(angle), pull * cos(angle)
+        places: list[tuple[f64, f64]] = []
+        for u, v in [(px, py), (px - wx, py - wy), (px + wx, py + wy)]:
+            places.append((
+                centre[0] + c * across * u - s * down * v, centre[1] + s * across * u + c * down * v
+            ))
+        if k == 0:
+            curve.nodes[0] = Node(last, last, places[2])
+        elif k == pieces:
+            curve.nodes.append(Node(end, places[1], end))
+        else:
+            curve.nodes.append(Node(places[0], places[1], places[2]))
+    return end
+
+
+def _error(reader: _Reader) -> ValueError:
+    """The error for text that is no path where `reader` is."""
+    return ValueError(f"not an SVG path at character {reader.at}")
+
+
+def _is_space(byte: u8) -> bool:
+    """Whether `byte` is a space, a tab or the end of a line."""
+    return byte == 32 or byte == 9 or byte == 10 or byte == 12 or byte == 13
+
+
+def _is_digit(reader: _Reader) -> bool:
+    """Whether `reader` is at a digit."""
+    return reader.at < reader.data.size and 48 <= reader.data[reader.at] <= 57
+
+
+def _character(reader: _Reader) -> str:
+    """The character at `reader`, or nothing at the end or where one is not ASCII."""
+    if reader.at >= reader.data.size:
+        return ""
+    try:
+        return reader.data[reader.at:reader.at + 1].decode()
+    except ValueError:
+        return ""
+
+
+def _is_at(reader: _Reader, characters: str) -> bool:
+    """Whether `reader` is at one of `characters`."""
+    found = _character(reader)
+    return found != "" and found in characters
+
+
+def _skip_spaces(reader: InOut[_Reader]) -> None:
+    """Goes past spaces."""
+    while reader.at < reader.data.size and _is_space(reader.data[reader.at]):
+        reader.at += 1
+
+
+def _skip_comma(reader: InOut[_Reader]) -> None:
+    """Goes past spaces with at most one comma among them."""
+    _skip_spaces(reader)
+    if _is_at(reader, ","):
+        reader.at += 1
+        _skip_spaces(reader)
+
+
+def _has_number(reader: InOut[_Reader]) -> bool:
+    """Whether a number follows, so that the last command goes on. A comma before it stays."""
+    _skip_spaces(reader)
+    return _is_at(reader, ",+-.0123456789")
+
+
+def _read_place(
+    reader: InOut[_Reader], origin: tuple[f64, f64]
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The place that two numbers give, counted from `origin`."""
+    x = _read_number(reader)
+    _skip_comma(reader)
+    return (origin[0] + x, origin[1] + _read_number(reader))
+
+
+def _read_flag(reader: InOut[_Reader]) -> Raises[bool, ValueError]:
+    """A 0 or a 1, which needs nothing after it."""
+    _skip_spaces(reader)
+    if not _is_at(reader, "01"):
+        raise _error(reader)
+    reader.at += 1
+    return reader.data[reader.at - 1] == 49
+
+
+def _read_number(reader: InOut[_Reader]) -> Raises[f64, ValueError]:
+    """The number at `reader`. It ends where the next character cannot belong to it, so `0.6.5` is
+    0.6 and then 0.5."""
+    _skip_spaces(reader)
+    start = reader.at
+    if _is_at(reader, "+-"):
+        reader.at += 1
+    digits = 0
+    while _is_digit(reader):
+        reader.at += 1
+        digits += 1
+    if _is_at(reader, "."):
+        reader.at += 1
+        while _is_digit(reader):
+            reader.at += 1
+            digits += 1
+    if digits == 0:
+        raise _error(reader)
+    end = reader.at
+    if _is_at(reader, "eE"):
+        reader.at += 1
+        if _is_at(reader, "+-"):
+            reader.at += 1
+        if _is_digit(reader):
+            while _is_digit(reader):
+                reader.at += 1
+            end = reader.at
+        reader.at = end
+    value = float(reader.data[start:end].decode())
+    if not isfinite(value):
+        reader.at = start
+        raise _error(reader)
+    return value

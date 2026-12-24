@@ -1,12 +1,14 @@
-"""AstroPy's module-level matching functions, `match_coordinates_sky` and `search_around_sky`
-(roadmap 4.2.4.5), for programs that call them rather than `SkyCoord`'s methods. Each is the
-method it names, with AstroPy's argument order.
+"""AstroPy's module-level functions that `SkyCoord` has as methods too, for programs that call
+them: `match_coordinates_sky` and `search_around_sky` (roadmap 4.2.4.5), `match_coordinates_3d`,
+`search_around_3d`, `get_constellation` and `get_icrs_coordinates` (roadmap 4.2.18.1). Each is
+the method it names, with AstroPy's argument order.
 
 Internal to the standard library: `astrobaryon.coordinates` re-exports them.
 """
 
 from astrobaryon import units as u
 from coordinates_angle import Angle
+from coordinates_catalog import Catalogs, NameResolveError
 from coordinates_sky import SkyCoord
 
 
@@ -49,3 +51,62 @@ def search_around_sky(
 ]:
     """The same with a limit for each position of `coords1`."""
     return coords2.search_around_sky(coords1, seplimit)
+
+
+def match_coordinates_3d(
+    matchcoord: SkyCoord[Array[f64, 1]], catalogcoord: SkyCoord[Array[f64, 1]],
+    nthneighbor: int = 1,
+) -> Raises[
+    tuple[Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+    ValueError | IndexError,
+]:
+    """`matchcoord.match_to_catalog_3d(catalogcoord, nthneighbor)`, as AstroPy defines it."""
+    return matchcoord.match_to_catalog_3d(catalogcoord, nthneighbor)
+
+
+def match_coordinates_3d(
+    matchcoord: SkyCoord[f64], catalogcoord: SkyCoord[Array[f64, 1]], nthneighbor: int = 1,
+) -> Raises[tuple[int, Angle[f64], Quantity[u.pc]], ValueError | IndexError]:
+    """The same for one position."""
+    return matchcoord.match_to_catalog_3d(catalogcoord, nthneighbor)
+
+
+def search_around_3d(
+    coords1: SkyCoord[Array[f64, 1]], coords2: SkyCoord[Array[f64, 1]],
+    distlimit: Quantity[u.pc],
+) -> Raises[
+    tuple[Array[int, 1], Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+    ValueError,
+]:
+    """`coords2.search_around_3d(coords1, distlimit)`, as AstroPy defines it: the first indices
+    are `coords1`'s."""
+    return coords2.search_around_3d(coords1, distlimit)
+
+
+def get_constellation(
+    coord: SkyCoord[f64], short_name: bool = False, constellation_list: str = "iau",
+) -> Raises[str, ValueError]:
+    """`coord.get_constellation(short_name)`, as AstroPy defines it."""
+    return coord.get_constellation(short_name, constellation_list)
+
+
+def get_constellation(
+    coord: SkyCoord[Array[f64, 1]], short_name: bool = False, constellation_list: str = "iau",
+) -> Raises[Array[str, 1], ValueError]:
+    """The same for many positions."""
+    return coord.get_constellation(short_name, constellation_list)
+
+
+def get_icrs_coordinates(
+    name: str, catalogs: InOut[Catalogs],
+) -> Raises[SkyCoord[f64], NameResolveError | OSError | ValueError]:
+    """The position in ICRS of the object called `name`, AstroPy's `get_icrs_coordinates`,
+    answered offline from `catalogs` as `SkyCoord.from_name(name, catalogs)` answers it."""
+    return SkyCoord[f64].from_name(name, catalogs)
+
+
+def get_icrs_coordinates(
+    name: str,
+) -> Raises[SkyCoord[f64], NameResolveError | OSError | ValueError]:
+    """The same from the settings file's catalogs, read on every call."""
+    return SkyCoord[f64].from_name(name)

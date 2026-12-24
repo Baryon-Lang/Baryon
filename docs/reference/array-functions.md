@@ -142,7 +142,7 @@ for real numbers, with Python's names:
 | Special functions | `erf(x)`, `erfc(x)`, `gamma(x)`, `lgamma(x)` |
 | Sign, remainder and fused multiply-add | `fabs(x)`, `copysign(x, y)`, `fmod(x, y)`, `fma(x, y, z)` |
 | Rounding to an `int` | `floor(x)`, `ceil(x)`, `trunc(x)` |
-| Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)` |
+| Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)`, [`isclose(a, b)`](#nearly-equal-numbers) |
 
 `expm1(x)` and `log1p(x)` stay accurate when `x` is close to zero, where `exp(x) - 1` and
 `log(1 + x)` lose every digit. `fma(x, y, z)` is `x * y + z` rounded once. `fmod(x, y)` keeps the
@@ -339,6 +339,31 @@ the mathematics matters, move it to a loop of its own that writes to an array, a
 in the loop that ends early. The same holds for a check that an index is in bounds or a divisor is
 not zero: `for i in range(...)` makes its index checks once, before the loop, and a `while` loop
 makes them each time round, so write such a loop with `for`.
+
+### Nearly equal numbers
+
+`isclose(a, b)` says whether two numbers are nearly equal, as Python's `math.isclose` does. Rounding
+makes `0.1 + 0.2 == 0.3` false, so results of a calculation are compared this way:
+
+```python
+from math import isclose
+
+
+def main():
+    print(0.1 + 0.2 == 0.3, isclose(0.1 + 0.2, 0.3))    # False True
+    print(isclose(9.79, 9.81, rel_tol=0.01))            # True
+    print(isclose(1e-12, 0.0))                          # False
+    print(isclose(1e-12, 0.0, abs_tol=1e-9))            # True
+```
+
+The two are close when they differ by at most `rel_tol` times the larger of their sizes, or by at
+most `abs_tol`. `rel_tol` is `1e-09` unless given, about nine digits, and `abs_tol` is `0.0`.
+Nothing but zero is close to zero by `rel_tol` alone, so give an `abs_tol` for a comparison with
+zero. Both are given by keyword.
+
+`a` and `b` are integers or floats of any width, compared as `f64`s. An infinity is close only to
+itself, and NaN to nothing. A negative tolerance panics, where Python raises `ValueError`. `isclose`
+takes no arrays: compare their elements in a loop.
 
 ### Exact sums
 

@@ -18,6 +18,7 @@ from coordinates_dated_many import HeldMany
 from coordinates_dated_paths import Held
 from coordinates_frames import GALACTOCENTRIC_FRAME, ITRS_FRAME
 from coordinates_lengths import LENGTH_PC
+from coordinates_offset import ORIGIN, same_offset
 from coordinates_sky_many import degrees_many, many_lengths, many_parsecs
 from coordinates_sky_parts import held_parsecs, unit_name
 from frames import shown
@@ -74,13 +75,14 @@ def _carried_differ(first: Carried | None, second: Carried | None) -> bool:
 
 def _attributes_differ(first: SkyCoord[f64], second: SkyCoord[f64]) -> bool:
     """Whether two positions were given different attributes, or carry different ones from the
-    frames they came through."""
+    frames they came through. That one has been in an offset frame and the other has not says
+    nothing of where they are."""
     for row in range(2):
         for part in range(3):
             if first.attributes.observer[row, part] != second.attributes.observer[row, part]:
                 return True
     return (
-        first.attributes.given != second.attributes.given
+        first.attributes.given & ~ORIGIN != second.attributes.given & ~ORIGIN
         or _carried_differ(first.attributes.carried, second.attributes.carried)
     )
 
@@ -103,6 +105,8 @@ def frame_fault(first: SkyCoord[f64], second: SkyCoord[f64]) -> str:
         return "times of observation for all of them or for none"
     if _dated_differ(first.attributes.dated, second.attributes.dated):
         return "one frame, and these differ in time or place"
+    if not same_offset(first.attributes.offset, second.attributes.offset):
+        return "one frame, and these are offsets from two origins"
     if _attributes_differ(first, second):
         return "one frame, and these have different attributes"
     return ""

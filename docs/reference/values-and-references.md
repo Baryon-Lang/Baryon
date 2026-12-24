@@ -230,6 +230,20 @@ arrays moves two pointers and copies no data:
 u, out = out, u
 ```
 
+Two elements, or two fields, swap the same way, though a value cannot otherwise be moved out of an
+element: both places are filled again, so the list never holds a freed value.
+
+```python
+names[i], names[j] = names[j], names[i]
+node.left, node.right = node.right, node.left
+```
+
+Nothing is copied or destroyed, and `i == j` leaves the list as it was. The rule is for exactly
+two places of one type, each in a list or a struct, written the same on both sides. Their indices
+may use numbers, variables, fields, elements of other lists, `len` and arithmetic, but call no
+function, since it could give another place the second time. Anything else, such as three elements
+or two values of a `dict`, is the error above.
+
 ### Several targets
 
 `x = y = e` computes `e` once and assigns it to `x`, then to `y`, as in Python (roadmap 1.7.98). A

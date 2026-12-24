@@ -34,21 +34,13 @@ impl<'db> Body<'db> {
             [target] => self.declared(*target),
             _ => None,
         };
-        let ty = self.expression(value, expected);
+        let ty = self.swap_or_value(&targets, value, expected);
         if !self.unpacks_copies(&targets, ty) {
             self.consume(value, ty);
         }
         for target in targets {
             self.bind(target, ty, Some(value));
         }
-    }
-
-    /// Whether `y, x = value`, with the targets `targets`, only reads `value`, a list of type
-    /// `ty` whose elements are copies, so a borrowed list may be unpacked and any list stays
-    /// usable. A list whose elements own memory gives them to the names, and moves.
-    fn unpacks_copies(&self, targets: &[NodeId], ty: Type<'db>) -> bool {
-        matches!(targets, [target] if self.tree.kind(*target) == SyntaxKind::Tuple)
-            && matches!(ty.kind(self.db), TypeKind::List(element) if !self.moves(*element))
     }
 
     /// `target = value` for one attribute or subscript `target`: checks the place, then the
@@ -490,19 +482,26 @@ impl<'db> Body<'db> {
                     }
                     // The number of elements is checked at run time.
                     TypeKind::List(element) => vec![*element; targets.len()],
+                    TypeKind::Array { element, .. } if self.unpacked_array(ty).is_some() => {
+                        vec![*element; targets.len()]
+                    }
                     TypeKind::Unknown => vec![ty; targets.len()],
                     // A number type parameter's value holds no parts (roadmap 1.9.430).
                     _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {
                         vec![self.lowerer.unknown(); targets.len()]
                     }
-                    _ => {
+                    kind => {
+                        // NumPy gives each name a row; a name cannot hold a view here.
+                        let note = matches!(kind, TypeKind::Array { rank, .. } if *rank > 1).then_some(
+                            "NumPy gives each name a row; take each row by its number: `first = grid[0, :].copy()`",
+                        );
                         let message = format!(
                             "a value of type `{}` cannot be unpacked into {} names",
                             self.show(ty),
                             targets.len()
                         );
                         self.lowerer
-                            .error(target, &message, "does not match the value", None);
+                            .error(target, &message, "does not match the value", note);
                         vec![self.lowerer.unknown(); targets.len()]
                     }
                 };

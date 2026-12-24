@@ -158,13 +158,7 @@ impl<'db> Body<'db> {
                 .takes_generic(parameter, argument.ty)
                 .then(|| vec![GENERIC; argument.leaves()]);
         }
-        let mut ranks = match self.display_ranks(parameter, argument) {
-            Some(ranks) => ranks,
-            // A quantity in another unit of the parameter's kind fits, converted as a plain
-            // call converts it (decision 0078 point 4, roadmap 1.9.452).
-            None if self.converts_to(parameter, argument.ty) => vec![2],
-            None => return None,
-        };
+        let mut ranks = self.converting_ranks(parameter, argument)?;
         // An argument of exactly the parameter's type comes before one the parameter only
         // holds, as a union or an optional holds it (decision 0086 point 2); number types keep
         // the literal ladder's ranks, and so do the items of a display.
@@ -189,6 +183,19 @@ impl<'db> Body<'db> {
             ranks.fill(GENERIC);
         }
         Some(ranks)
+    }
+
+    /// The ranks at which `argument` fits `parameter`, as `display_ranks` gives them, or 2 for a
+    /// quantity in another unit of the parameter's kind, which fits after one in exactly its unit
+    /// and is converted as a plain call converts it (decision 0078 point 4, roadmap 1.9.452 for
+    /// methods and 4.2.18.2 for library functions).
+    pub(super) fn converting_ranks(
+        &self,
+        parameter: Type<'db>,
+        argument: &Given<'db>,
+    ) -> Option<Vec<u8>> {
+        let converts = || self.converts_to(parameter, argument.ty).then(|| vec![2]);
+        self.display_ranks(parameter, argument).or_else(converts)
     }
 
     /// Whether `found` is a quantity that a place of the quantity type `parameter` takes by
