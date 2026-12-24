@@ -1676,6 +1676,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - In a generic function, arithmetic on arrays of its type parameter can be given to another generic
   function: `largest(a - b)` was "`largest` does not say what `T` is from its arguments"
   ([#2833](https://github.com/Baryon-Lang/Baryon/issues/2833), found by Claude, roadmap 1.9.2195).
+- A missing `u16`, `u32` or `u64` in a FITS table that AstroPy wrote is `None`, or a `ValueError`
+  where the field has no `None`; it read as the number 16959 or 999999
+  ([#2834](https://github.com/Baryon-Lang/Baryon/issues/2834), found by Claude, roadmap 1.9.2193).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
