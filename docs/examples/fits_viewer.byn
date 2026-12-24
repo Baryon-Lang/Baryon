@@ -214,7 +214,7 @@ def place(sky: Sky, x: f64, y: f64) -> Raises[str, ValueError]:
     if math.isnan(point.ra.degree):
         return ""  # outside the map
     right = point.ra.to_string(unit="hourangle", sep=":", precision=2, pad=True)
-    up = point.dec.to_string(sep=":", precision=1, pad=True, alwayssign=True)
+    up = point.dec.to_string(unit="deg", sep=":", precision=1, pad=True, alwayssign=True)
     return f"{right} {up}"
 
 

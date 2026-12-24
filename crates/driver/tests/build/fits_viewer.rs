@@ -54,6 +54,7 @@ def main() -> Raises[None, KeyError | OSError | ValueError | fits.VerifyError]:
     empty: Array[f32, 2] = Array.fill((9, 9), f32(math.nan))
     say(measure(empty, 4.0, 4.0, 6.0))
     say(measure(values, 500.0, -500.0, 6.0))  # outside the image
+    print(place(Sky(values.copy(), make_wcs((60, 80), galactic=True)), 40.0, 30.0))
     print(limits(empty, 0), limits(empty, 1), limits(empty, 2))
     fits.writeto("plain.fits", values, overwrite=True)
     header = make_wcs((60, 80)).to_header()
@@ -83,7 +84,7 @@ def main() -> Raises[None, KeyError | OSError | ValueError | fits.VerifyError]:
 "#;
 
 /// What that program prints. Each star's whole flux is 5000. `AstroPy` 8.0.3 gives the same
-/// place in the sky.
+/// two places in the sky, the first from Galactic coordinates.
 const FOUND: &str = "\
 40.30 30.80 4998 100.0 3.52 True
 1.43 20.00 4230 100.0 3.18 False
@@ -92,6 +93,7 @@ no star
 no star
 no star
 no star
+06:18:33.13 +12:42:33.6
 (0.0, 1.0) (0.0, 1.0) (0.0, 1.0)
 plain.fits (60, 80) ['x 40, y 30', 'Value 399.7152', '']
 No value ['', '', '']
