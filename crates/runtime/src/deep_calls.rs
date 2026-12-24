@@ -28,6 +28,9 @@
 //!   report alone. The program's `malloc` may be locked, or half way through a change.
 //! - It writes to standard error's file directly, without the standard library's lock.
 //! - It ends the process with `_exit`, which runs no clean-up.
+//! - The system's own functions that find the calls and their names may still wait for a lock this
+//!   thread holds: on macOS some of them call `malloc`. So a second signal, [`ALARM`], ends a report
+//!   that takes longer than [`PATIENCE`] seconds, with the message alone.
 //!
 //! The numbers and layouts of the two systems Baryon runs on, Linux and macOS, are in `system`.
 
@@ -43,13 +46,12 @@ mod system;
 
 use crate::backtrace;
 use crate::panic::{EXIT_STATUS, PANICKING};
-use reserve::Reserve;
-use std::cell::Cell;
+use reserve::{Reserve, pthread_self};
 use std::ffi::c_void;
 use std::io::Write as _;
 use std::mem::ManuallyDrop;
 use std::os::fd::FromRawFd as _;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 unsafe extern "C" {
     /// `mmap(2)`.
@@ -65,6 +67,8 @@ unsafe extern "C" {
     fn sigaction(signal: i32, action: *const system::Action, old: *mut system::Action) -> i32;
     /// `sigaltstack(2)`.
     fn sigaltstack(stack: *const system::SpareStack, old: *mut system::SpareStack) -> i32;
+    /// `alarm(2)`: sends the process [`ALARM`] after `seconds`, or no more when it is 0.
+    safe fn alarm(seconds: u32) -> u32;
     /// `_exit(2)`: ends the process at once.
     fn _exit(status: i32) -> !;
 }
@@ -94,15 +98,23 @@ const BELOW: usize = 8 << 10;
 /// program without a report.
 const ABOVE: usize = 1 << 20;
 
-thread_local! {
-    /// Whether this thread is the one that reports a panic or calls that went too deep.
-    static REPORTING: Cell<bool> = const { Cell::new(false) };
-}
+/// `SIGALRM`, the same number on both systems.
+const ALARM: i32 = 14;
+
+/// How long the calls may take to be found, in seconds: ten times what a full stack of 8 MB takes.
+const PATIENCE: u32 = 10;
+
+/// The message when the function's name is not known.
+const NAMELESS: &str = "panic: too many nested calls: the stack ran out\n";
+
+/// What `pthread_self` gives in the thread that reports a panic or calls that went too deep, 0
+/// while none does. Not a thread-local variable, whose first use may allocate on macOS.
+static REPORTER: AtomicUsize = AtomicUsize::new(0);
 
 /// Notes that this thread is the one that reports a panic: when its stack runs out while it does,
 /// the program ends there in place of waiting for itself.
 pub(crate) fn reporting() {
-    REPORTING.set(true);
+    REPORTER.store(pthread_self().addr(), Ordering::Relaxed);
 }
 
 /// Memory from `mmap`, `bytes` long and zero, or null when the system refuses.
@@ -164,7 +176,7 @@ pub(crate) fn watch() {
 /// or in its own way when it is 0, `SIG_DFL`.
 fn answer(signal: i32, handler: usize, flags: i32) {
     let action = system::Action::new(handler, flags);
-    // SAFETY: the structure is laid out as the system's, and the only handler is [`handle`].
+    // SAFETY: the structure is laid out as the system's, and the only handlers are [`handle`] and [`give_up`].
     unsafe {
         sigaction(signal, &raw const action, std::ptr::null_mut());
     }
@@ -204,11 +216,18 @@ extern "C" fn handle(signal: i32, fault: *const c_void, context: *const c_void) 
     answer(signal, 0, 0);
 }
 
+/// The signal handler of [`ALARM`]: ends a report that waits for a lock this thread holds, or that
+/// has more calls to find than anyone waits for.
+extern "C" fn give_up(_signal: i32, _fault: *const c_void, _context: *const c_void) {
+    write(NAMELESS);
+    end();
+}
+
 /// Prints the message and the calls, and ends the process.
 fn report() -> ! {
-    if REPORTING.replace(true) {
+    if REPORTER.load(Ordering::Relaxed) == pthread_self().addr() {
         // The stack ran out while this thread reported a panic, whose text is lost.
-        write("panic: too many nested calls: the stack ran out\n");
+        write(NAMELESS);
         end();
     }
     if PANICKING.swap(true, Ordering::AcqRel) {
@@ -216,6 +235,10 @@ fn report() -> ! {
             std::thread::park();
         }
     }
+    reporting();
+    let handler: extern "C" fn(i32, *const c_void, *const c_void) = give_up;
+    answer(ALARM, handler as usize, system::FLAGS);
+    alarm(PATIENCE);
     let reserve = map(reserve::SIZE);
     if !reserve.is_null() {
         Reserve::open(reserve.addr());
@@ -230,6 +253,7 @@ fn report() -> ! {
     } else {
         backtrace::capture()
     };
+    alarm(0);
     write(&message(calls.most_open.as_deref()));
     write(&calls.text);
     end();
@@ -241,7 +265,7 @@ fn message(function: Option<&str>) -> String {
         Some(function) => {
             format!("panic: too many nested calls of `{function}`: the stack ran out\n")
         }
-        None => "panic: too many nested calls: the stack ran out\n".to_owned(),
+        None => NAMELESS.to_owned(),
     }
 }
 

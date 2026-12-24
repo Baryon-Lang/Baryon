@@ -282,9 +282,9 @@ fn declaration(text: &str) -> Option<String> {
     let line = text.lines().next()?.strip_suffix(" {")?;
     let line = line.strip_prefix("define ")?;
     let line = line.strip_prefix("weak_odr hidden ").unwrap_or(line);
-    let end = line.rfind(')')?;
-    let signature = match line[end..].strip_prefix(") uwtable ") {
-        Some(_) => &line[..=end],
+    // A declaration takes no debug information, which follows the attributes.
+    let signature = match line.split_once(") uwtable") {
+        Some((before, _)) => &line[..=before.len()],
         None => line,
     };
     Some(format!(
@@ -380,6 +380,9 @@ mod tests {
             format!("define {read} uwtable !dbg !3 {{\nstart:"),
             format!("define weak_odr hidden {read} uwtable !dbg !3 {{\nstart:"),
             format!("define {read} uwtable \"probe-stack\"=\"inline-asm\" !dbg !3 {{\nstart:"),
+            format!(
+                "define {read} uwtable(sync) \"frame-pointer\"=\"non-leaf\" !dbg !3 {{\nstart:"
+            ),
         ] {
             assert_eq!(
                 declaration(&text),

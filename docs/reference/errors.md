@@ -333,6 +333,8 @@ backtrace, most recent call last:
   the fewer of its calls fit. The function above has room for about 65,000 in a debug build and more
   in a release build. The main thread's stack is 8 MB on most systems, `ulimit -s` shows and changes
   it, and the other threads of a `prange` loop have 4 MB each.
+- **Rarely, the message comes alone**, after ten seconds and without a function's name: when the
+  stack ran out inside a function of the system that the report needs too, which may happen on macOS.
 - **It cannot be caught**, as no panic can. A function that may go deep on real data, such as one that
   walks a tree of any depth, is better written as a loop with a list of what is left to do.
 - **Calls cost nothing for it.** The processor notices the end of the stack.
