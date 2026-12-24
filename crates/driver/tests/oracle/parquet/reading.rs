@@ -102,8 +102,8 @@ def run_dict(slug: str) -> Raises[None, OSError]:
         out: list[u8] = []
         n = len(df)
         dump_req(out, n, df.f64_req.tobytes())
-        dump_opt(out, df.f64_opt.isna(), df.f64_opt.fillna(0.0).tobytes())
-        dump_opt(out, df.f32_opt.isna(), df.f32_opt.fillna(f32(0.0)).tobytes())
+        dump_opt_f64(out, df.f64_opt)
+        dump_opt_f32(out, df.f32_opt)
         dump_req(out, n, df.i32_req.tobytes())
         dump_opt(out, df.i64_opt.isna(), df.i64_opt.fillna(0).tobytes())
         dump_req(out, n, df.u32_req.tobytes())
@@ -127,7 +127,7 @@ def run_fallback(slug: str) -> Raises[None, OSError]:
         dump_req(out, n, df.i64_req.tobytes())
         dump_opt(out, df.i64_opt.isna(), df.i64_opt.fillna(0).tobytes())
         dump_req(out, n, df.f64_req.tobytes())
-        dump_opt(out, df.f64_opt.isna(), df.f64_opt.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.f64_opt)
         Array(out).tofile(f"{slug}.bin")
     except ValueError as err:
         write_text(f"{slug}.err", err.message)
@@ -145,9 +145,9 @@ def run_bss(slug: str) -> Raises[None, OSError]:
         dump_req(out, n, df.i64_req.tobytes())
         dump_opt(out, df.i64_opt.isna(), df.i64_opt.fillna(0).tobytes())
         dump_req(out, n, df.f32_req.tobytes())
-        dump_opt(out, df.f32_opt.isna(), df.f32_opt.fillna(f32(0.0)).tobytes())
+        dump_opt_f32(out, df.f32_opt)
         dump_req(out, n, df.f64_req.tobytes())
-        dump_opt(out, df.f64_opt.isna(), df.f64_opt.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.f64_opt)
         Array(out).tofile(f"{slug}.bin")
     except ValueError as err:
         write_text(f"{slug}.err", err.message)
@@ -197,8 +197,8 @@ def run_decimal_flba(slug: str) -> Raises[None, OSError]:
         df: DataFrame[DecimalFlbaRow] = DataFrame.read_parquet(f"read/{slug}.parquet")
         out: list[u8] = []
         dump_req(out, len(df), df.dec_5_2.tobytes())
-        dump_opt(out, df.dec_10_2.isna(), df.dec_10_2.fillna(0.0).tobytes())
-        dump_opt(out, df.dec_38_6.isna(), df.dec_38_6.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.dec_10_2)
+        dump_opt_f64(out, df.dec_38_6)
         Array(out).tofile(f"{slug}.bin")
     except ValueError as err:
         write_text(f"{slug}.err", err.message)

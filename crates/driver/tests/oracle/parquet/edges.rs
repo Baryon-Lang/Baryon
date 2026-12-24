@@ -165,8 +165,8 @@ def run_all_null_enc(slug: str) -> Raises[None, OSError]:
         dump_opt(out, df.i64_dbp.isna(), df.i64_dbp.fillna(0).tobytes())
         dump_opt_str(out, df.s_dlba)
         dump_opt_str(out, df.s_dba)
-        dump_opt(out, df.f32_bss.isna(), df.f32_bss.fillna(f32(0.0)).tobytes())
-        dump_opt(out, df.f64_bss.isna(), df.f64_bss.fillna(0.0).tobytes())
+        dump_opt_f32(out, df.f32_bss)
+        dump_opt_f64(out, df.f64_bss)
         dump_opt(out, df.i32_bss.isna(), df.i32_bss.fillna(i32(0)).tobytes())
         dump_opt(out, df.i64_bss.isna(), df.i64_bss.fillna(0).tobytes())
         dump_opt(out, df.i32_plain.isna(), df.i32_plain.fillna(i32(0)).tobytes())
@@ -183,7 +183,7 @@ def run_all_null_dict(slug: str) -> Raises[None, OSError]:
         df: DataFrame[AllNullDictRow] = DataFrame.read_parquet(f"read/{slug}.parquet")
         out: list[u8] = []
         dump_opt(out, df.i32_dict.isna(), df.i32_dict.fillna(i32(0)).tobytes())
-        dump_opt(out, df.f64_dict.isna(), df.f64_dict.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.f64_dict)
         dump_opt_str(out, df.s_dict)
         Array(out).tofile(f"{slug}.bin")
     except ValueError as err:
@@ -201,7 +201,7 @@ def run_all_null_mixed() -> Raises[None, OSError]:
         dump_opt(out, df.i32_dbp.isna(), df.i32_dbp.fillna(i32(0)).tobytes())
         dump_opt_str(out, df.s_dlba)
         dump_opt_str(out, df.s_dba)
-        dump_opt(out, df.f64_bss.isna(), df.f64_bss.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.f64_bss)
         dump_opt(out, df.i32_plain.isna(), df.i32_plain.fillna(i32(0)).tobytes())
         Array(out).tofile(f"{slug}.bin")
     except ValueError as err:
@@ -215,7 +215,7 @@ def run_empty_dict(slug: str) -> Raises[None, OSError]:
         df: DataFrame[EmptyDictRow] = DataFrame.read_parquet(f"read/{slug}.parquet")
         out: list[u8] = []
         dump_req(out, len(df), df.a.tobytes())
-        dump_opt(out, df.b.isna(), df.b.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.b)
         dump_opt_str(out, df.s)
         Array(out).tofile(f"{slug}.bin")
     except ValueError as err:
@@ -247,7 +247,7 @@ def run_boundary(slug: str) -> Raises[None, OSError]:
         dump_opt(out, df.b_rle.isna(), df.b_rle.fillna(False).tobytes())
         dump_opt(out, df.i64_dbp.isna(), df.i64_dbp.fillna(0).tobytes())
         dump_opt_str(out, df.s_dba)
-        dump_opt(out, df.f64_bss.isna(), df.f64_bss.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.f64_bss)
         Array(out).tofile(f"{slug}.bin")
     except ValueError as err:
         write_text(f"{slug}.err", err.message)
@@ -260,7 +260,7 @@ def run_multi_rg() -> Raises[None, OSError]:
         df: DataFrame[MultiRgNullRow] = DataFrame.read_parquet("read/multi_rg_nulls.parquet")
         out: list[u8] = []
         dump_opt(out, df.n.isna(), df.n.fillna(0).tobytes())
-        dump_opt(out, df.x.isna(), df.x.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.x)
         dump_opt(out, df.b.isna(), df.b.fillna(False).tobytes())
         dump_opt_str(out, df.s)
         Array(out).tofile("multi_rg_nulls.bin")
@@ -288,7 +288,7 @@ def run_widening() -> Raises[None, OSError]:
         out: list[u8] = []
         n = len(df)
         dump_req(out, n, df.f32_to_f64_req.tobytes())
-        dump_opt(out, df.f32_to_f64_opt.isna(), df.f32_to_f64_opt.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.f32_to_f64_opt)
         dump_req(out, n, df.f32_null_to_nan.tobytes())
         dump_req(out, n, df.f64_null_to_nan.tobytes())
         dump_req(out, n, df.u8_to_i16.tobytes())
@@ -317,12 +317,12 @@ def run_logical() -> Raises[None, OSError]:
         dump_req(out, n, df.ts_ns.tobytes())
         dump_opt(out, df.ts_utc.isna(), df.ts_utc.fillna(0).tobytes())
         dump_opt(out, df.ts_ny.isna(), df.ts_ny.fillna(0).tobytes())
-        dump_opt(out, df.dec_5_2.isna(), df.dec_5_2.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.dec_5_2)
         dump_req(out, n, df.dec_9_0.tobytes())
-        dump_opt(out, df.dec_9_9.isna(), df.dec_9_9.fillna(0.0).tobytes())
-        dump_opt(out, df.dec_10_2.isna(), df.dec_10_2.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.dec_9_9)
+        dump_opt_f64(out, df.dec_10_2)
         dump_req(out, n, df.dec_18_0.tobytes())
-        dump_opt(out, df.dec_18_18.isna(), df.dec_18_18.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.dec_18_18)
         dump_str(out, df.lstr_req)
         dump_opt_str(out, df.lstr_opt)
         dump_str(out, df.bin_req)

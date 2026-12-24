@@ -298,9 +298,12 @@ def main() -> Raises[None, OSError | ValueError]:
     ok_nan = (
         (back_nan.f64_req.tobytes() == nan64.tobytes()).all()
         and (back_nan.f32_req.tobytes() == nan32.tobytes()).all()
-        and back_nan.f64_opt.count() == 2
-        and back_nan.f32_opt.count() == 2
     )
+    for row in range(4):
+        wide = back_nan.f64_opt[row]
+        narrow = back_nan.f32_opt[row]
+        ok_nan = ok_nan and (wide is None) == (row == 1 or row == 3)
+        ok_nan = ok_nan and (narrow is None) == (row == 0 or row == 3)
     mark_ok("write_all_nan", ok_nan, "all_nan")
 
     mp_rows = 66000

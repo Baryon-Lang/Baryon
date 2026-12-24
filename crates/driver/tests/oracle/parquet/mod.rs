@@ -27,6 +27,10 @@ pub(super) const FIXTURES: &str =
 
 /// Shared Baryon module `dump.byn` copied into oracle reader packages so every test program can
 /// serialize decoded `DataFrame` columns bit-for-bit to disk for verification in Rust.
+///
+/// A float column that may hold `None` goes through `dump_opt_f64` or `dump_opt_f32`, which ask
+/// each value `is None`: `isna()` and `fillna()` count NaN as missing too, and the fixtures check
+/// that a NaN and a `None` come back as different values.
 pub(super) const DUMP_BYN: &str = r"
 def push_u32(out: InOut[list[u8]], val: int) -> None:
     out.append(u8(val & 255))
@@ -49,6 +53,26 @@ def dump_req(out: InOut[list[u8]], rows: int, raw: Array[u8, 1]) -> None:
 def dump_opt(out: InOut[list[u8]], nulls: Array[bool, 1], raw: Array[u8, 1]) -> None:
     push_arr(out, nulls.tobytes())
     push_arr(out, raw)
+
+
+def dump_opt_f64(out: InOut[list[u8]], col: Array[f64 | None, 1]) -> None:
+    filled = Array.fill((len(col),), 0.0)
+    for row in range(len(col)):
+        val = col[row]
+        out.append(u8(1) if val is None else u8(0))
+        if val is not None:
+            filled[row] = val
+    push_arr(out, filled.tobytes())
+
+
+def dump_opt_f32(out: InOut[list[u8]], col: Array[f32 | None, 1]) -> None:
+    filled = Array.fill((len(col),), f32(0.0))
+    for row in range(len(col)):
+        val = col[row]
+        out.append(u8(1) if val is None else u8(0))
+        if val is not None:
+            filled[row] = val
+    push_arr(out, filled.tobytes())
 
 
 def dump_str(out: InOut[list[u8]], col: Array[str, 1]) -> None:
@@ -111,9 +135,9 @@ def run_matrix(slug: str) -> Raises[None, OSError]:
         out: list[u8] = []
         n = len(df)
         dump_req(out, n, df.req_f64.tobytes())
-        dump_opt(out, df.opt_f64.isna(), df.opt_f64.fillna(0.0).tobytes())
+        dump_opt_f64(out, df.opt_f64)
         dump_req(out, n, df.req_f32.tobytes())
-        dump_opt(out, df.opt_f32.isna(), df.opt_f32.fillna(f32(0.0)).tobytes())
+        dump_opt_f32(out, df.opt_f32)
         dump_req(out, n, df.req_i8.tobytes())
         dump_opt(out, df.opt_i8.isna(), df.opt_i8.fillna(i8(0)).tobytes())
         dump_req(out, n, df.req_i16.tobytes())
