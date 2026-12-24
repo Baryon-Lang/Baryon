@@ -1,0 +1,21 @@
+2026-12-24 datetime.date(2026, 12, 24) 24 December 2026 datetime.date(2026, 12, 24) 2026-12-24 3 52 739974
+1 day, 0:00:00 2027-01-03 2026-12-17
+2026-12-24 18:05:06.000789 datetime.datetime(2026, 12, 24, 18, 5, 6, 789) 2026-12-24 18:05:06.000789 datetime.time(18, 5, 6, 789) 2026-12-24T18:05:06.000789 2026-12-24 18:05
+[datetime.datetime(2026, 12, 24, 18, 5, 6, 789), datetime.datetime(2026, 12, 24, 18, 5, 6, 789)] (datetime.date(2026, 12, 24), 1) [datetime.timedelta(days=1)] {'a': datetime.date(2026, 12, 24)}
+2026-01-02 03:04:00+00:00 datetime.datetime(2026, 1, 2, 3, 4, tzinfo=datetime.timezone.utc) 2026-01-01 21:34:00-05:30 1767323040.0
+UTC+02:00 datetime.timezone(datetime.timedelta(seconds=7200)) UTC datetime.timezone.utc 2026-01-02 03:04:00+02:00 2026-01-02 03:04:00
+True True 2000-01-29 03:04:00+00:00 UTC None
+None 0:00:00 False True
+0001-01-01 9999-12-31 0001-01-01 00:00:00 9999-12-31 23:59:59.999999 2020-02-29 9999-12-31 23:59:59.999999
+2026-12-24 18:30:00 2026-12-24
+2026-12-24 01:02:00 0001-01-05 00:00:00 2001-09-08 21:46:40 1970-01-01 00:00:01.500000+00:00
+01:02:03 True Thu Dec 24 18:05:06 2026 Thu Dec 24 00:00:00 2026 04:05:00
+Thursday Thu Dec 24 06:05 PM 358 51 51 52 2026 000789 % 26 || UTC|+0000|+00:00 Fri Jan  2 03:04:00 2026 01/02/26 03:04:00
+True True 0:00:00 True
+1 day, 2:00:00.500000 datetime.timedelta(days=1, seconds=7200, microseconds=500000) 2 days, 4:00:01 2 days, 4:00:01 1 day, 15:00:00.750000 2:36:00.050000 8:40:00.166667 1 day, 13:08:35 26.000138888888888 26 3:42:51.500000 0:00:00.500000 -2 days, 21:59:59.500000 1 day, 2:00:00.500000 93600.5
+0:00:00 datetime.timedelta(0) True True 1:31:00
+month must be in 1..12, not 13
+day 30 must be in range 1..28 for month 2 in year 2026
+Invalid isoformat string: 'x'
+hour must be in 0..23, not 25
+unconverted data remains: 26

@@ -1606,6 +1606,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`textwrap`**: `wrap`, `fill`, `shorten`, `dedent`, `indent` and `TextWrapper`, with Python's
   options and line breaks ([`textwrap`](docs/reference/python-modules.md#textwrap),
   roadmap 1.7.115).
+- **`datetime`**: `date`, `time`, `datetime`, `timedelta` and `timezone`, read and written in any
+  form, with Python's results ([Dates and times](docs/reference/datetime.md), roadmap 1.7.118).
 
 ### Fixed
 
