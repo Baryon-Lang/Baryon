@@ -26,7 +26,7 @@ set.
 | `a.argmax(axis=k)`, `a.argmin(axis=k)` | The position along axis `k` for each place of the other axes. See [Positions in an image](#positions-in-an-image) |
 | `Array.unravel_index(position, a.shape)` | The row and the column of a position. See [Positions in an image](#positions-in-an-image) |
 | `Array.where(condition, x, y)` | `x`'s element where `condition` is true and `y`'s where it is not. See [Choosing between two arrays](#choosing-between-two-arrays) |
-| `a.cumsum()`, `a.cumprod()`, each with `axis=k` | The running sums and products of an `Array` of rank 1 or 2, a new array: of `a`'s elements in order, or along axis `k` in `a`'s shape. See [Positions and running totals](#positions-and-running-totals) |
+| `a.cumsum()`, `a.cumprod()`, each with `axis=k` | The running sums and products of an `Array` of rank 1 to 3, a new array: of `a`'s elements in order, or along axis `k` in `a`'s shape. See [Positions and running totals](#positions-and-running-totals) |
 | `Array.diff(a)` | Each element of a rank-1 `Array` less the one before it, a new array one element shorter. See [Positions and running totals](#positions-and-running-totals) |
 | `a.argsort()` | The positions that put a rank-1 `Array` in rising order, an `Array[i64, 1]`. See [Sorting positions](#sorting-positions) |
 | `a.sort()` | Puts a rank-1 `Array` in rising order; `a` must be changeable. See [Sorting](array-order.md#sorting) |
@@ -80,7 +80,7 @@ def reset(forces: InOut[Array[f64, 1]]):
 `a.argmax()`, `a.argmin()`, `a.cumsum()` and `a.cumprod()` are NumPy's methods of those names,
 and `Array.diff(a)` is `numpy.diff(a)` (roadmap 1.14.9). Each takes a rank-1 `Array` and gives
 NumPy's result; `argmax` and `argmin` take [any rank](#positions-in-an-image) too, and `cumsum` and
-`cumprod` [a matrix and an `axis`](#running-totals-along-an-axis).
+`cumprod` [two or three dimensions and an `axis`](#running-totals-along-an-axis).
 
 ```python
 def main() -> None:
@@ -118,7 +118,8 @@ def main() -> None:
 ### Running totals along an axis
 
 `cumsum` and `cumprod` of a matrix take an `axis`, as in NumPy (roadmap 1.14.32): axis 0 goes down
-each column and axis 1 along each row.
+each column and axis 1 along each row. An array of three dimensions takes axes 0 to 2 (roadmap
+1.14.41), so `c.cumsum(axis=0)` adds up its layers.
 
 ```python
 def main() -> None:
@@ -129,11 +130,12 @@ def main() -> None:
 ```
 
 - **With no axis a matrix is read row by row**, as one long array, and the result has rank 1.
+  Three dimensions are read layer by layer in the same way.
 - **The axis** may be computed while the program runs, and may count from the end, `-1` for the
   last. One the array does not have panics, where NumPy raises `AxisError`.
-- **For now** the array has rank 1 or 2 and holds numbers: `mask.astype(int).cumsum(axis=0)`
+- **For now** the array has rank 1 to 3 and holds numbers: `mask.astype(int).cumsum(axis=0)`
   counts along a matrix of `bool`s.
-- **Cost**: one pass. With no axis the matrix is copied first.
+- **Cost**: one pass. With no axis the array is copied first.
 
 ### Positions in an image
 
