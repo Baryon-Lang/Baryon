@@ -13,6 +13,9 @@ use super::systems::{self, System};
 use syntax::NodeId;
 use types::{Call, Callee, Key, Primitive, Type, TypeKind, Unit};
 
+/// The library file that defines `PhysicalType`, what `unit.physical_type` gives.
+const KIND_FILE: &str = "astrobaryon_units_shown";
+
 impl<'db> Body<'db> {
     /// The type of `value.si`, `value.cgs` or `value.physical_type` at `node`, on a quantity or a
     /// unit; `None` for any other name or value.
@@ -27,8 +30,12 @@ impl<'db> Body<'db> {
             Side::Number | Side::Other => return None,
         };
         let Some(system) = systems::system(name) else {
-            return (name == "physical_type" && matches!(self.side(value.1), Side::Unit(_)))
-                .then(|| self.unit_answer(node, "Unit.physical_type", &[value.0], TypeKind::Str));
+            if name != "physical_type" || !matches!(self.side(value.1), Side::Unit(_)) {
+                return None;
+            }
+            let kind = self.library_class_in(KIND_FILE, "PhysicalType")?;
+            let kind = kind.kind(self.db).clone();
+            return Some(self.unit_answer(node, "Unit.physical_type", &[value.0], kind));
         };
         let target = System::simplest(system, &unit);
         if let Some(target) = target {
@@ -184,7 +191,7 @@ impl<'db> Body<'db> {
 
     /// Records `node` as the built-in `name` of `arguments`, which lowering answers from their
     /// types alone, and returns its type, of kind `kind`.
-    pub(super) fn unit_answer(
+    pub(in super::super) fn unit_answer(
         &mut self,
         node: NodeId,
         name: &str,

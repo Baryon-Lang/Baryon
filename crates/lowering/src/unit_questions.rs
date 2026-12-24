@@ -13,7 +13,7 @@ use mir::{Callee, Constant, ConstantValue, Operand, Piece, Place, Rvalue};
 use syntax::NodeId;
 use types::{FormatClass, FormatSpec, Type, TypeKind, Unit};
 
-/// The library file whose `physical_name` and `in_latex` the questions are lowered to.
+/// The library file whose `physical_kind` and `in_latex` the questions are lowered to.
 const LIBRARY_FILE: &str = "astrobaryon_units_shown";
 
 impl<'db> Builder<'db> {
@@ -34,16 +34,20 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "this question of a unit");
         };
         match (question, units.as_slice()) {
-            ("is_equivalent", [left, right]) => {
+            ("is_equivalent" | "equals" | "differs", [left, right]) => {
                 let answer = Constant {
                     ty: self.boolean_type(),
-                    value: ConstantValue::Bool(left.conversion_factor(right).is_ok()),
+                    value: ConstantValue::Bool(match question {
+                        "equals" => same_unit(left, right),
+                        "differs" => !same_unit(left, right),
+                        _ => left.conversion_factor(right).is_ok(),
+                    }),
                 };
                 self.assign(place, Rvalue::Use(Operand::Constant(answer)), node);
             }
             ("physical_type", [unit]) => {
                 let units = self.borrowed_text(&irreducible(unit), node);
-                self.shown_by_library(place, "physical_name", vec![units], node);
+                self.shown_by_library(place, "physical_kind", vec![units], node);
             }
             ("shown", [_]) => {
                 if let &[Some(value)] = arguments {
@@ -146,4 +150,12 @@ impl<'db> Builder<'db> {
     fn kind_of(&self, node: NodeId) -> Option<&'db TypeKind<'db>> {
         Some(self.typed.expression(node)?.kind(self.db))
     }
+}
+
+/// Whether one of `left` is one of `right`, within the rounding `AstroPy` allows when it compares
+/// units (`is_effectively_unity`): four units in the last place.
+fn same_unit(left: &Unit, right: &Unit) -> bool {
+    let rounding = 4.0 * f64::EPSILON;
+    left.conversion_factor(right)
+        .is_ok_and(|factor| (1.0 - rounding / 2.0..=1.0 + rounding).contains(&factor))
 }
