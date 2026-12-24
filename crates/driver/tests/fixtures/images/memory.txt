@@ -1,0 +1,26 @@
+PNG RGB (31, 17) as on disk True equal True
+1 True
+PNG RGBA;16 (31, 17) as on disk True equal True
+1 True
+TIFF L (31, 17) as on disk True equal True
+1 True
+TIFF RGB;F (31, 17) as on disk True equal True
+1 True
+GIF P (31, 17) as on disk True equal True
+1 True
+BMP RGB (31, 17) as on disk True equal True
+1 True
+PPM RGB (31, 17) as on disk True equal True
+1 True
+TGA RGBA (31, 17) as on disk True equal True
+1 True
+True JPEG
+BMP
+PNG
+ValueError unknown file extension: .xyz 0
+OSError cannot write mode RGBA as JPEG: change it first, `image.convert("RGB")` 0
+ValueError quality is 1 to 100, not 0 0
+OSError cannot identify image file 0
+OSError cannot identify image file 0
+OSError PNG file: it is 30 by 30, more than the limit of 100 pixels 82
+OSError PNG file: it ends before its IEND chunk 40

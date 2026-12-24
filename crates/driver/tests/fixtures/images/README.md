@@ -104,6 +104,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `text.byn`, `text.txt` | The program that checks `Image.text`: where the letters lie, their colours in each mode, text over an edge, and every error; and what it prints |
 | `text_boxes.byn`, `text_boxes.txt` | The program that prints the box of `Font.getbbox` for each anchor, alignment and stroke, and Pillow's boxes |
 | `record_text.py` | The script that writes `text_boxes.txt` with Pillow |
+| `memory.byn`, `memory.txt` | The program that writes pictures to files in memory and reads them back, with every error, and what it prints |
 | `font.py` | The script that draws that font with fontTools |
 | `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |
 | `outlines_in.npy`, `outlines.npy` | A soft random mask, and how long each line at one half of it is |

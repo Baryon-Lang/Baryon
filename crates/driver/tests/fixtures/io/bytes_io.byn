@@ -1,0 +1,80 @@
+"""Reads, writes, seeks and cuts files in memory, and prints what `record.py` prints in Python."""
+
+import io
+from io import BytesIO
+
+
+def shown(data: Array[u8, 1]) -> str:
+    """The bytes as numbers."""
+    return " ".join([str(int(byte)) for byte in data])
+
+
+def tried(memory: InOut[BytesIO], case: int):
+    """Each error, which leaves the position as it was."""
+    try:
+        if case == 0:
+            memory.seek(-1)
+        elif case == 1:
+            memory.seek(0, 3)
+        else:
+            memory.truncate(-2)
+    except ValueError as error:
+        print(error.message, memory.tell())
+
+
+def main() -> Raises[None, ValueError]:
+    """Fixed calls, then random ones."""
+    memory = BytesIO("Tycho Brahe".encode())
+    print(memory.tell())
+    print(memory.read(5).decode())
+    print(memory.tell())
+    print(memory.read().decode())
+    print(memory.tell())
+    print(len(memory.read()))
+    print(len(memory.read(3)))
+    print(memory.write("!".encode()))
+    print(memory.getvalue().decode())
+    print(memory.seek(6))
+    print(memory.write("KEP".encode()))
+    print(memory.getvalue().decode())
+    print(memory.seek(-2, 2))
+    print(memory.read().decode())
+    print(memory.seek(-3, 1))
+    print(memory.seek(-99, 1))
+    print(memory.seek(15))
+    print(len(memory.read()))
+    print(memory.tell())
+    print(memory.write("x".encode()))
+    print(shown(memory.getvalue()))
+    for case in range(3):
+        tried(memory, case)
+    print(memory.truncate(4))
+    print(memory.tell())
+    print(memory.getvalue().decode())
+    print(memory.truncate(9))
+    print(memory.getvalue().decode())
+    print(memory.seek(2))
+    print(memory.truncate())
+    with io.BytesIO() as empty:
+        print(empty.tell())
+        print(len(empty.getvalue()))
+        print(len(empty.read()))
+        print(empty.write(Array.zeros(0, u8)))
+
+    state = 7
+    memory = BytesIO()
+    for _ in range(3000):
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        call, size = (state >> 16) % 5, (state >> 8) % 40
+        if call == 0:
+            print("read", shown(memory.read(size - 1)))
+        elif call == 1 or call == 2:
+            data: Array[u8, 1] = Array.zeros(size, u8)
+            data[:] = u8(size)
+            print("write", memory.write(data))
+        elif call == 3:
+            print("seek", memory.seek(size * 7))
+        else:
+            print("truncate", memory.truncate(size * 9))
+            print(memory.tell())
+    print(shown(memory.getvalue()))

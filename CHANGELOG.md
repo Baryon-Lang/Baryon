@@ -27,6 +27,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `from io import BytesIO`: a file in memory, with Python's names. `image.save(memory, format="JPEG")`
+  writes a picture to it and `Image.open(memory)` reads one
+  ([`io`](docs/reference/python-modules.md#io)).
 - `image.text((x, y), "Tycho", fill="white", font=font, anchor="mm")` writes on a picture, with
   Pillow's arguments and anchors, and `font.getbbox(text)` gives the box around such text
   ([Image text](docs/reference/image-text.md#writing-on-a-picture)).

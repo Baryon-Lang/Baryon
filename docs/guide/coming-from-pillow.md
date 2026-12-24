@@ -213,6 +213,8 @@ The compiler knows Pillow's names. Where one is missing here, its error says wha
 | `colors.sort(reverse=True)` after `getcolors()` | Nothing: the most frequent colour comes first |
 | `image.seek(1)`, `ImageSequence.Iterator(image)` | `Image.open(path, page=1)`, `Image.open_all(path)` |
 | `frames[0].save(path, save_all=True, append_images=...)` | `Image.save_all(path, frames)` |
+| `image.convert("HSV").split()`, `Image.merge("HSV", bands)` | `decompose(image, Model.HSV)`, `compose(parts, Model.HSV)`, from [`images.filters`](../reference/image-colors.md#colours-taken-apart) |
+| `image.save(buffer)` after `buffer = io.BytesIO()` | `image.save(buffer, format="PNG")`, always with its `format` |
 | `ImageOps.exif_transpose(image)` | Nothing: `Image.open` turns a photo upright |
 | `image.transform(...)` | [`images.transforms`](../reference/image-transforms.md) |
 | `image.show()` | `image.save("look.png")`, and open the file |

@@ -83,6 +83,7 @@ mod broadcast;
 mod bsplines;
 mod built_in_argument_order;
 mod builtins;
+mod bytes_io;
 mod bytest;
 mod bz2;
 mod callable_defaults;

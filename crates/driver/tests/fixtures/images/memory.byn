@@ -1,0 +1,74 @@
+"""Writes pictures to files in memory in each format and reads them back, and each error."""
+
+from io import BytesIO
+
+from images import Image
+
+
+def drawn(mode: str) -> Raises[Image, OSError | ValueError]:
+    """A small picture with something in every channel."""
+    image = Image.new(mode, (31, 17), "#ff880080" if "A" in mode else "#ff8800")
+    image.ellipse((3, 2, 20, 14), fill="navy", outline="white")
+    return image
+
+
+def tried(case: int) -> None:
+    """What goes wrong, and that nothing is written then."""
+    memory = BytesIO()
+    try:
+        if case == 0:
+            Image.new("RGB", (3, 3)).save(memory, "XYZ")
+        elif case == 1:
+            Image.new("RGBA", (3, 3)).save(memory, "JPEG")
+        elif case == 2:
+            Image.new("RGB", (3, 3)).save(memory, "JPEG", quality=0)
+        elif case == 3:
+            print(Image.open(memory).size)
+        elif case == 4:
+            print(Image.open(BytesIO("no picture at all".encode())).size)
+        elif case == 5:
+            Image.new("RGB", (30, 30)).save(memory, "PNG")
+            print(Image.open(memory, max_pixels=100).size)
+        else:
+            Image.new("RGB", (30, 30)).save(memory, "PNG")
+            memory.truncate(40)
+            print(len(Image.open_all(memory)))
+    except OSError as error:
+        print("OSError", error, len(memory.getvalue()))
+    except ValueError as error:
+        print("ValueError", error.message, len(memory.getvalue()))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """All of it."""
+    for mode, format in [
+        ("RGB", "PNG"), ("RGBA;16", "png"), ("L", "TIFF"), ("RGB;F", "tif"), ("L", "GIF"),
+        ("RGB", "BMP"), ("RGB", "PPM"), ("RGBA", "TGA"),
+    ]:
+        image = drawn(mode)
+        memory = BytesIO()
+        image.save(memory, format=format)
+        image.save("beside." + format.lower())
+        same = (memory.getvalue() == Array.fromfile("beside." + format.lower(), u8)).all()
+        again = Image.open(memory)
+        equal = (again.convert(mode).to_array(f32) == image.to_array(f32)).all()
+        print(again.format, again.mode, again.size, "as on disk", same, "equal", equal)
+        print(len(Image.open_all(memory)), memory.tell() == len(memory.getvalue()))
+
+    photo = drawn("RGB")
+    small = BytesIO()
+    photo.save(small, "JPEG", quality=20)
+    large = BytesIO()
+    photo.save(large, "JPEG", quality=95)
+    print(len(small.getvalue()) < len(large.getvalue()), Image.open(small).format)
+
+    # Two pictures one after the other: a file in memory is written from its position on.
+    both = BytesIO()
+    photo.save(both, "BMP")
+    first = both.tell()
+    drawn("L").save(both, "PNG")
+    both.seek(first)
+    print(Image.open(both).format)
+    print(Image.open(BytesIO(both.read())).format)
+    for case in range(7):
+        tried(case)

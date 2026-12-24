@@ -65,3 +65,38 @@ def main():
 | `starmap` of longer tuples | Pairs only | As above |
 | `islice(count(), 5)`, a slice of an endless iterator | `[start + i * step for i in range(5)]` | `islice` takes a list |
 | `tee(xs)` | Not provided | A list can be read twice |
+
+## `io`
+
+`BytesIO` is a file that lies in memory. It serves where a file on disk would only be a way station,
+such as for [a picture](images.md#opening-a-file) that goes over a network.
+
+```python
+from io import BytesIO
+
+
+def main() -> Raises[None, ValueError]:
+    memory = BytesIO()
+    memory.write("Tycho ".encode())
+    memory.write("Brahe".encode())
+    print(len(memory.getvalue()))         # 11
+    memory.seek(6)
+    print(memory.read().decode())         # Brahe
+```
+
+| Call | What it does |
+| --- | --- |
+| `BytesIO()`, `BytesIO(initial_bytes)` | An empty file, or one that holds a copy of the bytes |
+| `write(b)` | Puts bytes at the position, and gives how many |
+| `read(size=-1)` | The next `size` bytes, or all the rest |
+| `getvalue()` | A copy of all the bytes, wherever the position is |
+| `seek(offset, whence=0)`, `tell()` | Moves the position, and gives it |
+| `truncate(size=None)` | Cuts the file off after `size` bytes, or at the position |
+
+Bytes are `Array[u8, 1]` where Python has `bytes`. A file in memory needs no `close`; the memory is
+given back when it goes out of use, and `with BytesIO() as memory:` works too. A statement can change
+the file once: `print(memory.tell(), memory.read())` is an error, so write two statements. Writing
+costs a copy of the bytes, and now and then one of the whole file as it grows, about two copies of
+each byte in all.
+
+`getbuffer`, `readline` and `StringIO` are not here yet.

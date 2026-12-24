@@ -207,6 +207,32 @@ read it. `with Image.open(fp) as image:` works as in Pillow and changes nothing.
 `fp` is text or a [`Path`](files-and-processes.md#paths-and-directories), such as one that
 `Path.iterdir` gives; `Image.open_all`, `image.save` and `Image.save_all` take both too.
 
+A picture can also be read from memory and written there, with a
+[`BytesIO`](python-modules.md#io) in place of `fp`: one that came over a network, or one whose size
+as a file is to be known first. Since such a file has no name, `save` needs its `format`:
+
+```python
+from io import BytesIO
+
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.new("RGB", (400, 300), "navy")
+    photo.ellipse((100, 50, 300, 250), fill="gold")
+    for quality in [90, 30]:
+        memory = BytesIO()
+        photo.save(memory, format="JPEG", quality=quality)
+        print(quality, len(memory.getvalue()), Image.open(memory).size)
+```
+
+```text
+90 7995 (400, 300)
+30 4232 (400, 300)
+```
+
+`Image.open` reads such a file from its beginning, and `save` writes it from its position on.
+
 ## A new picture
 
 `Image.new(mode, size, color=None)` makes a picture of one colour: text as for [`line`](#drawing),
@@ -855,6 +881,9 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   where Pillow looks for the nearest in the palette.
 - Pillow's mode `"1"` does not exist here.
 - **There is no mode `"F"`**, since `"L;F"` runs from 0 to 1.
+- **No picture is in `"HSV"`, `"LAB"`, `"CMYK"` or `"YCbCr"`.** `decompose(image, Model.HSV)` in
+  [`images.filters`](image-colors.md#colours-taken-apart) gives the channels as grey pictures, and
+  `compose` puts them together. They are rounded, where Pillow cuts off, so they can be 1 more.
 
 - **Shapes are drawn on the image itself**, `image.line(...)`, where Pillow draws them through an
   `ImageDraw.Draw(image)` object, which would have to keep hold of the image. A colour's numbers

@@ -1,0 +1,101 @@
+"""The `io` module: `BytesIO`, a file that lies in memory, with Python's names (roadmap 4.8.61).
+
+    from io import BytesIO
+    from images import Image
+
+    memory = BytesIO()
+    photo.save(memory, format="JPEG", quality=30)
+    print(len(memory.getvalue()))
+
+It serves where a file on disk would only be a way station: a picture that goes over a network, or
+one whose size as JPEG is to be known. Bytes are `Array[u8, 1]` where Python has `bytes`, as in
+`zlib`.
+"""
+
+
+class BytesIO(Struct):
+    """A file in memory: bytes, and the position where the next read or write begins. It grows as
+    it is written to."""
+
+    _held: Array[u8, 1]  # the bytes, with room to grow after them; what lies there is any number
+    _size: int  # how many bytes of `_held` the file has
+    _position: int  # may lie past the end, as in Python
+
+    def __init__(self, initial_bytes: Array[u8, 1] | None = None):
+        """An empty file, or one that holds a copy of `initial_bytes`, at its beginning."""
+        self._held = Array.zeros(0, u8) if initial_bytes is None else initial_bytes.copy()
+        self._size = 0 if initial_bytes is None else len(initial_bytes)
+        self._position = 0
+
+    def __enter__(self: Owned[Self]) -> Self:
+        """The file itself, for `with BytesIO() as memory:`."""
+        return self
+
+    def __exit__(self) -> None:
+        """Nothing: the memory is given back when the file goes out of use."""
+
+    def getvalue(self) -> Array[u8, 1]:
+        """A copy of all the bytes, wherever the position is."""
+        return self._held[: self._size].copy()
+
+    def read(self: InOut[Self], size: int = -1) -> Array[u8, 1]:
+        """The next `size` bytes, fewer when the file ends before, or all the rest when `size` is
+        negative. The position moves past them. At the end it gives an empty array."""
+        start = min(self._position, self._size)
+        stop = self._size if size < 0 else start + min(size, self._size - start)
+        self._position += stop - start
+        return self._held[start:stop].copy()
+
+    def write(self: InOut[Self], b: Array[u8, 1]) -> int:
+        """Puts the bytes `b` at the position, over what is there or at the end, moves the position
+        past them and gives how many they are. After a `seek` past the end the gap is filled with
+        zeros."""
+        if len(b) == 0:
+            return 0
+        stop = self._position + len(b)
+        if stop > len(self._held):
+            # Twice the room each time, so that many small writes copy each byte about twice.
+            larger: Array[u8, 1] = Array.zeros(max(stop, 2 * len(self._held)), u8)
+            larger[: self._size] = self._held[: self._size]
+            self._held = larger
+        if self._position > self._size:
+            self._held[self._size : self._position] = u8(0)
+        self._held[self._position : stop] = b
+        self._position = stop
+        self._size = max(self._size, stop)
+        return len(b)
+
+    def tell(self) -> int:
+        """The position, counted in bytes from the beginning."""
+        return self._position
+
+    def seek(self: InOut[Self], offset: int, whence: int = 0) -> Raises[int, ValueError]:
+        """Moves the position to `offset`, counted from the beginning, or with a `whence` of 1 from
+        the position now and of 2 from the end, and gives it. Counted so, a place before the
+        beginning is the beginning.
+
+        # Errors
+
+        `ValueError` for a negative `offset` from the beginning, or another `whence`.
+        """
+        if whence < 0 or whence > 2:
+            raise ValueError(f"invalid whence ({whence}, should be 0, 1 or 2)")
+        if whence == 0 and offset < 0:
+            raise ValueError(f"negative seek value {offset}")
+        start = [0, self._position, self._size][whence]
+        self._position = max(start + offset, 0)
+        return self._position
+
+    def truncate(self: InOut[Self], size: int | None = None) -> Raises[int, ValueError]:
+        """Cuts the file off after `size` bytes, or at the position, and gives that number. A
+        shorter file stays as it is, and so does the position.
+
+        # Errors
+
+        `ValueError` for a negative `size`.
+        """
+        end = self._position if size is None else size
+        if end < 0:
+            raise ValueError(f"negative size value {end}")
+        self._size = min(self._size, end)
+        return end

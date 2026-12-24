@@ -203,7 +203,7 @@ pub const BUILTINS: [&str; 78] = [
 /// `itertools` is roadmap 1.7.111's loops over products and combinations, and `statistics`,
 /// `string`, `textwrap`, `functools` and `shutil` are other modules that short Python programs use
 /// most (roadmap 1.7.113 to 1.7.117), with Python's names and answers.
-pub const STANDARD_MODULES: [&str; 107] = [
+pub const STANDARD_MODULES: [&str; 108] = [
     "math",
     "random",
     "sys",
@@ -300,6 +300,7 @@ pub const STANDARD_MODULES: [&str; 107] = [
     "enum",
     "collections",
     "csv",
+    "io",
     "itertools",
     "statistics",
     "string",
