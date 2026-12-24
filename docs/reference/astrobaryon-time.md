@@ -209,7 +209,7 @@ def main() -> Raises[None, ValueError]:
 - **Putting them in order**: `t.min()` and `t.max()` are the earliest and the latest, `t.argmin()` and
   `t.argmax()` their positions, `t.sort()` the times in order, a new `Time`, `t.argsort()` the
   positions that put them so, and `t.mean()` their mean. Each uses all the digits a time holds, and
-  gives AstroPy's bits. No times have no earliest, latest or mean, so those stop the program.
+  gives AstroPy's bits; the mean of UTC times is taken in TAI, so a leap second between them counts. No times have no earliest, latest or mean, so those stop the program.
 - **Changing scale**: `t.tt`, `t.tdb`, `t.ut1` and the rest, and `t.to_scale(scale, table)`,
   run the one-time change on every element in parallel, with the path and ERFA's `dtdb` table
   found once for them all, so each element holds the bits a single time gets, at any thread

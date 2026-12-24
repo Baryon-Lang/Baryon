@@ -336,6 +336,8 @@ def main() -> Raises[None, OSError | ValueError]:
     print(times.argsort(), times.argmin(), times.argmax())
     print(times.min().isot, times.max().isot, times.mean().isot)
     print(times.sort().isot[2:5])
+    leap = Time(["2016-12-31T00:00:00", "2017-01-02T00:00:00"])
+    print(leap.mean().isot, leap.tai.mean().isot, leap.mean().scale)
     shots = entries.assign(seen=times)
     print(shots.groupby("kind").agg(first=("seen", "min"), last=("seen", "max")))
     ends = shots.groupby("kind").agg(end=("seen", "last"), n=("seen", "count"), m=("seen", "size"))
@@ -360,6 +362,7 @@ const GROUPED_PRINTED: &str = r"[3 2 0 4 5 1] 3 1
 2024-01-02T12:00:00.000000000 2024-01-05T12:00:00.000000000 2024-01-03T15:00:00.000000001
 ['2024-01-03T00:00:00.000000002' '2024-01-03T00:00:00.000000002'
  '2024-01-04T18:00:00.000000000']
+2016-12-31T23:59:60.500 2017-01-01T00:00:36.500 utc
   kind                         first                          last
 0    a 2024-01-02T12:00:00.000000000 2024-01-05T12:00:00.000000000
 1    b 2024-01-03T00:00:00.000000001 2024-01-03T00:00:00.000000002

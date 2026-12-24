@@ -272,17 +272,25 @@ def _one_frame(
     where: str, header: TableColumns, name: str, parts: list[str], references: list[str],
     systems: list[VotableSystem],
 ) -> Raises[None, ValueError]:
-    """Checks that the columns `parts` of the positions `name` are all in the frame of the first.
-    Raises `ValueError`, which starts with `where` and names the two, for one in another."""
+    """Checks that the columns `parts` of the positions `name` are all in the frame of the first,
+    however each spells it: `ICRS` and `icrs`, `J2000` and `2000.0`. Raises `ValueError`, which
+    starts with `where` and names the two, for one in another."""
     lon = _place(header.names, f"{name}.{parts[0]}")
     main = _system_of(systems, references[lon], False)
+    frame, equinox = _frame_read(systems[main])
     for part in parts:
         at = _system_of(systems, references[_place(header.names, f"{name}.{part}")], False)
         if at < 0:
             continue  # it names no frame, so it says nothing against the first's
-        if systems[at].name != systems[main].name or systems[at].start != systems[main].start:
+        other = ("", "")
+        try:
+            other = _frame_read(systems[at])
+        except ValueError:
+            raise ValueError(f"{where} has the equinox '{systems[at].start}', not a year")
+        if other[0] != frame or other[1] != equinox:
             message = f"{where} is in two frames: '{name}.{parts[0]}' in "
-            message += f"{_frame_text(systems[main])} and '{name}.{part}' in {_frame_text(systems[at])}"
+            message += f"{_frame_text(systems[main])} and '{name}.{part}' in "
+            message += _frame_text(systems[at])
             raise ValueError(message)
 
 

@@ -665,11 +665,15 @@ class Time[V](Struct, Copy):
 
     def mean(self: Time[Array[f64, 1]]) -> Time[f64]:
         """The mean of the times, as AstroPy's `t.mean()`: the middle of a set of exposures.
+        UTC times are averaged in TAI, whose days all have the same length, as AstroPy averages
+        them: a leap second between two of them moves their middle by half a second.
 
         # Panics
 
         Panics when there are no times."""
         assert len(self) > 0, "the mean of no times is not a time"
+        if self.scale == "utc":
+            return self.tai.mean().utc
         first, second = _day_frac_over(self.jd1.sum(), self.jd2.sum(), float(len(self)))
         return _made(first, second, self.scale_code, self.format_code, self.precision)
 

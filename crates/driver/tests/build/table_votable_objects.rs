@@ -246,6 +246,8 @@ def main() -> Raises[None, OSError | ValueError]:
     place("", "x y")
     first = "<COOSYS ID=\"c\" system=\"ICRS\"/>"
     place(first + "<COOSYS ID=\"d\" system=\"eq_FK5\" equinox=\"B1950\"/>", "ra dec", "d")
+    place("<COOSYS ID=\"c\" system=\"FK5\"/>"
+        + "<COOSYS ID=\"d\" system=\"eq_FK5\" equinox=\"2000.0\"/>", "ra dec", "d")
     try:
         when = DataFrame([Transit(Time(1.7e9, format="unix", scale="utc"), 1.0)])
         Table.write(when, "y.vot")
@@ -296,6 +298,7 @@ x.vot: the column 'place' has the epoch 'soon', not a year
 x.vot: the column 'place' has no frame: 'place.ra' names no `COOSYS` of the file; read its parts and make a `SkyCoord` of them
 x.vot: the table has no column 'place'; it has place.x, place.y
 x.vot: the column 'place' is in two frames: 'place.ra' in 'ICRS' and 'place.dec' in 'eq_FK5' of B1950
+[120.49999341] [-19.99999395]
 y.vot: the column 'transit' holds times in the format 'unix', which a VOTable does not have; make them again in days, `Time(t.mjd, format="mjd", scale=t.scale)`
 y.vot: the column 'place' holds positions in the frame 'barycentricmeanecliptic', which a VOTable does not have; transform them first, with `place.icrs`
 False
