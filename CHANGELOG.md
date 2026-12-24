@@ -1373,6 +1373,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   1.2 times. Last bits differ from 0.5.0's
   ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md), roadmap
   3.18.43).
+- **Sixteen more functions of `special` are fitted formulas now**, all but `zetac`, `kl_div` and
+  `shichi` faster than SciPy's: `erfinv`, `erfcinv` and `dawsn` are 40 times faster than in 0.5.0,
+  `k0`, `k1`, `k0e`, `k1e` and `sici` 20 to 50 times, `wofz`, `kn`, `fresnel`, `spherical_yn` and
+  `spherical_jn` 8 to 14 times, and `shichi`, `kl_div` and `zetac` 1.5 to 3 times. Last bits differ
+  from 0.5.0's, within the same stated accuracy, and `wofz`, which strayed to 62 units in the last
+  place near |x| = 7.8, now keeps to its 16
+  ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap
+  3.18.47).
 - A `WCS` maps many points on every core, with the same results: a million pixels to the sky take
   0.05 s on four cores, where they took 0.19 s, and back 0.04 s, where they took 0.17; with a SIP
   distortion 0.06 s and 0.10 s, where they took 0.25 and 0.54. On one core they take 12 to 50% less
