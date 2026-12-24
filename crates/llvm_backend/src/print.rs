@@ -191,11 +191,13 @@ impl<'db> Function<'_, '_, 'db> {
         form: Form,
     ) -> Result<(), Unsupported> {
         let llvm = self.types.value(ty)?;
+        let from = self.large_address(value, ty)?;
         let boxed = self.types.boxed(ty);
         let present = if boxed {
             self.emit(&format!("icmp ne ptr {value}, null"))
         } else {
-            self.emit(&format!("extractvalue {llvm} {value}, 1"))
+            let flag = Type::new(self.types.db, TypeKind::Primitive(types::Primitive::Bool));
+            self.held_part((value, &llvm), from.as_deref(), 1, flag)?
         };
         let (some, none, done) = (self.fresh_block(), self.fresh_block(), self.fresh_block());
         self.line(&format!("br i1 {present}, label %{some}, label %{none}"));
@@ -204,7 +206,7 @@ impl<'db> Function<'_, '_, 'db> {
             let inner = self.types.value(inner)?;
             self.emit(&format!("load {inner}, ptr {value}"))
         } else {
-            self.emit(&format!("extractvalue {llvm} {value}, 0"))
+            self.held_part((value, &llvm), from.as_deref(), 0, inner)?
         };
         self.print_value(stream, &held, inner, form)?;
         self.line(&format!("br label %{done}"));
@@ -225,12 +227,13 @@ impl<'db> Function<'_, '_, 'db> {
         items: &[Type<'db>],
     ) -> Result<(), Unsupported> {
         let llvm = self.types.value(ty)?;
+        let from = self.large_address(value, ty)?;
         self.print_text(stream, b"(");
         for (position, &item) in items.iter().enumerate() {
             if position > 0 {
                 self.print_text(stream, b", ");
             }
-            let held = self.emit(&format!("extractvalue {llvm} {value}, {position}"));
+            let held = self.held_part((value, &llvm), from.as_deref(), position, item)?;
             self.print_value(stream, &held, item, Form::Repr)?;
         }
         if items.len() == 1 {
@@ -256,11 +259,12 @@ impl<'db> Function<'_, '_, 'db> {
             return Err(self.printing(ty));
         }
         let llvm = self.types.value(ty)?;
+        let from = self.large_address(value, ty)?;
         self.print_text(stream, format!("{}(", names.class).as_bytes());
         for (position, (field, &field_ty)) in names.members.iter().zip(fields).enumerate() {
             let separator = if position == 0 { "" } else { ", " };
             self.print_text(stream, format!("{separator}{field}=").as_bytes());
-            let held = self.emit(&format!("extractvalue {llvm} {value}, {position}"));
+            let held = self.held_part((value, &llvm), from.as_deref(), position, field_ty)?;
             self.print_value(stream, &held, field_ty, Form::Repr)?;
         }
         self.print_text(stream, b")");

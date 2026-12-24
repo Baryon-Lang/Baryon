@@ -1446,6 +1446,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([#2671](https://github.com/Baryon-Lang/Baryon/issues/2671), found by Claude, roadmap 1.9.2176).
 - A percentage too large for an `f64`, with grouping and zeros, as in `f"{1.7e308:023_.1%}"`, pads
   `inf%` with plain zeros, as Python does (roadmap 1.13.40).
+- A `Fixed` array of thousands of numbers builds in a fraction of a second. The time and memory of
+  a build grew with the square of the length: `Fixed[f64, (8000,)]` took more than a minute, and
+  200,000 numbers more memory than most machines have. An array of up to 256 numbers builds as
+  before ([#2708](https://github.com/Baryon-Lang/Baryon/issues/2708), found by Claude, roadmap
+  1.9.2167).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

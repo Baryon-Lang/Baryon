@@ -16,6 +16,9 @@ array types, chosen by one question: is the shape known when the code is written
 `Fixed[f64, (3, 3)]` a 3 × 3 matrix. The rank (number of dimensions) of an `Array` is part of its
 type; the lengths of its dimensions are not.
 
+A `Fixed` array may have thousands of elements, but it stays on the stack, of which a program has
+8 MB on most machines, and every copy of it copies them all. Keep large data in an `Array`.
+
 ## NumBaryon
 
 NumBaryon is the name of Baryon's array and numerics layer: what NumPy is to Python. It is a name

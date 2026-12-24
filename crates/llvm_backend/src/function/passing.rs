@@ -56,7 +56,16 @@ impl Function<'_, '_, '_> {
             let slot = format!("%_{index}");
             let promoted = self.ssa.is_promoted(index);
             let LocalKind::Parameter { mode, .. } = &local.kind else {
-                if !promoted {
+                if index == 0 && self.types.large(local.ty) {
+                    // The caller's slot for the value returned is the return local itself.
+                    parameters.push(format!(
+                        "ptr noalias{} {slot}",
+                        self.types.pointee(local.ty)
+                    ));
+                    if self.holds_box(local.ty) {
+                        let _ = writeln!(entry, "  store {ty} zeroinitializer, ptr {slot}");
+                    }
+                } else if !promoted {
                     let _ = writeln!(entry, "  {slot} = alloca {ty}");
                     if self.types.boxed(local.ty) {
                         let _ = writeln!(entry, "  store ptr null, ptr {slot}");
@@ -75,8 +84,13 @@ impl Function<'_, '_, '_> {
                         // `%copied`, not `%c`: blocks are labelled `c0`, `c1`, ... and share
                         // the namespace (roadmap 1.9.1033, issues #1428 and #1313).
                         let _ = writeln!(entry, "  {slot} = alloca {ty}");
-                        let _ = writeln!(entry, "  %copied{index} = load {ty}, ptr {argument}");
-                        let _ = writeln!(entry, "  store {ty} %copied{index}, ptr {slot}");
+                        if self.types.large(local.ty) {
+                            let copy = self.large_copy(&slot, &argument, local.ty)?;
+                            let _ = writeln!(entry, "  {copy}");
+                        } else {
+                            let _ = writeln!(entry, "  %copied{index} = load {ty}, ptr {argument}");
+                            let _ = writeln!(entry, "  store {ty} %copied{index}, ptr {slot}");
+                        }
                         stored.push((slot.clone(), local.ty));
                         Passing::Copied
                     } else {

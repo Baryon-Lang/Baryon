@@ -153,11 +153,16 @@ impl<'db> Function<'_, '_, 'db> {
             let from = function.emit(&format!(
                 "getelementptr inbounds {llvm}, ptr {data}, i64 {from}"
             ));
-            let value = function.emit(&format!("load {llvm}, ptr {from}"));
+            let value = if function.types.large(element) {
+                function.load_large(&llvm, &from)
+            } else {
+                function.emit(&format!("load {llvm}, ptr {from}"))
+            };
+            let from = function.large_address(&value, element)?;
             let to = function.emit(&format!(
                 "getelementptr inbounds {llvm}, ptr {buffer}, i64 {to}"
             ));
-            function.line(&format!("store {llvm} {value}, ptr {to}"));
+            function.store_from(&to, (element, &llvm), &value, from.as_deref())?;
             // A whole-value store leaves padding undefined (roadmap 1.9.1126).
             function.zero_padding(&to, element)
         };

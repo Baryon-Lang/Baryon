@@ -57,6 +57,11 @@ impl<'db> Function<'_, '_, 'db> {
         };
         // `None`, the one member with no value, loads as nothing.
         let loaded = self.operand(operand)?;
+        // The member may be a part of the union it replaces, whose tag is written first.
+        let from = match &loaded {
+            Some((value, member)) => self.large_copied(value, *member)?,
+            None => None,
+        };
         let member = loaded
             .as_ref()
             .map_or_else(|| Type::new(self.types.db, TypeKind::None), |&(_, ty)| ty);
@@ -82,7 +87,7 @@ impl<'db> Function<'_, '_, 'db> {
         if let Some((value, _)) = loaded
             && let Repr::Value(value_type) = self.types.repr(member)?
         {
-            self.line(&format!("store {value_type} {value}, ptr {payload}"));
+            self.store_from(&payload, (member, &value_type), &value, from.as_deref())?;
             self.zero_padding(&payload, member)?;
             used = self.layout_of(member)?.size();
         }
@@ -178,9 +183,15 @@ impl<'db> Function<'_, '_, 'db> {
         };
         let llvm = self.types.union(ty)?;
         let bits = self.types.tag_bits(ty)?;
-        let slot = self.slot(&llvm);
-        self.line(&format!("store {llvm} {value}, ptr {slot}"));
-        let tag = self.emit(&format!("extractvalue {llvm} {value}, 0"));
+        let (slot, tag) = if let Some(from) = self.large_address(value, ty)? {
+            let tag = self.emit(&format!("load i{bits}, ptr {from}"));
+            (from, tag)
+        } else {
+            let slot = self.slot(&llvm);
+            self.line(&format!("store {llvm} {value}, ptr {slot}"));
+            let tag = self.emit(&format!("extractvalue {llvm} {value}, 0"));
+            (slot, tag)
+        };
         let done = self.fresh_block();
         let blocks: Vec<String> = members.iter().map(|_| self.fresh_block()).collect();
         let cases: Vec<String> = blocks
