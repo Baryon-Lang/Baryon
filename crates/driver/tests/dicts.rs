@@ -226,7 +226,7 @@ error: `setdefault` needs values that copy or are `str`, found `list[i64]`
   |
 8 |     print(d.setdefault("a", [1]))
   |           ^^^^^^^^^^^^^^^^^^^^^^ would copy the value out
-  = note: ask first, then borrow it: `if k in d:` and `d[k]`
+  = note: to group values, let the dict make each missing one: `d: defaultdict[str, list[i64]] = defaultdict(list)`, and then `d[k]`; or ask first, then borrow it: `if k in d:` and `d[k]`
 
 error: expected `dict[str, list[i64]]`, found `dict[str, i64]`
  --> main.byn:9:14

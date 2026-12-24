@@ -1632,6 +1632,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`collections.defaultdict` and `collections.deque`**, with Python's names:
   `groups[kind].append(name)` with no `if`, and a queue that takes from its front at no cost
   ([Grouping](docs/reference/collection-types.md#grouping-with-defaultdict), roadmap 1.7.112).
+- **`defaultdict[str, list[int]](list)`** with its types written in the call, and
+  `defaultdict(set)`; before, the first passed `baryon check` and stopped at the build. The
+  errors for `d.setdefault(k, []).append(x)` and `" ".join("ABC")` say what to write, and
+  `datetime.fromisoformat` takes half the time (roadmap 1.7.141).
 - **`string`**: `ascii_letters`, `digits`, `punctuation` and Python's other named sets of
   characters, and `capwords` ([`string`](docs/reference/python-modules.md#string), roadmap 1.7.114).
 - **`functools.reduce`**, with and without `initial`

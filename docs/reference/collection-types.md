@@ -384,7 +384,7 @@ def main():
 | `len(d)` | The number of entries |
 | `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy, a `T \| None` of a type that copies included, or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python, and is passed with the key as one call's arguments: on a variable `n` narrowed from `None`, `d.get(n.tag, n.name)` is an error, since moving `n.name` takes all of `n`, the key's too |
 | `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default. The default is computed first, as in Python, with the key, as for `get` |
-| `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get` |
+| `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get`; to group into lists, use a [`defaultdict`](#grouping-with-defaultdict) |
 | `d.update(other)` | Sets each entry of `other`, a dict of the same type, in `other`'s order. `other` keeps its entries: `d` takes a copy of each, lists included, so the keys and values must have one |
 | `d.clear()` | Removes every entry |
 | `del d[k]` | Removes the entry; a missing key panics |
@@ -467,9 +467,9 @@ def main():
     print(dict(lengths), max(lengths.values()))    # {'A': 10, 'G': 3} 10
 ```
 
-- **Its type is written on the variable**, since `defaultdict(list)` alone does not say what the
-  keys are or what the lists hold.
-- **What makes a value** is `list`, `dict`, `int`, `float`, `str` or `bool`, for an empty one of the
+- **Its type is written**, on the variable or in the call, `defaultdict[str, list[str]](list)`,
+  since `defaultdict(list)` alone does not say what the keys are or what the lists hold.
+- **What makes a value** is `list`, `dict`, `set`, `int`, `float`, `str` or `bool`, for an empty one of the
   values' type, or a function or `lambda` with no parameters: `defaultdict(lambda: 5)`. It is called
   once, when the `defaultdict` is made, and each new key gets a copy of what it gave. Python calls
   it for each key, which differs only for a function that gives something new each time.

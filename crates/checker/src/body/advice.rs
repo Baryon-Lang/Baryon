@@ -60,6 +60,9 @@ impl<'db> Body<'db> {
             {
                 Some(self.filling_note(node, *item))
             }
+            (TypeKind::List(item), TypeKind::Str) if *item == found => Some(format!(
+                "`list({value})` is the list of its characters, and `[{value}]` a list of one text"
+            )),
             (TypeKind::TextArray, TypeKind::OptionalArray(item))
                 if matches!(item.kind(self.db), TypeKind::Str) =>
             {
