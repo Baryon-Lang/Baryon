@@ -417,6 +417,6 @@ aperture statistics with a clipper that grows, in images whose every box is meas
 filling's ties are checked above. `plot_meshes_marks_the_measured_boxes` checks the marks against
 the centres Photutils marks.
 
-## Not built yet
+## Coming
 
 - The biweight as a clipper's `cenfunc` and `stdfunc`, which AstroPy 8.1 adds.

@@ -409,9 +409,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   [decision 0117](docs/decisions/0117-parameters-passed-in-one-way.md), issue #2707, roadmap
   1.9.2168).
 - Arguments that AstroPy and matplotlib keep in other places are given by name alone, so a value by
-  place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`,
-  and `errorbar`'s from `color` on, which matplotlib also takes by name alone. A program that gave
-  them by place is told to name them (roadmap 4.2.19.28).
+  place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`
+  and of one sky axis's, `ax.coords[0].grid`, and `errorbar`'s from `color` on, which matplotlib
+  also takes by name alone. A program that gave them by place is told to name them (roadmap
+  4.2.19.28).
 - **A caught error prints its message**, as in Python: `print(error)`, `str(error)` and
   `f"{error}"` of a `ValueError("no such mass")` write `no such mass`, where they wrote
   `ValueError(message='no such mass')`. `KeyError` and `OSError` are written as Python writes them,
@@ -1047,7 +1048,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   write: `Array.square(a)` with `a ** 2`, `a.tolist()` with `[x for x in a]`, `df.iloc` with
   `df[1:3]`, and `np.zeros(3)` with `Array.zeros(3)`. `df * 2.0`, `df > 1.0` and `df["a"] = 5.0`
   are errors that show the form for one column
-  ([Coming from NumPy](docs/guide/numpy.md#5-not-built-yet), roadmap 1.7.99).
+  ([Coming from NumPy](docs/guide/numpy.md#5-coming), roadmap 1.7.99).
 - **Sets**: `{1, 2}`, `set()`, `set(words)` and `{len(w) for w in words}`, with `in`, `add`,
   `remove`, `discard`, `update`, `|`, `&`, `-`, `^` and the comparisons. A set keeps the order its
   elements were added in, as a `dict` does
@@ -1464,7 +1465,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - The errors for the lines of NumPy's quickstart that are written another way show that way: `a[:, j]`
   and `a[i, j]` with arrays of positions, `c[1, ...]`, `Array(1, 2, 3)`, `Array.fromfunction`,
   `Array.ix_`, `newaxis`, `a.resize`, `a.view`, `id` and `exp` of complex numbers
-  ([Not built yet](docs/guide/numpy.md#5-not-built-yet), roadmap 1.14.36).
+  ([Coming](docs/guide/numpy.md#5-coming), roadmap 1.14.36).
 - A guide page sets each line of NumPy's quickstart beside what you write in Baryon
   ([NumPy's quickstart, line by line](docs/guide/numpy-quickstart.md), roadmap 0.8.29).
 - `raise ValueError`, the class alone, raises the error built with no arguments, and the built-in
@@ -4745,7 +4746,7 @@ Each fix, as merged. The list of bug issues closed comes after it.
   ([Units of measure](docs/reference/units.md), issue #1214, roadmap 1.9.452).
 - Fixed: a quantity passed to a generic function printed without its unit: `print(x)` with
   `x: T` wrote `2.0` for `2.0 * u.km`. It now writes `2.0 km`, in `print` and in f-strings
-  ([Units of measure](docs/reference/units.md#not-built-yet), issue #1216, roadmap 1.9.453).
+  ([Units of measure](docs/reference/units.md#coming), issue #1216, roadmap 1.9.453).
 - Fixed: a unit written from named units, such as `u.AU / (u.km / u.s)`, could convert one
   unit in the last place away from `AstroPy`: `(100.0 * u.AU / (30.0 * u.km / u.s)).to(u.s)`
   gave `498659569.0` where `AstroPy` gives `498659569.00000006`. The scale is now computed in

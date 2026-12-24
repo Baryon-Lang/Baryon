@@ -391,7 +391,7 @@ That digit-for-digit check holds when AstroPy runs on Baryon's [correctly rounde
 functions](array-functions.md#correct-rounding); an ordinary AstroPy's `sin`, `cos` and `atan2` can
 round a last bit differently.
 
-## Not built yet
+## Coming
 
 - An `EarthLocation` that holds arrays: `earth_geocentric_many` and `earth_geodetic_many` are the
   array path.

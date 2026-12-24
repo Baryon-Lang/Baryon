@@ -264,7 +264,7 @@ where NumPy builds `alpha * direction` first. `(a * b).sum()` and `a.dot(b)` add
 pairwise order, so they keep NumPy's bits too. Integer arithmetic is checked: an `int` array
 that overflows panics, where NumPy wraps around without a word.
 
-## 5. Not built yet
+## 5. Coming
 
 These NumPy habits do not compile today. Each is a gap to be filled, not a design choice, and
 [What works and what is coming](../reference/status.md#arrays) tracks them:

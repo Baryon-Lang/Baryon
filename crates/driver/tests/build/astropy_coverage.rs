@@ -12,7 +12,7 @@ use std::io;
 use std::path::Path;
 
 /// The statuses an entry may have, as the coverage list defines them.
-const STATUSES: [&str; 3] = ["Mapped", "Not provided", "Not yet built"];
+const STATUSES: [&str; 3] = ["Mapped", "Not provided", "Coming"];
 
 #[test]
 fn every_astropy_name_is_in_the_coverage_list() -> io::Result<()> {

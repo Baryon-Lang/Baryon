@@ -16,7 +16,7 @@ the rest of NumPy's statistics functions, with NumPy's names and results ([decis
 | `nansum`, `nanmean`, `nanstd`, `nanmin`, `nanmax`, `nanmedian`, `nanpercentile` | The statistics of [what is not NaN](#leaving-out-nans) | The same names |
 | `average(a, weights)` | The mean of `a` weighted by `weights` | `numpy.average(a, weights=weights)` |
 | `histogram2d(x, y, bins=10)` | The number of points in each cell of a grid, and the grid's edges in x and in y | `numpy.histogram2d(x, y, bins)` |
-| `histogram(a, bins=10, range=None, density=False, weights=None)` | The counts of `a` in equal bins or between given edges, and the bins' edges | `numpy.histogram` |
+| `histogram(a, bins=10, range=None, *, density=False, weights=None)` | The counts of `a` in equal bins or between given edges, and the bins' edges | `numpy.histogram` |
 | `cov(x, y)` | The 2 by 2 covariance matrix of `x` and `y` | `numpy.cov(x, y)` |
 | `corrcoef(x, y)` | The 2 by 2 matrix of correlation coefficients of `x` and `y` | `numpy.corrcoef(x, y)` |
 
@@ -273,7 +273,7 @@ def correlation(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
     return corrcoef(x, y)[0, 1]
 ```
 
-## Not built yet
+## Coming
 
 The first version takes rank-1 `f64` arrays. NumPy's `axis=` argument, several quantiles in
 one call, its other quantile methods, and arrays of other element types are not built: they need

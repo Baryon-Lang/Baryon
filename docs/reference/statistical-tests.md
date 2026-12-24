@@ -95,7 +95,7 @@ to 1 in 10^11. Three things differ:
 - Where the largest distance of `ks_2samp` is reached in several places, `statistic_location` is the
   first of them. SciPy's rounding picks one.
 
-## What is not built yet
+## Coming
 
 `axis=`, `nan_policy=` and `keepdims=`: the functions take rank-1 `Array[f64, 1]`s, and a test of
 each column is a loop over the columns. The tests of several samples take up to six. `ttest_ind`'s
