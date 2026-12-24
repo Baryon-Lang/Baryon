@@ -117,6 +117,7 @@ mod globs;
 mod gpu;
 mod large_blocks;
 mod location;
+mod matrix;
 mod memory;
 mod numbers;
 mod panic;
@@ -167,8 +168,9 @@ pub use abi::{
     baryon_rt_hdf5_drop, baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32,
     baryon_rt_hypot_f64, baryon_rt_input, baryon_rt_log_f32, baryon_rt_log_f64, baryon_rt_log2_f32,
     baryon_rt_log2_f64, baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_matrix_product_f32,
-    baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_netcdf_chunks,
-    baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
+    baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_multiply_matrices_f32,
+    baryon_rt_multiply_matrices_f64, baryon_rt_netcdf_chunks, baryon_rt_netcdf_define,
+    baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
     baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_element, baryon_rt_panic_exponent,
     baryon_rt_panic_index, baryon_rt_panic_item, baryon_rt_panic_key,
