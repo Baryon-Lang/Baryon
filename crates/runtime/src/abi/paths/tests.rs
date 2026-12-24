@@ -4,11 +4,12 @@ use super::*;
 use crate::abi::files::OsError;
 use crate::baryon_rt_deallocate;
 use crate::files::ErrorKind;
+use crate::length_word::byte_count;
 use std::mem::MaybeUninit;
 
 /// The text of an owned `str`, which it frees.
 fn take(text: &OwnedText) -> String {
-    let length = usize::try_from(text.length).unwrap();
+    let length = byte_count(text.length);
     // SAFETY: the runtime made `text` with `length` initialized bytes.
     let bytes = unsafe { std::slice::from_raw_parts(text.bytes, length) };
     let copy = String::from_utf8(bytes.to_vec()).unwrap();

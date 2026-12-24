@@ -116,6 +116,7 @@ mod format;
 mod globs;
 mod gpu;
 mod large_blocks;
+mod length_word;
 mod location;
 mod matrix;
 mod memory;

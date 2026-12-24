@@ -1,0 +1,165 @@
+//! Text read by position (roadmap 1.13.39), `text[i]` and `text[i:j]`, built and run: the same
+//! characters as Python gives for plain and accented text on both sides of the 64 bytes from
+//! which a text is marked, and in time that does not depend on the position.
+
+use super::{baryon_build, package, stderr};
+use std::io;
+use std::process::Command;
+
+/// Characters, slices, comparisons and lengths of texts made in every way that marks one: a
+/// literal, a method, an f-string, a text that grew and a join.
+const PROGRAM: &str = r#"
+def probe(text: str, start: int) -> int:
+    total = len(text)
+    n = len(text)
+    seed = start
+    for _ in range(30):
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        i = seed // 7 % n
+        j = i + seed // 1000 % (n - i + 1)
+        c = text[i].copy()
+        piece = text[i:j]
+        total += ord(c) + 3 * len(piece) + len(text[i:j:3])
+        if c == "a" or c < "é":
+            total += 7
+        if c in "xyz é":
+            total += 13
+        if piece < text:
+            total += 5
+        if text[::-1][n - 1 - i] == c:
+            total += 17
+        kept = c.copy()
+        kept += piece
+        kept += c
+        total += len(kept) + ord(kept[-1]) + len(kept.encode())
+    return total
+
+
+def main():
+    long = "abcdefghij" * 6
+    seeds = ["a", "é", "Ångström", long + "abc", long + "abcd", long + "abcé"]
+    seeds.append("z" * 90 + "日本")
+    counts: dict[str, int] = {}
+    texts: list[str] = []
+    for seed in seeds:
+        grown = ""
+        for c in seed:
+            grown += c
+        forms = [seed.copy(), seed.upper(), seed.replace("a", "é"), seed.replace("é", "e"), grown]
+        total = 0
+        for form in forms:
+            total += probe(form, 5)
+            total += probe(f"<{form}>", 6)
+            counts[form] = counts.get(form, 0) + 1
+            texts.append(form.copy())
+        print(total)
+    texts.sort()
+    joined = "|".join(texts)
+    print(len(counts), len(joined), probe(joined, 7), counts[long + "abcd"])
+    # Two million characters read by position: a search from the start for each takes hours.
+    many = "acgt" * 500000
+    matches = 0
+    for i in range(len(many)):
+        if many[i] == "g" and many[i:i + 2] == "gt":
+            matches += 1
+    print(matches)
+"#;
+
+/// The program prints what `CPython` prints, and ends in seconds.
+#[test]
+fn text_is_read_by_position() -> io::Result<()> {
+    let directory = package("text-positions", &[("main.byn", PROGRAM)])?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "68443\n\
+         99675\n\
+         90306\n\
+         93340\n\
+         94105\n\
+         95225\n\
+         1176388\n\
+         19 1499 77040 3\n\
+         500000\n"
+    );
+    Ok(())
+}
+
+/// Every way to make or change a text, for a long one with an accented letter nowhere, first, in
+/// the middle and last. `wrong` reads each by position and compares it with a walk from the
+/// start, which never uses the mark, so a text marked plain by mistake is counted.
+const MAKERS: &str = r#"
+import sys
+
+
+def wrong(text: str) -> int:
+    count = 0
+    i = 0
+    for c in text:
+        if text[i] != c or text[i:i + 1] != c:
+            count += 1
+        i += 1
+    if len(text) != i or text[:i] != text:
+        count += 1
+    return count
+
+
+def made(text: str, path: str) -> Raises[list[str], OSError | ValueError]:
+    half = len(text) // 2
+    grown = text[:half]
+    grown += text[half:]
+    doubled = text.copy()
+    doubled += doubled
+    late = "abcdefgh" * 9
+    late += text
+    late += "z"
+    with open(path, "w") as f:
+        f.write(text + "\n" + text)
+    with open(path) as f:
+        whole = f.read()
+    lines: list[str] = []
+    with open(path) as f:
+        for line in f:
+            lines.append(line.copy())
+    makers = [
+        text.copy(), text + "!", "!" + text, f"<{text}>", f"{text:>99}", text * 2, text[1:],
+        text[:half], text[half:], text[::-1], text[::2], text.upper(), text.lower(), text.title(),
+        text.strip("ab"), text.replace("b", "é"), text.replace("é", "e"), text.center(120),
+        "é".join([text.copy(), text.copy()]), text.encode().decode(), text.removeprefix("a"),
+        text.zfill(120), text.capitalize(), text.swapcase(), grown, doubled, late,
+    ]
+    makers.append(whole.copy())
+    for part in [text.split("c"), text.split(), whole.splitlines(), lines]:
+        for piece in part:
+            makers.append(piece.copy())
+    makers.sort()
+    return makers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    long = "abdefghij " * 8
+    total = 0
+    for text in [long.copy(), "é" + long, long + "é" + long, long + "é", "é" * 70]:
+        for maker in made(text, sys.argv[1]):
+            if wrong(maker) > 0:
+                print("wrong:", maker)
+            total += len(maker)
+    print(total)
+"#;
+
+/// No way of making a text marks one that holds an accented letter as plain.
+#[test]
+fn no_text_is_marked_plain_by_mistake() -> io::Result<()> {
+    let directory = package("text-makers", &[("main.byn", MAKERS)])?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program)
+        .arg(directory.join("text.txt"))
+        .output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "18032\n");
+    Ok(())
+}
