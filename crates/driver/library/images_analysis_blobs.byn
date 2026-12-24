@@ -44,7 +44,9 @@ def _checked_sizes(min_sigma: f64, max_sigma: f64) -> Raises[None, ValueError]:
     pixels, larger than any picture."""
     for sigma in [min_sigma, max_sigma]:
         if not 0.0 < sigma <= 1.0e6:
-            raise ValueError(f"min_sigma and max_sigma must be above 0 and at most 1e6, not {sigma}")
+            raise ValueError(
+                f"min_sigma and max_sigma must be above 0 and at most 1e6, not {sigma}",
+            )
 
 
 def _is_peak(stack: Array[f64, 3], layer: int, i: int, j: int) -> bool:
@@ -175,7 +177,8 @@ def blob_log(
     `threshold` is how much a spot must stand out, `None` for no limit; `threshold_rel` is the same
     as a share of the strongest one, and the higher of the two counts. Of two spots that share more
     than `overlap` of the smaller one's area only the larger is kept, the largest of all first.
-    Spots within `exclude_border` pixels of the edge are left out. With `log_scale` the sizes grow by the same factor each time.
+    Spots within `exclude_border` pixels of the edge are left out. With `log_scale` the
+    sizes grow by the same factor each time.
 
     Raises `ValueError` for a size outside 0 to a million, no size, an `overlap` outside 0 to 1, an
     `exclude_border` below 0, a picture without a pixel, and a picture so large with so many sizes
