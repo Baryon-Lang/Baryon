@@ -237,6 +237,25 @@ class Angle[V](Struct):
             self.value, self.unit, unit, decimal, sep, digits, alwayssign, pad, fields
         )
 
+    def to_string(
+        self: Angle[Array[f64, 1]],
+        unit: str = "",
+        decimal: bool = False,
+        sep: str = "fromunit",
+        precision: int | None = None,
+        alwayssign: bool = False,
+        pad: bool = False,
+        fields: int = 3,
+    ) -> Raises[list[str], ValueError]:
+        """The text of each angle, as one's `to_string` writes it (roadmap 4.2.18.42)."""
+        texts: list[str] = []
+        for value in self.value:
+            angle = made_angle(value, self.unit)
+            texts.append(
+                angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
+            )
+        return texts
+
     def __str__(self: Angle[f64]) -> str:
         """What `print` writes, AstroPy's text: `10d30m00s` in degrees, `10h30m00s` in hours."""
         return angle_shown(self.value, self.unit)
@@ -268,6 +287,32 @@ class Angle[V](Struct):
         at 180° is 10°."""
         wrap = angle_to(wrap_angle.value, wrap_angle.unit, self.unit)
         return made_angle(angle_wrap(self.value, self.unit, wrap), self.unit)
+
+    def wrap_at(
+        self: Angle[Array[f64, 1]], wrap_angle: Angle[f64],
+    ) -> Angle[Array[f64, 1]]:
+        """Many angles, each wrapped as `wrap_at` wraps one (roadmap 4.2.18.42)."""
+        wrap = angle_to(wrap_angle.value, wrap_angle.unit, self.unit)
+        return made_angles(angles_wrap(self.value, self.unit, wrap), self.unit)
+
+    def wrap_at(self: Angle[f64], wrap_angle: Quantity[_deg]) -> Angle[f64]:
+        """The same at a quantity: `angle.wrap_at(180.0 * u.deg)`."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(self: Angle[Array[f64, 1]], wrap_angle: Quantity[_deg]) -> Angle[Array[f64, 1]]:
+        """The same at a quantity."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(self: Angle[f64], wrap_angle: str) -> Raises[Angle[f64], ValueError]:
+        """The same at the angle a text writes, `angle.wrap_at("180d")`. Raises `ValueError` as
+        `Angle(text)` does."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(
+        self: Angle[Array[f64, 1]], wrap_angle: str,
+    ) -> Raises[Angle[Array[f64, 1]], ValueError]:
+        """The same at the angle a text writes. Raises `ValueError` as `Angle(text)` does."""
+        return self.wrap_at(Angle(wrap_angle))
 
     # Choosing among many angles, and comparing with a quantity (roadmap 4.2.18.18).
 
@@ -905,6 +950,20 @@ class Longitude[V](Struct):
         angle = made_angle(self.value, self.unit)
         return angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
 
+    def to_string(
+        self: Longitude[Array[f64, 1]],
+        unit: str = "",
+        decimal: bool = False,
+        sep: str = "fromunit",
+        precision: int | None = None,
+        alwayssign: bool = False,
+        pad: bool = False,
+        fields: int = 3,
+    ) -> Raises[list[str], ValueError]:
+        """The text of each longitude, as one's `to_string` writes it (roadmap 4.2.18.42)."""
+        angles = made_angles(self.value, self.unit)
+        return angles.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
+
     def __str__(self: Longitude[f64]) -> str:
         """What `print` writes, AstroPy's text: `10d30m00s` in degrees, `10h30m00s` in hours."""
         return angle_shown(self.value, self.unit)
@@ -933,6 +992,33 @@ class Longitude[V](Struct):
     def wrap_at(self: Longitude[f64], wrap_angle: Angle[f64]) -> Angle[f64]:
         """The longitude as an `Angle` wrapped at `wrap_angle`, as `Angle.wrap_at` wraps one."""
         return made_angle(self.value, self.unit).wrap_at(wrap_angle)
+
+    def wrap_at(
+        self: Longitude[Array[f64, 1]], wrap_angle: Angle[f64],
+    ) -> Angle[Array[f64, 1]]:
+        """Many longitudes as an `Angle`, each wrapped at `wrap_angle` (roadmap 4.2.18.42)."""
+        return made_angles(self.value, self.unit).wrap_at(wrap_angle)
+
+    def wrap_at(self: Longitude[f64], wrap_angle: Quantity[_deg]) -> Angle[f64]:
+        """The same at a quantity: `c.ra.wrap_at(180.0 * u.deg)`."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(
+        self: Longitude[Array[f64, 1]], wrap_angle: Quantity[_deg],
+    ) -> Angle[Array[f64, 1]]:
+        """The same at a quantity."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(self: Longitude[f64], wrap_angle: str) -> Raises[Angle[f64], ValueError]:
+        """The same at the angle a text writes, `c.ra.wrap_at("180d")`. Raises `ValueError` as
+        `Angle(text)` does."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(
+        self: Longitude[Array[f64, 1]], wrap_angle: str,
+    ) -> Raises[Angle[Array[f64, 1]], ValueError]:
+        """The same at the angle a text writes. Raises `ValueError` as `Angle(text)` does."""
+        return self.wrap_at(Angle(wrap_angle))
 
     # Choosing among many longitudes, and comparing with a quantity (roadmap 4.2.18.18).
 
