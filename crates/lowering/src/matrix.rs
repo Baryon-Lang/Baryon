@@ -21,8 +21,12 @@
 //! faster ([`LEAST_PRODUCTS`]). The runtime multiplies them in cache blocks on every core, in the
 //! same order for each entry, so the choice does not change a bit (roadmap 3.10.15). In a
 //! package built with `--blas` (decision 0040, roadmap 3.10.2) every such product calls the
-//! system BLAS, which does not keep that order, so the last bits can differ. Vectors, `Fixed`
-//! arrays, integers and mixed element types keep the loops.
+//! system BLAS, which does not keep that order, so the last bits can differ.
+//!
+//! An `Array` matrix times a vector of the same float type calls `matrix_vector` of
+//! `<std>/arrays_products.byn` when it takes [`LEAST_SHARED`] products or more: the same loops, with
+//! the rows shared among the cores, so with the same bits (roadmap 3.10.19). A vector times a
+//! matrix, `Fixed` arrays, integers and mixed element types keep the loops.
 
 use crate::builder::Builder;
 use mir::{
@@ -39,6 +43,10 @@ const LEAST_PRODUCTS: i128 = 1728;
 /// The fewest rows, inner length and columns of a product the runtime computes faster than the
 /// loops. It copies both operands first, which fewer sums an element do not repay.
 const LEAST_LENGTH: i128 = 4;
+
+/// The products, `rows * inner`, from which a matrix times a vector is faster with its rows shared
+/// among the cores: about 80 microseconds of work on one, where starting the threads takes 15.
+const LEAST_SHARED: i128 = 200_000;
 
 impl<'db> Builder<'db> {
     /// Whether `node` is the binary operation `a @ b`.
@@ -92,14 +100,22 @@ impl<'db> Builder<'db> {
         let arrays = [left_type, right_type]
             .iter()
             .all(|ty| matches!(ty.kind(self.db), TypeKind::Array { .. }));
-        let callable = float
-            && arrays
-            && (left_rank, right_rank) == (2, 2)
-            && (left_element, right_element) == (element, element);
+        let alike = float && arrays && (left_element, right_element) == (element, element);
+        let callable = alike && (left_rank, right_rank) == (2, 2);
+        let shared = (alike && (left_rank, right_rank) == (2, 1))
+            .then(|| self.library_function("arrays_products", "matrix_vector"))
+            .flatten();
         let blas = *self.package.blas(self.db);
         let multiply = |builder: &mut Self, call: bool| {
             if call {
-                builder.multiply_call(blas, &left, &right, result, node);
+                let callee =
+                    shared.map_or(Callee::Builtin(Builtin::MatrixProduct { blas }), |item| {
+                        Callee::Function {
+                            item,
+                            type_arguments: vec![element],
+                        }
+                    });
+                builder.multiply_call(callee, &left, &right, result, node);
             } else {
                 builder.loops(
                     &left,
@@ -112,7 +128,11 @@ impl<'db> Builder<'db> {
                 );
             }
         };
-        if callable && !blas {
+        if shared.is_some() {
+            let products = self.product_count(&[&lengths[0], &inner], node);
+            let large = self.at_least(products, LEAST_SHARED, node);
+            self.choose(large, node, multiply);
+        } else if callable && !blas {
             let large = self.many_products([&lengths[0], &inner, &lengths[1]], node);
             self.choose(large, node, multiply);
         } else {
@@ -122,10 +142,11 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Use(moved), node);
     }
 
-    /// `result = left @ right` by a [`Builtin::MatrixProduct`] call.
+    /// `result = left @ right` by a call of `callee`, a [`Builtin::MatrixProduct`] or the library's
+    /// function for a matrix and a vector.
     fn multiply_call(
         &mut self,
-        blas: bool,
+        callee: Callee<'db>,
         left: &Place,
         right: &Place,
         result: Local,
@@ -133,7 +154,7 @@ impl<'db> Builder<'db> {
     ) {
         let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
         self.then(node, |target| TerminatorKind::Call {
-            callee: Callee::Builtin(Builtin::MatrixProduct { blas }),
+            callee,
             arguments: vec![
                 Argument::Borrow(left.clone()),
                 Argument::Borrow(right.clone()),
@@ -146,42 +167,43 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether a product of the `lengths` rows, inner length and columns is large enough for the
-    /// runtime: at least [`LEAST_PRODUCTS`], and [`LEAST_LENGTH`] in each length. The number of
-    /// products cannot overflow an `int`: its square is the product of the sizes of the two
-    /// operands and the result, each an array in memory, of fewer than `2**42` elements.
+    /// runtime: at least [`LEAST_PRODUCTS`], and [`LEAST_LENGTH`] in each length.
     fn many_products(&mut self, lengths: [&Operand<'db>; 3], node: NodeId) -> Operand<'db> {
+        let products = self.product_count(&lengths, node);
+        let many = self.at_least(products, LEAST_PRODUCTS, node);
+        let long = lengths.map(|length| self.at_least(length.clone(), LEAST_LENGTH, node));
+        let boolean = self.boolean_type();
+        long.into_iter().fold(many, |all, long| {
+            let both = self.temporary(boolean, node);
+            let value = Rvalue::Binary(BinaryOperator::BitAnd, all, long);
+            self.assign(Place::from(both), value, node);
+            Operand::Copy(Place::from(both))
+        })
+    }
+
+    /// The number of products `@` adds up: the lengths of the loops it takes, multiplied. It
+    /// cannot overflow an `int`: its square is at most the product of the sizes of the two
+    /// operands and the result, each an array in memory, of fewer than `2**42` elements.
+    fn product_count(&mut self, lengths: &[&Operand<'db>], node: NodeId) -> Operand<'db> {
         let int = self.int_type();
         let products = self.temporary(int, node);
         let count = || Operand::Copy(Place::from(products));
-        let [rows, inner, columns] = lengths.map(Clone::clone);
-        for (left, right) in [(rows.clone(), inner.clone()), (count(), columns.clone())] {
-            self.assign(
-                Place::from(products),
-                Rvalue::Binary(BinaryOperator::Multiply, left, right),
-                node,
-            );
+        let one = Rvalue::Use(Operand::Constant(Constant::integer(int, 1)));
+        self.assign(Place::from(products), one, node);
+        for &length in lengths {
+            let more = Rvalue::Binary(BinaryOperator::Multiply, count(), length.clone());
+            self.assign(Place::from(products), more, node);
         }
-        let boolean = self.boolean_type();
-        let mut test = |test, left, right| {
-            let holds = self.temporary(boolean, node);
-            self.assign(Place::from(holds), Rvalue::Binary(test, left, right), node);
-            Operand::Copy(Place::from(holds))
-        };
-        let [products, rows, inner, columns] = [
-            (count(), LEAST_PRODUCTS),
-            (rows, LEAST_LENGTH),
-            (inner, LEAST_LENGTH),
-            (columns, LEAST_LENGTH),
-        ]
-        .map(|(length, least)| {
-            let least = Operand::Constant(Constant::integer(int, least));
-            test(BinaryOperator::GreaterEqual, length, least)
-        });
-        [rows, inner, columns]
-            .into_iter()
-            .fold(products, |all, long| {
-                test(BinaryOperator::BitAnd, all, long)
-            })
+        count()
+    }
+
+    /// Whether the `int` `count` is at least `least`.
+    fn at_least(&mut self, count: Operand<'db>, least: i128, node: NodeId) -> Operand<'db> {
+        let least = Operand::Constant(Constant::integer(self.int_type(), least));
+        let holds = self.temporary(self.boolean_type(), node);
+        let test = Rvalue::Binary(BinaryOperator::GreaterEqual, count, least);
+        self.assign(Place::from(holds), test, node);
+        Operand::Copy(Place::from(holds))
     }
 
     /// The loop nest of `left @ right` into the temporary `result`, whose shape is `lengths`, with

@@ -254,6 +254,64 @@ def main():
     assert_eq!(status, Some(0));
 }
 
+/// A matrix times a vector has the bits of the plain loops on either side of the size from which the
+/// cores share its rows (roadmap 3.10.19): of `f64` and `f32`, of views, with infinities and NaN,
+/// with the vector replaced by the product, and in a function called from a parallel loop.
+#[test]
+fn a_matrix_times_a_vector_on_every_core_has_the_bits_of_the_loops() {
+    let program = "\
+from math import inf, nan
+from random import Philox
+
+
+def filled[T: Float](a: InOut[Array[T, 2]], seed: int):
+    rng = Philox(seed)
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            a[i, j] = (T(rng.uniform()) - T(0.5)) * T(1e6)
+
+
+def differing[T: Float](a: Array[T, 2], x: Array[T, 1], y: Array[T, 1]) -> int:
+    count = abs(len(y) - a.shape[0])
+    for i in range(len(y)):
+        total = T(0.0)
+        for p in range(len(x)):
+            total += a[i, p] * x[p]
+        if y[i] != total and not (y[i] != y[i] and total != total):
+            count += 1
+    return count
+
+
+def check[T: Float](rows: int, columns: int, like: T) -> int:
+    a = Array.zeros((rows, columns), T)
+    x = Array.zeros((columns, 3), T)
+    filled(a, rows)
+    filled(x, columns)
+    return differing(a, x[:, 1], a @ x[:, 1])
+
+
+def main():
+    for shape in [(199, 1000), (200, 1000), (100001, 2), (2, 100000), (1, 200000), (0, 9), (9, 0)]:
+        print(check(shape[0], shape[1], 1.0), check(shape[0], shape[1], f32(1.0)), end=\" \")
+    a = Array.zeros((900, 950))
+    x = Array.ones((900,))
+    filled(a, 3)
+    a[899, 57] = inf
+    a[450, 58] = nan
+    old = x.copy()
+    x = a[::-1, 50:] @ x
+    print(differing(a[::-1, 50:], old, x), x[0], x[449], end=\" \")
+    wrong = 0
+    for k in prange(6):
+        wrong += check(500 + k, 401, 1.0)
+    print(wrong)
+";
+    let (printed, status, report) = run("array-matrix-vector", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(printed, "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 inf nan 0\n");
+    assert_eq!(status, Some(0));
+}
+
 /// Each array method or product that cannot give a value panics with what went wrong and
 /// where: `min` of an empty array, a dot product of different lengths, and `@` of a matrix
 /// whose columns do not match the vector's length; and, in a debug build, an integer `@`

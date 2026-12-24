@@ -1498,6 +1498,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   cache blocks, in the widest vector registers of the processor it runs on, and on every core.
   Two 1000 × 1000 matrices take 45 ms on one core and 13 ms on four, from 277 ms
   ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.15).
+- **`@` of a large matrix and a vector runs on every core**, with the same bits: 3000 × 3000 `f64`s
+  take 1.3 ms on four cores, where they took 5.1
+  ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.19).
 - **FITS images read on every core.** `hdu.data`, `fits.getdata` and the rows of `hdu.section[...]`
   go from the file into the array in one step: on 4 cores a 256 MB image takes 40 ms, from 90, and
   2,000 of its 8,000 rows 12 ms, from 48
