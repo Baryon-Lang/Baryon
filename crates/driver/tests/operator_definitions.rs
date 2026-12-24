@@ -166,6 +166,34 @@ def main():
     );
 }
 
+/// An operand with an error of its own gets no second one from an operator with several
+/// definitions: which was meant is not known (roadmap 4.2.18.30).
+#[test]
+fn an_operand_with_an_error_is_not_ambiguous_too() {
+    let program = r"
+class Length(Struct):
+    x: f64
+
+    def __eq__(self, other: Length) -> bool:
+        return self.x == other.x
+
+    def __eq__(self, other: f64) -> bool:
+        return self.x == other
+
+
+def main():
+    print(Length(1.0) == missing)
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: undefined name `missing`
+  --> main.byn:12:26
+   |
+12 |     print(Length(1.0) == missing)
+   |                          ^^^^^^^ not defined in this scope"
+    );
+}
+
 /// A quantity on the left of a class whose definitions differ in the unit they keep: a unit with
 /// no definition is refused with what to write, `a + 3.0 * u.arcmin`, and one with a definition is
 /// clean (roadmap 4.2.18.24).

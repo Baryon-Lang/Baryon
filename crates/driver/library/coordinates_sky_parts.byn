@@ -308,8 +308,8 @@ def moved_place(
     message when `pmsafe` fails."""
     if start is None:
         raise ValueError(
-            "This object has no associated `obstime`. apply_space_motion() must receive "
-            + "an obstime"
+            "This object has no associated `obstime`. apply_space_motion() must "
+            + "receive a time difference, `dt`, and not a new obstime."
         )
     if not has_rates(pm_lon_coslat, pm_lat) or moved:
         raise ValueError("SkyCoord requires velocity data to evolve the position.")
