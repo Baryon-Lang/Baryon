@@ -61,6 +61,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- [Coming from Python](docs/guide/coming-from-python.md), a guide page in the order of Python's
+  official tutorial: each program in Python and in Baryon, printing the same, and what had to
+  change (roadmap 0.8.27, 1.7.121, [#2859](https://github.com/Baryon-Lang/Baryon/pull/2859)).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
