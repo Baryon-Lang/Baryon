@@ -234,6 +234,27 @@ pub unsafe extern "C" fn baryon_rt_dict_next(
     table.next(layout, position)
 }
 
+/// The position of the newest key, the last in insertion order, or -1 when there is none,
+/// including when `table` is null: what `s.pop()` of a set takes out. The cost is the same at any
+/// size.
+///
+/// # Safety
+///
+/// `table` is null or a table from [`baryon_rt_dict_insert`] that has not been freed.
+///
+/// # Example
+///
+/// ```
+/// // SAFETY: a null table is an empty `dict`.
+/// assert_eq!(unsafe { runtime::baryon_rt_dict_last(std::ptr::null()) }, -1);
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_dict_last(table: *const Table) -> i64 {
+    // SAFETY: the caller guarantees `table` is null or a live table, used only for this call.
+    unsafe { table.as_ref() }.map_or(-1, Table::last)
+}
+
 /// The number of keys in the table, 0 when `table` is null: `len(d)`. Compiled code reads the
 /// count from the table itself; this is the same answer for code that does not know the layout.
 ///
