@@ -662,8 +662,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
-- `a.max(axis=k)` and `a.min(axis=k)` along the last axes take a sixth of the time on large `f64`
-  arrays, 1.5 ms for 2048 × 2048, and `convolve1d`, `correlate1d` and `gaussian_filter1d` of long
+- `a.max(axis=k)` and `a.min(axis=k)` along the last axes take from a half to a quarter of the
+  time on `f64` arrays, 1.4 ms for 2048 × 2048, and `convolve1d`, `correlate1d` and `gaussian_filter1d` of long
   lines a third, on every core, with the same bits (roadmap 3.10.18).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
