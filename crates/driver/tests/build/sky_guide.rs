@@ -129,8 +129,8 @@ fn the_page_on_times_prints_what_it_says() -> io::Result<()> {
     Ok(())
 }
 
-/// Every frame printed by itself, with no attributes, some and all of them, and the equinox of those
-/// that have one (roadmap 4.2.18.35).
+/// Every frame printed by itself, with no attributes, some and all of them, and the equinox of
+/// those that have one (roadmap 4.2.18.35).
 #[test]
 fn a_frame_by_itself_prints_as_in_astropy() -> io::Result<()> {
     let ran = printed(

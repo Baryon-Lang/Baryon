@@ -343,7 +343,9 @@ class TimeDelta[V](Struct, Copy):
 
     def _after(self: TimeDelta[f64], other: TimeDelta) -> f64:
         """How much longer this interval is than `other`, by `_longer`."""
-        return _longer(self.jd1, self.jd2, self._scale_code, other.jd1, other.jd2, other._scale_code)
+        return _longer(
+            self.jd1, self.jd2, self._scale_code, other.jd1, other.jd2, other._scale_code,
+        )
 
     def __eq__(self: TimeDelta[f64], other: TimeDelta) -> bool:
         """Whether the two intervals are the same length."""
@@ -581,7 +583,9 @@ class TimeDelta[V](Struct, Copy):
         interval, plain numbers. `((times - t0) / period).value % 1.0` folds a light curve."""
         return (self.jd / other.value) * _one
 
-    def __truediv__(self: TimeDelta[Array[f64, 1]], other: TimeDelta) -> Quantity[Array[f64, 1], _one]:
+    def __truediv__(
+        self: TimeDelta[Array[f64, 1]], other: TimeDelta,
+    ) -> Quantity[Array[f64, 1], _one]:
         """`dts / dt`: how many times `dt` goes into each interval, plain numbers."""
         return ((self.jd1 + self.jd2) / (other.jd1 + other.jd2)) * _one
 

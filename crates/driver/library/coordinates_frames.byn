@@ -296,7 +296,8 @@ class BarycentricMeanEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return frame_alone("BarycentricMeanEcliptic", [equinox_text(self._equinox1, self._equinox2)])
+        equinox = equinox_text(self._equinox1, self._equinox2)
+        return frame_alone("BarycentricMeanEcliptic", [equinox])
 
 
 class Supergalactic(Struct, Copy):
@@ -350,4 +351,5 @@ class BarycentricTrueEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return frame_alone("BarycentricTrueEcliptic", [equinox_text(self._equinox1, self._equinox2)])
+        equinox = equinox_text(self._equinox1, self._equinox2)
+        return frame_alone("BarycentricTrueEcliptic", [equinox])

@@ -92,7 +92,9 @@ class HeliocentricMeanEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return ecliptic_alone("HeliocentricMeanEcliptic", self._equinox1, self._equinox2, self.obstime)
+        return ecliptic_alone(
+            "HeliocentricMeanEcliptic", self._equinox1, self._equinox2, self.obstime,
+        )
 
 
 class HeliocentricTrueEcliptic(Struct, Copy):
@@ -135,7 +137,9 @@ class HeliocentricTrueEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return ecliptic_alone("HeliocentricTrueEcliptic", self._equinox1, self._equinox2, self.obstime)
+        return ecliptic_alone(
+            "HeliocentricTrueEcliptic", self._equinox1, self._equinox2, self.obstime,
+        )
 
 
 class GeocentricMeanEcliptic(Struct, Copy):
@@ -178,7 +182,9 @@ class GeocentricMeanEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return ecliptic_alone("GeocentricMeanEcliptic", self._equinox1, self._equinox2, self.obstime)
+        return ecliptic_alone(
+            "GeocentricMeanEcliptic", self._equinox1, self._equinox2, self.obstime,
+        )
 
 
 class GeocentricTrueEcliptic(Struct, Copy):
@@ -221,7 +227,9 @@ class GeocentricTrueEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return ecliptic_alone("GeocentricTrueEcliptic", self._equinox1, self._equinox2, self.obstime)
+        return ecliptic_alone(
+            "GeocentricTrueEcliptic", self._equinox1, self._equinox2, self.obstime,
+        )
 
 
 class PrecessedGeocentric(Struct, Copy):
