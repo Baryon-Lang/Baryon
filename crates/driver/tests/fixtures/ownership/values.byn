@@ -292,3 +292,28 @@ def stored_flagged():
         keeper.count += 1
         if k == 1:
             stored_flagged_take(keeper)
+
+
+# site: writes_itself
+# A class whose `__str__` and `__repr__` build the text `print` writes (decision 0108): the text is
+# dropped once it is written, for a variable, a new value, and one inside a list, a tuple or an
+# optional.
+class WritesItself(Struct):
+    item: ITEM
+
+    def __str__(self) -> str:
+        return f"<{size(self.item)}>"
+
+    def __repr__(self) -> str:
+        return f"WritesItself({self})"
+
+
+def writes_itself_maybe(there: bool) -> WritesItself | None:
+    return WritesItself(NEW1) if there else None
+
+
+def writes_itself():
+    a = WritesItself(NEW1)
+    print(a, WritesItself(NEW2), [WritesItself(NEW1)], (WritesItself(NEW2), 1))
+    print(f"{a} {a!r} {WritesItself(NEW1)}", str(a), str(WritesItself(NEW2)))
+    print(writes_itself_maybe(flag(1)), writes_itself_maybe(flag(0)))

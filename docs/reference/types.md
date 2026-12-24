@@ -405,6 +405,8 @@ def report(step: i64, name: str, energy: f64) -> str:
 - **What `repr` writes** is what `print` writes inside a list. So an array is `[1. 2.]` where Python
   writes `array([1., 2.])`, an enum member is `Color.RED` where Python writes `<Color.RED: 1>`, and
   a quantity is `3.0 km`.
+- **A class decides for itself**: `f"{x:.2f}"` calls its
+  [`__format__`](structs.md#how-a-class-prints-__str__-and-__repr__), when it defines one.
 - **Not built yet:** a specification on a value other than a number, `bool` or `str`, such as
   `{xs:>10}`, for which you write `{xs!s:>10}`; the `z` flag; the `n` and `c` type letters; `!a`;
   and `\N{name}` escapes.

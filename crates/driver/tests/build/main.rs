@@ -348,6 +348,7 @@ mod segments;
 mod sequence_comparisons;
 mod series_tables;
 mod shapes;
+mod shown;
 mod shown_holders;
 mod signed_literals;
 mod sky_altaz;

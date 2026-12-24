@@ -15,8 +15,7 @@ pub struct Module<'a, 'db> {
     pub(crate) types: ty::Types<'a, 'db>,
     /// The symbol of a function instance: an item with its type arguments.
     symbol: &'a dyn Fn(&Item<'db>, &[Type<'db>]) -> String,
-    /// Each definition, in the order they were made: a function with the outlined `prange`
-    /// bodies only it calls, or the C `main`.
+    /// Each definition, in order: a function with the `prange` bodies only it calls, or `main`.
     pub(crate) definitions: Vec<Definition>,
     /// The messages and source locations failed checks point to.
     pub(crate) constants: constants::Constants<'a>,
@@ -44,6 +43,7 @@ impl<'a, 'db> Module<'a, 'db> {
                 names,
                 destructor: &crate::destructors::none,
                 copier: &crate::copies::none,
+                shown_by: &crate::shown::none,
                 compile: &crate::device_loop::none,
                 helper: &crate::helpers::none,
             },
