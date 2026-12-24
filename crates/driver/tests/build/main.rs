@@ -346,6 +346,7 @@ mod process;
 mod programs;
 mod quad;
 mod quad_weight;
+mod raised_classes;
 mod rbf;
 mod rect_bivariate_spline;
 mod recursion;

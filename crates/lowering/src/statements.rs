@@ -474,8 +474,20 @@ impl<'db> Builder<'db> {
         let Some(value) = self.tree.child(statement, Role::Value) else {
             return self.raise_again(statement);
         };
-        let error = self.operand(value);
-        self.fail(error, self.ty(value), statement);
+        let ty = self.ty(value);
+        let named = matches!(
+            self.tree.kind(value),
+            SyntaxKind::Name | SyntaxKind::Attribute
+        );
+        let error = if named && self.typed.call(value).is_some() {
+            // `raise ValueError`, the class alone, is a call of it with no arguments.
+            let error = self.temporary(ty, value);
+            self.call(Place::from(error), value);
+            Operand::Move(Place::from(error))
+        } else {
+            self.operand(value)
+        };
+        self.fail(error, ty, statement);
     }
 
     /// The `bool` value of a condition. Owning temporaries it made are dropped before control

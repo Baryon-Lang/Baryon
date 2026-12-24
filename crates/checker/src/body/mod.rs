@@ -162,6 +162,7 @@ mod private_warnings;
 mod process;
 mod properties;
 mod quantities;
+mod raised_classes;
 mod random;
 mod reductions;
 pub(crate) mod relations;
