@@ -1,6 +1,8 @@
 """`df["A"].isin([...])`, written in Baryon: which elements of an array equal one of a list of
 values, as pandas's `Series.isin` tells (roadmap 3.13.35).
 
+`table_name` finds what a file calls a field, for the readers' `columns=`.
+
 The compiler calls these functions; a program cannot import this file. The values come as a list
 or as an array, so each kind of element has a function for either.
 """
@@ -87,3 +89,9 @@ def isin_text_list(column: Array[str, 1], values: list[str]) -> Array[bool, 1]:
 def isin_text_array(column: Array[str, 1], values: Array[str, 1]) -> Array[bool, 1]:
     """`isin_text_list` with the values in an array."""
     return isin_text_list(column, [value.copy() for value in values])
+
+
+def table_name(text: str) -> str:
+    """A column's name in a file, which the program gave in `columns=` of `read_csv`,
+    `Table.read` or `Table.write`, again, for the list of names."""
+    return text.copy()
