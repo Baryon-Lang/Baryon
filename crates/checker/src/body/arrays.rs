@@ -36,15 +36,15 @@ use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// The methods version 0 defines on a `Fixed` array, for messages.
 const FIXED_METHODS: &str = concat!(
-    "`copy`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `reshape` ",
-    "and `fill`"
+    "`copy`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `reshape`, ",
+    "`transpose` and `fill`"
 );
 
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
-    "`clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, ",
-    "`nunique`, `argmax`, `argmin`, `cumsum`, `cumprod`, `sort` and `nonzero`"
+    "`clip`, `reshape`, `transpose`, `flatten`, `fill`, `tofile`, `tobytes` and, for one ",
+    "dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod`, `sort` and `nonzero`"
 );
 
 impl<'db> Body<'db> {
@@ -64,7 +64,9 @@ impl<'db> Body<'db> {
             "savetxt" => return self.array_savetxt(node, arguments),
             "load" => return self.array_load(node, arguments, expected),
             "save" => return self.array_save(node, arguments),
-            "concatenate" | "stack" => return self.array_joined(node, name, arguments),
+            "concatenate" | "stack" | "vstack" | "hstack" => {
+                return self.array_joined(node, name, arguments);
+            }
             "arange" | "linspace" | "diff" => {
                 return self.array_library(node, "arrays", name, arguments);
             }
@@ -350,6 +352,7 @@ impl<'db> Body<'db> {
         Some(match (name, arguments.positional.as_slice()) {
             ("copy" | "round", []) => base,
             ("reshape", _) => self.reshape(node, (base, element), arguments),
+            ("transpose", _) => self.transpose_call(node, base, arguments),
             ("sum" | "prod" | "min" | "max", []) if arguments.keywords.is_empty() => reduced,
             ("sum" | "prod" | "min" | "max", _) => {
                 self.axis_or_whole(node, (base, reduced), name, arguments)
@@ -397,7 +400,7 @@ impl<'db> Body<'db> {
     }
 
     /// A method only an `Array` has, `tofile`, `tobytes`, `astype`, `decode`, `clip`,
-    /// `sort`, `nonzero` or `round` with places, or `None` for any other name.
+    /// `flatten`, `sort`, `nonzero` or `round` with places, or `None` for any other name.
     fn array_only_method(
         &mut self,
         node: NodeId,
@@ -410,13 +413,14 @@ impl<'db> Body<'db> {
             "tofile" | "tobytes" | "astype" => self.array_only(node, name, base, arguments),
             "decode" => self.decode(node, base, arguments),
             "clip" | "nonzero" => self.numpy_method(node, name, (base, element), arguments),
+            "flatten" => self.flattened(node, element, arguments),
             "sort" => self.sorted_in_place(node, base, arguments),
             "round" if given => self.numpy_method(node, name, (base, element), arguments),
             _ => return None,
         })
     }
 
-    /// `a.shape` or `a.size` on an array, or `None` when `base` is not an array.
+    /// `a.shape`, `a.size`, `a.ndim` or `a.T` on an array, or `None` when `base` is not an array.
     pub(super) fn array_attribute(
         &mut self,
         node: NodeId,
@@ -437,7 +441,7 @@ impl<'db> Body<'db> {
         }
         Some(match name {
             "shape" => Type::new(self.db, TypeKind::Tuple(vec![int; rank])),
-            "size" => int,
+            "size" | "ndim" => int,
             "T" => self.transpose(node, base),
             // `a.unchecked[i]` inside `with unsafe:` reads like `a[i]`, with no bounds check, so
             // outside one it is an error (decision 0010; roadmap 1.9.1002, Neon's issue #1372).
@@ -454,7 +458,7 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not defined",
-                    Some("an array has `shape`, `size` and, at rank 2, `T`"),
+                    Some("an array has `shape`, `size`, `ndim` and, at rank 2, `T`"),
                 )
             }
         })
