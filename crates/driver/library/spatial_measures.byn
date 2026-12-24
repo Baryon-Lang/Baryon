@@ -139,6 +139,8 @@ def _surprise(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
     0."""
     u_sum = u.sum()
     v_sum = v.sum()
+    if u_sum == 0.0 or v_sum == 0.0:
+        return nan
     total = 0.0
     for k in range(len(u)):
         p = u[k] / u_sum
