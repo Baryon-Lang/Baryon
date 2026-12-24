@@ -40,6 +40,9 @@ from astrobaryon_time_many import (
     numbers_in as _numbers_in, numbers_written as _numbers_written, texts_in as _texts_in,
     texts_written as _texts_written,
 )
+from astrobaryon_time_order import (
+    first_of as _first_of, in_order as _in_order, last_of as _last_of, mean_of as _mean_of,
+)
 from astrobaryon_time_rules import (
     JD as _JD, MJD as _MJD, ISO as _ISO, ISOT as _ISOT, UNIX as _UNIX, UNIX_TAI as _UNIX_TAI,
     GPS as _GPS, CXCSEC as _CXCSEC, DECIMALYEAR as _DECIMALYEAR, JYEAR as _JYEAR,
@@ -47,7 +50,8 @@ from astrobaryon_time_rules import (
     FITS as _FITS, DATETIME as _DATETIME, NO_SCALE as _NO_SCALE, scale_name as _scale_name,
     scale_code as _scale_code, delta_scales as _delta_scales, at_geocentre as _convert,
     with_table as _with_table, format_name as _format_name,
-    checked_precision as _checked_precision, rescaled as _rescaled,
+    checked_precision as _checked_precision, rescaled as _rescaled, format_code as _format_code,
+    known_formats as _known_formats,
 )
 from astrobaryon_time_shown import time_text as _time_text, times_text as _times_text
 from astrobaryon_time_sidereal import Place as _Place, degrees_of as _degrees_of
@@ -90,6 +94,65 @@ def _seconds_delta(seconds: f64) -> TimeDelta[f64]:
     """The interval of `seconds`, of no scale, that a length of time added to a `Time` is."""
     d1, d2 = _from_sec(seconds, 0.0)
     return _delta(d1, d2, _NO_SCALE, _JD)
+
+
+def _named_format(format: str) -> Raises[int, ValueError]:
+    """The code of the format `format`, for a time given another one. Raises `ValueError` with
+    AstroPy's message when there is none of that name."""
+    code = _format_code(format)
+    if code < 0:
+        raise ValueError(f"format must be one of {_known_formats()}")
+    return code
+
+
+def _named_scale(t: Time[f64], scale: str) -> Raises[Time[f64], ValueError]:
+    """`t` in the scale named. Raises `ValueError` for an unknown scale, and for UT1 with the
+    message of what its table raised."""
+    code = _scale_code(scale)
+    if code != 5:
+        return t._in(code)
+    try:
+        return t.ut1
+    except OSError as error:
+        raise ValueError(f"{error.filename}: {error.strerror}")
+    except IERSRangeError as error:
+        raise ValueError(error.message)
+
+
+def _named_scale(
+    times: Time[Array[f64, 1]], scale: str,
+) -> Raises[Time[Array[f64, 1]], ValueError]:
+    """`times` in the scale named, as one time's."""
+    code = _scale_code(scale)
+    if code != 5:
+        return times._in(code)
+    try:
+        return times.ut1
+    except OSError as error:
+        raise ValueError(f"{error.filename}: {error.strerror}")
+    except IERSRangeError as error:
+        raise ValueError(error.message)
+
+
+def _side_by_side(
+    times: list[Time[f64]], scale: str | None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], int, int], ValueError]:
+    """The two parts of `times`, each moved to the scale named or, with none named, to the first
+    one's, in the first one's format, as AstroPy joins a list of `Time`s."""
+    if len(times) == 0:
+        raise ValueError(
+            "cannot guess format from input values with zero-size array or all elements masked"
+        )
+    code = times[0].scale_code if scale is None else _scale_code(scale)
+    name = _scale_name(code)
+    n = len(times)
+    jd1: Array[f64, 1] = Array.zeros(n)
+    jd2: Array[f64, 1] = Array.zeros(n)
+    for i in range(n):
+        moved = _named_scale(times[i], name)
+        jd1[i] = moved.jd1
+        jd2[i] = moved.jd2
+    return (jd1, jd2, code, times[0].format_code)
 
 
 @default_types(f64)
@@ -150,6 +213,23 @@ class Time[V](Struct, Copy):
         self.jd2 = read.jd2
         self.scale_code = read.scale
         self.format_code = read.format
+        self.precision = digits
+
+    def __init__(
+        self: Time[f64], val: Time[f64], format: str | None = None, scale: str | None = None,
+        precision: int | None = None,
+    ) -> Raises[None, ValueError]:
+        """The instant of another time, `Time(t, format="mjd", scale="tt")`, in the format, the scale
+        and the precision named, and in `val`'s where none is. Raises `ValueError` for an unknown
+        format or scale and a precision outside 0 to 9, and when UT1 is asked for and the Earth
+        orientation table cannot be read or ends before the date."""
+        code = val.format_code if format is None else _named_format(format)
+        digits = val.precision if precision is None else _checked_precision(precision)
+        moved = val if scale is None else _named_scale(val, scale)
+        self.jd1 = moved.jd1
+        self.jd2 = moved.jd2
+        self.scale_code = moved.scale_code
+        self.format_code = code
         self.precision = digits
 
     def now() -> Time[f64]:
@@ -264,6 +344,20 @@ class Time[V](Struct, Copy):
         which gives an `AstropyDatetimeLeapSecondWarning`. Raises `ValueError` for a year
         outside 1 to 9999 too."""
         return _to_datetime(self.jd1, self.jd2, self.scale, leap_second_strict)
+
+    def copy(self: Time[f64]) -> Time[f64]:
+        """The same time again, as AstroPy's `t.copy()`."""
+        return self
+
+    def copy(self: Time[f64], format: str) -> Raises[Time[f64], ValueError]:
+        """The same time in another format, `t.copy(format="isot")`, which `print` then writes it
+        in. Raises `ValueError` with AstroPy's message for an unknown format."""
+        code = _named_format(format)
+        return _made(self.jd1, self.jd2, self.scale_code, code, self.precision)
+
+    def replicate(self: Time[f64], format: str) -> Raises[Time[f64], ValueError]:
+        """As `copy(format)`: the two differ in AstroPy only by the memory they share."""
+        return self.copy(format)
 
     def _in(self: Time[f64], scale: int) -> Time[f64]:
         """The same instant in the scale numbered `scale`, keeping format and precision."""
@@ -481,6 +575,14 @@ class Time[V](Struct, Copy):
         """`t + 5.0 * u.min`: as `t + TimeDelta(other)`, an interval of no scale."""
         return self._shifted(_seconds_delta(other.value), 1.0)
 
+    def __radd__(self: Time[f64], other: Quantity[_second]) -> Time[f64]:
+        """`5.0 * u.min + t`: the same as `t + 5.0 * u.min`."""
+        return self + other
+
+    def __radd__(self: Time[f64], other: Quantity[Array[f64, 1], _second]) -> Time[Array[f64, 1]]:
+        """`[1, 2] * u.hour + t`: the same as `t + [1, 2] * u.hour`."""
+        return self + other
+
     def __sub__(self: Time[f64], other: Quantity[_second]) -> Time[f64]:
         """`t - 5.0 * u.min`: as `t - TimeDelta(other)`."""
         return self._shifted(_seconds_delta(other.value), -1.0)
@@ -602,6 +704,36 @@ class Time[V](Struct, Copy):
         self.jd2 = jd2
         self.scale_code = code
         self.format_code = kind
+        self.precision = digits
+
+    def __init__(
+        self: Time[Array[f64, 1]], val: list[Time[f64]], scale: str | None = None,
+        precision: int = 3,
+    ) -> Raises[None, ValueError]:
+        """Times side by side, `Time([start, end])`: each in the scale named or the first one's, in
+        the first one's format. Raises `ValueError` for an empty list and as a time given another
+        scale does."""
+        digits = _checked_precision(precision)
+        jd1, jd2, code, kind = _side_by_side(val, scale)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = kind
+        self.precision = digits
+
+    def __init__(
+        self: Time[Array[f64, 1]], val: Time[Array[f64, 1]], format: str | None = None,
+        scale: str | None = None, precision: int | None = None,
+    ) -> Raises[None, ValueError]:
+        """The instants of other times in the format, the scale and the precision named, as one time
+        given another."""
+        code = val.format_code if format is None else _named_format(format)
+        digits = val.precision if precision is None else _checked_precision(precision)
+        moved = val.copy() if scale is None else _named_scale(val, scale)
+        self.jd1 = moved.jd1.copy()
+        self.jd2 = moved.jd2.copy()
+        self.scale_code = moved.scale_code
+        self.format_code = code
         self.precision = digits
 
     @property
@@ -750,6 +882,63 @@ class Time[V](Struct, Copy):
         jd2 = self.jd2.copy()
         return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
 
+    def copy(self: Time[Array[f64, 1]], format: str) -> Raises[Time[Array[f64, 1]], ValueError]:
+        """The same times in another format, as one time's `copy`."""
+        code = _named_format(format)
+        jd1 = self.jd1.copy()
+        jd2 = self.jd2.copy()
+        return Time(_TimeParts(jd1, jd2, self.scale_code, code, self.precision))
+
+    def replicate(
+        self: Time[Array[f64, 1]], format: str,
+    ) -> Raises[Time[Array[f64, 1]], ValueError]:
+        """As `copy(format)`, holding arrays of its own."""
+        return self.copy(format)
+
+    @property
+    def size(self: Time[Array[f64, 1]]) -> int:
+        """How many times there are, as `len(times)`."""
+        return len(self)
+
+    @property
+    def shape(self: Time[Array[f64, 1]]) -> tuple[int]:
+        """The shape of the times, `(3,)` for three."""
+        return (len(self),)
+
+    def argmin(self: Time[Array[f64, 1]]) -> int:
+        """The index of the earliest time, the first of equal ones, told apart to the last bit of
+        the two parts. Panics for no times, as `Array.min` does."""
+        return _first_of(self.jd1, self.jd2)
+
+    def argmax(self: Time[Array[f64, 1]]) -> int:
+        """The index of the latest time, as `argmin`."""
+        return _last_of(self.jd1, self.jd2)
+
+    def argsort(self: Time[Array[f64, 1]]) -> Array[i64, 1]:
+        """The indices that put the times in order, equal ones as they came: `flux[times.argsort()]`
+        puts another array in the same order."""
+        return _in_order(self.jd1, self.jd2)
+
+    def min(self: Time[Array[f64, 1]]) -> Time[f64]:
+        """The earliest time. Panics for no times."""
+        return self.at(self.argmin())
+
+    def max(self: Time[Array[f64, 1]]) -> Time[f64]:
+        """The latest time. Panics for no times."""
+        return self.at(self.argmax())
+
+    def sort(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """The times in order. As in AstroPy, `times` itself is left as it is."""
+        return self[self.argsort()]
+
+    def mean(self: Time[Array[f64, 1]]) -> Time[f64]:
+        """The mean time. Times in UTC are averaged in TAI, as AstroPy averages them, so that a leap
+        second between them counts. Panics for no times, with AstroPy's message."""
+        if self.scale_code == 6:
+            return self.tai.mean().utc
+        jd1, jd2 = _mean_of(self.jd1, self.jd2)
+        return _made(jd1, jd2, self.scale_code, self.format_code, self.precision)
+
     def _in(self: Time[Array[f64, 1]], scale: int) -> Time[Array[f64, 1]]:
         """The same instants in the scale numbered `scale`, keeping format and precision."""
         jd1, jd2 = _convert_many(self.jd1, self.jd2, self.scale_code, scale)
@@ -890,6 +1079,16 @@ class Time[V](Struct, Copy):
     def __radd__(self: Time[Array[f64, 1]], other: TimeDelta) -> Time[Array[f64, 1]]:
         """`dt + ts`: the same as `ts + dt`."""
         return self._shifted_all(other, 1.0)
+
+    def __radd__(self: Time[Array[f64, 1]], other: Quantity[_second]) -> Time[Array[f64, 1]]:
+        """`5.0 * u.min + ts`: the same as `ts + 5.0 * u.min`."""
+        return self + other
+
+    def __radd__(
+        self: Time[Array[f64, 1]], other: Quantity[Array[f64, 1], _second],
+    ) -> Time[Array[f64, 1]]:
+        """`steps * u.min + ts`: the same as `ts + steps * u.min`."""
+        return self + other
 
     def _after(self: Time[Array[f64, 1]], other: Time[f64]) -> Array[f64, 1]:
         """How far each time is after `other`, in days, as one time's `_after`; `other` is moved to

@@ -432,6 +432,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.18.31).
 - **`Angle`, `Longitude` and `Latitude` from lists** of numbers and of texts, `Angle(["10d", "2h"])`, and
   from another angle ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.32).
+- **Times joined, ordered and averaged**: `Time([start, end])`, `Time(t, format="mjd", scale="tt")`,
+  `t.copy(format="isot")`, and `min`, `max`, `mean`, `sort`, `argmin`, `argmax`, `argsort`, `shape` and
+  `size` of many ([reference](docs/reference/astrobaryon-time.md#many-times-at-once), roadmap
+  4.2.18.33).
+- **More arithmetic on `TimeDelta`**: from a list, times an array, `step * Array.arange(0.0, 60.0)`, over
+  another interval, plus and minus a quantity, one with many, and many compared with each other
+  ([reference](docs/reference/astrobaryon-time.md#many-times-at-once), roadmap 4.2.18.34).
 - **[Five AstroPy programs in Baryon](docs/reference/astropy-programs.md)**, side by side with the
   same output: an observing plan, proper motions, a catalog match, a light curve and image cutouts,
   with every line that has to change and why (roadmap 4.2.18.20).
