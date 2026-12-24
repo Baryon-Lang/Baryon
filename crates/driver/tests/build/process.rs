@@ -2,7 +2,7 @@
 //! environment, and ends with the status `sys.exit` gives, after writing out what `print` held.
 //! Also the clocks of `time` (roadmap 1.13.19).
 
-use super::{baryon_build, package, panic_report};
+use super::{baryon_build, error_report, package, panic_report};
 use std::process::Command;
 
 /// The program reads its arguments and two variables, one set and one not, and exits with 3;
@@ -114,7 +114,7 @@ def main() -> Raises[None, OSError]:
     assert_eq!(run.status.code(), Some(1));
     assert_eq!(String::from_utf8_lossy(&run.stdout), "True 13 data.txt\n");
     assert_eq!(
-        String::from_utf8_lossy(&run.stderr),
+        error_report(&run),
         "error: OSError: [Errno 13] Permission denied: 'data.txt'\n"
     );
 }

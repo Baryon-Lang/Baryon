@@ -724,5 +724,25 @@ fn panic_report(output: &Output) -> String {
     }
 }
 
-/// The line a panic's backtrace starts with.
+/// The text of standard error [`without_calls`].
+fn error_report(output: &Output) -> String {
+    without_calls(&stderr(output))
+}
+
+/// `text` without the calls an uncaught error left, which a debug build prints before the line that
+/// names it. `error_calls` checks the calls themselves.
+fn without_calls(text: &str) -> String {
+    match text.split_once(BACKTRACE) {
+        Some((before, rest)) => {
+            let calls = rest
+                .split_inclusive('\n')
+                .take_while(|line| line.starts_with("  "));
+            let length: usize = calls.map(str::len).sum();
+            before.to_owned() + &rest[length..]
+        }
+        None => text.to_owned(),
+    }
+}
+
+/// The line a panic's backtrace starts with, and the calls of an uncaught error.
 const BACKTRACE: &str = "backtrace, most recent call last:\n";

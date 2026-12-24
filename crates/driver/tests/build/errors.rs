@@ -1,7 +1,9 @@
 //! Errors and panics in built programs: errors raised, passed on and caught, an error that ends
 //! `main`, and the backtrace a panic prints.
 
-use super::{BACKTRACE, BARYON, baryon_build, build_runtime, package, panic_report, stderr};
+use super::{
+    BACKTRACE, BARYON, baryon_build, build_runtime, error_report, package, panic_report, stderr,
+};
 use std::process::Command;
 
 /// Errors end to end (decision 0005): functions that raise, a call whose error passes on to its
@@ -138,7 +140,10 @@ def main() -> Raises[None, ConfigError | LimitError]:
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&program).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "loaded 3.0\n");
-    assert_eq!(stderr(&ran), "error: LimitError(code=12, limit=10.0)\n");
+    assert_eq!(
+        error_report(&ran),
+        "error: LimitError(code=12, limit=10.0)\n"
+    );
     assert_eq!(ran.status.code(), Some(1));
 }
 
@@ -171,7 +176,7 @@ def main() -> Raises[None, Oops]:
     }
     let ran = command.output().unwrap();
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "1\n");
-    assert_eq!(stderr(&ran), "error: Oops(what='bad 3 of 30')\n");
+    assert_eq!(error_report(&ran), "error: Oops(what='bad 3 of 30')\n");
     assert_eq!(ran.status.code(), Some(1));
 }
 

@@ -3,7 +3,7 @@
 //! `__format__`. The ownership sweep's `writes_itself` site runs the same paths under Valgrind for
 //! every kind of value a class can hold; `tests/shown.rs` holds the diagnostics.
 
-use super::{baryon_build, package, panic_report, program_command, stderr};
+use super::{baryon_build, error_report, package, panic_report, program_command, stderr};
 use std::io;
 use std::process::Output;
 
@@ -32,7 +32,7 @@ fn a_class_is_written_as_its_methods_say() -> io::Result<()> {
         String::from_utf8_lossy(&ran.stdout),
         include_str!("../fixtures/shown/written.expected")
     );
-    assert_eq!(stderr(&ran), "nothing\nerror: Bad: tired\n");
+    assert_eq!(error_report(&ran), "nothing\nerror: Bad: tired\n");
     assert_eq!(ran.status.code(), Some(1));
     Ok(())
 }
@@ -68,7 +68,7 @@ fn an_error_is_written_as_its_message() -> io::Result<()> {
         ("plain", "Plain: the end"),
     ] {
         let ran = program_command(&program).arg(word).output()?;
-        assert_eq!(stderr(&ran), format!("error: {report}\n"));
+        assert_eq!(error_report(&ran), format!("error: {report}\n"));
         assert_eq!(ran.status.code(), Some(1));
     }
     Ok(())

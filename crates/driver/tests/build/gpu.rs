@@ -10,7 +10,7 @@
 mod failures;
 mod slices;
 
-use super::{baryon_build, package, stderr};
+use super::{baryon_build, error_report, package, stderr};
 use std::io;
 use std::process::Command;
 use std::sync::OnceLock;
@@ -35,7 +35,7 @@ fn run(name: &str, main: &str) -> io::Result<Option<Run>> {
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = on_device(Command::new(program))?.output()?;
-    let error = stderr(&output);
+    let error = error_report(&output);
     if error.starts_with(NO_DEVICE) {
         assert!(std::env::var_os("BARYON_REQUIRE_GPU").is_none(), "{error}");
         return Ok(None);
