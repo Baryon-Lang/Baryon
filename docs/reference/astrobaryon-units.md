@@ -25,7 +25,8 @@ Every line prints what AstroPy 8.0.3 prints. The module may also be imported as
 ## What it holds
 
 - **4,322 names for 1,763 units**, everything `astropy.units` names except the units listed
-  under [Not in the table](#not-in-the-table).
+  under [Not in the table](#not-in-the-table). [The names of AstroPy's units](astrobaryon-units-names.md)
+  has each of them, with the prefixes it takes.
 - **AstroPy's irreducible units**, from which every other unit is made: `m`, `kg`, `s`, `A`,
   `K`, `mol`, `cd`, `rad`, `bit`, `ct`, `ph`, `electron`, `pix`, `vox`, `chan`, `bin`, `beam`,
   `adu`, `DN`, `mgy`, `Sun`, `deg_C` and `dex`.
