@@ -91,6 +91,12 @@ impl<'db> Body<'db> {
             (_, TypeKind::Function { .. }) => {
                 self.unify(declared, shown(db, declared, found), names, bindings);
             }
+            // `Raises[T, E]` is what a call gives, not a value a type parameter can stand for.
+            // `T` is the value alone, so `made(count)` with a `count` that can raise is the
+            // mismatch it is where `made` is not generic (issue #3005).
+            (TypeKind::Parameter { .. }, TypeKind::Fallible { value, .. }) => {
+                self.unify(declared, *value, names, bindings);
+            }
             (TypeKind::Parameter { file, name }, _) => {
                 // A binding from a `Callable`'s signature gives way to one that names the
                 // functions it holds: `fun(x, *args)` with `args=(scale, tie)` takes `*Ts` from
