@@ -16,8 +16,8 @@ from coordinates_dated_more import between_any, default_obstime, from_icrs_any
 from coordinates_dated_more import has_frame_equinox, more_frame, to_icrs_toward
 from coordinates_dated_paths import OBSTIME, Held, frame_attributes, keeps_vector
 from coordinates_frame_paths import PathEnds, through_e_terms
-from coordinates_frames import ALTAZ_FRAME, GALACTOCENTRIC_FRAME, ICRS_FRAME, frame_has_equinox
-from coordinates_frames import is_fk4
+from coordinates_frames import GALACTOCENTRIC_FRAME, ICRS_FRAME, frame_has_equinox, is_fk4
+from coordinates_frames import is_observed
 from coordinates_galactocentric import Centre, centre_frame, merged_centre
 from coordinates_offset import ORIGIN, Offset
 from coordinates_sky import SkyCoord
@@ -150,7 +150,7 @@ def _dated_to(c: SkyCoord[f64], frame: DatedFrame) -> SkyCoord[f64]:
     if has_frame_equinox(frame.code):
         out.equinox1 = frame.equinox1
         out.equinox2 = frame.equinox2
-    if frame.code == ALTAZ_FRAME:
+    if is_observed(frame.code):
         out.attributes.carried = Carried(frame.place, frame.air)
     return out
 
@@ -373,7 +373,7 @@ def _many_dated_to(c: SkyCoord[Array[f64, 1]], frame: DatedFrame) -> SkyCoord[Ar
     if has_frame_equinox(frame.code):
         out.equinox1 = frame.equinox1
         out.equinox2 = frame.equinox2
-    if frame.code == ALTAZ_FRAME:
+    if is_observed(frame.code):
         out.attributes.carried = Carried(frame.place, frame.air)
     return out
 
@@ -489,7 +489,7 @@ def many_placed_rows(
     out = many_holding(c, h, frame, frame.code)
     out.obstime = obstime.copy()
     out.rows = rows_copy(rows)
-    if frame.code == ALTAZ_FRAME:
+    if is_observed(frame.code):
         out.attributes.carried = Carried(frame.place, frame.air)
     return out
 

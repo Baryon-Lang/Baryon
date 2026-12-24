@@ -536,6 +536,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `return_status=True` in `IERS_A`'s `ut1_utc` and `pm_xy` says whether a value is final, measured
   or predicted, with AstroPy's codes, `FROM_IERS_B` to `TIME_BEYOND_IERS_RANGE`
   ([reference](docs/reference/earth-orientation.md#how-a-value-is-found), roadmap 4.2.18.6).
+- **`HADec`**, the hour angle and declination an equatorial mount points by, from and to every
+  other frame, with refraction, and `SkyCoord` made from what an instrument reads,
+  `SkyCoord(az=..., alt=..., frame=AltAz(...))` or `SkyCoord(ha=..., dec=..., frame=HADec(...))`, one
+  position or a night's log of them, AstroPy 8.0.3's to the bit
+  ([reference](docs/reference/sky-pointing.md), roadmap 4.2.18.7).
 
 ### Changed
 

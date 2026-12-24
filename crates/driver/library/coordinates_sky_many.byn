@@ -345,15 +345,21 @@ def rows_copy(rows: Rows[Array[f64, 1]] | None) -> Rows[Array[f64, 1]] | None:
                 rows.yp.copy())
 
 
+def times_paired(rows: Rows[Array[f64, 1]], n: int) -> Raises[None, ValueError]:
+    """Raise `ValueError` when a frame of `rows`' times does not have one for each of `n`
+    positions, where AstroPy cannot broadcast the two."""
+    count = rows.utc1.shape[0]
+    if count != n:
+        raise ValueError(f"{n} positions cannot be paired with a frame of {count} times")
+
+
 def row_frames_for(
     frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]], n: int,
 ) -> Raises[RowFrames, ValueError]:
     """`frame` remade at each of `obstime`'s times for `n` positions, one time each. Raises
-    `ValueError` when there are not `n` times, where AstroPy cannot broadcast the two, and the
-    error of a time ERFA refuses."""
-    count = rows.utc1.shape[0]
-    if count != n:
-        raise ValueError(f"{n} positions cannot be paired with a frame of {count} times")
+    `ValueError` when there are not `n` times (`times_paired`), and the error of a time ERFA
+    refuses."""
+    times_paired(rows, n)
     return row_frames(frame, obstime, rows)
 
 
