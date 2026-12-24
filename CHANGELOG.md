@@ -54,6 +54,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   AstroPy; it was J2000. Test it with `is not None` before using it (roadmap 4.2.18.44).
 - `IERS_A.ut1_utc` and `pm_xy` give quantities, in seconds and arcseconds, as in AstroPy, where they
   gave plain numbers: `table.ut1_utc(jd1, jd2).value` is the number (roadmap 4.2.18.44).
+- **An item of a tuple cannot be changed**, as in Python: `t[0] = 8` and `t[0] += 1` built in 0.5.0
+  and are compile errors. Write a new tuple, `t = (8, t[1])`, which runs as fast, or use a `Struct`,
+  whose fields can change ([Tuples](docs/reference/collection-types.md#tuples), roadmap
+  1.7.121.10).
 
 ### Added
 
