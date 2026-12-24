@@ -440,13 +440,17 @@ def main():
 | `a \|= b`, `a &= b`, `a -= b`, `a ^= b` | The same, changing `a` in place |
 | `a <= b`, `a < b`, `a >= b`, `a > b` | Whether `a` is a subset of `b`, a smaller one, or the other way round |
 | `a == b`, `a != b` | Whether they hold the same elements, in any order |
+| `a.union(b)`, `a.intersection(b)`, `a.difference(b)`, `a.symmetric_difference(b)` | `a \| b`, `a & b`, `a - b` and `a ^ b` by name |
+| `a.intersection_update(b)`, `a.difference_update(b)`, `a.symmetric_difference_update(b)` | `a &= b`, `a -= b` and `a ^= b` by name, as `a.update(b)` is `a \|= b` |
+| `a.issubset(b)`, `a.issuperset(b)`, `a.isdisjoint(b)` | `a <= b`, `a >= b`, and whether no element is in both |
 | `for x in s`, `list(s)`, `sorted(s)` | The elements in the order they were added, or sorted; with a count, `for i, x in enumerate(s)` |
 
 - **An empty set prints as `set()`**, and any other as Python writes it, `{2, 3}`.
-- **Both sides of an operator are sets of one type.** For a list, write `a | set(xs)`.
-- **An operator has one spelling.** `a.union(b)`, `a.issubset(b)` and the like are errors that show
-  the operator. `pop`, which takes out an element of no particular place, and `frozenset` are not in
-  the language; `sorted(s)[0]` and a tuple serve instead.
+- **Both sides of an operator are sets of one type,** and so is what a method takes. For a list,
+  write `a | set(xs)` or `a.union(set(xs))`; Python's methods take any collection, and several at
+  once.
+- **`pop` and `frozenset` are not in the language.** Python's `pop` takes out an element of no
+  particular place; `sorted(s)[0]` and a tuple serve instead.
 - **A set changed by the call cannot be its argument**: `s |= s` and `s.update(s)` are errors, and
   so is changing a set in a loop over it. Use `s.copy()`.
 - **A set is not an element of a set**, nor a `dict` key, since it can change.
