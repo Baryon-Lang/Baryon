@@ -1,0 +1,144 @@
+"""The `heapq` module: a list kept so that its smallest item is always the first, with Python's
+names and answers (roadmap 1.7.132).
+
+    from heapq import heappop, heappush
+
+    waiting: list[tuple[int, str]] = []
+    heappush(waiting, (2, "flat field"))
+    heappush(waiting, (1, "bias"))
+    priority, frame = heappop(waiting)
+
+A heap is an ordinary list in which the item at `i` is no larger than those at `2 * i + 1` and
+`2 * i + 2`. Adding an item and taking the smallest one each cost about `log2(n)` steps, where
+keeping the list sorted would cost `n`. The items are of any type that `<` orders: numbers, texts,
+tuples of them, or a struct with `__lt__`.
+
+An item is moved into the heap and out of it, never copied. Items that are equal in the order come
+out in the order in which Python gives them, and the list is laid out as Python's is.
+"""
+
+_FEW: Final = 32  # up to how many items `nsmallest` and `nlargest` keep in one pass
+
+
+def _up[T](heap: InOut[list[T]], start: int, position: int) -> None:
+    """Moves the item at `position` towards `start`, past every larger one above it."""
+    child = position
+    while child > start:
+        parent = (child - 1) >> 1
+        if not heap[child] < heap[parent]:
+            return
+        heap[child], heap[parent] = heap[parent], heap[child]
+        child = parent
+
+
+def _down[T](heap: InOut[list[T]], position: int) -> None:
+    """Puts the item at `position` in its place among those below it: down to the bottom first,
+    along the smaller item each time, and then up. An item that came from the end of the list
+    mostly belongs near the bottom, so this compares less than stopping on the way."""
+    size = len(heap)
+    parent = position
+    child = 2 * parent + 1
+    while child < size:
+        if child + 1 < size and not heap[child] < heap[child + 1]:
+            child += 1
+        heap[child], heap[parent] = heap[parent], heap[child]
+        parent = child
+        child = 2 * parent + 1
+    _up(heap, position, parent)
+
+
+def heappush[T](heap: InOut[list[T]], item: Owned[T]) -> None:
+    """Adds `item` to `heap`."""
+    heap.append(item)
+    _up(heap, 0, len(heap) - 1)
+
+
+def heappop[T](heap: InOut[list[T]]) -> T:
+    """Takes the smallest item out of `heap` and returns it. An empty heap stops the program: test
+    `while heap:` or `len(heap) > 0` first."""
+    assert len(heap) > 0, "heappop from an empty heap"
+    last = len(heap) - 1
+    heap[0], heap[last] = heap[last], heap[0]
+    item = heap.pop()
+    _down(heap, 0)
+    return item
+
+
+def heapify[T](x: InOut[list[T]]) -> None:
+    """Puts the items of `x` in the order of a heap, in about `2 * len(x)` steps."""
+    for i in reversed(range(len(x) // 2)):
+        _down(x, i)
+
+
+def heappushpop[T](heap: InOut[list[T]], item: Owned[T]) -> T:
+    """`heappush` and then `heappop`, in one go: the smallest of `item` and what `heap` holds."""
+    if len(heap) == 0 or not heap[0] < item:
+        return item
+    return heapreplace(heap, item)
+
+
+def heapreplace[T](heap: InOut[list[T]], item: Owned[T]) -> T:
+    """`heappop` and then `heappush`, in one go: takes out the smallest item, which may be larger
+    than `item`, and adds `item`. An empty heap stops the program."""
+    assert len(heap) > 0, "heapreplace on an empty heap"
+    heap.append(item)
+    last = len(heap) - 1
+    heap[0], heap[last] = heap[last], heap[0]
+    smallest = heap.pop()
+    _down(heap, 0)
+    return smallest
+
+
+def nsmallest[T](n: int, iterable: list[T]) -> list[T]:
+    """The `n` smallest items, smallest first: the first `n` of `sorted(iterable)`, copied."""
+    if n <= _FEW:
+        return _few(n, iterable, False)
+    return _first(n, sorted(iterable))
+
+
+def _nsmallest_by[T, K](n: int, iterable: list[T], key: Callable[[T], K]) -> list[T]:
+    """`nsmallest` by `key(item)`: the first `n` of `sorted(iterable, key=key)`."""
+    return _first(n, sorted(iterable, key=key))
+
+
+def nlargest[T](n: int, iterable: list[T]) -> list[T]:
+    """The `n` largest items, largest first: the first `n` of `sorted(iterable, reverse=True)`."""
+    if n <= _FEW:
+        return _few(n, iterable, True)
+    return _first(n, sorted(iterable, reverse=True))
+
+
+def _nlargest_by[T, K](n: int, iterable: list[T], key: Callable[[T], K]) -> list[T]:
+    """`nlargest` by `key(item)`: the first `n` of `sorted(iterable, key=key, reverse=True)`."""
+    return _first(n, sorted(iterable, key=key, reverse=True))
+
+
+def _few[T](n: int, iterable: list[T], largest: bool) -> list[T]:
+    """The `n` smallest items, or the `n` largest, for a small `n`: one pass that keeps the best so
+    far in order, which most items are only compared with the last of."""
+    best: list[T] = []
+    if n <= 0:
+        return best
+    for x in iterable:
+        place = len(best)
+        while place > 0 and _before(x, best[place - 1], largest):
+            place -= 1
+        if place < n:
+            best.insert(place, x.copy())
+            if len(best) > n:
+                best.pop()
+    return best
+
+
+def _before[T](x: T, y: T, largest: bool) -> bool:
+    """Whether `x` comes before `y`: it is smaller, or larger where the `largest` come first."""
+    if largest:
+        return y < x
+    return x < y
+
+
+def _first[T](n: int, items: Owned[list[T]]) -> list[T]:
+    """The first `n` of `items`, or all where there are fewer."""
+    while len(items) > max(n, 0):
+        items.pop()
+    return items

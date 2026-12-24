@@ -45,18 +45,14 @@ def table_is_fits(
     """Whether `Table` reads and writes the file `path` as FITS: `format`, what the program wrote as
     `format=`, is `fits`, or is empty and the path ends as AstroPy's FITS files do.
 
-    Raises `ValueError` for a compressed file, and for a `readme`, what the program wrote as
-    `readme=`, when the format is one that has none."""
+    Raises `ValueError` for a `readme`, what the program wrote as `readme=`, when the format is one
+    that has none."""
     check_readme(path, format, readme)
     name = path.lower()
     fits = format == "fits"
     for ending in [".fits", ".fit", ".fts"]:
         fits = fits or (format == "" and (name.endswith(ending) or name.endswith(ending + ".gz")))
-    if not fits:
-        return False
-    if name.endswith(".gz"):
-        raise ValueError(f"{path}: `Table` does not read or write compressed files yet")
-    return True
+    return fits
 
 
 def _type_of(cards: list[str], number: int, path: str) -> Raises[str, OSError]:
@@ -230,7 +226,10 @@ def fits_table_units(
     """What each column's `TUNITn` card holds, as AstroPy writes it, for the columns `names`, of
     which `quantities` says which have a unit and `units` which one, written as `str(unit)` is;
     empty for a column without one. Raises `ValueError`, naming the file and the column, for a unit
-    that FITS has no way to write, which the file would lose, and for two columns of one name."""
+    that FITS has no way to write, which the file would lose, for two columns of one name, and for a
+    path that ends in `.gz`, which AstroPy would compress."""
+    if path.lower().endswith(".gz"):
+        raise ValueError(f"{path}: `Table` does not write compressed files yet")
     cards: list[str] = []
     for at in range(len(names)):
         if names[at] in names[:at]:

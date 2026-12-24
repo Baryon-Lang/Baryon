@@ -125,8 +125,23 @@ Half the time went to sorting the rows by key, which a sum does not need, and al
 core. Now one pass finds the first row of each key and one pass for each new column adds each row
 to its key's sum, both in up to 64 parts in parallel. The parts follow from the rows and the keys,
 not from the cores, and each sum is the exact sum of its values rounded once, so every machine
-gives the same bits. A key that may be `None`, several keys or a key of floats still sorts, on one
-core.
+gives the same bits. Several keys or a key of floats still sort, on one core.
+
+### Columns that may hold `None` without a sort, 2026-12-24
+
+A million rows in a thousand groups, one element in 20 missing, in milliseconds, best of 12 runs.
+
+| | One core, before | One core, after | Four cores, before | Four cores, after |
+| --- | --- | --- | --- | --- |
+| `sum` of `f64 \| None` | 32.1 | 10.3 | 14.4 | 2.7 |
+| `max` of `f64 \| None` | 28.7 | 10.7 | 13.2 | 4.3 |
+| `sum` of `i64 \| None` | 25.5 | 9.3 | 16.2 | 2.4 |
+| `sum` by a key of `i64 \| None` | 29.4 | 10.8 | 12.2 | 3.3 |
+| Inner `merge` on `i64 \| None`, 900 rows on the right | 61.7 | 32.4 | 60.0 | 14.5 |
+| Left `merge` on it | 55.6 | 20.6 | 64.2 | 10.5 |
+
+The rows were sorted only to leave out those with a `None`. Now a copy of the column marks them: NaN
+among floats, which every reduction leaves out, and among keys a number that no row has.
 
 ### Every reduction but two without a sort, 2026-12-23
 

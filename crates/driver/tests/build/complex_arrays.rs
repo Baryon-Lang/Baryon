@@ -77,7 +77,7 @@ True
 }
 
 /// `prod` of complex numbers multiplies from 1 in row-major order, as `NumPy` does, whole and
-/// along an axis, of an `Array` and of a `Fixed` array, which `copy` copies.
+/// along an axis, of an `Array` and of a `Fixed` array, and `copy` copies one.
 #[test]
 fn complex_products_and_fixed_copies_are_numpys() {
     let program = "\

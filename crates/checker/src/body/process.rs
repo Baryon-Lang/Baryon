@@ -148,6 +148,7 @@ impl<'db> Body<'db> {
             ("time", clock) if super::clock::is_clock(clock) => {
                 self.clock_call(node, clock, arguments)
             }
+            ("time", "_local_offset") if self.in_library() => self.local_offset_call(arguments),
             ("time", "sleep") => self.sleep_call(node, arguments),
             ("os.path", member) => self.os_path_call(node, member, arguments),
             ("time", _) => self.missing_member(node, (module, member), arguments),
@@ -212,7 +213,10 @@ impl<'db> Body<'db> {
     pub(super) fn not_built(&mut self, node: NodeId, module: &str, member: &str) -> Type<'db> {
         let message = format!("`{module}.{member}` is not in Baryon yet");
         let built = match module {
-            "subprocess" => "`subprocess` has `run` and `CompletedProcess` (decision 0036)",
+            "subprocess" => {
+                "`subprocess` has `run`, `check_output`, `check_call`, `CompletedProcess` and \
+                 `CalledProcessError` (decision 0036)"
+            }
             "os.path" => {
                 "`os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, \
                  `abspath`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir` and `getsize` \

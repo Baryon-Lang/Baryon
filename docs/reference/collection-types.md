@@ -15,6 +15,26 @@ An index is a constant, counting from the end when it is negative, as in Python:
 tuple needs items of one type; inside a generic function, `for v in (x, 1)` with `x: T` is an
 error too, since `T` may be another type in each instance.
 
+A tuple never changes, as in Python
+([decision 0118](../decisions/0118-tuples-never-change.md)): `position[0] = 1.0` and
+`position[0] += 1.0` are compile errors. Give the variable a new tuple, which costs no more, or use
+a [struct](structs.md), whose fields can change:
+
+```python
+def main():
+    pair = (1, 2)
+    pair = (8, pair[1])           # numbers are copied out of the old tuple
+    named = ("sun", [1.0, 2.0])
+    name, masses = named          # text and lists move out, by unpacking it
+    named = ("moon", masses)
+    named[1].append(3.0)          # what an item holds may still change
+    print(pair, named)            # (8, 2) ('moon', [1.0, 2.0, 3.0])
+```
+
+An `InOut` parameter takes a list, dict, array or struct from a tuple, `grow(named[1])`, and changes
+what is in it. It takes no number, `bool`, text, enum member or tuple from one, since the function
+could only put another in its place.
+
 Where the tuple's type is written, in an annotation, a return type or a parameter, an item may
 be `None` or a plain value where that type has a `T | None`, and a member where it has a union,
 as in Python:
@@ -109,6 +129,11 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
   after it up. As in Python, any negative `i` counts from the end, and an `i` past either end puts
   `x` there with no error: `values.insert(100, x)` appends to a short list.
 - **`clear`** takes every element out and frees the list's memory.
+- **`del values[i]`** takes the element at `i` out and drops it, and `del values[i:j]` those of a
+  range, as in Python: `del values[:2]` the first two, `del values[:]` every one. The position and
+  the range follow the rules of [reading them](#lists), so one past the end panics. The elements
+  after it move forward, in one pass however many leave. A range with a step, `del values[::2]`, is
+  not built yet.
 - **`insert` and `pop` at the front** move every element, as in Python: about 17 µs for 100,000
   numbers. To take from the front of a long list many times, step an index through it instead.
 - **`index`**, `values.index(x)`, gives the position of the first element equal to `x`, and
@@ -167,9 +192,11 @@ def main():
 
 `sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers, and so
 they do whatever else a `for` loop goes over: `max(masses.values())`, `sum(range(10))`,
-`max(zip(xs, ys))` or an [iterator](syntax.md#iterators) class.
+`max(zip(xs, ys))` or an [iterator](syntax.md#iterators) class. The values of these are put in a
+list first, 8 bytes for each number: `sum(range(n))` for 200 million takes 1.6 GB, and the
+generator `sum(i for i in range(n))` takes none.
 `sum` of `bool`s counts the `True`s, and `sum` also takes a
-[generator](built-in-functions.md#generators-in-sum-any-all-and-next), `sum(x * x for x in xs)`.
+[generator](built-in-functions.md#generators), `sum(x * x for x in xs)`.
 [`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
 and Python's `key=` and `default=`.
 `sum(values, start)`, or `sum(values, start=...)`, starts from `start`, and its type is the common
@@ -342,7 +369,8 @@ def main():
     lengths = {name: len(name) for name in ["Ar", "Ne"]}
     seen: dict[str, int] = {}
     for word in ["a", "b", "a"]:
-        seen[word] = seen.setdefault(word, 0) + 1
+        count = seen.setdefault(word, 0)   # 0 the first time, and an entry for the word
+        seen[word] = count + 1
     seen.update(lengths)                   # sets "Ar" and "Ne", keeps "a" and "b"
     del seen["a"]                          # removes the entry; a missing key panics
     seen.clear()                           # empty, and still a dict[str, int]
@@ -448,7 +476,9 @@ def main():
   it for each key, which differs only for a function that gives something new each time.
 - **`groups[key]` changes `groups`** when the key is new, though it reads as if it only looked. So a
   parameter that is only read, `groups: defaultdict[str, list[str]]`, cannot be indexed: take
-  `InOut[...]`, or ask `key in groups` and `groups.get(key)`, which add nothing.
+  `InOut[...]`, or ask `key in groups` and `groups.get(key)`, which add nothing. A
+  [parallel loop](parallel-loops.md) refuses `groups[i]` for the same reason, as its iterations
+  would change one table at once.
 - It has the `dict`'s `in`, `len`, `del`, `get`, `keys()`, `values()`, `items()`, `clear()` and
   loops, and `dict(groups)` is a plain `dict` with copies of its entries.
 - **`print(groups)`** shows the entries, `defaultdict({'A': ['Vega']})`; Python names the factory
@@ -467,7 +497,9 @@ from collections import deque
 def main():
     waiting = deque([3, 4, 5])
     waiting.append(6)
-    print(waiting.popleft(), waiting.pop(), len(waiting))   # 3 6 2
+    first = waiting.popleft()
+    last = waiting.pop()
+    print(first, last, len(waiting))                        # 3 6 2
     recent: deque[float] = deque(maxlen=3)
     for flux in [1.0, 2.0, 6.0, 4.0]:
         recent.append(flux)

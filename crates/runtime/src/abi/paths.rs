@@ -155,6 +155,33 @@ pub unsafe extern "C" fn baryon_rt_path_list(
     unsafe { finish(paths::list_directory(path, joined), write, error) }
 }
 
+/// `os._entries(path)`: writes a new `list[str]` to `*out`, the names `os.listdir` gives with `/`
+/// after that of a directory and `//` after that of a symbolic link to one. Returns `true`, with
+/// the error at `error`, when the directory cannot be read or holds a name that is not UTF-8.
+///
+/// # Safety
+///
+/// `path` points to `length` readable bytes of UTF-8, `out` to a writable [`OwnedList`] and
+/// `error` to a writable [`RaisedError`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_path_entries(
+    path: *const u8,
+    length: usize,
+    out: *mut OwnedList,
+    error: *mut RaisedError,
+) -> bool {
+    // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
+    let path = unsafe { text(path, length) };
+    let write = |names: Vec<String>| {
+        let pieces: Vec<&str> = names.iter().map(String::as_str).collect();
+        // SAFETY: the caller guarantees `out` is writable.
+        unsafe { write_list(&pieces, out) };
+    };
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(paths::marked_entries(path), write, error) }
+}
+
 /// `path.glob(pattern)`: writes a new `list[str]` to `*out`, the path of everything below the
 /// directory at `path` that matches the pattern at `pattern`, sorted part by part as
 /// `sorted(paths)` sorts. Returns `true`, with the error at `error`, when a path that matches is

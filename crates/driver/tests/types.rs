@@ -315,12 +315,12 @@ def fail() -> Raises[None, Boundary]:
 ";
     assert_eq!(
         check_one(program),
-        r"error: a struct field needs a type, and no value
+        r#"error: a struct field needs a type, and no value
  --> main.byn:3:5
   |
 3 |     charge = 0.0
   |     ^^^^^^^^^^^^ not a field
-  = note: declare a field with its type: `mass: f64`
+  = note: declare a field with its type, `mass: f64`; a value every instance shares is a constant above the class, `KIND: Final = "star"`
 
 error: an enum member has a value, not a type
  --> main.byn:8:5
@@ -334,7 +334,7 @@ error: `Boundary` is not an error type
    |
 11 | def fail() -> Raises[None, Boundary]:
    |                            ^^^^^^^^ expected an error type
-   = note: an error type is a class with the base `Exception`"
+   = note: an error type is a class with the base `Exception`"#
     );
 }
 

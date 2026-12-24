@@ -22,6 +22,7 @@ Cost: the headers up to the HDU, one block of 2,880 bytes at a time; no data is 
 """
 
 import os
+from fits_gzip import gzip_hdu_at, gzipped
 from math import isfinite
 from os import ErrorKind
 
@@ -65,6 +66,12 @@ class Tiled(Struct):
 def damaged(path: str, why: str) -> OSError:
     """The error for a file that is not FITS, or whose headers do not say what they must."""
     return OSError(ErrorKind.INVALID_DATA, i32(0), f"{path}: {why}", path.copy())
+
+
+def packed_twice() -> OSError:
+    """The error for a tile-compressed image inside a gzipped file."""
+    why = "a tile-compressed image inside a gzipped file is not read yet; unpack it with gunzip"
+    return damaged("the HDU", why)
 
 
 def value(cards: list[str], key: str) -> str:
@@ -127,13 +134,17 @@ def whole(cards: list[str], key: str, default: int, path: str) -> Raises[int, OS
 
 def header_at(path: str, start: int, size: int) -> Raises[tuple[list[str], int], OSError]:
     """The cards of the header that starts at byte `start` of the file `path`, of `size`
-    bytes, before its `END` card, and the bytes the header takes, a multiple of 2,880."""
+    bytes, before its `END` card, and the bytes the header takes, a multiple of 2,880. No cards and
+    0 for a file that starts as a gzip file does."""
     cards: list[str] = []
     at = start
     while at + 2880 <= size:
         block = Array.fromfile(path, u8, count=2880, offset=at)
         at += 2880
-        if _cards_added(cards, block, path):
+        # A gzip file, which has no cards: `<std>/fits_gzip.byn` reads it.
+        if at == 2880 and block[0] == u8(31) and block[1] == u8(139):
+            return (cards, 0)
+        if cards_added(cards, block, path):
             return (cards, at - start)
     raise damaged(path, "the file is cut short inside a header")
 
@@ -145,12 +156,12 @@ def header_in(file: Array[u8, 1], start: int) -> Raises[tuple[list[str], int], O
     while at + 2880 <= len(file):
         block = file[at : at + 2880].copy()
         at += 2880
-        if _cards_added(cards, block, "the HDU"):
+        if cards_added(cards, block, "the HDU"):
             return (cards, at - start)
     raise damaged("the HDU", "its header is cut short")
 
 
-def _cards_added(
+def cards_added(
     cards: InOut[list[str]], block: InOut[Array[u8, 1]], path: str
 ) -> Raises[bool, OSError]:
     """Adds the cards of `block`, 2,880 bytes of a header, to `cards`; whether `END` was one."""
@@ -227,12 +238,14 @@ def first_image(path: str) -> Raises[int, OSError]:
     number that stood for no `ext` was also one a program could give (roadmap 1.9.1344, Neon's
     issue #1923)."""
     size = os.path.getsize(path)
-    if size < 2880:
+    cards: list[str] = []
+    if size >= 2880:
+        cards = header_at(path, 0, size)[0].copy()
+    if len(cards) == 0 and gzipped(path):
+        cards = gzip_hdu_at(path, 0)[0].copy()
+    if len(cards) == 0 or plain(value(cards, "SIMPLE")) != "T":
         return 0
-    found = header_at(path, 0, size)
-    if len(found[0]) == 0 or plain(value(found[0], "SIMPLE")) != "T":
-        return 0
-    return 1 if whole(found[0], "NAXIS", 0, path) == 0 else 0
+    return 1 if whole(cards, "NAXIS", 0, path) == 0 else 0
 
 
 def image_hdu(path: str) -> Raises[tuple[list[str], int, int], OSError]:
@@ -244,8 +257,8 @@ def image_hdu(path: str) -> Raises[tuple[list[str], int, int], OSError]:
 def hdu_at(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
     """The cards of the HDU `ext` of the FITS file `path`, where its data starts and its
     bytes. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does. A file that is not
-    FITS or has no such HDU gives no cards, which the runtime then reports with its own
-    messages."""
+    FITS, or is gzipped, or has no such HDU gives no cards, which the runtime then reports with its
+    own messages."""
     size = os.path.getsize(path)
     at = 0
     index = 0

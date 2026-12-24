@@ -1,0 +1,157 @@
+"""Grouping and joining by, and reducing, columns that may hold `None` without a sort, written in
+Baryon (decision 0045, roadmap 3.13.44).
+
+The compiler calls these functions; a program cannot import this file. `<std>/frame_sums.byn` and
+`<std>/frame_lookup.byn` take each row to its key's slot in one pass, but know nothing of the
+validity bitmap of a column that may hold `None` (`<std>/frame_missing.byn`). The functions here
+put a value in the place of each `None` that those passes treat as they should:
+
+- `gaps_as_nan` puts NaN in a column of floats, which every reduction of a group leaves out.
+- `gaps_apart` puts a number that no row has in a key column, so the rows with no key make a group
+  of their own, which lowering then leaves out, and `joined_gaps` one number for both frames of a
+  join, so a `None` finds the `None`s of the other frame and nothing else.
+- `keyed_present_integers` reduces whole numbers, among which no value can mean "none": it sends
+  the rows with no value to a slot that no group has.
+- `groups_with_value` is the validity bitmap of a result.
+"""
+
+from frame_groups import SHORT
+from frame_missing import group_bits, group_present_integers, present_rows, present_starts
+from frame_sums import KeySpan, key_span, taken_slots
+from math import nan
+
+
+def _there(bits: Array[u8, 1], at: int) -> bool:
+    """Whether element `at` is there: its bit in the validity bitmap `bits` is 1."""
+    return ((int(bits[at >> 3]) >> (at & 7)) & 1) == 1
+
+
+def gaps_as_nan(values: Array[f64, 1], bits: Array[u8, 1]) -> Array[f64, 1]:
+    """A copy of `values` with NaN where the validity bitmap `bits` says `None`. Cost: one pass, in
+    parallel when the column is long."""
+    count = len(values)
+    if count < SHORT:
+        return Array([values[at] if _there(bits, at) else nan for at in range(count)])
+    result = Array.zeros(count)
+    for at in prange(count):
+        result[at] = values[at] if _there(bits, at) else nan
+    return result
+
+
+def _replaced(keys: Array[i64, 1], bits: Array[u8, 1], other: int) -> Array[i64, 1]:
+    """A copy of `keys` with `other` where the validity bitmap `bits` says `None`."""
+    count = len(keys)
+    if count < SHORT:
+        return Array([keys[at] if _there(bits, at) else other for at in range(count)])
+    result = Array.zeros(count, dtype=i64)
+    for at in prange(count):
+        result[at] = keys[at] if _there(bits, at) else other
+    return result
+
+
+def _largest(keys: Array[i64, 1], bits: Array[u8, 1], start: int) -> int:
+    """The largest of `start` and the elements of `keys` that are there."""
+    high = start
+    if len(keys) < SHORT:
+        for at in range(len(keys)):
+            if _there(bits, at):
+                high = max(high, keys[at])
+        return high
+    for at in prange(len(keys)):
+        high = max(high, keys[at] if _there(bits, at) else start)
+    return high
+
+
+def _mark_small(keys: Array[i64, 1], bits: Array[u8, 1], used: InOut[Array[bool, 1]]):
+    """Sets `used[key]` for each key that is there and a position of `used`."""
+    for at in range(len(keys)):
+        if _there(bits, at) and 0 <= keys[at] < len(used):
+            used[keys[at]] = True
+
+
+def _unused(
+    left: Array[i64, 1], left_bits: Array[u8, 1], right: Array[i64, 1], right_bits: Array[u8, 1]
+) -> int:
+    """A whole number that is no key of either column: one more than the largest, so that keys
+    close together stay so, or, when the largest is the last `i64`, the first of 0, 1, 2 and so
+    on that is no key. One of the first `n + 1` numbers is not among `n` keys."""
+    lowest = -9223372036854775807 - 1
+    high = _largest(right, right_bits, _largest(left, left_bits, lowest))
+    if high < 9223372036854775807:
+        return high + 1
+    used = Array.fill((len(left) + len(right) + 1,), False)
+    _mark_small(left, left_bits, used)
+    _mark_small(right, right_bits, used)
+    for number in range(len(used)):
+        if not used[number]:
+            return number
+    return 0
+
+
+def gaps_apart(keys: Array[i64, 1], bits: Array[u8, 1]) -> Array[i64, 1]:
+    """A copy of `keys` with one number that is no key where the validity bitmap `bits` says `None`:
+    a `groupby` makes one group of those rows. Cost: two passes, in parallel when the column is
+    long."""
+    nothing: Array[i64, 1] = Array.zeros(0, dtype=i64)
+    return _replaced(keys, bits, _unused(keys, bits, nothing, bits))
+
+
+def joined_gaps(
+    left: Array[i64, 1], left_bits: Array[u8, 1], right: Array[i64, 1], right_bits: Array[u8, 1]
+) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """Copies of the key columns of the two frames of a join with one number, which is a key of
+    neither, where their validity bitmaps say `None`: a `None` joins a `None`, as in pandas. Cost:
+    two passes over each, in parallel when it is long."""
+    other = _unused(left, left_bits, right, right_bits)
+    return (_replaced(left, left_bits, other), _replaced(right, right_bits, other))
+
+
+def keyed_present_integers(
+    column: Array[i64, 1], bits: Array[u8, 1], key: Array[i64, 1], order: Array[i64, 1],
+    starts: Array[i64, 1], how: int,
+) -> Array[i64, 1]:
+    """`keyed_integers` of `<std>/frame_sums.byn` for a column that may hold `None`, by its validity
+    bitmap `bits`: 0 sum, 1 min, 2 max, 3 first, 4 last and 5 count of the values that are there,
+    and 0 for a group with none. Cost: one pass over the rows more than that function's, and a copy
+    of the key column."""
+    span = key_span(key)
+    if not span.dense:
+        rows = present_rows(bits, order)
+        return group_present_integers(column, rows, present_starts(bits, order, starts), how)
+    # The rows with no value go to a slot of their own, one past the last key's.
+    marked = _replaced(key, bits, span.low + span.width)
+    wider = KeySpan(span.low, span.width + 1, True)
+    wanted = Array([key[row] for row in order])
+    values, counts = taken_slots(column, marked, wanted, wider, how, 0)
+    if how == 5:
+        return counts
+    return values
+
+
+def groups_with_value(
+    bits: Array[u8, 1], key: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1]
+) -> Array[u8, 1]:
+    """The validity bitmap of the least, greatest, first or last value of each group of a column
+    with the validity bitmap `bits`: a group has one when a row of it does. The groups are what
+    `group_firsts` of `<std>/frame_sums.byn` gives for `key`, and `starts` what `run_starts` gives
+    for that. Cost: the rows are read only until every group has been found to have a value, which
+    is after a few for each group unless one has none."""
+    span = key_span(key)
+    if not span.dense:
+        return group_bits(present_starts(bits, order, starts))
+    found = Array.fill((span.width,), True)
+    for row in order:
+        found[key[row] - span.low] = False
+    left = len(order)
+    for row in range(len(key)):
+        if left == 0:
+            break
+        slot = key[row] - span.low
+        if not found[slot] and _there(bits, row):
+            found[slot] = True
+            left -= 1
+    result = Array.zeros((len(order) + 7) // 8, dtype=u8)
+    for group in range(len(order)):
+        if found[key[order[group]] - span.low]:
+            result[group // 8] = result[group // 8] | (u8(1) << u8(group % 8))
+    return result

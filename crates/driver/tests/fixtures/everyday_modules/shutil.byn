@@ -11,6 +11,23 @@ def tree(folder: str, depth: int) -> Raises[None, OSError]:
             tree(path, depth + 1)
 
 
+def links(root: str) -> Raises[None, OSError]:
+    """Copies `lk`, which the test makes: a folder, a file, and a link to each and to nothing."""
+    print(shutil.copytree("lk", root + "/lk", symlinks=True))
+    tree(root + "/lk", 0)
+    Path("lk/folder/inner.txt").write_text("changed\n")
+    print(Path(root + "/lk/to-folder/inner.txt").read_text())
+    try:
+        shutil.copytree("lk", root + "/lk", symlinks=True, dirs_exist_ok=True)
+    except OSError:
+        print("a link is there")
+    try:
+        shutil.copytree("lk", root + "/followed")
+    except OSError:
+        print("a link to nothing")
+    shutil.rmtree(root + "/followed")
+
+
 def main() -> Raises[None, OSError]:
     root = "work"
     if os.path.exists(root):
@@ -67,6 +84,7 @@ def main() -> Raises[None, OSError]:
         os.rmdir(root + "/a")
     except OSError:
         print("not empty")
+    links(root)
     os.mkdir(root + "/empty")
     os.rmdir(root + "/empty")
     shutil.rmtree(Path(root) / "new")

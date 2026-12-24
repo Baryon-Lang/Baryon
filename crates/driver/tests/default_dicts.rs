@@ -82,3 +82,116 @@ error: `defaultdict` does not say what its keys and values are
 13 |     m = defaultdict(int)
    |         ^^^^^^^^^^^^^^^^ types not known here
    = note: write them on the variable, for example `d: defaultdict[str, int] = defaultdict(int)`"#;
+
+/// A `defaultdict` read by index in a parallel or vector loop would be changed by every iteration
+/// at once, two different keys changing one table (roadmap 1.7.129). It is refused as a variable, a
+/// field and an item of a list the loop variable does not choose.
+#[test]
+fn a_parallel_loop_refuses_to_add_keys() {
+    let program = r"
+from collections import defaultdict
+
+
+class Box(Struct):
+    groups: defaultdict[int, list[int]]
+
+
+def main():
+    g: defaultdict[int, list[int]] = defaultdict(list)
+    a = Array([0.0, 0.0, 0.0, 0.0])
+    for i in prange(4):
+        a[i] = float(len(g[i]))
+    for i in simd(range(4)):
+        a[i] = float(len(g[i]))
+    box = Box(g.copy())
+    for i in prange(4):
+        a[i] = float(len(box.groups[i]))
+    several = [g.copy()]
+    for i in prange(4):
+        a[i] = float(len(several[0][i]))
+";
+    assert_eq!(check_one(program), REFUSED_IN_PARALLEL);
+}
+
+/// What only reads a `defaultdict` stays allowed in a parallel loop, and so does indexing one that
+/// belongs to the iteration, `several[i][k]`.
+#[test]
+fn a_parallel_loop_may_read_without_adding() {
+    let program = r"
+from collections import defaultdict
+
+
+def main():
+    g: defaultdict[int, list[int]] = defaultdict(list)
+    several = [g.copy(), g.copy()]
+    a = Array([0.0, 0.0])
+    for i in prange(2):
+        if i in g and g.get(i) is not None:
+            a[i] = float(len(g))
+        a[i] += float(len(several[i][7]))
+";
+    assert_eq!(check_one(program), "");
+}
+
+/// What [`a_parallel_loop_refuses_to_add_keys`] reports.
+const REFUSED_IN_PARALLEL: &str = r"error: iterations of this parallel loop all write `g`
+  --> main.byn:12:26
+   |
+12 |         a[i] = float(len(g[i]))
+   |                          ^ not a reduction
+  ::: main.byn:11:14
+   |
+11 |     for i in prange(4):
+   |              --------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+   = note: reading `g[k]` adds a missing `k` to a `defaultdict`; `g.get(k)` and `k in g` add nothing
+
+error: iterations of this vector loop all write `g`
+  --> main.byn:14:26
+   |
+14 |         a[i] = float(len(g[i]))
+   |                          ^ not a reduction
+  ::: main.byn:13:14
+   |
+13 |     for i in simd(range(4)):
+   |              -------------- iterations run several at a time
+   = note: a shared variable is written in a vector loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+   = note: reading `g[k]` adds a missing `k` to a `defaultdict`; `g.get(k)` and `k in g` add nothing
+
+error: iterations of this parallel loop all write `box.groups`
+  --> main.byn:17:26
+   |
+17 |         a[i] = float(len(box.groups[i]))
+   |                          ^^^^^^^^^^ not a reduction
+  ::: main.byn:16:14
+   |
+16 |     for i in prange(4):
+   |              --------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+   = note: reading `box.groups[k]` adds a missing `k` to a `defaultdict`; `box.groups.get(k)` and `k in box.groups` add nothing
+
+error: an iteration of this parallel loop may read an element of `several` that another iteration writes
+  --> main.byn:20:26
+   |
+20 |         a[i] = float(len(several[0][i]))
+   |                          ^^^^^^^^^^^^^ indexed by `0`, not by the loop variable `i`
+  ::: main.byn:19:14
+   |
+19 |     for i in prange(4):
+   |              --------- iterations run in parallel
+   = note: an array the loop writes may be read only at the loop variable's index; read a copy made before the loop instead
+
+error: iterations of this parallel loop may write the same element of `several`
+  --> main.byn:20:26
+   |
+20 |         a[i] = float(len(several[0][i]))
+   |                          ^^^^^^^^^^ indexed by `0`, not by the loop variable `i`
+  ::: main.byn:19:14
+   |
+19 |     for i in prange(4):
+   |              --------- iterations run in parallel
+   = note: each element of a shared array may be written only at the loop variable's index
+   = note: or compute each element's total in its own iteration, or use `range` for this loop";

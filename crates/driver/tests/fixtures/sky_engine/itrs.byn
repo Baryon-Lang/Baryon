@@ -21,8 +21,8 @@ def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
             v: list[f64] = []
             for field in line.strip().split(" "):
                 v.append(float(field))
-            xp, yp = table.pm_xy(v[2], v[3])
-            when = instant(v[2], v[3], table.ut1_utc(v[2], v[3]), xp, yp)
+            x, y = table.pm_xy(v[2], v[3])
+            when = instant(v[2], v[3], table.ut1_utc(v[2], v[3]).value, x.value, y.value)
             astrom = observer_astrom(when, centre, 0.0, 0.0)
             lon, lat = icrs_to_apparent(v[0] * DEG_TO_RAD, v[1] * DEG_TO_RAD, astrom)
             p = rxp(cirs_to_itrs(when), s2c(lon, lat))

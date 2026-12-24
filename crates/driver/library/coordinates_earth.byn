@@ -16,6 +16,7 @@ from astrobaryon.units import deg as _deg, m as _m
 from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angle_text import angle_parse
 from coordinates_angles import angle_floor_division
+from coordinates_lengths import unit_metres
 from coordinates_sites import site_key, site_rows
 from erfa import ErfaError, Vec3, eform, gc2gde, gd2gce
 from math import isnan, nan
@@ -314,6 +315,29 @@ class EarthLocation(Struct):
                 names[done] = names[least].copy()
                 names[least] = first
         return names
+
+    def from_geocentric(x: Quantity[_m], y: Quantity[_m], z: Quantity[_m]) -> EarthLocation:
+        """The place at geocentric `x`, `y` and `z`, lengths in any unit, AstroPy's
+        `EarthLocation.from_geocentric`: the same as `EarthLocation(x, y, z)`."""
+        return EarthLocation(x, y, z)
+
+    def from_geocentric(
+        x: f64, y: f64, z: f64, unit: str,
+    ) -> Raises[EarthLocation, ValueError]:
+        """The same place from numbers in `unit`, a unit of length:
+        `EarthLocation.from_geocentric(1814.985, -5213.917, 3187.688, unit=u.km)`. Raises
+        `ValueError` for a unit that is no length."""
+        metres = unit_metres(unit)
+        return EarthLocation(x * metres * _m, y * metres * _m, z * metres * _m)
+
+    def to_geocentric(self) -> tuple[Quantity[_m], Quantity[_m], Quantity[_m]]:
+        """The place's `(x, y, z)`, AstroPy's `to_geocentric`."""
+        return (self.x, self.y, self.z)
+
+    @property
+    def geocentric(self) -> tuple[Quantity[_m], Quantity[_m], Quantity[_m]]:
+        """The place's `(x, y, z)`, as `to_geocentric()`."""
+        return self.to_geocentric()
 
     def to_geodetic(self, ellipsoid: str = "") -> Raises[GeodeticLocation, ValueError]:
         """The place's geodetic longitude, latitude and height on `ellipsoid`, or on its own

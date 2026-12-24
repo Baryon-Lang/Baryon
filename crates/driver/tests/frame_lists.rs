@@ -74,6 +74,7 @@ error: list items must share one type, found `i64` and `str`
   |
 7 |     b = DataFrame({"a": [1, "b"], "c": None, "d": {"x": 1}})
   |                             ^^^ a different type
+  = note: a list holds values of one type; a tuple, `(1, "a")`, or a `Struct` holds different ones
 
 error: a column is an array of rank 1, a list or one value for every row, found `None`
  --> main.byn:7:40

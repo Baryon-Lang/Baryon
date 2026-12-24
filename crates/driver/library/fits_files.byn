@@ -20,6 +20,7 @@ from fits_header_edit import edit_remove_card, edit_set_card, edit_starts
 from fits_header_ops import entry_bool, entry_float, entry_int, entry_str, entry_undefined
 from fits_header_ops import new_image, op_remove, op_set, op_text, op_where
 from fits_plan import Plan, file_sum
+from fits_gzip import gzipped, unchangeable
 from fits_tiles_header import damaged, hdu_at, plain
 from fits_tiles_header import value as field_of
 
@@ -141,6 +142,8 @@ def card_change(
 def _there(records: list[str], filename: str, ext: int) -> Raises[None, OSError]:
     """Raises `OSError` when `records`, the header found for the HDU `ext`, is empty."""
     if len(records) == 0:
+        if gzipped(filename):
+            raise unchangeable(filename)
         raise damaged(filename, f"there is no HDU {ext}, or the file is not a FITS file")
 
 

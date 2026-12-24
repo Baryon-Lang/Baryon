@@ -136,9 +136,9 @@ def main() -> None:
 
 - **`print(x)`, `str(x)` and `f"{x}"`** write what `__str__` returns, or `__repr__` when the class
   has no `__str__`.
-- **Inside a list, a tuple, a dict or another class's fields**, and for `{x!r}` and `{x=}`, it is
-  `__repr__`. `{x!s}` is `str(x)`. A class with only `__str__` is written there as its fields. So is a class with
-  neither, everywhere.
+- **Inside a list, a tuple, a dict or another class's fields**, and for `repr(x)`, `{x!r}` and
+  `{x=}`, it is `__repr__`. `{x!s}` is `str(x)`. A class with only `__str__` is written there as its
+  fields. So is a class with neither, everywhere.
 - **`f"{x:.2f}"`** calls `__format__`, which gets the text after the colon and returns what to
   write: `def __format__(self, specification: str) -> str`. A class that defines it writes `f"{x}"`
   with it too, given `""`. Without it a specification is a compile error. In a generic function,

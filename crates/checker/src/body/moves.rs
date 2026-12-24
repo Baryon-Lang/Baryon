@@ -355,7 +355,12 @@ impl<'db> Body<'db> {
     /// still owns the element and frees it, so the move would free it twice; a copy is the
     /// way to keep it.
     fn moved_out_of_element(&mut self, node: NodeId) {
-        let hint = self.copy_advice(node, "move a copy instead");
+        let hint = self
+            .typed
+            .expressions
+            .get(&Key(node))
+            .and_then(|&ty| self.axes_note(ty, &self.quoted(node)))
+            .unwrap_or_else(|| self.copy_advice(node, "move a copy instead"));
         self.lowerer.error(
             node,
             "a value cannot be moved out of an element",
@@ -365,7 +370,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether the subscript `node` is a slice, `a[1:n]` or `grid[:, 0]`, or adds a new axis,
-    /// `b[:, None]`: a view of its array rather than an element.
+    /// `b[:, None]`, or leaves dimensions out, `m[0]`: a view of its array rather than an element.
     pub(super) fn is_view(&self, node: NodeId) -> bool {
         let Some(index) = self.tree.child(node, Role::Index) else {
             return false;
@@ -375,6 +380,7 @@ impl<'db> Body<'db> {
         slice(index)
             || (self.tree.kind(index) == SyntaxKind::Tuple
                 && self.tree.children_with(index, Role::Item).any(slice))
+            || self.leaves_dimensions(node)
     }
 
     /// The variable a place such as `atoms.forces[i]` or `a.reshape(4)` starts at: its `Name`

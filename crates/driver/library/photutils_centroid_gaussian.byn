@@ -60,8 +60,11 @@ def centroid_1dg(
     along an axis are all equal or add to 0, and where a fit meets a value that is not finite.
     """
     inputs = _checked(data, error, mask)
-    x = _line_mean(inputs, True)
-    y = _line_mean(inputs, False)
+    # Photutils checks both lines before it fits either, so its message is the same.
+    columns = _line(inputs, True)
+    rows = _line(inputs, False)
+    x = _line_mean(inputs, columns, True)
+    y = _line_mean(inputs, rows, False)
     return Array([x, y])
 
 
@@ -222,16 +225,23 @@ def _line_weights(
     return weights
 
 
-def _line_mean(inputs: _Inputs, along_x: bool) -> Raises[f64, ValueError]:
-    """The mean of the `Gaussian1D` fitted to the sums of the columns with `along_x`, else of the
-    rows. Raises Photutils' `ValueError` where the sums are all equal or add to 0."""
+def _line(inputs: _Inputs, along_x: bool) -> Raises[Array[f64, 1], ValueError]:
+    """The sums of the columns with `along_x`, else of the rows. Raises Photutils' `ValueError`
+    where they are all equal or add to 0."""
     line = _sums(inputs.data, along_x)
-    size = line.shape[0]
-    total = line.sum() if size > 0 else 0.0
-    if total == 0.0 or line.max() - line.min() == 0.0:
+    if len(line) == 0 or line.sum() == 0.0 or line.max() - line.min() == 0.0:
         raise ValueError(
             "Input data must have a nonzero sum and nonconstant values to fit 1D Gaussians."
         )
+    return line
+
+
+def _line_mean(
+    inputs: _Inputs, line: Array[f64, 1], along_x: bool,
+) -> Raises[f64, ValueError]:
+    """The mean of the `Gaussian1D` fitted to `line`, the `_line` of `inputs` for `along_x`."""
+    size = len(line)
+    total = line.sum()
     x: Array[f64, 1] = Array.zeros(size)
     for k in range(size):
         x[k] = f64(k)

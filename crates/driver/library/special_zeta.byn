@@ -189,6 +189,52 @@ def _riemann_zeta(x: f64) -> f64:
     return value
 
 
+def _zetac_near(x: f64) -> f64:
+    """ζ(x) − 1 for `x` from 2 to 12: ((ζ(x) − 1)(x − 1))^¼ is one of two fitted polynomials, whose
+    fourth power is divided by x − 1 (roadmap 3.18.47). It is close to a power of 2, so its relative
+    error is even over the range, where ζ(x) falls by a factor of 2,600."""
+    if x < 5.0:
+        d = x - 3.5
+        square = d * d
+        even = -8.483480773874859e-16
+        even = even * square + 9.640517207689787e-13
+        even = even * square + 3.814127139129491e-10
+        even = even * square + 1.7549107580377944e-09
+        even = even * square - 2.2845903616758705e-05
+        even = even * square + 0.00351443758976951
+        even = even * square + 0.7502537487008956
+        odd = -2.4723048868625046e-14
+        odd = odd * square - 2.2210101487476202e-11
+        odd = odd * square - 4.23385236331752e-09
+        odd = odd * square + 1.0906039870011375e-06
+        odd = odd * square + 0.0001404957432164488
+        odd = odd * square - 0.09238859829481925
+        root = even + d * odd
+    else:
+        d = x - 8.5
+        square = d * d
+        even = -5.786248466828346e-23
+        even = even * square + 1.8900544173965865e-19
+        even = even * square + 1.814981594269416e-16
+        even = even * square + 1.040532492866997e-13
+        even = even * square + 4.915121238566422e-12
+        even = even * square - 2.1764648117575793e-08
+        even = even * square - 3.004194706410412e-06
+        even = even * square + 0.003415378487192091
+        even = even * square + 0.38267349406917234
+        odd = -4.05362060529296e-21
+        odd = odd * square - 6.082830880012678e-18
+        odd = odd * square - 4.8119855438498096e-15
+        odd = odd * square - 1.5602840401724958e-12
+        odd = odd * square + 5.883356454406128e-10
+        odd = odd * square + 4.178614235176844e-07
+        odd = odd * square - 8.704258314842416e-05
+        odd = odd * square - 0.05497573460801928
+        root = even + d * odd
+    root *= root
+    return root * root / (x - 1.0)
+
+
 def zeta(x: f64, q: f64 | None = None) -> f64:
     """The Riemann zeta function ζ(x) = Σ k⁻ˣ, or with `q` the Hurwitz zeta function
     ζ(x, q) = Σ (k + q)⁻ˣ over k from 0, as `scipy.special.zeta`.
@@ -227,8 +273,9 @@ def zeta(x: f64, q: f64 | None = None) -> f64:
 
 
 def zetac(x: f64) -> f64:
-    """ζ(x) − 1, as `scipy.special.zetac`, with its own precision where ζ is near 1: for large
-    `x` it is the Hurwitz sum from 2, Σ (k + 2)⁻ˣ, never 1 subtracted from a number near 1.
+    """ζ(x) − 1, as `scipy.special.zetac`, with its own precision where ζ is near 1: from 2
+    to 12 it is a fitted formula of its own, and beyond the Hurwitz sum from 2, Σ (k + 2)⁻ˣ, never 1
+    subtracted from a number near 1.
 
     ```python
     from special import zetac
@@ -244,9 +291,11 @@ def zetac(x: f64) -> f64:
         if x > 0.0:
             return 0.0
         return nan
-    if x >= 2.0:
-        return hurwitz_zeta(x, 2.0)
-    return _riemann_zeta(x) - 1.0
+    if x < 2.0:
+        return _riemann_zeta(x) - 1.0
+    if x < 12.0:
+        return _zetac_near(x)
+    return hurwitz_zeta(x, 2.0)
 
 
 def _dilogarithm_small(y: f64) -> f64:

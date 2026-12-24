@@ -13,6 +13,7 @@
 //! than one core, and it stays the loop the `selection` module makes.
 
 use crate::builder::Builder;
+use crate::frame_numbers::Floats;
 use crate::frames::erase;
 use crate::parallel::Passed;
 use mir::{
@@ -253,6 +254,28 @@ impl<'db> Builder<'db> {
         })?;
         self.drop_later(kept);
         Some(kept)
+    }
+
+    /// The elements of `floats` that are numbers, neither `None` nor NaN, in order, as a new
+    /// array the caller owns: `dropna()`. `None` after a report. Cost: a count of them and a
+    /// copy of the values kept, on every core for a long array.
+    pub(crate) fn numbers_of(&mut self, floats: &Floats<'db>, node: NodeId) -> Option<Local> {
+        let (element, values) = (floats.element, floats.values.clone());
+        let Some(bits) = floats.bits.clone() else {
+            let mask = self.number_mask(floats, false, node)?;
+            self.drop_later(mask);
+            return self.chosen_values(element, values, Place::from(mask), node);
+        };
+        let returns = erase(self.db, self.array_of(element));
+        let short = ("numbers", vec![element], vec![values.clone(), bits.clone()]);
+        self.by_length(&values.clone(), returns, short, node, |builder| {
+            let positions = builder.array_of(builder.int_type());
+            let arguments = vec![values.clone(), bits.clone()];
+            let starts =
+                builder.frame_call("number_starts", vec![element], arguments, positions, node)?;
+            builder.drop_later(starts);
+            builder.copied_in_blocks(element, values, ("number_block", bits), starts, node)
+        })
     }
 
     /// The validity bitmap of the elements where the `Array[bool, 1]` at `by` is true, for

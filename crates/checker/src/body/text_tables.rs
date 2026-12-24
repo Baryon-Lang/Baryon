@@ -249,14 +249,19 @@ impl<'db> Body<'db> {
     ) -> Option<(NodeId, String, String)> {
         keywords.iter().find_map(|&(name, _)| {
             let written = self.tree.text(name, self.text);
-            later.contains(&written).then(|| {
-                (
-                    name,
-                    format!("`{callee}` does not take `{written}` yet"),
+            let hint = match written {
+                "unpack" => {
+                    "take each column from the table: `x = data[:, 0].copy()` after \
+                     `data = Array.loadtxt(path)`"
+                }
+                _ => {
                     "decision 0043 lists what the first version takes; until then, `open`, \
                      `str` methods and f-strings do it by hand"
-                        .to_owned(),
-                )
+                }
+            };
+            later.contains(&written).then(|| {
+                let message = format!("`{callee}` does not take `{written}` yet");
+                (name, message, hint.to_owned())
             })
         })
     }

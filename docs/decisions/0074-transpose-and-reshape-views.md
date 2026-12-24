@@ -108,3 +108,22 @@ page:
 
 No program that built before changes its meaning: each place this allows was a compile error. The
 new array is never copied, so it costs one allocation less than `.copy()`.
+
+## Amendment, 2026-12-24: dimensions left out are read whole
+
+The chief designer chose "Yes, as in NumPy" on a card that asked whether `m[0]` may name the first
+row of a matrix, which was a compile error that asked for `m[0, :]`:
+
+1. **A subscript with fewer indices than the array has dimensions reads the others whole.** `m[0]`
+   is `m[0, :]`, `m[1:3]` is `m[1:3, :]`, `x[None]` is `x[None, :]`, and `c[0]` is the first image
+   of a stack. It holds for `Array`s and `Fixed` arrays, with a unit or without.
+2. **It is a view, under the rules of point 3 above.** Nothing is copied, it can be read, passed
+   and assigned to, and keeping it needs `.copy()`.
+3. **`m[i][j]` is `m[i, j]`.** Lowering joins the indices, so both compile to the same code. A test
+   compares the two.
+4. **A `DeviceArray` still needs every index**: a loop on a GPU takes no views (decision 0093).
+
+What a reader loses is that the number of dimensions an expression has no longer shows in the
+subscript alone. The compiler still knows it: using the row of a matrix as a number is a type error
+where it is used. No program that built before changes its meaning. A loop over the rows of a
+matrix, `for row in m`, stays an open question (issue #2564).

@@ -10,10 +10,12 @@ rare angles and points that `sind` and `atan2d` treat by themselves are computed
 
 from math import atan2, cos, hypot, nan, pi, sin
 
-from astrobaryon_wcs_prm import Setup, to_offsets, to_world
-from astrobaryon_wcs_project import SIN, TAN, distance, height, is_zenithal, native, projected
+from astrobaryon_wcs_project import SIN, TAN, distance, height, is_zenithal
+from astrobaryon_wcs_shapes import to_native, to_plane
 from astrobaryon_wcs_sip import Sip, distorted
 from astrobaryon_wcs_sphere import Pole, beside, celestial, native_of, wrapped
+from astrobaryon_wcs_steps import Setup, to_offsets, to_world
+from astrobaryon_wcs_tpv import bent, unbent
 from astrobaryon_wcs_trig import R2D, atan2d, cosd, sind
 
 BLOCK: Final = 256  # points in a block: ten arrays of them fit the first cache of a core
@@ -114,12 +116,12 @@ def _native_all(rotation: Pole, lng: InOut[Array[f64, 1]], lat: InOut[Array[f64,
 
 
 def _from_plane(ready: Setup, x: InOut[Array[f64, 1]], y: InOut[Array[f64, 1]]):
-    """Turns every point `(x, y)` of the plane into its native `(phi, theta)`, as `native` does;
+    """Turns every point `(x, y)` of the plane into its native `(phi, theta)`, as `to_native` does;
     both NaN outside the projection's domain."""
     n = x.shape[0]
-    if not is_zenithal(ready.code):
+    if not is_zenithal(ready.shape.code):
         for k in range(n):
-            phi, theta, valid = native(ready.code, x[k], y[k], ready.lam)
+            phi, theta, valid = to_native(ready.shape, x[k], y[k])
             x[k] = phi if valid else nan
             y[k] = theta if valid else nan
         return
@@ -130,13 +132,13 @@ def _from_plane(ready: Setup, x: InOut[Array[f64, 1]], y: InOut[Array[f64, 1]]):
         down[k] = -y[k]
     across = x.copy()
     _angles(across, down, x)
-    if ready.code == TAN:
+    if ready.shape.code == TAN:
         for k in range(n):
             down[k] = R2D
         _angles(down, radius, y)
         return
     for k in range(n):
-        theta, valid = height(ready.code, radius[k])
+        theta, valid = height(ready.shape.code, radius[k])
         y[k] = theta
         if not valid:
             x[k] = nan
@@ -144,25 +146,25 @@ def _from_plane(ready: Setup, x: InOut[Array[f64, 1]], y: InOut[Array[f64, 1]]):
 
 
 def _to_plane(ready: Setup, phi: InOut[Array[f64, 1]], theta: InOut[Array[f64, 1]]):
-    """Turns every native `(phi, theta)` into its point `(x, y)` of the plane, as `projected`
+    """Turns every native `(phi, theta)` into its point `(x, y)` of the plane, as `to_plane`
     does; both NaN where the projection has no place for it."""
     n = phi.shape[0]
-    if not is_zenithal(ready.code):
+    if not is_zenithal(ready.shape.code):
         for k in range(n):
-            x, y, valid = projected(ready.code, phi[k], theta[k], ready.lam)
+            x, y, valid = to_plane(ready.shape, phi[k], theta[k])
             phi[k] = x if valid else nan
             theta[k] = y if valid else nan
         return
     radius = Array.zeros(n)
     sines = Array.zeros(n)
     cosines = Array.zeros(n)
-    if ready.code == TAN:
+    if ready.shape.code == TAN:
         _sines(theta, sines, cosines)
         for k in range(n):
             radius[k] = R2D * cosines[k] / sines[k]
             if theta[k] <= 0.0:
                 radius[k] = nan
-    elif ready.code == SIN:
+    elif ready.shape.code == SIN:
         _sines(theta, sines, cosines)
         for k in range(n):
             radius[k] = R2D * cosines[k]
@@ -170,7 +172,7 @@ def _to_plane(ready: Setup, phi: InOut[Array[f64, 1]], theta: InOut[Array[f64, 1
                 radius[k] = nan
     else:
         for k in range(n):
-            far, valid = distance(ready.code, theta[k])
+            far, valid = distance(ready.shape.code, theta[k])
             radius[k] = far if valid else nan
     _sines(phi, sines, cosines)
     for k in range(n):
@@ -191,6 +193,11 @@ def _worlds(ready: Setup, x: InOut[Array[f64, 1]], y: InOut[Array[f64, 1]]):
         v = y[k] - ready.crpix[1]
         x[k] = ready.matrix[0, 0] * u + ready.matrix[0, 1] * v
         y[k] = ready.matrix[1, 0] * u + ready.matrix[1, 1] * v
+    if ready.has_tpv:
+        for k in range(n):
+            point = bent(ready.tpv, x[k], y[k])
+            x[k] = point.x
+            y[k] = point.y
     if ready.lng == 1:
         _from_plane(ready, y, x)
         _celestial_all(ready.rotation, y, x)
@@ -217,6 +224,9 @@ def _pixels(
     else:
         _native_all(ready.rotation, first, second)
         _to_plane(ready, first, second)
+    if ready.has_tpv:
+        for k in range(n):
+            first[k], second[k] = unbent(ready.tpv, first[k], second[k])
     for k in range(n):
         x = first[k]
         y = second[k]

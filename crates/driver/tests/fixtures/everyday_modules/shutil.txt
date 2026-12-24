@@ -48,6 +48,18 @@ none
 a file
 into itself
 not empty
+work/lk
+folder True
+  inner.txt False
+one.txt False
+to-file False
+to-folder True
+  inner.txt False
+to-nothing False
+changed
+
+a link is there
+a link to nothing
 a True
   b True
     c True
@@ -58,5 +70,13 @@ a True
   one.txt False
 a3 True
   copy.txt False
+lk True
+  folder True
+    inner.txt False
+  one.txt False
+  to-file False
+  to-folder True
+    inner.txt False
+  to-nothing False
 moved.txt False
 False

@@ -1,15 +1,17 @@
 # Random numbers
 
-The `random` module has two generators, and both give NumPy's numbers for a seed
+The `random` module has three generators, whose numbers for a seed are NumPy's or Python's
 ([decision 0028](../decisions/0028-philox-random-numbers.md)):
 
 | Generator | Use it for |
 | --- | --- |
 | [`default_rng(seed)`](#default_rng) | Every program that draws numbers one after another: noise, samples, picks and orders. It draws what NumPy's `np.random.default_rng(seed)` draws |
+| [`Random(seed)`](#random) | A program from Python that draws one number, card or name at a time. It draws what Python's own `random.Random(seed)` draws |
 | [`Philox(seed, stream=k)`](#philox) | A [`prange` loop](parallel-loops.md#random-numbers): each chunk makes a stream of its own, so the result is the same on any number of cores |
 
 There is no generator behind the scenes, as Python's `random.random()` has: a program makes one with
-its seed, and passes it to the functions that draw from it.
+its seed, and passes it to the functions that draw from it. None of them is for passwords or keys:
+who sees enough of the numbers can work out the next.
 
 ## `default_rng`
 
@@ -102,6 +104,62 @@ Cost of one number of an array of 20 million, on one core (release build, Linux,
 | `poisson(lam)`, `lam` from 0.5 to 1,000 | 22 to 49 ns | 13 to 53 ns |
 
 Making a generator fills 12 KiB of tables, so make one and pass it on, not one for each draw.
+
+## `Random`
+
+Python's own generator, for picks from a list, dice and single numbers:
+
+```python
+from random import Random
+
+
+def main():
+    rng = Random(42)
+    print(rng.randint(1, 6), rng.random())                 # 6 0.11133106816568039
+    stars = ["Vega", "Altair", "Deneb", "Sirius"]
+    print(rng.choice(stars), rng.sample(stars, 2))         # Deneb ['Altair', 'Vega']
+    rng.shuffle(stars)
+    print(stars)                                           # ['Sirius', 'Vega', 'Deneb', 'Altair']
+```
+
+In Python the functions of the module, `random.randint(1, 6)`, share one hidden generator. Here a
+program names it: after `rng = random.Random(42)`, each is a method of `rng`.
+
+| Method | Draws |
+| --- | --- |
+| `random()`, `uniform(a, b)` | A number from 0 up to 1, or between `a` and `b` |
+| `randint(a, b)` | An `int` from `a` to `b`, both included |
+| `randrange(stop)`, `randrange(start, stop, step=1)` | One of the numbers of that `range` |
+| `getrandbits(k)` | An `int` of `k` random bits, at most 63 |
+| `choice(seq)` | A copy of one value of a list |
+| `choices(population, weights=None, k=1)` | A list of `k` values, the same one more than once too, as likely as the list `weights` says |
+| `sample(population, k)` | A list of `k` values from different places of the list |
+| `shuffle(x)` | Nothing: puts the list `x` in a random order in place |
+| `gauss(mu=0.0, sigma=1.0)`, `normalvariate(mu=0.0, sigma=1.0)` | The normal distribution, by two methods with different numbers |
+| `expovariate(lambd=1.0)` | The exponential distribution of mean `1 / lambd` |
+| `triangular(low=0.0, high=1.0, mode=None)`, `betavariate`, `gammavariate`, `lognormvariate`, `paretovariate`, `weibullvariate` | Python's other distributions, with its arguments |
+
+`Random()` takes its seed from the operating system, and `rng.seed(a)` starts again.
+
+The whole numbers, picks, orders, `random` and `uniform` are Python's bit for bit. A distribution
+calls `log`, `exp`, `sin` or `cos`, which [round correctly](array-functions.md#math-functions) here
+and nearly always in Python, so about one such number in a thousand differs in its last digit.
+
+What differs from Python: a seed is a whole number, not a text or a float; `choice`, `sample` and
+`choices` take a list, `list("abc")` for a text; an empty range, an empty list to choose from and a
+sample larger than its list stop the program, where Python raises; and `cum_weights=`, `counts=`,
+`getstate`, `randbytes`, `vonmisesvariate` and `binomialvariate` are not built.
+
+Cost of one number, on one core (release build, Linux, x86-64, Python 3.13):
+
+| Call | Python | Baryon |
+| --- | --- | --- |
+| `random()` | 39 ns | 6 ns |
+| `randint(1, 6)` | 251 ns | 7 ns |
+| `gauss(0.0, 1.0)` | 214 ns | 15 ns |
+| `shuffle(x)`, for each of a million values | 460 ns | 34 ns |
+
+For an array of numbers use `default_rng`, which fills one faster still.
 
 ## `Philox`
 

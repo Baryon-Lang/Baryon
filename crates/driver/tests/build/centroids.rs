@@ -99,6 +99,7 @@ fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
          data and error must have the same shape\n\
          error and data must have the same shape\n\
          Initial guess is outside of provided bounds\n\
+         Input data must have a nonzero sum and nonconstant values to fit 1D Gaussians.\n\
          [6.3 3.6]\n",
         "AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) \
          that were automatically masked.\n\

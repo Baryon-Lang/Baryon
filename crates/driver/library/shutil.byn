@@ -13,15 +13,31 @@ from pathlib import Path
 _BYTES: Final[int] = 1
 _PERMISSIONS: Final[int] = 2
 _TIMES: Final[int] = 4
+# A symbolic link itself, alone: `os._copy` makes one that names the same.
+_LINK: Final[int] = 8
 
 # The operating system's number for a rename to another disk (`EXDEV`), on Linux and macOS alike.
 _ANOTHER_DISK: Final[i32] = 18
+# Its number for reading a link that is none (`EINVAL`), the same on both.
+_NOT_A_LINK: Final[i32] = 22
 
 
 def _inside(path: str, folder: str) -> str:
     """Where what `path` names goes when it is copied or moved to `folder`: into it when it is a
     folder, else to that very path."""
     return join(folder, basename(path.rstrip("/"))) if isdir(folder) else folder.copy()
+
+
+def _linked(src: str, dst: str) -> Raises[bool, OSError]:
+    """Makes `dst` a link to what the symbolic link `src` names, which need not exist; `False`,
+    doing nothing, when `src` is no link."""
+    try:
+        os._copy(src, dst, _LINK)
+    except OSError as error:
+        if error.errno == _NOT_A_LINK:
+            return False
+        raise error
+    return True
 
 
 def copyfile(src: str, dst: str) -> Raises[str, OSError]:
@@ -90,9 +106,12 @@ def copy2(src: str, dst: Path) -> Raises[str, OSError]:
     return copy2(src, str(dst))
 
 
-def copytree(src: str, dst: str, *, dirs_exist_ok: bool = False) -> Raises[str, OSError]:
+def copytree(
+    src: str, dst: str, *, symlinks: bool = False, dirs_exist_ok: bool = False
+) -> Raises[str, OSError]:
     """Copies the folder `src` with everything in it to the folder `dst`, which it makes, with the
-    folders on the way to it. A symbolic link gives a copy of what it names.
+    folders on the way to it. A symbolic link gives a copy of what it names, or with `symlinks` a
+    link that names the same.
 
     It fails when `dst` exists, unless `dirs_exist_ok`, which adds to it. It stops at the first file
     it cannot copy, where Python goes on and then raises an error that lists them all.
@@ -101,27 +120,35 @@ def copytree(src: str, dst: str, *, dirs_exist_ok: bool = False) -> Raises[str, 
     os.makedirs(dst, exist_ok=dirs_exist_ok)
     for name in names:
         one = join(src, name)
+        if symlinks and _linked(one, join(dst, name)):
+            continue
         if isdir(one):
-            copytree(one, join(dst, name), dirs_exist_ok=dirs_exist_ok)
+            copytree(one, join(dst, name), symlinks=symlinks, dirs_exist_ok=dirs_exist_ok)
         else:
             copy2(one, join(dst, name))
     os._copy(src, dst, _PERMISSIONS + _TIMES)
     return dst.copy()
 
 
-def copytree(src: Path, dst: Path, *, dirs_exist_ok: bool = False) -> Raises[str, OSError]:
+def copytree(
+    src: Path, dst: Path, *, symlinks: bool = False, dirs_exist_ok: bool = False
+) -> Raises[str, OSError]:
     """The same for two `Path`s."""
-    return copytree(str(src), str(dst), dirs_exist_ok=dirs_exist_ok)
+    return copytree(str(src), str(dst), symlinks=symlinks, dirs_exist_ok=dirs_exist_ok)
 
 
-def copytree(src: Path, dst: str, *, dirs_exist_ok: bool = False) -> Raises[str, OSError]:
+def copytree(
+    src: Path, dst: str, *, symlinks: bool = False, dirs_exist_ok: bool = False
+) -> Raises[str, OSError]:
     """The same for a `Path` and a `str`."""
-    return copytree(str(src), dst, dirs_exist_ok=dirs_exist_ok)
+    return copytree(str(src), dst, symlinks=symlinks, dirs_exist_ok=dirs_exist_ok)
 
 
-def copytree(src: str, dst: Path, *, dirs_exist_ok: bool = False) -> Raises[str, OSError]:
+def copytree(
+    src: str, dst: Path, *, symlinks: bool = False, dirs_exist_ok: bool = False
+) -> Raises[str, OSError]:
     """The same for a `str` and a `Path`."""
-    return copytree(src, str(dst), dirs_exist_ok=dirs_exist_ok)
+    return copytree(src, str(dst), symlinks=symlinks, dirs_exist_ok=dirs_exist_ok)
 
 
 def rmtree(path: str) -> Raises[None, OSError]:
@@ -138,7 +165,7 @@ def rmtree(path: Path) -> Raises[None, OSError]:
 def move(src: str, dst: str) -> Raises[str, OSError]:
     """Moves the file or folder `src` to `dst`, or into it when that is a folder. A file at `dst`
     itself is replaced; one of the same name inside the folder is an error. To another disk, it is
-    copied and then removed."""
+    copied, a symbolic link as a link, and then removed."""
     target = _inside(src, dst)
     if target != dst and exists(target):
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), "destination already exists", target.copy())
@@ -147,8 +174,10 @@ def move(src: str, dst: str) -> Raises[str, OSError]:
     except OSError as error:
         if error.errno != _ANOTHER_DISK:
             raise error
-        if isdir(src):
-            copytree(src, target)
+        if _linked(src, target):
+            os.remove(src)
+        elif isdir(src):
+            copytree(src, target, symlinks=True)
             rmtree(src)
         else:
             copy2(src, target)

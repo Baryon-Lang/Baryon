@@ -26,6 +26,7 @@ AstroPy's and re-exports it as `astropy.utils.iers`'s counterpart.
 
 import warnings
 
+from astrobaryon import units as u
 from astrobaryon_config import config_section, config_text, iers_section, read_config
 from math import floor
 from iers_finals import finals, finals_date
@@ -103,36 +104,42 @@ class IERS_A(Struct):
             raise ValueError(f"{file} holds no Earth orientation data")
         return table
 
-    def ut1_utc(self, jd1: f64, jd2: f64) -> Raises[f64, IERSRangeError]:
-        """UT1-UTC in seconds at the UTC time `jd1 + jd2`, a two-part Julian date, interpolated
+    def ut1_utc(self, jd1: f64, jd2: f64) -> Raises[Quantity[u.s], IERSRangeError]:
+        """UT1-UTC at the UTC time `jd1 + jd2`, a two-part Julian date, interpolated
         between days. A leap second between two days is taken out first, so the value never
         jumps by a second in between. Outside the table, raises `IERSRangeError`, or gives the
         value of the first or last day when `iers_degraded_accuracy` is `"ignore"`, or `"warn"`,
         with an `IERSDegradedAccuracyWarning`."""
         _warn_outside(self, jd1, jd2)
-        return _interpolate(self, jd1, jd2, self._ut1_utc_values, True)
+        return _interpolate(self, jd1, jd2, self._ut1_utc_values, True) * u.s
 
-    def ut1_utc(self, jd1: f64, jd2: f64, *, return_status: Literal[True]) -> tuple[f64, int]:
-        """UT1-UTC in seconds and where it came from: `FROM_IERS_B`, `FROM_IERS_A` or
+    def ut1_utc(
+        self, jd1: f64, jd2: f64, *, return_status: Literal[True],
+    ) -> tuple[Quantity[u.s], int]:
+        """UT1-UTC and where it came from: `FROM_IERS_B`, `FROM_IERS_A` or
         `FROM_IERS_A_PREDICTION` for the day after the time, or `TIME_BEFORE_IERS_RANGE` or
         `TIME_BEYOND_IERS_RANGE` with the first or last day's value, without an error or a
         warning whatever `iers_degraded_accuracy` is."""
         value = _between(self, jd1, jd2, self._ut1_utc_values, True)
-        return (value, _status(self, jd1, jd2, self.ut1_flags))
+        return (value * u.s, _status(self, jd1, jd2, self.ut1_flags))
 
-    def pm_xy(self, jd1: f64, jd2: f64) -> Raises[tuple[f64, f64], IERSRangeError]:
-        """The pole's x and y in arcseconds at the UTC time `jd1 + jd2`, interpolated between
+    def pm_xy(
+        self, jd1: f64, jd2: f64,
+    ) -> Raises[tuple[Quantity[u.arcsec], Quantity[u.arcsec]], IERSRangeError]:
+        """The pole's x and y at the UTC time `jd1 + jd2`, interpolated between
         days. Outside the table, as `ut1_utc`."""
         _warn_outside(self, jd1, jd2)
         x = _interpolate(self, jd1, jd2, self._pm_x, False)
         y = _interpolate(self, jd1, jd2, self._pm_y, False)
-        return (x, y)
+        return (x * u.arcsec, y * u.arcsec)
 
-    def pm_xy(self, jd1: f64, jd2: f64, *, return_status: Literal[True]) -> tuple[f64, f64, int]:
-        """The pole's x and y in arcseconds and where they came from, as `ut1_utc` says it."""
+    def pm_xy(
+        self, jd1: f64, jd2: f64, *, return_status: Literal[True],
+    ) -> tuple[Quantity[u.arcsec], Quantity[u.arcsec], int]:
+        """The pole's x and y and where they came from, as `ut1_utc` says it."""
         x = _between(self, jd1, jd2, self._pm_x, False)
         y = _between(self, jd1, jd2, self._pm_y, False)
-        return (x, y, _status(self, jd1, jd2, self.pm_flags))
+        return (x * u.arcsec, y * u.arcsec, _status(self, jd1, jd2, self.pm_flags))
 
     def mjd_utc(self, jd1: f64, jd2: f64) -> tuple[f64, f64]:
         """The whole modified Julian date of the UTC time `jd1 + jd2` and the fraction of its

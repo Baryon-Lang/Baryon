@@ -169,7 +169,7 @@ a radius of 15 takes about a hundred thousand spline evaluations.
 | `centroid_com(data, mask=mask)` | The same | None: the same centroid, to the bit on every platform; images only, not lines or cubes |
 | `centroid_quadratic(data, fit_boxsize=7)` | The same | Agrees to 1e-13 pixels: NumPy solves the fit with LAPACK, Baryon with its own decomposition |
 | `centroid_quadratic(data, fit_boxsize=(5, 7))` | `CentroidQuadratic(fit_boxsize=(5, 7))(data)` | 5 rows by 7 columns; the function takes one odd side for both |
-| `centroid_1dg(data, error=error, mask=mask)`, `centroid_2dg(...)` | The same | Agree to 1e-12 pixels: the fits' singular value decompositions are Baryon's own, not LAPACK's. A fit that does not converge can end elsewhere |
+| `centroid_1dg(data, error=error, mask=mask)`, `centroid_2dg(...)` | The same | Agree to 1e-12 pixels: the fits' singular value decompositions are Baryon's own, not LAPACK's. A fit that does not converge can end elsewhere, and so can one with no single answer: fewer pixels than the Gaussian has parameters, or a centre far outside the image |
 | `centroid_symmetry(data, mask=mask, radius=4.0)` | The same | None: the same centroid, to the bit |
 | `xpeak=`, `ypeak=`, `search_boxsize=` | Not taken | Deprecated in Photutils 3 |
 | `centroid_sources(data, x, y, box_size=21, error=error, centroid_func=centroid_2dg)` | The same | `error=` only with a `centroid_func` that takes it, else a compile error; Photutils refuses it for the others too, when the program runs |

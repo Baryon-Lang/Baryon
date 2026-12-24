@@ -5,7 +5,8 @@ A `Time` is one instant, held as AstroPy holds it: two `f64`s of Julian days, `j
 one of the scales UTC, UT1, TAI, TT, TDB, TCG and TCB, with the format it was given in and the
 precision it prints with. It reads and writes AstroPy's formats JD, MJD, ISO, ISOT, Unix time,
 `unix_tai`, GPS time, Chandra's `cxcsec`, decimal, Julian and Besselian years, epoch-year text,
-day-of-year text, FITS text and `datetime` text (roadmap 4.2.2.3). `t.tt`, `t.ut1` and the
+day-of-year text, FITS text, `datetime` text (roadmap 4.2.2.3), GALEX's `galexsec` and stardates
+(roadmap 4.2.18.45). `t.tt`, `t.ut1` and the
 other scales run AstroPy's chain of ERFA routines, so the two parts have AstroPy's bits. A
 `TimeDelta`, from the internal file `astrobaryon_time_delta`, is an interval, two `f64`s of
 days, with a scale or none. A `Time[Array[f64, 1]]` holds many times, one per element
@@ -47,10 +48,12 @@ from astrobaryon_time_rules import (
     JD as _JD, MJD as _MJD, ISO as _ISO, ISOT as _ISOT, UNIX as _UNIX, UNIX_TAI as _UNIX_TAI,
     GPS as _GPS, CXCSEC as _CXCSEC, DECIMALYEAR as _DECIMALYEAR, JYEAR as _JYEAR,
     BYEAR as _BYEAR, JYEAR_STR as _JYEAR_STR, BYEAR_STR as _BYEAR_STR, YDAY as _YDAY,
-    FITS as _FITS, DATETIME as _DATETIME, NO_SCALE as _NO_SCALE, scale_name as _scale_name,
-    scale_code as _scale_code, delta_scales as _delta_scales, at_geocentre as _convert,
+    FITS as _FITS, DATETIME as _DATETIME, GALEXSEC as _GALEXSEC, STARDATE as _STARDATE,
+    NO_SCALE as _NO_SCALE, scale_name as _scale_name, scale_code as _scale_code,
+    delta_scales as _delta_scales, at_geocentre as _convert,
     with_table as _with_table, format_name as _format_name,
-    checked_precision as _checked_precision, rescaled as _rescaled, format_code as _format_code,
+    checked_precision as _checked_precision, number_digits as _number_digits,
+    rescaled as _rescaled, format_code as _format_code,
     known_formats as _known_formats,
 )
 from astrobaryon_time_shown import time_text as _time_text, times_text as _times_text
@@ -199,15 +202,16 @@ class Time[V](Struct, Copy):
 
     def __init__(
         self: Time[f64], val: f64, val2: f64 = 0.0, format: str | None = None,
-        scale: str | None = None, precision: int = 3,
+        scale: str | None = None, precision: int | None = None,
     ) -> Raises[None, ValueError]:
         """A time from a number in the format named: `jd`, `mjd`, `unix`, `unix_tai`, `gps`,
-        `cxcsec`, `decimalyear`, `jyear` or `byear`, given as one number or as two whose sum is
-        the value, as AstroPy takes `val` and `val2`. Raises `ValueError` for no format, an
+        `cxcsec`, `galexsec`, `stardate`, `decimalyear`, `jyear` or `byear`, given as one number or
+        as two whose sum is the value, as AstroPy takes `val` and `val2`. Without `precision`, 3,
+        or 0 for `galexsec`, whose clock is good to a second. Raises `ValueError` for no format, an
         unknown scale or format, a NaN or infinite value, and a precision outside 0 to 9."""
         if scale is not None:
             _scale_code(scale)
-        digits = _checked_precision(precision)
+        digits = _number_digits(precision, format)
         read = _read_number(val, val2, format, _number_form(format, scale))
         self.jd1 = read.jd1
         self.jd2 = read.jd2
@@ -294,6 +298,18 @@ class Time[V](Struct, Copy):
     def cxcsec(self: Time[f64]) -> f64:
         """Chandra X-ray Center seconds from 1998-01-01 00:00:00 TT."""
         return _to_count(self.jd1, self.jd2, self._scale_code, _CXCSEC)
+
+    @property
+    def galexsec(self: Time[f64]) -> f64:
+        """The GALEX satellite's seconds from 1980-01-06 00:00:00 UTC, without leap seconds, so
+        `unix` less 315,964,800 (roadmap 4.2.18.45)."""
+        return _to_count(self.jd1, self.jd2, self._scale_code, _GALEXSEC)
+
+    @property
+    def stardate(self: Time[f64]) -> f64:
+        """The stardate, AstroPy's `stardate`: units of 0.397766856 days from 2318-07-05
+        11:00:00 TAI."""
+        return _to_count(self.jd1, self.jd2, self._scale_code, _STARDATE)
 
     @property
     def decimalyear(self: Time[f64]) -> f64:
@@ -399,6 +415,22 @@ class Time[V](Struct, Copy):
         if self._scale_code == 5:
             return self
         return self.to_scale("ut1", _default_table())
+
+    @property
+    def delta_ut1_utc(self: Time[f64]) -> Raises[f64, OSError | ValueError | IERSRangeError]:
+        """UT1 − UTC at the time, in seconds, a plain number as in AstroPy, from the default Earth
+        orientation table (roadmap 4.2.18.45). Raises as `ut1` does."""
+        return self.get_delta_ut1_utc().value
+
+    def get_delta_ut1_utc(
+        self: Time[f64], iers_table: IERS_A | None = None,
+    ) -> Raises[Quantity[_second], OSError | ValueError | IERSRangeError]:
+        """UT1 − UTC at the time as a quantity, from `iers_table`, or from the default Earth
+        orientation table when none is given. Raises as `ut1` does."""
+        if iers_table is None:
+            return self.get_delta_ut1_utc(_default_table())
+        there = self.to_scale("utc", iers_table)
+        return iers_table.ut1_utc(there.jd1, there.jd2)
 
     @property
     def utc(self: Time[f64]) -> Time[f64]:
@@ -693,11 +725,11 @@ class Time[V](Struct, Copy):
 
     def __init__(
         self: Time[Array[f64, 1]], val: list[f64], format: str | None = None,
-        scale: str | None = None, precision: int = 3,
+        scale: str | None = None, precision: int | None = None,
     ) -> Raises[None, ValueError]:
         """Times from a list of numbers in the format named, `Time([60310.5, 60311.5],
         format="mjd")`, as from an array of them."""
-        digits = _checked_precision(precision)
+        digits = _number_digits(precision, format)
         jd1, jd2, code, kind = _numbers_in(Array(val), None, format, scale)
         self.jd1 = jd1
         self.jd2 = jd2
@@ -707,12 +739,12 @@ class Time[V](Struct, Copy):
 
     def __init__(
         self: Time[Array[f64, 1]], val: Array[f64, 1], val2: Array[f64, 1] | None = None,
-        format: str | None = None, scale: str | None = None, precision: int = 3,
+        format: str | None = None, scale: str | None = None, precision: int | None = None,
     ) -> Raises[None, ValueError]:
         """Times from numbers in the format named, `jd`, `mjd`, `unix` and the rest, one per
         element of `val`, or of `val + val2`. Raises one time's `ValueError` for the first
         element it refuses, and AstroPy's for a `val2` of another length."""
-        digits = _checked_precision(precision)
+        digits = _number_digits(precision, format)
         jd1, jd2, code, kind = _numbers_in(val, val2, format, scale)
         self.jd1 = jd1
         self.jd2 = jd2
@@ -799,6 +831,17 @@ class Time[V](Struct, Copy):
     def cxcsec(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
         """Chandra X-ray Center seconds from 1998-01-01 00:00:00 TT."""
         return _numbers_written(self.jd1, self.jd2, self._scale_code, _CXCSEC)
+
+    @property
+    def galexsec(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """GALEX's seconds from 1980-01-06 00:00:00 UTC, without leap seconds, so
+        `unix` less 315,964,800 (roadmap 4.2.18.45)."""
+        return _numbers_written(self.jd1, self.jd2, self._scale_code, _GALEXSEC)
+
+    @property
+    def stardate(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """The stardates: units of 0.397766856 days from 2318-07-05 11:00:00 TAI."""
+        return _numbers_written(self.jd1, self.jd2, self._scale_code, _STARDATE)
 
     @property
     def decimalyear(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
@@ -992,6 +1035,25 @@ class Time[V](Struct, Copy):
         if self._scale_code == 5:
             return self.copy()
         return self.to_scale("ut1", _default_table())
+
+    @property
+    def delta_ut1_utc(
+        self: Time[Array[f64, 1]],
+    ) -> Raises[Array[f64, 1], OSError | ValueError | IERSRangeError]:
+        """UT1 − UTC at each time, in seconds, as for one."""
+        return self.get_delta_ut1_utc().value.copy()
+
+    def get_delta_ut1_utc(
+        self: Time[Array[f64, 1]], iers_table: IERS_A | None = None,
+    ) -> Raises[Quantity[Array[f64, 1], _second], OSError | ValueError | IERSRangeError]:
+        """UT1 − UTC at each time as a quantity, the table read once."""
+        if iers_table is None:
+            return self.get_delta_ut1_utc(_default_table())
+        there = self.to_scale("utc", iers_table)
+        seconds = Array.zeros(len(there))
+        for row in range(len(there)):
+            seconds[row] = iers_table.ut1_utc(there.jd1[row], there.jd2[row]).value
+        return seconds * _second
 
     @property
     def utc(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
@@ -1259,3 +1321,30 @@ class Time[V](Struct, Copy):
         code = _scale_code(scale)
         jd1, jd2 = _moved_many(self.jd1, self.jd2, self._scale_code, code, table)
         return Time(_TimeParts(jd1, jd2, code, self._format_code, self.precision))
+
+    # The shape, as an array's (roadmap 4.2.18.45).
+
+    @property
+    def isscalar(self: Time[f64]) -> bool:
+        """`True`: this is one time, not many."""
+        return True
+
+    @property
+    def size(self: Time[f64]) -> int:
+        """How many times there are: 1."""
+        return 1
+
+    @property
+    def ndim(self: Time[f64]) -> int:
+        """How many axes there are: none."""
+        return 0
+
+    @property
+    def isscalar(self: Time[Array[f64, 1]]) -> bool:
+        """`False`: this holds many times, even when there is one in it."""
+        return False
+
+    @property
+    def ndim(self: Time[Array[f64, 1]]) -> int:
+        """How many axes there are: one."""
+        return 1

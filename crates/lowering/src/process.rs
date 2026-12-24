@@ -279,6 +279,10 @@ impl<'db> Builder<'db> {
             (("time", "time"), []) => {
                 self.call_builtin(Builtin::WallClock, Vec::new(), place, node);
             }
+            (("time", "_local_offset"), [seconds]) => {
+                let seconds = Argument::Owned(self.operand(*seconds));
+                self.call_builtin(Builtin::LocalOffset, vec![seconds], place, node);
+            }
             (("time", "sleep"), [seconds]) => {
                 let seconds = Argument::Owned(self.operand(*seconds));
                 self.call_builtin(Builtin::Sleep, vec![seconds], place, node);

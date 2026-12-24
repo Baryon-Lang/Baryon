@@ -1,0 +1,112 @@
+"""Headers that AstroPy's own test files and random ones showed to matter: axes on the sky without a
+projection, more axes than `NAXIS`, and pixels off a HEALPix map mapped back."""
+
+import fits
+
+from astrobaryon.wcs import WCS
+
+
+def image(first: str, second: str) -> fits.Header:
+    header = fits.Header()
+    header["CTYPE1"] = first
+    header["CTYPE2"] = second
+    header["CRPIX1"] = 10.5
+    header["CRPIX2"] = 20.5
+    header["CDELT1"] = -0.01
+    header["CDELT2"] = 0.02
+    header["CRVAL1"] = 83.8
+    header["CRVAL2"] = -5.3
+    return header
+
+
+def shown(header: fits.Header) -> Raises[None, KeyError | ValueError]:
+    w = WCS(header)
+    print(w)
+    print(w.naxis, w.has_celestial)
+    first, second = w.pixel_to_world_values(30.0, 40.0)
+    print(f"{first:.10f} {second:.10f}")
+    x, y = w.world_to_pixel_values(first, second)
+    print(f"{x:.6f} {y:.6f}")
+
+
+def on_the_sky(header: fits.Header) -> Raises[None, KeyError | ValueError]:
+    w = WCS(header)
+    there = w.pixel_to_world(30.0, 40.0)
+    print(there.to_string("decimal", precision=6))
+    x, y = w.world_to_pixel(there)
+    print(f"{x:.6f} {y:.6f}")
+    print(w.celestial.wcs.ctype, w.wcs.radesys)
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    shown(image("RA", "DEC"))
+    on_the_sky(image("RA", "DEC"))
+    shown(image("GLON", "GLAT"))
+    on_the_sky(image("GLON", "GLAT"))
+    shown(image("ELON", "ELAT"))
+    on_the_sky(image("ELON", "ELAT"))
+    shown(image("HPLN", "HPLT"))
+    shown(image("RA", "XX"))
+    shown(image("X", "Y"))
+    backward = image("DEC", "RA")
+    backward["CRVAL1"] = -5.3
+    backward["CRVAL2"] = 83.8
+    shown(backward)
+    on_the_sky(backward)
+    turned = image("RA", "DEC")
+    turned["CROTA2"] = 30.0
+    turned["EPOCH"] = 1950.0
+    first, second = WCS(turned).pixel_to_world_values(30.0, 40.0)
+    print(f"{first:.10f} {second:.10f}")
+    on_the_sky(turned)
+    mixed = image("RA---TAN", "DEC--TAN")
+    mixed["CUNIT1"] = "deg"
+    mixed["CUNIT2"] = "arcmin"
+    mixed["CDELT2"] = 1.2
+    mixed["CROTA2"] = 30.0
+    first, second = WCS(mixed).pixel_to_world_values(30.0, 40.0)
+    print(f"{first:.10f} {second:.10f}")
+    small = image("RA", "DEC")
+    small["CUNIT1"] = "arcsec"
+    small["CUNIT2"] = "arcmin"
+    shown(small)
+    metres = image("RA", "DEC")
+    metres["CUNIT1"] = "m"
+    try:
+        first, second = WCS(metres).pixel_to_world_values(30.0, 40.0)
+        print(f"{first:.10f} {second:.10f}")
+    except ValueError:
+        print("no angle")
+
+    keywords = ["CTYPE3", "CRPIX4", "CDELT3", "PC1_3", "PC3_3", "PC001003", "CROTA3", "PV3_1"]
+    for name in keywords:
+        cube = image("RA---TAN", "DEC--TAN")
+        cube["NAXIS"] = 2
+        cube["NAXIS1"] = 64
+        cube["NAXIS2"] = 32
+        if name == "CTYPE3":
+            cube[name] = "FREQ"
+        else:
+            cube[name] = 1.0
+        w = WCS(cube)
+        print(name, w.naxis, w.has_celestial)
+    # Not axes of this system: another system's, one past 99, and none at all.
+    for name in ["CRPIX3A", "CRPIX100", "CRPIX0", "NAXIS3"]:
+        other = image("RA---TAN", "DEC--TAN")
+        other[name] = 5
+        print(name, WCS(other).naxis)
+    wide = image("RA---TAN", "DEC--TAN")
+    wide["NAXIS"] = 3
+    wide["WCSAXES"] = 2
+    print(WCS(wide).naxis)
+
+    healpix = image("RA---HPX", "DEC--HPX")
+    healpix["CRVAL1"] = 0.0
+    healpix["CRVAL2"] = 0.0
+    healpix["CDELT1"] = -1.0
+    healpix["CDELT2"] = 1.0
+    w = WCS(healpix)
+    for x, y in [(9.5, 19.5), (30.0, 90.0), (-40.0, 100.0), (150.0, 119.0), (400.0, 19.5)]:
+        first, second = w.pixel_to_world_values(x, y)
+        u, v = w.world_to_pixel_values(first, second)
+        print(f"{first:.8f} {second:.8f} {u:.6f} {v:.6f}")

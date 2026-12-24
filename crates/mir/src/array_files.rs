@@ -35,6 +35,12 @@ pub enum ArrayFile {
     /// or rank than the destination's, Fortran order or big-endian bytes. Its elements are read
     /// straight into the array, as `FromFile` reads them.
     Load,
+    /// `Array.load(path)[name]`, an array of a `.npz` archive: three arguments, the path and the
+    /// array's name, each a `str`, and the member's bytes, a whole `.npy` file, an `Array[u8, 1]`
+    /// passed `Borrow`, which the standard library takes out of the archive. The destination is
+    /// as [`Self::Load`]'s, and the call fails as it does, naming the archive and the array. It
+    /// costs one copy of the elements out of the bytes.
+    LoadMember,
     /// `Array.save(path, a)`: two arguments, the path, a `str`, and the array, passed `Borrow`;
     /// the destination has type `None`. The call makes the file, or empties the one there, and
     /// writes a `.npy` file in `NumPy`'s format version 1.0: the header that names the element
@@ -199,6 +205,7 @@ impl ArrayFile {
     /// assert_eq!(mir::ArrayFile::FromFile.name(), "Array.fromfile");
     /// assert_eq!(mir::ArrayFile::ToFile.name(), "Array.tofile");
     /// assert_eq!(mir::ArrayFile::Load.name(), "Array.load");
+    /// assert_eq!(mir::ArrayFile::LoadMember.name(), "Array.load[...]");
     /// assert_eq!(mir::ArrayFile::Save.name(), "Array.save");
     /// assert_eq!(mir::ArrayFile::FitsHeader.name(), "fits.getheader");
     /// assert_eq!(mir::ArrayFile::FitsData.name(), "fits.getdata");
@@ -221,6 +228,7 @@ impl ArrayFile {
             Self::FromFile => "Array.fromfile",
             Self::ToFile => "Array.tofile",
             Self::Load => "Array.load",
+            Self::LoadMember => "Array.load[...]",
             Self::Save => "Array.save",
             Self::FitsHeader => "fits.getheader",
             Self::FitsData => "fits.getdata",

@@ -131,7 +131,7 @@ error: `Track` has no field `speed`
    |
 11 |         self.speed = 1.0
    |              ^^^^^ not a field
-   = note: `__init__` sets the fields the class declares, and uses `self` only through them
+   = note: the class declares its fields above `__init__`, each on a line with its type: `speed: f64`
 
 error: `__init__` can end without setting `b`
   --> main.byn:21:9

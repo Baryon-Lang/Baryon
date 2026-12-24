@@ -73,9 +73,9 @@ error: a slice of `list[list[str]]` cannot be assigned to: it takes copies, and 
    |     ^^^^^ not built yet
    = note: assign the elements one by one, `xs[i] = value`, or change the list with `insert` and `pop`
 
-error: `del` removes a dict entry, not an element of `list[list[str]]`
-  --> main.byn:31:9
+error: `del` of a slice with a step is not built yet
+  --> main.byn:31:12
    |
 31 |     del xs[s]
-   |         ^^^^^ not a dict
-   = note: a list shrinks with `xs.pop()`; an array keeps its length
+   |            ^ a `slice` value
+   = note: write the range: `del xs[1:3]`
