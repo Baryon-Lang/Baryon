@@ -598,6 +598,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: a loop of powers, `x ** y` or `math.pow`, runs eight iterations at once in a release
   build, as one of `exp` does, with the same bits: 7.5 nanoseconds a power instead of 13 to 19 on a
   2.3 GHz Xeon ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.28).
+- Faster: a loop of `math.atan`, `math.atan2` or `math.hypot` runs eight iterations at once in a
+  release build too, with the same bits: about 4 nanoseconds an arctangent instead of 11 to 13, and
+  1.8 a hypotenuse instead of 6 ([In loops](docs/reference/array-functions.md#in-loops), roadmap
+  1.13.42).
 - Faster: a loop that converts floats to an integer type, or integers to a narrower one, `astype`
   included, converts several elements at once in a release build and checks them after its last one:
   `f32` to `u8`, `u16` and `i32` takes 0.15 to 0.25 times as long, `f64` to them 0.35 to 0.55 times,

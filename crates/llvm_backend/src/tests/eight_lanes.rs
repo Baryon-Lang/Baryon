@@ -1,5 +1,5 @@
-//! `math.exp`, `math.sin`, `math.cos` and powers in loops: the marks that let LLVM compute eight
-//! iterations at once, the loops that get them, and that `clang` acts on them (roadmap 1.13.26).
+//! `math.exp`, `math.sin`, `math.cos`, arctangents, hypotenuses and powers in loops: the marks that
+//! let LLVM compute eight iterations at once, the loops that get them, and that `clang` acts on them (roadmap 1.13.26).
 
 use super::{Database, end, module, parameter, primitive, span};
 use mir::{
@@ -108,6 +108,31 @@ fn a_loop_of_a_power_passes_two_vectors() {
                      <2 x double> %x2, <2 x double> %x3, <2 x double> %y0, <2 x double> %y1, \
                      <2 x double> %y2, <2 x double> %y3, i32 255)";
     assert!(text.contains(registers), "{text}");
+}
+
+/// An arctangent's call names a function of one vector, and those of a point and of two sides
+/// functions of two.
+#[test]
+fn a_loop_of_arctangents_and_hypotenuses_asks_for_eight_iterations() {
+    let database = Database::default();
+    for (function, name, vectors) in [
+        (MathFunction::Atan, "atan", "v"),
+        (MathFunction::Atan2, "atan2", "vv"),
+        (MathFunction::Hypot, "hypot", "vv"),
+    ] {
+        let body = total(&database, Float::F64, &[function]);
+        let text = module(&database, &[("total", body)]);
+        let mark = format!("\"_ZGV_LLVM_N8{vectors}_baryon_rt_{name}_f64(baryon_{name}_f64x8)\"");
+        assert!(text.contains(&mark), "{text}");
+        assert!(
+            text.contains(&format!("@baryon_rt_{name}_f64x8(")),
+            "{text}"
+        );
+        assert!(
+            text.contains("!\"llvm.loop.vectorize.width\", i32 8"),
+            "{text}"
+        );
+    }
 }
 
 /// A sine and a cosine of one angle are one call that gives both, which has a form for eight
