@@ -346,7 +346,7 @@ def main():
 | `del d[k]` | Removes the entry; a missing key panics |
 | `d.copy()` | A new dict with a copy of each key and value ([What `.copy()` makes](copy-types.md#what-copy-makes)) |
 | `{k: v for x in e if c}` | A dict comprehension: one entry per pass, a repeated key keeping its first place and its last value |
-| `for k in d`, `d.keys()`, `d.values()`, `d.items()` | The keys, values or `(key, value)` pairs, in insertion order |
+| `for k in d`, `d.keys()`, `d.values()`, `d.items()` | The keys, values or `(key, value)` pairs, in insertion order; with a count, `for i, k in enumerate(d)` |
 
 A loop borrows the dict, so its body cannot add, set or pop entries of the same dict; loop over a
 copy, `for k in d.copy():`, to change the original. `keys()`, `values()` and `items()` are only for
@@ -437,7 +437,7 @@ def main():
 | `a \|= b`, `a &= b`, `a -= b`, `a ^= b` | The same, changing `a` in place |
 | `a <= b`, `a < b`, `a >= b`, `a > b` | Whether `a` is a subset of `b`, a smaller one, or the other way round |
 | `a == b`, `a != b` | Whether they hold the same elements, in any order |
-| `for x in s`, `list(s)`, `sorted(s)` | The elements in the order they were added, or sorted |
+| `for x in s`, `list(s)`, `sorted(s)` | The elements in the order they were added, or sorted; with a count, `for i, x in enumerate(s)` |
 
 - **An empty set prints as `set()`**, and any other as Python writes it, `{2, 3}`.
 - **Both sides of an operator are sets of one type.** For a list, write `a | set(xs)`.

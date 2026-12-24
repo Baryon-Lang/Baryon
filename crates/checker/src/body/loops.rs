@@ -51,7 +51,10 @@ impl<'db> Body<'db> {
             None => self.lowerer.unknown(),
         };
         self.iterating = None;
-        let lines = iterator.is_some_and(|iterator| self.file_loop(statement, iterator));
+        let lines = iterator.is_some_and(|iterator| {
+            let numbered = self.numbered_sequence(statement, iterator);
+            self.file_loop(statement, numbered.unwrap_or(iterator))
+        });
         // A row of a frame is a new struct on each pass, so the loop variable owns it too, as
         // it owns each value a class's `__next__` returns (decision 0053).
         let rows = iterator.and_then(|iterator| self.rows_receiver(iterator));
@@ -176,7 +179,10 @@ impl<'db> Body<'db> {
         if let Some(iterator) = iterator.filter(|&iterator| self.is_prange(iterator)) {
             self.prange_in_comprehension(iterator);
         }
-        let lines = iterator.is_some_and(|iterator| self.file_loop(clause, iterator));
+        let lines = iterator.is_some_and(|iterator| {
+            let numbered = self.numbered_sequence(clause, iterator);
+            self.file_loop(clause, numbered.unwrap_or(iterator))
+        });
         // A row of a frame is a new struct on each pass, so the loop variable owns it too.
         let rows = iterator.and_then(|iterator| self.rows_receiver(iterator));
         let owned = lines
@@ -437,7 +443,7 @@ impl<'db> Body<'db> {
 
     /// Whether the loop target `target` stores into a place, as `d[k]` or `p.x` does, rather
     /// than only binding names, `k` or `(k, v)`.
-    fn stores_into_place(&self, target: NodeId) -> bool {
+    pub(super) fn stores_into_place(&self, target: NodeId) -> bool {
         match self.tree.kind(target) {
             SyntaxKind::Name => false,
             SyntaxKind::Tuple => self
