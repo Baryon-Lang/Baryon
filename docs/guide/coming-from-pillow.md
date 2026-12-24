@@ -15,6 +15,8 @@ program: `OSError` for a file that cannot be read, `ValueError` for a setting th
 The programs here draw their own picture first, so that they run as they are. Yours start at
 `Image.open`.
 
+File `open/main.byn`:
+
 ```python
 from images import Image
 
@@ -32,6 +34,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 ```text
+$ baryon run open
 PNG (640, 480) RGB
 (128, 96) [255, 215, 0]
 ```
@@ -39,6 +42,8 @@ PNG (640, 480) RGB
 The end of the name says the kind of file, or `photo.save(path, "JPEG")` does.
 
 For a whole folder, go over `os.listdir`. An `except` passes over what is no picture:
+
+File `folder/main.byn`:
 
 ```python
 import os
@@ -65,12 +70,15 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 ```text
+$ baryon run folder
 a.png RGBA (300, 200) to (64, 43)
 b.tif L (90, 90) to (64, 64)
 no picture: notes.dat
 ```
 
 ## Cut, turn, join
+
+File `joined/main.byn`:
 
 ```python
 from images import Image, ImageOps, Transpose
@@ -105,6 +113,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 ```text
+$ baryon run joined
 [0, 0, 128] [255, 165, 0]
 (700, 400) [0, 165, 255, 255] [0, 165, 255, 255]
 (100, 75) (200, 150)
@@ -116,6 +125,8 @@ def main() -> Raises[None, OSError | ValueError]:
 `point` takes the name of a function, not a table of 256 numbers. For arithmetic on every pixel the
 array is the shortest way, and the compiler turns it into one fast loop. It is also where
 `numpy.asarray(photo)` goes: `photo.to_array(u8)`.
+
+File `colors/main.byn`:
 
 ```python
 from images import Image, ImageEnhance, ImageFilter
@@ -152,6 +163,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 ```text
+$ baryon run colors
 (200, 100)
 [86, 125, 47]
 [63, 84, 42] [200, 40, 40]
@@ -159,6 +171,8 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 ## Animations
+
+File `animation/main.byn`:
 
 ```python
 from images import Image
@@ -177,6 +191,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 ```text
+$ baryon run animation
 5 [255, 255, 0]
 ```
 
