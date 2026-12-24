@@ -13,7 +13,9 @@ def main() -> Raises[None, ValueError]:
     print(f"{Time([start, end], scale="tdb", precision=6)!r}")
     print(f"{Time([end, start])!r}")
 
-    for name in ["jd", "mjd", "iso", "isot", "yday", "fits", "unix", "gps", "decimalyear", "jyear_str"]:
+    for name in [
+        "jd", "mjd", "iso", "isot", "yday", "fits", "unix", "gps", "decimalyear", "jyear_str",
+    ]:
         print(f"{Time(start, format=name)!r}")
         print(f"{pair.copy(format=name)!r}")
     print(f"{Time(start)!r}", f"{Time(end, format="iso", precision=9)!r}")
