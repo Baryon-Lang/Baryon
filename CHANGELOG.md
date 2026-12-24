@@ -126,6 +126,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   refuses it; a program that never used the name built before. A misspelled name of one of the
   program's own modules shows the nearest one too
   ([Source files](docs/reference/syntax.md#source-files), roadmap 1.7.147).
+- A debug build of a program that uses tables compiles up to a sixth faster: the loops of
+  the library's tables are written once less, for a speed that mostly a release build can use. All
+  other functions run as fast as they did, and `groupby` and `sort` 5% slower in a debug build
+  (roadmap 2.52).
 
 ### What may need a change in your program
 
