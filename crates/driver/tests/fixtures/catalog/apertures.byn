@@ -1,4 +1,4 @@
-"""`SourceCatalog`'s per-source apertures against those Photutils 3.1.1 recorded in
+"""`SourceCatalog`'s per-source apertures against those Photutils 3.2.0 recorded in
 `apertures.txt` (see `apertures.py`): `kron_aperture`, `make_kron_apertures`,
 `make_circular_apertures` with one radius and with one per source, `local_background_aperture`,
 and what `AperturePhotometry` measures in each Kron aperture, each within the relative bound in
