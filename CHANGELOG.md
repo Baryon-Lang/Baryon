@@ -413,6 +413,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
   a noisy image and what is measured on it equal Python's to the digit. A program that uses them
   prints other numbers than with 0.5.0, of the same distribution
   ([Photutils' data sets](docs/reference/photutils-datasets.md), roadmap 4.7.57).
+- **`t.datetime` raises `ValueError`** for a time in a leap second or a year outside 1 to 9999, with
+  AstroPy's message, where it stopped the program. A function that reads it catches the error or
+  declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).
+- **The third argument of `ax.plot` is matplotlib's short form**, `"r--"`, where it was `color`. A
+  color name there still colors the line; a line width given fourth without its name needs
+  `linewidth=` ([Short forms](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
+- A change to part of what a property gives, as `a.values[0] = 5.0`, `a.values.append(2.0)` or a call
+  that takes `a.values` as `InOut`, is an error that says to name the value first. A property gives
+  a new value on every read, so the change was lost without a word
+  ([#2501](https://github.com/Baryon-Lang/Baryon/issues/2501), found by Claude, roadmap 4.2.19.1).
+- `break` or `continue` outside every loop is an error, as in Python. 0.5.0 passed over it and ran
+  the rest of the function: take the line out.
 
 ### Added
 
@@ -1468,9 +1480,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that raises, or shows a value that has no text yet, is now checked as it is elsewhere
   ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
   1.7.44).
-- **`t.datetime` raises `ValueError`** for a time in a leap second or a year outside 1 to 9999, with
-  AstroPy's message, where it stopped the program. A function that reads it catches the error or
-  declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).
 - `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
   an `affine_transform` with a full matrix run on every core, with the same bits
   ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
@@ -1639,9 +1648,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   index with the counter of an inner loop, `out[y, x, color]` or `flat[i * width + j]`. A loop over
   the pixels and colors of an image made them for every pixel; a Gaussian blur of 24 megapixels
   takes 0.81 times as long on one core (roadmap 2.22).
-- **The third argument of `ax.plot` is matplotlib's short form**, `"r--"`, where it was `color`. A
-  color name there still colors the line; a line width given fourth without its name needs
-  `linewidth=` ([Short forms](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
 - **A tuple of quantities written out converts item by item,** as a quantity alone does, so
   `Cutout2D(image, position, (1.0 * u.arcmin, 30.0 * u.arcsec), wcs=w)` works
   ([Where a unit is converted](docs/reference/units.md#where-a-unit-is-converted-for-you), roadmap
@@ -1713,9 +1719,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: a loop of powers, `x ** y` or `math.pow`, runs eight iterations at once in a release
   build, as one of `exp` does, with the same bits: 7.5 nanoseconds a power instead of 13 to 19 on a
   2.3 GHz Xeon ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.28).
-- **Needs a change in your program:** `/` on a value of a type parameter bound by `Number` is an
-  error, since the quotient of two whole numbers is no `T`. In 0.5.0 it built for calls with floats
-  or complex numbers. Write the bound the error names, `[T: Float]`. A function that divides complex
+- `/` on a value of a type parameter bound by `Number` is an error that names the bound to write,
+  `[T: Float]`, since the quotient of two whole numbers is no `T`. A function that divides complex
   numbers names their type instead of `T`, `def ratio(a: complex, b: complex) -> complex:`, or
   multiplies by the inverse, `a * b ** -1`, whose last digits can differ
   ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
@@ -2315,10 +2320,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `struve` no longer takes seconds at a huge order
   ([#2315](https://github.com/Baryon-Lang/Baryon/issues/2315), found by Claude, roadmap
   1.9.2150).
-- A change to part of what a property gives, as `a.values[0] = 5.0`, `a.values.append(2.0)` or a call
-  that takes `a.values` as `InOut`, is an error that says to name the value first. A property gives
-  a new value on every read, so the change was lost without a word
-  ([#2501](https://github.com/Baryon-Lang/Baryon/issues/2501), found by Claude, roadmap 4.2.19.1).
 - A `Final` constant may be computed from those of `math`: with `from math import pi`,
   `G: Final = 4.0 * pi * pi` is a number in every use, and so is one built with `math.sqrt`
   ([Constants](docs/reference/types.md#constants)). Before, the line was accepted and each use but
@@ -2326,8 +2327,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   an error at the constant instead of at its first use.
 - `math.trunc(x)` in a generic function, where `x` has a `Float` type parameter's type, builds.
   Before, the build stopped with "clang could not compile the program".
-- `break` or `continue` outside every loop is an error. Before, it compiled, and the rest of the
-  function was left out.
 - A library function with several definitions converts a quantity given in another unit of the kind
   its parameter names, as other functions do: `search_around_sky(a, b, 10.0 * u.arcsec)` was refused
   ([#2461](https://github.com/Baryon-Lang/Baryon/issues/2461), roadmap 4.2.18.2).
