@@ -46,7 +46,7 @@ This prints:
 | `Events(p0=0.05, gamma=None, ncp_prior=None)` | The fitness for event times, where `x`, when given, counts the events at each time; `.fit(t, x, sigma)` gives the edges |
 | `RegularEvents(dt, p0=0.05, gamma=None, ncp_prior=None)` | The fitness for events on ticks `dt` apart, `x` 1 at a tick with an event and 0 without |
 | `PointMeasures(p0=0.05, gamma=None, ncp_prior=None)` | The fitness for values `x` measured at times `t` with errors `sigma` |
-| `histogram(a, bins=10, range=None)` | The counts and edges of `a` in `bins` bins: a number of equal bins, an array of edges, or a rule, `"blocks"`, `"knuth"`, `"scott"` or `"freedman"` |
+| `histogram(a, bins=10, range=None)` | The counts and edges of `a` in `bins` bins: a number of equal bins, an array of edges, or a rule, `"blocks"`, `"knuth"`, `"scott"` or `"freedman"`; NaNs in `a` or among the edges count as NumPy counts them |
 | `calculate_bin_edges(a, bins, range=None)` | The edges a rule fits to `a` |
 | `scott_bin_width(data)`, `freedman_bin_width(data)`, `knuth_bin_width(data)` | The rule's bin width; with `True` as a second argument, the width and the edges |
 
