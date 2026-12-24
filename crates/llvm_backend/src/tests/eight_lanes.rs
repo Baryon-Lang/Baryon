@@ -1,4 +1,4 @@
-//! `math.exp`, `math.sin` and `math.cos` in loops: the marks that let LLVM compute eight
+//! `math.exp`, `math.sin`, `math.cos` and powers in loops: the marks that let LLVM compute eight
 //! iterations at once, the loops that get them, and that `clang` acts on them (roadmap 1.13.26).
 
 use super::{Database, end, module, parameter, primitive, span};
@@ -10,7 +10,7 @@ use std::process::Command;
 use types::{Float, Integer, Mode, Primitive, Type, TypeKind};
 
 /// `def total(n: i64) -> T`: the sum over `i` below `n`,
-/// of each of `functions` of `T(i)`.
+/// of each of `functions` of `T(i)`, which is a power's base and exponent both.
 ///
 /// The blocks are in lowering's order: the header, the step, the exit, then the loop's body, so
 /// the body's jump to the step goes back in the order too but closes no loop.
@@ -42,7 +42,7 @@ fn total<'db>(database: &'db Database, float: Float, functions: &[MathFunction])
     for (index, (&function, &result)) in functions.iter().zip(&results).enumerate() {
         body.push_block(end(TerminatorKind::Call {
             callee: Callee::Builtin(Builtin::Math(function)),
-            arguments: vec![Argument::Owned(Operand::Copy(x.into()))],
+            arguments: vec![Argument::Owned(Operand::Copy(x.into())); function.arity()],
             destination: result.into(),
             target: BlockId::new(first + index + 1),
             error: None,
@@ -89,6 +89,27 @@ fn a_loop_of_an_exponential_asks_for_eight_iterations() {
     assert!(text.contains(node), "{text}");
 }
 
+/// A power's call names a function of two vectors, whose eight registers hold the bases, then the
+/// exponents.
+#[test]
+fn a_loop_of_a_power_passes_two_vectors() {
+    let database = Database::default();
+    let body = total(&database, Float::F64, &[MathFunction::Power]);
+    let text = module(&database, &[("total", body)]);
+    let call = "call double @baryon_rt_pow_f64(double %t3, double %t3) \
+                \"vector-function-abi-variant\"=\
+                \"_ZGV_LLVM_N8vv_baryon_rt_pow_f64(baryon_pow_f64x8)\"";
+    assert!(text.contains(call), "{text}");
+    let written = "@baryon_pow_f64x8(<8 x double> %x, <8 x double> %y)";
+    assert!(text.contains(written), "{text}");
+    let last = "%y3 = shufflevector <8 x double> %y, <8 x double> poison, <2 x i32> <i32 6, i32 7>";
+    assert!(text.contains(last), "{text}");
+    let registers = "@baryon_rt_pow_f64x8(ptr %results, <2 x double> %x0, <2 x double> %x1, \
+                     <2 x double> %x2, <2 x double> %x3, <2 x double> %y0, <2 x double> %y1, \
+                     <2 x double> %y2, <2 x double> %y3, i32 255)";
+    assert!(text.contains(registers), "{text}");
+}
+
 /// A sine and a cosine of one angle are one call that gives both, which has a form for eight
 /// angles in a loop LLVM can vectorize.
 #[test]
@@ -126,9 +147,14 @@ fn a_sine_and_a_cosine_of_one_angle_are_one_call() {
 
 /// [`total`] of an exponential that only even passes take, `if i & 1 == 0: total += exp(x)`.
 fn sometimes(database: &Database) -> Body<'_> {
+    sometimes_of(database, MathFunction::Exp)
+}
+
+/// [`sometimes`] with `function` in place of the exponential.
+fn sometimes_of(database: &Database, function: MathFunction) -> Body<'_> {
     let i64 = primitive(database, Primitive::Integer(Integer::I64));
     let bool = primitive(database, Primitive::Bool);
-    let mut body = total(database, Float::F64, &[MathFunction::Exp]);
+    let mut body = total(database, Float::F64, &[function]);
     let bit = body.push_local(i64, LocalKind::Temporary, span());
     let even = body.push_local(bool, LocalKind::Temporary, span());
     let integer = |value| Operand::Constant(Constant::integer(i64, value));
@@ -226,6 +252,22 @@ fn a_loop_that_may_skip_its_exponential_shares_it_with_a_mask() {
     let older = crate::without_masks(&text);
     assert!(!older.contains("_ZGV_LLVM_M8v"), "{older}");
     assert_eq!(older.lines().count(), text.lines().count());
+}
+
+/// A power behind a test names the function of eight that takes two vectors and which of the eight
+/// need it, and that one calls the function of one pair when only one does.
+#[test]
+fn a_loop_that_may_skip_its_power_shares_it_with_a_mask() {
+    let database = Database::default();
+    let body = sometimes_of(&database, MathFunction::Power);
+    let text = module(&database, &[("total", body)]);
+    let name = "\"_ZGV_LLVM_M8vv_baryon_pow_f64_tested(baryon_pow_f64x8_tested)\"";
+    assert!(text.contains(name), "{text}");
+    let eight = "@baryon_pow_f64x8_tested(<8 x double> %x, <8 x double> %y, <8 x i1> %needed)";
+    assert!(text.contains(eight), "{text}");
+    let one = "call double @baryon_rt_pow_f64(double %x.one, double %y.one)";
+    assert!(text.contains(one), "{text}");
+    assert!(!crate::without_masks(&text).contains("_ZGV_LLVM_M8v"));
 }
 
 /// [`sometimes`] with an array `a`, whose element `a[i]` the exponential takes, behind the test, and
