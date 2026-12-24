@@ -3,13 +3,15 @@
 //! every variable, so the file is written again in its new layout. The values stream from the
 //! old file to the new one through a fixed buffer, so a definition costs one pass over the file
 //! and a few megabytes of memory whatever the file's size. The new file is written beside the
-//! old one and renamed over it, as [`replace`] does, so a crash leaves the old file or the new.
+//! old one and renamed over it, as [`replace_buffered`] does, so a crash leaves the old file or the new.
 
-use super::storage::{BUFFER, fill, laid_out, replace, slot};
+use super::storage::{BUFFER, fill, laid_out, slot};
 use super::{Header, Variable};
+use crate::files::replacing::replace_buffered;
 use crate::files::{ErrorKind, OsFailure};
 use std::fs;
 use std::io::{self, BufReader, Read, Write};
+use std::path::Path;
 
 /// Checks that the file at `path`, `length` bytes long, holds every value `header` says it
 /// does, so that a damaged header is reported, not read past the file's end.
@@ -65,7 +67,8 @@ pub(super) fn rewrite(path: &str, old: Option<&Header>, new: &Header) -> Result<
         .map(|old| fs::File::open(path).map(|file| Source::new(old, file)))
         .transpose()
         .map_err(|error| OsFailure::from_io(&error, path))?;
-    replace(path, |out| copy(source, &laid, out)).map_err(|error| OsFailure::from_io(&error, path))
+    replace_buffered(Path::new(path), BUFFER, |out| copy(source, &laid, out))
+        .map_err(|error| OsFailure::from_io(&error, path))
 }
 
 /// Writes the file `laid` describes to `out`: its header, then each variable's values, from
