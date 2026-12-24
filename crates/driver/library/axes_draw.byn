@@ -13,6 +13,7 @@ make these two, so a program that calls neither does not pay for them.
 """
 
 from artist import Kind, Text, Ticks, View, is_line
+from axes_base import GridLines
 from axes_role import First, Second
 from axis import XAxis, YAxis, names_of
 from backend_bases import RendererBase
@@ -42,6 +43,8 @@ def shown_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
                 shown = _joint_range(ax, along_x)
             case _:
                 shown = autoscale(ax.artists, ax.images, along_x, ax.xlog if along_x else ax.ylog)
+        if ax._turned_x if along_x else ax._turned_y:
+            shown = (shown[1], shown[0])
     if along_x:
         return _holding(shown, ax.xticks)
     return _holding(shown, ax.yticks)
@@ -233,22 +236,16 @@ def _draw_one[R: RendererBase](
             renderer.draw_path(px, py, artist.color, artist.linewidth, [], "butt", 1.0, True)
     xaxis = XAxis(x0, x1, left, right, bottom, view.log_x, copied_ticks(ax.xticks))
     yaxis = YAxis(y0, y1, bottom, top, left, view.log_y, copied_ticks(ax.yticks))
-    if ax.grid_on:
-        gray = "#b0b0b0"  # matplotlib's grid color
-        if _keeps(ax, True):
-            for tick in xaxis.get_majorticklocs():
-                if min(x0, x1) <= tick and tick <= max(x0, x1):
-                    at = view.to_x(Array([tick]))[0]
-                    line = Array([at, at])
-                    ends = Array([top, bottom])
-                    renderer.draw_path(line, ends, gray, 0.8, [], "projecting", 1.0, True)
-        if _keeps(ax, False):
-            for tick in yaxis.get_majorticklocs():
-                if min(y0, y1) <= tick and tick <= max(y0, y1):
-                    at = view.to_y(Array([tick]))[0]
-                    line = Array([at, at])
-                    ends = Array([left, right])
-                    renderer.draw_path(ends, line, gray, 0.8, [], "projecting", 1.0, True)
+    if _keeps(ax, True):
+        for tick in xaxis.get_majorticklocs():
+            if min(x0, x1) <= tick and tick <= max(x0, x1):
+                at = view.to_x(Array([tick]))[0]
+                _draw_grid_line(renderer, ax.grid_x, Array([at, at]), Array([top, bottom]))
+    if _keeps(ax, False):
+        for tick in yaxis.get_majorticklocs():
+            if min(y0, y1) <= tick and tick <= max(y0, y1):
+                at = view.to_y(Array([tick]))[0]
+                _draw_grid_line(renderer, ax.grid_y, Array([left, right]), Array([at, at]))
     for artist in ax.artists:
         joined = is_line(artist.kind)
         if joined or artist.kind == Kind.ERRORS or artist.kind == Kind.CONTOUR:
@@ -296,6 +293,18 @@ def _draw_one[R: RendererBase](
             renderer,
         )
     return above
+
+
+def _draw_grid_line[R: RendererBase](
+    renderer: InOut[R], lines: GridLines | None, x: Array[f64, 1], y: Array[f64, 1]
+) -> None:
+    """Draws one grid line between the two points `x` and `y` as `lines` says; nothing without
+    `lines`, or when they have no width."""
+    if lines is not None and lines.linewidth > 0.0:
+        cap = "projecting" if len(lines.dashes) == 0 else "butt"  # matplotlib's cap styles
+        renderer.draw_path(
+            x, y, lines.color, lines.linewidth, lines.dashes, cap, lines.alpha, True
+        )
 
 
 def _draw_labelled[R: RendererBase](

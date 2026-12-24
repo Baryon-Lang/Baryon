@@ -108,12 +108,13 @@ moved script is never drawn wrong in silence.
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels of `Z` | `Axes.contourf(x, y, Z, ...)` |
 | `ax.legend(loc="best")` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
 | `ax.legend(labels, loc="best")` | Names what is drawn so far, in the order drawn, by the `list[str]` `labels`, then draws the legend | `Axes.legend(labels)` |
-| `ax.grid(visible=True)` | Draws light gray lines across the axes at every tick, or stops drawing them | `Axes.grid` |
+| `ax.grid(visible=True, axis="both", color="#b0b0b0", linestyle="-", linewidth=0.8, alpha=1.0)` | Draws lines across the axes at every tick, or stops drawing them; `axis="x"` or `"y"` for the ticks of one axis | `Axes.grid` |
 | `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None, alpha=1.0)` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element; `cmap` is a name or a table of colors | `Axes.imshow` |
 | `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[])` | Draws a colorbar of the last image, `hist2d` or `scatter` with `c` on the right of the axes, with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
 | `ax.set_title(label, fontsize=12.0)` | Sets the title, centred above the axes | `Axes.set_title` |
 | `ax.set_xlabel(xlabel)`, `ax.set_ylabel(ylabel)` | Sets the label under the x axis, or left of the y axis | `Axes.set_xlabel`, `Axes.set_ylabel` |
 | `ax.set_xlim(left, right)`, `ax.set_ylim(bottom, top)` | Fixes the range shown; a first value larger than the second turns the axis around | `Axes.set_xlim`, `Axes.set_ylim` |
+| `ax.invert_xaxis()`, `ax.invert_yaxis()` | Turns the axis around, so x grows to the left or y downwards, as a [colour-magnitude diagram](#turning-an-axis-around) is drawn; the range goes on following the data | `Axes.invert_xaxis`, `Axes.invert_yaxis` |
 | `ax.axis((xmin, xmax, ymin, ymax))` | Fixes both ranges in one call | `Axes.axis` |
 | `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels` or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
 | `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
@@ -589,6 +590,29 @@ labels share one number of decimals, the fewest that tell them apart. When the t
 small or close together, part of each number moves to the end of the axis, as matplotlib moves
 it: the labels of ticks from 1000.00000002 to 1000.00000008 read `0.2` to `0.8`, and the y axis
 says `1e−7+1e3` above its top end, meaning "times 10⁻⁷, plus 1000".
+
+### Turning an axis around
+
+`ax.invert_yaxis()` draws y growing downwards, as astronomers draw magnitudes, and
+`ax.invert_xaxis()` draws x growing to the left, as they draw right ascension. The range still
+follows the data; a range `set_xlim` or `set_ylim` fixed is turned around as it stands, and a second
+call turns the axis back. An image drawn afterwards says itself which way round the axes run.
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    color = Array([0.2, 0.5, 0.8, 1.1, 0.9])
+    magnitude = Array([1.5, 3.6, 5.9, 7.4, 0.4])
+    ax = plt.axes()
+    ax.scatter(color, magnitude)
+    ax.invert_yaxis()
+    ax.grid(alpha=0.3)
+    ax.set_xlabel("B - V")
+    ax.set_ylabel("absolute magnitude")
+    ax.savefig("diagram.svg")
+```
 
 ### Logarithmic axes
 
