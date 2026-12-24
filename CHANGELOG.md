@@ -1773,6 +1773,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.2.19.33).
 - `integrate.odeint`, SciPy's older solver of differential equations, with LSODA's steps, a Jacobian
   or its bands, and `tfirst` ([reference](docs/reference/odeint.md), roadmap 3.19.12).
+- `interpolate.splprep`, a smooth curve through points of a plane or of space; `roots` and `solve`
+  on a `CubicSpline` or `PPoly`, which find where it takes a value; `splint`, `sproot`, `spalde`,
+  `make_splrep` and `generate_knots` ([reference](docs/reference/spline-curves.md), roadmap
+  3.21.10).
 
 ### Fixed
 
