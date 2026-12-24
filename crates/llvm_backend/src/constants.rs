@@ -353,6 +353,16 @@ impl<'a> Constants<'a> {
         ))
     }
 
+    /// Whether `span` is that of a `raise` statement.
+    pub(crate) fn is_raise(&self, span: Span) -> bool {
+        let text = self.sources.file(span.file()).text();
+        let text = usize::try_from(span.start()).map_or(None, |start| text.get(start..));
+        text.and_then(|text| text.strip_prefix("raise"))
+            .is_some_and(|rest| {
+                !rest.starts_with(|next: char| next == '_' || next.is_alphanumeric())
+            })
+    }
+
     /// The constant holding `bytes`, as `@baryon.str.N`, made the first time it is asked for.
     pub(crate) fn bytes(&mut self, bytes: &[u8]) -> String {
         let key = Key::Bytes(bytes.to_vec());

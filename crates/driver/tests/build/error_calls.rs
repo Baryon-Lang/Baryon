@@ -199,3 +199,124 @@ fn a_release_build_prints_the_error_alone() {
         "error: TooHot(degrees=300.0)\n"
     );
 }
+
+/// Errors that do not leave the function straight from their `raise`: something else runs first,
+/// or the function raises the same type in two places, which share the code they end with.
+const PUT_ASIDE: &str = "\
+import sys
+
+
+class Door(Struct):
+    name: str
+
+    def __enter__(self: Owned[Self]) -> Self:
+        return self
+
+    def __exit__(self) -> None:
+        print(\"shut\")
+
+
+class Loud(Struct):
+    name: str
+
+    def __del__(self: InOut[Self]) -> None:
+        try:
+            low(0)
+        except ValueError:
+            print(\"dropped\")
+
+
+def low(n: int) -> Raises[None, ValueError]:
+    if n == 0:
+        raise ValueError(\"zero\")
+    if n == 1:
+        raise ValueError(\"one\")
+
+
+def after(n: int) -> Raises[None, ValueError]:
+    try:
+        low(2)
+        if n == 5:
+            raise ValueError(\"after\")
+    finally:
+        print(\"done\")
+
+
+def inside(n: int) -> Raises[None, ValueError]:
+    with Door(\"front\") as door:
+        low(2)
+        if n == 5:
+            raise ValueError(\"inside\")
+
+
+def caught(n: int) -> Raises[None, ValueError]:
+    try:
+        low(2)
+        if n == 5:
+            raise ValueError(\"caught\")
+    except ValueError:
+        print(\"again\")
+        raise
+
+
+def dropped() -> Raises[None, ValueError]:
+    loud = Loud(\"bell\")
+    low(1)
+    print(loud.name)
+
+
+def made() -> Raises[None, ValueError]:
+    error = ValueError(\"made\")
+    print(\"made\")
+    raise error
+
+
+def main() -> Raises[None, ValueError]:
+    way = sys.argv[1].copy()
+    if way == \"first\":
+        low(0)
+    elif way == \"second\":
+        low(1)
+    elif way == \"after\":
+        after(5)
+    elif way == \"inside\":
+        inside(5)
+    elif way == \"caught\":
+        caught(5)
+    elif way == \"dropped\":
+        dropped()
+    else:
+        made()
+";
+
+/// The last call is the `raise` itself, not the function's first line, its first call or the
+/// bare `raise` that sent the error on, and an error a `__del__` catches on the way takes none of
+/// the calls with it.
+#[test]
+fn an_error_put_aside_names_its_own_raise() {
+    let directory = package("error_calls_aside", &[("main.byn", PUT_ASIDE)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    for (way, calls, message) in [
+        ("first", "main.low at main.byn:26:9", "zero"),
+        ("second", "main.low at main.byn:28:9", "one"),
+        ("after", "main.after at main.byn:35:13", "after"),
+        ("inside", "main.inside at main.byn:44:13", "inside"),
+        ("caught", "main.caught at main.byn:51:13", "caught"),
+        (
+            "dropped",
+            "main.dropped at main.byn:59:5\n  main.low at main.byn:28:9",
+            "one",
+        ),
+        ("made", "main.made at main.byn:66:5", "made"),
+    ] {
+        let report = report(&program, &directory, way).unwrap();
+        let (_, below_main) = report.split_once("main.main at main.byn:").unwrap();
+        let (_, below_main) = below_main.split_once('\n').unwrap();
+        assert_eq!(
+            below_main,
+            format!("  {calls}\nerror: ValueError: {message}\n"),
+            "{way}"
+        );
+    }
+}

@@ -6,7 +6,9 @@
 //! ([`Module::trace_errors`](crate::Module::trace_errors)), as a debug build's does, notes the
 //! way as it goes:
 //!
-//! - a `raise` calls `baryon_rt_error_raised`, which starts a trail;
+//! - a `raise` calls `baryon_rt_error_raised`, which starts a trail. One whose error is caught
+//!   in the same function, or waits while a `finally` or an `__exit__` runs, moves its error to
+//!   a local first, and the trail starts there, with `baryon_rt_error_started`;
 //! - the block at a call's error edge calls `baryon_rt_error_passed`, which adds the call to
 //!   the trail;
 //! - the trail stays beside the error in the caller, in a slot of its own for each local that may
@@ -194,7 +196,7 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Has the trail of the error in `value` follow it to `to`, set to `value` whole. An error
-    /// made here has none.
+    /// made here has none, and one starts when a `raise` makes the move.
     pub(crate) fn note_move(&mut self, to: &Place, value: &Rvalue<'db>) {
         if !to.projections.is_empty() || !self.trail.tracks(to.local) {
             return;
@@ -209,6 +211,17 @@ impl<'db> Function<'_, '_, 'db> {
         };
         let to = to.local.index();
         self.line(&format!("store {TRAIL} {trail}, ptr %trail{to}"));
+        // Only a `raise` starts a trail: `e = ValueError("low")` makes an error and raises none.
+        if self.constants.is_raise(self.span) {
+            let site = self.site(self.span);
+            self.declare(
+                "baryon_rt_error_started",
+                "declare void @baryon_rt_error_started(ptr, ptr) nounwind",
+            );
+            self.line(&format!(
+                "call void @baryon_rt_error_started(ptr {site}, ptr %trail{to})"
+            ));
+        }
     }
 
     /// Forgets the trail of the error `destination` held before a call sets it.
@@ -227,10 +240,16 @@ impl<'db> Function<'_, '_, 'db> {
             return;
         }
         let tracked = place(error).filter(|place| self.trail.tracks(place.local));
-        // Nothing runs between the call and the `raise` in one block, so the error the call raised
-        // is still the last the runtime noted.
+        // In a block that drops nothing, nothing runs between the call and the `raise`, so the error
+        // the call raised is still the last the runtime noted. A drop may run a `__del__`, which
+        // may raise and catch errors of its own.
         let edge = self.trail.edges.get(&self.block);
-        if edge.is_some_and(|edge| tracked.is_some_and(|place| place.local == edge.error)) {
+        let statements = &self.body.blocks[self.block.index()].statements;
+        if edge.is_some_and(|edge| tracked.is_some_and(|place| place.local == edge.error))
+            && !statements
+                .iter()
+                .any(|statement| matches!(statement.kind, StatementKind::Drop(_)))
+        {
             return;
         }
         let trail = tracked.map_or_else(

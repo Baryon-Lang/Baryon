@@ -61,7 +61,8 @@ they end, and prints them before the error ([`main`](reference/errors.md#main)):
 - The driver asks for it with `Module::trace_errors` in debug builds only. A release build's code is
   the same, byte for byte, as if this did not exist.
 - `llvm_backend`'s `trail` module writes a call to the runtime at each `raise`, and at each place an
-  error comes back from a call. The mid-level IR knows nothing of it.
+  error comes back from a call. The mid-level IR knows nothing of it. An error that its function
+  puts aside first, for an `except` of its own or while a `finally` runs, gets its place then.
 - The runtime's `trail` module keeps the last 256 steps of each thread in a ring: which place, and
   which step came before. Nothing is allocated, so there is nothing to free when an error is caught.
 - Beside an error that a function may raise again, its code keeps where the error's trail ends and

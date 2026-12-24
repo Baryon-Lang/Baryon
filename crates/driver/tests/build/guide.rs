@@ -161,7 +161,9 @@ fn without_frames(text: &str) -> String {
         if in_backtrace && line.starts_with("  ") {
             continue;
         }
-        in_backtrace = line == BACKTRACE;
+        // A question the program asked may stand before it, since the reader's own Enter, which
+        // ends that line on a screen, is not part of the output.
+        in_backtrace = line.ends_with(BACKTRACE);
         kept.push_str(line);
         if in_backtrace {
             kept.push_str("  ...\n");
@@ -357,6 +359,11 @@ fn backtrace_frames_are_cut() {
     assert_eq!(
         without_frames(&printed),
         format!("panic: oops\n{BACKTRACE}  ...\n\nafter\n")
+    );
+    let asked = format!("How old? {BACKTRACE}  main.main at /home/ada/main.byn:2:5\nerror: E\n");
+    assert_eq!(
+        without_frames(&asked),
+        format!("How old? {BACKTRACE}  ...\nerror: E\n")
     );
 }
 

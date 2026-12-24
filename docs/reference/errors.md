@@ -293,8 +293,11 @@ Read it from the bottom: the error, then the line that raised it, then who calle
 goes to standard error, so what the program prints to a file stays clean.
 
 - The last call is where the error was raised first, also when an `except` block raises it again
-  with a bare `raise` or `raise error`. A new error raised there starts at its own `raise`, and so
-  does an error that was kept in a list or a field and is raised later.
+  with a bare `raise` or `raise error`. A new error raised there starts at its own `raise`.
+- An error kept in a list, a field or an `E | None` variable and raised later starts at that later
+  `raise`. This is where Python differs: a loop that tries a download three times, keeps the error
+  with `last = error` and ends with `raise last` shows the line of `raise last`, and Python also
+  shows where the error came from. Print the error where it is caught to see that.
 - The calls are listed as [a panic's are](#the-backtrace). A thread remembers the last 256 steps of
   its errors; of a longer way the list keeps both ends and says how many calls it leaves out.
 - **Only a debug build lists the calls**, which `baryon run` and `baryon test` make. A program built

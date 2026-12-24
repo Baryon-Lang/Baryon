@@ -3,7 +3,7 @@
 //!
 //! An error is a value that a function returns, so when it reaches `main` the calls it came
 //! through are over and no stack holds them. Compiled code notes each step instead: the `raise`
-//! ([`raised`]), and each call the error leaves ([`passed`]). A step is written into a ring of
+//! ([`raised`], or [`started`] when the function goes on for a while), and each call the error leaves ([`passed`]). A step is written into a ring of
 //! [`STEPS`] steps that each thread has, so noting allocates nothing, frees nothing and takes a
 //! few stores; names and lines are only read when the trail is printed ([`report`]).
 //!
@@ -150,6 +150,17 @@ pub(crate) fn raised(site: *const Site, trail: Option<&Trail>) {
         };
         trails.last.set(last);
     });
+}
+
+/// Starts the trail of an error that the `raise` at `site` puts aside, for an `except` of the same
+/// function to catch or until a `finally` has run, and returns it. An error that has a trail
+/// already keeps it. The error is not on its way to the caller yet, so [`raised`] follows if it
+/// leaves.
+pub(crate) fn started(site: *const Site, trail: Trail) -> Trail {
+    if trail.step != 0 {
+        return trail;
+    }
+    TRAILS.with(|trails| trails.add(site, 0, 0, site))
 }
 
 /// Notes that an error left the call at `site`, and returns its trail. `noted` says that the
@@ -307,6 +318,17 @@ mod tests {
         passed(site("main.main", 7), true);
         raised(site("main.main", 8), Some(&first));
         assert_eq!(lines(last()), ["main.main at 5:5", "main.read at 3:5"]);
+    }
+
+    /// A `raise` that an `except` of the same function catches, then a bare `raise`.
+    #[test]
+    fn an_error_put_aside_starts_at_its_raise() {
+        let first = started(site("main.read", 3), Trail::NONE);
+        raised(site("main.close", 9), None);
+        passed(site("main.read", 5), true);
+        let first = started(site("main.read", 6), first);
+        raised(site("main.read", 7), Some(&first));
+        assert_eq!(lines(last()), ["main.read at 3:5"]);
     }
 
     /// The ring has moved on, over all of the trail or over the middle of a long one.
