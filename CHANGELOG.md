@@ -147,6 +147,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   sixth of the time, `resize` and `thumbnail` of an 8-bit picture between half and three quarters,
   and a stroke of a round brush 600 pixels wide about half on one core. `paste` through a mask uses
   all the cores. The pixels are the same.
+- Faster: `a.sum()` and `a.dot(b)` of floats, with the same bits: a thousand `f64`s add up in 0.15
+  microseconds on a 2.3 GHz Xeon, where they took 0.25, and their dot product takes 0.26, where it
+  took 0.48. `mean`, `var` and `std` gain with them
+  ([The order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in), roadmap 2.54).
 
 ### What may need a change in your program
 
@@ -2654,6 +2658,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - The marker `"D"` is the square of its size turned by 45 degrees, as matplotlib draws it, where it had
   half that area ([#3131](https://github.com/Baryon-Lang/Baryon/issues/3131)). Found by Claude, roadmap
   3.15.21.
+- A package whose folders link to each other so often that they are reached over 10,000 times again is
+  an error that names the folder; `baryon check` and the editor hung
+  ([#3133](https://github.com/Baryon-Lang/Baryon/issues/3133), found by Claude, roadmap 1.9.2229).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
