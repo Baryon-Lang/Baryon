@@ -46,21 +46,33 @@ pub(crate) fn take(text: &str, start: i64, count: i64, step: i64) -> String {
     let (Ok(start), Ok(count)) = (usize::try_from(start), usize::try_from(count)) else {
         return String::new();
     };
+    // In ASCII text each character is the byte at its position, so nothing before it is read.
+    let plain = text.is_ascii();
     if step == 1 {
+        if plain {
+            let end = start.saturating_add(count).min(text.len());
+            return text.get(start..end).unwrap_or_default().to_owned();
+        }
         return text.chars().skip(start).take(count).collect();
     }
-    let characters: Vec<char> = text.chars().collect();
     let Ok(start) = i64::try_from(start) else {
         return String::new();
     };
-    (0..count)
-        .filter_map(|taken| {
-            let position = i64::try_from(taken)
-                .ok()?
-                .checked_mul(step)?
-                .checked_add(start)?;
-            characters.get(usize::try_from(position).ok()?).copied()
-        })
+    let positions = (0..count).filter_map(|taken| {
+        let position = i64::try_from(taken)
+            .ok()?
+            .checked_mul(step)?
+            .checked_add(start)?;
+        usize::try_from(position).ok()
+    });
+    if plain {
+        let bytes = text.as_bytes();
+        let taken = positions.filter_map(|position| bytes.get(position).copied());
+        return taken.map(char::from).collect();
+    }
+    let characters: Vec<char> = text.chars().collect();
+    positions
+        .filter_map(|position| characters.get(position).copied())
         .collect()
 }
 
@@ -68,17 +80,55 @@ pub(crate) fn take(text: &str, start: i64, count: i64, step: i64) -> String {
 /// `text.split(separator)`: two separators next to each other give an empty piece, and the empty
 /// text gives one empty piece. `separator` is not empty; the caller panics first, where Python
 /// raises `ValueError: empty separator`.
+///
+/// Another single character, `"–"`, is searched for as a character, in between a fifth and nine
+/// tenths of the time of the search for a text.
 pub(crate) fn split<'a>(text: &'a str, separator: &str) -> Vec<&'a str> {
-    text.split(separator).collect()
+    // One ASCII character, the commonest separator, is looked for as a byte: the search for a
+    // longer one prepares itself first, which costs more than splitting a short line.
+    if let &[byte] = separator.as_bytes() {
+        let count = text.bytes().filter(|&other| other == byte).count();
+        let mut pieces = Vec::with_capacity(count + 1);
+        pieces.extend(text.split(char::from(byte)));
+        return pieces;
+    }
+    let mut characters = separator.chars();
+    match (characters.next(), characters.next()) {
+        (Some(character), None) => text.split(character).collect(),
+        _ => text.split(separator).collect(),
+    }
 }
 
 /// The words of `text`, as Python's `text.split()` with no separator: runs of whitespace
 /// ([`is_python_whitespace`]) separate them, and whitespace at either end gives no empty word, so
 /// text that is only whitespace has no words.
 pub(crate) fn split_whitespace(text: &str) -> Vec<&str> {
+    if text.is_ascii() {
+        return ascii_words(text);
+    }
     text.split(is_python_whitespace)
         .filter(|word| !word.is_empty())
         .collect()
+}
+
+/// The words of `text`, all ASCII, as [`split_whitespace`] gives them, read a byte at a time.
+fn ascii_words(text: &str) -> Vec<&str> {
+    // Room for words of five letters, so a long text seldom moves the list.
+    let mut words = Vec::with_capacity(text.len() / 6 + 1);
+    let mut start = 0;
+    for (at, byte) in text.bytes().enumerate() {
+        // Most characters are above a space, so one comparison passes over them.
+        if byte <= b' ' && matches!(byte, b'\t'..=b'\r' | b'\x1c'..=b' ') {
+            if start < at {
+                words.push(&text[start..at]);
+            }
+            start = at + 1;
+        }
+    }
+    if start < text.len() {
+        words.push(&text[start..]);
+    }
+    words
 }
 
 /// Which ends of a string a strip removes characters from.

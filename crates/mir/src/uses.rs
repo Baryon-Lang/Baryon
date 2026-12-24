@@ -206,7 +206,7 @@ impl<'db> Uses<'db> {
                         .extend(dimensions.iter().flat_map(SliceIndex::locals));
                 }
                 Projection::Field(_)
-                | Projection::Transpose
+                | Projection::Transpose(_)
                 | Projection::Value
                 | Projection::Error(_)
                 | Projection::Member(_) => {}
@@ -254,7 +254,8 @@ impl<'db> Uses<'db> {
             }
             Rvalue::Aggregate(_, operands)
             | Rvalue::NewArray(_, operands)
-            | Rvalue::ZeroedArray(_, operands) => {
+            | Rvalue::ZeroedArray(_, operands)
+            | Rvalue::Reshaped(_, operands) => {
                 for operand in operands {
                     self.operand(operand);
                 }

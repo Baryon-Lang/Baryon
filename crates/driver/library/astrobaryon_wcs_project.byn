@@ -57,22 +57,8 @@ def native(code: int, x: f64, y: f64, lam: f64) -> tuple[f64, f64, bool]:
         phi = 0.0
         if radius != 0.0:
             phi = atan2d(x, -y)
-        if code == TAN:
-            return (phi, atan2d(R2D, radius), True)
-        if code == SIN:
-            ratio = radius / R2D
-            if ratio > 1.0:
-                return (phi, 0.0, False)
-            return (phi, acosd(ratio), True)
-        if code == ARC:
-            theta = held(90.0 - radius, 90.0)
-            return (phi, theta, theta >= -90.0)
-        if code == ZEA:
-            ratio = held(radius, 2.0 * R2D, 1.0e-12) / (2.0 * R2D)
-            if ratio > 1.0:
-                return (phi, 0.0, False)
-            return (phi, 90.0 - 2.0 * asind(ratio), True)
-        return (phi, 90.0 - 2.0 * atand(radius / (2.0 * R2D)), True)
+        theta, valid = height(code, radius)
+        return (phi, theta, valid)
     if code == AIT:
         return _aitoff_native(x, y)
     phi = held(x, 180.0)
@@ -87,6 +73,47 @@ def native(code: int, x: f64, y: f64, lam: f64) -> tuple[f64, f64, bool]:
             return (phi, 0.0, False)
         return (phi, asind(ratio), True)
     return (phi, 2.0 * atand(exp(y / R2D)) - 90.0, True)
+
+
+def height(code: int, radius: f64) -> tuple[f64, bool]:
+    """The native latitude `theta` of a point `radius` from the reference point of the zenithal
+    projection `code`, and whether the point is inside the projection's domain."""
+    if code == TAN:
+        return (atan2d(R2D, radius), True)
+    if code == SIN:
+        ratio = radius / R2D
+        if ratio > 1.0:
+            return (0.0, False)
+        return (acosd(ratio), True)
+    if code == ARC:
+        theta = held(90.0 - radius, 90.0)
+        return (theta, theta >= -90.0)
+    if code == ZEA:
+        ratio = held(radius, 2.0 * R2D, 1.0e-12) / (2.0 * R2D)
+        if ratio > 1.0:
+            return (0.0, False)
+        return (90.0 - 2.0 * asind(ratio), True)
+    return (90.0 - 2.0 * atand(radius / (2.0 * R2D)), True)
+
+
+def distance(code: int, theta: f64) -> tuple[f64, bool]:
+    """How far from the reference point the zenithal projection `code` draws the native latitude
+    `theta`, and whether it has a place for it."""
+    if code == TAN:
+        if theta <= 0.0:
+            return (0.0, False)
+        return (R2D * cosd(theta) / sind(theta), True)
+    if code == SIN:
+        if theta < 0.0:
+            return (0.0, False)
+        return (R2D * cosd(theta), True)
+    if code == ARC:
+        return (90.0 - theta, True)
+    if code == ZEA:
+        return (2.0 * R2D * sind((90.0 - theta) / 2.0), True)
+    if theta <= -90.0:
+        return (0.0, False)
+    return (2.0 * R2D * tand((90.0 - theta) / 2.0), True)
 
 
 def _aitoff_native(x: f64, y: f64) -> tuple[f64, f64, bool]:
@@ -106,23 +133,9 @@ def projected(code: int, phi: f64, theta: f64, lam: f64) -> tuple[f64, f64, bool
     """The plane point `(x, y)` of the native `(phi, theta)` under projection `code`, and
     whether it has one: TAN, SIN and the far hemisphere, MER and the poles do not."""
     if is_zenithal(code):
-        radius = 0.0
-        if code == TAN:
-            if theta <= 0.0:
-                return (0.0, 0.0, False)
-            radius = R2D * cosd(theta) / sind(theta)
-        elif code == SIN:
-            if theta < 0.0:
-                return (0.0, 0.0, False)
-            radius = R2D * cosd(theta)
-        elif code == ARC:
-            radius = 90.0 - theta
-        elif code == ZEA:
-            radius = 2.0 * R2D * sind((90.0 - theta) / 2.0)
-        else:
-            if theta <= -90.0:
-                return (0.0, 0.0, False)
-            radius = 2.0 * R2D * tand((90.0 - theta) / 2.0)
+        radius, valid = distance(code, theta)
+        if not valid:
+            return (0.0, 0.0, False)
         return (radius * sind(phi), -radius * cosd(phi), True)
     if code == AIT:
         gamma = R2D * sqrt(2.0 / (1.0 + cosd(theta) * cosd(phi / 2.0)))

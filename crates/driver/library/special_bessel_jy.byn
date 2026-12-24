@@ -8,6 +8,67 @@ from math import cos, fabs, floor, inf, isinf, isnan, log, nan, pi, sin, sqrt
 from special_bessel_far import far_order_jy
 from special_common import EULER, MOST_STEPS, log_half
 
+_ONE_OVER_PI: Final = 0.3183098861837907  # 1/π, rounded to f64
+
+
+def _bessel_j_below_5(order: int, x: f64) -> f64:
+    """J₀(x) or J₁(x) for `x` from 0 to 5 (roadmap 3.18.40). Below 2 it is 1 + x² P(x²), or
+    x (½ + x² P(x²)), and above P(x²), or x P(x²), with polynomials P fitted to within 2e-17."""
+    w = x * x
+    if x < 2.0:
+        if order == 0:
+            s = -2.769331771460334e-17
+            s = s * w + 9.37646748820497e-15
+            s = s * w - 2.4027692637945973e-12
+            s = s * w + 4.709501896440933e-10
+            s = s * w - 6.781684015323277e-08
+            s = s * w + 6.781684027680988e-06
+            s = s * w - 0.0004340277777777401
+            s = s * w + 0.015624999999999995
+            s = s * w - 0.25
+            return 1.0 + w * s
+        s = -1.3903601911176734e-18
+        s = s * w + 5.210097775636055e-16
+        s = s * w - 1.5017372689018485e-13
+        s = s * w + 3.363930158784295e-11
+        s = s * w - 5.651403350803508e-09
+        s = s * w + 6.781684027733649e-07
+        s = s * w - 5.4253472222220505e-05
+        s = s * w + 0.0026041666666666665
+        s = s * w - 0.0625
+        return x * (0.5 + w * s)
+    d = w - 14.5
+    if order == 0:
+        square = d * d
+        even = 1.9614303621210873e-25
+        even = even * square + 5.184648744233477e-20
+        even = even * square + 6.220827756334097e-15
+        even = even * square + 2.7553211791619407e-10
+        even = even * square + 3.1206773144990787e-06
+        even = even * square + 0.003514646025530937
+        even = even * square - 0.40264490753593746
+        odd = -1.10327405297175e-22
+        odd = odd * square - 2.0035375869325755e-17
+        odd = odd * square - 1.5088641155831405e-12
+        odd = odd * square - 3.600103199670216e-08
+        odd = odd * square - 0.00015796215101173086
+        odd = odd * square - 0.0012635078564127997
+        return even + d * odd
+    square = d * d
+    even = 2.427415136339234e-21
+    even = even * square + 3.6063671300436155e-16
+    even = even * square + 2.1124097622678117e-11
+    even = even * square + 3.600103199668661e-07
+    even = even * square + 0.000947772906070387
+    even = even * square + 0.002527015712825596
+    odd = -4.707687156374023e-24
+    odd = odd * square - 1.0369296869358682e-18
+    odd = odd * square - 9.953324410649698e-14
+    odd = odd * square - 3.306385414994161e-09
+    odd = odd * square - 2.4965418515992633e-05
+    odd = odd * square - 0.014058584102123748
+    return x * (even + d * odd)
+
 
 def _bessel_j_series(order: int, x: f64) -> f64:
     """Jₙ(x) for |x| up to 2 by its power series (x/2)ⁿ Σ (−x²/4)ᵏ / (k! (k + n)!), whose
@@ -50,88 +111,81 @@ def _bessel_j_ladder(x: f64) -> Array[f64, 1]:
     return ladder
 
 
-def _hankel_p0(z: f64) -> f64:
-    """P of Hankel's expansion of J₀ and Y₀ at z = 1/x², x from 5 up, fitted with mpmath."""
-    top = 4206377.580044236
-    top = top * z + 20604774.56178375
-    top = top * z + 15189927.189747807
-    top = top * z + 3458933.2756562657
-    top = top * z + 309290.5655621448
-    top = top * z + 11820.316545118923
-    top = top * z + 188.34132551271043
+def _hankel_p0(z: f64) -> tuple[f64, f64]:
+    """P of Hankel's expansion of J₀ and Y₀ at z = 1/x², x from 5 up, as the top and the bottom of a
+    ratio of polynomials fitted with mpmath."""
+    top = 195227.49131975698
+    top = top * z + 811362.2392553199
+    top = top * z + 485405.9717060816
+    top = top * z + 85279.40840325668
+    top = top * z + 5474.33111485746
+    top = top * z + 132.67276460856698
     top = top * z + 1.0
-    bottom = 4941235.9032213
-    bottom = bottom * z + 21421090.757963475
-    bottom = bottom * z + 15405542.04107145
-    bottom = bottom * z + 3479511.971228022
-    bottom = bottom * z + 310102.0469025809
-    bottom = bottom * z + 11833.452086317091
-    bottom = bottom * z + 188.41163801271043
+    bottom = 226447.52309638506
+    bottom = bottom * z + 838714.6040154931
+    bottom = bottom * z + 490883.213170165
+    bottom = bottom * z + 85650.65577206748
+    bottom = bottom * z + 5483.552460367219
+    bottom = bottom * z + 132.74307710856692
     bottom = bottom * z + 1.0
-    return top / bottom
+    return top, bottom
 
 
-def _hankel_q0(z: f64) -> f64:
+def _hankel_q0(z: f64) -> tuple[f64, f64]:
     """x Q of Hankel's expansion of J₀ and Y₀ at z = 1/x², fitted as `_hankel_p0` is."""
-    top = -1356779.9339803623
-    top = top * z - 6169275.005520304
-    top = top * z - 3790667.036569122
-    top = top * z - 728320.9241640473
-    top = top * z - 55975.96812035948
-    top = top * z - 1868.347323729643
-    top = top * z - 26.336932794125346
-    top = top * z - 0.125
-    bottom = 23931240.15176483
-    bottom = bottom * z + 61947666.46786055
-    bottom = bottom * z + 33224046.35282348
-    bottom = bottom * z + 6069258.729913674
-    bottom = bottom * z + 456267.0484335255
-    bottom = bottom * z + 15068.759421050176
-    bottom = bottom * z + 211.28139985300268
+    top = -50114.26398166161
+    top = top * z - 192655.2073678593
+    top = top * z - 97373.29236455407
+    top = top * z - 14741.629134445418
+    top = top * z - 834.4674379617541
+    top = top * z - 18.17617173526225
+    top = top * z - 0.12499999999999974
+    bottom = 839011.230035354
+    bottom = bottom * z + 1881667.1574723306
+    bottom = bottom * z + 839802.9333784954
+    bottom = bottom * z + 121642.22631074213
+    bottom = bottom * z + 6759.466767463854
+    bottom = bottom * z + 145.99531138208602
     bottom = bottom * z + 1.0
-    return top / bottom
+    return top, bottom
 
 
-def _hankel_p1(z: f64) -> f64:
+def _hankel_p1(z: f64) -> tuple[f64, f64]:
     """P of Hankel's expansion of J₁ and Y₁ at z = 1/x², fitted as `_hankel_p0` is."""
-    top = 4081549.4238493256
-    top = top * z + 18124632.50742543
-    top = top * z + 13670757.34818872
-    top = top * z + 3204657.0454153847
-    top = top * z + 293787.78720482026
-    top = top * z + 11460.121573649225
-    top = top * z + 185.708435511422
+    top = 186752.3729087662
+    top = top * z + 716618.7226711692
+    top = top * z + 441544.27989741456
+    top = top * z + 80052.30327232786
+    top = top * z + 5273.101081939539
+    top = top * z + 130.46670144538697
     top = top * z + 1.0
-    bottom = 2988052.2585857008
-    bottom = bottom * z + 16880945.20509651
-    bottom = bottom * z + 13334638.885653926
-    bottom = bottom * z + 3171913.5139477826
-    bottom = bottom * z + 292473.4208586638
-    bottom = bottom * z + 11438.516794829518
-    bottom = bottom * z + 185.591248011422
+    bottom = 140006.46914526896
+    bottom = bottom * z + 674562.2699782631
+    bottom = bottom * z + 432910.1006860072
+    bottom = bottom * z + 79454.25414786451
+    bottom = bottom * z + 5257.969943830508
+    bottom = bottom * z + 130.34951394538706
     bottom = bottom * z + 1.0
-    return top / bottom
+    return top, bottom
 
 
-def _hankel_q1(z: f64) -> f64:
+def _hankel_q1(z: f64) -> tuple[f64, f64]:
     """x Q of Hankel's expansion of J₁ and Y₁ at z = 1/x², fitted as `_hankel_p0` is."""
-    top = 4395714.042474209
-    top = top * z + 17264046.872343943
-    top = top * z + 10586293.31173112
-    top = top * z + 2063922.5702360424
-    top = top * z + 161260.55950964693
-    top = top * z + 5465.329605541083
-    top = top * z + 78.08716117536554
-    top = top * z + 0.375
-    bottom = 17228320.831322625
-    bottom = bottom * z + 51478155.372255325
-    bottom = bottom * z + 29507898.3023356
-    bottom = bottom * z + 5612638.7202212345
-    bottom = bottom * z + 433879.6612813072
-    bottom = bottom * z + 14630.485400675701
-    bottom = bottom * z + 208.50586730097473
+    top = 160115.5606548774
+    top = top * z + 538650.859492539
+    top = top * z + 273169.66822354216
+    top = top * z + 42092.450868969114
+    top = top * z + 2426.906596102322
+    top = top * z + 53.7458924349588
+    top = top * z + 0.3749999999999997
+    bottom = 612443.59610333
+    bottom = bottom * z + 1584433.7888427256
+    bottom = bottom * z + 755475.7873393189
+    bottom = bottom * z + 113925.71492615245
+    bottom = bottom * z + 6510.275200390234
+    bottom = bottom * z + 143.59581732655212
     bottom = bottom * z + 1.0
-    return top / bottom
+    return top, bottom
 
 
 def _bessel_hankel(order: int, x: f64) -> tuple[f64, f64]:
@@ -139,21 +193,20 @@ def _bessel_hankel(order: int, x: f64) -> tuple[f64, f64]:
     √(2/(πx)) (P cos χ − Q sin χ) and √(2/(πx)) (P sin χ + Q cos χ), χ = x − (2n + 1)π/4.
 
     P and xQ are rational functions of 1/x² fitted with mpmath (roadmap 3.18.17; the script is in
-    `crates/driver/tests/fixtures/special/README.md`), each within 3 ULP: a dozen
+    `crates/driver/tests/fixtures/special/README.md`), each to within 1e-17: a dozen
     multiplications, where summing the asymptotic series took up to sixty divisions and Miller's
     recurrence below 25 a ladder of up to fifty terms. cos χ and sin χ are formed from `cos(x)`
     and `sin(x)`, whose argument is exact, so χ is never rounded; near a zero the result is
     accurate to a few ULP of the envelope √(2/(πx)) rather than of itself.
     """
-    z = 1.0 / (x * x)
-    p = 0.0
-    q = 0.0
+    inverse = 1.0 / x
+    z = inverse * inverse
     if order == 0:
-        p = _hankel_p0(z)
-        q = _hankel_q0(z) / x
+        p, p_bottom = _hankel_p0(z)
+        q, q_bottom = _hankel_q0(z)
     else:
-        p = _hankel_p1(z)
-        q = _hankel_q1(z) / x
+        p, p_bottom = _hankel_p1(z)
+        q, q_bottom = _hankel_q1(z)
     cosine = cos(x)
     sine = sin(x)
     if order == 0:
@@ -162,18 +215,18 @@ def _bessel_hankel(order: int, x: f64) -> tuple[f64, f64]:
     else:
         along = sine - cosine
         across = -sine - cosine
-    scale = sqrt(1.0 / (pi * x))
-    if x > 1.0e300:
-        # πx overflows from about 5.7e307 (roadmap 1.9.242).
-        scale = 1.0 / (sqrt(pi) * sqrt(x))
+    # P and Q over one denominator, so that they take one division between them.
+    scale = sqrt(_ONE_OVER_PI * inverse) / (p_bottom * q_bottom)
+    p *= q_bottom
+    q *= p_bottom * inverse
     return (scale * (p * along - q * across), scale * (p * across + q * along))
 
 
 def j0(x: f64) -> f64:
     """The Bessel function of the first kind of order 0, J₀(x), as `scipy.special.j0`.
 
-    An even function, 1 at 0, oscillating with an envelope √(2/(πx)) far out. The power series
-    below |x| = 2, Miller's backward recurrence to 5 and Hankel's form beyond; near a
+    An even function, 1 at 0, oscillating with an envelope √(2/(πx)) far out. Fitted
+    polynomials below |x| = 5 and Hankel's form beyond; near a
     zero away from 0 the error is a few ULP of the envelope, not of the value itself.
 
     ```python
@@ -185,10 +238,8 @@ def j0(x: f64) -> f64:
     if isnan(x):
         return nan
     size = abs(x)
-    if size <= 2.0:
-        return _bessel_j_series(0, size)
     if size < 5.0:
-        return _bessel_j_ladder(size)[0]
+        return _bessel_j_below_5(0, size)
     if isinf(size):
         return 0.0
     first, _ = _bessel_hankel(0, size)
@@ -208,10 +259,8 @@ def j1(x: f64) -> f64:
     if isnan(x):
         return nan
     size = abs(x)
-    if size <= 2.0:
-        value = _bessel_j_series(1, size)
-    elif size < 5.0:
-        value = _bessel_j_ladder(size)[1]
+    if size < 5.0:
+        value = _bessel_j_below_5(1, size)
     elif isinf(size):
         value = 0.0
     else:

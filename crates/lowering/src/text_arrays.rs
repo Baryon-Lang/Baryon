@@ -16,10 +16,10 @@ use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
 
 /// The position of the bytes in the tuple that stores a text array.
-const BYTES: u32 = 0;
+pub(crate) const BYTES: u32 = 0;
 
 /// The position of the offsets in the tuple that stores a text array.
-const OFFSETS: u32 = 1;
+pub(crate) const OFFSETS: u32 = 1;
 
 impl<'db> Builder<'db> {
     /// Whether the expression `node` gives a text array, by the type the checker found.
@@ -151,13 +151,27 @@ impl<'db> Builder<'db> {
         ty: Type<'db>,
         node: NodeId,
     ) {
-        let item = |indices: &[Local]| {
-            let item = source.clone().project(Projection::Index(indices.to_vec()));
+        self.text_array_by(place, length, ty, node, &mut |_, index| {
+            let item = source.clone().project(Projection::Index(vec![index]));
             match field {
                 Some(field) => item.project(Projection::Field(field)),
                 None => item,
             }
-        };
+        });
+    }
+
+    /// A new text array of type `ty` into `place`, holding a copy of the bytes of `length`
+    /// texts, where `item` writes what finds the one at an index and gives the place that holds
+    /// it, a `str` that is only read. It is called for each of the two passes, so it must have
+    /// no effect. The passes and the cost are those of [`Builder::text_array_from_list`].
+    pub(crate) fn text_array_by(
+        &mut self,
+        place: &Place,
+        length: Operand<'db>,
+        ty: Type<'db>,
+        node: NodeId,
+        item: &mut dyn FnMut(&mut Self, Local) -> Place,
+    ) {
         let int = self.int_type();
         let integer =
             |integer| Type::new(self.db, TypeKind::Primitive(Primitive::Integer(integer)));
@@ -188,7 +202,7 @@ impl<'db> Builder<'db> {
         self.assign(at(first), Rvalue::Use(zero.clone()), node);
         let lengths = [length];
         self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
-            let text = item(indices);
+            let text = item(builder, indices[0]);
             let size = builder.temporary(int, node);
             let text = vec![Argument::Borrow(text)];
             builder.text_call(
@@ -225,7 +239,7 @@ impl<'db> Builder<'db> {
         let cursor = self.temporary(int, node);
         self.assign(Place::from(cursor), Rvalue::Use(zero), node);
         self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
-            let text = item(indices);
+            let text = item(builder, indices[0]);
             let arguments = vec![
                 Argument::Borrow(text),
                 Argument::InOut(Place::from(bytes)),
@@ -260,7 +274,7 @@ impl<'db> Builder<'db> {
 
     /// `names[mask]`, `names[positions]` or `names[i:j:k]`, the subscript `node` of the
     /// text array `value` with the index `index`, into `place`: a new text array holding a
-    /// copy of each element chosen, made by the library's `text_masked` or `text_taken`.
+    /// copy of each element chosen, `text_masked` or `text_taken` ([`Builder::text_choice`]).
     ///
     /// A slice of an array of numbers is a view; this one is a copy, since the elements of a
     /// text array lie end to end and cannot be assigned through a view anyway. A slice

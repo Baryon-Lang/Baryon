@@ -154,7 +154,7 @@ impl<'db> Body<'db> {
     pub(super) fn compared_context(&mut self, node: NodeId, other: Type<'db>) -> Option<Type<'db>> {
         match self.tree.kind(node) {
             SyntaxKind::Tuple | SyntaxKind::List => self.literal_context(node, other, false),
-            _ => self.number_context(other),
+            _ => (self.set_context(node, other)).or_else(|| self.number_context(other)),
         }
     }
 

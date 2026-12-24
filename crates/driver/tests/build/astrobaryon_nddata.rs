@@ -75,6 +75,28 @@ fn the_nddata_page_s_container_example_runs() -> io::Result<()> {
     Ok(())
 }
 
+/// The reference page's example of `header` and `to_hdu` runs and prints the output the page
+/// shows. It writes `night.fits`, so it runs in its own package.
+#[test]
+fn the_nddata_page_s_hdu_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-nddata.md");
+    let section = page.split("### The header and the HDUs").nth(1);
+    let block = section.unwrap_or_default().split("```python\n").nth(1);
+    let (program, after) = block
+        .unwrap_or_default()
+        .split_once("```")
+        .unwrap_or_default();
+    let shown = after.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    let directory = package("astrobaryon-nddata-hdus", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), shown);
+    Ok(())
+}
+
 /// Builds the fixture program `name` from `tests/fixtures/nddata/` in a package with copies of
 /// the fixture files `files`, runs it there, and gives its output and the package, kept until
 /// the caller drops it.
@@ -162,6 +184,27 @@ fn ccd_files_match_astropy() -> io::Result<()> {
         let ours = fs::read(directory.join(format!("ours_{}.fits", index + 1)))?;
         assert!(ours == fs::read(directory.join(file))?, "{file} differs");
     }
+    Ok(())
+}
+
+/// `CCDData.to_hdu` gives the HDUs `AstroPy` 8.0.3 gives, each file the same to the byte, with the
+/// parts left out or named otherwise, the uncertainty's kind in another card and the image as an
+/// extension; and `header`, `size`, `ndim`, `write` and `read` with those names, and `read` of an
+/// HDU by its name, give what `AstroPy`'s do (roadmap 4.2.19.30).
+#[test]
+fn ccd_hdus_match_astropy() -> io::Result<()> {
+    let files = [
+        "written_1.fits",
+        "written_2.fits",
+        "written_3.fits",
+        "read_1.fits",
+        "read_3.fits",
+        "read_6.fits",
+        "read_7.fits",
+        "read_9.fits",
+    ];
+    let (printed, _) = run_with("ccd_hdus.byn", &files)?;
+    assert_eq!(printed, include_str!("../fixtures/nddata/ccd_hdus.txt"));
     Ok(())
 }
 

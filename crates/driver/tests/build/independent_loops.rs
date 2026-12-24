@@ -18,8 +18,13 @@ fn compiled(body: &str) -> Option<String> {
          def main() -> None:\n    a = Array.zeros((3, 9), f64)\n    b = a.copy()\n    \
          c = a.copy()\n    step(a, b, c, 1, 1)\n    print(a[1, 1])\n"
     );
+    compiled_program(&program)
+}
+
+/// The LLVM text of a release build of `program`.
+fn compiled_program(program: &str) -> Option<String> {
     let mut session = driver::Session::new();
-    session.add_file("main.byn", &program).ok()?;
+    session.add_file("main.byn", program).ok()?;
     session.compile(None, driver::Profile::Release).ok()
 }
 
@@ -59,17 +64,78 @@ fn only_loops_with_provably_different_elements_are_marked() {
     }
 }
 
+/// An element read through a transpose is the array's own, by the order of its axes: of three
+/// dimensions, `c.transpose(1, 2, 0)[3, 2, i]` is `c[i, 3, 2]` (roadmap 1.14.40). Read the other
+/// way round, as `c[i, 2, 3]`, the loop would seem to touch different elements.
+#[test]
+fn a_transposed_element_is_found_by_its_order() {
+    for (read, marked) in [("3, 2, i - 1", false), ("2, 2, i - 1", true)] {
+        let program = format!(
+            "def step(c: InOut[Array[f64, 3]], n: int) -> None:\n    for i in range(1, n):\n        \
+             c[i, 3, 2] = c.transpose(1, 2, 0)[{read}]\n\n\n\
+             def main() -> None:\n    c = Array.zeros((9, 5, 4), f64)\n    step(c, 9)\n    \
+             print(c[1, 1, 1])\n"
+        );
+        let mut session = driver::Session::new();
+        session.add_file("main.byn", &program).unwrap();
+        let module = session.compile(None, driver::Profile::Release).unwrap();
+        assert!(!step(&module).is_empty(), "{module}");
+        assert_eq!(
+            step(&module).contains("!llvm.access.group"),
+            marked,
+            "{read}"
+        );
+    }
+}
+
 /// `clang` computes two iterations at once of a loop that reads the row above the one it writes,
 /// and compares no addresses first. The same loop without the marks makes the comparison.
 #[test]
 fn clang_trusts_the_marks() -> io::Result<()> {
     let module = compiled("a[i, j] = 0.3 * a[i, j] + 0.7 * a[i - 1, j]").unwrap();
+    // `clang` would move a private `step` into `main`, where this test could not find it.
+    let module = module.replace("define internal", "define");
     let code = optimized("independent-marked", &module)?;
     assert!(step(&code).contains("<2 x double>"), "{code}");
     assert!(!step(&code).contains("vector.memcheck"), "{code}");
     let unmarked = module.replace("llvm.loop.parallel_accesses", "other");
     let code = optimized("independent-unmarked", &unmarked)?;
     assert!(step(&code).contains("vector.memcheck"), "{code}");
+    Ok(())
+}
+
+/// A solver that calls itself for each half of the rows and passes its arrays on.
+const HALVES: &str = "\
+def step(lower: Array[f64, 2], x: InOut[Array[f64, 2]], start: int, stop: int) -> None:
+    if stop - start == 1:
+        return
+    half = (start + stop) // 2
+    step(lower, x, start, half)
+    for i in range(half, stop):
+        for k in range(start, half):
+            factor = lower[i, k]
+            for j in range(x.shape[1]):
+                x[i, j] -= factor * x[k, j]
+    step(lower, x, half, stop)
+
+
+def main() -> None:
+    x = Array.fill((40, 9), 1.0)
+    step(Array.fill((40, 40), 0.01), x, 0, 40)
+    print(x[39, 8])
+";
+
+/// A loop in a function that calls itself computes several elements at once, as it does in any
+/// other function, though `clang` cannot tell alone that such a function keeps no address of the
+/// arrays it was lent (roadmap 2.34).
+#[test]
+fn a_function_that_calls_itself_computes_several_elements_at_once() -> io::Result<()> {
+    let module = compiled_program(HALVES).unwrap();
+    let code = optimized("independent-recursive", &module)?;
+    assert!(step(&code).contains("fmul <2 x double>"), "{code}");
+    let unmarked = module.replace(" nocapture", "");
+    let code = optimized("independent-captured", &unmarked)?;
+    assert!(!step(&code).contains("fmul <2 x double>"), "{code}");
     Ok(())
 }
 

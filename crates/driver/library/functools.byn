@@ -1,0 +1,24 @@
+"""The `functools` module: `reduce`, which combines the values of a list two at a time.
+
+`sum`, `max`, `any` and `itertools.accumulate` say what they do and are as fast; `reduce` is for the
+rest: `reduce(lambda a, b: math.gcd(a, b), sizes)`, `reduce(lambda a, b: a * b, xs, 1)`.
+"""
+
+
+def reduce[T](function: Callable[[T, T], T], iterable: list[T]) -> T:
+    """`function` of the first two values, then of that and the third, to the last. Panics for an
+    empty list, where Python raises `TypeError`: give `initial` when the list may be empty."""
+    assert len(iterable) > 0, "reduce() of empty iterable with no initial value"
+    total = iterable[0].copy()
+    for i in range(1, len(iterable)):
+        total = function(total, iterable[i])
+    return total
+
+
+def _reduce_from[A, T](function: Callable[[A, T], A], iterable: list[T], initial: A) -> A:
+    """`reduce(function, iterable, initial)`: `function` of `initial` and the first value, then of
+    that and the second. `initial` may have another type than the values."""
+    total = initial.copy()
+    for x in iterable:
+        total = function(total, x)
+    return total

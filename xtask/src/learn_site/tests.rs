@@ -140,7 +140,10 @@ fn orders_pages_as_the_index_links_them() {
         .iter()
         .map(|page| page.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(names[..3], ["README.md", "install.md", "language-tour.md"]);
+    assert_eq!(
+        names[..3],
+        ["README.md", "install.md", "coming-from-python.md"]
+    );
 }
 
 #[test]
@@ -152,6 +155,10 @@ fn stages_every_page_with_a_place_in_the_summary() {
     fs::remove_dir_all(&source).unwrap();
     assert!(text.starts_with("# Summary\n\n[Learn Baryon](README.md)\n\n# Learn\n\n"));
     assert!(text.contains("\n- [Beginner's guide](guide/README.md)\n"));
+    assert!(text.contains(
+        "\n# Baryon Basics, the book\n\n- [Baryon Basics](guide/basics/README.md)\n\
+         - [1. What a program is](guide/basics/01-what-a-program-is.md)\n"
+    ));
     assert!(text.contains("\n- [Decision records](decisions/README.md)\n"));
     assert!(text.contains("\n- [Documentation](documentation.md)\n"));
 }

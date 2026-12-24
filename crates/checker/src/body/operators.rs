@@ -32,6 +32,9 @@ impl<'db> Body<'db> {
         if self.is_device_array(left_type) || self.is_device_array(right_type) {
             return self.not_on_host(node, &format!("`{}`", operator.symbol()));
         }
+        if let Some(refused) = self.frame_operator(node, operator.symbol(), left_type, right_type) {
+            return refused;
+        }
         if self.is_text_array(left_type) || self.is_text_array(right_type) {
             return self.text_array_unbuilt(node, &format!("`{}`", operator.symbol()));
         }
@@ -82,6 +85,12 @@ impl<'db> Body<'db> {
         }
         if let Some(result) = self.joined_or_repeated(operator, left, right) {
             return result;
+        }
+        if self.adds_generic_arrays(operator, left, right) {
+            return left;
+        }
+        if operator == Operator::MatrixMultiply && self.float_arrays(left, right) {
+            return self.matrix_product(node, left, right);
         }
         let unknown = self.lowerer.unknown();
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
@@ -229,6 +238,9 @@ impl<'db> Body<'db> {
                 None,
             );
         }
+        if operator == Operator::Negate && self.is_generic_number_array(operand) {
+            return operand;
+        }
         if relations::is_open(self.db, operand) && !self.outer_kind(operand) {
             return self.lowerer.unknown();
         }
@@ -289,9 +301,13 @@ impl<'db> Body<'db> {
                 operator.symbol(),
                 self.show(operand)
             );
+            let advice = (operator == Operator::Not)
+                .then(|| self.tree.child(node, Role::Value))
+                .flatten()
+                .and_then(|value| self.negation_note(value, operand));
             return self
                 .lowerer
-                .error(node, &message, "no such operation", None);
+                .error(node, &message, "no such operation", advice.as_deref());
         }
         if self.is_scalar(operand) {
             operand
@@ -317,12 +333,9 @@ impl<'db> Body<'db> {
                     "`{symbol}` needs `bool` operands, found `{}`",
                     self.show(found)
                 );
-                self.lowerer.error(
-                    item,
-                    &message,
-                    "not a `bool`",
-                    Some("compare explicitly, such as `n != 0` or `x is not None`"),
-                );
+                let advice = self.operand_note(item, found, !and);
+                self.lowerer
+                    .error(item, &message, "not a `bool`", Some(&advice));
             }
         }
         self.state.narrowed = entry;
@@ -390,6 +403,11 @@ impl<'db> Body<'db> {
                 }
                 (left, left_node) = (Some(right_type), right_node);
                 continue;
+            }
+            if count == 1
+                && let Some(answer) = self.units_equal(node, operator, sides.0, sides.1)
+            {
+                return answer;
             }
             // Two quantities compare as their numbers, once the right one is in the left
             // one's unit; the next link of a chain sees the right one as that quantity.

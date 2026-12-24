@@ -176,3 +176,26 @@ def partner_type(ctype: str) -> str:
     if head.endswith("LN"):
         return head[:2] + "LT" + rest
     return head[:2] + "LN" + rest
+
+
+def angle_scale(unit: str) -> f64:
+    """The degrees in one `unit`, 1 without one, 0 for a unit that is not an angle or not one
+    wcslib reads. As there, the common units may be in capitals."""
+    name = unit.lower() if unit == unit.upper() else unit.copy()
+    if name in ["", "deg", "degree", "degrees"]:
+        return 1.0
+    if name in ["arcmin", "arcmins"]:
+        return 1.0 / 60.0
+    if name in ["arcsec", "arcsecs"]:
+        return 1.0 / 3600.0
+    if name in ["rad", "radian", "radians"]:
+        return 180.0 / pi
+    if unit == "mas":
+        return 1.0 / 3600000.0
+    if unit == "mrad":
+        return 180.0 / pi * 1e-3
+    if unit == "urad":
+        return 180.0 / pi * 1e-6
+    if unit == "turn":
+        return 360.0
+    return 0.0

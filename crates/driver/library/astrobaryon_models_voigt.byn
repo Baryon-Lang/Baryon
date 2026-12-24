@@ -16,6 +16,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 SQRT_PI: Final = 1.7724538509055159  # `np.sqrt(np.pi)`
@@ -51,6 +52,10 @@ class Voigt1D(Struct, Fittable1DModel):
         self.amplitude_L = Parameter("amplitude_L", amplitude_L)
         self.fwhm_L = Parameter("fwhm_L", fwhm_L)
         self.fwhm_G = Parameter("fwhm_G", fwhm_G)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Voigt1D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:

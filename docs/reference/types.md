@@ -187,9 +187,9 @@ source drives through it, and the power it draws.
 | `z + w`, `z - w`, `z * w`, `z / w`, `-z` | A complex number, computed as Python computes it, so the bits match |
 | `z ** w` | A complex number: repeated multiplication for a whole exponent of at most 100 in size, polar form otherwise, as in Python |
 | `z == w`, `z != w` | A `bool`: both parts equal, or either part different |
-| `z.real`, `z.imag` | The part, a float of the parts' width: `f64` for a `complex128` |
-| `z.conjugate()` | The same number with its imaginary part negated |
-| `abs(z)` | The modulus, `math.hypot(z.real, z.imag)`, a float |
+| `z.real`, `z.imag` | The part, a float of the parts' width: `f64` for a `complex128`; of [an array](array-functions.md#parts-of-a-complex-array), an array of the parts |
+| `z.conjugate()` | The same number with its imaginary part negated; of an array, each number's |
+| `abs(z)` | The modulus, `math.hypot(z.real, z.imag)`, a float; of [an array](array-functions.md#on-arrays), the modulus of each element |
 | `complex(re, im)`, `complex64(re, im)` | A complex number of that type from two real numbers, each converted to the parts' type; Python's keywords work too, `complex(real=re, imag=im)` in either order, the parts computed in the order written (roadmap 1.9.1156) |
 | `complex(x)` | `x` as a complex number with imaginary part `0.0`, as for any [conversion](#conversions) |
 
@@ -259,10 +259,19 @@ def is_noble(element: str) -> bool:
 `"Ångström"[5]` is `"r"`. The rules are a list's: a negative literal counts from the end,
 `text[-1]` is the last character, and an index or a bound outside the text panics, where Python
 would raise `IndexError` or cut the slice short
-([differences from Python](differences-from-python.md)). UTF-8 stores characters in one to four
-bytes, so finding position `i` reads the text from its start: indexing costs time in proportion
-to the length, not constant time. A loop that visits every character should be `for c in text`,
-which reads the text once.
+([differences from Python](differences-from-python.md)).
+
+Because each is a new text, it can be kept as it is, with no `.copy()`: `c = text[i]`,
+`kept.append(text[i])` and `return text[2:5]` all work. An element of a `list[str]` or of an array
+of text is part of its owner, so keeping one still takes `words[i].copy()`.
+
+In text that is ASCII alone, `text[i]`, `text[i:j]` and `len(text)` take the same time however long
+the text is and wherever `i` is, and `text[i]` asks for no memory. UTF-8 stores any other character
+in two to four bytes, so in a text that holds one, finding position `i` reads the text from its
+start and costs time in proportion to the length: one `é` in a text of a million characters makes
+`text[i]` near its end read a million bytes. Two ways stay fast for such a text. `for c in text`
+visits every character and reads the text once. `letters = list(text)` makes a list of the
+characters, and then `letters[i]` takes the same time anywhere.
 
 These methods work as Python's do. Each reads the text and returns a new value; none changes it.
 
@@ -350,6 +359,12 @@ sign, and underscores between digits, as in `" -1_024\n"`, and for `float` an ex
 lists it in its `Raises` ([decision 0037](../decisions/0037-reading-numbers-from-text.md)). Only
 `int` and `float` read text; `f32(text)` is an error.
 
+A number written out as a literal cannot fail, so `float("nan")`, `float("-inf")` and `int("42")` need
+no `try` and no `Raises`. The compiler reads the literal and stores the number, so it can be a
+constant too, `BEST: Final = float("inf")`. It reads digits, a sign, a point, an exponent, and `inf`,
+`infinity` and `nan` in any case; a literal with spaces, underscores or anything else, such as
+`float("abc")`, is read as the program runs and needs a `try`.
+
 ```python
 def total(line: str) -> Raises[float, ValueError]:
     """`"1.5, 2.5,3"` gives `7.0`; `"1.5,x"` raises `ValueError`."""
@@ -419,7 +434,10 @@ def table(names: list[str], masses: list[f64], width: i64):
 
 A `str` is a pointer and a length. A literal points at the program's own copy of its text and is
 never copied ([decision 0022](../decisions/0022-str-values.md)); an f-string, `+` and `s.copy()`
-build new text, which the value owns and frees when it is dropped.
+build new text, which the value owns and frees when it is dropped. `s += piece`, and
+`s = s + piece` on a variable, add to the end of the text where it is: it keeps up to an eighth of
+its length as spare room, so building a long text piece by piece in a loop takes time in proportion
+to its length, as in CPython.
 
 ## Errors
 
@@ -511,8 +529,8 @@ VERBOSE: Final = False
 ```
 
 A module-level name annotated `Final` is a constant. Its value is computed by the compiler, so it
-must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic and
-`math.sqrt`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
+must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic,
+`math.sqrt` and a number written as text, `float("inf")`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
 Constants can be used where the compiler needs a compile-time value, such as the shape of a `Fixed`
 array.
 
@@ -544,7 +562,7 @@ This chapter continues on these pages:
 
 | Page | What it covers |
 | --- | --- |
-| [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None` |
+| [Tuples, lists, dictionaries, sets and optional values](collection-types.md) | `tuple`, `list`, `dict`, `set` and `T \| None` |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
 | [Functions as values](function-types.md) | Default parameter values, functions as arguments, overloaded library functions |
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |

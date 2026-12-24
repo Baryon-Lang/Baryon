@@ -1,7 +1,7 @@
-# Tuples, lists, dictionaries and optional values
+# Tuples, lists, dictionaries, sets and optional values
 
 The types that hold other values, continuing [Types](types.md): tuples, lists, dictionaries,
-and `T | None`, a value that may be missing.
+sets and `T | None`, a value that may be missing.
 [What works and what is coming](status.md#types) says which parts of this page the compiler builds
 into programs yet.
 
@@ -14,6 +14,26 @@ An index is a constant, counting from the end when it is negative, as in Python:
 `tuple index out of range`, where Python raises `IndexError` when it runs. A `for` loop over a
 tuple needs items of one type; inside a generic function, `for v in (x, 1)` with `x: T` is an
 error too, since `T` may be another type in each instance.
+
+A tuple never changes, as in Python
+([decision 0118](../decisions/0118-tuples-never-change.md)): `position[0] = 1.0` and
+`position[0] += 1.0` are compile errors. Give the variable a new tuple, which costs no more, or use
+a [struct](structs.md), whose fields can change:
+
+```python
+def main():
+    pair = (1, 2)
+    pair = (8, pair[1])           # numbers are copied out of the old tuple
+    named = ("sun", [1.0, 2.0])
+    name, masses = named          # text and lists move out, by unpacking it
+    named = ("moon", masses)
+    named[1].append(3.0)          # what an item holds may still change
+    print(pair, named)            # (8, 2) ('moon', [1.0, 2.0, 3.0])
+```
+
+An `InOut` parameter takes a list, dict, array or struct from a tuple, `grow(named[1])`, and changes
+what is in it. It takes no number, `bool`, text, enum member or tuple from one, since the function
+could only put another in its place.
 
 Where the tuple's type is written, in an annotation, a return type or a parameter, an item may
 be `None` or a plain value where that type has a `T | None`, and a member where it has a union,
@@ -86,7 +106,10 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
   a list of images unasked could take gigabytes. To read part of a list, loop over the positions,
   `for i in range(1, len(stars))`, which copies nothing. A list that no variable holds gives its
   elements up, so `rows += [[1, 2]]` needs no copy, and a grid is
-  `[[0] * width for _ in range(height)]`, as it should be in Python too.
+  `[[0] * width for _ in range(height)]`, as it should be in Python too. A struct whose fields are
+  all numbers, or other types that copy, can say that its copies need no asking:
+  `class Pixel(Struct, Copy)` ([copy types](copy-types.md)), and a list of them is sliced as a list
+  of numbers is. The error says so where it applies. A `Path` is copied as the text it is.
 - **`values += more`** and **`values.extend(more)`** add the elements of the list `more` to the
   end of `values`, where it is, and `values *= n` repeats it. Only a list can be added: for a
   range, write `[i for i in range(n)]`. A list written out takes the type of the one it joins, so
@@ -106,6 +129,11 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
   after it up. As in Python, any negative `i` counts from the end, and an `i` past either end puts
   `x` there with no error: `values.insert(100, x)` appends to a short list.
 - **`clear`** takes every element out and frees the list's memory.
+- **`del values[i]`** takes the element at `i` out and drops it, and `del values[i:j]` those of a
+  range, as in Python: `del values[:2]` the first two, `del values[:]` every one. The position and
+  the range follow the rules of [reading them](#lists), so one past the end panics. The elements
+  after it move forward, in one pass however many leave. A range with a step, `del values[::2]`, is
+  not built yet.
 - **`insert` and `pop` at the front** move every element, as in Python: about 17 µs for 100,000
   numbers. To take from the front of a long list many times, step an index through it instead.
 - **`index`**, `values.index(x)`, gives the position of the first element equal to `x`, and
@@ -162,9 +190,13 @@ def main():
     print(levels)  # [0, 1, 9, 8, 7, 4, 5]
 ```
 
-`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers.
+`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers, and so
+they do whatever else a `for` loop goes over: `max(masses.values())`, `sum(range(10))`,
+`max(zip(xs, ys))` or an [iterator](syntax.md#iterators) class. The values of these are put in a
+list first, 8 bytes for each number: `sum(range(n))` for 200 million takes 1.6 GB, and the
+generator `sum(i for i in range(n))` takes none.
 `sum` of `bool`s counts the `True`s, and `sum` also takes a
-[generator](built-in-functions.md#generators-in-sum-any-and-all), `sum(x * x for x in xs)`.
+[generator](built-in-functions.md#generators), `sum(x * x for x in xs)`.
 [`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
 and Python's `key=` and `default=`.
 `sum(values, start)`, or `sum(values, start=...)`, starts from `start`, and its type is the common
@@ -172,14 +204,18 @@ type of the elements and the start, as `+` mixes them. A list sums as CPython 3.
 for bit: integers exactly, each `+` checked for overflow; floats with Neumaier's compensation,
 which keeps the rounding error of each addition and adds it back once at the end, so
 `sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0` (the one exception is a running total
-of exactly the largest `f64`, which may lose the kept errors). An array sums as
+of exactly the largest `f64`, which may lose the kept errors); and complex numbers, or any numbers
+with a complex start, as CPython 3.14 sums them, with that compensation in the real and in the
+imaginary part, where CPython 3.13 adds them one plain `+` at a time. An array sums as
 [`a.sum()`](array-methods.md#the-order-sum-adds-in) does, in NumPy's pairwise order, so array code
-matches NumPy, and `sum(a, start)` is `start + a.sum()`, as `numpy.sum(a, initial=start)` is. `min` and `max` of an empty list panic, and a NaN anywhere makes them NaN, as for
-an [array](array-methods.md#methods).
+matches NumPy, and `sum(a, start)` is `start + a.sum()`, as `numpy.sum(a, initial=start)` is; an
+array of complex numbers is not summed yet. `min` and `max` of an empty list panic, and a NaN anywhere makes
+them NaN, as for an [array](array-methods.md#methods).
 
 `list(values)` is a new list of whatever a `for` loop over `values` goes over: the keys of a
 `dict`, `d.values()` and `d.items()`, `range`, `enumerate`, `zip` and `reversed`, the characters of
-a `str`, a tuple whose items have one type, a rank-1 array, or another list. Its elements are
+a `str`, a tuple whose items have one type, a rank-1 array, an [iterator](syntax.md#iterators)
+class, or another list. Its elements are
 copies, as `values.copy()` makes them, so changing one leaves `values` as it was.
 
 `sorted(values)` is a new list of the same elements from the smallest, and
@@ -236,9 +272,10 @@ def main():
 ```
 
 - **The key** is a function of one element, which it reads and does not change: one you write with
-  `def`, or `len`, `abs`, `str.lower` or `str.upper`. It gives a number, a `bool`, a `str`, or a
-  tuple of those, which sorts by its first item, then by its second where the first are equal. A
-  NaN goes last, either way. Any other key is a compile error that says why.
+  `def` or as a [`lambda`](function-types.md#a-lambda), `key=lambda star: star.magnitude`, or `len`,
+  `abs`, `str.lower` or `str.upper`. It gives a number, a `bool`, a `str`, or a tuple of those,
+  which sorts by its first item, then by its second where the first are equal. A NaN goes last,
+  either way. Any other key is a compile error that says why.
 - **A key that can fail** passes its error on through the sort, as a call of it would, and leaves
   the list as it was.
 - **`values.sort(key=f)`** takes a list of any type and copies nothing. `sorted(values, key=f)`
@@ -288,6 +325,10 @@ def main():
 - **A NaN** among the numbers or keys is the result of both `min` and `max`, and ends the search,
   so `f` is not called for the elements after it. Inside a tuple a NaN compares as in Python,
   neither smaller nor larger than any number.
+- **A `dict`** gives its smallest or largest key, `max(counts, key=lambda word: counts[word])`, a
+  `set` its elements, a `str` its characters, and `max(counts.items(), key=lambda pair: pair[1])`
+  the pair with the most. These, `range`, `zip` and the like are put in a list first, which is freed
+  at the end of the call.
 - **Two or more values**, `max(a, b)`, take no keyword: write `max([a, b], key=f)`.
 - **Cost:** one pass, with one call of `f` for each element and no memory: what a loop written by
   hand costs. Only the result is copied.
@@ -300,6 +341,10 @@ that keeps its entries in the order they were first added
 of them. A float cannot be a key, because floats are not compared exactly (`0.1 + 0.2` is not
 `0.3`), so `{0.3: "x"}[0.1 + 0.2]` would miss; bin the value to an integer first. A struct cannot
 be a key either; use a tuple of its fields.
+
+`dict(pairs)` makes one of a list of pairs, `dict(zip(names, masses))`, `dict(enumerate(names))` or
+any loop that gives pairs, the last value winning where a key comes twice, and `dict(other)` is a
+copy. As with `list(values)`, the keys and values are copies.
 
 ```python
 def main():
@@ -345,7 +390,7 @@ def main():
 | `del d[k]` | Removes the entry; a missing key panics |
 | `d.copy()` | A new dict with a copy of each key and value ([What `.copy()` makes](copy-types.md#what-copy-makes)) |
 | `{k: v for x in e if c}` | A dict comprehension: one entry per pass, a repeated key keeping its first place and its last value |
-| `for k in d`, `d.keys()`, `d.values()`, `d.items()` | The keys, values or `(key, value)` pairs, in insertion order |
+| `for k in d`, `d.keys()`, `d.values()`, `d.items()` | The keys, values or `(key, value)` pairs, in insertion order; with a count, `for i, k in enumerate(d)` |
 
 A loop borrows the dict, so its body cannot add, set or pop entries of the same dict; loop over a
 copy, `for k in d.copy():`, to change the original. `keys()`, `values()` and `items()` are only for
@@ -355,6 +400,174 @@ so keep a copy to store it elsewhere: `out.append(v.copy())`. A key is copied in
 moves like a list ([values and references](values-and-references.md#moves)). Lookups hash with a
 fixed seed, so a program behaves the same on every run. `popitem`, `fromkeys`, `|` and `**` in a
 display are not in the language yet.
+
+### Counting with `Counter`
+
+`collections.Counter` counts equal values, with Python's names (roadmap 1.7.94 and 1.7.108). It is a
+struct that holds a `dict[K, int]`, and a value never seen has the count 0:
+
+```python
+from collections import Counter
+
+
+def main():
+    counts = Counter("the cat and the dog and the bird".split())
+    print(counts)  # Counter({'the': 3, 'and': 2, 'cat': 1, 'dog': 1, 'bird': 1})
+    print(counts["the"], counts["fish"])  # 3 0
+    print(counts.most_common(2))          # [('the', 3), ('and', 2)]
+    for word, n in counts.items():        # in the order first seen
+        print(word, n)
+
+    lengths: Counter[int] = Counter()     # an empty one needs its type written
+    for word in ["cat", "bird", "dog"]:
+        lengths[len(word)] += 1
+    print(lengths[3], lengths.total())    # 2 3
+```
+
+| Operation | Meaning |
+| --- | --- |
+| `Counter(xs)`, `Counter(text)` | The counts of a list's elements, or of the characters of a `str` |
+| `Counter(d)` | The counts a `dict` gives, copied |
+| `Counter()`, `Counter[str]()` | No counts yet, with the type from where it is stored, or written |
+| `c[x]`, `c[x] = n`, `c[x] += n`, `del c[x]` | The count of `x`, read, written, updated, forgotten. A missing `x` reads as 0 and is not added, and `del` of one does nothing |
+| `x in c`, `len(c)`, `for x in c` | Whether `x` has a count, how many values have one, and each value in the order first seen |
+| `c.keys()`, `c.values()`, `c.items()` | New lists of the values, the counts and the pairs, so `sorted(c.keys())` and `sum(c.values())` work |
+| `c.get(x)`, `c.get(x, default)` | The count, or `None` or the default when `x` has none |
+| `c.most_common(n)`, `c.most_common()` | The `n` largest counts, or all, each as `(value, count)`, the largest first; equal counts keep the order first seen |
+| `c.update(xs)`, `c.subtract(xs)` | Counts the elements of a list, or adds another `Counter`'s counts; `subtract` takes them away, below 0 too |
+| `c.total()`, `c.elements()` | The sum of the counts, and a list with each value as many times as its count |
+| `a + b`, `a - b`, `a == b` | The counts added or taken away, keeping those above 0; whether every count is equal, one not there being 0 |
+| `a & b`, `a \| b` | The smaller or the larger of the two counts of each value, keeping those above 0 |
+| `print(c)`, `str(c)` | Python's text, the largest counts first |
+
+Values are what a `dict` key may be. Counting costs what the loop
+`counts[x] = counts.get(x, 0) + 1` costs over a `dict`. Differences from Python: `elements()`,
+`keys()`, `values()` and `items()` are lists, and keyword counts, `Counter(cats=4)`, are not built.
+`c.counts` is the `dict` itself, for what only a `dict` does.
+
+### Grouping with `defaultdict`
+
+`collections.defaultdict` is a `dict` that makes the value of a key it does not have when the key is
+asked for (roadmap 1.7.112), so grouping needs no `if`:
+
+```python
+from collections import defaultdict
+
+
+def main():
+    stars = [("Vega", "A"), ("Sirius", "A"), ("Sun", "G")]
+    groups: defaultdict[str, list[str]] = defaultdict(list)
+    for name, kind in stars:
+        groups[kind].append(name.copy())
+    for kind, names in groups.items():
+        print(kind, names)                         # A ['Vega', 'Sirius'], then G ['Sun']
+    lengths: defaultdict[str, int] = defaultdict(int)
+    for name, kind in stars:
+        lengths[kind] += len(name)
+    print(dict(lengths), max(lengths.values()))    # {'A': 10, 'G': 3} 10
+```
+
+- **Its type is written on the variable**, since `defaultdict(list)` alone does not say what the
+  keys are or what the lists hold.
+- **What makes a value** is `list`, `dict`, `int`, `float`, `str` or `bool`, for an empty one of the
+  values' type, or a function or `lambda` with no parameters: `defaultdict(lambda: 5)`. It is called
+  once, when the `defaultdict` is made, and each new key gets a copy of what it gave. Python calls
+  it for each key, which differs only for a function that gives something new each time.
+- **`groups[key]` changes `groups`** when the key is new, though it reads as if it only looked. So a
+  parameter that is only read, `groups: defaultdict[str, list[str]]`, cannot be indexed: take
+  `InOut[...]`, or ask `key in groups` and `groups.get(key)`, which add nothing. A
+  [parallel loop](parallel-loops.md) refuses `groups[i]` for the same reason, as its iterations
+  would change one table at once.
+- It has the `dict`'s `in`, `len`, `del`, `get`, `keys()`, `values()`, `items()`, `clear()` and
+  loops, and `dict(groups)` is a plain `dict` with copies of its entries.
+- **`print(groups)`** shows the entries, `defaultdict({'A': ['Vega']})`; Python names the factory
+  too.
+- **Cost:** two lookups for a key that is there, where a `dict` takes one.
+
+### A queue with `deque`
+
+`collections.deque` is a list that grows and shrinks at both ends at the same small cost, where
+`xs.pop(0)` moves every item. Use it for a queue, or with `maxlen` for the last values of a stream:
+
+```python
+from collections import deque
+
+
+def main():
+    waiting = deque([3, 4, 5])
+    waiting.append(6)
+    print(waiting.popleft(), waiting.pop(), len(waiting))   # 3 6 2
+    recent: deque[float] = deque(maxlen=3)
+    for flux in [1.0, 2.0, 6.0, 4.0]:
+        recent.append(flux)
+    print(list(recent), sum(recent) / len(recent))          # [2.0, 6.0, 4.0] 4.0
+```
+
+`append`, `appendleft`, `pop`, `popleft`, `extend`, `extendleft`, `rotate`, `reverse`, `clear`,
+`len(d)`, `d[i]`, `d[i] = x`, `print(d)`, loops and `maxlen` work as in Python. `d[i]` gives a copy.
+An index past either end, and `pop` of an empty one, panic as a list's do. Not built: `insert`,
+`remove`, `index`, `count`, `x in d` and `==`; put the items in a list, `list(d)`, for those.
+
+## Sets
+
+`set[T]` holds each value once, as Python's `set` does. An element is what a `dict` key can be: an
+integer, `bool`, `str`, enum or a tuple of them. A set is built on the same hash table as a
+[`dict`](#dictionaries) and follows the same rules, so its elements stay **in the order they were
+first added**, where a Python set keeps no order and may loop differently on each run.
+
+```python
+def main():
+    primes = {2, 3, 5, 3}                  # set[int] of three elements
+    odd = {n for n in range(8) if n % 2 == 1}
+    print(primes | odd)                    # {2, 3, 5, 1, 7}
+    print(primes & odd, primes - odd)      # {3, 5} {2}
+    print(primes ^ odd, {3} <= primes)     # {2, 1, 7} True
+
+    seen: set[str] = set()                 # an empty set needs its type written
+    for star in ["Vega", "Rigel", "Vega"]:
+        if star in seen:
+            print("again:", star)
+        seen.add(star)                     # `star` stays usable
+    seen.discard("Deneb")                  # not there: nothing happens
+    seen.remove("Rigel")                   # a missing element panics
+    seen |= {"Altair"}
+    print(seen, len(seen), sorted(seen))   # {'Vega', 'Altair'} 2 ['Altair', 'Vega']
+```
+
+| Operation | Meaning |
+| --- | --- |
+| `{a, b, ...}`, `set()` | A display, and the empty set. `{}` is an empty `dict`, as in Python |
+| `set(xs)` | The different elements of what a `for` loop goes over: a list, a `dict` or its views, a `range`, a `str`, an array, another set |
+| `{f(x) for x in e if c}` | A set comprehension |
+| `x in s`, `x not in s`, `len(s)` | Whether the element is there, and how many there are |
+| `s.add(x)` | Adds `x` last, or leaves the set as it is when `x` is there |
+| `s.remove(x)`, `s.discard(x)` | Takes `x` out. When it is missing, `remove` panics, `'Xe' is not in the set`, and `discard` does nothing |
+| `s.pop()` | Takes the newest element out and gives it. An empty set panics, `pop from an empty set` |
+| `s.update(other)`, `s.clear()`, `s.copy()` | Adds the elements of another set, removes every element, and gives a new set |
+| `a \| b`, `a & b`, `a - b`, `a ^ b` | In both or either, in both, in `a` only, in one but not both: a new set, the elements of `a` first |
+| `a \|= b`, `a &= b`, `a -= b`, `a ^= b` | The same, changing `a` in place |
+| `a <= b`, `a < b`, `a >= b`, `a > b` | Whether `a` is a subset of `b`, a smaller one, or the other way round |
+| `a == b`, `a != b` | Whether they hold the same elements, in any order |
+| `a.union(b)`, `a.intersection(b)`, `a.difference(b)`, `a.symmetric_difference(b)` | `a \| b`, `a & b`, `a - b` and `a ^ b` by name |
+| `a.intersection_update(b)`, `a.difference_update(b)`, `a.symmetric_difference_update(b)` | `a &= b`, `a -= b` and `a ^= b` by name, as `a.update(b)` is `a \|= b` |
+| `a.issubset(b)`, `a.issuperset(b)`, `a.isdisjoint(b)` | `a <= b`, `a >= b`, and whether no element is in both |
+| `for x in s`, `list(s)`, `sorted(s)` | The elements in the order they were added, or sorted; with a count, `for i, x in enumerate(s)` |
+
+- **An empty set prints as `set()`**, and any other as Python writes it, `{2, 3}`.
+- **Both sides of an operator are sets of one type,** and so is what a method takes. For a list,
+  write `a | set(xs)` or `a.union(set(xs))`; Python's methods take any collection, and several at
+  once.
+- **`pop` takes the element added last**, at the same cost at any size. Python promises no order
+  there, so a program that must give one answer in both uses `sorted(s)[0]`.
+- **`frozenset` is not in the language;** a tuple serves instead.
+- **A set changed by the call cannot be its argument**: `s |= s` and `s.update(s)` are errors, and
+  so is changing a set in a loop over it. Use `s.copy()`.
+- **A set is not an element of a set**, nor a `dict` key, since it can change.
+- **What is copied:** `add`, `set(xs)` and a comprehension copy an element they read from a variable
+  or a list, and only when it is new; a display moves its elements in. A set moves like a list
+  ([values and references](values-and-references.md#moves)).
+- **Cost:** adding and looking up cost what they do in a `dict` with no value to store, and an
+  operator does one lookup for each element of `a`, or of both for `|` and `^`.
 
 ## Optional values
 

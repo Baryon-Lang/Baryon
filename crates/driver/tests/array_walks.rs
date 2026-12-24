@@ -39,8 +39,8 @@ def main() -> None:
     assert_eq!(check_one(program), "");
 }
 
-/// Complex numbers have no largest element, a struct has no sum, `cumsum` of a matrix is not
-/// built, an axis is one the array has, and `Array.diff` takes one rank-1 array of numbers.
+/// Complex numbers have no largest element, a struct has no sum, an axis is one the array has, and
+/// `Array.diff` takes one rank-1 array of numbers.
 #[test]
 fn what_they_do_not_take_is_an_error() {
     let program = r"
@@ -54,7 +54,6 @@ def main() -> None:
     g = Array.zeros((2, 2))
     print(z.argmax())
     print(Array.zeros(2, Point).cumsum())
-    print(g.cumsum())
     print(a.argmax(axis=1))
     print(Array.diff(g))
     print(Array.diff(a, 2))
@@ -75,36 +74,29 @@ error: `cumsum` needs numbers, found `Array[Point, 1]`
 10 |     print(Array.zeros(2, Point).cumsum())
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
 
-error: `Array[f64, 2]` has no method `cumsum` taking these arguments
-  --> main.byn:11:11
-   |
-11 |     print(g.cumsum())
-   |           ^^^^^^^^^^ not defined
-   = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `fill`, `argmax`, `argmin`, `nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `cumsum` and `cumprod`
-
 error: axis 1 is out of range for `Array[f64, 1]`, which has 1 axis
-  --> main.byn:12:25
+  --> main.byn:11:25
    |
-12 |     print(a.argmax(axis=1))
+11 |     print(a.argmax(axis=1))
    |                         ^ no such axis
    = note: an array of rank 1 has axes 0 to 0, or -1 to -1 counted from the last
 
 error: `a` has type `Array[f64, 1]` here, found `Array[f64, 2]`
-  --> main.byn:13:22
+  --> main.byn:12:22
    |
-13 |     print(Array.diff(g))
+12 |     print(Array.diff(g))
    |                      ^ type `Array[f64, 2]`
 
 error: `Array.diff` takes 1 argument, found 2
-  --> main.byn:14:11
+  --> main.byn:13:11
    |
-14 |     print(Array.diff(a, 2))
+13 |     print(Array.diff(a, 2))
    |           ^^^^^^^^^^^^^^^^ too many arguments
 
 error: `Array.diff` needs `T` to be a `Number`, found `bool`
-  --> main.byn:15:11
+  --> main.byn:14:11
    |
-15 |     print(Array.diff(a > 2.0))
+14 |     print(Array.diff(a > 2.0))
    |           ^^^^^^^^^^^^^^^^^^^ bound not satisfied"
     );
 }

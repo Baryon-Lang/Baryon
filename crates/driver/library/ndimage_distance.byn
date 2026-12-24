@@ -41,9 +41,9 @@ def _nearest_rows(input: Array[bool, 2]) -> Array[int, 2]:
 
 def _row_distances(
     nearest: Array[int, 2], row: int, row_step: f64, column_step: f64,
-) -> Array[f64, 1]:
-    """The distances of the pixels of `row`, from the row of the `nearest`
-    False pixel of each column."""
+) -> tuple[Array[f64, 1], Array[int, 1]]:
+    """The distances of the pixels of `row`, from the row of the `nearest` False pixel of each
+    column, and the column the nearest False pixel of each lies in."""
     columns = nearest.shape[1]
     # The columns whose parabolas form the envelope, and where each takes over from the one
     # before it.
@@ -70,13 +70,15 @@ def _row_distances(
         starts[count] = start
         count += 1
     distances: Array[f64, 1] = Array.zeros(columns)
+    sources: Array[int, 1] = Array.zeros(columns, dtype=int)
     k = 0
     for j in range(columns):
         while k + 1 < count and starts[k + 1] < f64(j):
             k += 1
         run = f64(lowest[k] - j) * column_step
         distances[j] = sqrt(heights[lowest[k]] + run * run)
-    return distances
+        sources[j] = lowest[k]
+    return distances, sources
 
 
 def _corner_distances(
@@ -116,7 +118,8 @@ def distance_transform_edt(
         return _corner_distances(rows, columns, sampling[0], sampling[1])
     result: Array[f64, 2] = Array.zeros((rows, columns))
     for i in prange(rows):
-        result[i, :] = _row_distances(nearest, i, sampling[0], sampling[1])
+        distances, _ = _row_distances(nearest, i, sampling[0], sampling[1])
+        result[i, :] = distances
     return result
 
 
@@ -125,3 +128,29 @@ def distance_transform_edt(
 ) -> Raises[Array[f64, 2], ValueError]:
     """The distances with the same spacing on both axes."""
     return distance_transform_edt(input, (sampling, sampling))
+
+
+def nearest_background(
+    input: Array[bool, 2],
+) -> tuple[Array[int, 2], Array[int, 2], Array[f64, 2]]:
+    """For each pixel, the row and the column of the nearest False pixel and its distance: itself
+    and 0 for a False one. The rows are -1 when no pixel is False. Costs what
+    `distance_transform_edt` does."""
+    rows = input.shape[0]
+    columns = input.shape[1]
+    nearest = _nearest_rows(input)
+    from_row: Array[int, 2] = Array.zeros((rows, columns), dtype=int) - 1
+    from_column: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    apart: Array[f64, 2] = Array.zeros((rows, columns))
+    found = False
+    for j in range(columns):
+        found = found or (rows > 0 and nearest[0, j] != _NONE)
+    if not found:
+        return from_row, from_column, apart
+    for i in prange(rows):
+        distances, sources = _row_distances(nearest, i, 1.0, 1.0)
+        for j in range(columns):
+            from_row[i, j] = nearest[i, sources[j]]
+            from_column[i, j] = sources[j]
+            apart[i, j] = distances[j]
+    return from_row, from_column, apart

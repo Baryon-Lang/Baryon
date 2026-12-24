@@ -1,0 +1,46 @@
+"""Draws light curves folded on the transit period the TESS period search found for them."""
+
+import byplot as plt
+import fits
+from light_curve import LightCurve, cleaned
+from star import Star
+
+BIN: Final = 1.0 / 144.0  # days, 10 minutes: the width of the averages drawn over the points
+WINDOW: Final = 0.25  # days drawn on each side of the middle of the transit
+
+
+def draw_folded(
+    directory: str, names: list[str], stars: list[Star], figure: str, tics: list[int]
+) -> Raises[None, OSError | ValueError | RuntimeError]:
+    """Writes to `figure` the first six of the stars `tics`, one panel each: every point within
+    six hours of a transit, in gray, and 10-minute averages. `names` and `stars` are the
+    search's files in `directory` and what it found. A star not among them is left out."""
+    chosen = [i for tic in tics for i in range(len(stars)) if stars[i].tic == tic]
+    page = plt.subplots(2, 3, figsize=(12.0, 6.5))
+    for panel in range(min(len(chosen), 6)):
+        star = stars[chosen[panel]]
+        lc: DataFrame[LightCurve] = fits.getdata(f"{directory}/{names[chosen[panel]]}", 1)
+        curve = cleaned(lc)
+        half = 0.5 * star.period
+        phase = (curve.t[curve.kept] - star.transit_time + half) % star.period - half
+        flat = curve.flat[curve.kept]
+        near = abs(phase) < WINDOW
+        x = phase[near]
+        y = 100.0 * (flat[near] - 1.0)
+        bins = int(2.0 * WINDOW / BIN)
+        total = Array.zeros(bins)
+        count = Array.zeros(bins)
+        for n in range(len(x)):
+            b = min(int((x[n] + WINDOW) / BIN), bins - 1)
+            total[b] += y[n]
+            count[b] += 1.0
+        middle = (Array.arange(f64(bins)) + 0.5) * BIN - WINDOW
+        page.axes[panel].scatter(24.0 * x, y, s=1.0, color="#c0c0c0")
+        page.axes[panel].plot(24.0 * middle, total / count, color="tab:blue")
+        page.axes[panel].set_xlim(-24.0 * WINDOW, 24.0 * WINDOW)
+        page.axes[panel].set_title(f"TIC {star.tic}, {star.period:.4f} days", fontsize=10.0)
+        if panel >= 3:
+            page.axes[panel].set_xlabel("hours from the middle of the transit")
+        if panel % 3 == 0:
+            page.axes[panel].set_ylabel("brightness change (%)")
+    page.savefig(figure)

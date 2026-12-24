@@ -1,7 +1,7 @@
 //! The sorts behind `sort_values`, `groupby` and `merge` on frames long enough to take their
 //! fast paths (roadmap 3.13.12): the bucket sort of a column of `f64` and the counting sort of
 //! a column of `i64`, which the short frames of the other tests never reach. Arrays longer than
-//! the 65,536 elements sorted at a time take the path that runs on every core (roadmap 3.13.26).
+//! 100,000 elements take the path that sorts pieces on every core (roadmap 3.13.26 and 3.13.34).
 
 use super::{baryon_build, package, stderr};
 use std::process::Command;
@@ -131,7 +131,7 @@ fn long_frames_sort_group_and_join_as_pandas_does() {
     assert_eq!(String::from_utf8_lossy(&run.stdout), EXPECTED);
 }
 
-/// A program that puts arrays of 5, 5,000, 65,536 and 150,001 elements in order and checks each
+/// A program that puts arrays of 5, 5,000, 100,000 and 150,001 elements in order and checks each
 /// order itself: every position once, the values rising, equal ones in the order they stand,
 /// and NaN last. The kinds are numbers in no order, a few values repeated, one value alone, a
 /// third of them NaN, all NaN, and infinities beside very large and very small numbers. Each is
@@ -206,7 +206,7 @@ def distinct_floats(values: Array[f64, 1]) -> bool:
 def main():
     draws = Philox(26)
     for kind in range(6):
-        for count in [5, 5000, 65536, 150001]:
+        for count in [5, 5000, 100000, 150001]:
             values = Array.zeros(count)
             for at in range(count):
                 draw = draws.uniform() * 200.0 - 100.0
@@ -257,8 +257,58 @@ fn long_arrays_are_ordered_and_counted() {
     assert!(run.status.success(), "{}", stderr(&run));
     let printed = String::from_utf8_lossy(&run.stdout);
     let expected: Vec<String> = (0..6)
-        .flat_map(|kind| [5, 5000, 65536, 150_001].map(|count| (kind, count)))
+        .flat_map(|kind| [5, 5000, 100_000, 150_001].map(|count| (kind, count)))
         .map(|(kind, count)| format!("{kind} {count} True True True True True"))
         .collect();
     assert_eq!(printed.lines().collect::<Vec<_>>(), expected);
+}
+
+/// Every column of a frame long enough to be copied on every core follows its row, whatever the
+/// type, in frames one row to either side of the length where the other cores join in.
+#[test]
+fn every_column_follows_its_row_in_long_frames() {
+    let program = "\
+class Row(Struct):
+    id: i64
+    value: f64
+    small: i16
+    single: f32
+    flag: bool
+    gap: f64 | None
+
+
+def main():
+    for rows in [99999, 100000, 250007]:
+        ids = Array([(at * 7919) % rows for at in range(rows)])
+        frame: DataFrame[Row] = DataFrame({
+            \"id\": ids.copy(),
+            \"value\": Array([f64(id) * 0.5 for id in ids]),
+            \"small\": Array([i16(id % 1000) for id in ids]),
+            \"single\": Array([f32(id) for id in ids]),
+            \"flag\": Array([id % 3 == 0 for id in ids]),
+            \"gap\": Array([None if id % 5 == 0 else f64(id) for id in ids]),
+        })
+        wrong = 0
+        for name in range(2):
+            done = frame.sort_values(\"id\") if name == 0 else frame.sort_values(\"value\")
+            for at in range(rows):
+                gap = done.gap[at]
+                held = at % 5 == 0 if gap is None else at % 5 != 0 and gap == f64(at)
+                if (
+                    done.id[at] != at or done.value[at] != f64(at) * 0.5 or not held
+                    or done.small[at] != i16(at % 1000) or done.single[at] != f32(at)
+                    or done.flag[at] != (at % 3 == 0)
+                ):
+                    wrong += 1
+        print(rows, wrong)
+";
+    let directory = package("frame-long-copy", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output().unwrap();
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "99999 0\n100000 0\n250007 0\n"
+    );
 }

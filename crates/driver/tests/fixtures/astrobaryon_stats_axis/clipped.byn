@@ -1,0 +1,113 @@
+"""Finds the results of the cases `record.py` describes, which AstroPy's run of them recorded in
+`clipped.txt`."""
+
+import warnings
+
+from astrobaryon.stats import sigma_clip, sigma_clipped_stats
+
+
+class Options(Struct):
+    """What a case asks for, besides its data."""
+
+    axis: int  # the axis clipped along
+    sigma: float  # the bound on both sides
+    maxiters: int | None  # the most passes
+    cenfunc: str  # the centre's name
+    stdfunc: str  # the spread's name
+    ddof: int  # what the standard deviation takes off the count
+    masked: bool  # whether the case has a mask
+    mask_value: float | None  # the value left out
+
+    def __init__(self, f: list[str], at: int) -> Raises[None, ValueError]:
+        """The options from the field `at` on."""
+        self.axis = int(f[at])
+        self.sigma = float(f[at + 1])
+        passes = int(f[at + 2])
+        self.maxiters = None
+        if passes != 0:
+            self.maxiters = passes
+        self.cenfunc = f[at + 3].copy()
+        self.stdfunc = f[at + 4].copy()
+        self.ddof = int(f[at + 5])
+        self.masked = f[at + 6] == "1"
+        self.mask_value = None
+        if f[at + 7] != "~":
+            self.mask_value = float(f[at + 7])
+
+
+def line(values: Array[f64, 1]) -> str:
+    """The values as `record.py` writes them."""
+    return " ".join([f"{value}" for value in values])
+
+
+def image_line(values: Array[f64, 2]) -> str:
+    """The values of an image in C order."""
+    return line(values.copy().reshape(values.size).copy())
+
+
+def stack_line(values: Array[f64, 3]) -> str:
+    """The values of a stack in C order."""
+    return line(values.copy().reshape(values.size).copy())
+
+
+def image_case(f: list[str], values: list[str], marks: list[str]) -> Raises[None, ValueError]:
+    """Prints the results of a case of rank 2."""
+    rows = int(f[1])
+    columns = int(f[2])
+    data = Array([float(x) for x in values]).reshape((rows, columns)).copy()
+    o = Options(f, 3)
+    clipped = sigma_clip(
+        data, o.sigma, maxiters=o.maxiters, cenfunc=o.cenfunc, stdfunc=o.stdfunc, axis=o.axis
+    )
+    print(image_line(clipped))
+    whole = sigma_clip(data, o.sigma, maxiters=o.maxiters, cenfunc=o.cenfunc, stdfunc=o.stdfunc)
+    print(image_line(whole))
+    mask: Array[bool, 2] | None = None
+    if o.masked:
+        mask = Array([x == "1" for x in marks]).reshape((rows, columns)).copy()
+    mean, middle, std = sigma_clipped_stats(
+        data, mask, o.mask_value, sigma=o.sigma, maxiters=o.maxiters, cenfunc=o.cenfunc,
+        stdfunc=o.stdfunc, std_ddof=o.ddof, axis=o.axis,
+    )
+    print(line(mean))
+    print(line(middle))
+    print(line(std))
+
+
+def stack_case(f: list[str], values: list[str], marks: list[str]) -> Raises[None, ValueError]:
+    """Prints the results of a case of rank 3."""
+    planes = int(f[1])
+    rows = int(f[2])
+    columns = int(f[3])
+    data = Array([float(x) for x in values]).reshape((planes, rows, columns)).copy()
+    o = Options(f, 4)
+    clipped = sigma_clip(
+        data, o.sigma, maxiters=o.maxiters, cenfunc=o.cenfunc, stdfunc=o.stdfunc, axis=o.axis
+    )
+    print(stack_line(clipped))
+    whole = sigma_clip(data, o.sigma, maxiters=o.maxiters, cenfunc=o.cenfunc, stdfunc=o.stdfunc)
+    print(stack_line(whole))
+    mask: Array[bool, 3] | None = None
+    if o.masked:
+        mask = Array([x == "1" for x in marks]).reshape((planes, rows, columns)).copy()
+    mean, middle, std = sigma_clipped_stats(
+        data, mask, o.mask_value, sigma=o.sigma, maxiters=o.maxiters, cenfunc=o.cenfunc,
+        stdfunc=o.stdfunc, std_ddof=o.ddof, axis=o.axis,
+    )
+    print(image_line(mean))
+    print(image_line(middle))
+    print(image_line(std))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    warnings.simplefilter("ignore")
+    with open("cases.txt") as file:
+        lines = file.read().split("\n")
+    for start in range(0, len(lines) - 1, 3):
+        f = lines[start].split(" ")
+        values = lines[start + 1].split(" ")
+        marks = lines[start + 2].split(" ")
+        if f[0] == "2":
+            image_case(f, values, marks)
+        else:
+            stack_case(f, values, marks)

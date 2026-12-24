@@ -1,0 +1,146 @@
+"""`minimize` by SLSQP with every kind of constraint, and `nnls` (roadmap 3.20.4). `record.py`
+records SciPy's lines, with `ineq=` and `eq=` turned into its list of constraints."""
+
+from math import exp, inf, log, sqrt
+from optimize import minimize, nnls, rosen, rosen_der
+from random import default_rng
+
+
+def show(name: str, values: Array[f64, 1]):
+    """Five decimals: the searches stop there."""
+    print(name, " ".join([f"{value + 100.0:.5f}" for value in values]))
+
+
+def corner(x: Array[f64, 1]) -> f64:
+    """The distance to a point outside the allowed region."""
+    return (x[0] - 1.0) ** 2 + (x[1] - 2.5) ** 2
+
+
+def corner_room(x: Array[f64, 1]) -> Array[f64, 1]:
+    """The region."""
+    return Array([
+        x[0] - 2.0 * x[1] + 2.0, 6.0 - x[0] - 2.0 * x[1], 2.0 - x[0] + 2.0 * x[1], x[0], x[1]
+    ])
+
+
+def rosen_room(x: Array[f64, 1]) -> Array[f64, 1]:
+    """The guide's three inequalities."""
+    return Array([1.0 - x[0] - 2.0 * x[1], 1.0 - x[0] ** 2 - x[1], 1.0 - x[0] ** 2 + x[1]])
+
+
+def rosen_room_jac(x: Array[f64, 1]) -> Array[f64, 2]:
+    """Their Jacobian."""
+    return Array([[-1.0, -2.0], [-2.0 * x[0], -1.0], [-2.0 * x[0], 1.0]])
+
+
+def rosen_line(x: Array[f64, 1]) -> Array[f64, 1]:
+    """The guide's equality."""
+    return Array([2.0 * x[0] + x[1] - 1.0])
+
+
+def rosen_line_jac(x: Array[f64, 1]) -> Array[f64, 2]:
+    """Its Jacobian."""
+    return Array([[2.0, 1.0]])
+
+
+def product(x: Array[f64, 1]) -> f64:
+    """Hock and Schittkowski's problem 71."""
+    return x[0] * x[3] * (x[0] + x[1] + x[2]) + x[2]
+
+
+def product_room(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Its inequality."""
+    return Array([x[0] * x[1] * x[2] * x[3] - 25.0])
+
+
+def product_sphere(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Its equality."""
+    return Array([(x * x).sum() - 40.0])
+
+
+def entropy(x: Array[f64, 1], shift: f64) -> f64:
+    """The least entropy of a die is found under a mean."""
+    return sum([value * log(value + 1e-300) for value in x]) + shift
+
+
+def entropy_mean(x: Array[f64, 1], shift: f64) -> Array[f64, 1]:
+    """The chances add up to 1 and the mean is 4.5."""
+    return Array([x.sum() - 1.0, sum([(k + 1) * x[k] for k in range(len(x))]) - 4.5])
+
+
+def nowhere(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Two constraints no point meets: how SLSQP finds out depends on the last bit."""
+    return Array([x[0] - 3.0, 1.0 - x[0]])
+
+
+def valley(x: Array[f64, 1]) -> f64:
+    """A smooth function without a bound on one side."""
+    return exp(x[0]) * (4.0 * x[0] ** 2 + 2.0 * x[1] ** 2 + 4.0 * x[0] * x[1] + 2.0 * x[1] + 1.0)
+
+
+def valley_room(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Two curved constraints."""
+    return Array([-1.5 - x[0] * x[1] + x[0] + x[1], x[0] * x[1] + 10.0])
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    a = minimize(corner, Array([2.0, 0.0]), method="SLSQP", ineq=corner_room)
+    show("corner", a.x)
+    show("prices", a.multipliers)
+    print(a.nit, a.nfev, a.njev, a.status, a.message)
+    b = minimize(
+        rosen, Array([0.5, 0.0]), method="SLSQP", jac=rosen_der, ineq=rosen_room,
+        ineq_jac=rosen_room_jac, eq=rosen_line, eq_jac=rosen_line_jac, ftol=1e-9,
+        bounds=(Array([0.0, -0.5]), Array([1.0, 2.0])),
+    )
+    show("guide", b.x)
+    show("prices", b.multipliers)
+    print(b.nit, b.nfev, b.njev, b.success)
+    c = minimize(
+        product, Array([1.0, 5.0, 5.0, 1.0]), method="SLSQP", ineq=product_room, eq=product_sphere,
+        bounds=(Array.zeros(4) + 1.0, Array.zeros(4) + 5.0), tol=1e-10,
+    )
+    show("hs71", c.x)
+    show("prices", c.multipliers)
+    print(c.success, f"{c.fun:.7f}")
+    d = minimize(
+        entropy, Array.zeros(6) + 1.0 / 6.0, (2.0,), method="SLSQP", eq=entropy_mean, ftol=1e-10,
+        bounds=(Array.zeros(6), Array.zeros(6) + 1.0),
+    )
+    show("die", d.x)
+    print(d.success, f"{d.fun:.6f}")
+    e = minimize(corner, Array([0.0, 0.0]), method="SLSQP", ineq=nowhere)
+    print(e.success)
+    f = minimize(valley, Array([-1.0, 1.0]), method="SLSQP", ineq=valley_room, ftol=1e-9)
+    show("valley", f.x)
+    show("prices", f.multipliers)
+    print(f.success, f.nit)
+    g = minimize(rosen, Array([-1.2, 1.0]), method="SLSQP", ftol=1e-12)
+    show("rosen", g.x)
+    print(g.success, g.nit)
+    h = minimize(rosen, Array([-1.2, 1.0, 0.3]), method="SLSQP", jac=rosen_der, ftol=1e-12)
+    show("rosen", h.x)
+    print(h.success, h.nit, h.nfev, h.njev)
+    i = minimize(
+        rosen, Array([-1.2, 1.0]), method="SLSQP", jac=rosen_der, ftol=1e-12,
+        bounds=(Array([-inf, 0.5]), Array([0.8, inf])),
+    )
+    show("bounds", i.x)
+    print(i.success, i.nit, i.nfev, i.njev)
+    j = minimize(rosen, Array([-1.2, 1.0]), method="SLSQP", maxiter=3)
+    show("short", j.x)
+    print(j.success, j.status, j.message)
+    k = minimize(rosen, Array([0.1, 0.1]), method="SLSQP", jac=rosen_der, eq=rosen_line)
+    show("line", k.x)
+    print(k.nit, k.nfev, k.njev)
+    m = minimize(
+        rosen, Array([0.1, 0.1]), method="SLSQP", jac=rosen_der, ineq=rosen_room,
+        ineq_jac=rosen_room_jac,
+    )
+    show("room", m.x)
+    print(m.nit, m.nfev, m.njev)
+    rng = default_rng(3)
+    for shape in [(3, 2), (8, 5), (5, 8), (40, 12), (6, 6)]:
+        matrix = rng.standard_normal(shape)
+        found, residual = nnls(matrix, rng.standard_normal(shape[0]))
+        print(" ".join([f"{value:.11f}" for value in found]), f"{sqrt(residual * residual):.11f}")

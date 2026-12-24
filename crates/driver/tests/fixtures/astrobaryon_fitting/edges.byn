@@ -1,0 +1,119 @@
+"""Fits of `Gaussian1D` with odd settings by `DogBoxLSQFitter` and `LMLSQFitter`, each printed
+with its status and counts or its error, and the outlier removal that runs either (roadmap
+4.2.19.14)."""
+
+import math
+
+from astrobaryon.modeling.fitting import (
+    DogBoxLSQFitter, FittingWithOutlierRemoval, LMLSQFitter, NonFiniteValueError, TRFFitInfo,
+)
+from astrobaryon.modeling.models import Exponential1D, Gaussian1D
+from astrobaryon.stats import SigmaClip
+
+ROOT_EPSILON: Final = 1.4901161193847656e-08  # the step of a difference unless given
+
+
+def line(mean: tuple[f64 | None, f64 | None] = (None, None)) -> Gaussian1D:
+    """The start of every fit, its mean within the bounds `mean`."""
+    start = Gaussian1D(2.0, 0.0, 1.0)
+    start.mean.min = mean[0]
+    start.mean.max = mean[1]
+    return start
+
+
+def fixed() -> Gaussian1D:
+    """The start with nothing free."""
+    start = line()
+    start.amplitude.fixed = True
+    start.mean.fixed = True
+    start.stddev.fixed = True
+    return start
+
+
+def data(count: int) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The first `count` points of a line with ripples."""
+    x = Array.linspace(-3.0, 3.0, 20)[:count].copy()
+    y = 3.0 * math.exp(-0.5 * ((x - 0.3) / 0.8) ** 2) + 0.01 * math.cos(7.0 * x)
+    return (x, y)
+
+
+def show(name: str, model: Gaussian1D, info: TRFFitInfo | None):
+    """Prints a fit's parameters to nine digits, its status and its counts."""
+    if info is None:
+        return
+    values = f"{model.amplitude.value:.9f} {model.mean.value:.9f} {model.stddev.value:.9f}"
+    print(name, values, info.status, info.nfev, info.njev, info.active_mask)
+
+
+def dogbox(
+    name: str, model: Gaussian1D, count: int = 20, maxiter: int = 100, acc: f64 = 1e-7,
+    estimate: bool = False, epsilon: f64 = ROOT_EPSILON,
+):
+    """One fit by `DogBoxLSQFitter`."""
+    x, y = data(count)
+    fitter = DogBoxLSQFitter()
+    try:
+        done = fitter(
+            model, x, y, maxiter=maxiter, acc=acc, estimate_jacobian=estimate, epsilon=epsilon
+        )
+        show(f"dogbox {name}", done, fitter.fit_info)
+    except NonFiniteValueError as error:
+        print("dogbox", name, error.message[:52])
+    except ValueError as error:
+        print("dogbox", name, error.message)
+
+
+def lm(
+    name: str, model: Gaussian1D, count: int = 20, maxiter: int = 100, acc: f64 = 1e-7,
+    estimate: bool = False, epsilon: f64 = ROOT_EPSILON,
+):
+    """One fit by `LMLSQFitter`."""
+    x, y = data(count)
+    fitter = LMLSQFitter()
+    try:
+        done = fitter(
+            model, x, y, maxiter=maxiter, acc=acc, estimate_jacobian=estimate, epsilon=epsilon
+        )
+        show(f"lm {name}", done, fitter.fit_info)
+    except NonFiniteValueError as error:
+        print("lm", name, error.message[:52])
+    except ValueError as error:
+        print("lm", name, error.message)
+
+
+def main() -> Raises[None, NonFiniteValueError | ValueError]:
+    """Every fit."""
+    dogbox("plain", line())
+    dogbox("allfixed", fixed())
+    dogbox("none", line(), count=0)
+    dogbox("max0", line(), maxiter=0)
+    dogbox("max1", line(), maxiter=1)
+    dogbox("acc0", line(), acc=0.0)
+    dogbox("bounds", line(mean=(-0.1, 0.1)))
+    dogbox("badb", line(mean=(0.1, -0.1)))
+    dogbox("out", line(mean=(0.1, 0.2)))
+    dogbox("eps0", line(), estimate=True, epsilon=0.0)
+    dogbox("epsnan", line(), estimate=True, epsilon=math.nan)
+    dogbox("epsbig", line(), estimate=True, epsilon=0.1)
+    lm("plain", line())
+    lm("allfixed", fixed())
+    lm("none", line(), count=0)
+    lm("max0", line(), maxiter=0)
+    lm("max1", line(), maxiter=1)
+    lm("acc0", line(), acc=0.0)
+    lm("bounds", line(mean=(-0.1, 0.1)))
+    lm("eps0", line(), estimate=True, epsilon=0.0)
+    lm("epsnan", line(), estimate=True, epsilon=math.nan)
+    lm("epsbig", line(), estimate=True, epsilon=0.1)
+    x = Array.linspace(-4.0, 4.0, 41)
+    y = 3.0 * math.exp(-0.5 * ((x - 0.5) / 1.2) ** 2) + 0.01 * math.cos(7.0 * x)
+    y[5] = 9.0
+    for which in range(2):
+        robust = FittingWithOutlierRemoval(LMLSQFitter(), SigmaClip(sigma=3.0), niter=3)
+        if which == 0:
+            robust = FittingWithOutlierRemoval(DogBoxLSQFitter(), SigmaClip(sigma=3.0), niter=3)
+        done, clipped = robust(Gaussian1D(), x, y)
+        print(f"{done.amplitude.value:.9f} {done.mean.value:.9f} {clipped[5]} {clipped.sum()}")
+    fitter = LMLSQFitter()
+    curve = fitter(Exponential1D(1.0, 1.0), x, 2.0 * math.exp(x / 3.0))
+    print(f"{curve.amplitude.value:.9f} {curve.tau.value:.9f}")

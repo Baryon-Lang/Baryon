@@ -65,6 +65,13 @@
 //! index, replaced by a jump to where it would go when it passes. The steps that computed the
 //! check's condition stay, unread, and the backend removes them.
 //!
+//! # Elements read before a test
+//!
+//! In `if u[i] < c: total += exp(-x[i])`, eight iterations can share the exponential only when
+//! `x[i]` may be read for each of them, and the test alone says which may. The checks made before
+//! the loop say that `x[i]` is there on every pass, so the copy reads it before the test (the
+//! `early_reads` module, roadmap 2.30). The loop as it was does not.
+//!
 //! # Why it changes nothing a program can see
 //!
 //! The copy runs only when no check it lacks could fail, so it computes what the loop computes,
@@ -169,6 +176,7 @@
 //! ```
 
 mod affine;
+mod early_reads;
 mod loops;
 mod pixels;
 mod unit;
@@ -209,14 +217,17 @@ fn hoist_checks<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
             if hoisted.is_empty() {
                 done.push(counted.header);
             } else {
-                next = Some((counted, hoisted, ranges));
+                let early = early_reads::find(db, body, &counted, &inner, &predecessors, &hoisted);
+                next = Some((counted, hoisted, ranges, early));
                 break;
             }
         }
-        let Some((counted, hoisted, ranges)) = next else {
+        let Some((counted, hoisted, ranges, early)) = next else {
             return;
         };
+        let first = body.blocks.len();
         version::version(db, body, &counted, (&hoisted, &ranges), &mut done);
+        early_reads::apply(body, &counted, first, &early);
     }
 }
 

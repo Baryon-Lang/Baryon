@@ -163,15 +163,12 @@ def _polynomial(coefficients: Array[f64, 2] | None, u: f64, v: f64) -> f64:
     if coefficients is None:
         return 0.0
     order = coefficients.shape[0] - 1
-    sums: Array[f64, 1] = Array.zeros(order + 1)
-    for j in range(order + 1):
+    total = coefficients[order, 0]
+    for j in range(1, order + 1):
         term = coefficients[order - j, j]
         for k in range(j - 1, -1, -1):
             term = v * term + coefficients[order - j, k]
-        sums[j] = term
-    total = sums[0]
-    for j in range(order, 0, -1):
-        total = u * total + sums[order - j + 1]
+        total = u * total + term
     return total
 
 

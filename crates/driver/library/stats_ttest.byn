@@ -1,0 +1,83 @@
+"""The t-tests of the `stats` module, as `scipy.stats` has them (roadmap 3.23.2). An internal file:
+a program imports from `stats`.
+"""
+
+from math import isnan, sqrt
+
+from stats_results import TtestResult, side, t_pvalue
+
+
+def _finished(difference: f64, error: f64, df: f64, alternative: str) -> TtestResult:
+    """The result for a `difference` with standard `error`. Equal constant samples give 0 over 0,
+    which is NaN, as in SciPy."""
+    way = side(alternative)
+    statistic = difference / error
+    return TtestResult(statistic, t_pvalue(statistic, df, way), df, difference, error, way)
+
+
+def ttest_1samp(a: Array[f64, 1], popmean: f64, alternative: str = "two-sided") -> TtestResult:
+    """Whether the mean of `a` could be `popmean`, as `scipy.stats.ttest_1samp`.
+
+    `alternative` is what holds if it is not: "two-sided", "less" for a mean below `popmean` or
+    "greater". The result has the statistic, the p-value and `df`, and its
+    `confidence_interval()` is about the mean of `a`. Other text for `alternative` panics."""
+    n = f64(len(a))
+    error = a.std(ddof=1) / sqrt(n)
+    tested = _finished(a.mean() - popmean, error, n - 1.0, alternative)
+    return TtestResult(
+        tested.statistic, tested.pvalue, tested.df, a.mean(), error, tested._alternative
+    )
+
+
+def ttest_rel(
+    a: Array[f64, 1], b: Array[f64, 1], alternative: str = "two-sided"
+) -> TtestResult:
+    """Whether pairs of values, such as the same patients before and after, have the same mean, as
+    `scipy.stats.ttest_rel`: `ttest_1samp` of `a - b` with 0. Panics where the lengths differ."""
+    assert len(a) == len(b), "unequal length arrays"
+    return ttest_1samp(a - b, 0.0, alternative)
+
+
+def ttest_ind(
+    a: Array[f64, 1], b: Array[f64, 1], equal_var: bool = True, alternative: str = "two-sided"
+) -> TtestResult:
+    """Whether two samples come from distributions with the same mean, as
+    `scipy.stats.ttest_ind`. `equal_var=False` is Welch's test, which does not assume that the two
+    have the same variance."""
+    return ttest_ind_from_stats(
+        a.mean(),
+        a.std(ddof=1),
+        len(a),
+        b.mean(),
+        b.std(ddof=1),
+        len(b),
+        equal_var,
+        alternative,
+    )
+
+
+def ttest_ind_from_stats(
+    mean1: f64,
+    std1: f64,
+    nobs1: int,
+    mean2: f64,
+    std2: f64,
+    nobs2: int,
+    equal_var: bool = True,
+    alternative: str = "two-sided",
+) -> TtestResult:
+    """`ttest_ind` of two samples of which only the means, the standard deviations with `ddof` 1 and
+    the sizes are known, as `scipy.stats.ttest_ind_from_stats`."""
+    first = f64(nobs1)
+    second = f64(nobs2)
+    if equal_var:
+        df = first + second - 2.0
+        one = 0.0 if nobs1 == 1 else (first - 1.0) * std1 * std1
+        other = 0.0 if nobs2 == 1 else (second - 1.0) * std2 * std2
+        error = sqrt((one + other) / df * (1.0 / first + 1.0 / second))
+        return _finished(mean1 - mean2, error, df, alternative)
+    one = std1 * std1 / first
+    other = std2 * std2 / second
+    total = one + other
+    df = total * total / (one * one / (first - 1.0) + other * other / (second - 1.0))
+    return _finished(mean1 - mean2, sqrt(total), 1.0 if isnan(df) else df, alternative)

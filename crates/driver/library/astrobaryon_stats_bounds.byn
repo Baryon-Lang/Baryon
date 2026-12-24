@@ -17,9 +17,10 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isfinite, nan, sqrt
 
-from stats_select import median_of
+from stats_select import median_of, unmoved_median
 
 MAD_TO_STD: Final = 1.482602218505602  # 1 / the normal distribution's 0.75 quantile
+_MANY: Final = 20000  # values; below it, a copy kept nearly in order gives each median sooner
 
 
 class Clipping(Struct):
@@ -172,14 +173,16 @@ def whole_bounds(finite: Owned[Array[f64, 1]], clipping: Clipping) -> Kept:
     no pass runs or no value is given.
 
     The sums need the values in order, but the median does not: it is found in a copy that keeps
-    the order the last selection left, which the next one starts from (roadmap 4.7.22).
+    the order the last selection left, which the next one starts from (roadmap 4.7.22). Many
+    values need no such copy: `unmoved_median` reads them where they lie.
     """
     lower = nan
     upper = nan
     values = finite
     needs_middle = clipping.use_median or clipping.use_mad_std
-    pool = values.copy() if needs_middle else Array.zeros(0)
     size = len(values)
+    many = size >= _MANY
+    pool = values.copy() if needs_middle and not many else Array.zeros(0)
     changed = 1
     iteration = 0
     while changed != 0 and (clipping.unlimited or iteration < clipping.maxiters):
@@ -187,17 +190,19 @@ def whole_bounds(finite: Owned[Array[f64, 1]], clipping: Clipping) -> Kept:
         centre = nan
         spread = nan
         if size > 0:
-            middle = median_of(pool, size) if needs_middle else nan
+            middle = nan
+            if needs_middle:
+                middle = unmoved_median(values, size) if many else median_of(pool, size)
             centre = middle if clipping.use_median else values[:size].mean()
             if clipping.use_mad_std:
-                deviations = abs(pool[:size] - middle)
-                spread = median_of(deviations, size) * MAD_TO_STD
+                deviations = abs((values if many else pool)[:size] - middle)
+                spread = unmoved_median(deviations, size) * MAD_TO_STD
             else:
                 spread = values[:size].std()
         lower = centre - spread * clipping.sigma_lower
         upper = centre + spread * clipping.sigma_upper
         kept = _pack(values, size, lower, upper)
-        if needs_middle:
+        if needs_middle and not many:
             _pack(pool, size, lower, upper)
         changed = size - kept
         size = kept

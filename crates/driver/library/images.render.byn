@@ -18,6 +18,7 @@ are not those GIMP draws for the same seed.
 from math import isfinite
 
 from images import Image
+from images_checks import check_seed
 from images_named import color_of
 from images_render_cells import nearest, scattered
 from images_render_fractals import escapes
@@ -59,7 +60,8 @@ def noise(
     # Errors
 
     `ValueError` when a side of `size` is below 1, `scale` is below 2 pixels or not finite, there
-    are fewer than 1 of `octaves`, `roughness` is not from 0 to 1, or `turn` is not finite.
+    are fewer than 1 of `octaves`, `roughness` is not from 0 to 1, `turn` is not finite, or
+    `seed` is below 0.
     """
     _check(size, scale, "scale")
     if octaves < 1:
@@ -68,6 +70,7 @@ def noise(
         raise ValueError(f"roughness is 0 to 1, not {roughness}")
     if not isfinite(turn):
         raise ValueError("turn must be finite")
+    check_seed(seed)
     triangles = lattice == Lattice.TRIANGLES
     return Image.fromarray(lattice_noise(
         size, scale, octaves, roughness, triangles, turbulent, tileable, turn, seed
@@ -99,9 +102,10 @@ def cells(
     # Errors
 
     `ValueError` when a side of `size` is below 1, `scale` is below 2 pixels or not finite, `rank`
-    is not 1, 2 or 3, or `norm` is below 1.
+    is not 1, 2 or 3, `norm` is below 1, or `seed` is below 0.
     """
     _check_cells(size, scale, rank, norm)
+    check_seed(seed)
     points = scattered(size, scale, tileable, seed)
     samples = Array.zeros((size[1], size[0]), f32)
     width = size[0]
@@ -132,6 +136,7 @@ def cell_colors(
     `ValueError` as for [`cells`].
     """
     _check_cells(size, scale, rank, norm)
+    check_seed(seed)
     points = scattered(size, scale, tileable, seed)
     samples = Array.zeros((size[1], size[0], 3), u8)
     width = size[0]
@@ -259,7 +264,8 @@ def coupled_maps(
     # Errors
 
     `ValueError` when a side of `size` is below 1, `chaos` is not from 0 to 2, `coupling` is not
-    from 0 to 1, `steps` is not from 1 to 1000, or `unseen` not from 0 to 1,000,000.
+    from 0 to 1, `steps` is not from 1 to 1000, `unseen` not from 0 to 1,000,000, or `seed`
+    is below 0.
     """
     _check_size(size)
     if not (chaos >= 0.0 and chaos <= 2.0):
@@ -270,6 +276,7 @@ def coupled_maps(
         raise ValueError(f"steps is 1 to 1000, not {steps}")
     if unseen < 0 or unseen > 1_000_000:
         raise ValueError(f"unseen is 0 to 1000000, not {unseen}")
+    check_seed(seed)
     return Image.fromarray(swayed(size, chaos, coupling, steps, unseen, seed))
 
 

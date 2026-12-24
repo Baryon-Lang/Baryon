@@ -91,7 +91,7 @@ impl<'db> Lowerer<'db> {
                 "expected a trait",
                 Some(
                     "a type parameter is bounded by `Number`, `Float`, `VectorSpace`, `Copy`, \
-                     or a trait declared as `class Body(Protocol)`",
+                     `Hashable`, or a trait declared as `class Body(Protocol)`",
                 ),
             );
         }
@@ -260,7 +260,10 @@ impl<'db> Lowerer<'db> {
                         statement,
                         "a struct field needs a type, and no value",
                         "not a field",
-                        Some("declare a field with its type: `mass: f64`"),
+                        Some(
+                            "declare a field with its type, `mass: f64`; a value every instance \
+                             shares is a constant above the class, `KIND: Final = \"star\"`",
+                        ),
                     );
                 }
                 SyntaxKind::FunctionDefinition => {

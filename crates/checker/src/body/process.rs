@@ -131,9 +131,10 @@ impl<'db> Body<'db> {
         self.typed.calls.insert(Key(node), call);
     }
 
-    /// `module.member(arguments)` for the `sys`, `os` or `time` module: `sys.exit(status)` with
-    /// an optional `int` status, `os.getenv(name)` and `os.getenv(name, default)` with `str`s,
-    /// or one of the clocks of `time` (the `clock` module).
+    /// `module.member(arguments)` for the `sys`, `os`, `os.path` or `time` module:
+    /// `sys.exit(status)` with an optional `int` status, `os.getenv(name)` and
+    /// `os.getenv(name, default)` with `str`s, `os.path.getsize(path)`, or `sleep` or one of the
+    /// clocks of `time` (the `clock` module).
     pub(super) fn process_call(
         &mut self,
         node: NodeId,
@@ -147,6 +148,9 @@ impl<'db> Body<'db> {
             ("time", clock) if super::clock::is_clock(clock) => {
                 self.clock_call(node, clock, arguments)
             }
+            ("time", "_local_offset") if self.in_library() => self.local_offset_call(arguments),
+            ("time", "sleep") => self.sleep_call(node, arguments),
+            ("os.path", member) => self.os_path_call(node, member, arguments),
             ("time", _) => self.missing_member(node, (module, member), arguments),
             ("os", "putenv" | "unsetenv") => {
                 self.untyped(arguments);
@@ -208,12 +212,18 @@ impl<'db> Body<'db> {
     /// The error for `module.member` of `sys`, `os` or `subprocess` that is not built.
     pub(super) fn not_built(&mut self, node: NodeId, module: &str, member: &str) -> Type<'db> {
         let message = format!("`{module}.{member}` is not in Baryon yet");
-        let built = if module == "subprocess" {
-            "`subprocess` has `run` and `CompletedProcess` (decision 0036)"
-        } else {
-            "so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has \
-             `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, \
-             `path.getsize` and `ErrorKind` (decision 0036)"
+        let built = match module {
+            "subprocess" => "`subprocess` has `run` and `CompletedProcess` (decision 0036)",
+            "os.path" => {
+                "`os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, \
+                 `abspath`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir` and `getsize` \
+                 (decision 0036)"
+            }
+            _ => {
+                "so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has \
+                 `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, \
+                 `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)"
+            }
         };
         self.lowerer.error(node, &message, "not built", Some(built))
     }

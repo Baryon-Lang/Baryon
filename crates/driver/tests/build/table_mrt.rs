@@ -441,7 +441,7 @@ wrote x
 y.txt: row 1 would be the start of another description in this format, and be lost; write an ECSV file
 y.txt: the column 'x' has a text with the character 10, which a line of a table of text cannot hold
 u.txt: the column 'x': the format cannot write the unit 'm(1/2)', with a power not whole
-u.txt: the column 'x' holds times, which `Table` reads and writes in ECSV and FITS files, not in ascii.mrt files
+u.txt: the column 'x' holds times, which `Table` reads and writes in ECSV, FITS and VOTable files, not in ascii.mrt files
 u.txt.gz: `Table` reads compressed tables of text and does not write them
 False False
 "#;

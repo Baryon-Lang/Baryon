@@ -27,6 +27,7 @@ from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, copied
 from astrobaryon_models_lines import Const1D
 from astrobaryon_models_moffat import Const2D
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import leaf_text, model_text, parameter_columns
 
 # What a step of the program does. An operator takes the two values made last and leaves one.
 ADD: Final = 0
@@ -38,6 +39,7 @@ LEAF: Final = 5  # makes the values of a leaf at the inputs in use
 PIPE: Final = 6  # takes the values made last as the inputs in use
 FIX: Final = 7  # puts a held input beside the one in use, for a model of two
 LEAVE: Final = 8  # goes back to the inputs in use before the last `PIPE` or `FIX`
+STRONGEST: Final = 5  # binds a single part, which never needs parentheses
 
 # What a part of a compound is.
 ONE_INPUT: Final = 0
@@ -152,6 +154,85 @@ class Tree[A: Fittable1DModel, B: Fittable2DModel](Struct):
         if self.parts[part].kind == OWN_TWO_INPUTS:
             return self.own_images[at].fit_parameters()
         return []
+
+    def text(self) -> str:
+        """What `print` shows of the compound, as `AstroPy`'s `CompoundModel.__str__` writes it:
+        the expression of its numbered parts, each part, and a table of every parameter."""
+        shown = [self._part_text(p) for p in range(len(self.parts))]
+        expression, outputs = self._expression()
+        settings = [f"Expression: {expression}", "Components: \n" + "\n\n".join(shown)]
+        return model_text(
+            "CompoundModel", self._inputs_text(), outputs, settings,
+            parameter_columns(self.parameter_list),
+        )
+
+    def _part_text(self, part: int) -> str:
+        """The line of part `part`: its number, and its model or the input it holds."""
+        at = self.parts[part].at
+        kind = self.parts[part].kind
+        if kind == HELD_INPUT:
+            axis = "x" if self.held[at].axis == 0 else "y"
+            return f"    [{part}]: {{'{axis}': {self.held[at].value}}}"
+        own = self.leaf_parameters(part)
+        for k in range(len(own)):
+            own[k].value = self.parameter_list[self.starts[part] + k].value
+        if kind == ONE_INPUT:
+            return f"    [{part}]: {leaf_text(self.lines[at].__str__(), own)}"
+        if kind == TWO_INPUTS:
+            return f"    [{part}]: {leaf_text(self.images[at].__str__(), own)}"
+        if kind == OWN_ONE_INPUT:
+            return f"    [{part}]: {leaf_text(f"{self.own_lines[at]}", own)}"
+        return f"    [{part}]: {leaf_text(f"{self.own_images[at]}", own)}"
+
+    def _inputs_text(self) -> str:
+        """The names of the compound's inputs: its first model's, without one it holds."""
+        first = self.steps[0]
+        if first.kind == FIX:
+            return "'y'," if self.held[self.parts[first.part].at].axis == 0 else "'x',"
+        kind = self.parts[first.part].kind
+        return "'x', 'y'" if kind == TWO_INPUTS or kind == OWN_TWO_INPUTS else "'x',"
+
+    def _expression(self) -> tuple[str, str]:
+        """How the parts are joined, such as `[0] + [1] * [2]`, and the names of the outputs:
+        those of the model on the left of an operator, and of the one `|` feeds. A side joined
+        by a weaker operator is in parentheses; one joined by an equal operator is not, as in
+        `AstroPy`, even where that reads `[0] - [1] - [2]` for `[0] - ([1] - [2])`."""
+        texts: list[str] = []
+        strengths: list[int] = []  # of the operator each text was joined by last
+        outputs: list[str] = []
+        entered: list[int] = []  # the input each open `FIX` holds, or -1 for a `PIPE`
+        for step in self.steps:
+            if step.kind == LEAF:
+                kind = self.parts[step.part].kind
+                texts.append(f"[{step.part}]")
+                strengths.append(STRONGEST)
+                two = kind == TWO_INPUTS or kind == OWN_TWO_INPUTS
+                outputs.append("'z'," if two else "'y',")
+                continue
+            if step.kind == FIX or step.kind == PIPE:
+                entered.append(step.part if step.kind == FIX else -1)
+                continue
+            held = entered.pop() if step.kind == LEAVE else -1
+            right = texts.pop()
+            right_strength = strengths.pop()
+            right_outputs = outputs.pop()
+            if held >= 0:
+                texts.append(f"{right} fix_inputs [{held}]")
+                strengths.append(0)
+                outputs.append(right_outputs)
+                continue
+            left = texts.pop()
+            strength = _strength(step.kind)
+            if strengths.pop() < strength:
+                left = f"({left})"
+            if right_strength < strength:
+                right = f"({right})"
+            texts.append(f"{left} {_symbol(step.kind)} {right}")
+            strengths.append(strength)
+            if step.kind == LEAVE:
+                outputs.pop()
+                outputs.append(right_outputs)
+        return (texts.pop(), outputs.pop())
 
     def found(self, name: str) -> int:
         """Where the parameter called `name` is in `parameter_list`, or -1."""
@@ -338,3 +419,22 @@ def chained(
             else:
                 out[first + i, k] = right_rows[i, k]
     return out
+
+
+def _symbol(kind: int) -> str:
+    """How the step `kind`, an operator or the `LEAVE` that ends a `|`, is written."""
+    if kind == LEAVE:
+        return "|"
+    if kind == POWER:
+        return "**"
+    return "+-*/"[kind : kind + 1]
+
+
+def _strength(kind: int) -> int:
+    """How strongly the operator `_symbol(kind)` binds: 1 for `|` to 4 for `**`; `fix_inputs`
+    has 0."""
+    if kind == LEAVE:
+        return 1
+    if kind == POWER:
+        return 4
+    return 2 if kind == ADD or kind == SUBTRACT else 3

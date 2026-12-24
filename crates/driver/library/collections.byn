@@ -1,0 +1,408 @@
+"""The `collections` module, with Python's names and answers: `Counter`, which counts equal values
+(roadmap 1.7.94), `defaultdict`, a `dict` that makes what it does not have, and `deque`, a list that
+grows and shrinks at both ends (roadmap 1.7.112)."""
+
+
+class Counter[K: Hashable](Struct):
+    """How many times each value was seen, in the order the values were first seen. A value never
+    seen has the count 0, and asking for it adds nothing.
+
+    A value is a `dict` key: an integer, `bool`, `str`, enum, or a tuple of them. Counting one
+    value costs two lookups in a `dict`, and one copy of the value the first time it is seen."""
+
+    # The count of each value seen or set, which may be 0 or negative, as in Python. A program may
+    # read it for what only a `dict` does.
+    counts: dict[K, int]
+
+    def __init__(self, iterable: list[K]):
+        """The counts of the values of `iterable`."""
+        counts: dict[K, int] = {}
+        for value in iterable:
+            counts[value] = counts.get(value, 0) + 1
+        self.counts = counts
+
+    def __init__(self):
+        """No counts yet: `counts = Counter[str]()`."""
+        self.counts = {}
+
+    def __init__(self, mapping: dict[K, int]):
+        """The counts that `mapping` gives, which is copied."""
+        self.counts = {value.copy(): count for value, count in mapping.items()}
+
+    def __init__(self: Counter[str], text: str):
+        """The counts of the characters of `text`."""
+        counts: dict[str, int] = {}
+        for character in text:
+            counts[character] = counts.get(character, 0) + 1
+        self.counts = counts
+
+    def __getitem__(self, value: K) -> int:
+        """The count of `value`, 0 when it was never seen."""
+        return self.counts.get(value, 0)
+
+    def __setitem__(self: InOut[Self], value: K, count: int) -> None:
+        """Makes `count` the count of `value`."""
+        self.counts[value] = count
+
+    def __delitem__(self: InOut[Self], value: K) -> None:
+        """Forgets `value`; nothing happens when it was never seen."""
+        if value in self.counts:
+            del self.counts[value]
+
+    def __contains__(self, value: K) -> bool:
+        """Whether `value` has a count, 0 included."""
+        return value in self.counts
+
+    def __len__(self) -> int:
+        """How many different values have a count."""
+        return len(self.counts)
+
+    def __repr__(self) -> str:
+        """Python's text, the largest counts first: `Counter({'a': 3, 'b': 1})`."""
+        if len(self.counts) == 0:
+            return "Counter()"
+        return f"Counter({ {value: count for value, count in self.most_common()} })"
+
+    def __eq__(self, other: Counter[K]) -> bool:
+        """Whether every value has the same count in both, a value with no count having 0."""
+        for value, count in self.counts.items():
+            if other[value] != count:
+                return False
+        for value, count in other.counts.items():
+            if self[value] != count:
+                return False
+        return True
+
+    def __iter__(self) -> _Values[K]:
+        """An iterator over the different values, in the order they were first seen."""
+        values = self.keys()
+        values.reverse()
+        return _Values(values)
+
+    def get(self, value: K) -> int | None:
+        """The count of `value`, `None` when it was never seen."""
+        return self.counts.get(value)
+
+    def get(self, value: K, default: int) -> int:
+        """The count of `value`, `default` when it was never seen."""
+        return self.counts.get(value, default)
+
+    def keys(self) -> list[K]:
+        """The different values, in the order they were first seen."""
+        return [value.copy() for value in self.counts]
+
+    def values(self) -> list[int]:
+        """The count of each different value, in the order of `keys()`."""
+        return [count for count in self.counts.values()]
+
+    def items(self) -> list[tuple[K, int]]:
+        """Each different value with its count, in the order of `keys()`."""
+        return [(value.copy(), count) for value, count in self.counts.items()]
+
+    def most_common(self, n: int | None = None) -> list[tuple[K, int]]:
+        """The `n` values with the largest counts, or all of them, each with its count, the largest
+        first; values with one count keep the order they were first seen in. Cost: one sort of
+        the different values."""
+        order = [(count, i) for i, count in enumerate(self.values())]
+        order.sort(key=_count, reverse=True)
+        taken = len(order) if n is None else min(max(n, 0), len(order))
+        values = self.keys()
+        return [(values[i].copy(), count) for count, i in order[:taken]]
+
+    def total(self) -> int:
+        """The sum of the counts."""
+        total = 0
+        for count in self.counts.values():
+            total += count
+        return total
+
+    def elements(self) -> list[K]:
+        """Each value as many times as its count, one value after another; a value whose count is
+        0 or negative is left out."""
+        return [value.copy() for value, count in self.counts.items() for _ in range(count)]
+
+    def update(self: InOut[Self], iterable: list[K]) -> None:
+        """Adds 1 to the count of each value of `iterable`."""
+        for value in iterable:
+            self.counts[value] = self.counts.get(value, 0) + 1
+
+    def update(self: InOut[Self], other: Counter[K]) -> None:
+        """Adds the counts of `other`."""
+        for value, count in other.counts.items():
+            self.counts[value] = self.counts.get(value, 0) + count
+
+    def subtract(self: InOut[Self], iterable: list[K]) -> None:
+        """Takes 1 from the count of each value of `iterable`; a count may become negative."""
+        for value in iterable:
+            self.counts[value] = self.counts.get(value, 0) - 1
+
+    def subtract(self: InOut[Self], other: Counter[K]) -> None:
+        """Takes the counts of `other` away; a count may become negative."""
+        for value, count in other.counts.items():
+            self.counts[value] = self.counts.get(value, 0) - count
+
+    def __add__(self, other: Counter[K]) -> Counter[K]:
+        """The counts of both added, without the values whose sum is 0 or negative."""
+        sums = self.copy()
+        sums.update(other)
+        return _positive(sums)
+
+    def __sub__(self, other: Counter[K]) -> Counter[K]:
+        """The counts of `other` taken from these, without the values left at 0 or below."""
+        left = self.copy()
+        left.subtract(other)
+        return _positive(left)
+
+    def __and__(self, other: Counter[K]) -> Counter[K]:
+        """The smaller count of each value in both, without the values left at 0 or below."""
+        smaller = Counter[K]()
+        for value, count in self.counts.items():
+            smaller.counts[value] = min(count, other[value])
+        return _positive(smaller)
+
+    def __or__(self, other: Counter[K]) -> Counter[K]:
+        """The larger count of each value in either, without the values left at 0 or below."""
+        larger = self.copy()
+        for value, count in other.counts.items():
+            larger.counts[value] = max(count, self[value])
+        return _positive(larger)
+
+
+class _Values[K: Hashable](Struct):
+    """The iterator a loop over a `Counter` uses: the values not yet visited, the next one last."""
+
+    # The values to visit, last to first.
+    left: list[K]
+
+    def __next__(self: InOut[Self]) -> Raises[K, StopIteration]:
+        """The next value. Raises `StopIteration` after the last."""
+        if len(self.left) == 0:
+            raise StopIteration()
+        return self.left.pop()
+
+
+def _count(pair: tuple[int, int]) -> int:
+    """The count in `pair`, a count and its position, by which `most_common` sorts. The sort
+    leaves equal counts in the order of their positions."""
+    return pair[0]
+
+
+def _positive[K: Hashable](counts: Counter[K]) -> Counter[K]:
+    """`counts` without the values whose count is 0 or negative, as Python's `+` and `-` leave
+    them out."""
+    kept = Counter[K]()
+    for value, count in counts.counts.items():
+        if count > 0:
+            kept.counts[value] = count
+    return kept
+
+
+class defaultdict[K: Hashable, V](Struct):
+    """A `dict` that makes a value for a key it does not have when the key is asked for:
+    `groups[name].append(row)`.
+
+    `default_factory` is a built-in type, whose empty value each key starts with, or a function or
+    `lambda` that takes nothing. It is called once, when the `defaultdict` is made, and each new
+    key gets a copy of what it gave. Asking for a key costs two lookups in the `dict`, and three
+    and the copy the first time."""
+
+    # The entries made and set so far, in the order they were added.
+    _items: dict[K, V]
+    # What a new key starts with.
+    _empty: V
+
+    def __init__(self, default_factory: Owned[V]):
+        """No entries yet, whose values start as `default_factory`, the empty value of the type
+        named."""
+        self._items = {}
+        self._empty = default_factory
+
+    def __init__(self, default_factory: Callable[[], V]):
+        """No entries yet, whose values start as what `default_factory` gives."""
+        self._items = {}
+        self._empty = default_factory()
+
+    def __getitem__(self: InOut[Self], key: K) -> Borrow[V]:
+        """The value of `key`, made and kept when there is none yet."""
+        if key not in self._items:
+            self._items[key.copy()] = self._empty.copy()
+        return self._items[key]
+
+    def __setitem__(self: InOut[Self], key: K, value: Owned[V]) -> None:
+        """Makes `value` the value of `key`."""
+        self._items[key.copy()] = value
+
+    def __delitem__(self: InOut[Self], key: K) -> None:
+        """Removes `key`, which panics when it is missing, as for a `dict`."""
+        del self._items[key]
+
+    def __contains__(self, key: K) -> bool:
+        """Whether `key` has a value; asking makes none."""
+        return key in self._items
+
+    def __len__(self) -> int:
+        """How many keys have a value."""
+        return len(self._items)
+
+    def __iter__(self) -> _Values[K]:
+        """An iterator over the keys, in the order they were added."""
+        keys = [key.copy() for key in self._items]
+        keys.reverse()
+        return _Values(keys)
+
+    def __repr__(self) -> str:
+        """The entries, as `defaultdict({'a': [1, 2]})`. Python names the factory too, which is
+        not kept here."""
+        return f"defaultdict({self._items!r})"
+
+    def get(self, key: K) -> V | None:
+        """A copy of the value of `key`, `None` when it has none; asking makes none."""
+        if key in self._items:
+            return self._items[key].copy()
+        return None
+
+    def get(self, key: K, default: V) -> V:
+        """A copy of the value of `key`, or of `default` when it has none."""
+        if key in self._items:
+            return self._items[key].copy()
+        return default.copy()
+
+    def clear(self: InOut[Self]) -> None:
+        """Removes every key."""
+        self._items.clear()
+
+
+class deque[T](Struct):
+    """A list that grows and shrinks at both ends in constant time: a queue, a stack, or with
+    `maxlen` the last values of a stream.
+
+    The items are in two lists, those near the left end the last one first, so each end is the end
+    of a list. Taking from an end whose list has run out moves half of the other over, which adds
+    a constant to the cost of each item. Reading `d[i]` takes the same time anywhere."""
+
+    # The items at the left, from the last of them to the first.
+    _left: list[T]
+    # The items after them, in order.
+    _right: list[T]
+    # The most items it holds, `None` for no limit; adding one more drops one from the other end.
+    maxlen: int | None
+
+    def __init__(self, iterable: list[T], maxlen: int | None = None):
+        """The items of `iterable`, the last `maxlen` of them when that is given."""
+        assert maxlen is None or maxlen >= 0, "maxlen must be non-negative"
+        n = len(iterable)
+        first = 0 if maxlen is None else max(n - maxlen, 0)
+        self._left = []
+        self._right = [iterable[i].copy() for i in range(first, n)]
+        self.maxlen = maxlen
+
+    def __init__(self, *, maxlen: int | None = None):
+        """No items yet: `recent: deque[f64] = deque(maxlen=100)`."""
+        assert maxlen is None or maxlen >= 0, "maxlen must be non-negative"
+        self._left = []
+        self._right = []
+        self.maxlen = maxlen
+
+    def __repr__(self) -> str:
+        """Python's text: `deque([1, 2])`, with `maxlen=` when there is one."""
+        items = [self[i] for i in range(len(self))]
+        limit = self.maxlen
+        if limit is None:
+            return f"deque({items!r})"
+        return f"deque({items!r}, maxlen={limit})"
+
+    def append(self: InOut[Self], x: Owned[T]) -> None:
+        """Adds `x` at the right end."""
+        limit = self.maxlen
+        if limit is not None and len(self) == limit:
+            if limit == 0:
+                return
+            self.popleft()
+        self._right.append(x)
+
+    def appendleft(self: InOut[Self], x: Owned[T]) -> None:
+        """Adds `x` at the left end."""
+        limit = self.maxlen
+        if limit is not None and len(self) == limit:
+            if limit == 0:
+                return
+            self.pop()
+        self._left.append(x)
+
+    def pop(self: InOut[Self]) -> T:
+        """Takes the item at the right end away and gives it. Panics when there is none, as
+        `list.pop` does."""
+        if len(self._right) == 0:
+            _share(self._left, self._right)
+        return self._right.pop()
+
+    def popleft(self: InOut[Self]) -> T:
+        """Takes the item at the left end away and gives it. Panics when there is none, as
+        `list.pop` does."""
+        if len(self._left) == 0:
+            _share(self._right, self._left)
+        return self._left.pop()
+
+    def extend(self: InOut[Self], iterable: list[T]) -> None:
+        """Adds each item of `iterable` at the right end."""
+        for x in iterable:
+            self.append(x.copy())
+
+    def extendleft(self: InOut[Self], iterable: list[T]) -> None:
+        """Adds each item of `iterable` at the left end, one after another, so they end up in the
+        opposite order."""
+        for x in iterable:
+            self.appendleft(x.copy())
+
+    def rotate(self: InOut[Self], n: int = 1) -> None:
+        """Moves `n` items from the right end to the left, or for a negative `n` the other way."""
+        if len(self) == 0:
+            return
+        for _ in range(n % len(self)):
+            x = self.pop()
+            self._left.append(x)
+
+    def reverse(self: InOut[Self]) -> None:
+        """Puts the items in the opposite order."""
+        self._left, self._right = self._right, self._left
+
+    def clear(self: InOut[Self]) -> None:
+        """Removes every item."""
+        self._left.clear()
+        self._right.clear()
+
+    def __len__(self) -> int:
+        """How many items there are."""
+        return len(self._left) + len(self._right)
+
+    def __getitem__(self, i: int) -> T:
+        """A copy of item `i`, from the left, or for a negative `i` from the right."""
+        at = i if i >= 0 else len(self) + i
+        assert at >= 0 and at < len(self), "deque index out of range"
+        n = len(self._left)
+        if at < n:
+            return self._left[n - 1 - at].copy()
+        return self._right[at - n].copy()
+
+    def __setitem__(self: InOut[Self], i: int, x: Owned[T]) -> None:
+        """Makes `x` item `i`."""
+        at = i if i >= 0 else len(self) + i
+        assert at >= 0 and at < len(self), "deque index out of range"
+        n = len(self._left)
+        if at < n:
+            self._left[n - 1 - at] = x
+        else:
+            self._right[at - n] = x
+
+
+def _share[T](given: InOut[list[T]], taken: InOut[list[T]]) -> None:
+    """Moves the half of `given`, rounded up, that is nearest its start to `taken`, which is empty,
+    so that the first of them ends up last."""
+    half = len(given) // 2
+    kept: list[T] = []
+    for _ in range(half):
+        kept.append(given.pop())
+    while len(given) > 0:
+        taken.append(given.pop())
+    while len(kept) > 0:
+        given.append(kept.pop())

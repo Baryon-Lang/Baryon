@@ -136,7 +136,7 @@ impl<'db> Body<'db> {
                 ),
                 format!("add `case _:` at the end; {guards}"),
             )
-        } else if example.contains('[') {
+        } else if names_an_instance(example) {
             // A generic struct's instantiation, `Pair[str]()`, cannot be written as a pattern
             // (roadmap 1.9.387); only an alias of it can, which the program may not have.
             (
@@ -218,7 +218,10 @@ impl<'db> Body<'db> {
                 None => Pattern::Wild,
             },
             SyntaxKind::PatternSingleton => self.singleton_pattern(node, ty),
-            SyntaxKind::PatternSequence => self.tuple_pattern(node, ty),
+            SyntaxKind::PatternSequence => match self.listed_item(ty) {
+                Some(item) => self.list_pattern(node, item),
+                None => self.tuple_pattern(node, ty),
+            },
             SyntaxKind::PatternClass => self.class_pattern(node, ty),
             _ => {
                 self.lowerer.error(
@@ -352,6 +355,7 @@ impl<'db> Body<'db> {
             }
             TypeKind::Primitive(Primitive::Bool) => Space::Bool,
             TypeKind::Optional(inner) => Space::Optional(Box::new(self.space_within(*inner, open))),
+            TypeKind::List(item) => Space::List(Box::new(self.space_within(*item, open))),
             TypeKind::Tuple(items) => Space::Tuple(
                 items
                     .iter()
@@ -402,4 +406,15 @@ impl<'db> Body<'db> {
         }
         bindings
     }
+}
+
+/// Whether `example`, a value a `match` misses, names a generic struct's instantiation, such as
+/// `Pair[str]()`: a bracket straight after a name, which that of a list, `[_, *_]`, is not.
+fn names_an_instance(example: &str) -> bool {
+    let mut before = ' ';
+    example.chars().any(|character| {
+        let after_name = character == '[' && (before.is_alphanumeric() || before == '_');
+        before = character;
+        after_name
+    })
 }

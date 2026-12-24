@@ -241,16 +241,20 @@ def ordered_floats(
     """`ordered` for a column of floats, in the same stable order, on every core (roadmap
     3.13.26).
 
-    The rows are sorted in pieces of 65,536, which fit in the processor's cache, each by
-    `_bucketed`. `_cuts` then divides the values into parts of about that size, and each part
-    is gathered from every piece, in the order of the pieces, and sorted. Only one order is
-    stable, so the result does not depend on the pieces. A column of one piece is sorted at
-    once.
+    Up to 100,000 rows are sorted at once by `_bucketed`, on one core: splitting them would do
+    twice the work, which four cores win back only from about there (roadmap 3.13.34). More are
+    sorted in pieces of 65,536, which fit in the processor's cache, each by `_bucketed`. `_cuts`
+    then divides the values into parts of about that size, and each part is gathered from every
+    piece, in the order of the pieces, and sorted. Only one order is stable, so the result does
+    not depend on the pieces. Up to 4,096 rows need no buckets either, so `ordered` sorts them,
+    with fewer arrays to make: five rows take a third of the time (roadmap 1.14.43).
 
     Cost: about `n` steps, twice for more than one piece, and up to six arrays of `n`
     numbers."""
     count = len(start)
-    size = 65536 if count > 65536 else max(count, 1)
+    if count <= 4096:
+        return ordered(column, start, ascending)
+    size = 65536 if count > 100000 else max(count, 1)
     pieces = (count + size - 1) // size
     keys = Array.zeros((pieces, size))
     order: Array[i64, 2] = Array.zeros((pieces, size), i64)
@@ -320,7 +324,7 @@ def ordered_integers(
     and one pass puts each row in its value's place. Cost: two passes over the rows and an
     array with one counter for each integer of the range, in place of `n log n` comparisons.
     Other values are sorted as floats by `ordered_floats` when each is one exactly, below
-    2**53 in size, and by `ordered` when not."""
+    2**53 in size, and by `ordered` when not, or when there are too few rows for buckets."""
     count = len(start)
     if count < 2:
         return start.copy()
@@ -329,9 +333,11 @@ def ordered_integers(
     for at in start:
         low = min(low, column[at])
         high = max(high, column[at])
-    limit = 4 * count + 1024
+    # So few rows are compared in less time than a thousand counters are added up.
+    limit = 4 * count + (64 if count <= 32 else 1024)
     if low < -limit or high > limit or high - low > limit:
-        if low >= -9007199254740992 and high <= 9007199254740992 and high - low > limit:
+        exact = low >= -9007199254740992 and high <= 9007199254740992
+        if exact and count > 4096 and high - low > limit:
             return ordered_floats(Array([f64(value) for value in column]), start, ascending)
         # Inside (-2**62, 2**62) the span fits in `i64` (roadmap 1.9.987).
         if low <= -4611686018427387904 or high >= 4611686018427387904 or high - low > limit:

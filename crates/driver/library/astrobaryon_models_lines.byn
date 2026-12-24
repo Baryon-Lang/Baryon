@@ -12,6 +12,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -31,6 +32,10 @@ class Const1D(Struct, Linear1DModel):
     def __init__(self, amplitude: f64 = 1.0):
         """A constant, 1 unless given."""
         self.amplitude = Parameter("amplitude", amplitude)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Const1D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -150,6 +155,10 @@ class Linear1D(Struct, Linear1DModel):
         self.slope = Parameter("slope", slope)
         self.intercept = Parameter("intercept", intercept)
 
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Linear1D", self.fit_parameters())
+
     @property
     def param_names(self) -> list[str]:
         """The parameters' names, in `AstroPy`'s order."""
@@ -159,6 +168,13 @@ class Linear1D(Struct, Linear1DModel):
     def parameters(self) -> Array[f64, 1]:
         """The parameters' values, in the order of `param_names`."""
         return Array([self.slope.value, self.intercept.value])
+
+    @property
+    def inverse(self) -> Linear1D:
+        """The line that gives `x` back from the value, of slope `1 / slope` and intercept
+        `-intercept / slope`, as `AstroPy`'s `inverse`. A flat line gives infinities, as there,
+        without NumPy's warning."""
+        return Linear1D(1.0 / self.slope.value, -self.intercept.value / self.slope.value)
 
     def __call__(self, x: f64) -> f64:
         """The line at `x`."""

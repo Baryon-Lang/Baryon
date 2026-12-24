@@ -108,7 +108,8 @@ An `Isophote` has the ellipse, `.sma`, `.eps`, `.pa`, `.x0` and `.y0` (the centr
 | `.rms`, `.pix_stddev` | The samples' standard deviation, and that times the root of the sector area |
 | `.grad`, `.gradient_err`, `.gradient_rel_err` | The radial gradient, its error and its relative error |
 | `.x0_err`, `.y0_err`, `.pa_err`, `.ellip_err` | The geometry's errors, from the harmonic fit's covariance |
-| `.a3`, `.b3`, `.a4`, `.b4` and their `_err` | The third and fourth harmonics, the ellipse's departure from an ellipse (boxy or discy) |
+| `.a3`, `.b3`, `.a4`, `.b4` | The third and fourth harmonics, the ellipse's departure from an ellipse (boxy or discy) |
+| `.a3_err`, `.b3_err`, `.a4_err`, `.b4_err` | Their errors |
 | `.tflux_e`, `.npix_e`, `.tflux_c`, `.npix_c` | The flux and unmasked pixels inside the ellipse, and inside the circle of radius `sma` |
 | `.sarea`, `.n_data`, `.n_flag` | The mean sector area, and the samples kept and left out |
 | `.n_iter`, `.stop_code`, `.valid` | The fit's iterations, its stop code and whether it is usable |
@@ -125,6 +126,11 @@ is also a property of the list: an `Array[f64, 1]` with one value per isophote, 
 and 1 or 0 for `valid`; `.get_names()` lists the names of these properties. `.sort()` sorts by
 semimajor axis, `.append(iso)` adds one and `.get_closest(sma)` gives a copy of the nearest, or
 raises `ValueError` for an empty list.
+
+`isolist.to_table()` is a `DataFrame[IsophoteRow]`, one row per isophote, and `iso.to_table()` one
+of a single row. The columns are Photutils' main ones: `sma`, `intens`, `intens_err`, `ellipticity`,
+`ellipticity_err`, `pa` and `pa_err` in degrees, `grad`, `gradient_err`, `gradient_rel_err`, `x0`,
+`x0_err`, `y0`, `y0_err`, `n_data`, `n_flag`, `n_iter` and `stop_code`.
 
 ## `build_ellipse_model`
 
@@ -218,6 +224,9 @@ isophote: pixels with `linear_growth`, a fraction of `sma` otherwise.
 | `.to_polar(x, y)` | The radius and the polar angle in [0, 2 pi) of the point (`x`, `y`) |
 | `.bounding_ellipses()` | The semimajor axes of the ring half a step either side |
 | `.initialize_sector_geometry(phi)` | The four corners of the ring's sector about `phi`, as x and y lists; it also sets `.sector_area` and the next sector's width |
+| `.sector_angular_width`, `.polar_angle_sector_limits()` | The next sector's width, and the first and last polar angle of the last one, in radians from the major axis |
+| `.initial_polar_angle`, `.initial_polar_radius` | Where sampling with an area integrator starts, in radians and pixels |
+| `.centerer_threshold` | The `threshold` that `find_center` was last given |
 | `.update_sma(step)`, `.reset_sma(step)` | The next semimajor axis outward, and the first one inward with its step |
 | `.find_center(image, threshold=0.1, verbose=True)` | Moves the centre to the best peak in the 11 by 11 pixels about it, as below |
 
@@ -300,7 +309,7 @@ area integrators; an ellipse of semimajor axis `a` takes about `2 pi a` samples,
 | `EllipseSample(np.ma.masked_array(data, mask=m), sma)` | `EllipseSample(data, sma, mask=m)` | A mask is its own argument |
 | `EllipseSample(data, sma, integrmode="spline")` | `ValueError` when made | Photutils raises `KeyError` when sampling |
 | `coeffs, cov = fit_first_and_second_harmonics(phi, values)` | `fit = fit_first_and_second_harmonics(phi, values)`, then `fit.coefficients`, `fit.covariance` | A struct, not a pair; `RuntimeError` also where SciPy raises `TypeError` for too few samples and NumPy `ValueError` for arrays of two lengths |
-| `sample.values[0]` | `sample.values[0, :]` | One index per dimension |
+| `sample.values[0]` | The same | None |
 | `geometry.fix` | A `list[bool]` | Not an array |
 | `Ellipse(np.ma.masked_array(data, mask=m))` | `Ellipse(data, mask=m)` | A mask is its own argument |
 | `Ellipse(data, geometry=g)` | The same | Baryon copies `g`; Photutils' `fit_image` changes the caller's `g` |

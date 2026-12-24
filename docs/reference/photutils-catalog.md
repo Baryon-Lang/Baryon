@@ -79,7 +79,7 @@ keywords are Photutils':
 NaN and infinite data are left out of every property, as if masked, and flagged. A catalog
 measures everything when it is made, so reading a property again costs only a copy.
 
-`decode_segmentation_flags(flags)` turns a flag value, or an array of them, into Photutils'
+`decode_segmentation_flags(flags)` turns a flag value, or a list or an array of them, into Photutils'
 flag names, and `catalog.decode_flags()` decodes the catalog's own flags by label.
 
 ## Properties
@@ -203,9 +203,9 @@ Each cutout is a copy, so changing it leaves the catalog as it was. The `make_cu
 `SourceCatalog(data, segm, detection_catalog=detection)` measures `data` at the sources another
 catalog of the same segmentation image found, as for photometry in one band at the sources of
 another. As in Photutils, the centroids and their errors, the moments, the shape, `area`,
-`perimeter`, `gini` and the Kron radius are the detection catalog's, and so are its
+`perimeter` and the Kron radius are the detection catalog's, and so are its
 `aperture_mask_method` and `kron_params`, which replace those given; the values, fluxes,
-backgrounds, local background and every photometry are measured on `data` in the detection
+`gini`, backgrounds, local background and every photometry are measured on `data` in the detection
 catalog's apertures. A source is wholly masked when this catalog's `mask` covers it. A detection
 catalog of another segmentation image raises `ValueError`.
 
@@ -299,8 +299,10 @@ change: the catalog measures it in the circle, as Photutils does.
 
 `SourceCatalog(data, segm, wcs=w)` takes a [world coordinate system](astrobaryon-wcs.md) and
 gives each source's place on the sky. The centroids, windowed and quadratic centroids and the
-outer corners of the bounding box go through `w` as lists of
-[`SkyCoord`](sky-coordinates.md)s in the system's frame; `sky_centroid_icrs` is the centroid in
+outer corners of the bounding box go through `w` as one
+[`SkyCoord`](sky-coordinates.md) of every source, in the system's frame, so
+`catalog.sky_centroid.ra` is an array, and the positions go as they are into a
+[sky aperture](photutils-sky-apertures.md) or a [match with a catalog](sky-matching.md); `sky_centroid_icrs` is the centroid in
 ICRS. The errors and the orientation go through the system's Jacobian, its local stretch and
 turn, at each centroid: `sky_centroid_err` is each centroid's 1-sigma error along east and
 north, in arcseconds, from its pixel error covariance (NaN without `error`), and
@@ -441,8 +443,8 @@ def main() -> Raises[None, OSError | ValueError]:
         return
     table = DataFrame({
         "label": catalog.label,
-        "ra": Array([place.ra.degree for place in places]) * u.deg,
-        "dec": Array([place.dec.degree for place in places]) * u.deg,
+        "ra": places.ra.degree * u.deg,
+        "dec": places.dec.degree * u.deg,
         "fwhm": catalog.fwhm * 0.72 * u.arcsec,  # a pixel is 0.72 arcseconds wide
         "flux": catalog.kron_flux * u.electron,
         "magnitude": (25.0 - 2.5 * log10(catalog.kron_flux)) * u.mag,
@@ -498,7 +500,7 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.min_value_index` | An array of floats | NaN, not a masked value, for a source with every pixel masked |
 | `catalog.segment_flux_err` without `error` | NaN | Photutils gives None |
 | `SourceCatalog(..., wcs=w)` | The same, with an `astrobaryon.wcs.WCS` | None |
-| `catalog.sky_centroid`, `sky_bbox_*` and the other sky positions | A list of `SkyCoord`s, or None without `wcs` | Within 1e-11 degrees |
+| `catalog.sky_centroid`, `sky_bbox_*` and the other sky positions | One `SkyCoord` of every source, or None without `wcs` | Within 1e-11 degrees |
 | `catalog.sky_centroid_err` and the other sky errors | Arrays of arcseconds, or None without `wcs` | Plain numbers, no `Quantity` units; within 1e-8 of themselves |
 | `catalog.sky_orientation` | Degrees, or None without `wcs` | Within 1e-6 degrees |
 | `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`, which is None without `wcs`; `w.pixel_to_world` of the centroid columns gives one `SkyCoord` of many, which [a frame can hold](astrobaryon-table.md#columns-of-positions); None is NaN |
@@ -511,7 +513,7 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.plot_kron_apertures(ax=ax, color="w")`, `plot_circular_apertures(5, ax=ax)` | `plot_kron_apertures(ax, color="w")`, `plot_circular_apertures(5.0, ax)` | As for [an aperture's `plot`](photutils-aperture.md#drawing-apertures) |
 | `catalog.select_label(3)`, `catalog.select_labels([5, 2])` | The same | `select_label` gives a catalog of one source, whose properties are arrays |
 | `catalog[0]`, `catalog[2:5]`, `catalog[[4, 0]]`, `catalog[mask]`, `len(catalog)`, `for source in catalog` | The same | A catalog of one source keeps its arrays and can be indexed, where Photutils raises `TypeError`; `catalog[0]` and a loop keep the image around the source alone, and measuring past it raises `ValueError`; a place past the ends panics |
-| `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError` |
+| `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError`. `gini`, and the apertures and cutouts of a source masked in this image alone, are [as in Photutils 3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320) |
 | Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-13 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
 | `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
 | Photutils' warnings | The same | `AstropyUserWarning`, with Photutils' text |
@@ -519,7 +521,8 @@ up to 16 passes over a Gaussian window per source.
 ## Validation
 
 `crates/driver/tests/build/source_catalog.rs` checks `SourceCatalog` against 60 catalogs that
-`tests/fixtures/catalog/record.py` recorded with Photutils 3.1.1: images of blended Gaussian
+`tests/fixtures/catalog/record.py` recorded with Photutils 3.1.1, and 3.2.0 for the values it
+corrects: images of blended Gaussian
 sources on noise, detected with 2 to 5 pixels and deblended in half the cases, with masks, NaN
 and infinite pixels, error and background images, convolved data, local backgrounds of several
 widths, every aperture mask method and random Kron parameters, and in 35 of them a second image

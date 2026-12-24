@@ -1,0 +1,83 @@
+"""Calls as the examples in Photutils' own descriptions write them (roadmap 4.7.61), against what
+Photutils 3.1.1 printed (see `record.py`)."""
+
+from math import sin
+
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from photutils.aperture import decode_aperture_flags
+from photutils.centroids import CentroidQuadratic, centroid_sources
+from photutils.datasets import make_4gaussians_image, make_model_params
+from photutils.psf import CircularGaussianPRF, decode_psf_flags, fit_2dgaussian, fit_fwhm
+from photutils.segmentation import decode_segmentation_flags
+from photutils.utils import ShepardIDWInterpolator
+from random import default_rng
+
+
+def flags() -> Raises[None, ValueError]:
+    """Names the bits of lists of flags."""
+    for names in decode_aperture_flags([0, 8, 264]):
+        print(names)
+    for names in decode_psf_flags([0, 8, 136]):
+        print(names)
+    for names in decode_segmentation_flags([0, 1, 33]):
+        print(names)
+
+
+def border() -> Raises[None, ValueError]:
+    """Places stars at least 10 pixels from every edge."""
+    params = make_model_params(
+        (100, 80), 5, {"flux": (100.0, 500.0)}, min_separation=3.0, border_size=10, seed=0,
+    )
+    for name in ["x_0", "y_0", "flux"]:
+        print(name, params[name])
+
+
+def quadratic() -> Raises[None, ValueError]:
+    """Centres four sources by a quadratic in a box of its own size."""
+    x, y = centroid_sources(
+        make_4gaussians_image(), Array([25.0, 91.0, 151.0, 160.0]),
+        Array([40.0, 61.0, 24.0, 71.0]), box_size=25,
+        centroid_func=CentroidQuadratic(fit_boxsize=3),
+    )
+    print(x)
+    print(y)
+
+
+def square_boxes() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    """Fits stars in square boxes, two by their places and one in a cutout."""
+    first = CircularGaussianPRF(flux=9.7, x_0=22.2, y_0=18.9, fwhm=3.1)
+    second = CircularGaussianPRF(flux=5.0, x_0=43.6, y_0=20.3, fwhm=2.4)
+    image: Array[f64, 2] = Array.zeros((41, 61))
+    for i in range(41):
+        for j in range(61):
+            image[i, j] = first(f64(j), f64(i)) + second(f64(j), f64(i))
+    places = [(22.0, 19.0), (44.0, 20.0)]
+    print(fit_fwhm(image, xypos=places, fit_shape=7))
+    print(fit_2dgaussian(image, xypos=places, fix_fwhm=False, fit_shape=7).param_fit("flux"))
+    star = image[:, :36].copy()
+    print(fit_fwhm(star, fit_shape=7))
+    print(fit_2dgaussian(star, fix_fwhm=False, fit_shape=7).param_fit("flux"))
+
+
+def along_a_line() -> Raises[None, ValueError]:
+    """Interpolates between values known along a line."""
+    rng = default_rng(0)
+    x = rng.random(100)
+    y = Array([sin(value) for value in x])
+    idw = ShepardIDWInterpolator(x, y, weights=1.0 + x)
+    print(idw(0.4))
+    print(idw(rng.random(4)))
+    print(idw.n_coords, idw.coords_ndim)
+    for count in [5, 0]:
+        try:
+            print(ShepardIDWInterpolator(x[:count].copy(), y).n_coords)
+        except ValueError as error:
+            print(error.message)
+
+
+def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    flags()
+    border()
+    quadratic()
+    square_boxes()
+    along_a_line()

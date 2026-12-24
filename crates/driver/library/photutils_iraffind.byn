@@ -18,6 +18,7 @@ from photutils_daofind import (
     Ranges, brightest, candidates, checked_ranges, checked_shape, in_range, warn_none,
 )
 from photutils_irafstats import IRAFMeasures, iraf_measures
+from photutils_shown import brief_text, given_text, long_text
 from photutils_starkernel import Positions, StarKernel, cutout, star_kernel
 
 
@@ -208,6 +209,30 @@ class IRAFStarFinder(Struct):
         if peak_max is not None and measures.peak > peak_max:
             return False
         return True
+
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [
+            ("threshold", given_text(self.thresholds, f"{self.threshold}")),
+            ("fwhm", f"{self.fwhm}"),
+            ("sigma_radius", f"{self.sigma_radius}"),
+            ("sharpness_range", f"{self.ranges.sharpness}"),
+            ("roundness_range", f"{self.ranges.roundness}"),
+            ("exclude_border", f"{self.exclude_border}"),
+            ("n_brightest", f"{self.ranges.n_brightest}"),
+            ("peak_max", f"{self.ranges.peak_max}"),
+            ("xycoords", given_text(self.xycoords, "None")),
+            ("min_separation", f"{self.min_separation}"),
+            ("min_n_pixels", f"{self.min_n_pixels}"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.detection.irafstarfinder.IRAFStarFinder", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("IRAFStarFinder", self._words())
 
 
 def _star(index: int, measures: IRAFMeasures, x: int, y: int, kernel: StarKernel) -> IRAFStar:

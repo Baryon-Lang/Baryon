@@ -193,8 +193,10 @@ The copy a note suggests is one that compiles. A tuple has no `copy` method yet,
 the note rebuilds it from copies of its items, `(t[0].copy(), t[1])`, and for a `T | None`
 variable it copies the value only where there is one: `o.copy() if o is not None else None`.
 That conditional needs an expected type, so assigned to a name it needs an annotation,
-`kept: list[f64] | None = o.copy() if o is not None else None`, and the note says so. For a value
-that has no copy, such as one that holds a file, the note says that instead
+`kept: list[f64] | None = o.copy() if o is not None else None`, and the note says so. A `T | None`
+in a field or an element that owns memory is read where it is, since giving it a name would move
+it out: the note shows the `match`, with `case None:` and `case value:`, and `value.copy()` inside
+it makes a copy. For a value that has no copy, such as one that holds a file, the note says that instead
 ([What `.copy()` makes](copy-types.md#what-copy-makes)).
 
 Python programmers expect `b = a` to make two names for one list. Here it moves, and the error
@@ -210,6 +212,8 @@ other fields are destroyed when the function returns. In any other case, such as
 list elements at all, and neither can their fields: `first = people[0].name` is an error, because
 the list still owns that `str` and would free it a second time. Copy it instead,
 `first = people[0].name.copy()`, in a comprehension too. Elements of arrays are copy types anyway.
+A character of a text is no such element: `text[i]` makes a new `str`, so `c = text[i]` keeps it
+([Strings](types.md#indexing-slicing-and-methods)).
 
 ```text
 error: a value cannot be moved out of an element
@@ -243,6 +247,36 @@ two places of one type, each in a list or a struct, written the same on both sid
 may use numbers, variables, fields, elements of other lists, `len` and arithmetic, but call no
 function, since it could give another place the second time. Anything else, such as three elements
 or two values of a `dict`, is the error above.
+
+### Several targets
+
+`x = y = e` computes `e` once and assigns it to `x`, then to `y`, as in Python (roadmap 1.7.98). A
+target may be a variable, a field or an element:
+
+```python
+class Box(Struct):
+    width: f64
+    height: f64
+
+    def __init__(self):
+        self.width = self.height = 0.0
+
+
+def main():
+    rows = columns = 100
+    print(Array.zeros((rows, columns)).shape)  # (100, 100)
+    seen = {"a": 0, "b": 0}
+    seen["a"] = seen["b"] = last = 3
+    print(seen, last)                          # {'a': 3, 'b': 3} 3
+```
+
+- **The value is one that is copied by its bits**: a number, a `bool`, a quantity, `None`, or a tuple
+  or `Copy` struct of them. A list, an array or a `str` is a compile error. In Python `a = b = [0]`
+  gives one list two names, so `a.append(1)` changes `b` too; here a value has one owner. Write
+  `a = [0]`, then `b = a.copy()` for a list each.
+- **It has one type for every target.** `x = y = 0` makes two integers, or sets two `f64` variables
+  to `0.0`. Where `x` is an `f64` and `y` is new, write two lines.
+- **A tuple is not one of the targets**: unpack it on a line of its own.
 
 ## Parameters
 
@@ -474,9 +508,15 @@ A loop variable that borrows a non-copy element cannot be changed or moved eithe
 copy. A loop over a temporary, such as `range(n)` or a call's result,
 borrows no collection, so the body may change any variable. Its elements are borrowed all the
 same, because the loop frees the temporary when it ends: in `for word in words(3):`, keeping
-`word` takes `kept.append(word.copy())`. A string literal is the exception: it is never freed
-([decision 0022](../decisions/0022-str-values.md)), so
-`for c in "aeiou":` may keep, change or move each `c`.
+`word` takes `kept.append(word.copy())`.
+
+The characters of a text are different. `for c in text:` lends each `c` too, but no `str` of one
+character is part of `text`, so keeping one always makes a new `str`, and the program need not say
+so: `found.append(c)`, `[c for c in text if c.isdigit()]` and `return c` work as they are, also in a
+loop over `enumerate`, `zip` or `reversed` of a text. Keeping an ASCII character asks for no memory,
+and any other a small block. An element of a `list[str]` still takes `word.copy()`. A string literal
+is never freed ([decision 0022](../decisions/0022-str-values.md)), so `for c in "aeiou":` may also
+change each `c`.
 
 The borrow ends with the loop. In Python, `name` still holds the last element after
 `for name in names:`; here a variable that borrowed a non-copy element holds nothing after its
@@ -526,6 +566,10 @@ reach those elements. A function may also give an `InOut` parameter a whole new 
 cannot take one of another shape, so that panics, as whole-array arithmetic on arrays of different
 lengths does. Today the compiler passes such a view as a copy that it writes back after the call,
 which costs one pass over the view each way; roadmap idea I.35 removes the copy.
+
+The `reshape` of an array made in the same expression, `a = Array.arange(6).reshape(2, 3)`, is not a
+borrow: nothing else holds that array, so it moves into its new shape and `a` owns it
+([Keeping a new array in another shape](arrays.md#keeping-a-new-array-in-another-shape)).
 
 Binding a view to a name, `edge = grid[:, 0]`, is an error that suggests `.copy()`. Python
 programmers expect the name to share memory with the array (NumPy's rule), and silently copying

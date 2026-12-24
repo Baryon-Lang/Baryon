@@ -1,0 +1,26 @@
+import fits
+
+
+def tell(diff: fits.FITSDiff) -> None:
+    print(diff.identical, len(diff.diff_hdus))
+    print(diff.report(), end="")
+
+
+def main() -> Raises[None, OSError]:
+    tell(fits.FITSDiff("first.fits", "second.fits"))
+    tell(fits.FITSDiff("first.fits", "third.fits", numdiffs=2, rtol=1e-3))
+    tell(fits.FITSDiff("first.fits", "third.fits", numdiffs=50, atol=0.5, ignore_blank_cards=False))
+    tell(
+        fits.FITSDiff(
+            "first.fits", "third.fits", ignore_hdus=["big", "S*"],
+            ignore_keywords=["date-obs", "NAXIS?", "*T*"], ignore_comments=["OBJECT"],
+            ignore_fields=["size"],
+        )
+    )
+    tell(
+        fits.FITSDiff(
+            "first.fits", "third.fits", ignore_keywords=["*"], ignore_comments=["*"],
+            ignore_fields=["*"], numdiffs=0,
+        )
+    )
+    tell(fits.FITSDiff("first.fits", "first.fits"))

@@ -1,0 +1,310 @@
+//! Windows on Linux, through Xlib (decision 0089). A Wayland desktop shows them too, through
+//! its `XWayland`.
+//!
+//! Each window has its own connection to the screen, so no state is shared between windows and
+//! closing one frees everything it made. A window keeps what it shows ([`Canvas`]) and draws a
+//! part again itself when another window uncovers it.
+//!
+//! Two settings belong to the whole process, because Xlib and C keep them there: what happens
+//! when the server refuses a request, which Xlib answers by ending the program and Baryon by
+//! carrying on, and the language of typed text, `LC_CTYPE`, taken from the person's settings as
+//! any program that takes text does. Baryon's own text never depends on it.
+
+#![allow(unsafe_code, reason = "calls Xlib")]
+
+mod events;
+mod keys;
+mod library;
+mod settings;
+mod typing;
+
+use super::picture::{Area, Canvas};
+use super::{Event, EventKind, Fault, Picture};
+use library::{Calls, Handle, Id, Image};
+use std::collections::VecDeque;
+use std::ffi::{CStr, c_int, c_long, c_uint, c_ulong};
+use std::ptr::{null, null_mut};
+use std::time::{Duration, Instant};
+use typing::Typing;
+
+unsafe extern "C" {
+    /// `poll(2)`: waits for files to have something to read.
+    fn poll(files: *mut Waited, count: c_ulong, milliseconds: c_int) -> c_int;
+}
+
+/// The events a window asks for: keys, buttons, the mouse moving and leaving, parts uncovered,
+/// a new size, and the keyboard coming and going.
+const WANTED: c_long = 0x1 | 0x2 | 0x4 | 0x8 | 0x20 | 0x40 | 0x8000 | 0x2_0000 | 0x20_0000;
+
+/// A file to wait on: `struct pollfd`.
+#[repr(C)]
+struct Waited {
+    /// The file.
+    file: c_int,
+    /// 1, something to read.
+    wanted: i16,
+    /// What happened, written by `poll`.
+    found: i16,
+}
+
+/// An open window and its connection to the screen.
+#[allow(
+    clippy::struct_field_names,
+    reason = "`window` is the X server's number for it"
+)]
+pub(crate) struct Window {
+    /// Xlib's functions.
+    calls: Calls,
+    /// The connection.
+    display: Handle,
+    /// The window.
+    window: Id,
+    /// The settings to draw with.
+    context: Handle,
+    /// What turns keys into text.
+    typing: Typing,
+    /// The name of the message for a closed window.
+    delete: Id,
+    /// How many bits of a pixel hold colour.
+    depth: c_int,
+    /// What the window shows.
+    canvas: Canvas,
+    /// Events read and not given yet.
+    waiting: VecDeque<Event>,
+}
+
+/// Carries on after the server refuses a request, such as one about a window that another
+/// program has destroyed.
+unsafe extern "C" fn carry_on(_display: Handle, _error: Handle) -> c_int {
+    0
+}
+
+impl Window {
+    /// Opens a window named `title` with `width` by `height` pixels inside it, both 1 to 32767.
+    ///
+    /// Cost: a few milliseconds.
+    ///
+    /// # Errors
+    ///
+    /// A [`Fault`] when there is no Xlib, no screen, or a screen without 8-bit colours.
+    pub(crate) fn open(title: &str, width: u32, height: u32) -> Result<Self, Fault> {
+        let calls = Calls::open()?;
+        // SAFETY: it takes nothing and may be called again. From here on, threads may each have
+        // a window; later versions of Xlib do this by themselves.
+        unsafe { (calls.start_threads)() };
+        // SAFETY: a null name takes the screen that `DISPLAY` names.
+        let display = unsafe { (calls.open_display)(null()) };
+        if display.is_null() {
+            return Err(Fault::NoScreen);
+        }
+        // From here on, dropping the window closes the connection.
+        let mut window = Self {
+            calls,
+            display,
+            window: 0,
+            context: null_mut(),
+            typing: Typing::none(),
+            delete: 0,
+            depth: 0,
+            canvas: Canvas::new(width as usize, height as usize),
+            waiting: VecDeque::new(),
+        };
+        window.create(width, height)?;
+        window.set_title(title);
+        window.typing = Typing::open(&window.calls, display, window.window);
+        // SAFETY: the connection and the window are open.
+        unsafe { (window.calls.map)(display, window.window) };
+        // SAFETY: the connection is open.
+        unsafe { (window.calls.flush)(display) };
+        Ok(window)
+    }
+
+    /// Makes the window, not shown yet, and asks for its events.
+    fn create(&mut self, width: u32, height: u32) -> Result<(), Fault> {
+        let (calls, display) = (&self.calls, self.display);
+        // SAFETY: the function takes Xlib's two pointers and touches neither.
+        unsafe { (calls.on_error)(carry_on) };
+        // SAFETY: the connection is open.
+        let screen = unsafe { (calls.screen)(display) };
+        // SAFETY: the connection is open and the screen is its own.
+        let visual = unsafe { (calls.visual)(display, screen) };
+        // SAFETY: Xlib gives the visual of a screen that exists, which lives as long as the
+        // connection.
+        let masks =
+            unsafe { visual.as_ref() }.map(|visual| (visual.red, visual.green, visual.blue));
+        // SAFETY: the connection is open and the screen is its own.
+        self.depth = unsafe { (calls.depth)(display, screen) };
+        if masks != Some((0xff_0000, 0xff00, 0xff)) || self.depth < 24 {
+            return Err(Fault::NotSupported);
+        }
+        // SAFETY: the connection is open and the screen is its own.
+        self.context = unsafe { (calls.context)(display, screen) };
+        // SAFETY: the connection is open and the screen is its own.
+        let root = unsafe { (calls.root)(display, screen) };
+        // SAFETY: the connection is open and the root window is its own.
+        self.window = unsafe { (calls.create_window)(display, root, 0, 0, width, height, 0, 0, 0) };
+        // SAFETY: the connection and the window are open. 0 is no background.
+        unsafe { (calls.background)(display, self.window, 0) };
+        // SAFETY: the connection and the window are open.
+        unsafe { (calls.select_input)(display, self.window, WANTED) };
+        self.delete = self.name(c"WM_DELETE_WINDOW");
+        // SAFETY: the connection and the window are open, and the list holds the one name.
+        unsafe { (calls.protocols)(display, self.window, &raw mut self.delete, 1) };
+        // SAFETY: the connection is open, and null asks for no answer.
+        unsafe { (calls.repeat)(display, 1, null_mut()) };
+        Ok(())
+    }
+
+    /// The server's number for `name`.
+    fn name(&self, name: &CStr) -> Id {
+        // SAFETY: the connection is open and the name ends in a zero byte.
+        unsafe { (self.calls.name)(self.display, name.as_ptr(), 0) }
+    }
+
+    /// Names the window `title`, by both of the properties that desktops read.
+    pub(crate) fn set_title(&mut self, title: &str) {
+        let utf8 = self.name(c"UTF8_STRING");
+        let length = c_int::try_from(title.len()).unwrap_or(c_int::MAX);
+        for property in [c"_NET_WM_NAME", c"WM_NAME"] {
+            let property = self.name(property);
+            // SAFETY: the connection and the window are open, and the text has `length` bytes. 8
+            // is the bits of an element and 0 replaces the old value.
+            unsafe {
+                (self.calls.change)(
+                    self.display,
+                    self.window,
+                    property,
+                    utf8,
+                    8,
+                    0,
+                    title.as_ptr(),
+                    length,
+                )
+            };
+        }
+        // SAFETY: the connection is open.
+        unsafe { (self.calls.flush)(self.display) };
+    }
+
+    /// How many pixels the desktop wants for each unit of a design: 2 on most screens with
+    /// small pixels.
+    pub(crate) fn scale(&self) -> f64 {
+        // SAFETY: the connection is open.
+        let resources = unsafe { (self.calls.resources)(self.display) };
+        if resources.is_null() {
+            return 1.0;
+        }
+        // SAFETY: the text ends in a zero byte and lives as long as the connection.
+        let resources = unsafe { CStr::from_ptr(resources) };
+        settings::scale(&resources.to_string_lossy())
+    }
+
+    /// Draws `picture` with its top-left pixel at (`left`, `top`). What lies outside the window
+    /// is left out.
+    ///
+    /// Cost: about 2 ms for a whole window of 1920 by 1080, and in proportion for a part.
+    pub(crate) fn show(&mut self, picture: &Picture<'_>, left: i64, top: i64) {
+        if let Some(area) = self.canvas.draw(picture, left, top) {
+            self.send(area);
+        }
+    }
+
+    /// Sends the part `area` of the canvas to the screen.
+    fn send(&self, area: Area) {
+        // The canvas is at most 32767 pixels wide and high, as X's own windows are.
+        let int = |value: usize| c_int::try_from(value).unwrap_or(c_int::MAX);
+        let size = |value: usize| c_uint::try_from(value).unwrap_or(c_uint::MAX);
+        let mut image = Image {
+            width: int(self.canvas.width),
+            height: int(self.canvas.height),
+            offset: 0,
+            format: 2,
+            data: self.canvas.pixels.as_ptr().cast(),
+            byte_order: 0,
+            bitmap_unit: 32,
+            bitmap_order: 0,
+            pad: 32,
+            depth: self.depth,
+            row_bytes: int(self.canvas.width * 4),
+            pixel_bits: 32,
+            red: 0xff_0000,
+            green: 0xff00,
+            blue: 0xff,
+            extra: null_mut(),
+            functions: [null(); 6],
+        };
+        // SAFETY: the image is filled in, but for the functions this call sets.
+        if unsafe { (self.calls.init_image)(&raw mut image) } == 0 {
+            return;
+        }
+        let (left, top) = (int(area.left), int(area.top));
+        let (width, height) = (size(area.width), size(area.height));
+        // SAFETY: the connection, the window and the context are open, and the area lies inside
+        // the image, whose pixels live through the call; Xlib only reads them.
+        unsafe {
+            (self.calls.put)(
+                self.display,
+                self.window,
+                self.context,
+                &raw mut image,
+                left,
+                top,
+                left,
+                top,
+                width,
+                height,
+            )
+        };
+        // SAFETY: the connection is open.
+        unsafe { (self.calls.flush)(self.display) };
+    }
+
+    /// The next event, waiting at most `seconds` for one: not at all for 0, and without end for
+    /// infinity. The thread sleeps while it waits.
+    pub(crate) fn next(&mut self, seconds: f64) -> Event {
+        // A wait too long for a clock is one without end.
+        let end = Duration::try_from_secs_f64(seconds.max(0.0))
+            .ok()
+            .and_then(|wait| Instant::now().checked_add(wait));
+        loop {
+            // SAFETY: the connection is open.
+            while unsafe { (self.calls.pending)(self.display) } > 0 {
+                self.read();
+            }
+            if let Some(event) = self.waiting.pop_front() {
+                return event;
+            }
+            let left = end.map(|end| end.saturating_duration_since(Instant::now()));
+            if left == Some(Duration::ZERO) {
+                return Event::new(EventKind::Nothing);
+            }
+            self.wait(left);
+        }
+    }
+
+    /// Sleeps until the server sends something or `time` passes; `None` is without end.
+    fn wait(&self, time: Option<Duration>) {
+        // Rounded up, so a wait of less than a millisecond is not a busy loop.
+        let milliseconds = time.map_or(-1, |time| {
+            c_int::try_from(time.as_micros().div_ceil(1000)).unwrap_or(c_int::MAX)
+        });
+        // SAFETY: the connection is open.
+        let file = unsafe { (self.calls.file)(self.display) };
+        let mut waited = Waited {
+            file,
+            wanted: 1,
+            found: 0,
+        };
+        // SAFETY: the list holds one file, and lives through the call.
+        unsafe { poll(&raw mut waited, 1, milliseconds) };
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        self.typing.close(&self.calls);
+        // SAFETY: the connection is open, and nothing uses it after this. Closing it closes the
+        // window.
+        unsafe { (self.calls.close_display)(self.display) };
+    }
+}

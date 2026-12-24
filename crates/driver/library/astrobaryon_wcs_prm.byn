@@ -7,13 +7,13 @@ from math import isfinite, isnan, nan, pi
 
 from astrobaryon_wcs_project import projection_code
 from astrobaryon_wcs_shapes import shape_code, shape_of
-from astrobaryon_wcs_sphere import Pole, pole
+from astrobaryon_wcs_sphere import pole, pole_at
 from astrobaryon_wcs_steps import Setup
 from astrobaryon_wcs_tpv import no_tpv, tpv_of
 from astrobaryon_wcs_trig import cosd, sind
-from astrobaryon_wcs_types import are_partners, axis_kind, check_linear, partner_type
-from astrobaryon_wcs_types import names_projection, plain_kind, projection_of, spectral_scale
-from astrobaryon_wcs_types import spectral_unit
+from astrobaryon_wcs_types import angle_scale, are_partners, axis_kind, check_linear
+from astrobaryon_wcs_types import names_projection, partner_type, plain_kind, projection_of
+from astrobaryon_wcs_types import spectral_scale, spectral_unit
 
 
 class Wcsprm(Struct):
@@ -247,17 +247,8 @@ def in_standard_units(prm: InOut[Wcsprm]):
     for i in range(prm.naxis):
         if axis_kind(prm.ctype[i]) == 0 and plain_kind(prm.ctype[i]) == 0:
             continue
-        unit = prm.cunit[i].lower()
-        scale = 1.0
-        if unit == "arcmin":
-            scale = 1.0 / 60.0
-        elif unit == "arcsec":
-            scale = 1.0 / 3600.0
-        elif unit == "mas":
-            scale = 1.0 / 3600000.0
-        elif unit == "rad":
-            scale = 180.0 / pi
-        elif unit not in ["", "deg", "degree", "degrees"]:
+        scale = angle_scale(prm.cunit[i])
+        if scale == 0.0:
             continue
         prm.cunit[i] = "deg"
         _scale_axis(prm, i, scale)
@@ -366,7 +357,7 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
     inverse[0, 1] = -matrix[0, 1] / det
     inverse[1, 0] = -matrix[1, 0] / det
     inverse[1, 1] = matrix[0, 0] / det
-    rotation = Pole(alpha=0.0, delta=90.0, phi=0.0)
+    rotation = pole_at(0.0, 90.0, 0.0)
     if first == 0:
         check_linear(prm.ctype[0], prm.cunit[0], 1)
     if second == 0:

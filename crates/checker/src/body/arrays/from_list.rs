@@ -15,6 +15,10 @@
 //! runs. A list of lists held in a variable, `Array(rows)` with `rows: list[list[f64]]`, or a
 //! display with such a list inside it, gives an array of the same rank (roadmap 1.14.14);
 //! lowering checks its lengths when the program runs and panics on a ragged one.
+//!
+//! A tuple written out, at any depth, is read as the list of its items, as `NumPy` reads
+//! `np.array([(1.5, 2, 3), (4, 5, 6)])`, and a list or tuple of arrays written out,
+//! `Array((a, b))`, is `Array.stack` of them (roadmap 1.14.32).
 
 use crate::body::Body;
 use crate::body::calls::Arguments;
@@ -51,13 +55,18 @@ impl<'db> Body<'db> {
         };
         let [values] = arguments.positional.as_slice() else {
             self.untyped(arguments);
+            let hint = self.one_list_note(&arguments.positional);
             return self.lowerer.error(
                 node,
                 "`Array(...)` takes one list",
                 "wrong arguments",
-                Some("for example `Array(values)` with `values: list[f64]`"),
+                Some(&hint),
             );
         };
+        self.list_tuples(*values);
+        if self.displays_arrays(*values) {
+            return self.array_joined(node, "stack", arguments);
+        }
         if self.is_nested_array(*values, expected) {
             return self.nested_array(*values, expected);
         }
@@ -81,7 +90,7 @@ impl<'db> Body<'db> {
             }
             TypeKind::List(element)
                 if matches!(element.kind(self.db), TypeKind::List(_))
-                    && self.tree.kind(*values) != SyntaxKind::List =>
+                    && !self.is_list_display(*values) =>
             {
                 self.nested_type(*values, found)
             }
@@ -96,9 +105,86 @@ impl<'db> Body<'db> {
             _ if relations::is_open(self.db, found) => self.lowerer.unknown(),
             _ => {
                 let message = format!("`Array(...)` takes a list, found `{}`", self.show(found));
-                self.lowerer.error(*values, &message, "not a list", None)
+                let array = matches!(found.kind(self.db), TypeKind::Array { .. });
+                let hint = array.then_some("a new array with the same elements is `a.copy()`");
+                self.lowerer.error(*values, &message, "not a list", hint)
             }
         }
+    }
+
+    /// What to write for `Array(...)` with `arguments`, other than one of them: numbers, lists or
+    /// arrays of one type go in one list, and a type at the end, the `dtype` of `NumPy`'s
+    /// `np.array(values, dtype)`, converts the array.
+    fn one_list_note(&mut self, arguments: &[NodeId]) -> String {
+        if let &[values, dtype] = arguments
+            && self.names_type(dtype)
+        {
+            return format!(
+                "convert the array it makes, `Array({}).astype({})`",
+                self.quoted(values),
+                self.quoted(dtype)
+            );
+        }
+        let types: Option<Vec<_>> = arguments
+            .iter()
+            .map(|&value| self.recorded(value))
+            .collect();
+        let types = types.unwrap_or_default();
+        let numbers = types.iter().all(|&ty| self.is_arithmetic_number(ty));
+        let rows = types.iter().all(|&ty| {
+            ty == types[0] && matches!(ty.kind(self.db), TypeKind::Array { .. } | TypeKind::List(_))
+        });
+        let written: Vec<&str> = arguments
+            .iter()
+            .map(|&value| self.tree.text(value, self.text))
+            .collect();
+        let values = written.join(", ");
+        if !types.is_empty() && (numbers || rows) && values.len() < 40 {
+            return format!("write the values as one list: `Array([{values}])`");
+        }
+        "for example `Array(values)` with `values: list[f64]`".to_owned()
+    }
+
+    /// Marks the tuple display `node`, and those among its items, or among the items of the list
+    /// display `node`, as read as lists, at every depth.
+    fn list_tuples(&mut self, node: NodeId) {
+        if !self.written_out(node) {
+            return;
+        }
+        if self.tree.kind(node) == SyntaxKind::Tuple {
+            self.listed_tuples.insert(node);
+        }
+        let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
+        for item in items {
+            self.list_tuples(item);
+        }
+    }
+
+    /// Whether `node` is a list written out, or a tuple written out that is read as one.
+    fn is_list_display(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::List || self.listed_tuples.contains(&node)
+    }
+
+    /// Whether `values`, a list or tuple written out, holds arrays, by its first item. An item
+    /// that is itself written out is a row of elements, so its type is not asked for.
+    fn displays_arrays(&mut self, values: NodeId) -> bool {
+        if !self.written_out(values) {
+            return false;
+        }
+        let first = self.tree.children_with(values, Role::Item).next();
+        first.is_some_and(|item| {
+            matches!(
+                self.tree.kind(item),
+                SyntaxKind::Name
+                    | SyntaxKind::Attribute
+                    | SyntaxKind::Subscript
+                    | SyntaxKind::Call
+                    | SyntaxKind::BinaryOperation
+                    | SyntaxKind::UnaryOperation
+            ) && self
+                .trial_type(item)
+                .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Array { .. }))
+        })
     }
 
     /// Whether `values`, the argument of `Array(values)`, is a list display with a list
@@ -114,11 +200,11 @@ impl<'db> Body<'db> {
             Some((_, TypeKind::Array { rank, .. })) => *rank >= 2,
             _ => false,
         };
-        let nested_display = self.tree.kind(values) == SyntaxKind::List
+        let nested_display = self.is_list_display(values)
             && self
                 .tree
                 .children_with(values, Role::Item)
-                .any(|item| self.tree.kind(item) == SyntaxKind::List);
+                .any(|item| self.is_list_display(item));
         wanted_rank || nested_display
     }
 
@@ -178,7 +264,7 @@ impl<'db> Body<'db> {
         let mut shape = Vec::new();
         let mut level = Some(values);
         for _ in 0..rank {
-            let Some(list) = level.filter(|&list| self.tree.kind(list) == SyntaxKind::List) else {
+            let Some(list) = level.filter(|&list| self.is_list_display(list)) else {
                 break;
             };
             shape.push(self.tree.children_with(list, Role::Item).count());
@@ -190,7 +276,7 @@ impl<'db> Body<'db> {
     /// Checks the list `node` against `shape`, the lengths from its depth down, `depth` levels
     /// of lists deep.
     fn rectangular_level(&mut self, node: NodeId, shape: &[usize], depth: u32) -> bool {
-        if self.tree.kind(node) != SyntaxKind::List {
+        if !self.is_list_display(node) {
             // A list held in a variable or made by a call is checked when the program runs;
             // an item that is not a list at all has been reported as a list item of the wrong
             // type.

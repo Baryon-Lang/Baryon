@@ -204,9 +204,10 @@ def main() -> Raises[None, ValueError]:
 - **Joining them**: `Time([start, end])` puts times side by side, each moved to the first one's
   scale, or to the one `scale=` names, in the first one's format. `Time(ts, format="jd")` and
   `ts.copy(format="jd")` are the same times in another format.
-- **Making them**: a `list[str]` of texts in any text format one `Time` reads, or a list or array of
-  numbers in any number format, with an optional `val2` array of the same length. The arrays
-  are copied, and each format's own scale is the default, as for one time. Texts with no
+- **Making them**: a `list[str]` or an `Array[str, 1]` of texts in any text format one `Time`
+  reads, so `Time(log.date_obs)` makes them of a frame's column, or a list or array of numbers in
+  any number format, with an optional `val2` array of the same length. The arrays are copied, and
+  each format's own scale is the default, as for one time. Texts with no
   format named take the first of AstroPy's guesses that reads every text, as AstroPy guesses
   for an array, and FITS texts with no scale named take the scale of the first that names one,
   so texts naming two scales are refused. A text or number that cannot be read raises one
@@ -230,8 +231,8 @@ def main() -> Raises[None, ValueError]:
   times in order, `t.argmin()` and `t.argmax()` a position, and `t.argsort()` the positions in
   order, which put another array in the same order, `flux[t.argsort()]`. Each looks past the date as
   one `f64`, so times a picosecond apart are told apart, as in AstroPy; `sort` leaves `t` itself as
-  it is. Times in UTC are averaged in TAI, so a leap second between them counts. The first five
-  panic for no times.
+  it is. Times in UTC are averaged in TAI, so a leap second between them counts. `min`, `max`,
+  `mean`, `argmin` and `argmax` panic for no times.
 - **Counting them**: `t.shape` is `(3,)` and `t.size` 3 for three times, as `len(t)`, with
   `t.ndim` 1 and `t.isscalar` `False`.
 - **Changing scale**: `t.tt`, `t.tdb`, `t.ut1` and the rest, and `t.to_scale(scale, table)`,
@@ -441,7 +442,7 @@ These also differ from AstroPy, each on purpose:
 - **The supported formats are the eighteen in the table** for a `Time`, and `jd` and `sec` for a
   `TimeDelta`. An unknown format's message lists only these; AstroPy's also lists
   `plot_date`, `ymdhms`, `datetime64` and `astropy_time`, which are not built.
-- **`datetime` is text.** Baryon has no `datetime` type, so `t.datetime` gives the text
+- **`datetime` is text.** `t.datetime` gives not a [`datetime`](datetime.md) but the text
   `str(t.datetime)` gives in Python, and `Time(text, format="datetime")` reads that text, or
   `datetime.isoformat()`'s, with a time of day left out or cut after the hour or minute; time
   zones are not read.

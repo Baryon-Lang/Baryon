@@ -94,21 +94,28 @@ def _dated_differ(first: DatedFrame | None, second: DatedFrame | None) -> bool:
     return not same_frame(first, second)
 
 
+def frame_fault(first: SkyCoord[f64], second: SkyCoord[f64]) -> str:
+    """Why `second` is not in the frame of `first`, or no text when it is. As in AstroPy, two
+    positions are in one frame when everything that sets it is equal."""
+    if first._frame_code != second._frame_code:
+        return "one frame: use `transform_to` on the others first"
+    if first._equinox1 != second._equinox1 or first._equinox2 != second._equinox2:
+        return "one frame, and these have different equinoxes"
+    if (first.obstime is None) != (second.obstime is None):
+        return "times of observation for all of them or for none"
+    if _dated_differ(first._attributes.dated, second._attributes.dated):
+        return "one frame, and these differ in time or place"
+    if not same_offset(first._attributes.offset, second._attributes.offset):
+        return "one frame, and these are offsets from two origins"
+    if _attributes_differ(first, second):
+        return "one frame, and these have different attributes"
+    return ""
+
+
 def _one_frame(first: SkyCoord[f64], second: SkyCoord[f64]):
-    """Stops the program when `second` is not in the frame of `first`. As in AstroPy, two positions
-    are in one frame when everything that sets it is equal."""
-    same = first._frame_code == second._frame_code
-    assert same, "a column of positions has one frame: use `transform_to` on the others first"
-    same = first._equinox1 == second._equinox1 and first._equinox2 == second._equinox2
-    assert same, "a column of positions has one frame, and these have different equinoxes"
-    same = (first.obstime is None) == (second.obstime is None)
-    assert same, "a column of positions has times of observation for all of them or for none"
-    apart = _dated_differ(first._attributes.dated, second._attributes.dated)
-    assert not apart, "a column of positions has one frame, and these differ in time or place"
-    same = same_offset(first._attributes.offset, second._attributes.offset)
-    assert same, "a column of positions has one frame, and these are offsets from two origins"
-    apart = _attributes_differ(first, second)
-    assert not apart, "a column of positions has one frame, and these have different attributes"
+    """Stops the program when `second` is not in the frame of `first`."""
+    fault = frame_fault(first, second)
+    assert len(fault) == 0, f"a column of positions has {fault}"
 
 
 def gathered(positions: list[SkyCoord[f64]]) -> SkyCoord[Array[f64, 1]]:
@@ -272,11 +279,12 @@ def _parts(held: HeldMany, vector: bool) -> list[Array[f64, 1]]:
     ]
 
 
-def cells(positions: SkyCoord[Array[f64, 1]]) -> list[str]:
-    """Each position of the rows that `print` shows, as AstroPy prints a column of a table: its
-    longitude and latitude in degrees, and its distance when any row has one, with commas."""
+def cells(positions: SkyCoord[Array[f64, 1]], whole: bool) -> list[str]:
+    """Each position of the rows written, every one when `whole`, as AstroPy prints a column of
+    a table: its longitude and latitude in degrees, and its distance when any row has one, with
+    commas."""
     far = _has_distances(positions)
-    chosen = positions[Array(shown(len(positions)))]
+    chosen = positions[Array(shown(len(positions), whole))]
     parts = _parts(chosen._position, far and _is_vector(positions))
     written: list[str] = []
     for row in range(len(chosen)):

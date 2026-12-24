@@ -1,0 +1,208 @@
+"""Every function of `images.analysis` on two drawn pictures, one line each: the name and a sum of
+the result's numbers, each weighted by its place. `record_analysis.py` prints the same lines with
+scikit-image."""
+
+from images.analysis import (
+    adjust_gamma, adjust_log, adjust_sigmoid, apply_hysteresis_threshold, black_tophat, canny,
+    clear_border, closing, cumulative_distribution, diamond, dilation, disk, equalize_hist,
+    erosion, expand_labels, find_boundaries, find_contours, footprint_rectangle, gaussian,
+    histogram, img_as_float, img_as_ubyte, label, label2rgb, mark_boundaries, opening,
+    peak_local_max, prewitt, regionprops, remove_small_holes, remove_small_objects,
+    rescale_intensity, rgb2gray, roberts, scharr, sobel, threshold_isodata, threshold_li,
+    threshold_local, threshold_mean, threshold_niblack, threshold_otsu, threshold_sauvola,
+    threshold_triangle, threshold_yen, watershed, white_tophat,
+)
+from ndimage import distance_transform_edt
+
+
+
+def out(name: str, a: Array[f64, 2]):
+    """The line of a result with two axes."""
+    total = 0.0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            total += a[i, j] * f64((i * a.shape[1] + j) % 97 + 1)
+    print(f"{name} {a.shape[0]} {a.shape[1]} {total:.8e}")
+
+
+def line(name: str, a: Array[f64, 1]):
+    """The line of a result with one axis."""
+    whole: Array[f64, 2] = Array.zeros((1, len(a)))
+    whole[0, :] = a
+    out(name, whole)
+
+
+def layers(name: str, a: Array[f64, 3]):
+    """The lines of a colour picture, one for each channel."""
+    for channel in range(3):
+        out(f"{name}{channel}", a[:, :, channel].copy())
+
+
+def coins(rows: int, columns: int) -> Array[u8, 2]:
+    """Bright discs, some touching and some cut by the edge, on ground that brightens downward,
+    with a pattern of noise over both."""
+    places = [
+        (20, 22, 14), (24, 52, 12), (22, 90, 16), (58, 18, 10), (60, 44, 13), (66, 66, 12),
+        (56, 100, 15), (94, 30, 12), (88, 120, 9), (84, 84, 3), (40, 70, 2),
+    ]
+    picture: Array[u8, 2] = Array.zeros((rows, columns), dtype=u8)
+    for i in range(rows):
+        for j in range(columns):
+            level = 30 + i // 3 + (i * 73 + j * 151 + i * j * 7) % 23
+            for row, column, radius in places:
+                if (i - row) ** 2 + (j - column) ** 2 <= radius ** 2:
+                    level = 150 + column // 2 + (i * 31 + j * 17) % 29
+            picture[i, j] = u8(level)
+    return picture
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    c = coins(96, 128)
+    m = coins(61, 83)
+    f = gaussian(m, 1.0)
+    rgb: Array[u8, 3] = Array.zeros((61, 83, 3), dtype=u8)
+    for i in range(61):
+        for j in range(83):
+            rgb[i, j, 0] = m[i, j]
+            rgb[i, j, 1] = c[i, j]
+            rgb[i, j, 2] = c[i + 20, j + 30]
+    levels: list[f64] = []
+    for picture in [c.copy(), m.copy()]:
+        levels.append(threshold_otsu(picture))
+        levels.append(threshold_isodata(picture))
+        levels.append(threshold_li(picture))
+        levels.append(threshold_yen(picture))
+        levels.append(threshold_triangle(picture))
+        levels.append(threshold_mean(picture))
+    levels.append(threshold_otsu(f))
+    levels.append(threshold_isodata(f))
+    levels.append(threshold_li(f))
+    levels.append(threshold_yen(f))
+    levels.append(threshold_triangle(f))
+    levels.append(threshold_mean(f))
+    levels.append(threshold_otsu(f, 64))
+    line("levels", Array(levels))
+    for method in ["gaussian", "mean", "median"]:
+        out("local_" + method, threshold_local(c, 35, method, 10.0))
+    out("niblack", threshold_niblack(c, 25, 0.8))
+    out("sauvola", threshold_sauvola(c, 25))
+    out("sauvola_f", threshold_sauvola(f))
+    out("hyst", apply_hysteresis_threshold(sobel(c), 0.1, 0.35).astype(f64))
+    h, mid = histogram(f)
+    line("hist_f", h.astype(f64))
+    line("mid_f", mid)
+    h8, mid8 = histogram(c)
+    line("hist_u", h8.astype(f64))
+    line("mid_u", mid8)
+    out("eq_u", equalize_hist(c))
+    out("eq_f", equalize_hist(f))
+    out("resc_u", rescale_intensity(c, (40.0, 200.0)).astype(f64))
+    out("resc_d", rescale_intensity(c).astype(f64))
+    out("resc_f", rescale_intensity(f, (0.2, 0.7)))
+    out("resc_o", rescale_intensity(c, None, (0.0, 1.0)))
+    out("gamma", adjust_gamma(c, 2.0).astype(f64))
+    out("gamma_f", adjust_gamma(f, 0.5, 1.2))
+    out("log", adjust_log(c, 1.0).astype(f64))
+    out("loginv", adjust_log(c, 1.0, True).astype(f64))
+    out("sig", adjust_sigmoid(c).astype(f64))
+    out("sig_f", adjust_sigmoid(f, 0.4, 5.0, True))
+    out("ubyte", img_as_ubyte(f * 0.77).astype(f64))
+    out("gray", rgb2gray(rgb))
+    out("gauss_u", gaussian(c, 2.0))
+    out("gauss_f", gaussian(f, 1.5))
+    out("sobel", sobel(c))
+    out("sobel0", sobel(f, 0))
+    out("sobel1", sobel(f, 1))
+    out("scharr", scharr(c))
+    out("prewitt", prewitt(c))
+    out("roberts", roberts(c))
+    out("canny", canny(c).astype(f64))
+    out("canny_f", canny(f, 2.0).astype(f64))
+    out("canny_f0", canny(f, 1.0, 0.0, 0.05).astype(f64))
+    out("canny_c", canny(m, 3.0).astype(f64))
+    out("canny_t", canny(m, 2.0, 20.0, 60.0).astype(f64))
+    out("canny_q", canny(m, 2.0, 0.7, 0.9, None, True).astype(f64))
+    out("canny_m", canny(c, 1.0, None, None, c > 60).astype(f64))
+    d3 = disk(3)
+    odd = Array([[True, True, False, True], [False, True, True, False]])
+    out("ero", erosion(c, d3).astype(f64))
+    out("dil", dilation(c, d3).astype(f64))
+    out("ero_e", erosion(c, odd).astype(f64))
+    out("dil_e", dilation(c, odd).astype(f64))
+    out("ope_e", opening(c, odd).astype(f64))
+    out("clo_e", closing(c, odd).astype(f64))
+    out("clo", closing(c > 120, footprint_rectangle((3, 3))).astype(f64))
+    out("ope", opening(f, diamond(2)))
+    out("wth", white_tophat(c, d3).astype(f64))
+    out("bth", black_tophat(c).astype(f64))
+    out("wth_b", white_tophat(c > 120, d3).astype(f64))
+    mask = c > 107
+    lab = label(mask)
+    out("lab", lab.astype(f64))
+    out("lab1", label(mask, 1).astype(f64))
+    out("lab_i", label((c.astype(f64) / 60.0).astype(int)).astype(f64))
+    out("clear", clear_border(mask).astype(f64))
+    out("clear_l", clear_border(lab, 3).astype(f64))
+    out("small", remove_small_objects(mask, 21, 1).astype(f64))
+    out("small_o", remove_small_objects(mask, 21).astype(f64))
+    out("small_l", remove_small_objects(lab, 50).astype(f64))
+    out("holes", remove_small_holes(mask, 30, 2).astype(f64))
+    markers: Array[int, 2] = Array.zeros((c.shape[0], c.shape[1]), dtype=int)
+    markers[c < 30] = 1
+    markers[c > 150] = 2
+    seg = watershed(sobel(c), markers)
+    out("ws", seg.astype(f64))
+    out("ws2", watershed(c, markers, 2, c > 20).astype(f64))
+    clean = remove_small_objects(remove_small_holes(seg == 2, 200), 50)
+    dist = distance_transform_edt(clean)
+    out("dist", dist)
+    peaks = peak_local_max(dist, 7, labels=label(clean))
+    out("peaks_l", peaks.astype(f64))
+    out("peaks", peak_local_max(c, 10).astype(f64))
+    out("peaks3", peak_local_max(f, 3, None, 0.5).astype(f64))
+    out("peaks1", peak_local_max(f).astype(f64))
+    out("peaksn", peak_local_max(f, 5, None, None, False, 20).astype(f64))
+    out("exp", expand_labels(label(clean), 5.0).astype(f64))
+    for mode in ["thick", "inner", "outer"]:
+        out("bound_" + mode, find_boundaries(lab, 1, mode).astype(f64))
+    things = label(clean)
+    rows: Array[f64, 2] = Array.zeros((things.max(), 27))
+    k = 0
+    for r in regionprops(things, c):
+        a, b, e = r.inertia_tensor
+        cy, cx = r.centroid
+        wy, wx = r.centroid_weighted
+        l1, l2 = r.inertia_tensor_eigvals
+        values = [
+            f64(r.label), r.area, r.area_bbox, r.extent, r.area_filled, r.area_convex, r.solidity,
+            r.equivalent_diameter_area, cy, cx, a, b, e, l1, l2, r.axis_major_length,
+            r.axis_minor_length, r.eccentricity, r.orientation, r.perimeter, r.intensity_mean,
+            r.intensity_max, r.intensity_min, wy, wx, f64(r.bbox[0]), f64(r.coords.shape[0]),
+        ]
+        for j in range(27):
+            rows[k, j] = values[j]
+        k += 1
+    out("regions", rows)
+    noisy: Array[f64, 2] = Array.zeros((lab.max(), 4))
+    k = 0
+    for r in regionprops(lab):
+        noisy[k, 0] = r.area_convex
+        noisy[k, 1] = r.perimeter
+        noisy[k, 2] = r.orientation
+        noisy[k, 3] = r.area_filled
+        k += 1
+    out("noisy", noisy)
+    n = 0
+    for contour in find_contours(f, 0.5):
+        out("cont_" + str(n), contour)
+        n += 1
+    for contour in find_contours(c, 100.0, "high", "high"):
+        out("conh_" + str(n), contour)
+        n += 1
+    for contour in find_contours(clean):
+        out("conb_" + str(n), contour)
+        n += 1
+    layers("l2r", label2rgb(things, c))
+    layers("l2r0", label2rgb(things))
+    layers("l2rn", label2rgb(things, c, None, 0.4, 0, None))
+    layers("mark", mark_boundaries(c, things))

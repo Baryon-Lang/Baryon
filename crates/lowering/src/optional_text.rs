@@ -16,7 +16,7 @@ use types::TypeKind;
 
 impl Builder<'_> {
     /// Whether `node` is a text array, with or without missing values.
-    fn is_any_text_array(&self, node: NodeId) -> bool {
+    pub(crate) fn is_any_text_array(&self, node: NodeId) -> bool {
         self.is_text_array(node)
             || self
                 .optional_array_element(node)

@@ -27,16 +27,28 @@ use types::{Primitive, Type, TypeKind};
 const ASTYPE: &str = "for example `a.astype(f32)` or `a.astype(int)`";
 
 impl<'db> Body<'db> {
-    /// `Array.interp(…)`, `Array.arange(…)`, `Array.unravel_index(…)` or another, the
-    /// function `name` of the library's file `module`, checked as a call of it.
+    /// `Array.arange(…)`, `Array.interp(…)`, `Array.indices(…)` and the others of `module`, the
+    /// function `name`, checked as that library file's function of the name.
     pub(super) fn array_library(
         &mut self,
         node: NodeId,
-        (module, name): (&str, &str),
+        module: &str,
+        name: &str,
         arguments: &Arguments,
     ) -> Type<'db> {
-        let callee = format!("Array.{name}");
-        let Some((file, function)) = self.library_function(module, name) else {
+        self.array_library_in(node, (module, name), &format!("Array.{name}"), arguments)
+    }
+
+    /// The call `node` checked as a call of `function` of the library file `<std>/{module}.byn`,
+    /// named `callee` in messages.
+    pub(super) fn array_library_in(
+        &mut self,
+        node: NodeId,
+        (module, function): (&str, &str),
+        callee: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let Some((file, function)) = self.library_function(module, function) else {
             self.untyped(arguments);
             let message = format!("`{callee}` is missing from the standard library");
             return self.lowerer.error(
@@ -46,7 +58,7 @@ impl<'db> Body<'db> {
                 Some("the compiler adds the library's files to every package (decision 0038)"),
             );
         };
-        self.call_item(node, &callee, file, function, arguments)
+        self.call_item(node, callee, file, function, arguments)
     }
 
     /// `a.astype(dtype)` on an `Array` of `element`s of the rank `rank`: one type, positional

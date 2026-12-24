@@ -68,8 +68,7 @@ and `BINARY` and `BINARY2`, which are bytes in base64. A file compressed with gz
 - **The spaces around a text** are not part of it, as in AstroPy. An ECSV file keeps them.
 - **The notes in `info.meta`** are the table's `ID`, name and description, each `PARAM` with its unit,
   and the file's `COOSYS` and `TIMESYS` elements, which say what frame its positions are in and what
-  scale its times are in. A column of angles reads as a plain `Quantity` whatever they say, so look
-  there before making a `SkyCoord` or a `Time` of the columns.
+  scale [its times](#times-and-positions) are in.
 
 Each of these is a `ValueError` that names the file, since going on would lose something:
 
@@ -81,6 +80,87 @@ Each of these is a `ValueError` that names the file, since going on would lose s
 | keeps its rows in another file | `x.vot: the table's rows are in another file, which is not read` |
 | is an archive's answer that the query failed | `x.vot: No table found: `, then what the archive says |
 | is cut short | `x.vot: row 1 is cut short`, or the line and column where the XML stops being well formed |
+
+## Times and positions
+
+AstroPy 8.0.3 refuses to write a column of times or of positions to a VOTable, and reads such columns
+as plain numbers. `Table` follows the format's standard, version 1.4, which has a place for both
+(roadmap 4.2.6.18): a `TIMESYS` element gives the scale of times and the Julian date they count from,
+a `COOSYS` element gives a frame and its equinox, and each column names the element it is in with
+`ref`. Any program that reads VOTables opens the files, AstroPy included.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.table import Table
+from astrobaryon.time import Time
+
+
+class Transit(Struct):
+    middle: Time
+    place: SkyCoord
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    middle = Time("2024-01-01T10:00:00", scale="tdb")
+    place = SkyCoord(ra=10.5 * u.deg, dec=41.0 * u.deg)
+    Table.write(DataFrame([Transit(middle, place)]), "transits.vot", overwrite=True)
+    print(Table.info("transits.vot"))
+    transits: DataFrame[Transit] = Table.read("transits.vot")
+    print(transits.middle.scale, transits.middle.isot, transits.place.galactic.l.deg)
+```
+
+```text
+transits.vot: 1 rows, 3 columns
+name       type      unit
+middle     Time
+place.ra   SkyCoord  deg
+place.dec  SkyCoord  deg
+tdb ['2024-01-01T10:00:00.000'] [121.01374279]
+```
+
+A column is read by a field `Time` when its `TIMESYS` has one of the scales a `Time` has, or an older
+name of one, such as `TDT` for `tt` or `GMT` for `utc`:
+
+| The column holds | The `Time`'s format |
+| --- | --- |
+| Numbers that count from `JD-origin` or `MJD-origin`, in days | `jd` or `mjd` |
+| Numbers that count from another Julian date, such as Gaia's `timeorigin="2455197.5"`, or in another unit of time | `jd`. The date and the numbers are kept apart, so no digit is lost |
+| Years, with no `timeorigin` | `jyear` |
+| Texts, `2024-01-01T10:00:00.5` | `isot`, with the digits the column has room for, or 3 when it does not say |
+
+A field that is a `Quantity`, a float or a `str` reads the same column as it stands, whatever the
+`TIMESYS` says. That is how to read times in a scale `Time` does not have, such as `GPS`.
+
+A field `place: SkyCoord` reads the columns `place.ra` and `place.dec`, with `place.distance` and the
+other parts when they are there, as [in an ECSV file](astrobaryon-table.md#columns-of-positions), and `place.l`
+and `place.b` in a galactic frame. An archive gives its angles names of their own, `ra` and `dec`, so
+read those as two quantities and make the `SkyCoord` of them:
+`SkyCoord(ra=stars.ra, dec=stars.dec, frame="icrs")`. The notes in `info.meta` say which frame they
+are in, and the date they are of, its `epoch`.
+
+A `COOSYS` with an `epoch`, such as `J2016.0`, gives the positions that time of observation, their
+`obstime`, unless the file has a column `place.obstime`.
+
+What `Table.write` makes of each column:
+
+| The column | What the file has |
+| --- | --- |
+| Times in the format `jd`, `mjd`, `jyear` or `jyear_str` | Numbers in days or years. A number of days keeps a `jd` to 40 microseconds and an `mjd` to one |
+| Times in the format `isot`, `iso`, `fits` or `datetime` | Texts, with a `T` between date and time and the digits of the times' `precision`. They come back as `isot` |
+| Positions in ICRS, FK5, FK4, galactic or supergalactic | A column for each part, with a `COOSYS`. The times of observation are a column of their own, `place.obstime` |
+
+A `Time` does not know where its times were taken, so the `refposition` the standard asks for is
+`UNKNOWN`.
+
+Each of these is a `ValueError` that names the file and the column:
+
+- A column read as a `Time` or a `SkyCoord` that names no `TIMESYS` or `COOSYS`, or one with a scale,
+  a date or a frame that is not read. An equinox and an epoch must be years of at most four digits.
+- Positions whose columns name two frames, such as `place.ra` in ICRS and `place.dec` in FK5.
+- An empty cell in either: a `Time` and a `SkyCoord` cannot be missing.
+- Writing times in another format, such as `unix`, or positions in another frame, such as an ecliptic
+  one. The message says what to convert to.
 
 ## Units
 
@@ -123,8 +203,7 @@ def main() -> Raises[None, OSError | ValueError]:
 
 Each of these is a `ValueError`, and nothing is written:
 
-- A column of `Time` or `SkyCoord`. A VOTable keeps their scale and frame apart from the columns, which
-  `Table` does not write yet; an ECSV file holds them. AstroPy refuses them too.
+- Times or positions the format has [no place for](#times-and-positions).
 - A column of `i8`, `u16`, `u32` or `u64`, which the format does not have. Convert it to a wider type.
 - A text with a character XML does not allow, such as the one numbered 0.
 - A path that ends in `.gz`.
@@ -144,6 +223,8 @@ reads in 0.52 seconds from text and 0.70 from `BINARY2`, and writes in 0.83 to 0
 | --- | --- | --- |
 | `QTable.read("stars.vot")` | `stars: DataFrame[Star] = Table.read("stars.vot")` | Columns are found by `name` first, then by `ID`; AstroPy uses `ID` unless `use_names_over_ids=True` |
 | `t.write("stars.vot")` | `Table.write(stars, "stars.vot")` | |
+| `t.write("shots.vot")` with a `Time` or a `SkyCoord` column | `Table.write(shots, "shots.vot")` | AstroPy raises; the file here has [`TIMESYS` and `COOSYS`](#times-and-positions) |
+| `Time(t["time"], format="jd", scale="tcb")` after reading | `time: Time` in the struct | The file gives the scale and the date the numbers count from |
 | `t.write(path, tabledata_format="binary2")` | Not built | The rows are written as text |
 | `Table.read(path, table_id=1)` | Not built | A file of several tables is an error, as it is in AstroPy without `table_id` |
 | `votable.parse(path)`, its resources, groups and links | Not built | `Table.info(path).meta` has the notes above |
@@ -155,3 +236,9 @@ reads in 0.52 seconds from text and 0.70 from `BINARY2`, and writes in 0.83 to 0
 of the three forms, with every type and with missing values, and a file with markup an archive uses,
 whose values are those AstroPy reads. It writes a table of eighteen units again byte for byte, but for
 the comment, and prints the message of each refusal.
+
+`tests/build/table_votable_objects.rs` writes a time in each format and a position in several frames
+and reads them back, and reads an archive's times and positions, which are those AstroPy's `Time` and
+`SkyCoord` make of the same numbers. During development, 400 random files AstroPy wrote, in every
+scale, five frames and the three forms, gave its times to the last bit and its positions to 3e-14
+degrees, and 3,200 damaged ones gave an error or a table, never a crash.

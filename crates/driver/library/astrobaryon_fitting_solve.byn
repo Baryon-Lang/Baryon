@@ -1,0 +1,166 @@
+"""The least-squares solve behind AstroBaryon's `LinearLSQFitter` (roadmap 4.2.14.16): the
+solution of least norm of a system of equations, one row per point, as NumPy's `lstsq` gives it.
+
+Fewer than 1,000 equations, and equations that do not settle every unknown, are solved by the
+singular value decomposition of the whole matrix. More are solved in two steps:
+
+1. `step_factor`, which the step-by-step fitters use too, reduces the equations to a triangle and
+   gives its singular values and their directions V, so that the decomposition works on a matrix
+   as small as the number of unknowns.
+2. The equations are turned once by V, which leaves their columns orthogonal but for rounding, and
+   the small system of the turned columns' products is solved.
+
+Step 2 reads the equations as they were given, so the rounding of step 1 falls out of the solution:
+against 110-digit arithmetic its error is smaller than that of the decomposition of the whole
+matrix, and than NumPy's.
+
+Blocks of equations are shared among the cores and their parts added in order, so the solution has
+the same bits on any number of them. Internal to the standard library.
+"""
+
+from linalg import LinAlgError, svd
+from optimize_trf_factor import TALL, step_factor
+
+# NumPy's machine epsilon for `f64`, `numpy.finfo(float).eps`, which scales `lstsq`'s cutoff.
+_EPSILON: Final = 2.220446049250313e-16
+# How many equations a core takes at a time: few enough to stay in its cache, and to keep the
+# rounding of their sums small.
+_BLOCK: Final = 512
+
+
+class Solution(Struct):
+    """The least-squares solution of a system and what `lstsq` reports about it."""
+
+    values: Array[f64, 1]  # the solution of least norm
+    residuals: Array[f64, 1]  # the sum of squared residuals, or empty below full rank
+    rank: int  # how many singular values are above the cutoff
+    singular_values: Array[f64, 1]  # the singular values, largest first
+
+
+def solved(
+    lhs: Array[f64, 2], rhs: Array[f64, 1], rcond: f64 | None
+) -> Raises[Solution, LinAlgError]:
+    """The least-squares solution of least norm of `lhs @ c = rhs`, as NumPy's
+    `lstsq(lhs, rhs, rcond)`: singular values at most `rcond` times the largest, or
+    `eps * max(m, n)` times it without `rcond`, are taken as 0. The residuals are given, as
+    NumPy gives them, only for a system of full rank with more rows than columns. Raises
+    `LinAlgError` where the decomposition does not converge, as for a NaN."""
+    rows, unknowns = lhs.shape
+    least = _EPSILON * f64(max(rows, unknowns))
+    share = least if rcond is None else rcond
+    if rows >= TALL and rows > unknowns:
+        s, vh = _directions(lhs)
+        if _rank(s, share) == unknowns and _rank(s, least) == unknowns:
+            out = _combined(_nearly_diagonal(_turned_products(lhs, rhs, s, vh)), s, vh)
+            return Solution(out, _missed(lhs, rhs, out), unknowns, s)
+        # Nothing corrects the directions that are left out, so they are found from every row.
+    u, s, vh = svd(lhs, False)
+    rank = _rank(s, share)
+    along: Array[f64, 1] = Array.zeros(rank)
+    for k in range(rank):
+        for i in range(rows):
+            along[k] += u[i, k] * rhs[i]
+    out = _combined(along, s, vh)
+    if rank == unknowns and rows > unknowns:
+        return Solution(out, _missed(lhs, rhs, out), rank, s)
+    return Solution(out, Array.zeros(0), rank, s)
+
+
+def _combined(along: Array[f64, 1], s: Array[f64, 1], vh: Array[f64, 2]) -> Array[f64, 1]:
+    """The unknowns, from the parts `along` the first left singular vectors of the right-hand
+    side."""
+    out: Array[f64, 1] = Array.zeros(vh.shape[1])
+    for k in range(len(along)):
+        weight = along[k] / s[k]
+        for j in range(len(out)):
+            out[j] += weight * vh[k, j]
+    return out
+
+
+def _missed(lhs: Array[f64, 2], rhs: Array[f64, 1], found: Array[f64, 1]) -> Array[f64, 1]:
+    """The sum of the squares of what `lhs @ found` leaves of `rhs`, as an array of one."""
+    total = 0.0
+    for i in range(len(rhs)):
+        miss = rhs[i]
+        for j in range(len(found)):
+            miss -= lhs[i, j] * found[j]
+        total += miss * miss
+    return Array([total])
+
+
+def _directions(
+    lhs: Array[f64, 2]
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], LinAlgError]:
+    """The singular values of `lhs` and, a row for each, the directions they belong to."""
+    none: Array[f64, 1] = Array.zeros(0)
+    try:
+        _, s, vh = step_factor(lhs, none, Array.zeros(lhs.shape[0]))
+        return (s, vh)
+    except ValueError:
+        raise LinAlgError("SVD did not converge")
+
+
+def _rank(s: Array[f64, 1], share: f64) -> int:
+    """How many of the singular values `s` are above `share` times the first."""
+    rank = 0
+    for k in range(s.shape[0]):
+        # LAPACK drops a singular value only when it is at most the cutoff, so a NaN `share`
+        # drops none, as NumPy's `lstsq` keeps them (roadmap 1.9.1201).
+        rank += int(not (s[k] <= share * s[0]))
+    return rank
+
+
+def _turned_products(
+    lhs: Array[f64, 2], rhs: Array[f64, 1], s: Array[f64, 1], vh: Array[f64, 2]
+) -> Array[f64, 2]:
+    """The products of each two columns of `lhs` turned by `vh`, each column divided by its
+    singular value in `s`, and in the last column their products with `rhs`: the identity but for
+    rounding, beside the right-hand side. Only the upper triangle is given."""
+    count, unknowns = lhs.shape
+    blocks = (count + _BLOCK - 1) // _BLOCK
+    parts: Array[f64, 3] = Array.zeros((blocks, unknowns, unknowns + 1))
+    for b in prange(blocks):
+        first = b * _BLOCK
+        size = min(_BLOCK, count - first)
+        column: Array[f64, 1] = Array.zeros(size)
+        turned: Array[f64, 2] = Array.zeros((unknowns + 1, size))
+        turned[unknowns, :] = rhs[first : first + size]
+        for j in range(unknowns):
+            for i in range(size):
+                column[i] = lhs[first + i, j]
+            for k in range(unknowns):
+                share = vh[k, j] / s[k]
+                for i in range(size):
+                    turned[k, i] += share * column[i]
+        for p in range(unknowns):
+            for q in range(p, unknowns + 1):
+                total = 0.0
+                for i in simd(range(size)):
+                    total += turned[p, i] * turned[q, i]
+                parts[b, p, q] = total
+    whole: Array[f64, 2] = Array.zeros((unknowns, unknowns + 1))
+    for b in range(blocks):
+        for p in range(unknowns):
+            for q in range(p, unknowns + 1):
+                whole[p, q] += parts[b, p, q]
+    return whole
+
+
+def _nearly_diagonal(system: Array[f64, 2]) -> Array[f64, 1]:
+    """The solution of the symmetric system whose upper triangle is `system` and whose last
+    column is the right-hand side, by elimination without exchanges, which loses nothing where the
+    matrix is close to the identity."""
+    size = system.shape[0]
+    work = system.copy()
+    for p in range(size):
+        for q in range(p + 1, size):
+            factor = work[p, q] / work[p, p]
+            for k in range(q, size + 1):
+                work[q, k] -= factor * work[p, k]
+    out: Array[f64, 1] = Array.zeros(size)
+    for p in range(size - 1, -1, -1):
+        rest = work[p, size]
+        for q in range(p + 1, size):
+            rest -= work[p, q] * out[q]
+        out[p] = rest / work[p, p]
+    return out

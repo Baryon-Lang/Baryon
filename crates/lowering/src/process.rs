@@ -8,6 +8,7 @@
 //!   [`Builtin::EnvironmentGet`] and a branch on whether the variable is set.
 //! - `time.perf_counter()` and `time.monotonic()` are a call of [`Builtin::MonotonicClock`],
 //!   and `time.time()` one of [`Builtin::WallClock`] (roadmap 1.13.19).
+//! - `time.sleep(seconds)` is a call of [`Builtin::Sleep`] (roadmap 1.7.92).
 //!
 //! [`Builder::standard_call`] also sends the calls of `random` and the `File` methods to their
 //! modules, so the one match over built-ins in `calls` stays short.
@@ -277,6 +278,14 @@ impl<'db> Builder<'db> {
             }
             (("time", "time"), []) => {
                 self.call_builtin(Builtin::WallClock, Vec::new(), place, node);
+            }
+            (("time", "_local_offset"), [seconds]) => {
+                let seconds = Argument::Owned(self.operand(*seconds));
+                self.call_builtin(Builtin::LocalOffset, vec![seconds], place, node);
+            }
+            (("time", "sleep"), [seconds]) => {
+                let seconds = Argument::Owned(self.operand(*seconds));
+                self.call_builtin(Builtin::Sleep, vec![seconds], place, node);
             }
             (("os", "getenv"), [name, rest @ ..]) if rest.len() <= 1 => {
                 self.getenv(place, *name, rest.first().copied(), node);

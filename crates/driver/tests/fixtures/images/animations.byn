@@ -52,12 +52,14 @@ def opened(name: str, count: int) -> Raises[None, OSError | ValueError]:
     samples = Array.fromfile(name + ".raw", u8)
     same = 0
     modes = ""
+    every = Image.open_all(name + ".gif")
     for i in range(count):
         image = Image.open(name + ".gif", page=i)
         colors = image.to_array(u8)
         size = colors.shape[0] * colors.shape[1] * 4
         whole = image.convert("RGBA").to_array(u8).tobytes()
-        same += int((whole == samples[i * size : (i + 1) * size]).all())
+        listed = every[i].convert("RGBA").to_array(u8).tobytes()
+        same += int((whole == samples[i * size : (i + 1) * size]).all() and (listed == whole).all())
         modes = image.mode.copy()
     print(name, same, modes, end=" ")
     try:

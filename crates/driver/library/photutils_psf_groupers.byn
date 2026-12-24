@@ -10,6 +10,7 @@ from byplot import Axes
 from math import isfinite
 
 from photutils_psf_plots import plot_groups
+from photutils_shown import brief_text
 from spatial_kdtree import KDTree
 
 
@@ -72,11 +73,18 @@ class SourceGrouper(Struct, Copy):
                 groups[i] = groups[root]
         return groups
 
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1], *, return_groups_object: Literal[True]
+    ) -> Raises[SourceGroups, ValueError]:
+        """The same as `SourceGroups`, which holds the stars' places beside their groups and
+        counts, sizes and centres of the groups."""
+        return SourceGroups(x, y, self(x, y))
+
 
 class SourceGroups(Struct):
     """Grouped stars, as Photutils' `SourceGroups`: how many groups there are, how large they
-    are and where. Make one from a grouper's result:
-    `SourceGroups(x, y, SourceGrouper(5.0)(x, y))`."""
+    are and where. A grouper makes one, `SourceGrouper(5.0)(x, y, return_groups_object=True)`, and
+    so does `SourceGroups(x, y, groups)` from the numbers of the groups."""
 
     x: Array[f64, 1]  # the stars' `x`
     y: Array[f64, 1]  # the stars' `y`
@@ -155,6 +163,11 @@ class SourceGroups(Struct):
             ax, self.x, self.y, self.groups, ids, self.group_centers, radius, cmap, seed,
             label_groups, label_offset, color, lw,
         )
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [("n_sources", f"{self.n_sources}"), ("n_groups", f"{self.n_groups}")]
+        return "<" + brief_text("SourceGroups", words) + ">"
 
 
 def _check_finite(x: Array[f64, 1], y: Array[f64, 1]) -> Raises[None, ValueError]:

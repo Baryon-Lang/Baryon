@@ -1,30 +1,16 @@
-error: `lambda` is not supported
+error: a `lambda` is written as an argument of a call
  --> expressions.byn:2:14
   |
 2 |     square = lambda x: x * x
   |              ^^^^^^^^^^^^^^^
-  = note: pass a function defined with `def` at the top level of the module instead
-
-error: sets are not supported yet
- --> expressions.byn:4:14
-  |
-4 |     unique = {1, 2}
-  |              ^^^^^^
-  = note: sets are not in version 0; use a `list`
-
-error: sets are not supported yet
- --> expressions.byn:5:15
-  |
-5 |     squares = {x * x for x in items}
-  |               ^^^^^^^^^^^^^^^^^^^^^^
-  = note: sets are not in version 0; use a `list`
+  = note: `sorted(words, key=lambda word: len(word))` runs it and lets go of it; a function to keep, store or return is defined with `def` at the top level of the module
 
 error: generator expressions are not supported
  --> expressions.byn:7:17
   |
-7 |     total = max(x * x for x in items)
+7 |     total = len(x * x for x in items)
   |                 ^^^^^^^^^^^^^^^^^^^^
-  = note: only `sum`, `any` and `all` take one, as their first argument
+  = note: `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `min`, `max` and `join` take one, as their first argument
   = note: write a list comprehension instead: `[x * x for x in items]`
 
 error: generator expressions are not supported
@@ -32,7 +18,7 @@ error: generator expressions are not supported
   |
 8 |     pairs = (x for x in items)
   |             ^^^^^^^^^^^^^^^^^^
-  = note: only `sum`, `any` and `all` take one, as their first argument
+  = note: `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `min`, `max` and `join` take one, as their first argument
   = note: write a list comprehension instead: `[x for x in items]`
 
 error: assignment expressions `:=` are not supported

@@ -1,0 +1,168 @@
+"""The forms a filter is written in, and the way from one to another (roadmap 3.36.1). An internal
+file: a program imports from `signal`.
+
+A filter is its two polynomials `(b, a)`, its zeros, poles and gain `(z, p, k)`, or second-order
+sections, a row `b0 b1 b2 a0 a1 a2` for each. The steps follow SciPy 1.18's `_filter_design.py` and
+`_polyutils.py`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from linalg import LinAlgError, eigvals
+from math import copysign, exp, cos, nan, sin, sqrt
+
+
+class Zpk(Struct):
+    """A filter as its zeros, poles and gain."""
+
+    zeros: list[complex128]
+    """Where the response is zero."""
+    poles: list[complex128]
+    """Where it is infinite."""
+    gain: f64
+    """What the ratio of the two products is multiplied by."""
+
+    def arrays(self) -> tuple[Array[complex128, 1], Array[complex128, 1], f64]:
+        """The three as `output="zpk"` gives them."""
+        return Array(self.zeros), Array(self.poles), self.gain
+
+
+def root_of(z: complex128) -> complex128:
+    """The square root of `z` whose real part is not negative, as `numpy.sqrt` gives it."""
+    size = abs(z)
+    if size == 0.0:
+        return complex(0.0, z.imag)
+    if z.real >= 0.0:
+        real = sqrt((size + z.real) / 2.0)
+        return complex(real, z.imag / (2.0 * real))
+    imaginary = sqrt((size - z.real) / 2.0)
+    return complex(abs(z.imag) / (2.0 * imaginary), copysign(imaginary, z.imag))
+
+
+def value_at(coefficients: Array[f64, 1], z: complex128) -> complex128:
+    """The polynomial with `coefficients`, highest power first, at `z`."""
+    total = complex(0.0, 0.0)
+    for coefficient in coefficients:
+        total = total * z + coefficient
+    return total
+
+
+def times(p: Array[f64, 1], q: Array[f64, 1]) -> Array[f64, 1]:
+    """The coefficients of the product of two polynomials."""
+    product = Array.zeros(len(p) + len(q) - 1)
+    for i in range(len(p)):
+        for j in range(len(q)):
+            product[i + j] += p[i] * q[j]
+    return product
+
+
+def from_roots(roots: list[complex128]) -> Array[f64, 1]:
+    """The coefficients, highest power first, of the polynomial that is zero at `roots` and starts
+    with 1. Its imaginary part, which rounding alone makes where the roots come in conjugate pairs,
+    is dropped."""
+    coefficients = Array.fill(len(roots) + 1, complex(0.0, 0.0))
+    coefficients[0] = complex(1.0, 0.0)
+    for n in range(len(roots)):
+        for k in range(n + 1, 0, -1):
+            coefficients[k] -= roots[n] * coefficients[k - 1]
+    return Array([coefficient.real for coefficient in coefficients])
+
+
+def roots_of(coefficients: Array[f64, 1]) -> list[complex128]:
+    """The roots of the polynomial with `coefficients`, highest power first, as `numpy.roots`: the
+    eigenvalues of its companion matrix, with a 0 for each 0 the coefficients end with."""
+    first = 0
+    last = len(coefficients)
+    while first < last and coefficients[first] == 0.0:
+        first += 1
+    while last > first and coefficients[last - 1] == 0.0:
+        last -= 1
+    degree = last - first - 1
+    roots: list[complex128] = []
+    if degree > 0:
+        companion = Array.zeros((degree, degree))
+        for k in range(degree):
+            companion[0, k] = -coefficients[first + 1 + k] / coefficients[first]
+            if k > 0:
+                companion[k, k - 1] = 1.0
+        try:
+            for root in eigvals(companion):
+                roots.append(root)
+        except LinAlgError:
+            roots = [complex(nan, nan) for _ in range(degree)]
+    if last > first:
+        for _ in range(len(coefficients) - last):
+            roots.append(complex(0.0, 0.0))
+    return roots
+
+
+def normalize(b: Array[f64, 1], a: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The two polynomials divided by the first coefficient of `a` that is not 0, without the
+    zeros either starts with, as `scipy.signal.normalize`. Panics where all of `a` is 0."""
+    start = 0
+    while start < len(a) and a[start] == 0.0:
+        start += 1
+    assert start < len(a), "Denominator must have at least on nonzero element."
+    top = b / a[start]
+    skipped = 0
+    while skipped < len(top) - 1 and abs(top[skipped]) <= 1.0e-14:
+        skipped += 1
+    return top[skipped:].copy(), a[start:] / a[start]
+
+
+def zeros_and_poles(b: Array[f64, 1], a: Array[f64, 1]) -> Zpk:
+    """The zeros, poles and gain of the filter `(b, a)`."""
+    top, bottom = normalize(b, a)
+    gain = top[0]
+    return Zpk(roots_of(top / gain), roots_of(bottom), gain)
+
+
+def polynomials(filter: Zpk) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The two polynomials of `filter`."""
+    return filter.gain * from_roots(filter.zeros), from_roots(filter.poles)
+
+
+def tf2zpk(
+    b: Array[f64, 1], a: Array[f64, 1]
+) -> tuple[Array[complex128, 1], Array[complex128, 1], f64]:
+    """The zeros, poles and gain of the filter `(b, a)`, as `scipy.signal.tf2zpk`."""
+    return zeros_and_poles(b, a).arrays()
+
+
+def held(z: Array[complex128, 1], p: Array[complex128, 1], k: f64) -> Zpk:
+    """A filter given as arrays."""
+    return Zpk([zero for zero in z], [pole for pole in p], k)
+
+
+def zpk2tf(
+    z: Array[complex128, 1], p: Array[complex128, 1], k: f64
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The polynomials `(b, a)` of a filter given by zeros, poles and gain, as
+    `scipy.signal.zpk2tf`. Zeros and poles come alone or in conjugate pairs: the coefficients
+    are real."""
+    return polynomials(held(z, p, k))
+
+
+def sos2tf(sos: Array[f64, 2]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The polynomials `(b, a)` of second-order sections, as `scipy.signal.sos2tf`."""
+    b = Array([1.0])
+    a = Array([1.0])
+    for section in range(sos.shape[0]):
+        b = times(b, sos[section, 0:3])
+        a = times(a, sos[section, 3:6])
+    return b, a
+
+
+def sos2zpk(
+    sos: Array[f64, 2],
+) -> tuple[Array[complex128, 1], Array[complex128, 1], f64]:
+    """The zeros, poles and gain of second-order sections, two of each for every section, as
+    `scipy.signal.sos2zpk`."""
+    zeros: list[complex128] = []
+    poles: list[complex128] = []
+    gain = 1.0
+    for section in range(sos.shape[0]):
+        part = zeros_and_poles(sos[section, 0:3], sos[section, 3:6])
+        gain *= part.gain
+        for k in range(2):
+            zeros.append(part.zeros[k] if k < len(part.zeros) else complex(0.0, 0.0))
+            poles.append(part.poles[k] if k < len(part.poles) else complex(0.0, 0.0))
+    return Array(zeros), Array(poles), gain

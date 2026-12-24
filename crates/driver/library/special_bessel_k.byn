@@ -1,0 +1,156 @@
+"""The modified Bessel function of the second kind by itself for `special` (roadmap 3.18.40):
+K_ν(x) for ν of 0 or more and x above 0, by Temme's series below x = 2, Steed's continued fraction
+from there and Hankel's expansion far past the order, and the recurrence upwards in the order.
+`special_bessel_steed` takes the same steps for I and K together.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import cosh, exp, fabs, pi, sin, sinh, sqrt
+from special_bessel_far import far_order_ik, hankel_k
+from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, log_half
+from special_common import times_power_of_two
+from special_gamma_fitted import rgamma_near_one
+
+_EPSILON: Final = 1.0e-16  # the relative size at which a continued fraction or series stops
+_PLAIN_EXPONENT: Final = 600.0  # up to it, K times e⁻ˣ stays well above the smallest `f64`
+_STEPS: Final = 1000000  # a bound on the steps of the continued fraction, about 1 + 30/x
+
+
+def temme_gammas(mu: f64) -> tuple[f64, f64, f64, f64]:
+    """For |μ| at most ½: Temme's Γ₁ = (1/Γ(1 − μ) − 1/Γ(1 + μ))/(2μ), Γ₂ = (1/Γ(1 − μ) +
+    1/Γ(1 + μ))/2, 1/Γ(1 + μ) and 1/Γ(1 − μ). Γ₁ is −γ at μ = 0; elsewhere its two terms are
+    each 1/Γ − 1 from the Taylor series, whose odd parts, which Γ₁ keeps, never cancel."""
+    plus = rgamma_near_one(mu)
+    minus = rgamma_near_one(-mu)
+    first = -EULER
+    if mu != 0.0:
+        first = (minus - plus) / (2.0 * mu)
+    return first, 1.0 + (minus + plus) / 2.0, 1.0 + plus, 1.0 + minus
+
+
+def bessel_k(nu: f64, x: f64, scaled: bool) -> f64:
+    """K_ν(x), or K_ν(x) eˣ when `scaled`, for `nu` of 0 or more and `x` above 0: the steps of
+    `special_bessel_steed.bessel_ik_parts` that K needs. I needs K, but K does not
+    need I, whose continued fraction takes about x steps, so `kv` alone costs a third of the
+    two (roadmap 3.18.40)."""
+    if nu > MOST_STEPS and not (x >= 30.0 and x > nu * nu):
+        i, k, i_slope, k_slope = far_order_ik(nu, x, scaled)
+        return k
+    whole = 0
+    mu = nu
+    if x >= 30.0 and x > nu * nu:
+        k_mu = hankel_k(nu, x)
+        k_next = 0.0
+    else:
+        whole = int(nu + 0.5)
+        mu = nu - whole
+        k_mu, k_next = low_order_k(mu, x, True)
+    power = 0
+    if not scaled:
+        fraction = 1.0
+        if x <= _PLAIN_EXPONENT:
+            fraction = exp(-x)
+        else:
+            fraction, power = exp_minus(x)
+        k_mu *= fraction
+        k_next *= fraction
+    k_mu, k_next, lifted = k_up(mu, whole, x, k_mu, k_next)
+    return times_power_of_two(k_mu, power + lifted)
+
+
+def low_order_k(mu: f64, x: f64, scaled: bool) -> tuple[f64, f64]:
+    """K_μ(x) and K_{μ+1}(x) for |μ| at most ½, times eˣ when `scaled` or from x = 2."""
+    if x >= 2.0:
+        return steed_k(mu, x)
+    k_mu, k_next = _temme_k(mu, x)
+    if scaled:
+        growth = exp(x)
+        return k_mu * growth, k_next * growth
+    return k_mu, k_next
+
+
+def k_up(mu: f64, whole: int, x: f64, k_mu: f64, k_next: f64) -> tuple[f64, f64, int]:
+    """K at the orders μ + `whole` and one above, from K_μ and K_{μ+1}, by the recurrence
+    K_{ν+1} = (2ν/x) K_ν + K_{ν−1}, as fractions times 2 to the last value returned."""
+    power = 0
+    for level in range(1, whole + 1):
+        # One quotient: a rounded 2/x in each step erred ν times alike (roadmap 1.9.378).
+        following = 2.0 * (mu + level) / x * k_next + k_mu
+        k_mu = k_next
+        k_next = following
+        if fabs(k_next) > TWO_TO_600:
+            k_mu *= TWO_TO_MINUS_600
+            k_next *= TWO_TO_MINUS_600
+            power += 600
+    return k_mu, k_next, power
+
+
+def _temme_k(mu: f64, x: f64) -> tuple[f64, f64]:
+    """K_μ(x) and K_{μ+1}(x) for |μ| at most ½ and `x` below 2, by Temme's series (Numerical
+    Recipes 6.7.39 to 6.7.43)."""
+    half = x / 2.0
+    angle = pi * mu
+    fact = 1.0
+    if fabs(angle) >= _EPSILON:
+        fact = angle / sin(angle)
+    d = -log_half(x)
+    e = mu * d
+    fact2 = 1.0
+    if fabs(e) >= _EPSILON:
+        fact2 = sinh(e) / e
+    first, second, plus, minus = temme_gammas(mu)
+    f = fact * (first * cosh(e) + second * fact2 * d)
+    total = f
+    e = exp(e)
+    p = 0.5 * e / plus
+    q = 0.5 / (e * minus)
+    c = 1.0
+    d = half * half
+    total_next = p
+    for i in range(1, 200):
+        f = (i * f + p + q) / (i * i - mu * mu)
+        c *= d / i
+        p /= i - mu
+        q /= i + mu
+        term = c * f
+        total += term
+        total_next += c * (p - i * f)
+        if fabs(term) < fabs(total) * _EPSILON:
+            break
+    return total, total_next * 2.0 / x
+
+
+def steed_k(mu: f64, x: f64) -> tuple[f64, f64]:
+    """K_μ(x) eˣ and K_{μ+1}(x) eˣ for |μ| at most ½ and `x` from 2, by Steed's CF2 in Temme's
+    form (Numerical Recipes 6.7.47 to 6.7.50), summing the series for the scale at the same
+    time: about 1 + 30/x steps. Its Cₙ and qₙ are carried as the products Cₙ qₙ₋₁ and Cₙ qₙ, the
+    second the next term of the sum, which takes one division where the two apart take two."""
+    b = 2.0 * (1.0 + x)
+    d = 1.0 / b
+    h = d
+    delta = d
+    a1 = 0.25 - mu * mu
+    q = a1
+    before = 0.0
+    term = a1
+    a = -a1
+    s = 1.0 + q * delta
+    for i in range(1, _STEPS):
+        a -= 2.0 * i
+        inverse = 1.0 / (i + 1.0)
+        following = (b * term - before) * inverse
+        before = -a * term * inverse
+        term = following
+        q += following
+        b += 2.0
+        d = 1.0 / (b + a * d)
+        delta = (b * d - 1.0) * delta
+        h += delta
+        change = q * delta
+        s += change
+        if fabs(change) < _EPSILON * fabs(s):
+            break
+    k_mu = sqrt(pi / (2.0 * x)) / s
+    k_next = k_mu * (mu + x + 0.5 - a1 * h) * (1.0 / x)
+    return k_mu, k_next

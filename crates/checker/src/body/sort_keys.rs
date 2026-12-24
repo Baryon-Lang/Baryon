@@ -23,9 +23,10 @@ impl<'db> Body<'db> {
 
     /// The type of `value`, given as `key=`, before [`sorted_by`](Self::sorted_by) checks it.
     /// A built-in, `len` or `str.lower`, has no value of its own, which is an error anywhere
-    /// else, so its type here is the unknown one.
+    /// else, so its type here is the unknown one, and so is a lambda's, whose parameter's type is
+    /// the element's.
     pub(super) fn sort_key(&mut self, value: NodeId) -> Type<'db> {
-        if self.names_built_in(value) {
+        if self.names_built_in(value) || self.tree.kind(value) == SyntaxKind::Lambda {
             return self.lowerer.unknown();
         }
         self.expression(value, None)
@@ -44,6 +45,13 @@ impl<'db> Body<'db> {
         if relations::is_unknown(self.db, element) {
             return result;
         }
+        let found = if self.tree.kind(value) == SyntaxKind::Lambda {
+            let found = self.lambda_of(value, (&[element], &[Mode::Borrow]), None);
+            self.typed.expressions.insert(Key(value), found);
+            found
+        } else {
+            found
+        };
         if self.built_in_key(value, element) {
             return result;
         }
@@ -126,11 +134,14 @@ impl<'db> Body<'db> {
     }
 
     /// Whether a sort can compare values of `ty`: a number that is not complex, a `bool`, a
-    /// `str`, or a tuple of those.
+    /// `str`, a type parameter bound by `Number` or `Float`, or a tuple of those.
     pub(super) fn has_order(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(primitive) => !matches!(primitive, Primitive::Complex(_)),
             TypeKind::Str | TypeKind::Unknown => true,
+            TypeKind::Parameter { .. } => self.is_ordered_parameter(ty),
+            // The quantities of one list have one unit, so their numbers order them.
+            TypeKind::Quantity { value, .. } => self.has_order(*value),
             TypeKind::Tuple(items) => !items.is_empty() && items.iter().all(|&i| self.has_order(i)),
             _ => false,
         }
@@ -139,12 +150,16 @@ impl<'db> Body<'db> {
     /// Reports at `node` a sort without a key, by `callee`, of `list`, a list of `item`s that
     /// have no order.
     pub(super) fn sorts(&mut self, node: NodeId, callee: &str, list: Type<'db>, item: Type<'db>) {
+        if self.without_order(callee, node, item).is_some() {
+            return;
+        }
         if self.complex(item).is_some() {
             let message = format!("`{callee}` is not defined on complex numbers");
             let hint = "complex numbers have no order; sort by their moduli, `key=abs`";
             self.lowerer
                 .error(node, &message, "complex numbers", Some(hint));
-        } else if !self.has_order(item) && !relations::is_open(self.db, item) {
+        } else if !self.has_order(item) && !self.is_path(item) && !relations::is_open(self.db, item)
+        {
             let message = format!("`{callee}` of a `{}` is not built yet", self.show(list));
             let hint = "a list of numbers, `bool`s, `str`s or tuples of those can be sorted; give \
                         `key=` for any other";
@@ -178,6 +193,7 @@ impl<'db> Body<'db> {
                 item: Item::new(self.db, self.lowerer.package, file, name),
                 type_arguments,
                 callable,
+                captures: Vec::new(),
             },
         );
         self.typed.expressions.insert(Key(value), ty);

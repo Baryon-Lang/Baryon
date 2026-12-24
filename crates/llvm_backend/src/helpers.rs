@@ -1,5 +1,6 @@
-//! Small functions of a program that a loop calls and that take an exponential, a sine or a
-//! cosine, such as `def bell(z: f64) -> f64: return exp(-0.5 * z * z)` (roadmap 1.13.29).
+//! Small functions of a program that a loop calls and that take one of the functions the
+//! `eight_lanes` module has a form of eight for, such as
+//! `def bell(z: f64) -> f64: return exp(-0.5 * z * z)` (roadmap 1.13.29).
 //!
 //! LLVM puts such a function into the loop that calls it, and could then compute eight of its
 //! calls at once as in a loop that holds the mathematics itself (the `eight_lanes` module), if
@@ -53,7 +54,7 @@ const LARGEST: usize = 100;
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Helper<'db> {
-    /// Whether it takes an exponential, a sine or a cosine of an `f64` itself.
+    /// Whether it takes a function of an `f64` that has a form for eight numbers itself.
     pub mathematics: bool,
     /// The functions it calls, with their type arguments. It qualifies only if they all do.
     pub calls: Vec<(Item<'db>, Vec<Type<'db>>)>,
@@ -156,8 +157,8 @@ fn has_loop(body: &Body<'_>) -> bool {
 }
 
 /// Answers whether LLVM can compute eight calls of a function, at these type arguments, at once:
-/// `None` when it cannot, and otherwise whether the function, or one it calls, takes an
-/// exponential, a sine or a cosine.
+/// `None` when it cannot, and otherwise whether the function, or one it calls, takes one
+/// that has a form for eight numbers.
 pub type FindHelper<'a, 'db> = dyn Fn(Item<'db>, &[Type<'db>]) -> Option<bool> + 'a;
 
 /// The callback a module without [`Module::helpers`] uses: nothing is known of any function.

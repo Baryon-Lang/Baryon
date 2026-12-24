@@ -1,7 +1,10 @@
 //! Tests that a function of eight numbers gives the bits of the function of one, in every lane
 //! and on every path.
 
-use super::{Arguments, LANES, Two, cos, exp, finish, sin, sin_and_cos};
+use super::{
+    Arguments, LANES, Two, atan, atan2, cos, exp, finish, finish_two, hypot, log, log2, log10, pow,
+    sin, sin_and_cos,
+};
 use crate::rounded;
 
 /// The recorded arguments and results of the functions of one number.
@@ -29,10 +32,14 @@ fn half<const COSINE: usize>(
 }
 
 /// The functions to compare.
-const FUNCTIONS: [Function; 5] = [
+const FUNCTIONS: [Function; 9] = [
     ("exp", rounded::exp, exp),
+    ("log", rounded::log, log),
+    ("log2", rounded::log2, log2),
+    ("log10", rounded::log10, log10),
     ("sin", rounded::sin, sin),
     ("cos", rounded::cos, cos),
+    ("atan", rounded::atan, atan),
     ("sin beside cos", rounded::sin, half::<0>),
     ("cos beside sin", rounded::cos, half::<1>),
 ];
@@ -56,6 +63,11 @@ fn next(state: &mut u64) -> u64 {
     bits = (bits ^ (bits >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     bits = (bits ^ (bits >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     bits ^ (bits >> 31)
+}
+
+/// A random whole number from 0 to `end`, less 1.
+fn below(state: &mut u64, end: u64) -> i32 {
+    i32::try_from(next(state) % end).expect("a small number")
 }
 
 /// A random float between `-size` and `size`.
@@ -166,6 +178,181 @@ fn unsettled_lanes_are_computed_one_by_one() {
     }
 }
 
+/// Checks `pow` on `pairs` of a base and an exponent, eight at a time.
+fn check_powers(pairs: &[(f64, f64)]) {
+    for group in pairs.chunks(LANES) {
+        let mut bases = [0.75; LANES];
+        let mut exponents = [0.25; LANES];
+        for (lane, &(x, y)) in group.iter().enumerate() {
+            (bases[lane], exponents[lane]) = (x, y);
+        }
+        let (x, y) = (registers(bases), registers(exponents));
+        let mut results = [0.0; LANES];
+        pow(
+            &mut results,
+            x[0],
+            x[1],
+            x[2],
+            x[3],
+            y[0],
+            y[1],
+            y[2],
+            y[3],
+            ALL,
+        );
+        for ((x, y), result) in bases.into_iter().zip(exponents).zip(results) {
+            let expected = rounded::pow(x, y);
+            assert!(
+                result.to_bits() == expected.to_bits() || result.is_nan() && expected.is_nan(),
+                "pow({x:e}, {y:e}) is {result:e} in a lane and {expected:e} alone"
+            );
+        }
+    }
+}
+
+/// `pair` in each lane in turn, beside ordinary numbers.
+fn in_every_lane(pair: (f64, f64)) -> impl Iterator<Item = (f64, f64)> {
+    (0..LANES * LANES).map(move |place| {
+        if place % (LANES + 1) == 0 {
+            pair
+        } else {
+            (1.5, -2.25)
+        }
+    })
+}
+
+/// The recorded powers, hard cases among them, and powers so close to 1.0 that only MPFR told
+/// their last digit (issues #2225 and #2253), in every lane.
+#[test]
+fn recorded_powers_give_the_bits_of_one_number_in_every_lane() {
+    let bits = |bits: &str| f64::from_bits(u64::from_str_radix(bits, 16).expect("a float's bits"));
+    let mut pairs: Vec<(f64, f64)> = VALUES
+        .lines()
+        .filter_map(|line| line.strip_prefix("pow "))
+        .map(|line| {
+            let mut words = line.split_whitespace().map(bits);
+            (words.next().expect("x"), words.next().expect("y"))
+        })
+        .collect();
+    assert!(pairs.len() > 900, "only {} pairs", pairs.len());
+    pairs.extend(
+        [
+            (0x4129_7b40_0000_0000, 0x3c62_c665_efd9_62b2),
+            (0x4015_3000_0000_0000, 0xbc83_31df_488f_1140),
+            (0x3fe0_0800_0000_0000, 0xbcc1_5c78_6d64_a165),
+            (0x3fb2_ba50_0000_0000, 0x3cb0_d32d_9a94_1277),
+        ]
+        .map(|(x, y)| (f64::from_bits(x), f64::from_bits(y))),
+    );
+    pairs.extend((1..200).map(|k| {
+        let x = 1.0 - f64::from(k) * 2.0_f64.powi(-53);
+        (x, -x)
+    }));
+    let everywhere: Vec<(f64, f64)> = pairs.into_iter().flat_map(in_every_lane).collect();
+    check_powers(&everywhere);
+}
+
+/// Both sides of every bound the lanes test, zeros, infinities and NaN, each base with each
+/// exponent.
+#[test]
+fn edges_of_powers_give_the_bits_of_one_number() {
+    let around = |bounds: &[f64]| -> Vec<f64> {
+        let near = |&x: &f64| [x.next_down(), x, x.next_up()];
+        let sizes = bounds.iter().flat_map(near);
+        sizes.flat_map(|x| [x, -x]).collect()
+    };
+    let bases = around(&[
+        0.0,
+        f64::from_bits(1),
+        f64::MIN_POSITIVE,
+        1.0e-9,
+        0.5,
+        1.0,
+        2.0,
+        3.0,
+        f64::MAX,
+        f64::INFINITY,
+        f64::NAN,
+    ]);
+    let exponents = around(&[
+        0.0,
+        2.0_f64.powi(-65),
+        2.0_f64.powi(-53),
+        2.0_f64.powi(-30),
+        0.25,
+        0.5,
+        1.0,
+        2.0,
+        3.0,
+        644.0,
+        1021.0,
+        1022.0,
+        1024.0,
+        1074.0,
+        2.0_f64.powi(53),
+        2.0_f64.powi(65),
+        f64::INFINITY,
+        f64::NAN,
+    ]);
+    let pairs: Vec<(f64, f64)> = bases
+        .iter()
+        .flat_map(|&x| exponents.iter().map(move |&y| (x, y)))
+        .collect();
+    check_powers(&pairs);
+}
+
+/// Random powers of ordinary sizes, with exponents near zero, bases near 1.0, results near the
+/// largest and the smallest floats, and random bits.
+#[test]
+fn random_powers_give_the_bits_of_one_number() {
+    let mut state = 2;
+    let mut pairs = Vec::new();
+    for _ in 0..20_000 {
+        let x = between(&mut state, 50.0).abs();
+        let beside = 1.0 + between(&mut state, 1.0) * 2.0_f64.powi(-below(&mut state, 52));
+        let small = between(&mut state, 1.0) * 2.0_f64.powi(-below(&mut state, 70));
+        let limit = [1022.0, -1021.0, -1070.0][below(&mut state, 3).unsigned_abs() as usize];
+        pairs.extend([
+            (x, between(&mut state, 8.0)),
+            (x, 0.25),
+            (x, small),
+            (beside, 1.0 / small),
+            (beside, between(&mut state, 1000.0)),
+            (x, (limit + between(&mut state, 3.0)) / x.log2()),
+            (x.trunc(), f64::from(below(&mut state, 20))),
+            (
+                f64::from_bits(next(&mut state)),
+                f64::from_bits(next(&mut state)),
+            ),
+        ]);
+    }
+    // Each kind of pair in each lane: the kinds come in eights too.
+    pairs.push((2.0, 0.5));
+    let shifted: Vec<(f64, f64)> = pairs.iter().copied().skip(3).collect();
+    check_powers(&pairs);
+    check_powers(&shifted);
+}
+
+/// `finish_two` computes exactly the lanes that are not marked.
+#[test]
+fn unsettled_powers_are_computed_one_by_one() {
+    let bases = [0.0, 0.5, -1.0, 2.0, 1e-20, 700.0, f64::INFINITY, -800.0];
+    let exponents = [2.0, -1.0, 3.0, 0.5, 4.0, 0.0, -1.0, 2.0];
+    for settled in [0, 0b1000_0001, 0b0101_1010, 0b1111_1110] {
+        let mut results = [-1.0; LANES];
+        let (x, y) = (registers(bases), registers(exponents));
+        finish_two(&mut results, x, y, settled, rounded::pow);
+        for (lane, result) in results.into_iter().enumerate() {
+            let expected = if settled >> lane & 1 == 1 {
+                -1.0
+            } else {
+                rounded::pow(bases[lane], exponents[lane])
+            };
+            assert_eq!(result.to_bits(), expected.to_bits(), "lane {lane}");
+        }
+    }
+}
+
 /// The lanes a caller needs are right beside others that hold a NaN or a number the lanes would
 /// leave to the function of one.
 #[test]
@@ -185,10 +372,176 @@ fn needed_lanes_are_right_whatever_the_others_hold() {
             eight(&mut results, first, second, third, fourth, needed);
             for (lane, (x, result)) in floats.into_iter().zip(results).enumerate() {
                 assert!(
-                    needed >> lane & 1 == 0 || result.to_bits() == one(x).to_bits(),
+                    needed >> lane & 1 == 0
+                        || result.to_bits() == one(x).to_bits()
+                        || result.is_nan() && one(x).is_nan(),
                     "{name}({x:e}) is {result:e} in lane {lane} of those in {needed:#b}"
                 );
             }
         }
     }
+}
+
+/// The powers a caller needs are right beside others of random bits.
+#[test]
+fn needed_powers_are_right_whatever_the_others_hold() {
+    let mut state = 3;
+    for needed in 0..=ALL {
+        let mut random = |size: f64| -> [f64; LANES] {
+            std::array::from_fn(|lane| {
+                if needed >> lane & 1 == 1 {
+                    between(&mut state, size).abs()
+                } else {
+                    f64::from_bits(next(&mut state))
+                }
+            })
+        };
+        let (bases, exponents) = (random(50.0), random(8.0));
+        let (x, y) = (registers(bases), registers(exponents));
+        let mut results = [0.0; LANES];
+        pow(
+            &mut results,
+            x[0],
+            x[1],
+            x[2],
+            x[3],
+            y[0],
+            y[1],
+            y[2],
+            y[3],
+            needed,
+        );
+        for (lane, result) in results.into_iter().enumerate() {
+            let (x, y) = (bases[lane], exponents[lane]);
+            assert!(
+                needed >> lane & 1 == 0 || result.to_bits() == rounded::pow(x, y).to_bits(),
+                "pow({x:e}, {y:e}) is {result:e} in lane {lane} of those in {needed:#b}"
+            );
+        }
+    }
+}
+
+/// Checks `atan2` and `hypot` on `points`, an ordinate and an abscissa each, eight at a time.
+fn check_points(points: &[(f64, f64)]) {
+    for group in points.chunks(LANES) {
+        let mut ordinates = [0.75; LANES];
+        let mut abscissas = [0.25; LANES];
+        for (lane, &(y, x)) in group.iter().enumerate() {
+            (ordinates[lane], abscissas[lane]) = (y, x);
+        }
+        let (y, x) = (registers(ordinates), registers(abscissas));
+        let mut angles = [0.0; LANES];
+        atan2(
+            &mut angles,
+            y[0],
+            y[1],
+            y[2],
+            y[3],
+            x[0],
+            x[1],
+            x[2],
+            x[3],
+            ALL,
+        );
+        let mut distances = [0.0; LANES];
+        hypot(
+            &mut distances,
+            y[0],
+            y[1],
+            y[2],
+            y[3],
+            x[0],
+            x[1],
+            x[2],
+            x[3],
+            ALL,
+        );
+        for (lane, (y, x)) in ordinates.into_iter().zip(abscissas).enumerate() {
+            for (name, result, expected) in [
+                ("atan2", angles[lane], rounded::atan2(y, x)),
+                ("hypot", distances[lane], rounded::hypot(y, x)),
+            ] {
+                assert!(
+                    result.to_bits() == expected.to_bits() || result.is_nan() && expected.is_nan(),
+                    "{name}({y:e}, {x:e}) is {result:e} in a lane and {expected:e} alone"
+                );
+            }
+        }
+    }
+}
+
+/// The recorded points and sides, hard cases among them, in all four quarters of the plane.
+#[test]
+fn recorded_points_give_the_bits_of_one_number() {
+    let bits = |bits: &str| f64::from_bits(u64::from_str_radix(bits, 16).expect("a float's bits"));
+    let points: Vec<(f64, f64)> = VALUES
+        .lines()
+        .filter_map(|line| line.strip_prefix("atan2 ").or(line.strip_prefix("hypot ")))
+        .flat_map(|line| {
+            let mut words = line.split_whitespace().map(bits);
+            let (y, x) = (words.next().expect("y"), words.next().expect("x"));
+            [(y, x), (-y, x), (y, -x), (-y, -x), (x, y)]
+        })
+        .collect();
+    assert!(points.len() > 4000, "only {} points", points.len());
+    check_points(&points);
+}
+
+/// Zeros of both signs, infinities, NaN, the ends of the floats and both sides of every bound the
+/// lanes test, each with each and in every lane; and steps of 1/64 in the ratio, where the table's
+/// entry changes.
+#[test]
+fn points_on_edges_give_the_bits_of_one_number_in_every_lane() {
+    let bounds = [
+        0.0,
+        f64::from_bits(1),
+        f64::MIN_POSITIVE,
+        2.0_f64.powi(-800),
+        2.0_f64.powi(-400),
+        2.0_f64.powi(-53),
+        2.0_f64.powi(-28),
+        2.0_f64.powi(-27),
+        1.0,
+        2.0_f64.powi(28),
+        2.0_f64.powi(53),
+        2.0_f64.powi(500),
+        2.0_f64.powi(900),
+        f64::MAX,
+        f64::INFINITY,
+        f64::NAN,
+    ];
+    let edges: Vec<f64> = (bounds.into_iter())
+        .flat_map(|bound| [bound.next_down(), bound, bound.next_up()])
+        .flat_map(|bound| [bound, -bound])
+        .collect();
+    let mut points: Vec<(f64, f64)> = (edges.iter())
+        .flat_map(|&y| edges.iter().map(move |&x| (y, x)))
+        .flat_map(in_every_lane)
+        .collect();
+    for step in 0..=128 {
+        let ratio = f64::from(step) / 128.0;
+        for y in [ratio.next_down(), ratio, ratio.next_up()] {
+            points.extend([(y, 1.0), (-y, 3.0), (1.0, -y), (-7.0, -y)]);
+        }
+    }
+    check_points(&points);
+}
+
+/// Random points of ordinary sizes, near and far, and random bits.
+#[test]
+fn random_points_give_the_bits_of_one_number() {
+    let mut state = 3;
+    let mut points: Vec<(f64, f64)> = (0..20_000)
+        .map(|_| {
+            let y = f64::from_bits(next(&mut state));
+            (y, f64::from_bits(next(&mut state)))
+        })
+        .collect();
+    for (first, second) in [(1.0, 1.0), (1e-9, 1.0), (1.0, 1e-6), (1e150, 1e155)] {
+        points.extend((0..50_000).map(|_| {
+            let y = between(&mut state, first);
+            (y, between(&mut state, second))
+        }));
+    }
+    check_points(&points);
 }

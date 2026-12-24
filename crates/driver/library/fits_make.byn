@@ -16,6 +16,7 @@ from fits_files import card_change, card_set, sums_set
 from fits_header_edit import edit_append, edit_find, edit_image, edit_insert
 from fits_header_edit import edit_keywords, edit_remove_card, edit_starts
 from fits_header_ops import entry_bool, entry_int, entry_str, op_text
+from fits_plan import joined
 from fits_tiles_header import plain
 from fits_tiles_header import value as field_of
 
@@ -197,38 +198,38 @@ def hdu_bytes(
     records: Owned[list[str]], data: Array[u8, 1], checksum: bool
 ) -> Raises[Array[u8, 1], KeyError | ValueError]:
     """One HDU as a file holds it: the header `records` and `data`, each filled to whole blocks.
-    With `checksum`, or where the header has checksum cards that no longer fit, the cards are
-    written as AstroPy writes them."""
+    Checksum cards are as `summed_header` says."""
     size = (len(data) + 2879) // 2880 * 2880
-    summed = edit_find(records, "CHECKSUM") >= 0
     datasum = 0
     padded: Array[u8, 1] = Array.zeros(size, u8)
     padded[: len(data)] = data
     if edit_find(records, "XTENSION") >= 0 and field_of(records, "XTENSION").find("'TABLE") >= 0:
         # The standard fills a text table with spaces.
         padded[len(data) :] = u8(32)
-    if checksum or summed or edit_find(records, "DATASUM") >= 0:
+    if checksum or edit_find(records, "CHECKSUM") >= 0 or edit_find(records, "DATASUM") >= 0:
         datasum = fits_sum(padded, 0, size, 0)
+    return joined([summed_header(records, datasum, checksum).encode(), padded])
+
+
+def summed_header(
+    records: InOut[list[str]], datasum: int, checksum: bool
+) -> Raises[str, KeyError | ValueError]:
+    """The header `records` as a file holds it, in whole blocks, before data whose sum is `datasum`.
+    With `checksum`, or where the header has checksum cards that no longer fit, the cards are
+    written as AstroPy writes them."""
+    summed = edit_find(records, "CHECKSUM") >= 0
     if not checksum and (summed or edit_find(records, "DATASUM") >= 0):
         text = op_text(records, "", True, True).encode()
         fits = plain(field_of(records, "DATASUM")).replace("'", "").strip() == f"{datasum}"
         if fits and (not summed or fits_sum(text, 0, len(text), datasum) == 0xFFFFFFFF):
-            return _joined(text, padded)
+            return op_text(records, "", True, True)
         sums_set(records, datasum, summed)
     elif checksum:
         sums_set(records, datasum, True)
     head = op_text(records, "", True, True)
     if checksum or summed:
         head = fits_checksummed(head, datasum)
-    return _joined(head.encode(), padded)
-
-
-def _joined(head: Array[u8, 1], data: Array[u8, 1]) -> Array[u8, 1]:
-    """The bytes `head`, then `data`."""
-    out: Array[u8, 1] = Array.zeros(len(head) + len(data), u8)
-    out[: len(head)] = head
-    out[len(head) :] = data
-    return out
+    return head
 
 
 def _says(card: str) -> str:
@@ -299,3 +300,28 @@ def _set(
     except ValueError:
         edit_remove_card(records, edit_find(records, keyword))
         _set(records, keyword, entry, comment, after)
+
+
+def stripped(records: list[str]) -> list[str]:
+    """The header `records` without the cards AstroPy's `Header.strip` takes out: the first of each
+    that says how data is laid out, for as many axes and columns as `NAXIS` and `TFIELDS` say."""
+    out = [record.copy() for record in records]
+    gone: list[str] = []
+    for axis in range(min(int_of(plain(field_of(out, "NAXIS"))), 999)):
+        gone.append(f"NAXIS{axis + 1}")
+    columns = min(int_of(plain(field_of(out, "TFIELDS"))), 999)
+    for stem in [
+        "TFORM", "TSCAL", "TZERO", "TNULL", "TTYPE", "TUNIT", "TDISP", "TDIM", "THEAP", "TBCOL",
+    ]:
+        for column in range(columns):
+            gone.append(f"{stem}{column + 1}")
+    for keyword in [
+        "SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT", "GROUPS", "BSCALE",
+        "BZERO", "TFIELDS",
+    ]:
+        gone.append(keyword.copy())
+    for keyword in gone:
+        card = edit_find(out, keyword)
+        if card >= 0:
+            edit_remove_card(out, card)
+    return out

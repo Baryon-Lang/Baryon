@@ -76,7 +76,8 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.fits_attribute(node, (value, base), name, expected) {
             return ty;
         }
-        if let Some(ty) = self.quantity_attribute(node, (value, base), name) {
+        let own = self.quantity_attribute(node, (value, base), name);
+        if let Some(ty) = own.or_else(|| self.unit_attribute(node, (value, base), name)) {
             return ty;
         }
         // `shape`, `size` and `T` of a quantity's array; `T` keeps the unit (0078).
@@ -153,14 +154,18 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports the attribute `name` of `base`, an array of text or of optional elements, whose
-    /// attributes are not built yet, and returns the unknown type; `None` for any other type.
+    /// Reports the attribute `name` of `base`, an array of text or of optional elements, which
+    /// have `shape`, `size` and `ndim` alone, and returns the unknown type; `None` for one of
+    /// those three and for any other type.
     fn unbuilt_array_attribute(
         &mut self,
         node: NodeId,
         base: Type<'db>,
         name: &str,
     ) -> Option<Type<'db>> {
+        if matches!(name, "shape" | "size" | "ndim") {
+            return None;
+        }
         let what = format!("`{name}`");
         if self.is_text_array(base) {
             return Some(self.text_array_unbuilt(node, &what));
@@ -452,7 +457,11 @@ impl<'db> Body<'db> {
             Lookup::Missing => {
                 let message = format!("`{}` has no field or method `{wanted}`", self.show(base));
                 let package = self.lowerer.package;
-                let why = crate::receivers::missing_note(self.db, package, nominal, wanted);
+                let why = crate::receivers::missing_note(self.db, package, nominal, wanted)
+                    .or_else(|| {
+                        let advice = self.library_value_note(nominal, wanted);
+                        advice.map(str::to_owned)
+                    });
                 self.lowerer
                     .error(node, &message, "not defined on this struct", why.as_deref());
                 None

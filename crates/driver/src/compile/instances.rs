@@ -3,14 +3,14 @@
 //! made ready for a backend.
 
 use super::growing::Sizes;
-use diagnostics::Diagnostic;
+use diagnostics::{Diagnostic, Severity};
 use mir::{
     Argument, Body, Builtin, Callee, Operand, Phase, Piece, Place, Rvalue, StatementKind,
     TerminatorKind,
 };
 use source::Span;
 use syntax::{Role, SyntaxKind};
-use types::{Declaration, Item, Nominal, TypeDb, TypeKind};
+use types::{Declaration, Item, Nominal, TypeDb, TypeKind, TypedBody};
 
 /// A function and the type arguments it is compiled at: none for a function that is not
 /// generic (decision 0018).
@@ -328,15 +328,20 @@ pub(crate) fn ready<'db>(
     destructor: &dyn Fn(&Nominal<'db>) -> bool,
     implementation: &monomorphize::Implementation<'_, 'db>,
     copy_method: &monomorphize::CopyMethod<'_, 'db>,
+    checked_at: &dyn Fn() -> &'db TypedBody<'db>,
 ) -> Result<Body<'db>, Vec<Diagnostic>> {
-    let mut body = lowering::lower(db, instance.item)?;
+    let mut body = lowered(db, instance, checked_at)?;
     if !instance.arguments.is_empty() {
-        let Declaration::Function(signature) = &db.declaration(instance.item).declaration else {
+        // A lambda is generic in what the function around it writes (the decision 0026 amendment of
+        // 2026-12-23).
+        let around = super::functions::around_lambda(db, instance.item);
+        let function = around.unwrap_or(instance.item);
+        let Declaration::Function(signature) = &db.declaration(function).declaration else {
             return Err(Vec::new());
         };
         // Each `Callable` parameter is an implicit type parameter after the written ones
         // (decision 0026).
-        let parameters: Vec<types::Type<'db>> = class_parameters(db, instance.item)
+        let parameters: Vec<types::Type<'db>> = class_parameters(db, function)
             .into_iter()
             .chain(signature.type_parameters.iter().copied())
             .chain(
@@ -344,7 +349,9 @@ pub(crate) fn ready<'db>(
                     .parameters
                     .iter()
                     .map(|parameter| parameter.ty)
-                    .filter(|ty| matches!(ty.kind(db), TypeKind::Callable { .. })),
+                    .filter(|ty| {
+                        around.is_none() && matches!(ty.kind(db), TypeKind::Callable { .. })
+                    }),
             )
             .collect();
         if parameters.len() != instance.arguments.len() {
@@ -361,6 +368,7 @@ pub(crate) fn ready<'db>(
         monomorphize::forward_callables(db, &mut body, &|item| callable_positions(db, item));
         monomorphize::trait_calls(db, &mut body, implementation);
         monomorphize::own_copies(&mut body, copy_method);
+        super::sorts::choose(db, &mut body);
     }
     // A local that holds a module-level function, `f = sq`, is called directly in every body,
     // not only in a generic instance, where `instantiate` already did it (roadmap 1.9.43).
@@ -375,6 +383,31 @@ pub(crate) fn ready<'db>(
     drop_elaboration::share_exits(db, &mut body, declared, destructor);
     body.phase = Phase::Ready;
     Ok(body)
+}
+
+/// The body of `instance` as lowering builds it: once for all the instances of a generic
+/// function, or, where its body holds a form that has no such body, such as `==` on two values
+/// of a `T`, from `checked_at`, its body checked with the instance's types in place (roadmap
+/// 1.7.32).
+fn lowered<'db>(
+    db: &'db dyn TypeDb,
+    instance: &Instance<'db>,
+    checked_at: &dyn Fn() -> &'db TypedBody<'db>,
+) -> Result<Body<'db>, Vec<Diagnostic>> {
+    let errors = match lowering::lower(db, instance.item) {
+        Ok(body) => return Ok(body),
+        Err(errors) if instance.arguments.is_empty() || errors.is_empty() => return Err(errors),
+        Err(errors) => errors,
+    };
+    let typed = checked_at();
+    if typed
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity() == Severity::Error)
+    {
+        return Err(errors);
+    }
+    lowering::lower_instance(db, instance.item, typed, &instance.arguments)
 }
 
 /// The type parameters of the class that declares the method `item`, as types, in order: `T`

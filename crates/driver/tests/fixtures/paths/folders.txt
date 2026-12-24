@@ -1,0 +1,14 @@
+17 out
+2 out/x/y
+out/a-1.fits a-1
+out/a.fits a
+out/b.fits b
+out/night1/raw/1.fits
+out/night1/m31.fits
+out/night1/raw/1.fits out/night1/m31.fits out/b.fits out/a.fits out/a-1.fits
+a a/c a-b out/b.fits out/night1/m31.fits
+a a/c a-b out/night1/raw/1.fits out/night1/m31.fits out/b.fits out/a.fits out/a-1.fits
+out/night1/raw/1.fits a out/a-1.fits a-b out/a.fits out/b.fits a/c out/night1/m31.fits out/night1/m31.fits
+0 0
+[8, 6, 6]
+out/night1/m31.fits out/a-1.fits out/a.fits out/b.fits out/night1 out/notes.txt

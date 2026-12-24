@@ -65,7 +65,8 @@ a frame of numbers: that page lists what.
 Any of those columns may also hold `None`: a field `bid: f64 | None` is a column read as
 an `Array[f64 | None, 1]`, and a field `name: str | None` is text with gaps.
 [Missing values](missing-values.md#in-a-dataframe) says
-what such a frame does today, and how `dropna` and `fillna` give a frame with no gaps.
+what such a frame does today, and how `dropna` and `fillna` give a frame with no gaps. A NaN in a
+column of floats counts as missing to them, as in pandas.
 
 A column of floats may have a [unit](units.md): a field `distance: Quantity[u.pc]` is a column
 read as a `Quantity[Array[f64, 1], u.pc]`. [Tables with units](astrobaryon-table.md) says what each
@@ -88,8 +89,8 @@ A frame can be a variable, a parameter, a return value, and an item of a list, t
 
 ## Building a frame
 
-`DataFrame({"name": array, ...})` builds a frame from arrays of rank 1, as pandas does. The
-columns are in the order written.
+`DataFrame({"name": values, ...})` builds a frame from its columns, as pandas does. Each is an
+array of rank 1, a list, or one value for every row, and they are in the order written.
 
 ```python
 prices = Array([189.5, 410.0, 171.0])
@@ -100,6 +101,14 @@ trades = DataFrame({"price": prices, "volume": volumes})
 - **The arrays move into the frame.** `prices` and `volumes` are not usable after the line
   above, as after any [move](values-and-references.md#moves). Nothing is copied, whatever the
   size. Write `prices.copy()` to keep the array too.
+- **A list is read into a new column**, as `Array(values)` reads it: `{"price": [189.5, 410.0]}`.
+  The list stays usable. `None` among its items gives a
+  [column that may hold `None`](missing-values.md#in-a-dataframe). Cost: one pass over the list,
+  and the array.
+- **One number, `bool`, `str`, quantity or `Time` is repeated for every row**:
+  `{"price": [189.5, 410.0], "venue": "NYSE"}`. One of the columns must be a list or an array,
+  which says how many rows there are; without one the frame is a compile error, where pandas
+  raises `ValueError`. Write one value as a list, `{"price": [189.5], "venue": "NYSE"}`.
 - **Each name is a string literal.** The names become part of the frame's type, so the compiler
   must see them.
 - **The columns must have one length.** Columns of two lengths panic when the frame is built,
@@ -107,7 +116,7 @@ trades = DataFrame({"price": prices, "volume": volumes})
 
 Where the context names the type, as in `trades: DataFrame[Trade] = DataFrame({...})` or a
 `return` from a function that returns `DataFrame[Trade]`, a literal column takes its element
-type from the schema: `Array([1, 2])` for the column `price: f64` holds `f64`s.
+type from the schema: `Array([1, 2])` or `[1, 2]` for the column `price: f64` holds `f64`s.
 
 `DataFrame(rows)` builds a frame from a list of structs, one row for each, in order. The struct
 is the frame's schema, so `DataFrame(rows)` with `rows: list[Trade]` is a `DataFrame[Trade]`.
@@ -146,13 +155,71 @@ for price in trades.price:
     print(price)
 ```
 
-**`var()` and `std()` of a column divide by the count.** A column is an array, so
-`trades.price.std()` is the [array method](array-methods.md#means-and-variances), whose `ddof` is 0
-when left out, as NumPy's is ([decision 0042](../decisions/0042-statistics.md)). pandas's
-`Series.std()` divides by one less than the count: write `trades.price.std(ddof=1)` for the
-number pandas prints. The `"var"` and `"std"` of [`agg`](dataframe-operations.md#grouping) and
-the `std` row of [`describe`](dataframe-operations.md#describing-columns) divide by one less
-than the count, as pandas does.
+**`std()` and `var()` of a column say which kind they are.** pandas divides the squares by one less
+than the count, `ddof=1`; NumPy and AstroPy's tables divide by the count, `ddof=0`. On a few values
+the two are far apart, so a call that names neither is a compile error
+([decision 0042](../decisions/0042-statistics.md), point 6):
+
+```python
+spread = trades.price.std(ddof=1)   # what pandas prints
+spread = trades.price.std(ddof=0)   # what NumPy and AstroPy print
+```
+
+```text
+error: `std` of a table's column needs `ddof=0` or `ddof=1`
+ --> main.byn:3:11
+  |
+3 |     print(df.price.std())
+  |           ^^^^^^^^^^^^^^ divided by n, or by n - 1?
+  = note: pandas divides by n - 1: `df.price.std(ddof=1)`; NumPy and AstroPy divide by n: `df.price.std(ddof=0)`
+```
+
+The same holds for some of a column's values or a copy of them, `df.price[mask].std()` and
+`df.price.dropna().std()`. An array computed from a column, `(df.high - df.low).std()`, or kept
+under a name of its own first is an array like any other: its `ddof` is 0 when left out, as
+[NumPy's is](array-methods.md#means-and-variances). What pandas computes for a whole frame or for
+groups, `df.std()`, `df.groupby("symbol").price.std()`, the `"std"` of
+[`agg`](dataframe-operations.md#grouping) and the `std` row of
+[`describe`](dataframe-operations.md#describing-columns), divides by one less than the count, as
+in pandas.
+
+**A reduction of a column of plain numbers does not skip NaN.** Such a column is an array, so
+`trades.price.mean()`, `sum()`, `min()`, `max()`, `var()` and `std()` give NaN when the column
+holds one, as NumPy's do, where a pandas `Series` skips it. To leave the NaNs out, reduce the
+frame or drop them first:
+
+```python
+from math import nan
+
+
+class Star(Struct):
+    name: str
+    color: f64
+
+
+def main():
+    stars: DataFrame[Star] = DataFrame({
+        "name": Array(["a", "b", "c"]),
+        "color": Array([0.5, nan, 0.75]),
+    })
+    print(stars.color.mean())                         # nan
+    print(stars.color.dropna().mean())                # 0.625
+    print(stars[["color"]].mean())                    # skips it, as pandas does
+```
+
+This prints:
+
+```text
+nan
+0.625
+   color
+0  0.625
+```
+
+A reduction of a frame, `describe` and the reductions of a
+[`groupby`](dataframe-operations.md#grouping) skip NaN, as pandas's do. The reductions of a
+column whose field is `f64 | None` skip its `None`s and its NaNs
+([missing values](missing-values.md#reductions-skip-none)).
 
 A name the frame does not have is a compile error that lists the names it has:
 
@@ -231,6 +298,7 @@ rows:
 | `df[i:j]`, `df[i:j:k]` | The rows a slice chooses, as Python's slice of a list does |
 | `df.head(n)` | The first `n` rows; all but the last `-n` when `n` is negative |
 | `df.tail(n)` | The last `n` rows; all but the first `-n` when `n` is negative |
+| `df.take(rows)` | The rows at the positions `rows`, a `list[int]` or an `Array[int, 1]`, in that order |
 
 `n` is 5 when left out, and can be given by name, `df.head(n=3)`.
 
@@ -256,12 +324,23 @@ print(trades[::-1].head(2))
 - **A mask is built from columns.** A comparison of a column is an array of `bool`, and `&`,
   `|` and `~` combine such arrays; each comparison needs its own parentheses, as in pandas. A
   mask of another length than the frame panics.
+- **`isin` keeps the rows whose value is in a list**, as in pandas:
+  `trades[trades["volume"].isin([50, 250])]`, and `~` in front of the mask keeps the others.
+  `values.isin(wanted)` works on any array of rank 1 of whole numbers, floats or `str`. `wanted`
+  is a list or an array of the same type, such as another frame's column; a value of another
+  type, which pandas never finds, is a compile error. NaN finds NaN, and a `None` is never found.
+  Cost: a few values are compared one by one; more are looked up, one look for each row, so a
+  list as long as the frame is fine.
 - **The result is a new frame.** Its columns are copies of the rows chosen, at the cost of one
   pass over each column, so changing it does not change the frame it came from. To keep only
   some rows of a frame, assign the result back: `trades = trades[trades.volume > 0]`.
 - **Rows are numbered again from 0**, since a frame has no row index
   ([decision 0045](../decisions/0045-dataframe.md)). pandas would print `busy` with the number
   1, the row's number in `trades`.
+- **`take` gives rows in any order**, once or many times: `df.take([2, 0, 0])`, or
+  `df.take(df.price.argsort())` for the rows by price. A position below 0 counts from the end, and
+  one the frame does not have panics. It is pandas's `df.take` and `df.iloc[rows]`, and AstroPy's
+  `t[rows]`.
 - **A slice never panics for its bounds.** Bounds past either end stop at the end, as for a
   Python list, so `df[:100]` of a frame of 3 rows is all 3. A step of 0 panics.
 - **Rows chosen cannot be assigned.** `df[mask] = ...` is a compile error; assign by column,
@@ -386,8 +465,8 @@ print(value)
 - **Column names are string literals**, checked when compiling: a name the frame does not
   have is a compile error in all four, also in `rename`, where pandas ignores it. Naming one
   column twice, leaving no columns, and giving two columns one name are compile errors too.
-- **A new column is an array of rank 1** with the frame's number of rows, or `assign` panics.
-  The array moves in, so a column of the same or another frame is copied first:
+- **A new column is an array of rank 1 or a list** with the frame's number of rows, or `assign`
+  panics. The array moves in, so a column of the same or another frame is copied first:
   `df.assign(backup=df.price.copy())`.
 - **One value fills every row**, as in pandas: `df.assign(fee=0.25, venue="NYSE")`. The value
   is a number, a `bool` or a `str`, a literal or computed, and the column has its type, so
@@ -425,11 +504,75 @@ have their own page:
 `shape` and `columns` are the frame's own attributes. A column with one of those names is still
 reached as `df["shape"]`, as in pandas.
 
+## `info`
+
+`df.info()` prints what a frame holds, as pandas does: how many rows, and for each column its name,
+how many values are there and its type. Look at it first after reading a file:
+
+```python
+class Passenger(Struct):
+    name: str
+    age: f64 | None
+    cabin: str | None
+    fare: f64
+
+def main():
+    passengers: DataFrame[Passenger] = DataFrame({
+        "name": ["Braund", "Cumings", "Heikkinen"],
+        "age": [22.0, 38.0, None],
+        "cabin": [None, "C85", None],
+        "fare": [7.25, 71.2833, 7.925],
+    })
+    passengers.info()
+```
+
+```text
+DataFrame: 3 rows
+Data columns (total 4 columns):
+ #   Column  Non-Null Count  Dtype
+---  ------  --------------  -----
+ 0   name    3 non-null      str
+ 1   age     2 non-null      f64 | None
+ 2   cabin   1 non-null      str | None
+ 3   fare    3 non-null      f64
+dtypes: f64(1), f64 | None(1), str(1), str | None(1)
+```
+
+- **The types are Baryon's**, as the struct writes them, where pandas has `float64` and `object`.
+- **`None` and NaN are both missing**, as in pandas, so a column's count leaves out both.
+- **It takes no arguments** and returns nothing. pandas's lines for the index and for the memory
+  are left out: a frame has no index, and a column of numbers takes the size of its type for each
+  row.
+- **Cost:** one pass over each column that may hold `None` or NaN.
+
 ## `copy`
 
 `df.copy()` is a new frame with a copy of every column. It costs one pass over the frame's
 memory. Assigning a frame, `other = trades`, moves it instead and copies nothing; `trades` is
 then no longer usable.
+
+## `round` and `equals`
+
+```python
+stars = DataFrame({"flux": Array([1.234, 5.678]), "count": Array([3, 4])})
+print(stars.round(1))
+print(stars.equals(stars.copy()), stars.equals(stars.round(1)))
+```
+
+```text
+   flux  count
+0   1.2      3
+1   5.7      4
+True False
+```
+
+- **`df.round(decimals)`** gives a new frame with each number rounded as
+  [`round` of an array](array-methods.md) rounds it, to whole numbers when `decimals` is left out. A
+  column with a unit keeps it, a `None` stays, and text, `bool`s, times and positions are copied.
+- **`df.equals(other)`** is `True` when the two frames have as many rows and the same values in
+  them. A `None` equals a `None`, and a NaN a NaN. The two must have the same columns, which the
+  compiler checks. A frame with a column of times or positions is not compared yet. Cost: one pass
+  over each column.
 
 ## Printing
 
@@ -457,12 +600,19 @@ options:
   1,000,000 and the column would be over 12 characters wide. A `NaN` prints as `NaN`.
 - **Missing values.** A `None` in a column that may hold one prints as `<NA>`, and that
   column's floats each have their own decimals: [missing values](missing-values.md#printing).
+- **Text.** A tab or a line end inside a text or a column's name prints as `\t`, `\n` or `\r`, so
+  every row stays on one line. A text of more than 49 characters, counted after that, prints
+  its first 46 and `...`.
 - **Long frames.** A frame of more than 60 rows prints its first 5 and last 5 rows, with a row
   of dots between them.
 - **Wide frames.** Columns that do not fit in 80 characters are left out of the middle, with
   `...` in their place.
 - **The size.** A frame cut either way ends with its size, such as `[100 rows x 2 columns]`.
 - **No rows.** A frame with no rows prints `Empty DataFrame`, then its column names.
+- **Everything.** `df.to_string()` is the text with every row, every column and every character,
+  however long or wide that makes it: `print(df.to_string())`. For some of the rows, choose them
+  first, `df.head(100).to_string()`. It takes no arguments. Cost: one text for each cell, all held at
+  once.
 
 ```text
         a   b

@@ -1,0 +1,1605 @@
+del|Z* -> 
+
+del|... -> 
+
+ext|FTFFTTF -> 
+
+set|CRVAL1|s|abc  |~|~|~ -> 
+CRVAL1
+blank -> 
+CRVAL1,
+oset|tfields|i|2|units|NAXIS1|~ -> KeyError Keyword 'NAXIS1' not found.
+CRVAL1,
+popd|EXTEND -> 7
+CRVAL1,
+clear -> 
+CRVAL1,
+oset|D-E|f|3.0|units|~|~ -> 
+CRVAL1,
+hist -> 
+CRVAL1,
+CRVAL1  = 'abc     '
+
+set|SIMPLE|i|951|units|~|CRVAL2 -> KeyError Keyword 'CRVAL2' not found.
+CRVAL1,
+deli|-4 -> IndexError Header index out of range.
+CRVAL1,
+set|A|s|word word word word word word word word word word word word word word word word word word word word |note|~|NAXIS -> KeyError Keyword 'NAXIS' not found.
+CRVAL1,
+oset|bitpix|f|1.5|~|~|NAXIS1 -> KeyError Keyword 'NAXIS1' not found.
+CRVAL1,
+set|B|b|T|~|~|CRPIX1 -> KeyError Keyword 'CRPIX1' not found.
+CRVAL1,
+deli|-3 -> IndexError Header index out of range.
+CRVAL1,
+deli|7 -> IndexError Header index out of range.
+CRVAL1,
+oset|A|n||units|HISTORY|~ -> KeyError Keyword 'HISTORY' not found.
+CRVAL1,
+clear -> 
+CRVAL1,
+set|B|i|805|note|~|~ -> 
+CRVAL1,B
+CRVAL1  = 'abc     '
+B       =                  805 / note
+set|crval1|n||~|COMMENT|~ -> KeyError Keyword 'COMMENT' not found.
+CRVAL1,B
+clear -> 
+CRVAL1,B
+ext|FTTFTFF -> 
+CRVAL1,B
+oset|OBJECT|n|||~|~ -> 
+CRVAL1,B
+wild|CR* -> CRVAL1
+CRVAL1,B
+set|crval2|f|-2e+30|~|~|~ -> 
+CRVAL1,B,CRVAL2
+blank -> 
+CRVAL1,B,CRVAL2,
+ext|TTFTTFF -> 
+CRVAL1,B,CRVAL2,OBJECT
+blank -> 
+CRVAL1,B,CRVAL2,OBJECT,
+set|SIMPLE|i|-66||~|OBJECT -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE
+CRVAL1  = 'abc     '
+B       =                  805 / note
+CRVAL2  =               -2E+30
+OBJECT  =
+SIMPLE  =                  -66
+ext|TTTFFFF -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE
+clear -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE
+set|tform1|s|word word word word word word word word word word word word word word word word word word word word |~|~|~ -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE,TFORM1
+set|TFIELDS|i|1||~|~ -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE,TFORM1,TFIELDS
+set|ESO DET DIT|s|M31 it's|~|~|~ -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE,TFORM1,TFIELDS,ESO DET DIT
+ext|FFFFFFF -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE,TFORM1,TFIELDS,ESO DET DIT
+deli|6 -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE,TFORM1,ESO DET DIT
+clear -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE,TFORM1,ESO DET DIT
+set|tfields|i|0|~|~|~ -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE,TFORM1,ESO DET DIT,TFIELDS
+popd|ESO INS -> 7
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE,TFORM1,ESO DET DIT,TFIELDS
+CRVAL1  = 'abc     '
+B       =                  805 / note
+CRVAL2  =               -2E+30
+OBJECT  =
+SIMPLE  =                  -66
+TFORM1  = 'word word word word word word word word word word word word word &'
+CONTINUE  'word word word word word word word '
+HIERARCH ESO DET DIT = 'M31 it''s'
+TFIELDS =                    0
+clear -> 
+CRVAL1,B,CRVAL2,OBJECT,SIMPLE,TFORM1,ESO DET DIT,TFIELDS
+del|... -> 
+ESO DET DIT
+del|Z* -> 
+ESO DET DIT
+set|D-E|s||~|~|CRVAL2 -> KeyError Keyword 'CRVAL2' not found.
+ESO DET DIT
+blank -> 
+ESO DET DIT,
+ext|TTTFTTF -> 
+ESO DET DIT,
+del|... -> 
+ESO DET DIT
+oset|BITPIX|f|-2e+30|~|~|~ -> 
+ESO DET DIT
+oset|NAXIS|i|2|~|CRPIX1|~ -> KeyError Keyword 'CRPIX1' not found.
+ESO DET DIT
+set|CRVAL1|f|-2e+30||~| -> KeyError Keyword '' not found.
+ESO DET DIT
+HIERARCH ESO DET DIT = 'M31 it''s'
+ext|TTFFTTT -> 
+ESO DET DIT
+blank -> 
+ESO DET DIT,
+set|SIMPLE|f|1.5|~|~|SIMPLE -> KeyError Keyword 'SIMPLE' not found.
+ESO DET DIT,
+set|B|s|word word word word word word word word word word word word word word word word word word word word |note|~|~ -> 
+ESO DET DIT,B
+set|NAXIS|i|1|note|ESO INS|NAXIS1 -> KeyError Keyword 'ESO INS' not found.
+ESO DET DIT,B
+del|EXTEND -> KeyError Keyword 'EXTEND' not found.
+ESO DET DIT,B
+ext|TFTFTFF -> 
+ESO DET DIT,B
+deli|-2 -> 
+B
+del|... -> 
+
+oset|A|n||~|~|~ -> 
+
+
+popd|EXTEND -> 7
+
+popd|NAXIS -> 7
+
+set|CRVAL2|b|F|~|~|~ -> 
+CRVAL2
+popd|SIMPLE -> 7
+CRVAL2
+set|COMMENT|s|note one|~|~|~ -> 
+CRVAL2,COMMENT
+ext|FTFFTFF -> 
+CRVAL2,COMMENT
+set|eso ins|n||~|~|~ -> 
+CRVAL2,eso ins,COMMENT
+del|... -> 
+eso ins
+clear -> 
+eso ins
+set|NAXIS1|n||note|~|D-E -> KeyError Keyword 'D-E' not found.
+eso ins
+HIERARCH eso ins =
+hist -> 
+eso ins
+oset|XTENSION|n||units|~|~ -> 
+eso ins
+clear -> 
+eso ins
+ext|TFFFTFF -> 
+eso ins
+deli|11 -> IndexError Header index out of range.
+eso ins
+clear -> 
+eso ins
+set|eso ins|i|35|~|~|~ -> 
+eso ins
+deli|2 -> IndexError Header index out of range.
+eso ins
+oset|ESO INS|f|3.0|~|~|~ -> 
+eso ins
+ext|TTFFTFT -> 
+eso ins
+HIERARCH eso ins =                   35
+oset|CRPIX1|f|0.1|~|eso ins|~ -> 
+eso ins
+set|D-E|i|987|~||~ -> KeyError Keyword '' not found.
+eso ins
+hist -> 
+eso ins
+oset|EXTEND|n||note|~|~ -> 
+eso ins
+oset|COMMENT|s|note two|~|~|NAXIS -> KeyError Keyword 'NAXIS' not found.
+eso ins
+set|naxis1|s|||~|~ -> 
+eso ins,NAXIS1
+set|NAXIS|i|2|~|TFORM1|~ -> KeyError Keyword 'TFORM1' not found.
+eso ins,NAXIS1
+del|CRVAL2 -> KeyError Keyword 'CRVAL2' not found.
+eso ins,NAXIS1
+popd|TFIELDS -> 7
+eso ins,NAXIS1
+oset|CRVAL1|s|x|~|~|~ -> 
+eso ins,NAXIS1
+HIERARCH eso ins =                   35
+NAXIS1  = ''
+ext|TTTFFFT -> 
+eso ins,NAXIS1,CRPIX1,CRVAL1
+set|CRPIX1|b|T||~|~ -> 
+eso ins,NAXIS1,CRPIX1,CRVAL1
+wild|NAX... -> NAXIS1
+eso ins,NAXIS1,CRPIX1,CRVAL1
+blank -> 
+eso ins,NAXIS1,CRPIX1,CRVAL1,
+del|A -> KeyError Keyword 'A' not found.
+eso ins,NAXIS1,CRPIX1,CRVAL1,
+set|NAXIS|i|1||~|object -> KeyError Keyword 'OBJECT' not found.
+eso ins,NAXIS1,CRPIX1,CRVAL1,
+set|BITPIX|b|F|note|~|~ -> 
+eso ins,NAXIS1,CRPIX1,CRVAL1,BITPIX
+oset|SIMPLE|i|731||~|~ -> 
+eso ins,NAXIS1,CRPIX1,CRVAL1,BITPIX
+wild|C?VAL? -> CRVAL1
+eso ins,NAXIS1,CRPIX1,CRVAL1,BITPIX
+deli|0 -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX
+NAXIS1  = ''
+CRPIX1  =                    T
+CRVAL1  = 'x       '
+BITPIX  =                    F / note
+oset|CRVAL1|f|3.0||~|~ -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX
+set|NAXIS1|f|0.1||~|~ -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX
+deli|10 -> IndexError Header index out of range.
+NAXIS1,CRPIX1,CRVAL1,BITPIX
+ext|FFFFTFF -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE
+oset|ESO DET DIT|s|M31 it's|~|SIMPLE|~ -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE
+hist -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE
+hist -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE
+ext|TFFTTFF -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,ESO DET DIT
+set|HISTORY|s|long text long text long text long text long text long text long text long text long text long text long text long text |units|~|~ -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,ESO DET DIT,HISTORY,HISTORY
+blank -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,ESO DET DIT,HISTORY,HISTORY,
+NAXIS1  =                  0.1
+CRPIX1  =                    T
+CRVAL1  = 'x       '
+BITPIX  =                    F / note
+CRPIX1  =                  0.1
+HIERARCH ESO INS =                  3.0
+EXTEND  =  / note
+CRVAL1  =                  3.0
+SIMPLE  =                  731
+CRPIX1  =                  0.1
+HIERARCH ESO INS =                  3.0
+CRVAL1  =                  3.0
+HIERARCH ESO DET DIT = 'M31 it''s'
+HISTORY long text long text long text long text long text long text long text lo
+HISTORY ng text long text long text long text long text
+
+set||s|a||~|~ -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,ESO DET DIT,HISTORY,HISTORY,,
+pop|TFORM1 -> KeyError Keyword 'TFORM1' not found.
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,ESO DET DIT,HISTORY,HISTORY,,
+oset|EXTEND|f|1.5|units|~|~ -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,ESO DET DIT,HISTORY,HISTORY,,
+wild|crv* -> CRVAL1,CRVAL1,CRVAL1
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,ESO DET DIT,HISTORY,HISTORY,,
+deli|-5 -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,HISTORY,HISTORY,,
+popd|ESO INS -> wrong
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,HISTORY,HISTORY,,
+set|TFORM1|f|1.5|~|ESO INS|~ -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,TFORM1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,HISTORY,HISTORY,,
+set|d-e|b|T|~|crval2|~ -> KeyError Keyword 'CRVAL2' not found.
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,TFORM1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,HISTORY,HISTORY,,
+set|NAXIS|i|1|~|eso det dit|~ -> KeyError Keyword 'ESO DET DIT' not found.
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,TFORM1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,HISTORY,HISTORY,,
+blank -> 
+NAXIS1,CRPIX1,CRVAL1,BITPIX,CRPIX1,TFORM1,ESO INS,EXTEND,CRVAL1,SIMPLE,CRPIX1,ESO INS,CRVAL1,HISTORY,HISTORY,,,
+NAXIS1  =                  0.1
+CRPIX1  =                    T
+CRVAL1  = 'x       '
+BITPIX  =                    F / note
+CRPIX1  =                  0.1
+TFORM1  =                  1.5
+HIERARCH ESO INS =                  3.0
+EXTEND  =  / note
+CRVAL1  =                  3.0
+SIMPLE  =                  731
+CRPIX1  =                  0.1
+HIERARCH ESO INS =                  3.0
+CRVAL1  =                  3.0
+HISTORY long text long text long text long text long text long text long text lo
+HISTORY ng text long text long text long text long text
+
+        a
+
+oset|TFORM1|f|-2e+30|~|~|CRVAL2 -> KeyError Keyword 'CRVAL2' not found.
+
+pop|TFIELDS -> KeyError Keyword 'TFIELDS' not found.
+
+blank -> 
+
+del|SIMPLE -> KeyError Keyword 'SIMPLE' not found.
+
+clear -> 
+
+clear -> 
+
+oset|SIMPLE|i|410|~|~|B -> KeyError Keyword 'B' not found.
+
+set|SIMPLE|s|abc  |units|~|CRVAL1 -> KeyError Keyword 'CRVAL1' not found.
+
+oset|EXTEND|f|3.0|~|BITPIX|CRVAL1 -> KeyError Keyword 'BITPIX' not found.
+
+del|crv* -> 
+
+
+oset|ESO DET DIT|f|3.0|~|~|~ -> 
+
+blank -> 
+,
+popd|XTENSION -> 7
+,
+hist -> 
+,
+oset||s|note one|~|~|~ -> 
+,
+wild|Z* -> 
+,
+clear -> 
+,
+ext|FFFTTFF -> 
+,
+pop|TFORM1 -> KeyError Keyword 'TFORM1' not found.
+,
+popd|XTENSION -> 7
+,
+
+
+set|NAXIS1|f|0.1|~|~|~ -> 
+NAXIS1,,
+blank -> 
+NAXIS1,,,
+oset|ESO DET DIT|f|3.0||~|~ -> 
+NAXIS1,,,
+ext|TTTFTFT -> 
+NAXIS1,,,,ESO DET DIT
+clear -> 
+NAXIS1,,,,ESO DET DIT
+del|HISTORY -> KeyError Keyword 'HISTORY' not found.
+NAXIS1,,,,ESO DET DIT
+clear -> 
+NAXIS1,,,,ESO DET DIT
+clear -> 
+NAXIS1,,,,ESO DET DIT
+oset|object|b|F|units|B|~ -> KeyError Keyword 'B' not found.
+NAXIS1,,,,ESO DET DIT
+set||s|note two|~|CRVAL1|bitpix -> KeyError Keyword 'CRVAL1' not found.
+NAXIS1,,,,ESO DET DIT
+NAXIS1  =                  0.1
+
+
+
+HIERARCH ESO DET DIT = 3.0
+set|CRVAL2|b|T|note|~|~ -> 
+NAXIS1,,,,ESO DET DIT,CRVAL2
+del|BITPIX -> KeyError Keyword 'BITPIX' not found.
+NAXIS1,,,,ESO DET DIT,CRVAL2
+popd|CRPIX1 -> 7
+NAXIS1,,,,ESO DET DIT,CRVAL2
+ext|TFTFTFF -> 
+NAXIS1,,,,ESO DET DIT,CRVAL2
+del|A -> KeyError Keyword 'A' not found.
+NAXIS1,,,,ESO DET DIT,CRVAL2
+set|ESO DET DIT|s|abc  |units|~|~ -> 
+NAXIS1,,,,ESO DET DIT,CRVAL2
+wild|C?VAL? -> CRVAL2
+NAXIS1,,,,ESO DET DIT,CRVAL2
+oset|OBJECT|b|F||~|~ -> 
+NAXIS1,,,,ESO DET DIT,CRVAL2
+set|ESO INS|s||~|~|B -> KeyError Keyword 'B' not found.
+NAXIS1,,,,ESO DET DIT,CRVAL2
+set|TFORM1|s||units|~|~ -> 
+NAXIS1,,,,ESO DET DIT,CRVAL2,TFORM1
+NAXIS1  =                  0.1
+
+
+
+HIERARCH ESO DET DIT = 'abc     ' / units
+CRVAL2  =                    T / note
+TFORM1  = '' / units
+blank -> 
+NAXIS1,,,,,ESO DET DIT,CRVAL2,TFORM1
+ext|TTTTTFF -> 
+NAXIS1,,,,,ESO DET DIT,CRVAL2,TFORM1,OBJECT
+hist -> 
+NAXIS1,,,,,ESO DET DIT,CRVAL2,TFORM1,OBJECT
+hist -> 
+NAXIS1,,,,,ESO DET DIT,CRVAL2,TFORM1,OBJECT
+ext|FFFFTFT -> 
+NAXIS1,,,,,ESO DET DIT,CRVAL2,TFORM1,OBJECT,OBJECT
+oset|HISTORY|s|long text long text long text long text long text long text long text long text long text long text long text long text |~|~|~ -> 
+NAXIS1,,,,,ESO DET DIT,CRVAL2,TFORM1,OBJECT,OBJECT
+ext|FFTFFFF -> 
+NAXIS1,,,,,ESO DET DIT,CRVAL2,TFORM1,OBJECT,OBJECT,HISTORY,HISTORY
+del|NAX... -> 
+,,,,ESO DET DIT,CRVAL2,TFORM1,OBJECT,OBJECT,HISTORY,HISTORY
+wild|Z* -> 
+,,,,ESO DET DIT,CRVAL2,TFORM1,OBJECT,OBJECT,HISTORY,HISTORY
+oset||s|note two|note|TFIELDS|~ -> KeyError Keyword 'TFIELDS' not found.
+,,,,ESO DET DIT,CRVAL2,TFORM1,OBJECT,OBJECT,HISTORY,HISTORY
+
+
+
+
+HIERARCH ESO DET DIT = 'abc     ' / units
+CRVAL2  =                    T / note
+TFORM1  = '' / units
+OBJECT  =                    F
+OBJECT  =                    F
+HISTORY long text long text long text long text long text long text long text lo
+HISTORY ng text long text long text long text long text
+set|TFORM1|s|M31 it's|~|~|~ -> 
+,,,,ESO DET DIT,CRVAL2,TFORM1,OBJECT,OBJECT,HISTORY,HISTORY
+set|COMMENT|s|note one|~|~|TFORM1 -> 
+,,,,ESO DET DIT,CRVAL2,TFORM1,COMMENT,OBJECT,OBJECT,HISTORY,HISTORY
+ext|TFFFTFF -> 
+,,,,ESO DET DIT,CRVAL2,TFORM1,COMMENT,OBJECT,OBJECT,OBJECT,HISTORY,HISTORY,HISTORY,HISTORY
+hist -> long text long text long text long text long text long text long text lo,ng text long text long text long text long text,long text long text long text long text long text long text long text lo,ng text long text long text long text long text
+,,,,ESO DET DIT,CRVAL2,TFORM1,COMMENT,OBJECT,OBJECT,OBJECT,HISTORY,HISTORY,HISTORY,HISTORY
+wild|... -> ,,,,CRVAL2,TFORM1,COMMENT,OBJECT,OBJECT,OBJECT,HISTORY,HISTORY,HISTORY,HISTORY
+,,,,ESO DET DIT,CRVAL2,TFORM1,COMMENT,OBJECT,OBJECT,OBJECT,HISTORY,HISTORY,HISTORY,HISTORY
+ext|TFTFTFF -> 
+,,,,ESO DET DIT,CRVAL2,TFORM1,COMMENT,OBJECT,OBJECT,OBJECT,HISTORY,HISTORY,HISTORY,HISTORY
+set|COMMENT|s|long text long text long text long text long text long text long text long text long text long text long text long text ||~|~ -> 
+,,,,ESO DET DIT,CRVAL2,TFORM1,COMMENT,COMMENT,COMMENT,OBJECT,OBJECT,OBJECT,HISTORY,HISTORY,HISTORY,HISTORY
+set|eso det dit|b|F|~|~|A -> KeyError Keyword 'A' not found.
+,,,,ESO DET DIT,CRVAL2,TFORM1,COMMENT,COMMENT,COMMENT,OBJECT,OBJECT,OBJECT,HISTORY,HISTORY,HISTORY,HISTORY
+oset|TFIELDS|i|2|note|~|~ -> 
+,,,,ESO DET DIT,CRVAL2,TFORM1,COMMENT,COMMENT,COMMENT,OBJECT,OBJECT,OBJECT,HISTORY,HISTORY,HISTORY,HISTORY
+deli|11 -> 
+,,,,ESO DET DIT,CRVAL2,TFORM1,COMMENT,COMMENT,COMMENT,OBJECT,OBJECT,HISTORY,HISTORY,HISTORY,HISTORY
+
+
+
+
+HIERARCH ESO DET DIT = F / units
+CRVAL2  =                    T / note
+TFORM1  = 'M31 it''s'          / units
+COMMENT note one
+COMMENT long text long text long text long text long text long text long text lo
+COMMENT ng text long text long text long text long text
+OBJECT  =                    F
+OBJECT  =                    F
+HISTORY long text long text long text long text long text long text long text lo
+HISTORY ng text long text long text long text long text
+HISTORY long text long text long text long text long text long text long text lo
+HISTORY ng text long text long text long text long text
+set|SIMPLE|b|F||~|~ -> 
+SIMPLE
+popd|EXTEND -> 7
+SIMPLE
+deli|-4 -> IndexError Header index out of range.
+SIMPLE
+set|CRPIX1|i|268||ESO DET DIT|naxis1 -> KeyError Keyword 'ESO DET DIT' not found.
+SIMPLE
+set||s|note one||~|NAXIS -> KeyError Keyword 'NAXIS' not found.
+SIMPLE
+deli|9 -> IndexError Header index out of range.
+SIMPLE
+popd|D-E -> 7
+SIMPLE
+blank -> 
+SIMPLE,
+set|HISTORY|s|note two|~|~|~ -> 
+SIMPLE,HISTORY
+blank -> 
+SIMPLE,HISTORY,
+SIMPLE  =                    F
+HISTORY note two
+
+ext|TTTFTFF -> 
+SIMPLE,HISTORY,
+pop|CRVAL2 -> KeyError Keyword 'CRVAL2' not found.
+SIMPLE,HISTORY,
+blank -> 
+SIMPLE,HISTORY,,
+oset|SIMPLE|f|-2e+30|note|~|~ -> 
+SIMPLE,HISTORY,,
+oset|D-E|i|-45|~|crval1|~ -> KeyError Keyword 'CRVAL1' not found.
+SIMPLE,HISTORY,,
+wild|N?XIS* -> 
+SIMPLE,HISTORY,,
+popd|BITPIX -> 7
+SIMPLE,HISTORY,,
+set|COMMENT|s|note one|~|~|TFORM1 -> KeyError Keyword 'TFORM1' not found.
+SIMPLE,HISTORY,,
+hist -> note two
+SIMPLE,HISTORY,,
+set|EXTEND|i|586|~|A|~ -> KeyError Keyword 'A' not found.
+SIMPLE,HISTORY,,
+SIMPLE  =                    F
+HISTORY note two
+
+
+oset|TFORM1|i|281|~|~|~ -> 
+SIMPLE,HISTORY,,
+deli|-1 -> 
+SIMPLE,HISTORY,
+set|XTENSION|b|F|~|~| -> 
+SIMPLE,HISTORY,,XTENSION
+set|D-E|n||~|~|NAXIS1 -> KeyError Keyword 'NAXIS1' not found.
+SIMPLE,HISTORY,,XTENSION
+popd|B -> 7
+SIMPLE,HISTORY,,XTENSION
+set|CRPIX1|b|F|~|~|~ -> 
+SIMPLE,HISTORY,,XTENSION,CRPIX1
+clear -> 
+SIMPLE,HISTORY,,XTENSION,CRPIX1
+wild|* -> SIMPLE,HISTORY,,XTENSION,CRPIX1
+SIMPLE,HISTORY,,XTENSION,CRPIX1
+ext|FFFFFTT -> 
+SIMPLE,HISTORY,,XTENSION,CRPIX1
+ext|TFFTFFF -> 
+SIMPLE,HISTORY,,XTENSION,CRPIX1
+SIMPLE  =                    F
+HISTORY note two
+
+XTENSION=                    F
+CRPIX1  =                    F
+wild|N?XIS* -> 
+SIMPLE,HISTORY,,XTENSION,CRPIX1
+deli|13 -> IndexError Header index out of range.
+SIMPLE,HISTORY,,XTENSION,CRPIX1
+popd|XTENSION -> wrong
+SIMPLE,HISTORY,,XTENSION,CRPIX1
+clear -> 
+SIMPLE,HISTORY,,XTENSION,CRPIX1
+set|naxis1|b|T|~|~|~ -> 
+SIMPLE,HISTORY,,XTENSION,CRPIX1,NAXIS1
+set|D-E|n|||~|~ -> 
+SIMPLE,HISTORY,,XTENSION,CRPIX1,NAXIS1,D-E
+del|EXTEND -> KeyError Keyword 'EXTEND' not found.
+SIMPLE,HISTORY,,XTENSION,CRPIX1,NAXIS1,D-E
+oset|NAXIS1|b|F|~|crpix1|~ -> KeyError Keyword 'CRPIX1' not found.
+SIMPLE,HISTORY,,XTENSION,CRPIX1,NAXIS1,D-E
+del|CR* -> 
+SIMPLE,HISTORY,,XTENSION,NAXIS1,D-E
+pop|NAXIS1 -> wrong
+SIMPLE,HISTORY,,XTENSION,NAXIS1,D-E
+SIMPLE  =                    F
+HISTORY note two
+
+XTENSION=                    F
+NAXIS1  =                    T
+D-E     =
+pop|A -> KeyError Keyword 'A' not found.
+SIMPLE,HISTORY,,XTENSION,NAXIS1,D-E
+popd|OBJECT -> 7
+SIMPLE,HISTORY,,XTENSION,NAXIS1,D-E
+set|ESO DET DIT|n|||~|xtension -> 
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E
+popd|XTENSION -> wrong
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E
+popd|TFORM1 -> 7
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E
+set|ESO INS|i|505|~|~|BITPIX -> KeyError Keyword 'BITPIX' not found.
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E
+del|eso ins -> KeyError Keyword 'ESO INS' not found.
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E
+hist -> note two
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E
+oset|EXTEND|i|3|~|~|~ -> 
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E
+oset||s|long text long text long text long text long text long text long text long text long text long text long text long text ||~|xtension -> KeyError Keyword 'XTENSION' not found.
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E
+SIMPLE  =                    F
+HISTORY note two
+
+XTENSION=                    F
+HIERARCH ESO DET DIT =
+NAXIS1  =                    T
+D-E     =
+oset|SIMPLE|i|927|~|~|~ -> 
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E
+ext|FFTFFFF -> 
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E,EXTEND
+set|ESO DET DIT|b|F|units|TFORM1|~ -> KeyError Keyword 'TFORM1' not found.
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E,EXTEND
+clear -> 
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E,EXTEND
+set|OBJECT|i|404|note|~|CRPIX1 -> KeyError Keyword 'CRPIX1' not found.
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E,EXTEND
+set|TFIELDS|i|2||CRVAL1|~ -> KeyError Keyword 'CRVAL1' not found.
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E,EXTEND
+del|BITPIX -> KeyError Keyword 'BITPIX' not found.
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E,EXTEND
+set|D-E|n||~|~|~ -> 
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E,EXTEND
+oset|CRVAL2|i|803|~|~|~ -> 
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E,EXTEND
+oset|SIMPLE|i|922|units|~|~ -> 
+SIMPLE,HISTORY,,XTENSION,ESO DET DIT,NAXIS1,D-E,EXTEND
+SIMPLE  =                  927
+HISTORY note two
+
+XTENSION=                    F
+HIERARCH ESO DET DIT = F / units
+NAXIS1  =                    T
+D-E     =
+EXTEND  =                    3
+clear -> 
+
+del|C?VAL? -> 
+
+popd|CRPIX1 -> 7
+
+blank -> 
+
+set|TFIELDS|i|1|~|~|~ -> 
+TFIELDS,
+set|crval1|i|388|~||~ -> 
+TFIELDS,CRVAL1
+blank -> 
+TFIELDS,CRVAL1,
+ext|FFFFTFF -> 
+TFIELDS,CRVAL1,
+ext|FFFTTFF -> 
+TFIELDS,CRVAL1,
+set|CRPIX1|n||~|ESO DET DIT|~ -> KeyError Keyword 'ESO DET DIT' not found.
+TFIELDS,CRVAL1,
+TFIELDS =                    1
+CRVAL1  =                  388
+
+set|NAXIS1|n|||~|~ -> 
+TFIELDS,CRVAL1,NAXIS1
+set|B|n|||NAXIS1|NAXIS1 -> 
+TFIELDS,CRVAL1,B,NAXIS1
+popd|NAXIS -> 7
+TFIELDS,CRVAL1,B,NAXIS1
+set|OBJECT|s||~|~|~ -> 
+TFIELDS,CRVAL1,B,NAXIS1,OBJECT
+oset|ESO DET DIT|i|681|units|COMMENT|~ -> KeyError Keyword 'COMMENT' not found.
+TFIELDS,CRVAL1,B,NAXIS1,OBJECT
+oset|ESO INS|i|858|~|~|~ -> 
+TFIELDS,CRVAL1,B,NAXIS1,OBJECT
+oset|ESO INS|b|T||~|~ -> 
+TFIELDS,CRVAL1,B,NAXIS1,OBJECT
+set|D-E|f|3.0|~|~|CRVAL2 -> KeyError Keyword 'CRVAL2' not found.
+TFIELDS,CRVAL1,B,NAXIS1,OBJECT
+set|COMMENT|s|long text long text long text long text long text long text long text long text long text long text long text long text |~|~|BITPIX -> KeyError Keyword 'BITPIX' not found.
+TFIELDS,CRVAL1,B,NAXIS1,OBJECT
+del|*1 -> 
+TFIELDS,B,OBJECT
+TFIELDS =                    1
+B       =
+OBJECT  = ''
+deli|4 -> IndexError Header index out of range.
+TFIELDS,B,OBJECT
+oset|D-E|f|3.0|~|~|D-E -> KeyError Keyword 'D-E' not found.
+TFIELDS,B,OBJECT
+set|NAXIS|i|1|~|~|~ -> 
+TFIELDS,B,OBJECT,NAXIS
+hist -> 
+TFIELDS,B,OBJECT,NAXIS
+oset|BITPIX|b|T||~|~ -> 
+TFIELDS,B,OBJECT,NAXIS
+set|HISTORY|s|note two||~|~ -> 
+TFIELDS,B,OBJECT,NAXIS,HISTORY
+set|B|b|F|~|~|~ -> 
+TFIELDS,B,OBJECT,NAXIS,HISTORY
+set|NAXIS|i|1|~|~|~ -> 
+TFIELDS,B,OBJECT,NAXIS,HISTORY
+oset|simple|b|T|~|~|~ -> 
+TFIELDS,B,OBJECT,NAXIS,HISTORY
+pop|TFORM1 -> KeyError Keyword 'TFORM1' not found.
+TFIELDS,B,OBJECT,NAXIS,HISTORY
+TFIELDS =                    1
+B       =                    F
+OBJECT  = ''
+NAXIS   =                    1
+HISTORY note two
+oset|NAXIS1|b|T|~|~|~ -> 
+TFIELDS,B,OBJECT,NAXIS,HISTORY
+ext|TTFTTFF -> 
+TFIELDS,B,OBJECT,NAXIS,ESO INS,NAXIS1,HISTORY
+set|HISTORY|s|note one|~|~|~ -> 
+TFIELDS,B,OBJECT,NAXIS,ESO INS,NAXIS1,HISTORY,HISTORY
+clear -> 
+TFIELDS,B,OBJECT,NAXIS,ESO INS,NAXIS1,HISTORY,HISTORY
+pop|TFORM1 -> KeyError Keyword 'TFORM1' not found.
+TFIELDS,B,OBJECT,NAXIS,ESO INS,NAXIS1,HISTORY,HISTORY
+popd|SIMPLE -> 7
+TFIELDS,B,OBJECT,NAXIS,ESO INS,NAXIS1,HISTORY,HISTORY
+set|a|f|0.1|~|~|~ -> 
+TFIELDS,B,OBJECT,NAXIS,ESO INS,NAXIS1,A,HISTORY,HISTORY
+oset|ESO INS|f|0.1|note|~|~ -> 
+TFIELDS,B,OBJECT,NAXIS,ESO INS,NAXIS1,A,HISTORY,HISTORY
+set|TFIELDS|i|2|~|~|~ -> 
+TFIELDS,B,OBJECT,NAXIS,ESO INS,NAXIS1,A,HISTORY,HISTORY
+del|? -> 
+TFIELDS,OBJECT,NAXIS,ESO INS,NAXIS1,HISTORY,HISTORY
+TFIELDS =                    2
+OBJECT  = ''
+NAXIS   =                    1
+HIERARCH ESO INS =                    T
+NAXIS1  =                    T
+HISTORY note two
+HISTORY note one
+deli|-5 -> 
+TFIELDS,OBJECT,ESO INS,NAXIS1,HISTORY,HISTORY
+set|D-E|b|T|~|NAXIS|~ -> KeyError Keyword 'NAXIS' not found.
+TFIELDS,OBJECT,ESO INS,NAXIS1,HISTORY,HISTORY
+oset|NAXIS1|n||~|EXTEND|~ -> KeyError Keyword 'EXTEND' not found.
+TFIELDS,OBJECT,ESO INS,NAXIS1,HISTORY,HISTORY
+hist -> note two,note one
+TFIELDS,OBJECT,ESO INS,NAXIS1,HISTORY,HISTORY
+set|TFIELDS|i|2|~|~|~ -> 
+TFIELDS,OBJECT,ESO INS,NAXIS1,HISTORY,HISTORY
+set|BITPIX|i|712|~|~|~ -> 
+TFIELDS,OBJECT,ESO INS,NAXIS1,BITPIX,HISTORY,HISTORY
+oset|BITPIX|b|F||~|~ -> 
+TFIELDS,OBJECT,ESO INS,NAXIS1,BITPIX,HISTORY,HISTORY
+hist -> note two,note one
+TFIELDS,OBJECT,ESO INS,NAXIS1,BITPIX,HISTORY,HISTORY
+ext|TTTTTTT -> 
+TFIELDS,OBJECT,ESO INS,NAXIS1,BITPIX,HISTORY,HISTORY
+set|CRVAL2|f|1.5|~|~|~ -> 
+TFIELDS,OBJECT,ESO INS,NAXIS1,BITPIX,CRVAL2,HISTORY,HISTORY
+TFIELDS =                    2
+OBJECT  = ''
+HIERARCH ESO INS =                  0.1 / note
+NAXIS1  =                    T
+BITPIX  =                  712
+CRVAL2  =                  1.5
+HISTORY note two
+HISTORY note one
+set|OBJECT|b|F||~|~ -> 
+TFIELDS,OBJECT,ESO INS,NAXIS1,BITPIX,CRVAL2,HISTORY,HISTORY
+deli|2 -> 
+TFIELDS,OBJECT,NAXIS1,BITPIX,CRVAL2,HISTORY,HISTORY
+oset|COMMENT|s|note two|units|~|~ -> 
+TFIELDS,OBJECT,NAXIS1,BITPIX,CRVAL2,HISTORY,HISTORY
+clear -> 
+TFIELDS,OBJECT,NAXIS1,BITPIX,CRVAL2,HISTORY,HISTORY
+wild|crv* -> CRVAL2
+TFIELDS,OBJECT,NAXIS1,BITPIX,CRVAL2,HISTORY,HISTORY
+set|TFIELDS|i|1|~|HISTORY|~ -> 
+OBJECT,NAXIS1,BITPIX,CRVAL2,TFIELDS,HISTORY,HISTORY
+oset|A|i|449|~|~|~ -> 
+OBJECT,NAXIS1,BITPIX,CRVAL2,TFIELDS,HISTORY,HISTORY
+deli|6 -> 
+OBJECT,NAXIS1,BITPIX,CRVAL2,TFIELDS,HISTORY
+set|B|s|x||~|~ -> 
+OBJECT,NAXIS1,BITPIX,CRVAL2,TFIELDS,B,HISTORY
+set|HISTORY|s|note one|~|~|CRVAL1 -> KeyError Keyword 'CRVAL1' not found.
+OBJECT,NAXIS1,BITPIX,CRVAL2,TFIELDS,B,HISTORY
+OBJECT  =                    F
+NAXIS1  =                    T
+BITPIX  =                  712
+CRVAL2  =                  1.5
+TFIELDS =                    1
+B       = 'x       '
+HISTORY note two
+pop|NAXIS1 -> KeyError Keyword 'NAXIS1' not found.
+
+deli|17 -> IndexError Header index out of range.
+
+blank -> 
+
+wild|C?VAL? -> 
+
+clear -> 
+
+deli|15 -> IndexError Header index out of range.
+
+oset|EXTEND|i|806|units|~|~ -> 
+
+ext|TTFTTFF -> 
+
+popd|NAXIS1 -> 7
+
+set|ESO INS|n||units|A|~ -> KeyError Keyword 'A' not found.
+
+
+set|A|b|T|~|~|~ -> 
+A,
+set||s|a|~|TFIELDS|~ -> KeyError Keyword 'TFIELDS' not found.
+A,
+oset|NAXIS|i|0|~|~|~ -> 
+A,
+set|OBJECT|i|144|~|~|EXTEND -> KeyError Keyword 'EXTEND' not found.
+A,
+ext|TFTFFFF -> 
+A,
+ext|TFFFFTF -> 
+A,
+deli|20 -> IndexError Header index out of range.
+A,
+wild|* -> A,
+A,
+blank -> 
+A,,
+set|A|i|563||~|~ -> 
+A,,
+A       =                  563
+
+
+del|ESO DET DIT -> KeyError Keyword 'ESO DET DIT' not found.
+A,,
+oset|CRVAL1|f|1.5|units|~|CRPIX1 -> KeyError Keyword 'CRPIX1' not found.
+A,,
+oset|OBJECT|i|193|units|~|d-e -> KeyError Keyword 'D-E' not found.
+A,,
+set|BITPIX|i|-57|~|~|~ -> 
+A,BITPIX,
+set|TFORM1|b|T|~|~|~ -> 
+A,BITPIX,TFORM1
+oset|simple|b|F|units|~|~ -> 
+A,BITPIX,TFORM1
+set|CRPIX1|b|F|note|~|~ -> 
+A,BITPIX,TFORM1,CRPIX1
+wild|... -> A,BITPIX,TFORM1,CRPIX1
+A,BITPIX,TFORM1,CRPIX1
+clear -> 
+A,BITPIX,TFORM1,CRPIX1
+set|CRVAL2|b|T|~|~|~ -> 
+A,BITPIX,TFORM1,CRPIX1,CRVAL2
+A       =                  563
+BITPIX  =                  -57
+TFORM1  =                    T
+CRPIX1  =                    F / note
+CRVAL2  =                    T
+deli|13 -> IndexError Header index out of range.
+A,BITPIX,TFORM1,CRPIX1,CRVAL2
+hist -> 
+A,BITPIX,TFORM1,CRPIX1,CRVAL2
+clear -> 
+A,BITPIX,TFORM1,CRPIX1,CRVAL2
+set|D-E|n||~|~|~ -> 
+A,BITPIX,TFORM1,CRPIX1,CRVAL2,D-E
+blank -> 
+A,BITPIX,TFORM1,CRPIX1,CRVAL2,D-E,
+set|BITPIX|b|T|note|~|~ -> 
+A,BITPIX,TFORM1,CRPIX1,CRVAL2,D-E,
+hist -> 
+A,BITPIX,TFORM1,CRPIX1,CRVAL2,D-E,
+deli|-5 -> 
+A,BITPIX,CRPIX1,CRVAL2,D-E,
+set|eso ins|i|192|~|~|~ -> 
+A,BITPIX,CRPIX1,CRVAL2,D-E,eso ins
+oset|CRVAL1|s|||~|~ -> 
+A,BITPIX,CRPIX1,CRVAL2,D-E,eso ins
+A       =                  563
+BITPIX  =                    T / note
+CRPIX1  =                    F / note
+CRVAL2  =                    T
+D-E     =
+HIERARCH eso ins =                  192
+wild|NAX... -> 
+A,BITPIX,CRPIX1,CRVAL2,D-E,eso ins
+ext|TFTFFFF -> 
+A,BITPIX,CRPIX1,CRVAL2,D-E,eso ins,CRVAL1
+ext|FFFFFTF -> 
+A,BITPIX,CRPIX1,CRVAL2,D-E,eso ins,CRVAL1,CRVAL1
+set|bitpix|f|-2e+30|~|OBJECT|TFIELDS -> KeyError Keyword 'OBJECT' not found.
+A,BITPIX,CRPIX1,CRVAL2,D-E,eso ins,CRVAL1,CRVAL1
+ext|TFTFFFT -> 
+A,BITPIX,CRPIX1,CRVAL2,D-E,eso ins,CRVAL1,CRVAL1
+wild|E... -> 
+A,BITPIX,CRPIX1,CRVAL2,D-E,eso ins,CRVAL1,CRVAL1
+set|BITPIX|f|-2e+30|~|CRPIX1|~ -> 
+A,BITPIX,CRPIX1,CRVAL2,D-E,eso ins,CRVAL1,CRVAL1
+set|CRPIX1|f|0.1|~|~|CRVAL1 -> 
+A,BITPIX,CRVAL2,D-E,eso ins,CRVAL1,CRPIX1,CRVAL1
+del|XTENSION -> KeyError Keyword 'XTENSION' not found.
+A,BITPIX,CRVAL2,D-E,eso ins,CRVAL1,CRPIX1,CRVAL1
+oset|crpix1|f|3.0|note|~|~ -> 
+A,BITPIX,CRVAL2,D-E,eso ins,CRVAL1,CRPIX1,CRVAL1
+A       =                  563
+BITPIX  =               -2E+30 / note
+CRVAL2  =                    T
+D-E     =
+HIERARCH eso ins =                  192
+CRVAL1  = ''
+CRPIX1  =                  0.1 / note
+CRVAL1  = ''
+ext|TTFFTTT -> 
+A,BITPIX,CRVAL2,D-E,eso ins,CRVAL1,CRPIX1,CRVAL1
+pop|CRVAL1 -> 
+A,BITPIX,CRVAL2,D-E,eso ins,CRPIX1
+del|NAX... -> 
+A,BITPIX,CRVAL2,D-E,eso ins,CRPIX1
+ext|TFFFTFF -> 
+A,BITPIX,CRVAL2,D-E,eso ins,CRPIX1,CRVAL1,CRPIX1
+del|N?XIS* -> 
+A,BITPIX,CRVAL2,D-E,eso ins,CRPIX1,CRVAL1,CRPIX1
+oset|XTENSION|s|abc  ||~|~ -> 
+A,BITPIX,CRVAL2,D-E,eso ins,CRPIX1,CRVAL1,CRPIX1
+oset|HISTORY|s|note two|note|CRVAL2|COMMENT -> KeyError Keyword 'CRVAL2' not found.
+A,BITPIX,CRVAL2,D-E,eso ins,CRPIX1,CRVAL1,CRPIX1
+set|TFORM1|f|1.5|~|CRVAL1|~ -> 
+A,BITPIX,CRVAL2,D-E,eso ins,CRPIX1,TFORM1,CRVAL1,CRPIX1
+popd|TFORM1 -> wrong
+A,BITPIX,CRVAL2,D-E,eso ins,CRPIX1,TFORM1,CRVAL1,CRPIX1
+blank -> 
+A,BITPIX,CRVAL2,D-E,eso ins,CRPIX1,TFORM1,CRVAL1,CRPIX1,
+A       =                  563
+BITPIX  =               -2E+30 / note
+CRVAL2  =                    T
+D-E     =
+HIERARCH eso ins =                  192
+CRPIX1  =                  0.1 / note
+TFORM1  =                  1.5
+CRVAL1  = ''
+CRPIX1  =                  3.0 / note
+
+set|NAXIS1|b|T|note|~|~ -> 
+NAXIS1
+set|ESO DET DIT|i|961|~|COMMENT|~ -> KeyError Keyword 'COMMENT' not found.
+NAXIS1
+set|crval1|n||~|~|~ -> 
+NAXIS1,CRVAL1
+ext|FTFTFFF -> 
+NAXIS1,CRVAL1
+set|CRVAL2|n||~|~|~ -> 
+NAXIS1,CRVAL1,CRVAL2
+set|XTENSION|n||note|CRVAL1|~ -> 
+NAXIS1,XTENSION,CRVAL1,CRVAL2
+del|NAXIS1 -> 
+XTENSION,CRVAL1,CRVAL2
+wild|? -> 
+XTENSION,CRVAL1,CRVAL2
+set|NAXIS|i|0|~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS
+set|D-E|n||~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E
+XTENSION=  / note
+CRVAL1  =
+CRVAL2  =
+NAXIS   =                    0
+D-E     =
+set||s|long text long text long text long text long text long text long text long text long text long text long text long text |units|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,,
+oset|XTENSION|s|word word word word word word word word word word word word word word word word word word word word ||~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,,
+set|HISTORY|s|note one|note||~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,HISTORY,,
+hist -> note one
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,HISTORY,,
+set|TFORM1|s|word word word word word word word word word word word word word word word word word word word word |~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,HISTORY,,
+oset|COMMENT|s|a|note|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,HISTORY,,
+set|XTENSION|s|M31 it's|~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,HISTORY,,
+oset|CRVAL2|s||units|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,HISTORY,,
+set|COMMENT|s|note one|note|~|TFIELDS -> KeyError Keyword 'TFIELDS' not found.
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,HISTORY,,
+pop|NAXIS -> wrong
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,HISTORY,,
+XTENSION= 'M31 it''s'          / note
+CRVAL1  =
+CRVAL2  =
+NAXIS   =                    0
+D-E     =
+TFORM1  = 'word word word word word word word word word word word word word &'
+CONTINUE  'word word word word word word word '
+HISTORY note one
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+blank -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,HISTORY,,,
+clear -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,HISTORY,,,
+set|BITPIX|s|abc  |~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,HISTORY,,
+oset|SIMPLE|b|F|units|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,HISTORY,,
+set|HISTORY|s|note two||CRPIX1|~ -> KeyError Keyword 'CRPIX1' not found.
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,HISTORY,,
+set|eso ins|n||units|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,eso ins,HISTORY,,
+set|TFIELDS|i|0|~|ESO INS|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,HISTORY,,
+set|OBJECT|b|F||~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,HISTORY,,
+del|E... -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,HISTORY,,
+set|CRVAL2|f|1.5|~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,HISTORY,,
+XTENSION= 'M31 it''s'          / note
+CRVAL1  =
+CRVAL2  =                  1.5
+NAXIS   =                    0
+D-E     =
+TFORM1  = 'word word word word word word word word word word word word word &'
+CONTINUE  'word word word word word word word '
+BITPIX  = 'abc     '
+TFIELDS =                    0
+HIERARCH eso ins =  / units
+OBJECT  =                    F
+HISTORY note one
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+hist -> note one
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,HISTORY,,
+set|naxis|i|1|~|~|SIMPLE -> KeyError Keyword 'SIMPLE' not found.
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,HISTORY,,
+set||s|long text long text long text long text long text long text long text long text long text long text long text long text |~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,HISTORY,,,,
+deli|10 -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,,,,
+ext|TFTFTFT -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,,,,
+del|HISTORY -> KeyError Keyword 'HISTORY' not found.
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,,,,
+ext|FFFFFTF -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,D-E,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,,,,,SIMPLE
+deli|4 -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,,,,,SIMPLE
+set|ESO INS|f|0.1|~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFORM1,BITPIX,TFIELDS,eso ins,OBJECT,,,,,SIMPLE
+set|SIMPLE|i|787|~|OBJECT|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFORM1,BITPIX,TFIELDS,eso ins,SIMPLE,OBJECT,,,,
+XTENSION= 'M31 it''s'          / note
+CRVAL1  =
+CRVAL2  =                  1.5
+NAXIS   =                    1
+TFORM1  = 'word word word word word word word word word word word word word &'
+CONTINUE  'word word word word word word word '
+BITPIX  = 'abc     '
+TFIELDS =                    0
+HIERARCH eso ins =                  0.1 / units
+SIMPLE  =                  787 / units
+OBJECT  =                    F
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+del|? -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFORM1,BITPIX,TFIELDS,eso ins,SIMPLE,OBJECT,,,,
+ext|TTFFTTF -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFORM1,BITPIX,TFIELDS,eso ins,SIMPLE,OBJECT,,,,
+del|TFORM1 -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,BITPIX,TFIELDS,eso ins,SIMPLE,OBJECT,,,,
+ext|TTFFFTF -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,BITPIX,TFIELDS,eso ins,SIMPLE,OBJECT,,,,
+oset|NAXIS|i|2|~|NAXIS|~ -> KeyError Keyword 'NAXIS' not found.
+XTENSION,CRVAL1,CRVAL2,NAXIS,BITPIX,TFIELDS,eso ins,SIMPLE,OBJECT,,,,
+del|BITPIX -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,,,,
+pop|SIMPLE -> wrong
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,,,,
+set|NAXIS1|i|420|~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+oset|eso ins|s||~|~|HISTORY -> KeyError Keyword 'HISTORY' not found.
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+hist -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+XTENSION= 'M31 it''s'          / note
+CRVAL1  =
+CRVAL2  =                  1.5
+NAXIS   =                    1
+TFIELDS =                    0
+HIERARCH eso ins =                  0.1 / units
+SIMPLE  =                  787 / units
+OBJECT  =                    F
+NAXIS1  =                  420
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+set|tfields|i|2|note|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+oset|xtension|f|-2e+30|~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+oset|D-E|f|-2e+30|note|CRVAL1|TFORM1 -> KeyError Keyword 'CRVAL1' not found.
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+oset|COMMENT|s|long text long text long text long text long text long text long text long text long text long text long text long text |note|~| -> KeyError Keyword '' not found.
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+ext|TFFTTFF -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+set||s|long text long text long text long text long text long text long text long text long text long text long text long text ||extend|~ -> KeyError Keyword 'EXTEND' not found.
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+oset|BITPIX|f|-2e+30|~|~|~ -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+wild|CR* -> CRVAL1,CRVAL2
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,
+blank -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,,
+ext|FFFFTTF -> 
+XTENSION,CRVAL1,CRVAL2,NAXIS,TFIELDS,eso ins,SIMPLE,OBJECT,NAXIS1,,,,,SIMPLE,XTENSION,BITPIX
+XTENSION= 'M31 it''s'          / note
+CRVAL1  =
+CRVAL2  =                  1.5
+NAXIS   =                    1
+TFIELDS =                    2 / note
+HIERARCH eso ins =                  0.1 / units
+SIMPLE  =                  787 / units
+OBJECT  =                    F
+NAXIS1  =                  420
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+SIMPLE  =                    F / units
+XTENSION=               -2E+30
+BITPIX  =               -2E+30
+oset|b|f|0.1|~|b|TFIELDS -> KeyError Keyword 'B' not found.
+
+clear -> 
+
+set|A|i|710|~|~|~ -> 
+A
+del|HISTORY -> KeyError Keyword 'HISTORY' not found.
+A
+oset|simple|f|0.1|~|~|~ -> 
+A
+wild|C?VAL? -> 
+A
+oset|CRPIX1|b|T|~|~|TFIELDS -> KeyError Keyword 'TFIELDS' not found.
+A
+ext|TFTFTFF -> 
+A
+oset|B|n||note|~|naxis -> KeyError Keyword 'NAXIS' not found.
+A
+hist -> 
+A
+A       =                  710
+set|COMMENT|s|note one|~|~|~ -> 
+A,COMMENT
+set||s|long text long text long text long text long text long text long text long text long text long text long text long text |units|~|~ -> 
+A,COMMENT,,
+clear -> 
+A,COMMENT,,
+set|ESO INS|s|x|~|~|object -> KeyError Keyword 'OBJECT' not found.
+A,COMMENT,,
+oset|OBJECT|i|553|units|BITPIX|CRPIX1 -> KeyError Keyword 'BITPIX' not found.
+A,COMMENT,,
+oset|ESO DET DIT|s||units|~|~ -> 
+A,COMMENT,,
+set|CRVAL2|i|152|note|~|~ -> 
+A,CRVAL2,COMMENT,,
+ext|TTFTFFF -> 
+A,CRVAL2,ESO DET DIT,COMMENT,,
+ext|TFFTTFF -> 
+A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,
+del|TFIELDS -> KeyError Keyword 'TFIELDS' not found.
+A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,
+A       =                  710
+CRVAL2  =                  152 / note
+HIERARCH ESO DET DIT = '' / units
+HIERARCH ESO DET DIT = '' / units
+COMMENT note one
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+ext|TTFFTFF -> 
+A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,
+set|XTENSION|i|722|~|a|~ -> 
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,
+ext|FTTFTFF -> 
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,
+blank -> 
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,,
+hist -> 
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,,
+del|ESO INS -> KeyError Keyword 'ESO INS' not found.
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,,
+popd|OBJECT -> 7
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,,
+del|CRPIX1 -> KeyError Keyword 'CRPIX1' not found.
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,,
+clear -> 
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,,
+blank -> 
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,,,
+XTENSION=                  722
+A       =                  710
+CRVAL2  =                  152 / note
+HIERARCH ESO DET DIT = '' / units
+HIERARCH ESO DET DIT = '' / units
+COMMENT note one
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+
+
+wild|E... -> 
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,,,
+hist -> 
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,,,
+clear -> 
+XTENSION,A,CRVAL2,ESO DET DIT,ESO DET DIT,COMMENT,,,,
+del|ES*D* -> 
+XTENSION,A,CRVAL2,COMMENT,,,,
+popd|TFORM1 -> 7
+XTENSION,A,CRVAL2,COMMENT,,,,
+oset|TFIELDS|i|2|note|~|~ -> 
+XTENSION,A,CRVAL2,COMMENT,,,,
+oset|BITPIX|n||~|~|~ -> 
+XTENSION,A,CRVAL2,COMMENT,,,,
+set|A|n||note|~|~ -> 
+XTENSION,A,CRVAL2,COMMENT,,,,
+deli|15 -> IndexError Header index out of range.
+XTENSION,A,CRVAL2,COMMENT,,,,
+set|ESO INS|b|F|~|~|ESO INS -> KeyError Keyword 'ESO INS' not found.
+XTENSION,A,CRVAL2,COMMENT,,,,
+XTENSION=                  722
+A       =                  710 / note
+CRVAL2  =                  152 / note
+COMMENT note one
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+
+
+set|CRPIX1|f|3.0||~|HISTORY -> KeyError Keyword 'HISTORY' not found.
+XTENSION,A,CRVAL2,COMMENT,,,,
+oset|NAXIS|i|2||~|~ -> 
+XTENSION,A,CRVAL2,COMMENT,,,,
+ext|FTTFTFF -> 
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,COMMENT,,
+del|ES*D* -> 
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,COMMENT,,
+set|NAXIS1|f|0.1|~|ESO INS|A -> KeyError Keyword 'ESO INS' not found.
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,COMMENT,,
+popd|TFORM1 -> 7
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,COMMENT,,
+blank -> 
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,COMMENT,,,
+deli|23 -> IndexError Header index out of range.
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,COMMENT,,,
+set|object|f|3.0|units|~|~ -> 
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,OBJECT,COMMENT,,
+oset|TFIELDS|i|2|~||~ -> KeyError Keyword '' not found.
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,OBJECT,COMMENT,,
+XTENSION=                  722
+A       =                  710 / note
+CRVAL2  =                  152 / note
+TFIELDS =                    2 / note
+BITPIX  =
+NAXIS   =                    2
+OBJECT  =                  3.0 / units
+COMMENT note one
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+set|TFORM1|b|F|~|~|~ -> 
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,OBJECT,TFORM1,COMMENT,,
+set|OBJECT|i|373|~|~|~ -> 
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,OBJECT,TFORM1,COMMENT,,
+ext|TFFTTFT -> 
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,OBJECT,TFORM1,COMMENT,,
+popd|B -> 7
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,OBJECT,TFORM1,COMMENT,,
+set|XTENSION|n||~|~|~ -> 
+XTENSION,A,CRVAL2,TFIELDS,BITPIX,NAXIS,OBJECT,TFORM1,COMMENT,,
+popd|CRVAL2 -> 152
+XTENSION,A,TFIELDS,BITPIX,NAXIS,OBJECT,TFORM1,COMMENT,,
+oset|NAXIS|i|1|units|~|~ -> 
+XTENSION,A,TFIELDS,BITPIX,NAXIS,OBJECT,TFORM1,COMMENT,,
+ext|FFTFTFF -> 
+XTENSION,A,TFIELDS,BITPIX,NAXIS,OBJECT,TFORM1,COMMENT,,
+popd|B -> 7
+XTENSION,A,TFIELDS,BITPIX,NAXIS,OBJECT,TFORM1,COMMENT,,
+del|XTENSION -> 
+A,TFIELDS,BITPIX,NAXIS,OBJECT,TFORM1,COMMENT,,
+A       =                  710 / note
+TFIELDS =                    2 / note
+BITPIX  =
+NAXIS   =                    1 / units
+OBJECT  =                  373 / units
+TFORM1  =                    F
+COMMENT note one
+        long text long text long text long text long text long text long text lo
+        ng text long text long text long text long text
+hist -> 
+
+wild|NAX... -> 
+
+wild|NAX... -> 
+
+ext|FTFFTFF -> 
+
+ext|FTFFTTF -> 
+
+set|TFIELDS|i|2|~|~|~ -> 
+TFIELDS
+popd|SIMPLE -> 7
+TFIELDS
+set|B|b|F|~|SIMPLE|crval1 -> KeyError Keyword 'SIMPLE' not found.
+TFIELDS
+del|crv* -> 
+TFIELDS
+del|C?VAL? -> 
+TFIELDS
+TFIELDS =                    2
+wild|? -> 
+TFIELDS
+clear -> 
+TFIELDS
+oset|HISTORY|s|long text long text long text long text long text long text long text long text long text long text long text long text |~|~|tform1 -> KeyError Keyword 'TFORM1' not found.
+TFIELDS
+set|TFORM1|s|word word word word word word word word word word word word word word word word word word word word ||~|~ -> 
+TFIELDS,TFORM1
+oset|NAXIS1|b|F|~|~|~ -> 
+TFIELDS,TFORM1
+popd|XTENSION -> 7
+TFIELDS,TFORM1
+set|NAXIS1|n||~|~|~ -> 
+TFIELDS,TFORM1,NAXIS1
+oset|simple|s||~|~|~ -> 
+TFIELDS,TFORM1,NAXIS1
+del|? -> 
+TFIELDS,TFORM1,NAXIS1
+popd|NAXIS -> 7
+TFIELDS,TFORM1,NAXIS1
+TFIELDS =                    2
+TFORM1  = 'word word word word word word word word word word word word word &'
+CONTINUE  'word word word word word word word '
+NAXIS1  =
+blank -> 
+TFIELDS,TFORM1,NAXIS1,
+set||s|note one|~|~|~ -> 
+TFIELDS,TFORM1,NAXIS1,,
+del|N?XIS* -> 
+TFIELDS,TFORM1,,
+deli|15 -> IndexError Header index out of range.
+TFIELDS,TFORM1,,
+ext|FFFFFFF -> 
+TFIELDS,TFORM1,NAXIS1,SIMPLE,,
+blank -> 
+TFIELDS,TFORM1,NAXIS1,SIMPLE,,,
+del|? -> 
+TFIELDS,TFORM1,NAXIS1,SIMPLE,,,
+oset|XTENSION|s|abc  |~|~|~ -> 
+TFIELDS,TFORM1,NAXIS1,SIMPLE,,,
+deli|-6 -> 
+TFIELDS,NAXIS1,SIMPLE,,,
+wild|ES*D* -> 
+TFIELDS,NAXIS1,SIMPLE,,,
+TFIELDS =                    2
+NAXIS1  =                    F
+SIMPLE  = ''
+
+        note one
+
+wild|* -> TFIELDS,NAXIS1,SIMPLE,,,
+TFIELDS,NAXIS1,SIMPLE,,,
+set|TFIELDS|i|1|units|~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,,,
+ext|TFFFTFF -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,,
+del|TFORM1 -> KeyError Keyword 'TFORM1' not found.
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,,
+oset|EXTEND|i|-48|note|~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,,
+set|SIMPLE|f|3.0|note|~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,,
+ext|TFFTTFF -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,,
+del|crv* -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,,
+set|XTENSION|s|x|note|~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,,
+oset|HISTORY|s|long text long text long text long text long text long text long text long text long text long text long text long text |note|~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,,
+TFIELDS =                    1 / units
+NAXIS1  =                    F
+SIMPLE  =                  3.0 / note
+NAXIS1  =                    F
+NAXIS1  =                    F
+XTENSION= 'x       '           / note
+
+        note one
+deli|15 -> IndexError Header index out of range.
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,,
+deli|-2 -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,
+pop|NAXIS1 -> wrong
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,
+oset|object|s|x|~|~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,
+clear -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,
+set|XTENSION|i|643|~|~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,
+oset|ESO INS|s|word word word word word word word word word word word word word word word word word word word word |~|~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,
+ext|FTTFTFF -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,
+del|? -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,
+oset|OBJECT|i|869|note|~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,
+TFIELDS =                    1 / units
+NAXIS1  =                    F
+SIMPLE  =                  3.0 / note
+NAXIS1  =                    F
+NAXIS1  =                    F
+XTENSION=                  643 / note
+HIERARCH ESO INS = 'word word word word word word word word word word word &'
+CONTINUE  'word word word word word word word word word '
+        note one
+popd|NAXIS1 -> wrong
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,
+ext|TTFTTTF -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,,OBJECT
+hist -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,,OBJECT
+clear -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,,OBJECT
+set|CRVAL2|n|||~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,,OBJECT,CRVAL2
+set|CRVAL2|n|||CRPIX1|~ -> KeyError Keyword 'CRPIX1' not found.
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,,OBJECT,CRVAL2
+del|ES*D* -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,,OBJECT,CRVAL2
+oset|extend|i|638||~|COMMENT -> KeyError Keyword 'COMMENT' not found.
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,,OBJECT,CRVAL2
+clear -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,,OBJECT,CRVAL2
+oset|SIMPLE|i|98|~|~|~ -> 
+TFIELDS,NAXIS1,SIMPLE,NAXIS1,NAXIS1,XTENSION,ESO INS,,OBJECT,CRVAL2
+TFIELDS =                    1 / units
+NAXIS1  =                    F
+SIMPLE  =                  3.0 / note
+NAXIS1  =                    F
+NAXIS1  =                    F
+XTENSION=                  643 / note
+HIERARCH ESO INS = 'word word word word word word word word word word word &'
+CONTINUE  'word word word word word word word word word '
+        note one
+OBJECT  =                  869 / note
+CRVAL2  =
+blank -> 
+
+del|Z* -> 
+
+oset||s|note two|~|~|~ -> 
+
+hist -> 
+
+oset|xtension|f|3.0|units|~|~ -> 
+
+oset|COMMENT|s|a|~|~|~ -> 
+
+deli|10 -> IndexError Header index out of range.
+
+hist -> 
+
+oset|TFORM1|i|53|note|~|~ -> 
+
+ext|TTTFFFT -> 
+,TFORM1,,COMMENT
+
+TFORM1  =                   53 / note
+        note two
+COMMENT a
+set|HISTORY|s|note one|~|~|~ -> 
+,TFORM1,,COMMENT,HISTORY
+clear -> 
+,TFORM1,,COMMENT,HISTORY
+hist -> note one
+,TFORM1,,COMMENT,HISTORY
+clear -> 
+,TFORM1,,COMMENT,HISTORY
+set|TFORM1|s|word word word word word word word word word word word word word word word word word word word word |~|ESO INS|~ -> KeyError Keyword 'ESO INS' not found.
+,TFORM1,,COMMENT,HISTORY
+hist -> note one
+,TFORM1,,COMMENT,HISTORY
+popd|A -> 7
+,TFORM1,,COMMENT,HISTORY
+set|NAXIS1|i|50||~|~ -> 
+,TFORM1,NAXIS1,,COMMENT,HISTORY
+hist -> note one
+,TFORM1,NAXIS1,,COMMENT,HISTORY
+ext|TFTFFFT -> 
+,TFORM1,NAXIS1,,COMMENT,HISTORY
+
+TFORM1  = 'word word word word word word word word word word word word word &'
+CONTINUE  'word word word word word word word &'
+CONTINUE  '' / note
+NAXIS1  =                   50
+        note two
+COMMENT a
+HISTORY note one
+set|CRPIX1|s|M31 it's|~|~|~ -> 
+,TFORM1,NAXIS1,CRPIX1,,COMMENT,HISTORY
+oset|OBJECT|s|abc  |note|TFORM1|~ -> KeyError Keyword 'TFORM1' not found.
+,TFORM1,NAXIS1,CRPIX1,,COMMENT,HISTORY
+oset|HISTORY|s|long text long text long text long text long text long text long text long text long text long text long text long text |~|~|TFORM1 -> KeyError Keyword 'TFORM1' not found.
+,TFORM1,NAXIS1,CRPIX1,,COMMENT,HISTORY
+oset|crval1|i|386|note|~|~ -> 
+,TFORM1,NAXIS1,CRPIX1,,COMMENT,HISTORY
+deli|23 -> IndexError Header index out of range.
+,TFORM1,NAXIS1,CRPIX1,,COMMENT,HISTORY
+popd|TFORM1 -> wrong
+,TFORM1,NAXIS1,CRPIX1,,COMMENT,HISTORY
+set|B|n||note|~|COMMENT -> 
+,TFORM1,NAXIS1,CRPIX1,,COMMENT,B,HISTORY
+del|EXTEND -> KeyError Keyword 'EXTEND' not found.
+,TFORM1,NAXIS1,CRPIX1,,COMMENT,B,HISTORY
+set|TFORM1|n||note|TFORM1|~ -> KeyError Keyword 'TFORM1' not found.
+,NAXIS1,CRPIX1,,COMMENT,B,HISTORY
+ext|FTFTTFF -> 
+,NAXIS1,CRPIX1,,COMMENT,B,CRVAL1,HISTORY
+
+NAXIS1  =                   50
+CRPIX1  = 'M31 it''s'
+        note two
+COMMENT a
+B       =  / note
+CRVAL1  =                  386 / note
+HISTORY note one
+blank -> 
+,NAXIS1,CRPIX1,,,COMMENT,B,CRVAL1,HISTORY
+deli|17 -> IndexError Header index out of range.
+,NAXIS1,CRPIX1,,,COMMENT,B,CRVAL1,HISTORY
+oset|COMMENT|s|note one|units|OBJECT|~ -> KeyError Keyword 'OBJECT' not found.
+,NAXIS1,CRPIX1,,,COMMENT,B,CRVAL1,HISTORY
+oset|HISTORY|s|note one||~|~ -> 
+,NAXIS1,CRPIX1,,,COMMENT,B,CRVAL1,HISTORY
+set|tform1|f|-2e+30|units|~|D-E -> KeyError Keyword 'D-E' not found.
+,NAXIS1,CRPIX1,,,COMMENT,B,CRVAL1,HISTORY
+oset|EXTEND|b|T|~|~|~ -> 
+,NAXIS1,CRPIX1,,,COMMENT,B,CRVAL1,HISTORY
+ext|TFTFFFF -> 
+,NAXIS1,CRPIX1,,,COMMENT,B,CRVAL1,HISTORY
+deli|3 -> 
+,NAXIS1,CRPIX1,,COMMENT,B,CRVAL1,HISTORY
+hist -> note one
+,NAXIS1,CRPIX1,,COMMENT,B,CRVAL1,HISTORY
+pop|CRPIX1 -> M31 it's
+,NAXIS1,,COMMENT,B,CRVAL1,HISTORY
+
+NAXIS1  =                   50
+
+COMMENT a
+B       =  / note
+CRVAL1  =                  386 / note
+HISTORY note one
+oset|HISTORY|s|note two|~|B|~ -> KeyError Keyword 'B' not found.
+,NAXIS1,,COMMENT,B,CRVAL1,HISTORY
+oset|CRVAL2|i|706|~|~|~ -> 
+,NAXIS1,,COMMENT,B,CRVAL1,HISTORY
+hist -> note one
+,NAXIS1,,COMMENT,B,CRVAL1,HISTORY
+set||s|note two|~|~|~ -> 
+,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+clear -> 
+,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+oset|NAXIS1|f|-2e+30||~|B -> KeyError Keyword 'B' not found.
+,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+clear -> 
+,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+oset|NAXIS|i|2||~|~ -> 
+,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+set|SIMPLE|n||~|SIMPLE|~ -> KeyError Keyword 'SIMPLE' not found.
+,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+popd|A -> 7
+,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+
+NAXIS1  =                   50
+
+        note two
+COMMENT a
+B       =  / note
+CRVAL1  =                  386 / note
+HISTORY note one
+set|A|f|0.1|~|~| -> 
+,A,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+oset|ESO INS|b|F|~|~|~ -> 
+,A,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+deli|1 -> 
+,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+popd|EXTEND -> 7
+,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+hist -> note one
+,NAXIS1,,,COMMENT,B,CRVAL1,HISTORY
+blank -> 
+,NAXIS1,,,,COMMENT,B,CRVAL1,HISTORY
+set|naxis|i|2|units|~|~ -> 
+,NAXIS1,,,,COMMENT,B,CRVAL1,NAXIS,HISTORY
+hist -> note one
+,NAXIS1,,,,COMMENT,B,CRVAL1,NAXIS,HISTORY
+oset|TFORM1|f|1.5|units|SIMPLE|~ -> KeyError Keyword 'SIMPLE' not found.
+,NAXIS1,,,,COMMENT,B,CRVAL1,NAXIS,HISTORY
+del|crval2 -> KeyError Keyword 'CRVAL2' not found.
+,NAXIS1,,,,COMMENT,B,CRVAL1,NAXIS,HISTORY
+
+NAXIS1  =                   50
+
+        note two
+
+COMMENT a
+B       =  / note
+CRVAL1  =                  386 / note
+NAXIS   =                    2 / units
+HISTORY note one

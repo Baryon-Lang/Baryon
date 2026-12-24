@@ -1,0 +1,29 @@
+0 the image has no pixels
+1 the image has no channels
+2 unmasked NaN values in image are not supported
+3 unmasked NaN values in image are not supported
+4 n_segments must be 1 or more, not 0
+5 compactness must be a number above 0, not 0.0
+6 compactness must be a number above 0, not nan
+7 max_num_iter must be 1 or more, not 0
+8 sigma must be 0 or more, not -1.0
+9 sigma must be 0 or more, not inf
+10 min_size_factor and max_size_factor must be 0 or more
+11 min_size_factor and max_size_factor must be 0 or more
+12 start_label should be 0 or 1.
+13 Lab colorspace conversion requires a RGB image.
+14 the image must have 3 channels, not 2
+15 the image must have 3 channels, not 2
+[[1 1 1 1 2 2 2]
+ [1 1 1 1 2 2 2]
+ [1 1 1 1 2 2 2]
+ [3 3 3 3 4 4 4]
+ [3 3 3 3 4 4 4]
+ [3 3 3 3 4 4 4]]
+4 4
+1
+1
+42 1
+(6, 7) (6, 7)
+2
+nan

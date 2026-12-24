@@ -260,6 +260,10 @@ impl<'db> Body<'db> {
         left: Type<'db>,
         right: Type<'db>,
     ) -> Option<Type<'db>> {
+        let same = matches!(operator, Operator::Is | Operator::IsNot);
+        if !same && let Some(refused) = self.frame_operator(node, operator.symbol(), left, right) {
+            return Some(refused);
+        }
         if self.is_optional_array(left) || self.is_optional_array(right) {
             return Some(self.optional_array_comparison(node, operator, left, right));
         }

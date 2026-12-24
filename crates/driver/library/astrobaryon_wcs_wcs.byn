@@ -13,7 +13,8 @@ from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_axes import Axes, axes_of, columns, points_to_world, world_to_points
 from astrobaryon_wcs_header import header_wcsprm
-from astrobaryon_wcs_map import distorted_to_world, pixels_to_world, solved_pixels, world_to_pixels
+from astrobaryon_wcs_map import distorted_to_world, solved_pixels, world_to_pixels
+from astrobaryon_wcs_plate import has_plate, plate_sip
 from astrobaryon_wcs_prm import Wcsprm, has_scamp, is_celestial, linear_matrix, setup
 from astrobaryon_wcs_prm import sky_axes, take_tpv
 from astrobaryon_wcs_shown import keywords_text
@@ -21,7 +22,7 @@ from astrobaryon_wcs_sip import Sip, header_sip, inverse_pixels, moved_sip
 from astrobaryon_wcs_sip import relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
 from astrobaryon_wcs_sky import sky_position, sky_positions
-from astrobaryon_wcs_solve import NoConvergence, failure, focal, focal_second
+from astrobaryon_wcs_solve import MANY, NoConvergence, failure, focal
 from astrobaryon_wcs_steps import to_offsets, to_world
 from astrobaryon_wcs_sub import sub_keywords
 from astrobaryon_wcs_types import is_spectral
@@ -63,7 +64,7 @@ class WCS(Struct):
         if naxis is not None:
             prm = sub_keywords(prm, [i + 1 for i in range(naxis)])
             sizes = sizes[:naxis]
-        sip = header_sip(header, prm)
+        sip: Sip | None = plate_sip(header) if has_plate(header) else header_sip(header, prm)
         named = all([kind.endswith("-SIP") for kind in prm.ctype])
         if sip is not None and named and has_scamp(prm):
             # SIP is SCAMP's distortion written again: AstroPy keeps SIP alone.
@@ -214,7 +215,7 @@ class WCS(Struct):
         """The world coordinates of the pixels `(x, y)`, counted from `origin`: 0 as in arrays,
         1 as in FITS. NaN for a pixel outside the projection's domain. Raises `ValueError` for
         a system that cannot transform (see `Wcsprm`). Cost: one pass over the points."""
-        return pixels_to_world(setup(self.wcs), x, y, origin)
+        return distorted_to_world(setup(self.wcs), None, x, y, origin)
 
     def wcs_pix2world(
         self, points: Array[f64, 2], origin: int,
@@ -304,9 +305,12 @@ class WCS(Struct):
         shift = 1.0 - float(origin)
         u: Array[f64, 1] = Array.zeros(x.shape[0])
         v: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            u[k] = focal(self.sip, x[k], y[k], shift)
-            v[k] = focal_second(self.sip, x[k], y[k], shift)
+        if x.shape[0] < MANY:
+            for k in range(x.shape[0]):
+                u[k], v[k] = focal(self.sip, x[k], y[k], shift)
+        else:
+            for k in prange(x.shape[0]):
+                u[k], v[k] = focal(self.sip, x[k], y[k], shift)
         return (u, v)
 
     def sip_pix2foc(

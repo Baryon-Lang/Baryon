@@ -148,11 +148,17 @@ interpolated = idw(positions, n_neighbors=8, eps=0.0, power=1.0, regularization=
                    conf_dist=1e-12)
 ```
 
+For values known along a line, `coordinates` is an array of numbers, and the interpolator is called
+on one number or an array of them: `ShepardIDWInterpolator(x, y)(0.4)`.
+
 A position within `conf_dist` of a known point takes that point's value. The neighbours come
 from a k-d tree ([`spatial`](spatial.md)), built once when the interpolator is made: each call
 costs one query per position, about `log n` steps. Where two neighbours lie at exactly the same
 distance, Baryon orders them by their index, so the result never depends on how the tree was
 built; SciPy's order there is its C++ library's (the chief designer, 2026-12-14).
+
+`idw.n_coords` is how many known points there are and `idw.coords_ndim` how many numbers place one.
+`idw.coordinates`, `idw.values` and `idw.weights` are the arguments, and `idw.kdtree` is the tree.
 
 ## `ImageDepth`
 
@@ -168,20 +174,18 @@ depth = ImageDepth(3.0, n_apertures=200, n_iters=5, seed=1, zeropoint=25.0)
 flux_limit, mag_limit = depth(image, sources)
 ```
 
-Each aperture is centred within a random pixel at least `ceil(aper_radius + mask_pad)` from
-the image's edges and from every masked pixel, shifted by up to half a pixel each way. With
-`overlap=False`, no two apertures of an iteration are within two radii of each other, and
-fewer than `n_apertures` may fit. The fluxes are clipped by Photutils' default clipper, 3 sigma
-and at most 10 passes; pass a `SigmaClip`, or None for no clipping, as the second argument:
+Each aperture is centred within a random pixel at least `ceil(aper_radius + mask_pad)` from the
+image's edges and from every masked pixel, shifted by up to half a pixel each way. With
+`overlap=False`, no two apertures of an iteration are within two radii of each other, and fewer than
+`n_apertures` may fit. The fluxes are clipped by Photutils' default clipper, 3 sigma and at most 10
+passes; pass a `SigmaClip`, or None for no clipping, as the second argument:
 `ImageDepth(3.0, None)`. A clipper that grows measures the fluxes it keeps, where Photutils 3.1.1
 gives NaN for both limits once a flux is clipped. After a call, `apertures`, `n_apertures_used`,
-`fluxes`, `flux_limits` and `mag_limits` hold each iteration's.
+`fluxes`, `flux_limits` and `mag_limits` hold each iteration's. `dilate_radius` is the whole number
+of pixels named above, and `dilate_footprint` the disc of that radius that the mask is grown by.
 
-Photutils draws the apertures from NumPy's PCG64 generator, which Baryon does not have. Baryon
-draws from its `Philox` generator, which gives what NumPy's `Generator(Philox(key=seed))` does,
-so a seed places other apertures than in Photutils, and the depth differs by the scatter of a
-random sample. From the same apertures every number has Photutils' bits. Without a seed, the
-clock picks one. Cost: growing the mask by a disc once, then each iteration's photometry, and
+The apertures come from NumPy's `default_rng(seed)`, as in Photutils, so a seed places the same
+apertures and every number has Photutils' bits. Without a seed, the system picks one. Cost: growing the mask by a disc once, then each iteration's photometry, and
 with `overlap=False` a k-d tree of fifteen times as many candidates.
 
 ## `make_random_cmap`
@@ -189,8 +193,7 @@ with `overlap=False` a k-d tree of fifteen times as many candidates.
 `make_random_cmap(n_colors=256, seed=None)` is a table of `n_colors` random colours, one row of
 red, green, blue and alpha (1) from 0 to 1 each, for labelling the sources of a segmentation
 image: hues uniform in [0, 1), saturations in [0.2, 0.7) and values in [0.5, 1), converted from
-HSV to RGB. The colours come from the same `Philox` draws as `ImageDepth`'s, so a seed gives
-other colours than in Photutils; from the same draws they have Photutils' bits.
+HSV to RGB. The colours come from NumPy's `default_rng(seed)`, so a seed gives Photutils' colours.
 
 ## Pixel areas
 
@@ -254,7 +257,7 @@ at the corner of a 5 degree field.
 | `idw(positions)` with the wrong number of columns | `ValueError` | Photutils reshapes them |
 | Ties among a position's nearest neighbours | Ordered by index | See above |
 | `idw(..., dtype=...)` | Floats | No `dtype` |
-| `ImageDepth(..., seed=1)` | The same | Other random apertures, from Baryon's `Philox` generator: the depth differs by the scatter of a random sample |
+| `ImageDepth(..., seed=1)` | The same | The same apertures and depth |
 | `ImageDepth(..., sigma_clip=None)` | `ImageDepth(radius, None, ...)` | The clipper is the second argument |
 | `ImageDepth(..., progress_bar=True)` | No progress bar | Baryon prints nothing it was not asked to |
 | Photutils' warnings (too few apertures fit, a flux limit of 0) | The same | `n_apertures_used` says how many fit |
@@ -275,8 +278,7 @@ regularization and confusion distances. Every value has Photutils' bits. Photuti
 messages are checked too, and the page's example runs and prints what the page shows.
 
 `crates/driver/tests/build/photutils_depth.rs` checks `ImageDepth` and `make_random_cmap` against
-56 cases that `tests/fixtures/depth/record.py` recorded by running Photutils 3.1.1 with Baryon's
-random draws in place of NumPy's: 20 colour tables and 36 depths of noisy images with and without
+56 cases that `tests/fixtures/depth/record.py` recorded with Photutils 3.1.1: 20 colour tables and 36 depths of noisy images with and without
 masked sources, with padding, overlapping and separated apertures, and the default clipper, none or
 another. Every value has the bits of Photutils on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding); an ordinary Photutils can round a magnitude's last

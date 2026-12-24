@@ -9,6 +9,7 @@ use crate::body::relations;
 use crate::classes::Classes;
 use crate::embed::{self, Lookup, Own};
 use crate::outline::Entry;
+use crate::passing::one_way;
 use crate::traits::{self, UserTrait, user_trait};
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role};
@@ -114,10 +115,52 @@ impl<'db> Classes<'db> {
                                 self.show(&name, &defined)
                             )),
                         );
+                    } else {
+                        diagnostics.extend(self.narrower(
+                            (base, &trait_name, &name),
+                            (method, &required),
+                            (item, &defined, &owner),
+                        ));
                     }
                 }
             }
         }
+    }
+
+    /// The error for the method `name` of `owner`, `defined`, when it refuses a call that the
+    /// method `required` of the trait `trait_name`, named at `base`, takes: it has a parameter
+    /// passed by name only, or by position only, that the trait's method takes the other way.
+    fn narrower(
+        &self,
+        (base, trait_name, name): (NodeId, &str, &str),
+        (method, required): (Item<'db>, &Signature<'db>),
+        (item, defined, owner): (Item<'db>, &Signature<'db>, &Nominal<'db>),
+    ) -> Option<Diagnostic> {
+        let (asked, taken) = (one_way(self.db, method), one_way(self.db, item));
+        let mut pairs = required.parameters.iter().zip(&defined.parameters).skip(1);
+        let (parameter, only, mark) = pairs.find_map(|(wanted, found)| {
+            let parameter = &found.name;
+            if taken.by_name(parameter) && !asked.by_name(&wanted.name) {
+                Some((parameter, "name", "*"))
+            } else if taken.by_position(parameter) && !asked.by_position(&wanted.name) {
+                Some((parameter, "position", "/"))
+            } else {
+                None
+            }
+        })?;
+        let owner_name = self.class_name(owner);
+        let tree = self.db.parse(item.file(self.db)).tree();
+        Some(
+            Diagnostic::error(format!(
+                "`{owner_name}.{name}` does not take every call of `{name}` in the trait \
+                 `{trait_name}`"
+            ))
+            .with_primary(self.tree.span(base), "the trait is named here")
+            .with_secondary(tree.span(item.name(self.db)), "defined here")
+            .with_note(format!(
+                "it takes `{parameter}` by {only} only: write `{mark}` in the trait's method too"
+            )),
+        )
     }
 
     /// The error for a trait method that a struct gets from an embedded struct, `owner`, whose

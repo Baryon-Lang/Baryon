@@ -323,7 +323,7 @@ fn whole(place: &Place, local: Local) -> bool {
                 step,
                 Projection::Index(_)
                     | Projection::Slice(_)
-                    | Projection::Transpose
+                    | Projection::Transpose(_)
                     | Projection::Reshape(_)
             )
         })
@@ -349,7 +349,8 @@ fn moves(rvalue: &Rvalue<'_>, local: Local) -> bool {
         }
         Rvalue::Aggregate(_, operands)
         | Rvalue::NewArray(_, operands)
-        | Rvalue::ZeroedArray(_, operands) => operands.iter().any(|operand| moved(operand, local)),
+        | Rvalue::ZeroedArray(_, operands)
+        | Rvalue::Reshaped(_, operands) => operands.iter().any(|operand| moved(operand, local)),
         Rvalue::Length(..)
         | Rvalue::Stride(..)
         | Rvalue::IsPresent(_)

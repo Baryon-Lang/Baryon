@@ -16,9 +16,12 @@ use super::calls::Arguments;
 use super::{Body, relations};
 use crate::outline::{Base, Kind, outline};
 use crate::traits::{self, UserTrait};
-use database::Definition;
+use database::{Definition, library_module};
 use syntax::{NodeId, Role};
-use types::{Callee, Declaration, Item, Key, Nominal, Primitive, Type, TypeKind};
+use types::{Call, Callee, Declaration, Item, Key, Nominal, Primitive, Type, TypeKind};
+
+/// The fixed values of the `datetime` module's classes, such as `timezone.utc`.
+const CLASS_CONSTANTS: [&str; 3] = ["utc", "min", "max"];
 
 impl<'db> Body<'db> {
     /// `S.function(arguments)` where `S` is a type parameter bounded by the user trait `bound`,
@@ -220,6 +223,9 @@ impl<'db> Body<'db> {
             let tree = self.db.parse(file).tree();
             tree.text(method.name(self.db), file.source(self.db).text()) == wanted
         });
+        if is_method && let Some(value) = self.class_constant(node, class, wanted) {
+            return value;
+        }
         if is_method {
             return self.method_value(node, wanted);
         }
@@ -237,8 +243,45 @@ impl<'db> Body<'db> {
                 .error(node, &message, "read off the class", Some(&hint));
         }
         let message = format!("`{class_name}` has no field or method `{wanted}`");
+        let advice = self.library_member_note(file, class_name, wanted);
         self.lowerer
-            .error(node, &message, "not defined on this class", None)
+            .error(node, &message, "not defined on this class", advice)
+    }
+
+    /// `Class.name` where the class is the `datetime` module's and the name one of its fixed
+    /// values, [`CLASS_CONSTANTS`]: a call of the function of that name, which takes nothing.
+    /// `None` for any other class or name. A class of Baryon has no values of its own, so the
+    /// library writes these as functions and a program reads them as Python's attributes.
+    fn class_constant(
+        &mut self,
+        node: NodeId,
+        class: Item<'db>,
+        wanted: &str,
+    ) -> Option<Type<'db>> {
+        let module = library_module(class.file(self.db).source(self.db).name())?;
+        if !matches!(module, "datetime" | "datetime_days") || !CLASS_CONSTANTS.contains(&wanted) {
+            return None;
+        }
+        let Declaration::Struct { methods, .. } = &self.db.declaration(class).declaration else {
+            return None;
+        };
+        let item = *methods.iter().find(|method| {
+            let file = method.file(self.db);
+            let tree = self.db.parse(file).tree();
+            tree.text(method.name(self.db), file.source(self.db).text()) == wanted
+        })?;
+        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+            return None;
+        };
+        self.typed.calls.insert(
+            Key(node),
+            Call {
+                callee: Callee::Method(item),
+                type_arguments: Vec::new(),
+                arguments: Vec::new(),
+            },
+        );
+        Some(signature.returns)
     }
 
     /// `type[C]` for the class `C`, declared at `name` in `file`, named where a `type[...]` is

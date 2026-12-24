@@ -1,6 +1,6 @@
 //! Starting a body check: the state [`Body`] begins with, shared by a function's or method's
-//! body and a struct field's default (decision 0097), which is checked as a function with no
-//! parameters.
+//! body, a struct field's default (decision 0097), which is checked as a function with no
+//! parameters, and a lambda (the `lambdas` module).
 
 use super::{Body, flow};
 use crate::lower::Lowerer;
@@ -36,6 +36,7 @@ impl<'db> Body<'db> {
             handled: Vec::new(),
             raised: Vec::new(),
             try_loops: Vec::new(),
+            finallies: Vec::new(),
             jumps: Vec::new(),
             caught: Vec::new(),
             mixed_errors: BTreeSet::new(),
@@ -47,6 +48,7 @@ impl<'db> Body<'db> {
             capture_cases: Vec::new(),
             stored_capture_cases: Vec::new(),
             mistyped_captures: BTreeSet::new(),
+            listed_tuples: BTreeSet::new(),
             loops: Vec::new(),
             loop_ends: BTreeSet::new(),
             hdu_reads: Vec::new(),
@@ -56,6 +58,8 @@ impl<'db> Body<'db> {
             with_ends: BTreeSet::new(),
             iterating: None,
             user_loops: BTreeSet::new(),
+            listed: BTreeSet::new(),
+            iterables: BTreeSet::new(),
             fetch_errors: BTreeMap::new(),
             raising: None,
             unhandled: Vec::new(),
@@ -71,6 +75,7 @@ impl<'db> Body<'db> {
             typed: TypedBody::default(),
             initializer: None,
             checked_early: BTreeMap::new(),
+            lambda: None,
         }
     }
 }

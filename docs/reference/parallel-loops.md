@@ -26,6 +26,14 @@ The runtime splits the iterations into chunks and hands them to a thread pool si
 machine's cores, started on the first parallel loop. A program starts no threads without a
 `prange`, unless it calls a library function that runs one or reads an
 [array file](files-and-processes.md#array-files) of more than 4 MiB.
+Inside a chunk the iterations run in order, as a `range` loop does and as fast: the compiler checks
+the indices once for the whole chunk where it can, and runs several iterations at once where the
+processor allows, [mathematical functions](array-functions.md#in-loops) included.
+
+**Use `prange` for work that lasts a millisecond or more.** Handing the chunks to the cores costs up
+to 0.2 milliseconds for each loop, however little the loop does: on four cores 1,000 square roots
+take 0.17 milliseconds with `prange` and 0.001 with `range`. A loop over a small array is best
+written with `range`, and a function that gets arrays of any length can choose by `len`.
 
 `prange` drives only a `for` statement, never a comprehension. To build a list or array in
 parallel, make it first and fill it by index:
@@ -75,10 +83,11 @@ variable was assigned before the loop on every path.
    it calls, or whose `__iter__` takes `self` as `InOut`, changes that value: `for x in
    iters[i]:` writes `iters[i]`, which is allowed, as `iters[i] = ...` is. A
    dict is never written in the body, not even at `d[i]`: adding a key can move every entry.
-   `del d[k]` writes the dict as an assignment does, and calling a struct whose `__call__` takes
-   `self` as `InOut`, `counter(i)`, writes the struct. So does a write into a file or header:
-   `hdr[key] = v` on a FITS header, `hf.attrs[name] = v` and `hf["g"].create_dataset(...)` on
-   an HDF5 file write the header or the file.
+   `del d[k]` writes the dict as an assignment does, `del xs[i]` writes the whole list, since the
+   elements after `i` move, and `del rows[i][0]` only this iteration's `rows[i]`. Calling a struct
+   whose `__call__` takes `self` as `InOut`, `counter(i)`, writes the struct. So does a write into
+   a file or header: `hdr[key] = v` on a FITS header, `hf.attrs[name] = v` and
+   `hf["g"].create_dataset(...)` on an HDF5 file write the header or the file.
 3. **Writing a shared scalar** is allowed only as a **reduction**: every write in the body has one
    form, `x += e` and `x -= e` (which may be mixed), `x *= e`, `x = min(x, e)` or
    `x = max(x, e)`, and the body reads `x` nowhere else. Each thread then keeps a private `x`,
@@ -290,7 +299,9 @@ blocks it makes and combines cost as much as the pair arithmetic it saves.
 A shared random number generator would be a shared variable written by every iteration, which rule
 3 rejects. Use a counter-based generator with one stream per iteration or chunk instead, as in the
 [Monte Carlo example](../examples/monte_carlo_pi.byn): `Philox(SEED, stream=chunk)`. The results are
-then reproducible from one seed, whatever the thread count.
+then reproducible from one seed, whatever the thread count. A generator from
+[`default_rng`](random-numbers.md#default_rng) draws one number after another, so draw
+from it before the loop.
 
 ## `simd`
 

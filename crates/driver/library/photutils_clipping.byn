@@ -1,9 +1,11 @@
 """The exact overlap of a polygon and a pixel, Photutils' `photutils.geometry` (roadmap 4.7.4):
 the polygon clipped to the pixel's four sides, and the area of what is left.
 
-A polygon of at most `FEW` corners, a rectangle above all, is clipped in arrays of a fixed size
-(roadmap 4.7.50). Lists would ask for memory about a dozen times for each pixel an aperture's edge
-crosses, which took half of the time of a rectangle's photometry.
+A pixel is cut out of a polygon with no memory asked for (roadmap 4.7.50 and 4.7.60): one pass over
+the corners clips to the pixel's left and right sides together, and the few corners left between
+them are clipped to the bottom and top in arrays of a fixed size. Lists would ask for memory about
+a dozen times for each pixel an aperture's edge crosses, which took half of the time of a
+rectangle's photometry.
 
 Internal to the standard library: `photutils_rectangle.byn` and `photutils_polygon.byn` call it.
 
@@ -13,160 +15,218 @@ Photutils' to the last bit. Photutils is copyright (c) 2011-2026, Photutils Deve
 BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-# The most corners a polygon may have to be clipped in `Corners`, which holds 32: a clip leaves at
-# most half as many again, whatever rounding does, so 6 become at most 9, 13, 19 and 28.
-FEW: Final = 6
+# How many corners `FewCorners` holds.
+KEPT: Final = 32
+# The most corners of a polygon worth trying in `FewCorners`. With more, one pixel's column often
+# holds too many, and a second pass over them all costs more than asking for memory.
+WORTH_TRYING: Final = 128
 
 
-class Corners(Struct):
-    """The corners of a polygon of few sides, clipped in place, with no memory asked for: an
-    aperture's edge pixels each need four clips."""
+class Corners(Protocol):
+    """The corners of a polygon being clipped, held in order."""
 
-    count: int  # how many corners there are
-    x: Fixed[f64, (32,)]  # their x, the first `count` of them
+    def size(self) -> int:
+        """How many corners there are."""
+        ...
+
+    def corner(self, i: int) -> tuple[f64, f64]:
+        """The corner `i`, counted from 0."""
+        ...
+
+    def add(self: InOut[Self], x: f64, y: f64):
+        """Adds the corner (`x`, `y`) after the others."""
+        ...
+
+
+class FewCorners(Struct, Corners):
+    """At most `KEPT` corners, with no memory asked for: enough for nearly every pixel, which each
+    need four clips. More are counted but not held, so a polygon with more must be clipped again in
+    `ManyCorners`."""
+
+    count: int  # how many corners were added
+    x: Fixed[f64, (32,)]  # the x of the first `KEPT`
     y: Fixed[f64, (32,)]  # their y
 
+    def __init__(self):
+        """A polygon still without corners."""
+        self.count = 0
+        self.x = Fixed[f64, (32,)].zeros()
+        self.y = Fixed[f64, (32,)].zeros()
 
-def _no_corners() -> Corners:
-    """A polygon still without corners."""
-    return Corners(count=0, x=Fixed[f64, (32,)].zeros(), y=Fixed[f64, (32,)].zeros())
+    def size(self) -> int:
+        """How many corners were added."""
+        return self.count
 
+    def empty(self: InOut[Self]):
+        """Takes every corner away."""
+        self.count = 0
 
-def corners_from(params: Array[f64, 1], first: int, count: int) -> Corners:
-    """The polygon of at most `FEW` corners whose `count` x and then `count` y start at `first`
-    in `params`."""
-    corners = _no_corners()
-    for k in range(count):
-        corners.x[k] = params[first + k]
-        corners.y[k] = params[first + count + k]
-    corners.count = count
-    return corners
+    def corner(self, i: int) -> tuple[f64, f64]:
+        """The corner `i`, counted from 0."""
+        return (self.x[i], self.y[i])
 
-
-def _clipped(source: Corners, axis: int, bound: f64, sign: f64, out: InOut[Corners]):
-    """Writes `source` clipped by `clip_against_axis`'s step into `out`, keeping the side above
-    `bound` when `sign` is 1 and the one below when it is -1."""
-    out.count = 0
-    if source.count == 0:
-        return
-    sx = source.x[source.count - 1]
-    sy = source.y[source.count - 1]
-    sc = sign * ((sx if axis == 0 else sy) - bound)
-    count = 0
-    for i in range(source.count):
-        px = source.x[i]
-        py = source.y[i]
-        pc = sign * ((px if axis == 0 else py) - bound)
-        if (pc >= 0.0) != (sc >= 0.0):
-            t = sc / (sc - pc)
-            out.x[count] = sx + t * (px - sx)
-            out.y[count] = sy + t * (py - sy)
-            count += 1
-        if pc >= 0.0:
-            out.x[count] = px
-            out.y[count] = py
-            count += 1
-        sx = px
-        sy = py
-        sc = pc
-    out.count = count
+    def add(self: InOut[Self], x: f64, y: f64):
+        """Adds the corner (`x`, `y`) after the others, where there is room."""
+        if self.count < KEPT:
+            self.x[self.count] = x
+            self.y[self.count] = y
+        self.count += 1
 
 
-def corners_pixel_overlap(
-    pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, corners: InOut[Corners],
-) -> f64:
-    """`polygon_pixel_overlap` of a polygon of at most `FEW` corners, which it uses up."""
-    other = _no_corners()
-    _clipped(corners, 0, pxmin, 1.0, other)
-    _clipped(other, 0, pxmax, -1.0, corners)
-    _clipped(corners, 1, pymin, 1.0, other)
-    _clipped(other, 1, pymax, -1.0, corners)
-    count = corners.count
-    if count < 3:
-        return 0.0
-    area = 0.0
-    for i in range(count):
-        j = i + 1
-        if j == count:
-            j = 0
-        area += corners.x[i] * corners.y[j] - corners.x[j] * corners.y[i]
-    return abs(0.5 * area)
+class ManyCorners(Struct, Corners):
+    """Any number of corners, in lists: for a pixel whose column holds many of a polygon's."""
+
+    x: list[f64]  # each corner's x
+    y: list[f64]  # each corner's y
+
+    def __init__(self):
+        """A polygon still without corners."""
+        self.x = []
+        self.y = []
+
+    def size(self) -> int:
+        """How many corners there are."""
+        return len(self.x)
+
+    def corner(self, i: int) -> tuple[f64, f64]:
+        """The corner `i`, counted from 0."""
+        return (self.x[i], self.y[i])
+
+    def add(self: InOut[Self], x: f64, y: f64):
+        """Adds the corner (`x`, `y`) after the others."""
+        self.x.append(x)
+        self.y.append(y)
 
 
-def clip_against_axis(
-    xs: list[f64], ys: list[f64], axis: int, bound: f64, keep_greater: bool,
-) -> tuple[list[f64], list[f64]]:
-    """The polygon `xs`, `ys` clipped to the side of the line `x = bound` (`axis` 0) or
-    `y = bound` (`axis` 1) that `keep_greater` names, one step of Sutherland and Hodgman's
-    method, as Photutils' `_clip_against_axis`."""
-    out_x: list[f64] = []
-    out_y: list[f64] = []
+def _last_right_of(xs: Array[f64, 1], ys: Array[f64, 1], bound: f64) -> tuple[f64, f64] | None:
+    """The last corner that clipping the polygon `xs`, `ys` to the right of `bound` leaves, or None
+    when it leaves none. The second clip starts from it."""
     count = len(xs)
-    if count == 0:
-        return (out_x, out_y)
-    sign = -1.0
-    if keep_greater:
-        sign = 1.0
+    for back in range(count):
+        i = count - 1 - back
+        j = i - 1 if i > 0 else count - 1
+        px = xs[i]
+        pc = px - bound
+        if pc >= 0.0:
+            return (px, ys[i])
+        sx = xs[j]
+        sc = sx - bound
+        if sc >= 0.0:
+            t = sc / (sc - pc)
+            return (sx + t * (px - sx), ys[j] + t * (ys[i] - ys[j]))
+    return None
+
+
+def _column[C: Corners](
+    xs: Array[f64, 1], ys: Array[f64, 1], pxmin: f64, pxmax: f64, out: InOut[C],
+):
+    """Adds to `out` the polygon `xs`, `ys` clipped to the right of `pxmin` and then to the left of
+    `pxmax`, in one pass that keeps nothing between the two clips."""
+    match _last_right_of(xs, ys, pxmin):
+        case None:
+            return
+        case last:
+            held_x, held_y = last
+    held_c = -(held_x - pxmax)
+    count = len(xs)
     sx = xs[count - 1]
     sy = ys[count - 1]
-    sc = sign * (sy - bound)
-    if axis == 0:
-        sc = sign * (sx - bound)
+    sc = sx - pxmin
     for i in range(count):
         px = xs[i]
         py = ys[i]
-        pc = sign * (py - bound)
-        if axis == 0:
-            pc = sign * (px - bound)
-        if pc >= 0.0:
-            if sc < 0.0:
-                t = sc / (sc - pc)
-                out_x.append(sx + t * (px - sx))
-                out_y.append(sy + t * (py - sy))
-            out_x.append(px)
-            out_y.append(py)
-        elif sc >= 0.0:
+        pc = px - pxmin
+        if (pc >= 0.0) != (sc >= 0.0):
+            # The first clip gives the crossing of `pxmin` here, and the second clips it.
             t = sc / (sc - pc)
-            out_x.append(sx + t * (px - sx))
-            out_y.append(sy + t * (py - sy))
+            qx = sx + t * (px - sx)
+            qy = sy + t * (py - sy)
+            _to_the_left(held_x, held_y, held_c, qx, qy, pxmax, out)
+            held_x = qx
+            held_y = qy
+            held_c = -(qx - pxmax)
+        if pc >= 0.0:
+            # And the corner itself.
+            _to_the_left(held_x, held_y, held_c, px, py, pxmax, out)
+            held_x = px
+            held_y = py
+            held_c = -(px - pxmax)
         sx = px
         sy = py
         sc = pc
-    return (out_x, out_y)
 
 
-def polygon_signed_area(xs: list[f64], ys: list[f64]) -> f64:
-    """The polygon's area by the shoelace formula, positive when its corners run
-    counterclockwise."""
-    count = len(xs)
+def _to_the_left[C: Corners](
+    sx: f64, sy: f64, sc: f64, px: f64, py: f64, bound: f64, out: InOut[C],
+):
+    """One side of a clip to the left of `bound`, from (`sx`, `sy`), `sc` inside it, to (`px`,
+    `py`): adds the crossing of `bound`, if the side has one, and its end when that is inside."""
+    pc = -(px - bound)
+    if (pc >= 0.0) != (sc >= 0.0):
+        t = sc / (sc - pc)
+        out.add(sx + t * (px - sx), sy + t * (py - sy))
+    if pc >= 0.0:
+        out.add(px, py)
+
+
+def _clipped[C: Corners](source: C, bound: f64, sign: f64, out: InOut[C]):
+    """Writes `source` clipped at the height `bound` into `out`, one step of Sutherland and
+    Hodgman's method as Photutils' `_clip_against_axis`, keeping the side above when `sign` is 1 and
+    the one below when it is -1."""
+    count = source.size()
+    if count == 0:
+        return
+    sx, sy = source.corner(count - 1)
+    sc = sign * (sy - bound)
+    for i in range(count):
+        px, py = source.corner(i)
+        pc = sign * (py - bound)
+        if (pc >= 0.0) != (sc >= 0.0):
+            t = sc / (sc - pc)
+            out.add(sx + t * (px - sx), sy + t * (py - sy))
+        if pc >= 0.0:
+            out.add(px, py)
+        sx = px
+        sy = py
+        sc = pc
+
+
+def polygon_pixel_overlap(
+    pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, xs: Array[f64, 1], ys: Array[f64, 1],
+) -> f64:
+    """The area inside the pixel of the polygon with the corners `xs`, `ys`: the polygon clipped to
+    the pixel's left, right, bottom and top sides in turn, then the shoelace formula, as Photutils'
+    function of the same name."""
+    if len(xs) <= WORTH_TRYING:
+        corners = FewCorners()
+        _column(xs, ys, pxmin, pxmax, corners)
+        if corners.count == 0:
+            return 0.0
+        if corners.count <= KEPT:
+            above = FewCorners()
+            _clipped(corners, pymin, 1.0, above)
+            if above.count <= KEPT:
+                corners.empty()
+                _clipped(above, pymax, -1.0, corners)
+                if corners.count <= KEPT:
+                    return _area(corners)
+    many = ManyCorners()
+    _column(xs, ys, pxmin, pxmax, many)
+    many_above = ManyCorners()
+    _clipped(many, pymin, 1.0, many_above)
+    inside = ManyCorners()
+    _clipped(many_above, pymax, -1.0, inside)
+    return _area(inside)
+
+
+def _area[C: Corners](corners: C) -> f64:
+    """The area of the polygon `corners` by the shoelace formula, 0 for fewer than 3."""
+    count = corners.size()
     if count < 3:
         return 0.0
     area = 0.0
     for i in range(count):
-        j = i + 1
-        if j == count:
-            j = 0
-        area += xs[i] * ys[j] - xs[j] * ys[i]
-    return 0.5 * area
-
-
-def polygon_pixel_overlap(
-    pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, poly_x: list[f64], poly_y: list[f64],
-) -> f64:
-    """The area of the polygon inside the pixel: the polygon clipped to the pixel's left,
-    right, bottom and top sides in turn, as Photutils' `polygon_pixel_overlap`."""
-    if len(poly_x) < 3:
-        return 0.0
-    left_x, left_y = clip_against_axis(poly_x, poly_y, 0, pxmin, True)
-    if len(left_x) == 0:
-        return 0.0
-    right_x, right_y = clip_against_axis(left_x, left_y, 0, pxmax, False)
-    if len(right_x) == 0:
-        return 0.0
-    low_x, low_y = clip_against_axis(right_x, right_y, 1, pymin, True)
-    if len(low_x) == 0:
-        return 0.0
-    top_x, top_y = clip_against_axis(low_x, low_y, 1, pymax, False)
-    if len(top_x) == 0:
-        return 0.0
-    return abs(polygon_signed_area(top_x, top_y))
+        x, y = corners.corner(i)
+        next_x, next_y = corners.corner(i + 1 if i + 1 < count else 0)
+        area += x * next_y - next_x * y
+    return abs(0.5 * area)

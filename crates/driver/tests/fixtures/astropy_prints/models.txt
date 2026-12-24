@@ -1,0 +1,604 @@
+Model: Gaussian1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+        amplitude      mean stddev
+    ------------------ ---- ------
+    1.2345678901234567  0.0  1e-20
+Model: Lorentz1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude  x_0   fwhm
+    --------- ------ ----
+      2.5e+20 6562.8  0.1
+Model: Moffat1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude x_0 gamma alpha
+    --------- --- ----- -----
+          1.0 0.0   1.0   1.0 Model: Voigt1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    x_0 amplitude_L       fwhm_L             fwhm_G      
+    --- ----------- ------------------ ------------------
+    0.0         1.0 0.6366197723675814 0.6931471805599453 Model: Const1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude
+    ---------
+         -3.0 Model: Linear1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    slope intercept
+    ----- ---------
+      0.1     1e+16 Model: Box1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude x_0 width
+    --------- --- -----
+          1.0 0.0   1.0 Model: Trapezoid1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude x_0 width slope
+    --------- --- ----- -----
+          1.0 0.0   1.0   1.0
+Model: PowerLaw1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude x_0 alpha
+    --------- --- -----
+          1.0 1.0   1.0 Model: BrokenPowerLaw1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude x_break alpha_1 alpha_2
+    --------- ------- ------- -------
+          1.0     1.0     1.0     1.0 Model: SmoothlyBrokenPowerLaw1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude x_break alpha_1 alpha_2 delta
+    --------- ------- ------- ------- -----
+          1.0     1.0    -2.0     2.0   1.0
+Model: ExponentialCutoffPowerLaw1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude x_0 alpha x_cutoff
+    --------- --- ----- --------
+          1.0 1.0   1.0      1.0 Model: LogParabola1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude x_0 alpha beta
+    --------- --- ----- ----
+          1.0 1.0   1.0  0.0 Model: Schechter1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    phi_star m_star alpha
+    -------- ------ -----
+         1.0  -20.0  -1.0 Model: Sersic1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude r_eff  n 
+    --------- ----- ---
+          1.0   1.0 4.0
+Model: Sine1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude frequency phase
+    --------- --------- -----
+          1.0       1.0   0.0 Model: Cosine1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude frequency phase
+    --------- --------- -----
+          1.0       1.0   0.0 Model: Tangent1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude frequency phase
+    --------- --------- -----
+          1.0       1.0   0.0 Model: ArcSine1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude frequency phase
+    --------- --------- -----
+          1.0       1.0   0.0 Model: ArcCosine1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude frequency phase
+    --------- --------- -----
+          1.0       1.0   0.0 Model: ArcTangent1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude frequency phase
+    --------- --------- -----
+          1.0       1.0   0.0
+Model: Exponential1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude tau
+    --------- ---
+          1.0 1.0 Model: Logarithmic1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude tau
+    --------- ---
+          1.0 1.0 Model: RedshiftScaleFactor
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+      z   
+    ------
+    0.0312
+Model: KingProjectedAnalytic1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude r_core r_tide
+    --------- ------ ------
+          1.0    1.0    2.0 Model: Plummer1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    mass r_plum
+    ---- ------
+     1.0    1.0 Model: Drude1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude x_0 fwhm
+    --------- --- ----
+          1.0 1.0  1.0 Model: RickerWavelet1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    amplitude x_0 sigma
+    --------- --- -----
+          1.0 0.0   1.0
+Model: Shift
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    offset
+    ------
+       2.5 Model: Scale
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    factor
+    ------
+       3.0 Model: Multiply
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    factor
+    ------
+      0.25 Model: BlackBody
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Parameters:
+    temperature scale
+         K           
+    ----------- -----
+         5000.0   1.0
+Model: Gaussian2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude x_mean y_mean x_stddev y_stddev theta
+    --------- ------ ------ -------- -------- -----
+         50.0    4.0    6.0      1.2      1.2   0.0 Model: Moffat2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude x_0 y_0 gamma alpha
+    --------- --- --- ----- -----
+          1.0 0.0 0.0   1.0   1.0 Model: Const2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude
+    ---------
+         10.0 Model: Box2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude x_0 y_0 x_width y_width
+    --------- --- --- ------- -------
+          1.0 0.0 0.0     1.0     1.0 Model: Planar2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    slope_x slope_y intercept
+    ------- ------- ---------
+        1.0     1.0       0.0
+Model: AiryDisk2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude x_0 y_0 radius
+    --------- --- --- ------
+          1.0 0.0 0.0    1.0 Model: Sersic2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude r_eff  n  x_0 y_0 ellip theta
+    --------- ----- --- --- --- ----- -----
+          1.0   1.0 4.0 0.0 0.0   0.0   0.0 Model: Disk2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude x_0 y_0 R_0
+    --------- --- --- ---
+          1.0 0.0 0.0 1.0 Model: Ring2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude x_0 y_0 r_in width
+    --------- --- --- ---- -----
+          1.0 0.0 0.0  1.0   1.0 Model: TrapezoidDisk2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude x_0 y_0 R_0 slope
+    --------- --- --- --- -----
+          1.0 0.0 0.0 1.0   1.0 Model: Ellipse2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude x_0 y_0  a   b  theta
+    --------- --- --- --- --- -----
+          1.0 0.0 0.0 1.0 1.0   0.0
+Model: Lorentz2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude x_0 y_0 fwhm
+    --------- --- --- ----
+          1.0 0.0 0.0  1.0 Model: RickerWavelet2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude x_0 y_0 sigma
+    --------- --- --- -----
+          1.0 0.0 0.0   1.0 Model: GeneralSersic2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Parameters:
+    amplitude r_eff  n  x_0 y_0 ellip theta  c 
+    --------- ----- --- --- --- ----- ----- ---
+          1.0   1.0 4.0 0.0 0.0   0.0   0.0 0.0
+Model: Polynomial1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Degree: 2
+Parameters:
+     c0  c1  c2
+    --- --- ---
+    0.0 0.0 0.0 Model: Polynomial1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Degree: 0
+Window: (0.0, 2.5)
+Parameters:
+     c0
+    ---
+    0.0
+Model: Chebyshev1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Degree: 3
+Parameters:
+     c0  c1  c2  c3
+    --- --- --- ---
+    0.0 0.0 0.0 0.0 Model: Chebyshev1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Degree: 1
+Domain: (-1.0, 1.0)
+Parameters:
+     c0  c1
+    --- ---
+    0.0 0.0 Model: Legendre1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Degree: 2
+Domain: (0.5, 9.0)
+Parameters:
+     c0  c1  c2
+    --- --- ---
+    0.0 0.0 0.0
+Model: Hermite1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Degree: 1
+Domain: (0.0, 5.0)
+Window: (0.0, 1.0)
+Parameters:
+     c0  c1
+    --- ---
+    0.0 0.0
+Model: Polynomial2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Degree: 1
+Parameters:
+    c0_0 c1_0 c0_1
+    ---- ---- ----
+     0.0  0.0  0.0 Model: Polynomial2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Degree: 2
+X_Domain: (0.0, 1.5)
+Y_Window: (0.0, 3.5)
+Parameters:
+    c0_0 c1_0 c2_0 c0_1 c0_2 c1_1
+    ---- ---- ---- ---- ---- ----
+     0.0  0.0  0.0  0.0  0.0  0.0
+Model: Chebyshev2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+X_Degree: 1
+Y_Degree: 0
+Y_Domain: (-1.0, 1.0)
+Parameters:
+    c0_0 c1_0
+    ---- ----
+     0.0  0.0 Model: Legendre2D
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+X_Degree: 1
+Y_Degree: 1
+X_Window: (0.0, 1.0)
+Parameters:
+    c0_0 c1_0 c0_1 c1_1
+    ---- ---- ---- ----
+     0.0  0.0  0.0  0.0
+Model: CompoundModel
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Expression: [0] + [1] * [2] | [3]
+Components: 
+    [0]: <Gaussian1D(amplitude=2., mean=4., stddev=0.3)>
+
+    [1]: <Const1D(amplitude=0.5)>
+
+    [2]: <Shift(offset=1.)>
+
+    [3]: <Scale(factor=2.)>
+Parameters:
+    amplitude_0 mean_0 stddev_0 amplitude_1 offset_2 factor_3
+    ----------- ------ -------- ----------- -------- --------
+            2.0    4.0      0.3         0.5      1.0      2.0
+Model: CompoundModel
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Expression: [0] - [1] - [2]
+Components: 
+    [0]: <Gaussian1D(amplitude=2., mean=4., stddev=0.3)>
+
+    [1]: <Gaussian1D(amplitude=2., mean=4., stddev=0.3)>
+
+    [2]: <Gaussian1D(amplitude=2., mean=4., stddev=0.3)>
+Parameters:
+    amplitude_0 mean_0 stddev_0 amplitude_1 ... stddev_1 amplitude_2 mean_2 stddev_2
+    ----------- ------ -------- ----------- ... -------- ----------- ------ --------
+            2.0    4.0      0.3         2.0 ...      0.3         2.0    4.0      0.3
+Model: CompoundModel
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Expression: ([0] + [1]) * [2] ** [3]
+Components: 
+    [0]: <Gaussian1D(amplitude=2., mean=4., stddev=0.3)>
+
+    [1]: <Gaussian1D(amplitude=2., mean=4., stddev=0.3)>
+
+    [2]: <Gaussian1D(amplitude=2., mean=4., stddev=0.3)>
+
+    [3]: <Const1D(amplitude=2.)>
+Parameters:
+    amplitude_0 mean_0 stddev_0 amplitude_1 ... mean_2 stddev_2 amplitude_3
+    ----------- ------ -------- ----------- ... ------ -------- -----------
+            2.0    4.0      0.3         2.0 ...    4.0      0.3         2.0
+Model: CompoundModel
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Expression: [0] * [1] / [2]
+Components: 
+    [0]: <Gaussian1D(amplitude=2., mean=4., stddev=0.3)>
+
+    [1]: <Gaussian1D(amplitude=2., mean=4., stddev=0.3)>
+
+    [2]: <Const1D(amplitude=0.)>
+Parameters:
+    amplitude_0 mean_0 stddev_0 amplitude_1 mean_1 stddev_1 amplitude_2
+    ----------- ------ -------- ----------- ------ -------- -----------
+            2.0    4.0      0.3         2.0    4.0      0.3       1e-09
+Model: CompoundModel
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Expression: [0] | [1] | [2] | [3]
+Components: 
+    [0]: <Gaussian1D(amplitude=2., mean=4., stddev=0.3)>
+
+    [1]: <Shift(offset=0.00001234)>
+
+    [2]: <Scale(factor=1.23456789e+08)>
+
+    [3]: <Multiply(factor=1.e+08)>
+Parameters:
+    amplitude_0 mean_0 stddev_0  offset_1   factor_2    factor_3 
+    ----------- ------ -------- --------- ----------- -----------
+            2.0    4.0      0.3 1.234e-05 123456789.0 100000000.0
+Model: CompoundModel
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Expression: [0] + [1]
+Components: 
+    [0]: <Polynomial1D(1, c0=0., c1=0., domain=(0.5, 2.5))>
+
+    [1]: <Chebyshev1D(1, c0=0., c1=0., domain=(0.5, 9.5), window=(0.5, 1.5))>
+Parameters:
+    c0_0 c1_0 c0_1 c1_1
+    ---- ---- ---- ----
+     0.0  0.0  0.0  0.0
+Model: CompoundModel
+Inputs: ('x', 'y')
+Outputs: ('y',)
+Model set size: 1
+Expression: [0] + [1] | [2] + [3]
+Components: 
+    [0]: <Gaussian2D(amplitude=50., x_mean=4., y_mean=6., x_stddev=1.2, y_stddev=1.2, theta=0.)>
+
+    [1]: <Const2D(amplitude=10.)>
+
+    [2]: <Scale(factor=2.)>
+
+    [3]: <Shift(offset=1.)>
+Parameters:
+    amplitude_0 x_mean_0 y_mean_0 x_stddev_0 ... amplitude_1 factor_2 offset_3
+    ----------- -------- -------- ---------- ... ----------- -------- --------
+           50.0      4.0      6.0        1.2 ...        10.0      2.0      1.0
+Model: CompoundModel
+Inputs: ('x', 'y')
+Outputs: ('z',)
+Model set size: 1
+Expression: [0] + [1] + [2] + [3]
+Components: 
+    [0]: <Gaussian2D(amplitude=50., x_mean=4., y_mean=6., x_stddev=1.2, y_stddev=1.2, theta=0.)>
+
+    [1]: <Gaussian2D(amplitude=50., x_mean=4., y_mean=6., x_stddev=1.2, y_stddev=1.2, theta=0.)>
+
+    [2]: <Polynomial2D(1, c0_0=0., c1_0=0., c0_1=0.)>
+
+    [3]: <Legendre2D(1, 0, c0_0=0., c1_0=0.)>
+Parameters:
+    amplitude_0 x_mean_0 y_mean_0 x_stddev_0 ... c1_0_2 c0_1_2 c0_0_3 c1_0_3
+    ----------- -------- -------- ---------- ... ------ ------ ------ ------
+           50.0      4.0      6.0        1.2 ...    0.0    0.0    0.0    0.0
+Model: CompoundModel
+Inputs: ('x',)
+Outputs: ('z',)
+Model set size: 1
+Expression: [0] fix_inputs [1]
+Components: 
+    [0]: <Gaussian2D(amplitude=50., x_mean=4., y_mean=6., x_stddev=1.2, y_stddev=1.2, theta=0.)>
+
+    [1]: {'y': 2.0}
+Parameters:
+    amplitude_0 x_mean_0 y_mean_0 x_stddev_0 y_stddev_0 theta_0
+    ----------- -------- -------- ---------- ---------- -------
+           50.0      4.0      6.0        1.2        1.2     0.0
+Model: CompoundModel
+Inputs: ('y',)
+Outputs: ('z',)
+Model set size: 1
+Expression: ([0] + [1] fix_inputs [2]) + [3]
+Components: 
+    [0]: <Gaussian2D(amplitude=50., x_mean=4., y_mean=6., x_stddev=1.2, y_stddev=1.2, theta=0.)>
+
+    [1]: <Const2D(amplitude=1.)>
+
+    [2]: {'x': 0.25}
+
+    [3]: <Const1D(amplitude=1.)>
+Parameters:
+    amplitude_0 x_mean_0 y_mean_0 x_stddev_0 ... theta_0 amplitude_1 amplitude_3
+    ----------- -------- -------- ---------- ... ------- ----------- -----------
+           50.0      4.0      6.0        1.2 ...     0.0         1.0         1.0
+Model: CompoundModel
+Inputs: ('x',)
+Outputs: ('z',)
+Model set size: 1
+Expression: [0] | ([1] fix_inputs [2])
+Components: 
+    [0]: <Shift(offset=1.)>
+
+    [1]: <Gaussian2D(amplitude=50., x_mean=4., y_mean=6., x_stddev=1.2, y_stddev=1.2, theta=0.)>
+
+    [2]: {'y': 2.0}
+Parameters:
+    offset_0 amplitude_1 x_mean_1 y_mean_1 x_stddev_1 y_stddev_1 theta_1
+    -------- ----------- -------- -------- ---------- ---------- -------
+         1.0        50.0      4.0      6.0        1.2        1.2     0.0

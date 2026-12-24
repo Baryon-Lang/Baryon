@@ -3,6 +3,7 @@
 //! fitted through the traits, and the reference page's example.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -23,7 +24,29 @@ use std::process::Command;
 /// differences of the decompositions by 1/√ε, the two fits take slightly different steps and stop
 /// at points that differ by up to the stopping tolerance `acc`, 1e-7: the parameters agree to
 /// 1.1e-7 and `param_cov` to 4.4e-7 of its scale, checked at 5e-7; the counts can differ.
-const TOLERANCES: &str = "0\n1e-11\n5e-7\n1\n0\n";
+const TOLERANCES: &str = "0\n1e-11\n5e-7\n1\n0\n0\n";
+
+/// The bounds for `LMLSQFitter` and `DogBoxLSQFitter`, in the places of the two above. The first
+/// runs MINPACK too, so its parameters and counts are `AstroPy`'s to the last bit; its covariance
+/// comes from a singular value decomposition, so the last bound lets that differ by 1e-10. The
+/// second's fits with differences are within 1.3e-6 of `AstroPy`'s, which moves its own by as
+/// much when a measured value changes by its last bit.
+const LEAST_SQUARES_TOLERANCES: &str = "0\n1e-11\n2e-6\n1\n0\n1e-10\n";
+
+/// Runs the program that repeats the recorded `fits` with the bounds `tolerances`, and checks
+/// that it finds no difference.
+fn repeats(name: &str, program: &str, fits: &str, tolerances: &str) -> io::Result<()> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_fitting");
+    fs::copy(fixtures.join(fits), directory.join("fits.txt"))?;
+    fs::write(directory.join("tolerances.txt"), tolerances)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
 
 /// Each recorded fit, by either fitter, of each model, on lines and grids, with weights, fixed
 /// parameters, bounds, few calls, estimated derivatives, points left out and data that are not
@@ -31,16 +54,43 @@ const TOLERANCES: &str = "0\n1e-11\n5e-7\n1\n0\n";
 #[test]
 fn fits_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_fitting/fits.byn");
-    let directory = package("astrobaryon-fits", &[("main.byn", program)])?;
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_fitting");
-    fs::copy(fixtures.join("fits.txt"), directory.join("fits.txt"))?;
-    fs::write(directory.join("tolerances.txt"), TOLERANCES)?;
-    let (output, executable) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).current_dir(&directory).output()?;
-    assert!(ran.status.success(), "{}", stderr(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
-    Ok(())
+    repeats("astrobaryon-fits", program, "fits.txt", TOLERANCES)
+}
+
+/// As many fits by `LMLSQFitter` and `DogBoxLSQFitter` give `AstroPy`'s to
+/// [`LEAST_SQUARES_TOLERANCES`]: the same program, with their names in it.
+#[test]
+fn least_squares_fits_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_fitting/fits.byn")
+        .replace("LevMarLSQFitter", "LMLSQFitter")
+        .replace("TRFLSQFitter", "DogBoxLSQFitter")
+        .replace("info.ierr", "info.status");
+    let bounds = LEAST_SQUARES_TOLERANCES;
+    repeats(
+        "astrobaryon-least-squares",
+        &program,
+        "least_squares.txt",
+        bounds,
+    )
+}
+
+/// `DogBoxLSQFitter` and `LMLSQFitter` take or refuse odd settings as `AstroPy` does: no free
+/// parameter, no point, no call, bounds that bind, cross or leave the start out, and steps of
+/// differences that are 0, NaN or large. A fit out of calls warns, and so does `LMLSQFitter` on
+/// a model with bounds, once a line. `FittingWithOutlierRemoval` runs both.
+#[test]
+fn least_squares_fitters_take_odd_settings_as_astropy() -> io::Result<()> {
+    prints_and_warns(
+        "astrobaryon-least-squares-edges",
+        include_str!("../fixtures/astrobaryon_fitting/edges.byn"),
+        include_str!("../fixtures/astrobaryon_fitting/edges.txt"),
+        "\
+AstropyUserWarning: The fit may be unsuccessful; check: \n    The maximum number of function evaluations is exceeded.
+AstropyDeprecationWarning: Using LMLSQFitter for models with bounds is now deprecated since \
+astropy 7.0. We recommend you use another non-linear fitter such as TRFLSQFitter or \
+DogBoxLSQFitter instead as these have full support for fitting models with bounds
+",
+    )
 }
 
 /// A program's own model, a struct that names `Fittable1DModel` and has its four methods, is

@@ -1,0 +1,323 @@
+//! What to write instead of a `NumPy` name that arrays do not have (roadmap 1.7.99).
+//!
+//! `NumPy`'s names are the ones a newcomer types first. Many are here under the same name; the
+//! ones below do their job another way, and the error's note shows it. A name is listed only
+//! while Baryon has something to offer in its place, so building the function or the method
+//! deletes its name here, and a test compiles the code in every note.
+
+/// Names, and the note each of them gets.
+type Notes = [(&'static [&'static str], &'static str)];
+
+/// The methods of an `Array` that `NumPy` also has as functions, `np.sum(a)`.
+const METHODS: [&str; 21] = [
+    "all", "any", "argmax", "argmin", "argsort", "astype", "clip", "copy", "cumprod", "cumsum",
+    "dot", "max", "mean", "min", "nonzero", "prod", "reshape", "round", "std", "sum", "var",
+];
+
+/// The functions of `math` that take an array, under `NumPy`'s own names.
+const MATH: [&str; 21] = [
+    "ceil", "cos", "cosh", "degrees", "exp", "expm1", "floor", "hypot", "isfinite", "isinf",
+    "isnan", "log", "log10", "log1p", "log2", "radians", "sin", "sinh", "sqrt", "tan", "tanh",
+];
+
+/// The functions of `stats`, under `NumPy`'s own names.
+const STATS: [&str; 7] = [
+    "average",
+    "corrcoef",
+    "cov",
+    "histogram",
+    "median",
+    "percentile",
+    "quantile",
+];
+
+/// `Array.name(...)`, for the functions that are neither methods nor in a module.
+const FUNCTIONS: &Notes = &[
+    (
+        &["array", "asarray"],
+        "an array is made from its values: `Array([1.0, 2.0])`",
+    ),
+    (
+        &["empty", "empty_like", "zeros_like"],
+        "every new array is filled: `Array.zeros(3)`, or `Array.zeros(a.shape)` for one of \
+         another's shape",
+    ),
+    (
+        &["ones_like"],
+        "give it the other array's shape: `Array.ones(a.shape)`",
+    ),
+    (
+        &["full", "full_like"],
+        "it is `fill` here: `Array.fill((2, 3), 7.5)`",
+    ),
+    (
+        &["eye", "identity"],
+        "start from zeros and set the diagonal: `m = Array.zeros((n, n))`, then `m[i, i] = 1.0` \
+         in a loop over `range(n)`",
+    ),
+    (
+        &["diag", "diagonal"],
+        "read it with a loop: `Array([m[i, i] for i in range(n)])`",
+    ),
+    (&["amax"], "it is a method here: `a.max()`"),
+    (&["amin"], "it is a method here: `a.min()`"),
+    (&["ptp"], "write `a.max() - a.min()`"),
+    (
+        &["ravel"],
+        "write `a.reshape(a.size)`, a view of `a` as one row of numbers",
+    ),
+    (
+        &["expand_dims"],
+        "index with `None`: `a[None, :]` is a row, and `a[:, None]` a column",
+    ),
+    (&["squeeze"], "index the dimension of length 1: `a[0, :]`"),
+    (
+        &["matmul"],
+        "write `a @ b` for matrices, or `a.dot(b)` for two rank-1 arrays",
+    ),
+    (&["square"], "write `a ** 2`"),
+    (&["abs", "absolute", "fabs"], "`abs` is built in: `abs(a)`"),
+    (&["power"], "write `a ** b`"),
+    (&["add"], "write `a + b`"),
+    (&["subtract"], "write `a - b`"),
+    (&["multiply"], "write `a * b`"),
+    (&["divide"], "write `a / b`"),
+    (&["mod", "remainder"], "write `a % b`"),
+    (
+        &["arcsin"],
+        "it is `asin` of `math`: `from math import asin`, then `asin(a)`",
+    ),
+    (
+        &["arccos"],
+        "it is `acos` of `math`: `from math import acos`, then `acos(a)`",
+    ),
+    (
+        &["arctan"],
+        "it is `atan` of `math`: `from math import atan`, then `atan(a)`",
+    ),
+    (
+        &["arctan2"],
+        "it is `atan2` of `math`: `from math import atan2`, then `atan2(y, x)`",
+    ),
+    (&["logical_and"], "write `(a > 1.0) & (a < 2.0)`"),
+    (&["logical_or"], "write `(a < 1.0) | (a > 2.0)`"),
+    (&["logical_not"], "write `~mask`"),
+    (&["count_nonzero"], "write `(a != 0).sum()`"),
+    (&["array_equal"], "write `(a == b).all()`"),
+    (&["allclose", "isclose"], "write `abs(a - b).max() < 1e-8`"),
+    (
+        &["append", "insert"],
+        "an array keeps its length; join two into a new one: `Array.concatenate([a, b])`",
+    ),
+    (&["delete"], "keep the others with a mask: `a[a != 3.0]`"),
+    (
+        &["hsplit", "vsplit", "split", "array_split"],
+        "take each part with a slice: `m[:, :2]` for columns and `m[:2, :]` for rows",
+    ),
+    (
+        &["fromfunction"],
+        "write the function's value for each row and column: \
+         `Array([[10 * i + j for j in range(4)] for i in range(5)])`",
+    ),
+    (
+        &["ix_"],
+        "give each array a dimension of its own with `None`: `a[:, None] + b[None, :]`",
+    ),
+    (
+        &["resize"],
+        "give the new shape to a copy: `a.copy().reshape(2, 6)`",
+    ),
+    (&["flipud"], "write `m[::-1, :]`"),
+    (&["fliplr"], "write `m[:, ::-1]`"),
+    (
+        &["genfromtxt"],
+        "read a table of numbers with `Array.loadtxt(path)`",
+    ),
+    (
+        &["trapz", "trapezoid"],
+        "it is in `integrate`: `from integrate import trapezoid`, then `trapezoid(y, x)`",
+    ),
+];
+
+/// `a.name`, read without a call.
+const ATTRIBUTES: &Notes = &[
+    (
+        &["dtype"],
+        "the element type is part of the array's type, which the compiler knows: it is in the \
+         name `Array[f64, 1]`; `a.astype(f32)` converts",
+    ),
+    (
+        &["length", "len"],
+        "write `len(a)`, or `a.size` to count every dimension",
+    ),
+    (&["flat"], "write `a.reshape(a.size)`"),
+    (
+        &["values", "array"],
+        "a column of a `DataFrame` is an array already: `df[\"price\"]`",
+    ),
+    (
+        &["index"],
+        "a column is an array, with no index: its positions are `range(len(a))`",
+    ),
+    (
+        &["nbytes", "itemsize"],
+        "work it out from the element type: an `f64` takes 8 bytes, so `a.size * 8`",
+    ),
+];
+
+/// `a.name(...)`, the methods of `NumPy`'s arrays and of pandas's columns.
+const ARRAY_CALLS: &Notes = &[
+    (
+        &["ravel"],
+        "write `a.reshape(a.size)`, a view of `a` as one row of numbers",
+    ),
+    (
+        &["expand_dims"],
+        "index with `None`: `a[None, :]` is a row, and `a[:, None]` a column",
+    ),
+    (&["tolist", "to_list"], "write `[x for x in a]`"),
+    (&["item"], "read the element by its position: `a[0]`"),
+    (&["squeeze"], "index the dimension of length 1: `a[0, :]`"),
+    (
+        &["append"],
+        "an array keeps its length; join two into a new one, `Array.concatenate([a, b])`, or \
+         grow a list and make the array last: `Array(xs)`",
+    ),
+    (&["len", "count"], "write `len(a)`"),
+    (&["ptp"], "write `a.max() - a.min()`"),
+    (
+        &["resize"],
+        "an array keeps its size; for another shape make a new one: \
+         `b = a.reshape(2, 6).copy()`",
+    ),
+    (
+        &["view"],
+        "two names cannot share one array's elements: pass `a` or a slice of it to a function, or \
+         keep `a.copy()`",
+    ),
+    (
+        &["swapaxes", "moveaxis"],
+        "write the axes in their new order, `c.transpose(0, 2, 1)`, or `a.T` for a matrix",
+    ),
+    (&["take"], "index with the positions: `a[[0, 2]]`"),
+    (&["abs"], "`abs` is built in: `abs(a)`"),
+    (
+        &["map", "apply"],
+        "call the function on the array, `sqrt(a)`, or on each element: \
+         `Array([f(x) for x in a])`",
+    ),
+    (
+        &["to_numpy"],
+        "a column is an array already: `df[\"price\"]`",
+    ),
+    (&["head"], "take a slice: `a[:5]`"),
+    (&["tail"], "take a slice: `a[-5:]`"),
+    (&["describe"], "describe the frame: `df.describe()`"),
+    (
+        &["median", "quantile"],
+        "it is in `stats`: `from stats import median, quantile`, then `median(a)`",
+    ),
+    (&["idxmax"], "it is `a.argmax()`"),
+    (&["idxmin"], "it is `a.argmin()`"),
+    (
+        &["value_counts"],
+        "count a frame's column: `df.value_counts(\"name\")`",
+    ),
+    (&["diff"], "write `Array.diff(a)`"),
+    (
+        &["shift"],
+        "join a NaN and all but the last: `Array.concatenate([Array([nan]), a[:-1]])`, with \
+         `from math import nan`",
+    ),
+    (&["between"], "write `(a >= 1.0) & (a <= 2.0)`"),
+    (
+        &["corr"],
+        "it is in `stats`: `from stats import corrcoef`, then `corrcoef(a, b)`",
+    ),
+    (
+        &["sort_values"],
+        "sort the frame: `df.sort_values(\"price\")`",
+    ),
+    (
+        &["isna", "isnull"],
+        "write `a.isna()` for a column of floats or one that may hold `None`; nothing is missing \
+         in any other, and `isnan(a)` takes an array of any rank",
+    ),
+    (
+        &["notna", "notnull"],
+        "write `a.notna()` for a column of floats or one that may hold `None`; nothing is \
+         missing in any other, and `~isnan(a)` takes an array of any rank",
+    ),
+];
+
+/// The note of `name` in `notes`.
+fn listed(notes: &Notes, name: &str) -> Option<String> {
+    let (_, note) = notes.iter().find(|(names, _)| names.contains(&name))?;
+    Some((*note).to_owned())
+}
+
+/// The note for `Array.name(...)`, a function `Array` does not have, when it is one of
+/// `NumPy`'s whose job something in Baryon does.
+///
+/// Cost: a few comparisons, and only when a call has already failed, as for each function here.
+pub(super) fn function_note(name: &str) -> Option<String> {
+    if METHODS.contains(&name) {
+        return Some(format!("it is a method here: `a.{name}(...)`"));
+    }
+    for (module, names) in [("math", &MATH[..]), ("stats", &STATS[..])] {
+        if names.contains(&name) {
+            return Some(format!(
+                "it is in `{module}`: `from {module} import {name}`, then `{name}(...)`"
+            ));
+        }
+    }
+    listed(FUNCTIONS, name)
+}
+
+/// The note for the attribute `a.name`, which arrays do not have.
+pub(super) fn attribute_note(name: &str) -> Option<String> {
+    listed(ATTRIBUTES, name)
+}
+
+/// The note for the method `a.name(...)`, which arrays do not have.
+pub(super) fn method_note(name: &str) -> Option<String> {
+    listed(ARRAY_CALLS, name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No name is in two places, where the second note would never be seen.
+    #[test]
+    fn a_name_has_one_note() {
+        for notes in [FUNCTIONS, ATTRIBUTES, ARRAY_CALLS] {
+            let mut names: Vec<&str> = notes
+                .iter()
+                .flat_map(|(names, _)| *names)
+                .copied()
+                .collect();
+            if std::ptr::eq(notes, FUNCTIONS) {
+                names.extend(METHODS.iter().chain(&MATH).chain(&STATS));
+            }
+            let count = names.len();
+            names.sort_unstable();
+            names.dedup();
+            assert_eq!(names.len(), count);
+        }
+    }
+
+    /// A function is found in its module, a method on the array, and an unknown name nowhere.
+    #[test]
+    fn a_function_is_named_where_it_is() {
+        assert_eq!(
+            function_note("exp").as_deref(),
+            Some("it is in `math`: `from math import exp`, then `exp(...)`")
+        );
+        assert_eq!(
+            function_note("sum").as_deref(),
+            Some("it is a method here: `a.sum(...)`")
+        );
+        assert_eq!(function_note("velocity"), None);
+    }
+}

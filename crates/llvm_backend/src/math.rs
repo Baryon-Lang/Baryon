@@ -22,9 +22,9 @@
 //! with one passes each element pointer and stride to `baryon_rt_dot_strided_f64`. The runtime
 //! reduces a contiguous array where it lies and gathers any other first.
 //!
-//! A [`Builtin::MatrixProduct`](mir::Builtin::MatrixProduct), made only in a `--blas` build,
-//! passes the address of `cblas_dgemm` or `cblas_sgemm` and each matrix's element pointer,
-//! lengths and strides to the runtime, which calls BLAS (decision 0040).
+//! A [`Builtin::MatrixProduct`](mir::Builtin::MatrixProduct) passes each matrix's element
+//! pointer, lengths and strides to the runtime, and in a `--blas` build the address of
+//! `cblas_dgemm` or `cblas_sgemm` before them, which the runtime then calls (decision 0040).
 
 use crate::Unsupported;
 use crate::function::{Destination, Function, block_label};
@@ -177,11 +177,67 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Writes `left @ right` of two `f32` or `f64` matrices into `result`, the new array
+    /// lowering made, by the runtime's `baryon_rt_multiply_matrices_<float>`, and goes to `target`
+    /// (roadmap 3.10.15).
+    ///
+    /// Everything goes by value. An address of a header would let it be read and written
+    /// elsewhere, for all LLVM knows, and the loops lowering writes beside this call for small
+    /// matrices would then load it again at every step.
+    pub(crate) fn matrix_product(
+        &mut self,
+        arguments: &[Argument<'db>],
+        target: BlockId,
+    ) -> Result<(), Unsupported> {
+        let [
+            Argument::Borrow(left),
+            Argument::Borrow(right),
+            Argument::InOut(result),
+        ] = arguments
+        else {
+            return Err(Unsupported::new(
+                "`@` with arguments other than two borrowed matrices and a result",
+            ));
+        };
+        let (_, ty) = self.place(result)?;
+        let (element, _) = self.array(ty)?;
+        let suffix = match self.types.number(element) {
+            Some(Number::Float(32)) => "f32",
+            Some(Number::Float(_)) => "f64",
+            _ => return Err(self.types.unsupported(element)),
+        };
+        let mut values = Vec::with_capacity(11);
+        for array in [left, right, result] {
+            let (address, _) = self.place(array)?;
+            let data = self.emit(&format!("load ptr, ptr {address}"));
+            values.push(format!("ptr {data}"));
+            values.push(format!("i64 {}", self.stride(array, 0)?));
+            // The result's rows are contiguous.
+            if array != result {
+                values.push(format!("i64 {}", self.stride(array, 1)?));
+            }
+        }
+        for (array, dimension) in [(left, 0), (right, 0), (right, 1)] {
+            values.push(format!("i64 {}", self.length(array, dimension)?));
+        }
+        let function = format!("baryon_rt_multiply_matrices_{suffix}");
+        self.declare(
+            &function,
+            &format!(
+                "declare void @{function}(ptr nocapture, i64, i64, ptr nocapture, i64, i64, \
+                 ptr nocapture, i64, i64, i64, i64) nounwind"
+            ),
+        );
+        self.line(&format!("call void @{function}({})", values.join(", ")));
+        self.line(&format!("br label %{}", block_label(target)));
+        Ok(())
+    }
+
+    /// Writes `left @ right` of two `f32` or `f64` matrices into `result`, the new array
     /// lowering made, through the system BLAS, and goes to `target` (decision 0040, roadmap
     /// 3.10.2). The call goes to the runtime's `baryon_rt_matrix_product_<float>` with the
     /// address of `cblas_dgemm` or `cblas_sgemm` as its first argument, so this function is
     /// the only place a BLAS symbol is named, and only a program built with `--blas` names it.
-    pub(crate) fn matrix_product(
+    pub(crate) fn blas_product(
         &mut self,
         arguments: &[Argument<'db>],
         target: BlockId,

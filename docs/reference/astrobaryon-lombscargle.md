@@ -170,7 +170,6 @@ container, where AstroPy took 2.0 s. `"fast"` took 0.05 s, and AstroPy 0.06 s.
 | `t`, `y` and `dy` broadcast together | `y` and `dy` have one value per time, or one for all; another length raises `ValueError` with AstroBaryon's message |
 | `NotImplementedError` from the false-alarm statistics | `RuntimeError` with AstroPy's message; Python's `NotImplementedError` is a `RuntimeError` |
 | `method_kwds` given to a method that takes none | Ignored; AstroPy raises `TypeError` |
-| Bootstrap resampling by NumPy's PCG64 | Baryon's `Philox`, seeded by `random_seed`: the resamplings differ from AstroPy's, so the estimates differ by the bootstrap's own spread |
 | `power` of a multidimensional frequency array | One-dimensional arrays and single numbers only |
 | An empty frequency grid with a fast method | `ValueError`; AstroPy raises `IndexError` |
 | A negative `nterms` | `ValueError`; AstroPy gives a power of 0 |
@@ -191,7 +190,7 @@ container, where AstroPy took 2.0 s. `"fast"` took 0.05 s, and AstroPy 0.06 s.
 method, normalization, mean and centring setting, 0 to 3 terms, errors none, one or many,
 regular and irregular grids, times offset up to 59000), 30 `autopower` calls by `"auto"`, 40
 models and fits, 60 sets of distributions and false-alarm probabilities and levels, and 4
-bootstraps, drawn as AstroBaryon draws them. `lombscargle.byn` compares each array with
+bootstraps, whose resamplings NumPy's generator picks in both. `lombscargle.byn` compares each array with
 AstroPy's relative to its largest value:
 
 | Result | Largest difference allowed | Largest seen |

@@ -10,7 +10,8 @@ A NumPy program ports by writing `linalg.solve(a, b)` where it wrote `np.linalg.
 Both modules are written in Baryon, in the standard library's source files
 ([decision 0038](../decisions/0038-standard-library-in-baryon.md)), and compile with the program
 like its own functions: inlined, vectorized, and left out of a program that never calls them. They
-fix their order of operations, so a result has the same bits on every machine and every run.
+fix their order of operations, so a result has the same bits on every machine, on any number of
+cores and every run.
 NumPy calls LAPACK, which adds in its own order, so the last bits of a result can differ from
 NumPy's; the tests compare to 12 significant digits.
 
@@ -45,6 +46,44 @@ class LinAlgError(Exception):
 A function that can raise it returns `Raises[..., LinAlgError]`, so its caller handles the error
 with `try` or lists it in its own `Raises`.
 
+## Large matrices
+
+Past 160 rows, `lu_factor`, `solve`, `det`, `inv` and `cholesky` of `f64` and `f32` matrices work
+in halves: they factor the left half of the columns, take its part out of the right half with one
+[matrix product](array-methods.md#the-matrix-product), and go on with the right half. Nearly all of
+the work is then products, which run in the processor's caches and on every core. `inv`, and `solve`
+and `lu_solve` of a matrix of right-hand sides, do so from 17 rows up. The halves depend on the
+size alone, so the bits do not depend on the machine.
+
+These are milliseconds for `f64` matrices, beside NumPy 2.5 with OpenBLAS, on a 2.3 GHz Xeon with
+AVX-512:
+
+| Call | One core | NumPy, one core | Four cores | NumPy, four cores |
+| --- | --- | --- | --- | --- |
+| `solve`, 1000 × 1000 and a vector | 32 | 17 | 24 | 8.3 |
+| `solve`, 2000 × 2000 and a vector | 199 | 111 | 121 | 38 |
+| `inv`, 1000 × 1000 | 107 | 72 | 75 | 24 |
+| `inv`, 2000 × 2000 | 717 | 422 | 400 | 141 |
+| `cholesky`, 1000 × 1000 | 22 | 12 | 19 | 6.7 |
+| `cholesky`, 2000 × 2000 | 128 | 87 | 99 | 48 |
+| `qr`, 1000 × 1000 | 106 | 84 | 95 | 65 |
+| `eigh`, 1000 × 1000 | 777 | 206 | 527 | 97 |
+| `eigvalsh`, 1000 × 1000 | 153 | 93 | 150 | 44 |
+
+The results are as accurate as NumPy's. The residual of 1000 × 1000 systems, relative to the size of
+the matrix and the solution and in units of `f64`'s epsilon, 2.2 × 10⁻¹⁶:
+
+| Call | Condition 10 | NumPy | Condition 10¹² | NumPy |
+| --- | --- | --- | --- | --- |
+| `solve` | 4.7 | 4.4 | 0.29 | 0.32 |
+| `inv` | 5.0 | 5.3 | 0.31 | 0.33 |
+| `cholesky` | 1.2 | 0.43 | 1.9 | 0.36 |
+
+`qr` gathers the reflections of 32 columns into matrix products once there are more than 128 of
+them; up to there it applies each on its own. `eigvalsh` leaves out the eigenvectors, and `eigh`
+turns them on every core once there are more than 64, both with the bits of the plain loops.
+`complex128` matrices, `svd` and `eig` still run one column at a time.
+
 ## `linalg.solve`
 
 ```python
@@ -64,15 +103,16 @@ its arguments:
 
 - **A matrix `b` of several right-hand sides**, k columns, gives a matrix `x` of k columns, as
   in NumPy: each column of `x` solves `a` against that column of `b`. `a` is factored once, so
-  k right-hand sides cost about 2n³/3 + 2kn² multiply-adds, not k full solves, and each column
-  gets the same bits it would get alone.
+  k right-hand sides cost about 2n³/3 + 2kn² multiply-adds, not k full solves. A column gets the
+  same bits beside any others; solved as a vector, it can differ in the last ones.
 - **`f32` matrices** are solved in `f32`, as NumPy does for `float32`.
 - **`complex128` matrices** are solved in `complex128`, as NumPy's `zgesv` does.
 
 - Raises `LinAlgError("Singular matrix")` when a pivot is exactly zero, as NumPy does. A matrix
   that is nearly singular gives a result with large error and no exception, as in NumPy.
 - Panics when `a` is not square, or `b` has not as many rows as `a`.
-- Cost: about 2n³/3 multiply-adds, and a copy of `a` and `b`; about 0.05 s for n = 600 on one core.
+- Cost: about 2n³/3 multiply-adds, and a copy of `a` and `b`; about 0.03 s for n = 1000 on one core
+  ([Large matrices](#large-matrices)).
   To solve many systems with one matrix, factor it once with [`lu_factor`](#linalglu_factor-and-linalglu_solve).
 
 ```python
@@ -157,7 +197,7 @@ def inv(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgError]: .
 matrix gives `0.0`, or `0j` when it is complex, and an empty one `1.0`, as in NumPy. Only a
 determinant itself out of range overflows: `det(diag([1e200, 1e200, 1e-200, 1e-200]))` is `1.0`.
 `inv(a)` is the
-inverse, one `lu_solve` per column of the identity, and raises `LinAlgError("Singular matrix")` as
+inverse, the `lu_solve` of the identity, and raises `LinAlgError("Singular matrix")` as
 `solve` does. Both cost about n³ operations and panic when `a` is not square.
 
 To apply an inverse, call `solve(a, b)` rather than `inv(a) @ b`: it does a third of the work
@@ -214,13 +254,13 @@ def eigvalsh(a: Array[complex128, 2]) -> Raises[Array[f64, 1], LinAlgError]: ...
 
 `w, v = eigh(a)` gives the eigenvalues of a symmetric matrix in ascending order and, as the
 columns of `v`, their unit eigenvectors: `a @ v[:, i]` is `w[i] * v[:, i]`. `eigvalsh(a)` gives
-`w` alone. Both read only `a`'s lower triangle, as NumPy does, so a matrix that rounding made
+`w` alone. The two give the same `w`, bit for bit. Both read only `a`'s lower triangle, as NumPy does, so a matrix that rounding made
 slightly unsymmetric is still treated as symmetric. Use them for normal modes, the inertia
 tensor, a Hamiltonian, or a covariance matrix's principal axes.
 
 The algorithm reduces `a` to a tridiagonal matrix with Householder reflections, then finds its
 eigenvalues by the implicit QL iteration, EISPACK's `tred2` and `tql2`: about 9n³ multiply-adds,
-0.15 s for n = 400 on one core. An eigenvector's sign is not part of the answer, and it can
+0.05 s for n = 400 on one core. `eigvalsh` needs 4n³/3 of them, and a fifth of the time. An eigenvector's sign is not part of the answer, and it can
 differ from NumPy's. Raises `LinAlgError("Eigenvalues did not converge")` if the iteration does
 not converge within 30 steps for an eigenvalue, as LAPACK does; panics when `a` is not square.
 A matrix whose largest entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two first,
@@ -233,7 +273,8 @@ the same QL iteration finishes: about four times the work of a real `eigh`. An e
 phase, a complex number of size 1 it can be multiplied by, is not part of the answer, and it can
 differ from NumPy's. Only the lower triangle and the real parts of the diagonal are read.
 
-Differences from NumPy: no `UPLO="U"` argument; `eigvalsh` costs as much as `eigh`.
+Differences from NumPy: no `UPLO="U"` argument; of a complex matrix, `eigvalsh` costs as much as
+`eigh`.
 
 ## `linalg.svd` and `linalg.svdvals`
 
@@ -338,6 +379,72 @@ NumPy's; sort them when the order matters. An `f32` matrix is computed in `f32` 
 iteration stopping at `f32`'s machine epsilon, so its eigenvalues match NumPy's to about 4
 significant digits. A complex matrix is not taken yet.
 
+## `linalg.norm`
+
+```python
+def norm(x: Array[f64, 1], ord: f64 = 2.0) -> f64: ...
+def norm(x: Array[f64, 2]) -> f64: ...
+def norm(x: Array[f64, 2], ord: f64) -> Raises[f64, LinAlgError]: ...
+def norm(x: Array[f64, 2], ord: str) -> Raises[f64, LinAlgError]: ...
+def norm(x: Array[f64, 2], ord: f64 = 2.0, *, axis: int) -> Array[f64, 1]: ...
+```
+
+`norm(x)` is the length of a vector, the square root of the sum of the squares of its entries, such
+as the distance of a point from the origin or the size of a residual. `norm(points, axis=1)` gives
+the length of each row of a matrix, and `axis=0` that of each column.
+
+```python
+from math import inf
+from linalg import norm
+
+
+def main():
+    points = Array([[3.0, 4.0], [6.0, -8.0], [0.0, 2.0]])
+    print(norm(points, axis=1))
+    step = Array([0.5, -2.0, 1.0])
+    print(norm(step, 1), norm(step, inf))
+```
+
+prints
+
+```text
+[ 5. 10.  2.]
+3.5 2.0
+```
+
+`ord` chooses another norm:
+
+| `ord` | Of a vector, or of each line with `axis=` | Of a matrix |
+| --- | --- | --- |
+| not given | The length | The Frobenius norm: the square root of the sum of the squares of every entry |
+| `2`, `-2` | For 2 the length, for -2 the last row of this table | The largest and the smallest singular value |
+| `1`, `-1` | For 1 the sum of the sizes, for -1 the last row | The largest and the smallest sum of sizes down a column |
+| `inf`, `-inf` | The largest and the smallest size | The largest and the smallest sum of sizes along a row |
+| `0` | How many entries are not 0 | Panics |
+| `"fro"` | Does not compile | The Frobenius norm |
+| `"nuc"` | Does not compile | The nuclear norm, the sum of the singular values |
+| Another number p | The sum of `\|x[i]\|**p` to the power `1 / p` | Panics |
+
+- An `f32` array gives an `f32` result, through overloads like those above. A `complex128` array
+  gives an `f64` one, from the sizes of its entries: a vector with any `ord`, a matrix by its
+  Frobenius norm or with `axis=`.
+- A matrix norm with `ord` returns `Raises[..., LinAlgError]`: 2, -2 and `"nuc"` need the singular
+  values, which [`svdvals`](#linalgsvd-and-linalgsvdvals) cannot find for an infinite or NaN entry.
+- An `ord` a matrix does not take panics with `Invalid norm order for matrices.`, and an `axis`
+  past the second with `axis 2 is out of bounds for array of dimension 2`, where NumPy raises
+  `ValueError`.
+- An infinite entry gives `inf` and a NaN gives NaN. A vector without entries has length 0.
+- An empty array has no smallest value, so `-inf` of an empty vector, and -1, -2 or `-inf` of a
+  matrix with nothing to choose from, panics, as `min()` of an empty array does. NumPy raises
+  `ValueError`.
+- Cost: one pass, about 1.3 ms for a million `f64`s on one core.
+
+Differences from NumPy: the length of `[3e200, 4e200]` is `5e200` and that of `[3e-200, 4e-200]`
+is `5e-200`, where NumPy gives `inf` and 0, since the squares leave the range of `f64`. Where such a
+sum overflows or loses digits, `norm` takes it again with the entries scaled by a power of two,
+which costs a second pass. `axis` is written by its name, and takes one axis; there is no
+`keepdims`, and `x` has one dimension or two.
+
 ## Files under `linalg`
 
 `linalg` is one public file, `<std>/linalg.byn`, that re-exports each function and
@@ -350,26 +457,32 @@ for those working on the library. A panic inside a function names the file it is
 | File | Holds |
 | --- | --- |
 | `linalg_common` | `LinAlgError`, and `epsilon`, the machine epsilon of a float type, which the iterations of `eigh` and `svd` stop at; `scaling_power` and `reflection_power`, the powers of two a matrix or a tiny column is divided by first |
-| `linalg_factor` | `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
+| `linalg_factor` | `lu_factor`, `lu_solve`, `solve`, `det`, `inv` and `cholesky` |
+| `linalg_qr` | `qr`: Householder reflections, gathered into matrix products for a large matrix |
+| `linalg_blocks` | Factoring and triangular solving in halves, which `linalg_factor` calls for large matrices: `factor_columns`, `solve_lower`, `solve_upper` and `factor_symmetric` |
 | `linalg_complex` | The bodies of the `complex128` overloads of `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
-| `linalg_symmetric` | `eigh` and `eigvalsh`: Householder tridiagonalization and the implicit QL iteration, and their Hermitian `complex128` overloads |
+| `linalg_symmetric` | `eigh` and `eigvalsh`, and their Hermitian `complex128` overloads |
+| `linalg_tridiagonal` | The two steps of `eigh`: `tridiagonalize`, by Householder reflections, and `diagonalize`, the implicit QL iteration |
 | `linalg_svd` | `svd` and `svdvals`: one-sided Jacobi rotations |
 | `linalg_eig` | `eig` and `eigvals`: balancing and Hessenberg reduction |
+| `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
 | `linalg_schur` | The shifted double QR iteration and back-substitution that `eig` ends with |
 
 ## `fft`
 
 ```python
-def fft(x: Array[complex128, 1]) -> Array[complex128, 1]: ...
-def ifft(x: Array[complex128, 1]) -> Array[complex128, 1]: ...
-def rfft(x: Array[f64, 1]) -> Array[complex128, 1]: ...
-def irfft(x: Array[complex128, 1], n: int | None = None) -> Array[f64, 1]: ...
+def fft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def fft(x: Array[f64, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def ifft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def rfft(x: Array[f64, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def irfft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[f64, 1]: ...
 def fftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]: ...
 def rfftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]: ...
 ```
 
 The module `fft` holds the discrete Fourier transform and its inverse, with NumPy's names and
-its default scaling, `norm="backward"`:
+its default scaling, `norm="backward"`. The other scales, `n`, `fftshift` and the cosine and sine
+transforms are on [Cosine transforms, lengths and shifts](fourier-transforms.md):
 
 - `fft(x)[k]` is the sum over `j` of `x[j] * exp(-2πi jk / n)`, not scaled.
 - `ifft(x)` is the same sum with `+2πi`, divided by n, so `ifft(fft(x))` gives back `x` up to
@@ -397,11 +510,9 @@ def main():
         samples[j] = cos(2.0 * pi * 5.0 * j / n)  # 5 cycles over the window
     spectrum = rfft(samples)
     frequencies = rfftfreq(n, 1.0 / n)
-    peak = 0
-    for k in range(len(spectrum)):
-        if abs(spectrum[k]) > abs(spectrum[peak]):
-            peak = k
-    print(frequencies[peak], round(abs(spectrum[peak]), 6))
+    strengths = abs(spectrum)
+    peak = strengths.argmax()
+    print(frequencies[peak], round(strengths[peak], 6))
 ```
 
 prints
@@ -412,36 +523,37 @@ prints
 
 Any length works. A power of two uses the radix-2 algorithm. A length whose prime factors are all 23
 or less, such as 1000, 3072 or 10⁶, uses a mixed-radix algorithm, one pass for each factor, at most
-about twice the time of a power of two near it. Any other length uses Bluestein's algorithm, three
-power-of-two transforms of at least twice the length, so it costs about six times as much.
+about three times the time of a power of two near it. Any other length uses Bluestein's algorithm,
+three power-of-two transforms of at least twice the length, so it costs about eight times as much.
 
-From 65 536 points on (32 769 for Bluestein's algorithm) a transform runs on every core, with the
-same bits on any number of them, and holds two to three arrays the size of its result while it
-works. These are times in milliseconds of `fft`, beside NumPy's, which uses one core, on a 2.3 GHz
-Xeon:
+From 65 536 points on a transform runs on every core, with the same bits on any number of them, and
+holds two to three arrays the size of its result while it works. A power of two does so from 2¹⁸
+points on, since up to there one core is as fast, and Bluestein's algorithm from 65 537. These are
+times in milliseconds of `fft`, beside NumPy's, which uses one core, on a 2.3 GHz Xeon:
 
 | Points | One core | Four cores | NumPy |
 | ---: | ---: | ---: | ---: |
-| 1024 | 0.014 | 0.014 | 0.009 |
-| 65 536 | 1.9 | 1.3 | 1.4 |
-| 2²⁰ | 47 | 20 | 36 |
-| 10⁶ | 74 | 24 | 35 |
-| 1 000 003, a prime | 430 | 230 | 260 |
-| 2²² | 275 | 139 | 199 |
+| 1024 | 0.008 | 0.008 | 0.009 |
+| 65 536 | 1.1 | 1.1 | 1.1 |
+| 2²⁰ | 35 to 42 | 20 | 22 |
+| 10⁶ | 51 | 21 | 15 |
+| 1 000 003, a prime | 310 | 170 | 140 |
+| 2²² | 200 | 100 | 130 |
 
 `rfft` and `irfft` cost what `fft` costs, where NumPy's cost about half of its `fft`. The twiddle
-factors come from `cos` and `sin` for each angle, never from repeated multiplication, so the error
-stays within a few units in the last place of the largest entry, as NumPy's does. Bluestein's
+factors come from `cos` and `sin` for each angle in one eighth of the circle, never from repeated
+multiplication, and the rest are those mirrored, so the error stays within a few units in the last
+place of the largest entry, as NumPy's does. Bluestein's
 algorithm scales an input above 2⁵⁰⁰ by a power of two, so values up to the largest `f64` work.
 
-Differences from NumPy: `fft` and `ifft` take a `complex128` array, so real samples go through
-`rfft`, or into a complex array first; there is no `n` to pad or cut the input, no `axis` and no
-`norm`; an empty input panics, where NumPy raises `ValueError`.
+Differences from NumPy: `ifft` takes a `complex128` array; there is no `axis`; an empty input
+panics, where NumPy raises `ValueError`.
 
 ## `fft.fft2` and the other two-dimensional transforms
 
 ```python
 def fft2(x: Array[complex128, 2]) -> Array[complex128, 2]: ...
+def fft2(x: Array[f64, 2]) -> Array[complex128, 2]: ...
 def ifft2(x: Array[complex128, 2]) -> Array[complex128, 2]: ...
 def rfft2(x: Array[f64, 2]) -> Array[complex128, 2]: ...
 def irfft2(x: Array[complex128, 2], s: tuple[int, int] | None = None) -> Array[f64, 2]: ...
@@ -521,7 +633,7 @@ first. No `s`, `axes` or `norm` argument. An empty array panics, where NumPy rai
 ## Files under `fft`
 
 `fft` is the public file `<std>/fft.byn`, which defines the one- and two-dimensional transforms
-and re-exports `fftn` and `ifftn` from an internal file, as `linalg` does
+and re-exports the other names from internal files, as `linalg` does
 ([decision 0062](../decisions/0062-standard-library-reexports.md)). A program cannot import the
 internal files. A panic inside a transform names the file it is in.
 
@@ -529,9 +641,12 @@ internal files. A panic inside a transform names the file it is in.
 | --- | --- |
 | `fft` | `fft`, `ifft`, `rfft`, `irfft`, `fftfreq`, `rfftfreq`, `fft2`, `ifft2`, `rfft2` and `irfft2` |
 | `fft_axes` | `fftn` and `ifftn`, one overload for each rank from 1 to 4 |
+| `fft_cosine` | `dct`, `idct`, `dst` and `idst`, and their forms for both axes of a matrix |
+| `fft_shift` | `fftshift`, `ifftshift`, `next_fast_len` and `prev_fast_len` |
 | `fft_engine` | The transform of one vector, radix-2, mixed-radix or Bluestein's by its length |
 | `fft_lines` | The transforms of a matrix's rows and columns, 32 lines at a time on every core, with the bits `fft_engine` gives each line; a line alone goes to `fft_long` |
 | `fft_passes` | The passes that transform many lines at once, which `fft_lines` and `fft_long` share |
 | `fft_long` | The transform of one long vector in two steps on every core, with the bits of `fft_engine`, which it calls for a short one |
+| `fft_powers` | The transform of a power of two, in blocks that fit the processor's cache, and the twiddle factors |
 | `fft_real` | What `rfft` and `irfft` do around the complex transform |
 

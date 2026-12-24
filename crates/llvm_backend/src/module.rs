@@ -3,7 +3,9 @@
 //! writes them out as one textual LLVM IR module (decision 0020). Each function body is written
 //! by the `function` module and the modules beside it; this one only gathers their text.
 
-use crate::{ClassNames, Test, Unsupported, constants, debug, entry, function, parts, split, ty};
+use crate::{
+    ClassNames, Test, Unsupported, constants, debug, entry, function, linkage, parts, split, ty,
+};
 use mir::{Body, TerminatorKind};
 use std::collections::{BTreeMap, BTreeSet};
 use types::{Declared, Item, Nominal, Type};
@@ -21,6 +23,8 @@ pub struct Module<'a, 'db> {
     pub(crate) constants: constants::Constants<'a>,
     /// The declaration of each symbol called, written from the call, by symbol.
     pub(crate) declarations: BTreeMap<String, String>,
+    /// Whether a program written as one module keeps its functions to itself (`linkage`).
+    pub(crate) private: bool,
 }
 
 impl<'a, 'db> Module<'a, 'db> {
@@ -51,6 +55,7 @@ impl<'a, 'db> Module<'a, 'db> {
             definitions: Vec::new(),
             constants: constants::Constants::new(sources),
             declarations: BTreeMap::new(),
+            private: false,
         }
     }
 
@@ -163,9 +168,11 @@ impl<'a, 'db> Module<'a, 'db> {
     /// module.entry("main.main", &[])?;
     /// assert_eq!(
     ///     module.finish(),
-    ///     "define i32 @main() {\nstart:\n  call void @main.main()\n  \
+    ///     "define i32 @main() {\nstart:\n  call void @baryon_rt_start()\n  \
+    ///      call void @main.main()\n  \
     ///      call void @baryon_rt_flush()\n  ret i32 0\n}\n\n\
     ///      declare void @baryon_rt_flush() nounwind\n\
+    ///      declare void @baryon_rt_start() nounwind\n\
     ///      declare void @main.main()\n"
     /// );
     /// # Ok::<(), llvm_backend::Unsupported>(())
@@ -364,8 +371,16 @@ impl<'a, 'db> Module<'a, 'db> {
     /// module reads the definitions and writes its own text, so the threads share nothing they
     /// change. Writing the 18 modules of the 4,706-line program of roadmap 2.0 took about
     /// 35 ms on one core and 12 ms on four (roadmap 2.2.2).
-    fn split(mut self, assigned: &[Vec<usize>]) -> Vec<String> {
+    pub(crate) fn split(mut self, assigned: &[Vec<usize>]) -> Vec<String> {
         self.define_cycles();
+        if self.private && assigned.len() == 1 {
+            linkage::define_private(&mut self.definitions);
+        }
+        self.write_modules(assigned)
+    }
+
+    /// The modules [`split`](Self::split) writes, once every definition has its final text.
+    pub(crate) fn write_modules(self, assigned: &[Vec<usize>]) -> Vec<String> {
         let (header, reserved) = self.constants.header();
         let definitions = &self.definitions;
         let declarations = &self.declarations;

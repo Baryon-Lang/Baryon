@@ -1,0 +1,122 @@
+"""Recursive filters whose kind is a parameter: `iirfilter` of the `signal` module (roadmap 3.36.1).
+An internal file: a program imports from `signal`.
+
+It has six short definitions for the reasons `signal_iir.byn` gives.
+"""
+
+from signal_design import designed
+from signal_sections import sections
+from signal_transfer import polynomials
+
+_Polynomials = tuple[Array[f64, 1], Array[f64, 1]]
+"""A filter as `(b, a)`."""
+_Roots = tuple[Array[complex128, 1], Array[complex128, 1], f64]
+"""A filter as its zeros, poles and gain."""
+
+
+def iirfilter(
+    N: int,
+    Wn: f64,
+    rp: f64 | None = None,
+    rs: f64 | None = None,
+    btype: str = "band",
+    analog: bool = False,
+    ftype: str = "butter",
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> _Polynomials:
+    """A filter of the family `ftype`, "butter", "cheby1", "cheby2" or "ellip", as
+    `scipy.signal.iirfilter`. `btype` is "bandpass" unless given.
+
+    `Wn` is the edge of the band in half-cycles a sample, 1 being the fastest a sampled signal can
+    hold, or in the units of the sampling rate `fs`. `btype` is "lowpass" or "highpass", with
+    `[low, high]` for `Wn` "bandpass" or "bandstop". `analog` gives a filter of continuous time,
+    with `Wn` in radians a unit of time.
+
+    `output="sos"` gives second-order sections, which keep their digits at any order, and "zpk"
+    the zeros, poles and gain. Panics for an edge out of range.
+    """
+    filter = designed(ftype, N, [Wn], rp, rs, btype, analog, fs)
+    return polynomials(filter)
+
+
+def iirfilter(
+    N: int,
+    Wn: f64,
+    rp: f64 | None = None,
+    rs: f64 | None = None,
+    btype: str = "band",
+    analog: bool = False,
+    ftype: str = "butter",
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`iirfilter` of one edge, as second-order sections."""
+    filter = designed(ftype, N, [Wn], rp, rs, btype, analog, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def iirfilter(
+    N: int,
+    Wn: f64,
+    rp: f64 | None = None,
+    rs: f64 | None = None,
+    btype: str = "band",
+    analog: bool = False,
+    ftype: str = "butter",
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> _Roots:
+    """`iirfilter` of one edge, as zeros, poles and gain."""
+    return designed(ftype, N, [Wn], rp, rs, btype, analog, fs).arrays()
+
+
+def iirfilter(
+    N: int,
+    Wn: list[f64],
+    rp: f64 | None = None,
+    rs: f64 | None = None,
+    btype: str = "band",
+    analog: bool = False,
+    ftype: str = "butter",
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> _Polynomials:
+    """`iirfilter` between two edges, as polynomials."""
+    filter = designed(ftype, N, Wn, rp, rs, btype, analog, fs)
+    return polynomials(filter)
+
+
+def iirfilter(
+    N: int,
+    Wn: list[f64],
+    rp: f64 | None = None,
+    rs: f64 | None = None,
+    btype: str = "band",
+    analog: bool = False,
+    ftype: str = "butter",
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`iirfilter` between two edges, as second-order sections."""
+    filter = designed(ftype, N, Wn, rp, rs, btype, analog, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def iirfilter(
+    N: int,
+    Wn: list[f64],
+    rp: f64 | None = None,
+    rs: f64 | None = None,
+    btype: str = "band",
+    analog: bool = False,
+    ftype: str = "butter",
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> _Roots:
+    """`iirfilter` between two edges, as zeros, poles and gain."""
+    return designed(ftype, N, Wn, rp, rs, btype, analog, fs).arrays()

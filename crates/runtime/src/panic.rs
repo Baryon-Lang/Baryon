@@ -82,6 +82,11 @@ pub(crate) enum Failure<'text> {
         /// The value, as Python's `repr` writes it.
         value: &'text str,
     },
+    /// `s.remove(x)` of an element that is not in the `set` (roadmap 1.7.97).
+    MissingElement {
+        /// The element, as Python's `repr` writes it.
+        element: &'text str,
+    },
     /// Integer `**` with a negative exponent, whose result would be a fraction.
     NegativeExponent {
         /// The exponent.
@@ -172,6 +177,7 @@ impl fmt::Display for Failure<'_> {
             ),
             Self::MissingKey { key } => write!(formatter, "key {key} is not in the dict"),
             Self::MissingItem { value } => write!(formatter, "{value} is not in the list"),
+            Self::MissingElement { element } => write!(formatter, "{element} is not in the set"),
             Self::NegativeExponent { exponent } => {
                 write!(formatter, "negative exponent {exponent} in integer `**`")
             }
@@ -208,7 +214,7 @@ pub(crate) fn report(failure: Failure<'_>, location: Option<&Location>) -> Strin
 /// Set by the first thread that panics. A second thread that panics while the first is still
 /// printing waits for the process to end instead of printing too, so messages never interleave
 /// and the process exits once.
-static PANICKING: AtomicBool = AtomicBool::new(false);
+pub(crate) static PANICKING: AtomicBool = AtomicBool::new(false);
 
 /// Prints the panic's [`report`] and the [`backtrace`] of the calling thread to standard error,
 /// and ends the process with [`EXIT_STATUS`].
@@ -222,9 +228,10 @@ pub(crate) fn panic(failure: Failure<'_>, location: Option<&Location>) -> ! {
             std::thread::park();
         }
     }
+    crate::deep_calls::reporting();
     // What the program printed before the panic comes first, its unended line included.
     crate::print::flush();
-    let text = report(failure, location) + &backtrace::capture();
+    let text = report(failure, location) + &backtrace::capture().text;
     {
         // The race check's stream lock is released before the exit, which Helgrind would
         // otherwise report as a thread exiting while it holds a lock.
@@ -310,6 +317,10 @@ mod tests {
             (
                 Failure::MissingItem { value: "'Xe'" },
                 "'Xe' is not in the list",
+            ),
+            (
+                Failure::MissingElement { element: "'Xe'" },
+                "'Xe' is not in the set",
             ),
             (
                 Failure::NegativeExponent { exponent: -2 },

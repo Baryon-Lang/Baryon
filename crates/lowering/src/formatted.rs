@@ -133,6 +133,13 @@ impl<'db> Builder<'db> {
         let Some(format) = format else {
             return self.value_pieces(value, &written, raw, pieces);
         };
+        if !repr
+            && !plain
+            && let Some(piece) = self.unit_formatted(value, format)
+        {
+            pieces.push(piece);
+            return Some(());
+        }
         let form = self.specification(format)?;
         if !repr && !plain {
             return self.value_pieces(value, &form, raw, pieces);
@@ -181,14 +188,22 @@ impl<'db> Builder<'db> {
     /// the program runs when it holds values. `None` when it does not parse, which the checker
     /// reported.
     fn specification(&self, format: NodeId) -> Option<Form> {
+        let Some(text) = self.written_specification(format) else {
+            return Some(Form::Made(format));
+        };
+        FormatSpec::parse(&text).ok().map(Form::Shown)
+    }
+
+    /// The text of the specification `format`, or `None` when it holds values.
+    pub(crate) fn written_specification(&self, format: NodeId) -> Option<String> {
         let mut text = String::new();
         for part in self.tree.children(format) {
             if self.tree.kind(part) != SyntaxKind::FormattedText {
-                return Some(Form::Made(format));
+                return None;
             }
             text.push_str(self.text_of(part));
         }
-        FormatSpec::parse(&text).ok().map(Form::Shown)
+        Some(text)
     }
 
     /// `str(value)` into `place`: a new `str` with the text `print` and `f"{value}"` write
@@ -197,6 +212,20 @@ impl<'db> Builder<'db> {
     /// Cost: one new string; `value` is only read.
     pub(crate) fn text_of_value(&mut self, place: Place, value: NodeId, node: NodeId) {
         if let Some(pieces) = self.shown_pieces(value) {
+            self.assign(place, Rvalue::Format(pieces), node);
+        }
+    }
+
+    /// `repr(value)` into `place`: a new `str` with the text `f"{value!r}"` writes (roadmap
+    /// 1.7.121.4).
+    ///
+    /// Cost: one new string; `value` is only read.
+    pub(crate) fn quoted_text_of_value(&mut self, place: Place, value: NodeId, node: NodeId) {
+        let mut pieces = Vec::new();
+        if self
+            .value_pieces(value, &Form::Repr, false, &mut pieces)
+            .is_some()
+        {
             self.assign(place, Rvalue::Format(pieces), node);
         }
     }
@@ -222,7 +251,7 @@ impl<'db> Builder<'db> {
         }
         let ty = self.ty(value);
         let place = self.borrow(value);
-        let shown = self.shown_place(value, place.clone(), ty);
+        let shown = self.shown_place(value, place.clone(), ty, matches!(form, Form::Repr));
         match form {
             // `print` writes a path inside a list as Python does too.
             Form::Repr if self.is_path(ty) => pieces.extend([
@@ -262,7 +291,7 @@ impl<'db> Builder<'db> {
     }
 
     /// A new `str` built of `pieces`, dropped when the statement ends.
-    fn new_text(&mut self, pieces: Vec<Piece>, node: NodeId) -> Local {
+    pub(crate) fn new_text(&mut self, pieces: Vec<Piece>, node: NodeId) -> Local {
         let text = self.temporary(Type::new(self.db, TypeKind::Str), node);
         self.assign(Place::from(text), Rvalue::Format(pieces), node);
         self.drop_later(text);

@@ -24,6 +24,9 @@ Each file has an empty primary HDU and the table in HDU 1, except `several.fits`
   and 10 and 20 in HDU 3.
 - `wide.fits`: 100 rows of 4,012 bytes, `PAD` (`4000A`), `VALUE` (`D`, `row * 0.5`) and `ID`
   (`J`, `row * 1000 - 7`), so the reader's chunks of about 256 KiB end inside the table.
+- `unsigned.fits`: `Table.write` of `U2`, `U4` and `U8`, unsigned columns whose second value is
+  missing. AstroPy marks it by a `TNULL` that is the value, 16959 or 999999, where the standard
+  has the stored number.
 - `empty.fits`: a table with the column `ID` and no rows.
 
 To record them again, run `python3 generate.py` in this directory.

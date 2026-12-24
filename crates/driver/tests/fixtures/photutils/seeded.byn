@@ -1,0 +1,44 @@
+"""What Photutils' random functions give for a seed, which Baryon draws from NumPy's generator as
+Photutils does: noisy images, sources at random places and random tables. `seeded.txt` is what
+Photutils 3.1.1 gives for the same calls in `record_seeded.py`. The two example images are printed
+to 10 places, as their pixels without noise agree to 1e-14."""
+
+from photutils.datasets import (
+    apply_poisson_noise, make_100gaussians_image, make_4gaussians_image, make_model_params,
+    make_noise_image, make_random_models_table,
+)
+
+
+def image(name: str, values: Array[f64, 2]):
+    """The mean of `values`, its corners and a pixel in the middle."""
+    rows = values.shape[0]
+    columns = values.shape[1]
+    print(
+        f"{name} {values.mean():.10f} {values[0, 0]:.10f} {values[0, columns - 1]:.10f}",
+        f"{values[rows // 2, columns // 3]:.10f} {values[rows - 1, columns - 1]:.10f}",
+    )
+
+
+def table(name: str, params: dict[str, Array[f64, 1]]):
+    """Every column of `params`, to the last bit."""
+    for column, values in params.items():
+        for k in range(len(values)):
+            print(name, column, k + 1, values[k])
+
+
+def main() -> Raises[None, ValueError]:
+    image("four", make_4gaussians_image())
+    image("hundred", make_100gaussians_image())
+    image("gaussian", make_noise_image((60, 90), distribution="gaussian", mean=5.0, stddev=2.0, seed=123))
+    image("poisson", make_noise_image((60, 90), distribution="poisson", mean=5.0, seed=123))
+    image("counts", make_noise_image((60, 90), distribution="poisson", mean=250.0, seed=0))
+    image("applied", apply_poisson_noise(make_4gaussians_image(noise=False), seed=0))
+    ranges = {"flux": (100.0, 500.0), "x_fwhm": (1.0, 3.0), "theta": (0.0, 90.0)}
+    placed = make_model_params(
+        (100, 100), 5, ranges, min_separation=3.0, border_size=(10, 10), seed=0
+    )
+    table("params", placed)
+    table("crowded", make_model_params((60, 80), 12, min_separation=11.0, seed=5))
+    table("together", make_model_params((60, 80), 6, min_separation=0.0, seed=6))
+    limits = {"amplitude": (500.0, 1000.0), "x_mean": (0.0, 500.0)}
+    table("models", make_random_models_table(4, limits, seed=0))

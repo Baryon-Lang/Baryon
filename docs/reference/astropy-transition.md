@@ -30,8 +30,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 1. **Units are checked when the program is compiled.** A unit is part of a number's type,
    `Quantity[u.km]`, so adding metres to seconds is a compile error rather than a
    `UnitConversionError` at run time. Only a conversion with `equivalencies=`, such as
-   `u.spectral()`, is checked when the program runs, and raises that error. Units parsed from
-   text, such as `u.Unit("km / s")`, are not built yet
+   `u.spectral()`, is checked when the program runs, and raises that error. A unit may be
+   written as text, `u.Unit("km / s")`, when the text is in the program itself; one read while the
+   program runs is not built yet
    ([Units](units.md), [AstroPy's units](astrobaryon-units.md#for-astropy-users)).
 2. **The modules keep AstroPy's names under `astrobaryon`.** `from astrobaryon.coordinates import
    SkyCoord`, `from astrobaryon import units as u`; FITS files are the built-in `fits` module,
@@ -102,6 +103,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
 | `astropy.io.fits`: `open`, `HDUList` | `fits`; one type `fits.HDU` for every kind of HDU | [Opening a file](data-files.md#opening-a-file) |
 | `astropy.io.fits`: `PrimaryHDU`, `ImageHDU`, `BinTableHDU`, `hdul.append`, `hdul.writeto` | `fits`, a table made of a `DataFrame` | [Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus) |
+| `astropy.io.fits`: `fits.open(name, mode="update")` | `fits` | [Changing a FITS file in place](fits-updates.md) |
+| `astropy.io.fits`: `FITSDiff`, `HDUDiff`, `HeaderDiff`, `printdiff` | `fits` | [Comparing FITS files](fits-compare.md) |
+| `astropy.io.fits`: `Column`, `ColDefs`, `BinTableHDU.from_columns`, `hdu.columns` | `fits` | [Tables made of columns](fits-tables.md#tables-made-of-columns) |
 | `astropy.io.fits`: `getval`, `setval`, `delval`, `info` | `fits` | [Changing and listing a file](data-files.md#changing-and-listing-a-file) |
 | `astropy.io.fits`: headers | `fits` | [FITS headers](fits-headers.md#differences-from-astropy) |
 | `astropy.table` | `astrobaryon.table` and `DataFrame` | [Tables with units](astrobaryon-table.md#for-astropy-users) |

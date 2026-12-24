@@ -15,7 +15,7 @@ from optimize_trf_subproblem import mat_t_vec
 
 # Residuals from which a Jacobian is made square first. Below it nothing is gained that a fit of a
 # star's few pixels would notice, and such fits keep the results they had.
-_TALL: Final = 1000
+TALL: Final = 1000
 # The columns' squared lengths between which a reflection loses no digits.
 _LEAST: Final = 1e-200
 _MOST: Final = 1e200
@@ -32,7 +32,7 @@ def step_factor(
     n = jac.shape[1]
     if not math.isfinite(jac).all() or not math.isfinite(diagonal).all():
         raise ValueError("array must not contain infs or NaNs")
-    if m >= _TALL and n > 0:
+    if m >= TALL and n > 0:
         rows = _columns(jac, diagonal, residuals)
         if _reduced(rows, n):
             square: Array[f64, 2] = Array.zeros((n, n))
@@ -43,6 +43,10 @@ def step_factor(
                     square[i, j] = rows[j, i]
             u, s, vt = _decomposed(square)
             return (mat_t_vec(u, along), s, vt)
+    if len(diagonal) == 0:
+        # Without bounds there is nothing to put below `jac`, so it needs no copy (roadmap 4.7.54).
+        u, s, vt = _decomposed(jac)
+        return (mat_t_vec(u, residuals), s, vt)
     whole: Array[f64, 2] = Array.zeros((m + len(diagonal), n))
     padded: Array[f64, 1] = Array.zeros(m + len(diagonal))
     for i in range(m):

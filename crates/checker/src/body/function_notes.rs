@@ -8,6 +8,7 @@
 //! of its own, cannot be given another function.
 
 use super::Body;
+use crate::passing::one_way;
 use syntax::NodeId;
 use types::{Type, TypeKind};
 
@@ -98,13 +99,29 @@ impl<'db> Body<'db> {
                     self.function_name(*second)
                 ))
             }
-            (TypeKind::Callable { .. }, TypeKind::Function { item, .. }) if !whole => {
-                Some(format!(
-                    "`{}` is a function, which matches a `Callable` only as a parameter's whole \
-                     type, not inside another type (decision 0026)",
-                    self.function_name(*item)
-                ))
+            (TypeKind::Callable { parameters, .. }, TypeKind::Function { item, callable, .. })
+                if whole =>
+            {
+                let TypeKind::Callable {
+                    parameters: all, ..
+                } = callable.kind(self.db)
+                else {
+                    return None;
+                };
+                let by_name = one_way(self.db, *item).count_by_name();
+                (by_name > 0 && parameters.len() + by_name > all.len()).then(|| {
+                    format!(
+                        "`{}` takes {by_name} of its parameters by name only, which a call of a value \
+                         cannot give",
+                        self.function_name(*item)
+                    )
+                })
             }
+            (TypeKind::Callable { .. }, TypeKind::Function { item, .. }) => Some(format!(
+                "`{}` is a function, which matches a `Callable` only as a parameter's whole \
+                     type, not inside another type (decision 0026)",
+                self.function_name(*item)
+            )),
             (TypeKind::Tuple(first), TypeKind::Tuple(second))
             | (TypeKind::Union(first), TypeKind::Union(second)) => pairs(first, second),
             (TypeKind::List(first), TypeKind::List(second))
@@ -137,8 +154,8 @@ impl<'db> Body<'db> {
         self.shows_no_function(node, ty);
     }
 
-    /// `str(value)`, with `value` the node `node` of type `ty`: a `str`, after reporting what
-    /// `print` and an f-string cannot show either (roadmap 1.7.68).
+    /// `str(value)` or `repr(value)`, with `value` the node `node` of type `ty`: a `str`, after
+    /// reporting what `print` and an f-string cannot show either (roadmap 1.7.68 and 1.7.121.4).
     pub(super) fn text_of(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
         self.shown(node, ty);
         Type::new(self.db, TypeKind::Str)

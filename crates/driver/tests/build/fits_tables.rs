@@ -363,3 +363,57 @@ fn tables_unlike_the_program_are_errors() {
         file is too short to be FITS\n"
     );
 }
+
+/// A missing value of an unsigned column in a table that `AstroPy`'s `Table.write` wrote, which
+/// marks it by the value and not by the stored number, is missing in every type of field, and an
+/// error where the field has no `None` (issue #2834).
+#[test]
+fn a_missing_unsigned_number_astropy_wrote_is_missing() {
+    let program = r#"
+import fits
+
+
+class Counts(Struct):
+    U2: u16 | None
+    U4: u32 | None
+    U8: u64 | None
+
+
+class Floats(Struct):
+    U4: f64
+    U8: f64 | None
+
+
+class Whole(Struct):
+    U8: u64
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    counts: DataFrame[Counts] = fits.getdata("unsigned.fits", 1)
+    print(counts)
+    floats: DataFrame[Floats] = fits.getdata("unsigned.fits", 1)
+    print(floats)
+    try:
+        whole: DataFrame[Whole] = fits.getdata("unsigned.fits", 1)
+        print(whole)
+    except ValueError as error:
+        print(error.message)
+"#;
+    let (output, _directory) = run("fits_tables_unsigned", program).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        concat!(
+            "      U2          U4                    U8\n",
+            "0  65535  4294967295  18446744073709551615\n",
+            "1   <NA>        <NA>                  <NA>\n",
+            "2      0           0                     0\n",
+            "3  16960      999998                999998\n",
+            "             U4                      U8\n",
+            "0  4.294967e+09  18446744073709551616.0\n",
+            "1           NaN                    <NA>\n",
+            "2  0.000000e+00                     0.0\n",
+            "3  9.999980e+05                999998.0\n",
+            "unsigned.fits: column 'U8', row 2: the value is missing, and the column's type has no None\n",
+        )
+    );
+}

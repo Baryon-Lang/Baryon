@@ -48,10 +48,10 @@ its own:
 | Method | What it does |
 | --- | --- |
 | `WCSAxes(wcs)` | An empty plot marked in `wcs`, which it takes over. `ValueError` for a system without a longitude and a latitude |
-| `ax.imshow(X, cmap, vmin, vmax, aspect, alpha)` | Draws `X` with row 0 at the bottom, so `X[i, j]` lies on the pixel `(j, i)` that `wcs` measures from |
+| `ax.imshow(X, cmap, vmin, vmax, aspect, alpha, origin="lower")` | Draws `X` with row 0 at the bottom, so `X[i, j]` lies on the pixel `(j, i)` that `wcs` measures from |
 | `ax.scatter_coord(coordinates, s, color, marker, label)` | Marks the positions of a `SkyCoord` holding many, in whatever frame they are |
 | `ax.plot_coord(coordinates, color, linewidth, linestyle, ...)` | Joins them with lines, straight on the page |
-| `ax.grid(draw_grid, color, linestyle, linewidth)` | Draws the grid of both coordinates, over images and markers and under lines |
+| `ax.grid(draw_grid, *, color, linestyle, linewidth)` | Draws the grid of both coordinates, over images and markers and under lines |
 | `ax.savefig(fname, dpi=100.0)` | Writes the plot, as `Axes.savefig`. `ValueError` when no pixel shown is on the sky |
 | `ax.finished()` | The plot as plain `Axes`, for a figure of several |
 
@@ -66,7 +66,7 @@ second. Each decides how it is ticked, labelled and gridded:
 | `set_ticks(spacing=2.0 * u.arcmin)` | A tick at every whole multiple of the step |
 | `set_major_formatter(formatter)` | How labels are written, from the table below. `ValueError` for anything else |
 | `set_axislabel(text)` | What the edge is called; `pos.eq.ra` and the like, AstroPy's names, unless set |
-| `grid(draw_grid, color, linestyle, linewidth)` | The lines on which this coordinate takes each tick's value |
+| `grid(draw_grid, *, color, linestyle, linewidth)` | The lines on which this coordinate takes each tick's value |
 
 | Formatter | A label |
 | --- | --- |
@@ -114,7 +114,7 @@ part of a grid line that the plot shows goes into the file, about 10 kB a line i
 | `plt.subplot(projection=wcs)`, `fig.add_subplot(projection=wcs)` | `WCSAxes(wcs)`, then `finished()` for a figure of several | The plot is made from the class ([decision 0046](../decisions/0046-plotting.md)) |
 | `ax.coords.grid(...)` or `ax.grid(...)` | `ax.grid(...)` | `coords` is a list of the two coordinates |
 | `ax.coords["ra"]`, `lon, lat = ax.coords` | `ax.coords[0]` | By number only |
-| `ax.imshow(X, origin="lower")` | `ax.imshow(X)` | Row 0 is always at the bottom; AstroPy refuses `"upper"` |
+| `ax.imshow(X, origin="lower")` | The same, or `ax.imshow(X)` | Row 0 is always at the bottom; `"upper"` stops the program, where AstroPy raises `ValueError` |
 | Ticks and labels on any side, by `set_ticks_position` | Below and at the left | byplot's axes have no others |
 | Ticks that slant with the grid | Upright ticks | The labels stand where the grid meets the edge in both |
 | Minor ticks, `set_ticks(values)` | Not built | |

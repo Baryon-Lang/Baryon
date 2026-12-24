@@ -44,7 +44,8 @@ def one_channel[T: Number](plane: Array[T, 2]) -> Array[T, 3]:
     """A copy of `plane`, height by width, as the samples of a grey image, one channel deep."""
     height, width = plane.shape
     out: Array[T, 3] = Array.zeros((height, width, 1), T)
-    out[:, :, 0] = plane
+    for row in prange(height):
+        out[row, :, 0] = plane[row, :]
     return out
 
 
@@ -52,7 +53,8 @@ def picked[T: Number](samples: Array[T, 3], channel: int) -> Array[T, 3]:
     """A copy of one `channel` of `samples`, counted from 0, as the samples of a grey image."""
     height, width, _ = samples.shape
     out: Array[T, 3] = Array.zeros((height, width, 1), T)
-    out[:, :, 0] = samples[:, :, channel]
+    for row in prange(height):
+        out[row, :, 0] = samples[row, :, channel]
     return out
 
 
@@ -62,8 +64,10 @@ def with_alpha[T: Number](samples: Array[T, 3], alpha: Array[T, 3]) -> Array[T, 
     height, width, held = samples.shape
     colors = 1 if held < 3 else 3
     out: Array[T, 3] = Array.zeros((height, width, colors + 1), T)
-    out[:, :, :colors] = samples[:, :, :colors]
-    out[:, :, colors] = alpha[:, :, 0]
+    for row in prange(height):
+        for channel in range(colors):
+            out[row, :, channel] = samples[row, :, channel]
+        out[row, :, colors] = alpha[row, :, 0]
     return out
 
 
@@ -95,17 +99,22 @@ def _regrouped[T: Number](
     colored = held >= 3
     wanted = channels >= 3
     alpha = held == 2 or held == 4
+    # A channel at a time, so that the processor takes many samples at once.
     for row in prange(height):
-        for column in range(width):
-            first = samples[row, column, 0]
-            if colored and not wanted:
-                first = grey(first, samples[row, column, 1], samples[row, column, 2])
-            out[row, column, 0] = first
-            if wanted:
-                out[row, column, 1] = samples[row, column, 1] if colored else first
-                out[row, column, 2] = samples[row, column, 2] if colored else first
-            if channels == 2 or channels == 4:
-                out[row, column, channels - 1] = samples[row, column, held - 1] if alpha else opaque
+        if colored and not wanted:
+            for column in range(width):
+                out[row, column, 0] = grey(
+                    samples[row, column, 0], samples[row, column, 1], samples[row, column, 2]
+                )
+        else:
+            for channel in range(3 if wanted else 1):
+                out[row, :, channel] = samples[row, :, channel if colored else 0]
+        if channels == 2 or channels == 4:
+            if alpha:
+                out[row, :, channels - 1] = samples[row, :, held - 1]
+            else:
+                for column in range(width):
+                    out[row, column, channels - 1] = opaque
     return out
 
 

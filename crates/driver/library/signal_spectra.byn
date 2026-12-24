@@ -1,0 +1,368 @@
+"""Power spectra: `periodogram`, `welch`, `csd`, `coherence` and `spectrogram` (roadmap 3.36.3). An
+internal file: a program imports from `signal`.
+
+Each has three short definitions: for a window by name, by name and parameter, and as an array.
+`signal_segments.byn` does the work.
+"""
+
+from math import atan2
+from signal_segments import (
+    averaged, cut, frequencies, named, power_scale, rooted, segment_length, spectra,
+)
+
+
+
+def _real(values: Array[complex128, 1]) -> Array[f64, 1]:
+    """The real parts of `values`."""
+    return Array([value.real for value in values])
+
+
+def _squares(values: Array[complex128, 1]) -> Array[f64, 1]:
+    """The squared sizes of `values`."""
+    return Array([value.real * value.real + value.imag * value.imag for value in values])
+
+
+def _whole(n: int, nfft: int | None) -> int:
+    """How many of `n` samples a periodogram takes: no more than its transform is long."""
+    return n if nfft is None else min(n, nfft)
+
+
+def welch(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    window: str = "hann",
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    average: str = "mean",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The frequencies and the power spectrum of `x`, sampled at the rate `fs`, as
+    `scipy.signal.welch`: the average over segments of `nperseg` samples, 256 unless given, each
+    weighed by `window` and sharing half its samples with the next unless `noverlap` is given. More
+    segments make a smoother spectrum with fewer frequencies.
+
+    `scaling` is "density", power in each unit of frequency, or "spectrum", the power of a line.
+    `detrend` takes the mean, "constant", or a line, "linear", from each segment, or nothing for
+    None. `average` "median" is not moved by a segment with a burst in it. `nfft` pads each segment
+    with zeros to that length.
+    """
+    weights = named(window, segment_length(len(x), nperseg))
+    segments = cut(weights, noverlap, len(weights) // 2, nfft, detrend)
+    power = averaged(x, x, fs, segments, return_onesided, scaling, average)
+    return frequencies(segments.transform, fs, return_onesided), _real(power)
+
+
+def welch(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: tuple[str, f64],
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    average: str = "mean",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`welch` with a window that has a parameter, such as `("kaiser", 8.0)`."""
+    weights = named(window, segment_length(len(x), nperseg))
+    segments = cut(weights, noverlap, len(weights) // 2, nfft, detrend)
+    power = averaged(x, x, fs, segments, return_onesided, scaling, average)
+    return frequencies(segments.transform, fs, return_onesided), _real(power)
+
+
+def welch(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: Array[f64, 1],
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    average: str = "mean",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`welch` with a window of your own, one weight for each sample of a segment."""
+    weights = window.copy()
+    segments = cut(weights, noverlap, len(weights) // 2, nfft, detrend)
+    power = averaged(x, x, fs, segments, return_onesided, scaling, average)
+    return frequencies(segments.transform, fs, return_onesided), _real(power)
+
+
+def periodogram(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    window: str = "boxcar",
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The frequencies and the power spectrum of the whole of `x`, sampled at the rate `fs`, as
+    `scipy.signal.periodogram`. It has the finest frequencies and does not settle however long `x`
+    is; `welch` averages. The other parameters are those of `welch`.
+    """
+    size = _whole(len(x), nfft)
+    weights = named(window, size)
+    assert len(weights) == size, "the window must be as long as the signal"
+    segments = cut(weights, 0, 0, nfft, detrend)
+    power = averaged(x[0:size], x[0:size], fs, segments, return_onesided, scaling, "mean")
+    return frequencies(segments.transform, fs, return_onesided), _real(power)
+
+
+def periodogram(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: tuple[str, f64],
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`periodogram` with a window that has a parameter, such as `("kaiser", 8.0)`."""
+    size = _whole(len(x), nfft)
+    weights = named(window, size)
+    assert len(weights) == size, "the window must be as long as the signal"
+    segments = cut(weights, 0, 0, nfft, detrend)
+    power = averaged(x[0:size], x[0:size], fs, segments, return_onesided, scaling, "mean")
+    return frequencies(segments.transform, fs, return_onesided), _real(power)
+
+
+def periodogram(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: Array[f64, 1],
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`periodogram` with a window of your own, one weight for each sample of a segment."""
+    size = _whole(len(x), nfft)
+    weights = window.copy()
+    assert len(weights) == size, "the window must be as long as the signal"
+    segments = cut(weights, 0, 0, nfft, detrend)
+    power = averaged(x[0:size], x[0:size], fs, segments, return_onesided, scaling, "mean")
+    return frequencies(segments.transform, fs, return_onesided), _real(power)
+
+
+def csd(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    fs: f64 = 1.0,
+    window: str = "hann",
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    average: str = "mean",
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """The frequencies and the cross spectrum of `x` and `y`, as `scipy.signal.csd`: the power they
+    share, whose angle is how far `y` runs ahead of `x`. The parameters are those of `welch`.
+    """
+    weights = named(window, segment_length(max(len(x), len(y)), nperseg))
+    segments = cut(weights, noverlap, len(weights) // 2, nfft, detrend)
+    power = averaged(x, y, fs, segments, return_onesided, scaling, average)
+    return frequencies(segments.transform, fs, return_onesided), power
+
+
+def csd(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: tuple[str, f64],
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    average: str = "mean",
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """`csd` with a window that has a parameter, such as `("kaiser", 8.0)`."""
+    weights = named(window, segment_length(max(len(x), len(y)), nperseg))
+    segments = cut(weights, noverlap, len(weights) // 2, nfft, detrend)
+    power = averaged(x, y, fs, segments, return_onesided, scaling, average)
+    return frequencies(segments.transform, fs, return_onesided), power
+
+
+def csd(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: Array[f64, 1],
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    average: str = "mean",
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """`csd` with a window of your own, one weight for each sample of a segment."""
+    weights = window.copy()
+    segments = cut(weights, noverlap, len(weights) // 2, nfft, detrend)
+    power = averaged(x, y, fs, segments, return_onesided, scaling, average)
+    return frequencies(segments.transform, fs, return_onesided), power
+
+
+def coherence(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    fs: f64 = 1.0,
+    window: str = "hann",
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The frequencies and how closely `x` and `y` follow each other at them, from 0 to 1, as
+    `scipy.signal.coherence`. The parameters are those of `welch`.
+    """
+    weights = named(window, segment_length(len(x), nperseg))
+    found, own_x = welch(x, fs, window=weights, noverlap=noverlap, nfft=nfft, detrend=detrend)
+    _, own_y = welch(y, fs, window=weights, noverlap=noverlap, nfft=nfft, detrend=detrend)
+    _, shared = csd(x, y, fs, window=weights, noverlap=noverlap, nfft=nfft, detrend=detrend)
+    return found, _squares(shared) / own_x / own_y
+
+
+def coherence(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: tuple[str, f64],
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`coherence` with a window that has a parameter, such as `("kaiser", 8.0)`."""
+    weights = named(window, segment_length(len(x), nperseg))
+    found, own_x = welch(x, fs, window=weights, noverlap=noverlap, nfft=nfft, detrend=detrend)
+    _, own_y = welch(y, fs, window=weights, noverlap=noverlap, nfft=nfft, detrend=detrend)
+    _, shared = csd(x, y, fs, window=weights, noverlap=noverlap, nfft=nfft, detrend=detrend)
+    return found, _squares(shared) / own_x / own_y
+
+
+def coherence(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: Array[f64, 1],
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`coherence` with a window of your own, one weight for each sample of a segment."""
+    weights = window.copy()
+    found, own_x = welch(x, fs, window=weights, noverlap=noverlap, nfft=nfft, detrend=detrend)
+    _, own_y = welch(y, fs, window=weights, noverlap=noverlap, nfft=nfft, detrend=detrend)
+    _, shared = csd(x, y, fs, window=weights, noverlap=noverlap, nfft=nfft, detrend=detrend)
+    return found, _squares(shared) / own_x / own_y
+
+
+def spectrogram(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: str,
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    mode: str = "psd",
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 2]]:
+    """The frequencies, the times of the segments' middles and the power at each, a row for each
+    frequency and a column for each time, as `scipy.signal.spectrogram`. Segments share an
+    eighth of their samples unless `noverlap` is given. `mode` is "psd", "magnitude" or "angle"; for
+    the complex values take `stft`. The other parameters are those of `welch`.
+    """
+    weights = named(window, segment_length(len(x), nperseg))
+    segments = cut(weights, noverlap, len(weights) // 8, nfft, detrend)
+    values = spectra(x, segments, return_onesided)
+    scale = power_scale(weights, fs, scaling)
+    shown = _in_mode(values, scale, mode, return_onesided, segments.transform)
+    half = f64(len(weights)) / 2.0
+    times = Array([(half + f64(k * segments.step)) / fs for k in range(values.shape[1])])
+    return frequencies(segments.transform, fs, return_onesided), times, shown
+
+
+def spectrogram(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    window: tuple[str, f64] = ("tukey", 0.25),
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    mode: str = "psd",
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 2]]:
+    """`spectrogram` with a window that has a parameter, such as `("kaiser", 8.0)`."""
+    weights = named(window, segment_length(len(x), nperseg))
+    segments = cut(weights, noverlap, len(weights) // 8, nfft, detrend)
+    values = spectra(x, segments, return_onesided)
+    scale = power_scale(weights, fs, scaling)
+    shown = _in_mode(values, scale, mode, return_onesided, segments.transform)
+    half = f64(len(weights)) / 2.0
+    times = Array([(half + f64(k * segments.step)) / fs for k in range(values.shape[1])])
+    return frequencies(segments.transform, fs, return_onesided), times, shown
+
+
+def spectrogram(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: Array[f64, 1],
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    mode: str = "psd",
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 2]]:
+    """`spectrogram` with a window of your own, one weight for each sample of a segment."""
+    weights = window.copy()
+    segments = cut(weights, noverlap, len(weights) // 8, nfft, detrend)
+    values = spectra(x, segments, return_onesided)
+    scale = power_scale(weights, fs, scaling)
+    shown = _in_mode(values, scale, mode, return_onesided, segments.transform)
+    half = f64(len(weights)) / 2.0
+    times = Array([(half + f64(k * segments.step)) / fs for k in range(values.shape[1])])
+    return frequencies(segments.transform, fs, return_onesided), times, shown
+
+
+def _in_mode(
+    values: Array[complex128, 2], scale: f64, mode: str, onesided: bool, length: int
+) -> Array[f64, 2]:
+    """The transforms of the segments as the numbers `mode` names."""
+    assert mode in ["psd", "magnitude", "angle"], "mode must be 'psd', 'magnitude' or 'angle'"
+    rows, columns = values.shape
+    shown = Array.zeros((rows, columns))
+    for i in range(rows):
+        alone = i == 0 or length % 2 == 0 and i == rows - 1
+        twice = 2.0 if onesided and not alone else 1.0
+        for j in range(columns):
+            value = values[i, j]
+            if mode == "psd":
+                shown[i, j] = (value.real * value.real + value.imag * value.imag) * scale * twice
+            elif mode == "magnitude":
+                shown[i, j] = abs(value) * rooted(scale)
+            else:
+                shown[i, j] = atan2(value.imag, value.real)
+    return shown

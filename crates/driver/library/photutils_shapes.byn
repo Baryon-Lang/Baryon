@@ -20,6 +20,7 @@ from photutils_plot import plot_shapes
 from photutils_polyaperture import PolygonAperture
 from photutils_polygon import simple_polygon
 from photutils_regular import circle_corners
+from photutils_shown import aperture_brief, aperture_text
 from photutils_sizes import checked_positions, listed_positions, one_position
 from photutils_sizes import outer_radius, positive_size
 from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
@@ -44,6 +45,11 @@ class CircularAperture(Struct, PixelAperture):
 
     def __init__(self, positions: tuple[f64, f64], r: f64) -> Raises[None, ValueError]:
         """A circle of radius `r` about the one position `(x, y)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.r = positive_size(r, "r")
+
+    def __init__(self, positions: Array[f64, 1], r: f64) -> Raises[None, ValueError]:
+        """A circle of radius `r` about the one position in an array `[x, y]`."""
         self.positions = checked_positions(one_position(positions))
         self.r = positive_size(r, "r")
 
@@ -147,6 +153,18 @@ class CircularAperture(Struct, PixelAperture):
         """The shape the photometry driver measures."""
         return circle_shape(0.0, self.r)
 
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [("r", f"{self.r}")]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return aperture_text("CircularAperture", self.positions, self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return aperture_brief("CircularAperture", self.positions, self._words())
+
 
 class CircularAnnulus(Struct, PixelAperture):
     """Rings between two radii, in pixels, about one or more positions, as Photutils'
@@ -170,6 +188,14 @@ class CircularAnnulus(Struct, PixelAperture):
         self, positions: tuple[f64, f64], r_in: f64, r_out: f64,
     ) -> Raises[None, ValueError]:
         """A ring from `r_in` to `r_out` about the one position `(x, y)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.r_in = positive_size(r_in, "r_in")
+        self.r_out = outer_radius(r_in, r_out)
+
+    def __init__(
+        self, positions: Array[f64, 1], r_in: f64, r_out: f64,
+    ) -> Raises[None, ValueError]:
+        """A ring from `r_in` to `r_out` about the one position in an array `[x, y]`."""
         self.positions = checked_positions(one_position(positions))
         self.r_in = positive_size(r_in, "r_in")
         self.r_out = outer_radius(r_in, r_out)
@@ -270,3 +296,15 @@ class CircularAnnulus(Struct, PixelAperture):
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return circle_shape(self.r_in, self.r_out)
+
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [("r_in", f"{self.r_in}"), ("r_out", f"{self.r_out}")]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return aperture_text("CircularAnnulus", self.positions, self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return aperture_brief("CircularAnnulus", self.positions, self._words())

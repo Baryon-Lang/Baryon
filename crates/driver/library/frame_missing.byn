@@ -20,7 +20,8 @@ and the compiler puts them together.
 - `stacked` and `stacked_bits` put two columns end to end, for `concat`.
 - `filled` gives the values with one value where an element is `None`, for `fillna(value)`.
 - `present_count`, `present` and `present_extreme` count, gather and compare the elements
-  that are there, for `count()`, `sum()`, `mean()`, `min()` and `max()`.
+  that are there, for `count()`, `sum()`, `mean()`, `min()` and `max()`. A NaN among floats
+  is missing too, and `<std>/frame_numbers.byn` has these functions for them.
 - `both_bits` and `spread` serve arithmetic: the bitmap of a result that is `None` where
   either side is, and the results computed for the elements that are there put back in
   their places.
@@ -32,9 +33,10 @@ and the compiler puts them together.
   for `print(df)`, with `<NA>` for a missing value, and `optional_shown` gives the text of
   an array alone, `[1.5 None 2.5]`.
 - Text that may be `None` is stored as a text array with an empty text under each `None`.
-  `text_optional_parts`, `text_optional_element`, `text_filled` and `text_present` do for
-  it what the functions without `text_` do for numbers, `text_copied` copies one field of a
-  row for `DataFrame(rows)`, and `gap_cells` puts `<NA>` in the cells of such a column.
+  `text_optional_parts` and `text_optional_element` do for it what the functions without
+  `text_` do for numbers. `gap_picks` and `present_positions` say which texts `fillna` and
+  `dropna` take, and compiled code copies them. `text_copied` copies one field of a row for
+  `DataFrame(rows)`, and `gap_cells` puts `<NA>` in the cells of such a column.
 """
 
 from math import isinf, isnan
@@ -123,25 +125,43 @@ def text_optional_element(values: Array[str, 1], bits: Array[u8, 1], at: int) ->
     return None
 
 
-def text_filled(values: Array[str, 1], bits: Array[u8, 1], value: str) -> Array[str, 1]:
-    """`filled` for text: a new text array with `value` where `bits` says `None`. Cost: one
-    copy of each element in a list before the array is built from it."""
-    return Array([
-        values[at].copy() if _valid(bits, at) else value.copy() for at in range(len(values))
-    ])
+def gap_picks(bits: Array[u8, 1], count: int) -> Array[i64, 1]:
+    """For each of `count` elements 0 where it is `None`, by the validity bitmap `bits`, and -1
+    where it is there: `filled` for text, whose bytes compiled code copies, takes the new text
+    where the number is 0."""
+    picks = Array.fill((count,), -1)
+    for at in range(count):
+        if not _valid(bits, at):
+            picks[at] = 0
+    return picks
 
 
-def text_present(values: Array[str, 1], bits: Array[u8, 1]) -> Array[str, 1]:
-    """`present` for text: the elements whose bit in `bits` is 1, in order, as a new text
-    array. Cost: as `text_filled`."""
-    return Array([values[at].copy() for at in range(len(values)) if _valid(bits, at)])
+def present_positions(bits: Array[u8, 1], count: int) -> Array[i64, 1]:
+    """The positions of the elements that are there among `count`, in order, by the validity
+    bitmap `bits`. Compiled code copies the texts that stand there into a new array."""
+    result = Array.fill((present_count(bits, count),), 0)
+    to = 0
+    for at in range(count):
+        if _valid(bits, at):
+            result[to] = at
+            to += 1
+    return result
 
 
 def missing(bits: Array[u8, 1], count: int, wanted: bool) -> Array[bool, 1]:
     """For each of the `count` elements whose validity bitmap is `bits`, whether it is
-    missing, when `wanted`, or there, when not: the masks of `isna()` and `notna()`. Cost:
-    one pass and one array of `count` `bool`s."""
-    return Array([_valid(bits, at) != wanted for at in range(count)])
+    missing, when `wanted`, or there, when not: the masks of `isna()` and `notna()`. From
+    262,144 elements on, every core takes a part. Cost: one pass and one array of `count`
+    `bool`s."""
+    if count < 262144:
+        return Array([_valid(bits, at) != wanted for at in range(count)])
+    result = Array.zeros(count, dtype=bool)
+    # SAFETY: `bits` has a byte for every eight of the `count` elements.
+    with unsafe:
+        for at in prange(count):
+            byte = int(bits.unchecked[at >> 3])
+            result.unchecked[at] = (((byte >> (at & 7)) & 1) == 1) != wanted
+    return result
 
 
 def both(mask: Array[bool, 1], bits: Array[u8, 1]) -> Array[bool, 1]:
@@ -272,9 +292,21 @@ def group_present_integers(
 
 
 def present_count(bits: Array[u8, 1], count: int) -> int:
-    """How many of the `count` elements the validity bitmap `bits` covers are there."""
+    """How many of the `count` elements the validity bitmap `bits` covers are there.
+
+    Eight elements at a time: the ones of a byte are added in pairs, then in fours, then the
+    two halves. Cost: one pass over the bitmap, about 0.03 ms for a million elements.
+    """
     there = 0
-    for at in range(count):
+    whole = count // 8
+    # SAFETY: `bits` has a byte for every eight of the `count` elements.
+    with unsafe:
+        for at in range(whole):
+            byte = int(bits.unchecked[at])
+            pairs = byte - ((byte >> 1) & 0x55)
+            fours = (pairs & 0x33) + ((pairs >> 2) & 0x33)
+            there += (fours + (fours >> 4)) & 0x0F
+    for at in range(whole * 8, count):
         if _valid(bits, at):
             there += 1
     return there
@@ -285,9 +317,23 @@ def present[T: Copy](values: Array[T, 1], bits: Array[u8, 1]) -> Array[T, 1]:
 
     `sum()` and `mean()` add this array up as they add any array, so each gives exactly what
     it gives `values.dropna()`: a float sum adds in the pairwise order of every array's sum.
-    Cost: a mask of a byte for each element, freed here, and a copy of the values kept.
+    Cost: a count of the elements kept, then one pass that writes every element to the next
+    free place and moves on from it only when the element is there, with no branch to guess
+    wrong.
     """
-    return values[missing(bits, len(values), False)]
+    count = present_count(bits, len(values))
+    if count == 0:
+        return values[:0].copy()
+    result = Array.fill((count,), values[0])
+    at = 0
+    kept = 0
+    # SAFETY: `count` elements are there, so `kept` reaches it before `at` passes the last one.
+    with unsafe:
+        while kept < count:
+            result.unchecked[kept] = values.unchecked[at]
+            kept += (int(bits.unchecked[at >> 3]) >> (at & 7)) & 1
+            at += 1
+    return result
 
 
 def present_extreme[T: Number](
@@ -295,17 +341,19 @@ def present_extreme[T: Number](
 ) -> T:
     """The smallest element that is there, or the largest when `smallest` is false.
 
-    A float NaN that is there is the answer, as it is for `min` and `max` of any array: it
-    replaces the best so far, and nothing compares smaller or larger than a NaN to replace
-    it. `start` is returned when no element is there; the compiler checks that one is before
-    it calls this.
+    A NaN is missing too, so it is the answer only when no number is there, as in pandas.
+    `start` is returned when no element is there; the compiler checks that one is before it
+    calls this.
     """
     best = start
     found = False
     for at in range(len(values)):
         if _valid(bits, at):
             value = values[at]
-            if not found or value != value:
+            if value != value:
+                if not found:
+                    best = value
+            elif not found:
                 best = value
                 found = True
             elif smallest and value < best:
@@ -376,31 +424,32 @@ def stacked_bits(
     return result
 
 
-def _shown_row(cell: int, count: int) -> int:
+def _shown_row(cell: int, count: int, whole: bool) -> int:
     """The row that cell `cell` of a printed column of `count` rows shows: every row of 60
-    rows or fewer, or else the first 5 and the last 5, as `<std>/frames.byn` chooses them."""
-    if count <= 60 or cell < 5:
+    rows or fewer or when `whole`, or else the first 5 and the last 5, as `<std>/frames.byn`
+    chooses them."""
+    if whole or count <= 60 or cell < 5:
         return cell
     return count - 10 + cell
 
 
-def _shown_count(count: int) -> int:
-    """How many rows of a frame of `count` rows are printed: all of 60 or fewer, or else 10."""
-    if count <= 60:
+def _shown_count(count: int, whole: bool) -> int:
+    """How many rows of a frame of `count` rows are written: all of 60 or fewer or when `whole`,
+    or else 10."""
+    if whole or count <= 60:
         return count
     return 10
 
 
-def optional_cells[T: Copy](values: Array[T, 1], bits: Array[u8, 1]) -> list[str]:
+def optional_cells[T: Copy](values: Array[T, 1], bits: Array[u8, 1], whole: bool) -> list[str]:
     """The cells of a column of integers or of `bool` that may hold `None`: each value as
     `print` writes it after one space, and `<NA>` for a missing one, as pandas shows its
     nullable columns. The space comes before a minus sign too, so `-264` takes five places
-    where a plain column gives it four. Cost: one text for each row that is printed, at
-    most 60."""
+    where a plain column gives it four. Cost: one text for each row that is written."""
     count = len(values)
     cells: list[str] = []
-    for cell in range(_shown_count(count)):
-        row = _shown_row(cell, count)
+    for cell in range(_shown_count(count, whole)):
+        row = _shown_row(cell, count, whole)
         if _valid(bits, row):
             cells.append(f" {values[row]}")
         else:
@@ -408,12 +457,12 @@ def optional_cells[T: Copy](values: Array[T, 1], bits: Array[u8, 1]) -> list[str
     return cells
 
 
-def gap_cells(cells: list[str], bits: Array[u8, 1], count: int) -> list[str]:
+def gap_cells(cells: list[str], bits: Array[u8, 1], count: int, whole: bool) -> list[str]:
     """The cells of a column of `str` that may hold `None`: `cells`, the cells of its values
     for the rows that are printed of `count`, with `<NA>` where the validity bitmap `bits`
-    says the row holds `None`. Cost: one copy of each cell, at most 60."""
+    says the row holds `None`. Cost: one copy of each cell."""
     return [
-        cells[cell].copy() if _valid(bits, _shown_row(cell, count)) else " <NA>"
+        cells[cell].copy() if _valid(bits, _shown_row(cell, count, whole)) else " <NA>"
         for cell in range(len(cells))
     ]
 
@@ -440,13 +489,13 @@ def _float_cell(value: f64) -> str:
     return text
 
 
-def optional_float_cells(values: Array[f64, 1], bits: Array[u8, 1]) -> list[str]:
+def optional_float_cells(values: Array[f64, 1], bits: Array[u8, 1], whole: bool) -> list[str]:
     """The cells of an `f64` column that may hold `None`: `<NA>` for a missing value, and a
-    real NaN as `NaN`. Cost: one text for each row that is printed, at most 60."""
+    real NaN as `NaN`. Cost: one text for each row that is written."""
     count = len(values)
     cells: list[str] = []
-    for cell in range(_shown_count(count)):
-        row = _shown_row(cell, count)
+    for cell in range(_shown_count(count, whole)):
+        row = _shown_row(cell, count, whole)
         if _valid(bits, row):
             cells.append(_float_cell(values[row]))
         else:
@@ -454,13 +503,13 @@ def optional_float_cells(values: Array[f64, 1], bits: Array[u8, 1]) -> list[str]
     return cells
 
 
-def optional_single_cells(values: Array[f32, 1], bits: Array[u8, 1]) -> list[str]:
+def optional_single_cells(values: Array[f32, 1], bits: Array[u8, 1], whole: bool) -> list[str]:
     """The cells of an `f32` column that may hold `None`, formatted as the same values in
-    `f64`. Cost: one text for each row that is printed, at most 60."""
+    `f64`. Cost: one text for each row that is written."""
     count = len(values)
     cells: list[str] = []
-    for cell in range(_shown_count(count)):
-        row = _shown_row(cell, count)
+    for cell in range(_shown_count(count, whole)):
+        row = _shown_row(cell, count, whole)
         if _valid(bits, row):
             cells.append(_float_cell(f64(values[row])))
         else:

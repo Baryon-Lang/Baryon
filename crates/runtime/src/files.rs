@@ -15,14 +15,8 @@
 //! open.
 
 use crate::streams::{self, Standard};
-use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
-// A race-check build uses POSIX thread locks, which Helgrind follows (`parallel/pthread.rs`).
-#[cfg(feature = "race-check")]
-use crate::parallel::pthread::{Mutex, MutexGuard};
-#[cfg(not(feature = "race-check"))]
-use std::sync::{Mutex, MutexGuard};
 
 pub(crate) mod arrays;
 pub(crate) mod fields;
@@ -30,6 +24,11 @@ pub(crate) mod fits;
 pub(crate) mod hdf5;
 pub(crate) mod netcdf;
 pub(crate) mod npy;
+mod replacing;
+mod writers;
+
+pub(crate) use writers::flush_all;
+use writers::{through_handle, writers};
 
 /// The size of a file's buffer: one system call per 64 KiB read or written.
 const BUFFER: usize = 64 * 1024;
@@ -129,14 +128,27 @@ pub(crate) enum Mode {
     Append = 2,
     /// `"x"`: write a new file, failing if one is there.
     Create = 3,
+    /// `"r"` with `newline=""`: read an existing file, leaving each line end as it is.
+    ReadAsWritten = 4,
 }
 
 impl Mode {
     /// The mode with the number compiled code passes, or `None` for any other number.
     pub(crate) fn from_number(number: u8) -> Option<Self> {
-        [Self::Read, Self::Write, Self::Append, Self::Create]
-            .into_iter()
-            .find(|&mode| mode as u8 == number)
+        [
+            Self::Read,
+            Self::Write,
+            Self::Append,
+            Self::Create,
+            Self::ReadAsWritten,
+        ]
+        .into_iter()
+        .find(|&mode| mode as u8 == number)
+    }
+
+    /// Whether a file opened in this mode is read.
+    fn reads(self) -> bool {
+        matches!(self, Self::Read | Self::ReadAsWritten)
     }
 }
 
@@ -149,11 +161,21 @@ enum Stream {
         reader: BufReader<fs::File>,
         /// How many bytes have been read, for the offset an `INVALID_DATA` error names.
         offset: u64,
+        /// Whether `\r\n` and `\r` are read as `\n`, as they are without `newline=""`.
+        translates: bool,
     },
     /// A file opened with `"w"`, `"a"` or `"x"`, behind its buffer.
     Writer(BufWriter<fs::File>),
     /// One of the process's standard streams, which the process buffers, not the file.
     Standard(Standard),
+    /// A second handle on a file open for writing ([`OpenFile::share`]): where that file is and
+    /// the number the registry lists it by, so a handle that outlives its file is found out.
+    Shared {
+        /// The address of the [`OpenFile`] the handle writes to.
+        address: usize,
+        /// The file's number in the registry.
+        number: u64,
+    },
 }
 
 /// A file `open` opened: what compiled code's `File` points to. Compiled code holds only a
@@ -166,10 +188,6 @@ pub struct OpenFile {
     stream: Stream,
 }
 
-/// The files open for writing, by the address of their [`OpenFile`], so [`flush_all`] can write
-/// out each buffer. A file is listed when it opens and removed when it closes.
-static WRITERS: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
-
 impl OpenFile {
     /// Opens the file at `path` in `mode`.
     ///
@@ -180,7 +198,7 @@ impl OpenFile {
     pub(crate) fn open(path: &str, mode: Mode) -> Result<Box<Self>, OsFailure> {
         let mut options = fs::OpenOptions::new();
         match mode {
-            Mode::Read => options.read(true),
+            Mode::Read | Mode::ReadAsWritten => options.read(true),
             Mode::Write => options.write(true).create(true).truncate(true),
             Mode::Append => options.append(true).create(true),
             Mode::Create => options.write(true).create_new(true),
@@ -189,16 +207,17 @@ impl OpenFile {
             .open(path)
             .map_err(|error| OsFailure::from_io(&error, path))?;
         // Opening a directory for reading succeeds on Linux and macOS; Python reports it.
-        if mode == Mode::Read && file.metadata().is_ok_and(|metadata| metadata.is_dir()) {
+        if mode.reads() && file.metadata().is_ok_and(|metadata| metadata.is_dir()) {
             return Err(OsFailure::from_io(
                 &io::Error::from_raw_os_error(EISDIR),
                 path,
             ));
         }
-        let stream = if mode == Mode::Read {
+        let stream = if mode.reads() {
             Stream::Reader {
                 reader: BufReader::with_capacity(BUFFER, file),
                 offset: 0,
+                translates: mode == Mode::Read,
             }
         } else {
             Stream::Writer(BufWriter::with_capacity(BUFFER, file))
@@ -207,10 +226,48 @@ impl OpenFile {
             path: path.to_owned(),
             stream,
         });
-        if mode != Mode::Read {
-            writers().insert(file.address());
+        if !mode.reads() {
+            let mut writers = writers();
+            let number = writers.next;
+            writers.next += 1;
+            writers.open.insert(file.address(), number);
         }
         Ok(file)
+    }
+
+    /// A second handle on this file, for a value such as a `csv.writer` that writes to it while
+    /// the program goes on using the file itself. What is written through either goes into the
+    /// file's one buffer, in the order it is written.
+    ///
+    /// The handle does not keep the file open: once the file is closed or dropped, writing
+    /// through the handle fails, as Python's does.
+    ///
+    /// # Errors
+    ///
+    /// Fails for a file that is open for reading.
+    pub(crate) fn share(&self) -> Result<Box<Self>, OsFailure> {
+        let address = self.address();
+        let listed = writers().open.get(&address).copied();
+        let stream = match (&self.stream, listed) {
+            (Stream::Writer(_), Some(number)) => Stream::Shared { address, number },
+            (&Stream::Shared { address, number }, _) => Stream::Shared { address, number },
+            (&Stream::Standard(standard), _) if standard != Standard::Input => {
+                Stream::Standard(standard)
+            }
+            _ => return Err(OsFailure::new(ErrorKind::Other, "not writable", &self.path)),
+        };
+        Ok(Box::new(Self {
+            path: self.path.clone(),
+            stream,
+        }))
+    }
+
+    /// Whether line ends are read as `\n`, whatever they are in the file.
+    fn translates(&self) -> bool {
+        match self.stream {
+            Stream::Reader { translates, .. } => translates,
+            _ => true,
+        }
     }
 
     /// A handle on the standard stream `standard`, as `sys.stdin`, `sys.stdout` or `sys.stderr`
@@ -235,11 +292,11 @@ impl OpenFile {
     ) -> Result<T, OsFailure> {
         let path = &self.path;
         match &mut self.stream {
-            Stream::Reader { reader, offset } => read(reader, offset, path),
+            Stream::Reader { reader, offset, .. } => read(reader, offset, path),
             Stream::Standard(Standard::Input) => {
                 streams::with_input(|reader, offset| read(reader, offset, path))
             }
-            Stream::Writer(_) | Stream::Standard(_) => {
+            Stream::Writer(_) | Stream::Standard(_) | Stream::Shared { .. } => {
                 Err(OsFailure::new(ErrorKind::Other, "not readable", path))
             }
         }
@@ -251,26 +308,28 @@ impl OpenFile {
     ///
     /// Fails when the file was opened for writing, the read fails, or the bytes are not UTF-8.
     pub(crate) fn read(&mut self) -> Result<String, OsFailure> {
+        let translates = self.translates();
         self.reading(|reader, offset, path| {
             let mut bytes = Vec::new();
             reader
                 .read_to_end(&mut bytes)
                 .map_err(|error| OsFailure::from_io(&error, path))?;
-            decode(bytes, offset, path)
+            decode_as(bytes, offset, path, translates)
         })
     }
 
     /// The next line with its `\n`, or `""` at the end: `f.readline()`. A line ends at `\n`,
-    /// `\r\n` or `\r`, and each ends in `\n` here.
+    /// `\r\n` or `\r`, and each ends in `\n` here, unless the file was opened with `newline=""`.
     ///
     /// # Errors
     ///
     /// Fails as [`read`](Self::read) does.
     pub(crate) fn read_line(&mut self) -> Result<String, OsFailure> {
+        let translates = self.translates();
         self.reading(|reader, offset, path| {
             let bytes =
                 streams::line_bytes(reader).map_err(|error| OsFailure::from_io(&error, path))?;
-            decode(bytes, offset, path)
+            decode_as(bytes, offset, path, translates)
         })
     }
 
@@ -301,6 +360,14 @@ impl OpenFile {
             Stream::Standard(standard) if *standard != Standard::Input => {
                 standard.write(text.as_bytes())
             }
+            &mut Stream::Shared { address, number } => {
+                return through_handle(address, number, |file| file.write(text)).unwrap_or_else(
+                    || {
+                        let closed = "I/O operation on closed file";
+                        Err(OsFailure::new(ErrorKind::Other, closed, &self.path))
+                    },
+                );
+            }
             Stream::Reader { .. } | Stream::Standard(_) => {
                 return Err(OsFailure::new(ErrorKind::Other, "not writable", &self.path));
             }
@@ -316,7 +383,7 @@ impl OpenFile {
     /// Fails when the write fails, such as on a full disk.
     pub(crate) fn flush(&mut self) -> Result<(), OsFailure> {
         let flushed = match &mut self.stream {
-            Stream::Reader { .. } => Ok(()),
+            Stream::Reader { .. } | Stream::Shared { .. } => Ok(()),
             Stream::Writer(writer) => writer.flush(),
             Stream::Standard(standard) => standard.flush(),
         };
@@ -335,7 +402,7 @@ impl OpenFile {
     )]
     pub(crate) fn close(mut self: Box<Self>) -> Result<(), OsFailure> {
         let flushed = self.flush();
-        writers().remove(&self.address());
+        writers().open.remove(&self.address());
         flushed
     }
 
@@ -363,39 +430,21 @@ impl OpenFile {
 /// `EISDIR`, the error number Linux and macOS both give for a directory where a file is needed.
 const EISDIR: i32 = 21;
 
-/// The registry of files open for writing. A thread that panicked while holding it left it as
-/// it was, which is still a valid map.
-fn writers() -> MutexGuard<'static, BTreeSet<usize>> {
-    WRITERS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// Writes out the buffer of every file open for writing, for `sys.exit`, which ends the program
-/// without dropping anything. A write that fails here cannot be reported, as at the end of a C
-/// program.
-pub(crate) fn flush_all() {
-    flush_where(|_| true);
-}
-
-/// Writes out the buffer of each file open for writing whose address `chosen` accepts.
-/// [`flush_all`] chooses every file; a test chooses only its own, because the files other
-/// tests write at the same moment are not this thread's to touch.
-fn flush_where(chosen: impl Fn(usize) -> bool) {
-    for &address in writers().iter().filter(|&&address| chosen(address)) {
-        // SAFETY: a listed address is a live `OpenFile`: it is removed before the file is
-        // freed, and `sys.exit` runs on a thread that holds no reference to it.
-        #[allow(unsafe_code, reason = "flushes files compiled code owns, at exit")]
-        let file = unsafe { &mut *(address as *mut OpenFile) };
-        let _ = file.flush();
-    }
-}
-
 /// `bytes` as text, or an `INVALID_DATA` failure naming the byte offset of the first bad
 /// sequence. `offset` counts the bytes read before these and is advanced past them; `\r\n` and
 /// `\r` become `\n`. Captured output of `subprocess.run` is decoded the same way, with the
 /// program as `path`.
 pub(crate) fn decode(bytes: Vec<u8>, offset: &mut u64, path: &str) -> Result<String, OsFailure> {
+    decode_as(bytes, offset, path, true)
+}
+
+/// [`decode`], leaving the line ends as they are unless it `translates` them.
+fn decode_as(
+    bytes: Vec<u8>,
+    offset: &mut u64,
+    path: &str,
+    translates: bool,
+) -> Result<String, OsFailure> {
     let start = *offset;
     *offset += u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let text = String::from_utf8(bytes).map_err(|error| {
@@ -406,7 +455,7 @@ pub(crate) fn decode(bytes: Vec<u8>, offset: &mut u64, path: &str) -> Result<Str
             path,
         )
     })?;
-    Ok(if text.contains('\r') {
+    Ok(if translates && text.contains('\r') {
         text.replace("\r\n", "\n").replace('\r', "\n")
     } else {
         text

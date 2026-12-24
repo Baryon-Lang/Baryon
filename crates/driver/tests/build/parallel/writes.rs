@@ -231,3 +231,21 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(printed, "10 11 13 20 23 [0.  0.5 1. ]\n");
 }
+
+/// A `prange` loop's body runs a whole chunk (roadmap 2.20), so the chunk function calls it once,
+/// with no function between them that keeps the shared arrays' addresses for the whole chunk: a
+/// body with a loop in a loop, such as a stencil's, has other uses for the registers (roadmap
+/// 2.35).
+#[test]
+fn a_stencil_is_called_from_the_chunk_function() {
+    let stencil = include_str!("../../../../../docs/examples/heat_equation.byn");
+    let mut session = driver::Session::new();
+    session.add_file("main.byn", stencil).unwrap();
+    let module = session.compile(None, driver::Profile::Release).unwrap();
+    let chunk = module
+        .split("\ndefine ")
+        .find(|function| function.contains("@main.step.chunk0("))
+        .unwrap();
+    assert_eq!(chunk.matches("call void @main.step.body0(").count(), 1);
+    assert!(!module.contains("@main.step.loop0"), "{module}");
+}

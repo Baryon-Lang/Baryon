@@ -67,13 +67,20 @@ are read as AstroPy reads them:
 - A `CD` matrix that leaves out an axis scales it by 1.
 - `LONPOLE` 999 is the default pole. `PVi_3` and `PVi_4` of the longitude axis are `LONPOLE` and
   `LATPOLE`, and come before them.
-- `CUNITi` may spell out `degree` or `degrees`, in any case. A longitude and a latitude without
-  one are in degrees, and `w.wcs.cunit` says so.
-- Celestial axes in `arcsec`, `arcmin`, `mas` or `rad`, as images of the Sun have them, are turned
-  into degrees, and `w.wcs` gives degrees.
+- `CUNITi` of celestial axes may be `deg`, `arcmin`, `arcsec`, `mas`, `rad`, `mrad`, `urad` or
+  `turn`, and `degrees`, `arcsecs`, `ARCSEC` and their like. `CRVALi`, `CDELTi` and `CDi_j` are
+  turned into degrees when the header is read, as AstroPy turns them, so `w.wcs.cunit` is then
+  `["deg", "deg"]` and every scale is in degrees per pixel. A longitude and a latitude without a
+  `CUNITi` are in degrees. Any other unit raises `ValueError`. Linear axes keep their unit and
+  their numbers. Mapping turns a unit the program sets, `w.wcs.cunit = ["arcsec", "arcsec"]`, too,
+  and leaves `w.wcs` as the program wrote it.
 - An image of the Digitized Sky Survey carries its plate solution, `PLTRAH`, `AMDXi`, `AMDYi`,
   beside the usual cards. AstroPy fits its map to the plate solution; AstroBaryon reads the usual
   cards, and the two differ by up to about 0.02 arcseconds.
+- An image of the **Digitized Sky Survey** holds the survey's own plate solution, `PLTRAH`, `AMDXi`,
+  `AMDYi` and the rest. It comes before the header's other system, which is only near to it: 0.6
+  arcseconds away in a cutout of 3 arcminutes. The solution's polynomial is read into `w.sip`,
+  exactly.
 
 A card that would change the map and is not built raises `ValueError` when points are mapped, rather
 than being left out. `CPDISi`, the lookup-table distortion of the Hubble Space Telescope's images,
@@ -446,7 +453,11 @@ gives it: 0 to 360 from a reference at or east of 0, -360 to 0 from one west of 
 ### Cost
 
 Each point costs a few trigonometric functions each way; a system is made ready once per call.
-Mapping a million pixels makes one pass over the arrays.
+Mapping pixels makes one pass over the arrays, 256 points at a time so that a release build computes
+their sines and arctangents [eight at once](array-functions.md#in-loops), and on every core from
+2,000 points on: a million pixels to the sky take 0.06 s on one core and 0.03 on four, and back the
+same, where AstroPy takes 0.10 and 0.11. A few points cost about 0.2 to 1 µs each. A SIP distortion
+adds its polynomials once per point to the sky, and once per point and step of the iteration back.
 
 ## Writing a header
 
@@ -511,7 +522,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `w.wcs.cd` before it is set | NaN entries | AstroPy raises `AttributeError`; `has_cd()` is the same |
 | `w.pixel_to_world_values(x, y)` and the rest | The same | Within a few rounding errors of wcslib's, not to the bit |
 | `InvalidTransformError`, `SingularMatrixError` and the other wcslib errors | `ValueError` | The same messages, but for an ill-conditioned pole, which says only that |
-| `w.wcs.set()` | Not needed | The system is made ready at each call, so `lonpole` and `latpole` keep what was set |
+| `w.wcs.set()` | Not needed | The system is made ready at each call, so `lonpole` and `latpole` keep what was set. After reading a header, or `set()`, AstroPy's hold the values it uses, such as 180 and `CRVAL2` for `TAN`; `w.to_header()` gives these |
 | `proj_plane_pixel_scales`, `proj_plane_pixel_area` | The same | Bit for bit |
 | `is_proj_plane_distorted`, `non_celestial_pixel_scales` | The same | |
 | `local_partial_pixel_derivatives(w, x, y, normalize_by_world=True)` | The same | |
@@ -523,6 +534,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `all_world2pix(world, origin)` on an N by 2 array | `all_world2pix(first, second, origin)` | Two arrays, as everywhere here |
 | `NoConvergence`'s `best_solution`, `accuracy` (N by 2) | `best_solution_x` and `_y`, `accuracy_x` and `_y` | Two arrays each; `slow_conv` and `divergent` empty lists where AstroPy gives None |
 | `TPV`, and `TAN` with `PVi_5` or higher | The same | Not without `PVi_1`, with `CDELTi` other than 1 or with the latitude first |
+| The plate solution of a Digitized Sky Survey image | The same positions | AstroPy keeps the polynomial inside wcslib; here it is `w.sip`, so `wcs_pix2world` and `to_header()` leave it out as they do any distortion, and `all_pix2world` and `to_header(relax=True)` hold it |
 | The paper IV lookup tables, `cpdis1`, `det2im1` | Not built | `has_distortion` means SIP alone |
 | `w.pixel_to_world(x_array, y_array)` | The same | None; `.each()` gives a list |
 | `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | One `SkyCoord`, one of many or a list; frames ITRS and planetary not built |
@@ -547,7 +559,9 @@ FITS headers, with `CD`, `PC`, `CROTA2` and `PV` cards, read to the same results
 nine decimals, and the errors and the page's example are checked too. `tests/fixtures/wcs/cards.py`
 wrote 42 more headers with the older and unusual cards listed under [Making a
 system](#making-a-system), which read to AstroPy's world coordinates, poles and frames to nine
-decimals.
+decimals. `tests/fixtures/wcs/plates.py` wrote six headers with the plate solution of a survey
+image, which read to AstroPy's reference pixels, frames and world coordinates to ten decimals, and
+so does the survey image that ships with AstroPy, to nine.
 
 `tests/fixtures/wcs/sip.py` wrote 60 TAN-SIP headers to `sip.fits`, with `A` and `B` of order 2
 to 5, `AP` and `BP` in two of three, and every sixth distortion a hundred times stronger, and

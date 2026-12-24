@@ -15,7 +15,7 @@ const MOST: usize = 32;
 /// What one function's body says ([`llvm_backend::Helper`]), kept between builds.
 #[derive(Clone, Debug, PartialEq, Eq, salsa::SalsaValue)]
 struct Helper<'db> {
-    /// Whether it takes an exponential, a sine or a cosine itself.
+    /// Whether it takes a function that has a form for eight numbers itself.
     mathematics: bool,
     /// The functions it calls.
     calls: Vec<Wanted<'db>>,
@@ -42,9 +42,10 @@ fn helper<'db>(
     })
 }
 
-/// Whether the function `item`, at the type arguments `arguments`, or one it calls takes an
-/// exponential, a sine or a cosine; `None` when LLVM could not compute eight of its calls at
-/// once, as when it calls itself, directly or through others, or reaches more than [`MOST`].
+/// Whether the function `item`, at the type arguments `arguments`, or one it calls takes a
+/// function that has a form for eight numbers; `None` when LLVM could not compute eight of its
+/// calls at once, as when it calls itself, directly or through others, or reaches more than
+/// [`MOST`].
 ///
 /// Cost: one look at each function it reaches, whose bodies the build needs anyway.
 pub(super) fn takes_mathematics<'db>(

@@ -1,0 +1,291 @@
+"""The gamma distribution of the `stats` module, `scipy.stats.gamma` (roadmap 3.23.1).
+
+The functions above the class are the standard distribution, with `loc` 0 and `scale` 1; the
+class shifts and scales them. An internal file: a program imports `gamma` from `stats`.
+"""
+
+from math import inf, isnan, lgamma, log, nan, sqrt
+from random import Generator
+
+from special import gammainc, gammaincc, gammainccinv, gammaincinv
+from stats_densities import log_of, poisson_logarithm, poisson_probability, positive
+from stats_draws import open_uniforms
+
+
+@elementwise
+def _pdf(z: f64, a: f64) -> f64:
+    """The standard density, `z**(a - 1) exp(-z) / gamma(a)` from 0 up."""
+    if not a > 0.0 or isnan(z):
+        return nan
+    if z < 0.0 or z == inf:
+        return 0.0
+    if z == 0.0:
+        if a == 1.0:
+            return 1.0
+        return inf if a < 1.0 else 0.0
+    if a < 1.0:
+        return poisson_probability(a, z) * a / z
+    return poisson_probability(a - 1.0, z)
+
+
+@elementwise
+def _logpdf(z: f64, a: f64) -> f64:
+    """The logarithm of the standard density."""
+    if not a > 0.0 or isnan(z):
+        return nan
+    if z < 0.0 or z == inf:
+        return -inf
+    if z == 0.0:
+        if a == 1.0:
+            return 0.0
+        return inf if a < 1.0 else -inf
+    if a < 1.0:
+        return (a - 1.0) * log(z) - z - lgamma(a)
+    return poisson_logarithm(a - 1.0, z)
+
+
+@elementwise
+def _cdf(z: f64, a: f64) -> f64:
+    """The probability of a standard value of at most `z`."""
+    if not a > 0.0:
+        return nan
+    return 0.0 if z <= 0.0 else gammainc(a, z)
+
+
+@elementwise
+def _sf(z: f64, a: f64) -> f64:
+    """The probability of a standard value above `z`."""
+    if not a > 0.0:
+        return nan
+    return 1.0 if z <= 0.0 else gammaincc(a, z)
+
+
+@elementwise
+def _ppf(q: f64, a: f64) -> f64:
+    """The standard value whose `_cdf` is `q`."""
+    if not (a > 0.0 and q >= 0.0 and q <= 1.0):
+        return nan
+    return gammaincinv(a, q)
+
+
+@elementwise
+def _isf(q: f64, a: f64) -> f64:
+    """The standard value whose `_sf` is `q`."""
+    if not (a > 0.0 and q >= 0.0 and q <= 1.0):
+        return nan
+    return gammainccinv(a, q)
+
+
+class gamma(Struct, Copy):
+    """The gamma distribution with shape `a`: the wait for the `a`th of the events whose waits
+    `expon` describes, when `a` is whole.
+
+    `gamma(a)` fixes the parameters, and its methods take what is left, `gamma(a).cdf(x)`. Each
+    method can also be called on the class with the parameters after its own argument, as in SciPy:
+    `gamma.cdf(x, a)`. A number gives a number and an array gives an array, element by element. A
+    parameter outside its range gives NaN.
+    """
+
+    a: f64
+    """The shape, above 0."""
+    loc: f64 = 0.0
+    """What is added to each value."""
+    scale: f64 = 1.0
+    """What each value is multiplied by, above 0."""
+
+    def pdf(self, x: f64) -> f64:
+        """The density at `x`, as `scipy.stats.gamma.pdf`."""
+        return _pdf((x - self.loc) / positive(self.scale), self.a) / self.scale
+
+    def pdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`pdf` of each element of `x`."""
+        return _pdf((x - self.loc) / positive(self.scale), self.a) / self.scale
+
+    def pdf(x: f64, a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`pdf` with the parameters given in the call: `gamma.pdf(x, a, loc, scale)`."""
+        return _pdf((x - loc) / positive(scale), a) / scale
+
+    def pdf(x: Array[f64, 1], a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`pdf` of each element of `x`, with the parameters given in the call."""
+        return _pdf((x - loc) / positive(scale), a) / scale
+
+    def logpdf(self, x: f64) -> f64:
+        """The natural logarithm of the density at `x`, as `scipy.stats.gamma.logpdf`."""
+        return _logpdf((x - self.loc) / positive(self.scale), self.a) - log(self.scale)
+
+    def logpdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`."""
+        return _logpdf((x - self.loc) / positive(self.scale), self.a) - log(self.scale)
+
+    def logpdf(x: f64, a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logpdf` with the parameters given in the call: `gamma.logpdf(x, a, loc, scale)`."""
+        return _logpdf((x - loc) / positive(scale), a) - log(scale)
+
+    def logpdf(x: Array[f64, 1], a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`, with the parameters given in the call."""
+        return _logpdf((x - loc) / positive(scale), a) - log(scale)
+
+    def cdf(self, x: f64) -> f64:
+        """The probability of a value of at most `x`, as `scipy.stats.gamma.cdf`."""
+        return _cdf((x - self.loc) / positive(self.scale), self.a)
+
+    def cdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`cdf` of each element of `x`."""
+        return _cdf((x - self.loc) / positive(self.scale), self.a)
+
+    def cdf(x: f64, a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`cdf` with the parameters given in the call: `gamma.cdf(x, a, loc, scale)`."""
+        return _cdf((x - loc) / positive(scale), a)
+
+    def cdf(x: Array[f64, 1], a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`cdf` of each element of `x`, with the parameters given in the call."""
+        return _cdf((x - loc) / positive(scale), a)
+
+    def logcdf(self, x: f64) -> f64:
+        """The logarithm of `cdf(x)`, as `scipy.stats.gamma.logcdf`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_cdf(z, self.a), _sf(z, self.a))
+
+    def logcdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_cdf(z, self.a), _sf(z, self.a))
+
+    def logcdf(x: f64, a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logcdf` with the parameters given in the call: `gamma.logcdf(x, a, loc, scale)`."""
+        z = (x - loc) / positive(scale)
+        return log_of(_cdf(z, a), _sf(z, a))
+
+    def logcdf(x: Array[f64, 1], a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`, with the parameters given in the call."""
+        z = (x - loc) / positive(scale)
+        return log_of(_cdf(z, a), _sf(z, a))
+
+    def sf(self, x: f64) -> f64:
+        """The probability of a value above `x`, exact where `1 - cdf(x)` has no digits left, as
+        `scipy.stats.gamma.sf`."""
+        return _sf((x - self.loc) / positive(self.scale), self.a)
+
+    def sf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`sf` of each element of `x`."""
+        return _sf((x - self.loc) / positive(self.scale), self.a)
+
+    def sf(x: f64, a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`sf` with the parameters given in the call: `gamma.sf(x, a, loc, scale)`."""
+        return _sf((x - loc) / positive(scale), a)
+
+    def sf(x: Array[f64, 1], a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`sf` of each element of `x`, with the parameters given in the call."""
+        return _sf((x - loc) / positive(scale), a)
+
+    def logsf(self, x: f64) -> f64:
+        """The logarithm of `sf(x)`, as `scipy.stats.gamma.logsf`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_sf(z, self.a), _cdf(z, self.a))
+
+    def logsf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logsf` of each element of `x`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_sf(z, self.a), _cdf(z, self.a))
+
+    def logsf(x: f64, a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logsf` with the parameters given in the call: `gamma.logsf(x, a, loc, scale)`."""
+        z = (x - loc) / positive(scale)
+        return log_of(_sf(z, a), _cdf(z, a))
+
+    def logsf(x: Array[f64, 1], a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logsf` of each element of `x`, with the parameters given in the call."""
+        z = (x - loc) / positive(scale)
+        return log_of(_sf(z, a), _cdf(z, a))
+
+    def ppf(self, q: f64) -> f64:
+        """The value whose `cdf` is `q`, as `scipy.stats.gamma.ppf`."""
+        return self.loc + positive(self.scale) * _ppf(q, self.a)
+
+    def ppf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`ppf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _ppf(q, self.a)
+
+    def ppf(q: f64, a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`ppf` with the parameters given in the call: `gamma.ppf(q, a, loc, scale)`."""
+        return loc + positive(scale) * _ppf(q, a)
+
+    def ppf(q: Array[f64, 1], a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`ppf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _ppf(q, a)
+
+    def isf(self, q: f64) -> f64:
+        """The value whose `sf` is `q`, as `scipy.stats.gamma.isf`."""
+        return self.loc + positive(self.scale) * _isf(q, self.a)
+
+    def isf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`isf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _isf(q, self.a)
+
+    def isf(q: f64, a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`isf` with the parameters given in the call: `gamma.isf(q, a, loc, scale)`."""
+        return loc + positive(scale) * _isf(q, a)
+
+    def isf(q: Array[f64, 1], a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`isf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _isf(q, a)
+
+    def mean(self) -> f64:
+        """The mean, as `scipy.stats.gamma.mean`."""
+        return self.loc + self.scale * positive(self.a)
+
+    def mean(a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The mean with the parameters given in the call."""
+        return gamma(a, loc, scale).mean()
+
+    def var(self) -> f64:
+        """The variance, as `scipy.stats.gamma.var`."""
+        return positive(self.scale) * self.scale * positive(self.a)
+
+    def var(a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The variance with the parameters given in the call."""
+        return gamma(a, loc, scale).var()
+
+    def std(self) -> f64:
+        """The standard deviation, as `scipy.stats.gamma.std`."""
+        return sqrt(self.var())
+
+    def std(a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The standard deviation with the parameters given in the call."""
+        return gamma(a, loc, scale).std()
+
+    def median(self) -> f64:
+        """The median, as `scipy.stats.gamma.median`."""
+        return self.ppf(0.5)
+
+    def median(a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The median with the parameters given in the call."""
+        return gamma(a, loc, scale).median()
+
+    def stats(self) -> tuple[f64, f64]:
+        """The mean and the variance, as `scipy.stats.gamma.stats` gives by default."""
+        return (self.mean(), self.var())
+
+    def stats(a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """The mean and the variance with the parameters given in the call."""
+        return gamma(a, loc, scale).stats()
+
+    def interval(self, confidence: f64) -> tuple[f64, f64]:
+        """The two ends of the range about the median that holds a value with probability
+        `confidence`, with the same chance on each side."""
+        return (self.ppf((1.0 - confidence) / 2.0), self.ppf((1.0 + confidence) / 2.0))
+
+    def interval(confidence: f64, a: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """`interval` with the parameters given in the call."""
+        return gamma(a, loc, scale).interval(confidence)
+
+    def rvs(self, size: int, random_state: InOut[Generator]) -> Array[f64, 1]:
+        """`size` values drawn at random: `ppf` of each number the generator `random_state` draws.
+        """
+        return self.ppf(open_uniforms(size, random_state))
+
+    def rvs(
+        a: f64, loc: f64 = 0.0, scale: f64 = 1.0, *, size: int, random_state: InOut[Generator]
+    ) -> Array[f64, 1]:
+        """`rvs` with the parameters given in the call."""
+        return gamma(a, loc, scale).rvs(size, random_state)

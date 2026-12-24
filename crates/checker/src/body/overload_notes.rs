@@ -40,6 +40,14 @@ impl<'db> Body<'db> {
         given: &[(Option<String>, Given<'db>)],
         arguments: &Arguments,
     ) -> Type<'db> {
+        let overloads: Vec<&[Parameter<'db>]> = signatures
+            .iter()
+            .map(|(_, signature)| signature.parameters.as_slice())
+            .collect();
+        if let Some(refused) = self.refused_library_parameters(file, callee, &overloads, arguments)
+        {
+            return refused;
+        }
         let candidates: Vec<Candidate<'db>> = signatures
             .iter()
             .map(|(overload, signature)| Candidate {
@@ -72,6 +80,9 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
         fits: impl Fn(usize, usize, &Given<'db>) -> bool,
     ) -> String {
+        if let Some(advice) = self.missing_values_note(candidates, arguments) {
+            return advice;
+        }
         let headers: Vec<String> = candidates
             .iter()
             .map(|candidate| format!("`{}`", candidate.header))
@@ -124,6 +135,31 @@ impl<'db> Body<'db> {
             Some(missing) => format!("with these arguments it also needs {missing}"),
             None => format!("no one overload takes these together; the parameters are {names}"),
         }
+    }
+
+    /// The note for a call that gives an array with missing values where some overload among
+    /// `candidates` takes an array of the same elements, as `ax.plot(column)` does; `None` when
+    /// no argument is one.
+    fn missing_values_note(
+        &self,
+        candidates: &[Candidate<'db>],
+        arguments: &Arguments,
+    ) -> Option<String> {
+        arguments
+            .positional
+            .iter()
+            .copied()
+            .chain(arguments.keywords.iter().map(|&(_, value)| value))
+            .find_map(|node| {
+                let found = self.typed.expression(node)?;
+                if !self.is_optional_array(found) {
+                    return None;
+                }
+                candidates
+                    .iter()
+                    .flat_map(|candidate| &candidate.parameters)
+                    .find_map(|parameter| self.conversion_note(node, parameter.ty, found))
+            })
     }
 
     /// The note for the argument `node`, of type `found`, that fits none of `parameters`, the

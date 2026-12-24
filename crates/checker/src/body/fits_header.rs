@@ -1,7 +1,8 @@
 //! A FITS `Header`'s values (decision 0044 and its amendment of 2026-12-20): `header[key]` and
 //! `header[index]`, `header.get(key, default)`, `header[key] = value`, `header.comments[key]`
 //! read and set, and a `Card`'s `card.value`, as `AstroPy`'s `Header` and `Card` read and set
-//! them. `key in header` is the class's own `__contains__` (decision 0101).
+//! them, with [`super::fits_header_methods`] for `set`, `pop` and several cards at once.
+//! `key in header` is the class's own `__contains__` (decision 0101).
 //!
 //! A card holds a string, an integer, a float or a logical value, and a Baryon value has one
 //! type, so a read takes its type from the context, as `exposure: float = header["EXPTIME"]`
@@ -18,9 +19,10 @@
 use super::Body;
 use super::calls::Arguments;
 use crate::embed::{self, Lookup, Own};
+use crate::properties::is_property;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Float, Integer, Primitive, Type, TypeKind, Value};
+use types::{Declaration, Float, Integer, Primitive, Type, TypeKind, Value};
 
 impl<'db> Body<'db> {
     /// Whether `ty` is the library's `fits.Card`.
@@ -35,9 +37,35 @@ impl<'db> Body<'db> {
 
     /// Whether `node` is a place that holds a `Header`, known before the statement that reads it
     /// is checked: a variable, a field, as `ccd.meta`, an element of a list or a tuple, or a
-    /// value of a dict.
+    /// value of a dict; or a property that gives one, as `ccd.header` (roadmap 4.2.19.30), whose
+    /// comments can be read and whose change is an error.
     pub(super) fn names_header(&mut self, node: NodeId) -> bool {
-        self.place_type(node).is_some_and(|ty| self.is_header(ty))
+        (self.place_type(node).or_else(|| self.property_type(node)))
+            .is_some_and(|ty| self.is_header(ty))
+    }
+
+    /// The type of the property `node` reads from a place, `None` for any other node: found, as
+    /// [`Self::place_type`] is, without checking it.
+    fn property_type(&mut self, node: NodeId) -> Option<Type<'db>> {
+        if self.tree.kind(node) != SyntaxKind::Attribute {
+            return None;
+        }
+        let base = self.place_type(self.tree.child(node, Role::Value)?)?;
+        let name = self.tree.child(node, Role::Attribute)?;
+        let TypeKind::Struct(nominal) = base.kind(self.db) else {
+            return None;
+        };
+        let wanted = self.tree.text(name, self.text);
+        match embed::lookup(self.db, self.lowerer.package, nominal, wanted) {
+            Lookup::Found {
+                member: Own::Method { item, .. },
+                ..
+            } if is_property(self.db, item) => match &self.db.declaration(item).declaration {
+                Declaration::Function(signature) => Some(signature.returns),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// The type of the place `node`, found from the types of its variable, fields and
@@ -112,6 +140,9 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         };
         let Some(kind) = expected.and_then(|ty| self.card_kind(ty)) else {
+            if let Some(function) = expected.and_then(|ty| self.cards_function(ty)) {
+                return self.header_cards(node, function, (value, base), key);
+            }
             self.expression(key, None);
             return self.untyped_header_value(node);
         };
@@ -140,7 +171,7 @@ impl<'db> Body<'db> {
 
     /// The value a header read, a call of type `ty` at `node`, gives once its error is passed
     /// on.
-    fn read_value(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
+    pub(super) fn read_value(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
         self.fallible_at(node, ty, "reading a header value can fail with");
         match ty.kind(self.db) {
             TypeKind::Fallible { value, .. } => *value,
@@ -259,14 +290,8 @@ impl<'db> Body<'db> {
         self.check_early(key, None);
         let found = self.check_early(default, None);
         let Some(kind) = self.card_kind(found) else {
-            let message = format!(
-                "a header value is a `str`, an `int`, a `float` or a `bool`, found `{}`",
-                self.show(found)
-            );
             self.forget_early(&[key, default]);
-            return self
-                .lowerer
-                .error(default, &message, "not a card's type", None);
+            return self.not_a_card_value(default, found);
         };
         let given = Arguments {
             positional: vec![key, default],
@@ -287,11 +312,16 @@ impl<'db> Body<'db> {
         if self.tree.kind(target) != SyntaxKind::Subscript {
             return false;
         }
-        if let Some(header) = self.comments_of(header) {
-            return self.comment_store(target, header, value);
-        }
-        if !self.names_header(header) {
+        let comments = self.comments_of(header);
+        if comments.is_none() && !self.names_header(header) {
             return false;
+        }
+        if self.property_value_changed(comments.unwrap_or(header)) {
+            self.expression(value, None);
+            return true;
+        }
+        if let Some(header) = comments {
+            return self.comment_store(target, header, value);
         }
         let Some(key) = self.tree.child(target, Role::Index) else {
             return false;
@@ -309,16 +339,11 @@ impl<'db> Body<'db> {
         let found = self.check_early(written, None);
         let Some(kind) = self.card_kind(found) else {
             self.forget_early(&[written]);
-            let message = format!(
-                "a header value is a `str`, an `int`, a `float` or a `bool`, found `{}`",
-                self.show(found)
-            );
             self.expression(key, None);
             if let Some(comment) = comment {
                 self.expression(comment, None);
             }
-            self.lowerer
-                .error(written, &message, "not a card's type", None);
+            self.not_a_card_value(written, found);
             return true;
         };
         let suffix = self.key_suffix(key);

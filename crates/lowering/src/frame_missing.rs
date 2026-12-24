@@ -5,18 +5,25 @@
 //!
 //! The result holds no `None`, so it is stored as a plain array: `dropna` chooses the values
 //! whose validity bit is set, through the mask the library's `missing` makes and the
-//! `masked` every choice of rows uses, and `fillna` copies the values and writes the value
-//! where a bit is clear, in the library's `filled` (`<std>/frame_missing.byn`, decision
-//! 0038). A frame does the same for each column that may hold `None`, with one mask for all
-//! of them, and copies or chooses from its other columns.
+//! [`Builder::chosen_values`] every choice of rows uses, and `fillna` copies the values and
+//! writes the value where a bit is clear, in the library's `filled`
+//! (`<std>/frame_missing.byn`, decision 0038). A frame does the same for each column that may
+//! hold `None`, with one mask for all of them, and copies or chooses from its other columns.
+//!
+//! In a column of floats a NaN is missing beside a `None`, as in pandas (roadmap 3.13.43): the
+//! `frame_numbers` module takes those.
 
 use crate::builder::Builder;
 use crate::frame_distinct::Key;
+use crate::frame_numbers::Floats;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
-use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
+use mir::{
+    BinaryOperator, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
+    TerminatorKind,
+};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Column, Integer, Primitive, Type, TypeKind};
+use types::{Column, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// `values.dropna()` on the array with missing values `array`, into `place`: a new
@@ -24,6 +31,12 @@ impl<'db> Builder<'db> {
     /// bitmap for a mask of one byte for each element, dropped when the statement ends, and
     /// one pass that copies the values kept.
     pub(crate) fn optional_array_dropped(&mut self, place: Place, array: NodeId, node: NodeId) {
+        if let Some(floats) = self.floats_of(array) {
+            if let Some(kept) = self.numbers_of(&floats, node) {
+                self.assign(place, Rvalue::Use(Operand::Move(Place::from(kept))), node);
+            }
+            return;
+        }
         let Some(element) = self.optional_array_element(array) else {
             return self.unsupported(node, "`dropna` of this value");
         };
@@ -42,8 +55,8 @@ impl<'db> Builder<'db> {
     }
 
     /// `values.fillna(value)` on the array with missing values `array`, into `place`: a new
-    /// `Array[T, 1]` with `value` where an element was `None`. Cost: a copy of the values
-    /// and one pass over the bitmap.
+    /// `Array[T, 1]` with `value` where an element was `None`, or NaN in an array of floats.
+    /// Cost: a copy of the values and one pass over the bitmap.
     pub(crate) fn optional_array_filled(
         &mut self,
         place: Place,
@@ -51,6 +64,14 @@ impl<'db> Builder<'db> {
         value: NodeId,
         node: NodeId,
     ) {
+        if let Some(floats) = self.floats_of(array) {
+            let value = self.keyword_value(value);
+            let value = self.borrowed_fill(value, floats.element);
+            if let Some(filled) = self.numbers_filled(&floats, value, node) {
+                self.assign(place, Rvalue::Use(filled), node);
+            }
+            return;
+        }
         let Some(element) = self.optional_array_element(array) else {
             return self.unsupported(node, "`fillna` of this value");
         };
@@ -75,7 +96,7 @@ impl<'db> Builder<'db> {
     /// A new `Array[element, 1]` of the values of the array with missing values at `base`,
     /// with `value` where an element is `None`: the library's `filled`. `None` after a
     /// report.
-    fn none_filled(
+    pub(crate) fn none_filled(
         &mut self,
         base: &Place,
         element: Type<'db>,
@@ -208,7 +229,15 @@ impl<'db> Builder<'db> {
         let bits = base.clone().project(Projection::Field(VALIDITY));
         let length = self.optional_array_length(&base, element, node);
         let length = Place::from(self.held(int, length, node));
-        let arguments = vec![bits.clone(), length];
+        if method == "count" && self.is_a_float(element) {
+            let arguments = vec![values, bits];
+            let count = self.frame_call("count_numbers", vec![element], arguments, int, node);
+            if let Some(count) = count {
+                self.assign(place, Rvalue::Use(Operand::Copy(Place::from(count))), node);
+            }
+            return;
+        }
+        let arguments = vec![bits.clone(), length.clone()];
         let Some(count) = self.frame_call("present_count", Vec::new(), arguments, int, node) else {
             return;
         };
@@ -238,23 +267,60 @@ impl<'db> Builder<'db> {
             }
             return;
         }
-        let gathered = self.array_of(element);
-        let arguments = vec![values, bits];
-        let Some(there) = self.frame_call("present", vec![element], arguments, gathered, node)
-        else {
+        // With no gap, the values are the elements that are there: nothing is gathered.
+        let complete = Rvalue::Binary(BinaryOperator::Equal, count, Operand::Copy(length));
+        let is_complete = self.temporary(self.boolean_type(), node);
+        self.assign(Place::from(is_complete), complete, node);
+        let (then, otherwise, after) = (self.new_block(), self.new_block(), self.new_block());
+        self.branch(
+            Operand::Copy(Place::from(is_complete)),
+            (then, otherwise),
+            node,
+        );
+        self.start(then);
+        self.elements_reduced(place.clone(), method, (&values, element, result), node);
+        self.terminate(TerminatorKind::Goto(after), node);
+        self.start(otherwise);
+        let parts = (values.clone(), bits.clone());
+        let Some(there) = self.present_values(element, parts, node) else {
             return;
         };
-        self.drop_later(there);
+        let there = Place::from(there);
+        self.elements_reduced(place.clone(), method, (&there, element, result), node);
+        self.terminate(TerminatorKind::Goto(after), node);
+        self.start(after);
+        if self.is_a_float(element) {
+            let floats = Floats {
+                element,
+                values,
+                bits: Some(bits),
+            };
+            self.unless_a_number(&place.clone(), node, |builder| {
+                if let Some(numbers) = builder.numbers_of(&floats, node) {
+                    builder.drop_later(numbers);
+                    let numbers = Place::from(numbers);
+                    builder.elements_reduced(place, method, (&numbers, element, result), node);
+                }
+            });
+        }
+    }
+
+    /// `sum()`, `any()`, `all()`, `mean()`, `var()` or `std()`, the method `method`, of the
+    /// array of `element`s at `there`, none of them missing, into `place`, whose type is
+    /// `result`.
+    fn elements_reduced(
+        &mut self,
+        place: Place,
+        method: &str,
+        (there, element, result): (&Place, Type<'db>, Type<'db>),
+        node: NodeId,
+    ) {
+        let gathered = self.array_of(element);
         if method == "sum" {
-            return self.sum_of(place, (&Place::from(there), gathered, result), node);
+            return self.sum_of(place, (there, gathered, result), node);
         }
         if matches!(method, "any" | "all") {
-            return self.truth_of(
-                place,
-                method == "all",
-                (&Place::from(there), gathered),
-                node,
-            );
+            return self.truth_of(place, method == "all", (there, gathered), node);
         }
         // The mean and the spread are those of the elements gathered, NaN when there are
         // none, as they are of an empty array.
@@ -263,7 +329,7 @@ impl<'db> Builder<'db> {
             .iter()
             .find(|(keyword, _)| *keyword == "ddof")
             .map(|&(_, value)| value);
-        self.statistic_of(place, method, (&Place::from(there), gathered), ddof, node);
+        self.statistic_of(place, method, (there, gathered), ddof, node);
     }
 
     /// The elements of the column `column`, stored at `from`, that the library function
@@ -294,13 +360,7 @@ impl<'db> Builder<'db> {
                 let bits = from.project(Projection::Field(VALIDITY));
                 let arguments = vec![values, by.clone()];
                 let values = self.values_call(function, element, arguments, node)?;
-                let name = format!("{function}_bits");
-                let bytes = self.array_of(Type::new(
-                    self.db,
-                    TypeKind::Primitive(Primitive::Integer(Integer::U8)),
-                ));
-                let arguments = vec![bits, by.clone()];
-                let bits = self.frame_call(&name, Vec::new(), arguments, bytes, node)?;
+                let bits = self.chosen_bitmap(function, bits, by.clone(), node)?;
                 let parts = vec![
                     Operand::Move(Place::from(values)),
                     Operand::Move(Place::from(bits)),
@@ -308,6 +368,9 @@ impl<'db> Builder<'db> {
                 let whole = self.temporary(stored, node);
                 self.assign(Place::from(whole), Rvalue::Aggregate(stored, parts), node);
                 whole
+            }
+            _ if function == "masked" => {
+                self.chosen_values(column.element, from, by.clone(), node)?
             }
             _ => {
                 let types = vec![column.element];
@@ -348,10 +411,9 @@ impl<'db> Builder<'db> {
     }
 
     /// `df.fillna(value)` on the frame `frame`, with `value` the one argument, into `place`:
-    /// a new frame with the value in place of each `None`. One value, computed once, fills
-    /// every column that may hold `None`; a dict fills the columns its keys name. The
-    /// checker's type of the result says which columns are filled: those that may hold
-    /// `None` in the frame and not in the result. Every other column is copied.
+    /// a new frame with the value in place of each `None` and NaN. One value, computed once,
+    /// fills every column that may hold `None` and every column of floats a number suits; a
+    /// dict fills the columns its keys name. Every other column is copied.
     pub(crate) fn frame_fillna(
         &mut self,
         place: Place,
@@ -370,7 +432,13 @@ impl<'db> Builder<'db> {
         };
         let value = self.keyword_value(value);
         let table = self.tree.kind(value) == SyntaxKind::Dictionary;
-        let fills = columns.iter().zip(results).any(|(old, new)| old != new);
+        // A text or a `bool` leaves a column of floats alone, as the checker has it.
+        let fills_floats = !table
+            && !matches!(
+                self.ty(value).kind(self.db),
+                TypeKind::Str | TypeKind::Primitive(Primitive::Bool)
+            );
+        let fills = fills_floats || columns.iter().zip(results).any(|(old, new)| old != new);
         // One value is computed once, before any column is read, and converted for each
         // column it fills.
         let single = (!table && fills).then(|| {
@@ -384,12 +452,21 @@ impl<'db> Builder<'db> {
             (0_u32..).zip(columns).zip(results).zip(stored)
         {
             let from = source.clone().project(Projection::Field(position));
-            let element = match column.element.kind(self.db) {
-                &TypeKind::Optional(element) if column != result => element,
-                _ => {
+            let floats = self.floats_at(&from, column.element);
+            let element = match (column.element.kind(self.db), &floats) {
+                (&TypeKind::Optional(element), _) if column != result => element,
+                (TypeKind::Optional(_), _) | (_, None) => {
                     filled.push(self.column_copy(from, array, node));
                     continue;
                 }
+                (_, Some(_))
+                    if !fills_floats
+                        && (!table || self.fill_entry(value, &column.name).is_none()) =>
+                {
+                    filled.push(self.column_copy(from, array, node));
+                    continue;
+                }
+                (_, Some(floats)) => floats.element,
             };
             let operand = match single {
                 Some((held, found)) => {
@@ -400,7 +477,11 @@ impl<'db> Builder<'db> {
                     None => return self.unsupported(node, "this `fillna` of a `DataFrame`"),
                 },
             };
-            let Some(column) = self.none_filled(&from, element, operand, node) else {
+            let column = match floats {
+                Some(floats) => self.numbers_filled(&floats, operand, node),
+                None => self.none_filled(&from, element, operand, node),
+            };
+            let Some(column) = column else {
                 return;
             };
             filled.push(column);

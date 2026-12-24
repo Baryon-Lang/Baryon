@@ -32,7 +32,7 @@ from math import floor
 from iers_finals import finals, finals_date
 
 # The modified Julian date's zero, as a Julian date: MJD = JD - 2400000.5.
-MJD_ZERO: Final[f64] = 2400000.5
+_MJD_ZERO: Final[f64] = 2400000.5
 
 # What `return_status=True` says of a value, numbered as AstroPy numbers it (roadmap 4.2.18.6).
 FROM_IERS_B: Final = 0  # Bulletin B's final value
@@ -66,9 +66,9 @@ class IERS_A(Struct):
     """
 
     mjd: list[f64]  # each day's modified Julian date (UTC), consecutive and rising
-    ut1_utc_values: list[f64]  # UT1-UTC of each day, in seconds
-    pm_x: list[f64]  # the pole's x of each day, in arcseconds
-    pm_y: list[f64]  # the pole's y of each day, in arcseconds
+    _ut1_utc_values: list[f64]  # UT1-UTC of each day, in seconds
+    _pm_x: list[f64]  # the pole's x of each day, in arcseconds
+    _pm_y: list[f64]  # the pole's y of each day, in arcseconds
     ut1_flags: str  # one letter a day, where UT1-UTC came from: `B`, `I`, `P`, or a space for none
     pm_flags: str  # one letter a day, where polar motion came from: `B`, `I` or `P`
     data_path: str  # the file the table was read from, or `"bundled"` for the release's
@@ -111,7 +111,7 @@ class IERS_A(Struct):
         value of the first or last day when `iers_degraded_accuracy` is `"ignore"`, or `"warn"`,
         with an `IERSDegradedAccuracyWarning`."""
         _warn_outside(self, jd1, jd2)
-        return _interpolate(self, jd1, jd2, self.ut1_utc_values, True) * u.s
+        return _interpolate(self, jd1, jd2, self._ut1_utc_values, True) * u.s
 
     def ut1_utc(
         self, jd1: f64, jd2: f64, *, return_status: Literal[True],
@@ -120,7 +120,7 @@ class IERS_A(Struct):
         `FROM_IERS_A_PREDICTION` for the day after the time, or `TIME_BEFORE_IERS_RANGE` or
         `TIME_BEYOND_IERS_RANGE` with the first or last day's value, without an error or a
         warning whatever `iers_degraded_accuracy` is."""
-        value = _between(self, jd1, jd2, self.ut1_utc_values, True)
+        value = _between(self, jd1, jd2, self._ut1_utc_values, True)
         return (value * u.s, _status(self, jd1, jd2, self.ut1_flags))
 
     def pm_xy(
@@ -129,16 +129,16 @@ class IERS_A(Struct):
         """The pole's x and y at the UTC time `jd1 + jd2`, interpolated between
         days. Outside the table, as `ut1_utc`."""
         _warn_outside(self, jd1, jd2)
-        x = _interpolate(self, jd1, jd2, self.pm_x, False)
-        y = _interpolate(self, jd1, jd2, self.pm_y, False)
+        x = _interpolate(self, jd1, jd2, self._pm_x, False)
+        y = _interpolate(self, jd1, jd2, self._pm_y, False)
         return (x * u.arcsec, y * u.arcsec)
 
     def pm_xy(
         self, jd1: f64, jd2: f64, *, return_status: Literal[True],
     ) -> tuple[Quantity[u.arcsec], Quantity[u.arcsec], int]:
         """The pole's x and y and where they came from, as `ut1_utc` says it."""
-        x = _between(self, jd1, jd2, self.pm_x, False)
-        y = _between(self, jd1, jd2, self.pm_y, False)
+        x = _between(self, jd1, jd2, self._pm_x, False)
+        y = _between(self, jd1, jd2, self._pm_y, False)
         return (x * u.arcsec, y * u.arcsec, _status(self, jd1, jd2, self.pm_flags))
 
     def mjd_utc(self, jd1: f64, jd2: f64) -> tuple[f64, f64]:
@@ -209,10 +209,10 @@ def _add(
     """Append one day to `table`, its source letters to `flags`."""
     table.mjd.append(mjd)
     flags.ut1.append(ut1_flag.copy())
-    table.ut1_utc_values.append(ut1_utc)
+    table._ut1_utc_values.append(ut1_utc)
     flags.pm.append(pm_flag.copy())
-    table.pm_x.append(x)
-    table.pm_y.append(y)
+    table._pm_x.append(x)
+    table._pm_y.append(y)
 
 
 def _flags_set(table: InOut[IERS_A], flags: _Flags):
@@ -277,8 +277,8 @@ def _read_line(table: InOut[IERS_A], flags: InOut[_Flags], line: str) -> Raises[
 def _mjd_utc(jd1: f64, jd2: f64) -> tuple[f64, f64]:
     """The whole MJD of `jd1 + jd2` and the fraction of its day, in AstroPy's order of
     operations, so the two agree to the last bit."""
-    mjd = _floor(jd1 - MJD_ZERO + jd2)
-    utc = jd1 - (MJD_ZERO + mjd) + jd2
+    mjd = _floor(jd1 - _MJD_ZERO + jd2)
+    utc = jd1 - (_MJD_ZERO + mjd) + jd2
     return (mjd, utc)
 
 

@@ -11,7 +11,8 @@ import sys
 import time
 
 from astrobaryon.modeling.fitting import NonFiniteValueError
-from photutils.aperture import AperturePhotometry, CircularAperture, RectangularAperture
+from photutils.aperture import AperturePhotometry, CircularAperture, PolygonAperture
+from photutils.aperture import RectangularAperture
 from photutils.background import Background2D
 from photutils.detection import DAOStarFinder
 from photutils.psf import CircularGaussianPRF, PSFInitParams, PSFPhotometry, SourceGrouper
@@ -81,17 +82,20 @@ def segments(image: Array[f64, 2], case: str) -> Raises[Result, RuntimeError | V
     return Result(time.perf_counter() - start, total)
 
 
-def apertures(image: Array[f64, 2], count: int, circles: bool) -> Raises[Result, ValueError]:
+def apertures(image: Array[f64, 2], count: int, case: str) -> Raises[Result, ValueError]:
     """`count` circles of 4 pixels across the field, or rectangles 9 by 5 pixels turned half a
-    radian, with exact overlap."""
+    radian, or regular polygons of 16 corners 4 pixels from the centre, with exact overlap."""
     places: Array[f64, 2] = Array.zeros((count, 2))
     side = f64(image.shape[0])
     for k in range(count):
         places[k, 0] = side * (f64(k) + 0.5) / f64(count)
         places[k, 1] = side * (f64((k * 7919) % count) + 0.5) / f64(count)
     start = time.perf_counter()
-    if circles:
+    if case == "apertures":
         flux = AperturePhotometry(image, CircularAperture(places, 4.0)).flux
+    elif case == "polygons":
+        shape = PolygonAperture.from_regular_polygon(places, 16, 4.0)
+        flux = AperturePhotometry(image, shape).flux
     else:
         flux = AperturePhotometry(image, RectangularAperture(places, 9.0, 5.0, 0.5)).flux
     seconds = time.perf_counter() - start
@@ -125,8 +129,8 @@ def main() -> Raises[None, NonFiniteValueError | OSError | RuntimeError | ValueE
         image = field - SKY
         if case == "star_finder":
             result = star_finder(image)
-        elif case == "apertures" or case == "rectangles":
-            result = apertures(image, 100_000, case == "apertures")
+        elif case in ["apertures", "rectangles", "polygons"]:
+            result = apertures(image, 100_000, case)
         elif case == "psf_alone" or case == "psf_groups":
             x: Array[f64, 1] = Array.load(sys.argv[2] + "/x.npy")
             y: Array[f64, 1] = Array.load(sys.argv[2] + "/y.npy")

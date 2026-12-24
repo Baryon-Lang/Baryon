@@ -1,0 +1,193 @@
+"""The text `print(model)` shows for AstroBaryon's models (roadmap 4.2.19.11), as `AstroPy` 8.0's
+`Model.__str__` writes it: the model's class, its inputs and outputs, what sets it up, such as a
+polynomial's degree, and a table of its parameters. A compound shows its expression and its
+models too (`compound_text`).
+
+A model's `__str__` calls `text_1d`, `text_2d` or `text_with`. The table is 80 columns wide at
+most, `AstroPy`'s width when it writes to a file or a pipe, and `...` stands for the parameters
+left out of its middle.
+
+Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astropy Developers,
+under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_parameter import Parameter
+
+TABLE_WIDTH: Final = 80  # the widest table shown whole, without its indent
+SMALLEST_SHOWN: Final = 0.0001  # below this a compound's model shows no exponent
+DOTS: Final = -1  # stands for the column of `...` among the numbers of the columns shown
+
+
+def text_1d(name: str, parameters: list[Parameter]) -> str:
+    """The text of a model `name` of one input with `parameters`."""
+    return text_with(name, False, [], parameters)
+
+
+def text_2d(name: str, parameters: list[Parameter]) -> str:
+    """The text of a model `name` of two inputs with `parameters`."""
+    return text_with(name, True, [], parameters)
+
+
+def text_with(
+    name: str, two_inputs: bool, settings: list[str], parameters: list[Parameter]
+) -> str:
+    """The text of a model `name` with `parameters`, whose `settings`, lines such as
+    `Degree: 2`, come before them."""
+    inputs = "'x', 'y'" if two_inputs else "'x',"
+    outputs = "'z'," if two_inputs else "'y',"
+    return model_text(name, inputs, outputs, settings, parameter_columns(parameters))
+
+
+def model_text(
+    name: str, inputs: str, outputs: str, settings: list[str], columns: list[list[str]]
+) -> str:
+    """The text of a model `name` from the names of its `inputs` and `outputs`, its `settings`
+    and the `columns` of its table of parameters."""
+    lines = [
+        f"Model: {name}", f"Inputs: ({inputs})", f"Outputs: ({outputs})", "Model set size: 1",
+    ]
+    for setting in settings:
+        lines.append(setting.copy())
+    lines.append("Parameters:")
+    fitted = _fitted(columns)
+    for row in range(len(fitted[0])):
+        cells = [column[row].copy() for column in fitted]
+        lines.append("    " + " ".join(cells))
+    return "\n".join(lines)
+
+
+def parameter_columns(parameters: list[Parameter]) -> list[list[str]]:
+    """A column of the table for each of `parameters`: its name, a rule and its value."""
+    return [
+        aligned([parameter.name.copy()], f"{parameter.value}") for parameter in parameters
+    ]
+
+
+def aligned(heads: list[str], value: str) -> list[str]:
+    """One column of the table: its `heads` in the middle, a rule, and `value` at the right, all
+    of one width."""
+    width = len(value)
+    for head in heads:
+        width = max(width, len(head))
+    out: list[str] = [head.center(width) for head in heads]
+    out.append("-".ljust(width, "-"))
+    out.append(value.rjust(width))
+    return out
+
+
+def _fitted(columns: list[list[str]]) -> list[list[str]]:
+    """`columns`, or where they are wider than the table may be, as many of the first and the
+    last as fit with a column of `...` between them, chosen as `AstroPy` chooses them: the middle
+    column goes until the rest fits."""
+    shown = [k for k in range(len(columns))]
+    middle = len(columns) // 2
+    while len(shown) > 1 and _width(columns, shown) > TABLE_WIDTH:
+        if shown[middle] == DOTS and len(shown) > 2:
+            shown = [shown[k] for k in range(len(shown)) if k != middle]
+            middle = len(shown) // 2
+        elif shown[middle] == DOTS:
+            break
+        shown[middle] = DOTS
+    out: list[list[str]] = []
+    for k in shown:
+        out.append(["..." for _ in columns[0]] if k == DOTS else columns[k].copy())
+    return out
+
+
+def _width(columns: list[list[str]], shown: list[int]) -> int:
+    """How wide the table of the columns `shown` is, with a space between two."""
+    width = len(shown) - 1
+    for k in shown:
+        width += 3 if k == DOTS else len(columns[k][0])
+    return width
+
+
+def setting_range(
+    name: str, shown: tuple[f64, f64] | None, usual: tuple[f64, f64] | None
+) -> list[str]:
+    """The line of a polynomial's domain or window `name`, or none where it is the `usual` one or
+    None."""
+    if shown is None:
+        return []
+    low, high = shown
+    if usual is not None:
+        usual_low, usual_high = usual
+        if low == usual_low and high == usual_high:
+            return []
+    return [f"{name}: ({low}, {high})"]
+
+
+def leaf_text(text: str, parameters: list[Parameter]) -> str:
+    """One model of a compound on one line, as `AstroPy`'s `Model.__repr__` writes it, such as
+    `<Shift(offset=1.)>`, from the `text` that `print` shows of it and its `parameters`. A model
+    of the program's own without a `__str__` starts its text with its class's name."""
+    before: list[str] = []
+    after: list[str] = []
+    lines = text.split("\n")
+    name = lines[0].removeprefix("Model: ").removeprefix("<").split("(")[0].strip()
+    for line in lines[1:]:
+        colon = line.find(": ")
+        if line.startswith("Parameters:") or colon < 0:
+            break
+        key = line[:colon].lower()
+        value = line[colon + 2 :]
+        if key.endswith("degree"):
+            before.append(value)
+        elif key.endswith("domain") or key.endswith("window"):
+            after.append(f"{key}={value}")
+    for parameter in parameters:
+        before.append(f"{parameter.name}={short(parameter.value)}")
+    before.extend(after)
+    return f"<{name}({", ".join(before)})>"
+
+
+def short(value: f64) -> str:
+    """`value` as NumPy's `array2string` writes it with `suppress_small`: eight decimals at most,
+    none of them a zero at the end, and an exponent from 1e8 up alone."""
+    if value == value and abs(value) < SMALLEST_SHOWN:
+        return f"{value:.8f}".rstrip("0")
+    text = f"{Array([value])}"
+    return text[1:len(text) - 1].strip()
+
+
+def text_series(
+    name: str, degree: int, coefficients: list[Parameter], domain: tuple[f64, f64] | None,
+    window: tuple[f64, f64],
+) -> str:
+    """The text of a polynomial `name` of one input. Its `domain` and `window` are shown unless
+    they are the ones it has when none are given."""
+    settings = [f"Degree: {degree}"]
+    settings.extend(setting_range("Domain", domain, _usual_domain(name)))
+    settings.extend(setting_range("Window", window, (-1.0, 1.0)))
+    return text_with(name, False, settings, coefficients)
+
+
+def text_series_2d(
+    name: str, degrees: list[str], coefficients: list[Parameter],
+    x_domain: tuple[f64, f64] | None, y_domain: tuple[f64, f64] | None,
+    x_window: tuple[f64, f64], y_window: tuple[f64, f64],
+) -> str:
+    """The text of a polynomial `name` of two inputs, with the lines of its `degrees`, and its
+    domains and windows as `text_series` shows them."""
+    settings = degrees.copy()
+    settings.extend(setting_range("X_Domain", x_domain, _usual_domain(name)))
+    settings.extend(setting_range("Y_Domain", y_domain, _usual_domain(name)))
+    settings.extend(setting_range("X_Window", x_window, (-1.0, 1.0)))
+    settings.extend(setting_range("Y_Window", y_window, (-1.0, 1.0)))
+    return text_with(name, True, settings, coefficients)
+
+
+def _usual_domain(name: str) -> tuple[f64, f64] | None:
+    """The domain a polynomial `name` has when none is given: (-1, 1) for `Polynomial1D` and
+    `Polynomial2D`, None for the others."""
+    if name.startswith("Polynomial"):
+        return (-1.0, 1.0)
+    return None
+
+
+def text_black_body(temperature: f64, scale: f64) -> str:
+    """The text of a black body, whose table has a line of units."""
+    columns = [
+        aligned(["temperature", "K"], f"{temperature}"), aligned(["scale", ""], f"{scale}"),
+    ]
+    return model_text("BlackBody", "'x',", "'y',", [], columns)

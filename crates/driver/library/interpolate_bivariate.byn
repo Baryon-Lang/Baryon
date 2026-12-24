@@ -11,15 +11,15 @@ Matches SciPy 1.18.1 bit-for-bit, including SciPy's `fpbisp` boundary clamping t
 `[tx[kx], tx[nx - kx - 1]]` x `[ty[ky], ty[ny - ky - 1]]`. Departures from SciPy 1.18.1:
 - `bbox` accepts `list[f64]` (`[]` defaults to `[x[0], x[-1], y[0], y[-1]]`; per-element `None`
   is not supported).
-- Scalar call `rbs(x, y, dx=0, dy=0, grid=True)` handles single points; array/broadcast evaluation
-  uses overloaded `rbs.ev(xi, yi, dx=0, dy=0)`.
+- `rbs(x, y)` on two arrays gives the grid of their points; SciPy's `grid=False` on arrays, which
+  gives an array of another rank, is `rbs.ev(x, y)`.
 - `s > 0` panics with `"smoothing s > 0 is not built yet"`; `partial_derivative` is deferred.
 
 The compiler reads this file for `<std>/interpolate.byn`, which re-exports
 `RectBivariateSpline` (decision 0062); a program cannot import it.
 """
 
-from interpolate_bispev import dblint, pardeu_1d, pardeu_2d, pardeu_point
+from interpolate_bispev import dblint, pardeu_1d, pardeu_2d, pardeu_point, parder
 from interpolate_regrid import regrid_interp
 
 
@@ -71,12 +71,30 @@ class RectBivariateSpline(Struct):
         Consistent with SciPy's `fpbisp`, coordinates outside `[xb, xe]` x `[yb, ye]` clamp to
         the boundary. Panics with `"Error code returned by parder: 10"` (`grid=True`) or
         `"Error code returned by pardeu: 10"` (`grid=False`) when `dx` or `dy` is negative or at
-        least the spline degree (`dx >= kx` or `dy >= ky`) while nonzero. Array evaluation uses
-        `ev`.
+        least the spline degree (`dx >= kx` or `dy >= ky`) while nonzero.
         """
         kx, ky = self.degrees
         _check_deriv_orders(dx, dy, kx, dy_max=ky, use_grid=grid)
         return pardeu_point(self.tck[0], self.tck[1], self.tck[2], kx, ky, dx, dy, x, y)
+
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1], dx: int = 0, dy: int = 0, grid: bool = True
+    ) -> Array[f64, 2]:
+        """The spline or its partial derivative `(dx, dy)` at each point `(x[i], y[j])` of a grid,
+        an array of shape `(len(x), len(y))`, SciPy's `rbs(x, y)`. The B-splines are found once for
+        each row and each column, not once for each point.
+
+        Panics with SciPy's message where `x` or `y` goes down, and as the call on one point does
+        for `dx` and `dy`. Panics with `grid=False`, whose result in SciPy has one dimension: use
+        `ev`."""
+        assert grid, "`grid=False` on arrays is `ev(x, y, dx, dy)`"
+        if len(x) == 0 or len(y) == 0:
+            return Array.zeros((len(x), len(y)))
+        assert _never_down(x), "x must be strictly increasing when `grid` is True"
+        assert _never_down(y), "y must be strictly increasing when `grid` is True"
+        kx, ky = self.degrees
+        _check_deriv_orders(dx, dy, kx, dy_max=ky, use_grid=True)
+        return parder(self.tck[0], self.tck[1], self.tck[2], kx, ky, dx, dy, x, y)
 
     def ev(self, xi: f64, yi: f64, dx: int = 0, dy: int = 0) -> f64:
         """Evaluates the spline or its partial derivative `(dx, dy)` at a single point `(xi, yi)`,
@@ -197,6 +215,15 @@ def _validate_fit_inputs(
     assert bounds_ok, "Error on entry, no approximation returned."
     assert s == 0.0, "smoothing s > 0 is not built yet"
     return (xb, xe, yb, ye)
+
+
+def _never_down(points: Array[f64, 1]) -> bool:
+    """Whether no point is below the one before it, `np.all(np.diff(points) >= 0.0)`; a NaN fails
+    it."""
+    for i in range(1, len(points)):
+        if not (points[i] - points[i - 1] >= 0.0):
+            return False
+    return True
 
 
 def _check_deriv_orders(dx: int, dy: int, kx: int, dy_max: int, use_grid: bool):

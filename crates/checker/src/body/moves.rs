@@ -82,15 +82,18 @@ impl<'db> Body<'db> {
         if !self.moves(ty) || self.initializer_field_moved(node) || self.reads_new_value(node, ty) {
             return;
         }
+        if self.tree.kind(node) == SyntaxKind::Name && self.is_loop_character(node) {
+            return;
+        }
+        // `Array.arange(6).reshape(2, 3)` is the new array itself (decision 0074).
+        if self.reshapes_new_array(node) {
+            return;
+        }
         self.claimed.push((node, false));
         match self.tree.kind(node) {
             // `a.T` and `a.reshape(...)` borrow the array, as a slice does (decision 0074).
             SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
-                let hint = format!(
-                    "a view can be passed to a call or assigned to, \
-                     but to keep it, copy it: `{}.copy()`",
-                    self.tree.text(node, self.text)
-                );
+                let hint = self.kept_view_advice(node);
                 self.lowerer.error(
                     node,
                     "a view of an array cannot be kept",
@@ -175,12 +178,17 @@ impl<'db> Body<'db> {
                 {
                     return true;
                 }
-                // `os.environ["HOME"]` is a new `str`, and an element of an array of text with
-                // missing values is read as a copy, a new `str | None`.
+                // `text[i]` is a new `str` of one character, as in Python: a text holds bytes, so
+                // there is no `str` inside it to move out. `os.environ["HOME"]` is a new `str`,
+                // and an element of an array of text with missing values is read as a copy, a new
+                // `str | None`.
                 let from_copies = self.tree.child(node, Role::Value).is_some_and(|value| {
                     self.is_environ(value)
                         || self.typed.expression(value).is_some_and(|array| {
-                            matches!(array.kind(self.db), TypeKind::OptionalArray(_))
+                            matches!(
+                                array.kind(self.db),
+                                TypeKind::OptionalArray(_) | TypeKind::Str
+                            )
                         })
                 });
                 // A slice of a list is a new list, and of a `str` or a text array a new one of
@@ -222,6 +230,10 @@ impl<'db> Body<'db> {
             Some(copy) => format!("{lead}: `{copy}`"),
             None => {
                 let ty = self.typed.expressions.get(&Key(node)).copied();
+                if ty.is_some_and(|ty| self.held_optional(ty)) {
+                    let text = self.tree.text(node, self.text);
+                    return format!("{}, and copy it there with `value.copy()`", matched(text));
+                }
                 let name =
                     ty.map_or_else(String::new, |ty| format!(" of `{}`", ty.display(self.db)));
                 if ty.is_some_and(|ty| self.holds_pack(ty)) {
@@ -246,7 +258,8 @@ impl<'db> Body<'db> {
     /// new tuple of copies of its items, `(t[0].copy(), t[1])`, with an item of a copy type
     /// taken as it is. A `T | None` variable is copied where it is not `None`:
     /// `o.copy() if o is not None else None` (roadmap 1.9.83). `None` when the copy is not
-    /// built, as of a union, or the value has none, as a file.
+    /// built, as of a union, the value has none, as a file, or it takes a `match`, as a
+    /// `T | None` in a field or an element.
     pub(super) fn copy_of(&self, node: NodeId) -> Option<String> {
         let text = self.tree.text(node, self.text);
         let ty = self.typed.expressions.get(&Key(node)).copied();
@@ -281,10 +294,18 @@ impl<'db> Body<'db> {
                 "{} if {text} is not None else None",
                 self.copy_expression(text, *value, true)?
             )),
-            TypeKind::Optional(value) if !self.copy_built(*value) => None,
+            // Only a name is narrowed by a test, so no one expression copies any other.
+            TypeKind::Optional(value) if self.moves(*value) => None,
             _ if !self.copy_built(ty) => None,
             _ => Some(format!("{text}.copy()")),
         }
+    }
+
+    /// Whether `ty` is a `T | None` whose `T` owns memory and can be copied: in a field or an
+    /// element, it is read in place by a `match`, since a name for it would take it out.
+    pub(super) fn held_optional(&self, ty: Type<'db>) -> bool {
+        matches!(ty.kind(self.db), TypeKind::Optional(value)
+            if self.moves(*value) && self.copy_built(*value))
     }
 
     /// Whether `.copy()` can be written on a value of `ty`, as far as a hint needs to know: a
@@ -334,7 +355,12 @@ impl<'db> Body<'db> {
     /// still owns the element and frees it, so the move would free it twice; a copy is the
     /// way to keep it.
     fn moved_out_of_element(&mut self, node: NodeId) {
-        let hint = self.copy_advice(node, "move a copy instead");
+        let hint = self
+            .typed
+            .expressions
+            .get(&Key(node))
+            .and_then(|&ty| self.axes_note(ty, &self.quoted(node)))
+            .unwrap_or_else(|| self.copy_advice(node, "move a copy instead"));
         self.lowerer.error(
             node,
             "a value cannot be moved out of an element",
@@ -344,7 +370,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether the subscript `node` is a slice, `a[1:n]` or `grid[:, 0]`, or adds a new axis,
-    /// `b[:, None]`: a view of its array rather than an element.
+    /// `b[:, None]`, or leaves dimensions out, `m[0]`: a view of its array rather than an element.
     pub(super) fn is_view(&self, node: NodeId) -> bool {
         let Some(index) = self.tree.child(node, Role::Index) else {
             return false;
@@ -354,6 +380,7 @@ impl<'db> Body<'db> {
         slice(index)
             || (self.tree.kind(index) == SyntaxKind::Tuple
                 && self.tree.children_with(index, Role::Item).any(slice))
+            || self.leaves_dimensions(node)
     }
 
     /// The variable a place such as `atoms.forces[i]` or `a.reshape(4)` starts at: its `Name`
@@ -380,15 +407,20 @@ impl<'db> Body<'db> {
         let Some(&Definition::Local(binding)) = self.lowerer.definition(name) else {
             return;
         };
+        if self.captured_by_lambda((site, binding), "moved") {
+            return;
+        }
         let text = self.tree.text(name, self.text);
         match self.modes.get(&binding) {
             Some(Mode::Borrow) => {
                 let message =
                     format!("`{text}` is borrowed from the caller, so it cannot be moved");
-                let hint = format!(
-                    "{}, or take the parameter as `Owned[...]`",
-                    self.copy_advice(site, "move a copy instead")
-                );
+                let copy = self.copy_advice(site, "move a copy instead");
+                let hint = if self.in_lambda() {
+                    copy
+                } else {
+                    format!("{copy}, or take the parameter as `Owned[...]`")
+                };
                 self.lowerer
                     .error(site, &message, "moved here", Some(&hint));
             }
@@ -470,4 +502,9 @@ impl<'db> Body<'db> {
             .with_note(advice);
         self.lowerer.diagnostics.push(diagnostic);
     }
+}
+
+/// The words for reading the `T | None` that `place` writes where it is.
+pub(super) fn matched(place: &str) -> String {
+    format!("read it where it is, with `match {place}:`, `case None:` and `case value:`")
 }

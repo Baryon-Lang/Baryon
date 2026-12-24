@@ -710,6 +710,20 @@ class Time[V](Struct, Copy):
         self.precision = digits
 
     def __init__(
+        self: Time[Array[f64, 1]], val: Array[str, 1], format: str | None = None,
+        scale: str | None = None, precision: int = 3,
+    ) -> Raises[None, ValueError]:
+        """Times read from an array of texts, such as a column of a `DataFrame`:
+        `Time(log.date_obs)`. The same as for a list of them, which it is copied to first."""
+        digits = _checked_precision(precision)
+        jd1, jd2, code, kind = _texts_in([text.copy() for text in val], format, scale)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self._scale_code = code
+        self._format_code = kind
+        self.precision = digits
+
+    def __init__(
         self: Time[Array[f64, 1]], val: list[f64], format: str | None = None,
         scale: str | None = None, precision: int | None = None,
     ) -> Raises[None, ValueError]:
