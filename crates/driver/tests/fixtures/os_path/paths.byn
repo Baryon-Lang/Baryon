@@ -19,7 +19,8 @@ def main() -> Raises[None, OSError]:
     paths = [
         "", "/", "//", "///", "a", "a/", "a//", "/a", "//a/b", "///a/b", "a/b.c", "a/b/", "a/.b",
         "a/..b.c", "a.b/c", ".", "..", "../a", "a/..", "a/../..", "/..", "/../a", "a/./b/..//c",
-        "here", "here/", "here/a.csv", "here//a.csv", "here/a.csv/", "here/none", "a~", "~ada",
+        "here", "here/", "here/a.csv", "here//a.csv", "here/a.csv/", "here/none", "here/.",
+        "here/a.csv/.", "here/a.csv/./", "here/..", "/.", "a~", "~ada",
         "a/~", "x.tar.gz", "...", "a...", "é/ñ.txt", "a b/c d.e f",
     ]
     for path in paths:
