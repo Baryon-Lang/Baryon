@@ -198,6 +198,9 @@ such page. `error.strerror` says which, as `PNG file: it ends before its IEND ch
 names, and `None` for a picture made in the program. The file is closed as soon as `Image.open` has
 read it. `with Image.open(fp) as image:` works as in Pillow and changes nothing.
 
+`fp` is text or a [`Path`](files-and-processes.md#paths-and-directories), such as one that
+`Path.iterdir` gives; `Image.open_all`, `image.save` and `Image.save_all` take both too.
+
 ## A new picture
 
 `Image.new(mode, size, color=None)` makes a picture of one colour: text as for [`line`](#drawing),
