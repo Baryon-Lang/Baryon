@@ -90,7 +90,8 @@ def _dilated_row(
     `element.shape[1] // 2 + origin` before the pixel on.
 
     Each point of the element reads a whole stretch of a row, shifted, so many pixels are worked
-    at once."""
+    at once. After each row of the element it looks whether every pixel is True already, which
+    a large element in a nearly full mask reaches soon."""
     columns = input.shape[1]
     grown: Array[bool, 1] = Array.zeros(columns, dtype=bool)
     for a in range(element.shape[0]):
@@ -110,6 +111,8 @@ def _dilated_row(
             if border:
                 grown[:first] = True
                 grown[last:] = True
+        if grown.all():
+            break  # no other point can add a pixel, as inside a mask or in erosion outside one
     for j in range(columns):
         if not mask[i, j] or (center and input[i, j]):
             grown[j] = input[i, j]
