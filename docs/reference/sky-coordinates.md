@@ -63,7 +63,10 @@ def main() -> Raises[None, ValueError]:
   any unit of angle per time, and `radial_velocity=` a speed. Each is optional; a proper
   motion needs both its components. One of them may be NaN, a rate that is not known: the
   position still has a motion, as in AstroPy, and `apply_space_motion` gives NaN for it. A
-  negative distance raises `ValueError`, as in AstroPy; a distance of zero is a distance.
+  negative distance raises `ValueError`, as in AstroPy; a distance of zero is a distance. At zero
+  a position has no direction, so in another frame its angles are 0 and its proper motion NaN,
+  as AstroPy's. A NaN distance is no distance: the position stays a direction and moves between
+  frames as one, where AstroPy gives NaN for every number of it in the new frame.
 - **`equinox=`** sets the equinox of FK5, FK4 and the ecliptics as a Julian epoch, `"J2025.5"`, or
   a Besselian one, `"B1975"`: B1950 in FK4 and FK4NoETerms unless given, J2000 in the rest. A frame
   takes a `Time` too, `FK5(equinox=night)`, read in TT. **`obstime=`** is the `Time` the position
@@ -75,7 +78,9 @@ def main() -> Raises[None, ValueError]:
   as catalogs and papers print them: with spaces or colons, with the units in the text,
   `SkyCoord("0h42m44.3s +41d16m09s")`, or as a designation, `"J004244.3+411609"`. Text of its own
   that names no unit needs `unit=`, as two texts do. A text that does not hold two angles raises
-  `ValueError`.
+  `ValueError`. So do three numbers in a frame other than ICRS, FK5 or FK4, where AstroPy takes the
+  last as a distance with no unit; give it as `distance=`. A space before or after a designation
+  is passed over, where AstroPy raises.
 - **The angles of another position** make one too: a `Longitude` and a `Latitude`, in order,
   `SkyCoord(c.ra, c.dec)`, or by the keywords above, `SkyCoord(ra=c.ra, dec=c.dec)` and
   `SkyCoord(l=c.l, b=c.b, frame="galactic")`. Both angles are of the same kind: a `Longitude` does
@@ -285,7 +290,8 @@ to make, read and transform many positions is on its own page,
 - **`a.position_angle(b)`** is the direction from `a` to `b`, east of north, from 0 to 360°, an
   `Angle` in radians, as AstroPy's.
 - **`a.separation_3d(b)`** is the distance between them in space, a `Distance` in parsecs. A
-  position without a distance raises AstroPy's `ValueError`; among many, one without gives NaN.
+  position without a distance raises AstroPy's `ValueError`; among many, one without gives NaN,
+  and of none at all the result is empty.
 - **`a.directional_offset_by(way, far)`** takes the angles the first two give, or quantities:
   `a.directional_offset_by(a.position_angle(b), a.separation(b) / 2)` is the point halfway to `b`.
 

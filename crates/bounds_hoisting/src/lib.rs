@@ -103,6 +103,11 @@
 //! once for each definition found in another block, and for each test that never changes with
 //! each check.
 //!
+//! In a debug build the copies for strides of 1 gain little: a multiplication for each element, and
+//! not the vectors that an optimized build makes of them. They are a quarter of the text of a
+//! program that groups a table. The standard library's functions for tables get [`hoist_checks`]
+//! there, without them. All others keep them all the same: `fft2` took a fifth longer without.
+//!
 //! # Example
 //!
 //! ```
@@ -201,12 +206,40 @@ pub fn hoist<'db>(
     for outlined in &mut body.outlined {
         hoist(db, outlined, declared);
     }
-    hoist_checks(db, body);
+    hoist_own_checks(db, body);
     unit::version_all(db, body, declared);
 }
 
-/// Versions every counted loop of `body` that has checks it can make before the loop.
-fn hoist_checks<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
+/// [`hoist`] without its copies for strides of 1, for a body that is compiled fast rather than made
+/// to run fast: a function of the library's tables in a debug build. What the body computes is the
+/// same.
+///
+/// ```
+/// # #[salsa::db]
+/// # #[derive(Clone, Default)]
+/// # struct Database { storage: salsa::Storage<Self> }
+/// # #[salsa::db]
+/// # impl salsa::Database for Database {}
+/// use mir::{Body, Terminator, TerminatorKind};
+/// use types::{Type, TypeKind};
+///
+/// let database = Database::default();
+/// let span = source::Span::new(source::FileId::from_index(0), 0, 1);
+/// let mut body = Body::new(Type::new(&database, TypeKind::None), span);
+/// body.push_block(Terminator { kind: TerminatorKind::Return, span });
+/// bounds_hoisting::hoist_checks(&database, &mut body);
+/// assert_eq!(body.blocks.len(), 1, "there is no loop to copy");
+/// ```
+pub fn hoist_checks<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
+    for outlined in &mut body.outlined {
+        hoist_checks(db, outlined);
+    }
+    hoist_own_checks(db, body);
+}
+
+/// Versions every counted loop of `body` itself, not of its outlined bodies, that has checks it
+/// can make before the loop.
+fn hoist_own_checks<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
     let mut done = Vec::new();
     loop {
         let mut next = None;

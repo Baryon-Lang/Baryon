@@ -22,6 +22,15 @@ impl<'db> Body<'db> {
     /// The note for an operand of `and`, or of `or` when `chooses`. Python's `or` gives the first
     /// operand that counts as true, so it is also how a program gives a default.
     pub(super) fn operand_note(&self, node: NodeId, ty: Type<'db>, chooses: bool) -> String {
+        if matches!(ty.kind(self.db), TypeKind::Array { .. }) {
+            // A mask of rows, pandas's and `NumPy`'s most common slip.
+            let join = if chooses {
+                "join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`"
+            } else {
+                "join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`"
+            };
+            return join.to_owned();
+        }
         if self.short_source(node).is_none() {
             return "`and` and `or` take `bool`s and give a `bool`, never one of the values"
                 .to_owned();

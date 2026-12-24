@@ -42,6 +42,8 @@ fn wrong_calls_say_what_to_write() {
         "def main():\n    print(1)\n",
     )
     .unwrap();
+    fs::create_dir_all(directory.join("misnamed")).unwrap();
+    fs::write(directory.join("misnamed/main.byn.txt"), "").unwrap();
     let said = |arguments: &[&str], folder: &str| {
         let output = Command::new(BARYON)
             .args(arguments)
@@ -66,6 +68,11 @@ fn wrong_calls_say_what_to_write() {
     assert_eq!(
         said(&["run"], ""),
         "baryon: usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]\n"
+    );
+    assert_eq!(
+        said(&["run", "misnamed"], ""),
+        "baryon: misnamed holds `main.byn.txt` but no `main.byn`, where a program starts; rename the \
+         file: `mv misnamed/main.byn.txt misnamed/main.byn`\n"
     );
     assert!(said(&["repl"], "").starts_with("baryon: there is no command `repl`\nusage: "));
 }

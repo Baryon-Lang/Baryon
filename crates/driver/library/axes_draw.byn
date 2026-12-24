@@ -12,6 +12,7 @@ compiler leaves an arm out of a program that never makes its struct, and only `t
 make these two, so a program that calls neither does not pay for them.
 """
 
+from annotation import Annotation, draw_annotation
 from artist import Artist, Image, Kind, Text, Ticks, View, is_area, is_line, pixel_or
 from axes_base import GridLines
 from axes_role import First, Second
@@ -25,6 +26,7 @@ from legend import draw_legend
 from math import isfinite, log10
 from mesh import draw_mesh
 from quiver import Arrows, draw_arrows
+from text_box import draw_lines, text_box
 from transforms import autoscale
 
 FONT_SIZE: Final = 10.0  # tick labels and axis labels, in points
@@ -314,8 +316,14 @@ def _draw_one[R: RendererBase](
         case _:
             _draw_labelled(ax, view, xaxis, yaxis, renderer)
             _draw_title(ax, view, above, renderer)
-    for text in ax.texts:
-        _draw_text(text, view, renderer)
+    for extra in ax._extras:
+        match extra:
+            case Text() as text:
+                _draw_text(text, view, renderer)
+            case Annotation() as note:
+                draw_annotation(note, view, renderer)
+            case _:
+                pass
     if ax._legend_loc != "":
         layout = (ax._legend_title.copy(), ax._legend_ncols)
         draw_legend(ax.artists, ax._legend_loc, layout, view, renderer)
@@ -381,22 +389,10 @@ def draw_heading[R: RendererBase](
 
 def _draw_text[R: RendererBase](text: Text, view: View, renderer: InOut[R]) -> None:
     """Writes `text` at its data point, aligned as `byplot`'s `Axes.text` says: its baseline is
-    moved from the point by the layout box's height and descent, as matplotlib aligns one line
-    of text. It is not clipped, and at a point with no place on the axes it is not written."""
+    moved from the point by the layout box's height and descent, as `text_box` says. It is not
+    clipped, and at a point with no place on the axes it is not written."""
     at_x = view.to_x(Array([text.x]))[0]
     at_y = view.to_y(Array([text.y]))[0]
     if not (isfinite(at_x) and isfinite(at_y)):
         return
-    _, height, descent = renderer.get_text_width_height_descent(text.text, text.size)
-    if text.va == "bottom":
-        at_y -= descent
-    elif text.va == "top":
-        at_y += height - descent
-    elif text.va == "center":
-        at_y += 0.5 * height - descent
-    anchor = "start"
-    if text.ha == "center":
-        anchor = "middle"
-    elif text.ha == "right":
-        anchor = "end"
-    renderer.draw_text(at_x, at_y, text.text, text.size, anchor, False, text.color)
+    draw_lines(text, text_box(text, at_x, at_y, renderer), renderer)

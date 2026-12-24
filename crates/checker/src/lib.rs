@@ -198,6 +198,7 @@ mod quantity_constants;
 mod receivers;
 mod scipy_names;
 mod shown;
+mod standard_members;
 mod standard_types;
 mod traits;
 mod unit_text;
@@ -436,8 +437,10 @@ pub(crate) fn copy_shaped<'db>(
         && matches!(signature.returns.kind(db), TypeKind::Struct(returned) if returned == nominal)
 }
 
-/// Every type error and warning in `file`, a file of `package`: the errors of each definition's
-/// declaration and, for a function, of its body, in source order, methods after their class,
+/// Every type error and warning in `file`, a file of `package`: each import of a name that a
+/// standard module does not have (the `standard_members` module), then the errors of each
+/// definition's declaration and, for a function, of its body, in source order, methods after their
+/// class,
 /// then the errors of each struct field's default (the `field_defaults` module, decision 0097),
 /// then the errors that compare classes, such as a struct missing a method of a trait it names
 /// (the `classes` module), then the errors of each class's `__del__` (the `destructors` module,
@@ -449,17 +452,17 @@ pub(crate) fn copy_shaped<'db>(
 /// The application caches this per file in a tracked function. See the crate example.
 #[must_use]
 pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnostic> {
-    outline::outline(db, file)
-        .entries()
-        .iter()
-        .flat_map(|entry| {
+    let items = outline::outline(db, file).entries().iter();
+    standard_members::check(db, package, file)
+        .into_iter()
+        .chain(items.flat_map(|entry| {
             let item = Item::new(db, package, file, entry.name);
             let mut diagnostics = db.declaration(item).diagnostics.clone();
             if entry.kind == Kind::Function {
                 diagnostics.extend(db.body(item).diagnostics.iter().cloned());
             }
             diagnostics
-        })
+        }))
         .chain(
             field_defaults::names(db, file)
                 .into_iter()

@@ -120,7 +120,8 @@ def wilcoxon(
     way = side(alternative)
     kept = x[x != 0.0] if zero_method == "wilcox" else x.copy()
     n = len(kept)
-    if n == 0 or isnan(x.sum()):
+    # A sum is NaN for infinities of both signs too; a rank only where a value is NaN.
+    if n == 0 or isnan(x.sum()) and isnan(rankdata(x)[0]):
         return SignificanceResult(nan, nan)
     sizes = abs(kept)
     ranks = rankdata(sizes)

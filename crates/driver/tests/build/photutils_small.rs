@@ -143,3 +143,15 @@ fn an_aperture_s_angle_goes_into_a_psf_as_in_photutils() -> io::Result<()> {
         include_str!("../fixtures/photutils_angles/angles.txt"),
     )
 }
+
+/// Sources, apertures and stars without one good pixel (roadmap 4.7.72): moments are NaN off the
+/// image, under a mask and where every pixel is NaN or infinite, also of a source whose smoothed
+/// image is finite there, and bad errors under stars that are not fitted raise nothing.
+#[test]
+fn nothing_is_measured_without_a_good_pixel() -> io::Result<()> {
+    prints(
+        "photutils-hard",
+        include_str!("../fixtures/photutils_later/hard.byn"),
+        include_str!("../fixtures/photutils_later/hard.txt"),
+    )
+}
