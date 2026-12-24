@@ -113,10 +113,11 @@ def main() -> Raises[None, RuntimeError]:
 ```
 
 The search starts from 1 for each parameter unless `p0` gives a first guess, which a model with
-exponentials or sines usually needs: `p0=Array([1.0, 2.5])`. A model may be a `lambda`,
-`curve_fit(lambda x, a, b: a * x + b, x, y, p0=first)`. For a model of a single parameter `p0` is a
-number, as SciPy allows, `curve_fit(lambda x, a: a * x, x, y, p0=2.0)`; an array there says that the
-model takes an array.
+exponentials or sines usually needs: `p0=[2.5, 1]`, a list as in SciPy, or an array. A list that a
+variable holds must be of floats. A model may be a `lambda`,
+`curve_fit(lambda x, a, b: a * x + b, x, y, p0=[2.5, 1])`. For a model of a single parameter `p0` is
+a number, as SciPy allows, `curve_fit(lambda x, a: a * x, x, y, p0=2.0)`; an array there says that
+the model takes an array.
 
 This form is for one to six parameters. A model with more, or one whose number of parameters is
 not fixed, takes them all as one array, and then `p0` must be given, since it says how many there
@@ -133,7 +134,7 @@ popt, pcov = curve_fit(line, x, y, Array([1.0, 1.0]))
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
-| `p0` | The first guess, one value for each parameter; needed when the model takes one array | 1 for each |
+| `p0` | The first guess, one value for each parameter, a list or an array; needed, as an array, when the model takes one | 1 for each |
 | `sigma` | The uncertainty of each `ydata` value: each residual is divided by it | `None` |
 | `absolute_sigma` | `True` leaves `pcov` as it comes from `sigma`; `False` scales it by the reduced chi-square, the sum of squared residuals over `len(ydata) - len(p0)` | `False` |
 | `method` | Only `"lm"` is built | `"lm"` |
