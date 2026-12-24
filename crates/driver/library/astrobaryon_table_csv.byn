@@ -1,0 +1,97 @@
+"""Plain CSV files for `Table` (roadmap 4.2.6.22, decision 0100, rule 4): a line of names, then rows
+of fields split by commas. A program cannot import this file.
+
+A CSV file says nothing of units, times or positions. So a field that has one of these is an error
+that names its column, when the file is read and when it is written, where AstroPy drops the unit
+without a word. The rows are read by `<std>/astrobaryon_table_ecsv_file.byn`, as those of an ECSV
+file are, and each cell is checked against its field's type, since the file names no types either.
+"""
+
+from astrobaryon_table_columns import TableColumns
+
+
+def table_is_csv(path: str, format: str) -> bool:
+    """Whether the file `path` is a plain CSV file: `format`, what the program wrote as `format=`,
+    is one of AstroPy's two names for it, or is empty and the path ends in `.csv`."""
+    if format == "":
+        return path.lower().endswith(".csv")
+    return format == "csv" or format == "ascii.csv"
+
+
+def csv_columns(names: list[str]) -> TableColumns:
+    """The columns `names` of a CSV file, of which it says no more than that."""
+    empty = ["" for _ in names]
+    return TableColumns(
+        names.copy(), empty.copy(), empty.copy(), [False for _ in names], empty.copy(),
+        empty.copy(), [], empty.copy(), [],
+    )
+
+
+def _is_whole(text: str) -> bool:
+    """Whether `text` is a whole number that an `i64` holds."""
+    try:
+        int(text)
+        return True
+    except ValueError:
+        return False
+
+
+def _is_real(text: str) -> bool:
+    """Whether `text` is a number."""
+    try:
+        float(text)
+        return True
+    except ValueError:
+        return False
+
+
+def csv_type(known: str, text: str) -> str:
+    """The narrowest type, in ECSV's names, of a column whose cells so far are of the type `known`,
+    empty for none, and whose next cell is `text`: `bool`, `int64`, `float64` or `string`."""
+    if known == "string" or text == "":
+        return known.copy()
+    if (known == "" or known == "bool") and text in ["True", "False"]:
+        return "bool"
+    if (known == "" or known == "int64") and _is_whole(text):
+        return "int64"
+    if known != "bool" and _is_real(text):
+        return "float64"
+    return "string"
+
+
+def _bare(cell: str) -> str:
+    """The text of `cell`, a field of an ECSV file, as a field of a CSV file: in quotes only when it
+    holds a comma, a quote or a line end, or spaces at its ends, which AstroPy leaves bare and then
+    drops when it reads the file."""
+    text = cell.copy()
+    if len(cell) > 1 and cell.startswith("\""):
+        text = cell[1:-1].replace("\"\"", "\"")
+    if "," in text or "\"" in text or "\n" in text or "\r" in text or text.strip() != text:
+        return "\"" + text.replace("\"", "\"\"") + "\""
+    return text
+
+
+def csv_table_write(
+    path: str, names: list[str], datatypes: list[str], quantities: list[bool], units: list[str],
+    columns: list[list[str]], rows: int,
+) -> Raises[None, OSError | ValueError]:
+    """Writes the CSV file `path`: the line of `names`, then `rows` lines of the cells `columns`
+    holds, a list for each column, as `ecsv_write` takes them. A missing value is an empty field.
+    Raises `ValueError` for a column of `quantities`, times or positions, before anything is
+    written, and `OSError` when the file cannot be written."""
+    for at in range(len(names)):
+        found = ""
+        if datatypes[at] == "Time" or datatypes[at] == "SkyCoord":
+            found = "holds times" if datatypes[at] == "Time" else "holds positions"
+        elif quantities[at]:
+            found = f"has the unit '{units[at]}'"
+        if found != "":
+            message = f"{path}: the column '{names[at]}' {found}, which a CSV file cannot say"
+            raise ValueError(message + "; write an .ecsv file, or a plain column")
+    with open(path, "w") as out:
+        out.write(",".join([_bare(name) for name in names]) + "\n")
+        for row in range(rows):
+            cells = [_bare(column[row]) for column in columns]
+            # A row of one empty field would otherwise be a blank line, which no reader sees.
+            out.write("\"\"" if len(cells) == 1 and cells[0] == "" else ",".join(cells))
+            out.write("\n")

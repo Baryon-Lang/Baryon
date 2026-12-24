@@ -27,6 +27,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `Table.read` and `Table.write` of `astrobaryon.table` take plain CSV files, by the ending `.csv` or
+  `format="csv"`, and `Table.info` says what is in one. A CSV file holds no units, so a column with
+  a unit, times or positions is an error that names it, where AstroPy drops the unit without a word
+  ([reference](docs/reference/astrobaryon-table.md#plain-csv-files), roadmap 4.2.6.22).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

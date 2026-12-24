@@ -19,7 +19,8 @@ class TableColumns(Struct):
     """Each column's name, in the file's order."""
     types: list[str]
     """Each column's type in ECSV's names, such as `float64`; a column with more than one value in
-    a row has something after a space, `string float64[3]`."""
+    a row has something after a space, `string float64[3]`. Empty for a column of a CSV file, which
+    names no types."""
     units: list[str]
     """Each column's unit as written; empty for a column without one."""
     marked: list[bool]
@@ -111,7 +112,10 @@ def take_notes(header: InOut[TableColumns], root: YamlNode) -> None:
 def _reads(datatype: str, found: str) -> bool:
     """Whether a field of the type `datatype`, in ECSV's names, may read a column of the type
     `found`: a text from texts, a `bool` from `bool`s, a whole number from whole numbers, and a
-    float from any real number. Each cell is then checked against the field's own range."""
+    float from any real number. Any field may read a column of no type, a CSV file's. Each cell is
+    then checked against the field's own type and range."""
+    if found == "":
+        return True
     whole = found.startswith("int") or found.startswith("uint")
     if found.find(" ") >= 0:
         return False
@@ -153,7 +157,8 @@ def _placed(
             return read_position(where, stored, header.names, header.units, kept).text()
     for at in range(len(header.names)):
         if header.names[at] == name:
-            message = f"{path}: the column '{name}' holds {header.types[at]}, not positions"
+            held = "plain cells" if header.types[at] == "" else header.types[at].copy()
+            message = f"{path}: the column '{name}' holds {held}, not positions"
             raise ValueError(message + "; read it as that type and make a `SkyCoord` of it")
     there = ", ".join(header.names)
     raise ValueError(f"{path}: the table has no column '{name}'; it has {there}")
@@ -197,7 +202,8 @@ def checked_columns(
         where = f"{path}: the column '{names[index]}'"
         if datatypes[index] == "Time":
             if header.whole[at] == "":
-                message = f"{where} holds {header.types[at]}, not times"
+                held = "plain cells" if header.types[at] == "" else header.types[at].copy()
+                message = f"{where} holds {held}, not times"
                 raise ValueError(message + "; read it as that type and make a `Time` of it")
             if header.times[at] != "":
                 positions.append(at)

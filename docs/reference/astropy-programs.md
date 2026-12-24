@@ -322,7 +322,7 @@ mean galactic motion -1.0378 mas / yr
 
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
-| `Table.read("gaia.csv", format="ascii.csv")` | `catalog: DataFrame[Gaia] = DataFrame.read_csv("gaia.csv")`, with a class naming the columns | A table's columns have types, so the program names them once ([data frames](dataframes.md), [tables](astrobaryon-table.md)) |
+| `Table.read("gaia.csv", format="ascii.csv")` | `catalog: DataFrame[Gaia] = DataFrame.read_csv("gaia.csv")` or `Table.read("gaia.csv")`, with a class naming the columns | A table's columns have types, so the program names them once ([data frames](dataframes.md), [tables](astrobaryon-table.md)) |
 | `gaia["parallax"]` | `gaia.parallax` | The columns are the class's fields |
 | `np.log10(...)`, `np.median(...)` | `log10` from `math`, `median` from `stats` | The same functions, for one number and for arrays |
 

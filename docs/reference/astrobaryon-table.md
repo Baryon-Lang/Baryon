@@ -279,10 +279,10 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
   written out and its keys are fields. A column's name may be any text, such as one the program's
   user typed.
 - **The file's unit is converted to the field's**, by the number AstroPy's `to` multiplies by.
-- **`format=`** is `"ascii.ecsv"` or `"ecsv"`, `"fits"`, `"votable"`, or one of the
+- **`format=`** is `"ascii.ecsv"` or `"ecsv"`, `"csv"` or `"ascii.csv"`, `"fits"`, `"votable"`, or one of the
   formats of text at fixed places: [`"ascii.ipac"` and its sisters](fixed-width-tables.md), and
   [`"ascii.cds"` and `"ascii.mrt"`](machine-readable-tables.md). It may be left out when the path ends
-  in `.ecsv`, in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small letters or capitals.
+  in `.ecsv`, in [`.csv`](#plain-csv-files), in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small letters or capitals.
 - **`readme=`** names the file that describes the table of a catalog of the CDS
   ([A catalog with a ReadMe](machine-readable-tables.md#a-catalog-with-a-readme)).
 
@@ -333,6 +333,43 @@ reading `when` as text or `place.ra` as an angle would lose them. AstroPy's `Ang
 A file that is not ECSV, a header that cannot be read, a row with too few or too many fields and a
 quote that is never closed are `ValueError`s that name the file; a cell that is not a value of its
 field's type is one that names the column and the row.
+
+## Plain CSV files
+
+`Table.read("survey.csv")` and `Table.write(stars, "out.csv")` take a plain CSV file, as AstroPy's do:
+a line of names, then rows of fields split by commas.
+
+```python
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    name: str
+    mag: f64
+    visits: i64 | None
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = Table.read("survey.csv")
+    Table.write(stars[stars.mag < 15.0], "bright.csv", overwrite=True)
+```
+
+- **A CSV file says nothing of units, times or positions**, so a field that has one is a
+  `ValueError` that names the column, when the file is read and when it is written. AstroPy writes
+  such a column and drops its unit without a word. To add units to the columns of a CSV file, read
+  them as numbers and use [`assign`](#columns-with-units).
+- **The file names no types**, so each cell is checked against its field's type, and one that is no
+  value of it is a `ValueError` that names the column and the row.
+- **An empty field is `None`** in a column that may hold it. In a `str` column it is the empty text,
+  and in a plain column of numbers an error.
+- **`Table.info("survey.csv")`** gives each column the narrowest type that reads all its cells:
+  `bool` for `True` and `False`, `int64`, `float64` or `string`. Its `struct` writes the class to paste.
+- **An ECSV file named `.csv`** is a `ValueError` that names `format="ecsv"`, which reads it with its
+  units.
+- **Text comes back as it was**, but for `None` and the empty text, which are one empty field, and a
+  carriage return beside a line end. Spaces at the ends of a text are kept, in quotes.
+
+[`DataFrame.read_csv`](csv-files.md) reads the same files, larger ones faster, on every core.
 
 ## `Table.write`
 

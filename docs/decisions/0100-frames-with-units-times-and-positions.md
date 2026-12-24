@@ -47,7 +47,10 @@ near = stars[stars.parallax > 10.0 * u.mas]
 4. **Files.** `Table.read` and `Table.write` do ECSV first, then FITS, with units from `TUNITn`,
    then VOTable, chosen by the file's ending or `format=`. `fits.getdata`, `read_csv`, `to_csv` and
    Parquet keep to plain columns; a unit, time or position column there is a compile error that
-   names `Table`.
+   names `Table`. `Table` also takes a plain CSV file, by the ending `.csv` or `format="csv"`, for
+   columns without units: a field with a unit, a time or a position is a `ValueError` that names the
+   column, in both directions, and an ECSV file named `.csv` is one that names `format="ecsv"`
+   (card 301).
 5. **Names.** `columns={"b_v": "B-V"}` on `Table.read` and `Table.write` ties a field to a column
    whose name is not a Baryon name. The column's name may be any text, including one the program
    gets from its user. A field whose column the file lacks is a `ValueError` that lists the columns

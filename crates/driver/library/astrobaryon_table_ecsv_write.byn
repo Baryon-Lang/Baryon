@@ -17,6 +17,7 @@ from os import ErrorKind
 from pathlib import Path
 
 from astrobaryon_table_cds_write import cds_write
+from astrobaryon_table_csv import csv_table_write, table_is_csv
 from astrobaryon_table_ecsv_file import ecsv_format
 from astrobaryon_table_stored import written_columns, written_objects
 from astrobaryon_table_text import table_is_text
@@ -86,9 +87,10 @@ def ecsv_write(
     columns: list[list[str]],
     rows: int,
 ) -> Raises[None, OSError | ValueError]:
-    """Writes the file `path`, a VOTable by `votable_write` or a table of text by `text_write` or
-    `cds_write` when it is one, or ECSV: the header, which gives each column's name, unit and type,
-    the line of names, then `rows` lines of the cells `columns` holds, a list for each column.
+    """Writes the file `path`, a VOTable by `votable_write`, a table of text by `text_write` or
+    `cds_write` or a CSV file by `csv_table_write` when it is one, or ECSV: the header, which gives
+    each column's name, unit and type, the line of names, then `rows` lines of the cells
+    `columns` holds, a list for each column.
     `kinds` holds the format, scale and precision of each column of times, as `iso tdb 3`, what
     `ecsv_position_kind` says of each of positions, whose cells are those of one part after another,
     and an empty text
@@ -101,12 +103,15 @@ def ecsv_write(
     """
     votable = table_is_votable(path, format)
     text = table_is_text(format)
-    if not votable and not text:
+    plain = table_is_csv(path, format)
+    if not votable and not text and not plain:
         ecsv_format(path, format)
     if not overwrite and Path(path).exists():
         message = f"File {path} already exists. If you mean to replace it then use the "
         message = message + "argument \"overwrite=True\"."
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+    if plain:
+        return csv_table_write(path, names, datatypes, quantities, units, columns, rows)
     if votable or text:
         if text:
             no_objects(path, names, datatypes, format)

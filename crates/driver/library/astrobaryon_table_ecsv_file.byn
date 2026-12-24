@@ -11,9 +11,13 @@ double quote; blank lines and lines that start with `#` are skipped; every row h
 each column. An empty field, `""`, is a missing value: `None` in a field that may be, NaN in a
 column of floats, and an empty text in a column of `str`. Two things differ from AstroPy, so that
 no text changes: spaces inside the quotes of a field are kept, and so is a carriage return.
+
+A plain CSV file (`<std>/astrobaryon_table_csv.byn`) is opened here too: its first line gives the
+names, and a line that starts with `#` is a row like any other.
 """
 
 from astrobaryon_table_columns import TableColumns, take_notes
+from astrobaryon_table_csv import csv_columns, table_is_csv
 from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode
 from yaml_reader import read_yaml
 
@@ -34,6 +38,8 @@ class EcsvFile(Struct):
     """What the header says about the columns."""
     split: int
     """The byte that separates the fields of a row, a space or a comma."""
+    plain: bool
+    """Whether it is a plain CSV file, in which `#` starts no line to skip."""
     data: Array[u8, 1]
     """The file's bytes. `ecsv_row` takes the quotes out of each row it reads."""
     at: int
@@ -50,16 +56,13 @@ def ecsv_format(path: str, format: str) -> Raises[None, ValueError]:
         return
     if format != "":
         message = f"{path}: `Table` has no format '{format}' yet"
-        message += "; it has 'ascii.ecsv', 'fits', 'votable', 'ascii.ipac', 'ascii.cds',"
+        message += "; it has 'ascii.ecsv', 'csv', 'fits', 'votable', 'ascii.ipac', 'ascii.cds',"
         message += " 'ascii.mrt', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and"
         message += " 'ascii.fixed_width_no_header'"
         raise ValueError(message)
     if not path.lower().endswith(".ecsv"):
         message = f"{path}: the file's name does not say its format"
-        if path.lower().endswith(".csv") and format == "":
-            message = f"{path}: a CSV file says nothing of units"
-            raise ValueError(message + "; read it with `DataFrame.read_csv`, then add them")
-        raise ValueError(message + "; end it in .ecsv, .fits or .vot, or give `format=`")
+        raise ValueError(message + "; end it in .ecsv, .csv, .fits or .vot, or give `format=`")
 
 
 def _line_end(data: Array[u8, 1], start: int) -> int:
@@ -128,7 +131,7 @@ def _read_header(
     that lists no columns."""
     if len(lines) == 0 or not _is_version(lines[0]):
         message = f"{path}: not an ECSV file, whose first line is '# %ECSV' and a version"
-        raise ValueError(message + "; `DataFrame.read_csv` reads a CSV file")
+        raise ValueError(message + "; `format=\"csv\"` reads a CSV file")
     try:
         root = read_yaml([lines[at].copy() for at in range(1, len(lines))])
     except ValueError as error:
@@ -169,18 +172,19 @@ def _read_header(
             header.units.append(unit.copy())
             header.marked.append(True)
     take_notes(header, root)
-    return EcsvFile(header, split, data, start, 0)
+    return EcsvFile(header, split, False, data, start, 0)
 
 
-def _next_row(data: Array[u8, 1], start: int) -> int:
-    """Where the first line from byte `start` on that holds a row starts: blank lines, and lines
-    whose first character is `#`, are skipped. The end of `data` when none is left."""
+def _next_row(data: Array[u8, 1], start: int, plain: bool) -> int:
+    """Where the first line from byte `start` on that holds a row starts: blank lines, and unless
+    `plain` lines whose first character is `#`, are skipped. The end of `data` when none is
+    left."""
     at = start
     while at < len(data):
         first = _after_blanks(data, at)
         if first < len(data):
             byte = int(data[first])
-            if byte != _HASH and byte != _LINE and byte != _RETURN:
+            if (plain or byte != _HASH) and byte != _LINE and byte != _RETURN:
                 return at
         at = _line_end(data, first) + 1
     return len(data)
@@ -238,18 +242,45 @@ def _row(data: InOut[Array[u8, 1]], start: int, fields: InOut[list[int]], split:
     return at + 1
 
 
+def _csv_open(path: str, data: Owned[Array[u8, 1]]) -> Raises[EcsvFile, ValueError]:
+    """The plain CSV file `path`, whose bytes are `data`, up to its first row. Raises `ValueError`
+    for a file with no line of names, and for an ECSV file under the name of a CSV file, whose
+    units would be lost."""
+    lines, _ = _header_lines(data)
+    if len(lines) > 0 and _is_version(lines[0]):
+        message = f"{path}: this is an ECSV file, whose header says more than a CSV file's"
+        raise ValueError(message + "; read it with `format=\"ecsv\"`")
+    # Spreadsheets begin a file with the three bytes that say it is UTF-8.
+    marked = len(data) > 2 and data[0] == u8(239) and data[1] == u8(187) and data[2] == u8(191)
+    fields: list[int] = []
+    at = _next_row(data, 3 if marked else 0, True)
+    if at < len(data):
+        at = _row(data, at, fields, _COMMA)
+    if len(fields) == 0 or at < 0:
+        raise ValueError(f"{path}: the file has no line of names")
+    names: list[str] = []
+    for index in range(0, len(fields), 2):
+        names.append(data[fields[index] : fields[index + 1]].decode())
+    return EcsvFile(csv_columns(names), _COMMA, True, data, at, 0)
+
+
 def ecsv_open(path: str, format: str) -> Raises[EcsvFile, OSError | ValueError]:
-    """Reads the file `path` and its header, up to its first row. Raises `OSError` when the file
-    cannot be read, and `ValueError`, naming the file, when it is not UTF-8 or not ECSV, or when the
+    """Reads the file `path`, ECSV or plain CSV, and its header, up to its first row. Raises
+    `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is not UTF-8 or not
+    ECSV, or when the
     line of names above the rows is not the header's."""
-    ecsv_format(path, format)
+    plain = table_is_csv(path, format)
+    if not plain:
+        ecsv_format(path, format)
     data = Array.fromfile(path, u8)
     # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
     data.decode()
+    if plain:
+        return _csv_open(path, data)
     lines, start = _header_lines(data)
     file = _read_header(path, lines, data, start)
     fields: list[int] = []
-    file.at = _next_row(file.data, file.at)
+    file.at = _next_row(file.data, file.at, False)
     if file.at < len(file.data):
         file.at = _row(file.data, file.at, fields, file.split)
     same = len(fields) == 2 * len(file.columns.names)
@@ -272,7 +303,7 @@ def ecsv_row(
     than the table has columns."""
     while len(fields) > 0:
         fields.pop()
-    file.at = _next_row(file.data, file.at)
+    file.at = _next_row(file.data, file.at, file.plain)
     if file.at >= len(file.data):
         return False
     file.at = _row(file.data, file.at, fields, file.split)

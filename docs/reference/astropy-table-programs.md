@@ -250,7 +250,7 @@ True
 
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
-| `QTable.read("log.csv")` | `DataFrame.read_csv("log.csv")` | A CSV file has no units, so it is a plain frame until the program adds them |
+| `QTable.read("log.csv")` | `DataFrame.read_csv("log.csv")`, or `Table.read("log.csv")` | A CSV file has no units, so it is a plain frame until the program adds them |
 | `log["exptime"].unit = u.s` | `exptime=entries.exptime * u.s` in `assign` | A column's unit is part of its type |
 | `for night in log.group_by("night").groups` | `for day, group in log.groupby("night")` | pandas's name, and the key comes with each group. `log.groupby("night").agg(first=("start", "min"))` gives a frame with a row for each night instead |
 | `astropy_native=True` | Not needed | `Table.read` reads a column of times when the field is a `Time` |
