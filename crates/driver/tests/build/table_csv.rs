@@ -130,3 +130,33 @@ fn a_table_reads_and_writes_plain_csv() -> io::Result<()> {
     assert_eq!(written, [PLAIN_WRITTEN.as_bytes()]);
     Ok(())
 }
+
+/// `Table.info` calls a column of names such as `12_3` text, as `AstroPy` does, where Python's `int`
+/// and `float` would take them as numbers that `Table.read` then refuses.
+#[test]
+fn cells_with_underscores_are_text() -> io::Result<()> {
+    let program = r#"
+from astrobaryon.table import Table
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("names.csv", "w") as out:
+        out.write("name,mixed,real,n\n12_3,1,1_0.5,4\n1_000,2_0,2.5,5\n")
+    print(Table.info("names.csv"))
+"#;
+    let (printed, _) = run("table_csv_underscores", program, &[], &[])?;
+    let columns: Vec<Vec<&str>> = printed
+        .lines()
+        .skip(2)
+        .take(4)
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    let expected = [
+        ["name", "string"],
+        ["mixed", "string"],
+        ["real", "string"],
+        ["n", "int64"],
+    ];
+    assert_eq!(columns, expected);
+    Ok(())
+}
