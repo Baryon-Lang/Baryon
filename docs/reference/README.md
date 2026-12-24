@@ -144,6 +144,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Helpers, integrals, elliptic functions and polynomials](special-integrals-and-polynomials.md) | Everyday helpers, exponential integrals, zeta, the dilogarithm, Lambert W, elliptic integrals and functions, orthogonal polynomials, Gauss quadrature |
 | [Numerical integration](integration.md) | The `integrate` module: SciPy's `quad` on finite and infinite intervals and the fixed rules `trapezoid`, `cumulative_trapezoid`, `simpson` and `romb`, with SciPy's bits |
 | [Solving differential equations](differential-equations.md) | `solve_ivp`: RK45 and DOP853, tolerances, output times, dense output and events |
+| [`odeint`](odeint.md) | SciPy's older solver, LSODA: its arguments, stiff equations and Jacobians with a band |
 | [Interpolation](interpolation.md) | The `interpolate` module: SciPy's `CubicSpline` with its four `bc_type` names, `PchipInterpolator`, `Akima1DInterpolator` and `PPoly`, with their derivatives, antiderivatives and integrals, with SciPy's bits |
 | [FITPACK splines](fitpack-splines.md) | `splrep`, `splev`, `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: FITPACK's smoothing splines with SciPy's bits, their methods, the errors and the differences from SciPy |
 | [Grid interpolation](grid-interpolation.md) | `RegularGridInterpolator` and `interpn`: data on a 2-D grid interpolated linearly or by the nearest point, with SciPy's bits, the errors and the differences from SciPy |

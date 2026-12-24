@@ -1,0 +1,69 @@
+"""What LSODA knows of the solution (roadmap 3.19.12), ODEPACK's Nordsieck array. An internal file.
+
+Row `k` is the k-th derivative times `h**k / k!`, for the step `h`: a new step only scales the rows,
+and the solution a step on is their sum.
+"""
+
+from math import fabs
+
+
+class History(Struct):
+    """The solution at a time, with its scaled derivatives."""
+
+    rows: Array[f64, 2]
+    """The solution, then each derivative."""
+    weights: Array[f64, 1]
+    """1 over the allowed error of each component."""
+
+    def weigh(self: InOut[Self], rtol: f64, atol: f64) -> bool:
+        """Sets `weights` by the size of the solution; `False` if an error allowed is zero."""
+        for i in range(len(self.weights)):
+            allowed = rtol * fabs(self.rows[0, i]) + atol
+            if allowed <= 0.0:
+                return False
+            self.weights[i] = 1.0 / allowed
+        return True
+
+    def length(self, values: Array[f64, 1]) -> f64:
+        """The largest of `values`, each as a part of its allowed error."""
+        most = 0.0
+        for i in range(len(values)):
+            most = max(most, fabs(values[i]) * self.weights[i])
+        return most
+
+    def row_length(self, row: int) -> f64:
+        """`length` of a row."""
+        most = 0.0
+        for i in range(len(self.weights)):
+            most = max(most, fabs(self.rows[row, i]) * self.weights[i])
+        return most
+
+    def carry(self, s: f64, order: int, y: InOut[Array[f64, 1]]):
+        """Writes into `y` the solution `s` steps on."""
+        for i in range(len(y)):
+            y[i] = self.rows[order, i]
+        for k in range(order - 1, -1, -1):
+            for i in range(len(y)):
+                y[i] = self.rows[k, i] + s * y[i]
+
+    def stretch(self: InOut[Self], ratio: f64, order: int):
+        """Scales the derivatives for a step `ratio` times as long."""
+        power = 1.0
+        for k in range(1, order + 1):
+            power *= ratio
+            for i in range(len(self.weights)):
+                self.rows[k, i] *= power
+
+    def predict(self: InOut[Self], order: int):
+        """Carries every row one step on."""
+        for first in range(order - 1, -1, -1):
+            for k in range(first, order):
+                for i in range(len(self.weights)):
+                    self.rows[k, i] += self.rows[k + 1, i]
+
+    def retract(self: InOut[Self], order: int):
+        """Undoes `predict`."""
+        for first in range(order - 1, -1, -1):
+            for k in range(first, order):
+                for i in range(len(self.weights)):
+                    self.rows[k, i] -= self.rows[k + 1, i]
