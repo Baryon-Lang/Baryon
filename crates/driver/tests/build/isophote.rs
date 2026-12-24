@@ -1,10 +1,9 @@
 //! Photutils-Baryon's isophotes, `photutils.isophote` (roadmap 4.7.13), against the samples,
-//! harmonic fits and image fits Photutils 3.1.1 recorded in `tests/fixtures/isophote/`, and the
-//! module's errors. The samples are correctly rounded sines and cosines in Photutils' order, and
-//! the harmonic fits are MINPACK's `lmdif` with `leastsq`'s covariance in the order of the
-//! `OpenBLAS` that `SciPy` ships, so they are Photutils' to the last bit.
+//! harmonic fits and image fits Photutils 3.2.0 recorded in `tests/fixtures/isophote/`, the faults
+//! of 3.1.1 that 3.2.0 fixed (roadmap 4.7.65), and the module's errors.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::{BARYON, baryon_build, build_runtime, package, stderr};
 use std::fs;
 use std::io;
@@ -12,18 +11,19 @@ use std::path::Path;
 use std::process::Command;
 
 /// The bounds `sample.byn` reads, both relative: samples, means and gradients, then harmonic fits.
-/// Both are 0, every bit, on every platform, since Baryon's maths functions are correctly rounded
-/// (roadmap 3.31.3).
-const SAMPLE_TOLERANCE: &str = "0 0";
+/// Photutils fits its harmonics by singular values and Baryon by orthogonal columns, so the last
+/// digits differ (roadmap 4.7.65).
+const SAMPLE_TOLERANCE: &str = "1e-12 1e-11";
 
-/// The two numbers `fit.byn` reads: `0 0`, every bit. Each fit iterates, so one other last bit in
-/// a maths function could steer it to a slightly different stop; Baryon's are correctly rounded on
-/// every platform (roadmap 3.31.3).
-const FIT_TOLERANCE: &str = "0 0";
+/// The two bounds `fit.byn` reads: a quantity's, against its size or its own stated error, and a
+/// model image's, relative. Each fit iterates to a stop, which carries the harmonics' last digits
+/// further; an isophote that they would steer elsewhere is marked `unsteady` by the recorder and
+/// not compared.
+const FIT_TOLERANCE: &str = "1e-6 1e-8";
 
-/// `EllipseSample` and the harmonic fits give Photutils' values, to the last bit, in 60 recorded
-/// cases: every integrator, mask or none, ellipses on, partly off and wholly off the image, linear
-/// and geometric steps and up to three passes of clipping.
+/// `EllipseSample` and the harmonic fits give Photutils' values in 60 recorded cases: every
+/// integrator, mask or none, ellipses on, partly off and wholly off the image, linear and geometric
+/// steps and up to three passes of clipping.
 #[test]
 fn samples_and_harmonics_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/isophote/sample.byn");
@@ -39,12 +39,11 @@ fn samples_and_harmonics_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
-/// `Ellipse.fit_image` gives Photutils' isophotes, to the last bit, all 34 quantities of each, in
-/// 40 recorded fits of galaxy images: every integrator, masks, fixed parameters, linear and
-/// geometric steps, inner and outer limits and isophotes measured without fitting, in a debug and
-/// a release build (roadmap 1.9.2045); and `build_ellipse_model` of every fifth fit gives
-/// Photutils' image to the last bit too, and `find_center` finds Photutils' centres, or raises its
-/// error, from five starts on each image.
+/// `Ellipse.fit_image` gives Photutils' isophotes, all 34 quantities of each, in 40 recorded fits
+/// of galaxy images: every integrator, masks, fixed parameters, linear and geometric steps, inner
+/// and outer limits and isophotes measured without fitting, in a debug and a release build
+/// (roadmap 1.9.2045); `build_ellipse_model` of every fifth fit gives Photutils' image, and
+/// `find_center` finds Photutils' centres from five starts on each image.
 #[test]
 fn image_fits_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/isophote/fit.byn");
@@ -80,10 +79,8 @@ fn bad_isophote_arguments_raise_their_errors() -> io::Result<()> {
         include_str!("../fixtures/isophote/errors.byn"),
         "mask must have the same shape as the image\n\
          17 0 nan nan None\n\
-         Improper input: func input vector length N=5 must not exceed func output vector \
-         length M=4\n\
-         Improper input: func input vector length N=3 must not exceed func output vector \
-         length M=2\n",
+         At least 5 data points are required for the harmonic fit, got 4\n\
+         At least 3 data points are required for the harmonic fit, got 2\n",
     )
 }
 
@@ -98,15 +95,56 @@ fn isophote_names_are_photutils() -> io::Result<()> {
     )
 }
 
+/// What Photutils 3.1.1 got wrong and 3.2.0 fixed: centres half a pixel off with the nearest
+/// pixel and from `find_center`, settings that stayed in the caller's ellipse, an ellipticity
+/// held at 0, a first ellipse that is a circle, a masked central pixel, pixels of NaN, images with
+/// no isophotes, and the model of a galaxy whose angle is near 0 (roadmap 4.7.65).
+#[test]
+fn isophote_faults_fixed_in_photutils_3_2_are_not_here() -> io::Result<()> {
+    let small = "AstropyUserWarning: Too small sample to warrant a fit. SMA is ";
+    let failed = "AstropyUserWarning: No meaningful fit was possible. The first isophote (sma=8.0) \
+                  failed with stop code ";
+    let inner = [
+        "0.982767788589379",
+        "0.8934252623539809",
+        "0.8122047839581644",
+        "0.738367985416513",
+        "0.6712436231059209",
+        "0.6102214755508372",
+        "0.5547467959553065",
+        "0.5043152690502787",
+    ]
+    .map(|sma| format!("{small}{sma}\n"))
+    .concat();
+    let warnings = format!(
+        "{inner}\
+         AstropyUserWarning: Input image contains nonfinite values (NaN or inf) that were \
+         automatically masked.\n\
+         {failed}5 because the ellipse diverged or no meaningful intensity gradient could be \
+         measured. Check the starting ellipse, or try a slightly different sma0.\n\
+         {small}8.0\n\
+         {failed}3 because it has too few valid data points or its harmonic fit failed. Check \
+         that the starting ellipse is inside the image and that its data are not masked.\n"
+    );
+    prints_and_warns(
+        "photutils-isophote-faults",
+        include_str!("../fixtures/isophote/faults.byn"),
+        include_str!("../fixtures/isophote/faults.txt"),
+        &warnings,
+    )
+}
+
 /// Fits that Photutils never returns from end, and arguments that cannot be sampled or drawn
 /// raise where they hung or stopped the program (roadmap 1.9.1281 to 1.9.1289, Neon's issues
 /// #1817 to #1825).
 #[test]
 fn isophotes_at_the_edges_of_their_arguments_end_or_raise() -> io::Result<()> {
-    prints(
+    prints_and_warns(
         "photutils-isophote-limits",
         include_str!("../fixtures/isophote/limits.byn"),
         include_str!("../fixtures/isophote/limits.txt"),
+        "AstropyUserWarning: Too small sample to warrant a fit. SMA is 55.0\n\
+         AstropyUserWarning: Too small sample to warrant a fit. SMA is 33.75\n",
     )
 }
 
