@@ -19,6 +19,26 @@ def shown(label: str, fit: Gaussian1D, info: TRFFitInfo | None, unit: f64):
     print(label, values, "+/-", errors)
 
 
+def held(level: f64) -> Raises[None, ValueError | NonFiniteValueError]:
+    """Fits the place and width of a line of height `level` whose amplitude has bounds or is fixed,
+    so that every other derivative is a brightness squared."""
+    x = Array.linspace(0.0, 20.0, 41)
+    y = Gaussian1D(level, 9.3, 1.7)(x)
+    start = Gaussian1D(1.1 * level, 8.5, 2.0)
+    start.amplitude.min = 0.6 * level
+    start.amplitude.max = 1.3 * level
+    for fixed in [False, True]:
+        if fixed:
+            start.amplitude.value = level
+        start.amplitude.fixed = fixed
+        fit = TRFLSQFitter()(start, x, y)
+        box = DogBoxLSQFitter()(start, x, y)
+        print(
+            f"held {level} {fit.mean.value:.5f} {fit.stddev.value:.5f}",
+            f"{box.mean.value:.5f} {box.stddev.value:.5f}",
+        )
+
+
 def main() -> Raises[None, ValueError | NonFiniteValueError]:
     x = Array.linspace(0.0, 20.0, 41)
     line = Gaussian1D(3.0, 9.3, 1.7)(x)
@@ -57,3 +77,5 @@ def main() -> Raises[None, ValueError | NonFiniteValueError]:
             f"star {found.amplitude.value / unit:.6f} {found.x_mean.value:.6f}",
             f"{found.y_mean.value:.6f} {found.x_stddev.value:.6f} {found.theta.value:.6f}",
         )
+    for level in [3.0, 3.0e-2, 3.0e-3, 3.0e-4, 3.0e-5, 3.0e-6, 3.0e-17]:
+        held(level)

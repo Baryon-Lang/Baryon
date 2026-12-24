@@ -112,7 +112,7 @@ made for numbers near 1. They stop, and report success, once every derivative of
 is below 1e-8, so AstroPy gives back the model it was given for such a spectrum, unless `weights`
 bring the residuals near 1. Past some 1e14 their steps no longer move a place or a width.
 
-Baryon counts data whose largest value, or largest weighted value, is below about 1e-6 (2⁻²⁰) or
+Baryon counts data whose largest value, or largest weighted value, is below about 0.008 (2⁻⁷) or
 above about 1e12 (2⁴⁰) in a unit near that value, a power of two, so that nothing is rounded. The
 parameters in the data's unit, such as an amplitude, are counted in it too: those whose derivatives
 come nearer to 1 by it. `fit_info` is in your units again; its `optimality` is then the largest

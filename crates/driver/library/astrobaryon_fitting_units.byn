@@ -17,7 +17,9 @@ from astrobaryon_fitting_solvers import Run
 from optimize_least_squares import LeastSquaresResult
 from optimize_trf_bounds import approx_jacobian_2pt
 
-LEAST: Final = 2.0**-20  # about 1e-6; there a fit still agrees with one near 1 to about 1e-4
+# About 0.008. A derivative by a place is a brightness squared, and where the amplitude is bounded
+# or fixed there is no other: below some 1e-3 all can be under 1e-8 far from the best fit.
+LEAST: Final = 2.0**-7
 MOST: Final = 2.0**40  # about 1e12; there a fit still agrees with one near 1 to rounding
 WIDEST: Final = 2.0**1000  # the largest unit and one over the smallest, so 1 / unit is finite
 
