@@ -145,7 +145,9 @@ def main() -> None:
   and for a `T | None`, `f"{x}"` writes what `print` does.
 - **The signature is `def __str__(self) -> str`.** Neither method may take anything else or raise.
   A field that is a `str` is returned as a copy, `return self.name.copy()`.
-- **An error that ends the program** is reported by its `__repr__`.
+- **An error that ends the program** is printed with its class and what its `__str__` returns,
+  `error: Unstable: diverged at step 4`, or without one as its `__repr__` writes it
+  ([What an error prints](errors.md#what-an-error-prints)).
 - **An error class, a generic class and a `Copy` class** define them the same way. An embedded
   struct's are not taken over: the outer class defines its own.
 - **A method that writes its own value**, `f"{self}"` inside `__str__`, would never end. The program

@@ -132,7 +132,7 @@ program names it: after `rng = random.Random(42)`, each is a method of `rng`.
 | `randrange(stop)`, `randrange(start, stop, step=1)` | One of the numbers of that `range` |
 | `getrandbits(k)` | An `int` of `k` random bits, at most 63 |
 | `choice(seq)` | A copy of one value of a list |
-| `choices(population, weights=None, k=1)` | A list of `k` values, the same one more than once too, as likely as the list `weights` says |
+| `choices(population, weights=None, *, k=1)` | A list of `k` values, the same one more than once too, as likely as the list `weights` says |
 | `sample(population, k)` | A list of `k` values from different places of the list |
 | `shuffle(x)` | Nothing: puts the list `x` in a random order in place |
 | `gauss(mu=0.0, sigma=1.0)`, `normalvariate(mu=0.0, sigma=1.0)` | The normal distribution, by two methods with different numbers |
