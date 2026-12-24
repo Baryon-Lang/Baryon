@@ -140,11 +140,7 @@ impl<'db> Body<'db> {
                 self.module_of(many.file)?;
                 let same = (one.file, one.name) == (many.file, many.name);
                 let each = embed::lookup(self.db, self.lowerer.package, many, "each");
-                let when = if gap {
-                    ", where it is not `None`"
-                } else {
-                    ""
-                };
+                let when = if gap { ", where it is not `None`" } else { "" };
                 (same && matches!(each, Lookup::Found { .. })).then(|| {
                     format!(
                         "one `{}` holds them all: `{value}.each()` gives them as a list{when}",
@@ -157,8 +153,8 @@ impl<'db> Body<'db> {
                 .starts_with("datetime")
                 .then(|| format!("`str({value})` is its text")),
             (TypeKind::Struct(class), TypeKind::Str) if !gap => {
-                let zone =
-                    self.module_of(class.file)? == "datetime" && self.class_name(class) == "timezone";
+                let zone = self.module_of(class.file)? == "datetime"
+                    && self.class_name(class) == "timezone";
                 // The first argument of `t.to_datetime` was this choice in 0.5.0.
                 let leap = ["\"silent\"", "\"warn\"", "\"raise\""].contains(&value);
                 zone.then(|| {
