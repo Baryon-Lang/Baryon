@@ -281,7 +281,7 @@ Rules:
 | Comparisons, chained: `0 <= i < n` | yes | As in Python, each operand is evaluated once |
 | `and`, `or`, `not` | yes | Operands are `bool` |
 | `is None`, `is not None` | yes | `is` and `is not` compare only with `None` |
-| `in`, `not in` | yes | On lists, strings, tuples and dicts; [on a tuple](collection-types.md#comparing-tuples-and-lists), an item of any type |
+| `in`, `not in` | yes | On lists, strings, tuples, dicts and sets; [on a tuple](collection-types.md#comparing-tuples-and-lists), an item of any type |
 | Conditional `a if c else b` | yes | |
 | Calls with positional and keyword arguments | yes | Each keyword at most once; `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
 | Attributes `a.b`, subscripts `a[i, j]`, slices `a[1:n, ::2]` | yes | See [Arrays](arrays.md); on a class, [Indexing on classes](class-indexing.md) |
@@ -289,8 +289,8 @@ Rules:
 | List comprehensions `[f(x) for x in xs if p(x)]` | yes | Produce a `list` |
 | Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
+| Set displays `{1, 2}`, set comprehensions | yes | [Sets](collection-types.md#sets) |
 | Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any` or `all`. See [Generators in `sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all) |
-| Set displays, set comprehensions | no | Not in version 0 |
 | Assignment expressions `x := e` | no | |
 | `lambda` | no | |
 
@@ -363,9 +363,10 @@ def main():
 | A struct or an error | The type's name, then each field by name, in declaration order: `Point(x=1.0, y=2.0)`, as a Python dataclass prints |
 | A list | `[1, 2, 3]`; the empty list is `[]` |
 | A dict | `{'a': 1, 'b': 2}`, its entries in insertion order; the empty dict is `{}` |
+| A set | `{1, 2}`, its elements in the order they were added; the empty set is `set()` |
 | An `Array` or `Fixed` array | As NumPy prints an `ndarray`: `[1.  2.5]`, rows on their own lines, only the corners of more than 1000 elements ([Printing arrays](array-functions.md#printing)) |
 
-Inside a tuple, a struct, a list or a dict, each item, field, element, key and value is written as Python's `repr` writes it, so a
+Inside a tuple, a struct, a list, a dict or a set, each item, field, element, key and value is written as Python's `repr` writes it, so a
 `str` is quoted: `('argon', 39.95)`, `Atom(name='argon')`, `['He', 'Ne']`, `{'Ar': 39.948}`. A string holding a single quote and
 no double quote is quoted with double quotes, `"it's"`, as in Python. A generic struct prints
 without its type arguments, `Pair(first=1, second=2)`, and an enum member prints `Phase.GAS`

@@ -5,20 +5,6 @@ error: `lambda` is not supported
   |              ^^^^^^^^^^^^^^^
   = note: pass a function defined with `def` at the top level of the module instead
 
-error: sets are not supported yet
- --> expressions.byn:4:14
-  |
-4 |     unique = {1, 2}
-  |              ^^^^^^
-  = note: sets are not in version 0; use a `list`
-
-error: sets are not supported yet
- --> expressions.byn:5:15
-  |
-5 |     squares = {x * x for x in items}
-  |               ^^^^^^^^^^^^^^^^^^^^^^
-  = note: sets are not in version 0; use a `list`
-
 error: generator expressions are not supported
  --> expressions.byn:7:17
   |

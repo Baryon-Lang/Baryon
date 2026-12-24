@@ -110,6 +110,9 @@ impl<'db> Body<'db> {
             self.used_receiver(value, base, &callee);
             return result;
         }
+        if let Some(item) = base.set_item(self.db) {
+            return self.set_method(node, (value, base), item, &callee, arguments);
+        }
         if let &TypeKind::Dict { key, value: held } = base.kind(self.db) {
             return self.dict_method(node, (value, base), (key, held), &callee, arguments);
         }
