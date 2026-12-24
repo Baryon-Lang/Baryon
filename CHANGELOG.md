@@ -2303,6 +2303,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Smaller arrays from `Array.zeros` too, of 2.5 MiB or more: the first `prange` loop that adds into one
   takes 0.5 ms for 640 by 640 numbers on four cores, 0.8 in 0.5.0, and 4.9 for 2048 by 2048, 8.9 in
   0.5.0. The same holds on a Linux that is set to give no large pages (roadmap 2.59).
+- `a.copy()` of more than about 100 MB, as of an 8192 by 8192 array of `f64`, is as fast as in 0.5.0:
+  0.15 s where it took 0.22 since that change (roadmap 2.60).
 
 ### Fixed
 
