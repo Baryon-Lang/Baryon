@@ -70,8 +70,8 @@ Fourier transform of `2 * n` points does.
 ## The order of frequencies
 
 A transform gives the frequencies from 0 up, then the negative ones. `fftshift` puts 0 in the
-middle, for a plot or a picture, and `ifftshift` puts it back; the two differ for an odd length. Both take a
-vector or a matrix.
+middle, for a plot or a picture, and `ifftshift` puts it back; the two differ for an odd length.
+Both take a vector or a matrix.
 
 ## Accuracy
 
