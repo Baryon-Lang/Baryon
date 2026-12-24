@@ -1,6 +1,9 @@
 //! Python's small modules built and run, against what Python 3.13 prints for the same program.
 
 use super::examples::prints;
+use super::{BARYON, build_runtime, package, panic_report, stderr};
+use std::io;
+use std::process::Command;
 
 /// The named sets of characters of `string`, and `capwords` (roadmap 1.7.114).
 #[test]
@@ -22,4 +25,45 @@ fn reduce_combines_as_pythons() {
         include_str!("../fixtures/everyday_modules/functools.txt"),
     )
     .unwrap();
+}
+
+/// The functions of whole numbers of `math`, at 0, with negative numbers and at the largest
+/// results an `int` holds, and `prod` (roadmap 1.7.122).
+#[test]
+fn whole_number_maths_is_exact() {
+    prints(
+        "module-math-integers",
+        include_str!("../fixtures/everyday_modules/math_integers.byn"),
+        include_str!("../fixtures/everyday_modules/math_integers.txt"),
+    )
+    .unwrap();
+}
+
+/// A result past the largest `int` panics, in a `--release` build too, where a plain `*` wraps.
+#[test]
+fn a_factorial_too_large_panics() -> io::Result<()> {
+    let program = "\
+from math import factorial
+
+
+def main():
+    print(factorial(21))
+";
+    let directory = package("large-factorial", &[("main.byn", program)])?;
+    build_runtime();
+    let executable = directory.join("release");
+    let output = Command::new(BARYON)
+        .args(["build", "--release"])
+        .arg(directory.join("package"))
+        .arg(&executable)
+        .output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(!ran.status.success());
+    let report = panic_report(&ran);
+    assert!(
+        report.starts_with("panic: assertion failed: integer overflow"),
+        "{report}"
+    );
+    Ok(())
 }

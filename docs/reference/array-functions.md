@@ -143,6 +143,7 @@ for real numbers, with Python's names:
 | Special functions | `erf(x)`, `erfc(x)`, `gamma(x)`, `lgamma(x)` |
 | Sign, remainder and fused multiply-add | `fabs(x)`, `copysign(x, y)`, `fmod(x, y)`, `fma(x, y, z)` |
 | Rounding to an `int` | `floor(x)`, `ceil(x)`, `trunc(x)` |
+| [Whole numbers](#whole-numbers) | `gcd(a, b)`, `lcm(a, b)`, `factorial(n)`, `comb(n, k)`, `perm(n, k)`, `isqrt(n)`, and `prod(values)` |
 | Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)`, [`isclose(a, b)`](#nearly-equal-numbers) |
 
 `expm1(x)` and `log1p(x)` stay accurate when `x` is close to zero, where `exp(x) - 1` and
@@ -150,8 +151,27 @@ for real numbers, with Python's names:
 sign of `x`, as C's does, where `x % y` takes the sign of `y`, as Python's does: `fmod(-7.5, 2.0)`
 is `-1.5` and `-7.5 % 2.0` is `0.5`. `lgamma` is safe to call from a `prange` loop.
 
-The functions of integers alone, such as `gcd`, `factorial` and `isqrt`, and `prod` come later
-in the standard library (roadmap 1.13).
+### Whole numbers
+
+`gcd` and `lcm` take two to four `int`s. `factorial(n)`, `comb(n, k)` (choices of `k` of `n` things)
+and `perm(n, k)` (choices in order) count exactly, and `isqrt(n)` is the square root rounded down,
+right where `int(sqrt(n))` may be one off (roadmap 1.7.122):
+
+```python
+import math
+
+
+def main():
+    print(math.gcd(1920, 1080), math.comb(52, 5), math.factorial(20))   # 120 2598960 2432902008176640000
+    print(math.isqrt(10**16 - 1), math.prod([2, 3, 7]))                 # 99999999 42
+```
+
+An `int` has 64 bits, so a result past 9223372036854775807 panics, in a `--release` build too, where
+Python's grows: 20 is the largest `n` whose factorial fits, and `gamma(n + 1.0)` is near it above
+that. A negative argument panics where Python raises `ValueError`. `math.prod` takes a list of
+`int`s or floats, with `start=`; an array has the method `a.prod()`.
+
+### Constants, precision and arrays
 
 The constants `pi`, `e`, `tau`, `inf` and `nan` are each an `f64` with Python's value.
 

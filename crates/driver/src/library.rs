@@ -567,6 +567,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "lzma_writer",
     "math",
     "math_functions",
+    "math_integers",
     "math_modular",
     "ndimage",
     "ndimage_derivatives",
