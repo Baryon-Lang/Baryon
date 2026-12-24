@@ -2080,6 +2080,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   with `select="i"`; and **`linalg.eigh(K, M)`**, the
   frequencies and shapes of vibrating masses
   ([reference](docs/reference/banded-matrices.md), roadmap 3.10.20).
+- **Positions and angles from a table's columns of text**, as in AstroPy: `SkyCoord(stars.ra,
+  stars.dec, unit=(u.hourangle, u.deg))`, and `Angle`, `Longitude` and `Latitude` of a column. They
+  took lists of texts only
+  ([Arrays of positions](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.18.63).
 
 ### Fixed
 
