@@ -321,6 +321,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `FK4(equinox="B1975", obstime=t)`, `FK4NoETerms()`, `Supergalactic()`, `BarycentricTrueEcliptic(equinox=...)` | The same | None, to the last bit |
 | `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg, distance=770 * u.kpc)` | The same | The distance is held in parsecs; see [Validation](#validation) |
 | `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame=FK5(equinox="J1975"))` | The same | `frame=FK5`, without brackets, does not build. Beside numbers, text or `Angle`s the frame is text and its equinox a keyword, `frame="fk5", equinox="J1975"` |
+| `ICRS(ra=..., dec=...)`, `FK5(ra, dec, equinox="J1975")` hold a position | `SkyCoord(ra=..., dec=..., frame="icrs")`, `SkyCoord(ra, dec, frame="fk5", equinox="J1975")` | A frame holds no position of its own; the compile error writes the `SkyCoord` line |
 | `SkyCoord("0h42m44.3s", "+41d16m09s")`, `SkyCoord(Angle(...), Angle(...))` | The same | None |
 | `SkyCoord(c.ra, c.dec)`, `SkyCoord(ra=c.ra, dec=c.dec)` | The same | A `Longitude` goes with a `Latitude` only: AstroPy also takes `SkyCoord(c.ra, 5 * u.deg)`. An `Angle` is given in order, without a keyword |
 | `SkyCoord(10.68, 41.27, unit="deg")`, `SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")` | The same | None |
@@ -534,7 +535,10 @@ to about 0.1 s for a stated loss of accuracy: see
   written in two scales are two frames, where AstroPy finds them the same.
 - Velocities in the frames of a time, and `apply_space_motion` outside ICRS.
 - A distance kept in the unit it was given, beyond the au or km of a body from
-  `get_body` or `get_sun`, and a frame passed as an object to `SkyCoord(...)`, but for `AltAz`,
-  `HADec` and an offset frame.
+  `get_body` or `get_sun`.
+- A `SkyCoord` made in `HCRS`, `LSR`, `LSRK`, `LSRD`, `PrecessedGeocentric` or a heliocentric or
+  geocentric ecliptic: make it in another frame and use `transform_to`.
+- Frames that hold a position themselves, `ICRS(ra=..., dec=...)`, and AstroPy's representation
+  classes.
 - `SkyCoord.from_name(name, parse=True)`, names that are coordinates.
 - AstroPy's other frames: `GalacticLSR` and the rest.
