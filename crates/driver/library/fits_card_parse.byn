@@ -114,7 +114,8 @@ def card_keyword(image: str, parts: InOut[CardParts]):
         return
     found = image.find("= ")
     if found >= 0 and found <= 8:
-        parts.keyword = upper[:found].copy() if found < 8 else upper
+        # A keyword that starts after column 1 is shorter than `found` once its spaces are off.
+        parts.keyword = upper[: min(found, len(upper))].copy()
         return
     parts.invalid = True
     parts.keyword = keyword
