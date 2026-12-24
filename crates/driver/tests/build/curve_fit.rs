@@ -201,12 +201,12 @@ const BAD_INPUT: [(&str, &str); 5] = [
     (
         "curve_fit(lambda x, a, b: a * x + b, x, y, p0=Array([1.0]))",
         "panic: assertion failed: `p0` holds 1 values and the model takes 2\n  \
-         --> <std>/optimize_curve_fit.byn:509:5\n",
+         --> <std>/optimize_curve_fit.byn:511:5\n",
     ),
     (
         "curve_fit(line, x, y, Array([1.0, 1.0]), Array([0.1, 0.2]))",
         "panic: assertion failed: `sigma` has incorrect shape.\n  \
-         --> <std>/optimize_curve_fit.byn:532:9\n",
+         --> <std>/optimize_curve_fit.byn:534:9\n",
     ),
     (
         "curve_fit(line, Array([1.0]), Array([2.0, 3.0]), Array([1.0, 1.0]))",
@@ -216,12 +216,12 @@ const BAD_INPUT: [(&str, &str); 5] = [
     (
         "curve_fit(line, x, Array([1.0, 2.9, 1e308 * 10.0 - 1e308 * 10.0, 7.1, 8.8]), Array([1.0, 1.0]))",
         "panic: assertion failed: array must not contain infs or NaNs\n  \
-         --> <std>/optimize_curve_fit.byn:529:5\n",
+         --> <std>/optimize_curve_fit.byn:531:5\n",
     ),
     (
         "curve_fit(line, Array([0.0, 1.0, 1e308 * 10.0, 3.0, 4.0]), y, Array([1.0, 1.0]))",
         "panic: assertion failed: array must not contain infs or NaNs\n  \
-         --> <std>/optimize_curve_fit.byn:529:5\n",
+         --> <std>/optimize_curve_fit.byn:531:5\n",
     ),
 ];
 
@@ -304,4 +304,77 @@ def main() -> Raises[None, RuntimeError]:
     print((packed_slope == slope).all())
 ";
     prints("curve-fit-both-ways", program, "True True\nTrue\nTrue\n").unwrap();
+}
+
+/// The first guess written as a list, as `SciPy`'s scripts have it, gives the bits of the same guess
+/// in an array, for two to six parameters, with and without bounds, by place and by name (roadmap
+/// 3.20.20).
+#[test]
+fn a_guess_in_a_list_is_one_in_an_array() {
+    let program = "\
+from math import exp, sin
+from optimize import curve_fit
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    x = Array.linspace(0.0, 5.0, 40)
+    y = 2.5 * exp(-1.3 * x) + 0.5 + 0.01 * sin(9.0 * x)
+    fit, spread = curve_fit(lambda x, a, b, c: a * exp(-b * x) + c, x, y, p0=[10, 2, 0])
+    same, wide = curve_fit(
+        lambda x, a, b, c: a * exp(-b * x) + c, x, y, p0=Array([10.0, 2.0, 0.0])
+    )
+    print((fit == same).all(), (spread == wide).all())
+    guess = [2.0, 1.0]
+    two, _ = curve_fit(lambda x, a, b: a * exp(-b * x), x, y, guess)
+    same, _ = curve_fit(lambda x, a, b: a * exp(-b * x), x, y, Array(guess))
+    print((two == same).all(), guess)
+    four, _ = curve_fit(lambda x, a, b, c, d: a * exp(-b * x) + c + d * x, x, y, [2.0, 1, 0, -0])
+    same, _ = curve_fit(
+        lambda x, a, b, c, d: a * exp(-b * x) + c + d * x, x, y, Array([2.0, 1.0, 0.0, 0.0])
+    )
+    print((four == same).all())
+    five, _ = curve_fit(
+        lambda x, a, b, c, d, e: a * exp(-b * x) + c + d * x + e * x * x, x, y, [2, 1, 0, 0, 0]
+    )
+    same, _ = curve_fit(
+        lambda x, a, b, c, d, e: a * exp(-b * x) + c + d * x + e * x * x,
+        x,
+        y,
+        Array([2.0, 1.0, 0.0, 0.0, 0.0]),
+    )
+    print((five == same).all())
+    six, _ = curve_fit(
+        lambda x, a, b, c, d, e, f: a * exp(-b * x) + c + d * x + e * sin(f * x),
+        x,
+        y,
+        [2, 1, 0, 0, 1, 9],
+        maxfev=5000,
+    )
+    same, _ = curve_fit(
+        lambda x, a, b, c, d, e, f: a * exp(-b * x) + c + d * x + e * sin(f * x),
+        x,
+        y,
+        Array([2.0, 1.0, 0.0, 0.0, 1.0, 9.0]),
+        maxfev=5000,
+    )
+    print((six == same).all())
+    limits = (Array([0.0, 0.0, 0.6]), Array([5.0, 5.0, 5.0]))
+    held, _ = curve_fit(
+        lambda x, a, b, c: a * exp(-b * x) + c, x, y, p0=[2, 1, 1], bounds=limits
+    )
+    same, _ = curve_fit(
+        lambda x, a, b, c: a * exp(-b * x) + c,
+        x,
+        y,
+        p0=Array([2.0, 1.0, 1.0]),
+        bounds=limits,
+    )
+    print((held == same).all(), held[2] >= 0.6)
+";
+    prints(
+        "curve-fit-list-guess",
+        program,
+        "True True\nTrue [2.0, 1.0]\nTrue\nTrue\nTrue\nTrue True\n",
+    )
+    .unwrap();
 }
