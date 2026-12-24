@@ -122,6 +122,58 @@ fills holes.
 | `label2rgb(label, image=None, colors=None, alpha=0.3, bg_label=0, bg_color=(0, 0, 0))` | A colour picture of the objects, as floats |
 | `mark_boundaries(image, label_img, color=(1, 1, 0), mode="outer", background_label=0)` | The picture with the objects outlined, as floats |
 
+## Spots, lines and circles
+
+| Function | Gives |
+| --- | --- |
+| `blob_log(image, min_sigma=1, max_sigma=50, num_sigma=10, threshold=0.2, overlap=0.5, log_scale=False, threshold_rel=None, exclude_border=0)` | The bright spots: a row for each with its row, its column and its size. Its radius is about 1.4 times the size |
+| `blob_dog(image, min_sigma=1, max_sigma=50, sigma_ratio=1.6, threshold=0.5, overlap=0.5, threshold_rel=None, exclude_border=0)` | The same, faster and a little less exact |
+| `blob_doh(image, min_sigma=1, max_sigma=30, num_sigma=10, threshold=0.01, overlap=0.5, log_scale=False, threshold_rel=None)` | Bright and dark spots, the size being about the radius; the fastest for large ones |
+| `hough_line(image, theta=None)` | The votes of a mask's pixels for straight lines, and the angles and distances they stand for |
+| `hough_line_peaks(hspace, angles, dists, min_distance=9, min_angle=10, threshold=None, num_peaks=None)` | The lines with the most votes: votes, angles and distances. A line holds the points whose `column * cos(angle) + row * sin(angle)` is its distance |
+| `hough_circle(image, radius, normalize=True, full_output=False)` | The votes for circles of each `radius`, a whole number or an array of them, about each pixel |
+| `hough_circle_peaks(hspaces, radii, min_xdistance=1, min_ydistance=1, threshold=None, num_peaks=None, total_num_peaks=None, normalize=False)` | The circles with the most votes: votes, columns, rows and radii |
+| `circle_perimeter(r, c, radius, shape=None)` | The rows and the columns of the pixels on a circle |
+
+Spots are found in the picture itself, lines and circles in a mask of its edges, such as `canny`
+gives:
+
+```python
+from images import Image
+from images.analysis import blob_log, canny, hough_circle, hough_circle_peaks
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    sky = Image.new("L", (120, 80), 20)
+    for x, y, radius in [(20, 20, 3), (60, 30, 6), (95, 55, 10)]:
+        sky.ellipse((x - radius, y - radius, x + radius, y + radius), fill="#dcdcdc")
+    image = sky.to_array(u8)[:, :, 0].copy()
+
+    spots = blob_log(image, max_sigma=10.0, threshold=0.1)
+    for k in range(spots.shape[0]):
+        print(f"spot at row {spots[k, 0]:.0f}, column {spots[k, 1]:.0f}, "
+              f"radius {1.414 * spots[k, 2]:.1f}")
+
+    radii = Array.arange(5, 13)
+    votes = hough_circle(canny(image), radii)
+    _, columns, rows, sizes = hough_circle_peaks(votes, radii, 5, 5, total_num_peaks=2)
+    for k in range(len(rows)):
+        print(f"circle at row {rows[k]}, column {columns[k]}, radius {sizes[k]}")
+```
+
+It prints:
+
+```text
+spot at row 55, column 95, radius 9.9
+spot at row 30, column 60, radius 7.1
+spot at row 20, column 20, radius 4.2
+circle at row 30, column 60, radius 6
+circle at row 55, column 95, radius 10
+```
+
+The three that find spots, and the votes, are `ValueError`s when they would take more than 8 GB: ten
+sizes of a picture of 100 million pixels do. Shrink the picture, or ask for fewer sizes or radii.
+
 ## Corners
 
 | Function | Gives |
@@ -277,7 +329,7 @@ It prints:
 | scikit-image | Here, all from `images.analysis` |
 | --- | --- |
 | `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `gaussian`, `prewitt`, `roberts`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
-| `from skimage.feature import ...` | `canny`, `corner_harris`, `corner_peaks`, `peak_local_max`, `structure_tensor` |
+| `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `peak_local_max`, `structure_tensor` |
 | `from skimage.measure import ...` | `find_contours`, `label`, `regionprops` |
 | `from skimage.segmentation import ...` | `clear_border`, `expand_labels`, `find_boundaries`, `mark_boundaries`, `slic`, `watershed` |
 | `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
@@ -285,9 +337,10 @@ It prints:
 | `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `lab2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv`, `rgb2lab` |
 | `from skimage.util import ...` | `img_as_float`, `img_as_ubyte`, `invert`, `random_noise` |
 | `from skimage.io import imread, imsave` | `Image.open(path).to_array(u8)` and `Image.fromarray(pixels).save(path)` of [`images`](images.md) |
-| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `estimate_transform`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
+| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `estimate_transform`, `hough_circle`, `hough_circle_peaks`, `hough_line`, `hough_line_peaks`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
 | `from skimage.registration import ...` | `phase_cross_correlation` |
 | `from skimage.filters.rank import ...` | `median`, `minimum` and `maximum` are `median_filter`, `minimum_filter` and `maximum_filter` of [`ndimage`](ndimage.md), `mean` its `uniform_filter`, over a square or, but for the last, a `footprint`. Within a footprint of the edge they differ: scikit-image leaves out what lies past it, `ndimage` fills it in. `equalize` and `enhance_contrast` have no twin, and `equalize_adapthist` does their work |
+| `from skimage.draw import ...` | `circle_perimeter`. For the rest draw on an [`Image`](images.md#drawing): `line`, `rectangle`, `ellipse`, `polygon` |
 | `from skimage.metrics import ...` | `mean_squared_error`, `normalized_root_mse`, `peak_signal_noise_ratio`, `structural_similarity` |
 | `from skimage.restoration import ...` | `denoise_nl_means`, `denoise_tv_chambolle`, `denoise_wavelet`, `estimate_sigma` |
 | `from skimage import data` | No sample pictures come with Baryon: open your own |
@@ -332,6 +385,13 @@ It prints:
 - **`denoise_nl_means`** refuses a `patch_size` of 1, for which scikit-image blurs the picture. Its
   fast form leaves out the first row and column of each patch, as scikit-image's does. It has no
   `preserve_range`: floats are taken as they are.
+- **Spots that overlap** are sorted out from the largest down, so each one left out shares too much
+  with one in the result. scikit-image takes the pairs in no set order, so where many spots overlap in
+  a chain, as on coarse texture, some of them differ. `exclude_border` is a number of pixels. The
+  sizes are one number for both axes.
+- **`hough_line_peaks` and `hough_circle_peaks`** give the later one first of two with equally many
+  votes, where scikit-image's order is not set. `probabilistic_hough_line` and `hough_ellipse` are not
+  there yet, nor is `method="andres"` of `circle_perimeter`.
 - **`rgb2lab` and `lab2rgb`** know the light D65 at 2 degrees only, scikit-image's own default, and
   `lab2rgb` gives no warning for colours outside sRGB.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
@@ -351,4 +411,7 @@ for each pixel it takes off the thickest object's edge, and `denoise_tv_chamboll
 levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier transforms.
 `slic` compares each pixel with about 16 centres,
 `max_num_iter` times. `denoise_nl_means` compares
-each pixel with `(2 * patch_distance + 1) ** 2` others. `match_histograms` sorts pictures of floats, on one core.
+each pixel with `(2 * patch_distance + 1) ** 2` others. `match_histograms`
+sorts pictures of floats, on one core. `blob_log` and `blob_dog` blur the picture for each size and
+hold every result at once. `hough_line` counts each pixel of the mask for each angle, and
+`hough_circle` for each pixel of each circle.
