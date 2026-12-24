@@ -273,6 +273,17 @@ printed with all its fields instead:
 error: ConfigError(line=3, strict=True, path='heat.toml')
 ```
 
+Under a file that is not there, a second line says where it was looked for, which is the folder the
+program was started in and not the one its source is in:
+
+```text
+error: OSError: [Errno 2] No such file or directory: 'm31.fits'
+  = note: there is no such file in /home/ada/night, where the program was started
+```
+
+When the folder itself is missing, as for a plot saved to `plots/m31.png`, the line names the folder;
+`os.makedirs("plots", exist_ok=True)` makes it.
+
 ## Panics
 
 These panic:

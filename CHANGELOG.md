@@ -1922,6 +1922,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `roll`, `gradient`, `bincount`, `ptp`, `isclose`, `allclose`, `sign`, `sinc`, `angle` and `roots`,
   with NumPy's results; `Array.polyfit(x, y, deg, cov=True)`; and `(a > 0.0).mean()`
   ([NumPy's functions of arrays](docs/reference/numpy-functions.md), roadmap 1.14.47).
+- Errors a beginner in astronomy meets first say what to do. A missing file is followed by the folder
+  it was looked for in, or the folder of its path that is not there; `fits.writeto` over an image
+  gives AstroPy's message, with `overwrite=True`; a column a CSV file lacks is answered with those it
+  has; `separation < 5.0`, `start + 5.0`, `BlackBody(temperature=5000.0)` and a plot of quantities
+  with the unit or the `.value` to write; `u.parsecs` with `u.parsec`; `Planck18.age(z)` with
+  `Planck18().age(z)`; and `@dataclass` with `Struct` (roadmap 4.2.19.37).
 
 ### Fixed
 
