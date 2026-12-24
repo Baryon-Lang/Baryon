@@ -80,6 +80,24 @@ fn older_and_unusual_cards_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// 22 headers with axes in arcseconds, arcminutes, milliarcseconds, radians or turns, with `CDELT`,
+/// `CD` and `CROTA2` cards, are read in degrees as `AstroPy` reads them: reference value, unit,
+/// pixel scales and world coordinates. Linear axes keep their unit, and a celestial axis in a
+/// unit that is not an angle raises `ValueError` (roadmap 4.2.19.25).
+#[test]
+fn angles_are_read_in_degrees() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/units.byn");
+    let printed = fixture_output("astrobaryon-wcs-units", program, &["units.fits"])?;
+    let expected = include_str!("../fixtures/wcs/units.txt");
+    let refused = ["m", "Arcsec", "hour"].map(|unit| {
+        format!(
+            "ValueError(message=\"CUNIT2: a celestial axis needs an angle, not '{unit}'\")\n"
+        )
+    });
+    assert_eq!(printed, format!("{expected}{}", refused.concat()));
+    Ok(())
+}
+
 /// Each system that cannot map raises `ValueError` with wcslib's message, each SIP distortion
 /// that cannot be made or used raises `AstroPy`'s, each frame `AstroPy` finds none for or that
 /// is not built raises, and points outside a projection's domain give NaN.
