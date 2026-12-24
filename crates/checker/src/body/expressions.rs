@@ -316,8 +316,8 @@ impl<'db> Body<'db> {
             if self.maybe_none(value, base) {
                 return self.lowerer.unknown();
             }
-            if self.is_header(base) {
-                return self.header_item(node, value, base, expected);
+            if let Some(ty) = self.fits_item(node, (value, base), expected) {
+                return ty;
             }
             if let Some(ty) = self.class_item(node, value, base) {
                 return ty;

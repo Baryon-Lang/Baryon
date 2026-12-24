@@ -324,6 +324,7 @@ It prints:
 | `hdu.name` | `str` | the card `EXTNAME`; without one, `PRIMARY` for the first HDU, `COMPRESSED_IMAGE` for a compressed image, and `""` |
 | `hdu.ver` | `int` | the card `EXTVER`, or 1 |
 | `hdu.columns` | `fits.ColDefs` | the names, formats and units of [a table's columns](fits-tables.md#tables-made-of-columns); raises `ValueError` for an image |
+| `hdu.section` | `fits.Section` | [a part of the image](#reading-a-part-of-an-image), `hdu.section[0:10, ::4]`, read without the rest |
 | `hdu.is_image` | `bool` | whether it is an image, compressed or not. A primary HDU counts, though it may be empty |
 
 - **One type, `fits.HDU`**, serves every kind of HDU, where AstroPy has `PrimaryHDU`, `ImageHDU`,
@@ -336,7 +337,55 @@ It prints:
 - **The `hdu` of a `for` loop is borrowed**, as any element is, so it can be read and not changed:
   change a header as `hdul[k].header["OBSERVER"] = "me"`.
 - **A file changed after `fits.open`** gives its new data and keeps its old headers in the list.
-- **Not built yet:** `mode="update"`, `memmap=`, `hdul.insert` and `hdu.section`.
+- **Not built yet:** `mode="update"` and `memmap=`; `hdu.section` reads a part of a large image.
+
+#### Reading a part of an image
+
+`hdu.section[...]` reads the pixels a subscript picks and leaves the rest in the file, as in AstroPy
+(roadmap 4.2.19.13): a cutout of a mosaic too large for memory, one plane of a cube, every tenth
+pixel for a preview.
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | IndexError]:
+    cube = Array.arange(120).astype(f32).reshape((4, 5, 6)).copy()
+    fits.writeto("cube.fits", cube, overwrite=True)
+    with fits.open("cube.fits") as hdul:
+        print(hdul[0].section.shape)
+        cutout: Array[f32, 3] = hdul[0].section[1:3, 0:2, 4:]
+        print(cutout)
+        plane: Array[f32, 2] = hdul[0].section[-1, ::2, ::3]
+        print(plane)
+```
+
+It prints:
+
+```text
+[4, 5, 6]
+[[[34. 35.]
+  [40. 41.]]
+
+ [[64. 65.]
+  [70. 71.]]]
+[[ 90.  93.]
+ [102. 105.]
+ [114. 117.]]
+```
+
+- **A subscript is integers, slices and at most one `...`**, read as NumPy reads them: below 0 from
+  the end, slices with any step, axes left out whole. An integer past the end raises `IndexError`,
+  as do more positions than axes. AstroPy also takes a list of positions or a mask.
+- **The type comes from the line it is on**, as `hdu.data`'s does, and its rank is the number of
+  slices. Another rank raises `OSError`. One pixel is a section of one: `section[5, 7:8]`.
+- **Cost:** the headers, then the rows picked, up to 4 MB at a time. A 100 by 100 cutout of an 8,000
+  by 8,000 image takes about a millisecond, where `hdu.data` reads 256 MB. A tile-compressed image is
+  decoded whole first; AstroPy decodes only the tiles it needs.
+- **`section.shape`** is a `list[int]`, where AstroPy gives a tuple. `fits.Section` names the type.
+- **Every kind of HDU has a section.** One without an image raises `OSError` when read, where
+  AstroPy's has no `section`; one the program made can be read too, where AstroPy 8.0.3 raises
+  `TypeError`.
 
 ### Writing a file of several HDUs
 
@@ -384,6 +433,7 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 | `fits.PrimaryHDU(data=None, header=None)` | `fits.HDU` | the first HDU of a file: an `Array` of integers or floats of any rank, or a header alone |
 | `fits.ImageHDU(data=None, header=None, name=None, *, ver=None)` | `fits.HDU` | an image after the first. `name` and `ver` set the cards `EXTNAME`, in capitals, and `EXTVER` |
 | `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` | `fits.HDU` | a table of a `DataFrame`, with the columns [`fits.writeto`](fits-tables.md) of a frame writes. Raises `ValueError` for text that is not ASCII. [`fits.BinTableHDU.from_columns`](fits-tables.md#tables-made-of-columns) takes `fits.Column`s |
+| `fits.table_to_hdu(table, *, name=None)` | `fits.HDU` | the same table, by AstroPy's other name for it, without its `character_as_bytes` |
 | `fits.HDUList(hdus=[])` | `fits.HDUList` | the list of a `list` of HDUs, or of one HDU |
 | `hdul.append(hdu)` | `None` | adds an HDU at the end. A primary HDU after others becomes an image extension; first in the list, an image becomes the primary HDU, and a table gets an empty primary HDU before it |
 | `hdul.writeto(name, overwrite=False, checksum=False)` | `None` | writes the file. `checksum` adds the `CHECKSUM` and `DATASUM` cards. An empty list writes nothing |
