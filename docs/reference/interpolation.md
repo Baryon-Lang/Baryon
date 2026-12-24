@@ -19,8 +19,9 @@ The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with 
   kinds (roadmap 3.21.6).
 - [`RectBivariateSpline`](fitpack-splines.md#rectbivariatespline), FITPACK's bivariate B-spline
   interpolant on a rectangular grid (roadmap 3.21.7).
-- [`RBFInterpolator`](scattered-interpolation.md), a smooth surface through points that lie
-  anywhere (roadmap 3.21.8).
+- [`griddata`](scattered-interpolation.md) and its relatives, which join scattered points by
+  triangles; and [`RBFInterpolator`](scattered-interpolation.md), a smooth surface through points
+  that lie anywhere (roadmap 3.21.8).
 
 NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolation).
 
@@ -43,6 +44,8 @@ NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolatio
 | `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point or an array of them, a function | `scipy.interpolate.interpn` |
 | [`interp1d(x, y, kind="linear", axis=-1, copy=True, bounds_error=None, fill_value=nan, assume_sorted=False)`](#interp1d) | Legacy 1-D interpolator across linear, nearest, step and spline kinds | `scipy.interpolate.interp1d` |
 | [`RectBivariateSpline(x, y, z, bbox=[], kx=3, ky=3, s=0.0, maxit=20)`](fitpack-splines.md#rectbivariatespline) | FITPACK's bivariate spline on a rectangular grid (`s = 0`) | `scipy.interpolate.RectBivariateSpline` |
+| [`griddata(points, values, xi, method="linear", fill_value=nan, rescale=False)`](scattered-interpolation.md#over-triangles) | Values between scattered points of a plane, by triangles, once | `scipy.interpolate.griddata` |
+| [`LinearNDInterpolator`, `CloughTocher2DInterpolator`, `NearestNDInterpolator`](scattered-interpolation.md#over-triangles) | The same as objects to call again | The same names |
 | [`RBFInterpolator(y, d, smoothing=0.0, kernel="thin_plate_spline", epsilon=None, degree=None)`](scattered-interpolation.md) | The interpolant through scattered points, called on an array of points | `scipy.interpolate.RBFInterpolator` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
