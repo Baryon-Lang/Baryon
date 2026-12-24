@@ -139,6 +139,7 @@ impl<'db> Body<'db> {
                     };
                     self.expect(value, held, ty, "the target holds");
                 }
+                None if self.one_value_for_all((value, ty), (target, held)) => {}
                 None => self.expect(value, held, ty, "the target holds"),
             }
         }

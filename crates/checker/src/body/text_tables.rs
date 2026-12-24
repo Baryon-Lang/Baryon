@@ -184,10 +184,7 @@ impl<'db> Body<'db> {
                     "a text table has rows and columns; write one slice at a time",
                 ),
             },
-            _ => (
-                "",
-                "convert the elements to `f64` first, such as `f64(n)` of each one",
-            ),
+            _ => ("", "convert the elements to `f64` first: `a.astype(f64)`"),
         };
         if !hint.is_empty() {
             self.untyped_rest(arguments, array);

@@ -675,6 +675,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Photutils programs, for [stars](docs/guide/photutils-stars.md) and
   [galaxies](docs/guide/photutils-galaxies.md), each beside its Baryon version that prints the same
   lines, with a table of what has to change (roadmap 4.7.55).
+- Some 150 names of NumPy and pandas that Baryon writes another way are answered with what to
+  write: `Array.square(a)` with `a ** 2`, `a.tolist()` with `[x for x in a]`, `df.iloc` with
+  `df[1:3]`, and `np.zeros(3)` with `Array.zeros(3)`. `df * 2.0`, `df > 1.0` and `df["a"] = 5.0`
+  are errors that show the form for one column
+  ([Coming from NumPy](docs/guide/numpy.md#5-not-built-yet), roadmap 1.7.99).
 
 ### Changed
 
