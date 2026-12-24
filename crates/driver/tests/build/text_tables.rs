@@ -408,3 +408,32 @@ def main() -> Raises[None, OSError | ValueError]:
          cannot convert float NaN to integer\n"
     );
 }
+
+/// `unpack=True` gives each name a column, or the table turned on its side where one name holds
+/// it, and changes nothing in a rank-1 array, as in `NumPy` (roadmap 1.14.49).
+#[test]
+fn columns_unpack_into_names() {
+    let program = "\
+def main() -> Raises[None, OSError | ValueError]:
+    time, flux = Array.loadtxt(
+        \"named.csv\", delimiter=\",\", skiprows=1, usecols=(1, 2), unpack=True
+    )
+    print(time, flux)
+    print(Array.loadtxt(\"numpy_first_rows.txt\", unpack=True).shape)
+    x, y = Array.loadtxt(\"square.txt\", unpack=True)
+    print(x, y)
+    print(Array.loadtxt(\"column.txt\", usecols=0, unpack=True))
+    keep = False
+    print(Array.loadtxt(\"numpy_first_rows.txt\", unpack=keep).shape)
+";
+    let (output, _) = run("text_tables_unpacked", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "[ 0.5 -1.5  2.5] [-1.275e+01  2.000e+03  1.250e-01]\n\
+         (3, 2)\n\
+         [1. 3.] [2. 4.]\n\
+         [ 1.50e+000 -2.25e+000  1.00e+300]\n\
+         (2, 3)\n"
+    );
+}

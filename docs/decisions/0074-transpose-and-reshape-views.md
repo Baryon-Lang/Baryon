@@ -127,3 +127,17 @@ What a reader loses is that the number of dimensions an expression has no longer
 subscript alone. The compiler still knows it: using the row of a matrix as a number is a type error
 where it is used. No program that built before changes its meaning. A loop over the rows of a
 matrix, `for row in m`, stays an open question (issue #2564).
+
+## Amendment, 2026-12-24: a table unpacks into copies of its rows
+
+The chief designer chose "Yes, into its rows" on a card that asked whether
+`t, v = Array.loadtxt("run.csv", unpack=True)` may work, which was a compile error:
+
+1. **An array of two or more dimensions unpacks into its rows.** In `first, second = grid`, `first`
+   is `grid[0]`, and `x, y = grid.T` gives each name a column. A number of names that is not the
+   number of rows panics with both counts.
+2. **Each name gets its own copy.** NumPy gives views, but a name cannot hold a view here (point 3
+   of the decision), so a write to `first` does not reach `grid`. A large table is copied once.
+3. **`Array.loadtxt` takes `unpack=True`**, which gives the columns of the file as rows.
+
+No program that built before changes its meaning.
