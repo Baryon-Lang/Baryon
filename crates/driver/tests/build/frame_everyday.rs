@@ -143,3 +143,25 @@ fn take_of_a_row_that_is_not_there_panics() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// Columns left out of a printed frame leave room for the `...` that stands for them, so no line
+/// of this one, whose first columns would just fit without it, is wider than the 80 characters.
+/// The text is what pandas 3.1.2 prints.
+#[test]
+fn a_wide_frame_leaves_room_for_the_dots() -> io::Result<()> {
+    let program = r#"
+def main():
+    word = "".join(["x" for at in range(60)])
+    small = Array([1234.5678, -0.0])
+    table = DataFrame({"c": Array([word, "l"]), "b": small, "a": Array([-1000000000000, 7])})
+    print(table.assign(g=Array([12345, 0]), m=Array([0.0, -0.0])))
+"#;
+    let (printed, _) = time_columns::run("frame-everyday-wide", program, &[], &[])?;
+    let cut = format!("{}...", "x".repeat(46));
+    let expected = format!(
+        "{:>52}  ...    m\n0  {cut}  ...  0.0\n1  {:>49}  ... -0.0\n\n[2 rows x 5 columns]\n",
+        "c", "l"
+    );
+    assert_eq!(printed, expected);
+    Ok(())
+}

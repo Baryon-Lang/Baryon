@@ -147,6 +147,22 @@ impl<'db> Builder<'db> {
     /// `class Slot[T]` with the field `a: T | None` converts the `1.0` into the `f64 | None` it
     /// is stored as (roadmap 1.9.47).
     pub(crate) fn field_types(&self, item: Item<'db>, built: Type<'db>) -> Vec<Type<'db>> {
+        self.types_of_fields(item, built, false)
+    }
+
+    /// The types [`Builder::field_types`] gives, each quantity with its unit, which the text of a
+    /// struct writes (roadmap 3.35.4).
+    pub(crate) fn field_types_with_units(
+        &self,
+        item: Item<'db>,
+        built: Type<'db>,
+    ) -> Vec<Type<'db>> {
+        self.types_of_fields(item, built, true)
+    }
+
+    /// The types of the fields of the struct `item`, as [`Builder::field_types`] says, with the
+    /// units of quantities when `units` is set.
+    fn types_of_fields(&self, item: Item<'db>, built: Type<'db>, units: bool) -> Vec<Type<'db>> {
         let Declaration::Struct { fields, .. } = &self.db.declaration(item).declaration else {
             return Vec::new();
         };
@@ -170,7 +186,7 @@ impl<'db> Builder<'db> {
             .collect();
         fields
             .iter()
-            .map(|field| self.instantiate(field.ty, &parameters, &arguments))
+            .map(|field| substituted(self.db, field.ty, (&parameters, &arguments), units))
             .collect()
     }
 
@@ -219,10 +235,21 @@ pub(crate) fn replaced<'db>(
     parameters: &[Type<'db>],
     arguments: &[Type<'db>],
 ) -> Type<'db> {
+    substituted(db, ty, (parameters, arguments), false)
+}
+
+/// `ty` with each of `parameters` replaced by its one of `arguments`. A quantity keeps its unit
+/// when `units` is set, as the text of a struct needs, and otherwise is its number.
+fn substituted<'db>(
+    db: &'db dyn TypeDb,
+    ty: Type<'db>,
+    (parameters, arguments): (&[Type<'db>], &[Type<'db>]),
+    units: bool,
+) -> Type<'db> {
     if let Some(position) = parameters.iter().position(|&parameter| parameter == ty) {
         return arguments.get(position).copied().unwrap_or(ty);
     }
-    let map = |ty: Type<'db>| replaced(db, ty, parameters, arguments);
+    let map = |ty: Type<'db>| substituted(db, ty, (parameters, arguments), units);
     let list = |types: &[Type<'db>]| types.iter().map(|&ty| map(ty)).collect::<Vec<_>>();
     let kind = match ty.kind(db) {
         TypeKind::Primitive(_)
@@ -235,6 +262,10 @@ pub(crate) fn replaced<'db>(
         | TypeKind::Function { .. }
         | TypeKind::Standard(_)
         | TypeKind::Unknown => return ty,
+        TypeKind::Quantity { value, unit } if units => TypeKind::Quantity {
+            value: map(*value),
+            unit: unit.clone(),
+        },
         // A declared type, such as a field's, still names its unit; lowering stores the
         // number (decision 0078).
         TypeKind::Unit(_) | TypeKind::Quantity { .. } => return erase(db, ty),
