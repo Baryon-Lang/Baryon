@@ -121,7 +121,8 @@ the same unit spelled another way, such as `u.N * u.m` for `u.J`, needs no conve
 
 A quantity that stores an array also has the array's indexing and slices, `len`, a `for` loop
 over its elements, `shape`, `size`, and the methods whose result is in the array's unit: `sum`,
-`mean`, `min`, `max`, `std`, `cumsum`, `copy` and `reshape`. `argmin` and `argmax` give plain
+`mean`, `min`, `max`, `std`, `cumsum`, `copy`, `reshape`,
+`transpose` and `flatten`. `argmin` and `argmax` give plain
 integers. `value` and `unit` cannot be assigned.
 
 `print` and an f-string write a quantity as its number, a space and its unit, and a format

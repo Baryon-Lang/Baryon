@@ -378,8 +378,9 @@ impl<'db> Builder<'db> {
         ))
     }
 
-    /// Whether `node` reads `a.shape`, one of its entries `a.shape[k]`, or `a.size` of an
-    /// array `a`, on the host or on a GPU. None of them is a place: each is computed from the lengths.
+    /// Whether `node` reads `a.shape`, one of its entries `a.shape[k]`, `a.size` or
+    /// `a.ndim` of an array `a`, on the host or on a GPU. None of them is a place: each is
+    /// computed from the lengths, or from the type.
     pub(crate) fn is_array_attribute(&self, node: NodeId) -> bool {
         if self.tree.kind(node) == SyntaxKind::Subscript {
             return self.tree.child(node, Role::Value).is_some_and(|value| {
@@ -398,11 +399,11 @@ impl<'db> Builder<'db> {
             && self
                 .tree
                 .child(node, Role::Attribute)
-                .is_some_and(|name| matches!(self.text_of(name), "shape" | "size"))
+                .is_some_and(|name| matches!(self.text_of(name), "shape" | "size" | "ndim"))
     }
 
-    /// `a.shape`, the tuple of the lengths, `a.shape[k]`, one length, or `a.size`, their
-    /// product, into `place`.
+    /// `a.shape`, the tuple of the lengths, `a.shape[k]`, one length, `a.size`, their
+    /// product, or `a.ndim`, how many there are, into `place`.
     pub(crate) fn array_attribute(&mut self, place: Place, node: NodeId) {
         if self.tree.kind(node) == SyntaxKind::Subscript {
             return self.shape_entry(place, node);
@@ -415,6 +416,10 @@ impl<'db> Builder<'db> {
         };
         let ty = self.ty(value);
         let array = self.borrow(value);
+        if self.text_of(name) == "ndim" {
+            let rank = Constant::integer(self.int_type(), i128::from(self.rank(ty)));
+            return self.assign(place, Rvalue::Use(Operand::Constant(rank)), node);
+        }
         let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
             .map(|dimension| self.length(&array, ty, dimension, node))
             .collect();
