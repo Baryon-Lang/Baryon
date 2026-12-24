@@ -463,7 +463,7 @@ pub(super) fn shown_by<'db>(
 }
 
 /// The names `print` writes for each struct or enum of `package`: the class's name, then its
-/// fields' or members' names in declaration order.
+/// fields' or members' names in declaration order, and which field is an error's text.
 pub(super) fn names<'db>(
     db: &'db dyn TypeDb,
     package: Package,
@@ -486,6 +486,7 @@ pub(super) fn names<'db>(
                 .display(db)
                 .to_string(),
             members,
+            message: checker::message_of(db, package, nominal),
         }
     }
 }

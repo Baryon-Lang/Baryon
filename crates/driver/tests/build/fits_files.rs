@@ -86,7 +86,7 @@ fn files_are_listed_and_errors_told() -> io::Result<()> {
          \x2010                1 ImageHDU         6   (7,)   float64   \n\
          30.0 SCI 2 True 7\n\
          Keyword 'NOPE' not found.\n\
-         OSError(kind=ErrorKind.INVALID_DATA, errno=0, strerror='work.fits: there is no HDU 40, or the file is not a FITS file', filename='work.fits')\n\
+         work.fits: there is no HDU 40, or the file is not a FITS file\n\
          Keyword 'NOPE' not found.\n\
          the cards a header starts with, which say how its data is laid out, cannot be changed, moved or parted\n\
          the cards a header starts with, which say how its data is laid out, cannot be changed, moved or parted\n\
@@ -95,7 +95,7 @@ fn files_are_listed_and_errors_told() -> io::Result<()> {
          the cards a header starts with, which say how its data is laid out, cannot be changed, moved or parted\n\
          Keyword 'NOPE' not found.\n\
          6 11.0\n\
-         OSError(kind=ErrorKind.INVALID_DATA, errno=0, strerror='noise.fits: the file is not a FITS file: it does not start with SIMPLE', filename='noise.fits')\n"
+         noise.fits: the file is not a FITS file: it does not start with SIMPLE\n"
     );
     Ok(())
 }

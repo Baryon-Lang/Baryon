@@ -27,29 +27,29 @@ some 4.0
 4.0 good_tank-ok
 low bad_tank
 0 low bad_tank?
-0 value ValueError(message='far below: worse_tank')
+0 value far below: worse_tank
 1 low bad_tank!
 1 low worse_tank!
 2 low bad_tank
 2 low worse_tank
 3 low bad_tank?
-3 value ValueError(message='far below: worse_tank')
+3 value far below: worse_tank
 4 low bad_tank?
-4 value ValueError(message='far below: worse_tank')
+4 value far below: worse_tank
 5 low bad_tank
 5 low worse_tank
 6 low bad_tank?
-6 value ValueError(message='far below: worse_tank')
+6 value far below: worse_tank
 7 low bad_tank
 7 low worse_tank
 8 low bad_tank?
-8 value ValueError(message='far below: worse_tank')
+8 value far below: worse_tank
 9 low bad_tank!
 9 low worse_tank!
 10 low bad_tank!
 10 low worse_tank!
 11 low bad_tank?
-11 value ValueError(message='far below: worse_tank')
+11 value far below: worse_tank
 12 low bad_tank
 12 low worse_tank
 13 low bad_tank!
@@ -61,9 +61,9 @@ low bad_tank
 16 low bad_tank
 16 low worse_tank
 17 low bad_tank?
-17 value ValueError(message='far below: worse_tank')
+17 value far below: worse_tank
 18 low bad_tank?
-18 value ValueError(message='far below: worse_tank')
+18 value far below: worse_tank
 19 low bad_tank
 19 low worse_tank
 20 low bad_tank!
@@ -71,6 +71,6 @@ low bad_tank
 embedded inner_tank!
 field inner_tank?
 6.0 6
-ValueError(message='no ratio')
+no ratio
 220.0
 statement stmt_tank!

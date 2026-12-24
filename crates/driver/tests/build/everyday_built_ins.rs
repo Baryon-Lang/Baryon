@@ -243,7 +243,7 @@ def main():
          123 False\n\
          4.16\n\
          True\n\
-         ValueError(message=\"invalid literal for int() with base 10: 'x'\")\n\
+         invalid literal for int() with base 10: 'x'\n\
          True True True False\n\
          2 4.0\n\
          True 3.5\n\

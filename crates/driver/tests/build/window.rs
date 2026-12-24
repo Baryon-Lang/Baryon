@@ -108,7 +108,7 @@ pub(super) fn build(name: &str, main: &str) -> io::Result<(Scratch, PathBuf)> {
     // A machine without Xlib says so instead.
     let error = stderr(&output);
     assert!(
-        error.starts_with("error: WindowError(message='no window: th"),
+        error.starts_with("error: WindowError: no window: th"),
         "{error}"
     );
     Ok((directory, program))

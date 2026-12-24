@@ -56,30 +56,30 @@ expand 0.0 0.0
 blur 1.5
 unsharp 2.0
 point 0.5
-gray -> ValueError(message='image has wrong mode')
-bands -> ValueError(message='wrong number of bands')
-band -> ValueError(message='mode mismatch')
-sizes -> ValueError(message='images do not match')
-even -> ValueError(message='bad filter size')
-rank -> ValueError(message='bad rank value')
-radius -> ValueError(message='radius must be >= 0')
-weights -> ValueError(message='not enough coefficients in kernel')
-nothing -> ValueError(message='the weights add up to 0: give a scale, such as 1')
-name -> ValueError(message=\"no filter is called 'SHARP': images.ImageFilter has the names\")
-float -> ValueError(message='image has wrong mode: images.filters has blurs for floats')
-mode -> ValueError(message='ModeFilter takes 8 bits a sample: change the mode first')
-deep -> ValueError(message='not supported for mode RGB;16: images.filters has levels, curves and equalize')
-chops -> ValueError(message='images do not match')
-bits -> ValueError(message='bits must be between or equal to 1 and 8')
-box -> ValueError(message=\"box can't exceed original image size\")
-pixel -> ValueError(message='image index out of range')
-sample -> ValueError(message='a sample is 0 to 255, not 256')
-paste -> ValueError(message='images do not match')
-share -> ValueError(message='alpha must be finite')
-scale -> ValueError(message='scale must be a finite number other than 0')
-offset -> ValueError(message='offset must be finite')
-heavy -> ValueError(message='the weights and the offset must be finite, and not too large')
-sums -> ValueError(message='the weights and the offset must be finite, and not too large')
+gray -> image has wrong mode
+bands -> wrong number of bands
+band -> mode mismatch
+sizes -> images do not match
+even -> bad filter size
+rank -> bad rank value
+radius -> radius must be >= 0
+weights -> not enough coefficients in kernel
+nothing -> the weights add up to 0: give a scale, such as 1
+name -> no filter is called 'SHARP': images.ImageFilter has the names
+float -> image has wrong mode: images.filters has blurs for floats
+mode -> ModeFilter takes 8 bits a sample: change the mode first
+deep -> not supported for mode RGB;16: images.filters has levels, curves and equalize
+chops -> images do not match
+bits -> bits must be between or equal to 1 and 8
+box -> box can't exceed original image size
+pixel -> image index out of range
+sample -> a sample is 0 to 255, not 256
+paste -> images do not match
+share -> alpha must be finite
+scale -> scale must be a finite number other than 0
+offset -> offset must be finite
+heavy -> the weights and the offset must be finite, and not too large
+sums -> the weights and the offset must be finite, and not too large
 [255, 20, 174, 174] [127, 10, 87, 87]
 [0, 0, 0, 0] None None
 (2, 1, 6, 5) (2, 1, 6, 5)

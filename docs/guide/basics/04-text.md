@@ -48,6 +48,7 @@ error: `+` cannot combine `str` and `i64`
   |
 2 |     print("7" + 1)
   |           ^^^^^^^ no such operation
+  = note: write the number inside an f-string: `f"n = {n}"`
 
 checked 1 file(s): 1 error(s)
 ```
@@ -190,7 +191,7 @@ Type `quite old` when the program asks:
 ```text
 $ baryon run dogyears
 How old is your dog? quite old
-error: ValueError(message="could not convert string to float: 'quite old'")
+error: ValueError: could not convert string to float: 'quite old'
 ```
 
 > **In Python**

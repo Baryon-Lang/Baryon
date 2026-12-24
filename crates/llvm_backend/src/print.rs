@@ -137,6 +137,14 @@ impl<'db> Function<'_, '_, 'db> {
                 if let Some(symbol) = (self.types.shown_by)(nominal, form == Form::Repr) {
                     return self.print_shown(stream, value, ty, &symbol);
                 }
+                if form == Form::Print
+                    && let Some(position) = (self.types.names)(nominal).message
+                {
+                    let text = self.message_field(value, ty, position)?;
+                    let (bytes, length) = self.text_parts(&text);
+                    self.print_bytes(stream, &bytes, &length);
+                    return Ok(());
+                }
                 let fields = match (self.types.declared)(nominal) {
                     Declared::Struct(fields) => fields,
                     Declared::Enum { .. } => return Err(self.printing(ty)),
