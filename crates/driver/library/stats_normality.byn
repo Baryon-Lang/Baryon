@@ -75,10 +75,11 @@ def shapiro(x: Array[f64, 1]) -> SignificanceResult:
 
     The statistic is near 1 for a normal sample. The p-value is meant for up to 5,000 values.
     SciPy computes the normal distribution inside it to about seven digits and this to full
-    precision, so the results agree to about six. 1 and 1 where all values are equal. Panics for
+    precision, so the results agree to about six. 1 and 1 where all values are equal. NaN for
     fewer than 3 values."""
     n = len(x)
-    assert n >= 3, "Data must be at least length 3."
+    if n < 3:
+        return SignificanceResult(nan, nan)
     ordered = x[x.argsort()]
     extent = ordered[n - 1] - ordered[0]
     if not extent >= 1.0e-19:

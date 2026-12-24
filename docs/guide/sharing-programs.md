@@ -45,8 +45,8 @@ belongs to which import. For an app with a window, an "About" page that shows th
 the job. For a web service that only you run, you give nobody a copy, so there is nothing to add.
 
 Take the files from the release you build with. If you built Baryon from source, the first two are
-in the repository, and `cargo xtask crate-licenses CRATE-LICENSES.md` writes the third. The files of 0.5.0
-and before lack MINPACK's notice, which `curve_fit` and `least_squares` need: use the
+in the repository, and `cargo xtask crate-licenses CRATE-LICENSES.md` writes the third. The files of
+0.5.0 and before lack MINPACK's notice, which `curve_fit` and `least_squares` need: use the
 [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md) of a later release.
 
 ## If your program has documentation
