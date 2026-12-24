@@ -1,0 +1,328 @@
+"""`fits.FITSDiff`, `fits.HDUDiff` and `fits.HeaderDiff`: what differs between two FITS files, HDUs
+or headers (roadmap 4.2.19.9), with the reports of AstroPy 8.0.3's `astropy/io/fits/diff.py`.
+
+`<std>/fits.byn` re-exports the classes, and `printdiff`; a program cannot import this file.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+from fits import Header
+from fits_diff_header import HeaderDiff, report_put
+from fits_diff_image import image_cards, image_report, raw_report
+from fits_diff_table import table_report
+from fits_diff_text import indented, matches, wild
+from fits_diff_values import Limits
+from fits_open import HDU, HDUList, open
+from fits_tiles_header import plain, text, value
+
+
+class HDUDiff(Struct):
+    """What differs between two HDUs, as AstroPy's `fits.HDUDiff`: their names and types, their
+    headers, and their images or tables.
+
+    ```
+    import fits
+
+    a = fits.ImageHDU(Array.zeros((2, 3)), name="SCI")
+    b = fits.ImageHDU(Array.ones((2, 3)), name="SCI")
+    diff = fits.HDUDiff(a, b, numdiffs=1)
+    print(diff.identical, diff.diff_headers.identical)
+    print(diff.report())
+    ```
+
+    The options are those of `fits.FITSDiff`. The report shows what differs in the data. Raises
+    `OSError` when the data cannot be read. Cost: both HDUs' data in memory, and one pass."""
+
+    identical: bool  # whether nothing that is compared differs
+    diff_extnames: tuple[str, str] | None  # the names, when they differ
+    diff_extvers: tuple[int, int] | None  # the cards `EXTVER`, when they differ
+    diff_extlevels: tuple[int, int] | None  # the cards `EXTLEVEL`, when they differ
+    # The types, `"IMAGE"` or `"BINTABLE"`, when they differ; None for a primary HDU's.
+    diff_extension_types: tuple[str | None, str | None] | None
+    diff_headers: HeaderDiff  # what differs between the headers
+    _report: str
+
+    def __init__(
+        self, a: HDU, b: HDU, ignore_keywords: list[str] = [], ignore_comments: list[str] = [],
+        ignore_fields: list[str] = [], numdiffs: int = 10, rtol: float = 0.0, atol: float = 0.0,
+        ignore_blanks: bool = True, ignore_blank_cards: bool = True,
+    ) -> Raises[None, OSError]:
+        """Compares the HDUs."""
+        self.diff_extnames = (a.name, b.name) if a.name != b.name else None
+        self.diff_extvers = (a.ver, b.ver) if a.ver != b.ver else None
+        levels = (_level(a), _level(b))
+        self.diff_extlevels = levels if levels[0] != levels[1] else None
+        types = (_extension(a), _extension(b))
+        self.diff_extension_types = None
+        if types[0] != types[1]:
+            first: str | None = types[0].copy() if types[0] != "None" else None
+            second: str | None = types[1].copy() if types[1] != "None" else None
+            self.diff_extension_types = (first, second)
+        self.diff_headers = HeaderDiff(
+            _header(a), _header(b), ignore_keywords, ignore_comments, rtol, atol, ignore_blanks,
+            ignore_blank_cards,
+        )
+        out: list[str] = []
+        if types[0] != types[1]:
+            out.append(f" Extension types differ:\n  a: {types[0]}\n  b: {types[1]}\n")
+        if a.name != b.name:
+            out.append(f" Extension names differ:\n  a: {a.name}\n  b: {b.name}\n")
+        if a.ver != b.ver:
+            out.append(f" Extension versions differ:\n  a: {a.ver}\n  b: {b.ver}\n")
+        if levels[0] != levels[1]:
+            out.append(f" Extension levels differ:\n  a: {levels[0]}\n  b: {levels[1]}\n")
+        if not self.diff_headers.identical:
+            out.append("\n Headers contain differences:\n")
+            out.append(self.diff_headers.report(indent=1))
+        limits = Limits(rtol, atol, numdiffs)
+        differs, told = _data(a, b, [name.upper() for name in ignore_fields], limits)
+        if differs:
+            out.append("\n Data contains differences:\n")
+            out.append(told)
+        self._report = "".join(out)
+        self.identical = len(out) == 0
+
+    def report(self, *, indent: int = 0) -> str:
+        """What differs, as text, each line after two spaces for each `indent`."""
+        said = self._report.copy() if not self.identical else " No differences found.\n"
+        return indented(said, indent)
+
+    def report(
+        self, fileobj: str, indent: int = 0, overwrite: bool = False
+    ) -> Raises[None, OSError]:
+        """Writes the report to the file `fileobj`. Raises `OSError` when it cannot, or when the
+        file is there already and `overwrite` is not given."""
+        said = self._report.copy() if not self.identical else " No differences found.\n"
+        report_put(indented(said, indent), fileobj, overwrite)
+
+
+class FITSDiff(Struct):
+    """What differs between two FITS files, or two `HDUList`s, as AstroPy's `fits.FITSDiff`: how
+    many HDUs they have, and what differs between the first of each, the second of each and so on.
+
+    ```
+    import fits
+
+    fits.writeto("a.fits", Array.zeros((2, 3)), overwrite=True)
+    fits.writeto("b.fits", Array.ones((2, 3)), overwrite=True)
+    diff = fits.FITSDiff("a.fits", "b.fits", ignore_keywords=["DATE", "CHECKSUM"])
+    if not diff.identical:
+        print(diff.report())
+    ```
+
+    `ignore_hdus`, `ignore_keywords`, `ignore_comments` and `ignore_fields` name the HDUs, the
+    header keywords, the keywords whose comments, and the table columns that are not compared. In
+    the first three `*`, `?` and `[...]` stand for other characters; `"*"` alone is all of them.
+    Two floats differ when `|a - b| > atol + rtol * |b|`. The report shows `numdiffs` values that
+    differ in each HDU, or all for a negative number.
+
+    Raises `OSError` when a file cannot be read or is not FITS. Cost: the data of one HDU of each
+    file in memory at a time, and one pass over it."""
+
+    identical: bool  # whether nothing that is compared differs
+    diff_hdu_count: tuple[int, int] | None  # how many HDUs each has, when that differs
+    # The HDUs that differ: the place, what differs, and the name, `""` when the names or the
+    # versions differ, and the version.
+    diff_hdus: list[tuple[int, HDUDiff, str, int]]
+    _report: str
+
+    def __init__(
+        self, a: str, b: str, ignore_hdus: list[str] = [], ignore_keywords: list[str] = [],
+        ignore_comments: list[str] = [], ignore_fields: list[str] = [], numdiffs: int = 10,
+        rtol: float = 0.0, atol: float = 0.0, ignore_blanks: bool = True,
+        ignore_blank_cards: bool = True,
+    ) -> Raises[None, OSError]:
+        """Compares the files `a` and `b`."""
+        first = _opened(a, "a")
+        second = _opened(b, "b")
+        self.diff_hdu_count = _counts(first, second)
+        self.diff_hdus = _hdus(
+            first, second, ignore_hdus, ignore_keywords, ignore_comments, ignore_fields,
+            Limits(rtol, atol, numdiffs), ignore_blank_cards,
+        )
+        self.identical = len(first) == len(second) and len(self.diff_hdus) == 0
+        ignored = [
+            ignore_hdus.copy(), ignore_keywords.copy(), ignore_comments.copy(),
+            ignore_fields.copy(),
+        ]
+        head = _head(first, second, ignored, Limits(rtol, atol, numdiffs))
+        self._report = head + _found(self.diff_hdu_count, self.diff_hdus)
+
+    def __init__(
+        self, a: HDUList, b: HDUList, ignore_hdus: list[str] = [],
+        ignore_keywords: list[str] = [], ignore_comments: list[str] = [],
+        ignore_fields: list[str] = [], numdiffs: int = 10, rtol: float = 0.0, atol: float = 0.0,
+        ignore_blanks: bool = True, ignore_blank_cards: bool = True,
+    ) -> Raises[None, OSError]:
+        """Compares two lists of HDUs, opened or made by the program."""
+        self.diff_hdu_count = _counts(a, b)
+        self.diff_hdus = _hdus(
+            a, b, ignore_hdus, ignore_keywords, ignore_comments, ignore_fields,
+            Limits(rtol, atol, numdiffs), ignore_blank_cards,
+        )
+        self.identical = len(a) == len(b) and len(self.diff_hdus) == 0
+        ignored = [
+            ignore_hdus.copy(), ignore_keywords.copy(), ignore_comments.copy(),
+            ignore_fields.copy(),
+        ]
+        head = _head(a, b, ignored, Limits(rtol, atol, numdiffs))
+        self._report = head + _found(self.diff_hdu_count, self.diff_hdus)
+
+    def report(self, *, indent: int = 0) -> str:
+        """What was compared and what differs, as text, each line after two spaces for each
+        `indent`."""
+        return indented(self._report, indent)
+
+    def report(
+        self, fileobj: str, indent: int = 0, overwrite: bool = False
+    ) -> Raises[None, OSError]:
+        """Writes the report to the file `fileobj`. Raises `OSError` when it cannot, or when the
+        file is there already and `overwrite` is not given."""
+        report_put(indented(self._report, indent), fileobj, overwrite)
+
+
+def _opened(name: str, which: str) -> Raises[HDUList, OSError]:
+    """The FITS file `name`, with AstroPy's error, and why, when it cannot be read."""
+    try:
+        return open(name)
+    except OSError as error:
+        message = f"error opening file {which} ({name}): {error.strerror}"
+        raise OSError(error.kind, i32(0), message, name.copy())
+
+
+def _level(hdu: HDU) -> int:
+    """The card `EXTLEVEL`, 1 without a whole number there."""
+    try:
+        return int(plain(value(hdu.header._cards, "EXTLEVEL")))
+    except ValueError:
+        return 1
+
+
+def _header(hdu: HDU) -> Header:
+    """The header that is compared, for a compressed image that of the image."""
+    return Header(image_cards(hdu)) if hdu._compressed() else hdu.header.copy()
+
+
+def _extension(hdu: HDU) -> str:
+    """The card `XTENSION`, `None` without one; `IMAGE` for a compressed image, too."""
+    if hdu._compressed():
+        return "IMAGE"
+    field = value(hdu.header._cards, "XTENSION")
+    return text(field) if field != "" else "None"
+
+
+def _data(
+    a: HDU, b: HDU, ignored: list[str], limits: Limits
+) -> Raises[tuple[bool, str], OSError]:
+    """Whether the data of two HDUs differs, and what a report says of it. Data of different kinds,
+    and data of kinds FITS does not define in HDUs of different types, is not compared."""
+    if a.is_image and b.is_image:
+        return image_report(a, b, limits, 1)
+    first = _extension(a)
+    second = _extension(b)
+    tables = ["BINTABLE", "TABLE", "A3DTABLE"]
+    if first in tables and second in tables and not a.is_image and not b.is_image:
+        return table_report(a, b, ignored, limits, 1)
+    if first != second:
+        return (False, "")
+    return raw_report(a, b, limits, 1)
+
+
+def _counts(a: HDUList, b: HDUList) -> tuple[int, int] | None:
+    """How many HDUs each list has, when that differs."""
+    return (len(a), len(b)) if len(a) != len(b) else None
+
+
+def _kept(hdus: HDUList, ignored: list[str]) -> list[int]:
+    """The places of the HDUs whose names are not `ignored`."""
+    places: list[int] = []
+    for place in range(len(hdus)):
+        name = hdus[place].name
+        passed = False
+        for pattern in ignored:
+            wanted = pattern.upper()
+            same = wanted == name or wanted != "*" and wild(wanted) and matches(name, wanted)
+            passed = passed or same
+        if not passed:
+            places.append(place)
+    return places
+
+
+def _hdus(
+    a: HDUList, b: HDUList, ignore_hdus: list[str], ignore_keywords: list[str],
+    ignore_comments: list[str], ignore_fields: list[str], limits: Limits, blank_cards: bool,
+) -> Raises[list[tuple[int, HDUDiff, str, int]], OSError]:
+    """The HDUs that differ, as `FITSDiff.diff_hdus` gives them."""
+    first = _kept(a, ignore_hdus)
+    second = _kept(b, ignore_hdus)
+    found: list[tuple[int, HDUDiff, str, int]] = []
+    for at in range(min(len(first), len(second))):
+        i = first[at]
+        j = second[at]
+        diff = HDUDiff(
+            a[i], b[j], ignore_keywords, ignore_comments, ignore_fields, limits.most, limits.rtol,
+            limits.atol, True, blank_cards,
+        )
+        if not diff.identical:
+            same = a[i].name == b[j].name and a[i].ver == b[j].ver
+            found.append((at, diff, a[i].name if same else "", a[i].ver))
+    return found
+
+
+def _head(a: HDUList, b: HDUList, ignored: list[list[str]], limits: Limits) -> str:
+    """The first lines of a report: what was compared, and how. The version is that of the AstroPy
+    whose report this is."""
+    first = a.filename() if a.filename() != "" else "<HDUList object>"
+    second = b.filename() if b.filename() != "" else "<HDUList object>"
+    out = [f"\n fitsdiff: 8.0.3\n a: {first}\n b: {second}\n"]
+    hdus = "HDU(s) not to be compared"
+    out.append(_listed(hdus, [name.copy() for name in ignored[0] if name == "*" or not wild(name)]))
+    out.append(_listed(hdus, [name.copy() for name in ignored[0] if name != "*" and wild(name)]))
+    out.append(_listed("Keyword(s) not to be compared", ignored[1]))
+    out.append(_listed("Keyword(s) whose comments are not to be compared", ignored[2]))
+    out.append(_listed("Table column(s) not to be compared", ignored[3]))
+    out.append(f" Maximum number of different data values to be reported: {limits.most}\n")
+    out.append(f" Relative tolerance: {limits.rtol}, Absolute tolerance: {limits.atol}\n")
+    return "".join(out)
+
+
+def _listed(what: str, names: list[str]) -> str:
+    """The names a comparison passes over, in lines of up to 70 characters; nothing without any."""
+    if len(names) == 0:
+        return ""
+    line = " "
+    out = f" {what}:\n"
+    last = ""
+    for name in sorted([one.upper() for one in names]):
+        if name == last:
+            continue
+        last = name.copy()
+        if line != " " and len(line) + 1 + len(name) > 70:
+            out = out + line + "\n"
+            line = " "
+        line = line + " " + name
+    return out + line + "\n"
+
+
+def _found(count: tuple[int, int] | None, hdus: list[tuple[int, HDUDiff, str, int]]) -> str:
+    """The lines of a report on the HDUs that differ."""
+    out: list[str] = []
+    if count is not None:
+        out.append(f"\nFiles contain different numbers of HDUs:\n a: {count[0]}\n b: {count[1]}\n")
+        if len(hdus) == 0:
+            return "".join(out) + "No differences found between common HDUs.\n"
+    elif len(hdus) == 0:
+        return "\nNo differences found.\n"
+    for at in range(len(hdus)):
+        place = hdus[at][0]
+        name = hdus[at][2].copy()
+        if place == 0:
+            out.append("\nPrimary HDU:\n")
+        elif name != "":
+            out.append(f"\nExtension HDU {place} ({name}, {hdus[at][3]}):\n")
+        else:
+            out.append(f"\nExtension HDU {place}:\n")
+        out.append(hdus[at][1].report(indent=1))
+    return "".join(out)
