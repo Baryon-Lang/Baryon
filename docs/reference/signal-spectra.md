@@ -102,7 +102,9 @@ for a high degree: at degree 11 of 51 samples SciPy keeps 4 decimals, where Bary
   from the result: `peaks[found.prominences <= 0.6]`.
 - Signals are `Array[f64, 1]`, with no `axis=` and no complex values.
 - `ShortTimeFFT` is not built: `stft`, `istft` and `spectrogram` do its work. For the complex values
-  of `spectrogram(mode="complex")` take `stft`.
+  of `spectrogram(mode="complex")` take `stft`; `mode="phase"` is not built.
+- Give the window of `spectrogram` by keyword, `window="hann"`.
+- `resample_poly` pads with a constant, not by `padtype="median"` or `"line"`.
 - `lombscargle` has no `normalize="amplitude"`.
 - Not built: `cspline2d` and its relatives, `find_peaks_cwt`, `czt`, `zoom_fft`, `envelope`,
   `max_len_seq`, `order_filter` and `vectorstrength`.

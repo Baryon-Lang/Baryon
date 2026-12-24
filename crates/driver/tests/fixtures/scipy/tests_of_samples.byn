@@ -3,9 +3,10 @@
 
 from random import default_rng
 from stats import chi2_contingency, chisquare, describe, fisher_exact, gmean, hmean, iqr
-from stats import jarque_bera, kendalltau, kurtosis, kurtosistest, linregress, mode, moment
-from stats import normaltest, pearsonr, rankdata, sem, skew, skewtest, spearmanr, trim_mean
-from stats import ttest_1samp, ttest_ind, ttest_ind_from_stats, ttest_rel, zscore
+from stats import jarque_bera, kendalltau, kurtosis, kstest, kurtosistest, linregress
+from stats import mode, moment, normaltest, pearsonr, rankdata, sem, shapiro, skew, skewtest
+from stats import spearmanr, trim_mean, ttest_1samp, ttest_ind, ttest_ind_from_stats, ttest_rel
+from stats import zscore
 
 
 def each(values: Array[f64, 1]) -> str:
@@ -124,3 +125,8 @@ def main() -> Raises[None, ValueError]:
     print(pearsonr(rising, rising).statistic, spearmanr(rising, rising).pvalue)
     print(kendalltau(rising, rising).pvalue, linregress(rising, rising).pvalue)
     print(ttest_1samp(same, 3.0).pvalue, ttest_1samp(same, 2.0).pvalue)
+    pair = Array([1.0, 2.5])
+    print(shapiro(pair).statistic, shapiro(pair).pvalue, sem(Array([2.0]), ddof=0))
+    for alternative in ["two-sided", "less", "greater"]:
+        limit = kstest((a - 5.4) / 1.4, "norm", alternative=alternative, method="asymp")
+        print(limit.statistic, limit.pvalue)
