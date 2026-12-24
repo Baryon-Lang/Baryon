@@ -114,3 +114,22 @@ fn a_negative_error_panics() -> io::Result<()> {
     assert!(stderr(&ran).contains("'xerr' must not contain negative values"));
     Ok(())
 }
+
+/// The marker `"D"` is the square `"s"` turned by 45 degrees, as in matplotlib (issue #3131): at 10
+/// points its corners are 7.071 from its centre.
+#[test]
+fn a_diamond_is_a_square_on_a_corner() -> io::Result<()> {
+    let program = r#"
+import byplot as plt
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.plot([1.0], [1.0], "D", markersize=10.0)
+    ax.savefig("plot.svg")
+"#;
+    let (ran, plot) = run("plot-hard-diamond", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let path = "M0.000 -7.071L7.071 0.000L0.000 7.071L-7.071 0.000Z";
+    assert!(plot.contains(path), "no diamond in {plot}");
+    Ok(())
+}
