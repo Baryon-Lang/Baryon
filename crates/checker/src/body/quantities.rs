@@ -9,6 +9,7 @@
 
 mod closeness;
 mod equivalencies;
+mod integrals;
 mod standing;
 
 use super::Body;

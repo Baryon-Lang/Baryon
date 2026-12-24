@@ -470,6 +470,7 @@ mod unions;
 mod unit_scales;
 mod units;
 mod units_close;
+mod units_integral;
 mod univariate_splines;
 mod unwind_leaks;
 mod user_iterators;
