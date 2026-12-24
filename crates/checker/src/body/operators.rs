@@ -81,6 +81,9 @@ impl<'db> Body<'db> {
         if let Some(result) = self.joined_or_repeated(operator, left, right) {
             return result;
         }
+        if operator == Operator::MatrixMultiply && self.float_arrays(left, right) {
+            return self.matrix_product(node, left, right);
+        }
         let unknown = self.lowerer.unknown();
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
             let judged = self.outer_kind(left) || self.outer_kind(right);

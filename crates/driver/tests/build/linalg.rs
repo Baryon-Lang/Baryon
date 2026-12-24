@@ -298,7 +298,7 @@ def main() -> Raises[None, LinAlgError]:
     assert_eq!(
         panic_report(&ran),
         "panic: assertion failed: solve needs b as long as a has rows\n  \
-         --> <std>/linalg_factor.byn:110:5\n"
+         --> <std>/linalg_factor.byn:95:5\n"
     );
 }
 
