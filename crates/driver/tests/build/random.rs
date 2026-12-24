@@ -139,6 +139,28 @@ fn random_class_draws_pythons_numbers() -> io::Result<()> {
     )
 }
 
+/// Whole numbers from the widest ranges, with negative ends and steps, are Python's in a debug
+/// build, where a sum past an integer's range panics, and in an optimized one, where it wraps.
+#[test]
+fn random_class_draws_from_the_widest_ranges() -> io::Result<()> {
+    build_runtime();
+    let program = include_str!("../fixtures/random/wide.byn");
+    let directory = package("random-python-wide", &[("main.byn", program)])?;
+    for mode in [&["run"][..], &["run", "--release"][..]] {
+        let ran = Command::new(BARYON)
+            .args(mode)
+            .arg(directory.join("package"))
+            .output()?;
+        assert_eq!(stderr(&ran), "", "{mode:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout),
+            include_str!("../fixtures/random/wide.txt"),
+            "{mode:?}"
+        );
+    }
+    Ok(())
+}
+
 /// `Random()` takes another seed each time.
 #[test]
 fn random_class_without_a_seed_differs() -> io::Result<()> {

@@ -72,6 +72,20 @@ def _turn(words: InOut[Array[int, 1]]) -> None:
     words[_WORDS - 1] = _mixed(words[_WORDS - 1], words[0], words[_AHEAD - 1])
 
 
+def _apart(a: int, b: int) -> u64:
+    """How far apart `a` and `b` are, which an `int` may not hold."""
+    low, high = min(a, b), max(a, b)
+    if low >= 0 or high < 0:
+        return u64(high - low)
+    return u64(high) + u64(~low) + 1
+
+
+def _above(start: int, distance: u64) -> int:
+    """`start + distance`, which an `int` holds though it may not hold `distance`."""
+    half = int(distance >> 1)
+    return start + half + half + int(distance & 1)
+
+
 class Random(Struct):
     """A source of random numbers that draws, for a whole-number seed, what Python's
     `random.Random(seed)` draws. Each draw changes it, so it is a variable or an `InOut`
@@ -132,13 +146,30 @@ class Random(Struct):
 
     def _below(self: InOut[Self], n: int) -> int:
         """A whole number from 0 up to but not `n`, each as likely."""
+        return int(self._up_to(u64(n - 1)))
+
+    def _up_to(self: InOut[Self], last: u64) -> u64:
+        """A whole number from 0 to `last`, each as likely. It draws as many bits as the count of
+        those numbers has, as Python does, until they give one of them."""
+        if last == ~u64(0):
+            # Their count, 2**64, has 65 bits: those of two words and one of a third.
+            while True:
+                found = self._long_word()
+                if self._word() >> 31 == 0:
+                    return found
+        count = last + 1
         bits = 0
-        while bits < 63 and n >> bits != 0:
+        while bits < 64 and count >> u64(bits) != 0:
             bits += 1
-        found = self.getrandbits(bits)
-        while found >= n:
-            found = self.getrandbits(bits)
-        return found
+        while True:
+            found = self._long_word() if bits == 64 else u64(self.getrandbits(bits))
+            if found <= last:
+                return found
+
+    def _long_word(self: InOut[Self]) -> u64:
+        """64 random bits."""
+        low = u64(self._word())
+        return low | u64(self._word()) << 32
 
     def randrange(self: InOut[Self], stop: int) -> int:
         """One of `range(stop)`. Panics when that is empty."""
@@ -146,19 +177,19 @@ class Random(Struct):
         return self._below(stop)
 
     def randrange(self: InOut[Self], start: int, stop: int, step: int = 1) -> int:
-        """One of `range(start, stop, step)`. Panics when that is empty, or too wide for an
-        `int`."""
+        """One of `range(start, stop, step)`. Panics when that is empty."""
         assert step != 0, "zero step for randrange()"
-        width = stop - start
-        count = (width + step - 1) // step if step > 0 else (width + step + 1) // step
-        assert count > 0, f"empty range in randrange({start}, {stop}, {step})"
-        return start + step * self._below(count)
+        some = start < stop if step > 0 else start > stop
+        assert some, f"empty range in randrange({start}, {stop}, {step})"
+        stride = _apart(0, step)
+        chosen = self._up_to((_apart(start, stop) - 1) // stride) * stride
+        return _above(start, chosen) if step > 0 else ~_above(~start, chosen)
 
     def randint(self: InOut[Self], a: int, b: int) -> int:
         """A whole number from `a` to `b`, both included: `rng.randint(1, 6)` rolls a die. Panics
         when `b` is below `a`."""
         assert a <= b, f"empty range in randint({a}, {b})"
-        return a + self._below(b - a + 1)
+        return _above(a, self._up_to(_apart(a, b)))
 
     def choice[T](self: InOut[Self], seq: list[T]) -> T:
         """A copy of one of the values of `seq`. Panics when it is empty."""

@@ -155,7 +155,7 @@ Cost of one number, on one core (release build, Linux, x86-64, Python 3.13):
 | Call | Python | Baryon |
 | --- | --- | --- |
 | `random()` | 39 ns | 6 ns |
-| `randint(1, 6)` | 251 ns | 10 ns |
+| `randint(1, 6)` | 251 ns | 7 ns |
 | `gauss(0.0, 1.0)` | 214 ns | 15 ns |
 | `shuffle(x)`, for each of a million values | 460 ns | 34 ns |
 
