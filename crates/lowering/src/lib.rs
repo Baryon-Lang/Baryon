@@ -450,6 +450,7 @@ mod table_fits;
 mod tests;
 mod text;
 mod text_arrays;
+mod text_choices;
 mod text_methods;
 mod text_searches;
 mod text_stores;
