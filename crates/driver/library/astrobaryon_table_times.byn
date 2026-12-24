@@ -11,7 +11,7 @@ from astrobaryon.time import Time
 from astrobaryon_time_formats import to_iso
 from astrobaryon_time_many import at_geocentre_many, numbers_written, texts_written
 from astrobaryon_time_rules import (
-    BYEAR, CXCSEC, DATETIME, DECIMALYEAR, GPS, ISO, JD, JYEAR, MJD, UNIX, UNIX_TAI, scale_name,
+    DATETIME, ISO, ISOT, JYEAR_STR, scale_name,
 )
 from astrobaryon_time_texts import to_datetime
 from coordinates_sky_many import times_filled
@@ -129,7 +129,7 @@ def cells(times: Time[Array[f64, 1]]) -> list[str]:
     chosen = Array(shown(len(times)))
     jd1 = times.jd1[chosen]
     jd2 = times.jd2[chosen]
-    if kind in [JD, MJD, UNIX, UNIX_TAI, GPS, CXCSEC, DECIMALYEAR, JYEAR, BYEAR]:
+    if kind > DATETIME or (kind < JYEAR_STR and kind != ISO and kind != ISOT):
         return number_cells(numbers_written(jd1, jd2, times._scale_code, kind))
     if kind == DATETIME:
         scale = scale_name(times._scale_code)

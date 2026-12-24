@@ -455,6 +455,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/angles-and-locations.md#many-angles), roadmap 4.2.18.42).
 - `print(w)` of a `WCS` writes AstroPy's list of its keywords
   ([reference](docs/reference/astrobaryon-wcs.md#mapping-points), roadmap 4.2.18.41).
+- **More of AstroPy's small methods on sky and time values**: `t.delta_ut1_utc` and
+  `t.get_delta_ut1_utc()`, the time formats `galexsec` and `stardate`, `a.is_within_bounds("0d",
+  "360d")`, many angles compared with many, `EarthLocation.from_geocentric`, `to_geocentric` and
+  `geocentric`, `z` and `compute_z()` of many distances, `spherical_offsets_to` and
+  `spherical_offsets_by` from each of many positions, and `isscalar`, `ndim`, `size` and `shape`
+  ([times](docs/reference/astrobaryon-time.md#reading-a-time),
+  [angles and places](docs/reference/angles-and-locations.md),
+  [offsets](docs/reference/sky-offsets.md#offsets-without-naming-the-frame), roadmap 4.2.18.45).
 - **[Five AstroPy programs in Baryon](docs/reference/astropy-programs.md)**, side by side with the
   same output: an observing plan, proper motions, a catalog match, a light curve and image cutouts,
   with every line that has to change and why (roadmap 4.2.18.20).

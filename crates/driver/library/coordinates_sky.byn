@@ -64,6 +64,7 @@ from coordinates_sky_equal import equal_many, equal_one
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
 from coordinates_sky_match import matched, one_held, pairs_within, parsecs_between
 from coordinates_sky_motion import SkyMotion, velocity_along, velocity_vector
+from coordinates_sky_offset_each import each_offsets_by, each_offsets_to
 from coordinates_sky_offset import SkyOffsetFrame, coord_frame_name, directed, each_directed
 from coordinates_sky_offset import like_many, many_directed, many_offsets_by, not_matching
 from coordinates_sky_offset import offset_longitude, offset_longitudes, offset_made
@@ -3326,3 +3327,79 @@ class SkyCoord[V](Struct, Copy):
         """The correction for each star at one time, or each at its own `obstime` when none is
         given, as one star's: the spectra of a field."""
         return corrections_toward(self.icrs, kind, obstime, location) * (u.m / u.s)
+
+    # The shape, as an array's (roadmap 4.2.18.45).
+
+    @property
+    def isscalar(self: SkyCoord[f64]) -> bool:
+        """`True`: this is one position, not many."""
+        return True
+
+    @property
+    def size(self: SkyCoord[f64]) -> int:
+        """How many positions there are: 1."""
+        return 1
+
+    @property
+    def ndim(self: SkyCoord[f64]) -> int:
+        """How many axes there are: none."""
+        return 0
+
+    @property
+    def isscalar(self: SkyCoord[Array[f64, 1]]) -> bool:
+        """`False`: this holds many positions, even when there is one in it."""
+        return False
+
+    @property
+    def ndim(self: SkyCoord[Array[f64, 1]]) -> int:
+        """How many axes there are: one."""
+        return 1
+
+    @property
+    def size(self: SkyCoord[Array[f64, 1]]) -> int:
+        """How many positions there are, as `len`."""
+        return len(self)
+
+    @property
+    def shape(self: SkyCoord[Array[f64, 1]]) -> tuple[int]:
+        """The shape of the positions, `(3,)` for three."""
+        return (len(self),)
+
+    # Offsets from each of many positions (roadmap 4.2.18.45), in `coordinates_sky_offset_each`.
+
+    def spherical_offsets_to(
+        self: SkyCoord[Array[f64, 1]], tocoord: SkyCoord[Array[f64, 1]],
+    ) -> Raises[tuple[Angle[Array[f64, 1]], Angle[Array[f64, 1]]], ValueError]:
+        """The offsets from each position to the one at its place in `tocoord`, as for two: how far
+        each star of a catalog is from its match in another. Raises `ValueError` when the counts or
+        the frames differ."""
+        return each_offsets_to(self, tocoord)
+
+    def spherical_offsets_to(
+        self: SkyCoord[Array[f64, 1]], tocoord: SkyCoord[f64],
+    ) -> Raises[tuple[Angle[Array[f64, 1]], Angle[Array[f64, 1]]], ValueError]:
+        """The offsets from each position to one."""
+        return each_offsets_to(self, SkyCoord(tocoord, len(self)))
+
+    def spherical_offsets_by(
+        self: SkyCoord[Array[f64, 1]], d_lon: Quantity[Array[f64, 1], u.deg],
+        d_lat: Quantity[Array[f64, 1], u.deg],
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The position at the offsets `d_lon` and `d_lat` at its place from each of many. Raises
+        `ValueError` for a `d_lat` past ±90° and when the counts differ."""
+        return each_offsets_by(self, d_lon.value, d_lat.value)
+
+    def spherical_offsets_by(
+        self: SkyCoord[Array[f64, 1]], d_lon: Quantity[u.deg], d_lat: Quantity[u.deg],
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """Each position moved by the one pair of offsets."""
+        n = len(self)
+        return each_offsets_by(self, Array.fill(n, d_lon.value), Array.fill(n, d_lat.value))
+
+    def directional_offset_by(
+        self: SkyCoord[Array[f64, 1]], position_angle: Quantity[u.deg], separation: Quantity[u.deg],
+    ) -> SkyCoord[Array[f64, 1]]:
+        """Each position moved by `separation` in the one direction `position_angle`."""
+        n = len(self)
+        toward = Array.fill(n, position_angle.value)
+        return each_directed(self, toward, Array.fill(n, separation.value))

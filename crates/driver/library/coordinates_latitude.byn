@@ -636,3 +636,147 @@ class Latitude[V](Struct):
     def __ne__(self: Latitude[Array[f64, 1]], other: Latitude[f64]) -> Array[bool, 1]:
         """Whether each latitude is other than another: a mask."""
         return self.value != angle_to(other.value, other.unit, self.unit)
+
+    # Many compared with many, or one with many (roadmap 4.2.18.45). Arrays of different
+    # lengths stop the program, as comparing two arrays does.
+
+    def __lt__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is less than the one at its place in `other`: a mask."""
+        return self.value < angles_to(other.value, other.unit, self.unit)
+
+    def __lt__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is less than each of `other`: a mask."""
+        return self.value < angles_to(other.value, other.unit, self.unit)
+
+    def __le__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is at most the one at its place in `other`: a mask."""
+        return self.value <= angles_to(other.value, other.unit, self.unit)
+
+    def __le__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is at most each of `other`: a mask."""
+        return self.value <= angles_to(other.value, other.unit, self.unit)
+
+    def __gt__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is more than the one at its place in `other`: a mask."""
+        return self.value > angles_to(other.value, other.unit, self.unit)
+
+    def __gt__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is more than each of `other`: a mask."""
+        return self.value > angles_to(other.value, other.unit, self.unit)
+
+    def __ge__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is at least the one at its place in `other`: a mask."""
+        return self.value >= angles_to(other.value, other.unit, self.unit)
+
+    def __ge__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is at least each of `other`: a mask."""
+        return self.value >= angles_to(other.value, other.unit, self.unit)
+
+    def __eq__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is equal to the one at its place in `other`: a mask."""
+        return self.value == angles_to(other.value, other.unit, self.unit)
+
+    def __eq__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is equal to each of `other`: a mask."""
+        return self.value == angles_to(other.value, other.unit, self.unit)
+
+    def __ne__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is other than the one at its place in `other`: a mask."""
+        return self.value != angles_to(other.value, other.unit, self.unit)
+
+    def __ne__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is other than each of `other`: a mask."""
+        return self.value != angles_to(other.value, other.unit, self.unit)
+
+    # The shape, as an array's.
+
+    @property
+    def isscalar(self: Latitude[f64]) -> bool:
+        """`True`: this is one latitude, not many."""
+        return True
+
+    @property
+    def size(self: Latitude[f64]) -> int:
+        """How many latitudes there are: 1."""
+        return 1
+
+    @property
+    def ndim(self: Latitude[f64]) -> int:
+        """How many axes there are: none."""
+        return 0
+
+    @property
+    def isscalar(self: Latitude[Array[f64, 1]]) -> bool:
+        """`False`: this holds many latitudes, even when there is one in it."""
+        return False
+
+    @property
+    def ndim(self: Latitude[Array[f64, 1]]) -> int:
+        """How many axes there are: one."""
+        return 1
+
+    @property
+    def size(self: Latitude[Array[f64, 1]]) -> int:
+        """How many latitudes there are, as `len`."""
+        return len(self)
+
+    @property
+    def shape(self: Latitude[Array[f64, 1]]) -> tuple[int]:
+        """The shape of the latitudes, `(3,)` for three."""
+        return (len(self),)
+
+    # `is_within_bounds`, as an `Angle`'s (roadmap 4.2.18.45).
+
+    def is_within_bounds(
+        self: Latitude[f64], lower: Angle[f64] | None = None,
+        upper: Angle[f64] | None = None,
+    ) -> bool:
+        """Whether the latitude is at least `lower` and less than `upper`."""
+        return made_angle(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Latitude[f64], lower: Quantity[_deg] | None = None,
+        upper: Quantity[_deg] | None = None,
+    ) -> bool:
+        """The same with quantities."""
+        return made_angle(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Latitude[f64], lower: str | None = None,
+        upper: str | None = None,
+    ) -> Raises[bool, ValueError]:
+        """The same with angles as text, which raises `ValueError` for text that is none."""
+        return made_angle(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Latitude[Array[f64, 1]], lower: Angle[f64] | None = None,
+        upper: Angle[f64] | None = None,
+    ) -> bool:
+        """Whether every latitude is at least `lower` and less than `upper`."""
+        return made_angles(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Latitude[Array[f64, 1]], lower: Quantity[_deg] | None = None,
+        upper: Quantity[_deg] | None = None,
+    ) -> bool:
+        """The same with quantities."""
+        return made_angles(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Latitude[Array[f64, 1]], lower: str | None = None,
+        upper: str | None = None,
+    ) -> Raises[bool, ValueError]:
+        """The same with angles as text, which raises `ValueError` for text that is none."""
+        return made_angles(self.value, self.unit).is_within_bounds(lower, upper)
