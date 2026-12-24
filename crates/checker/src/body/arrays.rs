@@ -81,7 +81,7 @@ impl<'db> Body<'db> {
             "concatenate" | "stack" | "vstack" | "hstack" => {
                 return self.array_joined(node, name, arguments);
             }
-            "arange" | "linspace" | "diff" => {
+            "arange" | "linspace" | "logspace" | "diff" => {
                 return self.array_library(node, "arrays", name, arguments);
             }
             "indices" | "meshgrid" | "interp" => {
