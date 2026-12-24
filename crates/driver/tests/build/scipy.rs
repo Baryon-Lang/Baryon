@@ -327,3 +327,24 @@ fn constraints_match_scipy() -> io::Result<()> {
         1e-11,
     )
 }
+
+/// Linear programs from the guide, from Beale and drawn at random, with every limit's worth, and
+/// programs in whole numbers. The points are printed to 8 decimals.
+#[test]
+fn linear_programs_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "programs",
+        include_str!("../fixtures/scipy/programs.byn"),
+        include_str!("../fixtures/scipy/programs.txt"),
+        1e-10,
+    )
+}
+
+/// The program of the page on linear programs prints what the page shows.
+#[test]
+fn the_programs_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "programs-page",
+        include_str!("../../../../docs/reference/optimize-programs.md"),
+    )
+}

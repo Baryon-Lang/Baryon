@@ -31,6 +31,7 @@ class Array:
         return np.ndarray
 
     zeros = staticmethod(np.zeros)
+    fill = staticmethod(np.full)
     ones = staticmethod(np.ones)
     linspace = staticmethod(np.linspace)
     arange = staticmethod(np.arange)
@@ -87,10 +88,33 @@ def take_options_as_keywords():
     optimize.root = with_keywords(root)
 
 
+def take_bounds_as_a_pair():
+    """Makes `linprog` and `milp` take the lower and upper bounds as a pair of arrays."""
+    from scipy import optimize
+
+    linprog, milp = optimize.linprog, optimize.milp
+
+    def pairs(cost, a_ub=None, b_ub=None, a_eq=None, b_eq=None, bounds=None, **given):
+        a_ub, b_ub = given.pop("A_ub", a_ub), given.pop("b_ub", b_ub)
+        a_eq, b_eq = given.pop("A_eq", a_eq), given.pop("b_eq", b_eq)
+        limits = (0, None)
+        if bounds is not None:
+            limits = np.column_stack([np.broadcast_to(side, len(cost)) for side in bounds])
+        return linprog(cost, a_ub, b_ub, a_eq, b_eq, limits, **given)
+
+    def limited(cost, bounds=None, **given):
+        limits = optimize.Bounds(*bounds) if bounds is not None else None
+        return milp(cost, bounds=limits, **given)
+
+    optimize.linprog, optimize.milp = pairs, limited
+    optimize.LinprogResult = optimize.OptimizeResult
+
+
 PREPARE = {
     "distributions": draw_by_inverse,
     "constraints": take_options_as_keywords,
     "gradients": take_options_as_keywords,
+    "programs": take_bounds_as_a_pair,
     "roots": take_options_as_keywords,
 }
 """What to change in SciPy before a program runs, by the program's name."""
@@ -100,6 +124,7 @@ def record(name):
     """Runs `<name>.byn` as Python and writes what it prints to `<name>.txt`."""
     PREPARE.get(name, lambda: None)()
     random.default_rng = np.random.default_rng
+    random.Generator = np.random.Generator
     for module in ("stats", "signal", "signal.windows", "optimize", "integrate", "fft"):
         sys.modules[module] = importlib.import_module(f"scipy.{module}")
     lines = []
@@ -109,6 +134,7 @@ def record(name):
         "complex128": complex,
         "print": lambda *values: lines.append(" ".join(str(plain(v)) for v in values)),
         "Raises": defaultdict(lambda: None),
+        "InOut": defaultdict(lambda: None),
         "str": lambda value: str(plain(value)),
     }
     with np.errstate(all="ignore"):

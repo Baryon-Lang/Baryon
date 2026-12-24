@@ -23,6 +23,9 @@ from math import inf, isfinite, isnan
 from optimize_assignment import linear_sum_assignment as linear_sum_assignment
 from optimize_gradient import BfgsResult as BfgsResult, GradientResult as GradientResult
 from optimize_lbfgsb import LbfgsbResult as LbfgsbResult
+from optimize_linear import LinearConstraint as LinearConstraint, LinprogResult as LinprogResult
+from optimize_linear import Marginals as Marginals, MilpResult as MilpResult
+from optimize_linear import linprog as linprog, milp as milp
 from optimize_lmdif import covariance, lmdif, message
 from optimize_least_squares import LeastSquaresResult as LeastSquaresResult
 from optimize_least_squares import least_squares as least_squares
