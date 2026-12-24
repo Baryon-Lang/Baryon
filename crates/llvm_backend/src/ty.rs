@@ -20,7 +20,7 @@
 //! | `T \| None` | `{ T, i1 }`: the value, then whether it is present; `None` is all zeros |
 //! | `T \| None` where `T` is a struct that holds itself (decision 0076) | `ptr`: the `T` on the heap, null for `None` |
 //! | `A \| B \| C`, a union (decision 0032) | `{ iT, [n x iA] }`: the tag, then room for the largest member (the `unions` module) |
-//! | `str` | `{ ptr, i64 }`: the bytes, then the length with a "not owned" top bit (decision 0022) |
+//! | `str` | `{ ptr, i64 }`: the bytes, then the length word with its two flags (decision 0022) |
 //!
 //! A list is the header `crate::list::HEADER`. Any other type is [`Unsupported`].
 
