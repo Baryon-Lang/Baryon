@@ -1996,6 +1996,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `ax.imshow(spins)`, `ax.set_xticks([0, 5, 10])`; and `hist` and `stats.histogram` count between
   edges you give
   ([Lists and whole numbers](docs/reference/plotting.md#lists-and-whole-numbers), roadmap 3.15.15).
+- An error for a call that no overload takes says how to convert the argument that does not fit:
+  `median([1.0, 2.0])` is told to write `Array([1.0, 2.0])`, and `ax.errorbar(counts, y)` to write
+  `counts.astype(f64)`, where a long list of overloads was printed. A function of one number given
+  an array says what to do as well (roadmap 4.2.19.38).
 
 ### Fixed
 

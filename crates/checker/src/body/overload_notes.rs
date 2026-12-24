@@ -3,14 +3,15 @@
 //! A few short overloads are listed whole. `SkyCoord` has four definitions of some 30 parameters
 //! each, whose list was 8,000 characters on one line, so a long list gives way to what is wrong
 //! with this call: the keyword no definition has, or the argument none takes, with the types its
-//! parameter has (roadmap 1.7.90).
+//! parameter has (roadmap 1.7.90). So does a list of any length when the argument can be converted:
+//! `median([1.0, 2.0])` is told to make an array of the list (roadmap 4.2.19.38).
 
 use super::Body;
 use super::calls::Arguments;
 use super::overloads::Given;
 use database::File;
 use syntax::NodeId;
-use types::{Parameter, Signature, Type, TypeKind};
+use types::{Parameter, Primitive, Signature, Type, TypeKind};
 
 /// The most characters a list of overloads may take before the note says instead what is wrong.
 const LONGEST: usize = 700;
@@ -26,6 +27,20 @@ pub(super) struct Candidate<'db> {
     pub(super) parameters: Vec<Parameter<'db>>,
     /// How many of them an argument given by position may fill.
     pub(super) positional: usize,
+}
+
+impl Candidate<'_> {
+    /// The parameter that the argument at `position`, or named `keyword`, is given for; `None`
+    /// when this overload has none.
+    fn place(&self, position: usize, keyword: Option<&str>) -> Option<usize> {
+        match keyword {
+            Some(name) => self
+                .parameters
+                .iter()
+                .position(|parameter| parameter.name == name),
+            None => (position < self.positional).then_some(position),
+        }
+    }
 }
 
 impl<'db> Body<'db> {
@@ -90,37 +105,38 @@ impl<'db> Body<'db> {
             .iter()
             .map(|candidate| format!("`{}`", candidate.header))
             .collect();
-        let whole = format!("the overloads are {}", headers.join(", "));
-        if whole.len() <= LONGEST {
-            return whole;
-        }
-        let names = parameter_names(candidates);
-        let most = candidates.iter().map(|candidate| candidate.positional);
-        if arguments.positional.len() > most.max().unwrap_or(0) {
-            return format!("give the arguments by name; the parameters are {names}");
-        }
-        let nodes = arguments
+        let nodes: Vec<NodeId> = arguments
             .positional
             .iter()
             .copied()
-            .chain(arguments.keywords.iter().map(|&(_, value)| value));
-        for (position, ((keyword, argument), node)) in given.iter().zip(nodes).enumerate() {
+            .chain(arguments.keywords.iter().map(|&(_, value)| value))
+            .collect();
+        let whole = format!("the overloads are {}", headers.join(", "));
+        let short = whole.len() <= LONGEST;
+        let names = parameter_names(candidates);
+        let most = candidates.iter().map(|candidate| candidate.positional);
+        if arguments.positional.len() > most.max().unwrap_or(0) {
+            return if short {
+                whole
+            } else {
+                format!("give the arguments by name; the parameters are {names}")
+            };
+        }
+        for (position, ((keyword, argument), &node)) in given.iter().zip(&nodes).enumerate() {
             let places: Vec<(usize, usize)> = candidates
                 .iter()
                 .enumerate()
                 .filter_map(|(index, candidate)| {
-                    let place = match keyword {
-                        Some(name) => candidate
-                            .parameters
-                            .iter()
-                            .position(|parameter| parameter.name == *name),
-                        None => (position < candidate.positional).then_some(position),
-                    };
-                    place.map(|place| (index, place))
+                    let place = candidate.place(position, keyword.as_deref())?;
+                    Some((index, place))
                 })
                 .collect();
             if let (Some(name), true) = (keyword, places.is_empty()) {
-                return format!("there is no parameter `{name}`; the parameters are {names}");
+                return if short {
+                    whole
+                } else {
+                    format!("there is no parameter `{name}`; the parameters are {names}")
+                };
             }
             if places
                 .iter()
@@ -132,11 +148,38 @@ impl<'db> Body<'db> {
                 .iter()
                 .map(|&(index, place)| &candidates[index].parameters[place])
                 .collect();
-            return self.misfit(node, &parameters, argument.ty);
+            // Advice comes from the overloads that the other arguments come closest to: after an
+            // `int`, `show(x: int, level: u8)` is meant and not `show(x: str, level: f64)`.
+            let wrong = |index: usize| misfits(index, &candidates[index], given, &fits);
+            let fewest = places
+                .iter()
+                .filter_map(|&(index, _)| wrong(index))
+                .map(|wrong| wrong.len());
+            let fewest = fewest.min();
+            let near: Vec<&Parameter<'db>> = places
+                .iter()
+                .filter(|&&(index, _)| wrong(index).map(|wrong| wrong.len()) == fewest)
+                .map(|&(index, place)| &candidates[index].parameters[place])
+                .collect();
+            let (note, advised) = self.misfit(node, &parameters, &near, argument.ty);
+            return if advised || !short { note } else { whole };
         }
-        match missing(candidates, given, fits) {
-            Some(missing) => format!("with these arguments it also needs {missing}"),
-            None => format!("no one overload takes these together; the parameters are {names}"),
+        if let Some(missing) = missing(candidates, given, &fits) {
+            return if short {
+                whole
+            } else {
+                format!("with these arguments it also needs {missing}")
+            };
+        }
+        let apart = nearest(candidates, given, &fits).map(|(place, parameter)| {
+            let (note, advised) =
+                self.misfit(nodes[place], &[parameter], &[parameter], given[place].1.ty);
+            (format!("with the other arguments, {note}"), advised)
+        });
+        match apart {
+            Some((note, advised)) if advised || !short => note,
+            _ if short => whole,
+            _ => format!("no one overload takes these together; the parameters are {names}"),
         }
     }
 
@@ -220,9 +263,27 @@ impl<'db> Body<'db> {
         self.quantity_parts(ty).is_some()
     }
 
+    /// Whether a `found` becomes an `expected` only without its fraction: a float for an integer.
+    fn loses_fraction(&self, expected: Type<'db>, found: Type<'db>) -> bool {
+        matches!(
+            (expected.kind(self.db), found.kind(self.db)),
+            (
+                TypeKind::Primitive(Primitive::Integer(_)),
+                TypeKind::Primitive(Primitive::Float(_))
+            )
+        )
+    }
+
     /// The note for the argument `node`, of type `found`, that fits none of `parameters`, the
-    /// one it is given for in each overload.
-    fn misfit(&self, node: NodeId, parameters: &[&Parameter<'db>], found: Type<'db>) -> String {
+    /// one it is given for in each overload, and whether it says how to convert the argument, to
+    /// the type of one of `near`, its parameters in the overloads that may be meant.
+    fn misfit(
+        &self,
+        node: NodeId,
+        parameters: &[&Parameter<'db>],
+        near: &[&Parameter<'db>],
+        found: Type<'db>,
+    ) -> (String, bool) {
         let mut types: Vec<String> = Vec::new();
         for parameter in parameters {
             let shown = format!("`{}`", self.show(parameter.ty));
@@ -235,16 +296,21 @@ impl<'db> Body<'db> {
             types.truncate(MOST_TYPES);
             types.push(format!("{more} more"));
         }
-        let name = parameters.first().map_or("", |parameter| &parameter.name);
-        let advice = parameters
+        let name = near.first().map_or("", |parameter| &parameter.name);
+        // `arange(0, n, 0.5)` is not meant for whole numbers: no advice to drop its fraction.
+        let advice = near
             .iter()
-            .find_map(|parameter| self.conversion_note(node, parameter.ty, found))
-            .map_or_else(String::new, |advice| format!("; {advice}"));
-        format!(
-            "`{name}` takes {}, found `{}`{advice}",
+            .filter(|parameter| !self.loses_fraction(parameter.ty, found))
+            .find_map(|parameter| self.conversion_note(node, parameter.ty, found));
+        let refusal = format!(
+            "`{name}` takes {}, found `{}`",
             types.join(" or "),
             self.show(found)
-        )
+        );
+        match advice {
+            Some(advice) => (format!("{refusal}; {advice}"), true),
+            None => (refusal, false),
+        }
     }
 }
 
@@ -287,6 +353,49 @@ fn missing<'db>(
         .filter_map(lacking)
         .min_by_key(Vec::len)
         .map(|lacking| lacking.join(" and "))
+}
+
+/// The places among `given` of the arguments that do not fit `candidate`, the overload `index`;
+/// `None` when it has no parameter for one of them.
+fn misfits<'db>(
+    index: usize,
+    candidate: &Candidate<'db>,
+    given: &[(Option<String>, Given<'db>)],
+    fits: impl Fn(usize, usize, &Given<'db>) -> bool,
+) -> Option<Vec<usize>> {
+    let mut wrong = Vec::new();
+    for (position, (keyword, argument)) in given.iter().enumerate() {
+        if !fits(
+            index,
+            candidate.place(position, keyword.as_deref())?,
+            argument,
+        ) {
+            wrong.push(position);
+        }
+    }
+    Some(wrong)
+}
+
+/// The first argument that does not fit the overload which takes the most of `given`, by its place
+/// among them, with the parameter it is given for there: `plot(x, [1.0, 2.0])` fits the overload
+/// for two arrays but for its second argument. The first of several such overloads counts. `None`
+/// when no overload has a parameter for every argument.
+fn nearest<'a, 'db>(
+    candidates: &'a [Candidate<'db>],
+    given: &[(Option<String>, Given<'db>)],
+    fits: impl Fn(usize, usize, &Given<'db>) -> bool,
+) -> Option<(usize, &'a Parameter<'db>)> {
+    let (_, first, index) = candidates
+        .iter()
+        .enumerate()
+        .filter_map(|(index, candidate)| {
+            let wrong = misfits(index, candidate, given, &fits)?;
+            Some((wrong.len(), *wrong.first()?, index))
+        })
+        .min_by_key(|&(count, ..)| count)?;
+    let (keyword, _) = &given[first];
+    let place = candidates[index].place(first, keyword.as_deref())?;
+    Some((first, &candidates[index].parameters[place]))
 }
 
 /// The names of the parameters of all `candidates`, each once, in the order first met.

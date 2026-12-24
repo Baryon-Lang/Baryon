@@ -111,13 +111,25 @@ impl<'db> Body<'db> {
     /// error already, its count of errors grown past `before`: a wrong argument leaves its
     /// type parameter unfixed too. Nor is it when a parameter's type is unknown, from an error
     /// reported where the function is declared, such as `Array[T | None, 1]` (roadmap
-    /// 1.9.73): no argument can fix a type parameter that parameter no longer names.
+    /// 1.9.73): no argument can fix a type parameter that parameter no longer names. Nor is it
+    /// when an argument has no type, from an error reported in it, such as an undefined name.
     pub(super) fn unfixed_type_argument(
         &mut self,
         (node, before): (NodeId, usize),
         callee: &str,
         signature: &Signature<'db>,
+        arguments: &Arguments,
     ) -> Option<Type<'db>> {
+        let undefined = |&value: &NodeId| {
+            let ty = self.typed.expression(value);
+            ty.is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Unknown))
+        };
+        let keywords = arguments.keywords.iter().map(|(_, value)| value);
+        if !self.lowerer.diagnostics.is_empty()
+            && arguments.positional.iter().chain(keywords).any(undefined)
+        {
+            return None;
+        }
         if self.lowerer.diagnostics.len() > before
             || signature
                 .parameters
