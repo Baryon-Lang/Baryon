@@ -8,6 +8,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::one_way_arguments::too_many_by_position;
 use super::overloads::Given;
 use database::File;
 use syntax::NodeId;
@@ -105,6 +106,7 @@ impl<'db> Body<'db> {
         if let Some(advice) = self
             .missing_values_note(candidates, arguments)
             .or_else(|| self.unit_note(candidates, given, arguments))
+            .or_else(|| self.one_color_note(candidates, arguments))
         {
             return advice;
         }
@@ -125,7 +127,16 @@ impl<'db> Body<'db> {
         let short = whole.len() <= LONGEST;
         let names = parameter_names(candidates);
         let most = candidates.iter().map(|candidate| candidate.positional);
-        if arguments.positional.len() > most.max().unwrap_or(0) {
+        let most = most.max().unwrap_or(0);
+        if arguments.positional.len() > most {
+            let by_name = candidates
+                .iter()
+                .filter(|candidate| candidate.positional == most)
+                .flat_map(|candidate| &candidate.parameters[most..])
+                .map(|parameter| parameter.name.as_str());
+            if let Some(advice) = too_many_by_position(most, by_name) {
+                return advice;
+            }
             return if short {
                 whole
             } else {
