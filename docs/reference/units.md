@@ -167,9 +167,9 @@ def main():
 
 `q.value[0] = 9.0` does not do this. In AstroPy `q.value` of an array shares its numbers with `q`,
 so that line changes `q`. In Baryon `q.value` is a new array of numbers, so the change would be lost,
-and the line is a compile error. So are `q.to_value(u.m)[0] = 9.0`, `q.value.fill(0.0)` and lending
-`q.value` to a function that changes it. A copy that has a name is an array like any other:
-`numbers = q.value`, then `numbers[0] = 9.0`.
+and the line is a compile error. So are `q.to_value(u.m)[0] = 9.0`, `q.value.fill(0.0)` lending
+`q.value` to a function that changes it, and changing what `to_value` of an `Angle` gives. A copy
+that has a name is an array like any other: `numbers = q.value`, then `numbers[0] = 9.0`.
 
 What `math`, `min`, `round`, `%`, `var` and `dot` give, `q.si`, `q.cgs` and `q.decompose()`, and a
 unit as LaTeX are in [Functions of quantities](quantity-functions.md).

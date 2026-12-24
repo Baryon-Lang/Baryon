@@ -145,13 +145,19 @@ impl<'db> Body<'db> {
         true
     }
 
-    /// The quantity `q` when `node` is its `q.value` or `q.to_value(unit)`.
+    /// The quantity `q` when `node` is its `q.value` or `q.to_value(unit)`. An `Angle`, or another
+    /// class of the library that stands for a quantity, counts for `to_value` alone: its `value` is
+    /// its own field, so a change to that is kept.
     fn numbers_of(&self, node: NodeId) -> Option<NodeId> {
         let (attribute, wanted) = match self.tree.kind(node) {
             SyntaxKind::Call => (self.tree.child(node, Role::Function)?, "to_value"),
             _ => (node, "value"),
         };
         let (ty, name) = self.attribute_read(attribute)?;
+        // `angle.to_value(unit)` reads the quantity a library's class stands for at
+        // `angle.to_value` (the `standing` module).
+        let stands = self.typed.expression(attribute);
+        let ty = stands.filter(|_| wanted == "to_value").unwrap_or(ty);
         let quantity = matches!(ty.kind(self.db), TypeKind::Quantity { .. });
         (quantity && name == wanted).then(|| self.tree.child(attribute, Role::Value))?
     }
