@@ -145,6 +145,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and `"iħ ∂ψ/∂t"`, whose signs came out as empty boxes. A PDF file holds only the characters it
   uses, so a small plot takes 5 KB where it took 46
   ([PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.16).
+- **`ax.annotate` labels a point with an arrow**, and `bbox=` puts a text in a box, with matplotlib's
+  styles: `ax.annotate("peak", (3, 2), (6, 4), arrowprops=plt.FancyArrowPatch("->"))`. A dict,
+  matplotlib's form, is an error that writes its keys the new way. A `"\n"` in `ax.text` starts a
+  new line, where it drew an empty box
+  ([Text with an arrow or a box](docs/reference/plot-annotations.md), roadmap 3.15.17).
 - **Plots take lists and whole numbers** where scripts give them most:
   `ax.plot([1, 2, 4], [1, 4, 16])`, `ax.bar(names, counts)`, `ax.hist(counts)`,
   `ax.imshow(spins)`, `ax.set_xticks([0, 5, 10])`; and `hist` and `stats.histogram` count between

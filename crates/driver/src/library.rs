@@ -34,6 +34,7 @@ pub(crate) fn files() -> impl Iterator<Item = &'static (&'static str, &'static s
 /// The general standard library's files: every library file but `AstroBaryon`'s and
 /// `Photutils-Baryon`'s, which [`astronomy::ASTRONOMY`] lists.
 const GENERAL: &[(&str, &str)] = library! {
+    "annotation",
     "argparse",
     "argparse_arguments",
     "argparse_command",
@@ -48,6 +49,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "arrays_polynomial",
     "arrays_positions",
     "arrays_text",
+    "arrows",
     "artist",
     "aspect",
     "axes_base",
@@ -845,8 +847,10 @@ const GENERAL: &[(&str, &str)] = library! {
     "stats_uniform",
     "stats_weibull_min",
     "string",
+    "style_text",
     "subprocess",
     "sun_files",
+    "text_box",
     "text_lines",
     "text_columns",
     "text_repeats",

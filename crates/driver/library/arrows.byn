@@ -1,0 +1,298 @@
+"""The `arrows` library file: the arrows of `annotate`, as matplotlib's `ArrowStyle` and
+`ConnectionStyle` shape them (decision 0046).
+
+It is internal to the standard library: `annotation` draws through it, and a program cannot import
+it, so a program's own `arrows.byn` is never hidden by it.
+
+An arrow follows a `Curve`, a quadratic Bézier curve from the text to the point. Everything is in
+points from the page's top left corner, y growing downwards.
+"""
+
+from backend_bases import RendererBase
+from math import hypot
+from style_text import check_settings, style_name, style_setting
+
+SIDES: Final = 24  # the straight lines a bent curve is drawn with
+NEAR: Final = 0.005  # how closely a curve is cut where it leaves a shape, in points
+
+
+class Curve(Struct):
+    """The quadratic Bézier curve from `(x0, y0)` to `(x2, y2)` that bends towards `(x1, y1)`."""
+
+    x0: f64  # where it starts, across
+    y0: f64  # where it starts, down
+    x1: f64  # what it bends towards, across
+    y1: f64  # what it bends towards, down
+    x2: f64  # where it ends, across
+    y2: f64  # where it ends, down
+
+    def at(self: Self, t: f64) -> tuple[f64, f64]:
+        """The point `t` of the way along, from 0 to 1."""
+        s = 1.0 - t
+        x = s * s * self.x0 + 2.0 * s * t * self.x1 + t * t * self.x2
+        y = s * s * self.y0 + 2.0 * s * t * self.y1 + t * t * self.y2
+        return (x, y)
+
+    def until(self: Self, t: f64) -> Curve:
+        """The part before `at(t)`."""
+        x, y = self.at(t)
+        x1 = self.x0 + t * (self.x1 - self.x0)
+        y1 = self.y0 + t * (self.y1 - self.y0)
+        return Curve(self.x0, self.y0, x1, y1, x, y)
+
+    def reversed(self: Self) -> Curve:
+        """The same curve from its end to its start."""
+        return Curve(self.x2, self.y2, self.x1, self.y1, self.x0, self.y0)
+
+    def is_straight(self: Self) -> bool:
+        """Whether the curve is a straight line, as one that is not asked to bend is."""
+        ahead = (self.x1 - self.x0) * (self.y2 - self.y0)
+        return abs(ahead - (self.y1 - self.y0) * (self.x2 - self.x0)) < 1e-6
+
+
+def connect(x0: f64, y0: f64, x2: f64, y2: f64, rad: f64) -> Curve:
+    """matplotlib's `"arc3"` from one point to another: the middle is moved aside by `rad` times
+    the distance between them."""
+    x1 = 0.5 * (x0 + x2) - rad * (y2 - y0)
+    y1 = 0.5 * (y0 + y2) + rad * (x2 - x0)
+    return Curve(x0, y0, x1, y1, x2, y2)
+
+
+def cut_start(path: Curve, inside: Callable[[f64, f64], bool]) -> Curve:
+    """`path` without the part at its start that is `inside` a shape; the whole of it when its
+    start is outside or its end inside, as matplotlib leaves it."""
+    if not inside(path.x0, path.y0) or inside(path.x2, path.y2):
+        return path.copy()
+    low = 0.0
+    high = 1.0
+    span = hypot(path.x2 - path.x0, path.y2 - path.y0)
+    while (high - low) * span > NEAR:
+        middle = 0.5 * (low + high)
+        x, y = path.at(middle)
+        if inside(x, y):
+            low = middle
+        else:
+            high = middle
+    return path.reversed().until(1.0 - 0.5 * (low + high)).reversed()
+
+
+def without_ends(path: Curve, first: f64, last: f64) -> Curve:
+    """`path` without what lies within `first` points of its start and `last` of its end."""
+    x0, y0, x2, y2 = (path.x0, path.y0, path.x2, path.y2)
+    begun = path.copy()
+    if first > 0.0:
+        begun = cut_start(path, lambda x, y: hypot(x - x0, y - y0) < first)
+    if last > 0.0:
+        back = begun.reversed()
+        return cut_start(back, lambda x, y: hypot(x - x2, y - y2) < last).reversed()
+    return begun
+
+
+def check_arrow(style: str) -> None:
+    """Panics unless `style` is an arrow `draw_arrow` draws, or `""`."""
+    name = style_name(style)
+    lines = ["-", "->", "<-", "<->", "-|>", "<|-", "<|-|>", "|-|"]
+    assert name == "" or name == "simple" or name in lines, (
+        f"{style!r} is not an arrow style: use '-', '->', '<-', '<->', '-|>', '<|-', '<|-|>', "
+        + "'|-|' or 'simple'"
+    )
+    keys = ["head_length", "head_width"]
+    if name == "simple":
+        keys.append("tail_width")
+    elif name == "|-|":
+        keys = ["widthA", "widthB"]
+    elif name == "-":
+        keys = []
+    check_settings(style, keys)
+
+
+def draw_line_arrow[R: RendererBase](
+    path: Curve, style: str, scale: f64, color: str, fill: str, linewidth: f64, alpha: f64,
+    renderer: InOut[R],
+) -> None:
+    """Draws `path` as a line in `color` with the heads or bars `style` names at its ends, `scale`
+    points to a unit of their sizes; heads ending in `"|>"` are filled with `fill`."""
+    name = style_name(style)
+    line = path.copy()
+    if name == "|-|":
+        first = scale * style_setting(style, "widthA", 1.0)
+        last = scale * style_setting(style, "widthB", 1.0)
+        _draw_bar(path, first, color, linewidth, alpha, renderer)
+        _draw_bar(path.reversed(), last, color, linewidth, alpha, renderer)
+    long = scale * style_setting(style, "head_length", 0.4)
+    wide = scale * style_setting(style, "head_width", 0.2)
+    if name.startswith("<"):
+        back = _draw_head(
+            path.reversed(), long, wide, name.startswith("<|"), color, fill, linewidth, alpha,
+            renderer,
+        )
+        line = Curve(back[0], back[1], line.x1, line.y1, line.x2, line.y2)
+    if name.endswith(">"):
+        tip = _draw_head(
+            path, long, wide, name.endswith("|>"), color, fill, linewidth, alpha, renderer
+        )
+        line = Curve(line.x0, line.y0, line.x1, line.y1, tip[0], tip[1])
+    xs: list[f64] = []
+    ys: list[f64] = []
+    _follow(line, line.is_straight(), xs, ys)
+    draw_round(xs, ys, color, linewidth, alpha, renderer)
+
+
+def draw_simple_arrow[R: RendererBase](
+    path: Curve, long: f64, wide: f64, tail: f64, color: str, fill: str, linewidth: f64, alpha: f64,
+    renderer: InOut[R],
+) -> None:
+    """Draws `path` as one solid shape: a tail `tail` points wide and a head `wide` across and
+    `long` from back to tip."""
+    x2, y2 = (path.x2, path.y2)
+    back = path.reversed()
+    head = back.copy()
+    has_tail = hypot(path.x0 - x2, path.y0 - y2) >= long
+    if has_tail:
+        rest = cut_start(back, lambda x, y: hypot(x - x2, y - y2) < long)
+        t = _place_on(back, rest.x0, rest.y0)
+        head = back.until(t)
+        back = rest.copy()
+    else:
+        apart = hypot(path.x1 - x2, path.y1 - y2)
+        share = long / apart if apart > 0.0 else 0.0
+        x0 = x2 + share * (path.x1 - x2)
+        y0 = y2 + share * (path.y1 - y2)
+        head = Curve(x2, y2, 0.5 * (x0 + x2), 0.5 * (y0 + y2), x0, y0)
+    straight = path.is_straight()
+    xs: list[f64] = []
+    ys: list[f64] = []
+    if has_tail:
+        _follow(_beside(back.reversed(), 0.5 * tail, 0.5 * tail, 0.5 * tail), straight, xs, ys)
+    _follow(_beside(head.reversed(), 0.5 * wide, 0.25 * wide, 0.0), straight, xs, ys)
+    left = _beside(head.reversed(), -0.5 * wide, -0.25 * wide, 0.0)
+    _follow(left.reversed(), straight, xs, ys)
+    if has_tail:
+        other = _beside(back.reversed(), -0.5 * tail, -0.5 * tail, -0.5 * tail)
+        _follow(other.reversed(), straight, xs, ys)
+    draw_shape(xs, ys, color, fill, linewidth, alpha, renderer)
+
+
+def draw_shape[R: RendererBase](
+    xs: list[f64], ys: list[f64], color: str, fill: str, linewidth: f64, alpha: f64,
+    renderer: InOut[R],
+) -> None:
+    """Fills the polygon through the points with `fill` and draws its edge in `color`, leaving out
+    either that is `""`."""
+    if fill != "":
+        renderer.draw_polygon(Array(xs), Array(ys), fill, alpha, False)
+    if color != "" and linewidth > 0.0:
+        # Back past the first corner, so that it is joined like the others.
+        around_x = xs + [xs[0], xs[1]]
+        around_y = ys + [ys[0], ys[1]]
+        renderer.draw_path(
+            Array(around_x), Array(around_y), color, linewidth, [], "butt", alpha, False
+        )
+
+
+def draw_round[R: RendererBase](
+    xs: list[f64], ys: list[f64], color: str, linewidth: f64, alpha: f64, renderer: InOut[R]
+) -> None:
+    """Draws the line through the points with matplotlib's `"round"` ends, which renderers have at
+    joints only: the line first comes back to each end from half a point inside."""
+    if color == "" or linewidth <= 0.0:
+        return
+    last = len(xs) - 1
+    start_x, start_y = _toward(xs[0], ys[0], xs[1], ys[1])
+    end_x, end_y = _toward(xs[last], ys[last], xs[last - 1], ys[last - 1])
+    across = [start_x] + xs + [end_x]
+    down = [start_y] + ys + [end_y]
+    renderer.draw_path(Array(across), Array(down), color, linewidth, [], "butt", alpha, False)
+
+
+def _toward(x: f64, y: f64, x1: f64, y1: f64) -> tuple[f64, f64]:
+    """The point half a point from `(x, y)` towards `(x1, y1)`, or that point when it is nearer."""
+    length = hypot(x1 - x, y1 - y)
+    share = min(0.5 / length, 1.0) if length > 0.0 else 0.0
+    return (x + share * (x1 - x), y + share * (y1 - y))
+
+
+def _place_on(path: Curve, x: f64, y: f64) -> f64:
+    """How far along `path` its point `(x, y)` is, from 0 to 1, by the distance from the start,
+    which grows along the short piece a head covers."""
+    wanted = hypot(x - path.x0, y - path.y0)
+    low = 0.0
+    high = 1.0
+    for _ in range(40):
+        middle = 0.5 * (low + high)
+        at_x, at_y = path.at(middle)
+        if hypot(at_x - path.x0, at_y - path.y0) < wanted:
+            low = middle
+        else:
+            high = middle
+    return low
+
+
+def _follow(path: Curve, straight: bool, xs: InOut[list[f64]], ys: InOut[list[f64]]) -> None:
+    """Appends the points of `path`, its two ends when it is `straight`."""
+    sides = 1 if straight else SIDES
+    for k in range(sides + 1):
+        x, y = path.at(f64(k) / f64(sides))
+        xs.append(x)
+        ys.append(y)
+
+
+def _beside(path: Curve, first: f64, middle: f64, last: f64) -> Curve:
+    """The curve beside `path`, `first` points to its right at the start, `middle` halfway and
+    `last` at the end, negative to its left, as matplotlib's `make_wedged_bezier2`."""
+    ax, ay = _normal(path.x1 - path.x0, path.y1 - path.y0)
+    bx, by = _normal(path.x2 - path.x1, path.y2 - path.y1)
+    cx, cy = _normal(path.x2 - path.x0, path.y2 - path.y0)
+    half_x, half_y = path.at(0.5)
+    x0 = path.x0 + first * ax
+    y0 = path.y0 + first * ay
+    x2 = path.x2 + last * bx
+    y2 = path.y2 + last * by
+    x1 = 2.0 * (half_x + middle * cx) - 0.5 * (x0 + x2)
+    y1 = 2.0 * (half_y + middle * cy) - 0.5 * (y0 + y2)
+    return Curve(x0, y0, x1, y1, x2, y2)
+
+
+def _normal(dx: f64, dy: f64) -> tuple[f64, f64]:
+    """One point to the right of the direction `(dx, dy)`; no way for no direction."""
+    length = hypot(dx, dy)
+    if length == 0.0:
+        return (0.0, 0.0)
+    return (-dy / length, dx / length)
+
+
+def _draw_head[R: RendererBase](
+    path: Curve, long: f64, wide: f64, solid: bool, color: str, fill: str, linewidth: f64,
+    alpha: f64, renderer: InOut[R],
+) -> tuple[f64, f64]:
+    """Draws an arrow head at the end of `path`, its two sides reaching back `long` points and out
+    `wide`, filled when `solid`. Returns its tip, which matplotlib draws short of the end so that
+    the line's own width does not pass it."""
+    dx = path.x1 - path.x2
+    dy = path.y1 - path.y2
+    length = hypot(dx, dy)
+    side = hypot(long, wide)
+    if length == 0.0 or side == 0.0 or wide == 0.0:
+        return (path.x2, path.y2)
+    dx = dx / length
+    dy = dy / length
+    pad = 0.5 * linewidth * side / wide
+    tip_x = path.x2 + pad * dx
+    tip_y = path.y2 + pad * dy
+    xs = [tip_x + long * dx + wide * dy, tip_x, tip_x + long * dx - wide * dy]
+    ys = [tip_y + long * dy - wide * dx, tip_y, tip_y + long * dy + wide * dx]
+    if solid:
+        draw_shape(xs, ys, color, fill, linewidth, alpha, renderer)
+    else:
+        draw_round(xs, ys, color, linewidth, alpha, renderer)
+    return (tip_x, tip_y)
+
+
+def _draw_bar[R: RendererBase](
+    path: Curve, reach: f64, color: str, linewidth: f64, alpha: f64, renderer: InOut[R]
+) -> None:
+    """Draws the bar across the start of `path`, `reach` points to each side."""
+    nx, ny = _normal(path.x1 - path.x0, path.y1 - path.y0)
+    xs = [path.x0 - reach * nx, path.x0 + reach * nx]
+    ys = [path.y0 - reach * ny, path.y0 + reach * ny]
+    draw_round(xs, ys, color, linewidth, alpha, renderer)

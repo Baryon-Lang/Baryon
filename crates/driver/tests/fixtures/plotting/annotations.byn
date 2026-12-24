@@ -1,0 +1,43 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fig = plt.subplots(3, 4, figsize=(16.0, 10.0))
+    for k in range(12):
+        fig.axes[k].set_xlim(0, 10)
+        fig.axes[k].set_ylim(0, 5)
+    line = plt.FancyArrowPatch(arrowstyle="->")
+    fig.axes[0].annotate("peak", (3, 2), xytext=(6, 4), arrowprops=line)
+    bent = plt.FancyArrowPatch("-|>", "arc3,rad=0.3", color="r", linewidth=2.0)
+    fig.axes[1].annotate("peak", (3, 2), xytext=(6, 4), arrowprops=bent)
+    both = plt.FancyArrowPatch(arrowstyle="<->", shrinkA=0.0, shrinkB=5.0)
+    fig.axes[2].annotate("", (3, 2), xytext=(6, 4), arrowprops=both)
+    bars = plt.FancyArrowPatch(arrowstyle="|-|")
+    fig.axes[3].annotate("", (3, 2), xytext=(6, 2), arrowprops=bars)
+    solid = plt.FancyArrowPatch(facecolor="black", shrink=0.05)
+    fig.axes[4].annotate("local max", (3, 2), xytext=(6, 4), arrowprops=solid)
+    thin = plt.FancyArrowPatch(
+        connectionstyle="arc3,rad=-0.2", facecolor="black", width=2.0, headwidth=8.0
+    )
+    fig.axes[5].annotate("local max", (3, 2), xytext=(6, 4), arrowprops=thin)
+    simple = plt.FancyArrowPatch(arrowstyle="simple")
+    fig.axes[6].annotate("peak", (3, 2), xytext=(6, 4), arrowprops=simple)
+    headed = plt.FancyArrowPatch("->,head_width=0.4,head_length=0.8", relpos=(0.0, 1.0))
+    fig.axes[7].annotate(
+        "peak", (3, 2), xytext=(20, -30), textcoords="offset points", ha="center", va="top",
+        arrowprops=headed,
+    )
+    white = plt.FancyBboxPatch(boxstyle="round", facecolor="w")
+    curved = plt.FancyArrowPatch("->", "arc3,rad=0.2")
+    fig.axes[8].annotate(
+        "peak\nof two", (3, 2), xytext=(6, 4), ha="center", va="center", bbox=white,
+        arrowprops=curved,
+    )
+    red = plt.FancyBboxPatch(facecolor="red", alpha=0.5)
+    plain = plt.FancyArrowPatch(arrowstyle="-")
+    fig.axes[9].annotate("peak", (3, 2), xytext=(6, 4), bbox=red, arrowprops=plain)
+    snug = plt.FancyBboxPatch("round,pad=0.2,rounding_size=0.5", edgecolor="none")
+    fig.axes[10].annotate("M31", (0.1, 0.9), xycoords="axes fraction", fontsize=8.0, bbox=snug)
+    fig.axes[11].text(8, 4, "a\n\nthree lines", va="top", ha="right")
+    fig.axes[11].text(2, 1, "fit", bbox=plt.FancyBboxPatch("square,pad=0.5", facecolor="none"))
+    fig.savefig("plot.svg")

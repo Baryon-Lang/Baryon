@@ -9,7 +9,8 @@ program cannot, so a program's own `axes_base.byn` is never hidden by it.
 adds the methods that draw other data.
 """
 
-from artist import Artist, Kind, Text, Ticks, check_alpha, dashes, drawn_size, plot_format
+from artist import Artist, Kind, Ticks, check_alpha, dashes, drawn_size, plot_format
+from axes_extras import Extra
 from axis import make_ticks
 from colors import to_hex
 from figure import is_log
@@ -32,7 +33,7 @@ class AxesBase(Struct):
     titles, ranges, scales and ticks. Make an empty one with `axes_base()`."""
 
     artists: list[Artist]  # every line, set of markers and set of bars, in the order drawn
-    texts: list[Text]  # every piece of text, in the order written
+    _extras: list[Extra]  # what only some programs draw, such as text, in the order drawn
     title: str  # above the axes; "" for none
     title_size: f64  # its font size, in points
     xlabel: str  # under the x axis; "" for none
@@ -237,25 +238,6 @@ class AxesBase(Struct):
         coordinates, as matplotlib's `add_patch`: with the bars and filled areas, under the
         lines, and inside the data range the axes follow."""
         add_patch_artists(self.artists, p)
-
-    def text(
-        self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
-        va: str = "baseline", color: str = "k",
-    ) -> None:
-        """Writes `s` at the data point `(x, y)`, `fontsize` points tall, as matplotlib's `text`:
-        `ha` puts its `"left"`, `"center"` or `"right"` side at `x`, and `va` puts its
-        `"baseline"`, `"bottom"`, `"center"` or `"top"` at `y`. The text is not clipped to the
-        axes and leaves the range shown alone. It is black unless `color` says otherwise. A size
-        below 1 is drawn at 1, as matplotlib draws it. Text at a NaN or infinite `x` or `y`
-        draws nothing, as in matplotlib. Panics on any other `ha` or `va`, or a NaN or infinite
-        `fontsize`."""
-        across = ha == "left" or ha == "center" or ha == "right"
-        assert across, f"{ha!r} is not a horizontal alignment: use 'left', 'center' or 'right'"
-        assert fontsize < inf, f"fontsize ({fontsize}) is not a size"
-        up = va == "baseline" or va == "bottom" or va == "center" or va == "top"
-        assert up, f"{va!r} is not a vertical alignment: 'baseline', 'bottom', 'center' or 'top'"
-        size = max(fontsize, 1.0)
-        self.texts.append(Text(x, y, s.copy(), size, ha.copy(), va.copy(), to_hex(color)))
 
     def axhline(
         self: InOut[Self], y: f64 = 0.0, xmin: f64 = 0.0, xmax: f64 = 1.0, color: str = "C0",

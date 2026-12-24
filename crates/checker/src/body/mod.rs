@@ -169,6 +169,7 @@ mod one_way_arguments;
 mod open_values;
 mod operator_methods;
 mod operators;
+mod option_dicts;
 mod optional_arithmetic;
 mod optional_arrays;
 mod overload_headers;

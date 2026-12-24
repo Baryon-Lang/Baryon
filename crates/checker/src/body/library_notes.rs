@@ -11,14 +11,21 @@ use types::{Callee, Nominal, Parameter, Type, TypeKind};
 
 /// Whether the library file `module` is part of `byplot`.
 fn is_byplot(module: &str) -> bool {
-    matches!(module, "byplot" | "figure" | "astrobaryon_axes_wcsaxes")
-        || module.starts_with("axes_")
+    matches!(
+        module,
+        "byplot" | "figure" | "annotation" | "astrobaryon_axes_wcsaxes"
+    ) || module.starts_with("axes_")
 }
 
 impl<'db> Body<'db> {
     /// The library module or internal file `file` is; `None` for a file of the program.
     fn module_of(&self, file: File) -> Option<&'db str> {
         library_module(file.source(self.db).name())
+    }
+
+    /// Whether `file` is part of `byplot`.
+    pub(super) fn is_plotting(&self, file: File) -> bool {
+        self.module_of(file).is_some_and(is_byplot)
     }
 
     /// What to write for `wanted`, a parameter that `callee` of `file` has in Python and not in
@@ -54,7 +61,10 @@ impl<'db> Body<'db> {
         wanted: &str,
         parameters: &[Parameter<'db>],
     ) -> Option<String> {
-        let file = self.callee_file(target)?;
+        let file = match target {
+            Callee::Constructor(item) => item.file(self.db),
+            _ => self.callee_file(target)?,
+        };
         self.library_parameter_note(file, callee, wanted, |name| {
             parameters.iter().any(|parameter| parameter.name == name)
         })
@@ -127,9 +137,7 @@ impl<'db> Body<'db> {
         parameter: &Parameter<'db>,
         found: Type<'db>,
     ) -> Option<&'static str> {
-        let drawing = file
-            .and_then(|file| self.module_of(file))
-            .is_some_and(is_byplot);
+        let drawing = file.is_some_and(|file| self.is_plotting(file));
         (drawing && parameter.name == "label" && matches!(found.kind(self.db), TypeKind::None))
             .then_some(
                 "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it \

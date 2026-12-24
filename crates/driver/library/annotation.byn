@@ -1,0 +1,340 @@
+"""The `annotation` library file: text in a box and text with an arrow to the point it is about, as
+matplotlib's `Annotation`, `FancyArrowPatch` and `FancyBboxPatch` draw them (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `annotation.byn` is never hidden by it. `byplot` re-exports
+`FancyArrowPatch` and `FancyBboxPatch`.
+
+`Axes.annotate` records one `Annotation`. Where its arrow starts depends on the size of its text on
+the page, so `draw_annotation` works it out when the figure is drawn, by the steps of matplotlib's
+`Annotation.update_positions` and `ConnectionStyle`; `arrows` then draws the arrow.
+"""
+
+from arrows import (
+    Curve, check_arrow, connect, cut_start, draw_line_arrow, draw_shape, draw_simple_arrow,
+    without_ends,
+)
+from artist import Text, View, check_alpha, drawn_size
+from backend_bases import RendererBase
+from colors import to_hex
+from math import hypot, isfinite, sqrt
+from style_text import check_settings, style_name, style_setting
+from text_box import TextBox, draw_lines, text_box
+
+TEXT_PAD: Final = 2.0  # the gap kept around a text with no box, in points
+PIXEL: Final = 0.72  # one dot of matplotlib's default 100 an inch, in points
+CORNER_SIDES: Final = 8  # the straight sides a rounded corner is drawn with
+
+
+class FancyArrowPatch(Struct):
+    """How `Axes.annotate` draws its arrow, as matplotlib's `arrowprops`: each key matplotlib's
+    dict takes is an argument here, `plt.FancyArrowPatch(arrowstyle="->", color="r")`.
+
+    Without an `arrowstyle` the arrow is matplotlib's solid one, whose shape `width`, `headwidth`,
+    `headlength` and `shrink` set; with one, those four do nothing and `relpos`, `shrinkA` and
+    `shrinkB` place its ends. A field is checked when `annotate` takes it."""
+
+    arrowstyle: str = ""
+    """`"-"`, `"->"`, `"<-"`, `"<->"`, `"-|>"`, `"<|-"`, `"<|-|>"`, `"|-|"` or `"simple"`, with
+    settings after commas, `"->,head_width=0.4,head_length=0.8"`, in font sizes."""
+    connectionstyle: str = "arc3"
+    """`"arc3"`, a straight line, or `"arc3,rad=0.2"`, one bent by that much of its length."""
+    color: str = ""
+    """The color of both line and filling; `""` for the two below."""
+    edgecolor: str = "k"
+    """The line's color."""
+    facecolor: str = "C0"
+    """The filling of a solid head or arrow."""
+    linewidth: f64 = 1.0
+    """The line's width, in points."""
+    alpha: f64 = 1.0
+    """The opacity, from 0 to 1."""
+    relpos: tuple[f64, f64] = (0.5, 0.5)
+    """The part of the text the arrow starts from: `(0, 0)` is its lower left corner and `(1, 1)`
+    its upper right one."""
+    shrinkA: f64 = 2.0
+    """The gap left at the text, in points."""
+    shrinkB: f64 = 2.0
+    """The gap left at the point, in points."""
+    mutation_scale: f64 | None = None
+    """The size heads are measured in, in points; the text's font size unless given."""
+    width: f64 = 4.0
+    """The solid arrow's width, in points."""
+    headwidth: f64 = 12.0
+    """The width of the solid arrow's head, in points."""
+    headlength: f64 = 12.0
+    """The length of the solid arrow's head, in points."""
+    shrink: f64 = 0.0
+    """How much of the solid arrow's length is left out at each end."""
+
+
+class FancyBboxPatch(Struct):
+    """The box `Axes.text` and `Axes.annotate` draw behind their text, as matplotlib's `bbox`: each
+    key matplotlib's dict takes is an argument here,
+    `plt.FancyBboxPatch(boxstyle="round", facecolor="w")`. A field is checked when the text is
+    written."""
+
+    boxstyle: str = ""
+    """`"square"` or `"round"`, with settings after commas, `"round,pad=0.5,rounding_size=0.2"`, in
+    font sizes; square, 4 points around the text, unless given."""
+    color: str = ""
+    """The color of both edge and filling; `""` for the two below."""
+    facecolor: str = "C0"
+    """The filling's color, `"none"` for no filling."""
+    edgecolor: str = "k"
+    """The edge's color, `"none"` for no edge."""
+    linewidth: f64 = 1.0
+    """The edge's width, in points."""
+    alpha: f64 = 1.0
+    """The opacity, from 0 to 1."""
+    pad: f64 | None = None
+    """The gap around the text: in points, or in font sizes with a `boxstyle` that has no `pad`."""
+
+
+class Annotation(Struct):
+    """One text `Axes.annotate` wrote, or `Axes.text` with a box."""
+
+    text: Text  # what it says, at its place in `textcoords`
+    xy: tuple[f64, f64]  # the point it is about, in `xycoords`
+    xycoords: str  # what `xy` is measured in
+    textcoords: str  # what the text's place is measured in
+    arrow: FancyArrowPatch | None  # the arrow from the text to the point
+    box: FancyBboxPatch | None  # the box behind the text
+    clipped: bool  # whether nothing is drawn when the point is outside the axes
+
+
+def check_annotation(note: Annotation) -> None:
+    """Panics on what matplotlib raises `ValueError` for, and on the styles `byplot` lacks."""
+    _check_place(note.xycoords, False)
+    _check_place(note.textcoords, True)
+    match note.arrow:
+        case None:
+            pass
+        case arrow:
+            check_alpha(arrow.alpha)
+            check_arrow(arrow.arrowstyle)
+            _bend(arrow.connectionstyle)
+            _painted(arrow.color, arrow.edgecolor)
+            _painted(arrow.color, arrow.facecolor)
+    match note.box:
+        case None:
+            pass
+        case box:
+            check_alpha(box.alpha)
+            _box_shape(box, 10.0)
+            _painted(box.color, box.edgecolor)
+            _painted(box.color, box.facecolor)
+
+
+def draw_annotation[R: RendererBase](note: Annotation, view: View, renderer: InOut[R]) -> None:
+    """Draws `note` on the axes `view` shows: its arrow, its box, then its text. Nothing is drawn
+    for one whose point or text has no place on the axes. """
+    size = note.text.size
+    at_x, at_y = _place(note.xycoords, note.xy, view, (0.0, 0.0), size)
+    placed = (note.text.x, note.text.y)
+    text_x, text_y = _place(note.textcoords, placed, view, (at_x, at_y), size)
+    if not (isfinite(at_x + at_y) and isfinite(text_x + text_y)):
+        return
+    if note.clipped:
+        across = view.left - 1e-6 <= at_x and at_x <= view.right + 1e-6
+        if not (across and view.top - 1e-6 <= at_y and at_y <= view.bottom + 1e-6):
+            return
+    layout = text_box(note.text, text_x, text_y, renderer)
+    match note.arrow:
+        case None:
+            pass
+        case arrow:
+            _draw_arrow(arrow, note.box, layout, at_x, at_y, size, renderer)
+    match note.box:
+        case None:
+            pass
+        case box:
+            _draw_box(box, layout, size, renderer)
+    draw_lines(note.text, layout, renderer)
+
+
+def _check_place(coords: str, of_text: bool) -> None:
+    """Panics unless `coords` is something places are measured in."""
+    known = coords in ["data", "axes fraction", "axes points", "axes pixels"]
+    if of_text:
+        known = known or coords in ["offset points", "offset pixels", "offset fontsize"]
+    assert known, (
+        f"{coords!r} is not a valid coordinate: use 'data', 'axes fraction', 'axes points' or "
+        + "'axes pixels', and for the text also 'offset points', 'offset pixels' or "
+        + "'offset fontsize'"
+    )
+
+
+def _place(
+    coords: str, place: tuple[f64, f64], view: View, about: tuple[f64, f64], size: f64
+) -> tuple[f64, f64]:
+    """Where `place`, measured in `coords`, is on the page, in points: across, then down. Offsets
+    are from `about`, and `"offset fontsize"` counts sizes of `size` points."""
+    x, y = place
+    if coords == "data":
+        return (view.to_x(Array([x]))[0], view.to_y(Array([y]))[0])
+    if coords == "axes fraction":
+        across = view.left + x * (view.right - view.left)
+        return (across, view.bottom - y * (view.bottom - view.top))
+    unit = 1.0
+    if coords.endswith("pixels"):
+        unit = PIXEL
+    elif coords.endswith("fontsize"):
+        unit = size
+    if coords.startswith("offset"):
+        return (about[0] + unit * x, about[1] - unit * y)
+    return (view.left + unit * x, view.bottom - unit * y)
+
+
+def _given(value: f64 | None, default: f64) -> f64:
+    """`value`, or `default` for `None`."""
+    return default if value is None else value
+
+
+def _painted(both: str, own: str) -> str:
+    """The color `both`, or `own` when that is empty, as `"#rrggbb"`; `""` for `"none"`."""
+    name = both.copy() if both != "" else own.copy()
+    return "" if name == "none" else to_hex(name)
+
+
+def _bend(style: str) -> f64:
+    """How far a connection style bends, its `rad`. Panics on one that is not `"arc3"`."""
+    assert style_name(style) == "arc3", (
+        f"{style!r} is not a connection style: use 'arc3' or 'arc3,rad=0.2'"
+    )
+    check_settings(style, ["rad"])
+    return style_setting(style, "rad", 0.0)
+
+
+def _box_shape(box: FancyBboxPatch, size: f64) -> tuple[f64, f64]:
+    """The gap `box` leaves around a text `size` points tall and the radius of its corners, in
+    points. Panics on a `boxstyle` that `byplot` lacks."""
+    if box.boxstyle == "":
+        pad = _given(box.pad, 4.0)
+        return (pad, 0.0)
+    name = style_name(box.boxstyle)
+    assert name == "square" or name == "round", (
+        f"{box.boxstyle!r} is not a box style: use 'square' or 'round'"
+    )
+    check_settings(box.boxstyle, ["pad", "rounding_size"] if name == "round" else ["pad"])
+    pad = size * style_setting(box.boxstyle, "pad", _given(box.pad, 0.3))
+    if name == "square":
+        return (pad, 0.0)
+    corner = size * style_setting(box.boxstyle, "rounding_size", 0.0)
+    return (pad, corner if corner != 0.0 else pad)
+
+
+def _draw_box[R: RendererBase](
+    box: FancyBboxPatch, layout: TextBox, size: f64, renderer: InOut[R]
+) -> None:
+    """Draws `box` around the text `layout` places."""
+    pad, corner = _box_shape(box, size)
+    left, top = (layout.left - pad, layout.top - pad)
+    right, bottom = (layout.right + pad, layout.bottom + pad)
+    xs = [left, right, right, left]
+    ys = [top, top, bottom, bottom]
+    if corner != 0.0:
+        xs = []
+        ys = []
+        # Each corner is a quadratic Bézier curve, as matplotlib's are, drawn clockwise.
+        _round_corner(left, top + corner, left, top, left + corner, top, xs, ys)
+        _round_corner(right - corner, top, right, top, right, top + corner, xs, ys)
+        _round_corner(right, bottom - corner, right, bottom, right - corner, bottom, xs, ys)
+        _round_corner(left + corner, bottom, left, bottom, left, bottom - corner, xs, ys)
+    edge = _painted(box.color, box.edgecolor)
+    fill = _painted(box.color, box.facecolor)
+    draw_shape(xs, ys, edge, fill, drawn_size(box.linewidth), box.alpha, renderer)
+
+
+def _round_corner(
+    x0: f64, y0: f64, x1: f64, y1: f64, x2: f64, y2: f64, xs: InOut[list[f64]],
+    ys: InOut[list[f64]],
+) -> None:
+    """Appends the corner from `(x0, y0)` to `(x2, y2)` round `(x1, y1)`."""
+    path = Curve(x0, y0, x1, y1, x2, y2)
+    for k in range(CORNER_SIDES + 1):
+        x, y = path.at(f64(k) / f64(CORNER_SIDES))
+        xs.append(x)
+        ys.append(y)
+
+
+def _draw_arrow[R: RendererBase](
+    arrow: FancyArrowPatch, box: FancyBboxPatch | None, layout: TextBox, x: f64, y: f64, size: f64,
+    renderer: InOut[R],
+) -> None:
+    """Draws `arrow` from the text `layout` places to the point `(x, y)`: from the part of the text
+    `relpos` names, cut off where it leaves the text or its `box`, then shortened at both ends."""
+    wide = layout.right - layout.left
+    tall = layout.bottom - layout.top
+    part_x, part_y = arrow.relpos
+    gaps = (arrow.shrinkA, arrow.shrinkB)
+    solid = arrow.arrowstyle == ""
+    if solid:
+        # From the corner or the middle of a side that is nearest the point.
+        part_x = _nearest(layout.left, layout.right, x)
+        part_y = 1.0 - _nearest(layout.top, layout.bottom, y)
+    from_x = layout.left + part_x * wide
+    from_y = layout.bottom - part_y * tall
+    if solid:
+        gap = arrow.shrink * hypot(x - from_x, y - from_y)
+        gaps = (gap, gap)
+    path = connect(from_x, from_y, x, y, _bend(arrow.connectionstyle))
+    if wide > 0.0 or box is not None:
+        path = _outside(path, box, layout, size)
+    path = without_ends(path, gaps[0], gaps[1])
+    edge = _painted(arrow.color, arrow.edgecolor)
+    fill = _painted(arrow.color, arrow.facecolor)
+    width = drawn_size(arrow.linewidth)
+    scale = _given(arrow.mutation_scale, size)
+    if solid:
+        draw_simple_arrow(
+            path, arrow.headlength, arrow.headwidth, arrow.width, edge, fill, width, arrow.alpha,
+            renderer,
+        )
+    elif style_name(arrow.arrowstyle) == "simple":
+        long = scale * style_setting(arrow.arrowstyle, "head_length", 0.5)
+        across = scale * style_setting(arrow.arrowstyle, "head_width", 0.5)
+        tail = scale * style_setting(arrow.arrowstyle, "tail_width", 0.2)
+        draw_simple_arrow(path, long, across, tail, edge, fill, width, arrow.alpha, renderer)
+    else:
+        draw_line_arrow(
+            path, arrow.arrowstyle, scale, edge, fill, width, arrow.alpha, renderer
+        )
+
+
+def _nearest(low: f64, high: f64, at: f64) -> f64:
+    """0, 0.5 or 1 for whichever of `low`, their middle and `high` is nearest `at`, the first of
+    those as near."""
+    middle = abs(0.5 * (low + high) - at)
+    if abs(low - at) <= middle and abs(low - at) <= abs(high - at):
+        return 0.0
+    return 0.5 if middle <= abs(high - at) else 1.0
+
+
+def _outside(path: Curve, box: FancyBboxPatch | None, layout: TextBox, size: f64) -> Curve:
+    """`path` without the part over the text, or over its `box`, whose edge counts as half its
+    width in dots, as matplotlib's `contains` counts it."""
+    pad = TEXT_PAD
+    corner = 0.0
+    if box is not None:
+        pad, corner = _box_shape(box, size)
+        if _painted(box.color, box.edgecolor) != "" and box.alpha > 0.0:
+            half = 0.5 * PIXEL * drawn_size(box.linewidth)
+            pad += half
+            corner = corner + half if corner > 0.0 else 0.0
+    left, top = (layout.left - pad, layout.top - pad)
+    right, bottom = (layout.right + pad, layout.bottom + pad)
+    return cut_start(path, lambda x, y: _holds(left, top, right, bottom, corner, x, y))
+
+
+def _holds(
+    left: f64, top: f64, right: f64, bottom: f64, corner: f64, x: f64, y: f64
+) -> bool:
+    """Whether `(x, y)` is in the box, whose corners are rounded over `corner` points."""
+    across = min(x - left, right - x)
+    down = min(y - top, bottom - y)
+    if across <= 0.0 or down <= 0.0:
+        return False
+    if across >= corner or down >= corner:
+        return True
+    return sqrt(across / corner) + sqrt(down / corner) > 1.0

@@ -28,7 +28,10 @@ backends to come.
 | `widened(ax, shown, ratio)` | The range shown, with one direction widened for `axis("equal")` | `Axes.apply_aspect` |
 | `Layout`, `Linked`, `make_linked(grid, sharex, sharey, heights, widths)`, `linked_axes(grid, ncols, layout)` | Whether a figure's axes share anything; the axes of a grid as they share it | `sharex`, `GridSpec` |
 | `linear_table(name, reverse)` | The colors of a colormap that runs evenly between a few | `LinearSegmentedColormap` |
-| `Extra` | The union of what only some programs draw, so that others do not carry its code: `Arrows` | — |
+| `Extra` | The union of what only some programs draw, so that others do not carry its code: `Arrows`, `Text`, `Annotation` | — |
+| `Annotation(text, xy, xycoords, textcoords, arrow, box, clipped)`, `check_annotation(note)`, `draw_annotation(note, view, renderer)` | One text of `annotate`, or of `text` with a box; panics on a style it lacks; draws it | `text.Annotation` |
+| `Curve(x0, y0, x1, y1, x2, y2)`, `connect(...)`, `cut_start(path, inside)`, `without_ends(path, a, b)`, `draw_line_arrow(...)`, `draw_simple_arrow(...)` | An arrow's path, a quadratic Bézier curve; the path between two points, without its part over the text and the gaps at its ends; the arrow with open, filled or bar heads; the arrow that is one shape | `patches.ConnectionStyle`, `patches.ArrowStyle` |
+| `text_box(text, x, y, renderer)`, `draw_lines(text, box, renderer)` | The rectangle of a text of one or more lines, and its drawing | `Text._get_layout` |
 | `mesh_image(x, y, c, cmap, vmin, vmax, alpha)`, `draw_mesh(mesh, view, renderer)` | The `Image` of `pcolormesh`'s cells, with their edges; draws them through the axes' scale, their edges sharp | `QuadMesh` |
 | `Arrows`, `draw_arrows(arrows, images, view, renderer)`, `arrow_outlines(arrows, view)` | One `quiver`; draws it; each arrow's outline on the page | `quiver.Quiver`, `Quiver._make_verts` |
 | `plane(x, y, z)`, `counted(z)`, `band_image(levels, cmap, alpha)`, `band_colorbar(image, label, ticks, ticklabels, place)` | The grid of 1-D axes; the axes of `Z` alone; `contourf`'s bands as a colorbar shows them, and that colorbar | `numpy.meshgrid`, `Colorbar` |

@@ -494,6 +494,11 @@ impl<'db> Body<'db> {
         each: bool,
         file: Option<File>,
     ) -> Type<'db> {
+        if let Some(refused) =
+            file.and_then(|file| self.refused_setting(file, &parameter.name, argument))
+        {
+            return refused;
+        }
         let found = self.expression(argument, Some(parameter.ty));
         if file.is_some_and(|file| self.takes_unit_name(file, parameter, found)) {
             return found;

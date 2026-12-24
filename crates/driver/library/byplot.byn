@@ -20,6 +20,8 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 `MaxNLocator` and `ScalarFormatter`, as matplotlib's are.
 """
 
+from annotation import FancyArrowPatch as FancyArrowPatch
+from annotation import FancyBboxPatch as FancyBboxPatch
 from artist import (
     Artist, Kind, check_alpha, dashes, drawn_size, error_bars, filled,
     histogram_bars, plot_format, takes_label,

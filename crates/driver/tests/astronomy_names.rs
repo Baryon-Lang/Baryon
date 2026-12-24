@@ -95,6 +95,35 @@ fn short_keywords_are_written_in_full() {
     );
 }
 
+/// A dict of settings, matplotlib's form of `arrowprops` and `bbox`, is written back as the struct
+/// that takes them, with the reader's own keys, whether it is given in place or named first; and the
+/// arguments of `text` and `annotate` under another name say which.
+#[test]
+fn dicts_of_settings_are_written_as_structs() {
+    let body = [
+        "ax = plt.axes()",
+        "ax.annotate(\"a\", (1, 2), (3, 4), arrowprops=dict(arrowstyle=\"->\", color=\"r\", lw=1.5))",
+        "ax.annotate(\"a\", (1, 2), (3, 4), arrowprops={\"arrowstyle\": \"->\", \"lw\": 1.5})",
+        "ax.text(1, 2, \"a\", bbox=dict(facecolor=\"red\", alpha=0.5))",
+        "props = dict(boxstyle=\"round\", fc=\"wheat\", alpha=0.5)",
+        "ax.annotate(\"a\", (1, 2), arrowprops=plt.FancyArrowPatch(\"->\", fc=\"r\"))",
+        "ax.text(1, 2, \"a\", horizontalalignment=\"center\")",
+        "ax.text(0.1, 0.9, \"a\", transform=ax.transAxes)",
+    ];
+    assert_eq!(
+        notes(PLOTS, &body),
+        [
+            "write its keys as arguments: `arrowprops=plt.FancyArrowPatch(arrowstyle=\"->\", color=\"r\", linewidth=1.5)`",
+            "write its keys as arguments: `arrowprops=plt.FancyArrowPatch(arrowstyle=\"->\", linewidth=1.5)`",
+            "write its keys as arguments: `bbox=plt.FancyBboxPatch(facecolor=\"red\", alpha=0.5)`",
+            "`byplot` takes a struct: `plt.FancyBboxPatch(boxstyle=\"round\", facecolor=\"wheat\", alpha=0.5)`",
+            "write the name in full: `facecolor=`",
+            "write the short name: `ha=`",
+            "write at a place in the axes, 0 to 1 each way, with `ax.annotate(\"M31\", (0.05, 0.9), xycoords=\"axes fraction\")`",
+        ]
+    );
+}
+
 /// pyplot's figures and current axes, and a picture handed to `colorbar`, have another form.
 #[test]
 fn figures_and_colour_bars_have_another_form() {

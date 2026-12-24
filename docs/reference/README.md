@@ -246,6 +246,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Laying plots out](plot-layout.md) | Axes that share a range, a plot over its residuals, units of one length, steps, bands and lines, and legends with a title and columns |
 | [Plotting values over a plane](plot-fields.md) | Contours at levels you choose, colored cells with `pcolormesh` and arrows with `quiver`, over 1-D axes or a grid, and their colorbars |
 | [Second axes](plot-second-axes.md) | A second x or y axis on a plot with `ax.twiny(top)` and `ax.twinx(right)`, what the two axes share, and how they differ from matplotlib's |
+| [Text with an arrow or a box](plot-annotations.md) | `ax.annotate` and `bbox=`: arrow and box styles, places in data, in the axes or beside a point, and how they differ from matplotlib's |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |
 | [The files under `byplot`](plotting-internals.md) | For those working on the library: the internal files that draw a plot, and what each function does |

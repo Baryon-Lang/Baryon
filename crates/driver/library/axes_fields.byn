@@ -9,7 +9,6 @@ ticks.
 """
 
 from artist import Artist, Colorbar, Image, Kind, check_alpha
-from axes_extras import Extra
 from axes_marks import AxesMarks, axes_marks
 from cm import get_cmap, listed
 from colorbar import band_colorbar, make_colorbar
@@ -29,7 +28,6 @@ class AxesFields(Struct):
     base: Embed[AxesMarks]  # the lines, steps, bands, titles, ranges, scales and ticks
     images: list[Image]  # every image, in the order drawn
     _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn
-    _extras: list[Extra]  # what only some programs draw, such as arrows, in the order drawn
 
     def contour(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
@@ -338,4 +336,4 @@ class AxesFields(Struct):
 
 def axes_fields() -> AxesFields:
     """An axes with nothing drawn on it."""
-    return AxesFields(axes_marks(), [], [], [])
+    return AxesFields(axes_marks(), [], [])
