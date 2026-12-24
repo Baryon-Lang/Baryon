@@ -111,7 +111,7 @@ def draw_labels(
     each end."""
     high = float(top) + 0.5
     ax.images.append(make_image(data * 1.0, colors, -0.5, high, "lower", None, alpha))
-    ax.aspect_equal = True
+    ax._aspect_equal = True
 
 
 def shown_values(data: Array[int, 2], labels: Array[int, 1]) -> Array[int, 1]:
