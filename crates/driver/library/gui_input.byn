@@ -1,0 +1,119 @@
+"""The `gui_input` library file: what the mouse and the keyboard do in one turn of a `gui` program's
+loop, and the editing of a line of text (roadmap 4.6.10, decision 0107).
+
+It is internal to the standard library: `gui` imports it and a program cannot, so a program's own
+`gui_input.byn` is never hidden by it.
+"""
+
+from gui_canvas import Box
+from window import Event, EventKind
+
+
+class Input(Struct):
+    """The mouse and the keyboard in one turn of the loop. A control is known by its name, which
+    `gui` makes from its kind, its label and its order."""
+
+    x: f64  # where the mouse is
+    y: f64  # where the mouse is
+    key: str  # the key that went down in this turn, or empty
+    typed: str  # the text typed in this turn
+    held: str  # the control the mouse went down on, or empty
+    focus: str  # the control that has the keyboard, or empty
+    pressed: bool  # whether the left button went down in this turn
+    released: bool  # whether it came up
+
+    def start_turn(self: InOut[Self]) -> None:
+        """Forgets what happened in the last turn, but not what is held or has the keyboard."""
+        self.pressed = False
+        self.released = False
+        self.key = ""
+        self.typed = ""
+
+    def take(self: InOut[Self], event: Event) -> bool:
+        """Tells this turn about `event`, and gives whether it is enough for a turn. The mouse
+        moving is not, so a program that is slow to draw does not fall behind the mouse."""
+        if event.kind == EventKind.RESIZE:
+            return False
+        if event.kind == EventKind.FOCUS:
+            return False
+        if event.kind == EventKind.LEAVE or event.kind == EventKind.BLUR:
+            if self.held == "":
+                self.x = -1.0
+                self.y = -1.0
+            return False
+        self.x = event.x
+        self.y = event.y
+        if event.kind == EventKind.PRESS and event.button == 1:
+            self.pressed = True
+            self.focus = ""
+            return True
+        if event.kind == EventKind.RELEASE and event.button == 1:
+            self.released = True
+            return True
+        if event.kind == EventKind.TEXT:
+            self.typed = event.text.copy()
+            return True
+        if event.kind == EventKind.KEY_PRESS:
+            if event.key != "tab" and not (event.control or event.alt or event.command):
+                self.key = event.key.copy()
+            return True
+        return False
+
+    def used(self: InOut[Self], name: str, box: Box) -> bool:
+        """Whether the control `name`, whose place is `box`, was used in this turn: the mouse went
+        down on it and came up on it, or Space or Enter was pressed while it has the keyboard."""
+        inside = box.holds(self.x, self.y)
+        if self.pressed and inside:
+            self.held = name.copy()
+            self.focus = name.copy()
+        used = self.released and inside and self.held == name
+        if self.focus == name and (self.key == "space" or self.key == "enter"):
+            used = True
+        return used
+
+
+def no_input() -> Input:
+    """Nothing pressed, and the mouse outside the window."""
+    return Input(
+        x=-1.0, y=-1.0, key="", typed="", held="", focus="", pressed=False, released=False
+    )
+
+
+def edited(letters: list[str], cursor: int, key: str, typed: str) -> tuple[str, int]:
+    """The text of `letters`, and where the cursor is, after the key `key` or the typed text
+    `typed`, either of them empty, with the cursor after the first `cursor` letters."""
+    at = min(cursor, len(letters))
+    now = at
+    skipped = -1  # the letter a key takes out
+    if key == "backspace" and at > 0:
+        skipped = at - 1
+        now = at - 1
+    elif key == "delete" and at < len(letters):
+        skipped = at
+    elif key == "left":
+        now = max(at - 1, 0)
+    elif key == "right":
+        now = min(at + 1, len(letters))
+    elif key == "home":
+        now = 0
+    elif key == "end":
+        now = len(letters)
+    text = ""
+    for k in range(len(letters) + 1):
+        if k == at and typed != "":
+            text = text + typed
+            now = at + 1
+        if k < len(letters) and k != skipped:
+            text = text + letters[k]
+    return text, now
+
+
+def first_letters(text: str, count: int) -> str:
+    """The first `count` characters of `text`."""
+    start = ""
+    k = 0
+    for letter in text:
+        if k < count:
+            start = start + letter
+        k += 1
+    return start
