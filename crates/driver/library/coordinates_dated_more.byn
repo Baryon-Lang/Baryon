@@ -57,9 +57,9 @@ from coordinates_dated_paths import held_angles, held_at_vector, held_radians, i
 from coordinates_dated_paths import is_direction, position_vector, to_icrs
 from coordinates_frames import GALACTOCENTRIC_FRAME, GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME
 from coordinates_frames import HCRS_FRAME, ITRS_FRAME
-from coordinates_frames import HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, PRECESSED_FRAME
-from coordinates_frames import is_geocentric, is_heliocentric
-from coordinates_frames_more import icrs_to_true_ecliptic
+from coordinates_frames import HELIO_IAU76_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME
+from coordinates_frames import PRECESSED_FRAME, is_geocentric, is_heliocentric
+from coordinates_frames_more import icrs_to_iau76_ecliptic, icrs_to_true_ecliptic
 from coordinates_lengths import LENGTH_AU, LENGTH_KM, LENGTH_KPC, length_factor
 from erfa import ErfaError, Mat3, PV, Vec3, fw2m, ir, pfw06, rxp, s2p, tr, trxp
 from math import isnan, nan
@@ -71,8 +71,9 @@ def is_dated_more(code: int) -> bool:
 
 
 def has_frame_equinox(code: int) -> bool:
-    """Whether the frame numbered `code`, one of this module's, has an equinox: all but HCRS."""
-    return is_dated_more(code) and code != HCRS_FRAME
+    """Whether the frame numbered `code`, one of this module's, has an equinox: all but HCRS and
+    `HeliocentricEclipticIAU76`."""
+    return is_dated_more(code) and code != HCRS_FRAME and code != HELIO_IAU76_FRAME
 
 
 def default_obstime() -> Time[f64]:
@@ -102,12 +103,15 @@ def made_frame(
 def _rotation(code: int, equinox1: f64, equinox2: f64) -> Mat3:
     """The turn from the ICRS or GCRS axes to the axes of the frame numbered `code` at the
     equinox `equinox1 + equinox2` (TT): ERFA's `ecm06` for a mean ecliptic, AstroPy's
-    `_true_ecliptic_rotation_matrix` for a true one, and `fw2m` of `pfw06`, AstroPy's
+    `_true_ecliptic_rotation_matrix` for a true one, the obliquity alone for
+    `HeliocentricEclipticIAU76`, and `fw2m` of `pfw06`, AstroPy's
     `gcrs_precession_mat`, for `PrecessedGeocentric`; none for HCRS."""
     if code == HELIO_MEAN_FRAME or code == GEO_MEAN_FRAME:
         return icrs_to_mean_ecliptic(equinox1, equinox2)
     if code == HELIO_TRUE_FRAME or code == GEO_TRUE_FRAME:
         return icrs_to_true_ecliptic(equinox1, equinox2)
+    if code == HELIO_IAU76_FRAME:
+        return icrs_to_iau76_ecliptic()
     if code == PRECESSED_FRAME:
         gamb, phib, psib, epsa = pfw06(equinox1, equinox2)
         return fw2m(gamb, phib, psib, epsa)

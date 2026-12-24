@@ -200,3 +200,15 @@ fn small_methods_of_sky_values_are_astropy_s() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/small.txt"));
     Ok(())
 }
+
+/// `HeliocentricEclipticIAU76` and `GalacticLSR`: positions and motions into them, out of them and
+/// made in them, one and many, and their texts (roadmap 4.2.18.46).
+#[test]
+fn the_frames_of_orbits_and_of_galactic_rest_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-fixed-frames",
+        include_str!("../fixtures/sky_guide/fixed_frames.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/fixed_frames.txt"));
+    Ok(())
+}
