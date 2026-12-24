@@ -1,0 +1,10 @@
+# A `__str__` that shows its own value, which never ends (decision 0108).
+class Loop(Struct):
+    n: int
+
+    def __str__(self) -> str:
+        return f"<{self}>"
+
+
+def main() -> None:
+    print(Loop(1))
