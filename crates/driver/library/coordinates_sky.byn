@@ -22,7 +22,8 @@ from astrobaryon import units as u
 from astrobaryon.time import Time, TimeDelta
 from astrobaryon.utils.iers import IERSRangeError
 from coordinates_angle import Angle, Latitude, Longitude
-from coordinates_angles import angle_to
+from coordinates_angle_many import longitudes_degrees
+from coordinates_angles import angle_to, longitude_degrees
 from coordinates_catalog import Catalogs, NameResolveError
 from coordinates_constellations import boundaries, constellation_at
 from coordinates_dated import DatedFrame, seen_from
@@ -89,7 +90,7 @@ from coordinates_sky_observed import many_observed_between, many_observed_made
 from coordinates_sky_observed import many_observed_to, observed_frame, observed_made
 from coordinates_sky_shown import skies_shown, sky_shown
 from coordinates_sky_text import SkyText, sky_text, sky_texts
-from coordinates_sky_space import distances_checked, has_distances, in_frame_alone
+from coordinates_sky_space import distances_checked, in_frame_alone, usable_distances
 from coordinates_sky_space import skies_moved
 from coordinates_sky_space import skies_moved_for, sky_moved_for, spaces
 from coordinates_sky_steps import many_offset_to, sky_offset_to
@@ -244,7 +245,8 @@ class SkyCoord[V](Struct, Copy):
         """The position at the `Angle`s `lon` and `lat` in `frame`, held in degrees as AstroPy
         holds them, as `SkyCoord(Angle("0h42m44.3s"), Angle("41d16m09s"))`. Raises `ValueError`
         as the keyword form does."""
-        where = new_place(frame, equinox, lon.degree, lat.degree)
+        degrees = longitude_degrees(lon.value, lon.unit)
+        where = new_place(frame, equinox, degrees, lat.degree)
         self._frame_code = where._frame_code
         self._equinox1 = where._equinox1
         self._equinox2 = where._equinox2
@@ -1418,7 +1420,7 @@ class SkyCoord[V](Struct, Copy):
     ) -> Raises[Distance[Array[f64, 1]], ValueError]:
         """The distance in space between this position and each of `other`, as for two; NaN for one
         of `other` with no distance, when some have one."""
-        distances_checked(self.has_distance, has_distances(other._position))
+        distances_checked(self.has_distance, usable_distances(other._position))
         alone = held_repeated(self._position, 1)
         there = self._brought(in_frame_alone(other))
         return Distance(spaces(alone, there, len(other)), "pc")
@@ -1842,8 +1844,9 @@ class SkyCoord[V](Struct, Copy):
         `SkyCoord(Angle(ras, "hourangle"), Angle(decs, "deg"))`. Raises `ValueError` as the
         keyword form does."""
         where = new_place(frame, equinox, 0.0, 0.0)
+        ras = longitudes_degrees(lon.value, lon.unit) * u.deg
         position, along, across, velocities = many_made(
-            lon.degree * u.deg, lat.degree * u.deg, distance, None, None, None,
+            ras, lat.degree * u.deg, distance, None, None, None,
         )
         self._position = position
         self._pm_lon_coslat = along
@@ -3221,7 +3224,7 @@ class SkyCoord[V](Struct, Copy):
     ) -> Raises[Distance[Array[f64, 1]], ValueError]:
         """The distance in space between each position and `other`, as for two; NaN for a position
         with no distance, when some have one."""
-        distances_checked(has_distances(self._position), other.has_distance)
+        distances_checked(usable_distances(self._position), other.has_distance)
         there = self._brought(in_frame_alone(other))
         return Distance(spaces(self._position, there, len(self)), "pc")
 
@@ -3231,7 +3234,9 @@ class SkyCoord[V](Struct, Copy):
         """The distance in space between each position and the one of `other` at its place, as for
         two. Raises `ValueError` as that does, and when the counts differ."""
         as_many(len(self), len(other))
-        distances_checked(has_distances(self._position), has_distances(other._position))
+        distances_checked(
+            usable_distances(self._position), usable_distances(other._position),
+        )
         there = in_frame_alone(other)._beside(self)
         return Distance(spaces(self._position, there._position, len(self)), "pc")
 
