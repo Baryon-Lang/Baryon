@@ -87,9 +87,19 @@ What differs from NumPy:
 
 The other distributions, such as `gamma` and `binomial`, are not built yet.
 
-Cost, in an array, on one core: 8 ns for a uniform number, 13 for an exponential and 20 for a
-normal one, and 55 to 100 for a Poisson one, 1.4 to 2 times as long as in NumPy, whose C compiler
-has a 128-bit product. Making a generator fills 12 KiB of tables, so make one and pass it on, not one for each draw.
+Cost of one number of an array of 20 million, on one core (release build, Linux, x86-64, NumPy
+2.5.5, the best of five runs):
+
+| Call | NumPy | Baryon |
+| --- | --- | --- |
+| `random` | 3.4 ns | 3.1 ns |
+| `standard_normal` | 13.5 ns | 12.5 ns |
+| `standard_exponential` | 5.9 ns | 6.3 ns |
+| `integers(0, 6)` | 4.1 ns | 2.7 ns |
+| `integers(0, 10**12)` | 3.8 ns | 3.0 ns |
+| `poisson(lam)`, `lam` from 0.5 to 1,000 | 22 to 49 ns | 23 to 60 ns |
+
+Making a generator fills 12 KiB of tables, so make one and pass it on, not one for each draw.
 
 ## `Philox`
 

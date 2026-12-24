@@ -25,6 +25,7 @@ impl<'db> Body<'db> {
         let (parameter, ty, mode, returns) = match name {
             "chr" => ("i", int, Mode::Owned, text),
             "ord" => ("c", text, Mode::Borrow, int),
+            "_carrying_product" => return Some(self.carrying_product(node, name, arguments)),
             _ => return self.number_builtin(node, name, arguments),
         };
         let signature = Signature {
@@ -40,5 +41,28 @@ impl<'db> Body<'db> {
         };
         let builtin = Callee::Builtin(name.to_owned());
         Some(self.check_call(node, name, &signature, None, builtin, arguments))
+    }
+    /// The type of `_carrying_product(a, b, carry)`, the high and the low 64 bits of
+    /// `a * b + carry`, which only the standard library's own files can name.
+    fn carrying_product(&mut self, node: NodeId, name: &str, arguments: &Arguments) -> Type<'db> {
+        let word = Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Integer(Integer::U64)),
+        );
+        let signature = Signature {
+            type_parameters: Vec::new(),
+            parameters: ["a", "b", "carry"]
+                .map(|parameter| Parameter {
+                    name: parameter.to_owned(),
+                    ty: word,
+                    mode: Mode::Owned,
+                    default: false,
+                })
+                .into(),
+            returns: Type::new(self.db, TypeKind::Tuple(vec![word, word])),
+            borrows: false,
+        };
+        let builtin = Callee::Builtin(name.to_owned());
+        self.check_call(node, name, &signature, None, builtin, arguments)
     }
 }
