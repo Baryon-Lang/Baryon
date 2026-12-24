@@ -181,6 +181,8 @@ def to_native(shape: Shape, x: f64, y: f64) -> tuple[f64, f64, bool]:
     """The native `(phi, theta)` of the plane point `(x, y)`, and whether the map has it."""
     if shape.code <= AIT:
         return native(shape.code, x, y, shape.first)
+    if x != x or y != y:
+        return (x, y, False)
     if shape.code >= ZPN:
         if shape.code == SLANT:
             return _slant_native(shape, x, y)
@@ -243,6 +245,8 @@ def to_plane(shape: Shape, phi: f64, theta: f64) -> tuple[f64, f64, bool]:
     """The plane point `(x, y)` of the native `(phi, theta)`, and whether the map has it."""
     if shape.code <= AIT:
         return projected(shape.code, phi, theta, shape.first)
+    if phi != phi or theta != theta:
+        return (phi, theta, False)
     if shape.code == SFL:
         return (phi * cosd(theta), theta, True)
     if shape.code == PAR:

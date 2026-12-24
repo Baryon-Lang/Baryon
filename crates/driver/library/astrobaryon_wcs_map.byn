@@ -4,9 +4,9 @@ methods of `WCS` share, of two axes with a distortion or without. Internal to `a
 
 from math import isfinite
 
-from astrobaryon_wcs_prm import Setup, to_offsets, to_world
 from astrobaryon_wcs_sip import Sip, distorted
 from astrobaryon_wcs_solve import Solution, solve
+from astrobaryon_wcs_steps import Setup, to_offsets, to_world
 
 
 def pixels_to_world(

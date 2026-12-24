@@ -29,6 +29,23 @@ Changes merged since 0.5.0. They become the notes of the next release.
   AstroPy; it was J2000. Test it with `is not None` before using it (roadmap 4.2.18.44).
 - `IERS_A.ut1_utc` and `pm_xy` give quantities, in seconds and arcseconds, as in AstroPy, where they
   gave plain numbers: `table.ut1_utc(jd1, jd2).value` is the number (roadmap 4.2.18.44).
+- **`WCS` gives wavelengths, frequencies and velocities in metres, hertz and metres per second**
+  whatever the header's `CUNITi`, as AstroPy does. Before, an axis in `Angstrom` came in angstroms,
+  so a program that maps one now gets other numbers and no error, and `w.wcs.crval`, `cdelt` and
+  `cunit` are in the new unit too (roadmap 4.2.18.49).
+
+  ```python
+  wavelength, row = w.pixel_to_world_values(x, y)
+  angstroms = wavelength         # 0.5.0, for a header with CUNIT1 = 'Angstrom'
+  angstroms = wavelength * 1e10  # now: it is in metres
+  ```
+
+- `WCS(header)` has every axis the header's cards describe, as in AstroPy, where it had `NAXIS` of
+  them: an image with a leftover `CTYPE3` has three. `WCS(header, naxis=2)` or
+  `WCS(header).celestial` is the image's (roadmap 4.2.18.51).
+- `WCS(header)` raises `ValueError` for a header with a lookup-table distortion, `CPDIS1`, as in
+  AstroPy, where it left the distortion out: images of the Hubble Space Telescope's ACS and WFC3
+  cameras have one (roadmap 4.2.18.51).
 
 ### Added
 
@@ -949,6 +966,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `WCS` turns `RA` and `DEC` axes that name no projection by `CROTA2`, which it left out, and
+  counts them as celestial, as AstroPy does: `pixel_to_world` gives a `SkyCoord`
+  ([#2938](https://github.com/Baryon-Lang/Baryon/issues/2938), found by Claude, roadmap 4.2.18.51).
+- `WCS` no longer leaves out, without a word, the axes a header describes past `NAXIS`
+  ([#2939](https://github.com/Baryon-Lang/Baryon/issues/2939)) and a lookup-table distortion
+  ([#2940](https://github.com/Baryon-Lang/Baryon/issues/2940)), both found by Claude (roadmap
+  4.2.18.51).
 - The Moon and the planets as `get_body` finds them from a place on the Earth stay seen from there
   in `PrecessedGeocentric`, as in AstroPy. The numbers were those from the Earth's centre, a degree
   off for the Moon ([#2836](https://github.com/Baryon-Lang/Baryon/issues/2836), found by Claude,

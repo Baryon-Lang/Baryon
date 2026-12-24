@@ -52,7 +52,7 @@ class Bent(Struct, Copy):
 
 def no_tpv() -> Tpv:
     """Polynomials of no terms, for a system without a distortion."""
-    return Tpv(powers=Array.zeros((2, SIDE, SIDE)), radial=Array.zeros((2, 4)), order=1)
+    return Tpv(powers=Array.zeros((0, 0, 0)), radial=Array.zeros((0, 0)), order=1)
 
 
 def tpv_of(terms: list[tuple[int, int, f64]]) -> Raises[Tpv, ValueError]:
@@ -60,7 +60,7 @@ def tpv_of(terms: list[tuple[int, int, f64]]) -> Raises[Tpv, ValueError]:
     AstroPy. Raises `ValueError` for an `m` of 40 or more, with wcslib's message, and for an axis
     without `PVi_1`: the convention takes it as 1 and AstroPy as 0, which puts the whole image on a
     line."""
-    made = no_tpv()
+    made = Tpv(powers=Array.zeros((2, SIDE, SIDE)), radial=Array.zeros((2, 4)), order=1)
     scaled = [False, False]
     for axis, number, value in terms:
         if number >= TERMS:

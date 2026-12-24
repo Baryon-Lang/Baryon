@@ -1,24 +1,19 @@
 """AstroBaryon's world coordinate systems (roadmap 3.32.1): `Wcsprm`, the keywords of a FITS WCS
-as AstroPy's `wcs.wcs` holds them, and the set-up and per-point steps of the transformation of
-FITS WCS papers I and II from pixels to world coordinates and back. Internal to
-`astrobaryon.wcs`, which re-exports `Wcsprm`.
-
-The steps from a pixel to the sky: subtract `CRPIX` from the 1-based pixel; multiply by the
-`CD` matrix, or by `PC` with each row scaled by `CDELT`, to get intermediate world
-coordinates in degrees; bend them by the TPV distortion when there is one; deproject them to
-native `(phi, theta)`; rotate those to celestial `(lng, lat)`. Axes whose `CTYPE` names no
-projection are linear: `CRVAL` plus the intermediate coordinate.
+as AstroPy's `wcs.wcs` holds them, and `setup`, which makes them ready for the steps of
+`astrobaryon_wcs_steps`. Internal to `astrobaryon.wcs`, which re-exports `Wcsprm`.
 """
 
 from math import isfinite, isnan, nan, pi
 
 from astrobaryon_wcs_project import projection_code
-from astrobaryon_wcs_shapes import Shape, shape_code, shape_of, to_native, to_plane
-from astrobaryon_wcs_sphere import Pole, celestial, native_of, pole
-from astrobaryon_wcs_tpv import Tpv, bent, no_tpv, tpv_of, unbent
+from astrobaryon_wcs_shapes import shape_code, shape_of
+from astrobaryon_wcs_sphere import Pole, pole
+from astrobaryon_wcs_steps import Setup
+from astrobaryon_wcs_tpv import no_tpv, tpv_of
 from astrobaryon_wcs_trig import cosd, sind
-from astrobaryon_wcs_types import axis_kind, check_linear, partner_type, projection_of
-from astrobaryon_wcs_types import spectral_scale, spectral_unit
+from astrobaryon_wcs_types import are_partners, axis_kind, check_linear, partner_type
+from astrobaryon_wcs_types import names_projection, plain_kind, projection_of, spectral_scale
+from astrobaryon_wcs_types import spectral_unit
 
 
 class Wcsprm(Struct):
@@ -126,22 +121,6 @@ def copied(prm: Wcsprm) -> Wcsprm:
     return made
 
 
-class Setup(Struct):
-    """A `Wcsprm` made ready for transforming points: its axes, projection, matrices and pole."""
-
-    celestial: bool  # whether the axes are a longitude and a latitude under a projection
-    has_tpv: bool  # whether a TPV distortion bends the plane
-    lng: int  # the longitude axis, 0 or 1
-    lat: int  # the latitude axis
-    shape: Shape  # the projection with its parameters, of no meaning for linear axes
-    matrix: Array[f64, 2]  # pixel offsets to intermediate world coordinates, degrees
-    inverse: Array[f64, 2]  # its inverse
-    crpix: Array[f64, 1]  # the reference pixel, 1-based
-    crval: Array[f64, 1]  # the reference value
-    rotation: Pole  # the native pole, for celestial axes
-    tpv: Tpv  # the TPV distortion, of no terms without one
-
-
 def celestial_axes(prm: Wcsprm) -> tuple[int, int]:
     """The longitude and the latitude axis of `prm`, counted from 0, or (-1, -1) when its axes do
     not hold one of each under a projection."""
@@ -149,6 +128,21 @@ def celestial_axes(prm: Wcsprm) -> tuple[int, int]:
     lat = -1
     for i in range(prm.naxis):
         kind = axis_kind(prm.ctype[i])
+        if kind == 1:
+            lng = i
+        elif kind == 2:
+            lat = i
+    return (lng, lat) if lng >= 0 and lat >= 0 else (-1, -1)
+
+
+def sky_axes(prm: Wcsprm) -> tuple[int, int]:
+    """`celestial_axes`, or the axes `RA` and `DEC`, `GLON` and `GLAT` and the like that name no
+    projection: AstroPy counts these as celestial, and maps them as linear ones."""
+    lng, lat = celestial_axes(prm)
+    if lng >= 0:
+        return (lng, lat)
+    for i in range(prm.naxis):
+        kind = plain_kind(prm.ctype[i])
         if kind == 1:
             lng = i
         elif kind == 2:
@@ -250,10 +244,9 @@ def in_standard_units(prm: InOut[Wcsprm]):
             if not isnan(step):
                 _scale_axis(prm, i, step)
                 prm.cunit[i] = si.copy()
-    lng, lat = celestial_axes(prm)
-    if lng < 0:
-        return
-    for i in [lng, lat]:
+    for i in range(prm.naxis):
+        if axis_kind(prm.ctype[i]) == 0 and plain_kind(prm.ctype[i]) == 0:
+            continue
         unit = prm.cunit[i].lower()
         scale = 1.0
         if unit == "arcmin":
@@ -296,14 +289,14 @@ def is_celestial(prm: Wcsprm) -> bool:
     its matrix has an inverse, as AstroPy finds it (roadmap 1.9.1295, Neon's issue #1833). A row
     of zeros leaves an axis without a scale, and gives False where AstroPy raises."""
     if prm.naxis != 2:
-        return celestial_axes(prm)[0] >= 0
+        return sky_axes(prm)[0] >= 0
     matrix = linear_matrix(prm)
     for row in range(2):
         if matrix[row, 0] == 0.0 and matrix[row, 1] == 0.0:
             return False
     try:
         ready = _set_up(normalized(prm), Array([[1.0, 0.0], [0.0, 1.0]]))
-        return ready.celestial
+        return ready.celestial or sky_axes(prm)[0] >= 0
     except ValueError:
         return False
 
@@ -316,7 +309,27 @@ def setup(given: Wcsprm) -> Raises[Setup, ValueError]:
     if given.naxis != 2:
         message = "takes a coordinate for each, or an array with a row for each point"
         raise ValueError(f"a system of {given.naxis} axes {message}")
-    prm = normalized(given)
+    if _is_settled(given):
+        return _prepared(given)
+    return _prepared(normalized(given))
+
+
+def _is_settled(prm: Wcsprm) -> bool:
+    """Whether `normalized` would change nothing that `_prepared` reads: two axes on the sky in
+    degrees, neither of them NCP nor bent by TPV. A single point is mapped in the time the copy
+    takes, so most images go without."""
+    for i in range(2):
+        unit_known = prm.cunit[i] == "deg" or prm.cunit[i] == ""
+        if not unit_known or axis_kind(prm.ctype[i]) == 0:
+            return False
+    for _, number, value in prm.pv:
+        if number >= 5 or value != value:
+            return False
+    return not (names_projection(prm.ctype[0], "TPV") or names_projection(prm.ctype[0], "NCP"))
+
+
+def _prepared(prm: Wcsprm) -> Raises[Setup, ValueError]:
+    """`setup` of a system `normalized` has been through, or that needs nothing of it."""
     _check_parameters(prm)
     ready = _set_up(prm, linear_matrix(prm))
     if prm._has_tpv:
@@ -359,15 +372,17 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
     if second == 0:
         check_linear(prm.ctype[1], prm.cunit[1], 2)
     if first == 0 and second == 0:
+        backward = plain_kind(prm.ctype[0]) == 2 and plain_kind(prm.ctype[1]) == 1
         return Setup(
-            celestial=False, lng=0, lat=1, shape=shape_of(0, []), matrix=matrix, inverse=inverse,
-            crpix=prm.crpix.copy(), crval=prm.crval.copy(), rotation=rotation,
+            celestial=False, lng=int(backward), lat=1 - int(backward), shape=shape_of(0, []),
+            matrix=matrix, inverse=inverse, crpix=prm.crpix.copy(), crval=prm.crval.copy(),
+            rotation=rotation,
             has_tpv=False, tpv=no_tpv(),
         )
     if first == 0 or second == 0:
         raise ValueError("Unmatched celestial axes.")
-    expected = partner_type(prm.ctype[0][:8])
-    if expected != prm.ctype[1][:8]:  # as wcslib, which leaves out a suffix such as -SIP
+    if not are_partners(prm.ctype[0], prm.ctype[1]):
+        expected = partner_type(prm.ctype[0][:8])
         raise ValueError(
             f"Inconsistent projection types (expected {expected}, got {prm.ctype[1]} in CTYPE2)."
         )
@@ -377,12 +392,14 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
         lng = 1
         lat = 0
     name = projection_of(prm.ctype[lng])
-    code = max(projection_code(name), shape_code(name))
+    code = projection_code(name)
+    if code == 0:
+        code = shape_code(name)
     if code == 0:
         raise ValueError(f"the {name} projection is not built yet")
-    for unit in prm.cunit:
-        if unit != "" and unit != "deg":
-            raise ValueError(f"celestial axes in {unit} are not built; use deg")
+    for i in range(2):
+        if prm.cunit[i] != "" and prm.cunit[i] != "deg":
+            raise ValueError(f"celestial axes in {prm.cunit[i]} are not built; use deg")
     shape = shape_of(code, [(number, value) for axis, number, value in prm.pv if axis == lat + 1])
     lonpole = _parameter(prm, lng + 1, 3, prm.lonpole)
     if lonpole == 999.0:  # as wcslib, the default (roadmap 1.9.2021)
@@ -416,69 +433,3 @@ def _parameter(prm: Wcsprm, axis: int, number: int, default: f64) -> f64:
         if entry[0] == axis and entry[1] == number:
             return entry[2]
     return default
-
-
-def to_world(ready: Setup, u: f64, v: f64) -> tuple[f64, f64]:
-    """The world coordinates, in axis order, of the pixel offsets `(u, v)` from the reference
-    pixel; NaN outside the projection's domain."""
-    x = ready.matrix[0, 0] * u + ready.matrix[0, 1] * v
-    y = ready.matrix[1, 0] * u + ready.matrix[1, 1] * v
-    return world_of(ready, x, y)
-
-
-def world_of(ready: Setup, given_x: f64, given_y: f64) -> tuple[f64, f64]:
-    """The world coordinates, in axis order, of the intermediate ones, those the matrix gives."""
-    x = given_x
-    y = given_y
-    if not ready.celestial:
-        return (ready.crval[0] + x, ready.crval[1] + y)
-    if ready.has_tpv:
-        point = bent(ready.tpv, x, y)
-        x = point.x
-        y = point.y
-    plane_x = x
-    plane_y = y
-    if ready.lng == 1:
-        plane_x = y
-        plane_y = x
-    phi, theta, valid = to_native(ready.shape, plane_x, plane_y)
-    if not valid:
-        return (nan, nan)
-    lng, lat = celestial(ready.rotation, phi, theta)
-    if ready.lng == 1:
-        return (lat, lng)
-    return (lng, lat)
-
-
-def to_offsets(ready: Setup, first: f64, second: f64) -> tuple[f64, f64]:
-    """The pixel offsets from the reference pixel of the world coordinates `(first,
-    second)`, in axis order; NaN where the projection has no plane point."""
-    x, y = plane_of(ready, first, second)
-    u = ready.inverse[0, 0] * x + ready.inverse[0, 1] * y
-    v = ready.inverse[1, 0] * x + ready.inverse[1, 1] * y
-    return (u, v)
-
-
-def plane_of(ready: Setup, first: f64, second: f64) -> tuple[f64, f64]:
-    """The intermediate world coordinates of the world coordinates `(first, second)`, in axis order;
-    NaN where the projection has no plane point."""
-    x = first - ready.crval[0]
-    y = second - ready.crval[1]
-    if ready.celestial:
-        lng = first
-        lat = second
-        if ready.lng == 1:
-            lng = second
-            lat = first
-        phi, theta = native_of(ready.rotation, lng, lat)
-        plane_x, plane_y, valid = to_plane(ready.shape, phi, theta)
-        if not valid:
-            return (nan, nan)
-        x = plane_x
-        y = plane_y
-        if ready.lng == 1:
-            x = plane_y
-            y = plane_x
-        if ready.has_tpv:
-            x, y = unbent(ready.tpv, x, y)
-    return (x, y)

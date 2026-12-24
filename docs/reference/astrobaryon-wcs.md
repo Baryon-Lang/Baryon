@@ -53,7 +53,10 @@ cards (see [Distortion](#distortion)). A card of the wrong type raises `KeyError
 are read as AstroPy reads them:
 
 - `CROTAi` of the latitude axis, usually `CROTA2`, turns the axes when there is no `PCi_j` or
-  `CDi_j`. The longitude's `CROTAi`, and `CROTAi` of linear axes, are ignored.
+  `CDi_j`, also for `RA` and `DEC` without a projection. The longitude's `CROTAi`, and `CROTAi` of
+  other linear axes, are ignored.
+- The system has as many axes as the highest that `NAXIS`, `WCSAXES` or any card describes: a
+  `CTYPE3` beside `NAXIS` 2 makes three, and [`celestial`](#cubes-and-radio-images) gives the image.
 - `PC001001` and `CD001001` and their like are `PC1_1` and `CD1_1`.
 - `RADECSYS` is `RADESYS`, and the later of the two cards holds, even a blank one. `EPOCH` is
   `EQUINOX` when that card is missing.
@@ -72,10 +75,13 @@ are read as AstroPy reads them:
   beside the usual cards. AstroPy fits its map to the plate solution; AstroBaryon reads the usual
   cards, and the two differ by up to about 0.02 arcseconds.
 
-A card that would change the map and is not built raises `ValueError` when points are mapped,
-rather than being left out. A `PVi_m` no projection takes raises `ValueError` too: `m` of 40 or
-more of a `TAN` axis, and of 5 or more of the longitude in any other projection. A `TAN` header
-with `PVi_5` or higher has [the distortion of survey cameras](#the-distortion-of-survey-cameras).
+A card that would change the map and is not built raises `ValueError` when points are mapped, rather
+than being left out. `CPDISi`, the lookup-table distortion of the Hubble Space Telescope's images,
+raises it when the header is read, as in AstroPy, whose `WCS(header, hdulist)` takes the tables from
+the file; the small correction of `D2IMDISi` is left out, as AstroPy does with a header alone. A
+`PVi_m` no projection takes raises `ValueError` too: `m` of 40 or more of a `TAN` axis, and of 5 or
+more of the longitude in any other projection. A `TAN` header with `PVi_5` or higher has [the
+distortion of survey cameras](#the-distortion-of-survey-cameras).
 
 `w.wcs` is a `Wcsprm`, whose fields are AstroPy's: `crpix`, `cdelt`, `crval` and `pc` arrays,
 `cd` (NaN until given; `has_cd()` says whether it is), `ctype` and `cunit` lists, `lonpole` (NaN
@@ -83,11 +89,12 @@ for the default), `latpole`, `radesys` and `equinox`, and `set_pv([(i, m, value)
 `get_pv()` for the projection parameters. Set an array as `w.wcs.crval = Array([150.1, 2.2])`.
 
 The axes are a celestial longitude and latitude, `RA` and `DEC` or `GLON` and `GLAT`, `ELON` and
-`ELAT`, the Sun's `HPLN` and `HPLT` and the like, in either order, or both linear. `RA` and
-`DEC`, or `GLON` and `GLAT`, with no projection after them are linear, and so are types such as
-`FREQ-LSR` and `PIXEL`. A type whose code wcslib does not know, such as `ra---tan` in small
-letters, raises `ValueError`. The celestial axes are mapped through one
-of these projections of paper II:
+`ELAT`, the Sun's `HPLN` and `HPLT` and the like, in either order, or both linear. `RA` and `DEC`,
+or `GLON` and `GLAT`, with no projection after them are mapped as linear axes, in degrees, and count
+as celestial, as in AstroPy: `pixel_to_world` gives a `SkyCoord`. Types such as `FREQ-LSR` and
+`PIXEL` are linear and no place on the sky. A type whose code wcslib does not know, such as
+`ra---tan` in small letters, raises `ValueError`. The celestial axes are mapped through one of these
+projections of paper II:
 
 | Code | Projection | Kind |
 | --- | --- | --- |
@@ -577,6 +584,19 @@ from the image, a footprint, and what `to_header` writes.
 and `CROTA2` matrices, and for solar images in each unit of angle, and `spectra.byn` for spectra in
 20 types and units and the points of cubes. `projections.byn` maps pixels across
 and past each map of the parameterized and all-sky projections, and places on the whole sky back.
+`wcs_headers.byn` reads headers with axes on the sky that name no projection, with more axes than
+`NAXIS` says, and pixels off a HEALPix map.
+
+Two more comparisons were made once, on 2026-12-24, with AstroPy 8.0.3. Of the 84 headers of its
+packaged test data that describe a system, 63 give the same positions of 81 pixels within 2e-11
+degrees, and the pixels back within 6e-8. AstroPy and Baryon both refuse five; six are of
+projections not built; in six with a SIP distortion a single point comes back up to 7e-5 pixels from
+the same point of an array, as in AstroPy, whose iteration goes on until every point is found; three
+have AstroPy raise an `IndexError`; and one is the plate of the Digitized Sky Survey above. Of 6,380
+random headers, 220 for each of 29 kinds of projection, distortion, cube, spectrum and linear
+system, all agree within 5e-10 degrees and 1e-6 pixels but those of the slant `SIN` and `NCP`: there
+AstroPy's own pixels come back up to 1.3e-4 pixels off, and Baryon's within 4e-9. Arrays of 200,000
+points give the same bits on one core and on four, and the bits of single points.
 
 ## Not built yet
 

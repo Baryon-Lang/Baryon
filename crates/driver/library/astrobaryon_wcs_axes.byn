@@ -8,8 +8,8 @@ NaN leaves the others alone, unless the matrix joins them.
 
 from math import isfinite, nan
 
-from astrobaryon_wcs_prm import Setup, Wcsprm, celestial_axes, copied, linear_matrix
-from astrobaryon_wcs_prm import normalized, plane_of, setup, world_of
+from astrobaryon_wcs_prm import Wcsprm, celestial_axes, copied, linear_matrix, normalized, setup
+from astrobaryon_wcs_steps import Setup, plane_of, world_of
 from astrobaryon_wcs_sub import sub_keywords
 from astrobaryon_wcs_types import axis_kind, check_linear
 
