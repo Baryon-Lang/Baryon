@@ -2330,6 +2330,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   links that lead back to their own folder, a pipe or a device named like a source file, and
   messages show the control characters of a file they quote instead of sending them to the terminal
   ([#3120](https://github.com/Baryon-Lang/Baryon/issues/3120), found by Claude, roadmap 1.9.2225).
+- A package whose folders link to each other so often that they are reached over 10,000 times again is
+  an error that names the folder; `baryon check` and the editor hung
+  ([#3133](https://github.com/Baryon-Lang/Baryon/issues/3133), found by Claude, roadmap 1.9.2229).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
