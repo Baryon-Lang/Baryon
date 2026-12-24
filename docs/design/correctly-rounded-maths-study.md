@@ -171,6 +171,15 @@ and 1.18 with both; 500,000 rows on four cores take 1.11, 1.25 and 0.87.
 Row 1.13.28 adds `pow`, measured on the same processor: a constant power takes 7.4 nanoseconds in a
 loop and 13 one at a time, and `exp` of a power 9.4 to 11 against 24 to 37.
 
+Row 1.13.42 adds `atan`, `atan2` and `hypot`, in nanoseconds a value for loops of 16 to a million
+values on the same kind of processor:
+
+| | One at a time | Eight at a time |
+| --- | --- | --- |
+| `atan(y)` | 10.4 to 11.8 | 3.9 to 4.1 |
+| `atan2(y, x)` | 12.7 to 14.3 | 4.2 to 4.5 |
+| `hypot(y, x)` | 5.7 to 6.1 | 1.8 to 2.2 |
+
 ## What it buys and what it costs
 
 | | Today | Correctly rounded |
