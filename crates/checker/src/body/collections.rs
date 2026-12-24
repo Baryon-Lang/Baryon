@@ -54,7 +54,10 @@ impl<'db> Body<'db> {
                         "list items must share one type, found {}",
                         self.found_pair(first, found)
                     );
-                    let reason = self.function_note(first, found);
+                    let reason = self.function_note(first, found).or_else(|| {
+                        self.mixed_items_note(first, found)
+                            .filter(|_| written.is_none())
+                    });
                     self.lowerer
                         .error(item, &message, "a different type", reason.as_deref());
                 }
