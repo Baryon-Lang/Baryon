@@ -113,6 +113,9 @@ class Wolfe(Struct):
 
     def _more_thuente(self: InOut[Self], value: f64, slope: f64):
         """A round of the first search."""
+        if self.rounds == 100:
+            self._begin_second()
+            return
         step = Array([self.alpha])
         tolerances = (self.fall, self.flatness, 1.0e-14)
         outcome = search_line(self.line, value, slope, step, self.limits, False, tolerances)
@@ -121,7 +124,7 @@ class Wolfe(Struct):
             self.value = value
             self.sloped = True
             self.ask = CONFIRM
-        elif outcome[0] != 3 or not isfinite(step[0]) or self.rounds >= 100:
+        elif outcome[0] != 3 or not isfinite(step[0]):
             self._begin_second()
         else:
             self.alpha = step[0]
