@@ -136,15 +136,16 @@ different lengths, and a mask of another shape.
 
 An estimator is a setting: it says how `Background2D` turns a box's clipped pixels into one
 value. Each is made with Photutils' default clipper, 3 sigma and 10 passes, or with a clipper
-given first, `None` for no clipping. `Background2D` clips with its own `sigma_clip` only and
-ignores the estimator's, as Photutils does; `LocalBackground` and the estimator called on its
-own clip with the estimator's own.
+given first, `None` for no clipping; `ModeEstimatorBackground` takes the clipper and its factors
+by name, as in `ModeEstimatorBackground(sigma_clip=None, median_factor=2.5, mean_factor=1.5)`.
+`Background2D` clips with its own `sigma_clip` only and ignores the estimator's, as Photutils
+does; `LocalBackground` and the estimator called on its own clip with the estimator's own.
 
 | Background estimator | A box's background |
 | --- | --- |
 | `MeanBackground()` | The mean |
 | `MedianBackground()` | The median |
-| `ModeEstimatorBackground(median_factor=3.0, mean_factor=2.0)` | `median_factor * median - mean_factor * mean`, Pearson's estimate of the mode |
+| `ModeEstimatorBackground(*, median_factor=3.0, mean_factor=2.0)` | `median_factor * median - mean_factor * mean`, Pearson's estimate of the mode |
 | `MMMBackground()` | DAOPHOT's `3 * median - 2 * mean` |
 | `SExtractorBackground()` | SExtractor's rule: the mean when the standard deviation is 0; the median when the mean and median differ by 0.3 standard deviations or more; `2.5 * median - 1.5 * mean` otherwise |
 | `BiweightLocationBackground(c=6.0, M=None)` | The biweight location about `M`, or about the median for `None` |

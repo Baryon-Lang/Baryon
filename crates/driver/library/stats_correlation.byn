@@ -141,7 +141,7 @@ def _rank(method: str, start: int, stop: int, different: int, place: int) -> f64
 
 
 def spearmanr(
-    a: Array[f64, 1], b: Array[f64, 1], alternative: str = "two-sided"
+    a: Array[f64, 1], b: Array[f64, 1], *, alternative: str = "two-sided"
 ) -> SignificanceResult:
     """Spearman's correlation, that of the ranks of `a` and `b`, which finds any steady rise or
     fall and not only a straight line, as `scipy.stats.spearmanr`. NaN where either is constant

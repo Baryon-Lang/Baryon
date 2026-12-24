@@ -113,7 +113,7 @@ class IRAFStarFinder(Struct):
         found or passes the filters.
         Cost: one convolution of the image with the kernel, then the moments of a cutout the
         kernel's size for each candidate."""
-        convolved = convolve(data, self.kernel.data, "constant", 0.0)
+        convolved = convolve(data, self.kernel.data, mode="constant", cval=0.0)
         positions = candidates(
             convolved, self.kernel, self.threshold, self.thresholds, 1.0, self.xycoords,
             self.min_separation, mask, self.exclude_border,

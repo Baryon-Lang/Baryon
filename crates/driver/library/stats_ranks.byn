@@ -30,6 +30,7 @@ def mannwhitneyu(
     y: Array[f64, 1],
     use_continuity: bool = True,
     alternative: str = "two-sided",
+    *,
     method: str = "auto",
 ) -> SignificanceResult:
     """Whether values of `x` tend to be larger or smaller than values of `y`, as
@@ -98,11 +99,15 @@ def wilcoxon(
     """Wilcoxon's signed-rank test of pairs, as `scipy.stats.wilcoxon`: `wilcoxon(x - y)`. Panics
     where the lengths differ."""
     assert len(x) == len(y), "`x` and `y` must have the same length along `axis`."
-    return wilcoxon(x - y, zero_method, correction, alternative, method)
+    return wilcoxon(
+        x - y, zero_method=zero_method, correction=correction, alternative=alternative,
+        method=method,
+    )
 
 
 def wilcoxon(
     x: Array[f64, 1],
+    *,
     zero_method: str = "wilcox",
     correction: bool = False,
     alternative: str = "two-sided",

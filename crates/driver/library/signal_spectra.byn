@@ -37,6 +37,7 @@ def welch(
     detrend: str | None = "constant",
     return_onesided: bool = True,
     scaling: str = "density",
+    *,
     average: str = "mean",
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The frequencies and the power spectrum of `x`, sampled at the rate `fs`, as
@@ -164,6 +165,7 @@ def csd(
     detrend: str | None = "constant",
     return_onesided: bool = True,
     scaling: str = "density",
+    *,
     average: str = "mean",
 ) -> tuple[Array[f64, 1], Array[complex128, 1]]:
     """The frequencies and the cross spectrum of `x` and `y`, as `scipy.signal.csd`: the power they
@@ -311,6 +313,7 @@ def spectrogram(
     detrend: str | None = "constant",
     return_onesided: bool = True,
     scaling: str = "density",
+    *,
     mode: str = "psd",
 ) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 2]]:
     """`spectrogram` with a window that has a parameter, such as `("kaiser", 8.0)`."""

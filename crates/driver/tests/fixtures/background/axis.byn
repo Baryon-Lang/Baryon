@@ -57,19 +57,23 @@ def _along(
     if kind == "median":
         return MedianBackground(clip)(image, axis)
     if kind == "mode":
-        mode = ModeEstimatorBackground(clip, float(parts[1]), float(parts[2]))
+        mode = ModeEstimatorBackground(
+            sigma_clip=clip, median_factor=float(parts[1]), mean_factor=float(parts[2]),
+        )
         return mode.calc_background(image, axis)
     if kind == "mmm":
         return MMMBackground(clip)(image, axis)
     if kind == "sextractor":
         return SExtractorBackground(clip).calc_background(image, axis)
     if kind == "biweight":
-        return BiweightLocationBackground(clip, float(parts[1]), _centre(parts[2]))(image, axis)
+        return BiweightLocationBackground(
+            sigma_clip=clip, c=float(parts[1]), M=_centre(parts[2]),
+        )(image, axis)
     if kind == "std":
         return StdBackgroundRMS(clip).calc_background_rms(image, axis)
     if kind == "mad_std":
         return MADStdBackgroundRMS(clip)(image, axis)
-    scale = BiweightScaleBackgroundRMS(clip, float(parts[1]), _centre(parts[2]))
+    scale = BiweightScaleBackgroundRMS(sigma_clip=clip, c=float(parts[1]), M=_centre(parts[2]))
     return scale.calc_background_rms(image, axis=axis)
 
 
@@ -83,19 +87,23 @@ def _whole(name: str, clip_text: str, image: Array[f64, 2]) -> Raises[f64, Value
     if kind == "median":
         return MedianBackground(clip)(image)
     if kind == "mode":
-        mode = ModeEstimatorBackground(clip, float(parts[1]), float(parts[2]))
+        mode = ModeEstimatorBackground(
+            sigma_clip=clip, median_factor=float(parts[1]), mean_factor=float(parts[2]),
+        )
         return mode.calc_background(image)
     if kind == "mmm":
         return MMMBackground(clip)(image)
     if kind == "sextractor":
         return SExtractorBackground(clip).calc_background(image)
     if kind == "biweight":
-        return BiweightLocationBackground(clip, float(parts[1]), _centre(parts[2]))(image)
+        return BiweightLocationBackground(
+            sigma_clip=clip, c=float(parts[1]), M=_centre(parts[2]),
+        )(image)
     if kind == "std":
         return StdBackgroundRMS(clip).calc_background_rms(image)
     if kind == "mad_std":
         return MADStdBackgroundRMS(clip)(image)
-    scale = BiweightScaleBackgroundRMS(clip, float(parts[1]), _centre(parts[2]))
+    scale = BiweightScaleBackgroundRMS(sigma_clip=clip, c=float(parts[1]), M=_centre(parts[2]))
     return scale.calc_background_rms(image)
 
 
