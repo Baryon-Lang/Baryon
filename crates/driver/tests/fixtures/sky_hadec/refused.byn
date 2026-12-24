@@ -1,0 +1,43 @@
+"""Positions that cannot be made in `AltAz` and `HADec`, and counts that do not pair."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, EarthLocation, HADec, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    table = IERS_A.open()
+    when = Time("2025-03-01 03:00:00")
+    horizon = AltAz(obstime=when, location=site, table=table)
+    mount = HADec(obstime=when, location=site, table=table)
+    times = Time(Array([2460735.6, 2460735.7]), format="jd")
+    nights = HADec(obstime=times, location=site, table=table)
+    try:
+        above = SkyCoord(az=10.0 * u.deg, alt=91.0 * u.deg, frame=horizon)
+        print(above.alt.degree)
+    except ValueError as error:
+        print(error)
+    try:
+        behind = SkyCoord(ha=10.0 * u.deg, dec=1.0 * u.deg, frame=mount, distance=-1.0 * u.pc)
+        print(behind.dec.degree)
+    except ValueError as error:
+        print(error)
+    three = Array([1.0, 2.0, 3.0]) * u.deg
+    try:
+        uneven = SkyCoord(ha=three, dec=Array([1.0, 2.0]) * u.deg, frame=mount)
+        print(len(uneven))
+    except ValueError as error:
+        print(error)
+    try:
+        unpaired = SkyCoord(ha=three, dec=three, frame=nights)
+        print(len(unpaired))
+    except ValueError as error:
+        print(error)
+    # A second frame given no air takes the air of the first, whichever of the two it is.
+    seen = SkyCoord(az=10.0 * u.deg, alt=20.0 * u.deg, frame=AltAz(
+        obstime=when, location=site, table=table, pressure=700.0 * u.hPa,
+    ))
+    bent = seen.transform_to(mount).transform_to(horizon)
+    print(abs(bent.alt.degree - 20.0) < 1.0e-5, bent.frame_name)

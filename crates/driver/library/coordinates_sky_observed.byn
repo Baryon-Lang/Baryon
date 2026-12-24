@@ -1,0 +1,194 @@
+"""`SkyCoord` in the frames of a place on the Earth, `AltAz` and `HADec` (roadmap 4.2.18.7): a
+position made from the angles an instrument reads, the hour angle, and the choice between the
+two frames in `transform_to`.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import AltAz, EarthLocation, SkyCoord
+    from astrobaryon.time import Time
+
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    frame = AltAz(obstime=Time("2025-03-01 03:00:00"), location=site)
+    pointed = SkyCoord(az=120.0 * u.deg, alt=45.0 * u.deg, frame=frame)
+    print(pointed.icrs.ra.degree, pointed.icrs.dec.degree)   # where the telescope looks
+
+`coordinates_sky_steps` has the transforms and `coordinates_dated_paths` the steps between frames.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon_frames import wrap_longitude
+from coordinates_angle import Angle, Longitude
+from coordinates_angles import angle_to, angle_wrap, latitude_check
+from coordinates_angle_many import angles_wrap
+from coordinates_dated import Carried, DatedFrame
+from coordinates_dated_frames import AltAz
+from coordinates_dated_interpolator import ErfaAstromInterpolator
+from coordinates_dated_many import HeldMany, held_at
+from coordinates_dated_paths import Held, held_degrees, held_vector
+from coordinates_dated_rows import Rows
+from coordinates_frames import HADEC_FRAME
+from coordinates_hadec import HADec
+from coordinates_sky import SkyCoord
+from coordinates_sky_interpolated import rows_interpolated_to
+from coordinates_sky_many import many_held, times_filled, times_paired
+from coordinates_sky_parts import unit_name
+from coordinates_sky_steps import many_holding, many_placed_rows, many_rows_to, sky_holding
+from erfa import p2s
+from math import nan
+
+# The frames that see the sky from a place, at one time and at many.
+ObservedFrame = AltAz | HADec
+ObservedFrames = AltAz[Array[f64, 1]] | HADec[Array[f64, 1]]
+
+
+def observed_frame(frame: ObservedFrame) -> DatedFrame:
+    """What a transform needs of `frame`."""
+    match frame:
+        case AltAz() as horizon:
+            return horizon.frame
+        case HADec() as equatorial:
+            return equatorial.frame
+
+
+def first_observed(frame: ObservedFrames) -> DatedFrame:
+    """What a transform needs of `frame` at its first time."""
+    match frame:
+        case AltAz() as horizon:
+            return horizon.frame
+        case HADec() as equatorial:
+            return equatorial.frame
+
+
+def many_observed_to(
+    c: SkyCoord[Array[f64, 1]], frame: ObservedFrames, there: DatedFrame,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions `c` in `frame`, whose first time's frame is `there`, each at its own time.
+    Raises `ValueError` when the counts of positions and times differ."""
+    match frame:
+        case AltAz() as horizon:
+            return many_rows_to(c, there, horizon.obstime, horizon.rows)
+        case HADec() as equatorial:
+            return many_rows_to(c, there, equatorial.obstime, equatorial.rows)
+
+
+def many_observed_between(
+    c: SkyCoord[Array[f64, 1]], frame: ObservedFrames, there: DatedFrame,
+    by: ErfaAstromInterpolator,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`many_observed_to` with each time's frame interpolated by `by`."""
+    match frame:
+        case AltAz() as horizon:
+            return rows_interpolated_to(c, there, horizon.obstime, horizon.rows, by)
+        case HADec() as equatorial:
+            return rows_interpolated_to(c, there, equatorial.obstime, equatorial.rows, by)
+
+
+def _hours(h: Held[f64]) -> f64:
+    """The held longitude in an `HADec` frame in hours. AstroPy wraps the hour angle of a vector
+    at 12 hours, and that of angles at 180° in radians, as it is held."""
+    if not h.is_vector:
+        return angle_to(h.lon, unit_name(h.unit_code), "hourangle")
+    lon, lat, length = p2s(held_vector(h))
+    return angle_wrap(angle_to(wrap_longitude(lon), "rad", "hourangle"), "hourangle", 12.0)
+
+
+def hour_angle(h: Held[f64]) -> Longitude[f64]:
+    """The hour angle of `h`, in an `HADec` frame, from -12 to 12 hours, AstroPy's `ha`."""
+    try:
+        return Longitude(_hours(h), "hourangle", Angle(180.0 * u.deg))
+    except ValueError as error:
+        assert False, error.message
+    return Longitude(nan * u.deg)
+
+
+def hour_angles(h: HeldMany) -> Longitude[Array[f64, 1]]:
+    """`hour_angle` for many."""
+    n = h.lon.shape[0]
+    hours = Array.zeros(n)
+    for i in prange(n):
+        hours[i] = _hours(held_at(h, i))
+    longitudes: Longitude[Array[f64, 1]] | None = None
+    try:
+        longitudes = Longitude(hours, "hourangle", Angle(180.0 * u.deg))
+    except ValueError as error:
+        assert False, error.message
+    assert longitudes is not None
+    return longitudes
+
+
+def observed_made(
+    lon: f64, lat: f64, distance: Quantity[u.pc] | None, frame: DatedFrame,
+) -> Raises[SkyCoord[f64], ValueError]:
+    """The position at `lon` and `lat` in degrees in `frame`, an `AltAz` or `HADec`. Raises
+    `ValueError` for a latitude past ±90° and a negative distance, with AstroPy's messages."""
+    latitude_check(lat, "deg")
+    around = angle_wrap(lon, "deg", 360.0)
+    if frame.code == HADEC_FRAME:
+        around = angle_wrap(around, "deg", 180.0)
+    start = SkyCoord(0.0 * u.deg, 0.0 * u.deg)
+    out = sky_holding(start, held_degrees(around, lat, distance), frame, frame.code)
+    out.attributes.whole_velocity = False
+    out.attributes.carried = Carried(frame.place, frame.air)
+    out.obstime = frame.obstime
+    return out
+
+
+def _many_start(n: int) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`n` positions to put in a frame, which gives them all they hold."""
+    return SkyCoord(Array.zeros(n) * u.deg, Array.zeros(n) * u.deg)
+
+
+def _angles_held(
+    lon: Array[f64, 1], lat: Array[f64, 1], distance: Quantity[Array[f64, 1], u.pc] | None,
+    code: int,
+) -> Raises[HeldMany, ValueError]:
+    """New positions at `lon` and `lat` in degrees in the frame numbered `code`."""
+    position = many_held(lon, lat, distance)
+    if code == HADEC_FRAME:
+        position.lon = angles_wrap(position.lon, "deg", 180.0)
+    return position
+
+
+def many_observed_made(
+    lon: Array[f64, 1], lat: Array[f64, 1], distance: Quantity[Array[f64, 1], u.pc] | None,
+    frame: DatedFrame,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`observed_made` for many positions. Raises `ValueError` as that does, and for arrays of
+    different lengths."""
+    n = lon.shape[0]
+    position = _angles_held(lon, lat, distance, frame.code)
+    out = many_holding(_many_start(n), position, frame, frame.code)
+    out.attributes.whole_velocity = False
+    out.attributes.carried = Carried(frame.place, frame.air)
+    out.obstime = times_filled(frame.obstime, n)
+    return out
+
+
+def _rows_made(
+    lon: Array[f64, 1], lat: Array[f64, 1], distance: Quantity[Array[f64, 1], u.pc] | None,
+    frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`many_observed_made` with each position at its own time of `obstime`."""
+    n = lon.shape[0]
+    position = _angles_held(lon, lat, distance, frame.code)
+    times_paired(rows, n)
+    out = many_placed_rows(_many_start(n), position, frame, obstime, rows)
+    out.attributes.whole_velocity = False
+    return out
+
+
+def each_observed_made(
+    lon: Array[f64, 1], lat: Array[f64, 1], distance: Quantity[Array[f64, 1], u.pc] | None,
+    frame: ObservedFrames,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`many_observed_made` in a frame at many times, position `i` at time `i`. Raises
+    `ValueError` as that does, and when the counts of positions and times differ."""
+    match frame:
+        case AltAz() as horizon:
+            return _rows_made(lon, lat, distance, horizon.frame, horizon.obstime, horizon.rows)
+        case HADec() as equatorial:
+            return _rows_made(lon, lat, distance, equatorial.frame, equatorial.obstime,
+                              equatorial.rows)
