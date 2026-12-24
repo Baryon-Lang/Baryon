@@ -103,6 +103,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::BooleanOperation => self.boolean(&place, node),
             SyntaxKind::Call if self.is_element_call(node) => self.elementwise(place, node),
             SyntaxKind::Call => self.call(place, node),
+            SyntaxKind::Lambda => self.lambda(place, node),
             SyntaxKind::Tuple => self.tuple_display(place, ty, node),
             SyntaxKind::FormattedString
             | SyntaxKind::FormatSpecification

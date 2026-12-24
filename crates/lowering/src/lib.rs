@@ -389,6 +389,7 @@ mod iterable_lists;
 mod iterators;
 mod joining;
 mod kept_axes;
+mod lambdas;
 mod lanes;
 mod light_curves;
 mod list_contains;
@@ -463,6 +464,8 @@ use mir::Body;
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Parameter, Signature, Type, TypeDb, TypedBody};
 
+pub use lambdas::enclosing_function;
+
 /// The IR body of the function or method `item`, in [`Phase::Built`](mir::Phase).
 ///
 /// Call it only on a function the checker accepted: lowering trusts the types and names it
@@ -476,7 +479,11 @@ use types::{Declaration, Item, Parameter, Signature, Type, TypeDb, TypedBody};
 /// documentation), in source order. Fails with no errors when `item` is not a function, or its
 /// declaration or body has errors, which the checker already reports.
 pub fn lower<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Result<Body<'db>, Vec<Diagnostic>> {
-    if definition(db.parse(item.file(db)).tree(), item.name(db)).is_none() {
+    let tree = db.parse(item.file(db)).tree();
+    if tree.kind(item.name(db)) == SyntaxKind::Lambda {
+        return lambdas::lower(db, item);
+    }
+    if definition(tree, item.name(db)).is_none() {
         if let Some(body) = field_defaults::lower(db, item) {
             return body;
         }

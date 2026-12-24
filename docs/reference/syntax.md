@@ -93,7 +93,6 @@ the spelling to use instead.
 | `assert cond, message` | yes | Checked in every build; a false condition panics with the [value of the message](errors.md#the-message-of-an-assert) |
 | `del d[k]` | yes | Removes one dict entry; see [Dictionaries](collection-types.md#dictionaries). On a class, calls its [`__delitem__`](class-indexing.md). `del x` is an error: a value is destroyed when its owner goes out of scope |
 | `global`, `nonlocal` | no | There are no module-level variables |
-| `lambda` | no | Pass a named function instead |
 | `async`, `await`, `yield` | no | |
 | `type X = ...` | no | Write a type alias as `X = ...`, one spelling for one thing |
 
@@ -292,7 +291,7 @@ Rules:
 | Set displays `{1, 2}`, set comprehensions | yes | [Sets](collection-types.md#sets) |
 | Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any` or `all`. See [Generators in `sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all) |
 | Assignment expressions `x := e` | no | |
-| `lambda` | no | |
+| `lambda x: e` | yes | Only as an argument of a call, such as `sorted(words, key=lambda word: len(word))`; it reads the variables around it. See [A `lambda`](function-types.md#a-lambda) |
 
 ## Names the language adds
 

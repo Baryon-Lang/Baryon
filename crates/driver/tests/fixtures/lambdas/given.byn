@@ -1,0 +1,98 @@
+# A `lambda` given to methods, generic functions, the solvers and functions that can fail, with
+# `InOut` and `Owned` parameters, reading fields, arrays, dicts, vectors and narrowed optionals.
+
+from optimize import brentq, minimize_scalar
+from integrate import quad, IntegrationError
+
+
+Vec3 = Fixed[f64, (3,)]
+
+
+class Bad(Exception):
+    n: i64
+
+
+def half(n: i64) -> Raises[i64, Bad]:
+    if n % 2 == 1:
+        raise Bad(n)
+    return n // 2
+
+
+def each(xs: list[i64], f: Callable[[i64], i64]) -> list[i64]:
+    return [f(x) for x in xs]
+
+
+def each_or(xs: list[i64], f: Callable[[i64], Raises[i64, Bad]]) -> Raises[list[i64], Bad]:
+    out: list[i64] = []
+    for x in xs:
+        out.append(f(x))
+    return out
+
+
+def twice(f: Callable[[InOut[list[i64]]], None], xs: InOut[list[i64]]) -> None:
+    f(xs)
+    f(xs)
+
+
+def taken(f: Callable[[Owned[str]], str], s: Owned[str]) -> str:
+    return f(s)
+
+
+class Shift(Struct):
+    by: i64
+    name: str
+    table: dict[str, i64]
+
+    def on(self, xs: list[i64]) -> list[i64]:
+        return each(xs, lambda x: x + self.by + self.table["k"] + len(self.name))
+
+
+class Box[T: Copy](Struct):
+    items: list[T]
+
+    def pick(self, at: list[i64], k: i64) -> list[i64]:
+        return each(at, lambda i: i * k + len(self.items))
+
+
+def main() -> Raises[None, ValueError | RuntimeError | IntegrationError]:
+    s = Shift(by=2, name="ab", table={"k": 10})
+    print(s.on([1, 2]))
+    print(Box(items=[1.5, 2.5]).pick([1, 2], 3))
+    try:
+        print(each_or([2, 4], lambda n: half(n) + 1))
+        print(each_or([2, 5], lambda n: half(n) + 1))
+    except Bad as e:
+        print("bad", e.n)
+    xs = [1]
+    twice(lambda v: v.append(len(v)), xs)
+    print(xs)
+    word = "tail"
+    print(taken(lambda t: t + word, "head "))
+    print(taken(lambda t: t, "same"))
+    grid = Array.zeros((2, 3))
+    grid[1, 2] = 7.0
+    for q in [0]:
+        print(each([0, 1, 2], lambda i: i64(grid[1, i]) + q))
+    print(each([0, 1], lambda i: i64(grid[i, :].sum())))
+    rows = [("a", ["x", "y"]), ("b", ["z"])]
+    for name, items in rows:
+        print(each([1, 2], lambda n: n * len(items) + len(name)))
+    shape: Shift | None = Shift(by=1, name="q", table={"k": 1})
+    if shape is not None:
+        print(each([5], lambda n: n + shape.by + len(shape.name)))
+    a = 2.0
+    print(round(brentq(lambda x: x * x - a, 0.0, 2.0), 6))
+    v, err = quad(lambda x: a * x, 0.0, 1.0)
+    print(round(v, 9))
+    fixed = Vec3(1.0, 2.0, 3.0)
+    print(each([0, 1, 2], lambda i: i64(fixed[i])))
+    data = [3, 1, 2]
+    idx = [0, 1, 2]
+    idx.sort(key=lambda i: data[i])
+    print(idx, data)
+    texts = ["b", "a"]
+    print(sorted([0, 1], key=lambda i: texts[i] + "!"))
+    try:
+        print(sorted([3, 4], key=lambda n: half(n)))
+    except Bad as e:
+        print("bad key", e.n)

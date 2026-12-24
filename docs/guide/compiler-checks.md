@@ -417,8 +417,8 @@ checked 2 file(s): 4 error(s)
 
 ## 6. Not built yet
 
-Some Python features are not in version 0 of the language: `lambda`, nested functions,
-generators, `global` and `nonlocal`, `:=`, `try` with `else`, and the rest listed in
+Some Python features are not in version 0 of the language: nested functions, generators,
+`global` and `nonlocal`, `:=`, `try` with `else`, and the rest listed in
 [Differences from Python](../reference/differences-from-python.md#what-python-has-that-version-0-does-not).
 Each is a compile error with a note on what to write instead; none is silently ignored.
 
@@ -431,7 +431,8 @@ def apply(f: Callable[[f64], f64], x: f64) -> f64:
 
 def main():
     if (n := 3) > 2:
-        print(apply(lambda x: x * x, 3.0))
+        square = lambda x: x * x
+        print(apply(square, 3.0))
     try:
         print(int("three"))
     except ValueError:
@@ -449,17 +450,17 @@ error: assignment expressions `:=` are not supported
   |         ^^^^^^
   = note: assign on the line before: `n = 3`
 
-error: `lambda` is not supported
- --> main.byn:7:21
+error: a `lambda` is written as an argument of a call
+ --> main.byn:7:18
   |
-7 |         print(apply(lambda x: x * x, 3.0))
-  |                     ^^^^^^^^^^^^^^^
-  = note: pass a function defined with `def` at the top level of the module instead
+7 |         square = lambda x: x * x
+  |                  ^^^^^^^^^^^^^^^
+  = note: `sorted(words, key=lambda word: len(word))` runs it and lets go of it; a function to keep, store or return is defined with `def` at the top level of the module
 
 error: `try` with `else` is not supported
-  --> main.byn:12:5
+  --> main.byn:13:5
    |
-12 |     else:
+13 |     else:
    |     ^^^^
    = note: move this code to the end of the `try` body
 

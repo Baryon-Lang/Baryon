@@ -1,6 +1,6 @@
 //! Starting a body check: the state [`Body`] begins with, shared by a function's or method's
-//! body and a struct field's default (decision 0097), which is checked as a function with no
-//! parameters.
+//! body, a struct field's default (decision 0097), which is checked as a function with no
+//! parameters, and a lambda (the `lambdas` module).
 
 use super::{Body, flow};
 use crate::lower::Lowerer;
@@ -72,6 +72,7 @@ impl<'db> Body<'db> {
             typed: TypedBody::default(),
             initializer: None,
             checked_early: BTreeMap::new(),
+            lambda: None,
         }
     }
 }
