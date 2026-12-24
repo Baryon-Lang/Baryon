@@ -7,12 +7,12 @@ for your machine and follow its steps in order:
 | Your machine | Section |
 | --- | --- |
 | A Mac with Apple silicon (M1 or later), macOS 13.5 or newer | [macOS](#macos) |
-| Linux on x86_64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 37 and later) | [Linux](#linux) |
-| Anything else, such as an Intel Mac or Alpine Linux, or to follow the `main` branch | [Build from source](#build-from-source) |
+| Linux on x86_64 with glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 37, Red Hat Enterprise Linux 9 with its relatives AlmaLinux and Rocky Linux, and later) | [Linux](#linux) |
+| Anything else, such as an Intel Mac, Linux on an ARM processor or Alpine Linux, or to follow the `main` branch | [Build from source](#build-from-source) |
 
 Windows is not supported yet; roadmap item R.4 tracks it. The release is tested on Ubuntu 22.04
-and macOS 15. No Mac older than macOS 15 has run it yet; if yours does or does not, please say so
-in an [issue](https://github.com/Baryon-Lang/Baryon/issues).
+and macOS 15, and the example programs of 0.5.0 also ran on Debian 12, Fedora 41 and AlmaLinux 9. No
+Mac older than macOS 15 has run it yet; if yours does or does not, please say so in an [issue](https://github.com/Baryon-Lang/Baryon/issues).
 
 Every section installs two things: `baryon` itself, and `clang` 15 or newer, which `baryon` uses
 to optimize and link the programs it builds.
@@ -85,7 +85,7 @@ to optimize and link the programs it builds.
    | --- | --- |
    | Ubuntu 24.04 or newer, Debian 13 or newer | `sudo apt install clang curl` |
    | Ubuntu 22.04 and Debian 12, whose `clang` is version 14 | `sudo apt install clang-15 curl` |
-   | Fedora | `sudo dnf install clang curl` |
+   | Fedora, Red Hat Enterprise Linux 9 and its relatives, or newer | `sudo dnf install clang`; `curl` is there already |
 
    On Ubuntu and Debian, run `sudo apt update` first: a new system does not know its packages yet
    and answers `Unable to locate package`. The same command installs `curl`, which step 3 downloads
@@ -249,6 +249,8 @@ To remove Baryon, run that command and delete the `export PATH=...baryon...` lin
 | --- | --- |
 | `command not found` after typing `baryon` | The shell does not know where `baryon` is. Do the "Tell the shell" step of your section again, then open a new terminal |
 | `shasum` or `sha256sum` prints `FAILED`, or finds no checksum in the file | The download is damaged, or `version` is not a published release. Check the number against the [releases page](https://github.com/Baryon-Lang/Baryon/releases) and run step 3 again |
+| ``version `GLIBC_2.34' not found (required by baryon)`` | This Linux is older than the download supports, as Debian 11, Ubuntu 20.04 and Red Hat Enterprise Linux 8 are. `ldd --version` prints its glibc version in the first line. Use a newer system, or [build from source](#build-from-source) |
+| `cannot execute binary file: Exec format error` | The download is for another processor. `uname -m` prints yours: the Linux download needs `x86_64`. On `aarch64`, an ARM processor, [build from source](#build-from-source) |
 | macOS says it cannot verify `baryon`, or that it is from an unidentified developer | The archive was downloaded with a browser, which marks it as quarantined. Clear the mark with `xattr -dr com.apple.quarantine ~/.local/baryon` |
 | `` `clang` was not found; `baryon build` uses it to compile and link `` | `clang` is not installed. Do step 2 of your section |
 | `` `clang` is version 14, and `baryon build` needs clang 15 or newer `` | The installed `clang` is too old. On Ubuntu 22.04 and Debian 12, run `sudo apt install clang-15`; on macOS, update the Command Line Tools in **System Settings > General > Software Update** |

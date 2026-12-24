@@ -1975,6 +1975,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `roll`, `gradient`, `bincount`, `ptp`, `isclose`, `allclose`, `sign`, `sinc`, `angle` and `roots`,
   with NumPy's results; `Array.polyfit(x, y, deg, cov=True)`; and `(a > 0.0).mean()`
   ([NumPy's functions of arrays](docs/reference/numpy-functions.md), roadmap 1.14.47).
+- The errors that a program written for 0.5.0 meets show the line to write now: `stars.each()` for
+  positions that were a list, `str(t.datetime)` for a time that was text, `leap_second_strict=` for
+  the choice that `to_datetime` took first, `.value` for a quantity in a list of numbers, and
+  `DataFrame[ApertureRow]` for `PhotometryTable` (roadmap 0.8.41, #PRLINK).
+- The [install page](docs/guide/install.md) covers Red Hat Enterprise Linux 9 and its relatives, on
+  which the download runs too, and says what to do on an older Linux or an ARM processor (roadmap
+  0.8.41, #PRLINK).
 - Errors a beginner in astronomy meets first say what to do. A missing file is followed by the folder
   it was looked for in, or the folder of its path that is not there; `fits.writeto` over an image
   gives AstroPy's message, with `overwrite=True`; a column a CSV file lacks is answered with those it

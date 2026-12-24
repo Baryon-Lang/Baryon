@@ -280,6 +280,7 @@ pub(crate) fn python_member_note(module: &str, member: &str) -> Option<String> {
         ("images", _) => crate::pillow_names::module_note(member).map(str::to_owned),
         _ => crate::astropy_names::module_note(module, member)
             .or_else(|| crate::scipy_names::module_note(module, member))
+            .or_else(|| crate::photutils_names::module_note(module, member))
             .map(str::to_owned),
     }
 }
