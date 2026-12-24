@@ -134,6 +134,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "coordinates_sky_numbers",
     "coordinates_sky_observed",
     "coordinates_sky_offset",
+    "coordinates_sky_offset_each",
     "coordinates_sky_pairs",
     "coordinates_sky_parts",
     "coordinates_sky_paths",

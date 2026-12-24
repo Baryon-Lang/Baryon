@@ -52,6 +52,8 @@ other fields are the module's own.
 | `unix_tai` | Number | TAI | `1736928037.0`: seconds from 1970-01-01 00:00:00 TAI, leap seconds counted |
 | `gps` | Number | TAI | `1420963218.0`: seconds from 1980-01-06 00:00:19 TAI, which was midnight UTC |
 | `cxcsec` | Number | TT | `853315269.184`: Chandra X-ray Center seconds from 1998-01-01 00:00:00 TT |
+| `galexsec` | Number | UTC | `1420963200.0`: the GALEX satellite's seconds from 1980-01-06 00:00:00 UTC, without leap seconds, so `unix` less 315,964,800 |
+| `stardate` | Number | TAI | `-269469.72`: units of 0.397766856 days from 2318-07-05 11:00:00 TAI |
 | `decimalyear` | Number | UTC | `2025.0392694063928`: the year and the fraction of it elapsed, of 365 or 366 days |
 | `jyear`, `byear` | Number | TT | `2025.0399269906457`, `2025.0417393328569`: Julian and Besselian epoch years |
 | `iso`, `isot` | Text | UTC | `"2025-01-15 08:00:00.000"`, `"2025-01-15T08:00:00.000"` |
@@ -64,10 +66,11 @@ Every form takes `scale=`, one of `"utc"`, `"ut1"`, `"tai"`, `"tt"`, `"tdb"`, `"
 without it the time is in its format's own scale, from the table. A count of seconds measures from
 its epoch in the epoch's scale, so `Time(0.0, format="unix", scale="tt")` is 1970-01-01 00:00:00 UTC
 told in TT, whose `iso` is `"1970-01-01 00:00:40.184"`. `precision=` sets the digits of seconds that
-the text formats write, 0 to 9 (default 3). Text is read by AstroPy's rules: a time of day may be
-left out, seconds may carry a fraction, and in UTC a leap second, `23:59:60`, is accepted on the
-days that had one. FITS text that names its scale, as older files do, `"2000-01-01T00:00:00(TT)"`,
-is read in that scale, which must agree with any `scale=`.
+the text formats write, 0 to 9 (default 3, but 0 for a time read from `galexsec`, as in AstroPy).
+Text is read by AstroPy's rules: a time of day may be left out, seconds may carry a fraction, and in
+UTC a leap second, `23:59:60`, is accepted on the days that had one. FITS text that names its scale,
+as older files do, `"2000-01-01T00:00:00(TT)"`, is read in that scale, which must agree with any
+`scale=`.
 
 The constructor raises `ValueError` with AstroPy's message for text no format reads, a date
 that does not exist, a number that is NaN or infinite, an unknown scale or format and a
@@ -80,13 +83,16 @@ precision outside 0 to 9. A time asked for in UT1, `Time(t, scale="ut1")`, raise
 | --- | --- |
 | `t.jd`, `t.mjd` | The date as one `f64`, as AstroPy's `t.jd` and `t.mjd` |
 | `t.iso`, `t.isot`, `t.yday`, `t.fits` | The date as text, `"2025-01-15 08:00:00.500"`, `"2025-01-15T08:00:00.500"`, `"2025:015:08:00:00.500"` and `"2025-01-15T08:00:00.500"`, with `precision` digits of seconds |
-| `t.unix`, `t.unix_tai`, `t.gps`, `t.cxcsec` | Seconds from each format's epoch, the time changed to the epoch's scale first |
+| `t.unix`, `t.unix_tai`, `t.gps`, `t.cxcsec`, `t.galexsec` | Seconds from each format's epoch, the time changed to the epoch's scale first |
+| `t.stardate` | The stardate |
 | `t.decimalyear`, `t.jyear`, `t.byear` | The decimal, Julian and Besselian year |
 | `t.jyear_str`, `t.byear_str` | The Julian and Besselian year as text, `"J2025.040"`, with `precision` digits |
 | `t.datetime`, `t.to_datetime(leap_second_strict="raise")` | The text Python's `str` writes for AstroPy's `datetime`, `"2025-01-15 08:00:00.500000"`, the microseconds left off when zero; in a leap second both raise `ValueError`, or the method moves to the next second for `"warn"`, with an `AstropyDatetimeLeapSecondWarning`, and for `"silent"` |
 | `t.scale`, `t.format` | Their names, `"utc"` and `"iso"` |
 | `t.utc`, `t.ut1`, `t.tai`, `t.tt`, `t.tdb`, `t.tcg`, `t.tcb` | The same instant in another scale |
 | `t.to_scale("ut1", table)` | The same, in the scale named, with UT1 − UTC from an Earth orientation table the program read; raises `IERSRangeError` past the table's end |
+| `t.delta_ut1_utc`, `t.get_delta_ut1_utc()` | UT1 − UTC at the time, as a number of seconds and as a quantity; the method takes `iers_table=`, a table the program read. Both raise as [`t.ut1`](#ut1) does |
+| `t.isscalar`, `t.size`, `t.ndim` | `True`, 1 and 0 for one time |
 
 A change of scale runs the chain of ERFA routines AstroPy runs, through [`erfa`](erfa.md),
 so its two parts are AstroPy's to the last bit. TDB is taken at the geocentre, as AstroPy takes
@@ -227,7 +233,8 @@ def main() -> Raises[None, ValueError]:
   one `f64`, so times a picosecond apart are told apart, as in AstroPy; `sort` leaves `t` itself as
   it is. Times in UTC are averaged in TAI, so a leap second between them counts. `min`, `max`,
   `mean`, `argmin` and `argmax` panic for no times.
-- **Counting them**: `t.shape` is `(3,)` and `t.size` 3 for three times, as `len(t)`.
+- **Counting them**: `t.shape` is `(3,)` and `t.size` 3 for three times, as `len(t)`, with
+  `t.ndim` 1 and `t.isscalar` `False`.
 - **Changing scale**: `t.tt`, `t.tdb`, `t.ut1` and the rest, and `t.to_scale(scale, table)`,
   run the one-time change on every element in parallel, with the path and ERFA's `dtdb` table
   found once for them all, so each element holds the bits a single time gets, at any thread
@@ -432,9 +439,9 @@ These also differ from AstroPy, each on purpose:
   `t.to_scale` and `t.to_datetime()` raise instead, with the message.
 - **The adding of intervals whose scales cannot meet raises `ValueError`**, with AstroPy's
   message, where AstroPy raises `TypeError`, which Baryon does not have yet.
-- **The supported formats are the sixteen in the table** for a `Time`, and `jd` and `sec` for a
-  `TimeDelta`. An unknown format's message lists only these; AstroPy's also lists `galexsec`,
-  `plot_date`, `stardate`, `ymdhms`, `datetime64` and `astropy_time`, which are not built.
+- **The supported formats are the eighteen in the table** for a `Time`, and `jd` and `sec` for a
+  `TimeDelta`. An unknown format's message lists only these; AstroPy's also lists
+  `plot_date`, `ymdhms`, `datetime64` and `astropy_time`, which are not built.
 - **`datetime` is text.** `t.datetime` gives not a [`datetime`](datetime.md) but the text
   `str(t.datetime)` gives in Python, and `Time(text, format="datetime")` reads that text, or
   `datetime.isoformat()`'s, with a time of day left out or cut after the hour or minute; time

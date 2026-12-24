@@ -37,6 +37,10 @@ def time_number(t: Time[f64]) -> f64 | None:
         return t.gps
     if name == "cxcsec":
         return t.cxcsec
+    if name == "galexsec":
+        return t.galexsec
+    if name == "stardate":
+        return t.stardate
     if name == "decimalyear":
         return t.decimalyear
     if name == "jyear":
