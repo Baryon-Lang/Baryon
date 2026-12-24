@@ -85,9 +85,10 @@ def main() -> Raises[None, ValueError]:
 A latitude past ±90°, an unknown frame or equinox, a missing longitude or latitude and half a
 proper motion are `ValueError`s, with AstroPy's message where AstroPy has one:
 `Coordinate frame name "fk4x" is not a known coordinate frame (['barycentricmeanecliptic',
-'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'galactocentric',
-'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic',
-'heliocentrictrueecliptic', 'icrs', 'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])`.
+'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'galacticlsr',
+'galactocentric', 'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs',
+'heliocentriceclipticiau76', 'heliocentricmeanecliptic', 'heliocentrictrueecliptic', 'icrs',
+'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])`.
 AstroPy's message lists all its frames; this one lists the frames a position can be sent to by
 name here, all of which it can be made in but Galactocentric.
 
@@ -540,9 +541,9 @@ to about 0.1 s for a stated loss of accuracy: see
 - Velocities in the frames of a time, and `apply_space_motion` outside ICRS.
 - A distance kept in the unit it was given, beyond the au or km of a body from
   `get_body` or `get_sun`.
-- A `SkyCoord` made in `HCRS`, `LSR`, `LSRK`, `LSRD`, `PrecessedGeocentric` or a heliocentric or
-  geocentric ecliptic: make it in another frame and use `transform_to`.
+- A `SkyCoord` made in `HCRS`, `LSR`, `LSRK`, `LSRD`, `GalacticLSR`, `PrecessedGeocentric` or a
+  heliocentric or geocentric ecliptic: make it in another frame and use `transform_to`.
 - Frames that hold a position themselves, `ICRS(ra=..., dec=...)`, and AstroPy's representation
   classes.
 - `SkyCoord.from_name(name, parse=True)`, names that are coordinates.
-- AstroPy's other frames: `GalacticLSR` and the rest.
+- AstroPy's `CustomBarycentricEcliptic`.
