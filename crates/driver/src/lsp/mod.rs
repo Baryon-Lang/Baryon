@@ -54,7 +54,6 @@ use database::File;
 use diagnostics::{Diagnostic, Severity};
 use driver::Session;
 use serde_json::{Value, json};
-use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
@@ -279,7 +278,7 @@ impl Server {
             }
         };
         for path in paths {
-            match fs::read_to_string(&path) {
+            match package::read(&path) {
                 Ok(text) => self.add(convert::uri(&path), Some(path), text),
                 Err(error) => {
                     self.show(
@@ -352,7 +351,7 @@ impl Server {
             let text = self.documents[index]
                 .path
                 .as_ref()
-                .and_then(|path| fs::read_to_string(path).ok())
+                .and_then(|path| package::read(path).ok())
                 .unwrap_or_default();
             self.set_text(index, &text);
         }
