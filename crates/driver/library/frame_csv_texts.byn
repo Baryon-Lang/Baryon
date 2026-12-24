@@ -1,0 +1,100 @@
+"""The columns of `str` of a CSV file, in Baryon for `DataFrame.read_csv` (roadmap 3.14.4, decision
+0045). The compiler calls these functions; a program cannot import this file.
+
+A text array stores a column in two buffers: the cells' bytes end to end, and where each cell starts
+in them. `csv_text_offsets` gives the second, and `csv_text_bytes` then the first.
+
+A file that `<std>/frame_csv_parts.byn` has cut into parts is read on every core. Two iterations
+of a parallel loop may not write one row of an array, so both buffers are filled as the rows of a
+table, each a block of the buffer, and the table is then copied into one array of the right
+length.
+"""
+
+from frame_csv_parts import csv_cell, csv_column, csv_rows
+
+# How many rows, or bytes, one iteration of a parallel loop fills.
+_BLOCK: Final = 65536
+
+
+def csv_text_offsets(bounds: Array[i64, 2], column: int, columns: int) -> Array[i64, 1]:
+    """The offsets of column `column` as a text array: where each cell starts in the bytes
+    `csv_text_bytes` gives, and last where they end.
+
+    Cost: one pass over the column's cells and two over the offsets, for a file cut into parts all
+    but the last on every core."""
+    rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
+    if bounds.shape[0] == 1:
+        offsets: Array[i64, 1] = Array.zeros(rows + 1, dtype=i64)
+        for row in range(rows):
+            start, end = csv_cell(bounds, cells, row)
+            offsets[row + 1] = offsets[row] + end - start
+        return offsets
+    # Each block counts from 0 first, and from the end of the block before it once that is known.
+    blocks = rows // _BLOCK + 1
+    table: Array[i64, 2] = Array.zeros((blocks, _BLOCK), dtype=i64)
+    lengths: Array[i64, 1] = Array.zeros(blocks, dtype=i64)
+    for block in prange(blocks):
+        total = 0
+        for at in range(min(_BLOCK, rows + 1 - block * _BLOCK)):
+            table[block, at] = total
+            if block * _BLOCK + at < rows:
+                start, end = csv_cell(bounds, cells, block * _BLOCK + at)
+                total += end - start
+        lengths[block] = total
+    before = lengths.cumsum()
+    for block in prange(1, blocks):
+        for at in range(_BLOCK):
+            table[block, at] += before[block - 1]
+    return table.reshape(blocks * _BLOCK)[:rows + 1].copy()
+
+
+def csv_text_bytes(
+    data: Array[u8, 1], bounds: Array[i64, 2], offsets: Array[i64, 1], column: int, columns: int
+) -> Array[u8, 1]:
+    """The bytes of column `column` of the file `data` as a text array: its cells end to end, an
+    empty cell adding nothing. `offsets` is what `csv_text_offsets` gave for the column.
+
+    Cost: one pass over the bytes, and for a file cut into parts another that copies them."""
+    rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
+    total = offsets[rows]
+    if bounds.shape[0] == 1 or total == 0:
+        result: Array[u8, 1] = Array.zeros(total, dtype=u8)
+        for row in range(rows):
+            start, end = csv_cell(bounds, cells, row)
+            to = offsets[row]
+            for at in range(end - start):
+                result[to + at] = data[start + at]
+        return result
+    blocks = (total + _BLOCK - 1) // _BLOCK
+    table: Array[u8, 2] = Array.zeros((blocks, _BLOCK), dtype=u8)
+    for block in prange(blocks):
+        at = block * _BLOCK
+        stop = min(at + _BLOCK, total)
+        row = _row_of(offsets, at)
+        while at < stop:
+            start, _ = csv_cell(bounds, cells, row)
+            read = start + at - offsets[row]
+            end = min(offsets[row + 1], stop)
+            to = at - block * _BLOCK
+            # Both ranges were found to lie in their arrays when the offsets were made.
+            with unsafe:
+                for step in range(end - at):
+                    table.unchecked[block, to + step] = data.unchecked[read + step]
+            at = end
+            row += 1
+    return table.reshape(blocks * _BLOCK)[:total].copy()
+
+
+def _row_of(offsets: Array[i64, 1], at: int) -> int:
+    """The row whose cell holds byte `at` of a column's bytes, found by halving the rows."""
+    low = 0
+    high = len(offsets) - 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        if offsets[middle] <= at:
+            low = middle
+        else:
+            high = middle
+    return low
