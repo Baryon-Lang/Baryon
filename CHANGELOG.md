@@ -1748,8 +1748,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - [Coming from Python](docs/guide/coming-from-python.md), a guide page in the order of Python's
   official tutorial: each program in Python and in Baryon, printing the same, and what had to
   change (roadmap 0.8.27, 1.7.121, [#2859](https://github.com/Baryon-Lang/Baryon/pull/2859)).
-- `integrate.odeint`, SciPy's older solver of differential equations, with LSODA's steps, a Jacobian
-  or its bands, and `tfirst` ([reference](docs/reference/odeint.md), roadmap 3.19.12).
 
 ### Fixed
 
