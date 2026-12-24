@@ -89,6 +89,11 @@ impl<'db> Builder<'db> {
             let name = name.clone();
             return self.device_call(place, &name, &given, node);
         }
+        if matches!(&call.callee, types::Callee::Builtin(name) if name.starts_with("float._"))
+            && let [Some(number)] = given[..]
+        {
+            return self.reinterpret(place, number, node);
+        }
         if let types::Callee::Builtin(name) = &call.callee
             && name.starts_with("h5by.")
         {
