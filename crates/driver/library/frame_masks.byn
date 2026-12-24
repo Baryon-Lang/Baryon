@@ -18,6 +18,10 @@ is right wherever the result is known. These functions give the result's validit
 `set_optional_where` and `set_optional_at` are the other use of a mask: they store one value,
 or `None`, in the elements of an array with missing values that a mask or positions choose,
 `bids[mask] = None`.
+
+The elements of an array of text lie end to end, so `names[mask] = "x"` makes the array once
+more. `picks_where` and `picks_at` say which new text each element takes, if any, compiled code
+copies the bytes, and `picked_bits` changes the validity bitmap.
 """
 
 
@@ -107,3 +111,48 @@ def set_optional_at[T: Copy](
         else:
             values[at] = filler
             bits[at // 8] = bits[at // 8] & (u8(255) ^ bit)
+
+
+def picks_where(mask: Array[bool, 1], given: int) -> Array[i64, 1]:
+    """For each element of an array of text as long as `mask`, the position of the new text it
+    takes among `given` of them, or -1 to stay as it is: where `mask` is `True`, the only one,
+    or the next in order. The compiler has checked that there is one text, or one for each
+    element chosen."""
+    picks = Array.fill((len(mask),), -1)
+    following = 0
+    for at in range(len(mask)):
+        if mask[at]:
+            picks[at] = following
+            if given != 1:
+                following += 1
+    return picks
+
+
+def picks_at(positions: Array[i64, 1], count: int, given: int) -> Array[i64, 1]:
+    """`picks_where` for the elements at `positions` of an array of `count` texts. An element
+    chosen twice takes the later text, as in NumPy. A position below 0 or past the end
+    panics."""
+    picks = Array.fill((count,), -1)
+    for at in range(len(positions)):
+        picks[positions[at]] = 0 if given == 1 else at
+    return picks
+
+
+def one_text(item: str | None) -> Array[str, 1]:
+    """An array of the one text `item`, or of an empty text for `None`: what
+    `names[mask] = item` picks from."""
+    if item is not None:
+        return Array([item.copy()])
+    return Array([""])
+
+
+def picked_bits(bits: InOut[Array[u8, 1]], picks: Array[i64, 1], item: str | None) -> None:
+    """Marks each element that `picks` names as there in the validity bitmap `bits`, or, when
+    `item` is `None`, as missing. Cost: one pass."""
+    for at in range(len(picks)):
+        if picks[at] >= 0:
+            bit = u8(1) << u8(at % 8)
+            if item is not None:
+                bits[at // 8] = bits[at // 8] | bit
+            else:
+                bits[at // 8] = bits[at // 8] & (u8(255) ^ bit)

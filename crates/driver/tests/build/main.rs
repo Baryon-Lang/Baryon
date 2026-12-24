@@ -486,6 +486,7 @@ mod text_keys;
 mod text_methods;
 mod text_rows;
 mod text_searches;
+mod text_stores;
 mod text_tables;
 mod tiff;
 mod time_columns;
