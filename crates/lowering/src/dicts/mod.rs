@@ -65,13 +65,39 @@ impl<'db> Builder<'db> {
         };
         if self.value_before_target(target, value) || self.calls_within(value) {
             let value = self.owned_value(held, value);
-            let key = self.stored_key(ty, key);
-            self.set_entry(&place, key, value, target);
-        } else {
+            self.store_entry(&place, (ty, key), value, target);
+        } else if self.needs_drop(held) {
             let key = self.stored_key(ty, key);
             let value = self.owned_value(held, value);
             self.set_entry(&place, key, value, target);
+        } else {
+            // Nothing in the value can change or move the key's variable before it is read.
+            let value = self.owned_value(held, value);
+            self.store_entry(&place, (ty, key), value, target);
         }
+    }
+
+    /// Stores the owned `value` under the key `key`, computed last, in the `dict` at `dict` of type
+    /// `ty`. A key something else still holds, such as a variable, is copied only when it is new
+    /// to the `dict`, so `d[w] = d.get(w, 0) + 1` asks for no memory once `w` is there.
+    fn store_entry(
+        &mut self,
+        dict: &Place,
+        (ty, key): (Type<'db>, NodeId),
+        value: Operand<'db>,
+        node: NodeId,
+    ) {
+        let Some((key_type, _)) = self.dict_types(ty, node) else {
+            return;
+        };
+        if !self.is_kept(key) || !self.needs_drop(key_type) {
+            let key = self.owned_key(ty, key);
+            return self.set_entry(dict, key, value, node);
+        }
+        let source = self.borrowed_key(key_type, key);
+        self.set_found(dict, &source, value, node, |builder| {
+            builder.key_copy(source.clone(), key_type, node)
+        });
     }
 
     /// Stores the part at `source`, of type `from`, under the key of the target `d[k]`, for an
@@ -177,18 +203,21 @@ impl<'db> Builder<'db> {
     /// old value is dropped and replaced, and the key passed in is dropped at the end of the
     /// statement; otherwise the key moves into a new entry, last in the order.
     fn set_entry(&mut self, dict: &Place, key: Local, value: Operand<'db>, node: NodeId) {
-        let int = self.int_type();
-        let position = self.temporary(int, node);
-        self.then(node, |next| TerminatorKind::Call {
-            callee: Callee::Builtin(Builtin::DictFind),
-            arguments: vec![
-                Argument::Borrow(dict.clone()),
-                Argument::Borrow(Place::from(key)),
-            ],
-            destination: Place::from(position),
-            target: next,
-            error: None,
-        });
+        let key = Place::from(key);
+        self.set_found(dict, &key, value, node, |_| Operand::Move(key.clone()));
+    }
+
+    /// Sets the value for the key at `key` to the owned `value`, as [`set_entry`](Self::set_entry)
+    /// does. `owned` gives the key that moves into a new entry, and runs only for one.
+    fn set_found(
+        &mut self,
+        dict: &Place,
+        key: &Place,
+        value: Operand<'db>,
+        node: NodeId,
+        owned: impl FnOnce(&mut Self) -> Operand<'db>,
+    ) {
+        let position = self.lookup(dict, key, node);
         let (found, missing, join) = (self.new_block(), self.new_block(), self.new_block());
         let present = self.at_least_zero(position, node);
         self.branch(present, (found, missing), node);
@@ -196,12 +225,10 @@ impl<'db> Builder<'db> {
         self.replace(entry(dict.clone(), position, 1), value.clone(), node);
         self.terminate(TerminatorKind::Goto(join), node);
         self.start(missing);
+        let key = owned(self);
         self.then(node, |next| TerminatorKind::Call {
             callee: Callee::Builtin(Builtin::DictInsert),
-            arguments: vec![
-                Argument::InOut(dict.clone()),
-                Argument::Owned(Operand::Move(Place::from(key))),
-            ],
+            arguments: vec![Argument::InOut(dict.clone()), Argument::Owned(key)],
             destination: Place::from(position),
             target: next,
             error: None,
@@ -343,12 +370,7 @@ impl<'db> Builder<'db> {
         let Some((key_type, _)) = self.dict_types(ty, key) else {
             return self.owned_key(ty, key);
         };
-        let named = matches!(
-            self.tree.kind(key),
-            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
-        );
-        let named = named || self.typed.lends_in_place(key);
-        if !named || !self.needs_drop(key_type) {
+        if !self.is_kept(key) || !self.needs_drop(key_type) {
             return self.owned_key(ty, key);
         }
         let source = self.borrowed_key(key_type, key);
@@ -357,6 +379,15 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(local), Rvalue::Use(copy), key);
         self.drop_later(local);
         local
+    }
+
+    /// Whether something else still holds the value of the key `key` after it is stored: a
+    /// variable, a field or an element it is read from, or one a conditional lends.
+    fn is_kept(&self, key: NodeId) -> bool {
+        matches!(
+            self.tree.kind(key),
+            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
+        ) || self.typed.lends_in_place(key)
     }
 
     /// A new copy of the key part at `source`, or of a value `get` or `setdefault` reads out, of
