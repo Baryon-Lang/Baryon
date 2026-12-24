@@ -720,6 +720,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `<SkyCoord (ICRS): (ra, dec) in deg` and the numbers, `print(c.ra)` `10d41m04.488s`, `print(t)`
   `2026-01-10 21:00:00.000`, and `f"{c.ra:.3f}"` `10.685 deg`, one or many
   ([reference](docs/reference/printing-sky-values.md), roadmap 4.2.18.23).
+- Faster: loops in a function that calls itself and passes its arrays on, such as a solver that
+  halves its range, compute several elements at once. One that solves for 400 columns of 400 rows
+  takes 5.8 ms where it took 19.3 (roadmap 2.34).
 
 ### Changed
 

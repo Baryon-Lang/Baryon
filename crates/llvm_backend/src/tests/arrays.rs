@@ -211,7 +211,7 @@ fn element_addresses_use_the_strides() {
     assert_eq!(
         text,
         "\
-define double @get(ptr noalias readonly align 8 dereferenceable(40) %a1, i64 %a2, i64 %a3) {
+define double @get(ptr noalias nocapture readonly align 8 dereferenceable(40) %a1, i64 %a2, i64 %a3) {
 start:
   br label %bb0
 bb0:
@@ -406,7 +406,7 @@ fn a_stride_is_read_from_the_header() {
     assert_eq!(
         text,
         "\
-define i64 @stride(ptr noalias readonly align 8 dereferenceable(40) %a1) {
+define i64 @stride(ptr noalias nocapture readonly align 8 dereferenceable(40) %a1) {
 start:
   br label %bb0
 bb0:
@@ -432,7 +432,7 @@ fn a_unit_stride_mark_leaves_out_the_last_multiplication() {
     assert_eq!(
         text,
         "\
-define double @get(ptr noalias readonly align 8 dereferenceable(40) %a1, i64 %a2, i64 %a3) {
+define double @get(ptr noalias nocapture readonly align 8 dereferenceable(40) %a1, i64 %a2, i64 %a3) {
 start:
   br label %bb0
 bb0:
