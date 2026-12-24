@@ -38,7 +38,7 @@ class Section(Struct):
         """The lengths of the image's axes, the slowest first; empty for an HDU without an image."""
         cards = [card.copy() for card in self._hdu._place.layout]
         if self._hdu._compressed():
-            cards = _unpacked(self._hdu.header._cards)
+            cards = _unpacked(self._hdu._place.layout)
         elif not self._hdu.is_image:
             return []
         return _lengths(cards)
