@@ -357,11 +357,19 @@ and fused multiply-add, those from before 2013, the loop takes as long as the ca
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
 only for the elements that pass. It makes eight at a time where the loop calls nothing but
-mathematical functions and every element read behind the test is read by the test too, as in
-`if x[i] < c: total += math.exp(-x[i])`. It makes one at a time where only the elements that pass read
-`x[i]`, as in `if u[i] < c: total += math.exp(-x[i])`; where the test guards two stores or more; and
-with a `clang` older than 17. Eight at a time is two to three times as fast where half the elements
-pass, and up to 0.3 nanoseconds an element slower where one in fifty does.
+mathematical functions and every element read behind the test can be read for every pass:
+
+- the test reads it too, as in `if x[i] < c: total += math.exp(-x[i])`; or
+- it is an element of an array held in a variable, each index is a loop's variable or a value the
+  loop does not change, and nothing is stored between the test and the read, as in
+  `if u[i] < c: total += math.exp(-x[i])`. Its index checks are then made before the loop. Where one
+  would fail, the loop makes its calls one at a time and stops only if an element whose test holds is
+  missing.
+
+It makes one at a time where the element is another, such as `x[i + 1]` or `x[order[i]]`; where the
+test guards two stores or more; and with a `clang` older than 17. Eight at a time is two to three
+times as fast where half the elements pass. Where one in ten or fewer does, it can take up to half a
+nanosecond an element longer.
 
 A sine and a cosine of the same angle, as a rotation or an orbit takes, are computed together, for
 less than the two apart, in a loop or outside one. Write `math.sin(angle)` and `math.cos(angle)`

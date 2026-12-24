@@ -7,12 +7,16 @@
 //! writes a jump around each of the eight loads. In random order each is mispredicted half the
 //! time, and the loop took three to five times as long as one iteration at a time.
 //!
+//! Where the index checks of `x[i]` are made before the loop, the `bounds_hoisting` crate reads it
+//! before the test instead, for every iteration (roadmap 2.30). LLVM would move such a read back to
+//! where it is used, so the block that makes it says that it [may do something else](reads_early).
+//!
 //! An element that every iteration reads anyway, as `x[i]` in `if x[i] < c: total += exp(-x[i])`,
 //! needs no jump: LLVM loads all eight. A store behind the test needs one for each of the eight,
 //! which stands in for the jump of the test itself, so one store costs nothing more, and two or
 //! three cost more than the shared exponential gains.
 
-use mir::{Argument, Body, Local, Operand, Place, Projection, Rvalue, StatementKind};
+use mir::{Argument, BasicBlock, Body, Local, Operand, Place, Projection, Rvalue, StatementKind};
 use mir::{Statement, TerminatorKind};
 use std::collections::BTreeSet;
 
@@ -59,6 +63,25 @@ pub(crate) fn reached_by_some(
         }
     }
     stores > 1
+}
+
+/// Whether `block` ends in a test, and right before it reads an element that the test is not of:
+/// one the `bounds_hoisting` crate reads there for the block behind the test.
+///
+/// LLVM moves an instruction used in one later block into that block, unless another between them
+/// may touch memory, so a loop whose iterations share calls behind a test has a call of
+/// `llvm.sideeffect` written after the read. It becomes no instruction in the program, and LLVM
+/// still computes eight iterations at once around it.
+pub(crate) fn reads_early(block: &BasicBlock<'_>) -> bool {
+    let TerminatorKind::Branch { condition, .. } = &block.terminator.kind else {
+        return false;
+    };
+    matches!(
+        block.statements.last().map(|statement| &statement.kind),
+        Some(StatementKind::Assign(place, Rvalue::Use(value)))
+            if element(value).is_some()
+                && !matches!(condition, Operand::Copy(tested) if tested == place)
+    )
 }
 
 /// Whether `place` is an element of an array or a list, or in one.
