@@ -137,7 +137,10 @@ other parts when they are there, as [in an ECSV file](astrobaryon-table.md#colum
 and `place.b` in a galactic frame. An archive gives its angles names of their own, `ra` and `dec`, so
 read those as two quantities and make the `SkyCoord` of them:
 `SkyCoord(ra=stars.ra, dec=stars.dec, frame="icrs")`. The notes in `info.meta` say which frame they
-are in.
+are in, and the date they are of, its `epoch`.
+
+A `COOSYS` with an `epoch`, such as `J2016.0`, gives the positions that time of observation, their
+`obstime`, unless the file has a column `place.obstime`.
 
 What `Table.write` makes of each column:
 
@@ -153,7 +156,8 @@ A `Time` does not know where its times were taken, so the `refposition` the stan
 Each of these is a `ValueError` that names the file and the column:
 
 - A column read as a `Time` or a `SkyCoord` that names no `TIMESYS` or `COOSYS`, or one with a scale,
-  a date or a frame that is not read. An equinox must be a year of at most four digits.
+  a date or a frame that is not read. An equinox and an epoch must be years of at most four digits.
+- Positions whose columns name two frames, such as `place.ra` in ICRS and `place.dec` in FK5.
 - An empty cell in either: a `Time` and a `SkyCoord` cannot be missing.
 - Writing times in another format, such as `unix`, or positions in another frame, such as an ecliptic
   one. The message says what to convert to.
