@@ -57,6 +57,44 @@ def main():
     .unwrap();
 }
 
+/// `sum` of complex numbers in a list or from a generator, and of any numbers from a complex
+/// start, compensates each part as CPython 3.14 does (roadmap 1.7.101): `1e16j + 1j - 1e16j`
+/// keeps its `1j`, and an infinity or a NaN in one part leaves the other as it is. After a real
+/// start the first element is added plainly, so `1e16 + 1.0 - 1e16` is zero. Each line prints
+/// what CPython 3.14 prints for the same program.
+#[test]
+fn complex_numbers_add_part_by_part() {
+    prints(
+        "builtins-sum-complex",
+        r"
+from math import inf, nan
+
+
+def total[T: Number](values: list[T]) -> T:
+    return sum(values)
+
+
+def main():
+    signal = [0.1 + 1e16j, 0.2 + 1.0j, 0.3 - 1e16j]
+    print(sum(signal), sum(signal, 1.5), sum(signal, start=2j), sum(signal, 1))
+    print(sum([0.1, 0.2, 0.3], 1j), sum([1e16, 1.0, -1e16], 0j), sum([1, 2], 0.5j))
+    print(sum(z * z.conjugate() for z in signal[1:2]), sum((z * 2 for z in signal), 1.0))
+    print(sum((x for x in [0.1, 0.2, 0.3]), 1j), sum([1.0 + 0j, -1e16 + 0j], 1e16), sum([-1j]))
+    print(sum([complex(nan, 1.0), 2j]), sum([complex(1.0, inf), 2.0 + 1j]), sum([inf, 1.0], 2j))
+    print(total(signal), total([1, 2]), total([0.1, 0.2, 0.3]))
+",
+        "\
+(0.6+1j) (2.1+1j) (0.6+3j) (1.6+1j)
+(0.6+1j) (1+0j) (3+0.5j)
+(1.04+0j) (2.2+2j)
+(0.6+1j) 0j -1j
+(nan+3j) (3+infj) (inf+2j)
+(0.6+1j) 3 0.6
+",
+    )
+    .unwrap();
+}
+
 /// A NaN anywhere in a list makes its `min` and `max` NaN, as for an array, wherever the NaN
 /// is (chief designer, 2026-11-10); Python's answer would depend on the order. An empty list
 /// panics.
