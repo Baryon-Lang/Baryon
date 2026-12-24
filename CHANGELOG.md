@@ -1028,6 +1028,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `ellip`, `iirdesign`, `firwin`, `lfilter`, `filtfilt`, `sosfiltfilt`, `freqz` and the rest, and the
   23 windows of `signal.windows`
   ([reference](docs/reference/signal-filters.md), roadmap 3.36.1 and 3.36.2).
+- The rest of `scipy.signal` that its guide uses, in `signal`: spectra with `welch`, `spectrogram`,
+  `stft` and `lombscargle`, `find_peaks`, smoothing with `savgol_filter` and `medfilt`, `resample`,
+  `hilbert`, `convolve`, `correlate` and test waves
+  ([reference](docs/reference/signal-spectra.md), roadmap 3.36.3).
 
 ### Changed
 

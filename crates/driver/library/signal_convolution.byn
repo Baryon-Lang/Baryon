@@ -1,0 +1,286 @@
+"""Convolution and correlation, directly or by Fourier transform (roadmap 3.36.3). An internal
+file: a program imports from `signal`.
+
+The parts of the result, `mode`, and the edges of `convolve2d` follow SciPy 1.18's `_signaltools.py`
+and `_sigtools`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from fft import irfft, irfft2, rfft, rfft2
+
+_MODE: Final = "Acceptable mode flags are 'valid', 'same', or 'full'."
+"""SciPy's message for another `mode`."""
+_DIRECT: Final = 64
+"""The longest shorter input for which adding up products is the faster way."""
+
+
+def smooth_length(n: int) -> int:
+    """The smallest number from `n` on with no prime factor above 5, for which a transform is
+    fast."""
+    best = 1
+    while best < n:
+        best *= 2
+    fives = 1
+    while fives < best:
+        threes = fives
+        while threes < best:
+            length = threes
+            while length < n:
+                length *= 2
+            best = min(best, length)
+            threes *= 3
+        fives *= 5
+    return best
+
+
+def _part(n1: int, n2: int, mode: str) -> tuple[int, int]:
+    """Where the part `mode` of the whole convolution of `n1` and `n2` values starts, and how long
+    it is."""
+    if mode == "full":
+        return 0, n1 + n2 - 1
+    if mode == "same":
+        return (n2 - 1) // 2, n1
+    assert mode == "valid", _MODE
+    return min(n1, n2) - 1, max(n1, n2) - min(n1, n2) + 1
+
+
+def _by_products(long: Array[f64, 1], short: Array[f64, 1]) -> Array[f64, 1]:
+    """The whole convolution, added up product by product."""
+    total = Array.zeros(len(long) + len(short) - 1)
+    for k in range(len(short)):
+        weight = short[k]
+        for i in range(len(long)):
+            total[k + i] += weight * long[i]
+    return total
+
+
+def _by_transform(one: Array[f64, 1], other: Array[f64, 1]) -> Array[f64, 1]:
+    """The whole convolution by Fourier transforms."""
+    n = len(one) + len(other) - 1
+    length = smooth_length(n)
+    first = Array.zeros(length)
+    first[0 : len(one)] = one
+    second = Array.zeros(length)
+    second[0 : len(other)] = other
+    return irfft(rfft(first) * rfft(second), length)[0:n].copy()
+
+
+def convolve(
+    in1: Array[f64, 1], in2: Array[f64, 1], mode: str = "full", method: str = "auto"
+) -> Array[f64, 1]:
+    """The convolution of two signals, as `scipy.signal.convolve`: entry `n` is the sum of
+    `in1[k] * in2[n - k]`. `mode` is "full", "same", the middle part as long as `in1`, or "valid",
+    where the two overlap whole. `method` is "direct", "fft" or "auto", which takes the transform
+    where the shorter one has more than 64 values; it leaves an error of about 1e-16 of the
+    largest value everywhere. Panics where one is empty."""
+    assert len(in1) > 0 and len(in2) > 0, "convolve needs two arrays that are not empty"
+    start, count = _part(len(in1), len(in2), mode)
+    direct = method == "direct" or method == "auto" and min(len(in1), len(in2)) <= _DIRECT
+    assert direct or method == "auto" or method == "fft", _METHOD
+    if not direct:
+        return _by_transform(in1, in2)[start : start + count].copy()
+    whole = _by_products(in1, in2) if len(in1) >= len(in2) else _by_products(in2, in1)
+    return whole[start : start + count].copy()
+
+
+_METHOD: Final = "Acceptable method flags are 'auto', 'direct', or 'fft'."
+"""SciPy's message for another `method`."""
+
+
+def convolve(
+    in1: Array[f64, 2], in2: Array[f64, 2], mode: str = "full", method: str = "auto"
+) -> Array[f64, 2]:
+    """`convolve` of two images: "auto" takes the transform where the smaller has more than 64
+    pixels."""
+    direct = method == "direct" or method == "auto" and min(in1.size, in2.size) <= _DIRECT
+    assert direct or method == "auto" or method == "fft", _METHOD
+    return convolve2d(in1, in2, mode) if direct else fftconvolve(in1, in2, mode)
+
+
+def fftconvolve(in1: Array[f64, 1], in2: Array[f64, 1], mode: str = "full") -> Array[f64, 1]:
+    """`convolve` by Fourier transforms, as `scipy.signal.fftconvolve`: about `n log n` steps for
+    `n` values in all, however long the shorter one is."""
+    return convolve(in1, in2, mode, "fft")
+
+
+def _parts(
+    in1: Array[f64, 2], in2: Array[f64, 2], mode: str
+) -> tuple[tuple[int, int], tuple[int, int]]:
+    """`_part` for the rows and the columns of two images."""
+    assert in1.size > 0 and in2.size > 0, "convolve needs two arrays that are not empty"
+    rows = in1.shape[0] >= in2.shape[0]
+    columns = in1.shape[1] >= in2.shape[1]
+    lower = in1.shape[0] <= in2.shape[0] and in1.shape[1] <= in2.shape[1]
+    assert mode != "valid" or rows and columns or lower, _VALID
+    return _part(in1.shape[0], in2.shape[0], mode), _part(in1.shape[1], in2.shape[1], mode)
+
+
+_VALID: Final = "For 'valid' mode, one must be at least as large as the other in every dimension"
+"""SciPy's message for two images of which neither holds the other."""
+
+
+def fftconvolve(in1: Array[f64, 2], in2: Array[f64, 2], mode: str = "full") -> Array[f64, 2]:
+    """`fftconvolve` of two images."""
+    down, across = _parts(in1, in2, mode)
+    rows = smooth_length(in1.shape[0] + in2.shape[0] - 1)
+    columns = smooth_length(in1.shape[1] + in2.shape[1] - 1)
+    first = Array.zeros((rows, columns))
+    first[0 : in1.shape[0], 0 : in1.shape[1]] = in1
+    second = Array.zeros((rows, columns))
+    second[0 : in2.shape[0], 0 : in2.shape[1]] = in2
+    whole = irfft2(rfft2(first) * rfft2(second), (rows, columns))
+    return whole[down[0] : down[0] + down[1], across[0] : across[0] + across[1]].copy()
+
+
+def _inside(i: int, n: int, boundary: str) -> int:
+    """The row or column of an image `n` long that stands at `i` outside it, or -1 for the fill
+    value."""
+    if i >= 0 and i < n:
+        return i
+    if boundary == "fill":
+        return -1
+    if boundary == "wrap":
+        return i % n
+    assert boundary == "symm", "Acceptable boundary flags are 'fill', 'circular', or 'symmetric'."
+    turned = i % (2 * n)
+    return turned if turned < n else 2 * n - 1 - turned
+
+
+def convolve2d(
+    in1: Array[f64, 2],
+    in2: Array[f64, 2],
+    mode: str = "full",
+    boundary: str = "fill",
+    fillvalue: f64 = 0.0,
+) -> Array[f64, 2]:
+    """The convolution of two images added up product by product, as `scipy.signal.convolve2d`.
+    `boundary` says what lies outside `in1`: `fillvalue` for "fill", the image again for "wrap" and
+    its mirror image for "symm". Costs a multiply for each pair of pixels, so take `fftconvolve`
+    for a large `in2`."""
+    if mode == "valid" and (in1.shape[0] < in2.shape[0] or in1.shape[1] < in2.shape[1]):
+        return convolve2d(in2, in1, mode, boundary, fillvalue)
+    down, across = _parts(in1, in2, mode)
+    return _by_pixels(in1, in2, down, across, boundary, fillvalue)
+
+
+def _by_pixels(
+    in1: Array[f64, 2],
+    in2: Array[f64, 2],
+    down: tuple[int, int],
+    across: tuple[int, int],
+    boundary: str,
+    fillvalue: f64,
+) -> Array[f64, 2]:
+    """The rows and the columns of the full convolution that `down` and `across` give, each as the
+    first and how many."""
+    height, width = in1.shape
+    rows, columns = in2.shape
+    result = Array.zeros((down[1], across[1]))
+    # The image with what lies around it, so the sum below needs no test.
+    padded = Array.zeros((height + 2 * (rows - 1), width + 2 * (columns - 1)))
+    for i in range(padded.shape[0]):
+        row = _inside(i - rows + 1, height, boundary)
+        for j in range(padded.shape[1]):
+            column = _inside(j - columns + 1, width, boundary)
+            padded[i, j] = fillvalue if row < 0 or column < 0 else in1[row, column]
+    for i in range(down[1]):
+        top = i + down[0] + rows - 1
+        for k in range(rows):
+            for l in range(columns):
+                weight = in2[k, l]
+                left = across[0] + columns - 1 - l
+                for j in range(across[1]):
+                    result[i, j] += weight * padded[top - k, left + j]
+    return result
+
+
+def correlate(
+    in1: Array[f64, 1], in2: Array[f64, 1], mode: str = "full", method: str = "auto"
+) -> Array[f64, 1]:
+    """The correlation of two signals, as `scipy.signal.correlate`: the sum of `in1[k + lag] *
+    in2[k]` for each lag, which `correlation_lags` gives. The largest entry is where `in2` fits
+    `in1` best."""
+    return convolve(in1, in2[::-1].copy(), mode, method)
+
+
+def correlate(
+    in1: Array[f64, 2], in2: Array[f64, 2], mode: str = "full", method: str = "auto"
+) -> Array[f64, 2]:
+    """`correlate` of two images."""
+    return convolve(in1, in2[::-1, ::-1].copy(), mode, method)
+
+
+def correlate2d(
+    in1: Array[f64, 2],
+    in2: Array[f64, 2],
+    mode: str = "full",
+    boundary: str = "fill",
+    fillvalue: f64 = 0.0,
+) -> Array[f64, 2]:
+    """The correlation of two images added up product by product, as `scipy.signal.correlate2d`,
+    with the boundaries of `convolve2d`."""
+    if mode == "valid" and (in1.shape[0] < in2.shape[0] or in1.shape[1] < in2.shape[1]):
+        # The larger one stands still, so the result comes out turned about.
+        turned = convolve2d(in2, in1[::-1, ::-1].copy(), mode, boundary, fillvalue)
+        return turned[::-1, ::-1].copy()
+    turned = in2[::-1, ::-1].copy()
+    if mode == "same":
+        # The middle of a kernel of even size is the later of its two middle pixels, turned about.
+        down = (in2.shape[0] // 2, in1.shape[0])
+        across = (in2.shape[1] // 2, in1.shape[1])
+        return _by_pixels(in1, turned, down, across, boundary, fillvalue)
+    return convolve2d(in1, turned, mode, boundary, fillvalue)
+
+
+def correlation_lags(in1_len: int, in2_len: int, mode: str = "full") -> Array[int, 1]:
+    """The lag of each entry of `correlate` for signals of these lengths, as
+    `scipy.signal.correlation_lags`."""
+    if mode == "valid":
+        if in1_len >= in2_len:
+            return Array.arange(in1_len - in2_len + 1)
+        return Array.arange(in1_len - in2_len, 1)
+    lags = Array.arange(1 - in2_len, in1_len)
+    if mode == "same":
+        start = len(lags) // 2 - in1_len // 2
+        return lags[start : start + in1_len].copy()
+    assert mode == "full", _MODE
+    return lags
+
+
+def deconvolve(
+    signal: Array[f64, 1], divisor: Array[f64, 1]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The quotient and the remainder of two polynomials, as `scipy.signal.deconvolve`:
+    `signal = convolve(divisor, quotient) + remainder`."""
+    assert len(signal) > 0 and len(divisor) > 0, "deconvolve needs two arrays that are not empty"
+    remainder = signal.copy()
+    steps = len(signal) - len(divisor) + 1
+    quotient = Array.zeros(max(steps, 0))
+    for k in range(len(quotient)):
+        quotient[k] = remainder[k] / divisor[0]
+        for i in range(len(divisor)):
+            remainder[k + i] -= quotient[k] * divisor[i]
+    if steps > 0:
+        remainder = signal - convolve(divisor, quotient)
+    return quotient, remainder
+
+
+def sepfir2d(
+    input: Array[f64, 2], hrow: Array[f64, 1], hcol: Array[f64, 1]
+) -> Array[f64, 2]:
+    """An image with each row convolved with `hrow` and each column with `hcol`, as
+    `scipy.signal.sepfir2d`: outside it lies its mirror image, and both filters have an odd
+    length."""
+    assert len(hrow) % 2 == 1 and len(hcol) % 2 == 1, "hrow and hcol must be odd length"
+    height, width = input.shape
+    across = Array.zeros((height, width))
+    for k in range(len(hrow)):
+        for i in range(height):
+            for j in range(width):
+                across[i, j] += hrow[k] * input[i, _inside(j + len(hrow) // 2 - k, width, "symm")]
+    result = Array.zeros((height, width))
+    for k in range(len(hcol)):
+        for i in range(height):
+            row = _inside(i + len(hcol) // 2 - k, height, "symm")
+            for j in range(width):
+                result[i, j] += hcol[k] * across[row, j]
+    return result
