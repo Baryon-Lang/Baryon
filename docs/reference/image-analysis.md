@@ -179,7 +179,7 @@ sizes of a picture of 100 million pixels do. Shrink the picture, or ask for fewe
 
 | Function | Gives |
 | --- | --- |
-| `rolling_ball(image, radius=100, kernel=None)` | The background of bright things on uneven ground: the levels a ball of `radius` pixels reaches when it rolls along below them. Take it away from the picture. The ball counts a level as a pixel, so levels from 0 to 1 need a `kernel` |
+| `rolling_ball(image, *, radius=100, kernel=None)` | The background of bright things on uneven ground: the levels a ball of `radius` pixels reaches when it rolls along below them. Take it away from the picture. The ball counts a level as a pixel, so levels from 0 to 1 need a `kernel` |
 | `ellipsoid_kernel(shape, intensity)`, `ball_kernel(radius, ndim)` | A `kernel` for it: an ellipsoid as wide as `shape` and `intensity` levels tall, and a ball |
 | `match_template(image, template, pad_input=False, mode="constant", constant_values=0)` | How well a small picture fits at each place of a larger one: 1 for the same picture at any brightness and contrast, -1 for its negative. The place is the template's upper left corner, or with `pad_input=True` its middle |
 

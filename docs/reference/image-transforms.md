@@ -14,8 +14,8 @@ file.
 | [`Transform.resizing(size, new_size)`](#transforms) | Takes a picture of one size to another, edge onto edge |
 | [`Transform.from_matrix(matrix)`](#transforms) | Any 3 by 3 matrix, perspective included |
 | [`Transform.from_points(old, new, motion=Motion.SIMILAR)`](#a-transform-from-points) | The best transform between two lists of places |
-| [`match_stars(old, new, motion=Motion.SIMILAR, tolerance=3.0, brightest=50)`](#stars-without-a-first-guess) | Which stars of two frames are the same, and the transform between them |
-| [`match_frames(old, new, smoothing=2.0)`](#frames-without-stars) | The shift between two frames of the Moon, a planet or a nebula |
+| [`match_stars(old, new, motion=Motion.SIMILAR, *, tolerance=3.0, brightest=50)`](#stars-without-a-first-guess) | Which stars of two frames are the same, and the transform between them |
+| [`match_frames(old, new, *, smoothing=2.0)`](#frames-without-stars) | The shift between two frames of the Moon, a planet or a nebula |
 | [`move.then(other)`, `move.inverse()`](#transforms) | Two transforms as one, and the way back |
 | [`move.apply(x, y)`, `move.apply(places)`, `move.matrix`](#transforms) | Where a place goes, or each row of an array, and the matrix |
 | [`resample(image, move, size=None, kernel=Kernel.CUBIC, clamp=Clamp.NONE)`](#resampling) | An `Image` moved |

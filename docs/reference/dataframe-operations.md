@@ -304,8 +304,8 @@ print(df.mean()["b"][0], df["b"].mean())
   `Array.stack([df["a"], df["b"]], axis=1).mean(axis=1)`.
 - **Cost:** one or two passes over each column, a copy of it for `median`, and a sort of it for
   `nunique`. A sum, mean, spread or median of a column that may hold `None` copies the values that
-  are there, and from 262,144 rows on every core adds a part: the sum of 8 million `f64 | None` takes
-  30 ms on four cores and 57 on one, where pandas takes 28.
+  are there, and from 262,144 rows on every core adds a part: the sum of 8 million `f64 | None`
+  takes 30 ms on four cores and 57 on one, where pandas takes 28.
 
 ## Joining
 

@@ -195,8 +195,8 @@ fn nothing_is_written_where_others_can_write() {
     assert_eq!(fs::read_dir(&cache).unwrap().count(), 0);
 }
 
-/// Whoever may rename the cache folder can put one of their own in its place after it was checked. In
-/// a folder like `/tmp` only its owner may.
+/// Whoever may rename the cache folder can put one of their own in its place after it was checked.
+/// In a folder like `/tmp` only its owner may.
 #[test]
 fn nothing_is_kept_below_a_folder_others_can_write() {
     let above = cache("above");

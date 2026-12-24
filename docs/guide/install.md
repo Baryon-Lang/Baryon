@@ -244,7 +244,9 @@ rm -r ~/.local/baryon
 ```
 
 To remove Baryon, run that command and delete the `export PATH=...baryon...` line from
-`~/.zshrc` or `~/.bashrc`.
+`~/.zshrc` or `~/.bashrc`. Then delete the programs that `baryon run`
+[keeps](../reference/commands.md#the-kept-program), up to 512 MB: `rm -rf ~/.cache/baryon` on Linux,
+`rm -rf ~/Library/Caches/baryon` on macOS.
 
 ## Troubleshooting
 

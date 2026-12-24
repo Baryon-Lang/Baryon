@@ -131,8 +131,8 @@ fn a_table_reads_and_writes_plain_csv() -> io::Result<()> {
     Ok(())
 }
 
-/// `Table.info` calls a column of names such as `12_3` text, as `AstroPy` does, where Python's `int`
-/// and `float` would take them as numbers that `Table.read` then refuses.
+/// `Table.info` calls a column of names such as `12_3` text, as `AstroPy` does, where Python's
+/// `int` and `float` would take them as numbers that `Table.read` then refuses.
 #[test]
 fn cells_with_underscores_are_text() -> io::Result<()> {
     let program = r#"

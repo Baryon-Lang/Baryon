@@ -41,7 +41,7 @@ NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolatio
 | `make_smoothing_spline(x, y, w=None, lam=None, axis=0)` | The cubic smoothing spline, its smoothness chosen by cross-validation | `scipy.interpolate.make_smoothing_spline` |
 | [`splrep(x, y, w=None, xb=None, xe=None, k=3, task=0, s=None, t=None)`](fitpack-splines.md#splrep-and-splev) | FITPACK's smoothing spline as a tuple `(t, c, k)`, a function | `scipy.interpolate.splrep` |
 | [`splev(x, tck, der=0, ext=0)`](fitpack-splines.md#splrep-and-splev) | The value of a `(t, c, k)` spline or of a derivative, a function | `scipy.interpolate.splev` |
-| [`splprep(x, w=None, u=None, ub=None, ue=None, k=3, task=0, s=None, t=None, nest=None)`](spline-curves.md) | A smooth curve through points of a plane or of space, a function | `scipy.interpolate.splprep` |
+| [`splprep(x, w=None, u=None, ub=None, ue=None, k=3, task=0, s=None, t=None, *, nest=None)`](spline-curves.md) | A smooth curve through points of a plane or of space, a function | `scipy.interpolate.splprep` |
 | [`splint(a, b, tck)`, `sproot(tck, mest=10)`, `spalde(x, tck)`](spline-curves.md#reading-a-tck) | The integral, the zeros and the derivatives of a `(t, c, k)` spline | The same names |
 | [`make_splrep(x, y, w=None, xb=None, xe=None, k=3, s=0, t=None, nest=None)`, `generate_knots`](spline-curves.md#make_splrep-and-generate_knots) | The smoothing spline as a `BSpline`, and the knots it tries | The same names |
 | [`UnivariateSpline(x, y, w=None, bbox=[], k=3, s=None, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's smoothing spline as an object | `scipy.interpolate.UnivariateSpline` |

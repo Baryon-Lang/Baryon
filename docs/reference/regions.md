@@ -86,7 +86,7 @@ leaves it out: the pixels inside are clear.
 
 ## A region
 
-`Region(aperture, include=True, text="", tags=[], settings={})` is an aperture and what the file
+`Region(aperture, *, include=True, text="", tags=[], settings={})` is an aperture and what the file
 says about it.
 
 | Field or method | Gives |
