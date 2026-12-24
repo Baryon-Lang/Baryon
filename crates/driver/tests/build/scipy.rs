@@ -136,17 +136,29 @@ fn a_one_sided_distance_of_large_samples_is_exact() -> io::Result<()> {
     )
 }
 
-/// Runs the first program of a reference page, which prints what the page shows under it.
+/// Runs each program of a reference page, which prints what the page shows under it.
 ///
 /// # Errors
 ///
-/// When writing the package or starting `baryon` or the program fails.
+/// When writing a package or starting `baryon` or a program fails.
 fn page_example_runs(name: &str, page: &str) -> io::Result<()> {
-    let block = |fence: &str| {
-        let start = page.split(fence).nth(1).unwrap_or_default();
-        start.split("```").next().unwrap_or_default().to_owned()
+    let blocks = |fence: &str| -> Vec<String> {
+        let shown = page.split(fence).skip(1);
+        shown
+            .map(|start| start.split("```").next().unwrap_or_default().to_owned())
+            .collect()
     };
-    matches_scipy(name, &block("```python\n"), &block("```text\n"), 0.0)
+    let programs = blocks("```python\n");
+    let outputs = blocks("```text\n");
+    assert_eq!(
+        programs.len(),
+        outputs.len(),
+        "a program without its output"
+    );
+    for (index, (program, output)) in programs.iter().zip(&outputs).enumerate() {
+        matches_scipy(&format!("{name}-{index}"), program, output, 0.0)?;
+    }
+    Ok(())
 }
 
 /// Filters designed by `butter`, `cheby1`, `cheby2`, `ellip` and `iirfilter` for every kind of
@@ -301,5 +313,17 @@ fn the_transforms_page_s_example_runs() -> io::Result<()> {
     page_example_runs(
         "transforms-page",
         include_str!("../../../../docs/reference/fourier-transforms.md"),
+    )
+}
+
+/// SLSQP with inequalities, equalities, bounds and none of them, with and without derivatives, and
+/// `nnls`. The counts are exact; the points are printed to 5 decimals.
+#[test]
+fn constraints_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "constraints",
+        include_str!("../fixtures/scipy/constraints.byn"),
+        include_str!("../fixtures/scipy/constraints.txt"),
+        1e-11,
     )
 }

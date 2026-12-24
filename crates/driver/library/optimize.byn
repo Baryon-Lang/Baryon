@@ -31,9 +31,11 @@ from optimize_minimize import minimize as minimize
 from optimize_minimize_scalar import MinimizeScalarResult as MinimizeScalarResult
 from optimize_minimize_scalar import minimize_scalar as minimize_scalar
 from optimize_newton import newton as newton
+from optimize_nnls import nnls as nnls
 from optimize_root import RootResult as RootResult, fsolve as fsolve, root as root
 from optimize_rosen import rosen as rosen, rosen_der as rosen_der, rosen_hess as rosen_hess
 from optimize_rosen import rosen_hess_prod as rosen_hess_prod
+from optimize_slsqp import SlsqpResult as SlsqpResult
 from optimize_root_scalar import root_scalar as root_scalar
 from optimize_zeros import RootResults as RootResults
 from optimize_zeros import checked, finished, results
