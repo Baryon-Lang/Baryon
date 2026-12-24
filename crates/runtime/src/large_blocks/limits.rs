@@ -13,10 +13,14 @@
 //! system, once.
 //!
 //! **What stays with the program.** With the limits alone, all of it could: one small block at the
-//! end keeps everything before it, so 200 freed arrays of 1 to 4 MiB could hold 500 MB. Each time
-//! arrays of [`BETWEEN_TRIMS`] bytes in all have been freed, glibc is asked to give back every page
-//! that is free, wherever it lies. That is also the most that waits for it. A loop then fills the
-//! few arrays it uses anew once in 64 MiB, which no measurement shows.
+//! end keeps everything before it, so 200 freed arrays of 1 to 4 MiB could hold 500 MB. So the
+//! bytes in use by such arrays are counted, and when they have fallen by [`KEPT_FREE`] from their
+//! highest, glibc is asked to give back every page that is free, wherever it lies.
+//!
+//! It asks Linux about every free block of a page or more then, those it gave back before
+//! included, which takes 40 ms after a program has freed 100,000 texts between others. Doing so
+//! each time some number of bytes had been freed made a loop over a few small arrays 20 times as
+//! slow in such a program. The bytes in use by such a loop hardly fall, so it never asks.
 //!
 //! `mallopt` would set the same limits, but from then on glibc no longer raises them for larger
 //! blocks, which slowed a program that writes only a part of its zeros (`kept.rs`).
@@ -24,10 +28,11 @@
 use super::KEPT;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 
-/// How many bytes of arrays are freed before the free pages go back to Linux.
-const BETWEEN_TRIMS: usize = 64 << 20;
+/// How far the bytes in use fall before the free pages go back to Linux: the most that freed arrays
+/// keep from other programs.
+const KEPT_FREE: isize = 64 << 20;
 
 /// Whether a thread has raised the limits. They belong to the whole process, as this does; two
 /// threads that raise them at once do no harm.
@@ -75,17 +80,31 @@ pub(crate) fn apart(layout: Layout) -> Layout {
         .unwrap_or(layout)
 }
 
-/// The bytes of arrays freed since the free pages last went back to Linux, by every thread.
-static FREED: AtomicUsize = AtomicUsize::new(0);
+/// The bytes in use by arrays of 128 KiB or more in glibc's blocks. Only its falls matter, so a
+/// text whose block is a little longer than the text may be freed with fewer bytes than it took.
+static IN_USE: AtomicIsize = AtomicIsize::new(0);
 
-/// Counts an array of `size` bytes that was just freed, and gives every free page back to Linux
-/// when it is time.
-pub(crate) fn freed(size: usize) {
-    if FREED.fetch_add(size, Ordering::Relaxed) + size < BETWEEN_TRIMS {
-        return;
+/// The most there were [`IN_USE`] since the free pages last went back.
+static HIGHEST: AtomicIsize = AtomicIsize::new(0);
+
+/// Counts `size` more bytes in use.
+pub(crate) fn taken(size: usize) {
+    let size = size.cast_signed();
+    let in_use = IN_USE.fetch_add(size, Ordering::Relaxed) + size;
+    if in_use > HIGHEST.load(Ordering::Relaxed) {
+        HIGHEST.fetch_max(in_use, Ordering::Relaxed);
     }
-    FREED.store(0, Ordering::Relaxed);
-    trim();
+}
+
+/// Counts `size` fewer bytes in use, and gives every free page back to Linux when they have fallen
+/// far enough. Threads that count at once may give them back twice, or a little later.
+pub(crate) fn freed(size: usize) {
+    let size = size.cast_signed();
+    let in_use = IN_USE.fetch_sub(size, Ordering::Relaxed) - size;
+    if HIGHEST.load(Ordering::Relaxed) - in_use >= KEPT_FREE {
+        HIGHEST.store(in_use, Ordering::Relaxed);
+        trim();
+    }
 }
 
 /// Has glibc give back every page of memory that is free.
