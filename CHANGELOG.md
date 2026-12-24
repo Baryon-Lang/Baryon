@@ -1908,6 +1908,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   was 0.13″ off for a `star` observed in 2016. `old.separation(star)`, with `old` in FK4 or
   FK4NoETerms and no `obstime`, takes `star` at `old`'s equinox, not at `star`'s time: 0.31″
   ([#2838](https://github.com/Baryon-Lang/Baryon/issues/2838), found by Claude, roadmap 4.2.18.44).
+- **Endless recursion says so.** A function that never stopped calling itself ended the program with a
+  segmentation fault. It now stops with a message that names the function and lists the calls, in a
+  parallel loop too, and a long list of the same call is shortened in every panic
+  ([Too many nested calls](docs/reference/errors.md#too-many-nested-calls), issue #2678, roadmap
+  1.9.2178).
+- A function with more than 4 KB of local arrays, called deep in a parallel loop, could write past
+  the end of its thread's stack into another thread's. Every function now touches its part of the
+  stack in order, so the program stops at the end (memory safety, issue #2677, roadmap 1.9.2177).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
