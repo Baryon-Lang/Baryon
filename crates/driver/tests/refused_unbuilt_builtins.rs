@@ -94,10 +94,6 @@ fn built_in_calls_that_no_stage_builds_are_errors() {
             "print(max(df))",
             "`max` of `DataFrame[Row]` is not built yet",
         ),
-        (
-            "print(len(pair))",
-            "`len` of `tuple[i64, i64]` is not built yet",
-        ),
         ("print(len(f))", "a value of type `File` has no length"),
         ("print(f)", "`print` of a file is not built yet"),
         ("print(len())", "`len` of 0 values is not built"),
@@ -178,7 +174,7 @@ error: a loop over an array of rank 2 or more is not built yet
   |
 6 |     for row in Array([[1.0, 2.0]]):
   |                ^^^^^^^^^^^^^^^^^^^ its rows
-  = note: count the rows: `for i in range(a.shape[0])`, and read `a[i, :]`"
+  = note: count the rows: `for i in range(a.shape[0])`, and read `a[i]`"
     );
 }
 

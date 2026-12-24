@@ -11,12 +11,13 @@ bug: please open an issue. The compiler is a prototype and does not build the wh
 [What works and what is coming](../reference/status.md) lists what it does.
 
 Before you start, [Install Baryon](install.md) puts `baryon` on your machine in about five
-minutes. This guide is then the first of thirteen pages that together teach how to code in Baryon.
-Read them in order:
+minutes. This guide is then the first of the pages below, which together teach how to code in
+Baryon. Read the first seven in order; after them, take the ones for the work you do:
 
 | Page | What it teaches |
 | --- | --- |
 | Beginner's guide, this page | A first program, compiler errors, a physics program in modules, and tests |
+| [Coming from Python](coming-from-python.md) | Python's official tutorial, chapters 3 to 10, with each program written in Python and in Baryon and what had to change |
 | [A tour of the language](language-tour.md) | Values, strings and collections; structs, enums and unions; generics and traits; who owns a value; errors; modules |
 | [How strict the compiler is](compiler-checks.md) | Every error a Python habit meets first, with its message and the fix: types, `None`, every path, errors, classes and modules, features not built yet |
 | [Ownership errors and how to fix them](ownership-rules.md) | Moves, read-only parameters, one change at a time, loop variables, functions as arguments and parallel loops, each error with its message and the fix |
@@ -43,6 +44,7 @@ Read them in order:
 | [Coming from scikit-image](coming-from-scikit-image.md) | The jobs of scikit-image's tutorials as Baryon programs: thresholds, objects found and measured, edges, touching things parted, and dull pictures made clear |
 | [Coming from AstroPy's tables](astropy-tables.md) | AstroPy's guide to data tables section by section: what to write for each thing it does, what works in another way, and what is not here |
 | [Coming from GIMP](coming-from-gimp.md) | Which call does the work of each entry in GIMP's menus, from Levels to Fuzzy Select, what is not here, and a picture brightened in its dark parts only |
+| [Ten everyday astronomy programs](astronomy-examples.md) | Short jobs, each beside its AstroPy version: stack a night's frames, follow a star, match a catalog, plan an observation, a color-magnitude diagram, a color picture, a spectral line, a period, a table with units and a cutout |
 | [From a raw frame to a catalog](astronomy-survey.md) | One image measured from start to finish by an astronomer who knows Photutils: take the sky away, find and split the sources, measure and fit them, and check the answer against the stars that were drawn, beside the Photutils program |
 
 [Coding Baryon in VS Code](vscode.md) sets up an editor alongside them.

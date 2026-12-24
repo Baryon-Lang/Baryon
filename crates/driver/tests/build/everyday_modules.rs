@@ -1,0 +1,158 @@
+//! Python's small modules built and run, against what Python 3.13 prints for the same program.
+
+use super::examples::prints;
+use super::{BARYON, baryon_build, build_runtime, package, panic_report, stderr};
+use std::os::unix::fs::symlink;
+use std::process::Command;
+use std::{fs, io};
+
+/// The named sets of characters of `string`, and `capwords` (roadmap 1.7.114).
+#[test]
+fn string_has_pythons_characters() {
+    prints(
+        "module-string",
+        include_str!("../fixtures/everyday_modules/string.byn"),
+        include_str!("../fixtures/everyday_modules/string.txt"),
+    )
+    .unwrap();
+}
+
+/// `functools.reduce` with and without a start, over lists, a `range` and a text (roadmap 1.7.116).
+#[test]
+fn reduce_combines_as_pythons() {
+    prints(
+        "module-functools",
+        include_str!("../fixtures/everyday_modules/functools.byn"),
+        include_str!("../fixtures/everyday_modules/functools.txt"),
+    )
+    .unwrap();
+}
+
+/// `textwrap` over a paragraph with every option at seven widths, and over 150 lines of words,
+/// hyphens, tabs and marks from a fixed sequence (roadmap 1.7.115).
+#[test]
+fn textwrap_breaks_lines_where_python_does() {
+    prints(
+        "module-textwrap",
+        include_str!("../fixtures/everyday_modules/textwrap.byn"),
+        include_str!("../fixtures/everyday_modules/textwrap.txt"),
+    )
+    .unwrap();
+}
+
+/// A placeholder that does not fit after the indent of the last line panics, where Python raises
+/// `ValueError`, in place of a line longer than the width.
+#[test]
+fn a_placeholder_too_large_for_the_width_panics() -> io::Result<()> {
+    let program = "\
+from textwrap import wrap
+
+
+def main():
+    print(wrap('one two three four', 9, max_lines=1, initial_indent='    '))
+    print(wrap('one two three four', 6, max_lines=2, initial_indent='    '))
+    print(wrap('one two three', 6, max_lines=1, initial_indent='    '))
+";
+    let directory = package("large-placeholder", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(!ran.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "['    [...]']\n['    on', '[...]']\n"
+    );
+    let report = panic_report(&ran);
+    assert!(
+        report.starts_with("panic: assertion failed: placeholder too large for max width"),
+        "{report}"
+    );
+    Ok(())
+}
+
+/// The functions of whole numbers of `math`, at 0, with negative numbers and at the largest
+/// results an `int` holds, and `prod` (roadmap 1.7.122).
+#[test]
+fn whole_number_maths_is_exact() {
+    prints(
+        "module-math-integers",
+        include_str!("../fixtures/everyday_modules/math_integers.byn"),
+        include_str!("../fixtures/everyday_modules/math_integers.txt"),
+    )
+    .unwrap();
+}
+
+/// A result past the largest `int` panics, in a `--release` build too, where a plain `*` wraps.
+#[test]
+fn a_factorial_too_large_panics() -> io::Result<()> {
+    let program = "\
+from math import factorial
+
+
+def main():
+    print(factorial(21))
+";
+    let directory = package("large-factorial", &[("main.byn", program)])?;
+    build_runtime();
+    let executable = directory.join("release");
+    let output = Command::new(BARYON)
+        .args(["build", "--release"])
+        .arg(directory.join("package"))
+        .arg(&executable)
+        .output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(!ran.status.success());
+    let report = panic_report(&ran);
+    assert!(
+        report.starts_with("panic: assertion failed: integer overflow"),
+        "{report}"
+    );
+    Ok(())
+}
+
+/// `shutil` in a scratch folder: files and trees copied, moved and removed, by `str` and by `Path`,
+/// links copied as links or followed (roadmap 1.7.129), and each call that fails (roadmap
+/// 1.7.117). Python prints the same lines for the same program.
+#[test]
+fn shutil_copies_moves_and_removes() -> io::Result<()> {
+    let program = include_str!("../fixtures/everyday_modules/shutil.byn");
+    let directory = package("module-shutil", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let linked = directory.join("lk");
+    fs::create_dir_all(linked.join("folder"))?;
+    fs::write(linked.join("folder/inner.txt"), "inside\n")?;
+    fs::write(linked.join("one.txt"), "one\n")?;
+    symlink("one.txt", linked.join("to-file"))?;
+    symlink(linked.join("folder"), linked.join("to-folder"))?;
+    symlink("nowhere", linked.join("to-nothing"))?;
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/everyday_modules/shutil.txt")
+    );
+    Ok(())
+}
+
+/// `glob`, `iglob`, `escape` and the functions of `fnmatch` in a scratch folder that holds a link to
+/// nothing: hidden files, `**`, a `/` at the end, and patterns that are not whole (roadmap
+/// 1.7.127). Python prints the same lines for the same program.
+#[test]
+fn glob_finds_the_files_python_finds() -> io::Result<()> {
+    let program = include_str!("../fixtures/everyday_modules/glob.byn");
+    let directory = package("module-glob", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let scratch = directory.join("scratch");
+    fs::create_dir_all(scratch.join("data"))?;
+    symlink("nowhere", scratch.join("data/lost"))?;
+    let ran = Command::new(&executable).current_dir(&scratch).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/everyday_modules/glob.txt")
+    );
+    Ok(())
+}

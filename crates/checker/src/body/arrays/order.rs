@@ -7,9 +7,9 @@
 //! loop nest for `argmax` past rank 1; this module gives the call its type and refuses elements
 //! the method has no meaning for.
 //!
-//! `cumsum` and `cumprod` also take a matrix and an `axis` (roadmap 1.14.32). Those calls are
-//! checked as calls of the functions in `<std>/arrays_axes.byn`, with the array as their first
-//! argument.
+//! `cumsum` and `cumprod` also take two or three dimensions and an `axis` (roadmap 1.14.32 and
+//! 1.14.41). Those calls are checked as calls of the functions in `<std>/arrays_axes.byn`, with
+//! the array as their first argument.
 
 use crate::body::Body;
 use crate::body::calls::Arguments;
@@ -104,7 +104,7 @@ impl<'db> Body<'db> {
         self.axis_reduction(node, (base, int), name, axis, arguments)
     }
 
-    /// `cumsum` or `cumprod`, the method `name`, of a matrix, or of an array of rank 1 or 2 with
+    /// `cumsum` or `cumprod`, the method `name`, of an array of rank 2 or 3, or of rank 1 with
     /// an axis: the type of the library function for that rank and those arguments. `base` is the
     /// array's type and `element` its elements'.
     ///
@@ -130,10 +130,10 @@ impl<'db> Body<'db> {
             .tree
             .child(node, Role::Function)
             .and_then(|function| self.tree.child(function, Role::Value));
-        let Some(receiver) = receiver.filter(|_| numbers && matches!(rank, 1 | 2)) else {
+        let Some(receiver) = receiver.filter(|_| numbers && matches!(rank, 1..=3)) else {
             self.untyped(arguments);
             let message = format!(
-                "`{name}` of a matrix or along an axis takes an array of numbers of rank 1 or 2, \
+                "`{name}` of a matrix or along an axis takes an array of numbers of rank 1 to 3, \
                  found `{}`",
                 self.show(base)
             );
@@ -141,7 +141,7 @@ impl<'db> Body<'db> {
             let hint = if flags {
                 format!("convert it first: `a.astype(int).{name}(axis=0)`")
             } else {
-                format!("take a matrix of it first, as in `a[0, :, :].{name}(axis=0)`")
+                format!("take three dimensions of it first: `a[0, :, :, :].{name}(axis=0)`")
             };
             return self
                 .lowerer
@@ -150,8 +150,10 @@ impl<'db> Body<'db> {
         let given = !arguments.positional.is_empty() || !arguments.keywords.is_empty();
         let kind = match (rank, given) {
             (1, _) => "line",
-            (_, true) => "axis",
-            (_, false) => "whole",
+            (2, true) => "axis",
+            (2, false) => "whole",
+            (_, true) => "layers",
+            (_, false) => "solid",
         };
         let mut positional = vec![receiver];
         positional.extend(&arguments.positional);

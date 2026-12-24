@@ -79,9 +79,30 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
     } else {
         allocate_large(layout)
     };
-    NonNull::new(pointer).ok_or(Failure::OutOfMemory {
-        bytes: layout.size(),
-    })
+    match NonNull::new(pointer) {
+        Some(pointer) => Ok(pointer),
+        None => again(layout.size(), || allocate(layout)),
+    }
+}
+
+/// What `request` gives once the kept blocks of freed arrays have gone back to the system, for a
+/// request of `bytes` bytes that the system has just refused.
+///
+/// # Errors
+///
+/// [`Failure::OutOfMemory`] when no block was kept, so nothing has changed, and what `request`
+/// fails with.
+#[cold]
+#[inline(never)]
+fn again(
+    bytes: usize,
+    request: impl FnOnce() -> Result<NonNull<u8>, Failure<'static>>,
+) -> Result<NonNull<u8>, Failure<'static>> {
+    if large_blocks::release() {
+        request()
+    } else {
+        Err(Failure::OutOfMemory { bytes })
+    }
 }
 
 /// [`allocate`] for a layout of at least `large_blocks::LARGE` bytes. Null when the system
@@ -131,9 +152,10 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
         #[allow(unsafe_code, reason = "calls the system allocator")]
         None => large_blocks::plain(unsafe { System.alloc_zeroed(layout) }, layout),
     };
-    NonNull::new(pointer).ok_or(Failure::OutOfMemory {
-        bytes: layout.size(),
-    })
+    match NonNull::new(pointer) {
+        Some(pointer) => Ok(pointer),
+        None => again(layout.size(), || allocate_zeroed(layout)),
+    }
 }
 
 /// Frees memory [`allocate`] or [`allocate_zeroed`] returned.
@@ -206,7 +228,11 @@ pub(crate) unsafe fn resize(
     self::layout(size, 1)?;
     // SAFETY: the caller guarantees the pointer, and `size` is neither zero nor too large.
     let grown = unsafe { System.realloc(pointer, layout, size) };
-    NonNull::new(grown).ok_or(Failure::OutOfMemory { bytes: size })
+    match NonNull::new(grown) {
+        Some(grown) => Ok(grown),
+        // SAFETY: a refused `realloc` leaves the block as it was, so the caller's guarantee holds.
+        None => again(size, || unsafe { resize(pointer, used, size) }),
+    }
 }
 
 /// The non-null, aligned pointer a zero-sized allocation stands for.

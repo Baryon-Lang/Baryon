@@ -71,7 +71,7 @@ error: `a` was moved
   |
 3 |     b = a
   |         - `a` moved here
-  = note: to keep both, move a copy: `a.copy()`
+  = note: a value has one owner, so once it is moved `a` no longer holds it; to keep both, move a copy: `b = a.copy()`
 
 checked 1 file(s): 1 error(s)
 ```
@@ -227,7 +227,7 @@ error: `values` is a read-only parameter, so it cannot be changed
   |
 2 |     values[0] = 0.0
   |     ^^^^^^^^^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = values.copy()`
+  = note: to change the caller's value, declare `values: InOut[list[f64]]`; to change a copy, start with `work = values.copy()`
 
 checked 1 file(s): 1 error(s)
 ```
@@ -255,14 +255,14 @@ error: `a` is borrowed from the caller, so it cannot be moved
   |
 3 |         return a
   |                ^ moved here
-  = note: move a copy instead: `a.copy()`, or take the parameter as `Owned[...]`
+  = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `return a.copy()`, or take it over with `a: Owned[list[f64]]`
 
 error: `b` is borrowed from the caller, so it cannot be moved
  --> main.byn:4:12
   |
 4 |     return b
   |            ^ moved here
-  = note: move a copy instead: `b.copy()`, or take the parameter as `Owned[...]`
+  = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `return b.copy()`, or take it over with `b: Owned[list[f64]]`
 
 checked 1 file(s): 2 error(s)
 ```
@@ -451,7 +451,7 @@ error: `values` cannot be changed while a loop goes over it
   |
 3 |     for value in values:
   |                  ------ the loop goes over `values` here
-  = note: loop over the indices instead: `for i in range(len(values)):`
+  = note: loop over a copy instead: `for value in values.copy():`
 
 checked 1 file(s): 1 error(s)
 ```

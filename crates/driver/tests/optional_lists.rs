@@ -41,18 +41,21 @@ const EXPECTED: &str = r#"error: list items must share one type, found `i64` and
   |
 2 |     mixed = [1, "a"]
   |                 ^^^ a different type
+  = note: a list holds values of one type; a tuple, `(1, "a")`, or a `Struct` holds different ones
 
 error: list items must share one type, found `f64` and `str`
  --> main.byn:3:24
   |
 3 |     more = [1.5, None, "a"]
   |                        ^^^ a different type
+  = note: a list holds values of one type; a tuple, `(1, "a")`, or a `Struct` holds different ones
 
 error: list items must share one type, found `i64` and `f64`
  --> main.byn:4:22
   |
 4 |     wide = [1, None, 2.5]
   |                      ^^^ a different type
+  = note: write each number as the same type: `1.0` for `1`, and `f64(n)` for an integer `n`
 
 error: this value may be `None`
  --> main.byn:6:18

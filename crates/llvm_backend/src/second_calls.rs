@@ -5,8 +5,8 @@
 //! 3,000 instructions, since nothing is left of the original. In a program that is one module this
 //! is right: the function has one caller. A program that is split has copies of small functions
 //! (the `optimized_parts` module), so a module may hold one of the program's several calls of a
-//! function that is private to it. Inlining that call made `re.search` 5% slower: a binary search that is seldom
-//! needed went into the test of every character.
+//! function that is private to it. Inlining that call made `re.search` 5% slower: a binary search
+//! that is seldom needed went into the test of every character.
 //!
 //! So a module says that there are other calls: beside the function stands a second function that
 //! calls it. That one is `available_externally`, which tells LLVM that its machine code is

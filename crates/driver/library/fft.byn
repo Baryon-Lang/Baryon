@@ -92,6 +92,13 @@ def ifft(
     return _transformed(x, n, norm, True)
 
 
+def ifft(
+    x: Array[f64, 1], n: int | None = None, *, norm: str | None = None
+) -> Array[complex128, 1]:
+    """`ifft` of real numbers."""
+    return _transformed(widened(x), n, norm, True)
+
+
 def rfft(
     x: Array[f64, 1], n: int | None = None, *, norm: str | None = None
 ) -> Array[complex128, 1]:
@@ -194,6 +201,11 @@ def ifft2(x: Array[complex128, 2]) -> Array[complex128, 2]:
         for j in range(columns):
             result[i, j] = result[i, j] * scale * scale_rows
     return result
+
+
+def ifft2(x: Array[f64, 2]) -> Array[complex128, 2]:
+    """`ifft2` of a real matrix."""
+    return ifft2(x.astype(complex128))
 
 
 def rfft2(x: Array[f64, 2]) -> Array[complex128, 2]:

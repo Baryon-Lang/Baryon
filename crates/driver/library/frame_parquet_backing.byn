@@ -51,12 +51,13 @@ def _number(page: Array[u8, 1], cur: InOut[list[int]], stop: int) -> int:
 
 def parquet_runs_hold(page: Array[u8, 1], start: int, stop: int, width: int, count: int) -> bool:
     """Whether the bytes of `page` from `start` to `stop` hold `count` numbers of `width` bits, in
-    Parquet's mix of runs and packed groups. Reads each run's header alone."""
+    Parquet's mix of runs and packed groups. Reads each run's header alone. A run of no numbers,
+    which no writer makes, is damage: the numbers after it would be read out of place."""
     cur = [start]
     held = 0
     while held < count:
         head = _number(page, cur, stop)
-        if head < 0:
+        if head < 2:
             return False
         if head & 1 == 1:
             # The last group may be cut short, to the bytes its numbers take.

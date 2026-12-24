@@ -1,0 +1,107 @@
+"""The `bisect` module: where a value belongs in a sorted list, found by halving, with Python's
+names and answers (roadmap 1.7.132).
+
+    from bisect import bisect_right
+
+    limits = [60, 70, 80, 90]
+    grade = "FDCBA"[bisect_right(limits, 77)]
+
+A search takes about `log2(n)` steps, so a list of a million values is searched in 20. The list must
+be sorted, smallest first; one that is not gives a place that means nothing. Its items are of any
+type that `<` orders: numbers, texts, tuples of them, or a struct with `__lt__`.
+"""
+
+
+def bisect_left[T](a: list[T], x: T, lo: int = 0, hi: int | None = None) -> int:
+    """The first place in the sorted list `a` where `x` can go: every item before it is smaller than
+    `x`. Only `a[lo:hi]` is searched."""
+    low = _start(lo)
+    high = len(a) if hi is None else hi
+    while low < high:
+        middle = (low + high) // 2
+        if a[middle] < x:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def bisect_right[T](a: list[T], x: T, lo: int = 0, hi: int | None = None) -> int:
+    """The last place in the sorted list `a` where `x` can go: after every item equal to it. Only
+    `a[lo:hi]` is searched."""
+    low = _start(lo)
+    high = len(a) if hi is None else hi
+    while low < high:
+        middle = (low + high) // 2
+        if x < a[middle]:
+            high = middle
+        else:
+            low = middle + 1
+    return low
+
+
+def bisect[T](a: list[T], x: T, lo: int = 0, hi: int | None = None) -> int:
+    """Another name for `bisect_right`."""
+    return bisect_right(a, x, lo, hi)
+
+
+def _left_by[T, K](
+    a: list[T], x: K, lo: int = 0, hi: int | None = None, *, key: Callable[[T], K]
+) -> int:
+    """`bisect_left` in a list sorted by `key(item)`, for the key `x`."""
+    low = _start(lo)
+    high = len(a) if hi is None else hi
+    while low < high:
+        middle = (low + high) // 2
+        if key(a[middle]) < x:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def _right_by[T, K](
+    a: list[T], x: K, lo: int = 0, hi: int | None = None, *, key: Callable[[T], K]
+) -> int:
+    """`bisect_right` in a list sorted by `key(item)`, for the key `x`."""
+    low = _start(lo)
+    high = len(a) if hi is None else hi
+    while low < high:
+        middle = (low + high) // 2
+        if x < key(a[middle]):
+            high = middle
+        else:
+            low = middle + 1
+    return low
+
+
+def insort_left[T](a: InOut[list[T]], x: Owned[T]) -> None:
+    """Puts `x` into the sorted list `a`, before any item equal to it. Making room moves every item
+    after it, so to add many values add them all and sort once."""
+    a.insert(bisect_left(a, x), x)
+
+
+def insort_right[T](a: InOut[list[T]], x: Owned[T]) -> None:
+    """Puts `x` into the sorted list `a`, after any item equal to it."""
+    a.insert(bisect_right(a, x), x)
+
+
+def insort[T](a: InOut[list[T]], x: Owned[T]) -> None:
+    """Another name for `insort_right`."""
+    a.insert(bisect_right(a, x), x)
+
+
+def _insort_left_by[T, K](a: InOut[list[T]], x: Owned[T], *, key: Callable[[T], K]) -> None:
+    """`insort_left` in a list sorted by `key(item)`."""
+    a.insert(_left_by(a, key(x), key=key), x)
+
+
+def _insort_right_by[T, K](a: InOut[list[T]], x: Owned[T], *, key: Callable[[T], K]) -> None:
+    """`insort_right` in a list sorted by `key(item)`."""
+    a.insert(_right_by(a, key(x), key=key), x)
+
+
+def _start(lo: int) -> int:
+    """`lo`, after a check that it is a place in a list."""
+    assert lo >= 0, "lo must be non-negative"
+    return lo

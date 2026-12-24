@@ -347,6 +347,39 @@ def main():
     Ok(())
 }
 
+/// Arguments no histogram has, each with `NumPy`'s words: a range that falls, edges that fall, and
+/// weights for other elements.
+#[test]
+fn histogram_arguments_that_do_not_fit_panic() -> io::Result<()> {
+    let calls = [
+        (
+            "3, range=(2.0, 1.0)",
+            "max must be larger than min in range parameter.",
+        ),
+        (
+            "Array([0.0, 2.0, 1.0])",
+            "`bins` must increase monotonically, when an array",
+        ),
+        (
+            "3, weights=Array([1.0])",
+            "weights should have the same shape as a.",
+        ),
+    ];
+    for (index, (arguments, message)) in calls.iter().enumerate() {
+        let program = format!(
+            "from stats import histogram\n\n\ndef main():\n    \
+             print(histogram(Array([1.0, 2.0]), {arguments}))\n"
+        );
+        let name = format!("stats-histogram-refused-{index}");
+        let directory = package(&name, &[("main.byn", &program)])?;
+        let (output, executable) = baryon_build(&directory)?;
+        assert!(output.status.success(), "{}", stderr(&output));
+        let run = Command::new(&executable).output()?;
+        assert!(stderr(&run).contains(message), "{}", stderr(&run));
+    }
+    Ok(())
+}
+
 /// A library function is compiled only into a program that calls it: a program that never
 /// calls `median` has no `median` in its module, so the library costs it nothing.
 #[test]

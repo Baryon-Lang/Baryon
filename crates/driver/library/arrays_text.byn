@@ -1,5 +1,6 @@
 """The reader behind `Array.loadtxt` (decision 0043): a text file's numbers, row by row, as
-`numpy.loadtxt` reads them. `arrays.byn` makes the arrays. A program cannot import this file.
+`numpy.loadtxt` reads them. `arrays.byn` makes the arrays, and writes a header and a footer with
+`write_comment`. A program cannot import this file.
 """
 
 
@@ -8,7 +9,7 @@ class Table(Struct):
 
     values: list[f64]  # every number, row after row
     rows: int  # how many rows were read
-    columns: int  # how many numbers each row holds; 0 until the first row is read
+    columns: int  # how many numbers each row holds; without `usecols`, 0 until one is read
 
 
 def _number(field: str, row: int, column: int) -> Raises[f64, ValueError]:
@@ -36,13 +37,24 @@ def _not_a_number(field: str, row: int, column: int) -> ValueError:
     )
 
 
+def _outside(index: int, row: int, columns: int) -> ValueError:
+    """NumPy's error for the column `index` of `usecols`, which the 0-based data row `row` of
+    `columns` fields does not have."""
+    return ValueError(f"invalid column index {index} at row {row + 1} with {columns} columns")
+
+
 def _line_break(name: str) -> ValueError:
     """NumPy's error, a `TypeError` there, for a line break given as `name`."""
     return ValueError(f"control character '{name}' cannot be a newline (`\\r` or `\\n`).")
 
 
 def read_table(
-    fname: str, comments: str, delimiter: str, skiprows: int, max_rows: int | None
+    fname: str,
+    comments: str,
+    delimiter: str,
+    skiprows: int,
+    max_rows: int | None,
+    usecols: list[int] | None,
 ) -> Raises[Table, OSError | ValueError]:
     """The numbers of the text file `fname`, read as `numpy.loadtxt` reads them.
 
@@ -51,7 +63,11 @@ def read_table(
     skips a line of whitespace alone; any other splits at every one of it, a tab or space at
     either end included, and skips only an empty line. Reading stops after `max_rows` rows,
     unless it is `None`. A negative count and a line break as `comments` or in `delimiter` are
-    refused. Every row must have as many numbers as the first.
+    refused.
+
+    With `usecols`, each row gives the fields it names, in its order, a negative one counted from
+    the row's own end; the others are never read, so they may hold any text, and the rows may
+    differ in length. Without it, every row must have as many numbers as the first.
 
     Reads one line at a time, so the cost is the numbers kept plus the longest line.
     """
@@ -61,7 +77,7 @@ def read_table(
         raise _line_break("delimiter")
     if comments == "\n" or comments == "\r":
         raise _line_break("comment")
-    table = Table([], 0, 0)
+    table = Table([], 0, 0 if usecols is None else len(usecols))
     skipped = 0
     with open(fname) as source:
         for line in source:
@@ -80,6 +96,14 @@ def read_table(
             if text == "":
                 continue
             fields = text.split() if delimiter == "" else text.split(delimiter)
+            if usecols is not None:
+                for index in usecols:
+                    column = index + len(fields) if index < 0 else index
+                    if column < 0 or column >= len(fields):
+                        raise _outside(index, table.rows, len(fields))
+                    table.values.append(_number(fields[column], table.rows, column + 1))
+                table.rows += 1
+                continue
             if table.rows == 0:
                 table.columns = len(fields)
             elif len(fields) != table.columns:
@@ -94,3 +118,15 @@ def read_table(
                 table.values.append(_number(field, table.rows, column))
             table.rows += 1
     return table
+
+
+def write_comment(
+    out: InOut[File], text: str, comments: str, newline: str
+) -> Raises[None, OSError]:
+    """Writes `text` behind `comments`, each of its lines, then `newline`, as `numpy.savetxt`
+    writes a header and a footer; nothing when `text` is empty."""
+    if text == "":
+        return
+    out.write(comments)
+    out.write(text.replace("\n", "\n" + comments))
+    out.write(newline)

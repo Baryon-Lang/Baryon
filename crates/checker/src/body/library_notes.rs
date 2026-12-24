@@ -1,0 +1,247 @@
+//! What a standard library module has in place of a name of the Python library it follows:
+//! Pillow's for `images` ([`crate::pillow_names`]), matplotlib's for `byplot`
+//! ([`crate::matplotlib_names`]), `AstroPy`'s for `astrobaryon` ([`crate::astropy_names`]),
+//! `Photutils`' for `photutils` ([`crate::photutils_names`]) and `SciPy`'s for `optimize` and its
+//! like ([`crate::scipy_names`]).
+
+use super::Body;
+use super::calls::Arguments;
+use crate::embed::{self, Lookup};
+use crate::outline::{Kind, outline};
+use crate::{astropy_names, matplotlib_names, photutils_names, pillow_names, scipy_names};
+use database::{File, library_module};
+use types::{Callee, Nominal, Parameter, Type, TypeKind};
+
+/// Whether the library file `module` is part of `byplot`.
+fn is_byplot(module: &str) -> bool {
+    matches!(module, "byplot" | "figure" | "astrobaryon_axes_wcsaxes")
+        || module.starts_with("axes_")
+}
+
+/// Whether the library file `module` is one of the modules with `SciPy`'s names, or a part of one,
+/// such as `optimize_minimize`.
+fn follows_scipy(module: &str) -> bool {
+    let whole = module.split('_').next().unwrap_or(module);
+    matches!(whole, "integrate" | "optimize" | "signal" | "stats")
+}
+
+impl<'db> Body<'db> {
+    /// The library module or internal file `file` is; `None` for a file of the program.
+    fn module_of(&self, file: File) -> Option<&'db str> {
+        library_module(file.source(self.db).name())
+    }
+
+    /// What to write for `wanted`, a parameter that `callee` of `file` has in Python and not in
+    /// Baryon. `has` says whether it has a parameter of a name.
+    pub(super) fn library_parameter_note(
+        &self,
+        file: File,
+        callee: &str,
+        wanted: &str,
+        has: impl Fn(&str) -> bool,
+    ) -> Option<String> {
+        let module = self.module_of(file)?;
+        let callee = callee.rsplit('.').next().unwrap_or(callee);
+        if module == "images" {
+            return pillow_names::parameter_note(callee, wanted).map(str::to_owned);
+        }
+        if is_byplot(module) {
+            return matplotlib_names::parameter_note(callee, wanted, has);
+        }
+        if module.starts_with("photutils") {
+            return photutils_names::parameter_note(wanted, has);
+        }
+        let note = if module.starts_with("astrobaryon") {
+            astropy_names::parameter_note(callee, wanted)
+        } else if follows_scipy(module) {
+            scipy_names::parameter_note(callee, wanted)
+        } else {
+            None
+        };
+        note.map(str::to_owned)
+    }
+
+    /// [`library_parameter_note`](Self::library_parameter_note) for a call of `target`, whose
+    /// parameters are `parameters`.
+    pub(super) fn unknown_parameter_note(
+        &self,
+        target: &Callee<'db>,
+        callee: &str,
+        wanted: &str,
+        parameters: &[Parameter<'db>],
+    ) -> Option<String> {
+        let file = self.callee_file(target)?;
+        self.library_parameter_note(file, callee, wanted, |name| {
+            parameters.iter().any(|parameter| parameter.name == name)
+        })
+    }
+
+    /// What the library has in place of `wanted`, a member that the class `class` of `file` has
+    /// in Python.
+    pub(super) fn library_member_note(
+        &self,
+        file: File,
+        class: &str,
+        wanted: &str,
+    ) -> Option<&'static str> {
+        match self.module_of(file)? {
+            "images" => pillow_names::member_note(class, wanted),
+            module if is_byplot(module) => matplotlib_names::member_note(class, wanted),
+            module if module.starts_with("photutils") => photutils_names::member_note(wanted),
+            _ => None,
+        }
+    }
+
+    /// [`library_member_note`](Self::library_member_note) for a value of the type `nominal`.
+    pub(super) fn library_value_note(
+        &self,
+        nominal: &Nominal<'db>,
+        wanted: &str,
+    ) -> Option<String> {
+        let has = |name: &str| {
+            let found = embed::lookup(self.db, self.lowerer.package, nominal, name);
+            matches!(found, Lookup::Found { .. })
+        };
+        if self.module_of(nominal.file)?.starts_with("photutils")
+            && let Some(note) = photutils_names::renamed_note(wanted, has)
+        {
+            return Some(note);
+        }
+        let text = nominal.file.source(self.db).text();
+        let class = self.db.parse(nominal.file).tree().text(nominal.name, text);
+        self.library_member_note(nominal.file, class, wanted)
+            .map(str::to_owned)
+    }
+
+    /// Reports each keyword of `arguments` that Python's `callee` has and none of the overloads
+    /// in `file`, whose parameters are `overloads`, takes, with what to write instead. The list
+    /// of overloads would not say. `None` when there is no such keyword.
+    pub(super) fn refused_library_parameters(
+        &mut self,
+        file: File,
+        callee: &str,
+        overloads: &[&[Parameter<'db>]],
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let has = |name: &str| {
+            let mut parameters = overloads.iter().copied().flatten();
+            parameters.any(|parameter| parameter.name == name)
+        };
+        let mut refused = None;
+        for &(name, _) in &arguments.keywords {
+            let written = self.tree.text(name, self.text);
+            if has(written) {
+                continue;
+            }
+            if let Some(note) = self.library_parameter_note(file, callee, written, has) {
+                let message = format!("`{callee}` has no parameter `{written}`");
+                refused =
+                    Some(
+                        self.lowerer
+                            .error(name, &message, "unknown parameter", Some(&note)),
+                    );
+            }
+        }
+        refused
+    }
+
+    /// The unit `wanted` was probably meant to name, when `module` is `astrobaryon.units`: the one
+    /// spelled alike but for its capitals or a plural's `s`, as `parsec` for `parsecs` and `keV`
+    /// for `kev`, or the light year for `ly`. `None` when there is none, or for another module.
+    pub(super) fn near_unit(&self, module: &str, wanted: &str) -> Option<String> {
+        if module != "astrobaryon.units" {
+            return None;
+        }
+        let file = database::modules(self.db, self.lowerer.package).library(module)?;
+        let wanted = match wanted {
+            "ly" => "lyr".to_owned(),
+            _ => wanted.to_lowercase(),
+        };
+        let single = wanted.strip_suffix('s').unwrap_or(&wanted);
+        let alike = |name: &&str| [single, &wanted].contains(&name.to_lowercase().as_str());
+        let outline = outline(self.db, file);
+        let (tree, text) = (self.db.parse(file).tree(), file.source(self.db).text());
+        let near: Vec<String> = outline
+            .entries()
+            .iter()
+            .filter(|entry| matches!(entry.kind, Kind::Constant))
+            .map(|entry| tree.text(entry.name, text))
+            .filter(alike)
+            .map(|name| format!("`u.{name}`"))
+            .collect();
+        (!near.is_empty()).then(|| format!("the unit is {}", near.join(" or ")))
+    }
+
+    /// What to write when an operator joins an angle or a time of `AstroBaryon`'s and a value of
+    /// no unit or of the wrong one, `separation < 5.0` or `start + 5.0`, which `AstroPy` refuses
+    /// too. `compares` says that the operator is a comparison, where a time wants another time.
+    /// `None` for any other pair.
+    pub(super) fn unitless_note(
+        &self,
+        left: Type<'db>,
+        right: Type<'db>,
+        compares: bool,
+    ) -> Option<&'static str> {
+        let (class, other) = match (self.astronomy_class(left), self.astronomy_class(right)) {
+            (Some(class), None) => (class, right),
+            (None, Some(class)) => (class, left),
+            _ => return None,
+        };
+        let number = matches!(other.kind(self.db), TypeKind::Primitive(_));
+        match class {
+            "Angle" | "Latitude" | "Longitude" if number => Some(
+                "give the number its unit, `5.0 * u.arcsec`, or take the angle's, `.arcsec` or \
+                 `.deg`",
+            ),
+            "Time" if compares && (number || self.quantity_parts(other).is_some()) => Some(
+                "a time compares with another time, such as `Time(\"2026-01-01\")` or \
+                 `Time(2461041.5, format=\"jd\")`",
+            ),
+            "Time" | "TimeDelta" if number || self.quantity_parts(other).is_some() => {
+                Some("a time takes a length of time, such as `5.0 * u.day` or `30.0 * u.min`")
+            }
+            _ => None,
+        }
+    }
+
+    /// The name of the class of `AstroBaryon`'s angles or times that `ty` is; `None` for any other
+    /// type.
+    fn astronomy_class(&self, ty: Type<'db>) -> Option<&'db str> {
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return None;
+        };
+        let module = self.module_of(nominal.file)?;
+        let text = nominal.file.source(self.db).text();
+        let class = self.db.parse(nominal.file).tree().text(nominal.name, text);
+        (module.starts_with("astrobaryon") || module.starts_with("coordinates_")).then_some(class)
+    }
+
+    /// The note for `None` given to `byplot`'s `colorbar`, the method of `file` with the
+    /// parameter `parameter`: matplotlib's `imshow` gives the picture its colour bar needs, and
+    /// `byplot`'s gives nothing.
+    pub(super) fn colorbar_note(
+        &self,
+        file: Option<File>,
+        parameter: &Parameter<'db>,
+        found: Type<'db>,
+    ) -> Option<&'static str> {
+        let drawing = file
+            .and_then(|file| self.module_of(file))
+            .is_some_and(is_byplot);
+        (drawing && parameter.name == "label" && matches!(found.kind(self.db), TypeKind::None))
+            .then_some(
+                "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it \
+                 needs no picture",
+            )
+    }
+
+    /// The note for a set of axes taken out of its figure, `ax = fig.axes[0]`, written `value`: a
+    /// copy would be drawn on and never saved. `None` for a value of any other type.
+    pub(super) fn axes_note(&self, ty: Type<'db>, value: &str) -> Option<String> {
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return None;
+        };
+        (self.module_of(nominal.file) == Some("byplot"))
+            .then(|| format!("the figure keeps its axes: draw on them there, `{value}.plot(x, y)`"))
+    }
+}

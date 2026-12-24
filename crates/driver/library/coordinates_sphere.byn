@@ -21,7 +21,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 
 from astrobaryon import units as u
 from coordinates_angle import Angle, Latitude, Longitude
-from coordinates_angles import angle_to, angle_wrap
+from coordinates_angles import angle_factor, angle_to, angle_wrap
 from coordinates_sky_parts import bearing, vincenty
 from math import asin, atan2, cos, sin
 
@@ -47,9 +47,10 @@ def _separations(
     _lengths_checked(n, lon2.shape[0])
     _lengths_checked(n, lat2.shape[0])
     out = Array.zeros(n)
+    to_radians = angle_factor(unit, "rad")
     for i in prange(n):
-        apart = angle_to(lon2[i] - lon1[i], unit, "rad")
-        out[i] = vincenty(apart, angle_to(lat1[i], unit, "rad"), angle_to(lat2[i], unit, "rad"))
+        apart = (lon2[i] - lon1[i]) * to_radians
+        out[i] = vincenty(apart, lat1[i] * to_radians, lat2[i] * to_radians)
     return out
 
 
@@ -64,9 +65,10 @@ def _bearings(
     _lengths_checked(n, lon2.shape[0])
     _lengths_checked(n, lat2.shape[0])
     out = Array.zeros(n)
+    to_radians = angle_factor(unit, "rad")
     for i in prange(n):
-        apart = angle_to(lon2[i] - lon1[i], unit, "rad")
-        out[i] = bearing(apart, angle_to(lat1[i], unit, "rad"), angle_to(lat2[i], unit, "rad"))
+        apart = (lon2[i] - lon1[i]) * to_radians
+        out[i] = bearing(apart, lat1[i] * to_radians, lat2[i] * to_radians)
     return out
 
 

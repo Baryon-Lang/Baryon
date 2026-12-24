@@ -215,7 +215,7 @@ error: `bids` was moved
    |
 29 |     moved = bids
    |             ---- `bids` moved here
-   = note: to keep both, move a copy: `bids.copy()`"#;
+   = note: a value has one owner, so once it is moved `bids` no longer holds it; to keep both, move a copy: `moved = bids.copy()`"#;
 
 /// A program that uses an array with missing values only in the ways that are built.
 const BUILT: &str = r"

@@ -1,6 +1,6 @@
 //! Uses of a value that no later stage builds, or that Python refuses too, through every stage up
 //! to the type checker (issue #2582): the check passed them, and the build then stopped with
-//! "lowering does not handle ... yet".
+//! "the compiler cannot handle ... yet".
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).

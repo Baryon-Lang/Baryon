@@ -96,6 +96,7 @@ def _log_beta_large(a: f64, b: f64) -> f64:
     )
 
 
+@elementwise
 def beta(a: f64, b: f64) -> f64:
     """The beta function B(a, b) = Γ(a) Γ(b) / Γ(a + b), as `scipy.special.beta`.
 
@@ -146,6 +147,7 @@ def beta(a: f64, b: f64) -> f64:
     return sign * exp(betaln(a, b))
 
 
+@elementwise
 def betaln(a: f64, b: f64) -> f64:
     """The logarithm of the absolute value of the beta function, log|B(a, b)|, as
     `scipy.special.betaln`.
@@ -221,6 +223,7 @@ def _whole_steps(z: f64, m: f64) -> f64:
     return times_power_of_two(product.hi * first, power)
 
 
+@elementwise
 def poch(z: f64, m: f64) -> f64:
     """The Pochhammer symbol, the rising factorial (z)ₘ = Γ(z + m) / Γ(z), as
     `scipy.special.poch`: z (z + 1) ⋯ (z + m − 1) for a whole number `m`.

@@ -1,0 +1,172 @@
+"""The `axes_marks` library file: the `Axes` methods that draw steps, bands across the axes and
+straight segments, as matplotlib's `axes/_axes.py` has them (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_marks.byn` is never hidden by it.
+
+`AxesMarks` embeds the `AxesBase` of lines, titles, ranges and ticks, and `axes_fields`'s
+`AxesFields` embeds it.
+"""
+
+from artist import Artist, Kind, check_alpha, dashes, drawn_size
+from axes_base import AxesBase, axes_base
+from colors import to_hex
+from math import isfinite, nan
+
+
+class AxesMarks(Struct):
+    """An `AxesBase` with the methods that draw steps, bands and segments. Make an empty one with
+    `axes_marks()`."""
+
+    base: Embed[AxesBase]  # the lines, titles, ranges, scales and ticks
+
+    def step(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", *,
+        where: str = "pre", color: str = "", linewidth: f64 = 1.5, linestyle: str | None = None,
+        label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """Draws `y` as level steps, as matplotlib's `step`: with `where="pre"` the level before
+        each `x[i]` is `y[i]`, with `"post"` the level after it, and with `"mid"` the level on both
+        sides, changing halfway between two points. The other arguments are `plot`'s, without
+        markers. Panics as `plot` does, and on any other `where`."""
+        assert len(x) == len(y), "step needs x and y of the same length"
+        known = where == "pre" or where == "post" or where == "mid"
+        assert known, f"{where!r} is not a place for a step: use 'pre', 'post' or 'mid'"
+        across: list[f64] = []
+        level: list[f64] = []
+        for i in range(len(x)):
+            if i > 0:
+                at = x[i - 1] if where == "pre" else x[i]
+                if where == "mid":
+                    at = 0.5 * (x[i - 1] + x[i])
+                across.append(at)
+                level.append(y[i - 1])
+                across.append(at)
+                level.append(y[i])
+            across.append(x[i])
+            level.append(y[i])
+        self.plot(
+            Array(across), Array(level), fmt, color, linewidth, linestyle, "", 6.0, label, alpha
+        )
+
+    def axvspan(
+        self: InOut[Self], xmin: f64, xmax: f64, ymin: f64 = 0.0, ymax: f64 = 1.0,
+        color: str = "C0", alpha: f64 = 1.0, label: str = "",
+    ) -> None:
+        """Fills the band from `xmin` to `xmax` over the whole height of the axes, or from `ymin` to
+        `ymax` of it, 0 at the bottom edge and 1 at the top, as matplotlib's `axvspan`. The x range
+        shown holds the band; the y range is left alone. The color is `"C0"`, blue, unless given.
+        Panics on a color it does not know or an `alpha` outside 0 to 1."""
+        x = Array([xmin, xmax, xmax, xmin])
+        y = Array([ymin, ymin, ymax, ymax])
+        self.artists.append(_band(Kind.COLUMN, x, y, color, alpha, label))
+
+    def axhspan(
+        self: InOut[Self], ymin: f64, ymax: f64, xmin: f64 = 0.0, xmax: f64 = 1.0,
+        color: str = "C0", alpha: f64 = 1.0, label: str = "",
+    ) -> None:
+        """Fills the band from `ymin` to `ymax` over the whole width of the axes, or from `xmin` to
+        `xmax` of it, as `axvspan` fills one up."""
+        x = Array([xmin, xmax, xmax, xmin])
+        y = Array([ymin, ymin, ymax, ymax])
+        self.artists.append(_band(Kind.ROW, x, y, color, alpha, label))
+
+    def hlines(
+        self: InOut[Self], y: Array[f64, 1], xmin: Array[f64, 1], xmax: Array[f64, 1],
+        colors: str = "C0", linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5,
+        alpha: f64 = 1.0,
+    ) -> None:
+        """Draws a level line at each `y[i]` from `xmin[i]` to `xmax[i]`, as matplotlib's
+        `hlines`; `axhline` draws one across the whole axes. `colors` is one color for them all,
+        `"C0"`, blue, unless given, and `linestyles` one of `plot`'s styles. Panics when the lengths
+        differ."""
+        assert len(y) == len(xmin) and len(y) == len(xmax), "hlines needs an xmin and xmax per y"
+        self.artists.append(
+            _segments(xmin, y, xmax, y, colors, linestyles, linewidth, label, alpha)
+        )
+
+    def hlines(
+        self: InOut[Self], y: Array[f64, 1], xmin: f64, xmax: f64, colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+    ) -> None:
+        """`hlines` from the same `xmin` to the same `xmax`."""
+        first = Array.fill(len(y), xmin)
+        last = Array.fill(len(y), xmax)
+        self.hlines(y, first, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha)
+
+    def hlines(
+        self: InOut[Self], y: f64, xmin: f64, xmax: f64, colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+    ) -> None:
+        """`hlines` of one line."""
+        at = Array([y])
+        self.hlines(at, xmin, xmax, colors, linestyles, label, linewidth=linewidth, alpha=alpha)
+
+    def vlines(
+        self: InOut[Self], x: Array[f64, 1], ymin: Array[f64, 1], ymax: Array[f64, 1],
+        colors: str = "C0", linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5,
+        alpha: f64 = 1.0,
+    ) -> None:
+        """Draws an upright line at each `x[i]` from `ymin[i]` to `ymax[i]`, as `hlines` draws level
+        ones."""
+        assert len(x) == len(ymin) and len(x) == len(ymax), "vlines needs a ymin and ymax per x"
+        self.artists.append(
+            _segments(x, ymin, x, ymax, colors, linestyles, linewidth, label, alpha)
+        )
+
+    def vlines(
+        self: InOut[Self], x: Array[f64, 1], ymin: f64, ymax: f64, colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+    ) -> None:
+        """`vlines` from the same `ymin` to the same `ymax`."""
+        first = Array.fill(len(x), ymin)
+        last = Array.fill(len(x), ymax)
+        self.vlines(x, first, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha)
+
+    def vlines(
+        self: InOut[Self], x: f64, ymin: f64, ymax: f64, colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+    ) -> None:
+        """`vlines` of one line."""
+        at = Array([x])
+        self.vlines(at, ymin, ymax, colors, linestyles, label, linewidth=linewidth, alpha=alpha)
+
+
+def axes_marks() -> AxesMarks:
+    """An axes with nothing drawn on it."""
+    return AxesMarks(axes_base())
+
+
+def _band(
+    kind: Kind, x: Owned[Array[f64, 1]], y: Owned[Array[f64, 1]], color: str, alpha: f64, label: str
+) -> Artist:
+    """The filled area of `axvspan`, `kind` `Kind.COLUMN`, or `axhspan`, `Kind.ROW`, with the
+    corners `x` and `y`."""
+    check_alpha(alpha)
+    assert isfinite(x.sum()) and isfinite(y.sum()), "a band needs finite edges"
+    return Artist(
+        kind, x, y, Array.zeros(0), to_hex(color), 0.0, [], "", 0.0, label.copy(), alpha
+    )
+
+
+def _segments(
+    x0: Array[f64, 1], y0: Array[f64, 1], x1: Array[f64, 1], y1: Array[f64, 1], color: str,
+    linestyle: str, linewidth: f64, label: str, alpha: f64,
+) -> Artist:
+    """The line of `hlines` and `vlines`: a segment from each `(x0[i], y0[i])` to `(x1[i], y1[i])`,
+    with a NaN point after each to lift the pen."""
+    check_alpha(alpha)
+    x = Array.fill(3 * len(x0), nan)
+    y = Array.fill(3 * len(x0), nan)
+    for i in range(len(x0)):
+        x[3 * i] = x0[i]
+        x[3 * i + 1] = x1[i]
+        y[3 * i] = y0[i]
+        y[3 * i + 1] = y1[i]
+    width = drawn_size(linewidth)
+    pattern: list[f64] = []
+    if width > 0.0:
+        pattern = dashes(linestyle, width)
+    return Artist(
+        Kind.LINE, x, y, Array.zeros(0), to_hex(color), width, pattern, "", 0.0, label.copy(), alpha
+    )

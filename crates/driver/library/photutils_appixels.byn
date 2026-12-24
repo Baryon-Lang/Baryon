@@ -15,7 +15,8 @@ from astrobaryon_stats_clip import SigmaClip
 from astrobaryon_stats_grow import grown
 from photutils_apsegment import EXCLUDED, NEIGHBOUR, SOURCE, UNCORRECTED, active, classify
 from photutils_apsegment import round_half_away
-from photutils_photometry import MASKED_PIXELS, NON_FINITE_DATA, Shape, pixel_frac, source_grid
+from photutils_boxfracs import Box, box_fractions
+from photutils_photometry import MASKED_PIXELS, NON_FINITE_DATA, Shape, source_grid
 
 MAD_STD_SCALE: Final = 1.482602218505602  # `mad_std` is the unscaled MAD times this
 
@@ -205,11 +206,11 @@ def gather(
     ox, oy = origin
     grid = source_grid(cx, cy, shape)
     x0 = max(grid.ixmin, ox)
-    x1 = min(grid.ixmax, ox + data.shape[1])
+    x1 = max(min(grid.ixmax, ox + data.shape[1]), x0)
     y0 = max(grid.iymin, oy)
-    y1 = min(grid.iymax, oy + data.shape[0])
-    rows = max(y1 - y0, 0)
-    columns = max(x1 - x0, 0)
+    y1 = max(min(grid.iymax, oy + data.shape[0]), y0)
+    rows = y1 - y0
+    columns = x1 - x0
     size = rows * columns
     values: Array[f64, 1] = Array.zeros(size)
     x: Array[int, 1] = Array.zeros(size, int)
@@ -225,9 +226,22 @@ def gather(
     box = (x0 - ox, x1 - ox, y0 - oy, y1 - oy)
     centre_x = round_half_away(cx) - ox
     centre_y = round_half_away(cy) - oy
+    plain = mask is None and error is None and not segmenting and columns > 0
+    inside = box_fractions(shape, grid, Box(x0=x0, x1=x1, y0=y0, y1=y1), use_exact, subpixels)
     for iy in range(y0, y1):
+        start = (iy - y0) * columns
+        if plain:
+            seen, kept = _plain_row(
+                values, x, y, fracs, inside[start:start + columns],
+                data[iy - oy, x0 - ox:x1 - ox], iy - y0, count, background,
+            )
+            weighted += seen
+            if kept < seen:
+                bits |= NON_FINITE_DATA
+            count += kept
+            continue
         for ix in range(x0, x1):
-            frac = pixel_frac(shape.code, shape.params, grid, ix, iy, use_exact, subpixels)
+            frac = inside[start + ix - x0]
             if frac <= 0.0:
                 continue
             weighted += 1
@@ -264,6 +278,31 @@ def gather(
         values=values, x=x, y=y, fracs=fracs, errors=errors, count=count, weighted=weighted,
         neighbours=neighbours, uncorrected=uncorrected, bits=bits, rows=rows, columns=columns,
     )
+
+
+def _plain_row(
+    values: InOut[Array[f64, 1]], x: InOut[Array[int, 1]], y: InOut[Array[int, 1]],
+    fracs: InOut[Array[f64, 1]], inside: Array[f64, 1], row: Array[f64, 1], at_row: int,
+    count: int, background: f64,
+) -> tuple[int, int]:
+    """`gather` for one `row` of the box with neither a mask, errors nor a segmentation image:
+    its pixels with a positive fraction `inside` whose data is finite go into the arrays from
+    `count` on. Returns how many had a positive fraction and how many of them were kept. Every
+    pixel is written, and counted only when kept, so the edge of the aperture costs no wrongly
+    guessed branch."""
+    seen = 0
+    at = count
+    for i in range(row.shape[0]):
+        value = row[i]
+        frac = inside[i]
+        weighs = int(frac > 0.0)
+        values[at] = value - background
+        x[at] = i
+        y[at] = at_row
+        fracs[at] = frac
+        seen += weighs
+        at += weighs & int(isfinite(value))
+    return (seen, at - count)
 
 
 def overlaps(data: Array[f64, 2], cx: f64, cy: f64, shape: Shape) -> bool:

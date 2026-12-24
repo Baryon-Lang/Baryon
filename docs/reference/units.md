@@ -37,6 +37,9 @@ A list of numbers times or divided by a unit makes an array too, as in AstroPy
 ([decision 0112](../decisions/0112-a-list-beside-a-unit.md)):
 
 ```python
+from astrobaryon import units as u
+
+
 def main():
     print([1, 2.5] * u.km)              # [1.  2.5] km
     print([[1, 2], [3, 4]] / u.s)       # an array of two rows, in 1 / s
@@ -215,6 +218,9 @@ scale a unit only inside `def_unit`; anywhere else a number times a unit is a qu
 A function may define units for itself, one from another:
 
 ```python
+from astrobaryon import units as u
+
+
 def main():
     kmph = def_unit("kmph", u.km / u.h)
     print((10.0 * u.m / u.s).to(kmph))          # 36.0 kmph

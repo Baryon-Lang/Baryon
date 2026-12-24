@@ -284,3 +284,127 @@ def main() -> Raises[None, OSError]:
     );
     Ok(())
 }
+
+/// `usecols` reads the columns it names, in its order, past columns of text and rows of other
+/// lengths: a list, a tuple, a tuple held in a variable or a range as a table, and one column as
+/// a rank-1 array unless the context needs a table (roadmap 1.14.48).
+#[test]
+fn chosen_columns_are_read_as_numpy_reads_them() {
+    let program = "\
+def main() -> Raises[None, OSError | ValueError]:
+    print(Array.loadtxt(\"named.csv\", delimiter=\",\", skiprows=1, usecols=(2, 1)))
+    print(Array.loadtxt(\"named.csv\", usecols=[1, 2], delimiter=\",\", skiprows=1, max_rows=1))
+    pair = (1, 1)
+    print(Array.loadtxt(\"named.csv\", delimiter=\",\", skiprows=1, usecols=pair).shape)
+    print(Array.loadtxt(\"numpy_run.txt\", usecols=range(2)).shape)
+    flux = Array.loadtxt(\"named.csv\", delimiter=\",\", skiprows=1, usecols=2)
+    time = Array.loadtxt(\"named.csv\", delimiter=\",\", skiprows=1, usecols=(1,))
+    print(flux, time)
+    table: Array[f64, 2] = Array.loadtxt(\"named.csv\", delimiter=\",\", skiprows=1, usecols=2)
+    print(table.shape)
+    last = Array.loadtxt(\"column.txt\", usecols=-1)
+    print(last)
+    print(Array.loadtxt(\"named.csv\", skiprows=9, usecols=(0, 2)).shape)
+";
+    let (output, _) = run("text_tables_columns", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "[[-1.275e+01  5.000e-01]\n \
+         [ 2.000e+03 -1.500e+00]\n \
+         [ 1.250e-01  2.500e+00]]\n\
+         [[  0.5  -12.75]]\n\
+         (3, 2)\n\
+         (3, 2)\n\
+         [-1.275e+01  2.000e+03  1.250e-01] [ 0.5 -1.5  2.5]\n\
+         (3, 1)\n\
+         [ 1.50e+000 -2.25e+000  1.00e+300]\n\
+         (0, 2)\n"
+    );
+}
+
+/// `fmt` writes the bytes `NumPy` writes: one format for every number, one for a whole row, and
+/// a list or tuple of one for each column, of a table and of a rank-1 array (roadmap 1.14.48).
+#[test]
+fn chosen_formats_match_numpy() {
+    let program = "\
+def show(path: str) -> Raises[None, OSError]:
+    with open(path) as written:
+        print(written.read(), end=\"\")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    table = Array.loadtxt(\"named.csv\", delimiter=\",\", skiprows=1, usecols=(1, 2))
+    flux = table[:, 1].copy()
+    for fmt in [
+        \"%d\", \"%.3f\", \"%8.2f|%-12.4e<\", \"%05.3d\", \"%+08.2f\", \"%.4g\", \"%#.3G\", \"%s\", \"%r\"
+    ]:
+        Array.savetxt(\"out.txt\", table, fmt=fmt, delimiter=\";\")
+        show(\"out.txt\")
+    Array.savetxt(\"out.txt\", table, fmt=(\"%d\", \"%.1f%%\"), delimiter=\", \", header=\"x\")
+    show(\"out.txt\")
+    Array.savetxt(\"out.txt\", flux, fmt=\"%10.3e\")
+    show(\"out.txt\")
+    formats = [\"%g\"]
+    Array.savetxt(\"out.txt\", fmt=formats, X=flux)
+    show(\"out.txt\")
+";
+    let (output, _) = run("text_tables_formats", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let numpy = fs::read_to_string(fixtures().join("numpy_formats.txt")).unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), numpy);
+}
+
+/// A column that a row does not have, a chosen field that is not a number, and a format that
+/// does not fit raise `ValueError` with `NumPy`'s message, and a format that does not fit leaves
+/// the file it would write as it was (roadmap 1.14.48).
+#[test]
+fn wrong_columns_and_formats_raise_numpys_errors() {
+    let program = "\
+def read(columns: list[int]) -> Raises[None, OSError]:
+    try:
+        print(Array.loadtxt(\"named.csv\", delimiter=\",\", skiprows=1, usecols=columns))
+    except ValueError as error:
+        print(error)
+
+
+def write(x: Array[f64, 2], fmt: str) -> Raises[None, OSError]:
+    try:
+        Array.savetxt(\"column.txt\", x, fmt=fmt)
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    read([0, 1])
+    read([1, 4])
+    read([-6])
+    table = Array.loadtxt(\"square.txt\")
+    for fmt in [\"%d %d %d\", \"%x\", \"%y\", \"%5.\"]:
+        write(table, fmt)
+    try:
+        Array.savetxt(\"column.txt\", table, fmt=[\"%d\"])
+    except ValueError as error:
+        print(error)
+    print(Array.loadtxt(\"column.txt\").shape)
+    write(table / 0.0, \"%d\")
+    write(table * nan, \"%d\")
+";
+    let program = format!("from math import nan\n\n\n{program}");
+    let (output, _) = run("text_tables_misfits", &program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "could not convert string 'Vega' to float64 at row 0, column 1.\n\
+         invalid column index 4 at row 1 with 4 columns\n\
+         invalid column index -6 at row 1 with 4 columns\n\
+         fmt has wrong number of % formats:  %d %d %d\n\
+         Mismatch between array dtype ('float64') and format specifier ('%x %x')\n\
+         unsupported format character 'y' (0x79) at index 1\n\
+         unsupported format character ' ' (0x20) at index 3\n\
+         fmt has wrong shape.  ['%d']\n\
+         (3, 1)\n\
+         cannot convert float infinity to integer\n\
+         cannot convert float NaN to integer\n"
+    );
+}

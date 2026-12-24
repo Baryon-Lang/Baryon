@@ -59,6 +59,7 @@ def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
     return c * j - s * y, s * j + c * y
 
 
+@elementwise
 def jv(v: f64, x: f64) -> f64:
     """The Bessel function of the first kind of real order, Jᵥ(x), as `scipy.special.jv` for a
     real `x`. NaN for a negative `x` unless `v` is a whole number, where Jᵥ(−x) = (−1)ᵛ Jᵥ(x),
@@ -92,6 +93,7 @@ def jv(v: f64, x: f64) -> f64:
     return j
 
 
+@elementwise
 def yv(v: f64, x: f64) -> f64:
     """The Bessel function of the second kind of real order, Yᵥ(x), as `scipy.special.yv` for a
     real `x`. NaN for a negative `x`, −∞ at x = 0 for an order of 0 or more, and 0 at x = ∞.
@@ -123,6 +125,7 @@ def yv(v: f64, x: f64) -> f64:
     return y
 
 
+@elementwise
 def jve(v: f64, x: f64) -> f64:
     """Jᵥ(x) e^(−|Im x|), as `scipy.special.jve`: for a real `x` the scale is 1, so this is
     `jv`.
@@ -136,6 +139,7 @@ def jve(v: f64, x: f64) -> f64:
     return jv(v, x)
 
 
+@elementwise
 def yve(v: f64, x: f64) -> f64:
     """Yᵥ(x) e^(−|Im x|), as `scipy.special.yve`: for a real `x` the scale is 1, so this is
     `yv`, also at x = 0, where SciPy gives NaN.
@@ -210,6 +214,7 @@ def _modified(v: f64, x: f64, scaled: bool) -> f64:
     return i
 
 
+@elementwise
 def ive(v: f64, x: f64) -> f64:
     """The exponentially scaled modified Bessel function of the first kind, Iᵥ(x) e^(−|x|), as
     `scipy.special.ive`, which stays finite for every `x`: about 1/√(2π|x|) for large |x|,
@@ -225,6 +230,7 @@ def ive(v: f64, x: f64) -> f64:
     return _modified(v, x, True)
 
 
+@elementwise
 def iv(v: f64, x: f64) -> f64:
     """The modified Bessel function of the first kind of real order, Iᵥ(x), as
     `scipy.special.iv` for a real `x`. NaN for a negative `x` unless `v` is a whole number, and
@@ -256,6 +262,7 @@ def _second(v: f64, x: f64, scaled: bool) -> f64:
     return bessel_k(abs(v), x, scaled)
 
 
+@elementwise
 def kve(v: f64, x: f64) -> f64:
     """The exponentially scaled modified Bessel function of the second kind, Kᵥ(x) eˣ, as
     `scipy.special.kve`: about √(π/(2x)) for large `x`. K₋ᵥ = Kᵥ.
@@ -269,6 +276,7 @@ def kve(v: f64, x: f64) -> f64:
     return _second(v, x, True)
 
 
+@elementwise
 def kv(v: f64, x: f64) -> f64:
     """The modified Bessel function of the second kind of real order, Kᵥ(x), as
     `scipy.special.kv` for a real `x`. K₋ᵥ = Kᵥ.
@@ -407,6 +415,7 @@ def kvp(v: f64, x: f64, n: int = 1) -> f64:
     return _derivative(3, v, x, n)
 
 
+@elementwise
 def jv(v: f64, z: complex128) -> complex128:
     """Jᵥ(z) of a complex `z`, as `scipy.special.jv`, by `special_bessel_hankel`. NaN wherever
     the order or a part of z is infinite or NaN.
@@ -420,6 +429,7 @@ def jv(v: f64, z: complex128) -> complex128:
     return bessel_j_complex(v, z, False)
 
 
+@elementwise
 def yv(v: f64, z: complex128) -> complex128:
     """Yᵥ(z) of a complex `z`, as `scipy.special.yv`: −∞ at z = 0 for an order of 0 or more.
 
@@ -432,6 +442,7 @@ def yv(v: f64, z: complex128) -> complex128:
     return bessel_y_complex(v, z, False)
 
 
+@elementwise
 def iv(v: f64, z: complex128) -> complex128:
     """Iᵥ(z) of a complex `z`, as `scipy.special.iv`.
 
@@ -444,6 +455,7 @@ def iv(v: f64, z: complex128) -> complex128:
     return bessel_i_complex(v, z, False)
 
 
+@elementwise
 def kv(v: f64, z: complex128) -> complex128:
     """Kᵥ(z) of a complex `z`, as `scipy.special.kv`: NaN at z = 0, as SciPy gives.
 
@@ -456,6 +468,7 @@ def kv(v: f64, z: complex128) -> complex128:
     return bessel_k_complex(v, z, False)
 
 
+@elementwise
 def jve(v: f64, z: complex128) -> complex128:
     """Jᵥ(z) e^(−|Im z|) of a complex `z`, as `scipy.special.jve`.
 
@@ -468,6 +481,7 @@ def jve(v: f64, z: complex128) -> complex128:
     return bessel_j_complex(v, z, True)
 
 
+@elementwise
 def yve(v: f64, z: complex128) -> complex128:
     """Yᵥ(z) e^(−|Im z|) of a complex `z`, as `scipy.special.yve`: NaN at z = 0.
 
@@ -480,6 +494,7 @@ def yve(v: f64, z: complex128) -> complex128:
     return bessel_y_complex(v, z, True)
 
 
+@elementwise
 def ive(v: f64, z: complex128) -> complex128:
     """Iᵥ(z) e^(−|Re z|) of a complex `z`, as `scipy.special.ive`.
 
@@ -492,6 +507,7 @@ def ive(v: f64, z: complex128) -> complex128:
     return bessel_i_complex(v, z, True)
 
 
+@elementwise
 def kve(v: f64, z: complex128) -> complex128:
     """Kᵥ(z) eᶻ of a complex `z`, as `scipy.special.kve`.
 

@@ -1,0 +1,238 @@
+"""Least squares with no value below zero: `nnls`, by the active sets of Lawson and Hanson
+("Solving Least Squares Problems", 1974, chapter 23), as in SciPy 1.18's `nnls.c` (roadmap
+3.20.4). An internal file: a program imports `nnls` from `optimize`. SLSQP's steps use it too.
+"""
+
+from math import isfinite, sqrt
+
+
+class NonNegative(Struct):
+    """The answer of `non_negative`."""
+
+    x: Array[f64, 1]
+    """The least-squares solution, no value below zero."""
+    residual: f64
+    """The length of `a @ x - b`."""
+    finished: bool
+    """Whether it ended within the limit of steps."""
+
+
+def reflector(a: InOut[Array[f64, 2]], top: int, column: int) -> f64:
+    """Turns a column of `a` from row `top` down into the Householder vector, its first value left
+    as the new diagonal, that makes the rest of it zero, as LAPACK's `dlarfgp`. Gives the factor
+    `tau`; the diagonal is not negative."""
+    rows = a.shape[0]
+    alpha = a[top, column]
+    length = 0.0
+    for i in range(top + 1, rows):
+        length = _hypotenuse(length, a[i, column])
+    if length == 0.0:
+        if alpha >= 0.0:
+            return 0.0
+        a[top, column] = -alpha
+        return 2.0
+    beta = _hypotenuse(alpha, length)
+    tau = (beta - alpha) / beta
+    share = alpha - beta
+    if alpha >= 0.0:
+        share = -length * (length / (alpha + beta))
+        tau = -share / beta
+    for i in range(top + 1, rows):
+        a[i, column] /= share
+    a[top, column] = beta
+    return tau
+
+
+def _hypotenuse(a: f64, b: f64) -> f64:
+    """The long side of a right triangle, without overflow."""
+    large = max(abs(a), abs(b))
+    small = min(abs(a), abs(b))
+    if small == 0.0:
+        return large
+    return large * sqrt(1.0 + (small / large) * (small / large))
+
+
+def reflected(
+    a: Array[f64, 2], top: int, column: int, tau: f64, values: InOut[Array[f64, 1]]
+):
+    """Applies the reflection `reflector` left in a column to an array of values."""
+    total = values[top]
+    for i in range(top + 1, a.shape[0]):
+        total += a[i, column] * values[i]
+    total *= tau
+    values[top] -= total
+    for i in range(top + 1, a.shape[0]):
+        values[i] -= total * a[i, column]
+
+
+def _solved(a: Array[f64, 2], b: Array[f64, 1], order: list[int], count: int) -> Array[f64, 1]:
+    """Solves the triangle of the first `count` columns in `order`."""
+    z = b.copy()
+    for k in range(count - 1, -1, -1):
+        z[k] /= a[k, order[k]]
+        for i in range(k):
+            z[i] -= a[i, order[k]] * z[k]
+    return z
+
+
+def _dropped(
+    a: InOut[Array[f64, 2]],
+    b: InOut[Array[f64, 1]],
+    order: InOut[list[int]],
+    place: int,
+    count: int,
+):
+    """Takes the column at `place` out of the `count` in use, turning rows to keep a triangle."""
+    leaving = order[place]
+    for j in range(place + 1, count):
+        column = order[j]
+        order[j - 1] = column
+        above = a[j - 1, column]
+        below = a[j, column]
+        length = _hypotenuse(above, below)
+        cosine = above / length if length > 0.0 else 1.0
+        sine = below / length if length > 0.0 else 0.0
+        for k in range(a.shape[1]):
+            kept = a[j - 1, k]
+            a[j - 1, k] = cosine * kept + sine * a[j, k]
+            a[j, k] = -sine * kept + cosine * a[j, k]
+        a[j - 1, column] = length
+        a[j, column] = 0.0
+        first = b[j - 1]
+        b[j - 1] = cosine * first + sine * b[j]
+        b[j] = -sine * first + cosine * b[j]
+    order[count - 1] = leaving
+
+
+def _entering(
+    a: InOut[Array[f64, 2]], b: InOut[Array[f64, 1]], order: InOut[list[int]], count: int
+) -> bool:
+    """Brings in the column that lowers the residual fastest, if one does."""
+    m, n = a.shape
+    gains = Array.zeros(n)
+    for k in range(count, n):
+        for i in range(count, m):
+            gains[k] += a[i, order[k]] * b[i]
+    while True:
+        best = 0.0
+        place = -1
+        for k in range(count, n):
+            if gains[k] > best:
+                best = gains[k]
+                place = k
+        if place < 0:
+            return False
+        column = order[place]
+        before = a[:, column].copy()
+        tau = reflector(a, count, column)
+        length = 0.0
+        for i in range(count):
+            length = _hypotenuse(length, a[i, column])
+        # A column that the others already make up has nothing left but rounding.
+        if a[count, column] > 100.0 * 2.220446049250313e-16 * length:
+            turned = b.copy()
+            reflected(a, count, column, tau, turned)
+            if turned[count] / a[count, column] > 0.0:
+                b[:] = turned
+                order[place] = order[count]
+                order[count] = column
+                for k in range(count + 1, n):
+                    values = a[:, order[k]].copy()
+                    reflected(a, count, column, tau, values)
+                    a[:, order[k]] = values
+                for i in range(count + 1, m):
+                    a[i, column] = 0.0
+                return True
+        a[:, column] = before
+        gains[place] = 0.0
+
+
+def non_negative(
+    a: InOut[Array[f64, 2]], b: InOut[Array[f64, 1]], maxiter: int
+) -> NonNegative:
+    """The `x` with no value below zero that makes `a @ x` closest to `b`. Changes both."""
+    m, n = a.shape
+    x = Array.zeros(n)
+    order = [k for k in range(n)]
+    count = 0
+    steps = 0
+    finished = True
+    while finished and count < min(m, n) and _entering(a, b, order, count):
+        count += 1
+        z = _solved(a, b, order, count)
+        while True:
+            steps += 1
+            if steps >= maxiter:
+                finished = False
+                break
+            # The farthest step towards `z` that leaves no value below zero.
+            alpha = 2.0
+            place = 0
+            for k in range(count):
+                if z[k] <= 0.0:
+                    part = -x[order[k]] / (z[k] - x[order[k]])
+                    if part < alpha:
+                        alpha = part
+                        place = k
+            if alpha == 2.0:
+                for k in range(count):
+                    x[order[k]] = z[k]
+                break
+            for k in range(count):
+                j = order[k]
+                x[j] += alpha * (z[k] - x[j])
+            while place >= 0:
+                x[order[place]] = 0.0
+                _dropped(a, b, order, place, count)
+                count -= 1
+                place = -1
+                for k in range(count - 1, -1, -1):
+                    if x[order[k]] <= 0.0:
+                        place = k
+            z = _solved(a, b, order, count)
+    residual = 0.0
+    for i in range(count, m):
+        residual = _hypotenuse(residual, b[i])
+    return NonNegative(x, residual, finished)
+
+
+def nnls(
+    A: Array[f64, 2], b: Array[f64, 1], *, maxiter: int | None = None
+) -> Raises[tuple[Array[f64, 1], f64], RuntimeError]:
+    """The `x` with no value below zero that makes `A @ x` closest to `b`, and the length of
+    `A @ x - b`, as `scipy.optimize.nnls`: for amounts that cannot be negative, such as the
+    shares of known spectra in a measured one. `maxiter` is three steps for each column unless
+    given.
+
+    # Errors
+
+    Raises `RuntimeError` if `maxiter` steps are not enough.
+
+    # Panics
+
+    Panics if `b` is not as long as `A` has rows, or either holds an infinity or a NaN.
+
+    # Examples
+
+    ```python
+    from optimize import nnls
+
+
+    def main() -> Raises[None, RuntimeError]:
+        x, residual = nnls(Array([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]]), Array([2.0, 1.0, -1.0]))
+        assert abs(x[0] - 1.5) < 1e-12 and x[1] == 0.0
+    ```
+    """
+    assert len(b) == A.shape[0], "Incompatible dimensions. The first dimension of A and `b` differ"
+    for i in range(len(b)):
+        assert isfinite(b[i]), "array must not contain infs or NaNs"
+        for j in range(A.shape[1]):
+            assert isfinite(A[i, j]), "array must not contain infs or NaNs"
+    if A.shape[1] == 0:
+        return Array.zeros(0), sqrt((b * b).sum())
+    matrix = A.copy()
+    values = b.copy()
+    found = non_negative(matrix, values, 3 * A.shape[1] if maxiter is None else maxiter)
+    if not found.finished:
+        raise RuntimeError("Maximum number of iterations reached.")
+    return found.x.copy(), found.residual

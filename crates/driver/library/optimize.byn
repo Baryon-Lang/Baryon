@@ -1,7 +1,7 @@
 """The `optimize` module: SciPy's `scipy.optimize` written in Baryon (decision 0071).
 
 This file holds the bracketing root finders of roadmap 3.20.1, `brentq`, `brenth`, `ridder` and
-`bisect`, and `curve_fit` of roadmap 3.20.2, with SciPy's calls and SciPy's bits. The root
+`bisect`, and `curve_fit` of roadmaps 3.20.2 and 3.20.17, with SciPy's calls and bits. The root
 finders find a root of `f(x, *args)` between `a` and `b`, where `f(a)` and `f(b)` have opposite
 signs. The search stops when the bracket is
 shorter than about `xtol + rtol × |x|`, or after `maxiter` iterations. The steps are in
@@ -20,9 +20,19 @@ A tolerance or limit no search can use panics with SciPy's message, where SciPy 
 """
 
 from math import inf, isfinite, isnan
+from optimize_annealing import AnnealingResult as AnnealingResult
+from optimize_annealing import dual_annealing as dual_annealing
 from optimize_assignment import linear_sum_assignment as linear_sum_assignment
+from optimize_bounded_fit import FitData, FitOptions, bounded_fit, feasible_start
+from optimize_evolution import EvolutionResult as EvolutionResult
+from optimize_evolution import differential_evolution as differential_evolution
 from optimize_gradient import BfgsResult as BfgsResult, GradientResult as GradientResult
+from optimize_hopping import HoppingResult as HoppingResult, basinhopping as basinhopping
+from optimize_hopping import brute as brute
 from optimize_lbfgsb import LbfgsbResult as LbfgsbResult
+from optimize_linear import LinearConstraint as LinearConstraint, LinprogResult as LinprogResult
+from optimize_linear import Marginals as Marginals, MilpResult as MilpResult
+from optimize_linear import linprog as linprog, milp as milp
 from optimize_lmdif import covariance, lmdif, message
 from optimize_least_squares import LeastSquaresResult as LeastSquaresResult
 from optimize_least_squares import least_squares as least_squares
@@ -31,9 +41,11 @@ from optimize_minimize import minimize as minimize
 from optimize_minimize_scalar import MinimizeScalarResult as MinimizeScalarResult
 from optimize_minimize_scalar import minimize_scalar as minimize_scalar
 from optimize_newton import newton as newton
+from optimize_nnls import nnls as nnls
 from optimize_root import RootResult as RootResult, fsolve as fsolve, root as root
 from optimize_rosen import rosen as rosen, rosen_der as rosen_der, rosen_hess as rosen_hess
 from optimize_rosen import rosen_hess_prod as rosen_hess_prod
+from optimize_slsqp import SlsqpResult as SlsqpResult
 from optimize_root_scalar import root_scalar as root_scalar
 from optimize_zeros import RootResults as RootResults
 from optimize_zeros import checked, finished, results
@@ -261,3 +273,47 @@ def curve_fit(
             for j in range(n):
                 pcov[i, j] = inf
     return (fit.x, pcov)
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]],
+    xdata: Array[f64, 1],
+    ydata: Array[f64, 1],
+    p0: Array[f64, 1] | None = None,
+    sigma: Array[f64, 1] | None = None,
+    absolute_sigma: bool = False,
+    *,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]],
+    method: Literal["trf"] = "trf",
+    ftol: f64 | None = 1e-8,
+    xtol: f64 | None = 1e-8,
+    gtol: f64 | None = 1e-8,
+    x_scale: Array[f64, 1] | None = None,
+    loss: Literal["linear", "soft_l1", "huber", "cauchy", "arctan"] = "linear",
+    f_scale: f64 = 1.0,
+    max_nfev: int | None = None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError | ValueError]:
+    """`curve_fit` with `bounds=(lower, upper)`: the parameters `popt` between them that fit
+    `f(xdata, p)` to `ydata` in the least-squares sense, and their estimated covariance `pcov`,
+    by the trust-region reflective steps of `least_squares`, as SciPy.
+
+    A bound of one element is for every parameter, and `-inf` and `inf` are no bound. Without
+    `p0` the search starts from the middle of the bounds, or 1 inside a single one, so at least
+    one of the two then has an element for each parameter. `sigma` and `absolute_sigma` are as
+    without bounds; the arguments after `method` are those of `least_squares`.
+
+    Raises `RuntimeError` with SciPy's message when `max_nfev` calls, by default 100 for each
+    parameter, are not enough, and `ValueError` when the model is not finite at the start. Panics
+    with SciPy's messages on data of the wrong length or not finite, and on bounds that are not in
+    order or leave out `p0`."""
+    assert len(ydata) > 0, "`ydata` must not be empty!"
+    finite = isfinite(xdata).all() and isfinite(ydata).all()
+    assert finite, "array must not contain infs or NaNs"
+    if sigma is not None:
+        assert len(sigma) == len(ydata), "`sigma` has incorrect shape."
+    start = feasible_start(bounds[0], bounds[1]) if p0 is None else p0.copy()
+    weights = Array.fill(len(ydata), 1.0) if sigma is None else 1.0 / sigma
+    data = FitData(xdata.copy(), ydata.copy(), weights)
+    scales: Array[f64, 1] | None = x_scale.copy() if x_scale is not None else None
+    options = FitOptions(ftol, xtol, gtol, scales, loss.copy(), f_scale, max_nfev)
+    return bounded_fit(f, data, start, bounds, absolute_sigma, options)

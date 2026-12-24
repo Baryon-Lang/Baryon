@@ -43,7 +43,7 @@ impl Place {
     pub fn is_view(&self) -> bool {
         matches!(
             self.projections.last(),
-            Some(Projection::Slice(_) | Projection::Transpose | Projection::Reshape(_))
+            Some(Projection::Slice(_) | Projection::Transpose(_) | Projection::Reshape(_))
         )
     }
 }
@@ -96,11 +96,16 @@ pub enum Projection {
     /// [`SliceInBounds`](crate::Check::SliceInBounds) check and, for a step that is not a
     /// constant, a [`NonZeroStep`](crate::Check::NonZeroStep) check with `slice: true` before it.
     Slice(Vec<SliceIndex>),
-    /// The transpose of a rank-2 `Array` or `Fixed`, `a.T`: a view of the base's memory with
-    /// its two dimensions swapped, an `Array` of rank 2 (decision 0074). Element `[i, j]` of
-    /// the view is element `[j, i]` of the base. It owns nothing and is used as a
+    /// A transpose of an `Array` or `Fixed`, `a.T` or `c.transpose(1, 2, 0)`: a view of the
+    /// base's memory with its dimensions in another order, an `Array` of the base's rank
+    /// (decision 0074). The step holds that order: dimension `k` of the view is dimension
+    /// `order[k]` of the base, so `a.T` of a matrix is `[1, 0]`, whose element `[i, j]` is
+    /// element `[j, i]` of the base. It owns nothing and is used as a
     /// [`Slice`](Projection::Slice) is.
-    Transpose,
+    ///
+    /// The order names each dimension of the base exactly once: the checker refuses any other,
+    /// and a backend may report one as unsupported.
+    Transpose(Vec<u32>),
     /// The base's elements read in a new shape, `a.reshape(shape)`: a view of an `Array` or
     /// `Fixed` whose elements lie in memory in row-major order, as an `Array` with one dimension
     /// per local, each holding that dimension's length as an `i64` (decision 0074). It owns

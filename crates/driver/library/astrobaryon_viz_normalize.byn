@@ -17,7 +17,7 @@ from astrobaryon_viz_apply import Stretch, duplicate, inverse_of, stretch_all
 from astrobaryon_viz_curves import AsinhStretch, LogStretch, SinhStretch
 from astrobaryon_viz_interval import AsymmetricPercentileInterval, Interval, ManualInterval
 from astrobaryon_viz_interval import MinMaxInterval, PercentileInterval, duplicate_interval
-from astrobaryon_viz_interval import limits_of
+from astrobaryon_viz_interval import image_limits, limits_of
 from astrobaryon_viz_steps import finite_values, flat, largest, scale_all, smallest
 from astrobaryon_viz_stretch import LinearStretch, PowerStretch, SqrtStretch
 
@@ -61,7 +61,7 @@ class ImageNormalize(Struct):
         low = vmin
         high = vmax
         if data is not None:
-            limits = _filled(vmin, vmax, interval, flat(data))
+            limits = _filled(vmin, vmax, interval, data)
             low = limits[0]
             high = limits[1]
         self.vmin = low
@@ -77,20 +77,28 @@ class ImageNormalize(Struct):
         self.vmin = limits[0]
         self.vmax = limits[1]
 
+    def _set_limits(self: InOut[Self], values: Array[f64, 2]) -> Raises[None, ValueError]:
+        """Sets a missing limit from the image `values`, as AstroPy's `_set_limits`."""
+        limits = _filled(self.vmin, self.vmax, self.interval, values)
+        self.vmin = limits[0]
+        self.vmax = limits[1]
+
     def __call__(
         self: InOut[Self], values: Array[f64, 2], clip: bool | None = None,
         invalid: f64 | None = None,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The normalized image, its rows on every core."""
         if self.vmin is None or self.vmax is None:
-            self._set_limits(flat(values))
+            self._set_limits(values)
         steps = self._steps(clip, invalid)
-        out = values.copy()
-        size = out.shape[0] * out.shape[1]
+        size = values.shape[0] * values.shape[1]
         if size < _MANY:
-            _normalize(self.stretch, steps, out.reshape(size))
-            return out
+            few = values.copy()
+            _normalize(self.stretch, steps, few.reshape(size))
+            return few
+        out: Array[f64, 2] = Array.zeros((values.shape[0], values.shape[1]))
         for row in prange(out.shape[0]):
+            out[row, :] = values[row, :]
             _normalize(self.stretch, steps, out[row, :])
         return out
 
@@ -346,6 +354,18 @@ def _filled(
         high = largest(finite) if vmax is None else vmax
         return (low, high)
     limits = limits_of(interval, values)
+    return (limits[0] if vmin is None else vmin, limits[1] if vmax is None else vmax)
+
+
+def _filled(
+    vmin: f64 | None, vmax: f64 | None, interval: Interval | None, image: Array[f64, 2],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The same for an image."""
+    if vmin is not None and vmax is not None:
+        return (vmin, vmax)
+    if interval is None:
+        return _filled(vmin, vmax, interval, flat(image))
+    limits = image_limits(interval, image)
     return (limits[0] if vmin is None else vmin, limits[1] if vmax is None else vmax)
 
 

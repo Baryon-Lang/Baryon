@@ -16,9 +16,8 @@
 //!   `internal`: LLVM drops it once every call is inlined, and may conclude as much from its body
 //!   as from the original's, which it does not for an `available_externally` one. Without these
 //!   conclusions a loop that wrote a BMP file took half as long again. One that alone calls a
-//!   large function has no copy: it is only as fast beside that one. A module
-//!   that holds only one of a function's several calls is told of the others (the `second_calls`
-//!   module).
+//!   large function has no copy: it is only as fast beside that one. A module that holds only one
+//!   of a function's several calls is told of the others (the `second_calls` module).
 //! - **The declaration of a large one says all that its definition promises**, not types alone:
 //!   which arguments it only reads, that no other pointer reaches them, and that it keeps no
 //!   pointer to them, which in a whole program LLVM works out from the body. A caller's array then

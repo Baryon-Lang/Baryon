@@ -3,7 +3,9 @@
 //! 1.14.32): the programs run and print what `NumPy` 2.5.5 gives.
 
 use super::examples::prints;
+use super::{baryon_build, package, panic_report, stderr};
 use std::io;
+use std::process::Command;
 
 /// The positions and running totals of a matrix, whole and along each axis, as `NumPy` 2.5.5
 /// gives them; a NaN is the largest and the smallest.
@@ -46,6 +48,74 @@ def main() -> None:
 (9+0j)
 ";
     prints("argmax_and_running_sums_take_an_axis", program, expected)
+}
+
+/// The running totals of three dimensions, whole and along each axis, of a view and of arrays
+/// with no elements, as `NumPy` 2.5.5 gives them (roadmap 1.14.41).
+#[test]
+fn running_sums_take_three_dimensions() -> io::Result<()> {
+    let program = "\
+def main() -> None:
+    c = Array([[[1, 2, 3], [4, 5, 6]], [[2, 0, 1], [1, 1, 2]]])
+    print(c.cumsum(axis=0))
+    print(c.cumsum(axis=1))
+    print(c.cumsum(axis=2))
+    print(c.cumprod(axis=0)[1, :, :], c.cumprod(axis=1)[:, 1, :], c.cumprod(axis=-1)[:, :, 2])
+    print(c.cumsum(), c.cumprod())
+    print(c[::-1, :, 1:].cumsum(axis=-3))
+    print(Array.zeros((0, 2, 3)).cumsum(axis=1).shape, Array.zeros((2, 0, 3)).cumsum().shape)
+";
+    let expected = "\
+[[[1 2 3]
+  [4 5 6]]
+
+ [[3 2 4]
+  [5 6 8]]]
+[[[1 2 3]
+  [5 7 9]]
+
+ [[2 0 1]
+  [3 1 3]]]
+[[[ 1  3  6]
+  [ 4  9 15]]
+
+ [[ 2  2  3]
+  [ 1  2  4]]]
+[[ 2  0  3]
+ [ 4  5 12]] [[ 4 10 18]
+ [ 2  0  2]] [[  6 120]
+ [  0   2]]
+[ 1  3  6 10 15 21 23 23 24 25 26 28] [   1    2    6   24  120  720 1440    0    0    0    0    0]
+[[[0 1]
+  [1 2]]
+
+ [[2 4]
+  [6 8]]]
+(0, 2, 3) (0,)
+";
+    prints("running_sums_take_three_dimensions", program, expected)
+}
+
+/// An axis three dimensions do not have, computed while the program runs, panics with `NumPy`'s
+/// message.
+#[test]
+fn an_axis_past_three_dimensions_panics() -> io::Result<()> {
+    let program = "\
+def main() -> None:
+    c = Array.zeros((2, 2, 2))
+    print(c.cumsum(axis=len(c) + 1))
+";
+    let directory = package("axis-past-three", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert_eq!(ran.status.code(), Some(101));
+    let report = panic_report(&ran);
+    assert!(
+        report.contains("axis 3 is out of bounds for array of dimension 3"),
+        "{report}"
+    );
+    Ok(())
 }
 
 /// The median of a whole matrix and along each axis, as `numpy.median` gives it.
