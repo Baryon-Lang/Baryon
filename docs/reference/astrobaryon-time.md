@@ -42,6 +42,8 @@ other fields are the module's own.
 | `Time.now()` | The moment the call runs, in UTC by the system's clock, with the format `datetime`: `Time.now().iso` |
 | `Time(2460690.5, format="jd")` | A number in the format named, from the number formats below |
 | `Time(2460690.0, 0.25, format="jd")` | Two numbers whose sum is the value, AstroPy's `val` and `val2`, which keep a precision one `f64` cannot |
+| `Time(t, format="mjd", scale="tt", precision=6)` | Another time, in the format, scale and precision named and in `t`'s where none is |
+| `t.copy(format="isot")`, `t.replicate(format="isot")` | The same time in another format; `t.copy()` is `t` again. AstroPy also sets `t.format = "isot"`, which Baryon does not take |
 
 | Format | Number or text | Own scale | Example |
 | --- | --- | --- | --- |
@@ -69,7 +71,8 @@ is read in that scale, which must agree with any `scale=`.
 
 The constructor raises `ValueError` with AstroPy's message for text no format reads, a date
 that does not exist, a number that is NaN or infinite, an unknown scale or format and a
-precision outside 0 to 9.
+precision outside 0 to 9. A time asked for in UT1, `Time(t, scale="ut1")`, raises it too when the
+[Earth orientation table](#ut1) cannot be read or ends before the date.
 
 ## Reading a time
 
@@ -157,6 +160,8 @@ length; `scale="utc"` raises `ValueError` with AstroPy's message.
 | `t1 - t2` | A `TimeDelta` in days, in `t1`'s scale, or TAI when `t1` is in UTC |
 | `d1 + d2`, `d1 - d2` | A `TimeDelta`; raises `ValueError` when the scales cannot meet |
 | `-d`, `d * 2.0`, `2.0 * d`, `d / 2.0` | A `TimeDelta` |
+| `d + 1.0 * u.h`, `d - 1.0 * u.h`, `1.0 * u.h + t` | The quantity as an interval of no scale, on either side of a time or an interval |
+| `d1 / d2` | How many times `d2` goes into `d1`, a quantity without a unit |
 | `t1 < t2`, `==`, and the rest | Whether one instant comes first, whatever the two scales |
 | `d1 < d2`, `==`, and the rest | Whether one interval is shorter |
 | `d < 1.0 * u.day`, and `<=`, `>`, `>=` | The same, with a quantity |
@@ -190,6 +195,9 @@ def main() -> Raises[None, ValueError]:
     print(dates.unix[0])       # 1677283200.0
 ```
 
+- **Joining them**: `Time([start, end])` puts times side by side, each moved to the first one's scale,
+  or to the one `scale=` names, in the first one's format. `Time(ts, format="jd")` and
+  `ts.copy(format="jd")` are the same times in another format.
 - **Making them**: a `list[str]` or an `Array[str, 1]` of texts in any text format one `Time`
   reads, so `Time(log.date_obs)` makes them of a frame's column, or a list or array of numbers in
   any number format, with an optional `val2` array of the same length. The arrays are copied, and
@@ -213,10 +221,13 @@ def main() -> Raises[None, ValueError]:
 - **Comparing**: `t > start`, `t <= other` and the other four give one `bool` for each time, with
   one time on the other side or as many. The other side is moved to this one's scale first, as for
   one time. So `t[t > start]` is the times after `start`.
-- **Putting them in order**: `t.min()` and `t.max()` are the earliest and the latest, `t.argmin()` and
-  `t.argmax()` their positions, `t.sort()` the times in order, a new `Time`, `t.argsort()` the
-  positions that put them so, and `t.mean()` their mean. Each uses all the digits a time holds, and
-  gives AstroPy's bits; the mean of UTC times is taken in TAI, so a leap second between them counts. No times have no earliest, latest or mean, so those stop the program.
+- **Putting them in order**: `t.min()`, `t.max()` and `t.mean()` are one `Time`, `t.sort()` the times in
+  order, `t.argmin()` and `t.argmax()` a position, and `t.argsort()` the positions in order, which
+  put another array in the same order, `flux[t.argsort()]`. Each looks past the date as one `f64`, so
+  times a picosecond apart are told apart, as in AstroPy; `sort` leaves `t` itself as it is. Times in
+  UTC are averaged in TAI, so a leap second between them counts. `min`, `max`, `mean`, `argmin` and
+  `argmax` panic for no times.
+- **Counting them**: `t.shape` is `(3,)` and `t.size` 3 for three times, as `len(t)`.
 - **Changing scale**: `t.tt`, `t.tdb`, `t.ut1` and the rest, and `t.to_scale(scale, table)`,
   run the one-time change on every element in parallel, with the path and ERFA's `dtdb` table
   found once for them all, so each element holds the bits a single time gets, at any thread
@@ -236,7 +247,8 @@ Intervals hold many too, `TimeDelta[Array[f64, 1]]`, made from many numbers or a
 `TimeDelta(steps * u.min)` or `TimeDelta(steps, format="sec")`, as the light travel time gives them,
 or as the difference of times. `jd1`, `jd2`, `jd`, `sec`, `value` and `quantity` hold one element for
 each, `scale` and `format` are shared, and `d[i]`, `d[1:3]`, `d[mask]`,
-`d[order]`, `len(d)` and a loop choose among them as among times.
+`d[order]`, `len(d)` and a loop choose among them as among times, and `min`, `max`, `mean`, `sort`,
+`argmin`, `argmax`, `argsort`, `shape` and `size` are as for times.
 
 Sums and differences take one or many on either side, element by element, each with the bits that
 [one time's arithmetic](#arithmetic-and-comparisons) gives:
@@ -248,7 +260,10 @@ Sums and differences take one or many on either side, element by element, each w
 | `ts + ds`, `ts - ds`, as many of each | Each time moved by its own interval |
 | any of these with a quantity, `t + steps * u.min` | The same, with the quantity as intervals of no scale |
 | `ts - t`, `ts - others`, `t - ts` | A `TimeDelta` of many: from the one time, or from the other time of its row, to each; or from each to the one |
-| `ds + others`, `ds - others`, `ds * 2.0`, `ds / 2.0`, `ds / (2.2 * u.day)` | As one interval's, row by row |
+| `ds + others`, `ds - others`, `ds * 2.0`, `ds / 2.0`, `ds / (2.2 * u.day)` | As one interval's, row by row; `others` may be one interval or as many, and either may stand first |
+| `d * steps`, `steps * d`, `ds * steps` | An interval for each number of the array |
+| `ds / d`, `ds / others` | How many times one goes into the other, plain numbers |
+| `ds < d`, `ds == others`, and the rest | A mask, against one interval or as many |
 | `ds < 1.0 * u.day`, and `<=`, `>`, `>=` | A mask |
 
 So the times of a camera that takes a picture every 30 seconds, and the hours since the first one, are:
@@ -272,8 +287,28 @@ def main() -> Raises[None, ValueError]:
 ```
 
 The times keep the format and precision of the times they come from. Counts that differ stop the
-program, as for two arrays. Two sets of many intervals are not compared with each other yet, and
-`t.shape` is not built.
+program, as for two arrays.
+
+The same times from an interval, the last of them, and what lies between them:
+
+```python
+from astrobaryon.time import Time, TimeDelta
+
+
+def main() -> Raises[None, ValueError]:
+    start = Time("2025-01-01 22:00:00")
+    step = TimeDelta(30.0, format="sec")
+    times = start + step * Array.arange(0.0, 4.0)
+    print(times.max(), times.mean())
+    print((times - start) / step)
+    print(Time([start, times[-1]], scale="tt"))
+```
+
+```text
+2025-01-01 22:01:30.000 2025-01-01 22:00:45.000
+[0. 1. 2. 3.]
+['2025-01-01 22:01:09.184' '2025-01-01 22:02:39.184']
+```
 
 ## Light travel time
 
@@ -372,8 +407,11 @@ def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
 | `Time(["2025-01-01 00:00:00", "2025-01-02 00:00:00"])`, `Time(array, format="jd")` | The same ([Many times at once](#many-times-at-once)) |
 | `t[i]`, `t[1:3]`, `t[mask]`, `t[order]`, `len(t)` | The same |
 | `t > start`, `t1 == t2` for many | The same |
-| `t.min()`, `t.max()`, `t.mean()`, `t.sort()`, `t.argsort()`, `t.argmin()`, `t.argmax()` | The same |
+| `Time([t1, t2])`, `Time(t, format="mjd")`, `t.copy(format="mjd")` | The same |
+| `t.format = "mjd"` | `t = t.copy(format="mjd")`, or read `t.mjd` |
+| `t.min()`, `t.max()`, `t.mean()`, `t.sort()`, `t.argsort()`, `t.shape`, `t.size` for many | The same, with no `axis=` |
 | `np.ptp(t)` | `t.max() - t.min()` |
+| `d * np.arange(n)`, `d1 / d2`, `d + 1 * u.hour` | The same, with `Array.arange(0.0, n)` and `1.0` |
 | `t1 - t2`, `t + dt * np.arange(n)`, `TimeDelta(array * u.s)` for many | The same, with `Array.arange(0.0, n)` times a unit for the steps |
 | `(t - t0) / period`, `(t - t0).to(u.day)`, `t - t0 < 1 * u.day` | The same |
 | `t.ut1`, `Time(..., scale="ut1")` | The same, from the default table at each use ([UT1](#ut1)) |
@@ -413,8 +451,8 @@ These also differ from AstroPy, each on purpose:
   message, and gives a date of no meaning in the other scales.
 - **Day-of-year text of a year outside 1 to 9999 is `"?"`**, as `iso` gives for a date ERFA
   cannot write; AstroPy raises there.
-- **`t.value` is not built**, since its type would depend on the format; read the format's own
-  member, `t.jd`, `t.unix`, `t.yday` and the rest.
+- **`t.value` and `t.to_value("mjd")` are not built**, since their type would depend on the format;
+  read the format's own member, `t.jd`, `t.unix`, `t.yday` and the rest.
 - **A "dubious" year warns once for each `erfa` routine.** A UTC date before 1960 or past the
   leap-second table's reach gives AstroPy's `ErfaWarning`s, `yielded 2 of "dubious year"` for two
   such dates of an array ([Errors and warnings](erfa.md#errors-and-warnings)). AstroPy can call a
