@@ -3,7 +3,7 @@
 3.20.4). An internal file: a program imports `nnls` from `optimize`. SLSQP's steps use it too.
 """
 
-from math import sqrt
+from math import isfinite, sqrt
 
 
 class NonNegative(Struct):
@@ -210,7 +210,7 @@ def nnls(
 
     # Panics
 
-    Panics if `b` is not as long as `A` has rows.
+    Panics if `b` is not as long as `A` has rows, or either holds an infinity or a NaN.
 
     # Examples
 
@@ -224,6 +224,10 @@ def nnls(
     ```
     """
     assert len(b) == A.shape[0], "Incompatible dimensions. The first dimension of A and `b` differ"
+    for i in range(len(b)):
+        assert isfinite(b[i]), "array must not contain infs or NaNs"
+        for j in range(A.shape[1]):
+            assert isfinite(A[i, j]), "array must not contain infs or NaNs"
     if A.shape[1] == 0:
         return Array.zeros(0), sqrt((b * b).sum())
     matrix = A.copy()
