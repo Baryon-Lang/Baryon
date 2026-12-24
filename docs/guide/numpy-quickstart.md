@@ -102,9 +102,9 @@ $ baryon run quickstart
 | `for i in a:`, `print(i**(1 / 3.))` | `for i in a:`, `print(i ** (1 / 3.0))` | |
 | `np.fromfunction(f, (5, 4), dtype=np.int_)` | `Array([[10 * x + y for y in range(4)] for x in range(5)])` | |
 | `b[2, 3]`, `b[0:5, 1]`, `b[:, 1]`, `b[1:3, :]` | `b[2, 3]`, `b[0:5, 1]`, `b[:, 1]`, `b[1:3, :]` | |
-| `b[-1]` | `b[-1, :]` | One place for each dimension |
+| `b[-1]` | `b[-1]` | |
 | `c[1, ...]`, `c[..., 2]` | `c[1, :, :]`, `c[:, :, 2]` | |
-| `for row in b:` | `for i in range(b.shape[0]):` | The row is `b[i, :]` |
+| `for row in b:` | `for i in range(b.shape[0]):` | The row is `b[i]` |
 | `for element in b.flat:` | `for element in b.reshape(-1):` | |
 
 ## Shape manipulation
@@ -133,7 +133,7 @@ array has one owner, so it cannot happen by accident. The rules are in
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
 | `b = a`, then `b is a` | | `b = a` hands the array to `b`, and using `a` after it is an error |
-| `def f(x):`, `f(a)` | `def show(row: Array[i64, 1]) -> None:`, `show(b[i, :])` | A call borrows the array and copies nothing, as in NumPy |
+| `def f(x):`, `f(a)` | `def show(row: Array[i64, 1]) -> None:`, `show(b[i])` | A call borrows the array and copies nothing, as in NumPy |
 | `c = a.view()`, `c = c.reshape((2, 6))`, `c[0, 4] = 1234` | `a.reshape(2, 6)[0, 4] = 1234` | `a` changes, as in NumPy |
 | `s = a[:, 1:3]`, `s[:] = 10` | `a[:, 1:3] = 10` | |
 | `d = a.copy()`, `d[0, 0] = 9999` | `d = a.copy()`, `d[0, 0] = 9999` | |

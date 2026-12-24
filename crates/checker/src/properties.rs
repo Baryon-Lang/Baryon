@@ -16,8 +16,8 @@ use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Mode, TypeDb};
 
-/// The methods `file` marks `@property`, each found by its `Name` node. Cached until the file's tree
-/// changes.
+/// The methods `file` marks `@property`, each found by its `Name` node. Cached until the file's
+/// tree changes.
 ///
 /// Cost: one pass over the file's classes and their methods.
 #[salsa::tracked(returns(ref))]
