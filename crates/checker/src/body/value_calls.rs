@@ -2,7 +2,7 @@
 //! function (decision 0026), and a struct with `__call__` (decision 0058), whether the value is
 //! a name, a field or the result of another call. A `T | None` called is reported as a value
 //! that may be `None`, and anything else called is an error that names the expression and its
-//! type.
+//! type. A call of an attribute that names no function goes to a method from here.
 
 use super::calls::Arguments;
 use super::{Body, relations};
@@ -11,6 +11,22 @@ use syntax::NodeId;
 use types::{Callee, Mode, Parameter, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
+    /// The call of an attribute that names no item, `function`: a class method of `fits`, a
+    /// reduction of a grouping, or else a method of the value before the dot.
+    pub(super) fn attribute_call(
+        &mut self,
+        node: NodeId,
+        function: NodeId,
+        arguments: &Arguments,
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
+        if let Some(table) = self.fits_from_columns(node, function, arguments) {
+            return table;
+        }
+        let grouped = self.grouped_call(node, function, arguments);
+        grouped.unwrap_or_else(|| self.method_call(node, function, arguments, expected))
+    }
+
     /// A call to a value, such as a `Callable` parameter or a struct with `__call__`. `node` is
     /// the call and `function` the expression called.
     pub(super) fn call_value(

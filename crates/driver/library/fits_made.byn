@@ -9,8 +9,8 @@ read, and of a table asks `hdu_table_plan`, then `hdu_table_read`.
 
 import os
 
-from fits_make import bitpix_of, image_header, stored, table_header, zero_of
-from fits_open import HDU, hdu_made, joined
+from fits_make import bitpix_of, image_header, joined, stored, table_header, zero_of
+from fits_open import HDU, hdu_made
 from fits_tiles import tiles
 from fits_tiles_header import data_bytes, header_in, text, value
 from frame_fits import fits_table_cards, fits_table_columns
