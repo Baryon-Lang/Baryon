@@ -276,6 +276,7 @@ mod jpeg;
 mod jpl_ephemeris;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod kept_memory;
+mod kept_programs;
 mod kernels;
 mod lambdas;
 mod large_fixed;
