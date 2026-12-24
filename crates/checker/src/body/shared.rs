@@ -251,14 +251,30 @@ impl Body<'_> {
     fn not_a_reduction(&mut self, parallel: &Parallel, access: &Access) {
         let noun = parallel.kind.noun();
         let name = self.tree.text(access.node, self.text);
+        let holder = match self.tree.kind(access.node) {
+            SyntaxKind::Subscript => self.tree.child(access.node, Role::Value),
+            _ => Some(access.node),
+        };
+        let grows = holder
+            .and_then(|holder| self.typed.expression(holder))
+            .is_some_and(|ty| {
+                matches!(ty.kind(self.db), TypeKind::List(_) | TypeKind::Dict { .. })
+            });
         let mut diagnostic = Diagnostic::error(format!(
             "iterations of this {noun} all write `{name}`"
         ))
         .with_primary(self.tree.span(access.node), "not a reduction")
         .with_secondary(self.tree.span(parallel.call), parallel.kind.together())
-        .with_note(format!(
-            "a shared variable is written in a {noun} only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`",
-        ))
+        .with_note(if grows {
+            "several iterations run at once, so none may add to a shared collection; make an array \
+             before the loop, `results = Array.zeros(n)`, and let each iteration write its own \
+             element, `results[i] = ...`"
+                .to_owned()
+        } else {
+            format!(
+                "a shared variable is written in a {noun} only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`",
+            )
+        })
         .with_note("to keep a value for one iteration, assign a new variable inside the loop");
         if self.typed.expression(access.node).is_some_and(|ty| {
             matches!(ty.kind(self.db), TypeKind::Struct(nominal)

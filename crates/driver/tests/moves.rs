@@ -122,7 +122,7 @@ def looped(u: Array[f64, 1], n: i64) -> f64:
    |
 12 |     b = a
    |         - `a` moved here
-   = note: to keep both, move a copy: `a.copy()`
+   = note: a value has one owner, so once it is moved `a` no longer holds it; to keep both, move a copy: `b = a.copy()`
 
 error: `c` was moved
   --> main.byn:18:22
@@ -133,7 +133,7 @@ error: `c` was moved
    |
 15 |         consume(c)
    |                 - `c` moved here
-   = note: to keep both, move a copy: `c.copy()`
+   = note: a value has one owner, so once it is moved `c` no longer holds it; to keep both, move a copy: `consume(c.copy())`
 
 error: `atoms` was moved
   --> main.byn:18:32
@@ -144,42 +144,42 @@ error: `atoms` was moved
    |
 17 |     x = atoms.positions
    |         --------------- `atoms` moved here
-   = note: to keep both, move a copy: `atoms.positions.copy()`
+   = note: a value has one owner, so once it is moved `atoms` no longer holds it; to keep both, move a copy: `x = atoms.positions.copy()`
 
 error: `v` is borrowed from the caller as `InOut`, so it cannot be moved
   --> main.byn:22:9
    |
 22 |     w = v
    |         ^ moved here
-   = note: move a copy instead: `v.copy()`, or assign it a new value in place
+   = note: move a copy instead: `w = v.copy()`, or assign it a new value in place
 
 error: `u` is borrowed from the caller, so it cannot be moved
   --> main.byn:23:12
    |
 23 |     return u
    |            ^ moved here
-   = note: move a copy instead: `u.copy()`, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `return u.copy()`, or take it over with `u: Owned[Array[f64, 1]]`
 
-error: a value cannot be moved out of an element
+error: `rows[0]` belongs to `rows`, so it cannot be moved out
   --> main.byn:27:13
    |
 27 |     first = rows[0]
    |             ^^^^^^^ moved out of an element
-   = note: move a copy instead: `rows[0].copy()`
+   = note: move a copy instead: `first = rows[0].copy()`; changing the copy leaves `rows` as it is
 
 error: a slice of an array cannot be kept
   --> main.byn:28:14
    |
 28 |     column = grid[:, 0]
    |              ^^^^^^^^^^ a view of the array's memory
-   = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `grid[:, 0].copy()`
+   = note: a slice shows part of an array and holds no numbers of its own; to keep it, copy it: `column = grid[:, 0].copy()`
 
 error: `work` is moved in one pass of the loop and read in the next
   --> main.byn:36:26
    |
 36 |         total += consume(work)
    |                          ^^^^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass"
+   = note: the first pass moves the value on, so the next has none; move a copy: `total += consume(work.copy())`, or give `work` a new value on every path before the next pass"
     );
 }
 
@@ -210,33 +210,33 @@ def run(people: Owned[list[Person]], teams: Owned[list[Team]]) -> int:
 ";
     assert_eq!(
         check_one(program),
-        "error: a value cannot be moved out of an element
+        "error: `people[0].name` belongs to `people`, so it cannot be moved out
   --> main.byn:10:13
    |
 10 |     first = people[0].name
    |             ^^^^^^^^^^^^^^ moved out of an element
-   = note: move a copy instead: `people[0].name.copy()`
+   = note: move a copy instead: `first = people[0].name.copy()`
 
-error: a value cannot be moved out of an element
+error: `teams[0].lead.name` belongs to `teams`, so it cannot be moved out
   --> main.byn:11:12
    |
 11 |     lead = teams[0].lead.name
    |            ^^^^^^^^^^^^^^^^^^ moved out of an element
-   = note: move a copy instead: `teams[0].lead.name.copy()`
+   = note: move a copy instead: `lead = teams[0].lead.name.copy()`
 
-error: a value cannot be moved out of an element
+error: `people[1].name` belongs to `people`, so it cannot be moved out
   --> main.byn:13:18
    |
 13 |     names.append(people[1].name)
    |                  ^^^^^^^^^^^^^^ moved out of an element
-   = note: move a copy instead: `people[1].name.copy()`
+   = note: move a copy instead: `names.append(people[1].name.copy())`
 
-error: a value cannot be moved out of an element
+error: `people[0].name` belongs to `people`, so it cannot be moved out
   --> main.byn:14:14
    |
 14 |     twice = [people[0].name for _ in range(2)]
    |              ^^^^^^^^^^^^^^ moved out of an element
-   = note: move a copy instead: `people[0].name.copy()`"
+   = note: move a copy instead: `twice = [people[0].name.copy() for _ in range(2)]`"
     );
 }
 
@@ -280,21 +280,21 @@ def keep(kept: InOut[list[str]], box: InOut[Box]) -> str:
    |
 11 |         kept.append(word)
    |                     ^^^^ moved here
-   = note: to keep the element, keep a copy: `word.copy()`
+   = note: to keep the element, keep a copy: `kept.append(word.copy())`
 
 error: `word` borrows an element of `words(3)`, so it cannot be moved
   --> main.byn:12:20
    |
 12 |         box.name = word
    |                    ^^^^ moved here
-   = note: to keep the element, keep a copy: `word.copy()`
+   = note: to keep the element, keep a copy: `box.name = word.copy()`
 
 error: `row` borrows an element of `[[1], [2]]`, so it cannot be moved
   --> main.byn:16:21
    |
 16 |         rows.append(row)
    |                     ^^^ moved here
-   = note: to keep the element, keep a copy: `row.copy()`
+   = note: to keep the element, keep a copy: `rows.append(row.copy())`
 
 error: `row` borrows an element of `[[1], [2]]`, so it cannot be changed
   --> main.byn:17:9
@@ -308,14 +308,14 @@ error: `w` borrows an element of `words(2)`, so it cannot be moved
    |
 18 |     again = [w for w in words(2)]
    |              ^ moved here
-   = note: to keep the element, keep a copy: `w.copy()`
+   = note: to keep the element, keep a copy: `again = [w.copy() for w in words(2)]`
 
 error: `text` borrows an element of `enumerate(words(2))`, so it cannot be moved
   --> main.byn:21:16
    |
 21 |         return text
    |                ^^^^ moved here
-   = note: to keep the element, keep a copy: `text.copy()`"
+   = note: to keep the element, keep a copy: `return text.copy()`"
     );
 }
 
@@ -364,7 +364,7 @@ error: `a` was moved
    |
 24 |     first = a if long else b
    |             - `a` moved here
-   = note: to keep both, move a copy: `a.copy()`"
+   = note: a value has one owner, so once it is moved `a` no longer holds it; to keep both, move a copy: `first = a.copy() if long else b`"
     );
 }
 
@@ -403,7 +403,7 @@ error: `t` is borrowed from the caller, so it cannot be moved
    |
 10 |     return t
    |            ^ moved here
-   = note: move a copy instead: `(t[0].copy(), t[1])`, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `return (t[0].copy(), t[1])`, or take it over with `t: Owned[tuple[list[f64], int]]`
 
 error: `t` was moved
   --> main.byn:16:11
@@ -414,7 +414,7 @@ error: `t` was moved
    |
 15 |     print(keep(t))
    |                - `t` moved here
-   = note: to keep both, move a copy: `(t[0].copy(), (t[1][0].copy(), t[1][1]), t[2])`
+   = note: a value has one owner, so once it is moved `t` no longer holds it; to keep both, move a copy: `print(keep((t[0].copy(), (t[1][0].copy(), t[1][1]), t[2])))`
 
 error: `o` was moved
   --> main.byn:19:11
@@ -425,7 +425,7 @@ error: `o` was moved
    |
 18 |     print(keep_some(o))
    |                     - `o` moved here
-   = note: to keep both, move a copy: `o.copy() if o is not None else None`, and annotate the target as `list[f64] | None` if you assign it"
+   = note: a value has one owner, so once it is moved `o` no longer holds it; to keep both, move a copy: `o.copy() if o is not None else None`, and annotate the target as `list[f64] | None` if you assign it"
     );
 }
 

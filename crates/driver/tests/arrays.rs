@@ -170,6 +170,7 @@ error: expected `i64`, found `f64`
   |
 6 |     counts.append(1.5)
   |                   ^^^ the list holds `i64`
+  = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: `list[i64]` has no method `push`
  --> main.byn:7:5
@@ -441,6 +442,7 @@ error: expected `i64`, found `f64`
   |
 6 |     f = a.std(ddof=0.5)
   |                    ^^^ `ddof` is `i64`
+  = note: say how it becomes whole: `int(0.5)` drops the fraction, `round(0.5)` rounds
 
 error: `mean` along an axis of `Array[i64, 2]` is not built
  --> main.byn:7:9

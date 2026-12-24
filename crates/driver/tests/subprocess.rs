@@ -228,6 +228,6 @@ error: `s` was moved
    |
 19 |         subprocess.run(take(s), input=fail())
    |                             - `s` moved here
-   = note: to keep both, move a copy: `s.copy()`"
+   = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `subprocess.run(take(s.copy()), input=fail())`"
     );
 }

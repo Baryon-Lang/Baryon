@@ -45,7 +45,7 @@ const REFUSED: &str = r#"error: `d` is a read-only parameter, so it cannot be ch
   |
 5 |     return len(d["a"])
   |                ^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = d.copy()`
+  = note: to change the caller's value, declare `d: InOut[defaultdict[str, list[int]]]`; to change a copy, start with `work = d.copy()`
 
 error: `d` cannot be changed while a loop goes over it
   --> main.byn:11:9
@@ -56,7 +56,7 @@ error: `d` cannot be changed while a loop goes over it
    |
 10 |     for k in d:
    |              - the loop goes over `d` here
-   = note: loop over the indices instead: `for i in range(len(d)):`
+   = note: loop over a copy instead: `for k in d.copy():`
 
 error: `d` cannot be changed while a loop goes over it
   --> main.byn:11:9
@@ -67,7 +67,7 @@ error: `d` cannot be changed while a loop goes over it
    |
 10 |     for k in d:
    |              - the loop goes over `d` here
-   = note: loop over the indices instead: `for i in range(len(d)):`
+   = note: loop over a copy instead: `for k in d.copy():`
 
 error: `defaultdict(list)` makes a `list`, but the values here are `i64`
   --> main.byn:12:44

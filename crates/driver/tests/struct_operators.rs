@@ -169,7 +169,7 @@ def main():
   |
 5 |         return self
   |                ^^^^ moved here
-  = note: move a copy instead: `self.copy()`, or assign it a new value in place
+  = note: move a copy instead: `return self.copy()`, or assign it a new value in place
 
 error: an in-place operator method returns nothing: `__isub__`
   --> main.byn:11:5
@@ -207,7 +207,7 @@ def main():
   |
 9 |     v += w
   |     ^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = v.copy()`
+  = note: to change the caller's value, declare `v: InOut[V]`; to change a copy, start with `work = v.copy()`
 
 error: `a` is changed by this call and also passed to it
   --> main.byn:14:10
@@ -363,7 +363,7 @@ def frozen(v: V):
    |
 21 |     c = a + b
    |             - `b` moved here
-   = note: to keep both, move a copy: `b.copy()`
+   = note: a value has one owner, so once it is moved `b` no longer holds it; to keep both, move a copy: `c = a + b.copy()`
 
 error: `a` is moved by this call and also passed to it
   --> main.byn:23:9
@@ -387,26 +387,26 @@ error: `e` is changed by a call in this statement and is also used in it
    |                     ----- this call changes `e`
    = note: the rest of the statement may see `e` before or after the call; compute one of them in a statement of its own: `value = c - e`
 
-error: a value cannot be moved out of an element
+error: `vs[0]` belongs to `vs`, so it cannot be moved out
   --> main.byn:27:13
    |
 27 |     f = c + vs[0]
    |             ^^^^^ moved out of an element
-   = note: move a copy instead: `vs[0].copy()`
+   = note: move a copy instead: `f = c + vs[0].copy()`; changing the copy leaves `vs` as it is
 
 error: `v` is a read-only parameter, so it cannot be changed
   --> main.byn:31:5
    |
 31 |     v += V([1.0])
    |     ^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = v.copy()`
+   = note: to change the caller's value, declare `v: InOut[V]`; to change a copy, start with `work = v.copy()`
 
 error: `v` is a read-only parameter, so it cannot be changed
   --> main.byn:32:22
    |
 32 |     print(V([1.0]) - v)
    |                      ^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = v.copy()`"
+   = note: to change the caller's value, declare `v: InOut[V]`; to change a copy, start with `work = v.copy()`"
     );
 }
 

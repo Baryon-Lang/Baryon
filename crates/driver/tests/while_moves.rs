@@ -171,70 +171,70 @@ const EXPECTED: &str = r"error: `s` is moved in one pass of the loop and read in
    |
 40 |         eat(s)
    |             ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; move a copy: `eat(s.copy())`, or give `s` a new value on every path before the next pass
 
 error: `s` is moved in one pass of the loop and read in the next
   --> main.byn:49:19
    |
 49 |         xs.append(s)
    |                   ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; move a copy: `xs.append(s.copy())`, or give `s` a new value on every path before the next pass
 
 error: `k` is moved in one pass of the loop and read in the next
   --> main.byn:58:24
    |
 58 |         n += eat_token(k)
    |                        ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; a copy of `Token` cannot be made; restructure so the value has one owner, or give `k` a new value on every path before the next pass
 
 error: `s` is moved in one pass of the loop and read in the next
   --> main.byn:66:13
    |
 66 |         eat(s)
    |             ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; move a copy: `eat(s.copy())`, or give `s` a new value on every path before the next pass
 
 error: `o` is moved in one pass of the loop and read in the next
   --> main.byn:76:17
    |
 76 |         eat_res(o)
    |                 ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; move a copy: `eat_res(o.copy())`, or give `o` a new value on every path before the next pass
 
 error: `s` is moved in one pass of the loop and read in the next
   --> main.byn:88:13
    |
 88 |         eat(s)
    |             ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; move a copy: `eat(s.copy())`, or give `s` a new value on every path before the next pass
 
 error: `s` is moved in one pass of the loop and read in the next
   --> main.byn:98:17
    |
 98 |             eat(s)
    |                 ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; move a copy: `eat(s.copy())`, or give `s` a new value on every path before the next pass
 
 error: `s` is moved in one pass of the loop and read in the next
   --> main.byn:98:17
    |
 98 |             eat(s)
    |                 ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; move a copy: `eat(s.copy())`, or give `s` a new value on every path before the next pass
 
 error: `s` is moved in one pass of the loop and read in the next
    --> main.byn:110:17
     |
 110 |             eat(s)
     |                 ^ moved here, inside a loop
-    = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+    = note: the first pass moves the value on, so the next has none; move a copy: `eat(s.copy())`, or give `s` a new value on every path before the next pass
 
 error: `s` is moved in one pass of the loop and read in the next
    --> main.byn:118:13
     |
 118 |         z = s
     |             ^ moved here, inside a loop
-    = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+    = note: the first pass moves the value on, so the next has none; move a copy: `z = s.copy()`, or give `s` a new value on every path before the next pass
 
 error: `s` was moved
    --> main.byn:120:11
@@ -245,7 +245,7 @@ error: `s` was moved
     |
 118 |         z = s
     |             - `s` moved here
-    = note: to keep both, move a copy: `s.copy()`";
+    = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `z = s.copy()`";
 
 /// A move in a `while` body is seen by the next pass, the condition and the code after the loop.
 #[test]
@@ -322,6 +322,6 @@ fn a_move_before_leaving_the_loop_is_not_read_by_a_next_pass() {
    |
 42 |         eat(s)
    |             - `s` moved here
-   = note: to keep both, move a copy: `s.copy()`"
+   = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `eat(s.copy())`"
     );
 }

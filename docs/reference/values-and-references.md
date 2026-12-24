@@ -150,7 +150,7 @@ error: `a` was moved
    |
 11 |     b = a
    |         - `a` moved here
-   = note: to keep both, move a copy: `a.copy()`
+   = note: a value has one owner, so once it is moved `a` no longer holds it; to keep both, move a copy: `b = a.copy()`
 ```
 
 A variable moved on only one branch of an `if` counts as moved after it, and so does one moved in a
@@ -186,7 +186,7 @@ error: `u` is borrowed from the caller, so it cannot be moved
    |
 23 |     return u
    |            ^ moved here
-   = note: move a copy instead: `u.copy()`, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `return u.copy()`, or take it over with `u: Owned[Array[f64, 1]]`
 ```
 
 The copy a note suggests is one that compiles. A tuple has no `copy` method yet, so for a tuple
@@ -216,12 +216,12 @@ A character of a text is no such element: `text[i]` makes a new `str`, so `c = t
 ([Strings](types.md#indexing-slicing-and-methods)).
 
 ```text
-error: a value cannot be moved out of an element
+error: `people[0].name` belongs to `people`, so it cannot be moved out
  --> main.byn:7:13
   |
 7 |     first = people[0].name
   |             ^^^^^^^^^^^^^^ moved out of an element
-  = note: move a copy instead: `people[0].name.copy()`
+  = note: move a copy instead: `first = people[0].name.copy()`
 ```
 
 ### Tuple assignment
@@ -320,7 +320,7 @@ error: `values` is a read-only parameter, so it cannot be changed
   |
 3 |     values.append(0.0)
   |     ^^^^^^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = values.copy()`
+  = note: to change the caller's value, declare `values: InOut[list[f64]]`; to change a copy, start with `work = values.copy()`
 ```
 
 ## Methods
@@ -499,7 +499,7 @@ error: `values` cannot be changed while a loop goes over it
   |
 2 |     for v in values:
   |              ------ the loop goes over `values` here
-  = note: loop over the indices instead: `for i in range(len(values)):`
+  = note: loop over a copy instead: `for v in values.copy():`
 ```
 
 A loop variable that borrows a non-copy element cannot be changed or moved either; keep a copy,

@@ -13,7 +13,7 @@
 //!   |
 //! 2 |     for v in values:
 //!   |              ------ the loop goes over `values` here
-//!   = note: loop over the indices instead: `for i in range(len(values)):`
+//!   = note: loop over a copy instead: `for v in values.copy():`
 //! ```
 
 use super::Body;
@@ -382,12 +382,13 @@ impl<'db> Body<'db> {
             .with_note(if verb == "moved" {
                 let moved = self.tree.text(node, self.text);
                 let part = if node == root { "element" } else { "value" };
-                format!("to keep the {part}, keep a copy: `{moved}.copy()`")
+                let copy = self.line_with(node, &format!("{moved}.copy()"));
+                format!("to keep the {part}, keep a copy: `{copy}`")
             } else if self.place_root(collection).is_none() {
                 format!("work on a copy: `{name}.copy()`")
             } else {
                 format!(
-                    "work on a copy, `{name}.copy()`, or loop over the indices to change the element: `for i in range(len({collection_name})):`"
+                    "work on a copy, `{name}.copy()`, or, to change the element, loop over the indices, `for i in range(len({collection_name})):`, and use `{collection_name}[i]`"
                 )
             })
         } else {
@@ -399,9 +400,7 @@ impl<'db> Body<'db> {
                 self.tree.span(collection),
                 format!("the loop goes over `{collection_name}` here"),
             )
-            .with_note(if self.is_dict(collection) {
-                format!("loop over a copy instead: `for k in {collection_name}.copy():`")
-            } else if self
+            .with_note(if self
                 .typed
                 .expression(collection)
                 .is_some_and(|ty| self.dunder_method(ty, "__next__").is_some())
@@ -413,8 +412,16 @@ impl<'db> Body<'db> {
                 format!(
                     "read the lines first, then loop over them: `for line in {collection_name}.readlines():`"
                 )
-            } else {
+            } else if self.tree.kind(node) == SyntaxKind::Subscript && self.has_indices(collection) {
                 format!("loop over the indices instead: `for i in range(len({collection_name})):`")
+            } else {
+                // `xs.remove(x)` or `xs.append(x)`: indices would run past the end of a list
+                // that shrinks, and a dict has none.
+                let copy = format!("{collection_name}.copy()");
+                format!(
+                    "loop over a copy instead: `{}`",
+                    self.line_with(collection, &copy)
+                )
             })
         };
         self.lowerer.diagnostics.push(diagnostic);
@@ -474,11 +481,12 @@ impl<'db> Body<'db> {
         )
     }
 
-    /// Whether the expression `node` was typed as a `dict`, whose loops have no indices.
-    fn is_dict(&self, node: NodeId) -> bool {
+    /// Whether the expression `node` was typed as a list or an array, whose elements a loop can
+    /// also reach by index; a `dict` has keys instead.
+    fn has_indices(&self, node: NodeId) -> bool {
         matches!(
             self.typed.expression(node).map(|ty| ty.kind(self.db)),
-            Some(TypeKind::Dict { .. })
+            Some(TypeKind::List(_) | TypeKind::Array { .. } | TypeKind::Fixed { .. })
         )
     }
 

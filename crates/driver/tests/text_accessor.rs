@@ -134,6 +134,7 @@ error: dict values must share one type, found `str` and `i64`
   |
 9 |     print(a.replace({"a": 1}))
   |                           ^ a different type
+  = note: a dict maps every key to one type; for facts about one thing, write a class with a field for each: `class Star(Struct):`
 
 error: `replace` takes a value and what to put in its place
   --> main.byn:10:11

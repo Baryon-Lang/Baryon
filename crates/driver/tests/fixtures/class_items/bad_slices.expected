@@ -57,7 +57,7 @@ error: a slice of an array cannot be kept
    |
 26 |     a = f[s]
    |         ^^^^ a view of the array's memory
-   = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `f[s].copy()`
+   = note: a slice shows part of an array and holds no numbers of its own; to keep it, copy it: `a = f[s].copy()`
 
 error: a slice of a `list[list[str]]` would copy elements that own memory
   --> main.byn:29:10

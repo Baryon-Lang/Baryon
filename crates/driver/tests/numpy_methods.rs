@@ -76,9 +76,7 @@ error: a bound of `clip` is a whole number or a float, found `str`
 
 error: expected `i64`, found `f64`
  --> main.byn:5:19
-  |
-5 |     print(a.round(1.5))
-  |                   ^^^ the decimal places are `i64`
+  |\n5 |     print(a.round(1.5))\n  |                   ^^^ the decimal places are `i64`\n  = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: `round` takes one whole number, the decimal places to keep
  --> main.byn:6:11

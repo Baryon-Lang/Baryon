@@ -344,6 +344,6 @@ error: `s` was moved
   |
 6 |     v = os.getenv(\"NAME\", s)
   |                           - `s` moved here
-  = note: to keep both, move a copy: `s.copy()`"
+  = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `v = os.getenv(\"NAME\", s.copy())`"
     );
 }

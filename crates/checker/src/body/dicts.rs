@@ -86,7 +86,10 @@ impl<'db> Body<'db> {
                             "dict {what} must share one type, found {}",
                             self.found_pair(first, found)
                         );
-                        self.lowerer.error(part, &message, "a different type", None);
+                        let hint = "a dict maps every key to one type; for facts about one thing, \
+                                    write a class with a field for each: `class Star(Struct):`";
+                        self.lowerer
+                            .error(part, &message, "a different type", Some(hint));
                     }
                     Some(_) => {}
                 }

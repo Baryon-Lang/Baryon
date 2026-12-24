@@ -330,7 +330,7 @@ error: `e` was moved
    |
 24 |         m = e.msg
    |             ----- `e` moved here
-   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.msg.copy()`
+   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `m = e.msg.copy()`
 
 error: `e` was moved
   --> main.byn:33:9
@@ -341,7 +341,7 @@ error: `e` was moved
    |
 32 |         g = e
    |             - `e` moved here
-   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.copy()`
+   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `g = e.copy()`
 
 error: `e` was moved
   --> main.byn:42:9
@@ -352,7 +352,7 @@ error: `e` was moved
    |
 41 |             eat(e.msg)
    |                 ----- `e` moved here
-   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.msg.copy()`";
+   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `eat(e.msg.copy())`";
 
 /// A bare `raise` after the `except` block assigns its name a new value is an error (card
 /// 107): Python raises the error caught, and the block no longer holds it. `raise e` after
