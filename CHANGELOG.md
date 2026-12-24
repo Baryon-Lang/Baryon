@@ -11,6 +11,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `@` in a function with a `[T: Float]` parameter, between arrays of that type
+  ([Generics](docs/reference/generics.md#generics), roadmap 3.10.16).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
@@ -662,6 +664,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **`linalg.solve`, `inv`, `det`, `lu_factor` and `cholesky` of large matrices are 3 to 7 times
+  faster**, and use every core. On one core `solve` with a 1000 by 1000 matrix takes 32 ms where it
+  took 104, `inv` 107 ms where it took 653, and `cholesky` 22 ms where it took 83. The last digits
+  of a result can differ from before: past 160 rows, and for `inv` and a matrix of right-hand
+  sides from 17. They are as close: the largest residuals, in units of `f64`'s epsilon, went from
+  4.9 to 4.7 for `solve` (NumPy 4.4), 5.7 to 5.0 for `inv` (5.3) and 4.2 to 1.9 for `cholesky` (0.43),
+  over matrices of 1000 rows with condition 10 and 10¹²
+  ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.16).
 - **`@` of two `f32` or `f64` matrices is 4 to 22 times faster**, with the same bits as before: in
   cache blocks, in the widest vector registers of the processor it runs on, and on every core.
   Two 1000 × 1000 matrices take 45 ms on one core and 13 ms on four, from 277 ms
