@@ -1132,9 +1132,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/array-methods.md#reductions-along-an-axis), roadmap 1.14.37).
 - `Array.flip` takes an array of rank 3: `Array.flip(photo, axis=1)` mirrors a colour image
   ([reference](docs/reference/array-order.md#reversing), roadmap 1.14.38).
-
-### Changed
-
+- `@` in a function with a `[T: Float]` parameter, between arrays of that type
+  ([Generics](docs/reference/generics.md#generics), roadmap 3.10.16).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is
@@ -1565,6 +1564,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   back the same; a million separations 0.05 s from 0.12; and the pairs within 0.2 degrees in two
   sets of 100,000 positions 0.12 s from 0.30 ([Cost](docs/reference/sky-matching.md#cost), roadmap
   4.2.14.14).
+- **`linalg.solve`, `inv`, `det`, `lu_factor` and `cholesky` of large matrices are 3 to 7 times
+  faster**, and use every core. On one core `solve` with a 1000 by 1000 matrix takes 32 ms where it
+  took 104, `inv` 107 ms where it took 653, and `cholesky` 22 ms where it took 83. The last digits
+  of a result can differ from before: past 160 rows, and for `inv` and a matrix of right-hand
+  sides from 17. They are as close: the largest residuals, in units of `f64`'s epsilon, went from
+  4.9 to 4.7 for `solve` (NumPy 4.4), 5.7 to 5.0 for `inv` (5.3) and 4.2 to 1.9 for `cholesky` (0.43),
+  over matrices of 1000 rows with condition 10 and 10¹²
+  ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.16).
 
 ### Fixed
 

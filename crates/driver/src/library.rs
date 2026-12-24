@@ -545,6 +545,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "jpeg_write",
     "legend",
     "linalg",
+    "linalg_blocks",
     "linalg_common",
     "linalg_complex",
     "linalg_eig",
