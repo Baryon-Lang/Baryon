@@ -87,9 +87,16 @@ impl<'db> Builder<'db> {
         match (method, arguments) {
             ("copy", &[set]) => self.built_copy(place, set, node),
             ("clear", &[set]) => self.dict_clear(set, node),
-            ("update", &[set, other]) => {
-                self.set_in_place(Operator::BitOr, (set, other), node);
-            }
+            ("isdisjoint", &[set, other]) => self.sets_apart(place, (set, other), node),
+            (_, &[set, other]) if let Some(operator) = named_operator(method) => match operator {
+                Operator::LessEqual | Operator::GreaterEqual => {
+                    self.set_comparison(place, operator, (set, other), None, node);
+                }
+                _ if method.ends_with("update") => {
+                    self.set_in_place(operator, (set, other), node);
+                }
+                _ => self.sets_combined(place, operator, (set, other), node),
+            },
             ("add", &[set, element]) => {
                 let ty = self.ty(set);
                 if let Some(set) = self.changed_place(set) {
@@ -253,6 +260,27 @@ impl<'db> Builder<'db> {
         next
     }
 
+    /// `left.isdisjoint(right)` into the `bool` at `place`: whether no element is in both sets.
+    ///
+    /// Cost: one lookup for each element of `left`, until one is in `right`.
+    fn sets_apart(&mut self, place: Place, (left, right): (NodeId, NodeId), node: NodeId) {
+        let (left, right) = (self.borrow(left), self.borrow(right));
+        let apart = Place::from(self.temporary(self.boolean_type(), node));
+        self.set_boolean(&apart, false, node);
+        let end = self.new_block();
+        self.each_entry(&left.clone(), node, &mut |builder, position| {
+            let shared = builder.lookup(&right, &entry(left.clone(), position, 0), node);
+            let present = builder.at_least_zero(shared, node);
+            let more = builder.new_block();
+            builder.branch(present, (end, more), node);
+            builder.start(more);
+        });
+        self.set_boolean(&apart, true, node);
+        self.terminate(TerminatorKind::Goto(end), node);
+        self.start(end);
+        self.assign(place, Rvalue::Use(Operand::Copy(apart)), node);
+    }
+
     /// Writes `value` into the `bool` at `place`.
     fn set_boolean(&mut self, place: &Place, value: bool, node: NodeId) {
         let constant = Constant {
@@ -359,4 +387,18 @@ impl<'db> Builder<'db> {
         self.terminate(TerminatorKind::Goto(join), node);
         self.start(join);
     }
+}
+
+/// The operator that the set method `method` names, as in Python: `|` for `union`, and for
+/// `update`, which changes the set where it is.
+fn named_operator(method: &str) -> Option<Operator> {
+    Some(match method {
+        "union" | "update" => Operator::BitOr,
+        "intersection" | "intersection_update" => Operator::BitAnd,
+        "difference" | "difference_update" => Operator::Subtract,
+        "symmetric_difference" | "symmetric_difference_update" => Operator::BitXor,
+        "issubset" => Operator::LessEqual,
+        "issuperset" => Operator::GreaterEqual,
+        _ => return None,
+    })
 }

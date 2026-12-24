@@ -54,7 +54,7 @@ library modules that keep a Python module's name.
 | `t == t` is `True` for a tuple or list `t` that holds a NaN, and `nan in t` depends on which object the NaN is | Items are compared with `==` alone, so both are `False` | A NaN equals nothing, wherever it is. [Comparing tuples and lists](collection-types.md#comparing-tuples-and-lists) |
 | `xs.pop(0)` takes the first element out of a list | `pop` with an index is not built yet; `xs.pop()` takes the last element | A current limit (roadmap 1.9.427). [Lists](collection-types.md#lists) |
 | Any hashable value is a `dict` key, floats included, and `d[k]` for a missing key raises `KeyError` | Keys are integers, `bool`, `str`, enums and tuples of them; a missing key panics | A float key that misses by rounding is a silent bug. [Dictionaries](collection-types.md#dictionaries) |
-| A `set` keeps no order, and its loop may go differently on each run; `union`, `issubset` and others name what the operators do | A `set` keeps the order its elements were added in; `a \| b` and `a <= b` are the one spelling | A program prints and computes the same on every run. [Sets](collection-types.md#sets) |
+| A `set` keeps no order, and its loop may go differently on each run; `union`, `issubset` and others take any collections | A `set` keeps the order its elements were added in; `union`, `issubset` and others take one set, `a.union(set(xs))` | A program prints and computes the same on every run. [Sets](collection-types.md#sets) |
 
 ### Errors
 
