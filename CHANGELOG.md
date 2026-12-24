@@ -52,6 +52,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`DogBoxLSQFitter` and `LMLSQFitter`** fit models by SciPy's `least_squares` as AstroPy's do, and
   `FittingWithOutlierRemoval` takes them; `AstropyDeprecationWarning` is there to filter
   ([reference](docs/reference/astrobaryon-fitting.md#the-fitters), roadmap 4.2.19.14).
+- **The tutorials of learn.astropy.org in Baryon**: a page says how far each of the 28 goes and
+  shows four whole programs beside AstroPy's. For them, `fits.open` accepts `memmap=`, `Linear1D`
+  has its `inverse`, and `imshow` on a sky plot takes `origin="lower"`
+  ([reference](docs/reference/astropy-tutorials.md), roadmap 4.2.19.21).
 - **FITS files changed in place** with `fits.open(name, mode="update")`, `hdul.flush()` and
   `hdul.close()`, as in AstroPy. A crash or a full disk halfway loses nothing: small header changes
   are written card by card, and anything else is a new file that takes the old one's place once it

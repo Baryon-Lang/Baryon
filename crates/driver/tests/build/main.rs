@@ -65,6 +65,7 @@ mod astropy_data_programs;
 mod astropy_prints;
 mod astropy_programs;
 mod astropy_tabular;
+mod astropy_tutorials;
 mod axes;
 mod background;
 mod base64;

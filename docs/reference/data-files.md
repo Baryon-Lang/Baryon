@@ -339,7 +339,8 @@ It prints:
 - **The `hdu` of a `for` loop is borrowed**, as any element is, so it can be read and not changed:
   change a header as `hdul[k].header["OBSERVER"] = "me"`.
 - **A file changed after `fits.open`** gives its new data and keeps its old headers in the list.
-- **Not built yet:** `memmap=`; `hdu.section` reads a part of a large image.
+- **`memmap=` is accepted and changes nothing.** `fits.open` reads headers alone, and each use of
+  `data` reads one HDU; `hdu.section` reads a part of a large image.
 
 #### Reading a part of an image
 
