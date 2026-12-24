@@ -35,6 +35,7 @@ _NEAR: Final = 0.2  # the radius of the Taylor series around 1 and 2
 _MIDDLE: Final = 0.5  # the radius of the Taylor series around 1.5
 
 
+@elementwise
 def loggamma(x: f64) -> f64:
     """The logarithm of the gamma function, as `scipy.special.loggamma` of a real argument:
     `gammaln(x)` from 0 up, and NaN below 0, where Γ can be negative and its logarithm is not
@@ -53,6 +54,7 @@ def loggamma(x: f64) -> f64:
     return gammaln(x)
 
 
+@elementwise
 def loggamma(z: complex128) -> complex128:
     """The principal branch of the logarithm of the gamma function, as `scipy.special.loggamma`
     of a complex argument. NaN at the poles 0, −1, −2, … and wherever a part is infinite or NaN,

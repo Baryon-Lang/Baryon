@@ -396,6 +396,7 @@ def _infinite(a: f64, b: f64, x: f64) -> f64:
     return gammasgn(b) * gammasgn(b - a) * inf
 
 
+@elementwise
 def hyp1f1(a: f64, b: f64, x: f64) -> f64:
     """Kummer's confluent hypergeometric function M(a, b, x) = ₁F₁(a; b; x), as
     `scipy.special.hyp1f1` for real arguments: the solution of x w″ + (b − x) w′ − a w = 0 that

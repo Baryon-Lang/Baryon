@@ -268,6 +268,7 @@ def kelvin(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
     return first, second, first_slope, second_slope
 
 
+@elementwise
 def ber(x: f64) -> f64:
     """The Kelvin function ber x, the real part of I₀(x e^{iπ/4}), as `scipy.special.ber`.
 
@@ -281,6 +282,7 @@ def ber(x: f64) -> f64:
     return first.real
 
 
+@elementwise
 def bei(x: f64) -> f64:
     """The Kelvin function bei x, the imaginary part of I₀(x e^{iπ/4}), as `scipy.special.bei`.
 
@@ -294,6 +296,7 @@ def bei(x: f64) -> f64:
     return first.imag
 
 
+@elementwise
 def ker(x: f64) -> f64:
     """The Kelvin function ker x, the real part of K₀(x e^{iπ/4}), as `scipy.special.ker`: ∞ at
     0 and NaN below it.
@@ -308,6 +311,7 @@ def ker(x: f64) -> f64:
     return second.real
 
 
+@elementwise
 def kei(x: f64) -> f64:
     """The Kelvin function kei x, the imaginary part of K₀(x e^{iπ/4}), as `scipy.special.kei`:
     −π/4 at 0 and NaN below it.
@@ -322,6 +326,7 @@ def kei(x: f64) -> f64:
     return second.imag
 
 
+@elementwise
 def berp(x: f64) -> f64:
     """The derivative of ber, as `scipy.special.berp`.
 
@@ -335,6 +340,7 @@ def berp(x: f64) -> f64:
     return first_slope.real
 
 
+@elementwise
 def beip(x: f64) -> f64:
     """The derivative of bei, as `scipy.special.beip`.
 
@@ -348,6 +354,7 @@ def beip(x: f64) -> f64:
     return first_slope.imag
 
 
+@elementwise
 def kerp(x: f64) -> f64:
     """The derivative of ker, as `scipy.special.kerp`: −∞ at 0 and NaN below it.
 
@@ -361,6 +368,7 @@ def kerp(x: f64) -> f64:
     return second_slope.real
 
 
+@elementwise
 def keip(x: f64) -> f64:
     """The derivative of kei, as `scipy.special.keip`: 0 at 0 and NaN below it.
 
