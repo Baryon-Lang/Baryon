@@ -1,0 +1,61 @@
+//! The functions of `stats` for stacks of images and values with gaps (roadmap 4.2.19.31), built
+//! and run: they print what `NumPy` 2.5.5 prints for the same arrays.
+
+use super::{baryon_build, package, panic_report, stderr};
+use std::io;
+use std::process::Command;
+
+/// Medians of a stack along each axis, `nansum`, `nanmean`, `nanstd`, `nanmin`, `nanmax`,
+/// `nanmedian` and `nanpercentile` of one to three dimensions, lines of nothing but NaN, an
+/// infinite element, and several percentiles in one call.
+#[test]
+fn statistics_without_nans_match_numpy() -> io::Result<()> {
+    let program = include_str!("../fixtures/stats_nan/nan.byn");
+    let directory = package("stats-nan", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output()?;
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        include_str!("../fixtures/stats_nan/nan.txt")
+    );
+    Ok(())
+}
+
+/// An axis the array does not have and an empty array end the program with `NumPy`'s reason.
+#[test]
+fn a_missing_axis_and_an_empty_array_panic() -> io::Result<()> {
+    let calls = [
+        (
+            "nanmean(Array.zeros((2, 3)), axis=2)",
+            "axis 2 is out of bounds for array of dimension 2",
+        ),
+        (
+            "median(Array.zeros((2, 3, 4)), axis=-4)",
+            "axis -4 is out of bounds for array of dimension 3",
+        ),
+        (
+            "nanmax(Array.zeros(0))",
+            "an empty array has no smallest or largest element",
+        ),
+        (
+            "nanpercentile(Array.zeros(2), 101.0)",
+            "percentile needs q from 0 to 100",
+        ),
+    ];
+    for (number, (call, message)) in calls.iter().enumerate() {
+        let program = format!(
+            "from stats import median, nanmax, nanmean, nanpercentile\n\n\n\
+             def main():\n    print({call})\n"
+        );
+        let directory = package(&format!("stats-nan-{number}"), &[("main.byn", &program)])?;
+        let (output, executable) = baryon_build(&directory)?;
+        assert!(output.status.success(), "{}", stderr(&output));
+        let run = Command::new(&executable).output()?;
+        assert_eq!(run.status.code(), Some(101), "{call}");
+        let report = panic_report(&run);
+        assert!(report.contains(message), "{report}");
+    }
+    Ok(())
+}

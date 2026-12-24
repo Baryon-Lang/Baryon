@@ -1730,6 +1730,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `DataFrame.read_csv` takes `comment="#"`, `thousands="."` and `decimal=","`, so files with notes
   in them and files that write 1234.5 as `1.234,5` are read without cleaning them first
   ([CSV files](docs/reference/csv-files.md#comments-and-the-marks-of-numbers)).
+- **`stats.median` of a stack of images along an axis**, `median(frames, axis=0)`, several
+  percentiles in one call, `percentile(a, [16.0, 50.0, 84.0])`, and NumPy's `nansum`, `nanmean`,
+  `nanstd`, `nanmin`, `nanmax`, `nanmedian` and `nanpercentile`, which leave out NaNs
+  ([Statistics](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.31).
 
 ### Fixed
 
