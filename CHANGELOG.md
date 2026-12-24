@@ -1090,6 +1090,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   million pass it takes 2.0 nanoseconds an element, where it took 6.3, with the same bits; where one
   in ten or fewer of a short array does, it can take up to half a nanosecond longer
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 2.30).
+- **A seed gives Photutils' and AstroPy's own random numbers.** `make_noise_image`,
+  `apply_poisson_noise`, the noise of `make_4gaussians_image` and `make_100gaussians_image`,
+  `make_model_params`, `make_random_models_table`, `make_psf_model_image`, `ImageDepth`,
+  `make_random_cmap`, `segm.cmap` and `LombScargle`'s bootstrap draw from NumPy's `default_rng`, so
+  a noisy image and what is measured on it equal Python's to the digit. A program that uses them
+  prints other numbers than with 0.5.0, of the same distribution
+  ([Photutils' data sets](docs/reference/photutils-datasets.md), roadmap 4.7.57).
 
 ### Fixed
 
