@@ -136,7 +136,8 @@ error: `b` has type `f64` here, found `i64`
   --> main.byn:23:23
    |
 23 |     return largest(x, n)
-   |                       ^ type `i64`"
+   |                       ^ type `i64`
+   = note: convert it: `f64(n)`"
     );
 }
 
@@ -192,7 +193,8 @@ error: `values` has type `Array[T, 1]` here, found `list[f64]`
   --> main.byn:11:18
    |
 11 |     return first([1.0])
-   |                  ^^^^^ type `list[f64]`"
+   |                  ^^^^^ type `list[f64]`
+   = note: an array is made from a list: `Array([1.0])`"
     );
 }
 
