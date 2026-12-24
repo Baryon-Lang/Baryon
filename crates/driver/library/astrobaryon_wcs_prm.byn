@@ -13,7 +13,7 @@ intermediate coordinate.
 from math import isfinite, nan
 
 from astrobaryon_wcs_project import CEA, SIN, is_zenithal, native, projected, projection_code
-from astrobaryon_wcs_sphere import Pole, celestial, native_of, pole
+from astrobaryon_wcs_sphere import Pole, celestial, native_of, pole, pole_at
 
 
 class Wcsprm(Struct):
@@ -301,7 +301,7 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
     inverse[0, 1] = -matrix[0, 1] / det
     inverse[1, 0] = -matrix[1, 0] / det
     inverse[1, 1] = matrix[0, 0] / det
-    rotation = Pole(alpha=0.0, delta=90.0, phi=0.0)
+    rotation = pole_at(0.0, 90.0, 0.0)
     if first == 0:
         _check_linear(prm.ctype[0], 1)
     if second == 0:
