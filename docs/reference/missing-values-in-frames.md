@@ -29,7 +29,8 @@ This prints `3 None 3.0`, then `[False  True False]`.
   `bid: f32 | None` the same list would hold `f32`s.
 - **A column reads as an array with missing values**, `quotes.bid` or `quotes["bid"]`, and
   does what one does: `len`, an element, `isna`, `notna`, `copy`, `dropna`, `fillna` and the
-  reductions, so `quotes.bid.mean()` is the mean of the bids that are there.
+  reductions, so `quotes.bid.mean()` is the mean of the bids that are there. A `NaN` among them
+  is [missing too](missing-values.md#none-and-nan).
 - **A column can be replaced**, `quotes.bid = Array([None, None, 9.0])`, by an array of the
   frame's length. Another length stops the program.
 - **`len`, `shape`, `columns` and `copy()`** work as for any frame, and the frame is passed
@@ -41,7 +42,7 @@ This prints `3 None 3.0`, then `[False  True False]`.
   `quotes[quotes.bid > 2.0]`.
 - **`sort_values` puts `None` last.** `quotes.sort_values("bid")` sorts the rows that have a
   bid and puts the rows whose bid is `None` after them, in the order they had, whether the
-  sort is rising or falling. A `NaN` is a number, so it comes after the other numbers and
+  sort is rising or falling. A `NaN` comes after the numbers and
   before the `None`s. The sort is stable, as for any frame. `na_position="first"` turns
   this round: the `None`s, then the `NaN`s, then the numbers.
 - **`assign`, `drop` and `rename` change the columns** as for any frame. A column `assign`
@@ -86,8 +87,8 @@ This prints `3 None 3.0`, then `[False  True False]`.
 
 ### `dropna` and `fillna` of a frame
 
-`quotes.dropna()` gives the rows with no `None` in any column. `quotes.fillna(value)` gives
-every row, with the value in place of each `None`. In the result a column that held
+`quotes.dropna()` gives the rows with no `None` and no `NaN` in any column. `quotes.fillna(value)`
+gives every row, with the value in place of each `None` and `NaN`. In the result a column that held
 `f64 | None` holds `f64`:
 
 ```python
@@ -118,25 +119,31 @@ This prints:
 2      c  2.5     0
 ```
 
-- **One value fills every column that may hold `None`**, so it must have the type of each:
-  `quotes[["bid"]].fillna(0.0)`. Where the columns have different types, as `bid` and `size`
+- **A `NaN` is missing in every column of floats**, as in pandas: one that may hold `None`, one
+  that may not, and one with a [unit](astrobaryon-table.md#columns-with-units). A column that could
+  not hold `None` keeps its type. To drop the rows with a `None` and keep those with a `NaN`,
+  choose them: `quotes[Array([bid is not None for bid in quotes.bid])]`.
+- **One value fills every column that may hold `None` and every column of floats**, so it must have
+  the type of each: `quotes[["bid"]].fillna(0.0)`. A column of plain floats takes a whole number
+  too, and a text or a `bool` leaves such columns as they are. A column with a unit takes a
+  quantity, so a frame that has one beside a column of numbers is filled with a dict. Where the columns have different types, as `bid` and `size`
   do here, the compiler reports the column the value does not fit.
 - **A dict gives each column its own value**, `quotes.fillna({"bid": 0.0, "size": 0})`. Its
   keys are column names written as string literals. A column the dict leaves out keeps its
-  type and its gaps; naming a column that cannot hold `None`, or one the frame does not have,
-  is a compile error.
+  type and its gaps; naming a column of whole numbers, `bool`s or text that cannot hold `None`,
+  or one the frame does not have, is a compile error.
 - **The result is an ordinary frame** once no column may hold `None`: it prints, sorts,
   groups and joins. A partial fill leaves a frame that still has such a column.
-- **A frame with no column that may hold `None`** is copied by both, so code written for
-  either kind of frame can call them.
+- **A frame with nothing missing** is copied by both, so code written for any frame can call
+  them.
 - **`subset=` names the columns `dropna` looks at**, one name or a list, written as string
   literals: `quotes.dropna(subset=["bid"])` keeps the rows that have a bid. Only the columns
   looked at lose their `None` in the result's type; `size` above would still be
   `i64 | None`.
-- **`how="all"` drops a row only when every column looked at is `None`**, where the
+- **`how="all"` drops a row only when every column looked at is missing**, where the
   default, `how="any"`, drops it for one. After `how="all"` a kept row may still have a
   `None`, so no column changes its type. Both arguments are literals, since the result's
   type depends on them. pandas's `thresh=` and `axis=` are not built.
-- **Cost:** `dropna` makes one mask of a byte for each row for each column it looks at that
-  may hold `None`, which it frees, then one pass over each column that copies the rows kept.
-  `fillna` copies every column.
+- **Cost:** `dropna` makes one pass over each column it looks at that may miss a value, and one
+  over each column to copy it. When a row is dropped it also makes a mask of a byte for each row
+  for each column looked at, which it frees. `fillna` copies every column.

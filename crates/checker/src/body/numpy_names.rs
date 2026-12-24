@@ -240,11 +240,13 @@ const ARRAY_CALLS: &Notes = &[
     ),
     (
         &["isna", "isnull"],
-        "write `isnan(a)`, after `from math import isnan`",
+        "write `a.isna()` for a column of floats or one that may hold `None`; nothing is missing \
+         in any other, and `isnan(a)` takes an array of any rank",
     ),
     (
         &["notna", "notnull"],
-        "write `~isnan(a)`, after `from math import isnan`",
+        "write `a.notna()` for a column of floats or one that may hold `None`; nothing is \
+         missing in any other, and `~isnan(a)` takes an array of any rank",
     ),
 ];
 
