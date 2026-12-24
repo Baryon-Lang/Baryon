@@ -16,6 +16,8 @@ from astropy.timeseries import BoxLeastSquares
 
 RNG = np.random.default_rng(20261220)
 EDGES = np.random.default_rng(20261221)  # the edge cases' own draws, so the rest stay as they were
+HUGE = np.random.default_rng(20261224)  # the same for the cases of huge and tiny values
+SCALES = [1e-151, 1e-140, 1e114, 1e118, 1e120, 1e122]
 
 
 def words(values):
@@ -153,6 +155,27 @@ def edge_case(lines, grid):
     lines.append(" ; ".join(parts))
 
 
+def scale_case(lines, objective, scale):
+    """One `power` call by the fast method on noise of the size `scale`, whose errors are 1e-10
+    for some points and 1e-4 for others, so products of its sums can overflow or underflow."""
+    n = 150
+    t = np.sort(HUGE.uniform(0.0, 20.0, n))
+    y = HUGE.normal(0.0, 1.0, n) * scale
+    dy = np.where(HUGE.uniform(0.0, 1.0, n) < 0.3, 1e-10, 1e-4)
+    periods = np.sort(HUGE.uniform(1.0, 9.0, 40))
+    durations = np.sort(HUGE.uniform(0.05, 0.4, 3))
+    results = BoxLeastSquares(t, y, dy).power(
+        periods, durations, objective=objective, method="fast", oversample=10
+    )
+    assert np.all(np.isfinite(results.power))
+    parts = [f"power fast {objective} 10 each", words(t), words(y), words(dy), words(periods),
+             words(durations)]
+    for name in ["power", "depth", "depth_err", "duration", "transit_time", "depth_snr",
+                 "log_likelihood"]:
+        parts.append(words(results[name]))
+    lines.append(" ; ".join(parts))
+
+
 def main():
     lines = []
     for record, count in [(power_case, 80), (auto_case, 30), (stats_case, 50)]:
@@ -162,6 +185,9 @@ def main():
                 made += 1
     for grid in [False, True] * 6:
         edge_case(lines, grid)
+    for objective in ["likelihood", "snr"]:
+        for scale in SCALES:
+            scale_case(lines, objective, scale)
     with open("bls.txt", "w") as file:
         file.write("\n".join(lines) + "\n")
 
