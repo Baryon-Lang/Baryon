@@ -1,0 +1,249 @@
+"""How a report of `fits.FITSDiff` shows two values that differ (roadmap 4.2.19.9): `a>` and `b>`
+lines, with marks under the characters that changed when the two are alike, as AstroPy 8.0.3's
+`astropy/utils/diff.py` writes them with Python's `difflib.ndiff`. A program cannot import this
+file.
+
+The method is the one Python's documentation of `difflib` describes, Ratcliff and Obershelp's: find
+the longest run of characters both texts have, then the longest on each side of it. The texts are
+alike when three quarters of their characters are in such runs. A run does not start with a space,
+and a character found in more than one in a hundred of 200 or more is passed over, as there, so the
+marks are the same. The functions follow those of CPython 3.14's `Lib/difflib.py`, whose license is
+in `THIRD-PARTY-NOTICES.md`.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+class Shown(Struct):
+    """A value as a report shows it."""
+
+    type: str  # the name of its type in Python, "float" or "int16"
+    text: str  # what `str` gives of it
+    quoted: str  # what `repr` gives of it
+
+
+class _Lines(Struct):
+    """The characters of two texts, and which of the second's start no run."""
+
+    a: list[str]
+    b: list[str]
+    blank: list[bool]  # whether a character of `b` is a space or a tab
+    common: list[bool]  # whether one is among the many of a long text
+
+
+def indented(text: str, level: int) -> str:
+    """The lines `text`, each after two spaces for each `level`, but for the empty ones."""
+    out = ""
+    for line in text.split("\n"):
+        start = "  " * level if line.strip() != "" else ""
+        out = out + start + line + "\n"
+    return out[: len(out) - 1].copy()
+
+
+def shown_pair(a: Shown, b: Shown, level: int) -> str:
+    """The lines that show the values `a` and `b`, which differ, `level` steps in. Values of two
+    types are told apart by the names of the types."""
+    if a.type == b.type:
+        return _pair(a.text, b.text, (" ", "a>", "b>"), level)
+    width = max(len(a.type), len(b.type)) + 3
+    first_mark = " " * (width - len(a.type) - 3) + f"({a.type}) a>"
+    second_mark = " " * (width - len(b.type) - 3) + f"({b.type}) b>"
+    marks = (" " * (width + 1), first_mark, second_mark)
+    first = a.quoted.copy() if a.type == "str" else a.text.copy()
+    second = b.quoted.copy() if b.type == "str" else b.text.copy()
+    return _pair(first, second, marks, level)
+
+
+def _pair(a: str, b: str, marks: tuple[str, str, str], level: int) -> str:
+    """The lines of `difflib.ndiff` of two lines, or of none for an empty one, with `marks` in place
+    of its spaces, `-` and `+`."""
+    if a == b:
+        return indented(f"  {marks[0]}  {a}\n", level) if a != "" else ""
+    lines: list[str] = []
+    under = ("", "")
+    if a != "" and b != "":
+        under = _marked(a, b)
+    if a != "":
+        lines.append(f"  {marks[1]} {a}\n")
+    if under[0] != "":
+        lines.append(f"  {marks[0]}? {under[0]}\n")
+    if b != "":
+        lines.append(f"  {marks[2]} {b}\n")
+    if under[1] != "":
+        lines.append(f"  {marks[0]}? {under[1]}\n")
+    return indented("".join(lines), level)
+
+
+def _marked(a: str, b: str) -> tuple[str, str]:
+    """The marks under two lines that are alike: `^` under what changed, `-` under what only `a` has
+    and `+` under what only `b` has. Empty for lines that are not alike."""
+    lines = _Lines([one.copy() for one in a], [one.copy() for one in b], [], [])
+    size = len(lines.b)
+    counts: dict[str, int] = {}
+    for one in lines.b:
+        counts[one.copy()] = counts[one] + 1 if one in counts else 1
+    for one in lines.b:
+        blank = one == " " or one == "\t"
+        lines.blank.append(blank)
+        lines.common.append(size >= 200 and not blank and counts[one] > size // 100 + 1)
+    runs = _runs(lines)
+    same = 0
+    for run in runs:
+        same += run[2]
+    if 2.0 * float(same) / float(len(lines.a) + size) < 0.75:
+        return ("", "")
+    under_a = ""
+    under_b = ""
+    at_a = 0
+    at_b = 0
+    runs.append((len(lines.a), size, 0))
+    for first, second, length in runs:
+        gone = first - at_a
+        new = second - at_b
+        under_a = under_a + ("^" if new > 0 else "-") * gone + " " * length
+        under_b = under_b + ("^" if gone > 0 else "+") * new + " " * length
+        at_a = first + length
+        at_b = second + length
+    return (_kept(lines.a, under_a), _kept(lines.b, under_b))
+
+
+def _kept(line: list[str], marks: str) -> str:
+    """The marks `marks`, a tab standing where the line has one with no mark under it."""
+    out = ""
+    at = 0
+    for mark in marks:
+        out = out + ("\t" if mark == " " and line[at] == "\t" else mark)
+        at += 1
+    return out.rstrip()
+
+
+def _runs(lines: _Lines) -> list[tuple[int, int, int]]:
+    """The runs both texts have, in order: where each starts in `a` and in `b`, and its length. Two
+    that touch are one."""
+    found: list[tuple[int, int, int]] = []
+    pending = [(0, len(lines.a), 0, len(lines.b))]
+    while len(pending) > 0:
+        a_from, a_to, b_from, b_to = pending.pop()
+        a, b, length = _longest(lines, (a_from, a_to, b_from, b_to))
+        if length > 0:
+            found.append((a, b, length))
+            if a_from < a and b_from < b:
+                pending.append((a_from, a, b_from, b))
+            if a + length < a_to and b + length < b_to:
+                pending.append((a + length, a_to, b + length, b_to))
+    order = sorted([run[0] for run in found])
+    runs: list[tuple[int, int, int]] = []
+    for start in order:
+        for run in found:
+            if run[0] != start:
+                continue
+            last = len(runs) - 1
+            if last >= 0 and runs[last][0] + runs[last][2] == run[0]:
+                if runs[last][1] + runs[last][2] == run[1]:
+                    runs[last] = (runs[last][0], runs[last][1], runs[last][2] + run[2])
+                    continue
+            runs.append((run[0], run[1], run[2]))
+    return runs
+
+
+def _longest(lines: _Lines, within: tuple[int, int, int, int]) -> tuple[int, int, int]:
+    """The longest run of characters both texts have `within` the range from the first to the second
+    place of `a` and from the third to the fourth of `b`. It is one without blanks and common
+    characters, then made longer by the others on its sides."""
+    a_from, a_to, b_from, b_to = within
+    best = (a_from, b_from, 0)
+    ending = [0 for _ in range(len(lines.b) + 1)]
+    for i in range(a_from, a_to):
+        now = [0 for _ in range(len(lines.b) + 1)]
+        for j in range(b_from, b_to):
+            if lines.a[i] == lines.b[j] and not lines.blank[j] and not lines.common[j]:
+                length = ending[j] + 1
+                now[j + 1] = length
+                if length > best[2]:
+                    best = (i - length + 1, j - length + 1, length)
+        ending = now
+    for blank in [False, True]:
+        best = _longer(lines, within, best, blank)
+    return best
+
+
+def _longer(
+    lines: _Lines, within: tuple[int, int, int, int], run: tuple[int, int, int], blank: bool
+) -> tuple[int, int, int]:
+    """`run` with the characters on both its sides that the texts share and that are `blank`."""
+    a, b, length = run
+    while a > within[0] and b > within[2]:
+        if lines.blank[b - 1] != blank or lines.a[a - 1] != lines.b[b - 1]:
+            break
+        a -= 1
+        b -= 1
+        length += 1
+    while a + length < within[1] and b + length < within[3]:
+        if lines.blank[b + length] != blank or lines.a[a + length] != lines.b[b + length]:
+            break
+        length += 1
+    return (a, b, length)
+
+
+def matches(name: str, pattern: str) -> bool:
+    """Whether `name` fits the wildcard `pattern`, as Python's `fnmatch` has it: `*` is any text,
+    `?` one character, and `[A-C]` or `[!A-C]` one of a set or none of it."""
+    letters = [one.copy() for one in name]
+    parts = [one.copy() for one in pattern]
+    at = 0
+    part = 0
+    star = -1
+    after = 0
+    while at < len(letters):
+        if part < len(parts) and parts[part] == "*":
+            star = part
+            after = at
+            part += 1
+            continue
+        taken = _one(letters[at], parts, part) if part < len(parts) else 0
+        if taken > 0:
+            at += 1
+            part += taken
+        elif star >= 0:
+            # The last star takes one character more.
+            after += 1
+            at = after
+            part = star + 1
+        else:
+            return False
+    while part < len(parts) and parts[part] == "*":
+        part += 1
+    return part == len(parts)
+
+
+def _one(letter: str, parts: list[str], part: int) -> int:
+    """How many characters of the pattern from `part` on `letter` fits; 0 when it does not."""
+    if parts[part] == "?":
+        return 1
+    if parts[part] != "[":
+        return 1 if parts[part] == letter else 0
+    start = part + 1
+    if start < len(parts) and parts[start] == "!":
+        start += 1
+    end = start + 1
+    while end < len(parts) and parts[end] != "]":
+        end += 1
+    if end >= len(parts):
+        # A `[` that nothing closes stands for itself.
+        return 1 if letter == "[" else 0
+    inside = False
+    at = start
+    while at < end:
+        if at + 2 < end and parts[at + 1] == "-":
+            inside = inside or (parts[at] <= letter and letter <= parts[at + 2])
+            at += 3
+        else:
+            inside = inside or parts[at] == letter
+            at += 1
+    return end + 1 - part if inside != (start > part + 1) else 0
+
+
+def wild(name: str) -> bool:
+    """Whether `name` holds a wildcard, one of `*`, `?` and `[`."""
+    return "*" in name or "?" in name or "[" in name

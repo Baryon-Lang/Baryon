@@ -869,6 +869,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `header.copy(strip=True)`, `header.strip()` and `len(header)`, as AstroPy's.
 - `tobytes`, `Array.frombuffer`, `tofile` and `Array.fromfile` work in a function generic over
   `Number` or `Float`.
+- **`fits.FITSDiff`** tells what differs between two FITS files, with AstroPy's options and its report
+  letter for letter, and `fits.HDUDiff`, `fits.HeaderDiff` and `fits.printdiff` with it
+  ([reference](docs/reference/fits-compare.md), roadmap 4.2.19.9).
 
 ### Changed
 
