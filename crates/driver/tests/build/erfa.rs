@@ -118,6 +118,23 @@ fn calendar_and_time_routines_pass_erfa_tests() {
     passes("erfa-times", include_str!("../fixtures/erfa/times.byn")).unwrap();
 }
 
+/// Every entry of the leap-second table: TAI − UTC at the start of each month from 1960 to 2028,
+/// each times its month's number and added up, is the sum `pyerfa.dat` gives (roadmap 4.2.14.17).
+#[test]
+fn leap_seconds_match_pyerfa_in_every_month() {
+    let program = r"
+from erfa import ErfaError, dat
+
+def main() -> Raises[None, ErfaError]:
+    total = 0.0
+    for year in range(1960, 2029):
+        for month in range(1, 13):
+            total += (12 * year + month) * dat(year, month, 1, 0.0)
+    print(total)
+";
+    prints("erfa-leap-seconds", program, "487613746.6418048\n").unwrap();
+}
+
 /// A negative status raises `ErfaError` with `pyerfa`'s message, and a positive one, which
 /// `pyerfa` turns into a warning, returns ERFA's result: each line is what `pyerfa` 2.0.1.5
 /// prints for the same call.
