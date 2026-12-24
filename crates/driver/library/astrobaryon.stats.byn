@@ -6,7 +6,7 @@ median or mean in standard deviations; `mad_std` and the biweight statistics est
 centre and spread of data with outliers in it. Each gives `AstroPy` 8.0's results to the last
 bit (`biweight_midvariance` explains one exception). Baryon has no masked arrays, so
 a clipped value is NaN in the array `sigma_clip` returns. The functions take one-dimensional
-arrays and images; the statistics are of the whole array.
+arrays, images and stacks of images; the robust statistics are of the whole array.
 
 `bayesian_blocks` and `histogram` with fitted bins are roadmap 4.2.9.2's, from
 `astrobaryon_stats_blocks.byn` and `astrobaryon_stats_histogram.byn`.
@@ -39,7 +39,6 @@ from astrobaryon_stats_histogram import scott_bin_width as scott_bin_width
 from astrobaryon_stats_bounds import MAD_TO_STD
 from astrobaryon_stats_clip import SigmaClip as SigmaClip
 from astrobaryon_stats_clip import sigma_clip as sigma_clip
-from astrobaryon_stats_clip import sigma_clipped_stats as sigma_clipped_stats
 from astrobaryon_stats_circular import circcorrcoef as circcorrcoef
 from astrobaryon_stats_circular import circmean as circmean
 from astrobaryon_stats_circular import circmoment as circmoment
@@ -73,6 +72,7 @@ from astrobaryon_stats_resample import bootstrap as bootstrap
 from astrobaryon_stats_resample import jackknife_resampling as jackknife_resampling
 from astrobaryon_stats_resample import jackknife_stats as jackknife_stats
 from astrobaryon_stats_ripley import RipleysKEstimator as RipleysKEstimator
+from astrobaryon_stats_summary import sigma_clipped_stats as sigma_clipped_stats
 from math import sqrt
 
 gaussian_sigma_to_fwhm: Final = 2.3548200450309493  # 2 sqrt(2 ln 2): a Gaussian's FWHM / sigma
