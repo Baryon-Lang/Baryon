@@ -65,6 +65,8 @@ take past.
 | `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | In the recorded fits, within 1e-12 with the model's derivatives. A fit stops once a step gains less than 1e-8 of the sum of squares, so one that settles slowly, or runs away from a poor start, can stop further from AstroPy's: 1.4e-10 on a line with outliers dropped, 1% on a runaway `Gaussian2D`. With derivatives by differences, the recorded parameters are within 1.1e-7 and `param_cov` within 4.4e-7: its singular value decompositions are Jacobi's, not LAPACK's, and a difference magnifies their last bits until the two fits stop at points the stopping tolerance `acc` apart. |
 | `LinearLSQFitter` | One least-squares solve by singular value decomposition, as NumPy's `lstsq`, for a model with the trait `Linear1DModel` or `Linear2DModel` ([linear models](#linear-models)) | Refused: a bound raises `ValueError` with AstroPy's message | Within 1e-11 of each parameter on every platform (the chief designer, 2026-12-20, card 214): measured against exact solutions, ours are within 1.2e-13 and AstroPy's within 5.2e-13, since the decompositions differ in their last bits |
 | `SimplexLSQFitter` | SciPy's `fmin`, the Nelder-Mead simplex ([the simplex](#the-simplex)) | Each try is clipped to the bounds | To the last bit, as `LevMarLSQFitter`, counts included |
+| `DogBoxLSQFitter` | SciPy's `least_squares` by the dogleg method in a box, which it advises for small problems with bounds (roadmap 4.2.19.14) | Every step stays within the bounds, and a parameter that meets one ends exactly on it | As `TRFLSQFitter`: in the recorded fits within 1e-11 with the model's derivatives and 2e-6 with differences, with AstroPy's counts of calls. A fit that uses up its calls, or has fewer points than parameters, ends wherever its last bits led it, in AstroPy too |
+| `LMLSQFitter` | MINPACK's Levenberg-Marquardt as SciPy's `least_squares` runs it (roadmap 4.2.19.14): `LevMarLSQFitter`'s algorithm, ended by a gain below 1e-8, a change of the parameters below `acc` or a gradient below 1e-8 | Each try is clipped to the bounds, but the fitted parameter is not, so it can end past them. AstroPy deprecates this use, and a model with bounds gives its `AstropyDeprecationWarning` | To the last bit, counts included; `param_cov` within 1e-10 |
 
 A fitter is a value: make one, call it on a model and the data, and read what the fit did in its
 `fit_info`, which is None before the first fit. The call returns a copy of the model holding the
@@ -93,7 +95,7 @@ Gaussians start with AstroPy's lower bound, the smallest normal `f32`, so a fit 
 zero.
 
 A fit that meets a residual that is not finite raises `NonFiniteValueError` with AstroPy's
-message: NaN in the data, or parameters that make the model overflow. `TRFLSQFitter` raises it for
+message: NaN in the data, or parameters that make the model overflow. `TRFLSQFitter` alone raises it for
 the starting values, and where no shorter step helps: a step it tries that makes the model NaN is
 taken shorter instead, so a model that is not defined for every parameter, such as a power law
 with a negative `x_0`, can end at a poor fit. Bounds keep it out of there. `filter_non_finite=True`
@@ -351,7 +353,8 @@ estimate them, and factors the points-by-parameters Jacobian, about 2mn² operat
 and n parameters: a fit of `Gaussian2D` to a 25 by 25 cutout factors 625 by 6 numbers per step and
 takes 5 to 10 steps. `TRFLSQFitter` also decomposes that matrix by its singular values each step, a
 few times the cost. From 1,000 points on it first factors the matrix to a square one of n by n, as
-LAPACK does, which costs as much as a step of `LevMarLSQFitter`. `LinearLSQFitter` makes one
+LAPACK does, which costs as much as a step of `LevMarLSQFitter`. `DogBoxLSQFitter` costs what
+`TRFLSQFitter` does, and `LMLSQFitter` what `LevMarLSQFitter` does. `LinearLSQFitter` makes one
 singular value decomposition of the points-by-coefficients matrix, about 4mn² + 8n³ operations, and
 no further calls of the model. `SimplexLSQFitter` calls the model about twice per step, and takes
 hundreds of steps. `FittingWithOutlierRemoval` costs a fit for each time it clips, and one more.
@@ -375,7 +378,8 @@ points.
 | `LinearLSQFitter(calc_uncertainties=True)` | `LinearLSQFitter()` | Uncertainties of a linear fit are not provided yet |
 | `SimplexLSQFitter()(model, x, y, maxiter=..., acc=...)` | The same | `fmin`'s other keywords, `ftol`, `maxfun` and `verblevel`, are not taken; every parameter fixed is a `ValueError` |
 | `FittingWithOutlierRemoval(fitter, sigma_clip, niter=3, sigma=3.0)` | `FittingWithOutlierRemoval(fitter, SigmaClip(sigma=3.0), niter=3)` | The clipper with its settings, which AstroPy takes too, not a function and its keywords; the fitter's own keywords but `weights` are not passed on ([dropping outliers](#dropping-outliers)) |
-| `LMLSQFitter`, `DogBoxLSQFitter`, `SLSQPLSQFitter`, `JointFitter`, the spline fitters | Not yet | [Every name](astropy-coverage.md#astropymodeling); `LevMarLSQFitter` runs `LMLSQFitter`'s method |
+| `DogBoxLSQFitter()`, `LMLSQFitter()` | The same | `calc_uncertainties` is not taken: read `fit_info.param_cov`. A Gaussian's `stddev` starts with a bound, so `LMLSQFitter` warns for it, as in AstroPy |
+| `SLSQPLSQFitter`, `JointFitter`, the spline fitters | Not yet | [Every name](astropy-coverage.md#astropymodeling) |
 | A subclass of `Fittable2DModel` with `evaluate` and `fit_deriv` | A struct that names `Fittable2DModel` and has its four methods | Traits, not inheritance (decision 0031); the values come as one array |
 | Parameters and data with units | Not yet | Units on parameters follow roadmap 4.2.3 |
 | `IndexError` from `TRFLSQFitter` on no data | `ValueError`, with the same message | The fitters raise no `IndexError`; every bad input is a `ValueError` |
