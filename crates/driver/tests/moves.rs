@@ -183,6 +183,52 @@ error: `work` is moved in one pass of the loop and read in the next
     );
 }
 
+/// An array of text stored over an element of a list or a dict moves in, like one of numbers: a
+/// variable is gone afterwards, and another element cannot be moved out. Before, the store was
+/// taken for one through a mask, which copies, so two elements held one array and it was freed
+/// twice (issue #2966).
+#[test]
+fn text_arrays_cannot_be_moved_out_of_elements() {
+    let program = "\
+def main():
+    groups = [Array([\"a\"]), Array([\"b\"])]
+    named = {0: Array([\"c\"])}
+    names = Array([\"d\"])
+    named[0] = groups[-1]
+    groups[1] = named[0]
+    groups[0] = names
+    groups[0][:1] = groups[1]
+    print(names)
+";
+    assert_eq!(
+        check_one(program),
+        "error: a value cannot be moved out of an element
+ --> main.byn:5:16
+  |
+5 |     named[0] = groups[-1]
+  |                ^^^^^^^^^^ moved out of an element
+  = note: move a copy instead: `groups[-1].copy()`
+
+error: a value cannot be moved out of an element
+ --> main.byn:6:17
+  |
+6 |     groups[1] = named[0]
+  |                 ^^^^^^^^ moved out of an element
+  = note: move a copy instead: `named[0].copy()`
+
+error: `names` was moved
+ --> main.byn:9:11
+  |
+9 |     print(names)
+  |           ^^^^^ read after the move
+ ::: main.byn:7:17
+  |
+7 |     groups[0] = names
+  |                 ----- `names` moved here
+  = note: to keep both, move a copy: `names.copy()`"
+    );
+}
+
 /// A field of a list element is part of the element, so moving it out is moving out of an
 /// element: by assignment, through a nested field, into a list and in a comprehension. Copies
 /// and borrows of the same fields check clean. Before, `first = people[0].name` moved `people`
