@@ -317,3 +317,29 @@ def main() -> None:
         "{errors}"
     );
 }
+
+/// `Array.logspace` gives `NumPy`'s numbers between two powers, with `num`, `endpoint` and `base`,
+/// from whole numbers and floats.
+#[test]
+fn logspace_is_even_in_the_logarithm() {
+    let program = "\
+def main() -> None:
+    print(Array.logspace(1, 4, 4))
+    print(Array.logspace(0, 3, 3, endpoint=False, base=2.0))
+    print(Array.logspace(-1, 0.5, 4))
+    print(Array.logspace(0.5, -1, 4))
+    print(len(Array.logspace(0.0, 1.0)), len(Array.logspace(0.0, 1.0, 0)))
+";
+    let (status, printed, errors) = run("array-logspace", program).unwrap();
+    assert_eq!((status, errors.as_str()), (Some(0), ""));
+    assert_eq!(
+        printed,
+        "\
+[   10.   100.  1000. 10000.]
+[1. 2. 4.]
+[0.1        0.31622777 1.         3.16227766]
+[3.16227766 1.         0.31622777 0.1       ]
+50 0
+"
+    );
+}

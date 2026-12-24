@@ -998,6 +998,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A guide page goes through [pandas's ten getting started tutorials](docs/guide/pandas-tutorials.md)
   line by line. An array with missing values given to a function of plain arrays, such as a plot, is
   an error that says how to fill it, `column.fillna(nan)`, or leave them out (roadmap 3.13.39).
+- **Plots colored by values**: `scatter(x, y, c=values)` with `cmap`, `vmin` and `vmax`, and
+  `hist2d`, which counts points on a grid; `colorbar` shows either one's values
+  ([Plotting](docs/reference/plotting.md#markers-colored-by-a-value), roadmap 4.2.19.22).
+- **`stats.histogram2d` and `Array.logspace`**, as NumPy's
+  ([`histogram2d`](docs/reference/statistics.md#histogram2d),
+  [Evenly spaced numbers](docs/reference/array-ranges.md#evenly-spaced-numbers), roadmap 4.2.19.22).
 
 ### Changed
 
