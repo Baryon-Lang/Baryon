@@ -173,7 +173,7 @@ error: `==` cannot compare `Quantity[f64, km]` and `f64`
    |
 11 |     print(d == 2.0)
    |            ^^^^^^^ not two quantities
-   = note: two quantities of one kind compare; a unit's own value does not
+   = note: two quantities of one kind compare, and two units with `==` or `!=`
 
 error: `x` has type `f64`, found `Quantity[f64, km]`
   --> main.byn:12:17
@@ -408,12 +408,11 @@ error: `to` takes the unit to convert to
   |           ^^^^^^ not one unit
   = note: for example `distance.to(u.m)`
 
-error: `to_value` takes the unit to convert to
- --> main.byn:9:19
+error: `equivalencies=` takes the `Equivalencies` that `u.spectral()` and its kin give, not `f64`
+ --> main.byn:9:35
   |
 9 |     print(d.to(), d.to_value(u.m, 2.0), d.to(3.0))
-  |                   ^^^^^^^^^^^^^^^^^^^^ not one unit
-  = note: for example `distance.to_value(u.m)`
+  |                                   ^^^ not equivalencies
 
 error: `to` takes the unit to convert to
  --> main.byn:9:41

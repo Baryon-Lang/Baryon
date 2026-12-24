@@ -23,7 +23,7 @@ const LIBRARY_FILE: &str = "astrobaryon_units_equivalencies";
 impl<'db> Body<'db> {
     /// The type of the call `node`, `value.to(...)` or `value.to_value(...)` as `name` says,
     /// when `value` is a quantity of type `base`: a conversion through equivalencies when the
-    /// call passes `equivalencies=`, else a conversion checked here (decision 0078). `None`
+    /// call passes `equivalencies=`, by name or second, else a conversion checked here (decision 0078). `None`
     /// for any other method or receiver, which the caller types.
     pub(in super::super) fn quantity_to(
         &mut self,
@@ -35,11 +35,20 @@ impl<'db> Body<'db> {
         if self.quantity_parts(value.1).is_none() || !matches!(name, "to" | "to_value") {
             return None;
         }
-        if let (&[unit], &[(keyword, given)]) = (
+        let through = match (
             arguments.positional.as_slice(),
             arguments.keywords.as_slice(),
-        ) && self.tree.text(keyword, self.text) == "equivalencies"
-        {
+        ) {
+            // `q.to(unit, u.parallax())`, the second argument as `AstroPy` also takes it.
+            (&[unit, given], &[]) => Some((unit, given)),
+            (&[unit], &[(keyword, given)])
+                if self.tree.text(keyword, self.text) == "equivalencies" =>
+            {
+                Some((unit, given))
+            }
+            _ => None,
+        };
+        if let Some((unit, given)) = through {
             return Some(self.equivalent_conversion(node, value, name, unit, given));
         }
         let target = if let (&[unit], true) = (

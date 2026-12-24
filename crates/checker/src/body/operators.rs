@@ -392,6 +392,11 @@ impl<'db> Body<'db> {
                 (left, left_node) = (Some(right_type), right_node);
                 continue;
             }
+            if count == 1
+                && let Some(answer) = self.units_equal(node, operator, sides.0, sides.1)
+            {
+                return answer;
+            }
             // Two quantities compare as their numbers, once the right one is in the left
             // one's unit; the next link of a chain sees the right one as that quantity.
             let units = self.unit_comparison(comparator, operator, sides.0, sides.1);

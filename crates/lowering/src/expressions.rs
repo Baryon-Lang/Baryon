@@ -388,7 +388,8 @@ impl<'db> Builder<'db> {
         while self.tree.kind(root) == SyntaxKind::Attribute {
             root = self.tree.child(root, Role::Value)?;
         }
-        if root == node || self.tree.kind(root) != SyntaxKind::Name {
+        // A value the read computes, `u.m.physical_type`, is a field of nothing.
+        if root == node || self.tree.kind(root) != SyntaxKind::Name || self.is_computed(node) {
             return None;
         }
         let unwrapped = self.place(root)?;
