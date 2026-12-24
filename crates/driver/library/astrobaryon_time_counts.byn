@@ -26,13 +26,15 @@ from math import trunc
 from erfa import ErfaError, d2dtf, dtf2d, epb, epb2jd, epj, epj2jd
 from erfa_calendar import dtf2d_status
 from erfa_common import failure
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
 from astrobaryon_time_arithmetic import (
     day_frac, day_frac_over, day_frac_times, round_half_even, two_sum,
 )
 from astrobaryon_time_rules import (
-    UNIX, UNIX_TAI, GPS, JYEAR, BYEAR, JYEAR_STR, GALEXSEC, STARDATE, at_geocentre, scale_name,
+    UNIX, UNIX_TAI, GPS, JYEAR, BYEAR, JYEAR_STR, GALEXSEC, STARDATE, at_geocentre, format_name,
+    scale_name, with_table,
 )
-from astrobaryon_time_scales import convert_marked, notices
+from astrobaryon_time_scales import convert_marked, notices, passes_ut1
 
 TAI: Final = 0  # the scale code of TAI, as `scale_name` numbers scales
 TT: Final = 4  # the scale code of TT
@@ -78,10 +80,14 @@ def count_scale(format: int) -> int:
     return epoch(format).scale
 
 
-def from_count(val1: f64, val2: f64, format: int, scale: int) -> tuple[f64, f64]:
+def from_count(
+    val1: f64, val2: f64, format: int, scale: int,
+) -> Raises[tuple[f64, f64], ValueError]:
     """The two-part date, in `scale`, of `val1 + val2` seconds counted from the epoch of
     `format`, as AstroPy's `TimeFromEpoch.set_jds`. A change from the epoch's scale to UT1
-    reads the default Earth orientation table and panics past its end, as `at_geocentre`."""
+    reads the default Earth orientation table. Raises `ValueError` with AstroPy's message, its
+    `ScaleValueError`, for a date ERFA refuses, a table that cannot be read and a date past the
+    table's end."""
     start = epoch(format)
     day, frac = day_frac_over(val1, val2, per_day(format))
     jd1 = start.jd1 + day
@@ -90,8 +96,25 @@ def from_count(val1: f64, val2: f64, format: int, scale: int) -> tuple[f64, f64]
         extra = round_half_even(jd2)
         return (jd1 + extra, jd2 - extra)
     a, b = day_frac(jd1, jd2)
-    a, b = at_geocentre(a, b, start.scale, scale)
-    return day_frac(a, b)
+    source = scale_name(start.scale)
+    target = scale_name(scale)
+    why = ""
+    try:
+        orientation: IERS_A | None = None
+        if passes_ut1(source, target):
+            orientation = earth_orientation_table()
+        a, b = with_table(a, b, start.scale, scale, orientation)
+        return day_frac(a, b)
+    except OSError as error:
+        why = f"{error.filename}: {error.strerror}"
+    except ValueError as error:
+        why = error.message
+    except IERSRangeError as error:
+        why = error.message
+    raise ValueError(
+        f"Cannot convert from '{format_name(format)}' epoch scale '{source}' to specified scale "
+        + f"'{target}', got error:\n{why}"
+    )
 
 
 def to_count(jd1: f64, jd2: f64, scale: int, format: int) -> f64:

@@ -157,6 +157,13 @@ def angle_wrap(value: f64, unit: str, wrap_angle: f64) -> f64:
     return wrapped
 
 
+def longitude_degrees(value: f64, unit: str) -> f64:
+    """`value`, a longitude in `unit`, wrapped into one turn there and then in degrees, as AstroPy
+    makes it a `Longitude` first: 25 hours become 1 hour, exactly 15 degrees, where 375 degrees
+    less a turn would have the rounding of the larger number."""
+    return angle_to(angle_wrap(value, unit, angle_to(360.0, "deg", unit)), unit, "deg")
+
+
 def latitude_check(value: f64, unit: str) -> Raises[f64, ValueError]:
     """`value`, an angle in `unit`, when it lies from -90° to 90°, as AstroPy's `Latitude`
     requires, else a `ValueError` with AstroPy's message, the angle in degrees."""

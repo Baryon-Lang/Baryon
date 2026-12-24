@@ -217,7 +217,7 @@ def read_number(
     """`val + val2` read as a number in `format`, whose code and scale `form` holds, as
     `number_form` gives them: once for many numbers, since finding a name among the names takes
     longer than reading a number. Raises `ValueError` with AstroPy's message for a NaN or infinite
-    value and for a year ERFA refuses."""
+    value and for a year or a count ERFA refuses."""
     assert format is not None
     kind, code = form
     checked_finite(val, val2, format)

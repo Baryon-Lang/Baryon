@@ -1902,6 +1902,20 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- The sky, time, cosmology and image coordinates of `astrobaryon` answer unusual inputs as AstroPy
+  does, after more than 80,000 random ones were compared with it (roadmap 4.2.18.64, all found by
+  Claude):
+  - a proper motion at a distance of 0 is NaN in another frame, where it was a number
+    ([#3052](https://github.com/Baryon-Lang/Baryon/issues/3052));
+  - a longitude past 24 hours is wrapped before it is turned into degrees, and `Otot` of a flat
+    model is exactly 1, which changes their last digits
+    ([#3053](https://github.com/Baryon-Lang/Baryon/issues/3053));
+  - `Time` raises `ValueError` for a `unix` or `gps` count its scale cannot hold, where the program
+    stopped ([#3054](https://github.com/Baryon-Lang/Baryon/issues/3054));
+  - `match_to_catalog_3d` raises `IndexError` for positions too far to compare, and `separation_3d`
+    of none is empty ([#3055](https://github.com/Baryon-Lang/Baryon/issues/3055));
+  - `wcs_pix2world`, `wcs_world2pix`, `all_pix2world` and `all_world2pix` take one pixel as two
+    numbers, as their page said ([#3056](https://github.com/Baryon-Lang/Baryon/issues/3056)).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

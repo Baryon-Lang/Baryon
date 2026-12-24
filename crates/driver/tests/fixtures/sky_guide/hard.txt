@@ -1,0 +1,50 @@
+'-00d00m30s' -0.008333333333333333 -0.0005555555555555557
+'-00:00:30' -0.008333333333333333 -0.008333333333333333
+'- 0 0 30' -0.008333333333333333 -0.008333333333333333
+' +0d 0m 30.5s ' 0.008472222222222223 0.000564814814814815
+'−0d30m' -0.5 -0.03333333333333334
+'30m' 0.5 0.03333333333333333
+'-.5' -0.5 -0.5
+'-00d00m30s S' 0.008333333333333333
+'0d-1m' is no angle
+'00:00:-30' is no angle
+'10 61 0' is no angle
+'1e3' is no angle
+'' is no angle
+'-' is no angle
+'12h5dm' is no angle
+8.526512829121201e-13 -52.794712761944446 8.526512829121201e-13
+30.629139504832207 46.2 30.629139504832207
+'49:10:05.3 -00:00:30' is no position
+'1 -91' is no position
+[340.5         20.38564984]
+20.385649837400447 [20.38564984]
+0.0 0.0 nan nan
+13.6390853445
+index 2 is out of bounds for axis 0 with size 2
+[] []
+[]
+Cannot convert from 'unix' epoch scale 'utc' to specified scale 'tai', got error:
+ERFA function "utctai" yielded 1 of "unacceptable date"
+unix utc 1.1574074074074075e+295
+Cannot convert from 'unix' epoch scale 'utc' to specified scale 'tt', got error:
+ERFA function "utctai" yielded 1 of "unacceptable date"
+gps tai 1.1574074074074075e+295
+Cannot convert from 'gps' epoch scale 'tai' to specified scale 'utc', got error:
+ERFA function "taiutc" yielded 1 of "unacceptable date"
+gps tt 1.1574074074074075e+295
+['2016-12-31 23:59:60.000' '2017-01-01 00:00:00.000'
+ '2017-01-01 00:00:01.000']
+-1.0 1.0 1.000000000000
+-0.5 1.0 1.000000000000
+0.0 1.0 1.000000000000
+1e-09 1.0 1.000000000000
+1100.0 1.0 1.000000000000
+1e+300 1.0 nan
+14.933118205 -88.447575561
+12.095912962 -88.568215323
+1.604450913 3.772109023
+2.604450913 4.772109023
+nan nan
+nan nan
+0 0

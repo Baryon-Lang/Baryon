@@ -20,6 +20,12 @@ def has_distances(h: HeldMany) -> bool:
     return not bool(isnan(h.distance).all())
 
 
+def usable_distances(h: HeldMany) -> bool:
+    """Whether `separation_3d` can use the positions `h`: some have a distance, or there are
+    none, whose distances in space are none too, as in AstroPy."""
+    return h.lon.shape[0] == 0 or has_distances(h)
+
+
 def distances_checked(here: bool, there: bool) -> Raises[None, ValueError]:
     """Raises `ValueError` with AstroPy's messages unless both sides have distances."""
     if not here:

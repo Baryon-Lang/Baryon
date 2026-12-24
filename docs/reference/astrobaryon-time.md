@@ -75,7 +75,9 @@ as older files do, `"2000-01-01T00:00:00(TT)"`, is read in that scale, which mus
 
 The constructor raises `ValueError` with AstroPy's message for text no format reads, a date
 that does not exist, a number that is NaN or infinite, an unknown scale or format and a
-precision outside 0 to 9. A time asked for in UT1, `Time(t, scale="ut1")`, raises it too when the
+precision outside 0 to 9. So does a count such as `unix` or `gps` too large for the scale asked for,
+`Time(1e300, format="unix", scale="tai")`. A time asked for in UT1, `Time(t, scale="ut1")`, raises
+it too when the
 [Earth orientation table](#ut1) cannot be read or ends before the date.
 
 ## Reading a time

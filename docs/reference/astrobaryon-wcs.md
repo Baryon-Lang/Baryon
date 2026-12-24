@@ -153,6 +153,12 @@ raises `ValueError` with wcslib's message: axes that do not pair, a singular mat
 does not fit the reference point, a reference latitude past 90 or -90, or NaN, under TAN, SIN, ARC,
 ZEA or STG, or what is not built yet.
 
+A point exactly on the edge of a map, where rounding decides whether it is on it, may be NaN here
+and a number in AstroPy or the other way round, and one on the map's far meridian, 180° from its
+centre, may come back at either end. A point with one coordinate NaN or infinite gives two NaNs,
+where AstroPy keeps the coordinate that does not depend on it in maps such as CAR. A latitude past
+90° or -90° is no place on the sky: its pixel is not AstroPy's.
+
 `pixel_to_world_values` and `world_to_pixel_values` go through the distortion, as AstroPy's
 do; `wcs_pix2world` and `wcs_world2pix` leave it out.
 
@@ -618,6 +624,13 @@ system](#making-a-system), which read to AstroPy's world coordinates, poles and 
 decimals. `tests/fixtures/wcs/plates.py` wrote six headers with the plate solution of a survey
 image, which read to AstroPy's reference pixels, frames and world coordinates to ten decimals, and
 so does the survey image that ships with AstroPy, to nine.
+
+Outside the tests, 13,000 random headers were compared with AstroPy 8.0.3: 22 projections with
+either axis flipped or both, the axes swapped, turned images and references at the poles and across
+0h, 28 points each from the centre to far off the map. The numbers agree to rounding and the same
+points have none, apart from those on an edge ([Mapping points](#mapping-points)) and two cases
+where wcslib is less exact: MOL within 1e-7° of a pole and PCO on its equator, its central meridian
+and its poles, where AstroPy is up to 1e-4° off or gives NaN.
 
 `tests/fixtures/wcs/sip.py` wrote 60 TAN-SIP headers to `sip.fits`, with `A` and `B` of order 2
 to 5, `AP` and `BP` in two of three, and every sixth distortion a hundred times stronger, and

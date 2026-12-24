@@ -21,6 +21,11 @@ def angles_to(values: Array[f64, 1], unit: str, to: str) -> Array[f64, 1]:
     return out
 
 
+def longitudes_degrees(values: Array[f64, 1], unit: str) -> Array[f64, 1]:
+    """`longitude_degrees` of each of `values`, longitudes in `unit`."""
+    return angles_to(angles_wrap(values, unit, angle_to(360.0, "deg", unit)), unit, "deg")
+
+
 def angles_wrap(values: Array[f64, 1], unit: str, wrap_angle: f64) -> Array[f64, 1]:
     """The angles `values`, in `unit`, wrapped at `wrap_angle`, in `unit`, as AstroPy's
     `Angle.wrap_at` wraps an array: when no angle is out of range nothing moves, and otherwise

@@ -47,7 +47,7 @@ def main() -> Raises[None, ValueError]:
   minutes and seconds past 60, and hours past 24 with minutes after them. Just 60 or 24 is read as
   written, with AstroPy's `IllegalMinuteWarning`, `IllegalSecondWarning` or `IllegalHourWarning`,
   all three in `astrobaryon.coordinates`. Units with other prefixes, `mrad` or `harcsec`, are not
-  read.
+  read, nor are digits of other scripts, such as `١`, which AstroPy takes in a plain number.
 - **`degree`, `hour`, `hourangle` and `radian`** are properties, with AstroPy's short names
   `deg` and `rad` for the first and last: the angle in each unit,
   computed as AstroPy converts. An hour is 14.999999999999998 degrees in AstroPy's unit system,
