@@ -52,3 +52,43 @@ def main():
         ],
     )
 }
+
+/// `ndtri` on both sides of each point where one fitted formula takes over from the next, and
+/// at the smallest `f64` (roadmap 3.18.38).
+#[test]
+fn ndtri_where_its_formulas_meet() -> io::Result<()> {
+    let program = "\
+from special import ndtri
+
+
+def main():
+    print(ndtri(0.975))
+    print(ndtri(0.0500001))
+    print(ndtri(0.05))
+    print(ndtri(0.0499999))
+    print(ndtri(0.95))
+    print(ndtri(0.9500001))
+    print(ndtri(1.3e-14))
+    print(ndtri(1.2e-14))
+    print(ndtri(1e-300))
+    print(ndtri(5e-324))
+    print(ndtri(0.5000001))
+";
+    matches(
+        "special-fitted-ndtri",
+        program,
+        &[
+            (1.959_963_984_540_053_8, 5e-15),
+            (-1.644_852_657_355_318_6, 5e-15),
+            (-1.644_853_626_951_472_6, 5e-15),
+            (-1.644_854_596_549_173_2, 5e-15),
+            (1.644_853_626_951_472_2, 5e-15),
+            (1.644_854_596_549_173_2, 5e-15),
+            (-7.616_820_747_478_583, 5e-15),
+            (-7.627_150_152_734_785, 5e-15),
+            (-37.047_096_299_361_2, 5e-15),
+            (-38.467_405_617_144_344, 5e-15),
+            (2.506_628_273_311_648e-7, 5e-15),
+        ],
+    )
+}
