@@ -151,6 +151,8 @@ pub(super) struct Pace {
     most: i64,
     /// When it took its first chunks and when the last ones, or `None` when nothing depends on it.
     clock: Option<(Instant, Instant)>,
+    /// The chunks left when the thread is alone, counting those it takes next.
+    left: i64,
     /// The longest that chunks taken at once have lasted.
     longest: Duration,
 }
@@ -160,7 +162,9 @@ impl Pace {
     ///
     /// Reading the clock can take longer than a short chunk: once for each of the 90 chunks of a
     /// loop over 90 numbers doubled the time of `docs/examples/conjugate_gradient.byn` on one core.
-    /// So a thread alone takes ever more chunks between two looks while they are short, and an
+    /// So a thread alone takes ever more chunks between two looks while they are short, but at most
+    /// a quarter of those left, so that the last ones find the other threads if they turn long: 100
+    /// iterations whose last tenth did took 5.8 to 7.4 ms without that limit and 2 with it. An
     /// unshared loop has no clock.
     pub(super) fn new(chunks: i64, start: Start) -> Self {
         let most = match start {
@@ -173,6 +177,7 @@ impl Pace {
             start,
             stretch: if shared { 1 } else { most },
             most,
+            left: chunks,
             clock: shared.then(Instant::now).map(|now| (now, now)),
             longest: Duration::ZERO,
         }
@@ -198,6 +203,10 @@ impl Pace {
         let lasted = now - took;
         self.clock = Some((began, now));
         self.longest = self.longest.max(lasted);
+        if self.start == Start::Alone {
+            self.left -= self.stretch;
+            self.most = (self.left / 4).max(1);
+        }
         self.stretch = if lasted < AT_ONCE {
             (self.stretch * 2).min(self.most)
         } else {
@@ -297,6 +306,17 @@ mod tests {
         assert!(looks < 200, "{looks} looks at the clock");
         std::thread::sleep(LONGEST_ALONE);
         assert!(!pace.goes_on());
+    }
+
+    #[test]
+    fn a_thread_alone_leaves_most_of_the_last_chunks() {
+        let mut pace = Pace::new(100, Start::Alone);
+        let mut left = 100;
+        while left > 4 {
+            assert!(pace.stretch() <= (left / 4).max(1), "{left} left");
+            left -= pace.stretch();
+            pace.goes_on();
+        }
     }
 
     #[test]
