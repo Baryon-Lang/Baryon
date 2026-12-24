@@ -54,7 +54,7 @@
 //! | [`baryon_rt_file_open`], [`baryon_rt_file_read`], [`baryon_rt_file_read_line`], [`baryon_rt_file_read_lines`], [`baryon_rt_file_write`], [`baryon_rt_file_flush`], [`baryon_rt_file_close`], [`baryon_rt_file_drop`] | Open a text file and read, write, flush and close it, each failure written as an `OSError` the way a compiled function raises one (decision 0036) |
 //! | [`baryon_rt_environment_entries`] | List every environment variable's name and value, for `os.environ.copy()` |
 //! | [`baryon_rt_path_part`], [`baryon_rt_path_join`], [`baryon_rt_path_is`] | The parts of a `pathlib.Path` as CPython's `pathlib` gives them, joining with `/`, and whether a path names a file or a directory (decision 0036) |
-//! | [`baryon_rt_path_list`], [`baryon_rt_path_remove`], [`baryon_rt_path_rename`], [`baryon_rt_path_make_directory`], [`baryon_rt_path_size`], [`baryon_rt_current_directory`] | List a directory, remove and rename a file, make directories, read a file's size and read the current directory, each failure written as an `OSError` |
+//! | [`baryon_rt_path_list`], [`baryon_rt_path_glob`], [`baryon_rt_path_remove`], [`baryon_rt_path_rename`], [`baryon_rt_path_make_directory`], [`baryon_rt_path_size`], [`baryon_rt_current_directory`] | List a directory, find the paths that match a pattern, remove and rename a file, make directories, read a file's size and read the current directory, each failure written as an `OSError` |
 //! | [`baryon_rt_array_from_file`], [`baryon_rt_array_to_file`] | Read a file of raw elements into a new array and write an array's elements to a file, as `NumPy`'s `fromfile` and `tofile` do, each failure an `OSError` (decision 0036) |
 //! | [`baryon_rt_array_load`], [`baryon_rt_array_save`] | Read a `.npy` file into a new array of the element type and rank the program names, and write an array as one, as `NumPy`'s `load` and `save` do, each failure an `OSError` (decision 0043) |
 //! | [`baryon_rt_fits_cards`], [`baryon_rt_fits_read`], [`baryon_rt_fits_write`], [`baryon_rt_fits_verify`] | Read the header cards and the image of one HDU of a FITS file, write an array as a FITS image with a program's cards, and check a file's `CHECKSUM` and `DATASUM` cards, as `AstroPy`'s `getheader`, `getdata`, `writeto` and `checksum=True` do, each failure an `OSError` (decision 0044) |
@@ -113,6 +113,7 @@ mod complex;
 mod dict;
 mod files;
 mod format;
+mod globs;
 mod gpu;
 mod large_blocks;
 mod location;
@@ -173,16 +174,17 @@ pub use abi::{
     baryon_rt_panic_index, baryon_rt_panic_item, baryon_rt_panic_key,
     baryon_rt_panic_length_mismatch, baryon_rt_panic_reshape, baryon_rt_panic_slice,
     baryon_rt_panic_stepped_slice, baryon_rt_panic_unpack, baryon_rt_parallel_for,
-    baryon_rt_path_is, baryon_rt_path_join, baryon_rt_path_list, baryon_rt_path_make_directory,
-    baryon_rt_path_part, baryon_rt_path_remove, baryon_rt_path_rename, baryon_rt_path_size,
-    baryon_rt_philox_new, baryon_rt_philox_uniform, baryon_rt_pow_f32, baryon_rt_pow_f64,
-    baryon_rt_pow_f64x8, baryon_rt_power_complex64, baryon_rt_power_complex128,
-    baryon_rt_print_array, baryon_rt_print_bool, baryon_rt_print_complex64,
-    baryon_rt_print_complex128, baryon_rt_print_f32, baryon_rt_print_f64, baryon_rt_print_i64,
-    baryon_rt_print_str, baryon_rt_print_str_quoted, baryon_rt_print_u64, baryon_rt_round_f32,
-    baryon_rt_round_f64, baryon_rt_round_i64, baryon_rt_show_begin, baryon_rt_show_end,
-    baryon_rt_sin_and_cos_f64, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f32, baryon_rt_sin_f64,
-    baryon_rt_sin_f64x8, baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sleep, baryon_rt_sort,
+    baryon_rt_path_glob, baryon_rt_path_is, baryon_rt_path_join, baryon_rt_path_list,
+    baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
+    baryon_rt_path_rename, baryon_rt_path_size, baryon_rt_philox_new, baryon_rt_philox_uniform,
+    baryon_rt_pow_f32, baryon_rt_pow_f64, baryon_rt_pow_f64x8, baryon_rt_power_complex64,
+    baryon_rt_power_complex128, baryon_rt_print_array, baryon_rt_print_bool,
+    baryon_rt_print_complex64, baryon_rt_print_complex128, baryon_rt_print_f32,
+    baryon_rt_print_f64, baryon_rt_print_i64, baryon_rt_print_str, baryon_rt_print_str_quoted,
+    baryon_rt_print_u64, baryon_rt_round_f32, baryon_rt_round_f64, baryon_rt_round_i64,
+    baryon_rt_show_begin, baryon_rt_show_end, baryon_rt_sin_and_cos_f64,
+    baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f32, baryon_rt_sin_f64, baryon_rt_sin_f64x8,
+    baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sleep, baryon_rt_sort, baryon_rt_sort_paths,
     baryon_rt_sort_str, baryon_rt_str_capitalize, baryon_rt_str_code_of, baryon_rt_str_compare,
     baryon_rt_str_contains, baryon_rt_str_count, baryon_rt_str_encode, baryon_rt_str_ends_with,
     baryon_rt_str_find, baryon_rt_str_find_within, baryon_rt_str_from_code, baryon_rt_str_index,
