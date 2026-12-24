@@ -80,7 +80,8 @@ impl<'db> Builder<'db> {
                 self.array_joined(place, method, arguments, node);
             }
             ("astype", [array, ..]) if !fixed => self.array_astype(place, *array, node),
-            ("argmax" | "argmin" | "cumsum" | "cumprod", [array]) if !fixed => {
+            ("argmax" | "argmin", _) => self.extreme_position(place, method, arguments, node),
+            ("cumsum" | "cumprod", [array]) if !fixed => {
                 self.array_walk(place, method, *array, node);
             }
             ("decode", [array, ..]) if !fixed => self.decode(place, *array, node),
@@ -343,9 +344,8 @@ impl<'db> Builder<'db> {
 
     /// `a.argmax()`, `a.argmin()`, `a.cumsum()` or `a.cumprod()`, the method `method`, on a
     /// rank-1 `Array` of numbers or `bool`s, into `place` (roadmap 1.14.9): a call of the
-    /// function of that name in `<std>/arrays.byn`, generic over the element type. `bool`s
-    /// go as `i64`s, 0 and 1, in a new array dropped when the statement ends, so their
-    /// running sums count, as `NumPy`'s do.
+    /// function of that name in `<std>/arrays.byn`, generic over the element type. `bool`s go as
+    /// `i64`s in a new array dropped when the statement ends, so their running sums count.
     pub(crate) fn array_walk(&mut self, place: Place, method: &str, array: NodeId, node: NodeId) {
         let (source, returns) = (self.borrow(array), self.ty(node));
         let element = self.element(self.ty(array));
