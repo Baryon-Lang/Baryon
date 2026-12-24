@@ -200,7 +200,10 @@ pub const BUILTINS: [&str; 78] = [
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
 /// `signal` is roadmap 3.36's signal processing and `signal.windows` its windows, named as
 /// `scipy.signal` and `scipy.signal.windows` are (decision 0115).
-pub const STANDARD_MODULES: [&str; 100] = [
+/// `itertools` is roadmap 1.7.111's loops over products and combinations, and `statistics`,
+/// `string`, `textwrap`, `functools` and `shutil` are other modules that short Python programs use
+/// most (roadmap 1.7.113 to 1.7.117), with Python's names and answers.
+pub const STANDARD_MODULES: [&str; 106] = [
     "math",
     "random",
     "sys",
@@ -296,6 +299,12 @@ pub const STANDARD_MODULES: [&str; 100] = [
     "enum",
     "collections",
     "csv",
+    "itertools",
+    "statistics",
+    "string",
+    "textwrap",
+    "functools",
+    "shutil",
     "warnings",
     "bytest",
     "gpu",
