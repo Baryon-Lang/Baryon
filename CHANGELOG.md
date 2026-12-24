@@ -908,6 +908,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   one or many, `star.apply_space_motion(dt=10.0 * u.yr)`, and `directional_offset_by` with the
   angles `position_angle` and `separation` give
   ([reference](docs/reference/sky-coordinates.md#comparing-two-positions), roadmap 4.2.18.30).
+- **A list of numbers times or divided by a unit is an array**, `[10.0, 20.0] * u.deg`, as in AstroPy;
+  `[1, 2] * 3` still repeats the list
+  ([decision 0112](docs/decisions/0112-a-list-beside-a-unit.md),
+  [reference](docs/reference/units.md#quantities-and-their-types), roadmap 4.2.18.29).
 
 ### Changed
 

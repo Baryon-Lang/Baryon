@@ -33,6 +33,23 @@ The worked example is [`galactic_year.byn`](../examples/galactic_year.byn).
 `number * unit` makes a quantity: `5.0 * u.km`, `x * u.km / u.s`, or an array times a unit,
 `Array([1.0, 2.0]) * u.m`. An integer becomes a float, as in AstroPy: `5 * u.km` is `5.0 km`.
 
+A list of numbers times or divided by a unit makes an array too, as in AstroPy
+([decision 0112](../decisions/0112-a-list-beside-a-unit.md)):
+
+```python
+def main():
+    print([1, 2.5] * u.km)              # [1.  2.5] km
+    print([[1, 2], [3, 4]] / u.s)       # an array of two rows, in 1 / s
+    speeds = [220, 230]
+    print(speeds * (u.km / u.s))        # [220. 230.] km / s
+    print(speeds * 2)                   # [220, 230, 220, 230]: a number repeats the list
+```
+
+The list may be written in place, held in a variable, which keeps its list, or returned by a
+function. It holds numbers, which become floats; text, `None` or a `bool` in it is a compile error,
+and a missing number is written `nan`. A list written in place is stored straight into the array,
+so it costs less than `Array([1, 2.5]) * u.km`.
+
 The type is written `Quantity[unit]` for an `f64`, or `Quantity[T, unit]` for another float type
 or an array of floats: `Quantity[u.km / u.s]`, `Quantity[f32, u.K]`,
 `Quantity[Array[f64, 1], u.m]`. The unit in a type is a constant expression: unit constants
@@ -188,6 +205,8 @@ Each of these is a compile error that says so, never a number without its unit
 - a unit of a new kind, `def_unit("smoot")` with no definition;
 - the array method `prod`, whose unit depends on how many elements there are, and what
   [Functions of quantities](quantity-functions.md#not-built-yet) lists;
+- a tuple beside a unit, `(1, 2) * u.m`, a list beside a quantity, `[1, 2] * (3.0 * u.m)`, and a unit
+  divided by a list: write `Array([1, 2])`;
 - an array quantity borrowed from the caller, returned where another unit is named: write
   `return x.to(unit)`;
 - a quantity of `f32` numbers, `Quantity[f32, u.km]`: `f32(1.5) * u.km` is "`*` cannot mix
