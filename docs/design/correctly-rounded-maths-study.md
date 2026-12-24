@@ -180,6 +180,9 @@ values on the same kind of processor:
 | `atan2(y, x)` | 12.7 to 14.3 | 4.2 to 4.5 |
 | `hypot(y, x)` | 5.7 to 6.1 | 1.8 to 2.2 |
 
+Row 1.13.44 adds `log`, `log2` and `log10`: 2.1 to 2.3 nanoseconds in a loop over a thousand values
+and 4.0 to 4.5 one at a time.
+
 ## What it buys and what it costs
 
 | | Today | Correctly rounded |

@@ -2,7 +2,8 @@
 //! and on every path.
 
 use super::{
-    Arguments, LANES, Two, atan, atan2, cos, exp, finish, finish_two, hypot, pow, sin, sin_and_cos,
+    Arguments, LANES, Two, atan, atan2, cos, exp, finish, finish_two, hypot, log, log2, log10, pow,
+    sin, sin_and_cos,
 };
 use crate::rounded;
 
@@ -31,8 +32,11 @@ fn half<const COSINE: usize>(
 }
 
 /// The functions to compare.
-const FUNCTIONS: [Function; 6] = [
+const FUNCTIONS: [Function; 9] = [
     ("exp", rounded::exp, exp),
+    ("log", rounded::log, log),
+    ("log2", rounded::log2, log2),
+    ("log10", rounded::log10, log10),
     ("sin", rounded::sin, sin),
     ("cos", rounded::cos, cos),
     ("atan", rounded::atan, atan),
@@ -368,7 +372,9 @@ fn needed_lanes_are_right_whatever_the_others_hold() {
             eight(&mut results, first, second, third, fourth, needed);
             for (lane, (x, result)) in floats.into_iter().zip(results).enumerate() {
                 assert!(
-                    needed >> lane & 1 == 0 || result.to_bits() == one(x).to_bits(),
+                    needed >> lane & 1 == 0
+                        || result.to_bits() == one(x).to_bits()
+                        || result.is_nan() && one(x).is_nan(),
                     "{name}({x:e}) is {result:e} in lane {lane} of those in {needed:#b}"
                 );
             }
