@@ -242,3 +242,39 @@ def main() -> None:
         "[1.5 2.5] [3. 5.] [-1.5 -2.5] [False  True] [-2 -3] [-1.5 -2.5]\n"
     );
 }
+
+/// `floor`, `ceil` and `trunc` of integers of every width give `int`s, alone and inside a larger
+/// expression, and panic for a `u64` past the largest one; `abs` of `bool`s is themselves, as in
+/// `NumPy` (roadmap 1.9.2217, issue #3071).
+#[test]
+fn integers_floor_to_ints_and_bools_are_their_absolute_values() {
+    let program = "\
+from math import ceil, floor, trunc
+
+
+def main() -> None:
+    small = Array([-128, 127])
+    print(floor(small.astype(i8)), ceil(small.astype(i16)), trunc(small.astype(i32)))
+    large = Array([0, 200])
+    print(floor(large.astype(u8)), ceil(large.astype(u16)))
+    top = Array([4294967295]).astype(u32)
+    print(trunc(top) + 1, floor(top + top.astype(u32) * 0) * 2)
+    print(floor(Array([9223372036854775807]).astype(u64)), abs(Array([True, False])))
+    print(floor(Array([9223372036854775807]).astype(u64) + 1))
+";
+    let (code, printed, report) = run("floor-of-integer-arrays", program).unwrap();
+    assert_eq!(code, Some(101));
+    assert!(
+        report.starts_with("panic: the value does not fit in `i64`"),
+        "{report}"
+    );
+    assert_eq!(
+        printed,
+        "\
+[-128  127] [-128  127] [-128  127]
+[  0 200] [  0 200]
+[4294967296] [8589934590]
+[9223372036854775807] [ True False]
+"
+    );
+}

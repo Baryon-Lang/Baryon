@@ -134,6 +134,7 @@ def methods(grid: Array[f64, 2], counts: InOut[list[i64]]):
     n = grid.length
     p: Array[f32, 1] = Array.zeros(4)
     q: f64 = p.sum()
+    r = Array([True, False]).dot(Array([True, True]))
 "#;
     assert_eq!(
         check_one(program),
@@ -189,7 +190,14 @@ error: expected `f64`, found `f32`
   --> main.byn:10:14
    |
 10 |     q: f64 = p.sum()
-   |              ^^^^^^^ the annotation says `f64`"#
+   |              ^^^^^^^ the annotation says `f64`
+
+error: `dot` needs numbers, found an array of `bool`s
+  --> main.byn:11:9
+   |
+11 |     r = Array([True, False]).dot(Array([True, True]))
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
+   = note: `(a & b).any()` tells whether both are true anywhere, and `(a & b).sum()` counts where"#
     );
 }
 

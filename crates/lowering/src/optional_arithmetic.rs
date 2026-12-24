@@ -198,7 +198,7 @@ impl<'db> Builder<'db> {
                 None => ty,
             }
         };
-        let common = self.common(own(self, left), own(self, right));
+        let common = self.comparison_type(own(self, left), own(self, right));
         let mut leaves = Leaves::default();
         self.leaf(left, common, &mut leaves);
         self.leaf(right, common, &mut leaves);

@@ -20,7 +20,7 @@ set.
 | `a.sum(axis=k, keepdims=True)`, and the same on `prod`, `min`, `max`, `mean`, `var` and `std` | The reduction with the reduced axis kept at length 1, so the result has `a`'s rank. See [Keeping the reduced axis](#keeping-the-reduced-axis) |
 | `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
 | `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
-| `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
+| `a.dot(b)` | The dot product of two rank-1 arrays or vectors of numbers of the same length |
 | `a.argmax()`, `a.argmin()` | The position of the largest and of the smallest element of an `Array`, an `i64`. See [Positions and running totals](#positions-and-running-totals) |
 | `a.argmax(axis=k)`, `a.argmin(axis=k)` | The position along axis `k` for each place of the other axes. See [Positions in an image](#positions-in-an-image) |
 | `Array.unravel_index(position, a.shape)` | The row and the column of a position. See [Positions in an image](#positions-in-an-image) |
@@ -218,6 +218,8 @@ def main() -> None:
     print(rows, columns)                 # [0 1] [1 0]
 ```
 
+- **`clip` keeps the array's type.** Bounds of another integer type convert to it, and one that does
+  not fit panics; NumPy gives the wider type instead.
 - **`clip` raises each element to `lo`, then lowers it to `hi`**, NumPy's
   `minimum(maximum(a, lo), hi)`, so when `lo` is above `hi` every element is `hi`. A NaN
   element stays NaN, and a NaN bound makes every element NaN, as in NumPy. Whole numbers with a

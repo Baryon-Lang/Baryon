@@ -373,7 +373,7 @@ impl<'db> Builder<'db> {
             }
         };
         let (left_element, right_element) = (element(self, left), element(self, right));
-        let common = self.common(left_element, right_element);
+        let common = self.comparison_type(left_element, right_element);
         let side = |builder: &mut Self, side: NodeId, own: Type<'db>| {
             if builder.is_array(builder.ty(side)) {
                 builder.tree_of(side, own)

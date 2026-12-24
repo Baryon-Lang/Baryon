@@ -153,8 +153,9 @@ def det(a: Array[complex128, 2]) -> complex128: ...
 def inv(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgError]: ...
 ```
 
-`det(a)` is the determinant: the product of `U`'s diagonal, negated for each row swap. A singular
-matrix gives `0.0`, or `0j` when it is complex, and an empty one `1.0`, as in NumPy. Only a
+`det(a)` is the determinant, in the matrix's own type, as `numpy.linalg.det` gives it
+(`scipy.linalg.det` gives an `f64` for an `f32` matrix): the product of `U`'s diagonal, negated for
+each row swap. A singular matrix gives `0.0`, or `0j` when it is complex, and an empty one `1.0`, as in NumPy. Only a
 determinant itself out of range overflows: `det(diag([1e200, 1e200, 1e-200, 1e-200]))` is `1.0`.
 `inv(a)` is the
 inverse, one `lu_solve` per column of the identity, and raises `LinAlgError("Singular matrix")` as

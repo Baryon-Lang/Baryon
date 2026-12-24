@@ -11,6 +11,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### What may need a change in your program
 
+- **The mean and median of an `f32` column in a `groupby`, and of a whole frame,** are `f64`, as in a
+  pandas `groupby`, where they were `f32` and dropped digits. A declared frame type that names such a
+  column as `f32` needs `f64` (roadmap 1.9.2217).
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
   radians without saying so, so a program that turned it into degrees now gets a wrong number and
   no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and
@@ -1553,6 +1556,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: an `i32`, `i64`, `u32` or `u64` was rounded to an `f32` before it was compared with one, so
+  16777217 equalled `f32(16777216.0)`. It is compared in `f64` now, as in NumPy, on single numbers,
+  arrays, tuples and lists. `math.floor`, `ceil` and `trunc` of integer arrays and `abs` of an array
+  of `bool`s build, and `a.dot(b)` of `bool`s is an error of the check (roadmap 1.9.2217).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

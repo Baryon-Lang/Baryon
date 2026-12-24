@@ -205,11 +205,14 @@ def cells(x: Array[f64, 1], width: f64) -> Array[int, 1]:
     return floor(x / width)
 ```
 
-The result's element type is what the function gives for one element: `sin` of an
-`Array[f32, 1]` is an `Array[f32, 1]`, `sqrt` of an `Array[int, 1]` an `Array[f64, 1]`, `floor`
-of floats an array of `int`s, where NumPy's gives floats, and `isnan` an array of `bool`s. The
-result is `Fixed` when every array argument is `Fixed`. Shapes that do not broadcast panic when
-the line runs, or are a compile error for `Fixed` arrays.
+The result's element type is what the function gives for one element: `sin` of an `Array[f32, 1]` is
+an `Array[f32, 1]`, `sqrt` of an `Array[int, 1]` an `Array[f64, 1]`, and `isnan` an array of
+`bool`s. `floor`, `ceil` and `trunc` give an array of `int`s, whether they read floats or integers,
+where NumPy keeps the type it reads. Integers of 8 and 16 bits give an `f64` too, where NumPy gives
+a `float16` or a `float32` with fewer digits. `pow` and `fmod` of integers also give an `f64`, as
+Python's `math` does, which rounds past 2⁵³; `a ** b` and `a % b` stay whole. The result is `Fixed`
+when every array argument is `Fixed`. Shapes that do not broadcast panic when the line runs, or are
+a compile error for `Fixed` arrays.
 
 Cost: a call is part of the expression it is in, as `+` is, so `2.0 * sin(t / period) *
 exp(-t) + 1.0` runs as one loop over `t` that writes only the result, with no array built for
@@ -261,8 +264,7 @@ def main():
 - **For now** `sum` and `mean` take an `Array` of rank 1 or 2, with no arguments. Along an axis, take
   each part: `z.real.sum(axis=0)`. A real array has no `real` or `imag`.
 
-`fma` does not take arrays yet, nor do `floor`, `ceil` and `trunc` of integers other than `int`: each
-is a compile error that says so.
+`fma` does not take arrays yet: that is a compile error that says so.
 
 The standard library marks other functions of numbers the same way, with `@elementwise` before the
 `def`, so they take arrays by the same rules: the [special-function

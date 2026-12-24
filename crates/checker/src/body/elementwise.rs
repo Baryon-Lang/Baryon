@@ -270,6 +270,33 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// `a.dot(b)` of two vectors of one type: the type of their elements. `bool`s are refused,
+    /// as `@` refuses them: `NumPy` gives a `bool` there, true where any pair is.
+    pub(super) fn dot_product(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        element: Type<'db>,
+        other: NodeId,
+    ) -> Type<'db> {
+        let found = self.expression(other, Some(base));
+        self.expect(other, base, found, "the dot product needs");
+        if !matches!(base.kind(self.db), TypeKind::Array { rank: 1, .. })
+            && !matches!(base.kind(self.db), TypeKind::Fixed { shape, .. } if shape.rank() == 1)
+        {
+            let message = format!("`dot` needs a vector, found `{}`", self.show(base));
+            let hint = "for a matrix product, use `@`";
+            return self.lowerer.error(node, &message, "not rank 1", Some(hint));
+        }
+        if matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool)) {
+            let message = "`dot` needs numbers, found an array of `bool`s";
+            let hint = "`(a & b).any()` tells whether both are true anywhere, and \
+                        `(a & b).sum()` counts where";
+            return self.lowerer.error(node, message, "not numbers", Some(hint));
+        }
+        element
+    }
+
     /// Reports two operands whose ranks or shapes do not match.
     fn shape_error(
         &mut self,

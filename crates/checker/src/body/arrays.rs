@@ -383,20 +383,7 @@ impl<'db> Body<'db> {
             {
                 self.walked(node, name, base, element)
             }
-            ("dot", [other]) => {
-                let found = self.expression(*other, Some(base));
-                self.expect(*other, base, found, "the dot product needs");
-                if !rank_one {
-                    let message = format!("`dot` needs a vector, found `{}`", self.show(base));
-                    return Some(self.lowerer.error(
-                        node,
-                        &message,
-                        "not rank 1",
-                        Some("for a matrix product, use `@`"),
-                    ));
-                }
-                element
-            }
+            ("dot", &[other]) => self.dot_product(node, base, element, other),
             ("fill", [value]) => {
                 let found = self.expression(*value, Some(element));
                 self.expect(*value, element, found, "the array's elements are");

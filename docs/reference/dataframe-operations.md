@@ -115,9 +115,9 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
 | `"count"` | How many values there are | `i64` |
 | `"size"` | How many rows the group has, a row whose value is NaN or `None` too | `i64` |
 | `"nunique"` | How many different values there are | `i64` |
-| `"mean"` | The mean | `f64`; `f32` for an `f32` column |
-| `"var"`, `"std"` | The sample variance and standard deviation, dividing by one less than the count | The same |
-| `"median"` | The middle value, or the mean of the two middle values | The same |
+| `"mean"` | The mean | `f64` |
+| `"median"` | The middle value, or the mean of the two middle values | `f64` |
+| `"var"`, `"std"` | The sample variance and standard deviation, dividing by one less than the count | `f64`; `f32` for an `f32` column |
 
 - **The result's columns** are the key columns, in the order given to `groupby`, then the
   new columns, in the order given to `agg`. The keys are ordinary columns, since a frame has
@@ -169,6 +169,8 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   `size` of a column that may hold `None`, the rows are not sorted at all, and every core reads a
   part of them; the digits do not depend on how many cores there are. A `median` or a `nunique`
   also copies its column, to put the values of each group side by side.
+- **The types are pandas'**, but for a `sum` of unsigned integers, a `u64` there. Here it is an
+  `i64`, and a value past the largest `i64` panics.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`

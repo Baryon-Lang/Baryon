@@ -342,3 +342,51 @@ False False True False
 "
     );
 }
+
+/// A 32- or 64-bit integer is compared with an `f32` in `f64`, and with a `complex64` in
+/// `complex128`, so no digit of it is lost first (roadmap 1.9.2217, issue #3070): on single
+/// numbers, in a chain, in tuples and lists, on arrays, an array with one number and an array
+/// with missing values. Every line is what `NumPy` 2.5 prints; past 2⁵³ an `i64` is rounded to
+/// `f64` first, there as here.
+#[test]
+fn an_integer_is_not_rounded_to_an_f32_before_it_is_compared() {
+    let program = "\
+def numbers(k: i32, n: i64, u: u64, f: f32, z: complex64) -> None:
+    print(k == f, k != f, k < f, k <= f, k > f, k >= f)
+    print(f == n, f != n, f < n, f <= n, f > n, f >= n)
+    print(u == f, u > f, f <= k <= f, f < k < 16777218, k == z, z != n)
+    print((k, 1) == (f, 1), (f, 1) < (k, 1), [k] == [f], [f] < [k], k in [f])
+
+
+def main() -> None:
+    f = f32(16777216.0)
+    numbers(16777217, 16777217, 16777217, f, complex64(f))
+    k = Array([16777215, 16777216, 16777217, 2147483647]).astype(i32)
+    n = Array([16777217, 9007199254740993])
+    row = Array([16777216.0, 16777216.0, 16777216.0, 2147483648.0]).astype(f32)
+    print(k == row, k < row, row < k, row >= k)
+    print(k > f, f != k, row == k[2], k[2] > row)
+    print(n == f, n == 9007199254740992.0, n.astype(u64) > f)
+    missing: Array[i32 | None, 1] = Array([16777217, None])
+    print(missing > f, missing == row[:2])
+    bytes = Array([255, 1]).astype(u8)
+    print(bytes == f32(255.0), bytes < Array([255.5, 1.0]).astype(f32))
+";
+    let (status, printed, report) = run("integers-against-f32", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+False True False False True True
+False True True True False False
+False True False True False True
+False True False True False
+[False  True False False] [ True False False  True] [False False  True False] [ True  True False  True]
+[False False  True  True] [ True False  True  True] [False False False False] [ True  True  True False]
+[False False] [False  True] [ True  True]
+[True None] [False None]
+[ True False] [ True False]
+"
+    );
+}
