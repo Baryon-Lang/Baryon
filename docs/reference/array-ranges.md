@@ -10,8 +10,8 @@ methods in [Methods](array-methods.md#methods).
 
 ## Evenly spaced numbers
 
-`Array.arange` and `Array.linspace` are NumPy's `arange` and `linspace` (roadmap 1.14.7), and
-give NumPy's results bit for bit.
+`Array.arange`, `Array.linspace` and `Array.logspace` are NumPy's `arange`, `linspace` and
+`logspace` (roadmap 1.14.7 and 4.2.19.22). The first two give NumPy's results bit for bit.
 
 | Call | Result |
 | --- | --- |
@@ -19,6 +19,8 @@ give NumPy's results bit for bit.
 | `Array.arange(start, stop)`, `Array.arange(start, stop, step)` | `start`, `start + step`, … up to but not including `stop`; `step` is 1 when left out and may be negative |
 | `Array.linspace(start, stop)`, `Array.linspace(start, stop, num)` | `num` points from `start` to `stop`, both included; 50 points when `num` is left out |
 | `Array.linspace(start, stop, num, endpoint=False)` | `num` points from `start`, the last one step short of `stop` |
+| `Array.logspace(start, stop, num)` | `num` numbers from `10 ** start` to `10 ** stop`, each the same multiple of the one before; `num`, 50 when left out, and `endpoint` are `linspace`'s |
+| `Array.logspace(start, stop, num, base=2.0)` | the same with the powers of another `base` |
 
 ```python
 def main() -> None:
@@ -27,12 +29,17 @@ def main() -> None:
     print(Array.arange(0.0, 1.0, 0.25))                 # [0.   0.25 0.5  0.75]
     print(Array.linspace(0, 1, 5))                      # [0.   0.25 0.5  0.75 1.  ]
     print(Array.linspace(0.0, 4.0, 3, endpoint=False))  # [0.         1.33333333 2.66666667]
+    print(Array.logspace(1, 4, 4))                      # [   10.   100.  1000. 10000.]
 ```
 
 - **`arange` of whole numbers is an `Array[int, 1]` and of floats an `Array[f64, 1]`**, as
   in NumPy. The arguments are all whole numbers or all floats: with an `int` variable `n`,
   write `Array.arange(0.0, float(n), 0.5)`. For now there is no `dtype=`; convert the result
   with [`astype`](#converting-elements), as in `Array.arange(n).astype(f32)`.
+- **`logspace` takes the powers, not the numbers**: `Array.logspace(-3, 2, 6)` runs from 0.001 to
+  100. It is `base ** Array.linspace(start, stop, num)`, as in NumPy, which is within one unit in
+  the last digit of ours, since the two compute a power each its own way. For now `base` is one
+  number, and there is no `dtype=` or `axis=`.
 - **Prefer `linspace` for floats.** `arange`'s length is `(stop - start) / step` rounded up,
   so a `step` that is not exact in binary can give one element more than expected, as in
   NumPy: `Array.arange(1.0, 1.3, 0.1)` has four elements, the last a little under 1.3.
