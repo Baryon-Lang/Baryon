@@ -360,16 +360,18 @@ for those working on the library. A panic inside a function names the file it is
 ## `fft`
 
 ```python
-def fft(x: Array[complex128, 1]) -> Array[complex128, 1]: ...
-def ifft(x: Array[complex128, 1]) -> Array[complex128, 1]: ...
-def rfft(x: Array[f64, 1]) -> Array[complex128, 1]: ...
-def irfft(x: Array[complex128, 1], n: int | None = None) -> Array[f64, 1]: ...
+def fft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def fft(x: Array[f64, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def ifft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def rfft(x: Array[f64, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def irfft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[f64, 1]: ...
 def fftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]: ...
 def rfftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]: ...
 ```
 
 The module `fft` holds the discrete Fourier transform and its inverse, with NumPy's names and
-its default scaling, `norm="backward"`:
+its default scaling, `norm="backward"`. The other scales, `n`, `fftshift` and the cosine and sine
+transforms are on [Cosine transforms, lengths and shifts](fourier-transforms.md):
 
 - `fft(x)[k]` is the sum over `j` of `x[j] * exp(-2πi jk / n)`, not scaled.
 - `ifft(x)` is the same sum with `+2πi`, divided by n, so `ifft(fft(x))` gives back `x` up to
@@ -434,14 +436,14 @@ factors come from `cos` and `sin` for each angle, never from repeated multiplica
 stays within a few units in the last place of the largest entry, as NumPy's does. Bluestein's
 algorithm scales an input above 2⁵⁰⁰ by a power of two, so values up to the largest `f64` work.
 
-Differences from NumPy: `fft` and `ifft` take a `complex128` array, so real samples go through
-`rfft`, or into a complex array first; there is no `n` to pad or cut the input, no `axis` and no
-`norm`; an empty input panics, where NumPy raises `ValueError`.
+Differences from NumPy: `ifft` takes a `complex128` array; there is no `axis`; an empty input
+panics, where NumPy raises `ValueError`.
 
 ## `fft.fft2` and the other two-dimensional transforms
 
 ```python
 def fft2(x: Array[complex128, 2]) -> Array[complex128, 2]: ...
+def fft2(x: Array[f64, 2]) -> Array[complex128, 2]: ...
 def ifft2(x: Array[complex128, 2]) -> Array[complex128, 2]: ...
 def rfft2(x: Array[f64, 2]) -> Array[complex128, 2]: ...
 def irfft2(x: Array[complex128, 2], s: tuple[int, int] | None = None) -> Array[f64, 2]: ...
@@ -521,7 +523,7 @@ first. No `s`, `axes` or `norm` argument. An empty array panics, where NumPy rai
 ## Files under `fft`
 
 `fft` is the public file `<std>/fft.byn`, which defines the one- and two-dimensional transforms
-and re-exports `fftn` and `ifftn` from an internal file, as `linalg` does
+and re-exports the other names from internal files, as `linalg` does
 ([decision 0062](../decisions/0062-standard-library-reexports.md)). A program cannot import the
 internal files. A panic inside a transform names the file it is in.
 
@@ -529,6 +531,8 @@ internal files. A panic inside a transform names the file it is in.
 | --- | --- |
 | `fft` | `fft`, `ifft`, `rfft`, `irfft`, `fftfreq`, `rfftfreq`, `fft2`, `ifft2`, `rfft2` and `irfft2` |
 | `fft_axes` | `fftn` and `ifftn`, one overload for each rank from 1 to 4 |
+| `fft_cosine` | `dct`, `idct`, `dst` and `idst`, and their forms for both axes of a matrix |
+| `fft_shift` | `fftshift`, `ifftshift`, `next_fast_len` and `prev_fast_len` |
 | `fft_engine` | The transform of one vector, radix-2, mixed-radix or Bluestein's by its length |
 | `fft_lines` | The transforms of a matrix's rows and columns, 32 lines at a time on every core, with the bits `fft_engine` gives each line; a line alone goes to `fft_long` |
 | `fft_passes` | The passes that transform many lines at once, which `fft_lines` and `fft_long` share |

@@ -255,3 +255,24 @@ fn the_gradients_page_s_example_runs() -> io::Result<()> {
         include_str!("../../../../docs/reference/optimize-methods.md"),
     )
 }
+
+/// Cosine and sine transforms of every type, scale and length, along either axis, and the lengths
+/// and scales of Fourier transforms.
+#[test]
+fn cosine_transforms_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "cosines",
+        include_str!("../fixtures/scipy/cosines.byn"),
+        include_str!("../fixtures/scipy/cosines.txt"),
+        1e-11,
+    )
+}
+
+/// The program of the page on cosine transforms prints what the page shows.
+#[test]
+fn the_transforms_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "transforms-page",
+        include_str!("../../../../docs/reference/fourier-transforms.md"),
+    )
+}
