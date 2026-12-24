@@ -239,13 +239,13 @@ timings for 106 line(s) in 1 file(s):
 built nbody.out from 1 file(s)
 ```
 
-`compile` is the time spent in `baryon` itself; `machine code` and `link` are `clang`. In a
-debug build, a program with enough code is split into one LLVM module per core and each is
-compiled by a `clang` of its own at the same time, so `machine code` is the time the slowest of
-them took. The library's functions also have fewer copies of their loops there than a program's own,
-which makes them up to a tenth slower than they could be and quicker to compile. A release build is
-one module, with functions private to the program, so `clang` can inline any call, fit each function
-to the calls it has and leave out one that nothing calls. A large one, such as a program that opens
+`compile` is the time spent in `baryon` itself; `machine code` and `link` are `clang`. In a debug
+build, a program with enough code is split into one LLVM module per core and each is compiled by a
+`clang` of its own at the same time, so `machine code` is the time the slowest of them took. The
+library's functions for tables also have fewer copies of their loops there, which makes `groupby`
+and `sort` about 5% slower than they could be and quicker to compile. A release build is one module,
+with functions private to the program, so `clang` can inline any call, fit each function to the
+calls it has and leave out one that nothing calls. A large one, such as a program that opens
 pictures or fits stars, is split into up to eight modules, as many on every machine, so its machine
 code never depends on the cores of the machine that built it. Each module then has copies of the
 small functions it calls in the others, and knows what the large ones promise about their arguments,

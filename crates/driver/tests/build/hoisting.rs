@@ -472,10 +472,10 @@ fn branches(module: &str, name: &str) -> usize {
 }
 
 /// A debug build copies the loops of a program's own function for strides of 1, and not those of
-/// a library function with the same body, so that it compiles faster. A release build writes both
-/// alike.
+/// the library's function for tables with the same body, so that it compiles faster. A release
+/// build writes both alike.
 #[test]
-fn library_loops_have_no_stride_copies_in_a_debug_build() {
+fn table_loops_have_no_stride_copies_in_a_debug_build() {
     let program = "\
 def chosen(column: Array[f64, 1], mask: Array[bool, 1]) -> Array[f64, 1]:
     return column[mask]

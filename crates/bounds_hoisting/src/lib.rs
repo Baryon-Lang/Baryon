@@ -105,8 +105,8 @@
 //!
 //! In a debug build the copies for strides of 1 gain little: a multiplication for each element, and
 //! not the vectors that an optimized build makes of them. They are a quarter of the text of a
-//! program that groups a table. A program's own functions keep them all the same, so that it runs
-//! as fast as it can; the standard library's get [`hoist_checks`] there, without them.
+//! program that groups a table. The standard library's functions for tables get [`hoist_checks`]
+//! there, without them. All others keep them all the same: `fft2` took a fifth longer without.
 //!
 //! # Example
 //!
@@ -211,7 +211,8 @@ pub fn hoist<'db>(
 }
 
 /// [`hoist`] without its copies for strides of 1, for a body that is compiled fast rather than made
-/// to run fast: a library function's in a debug build. What the body computes is the same.
+/// to run fast: a function of the library's tables in a debug build. What the body computes is the
+/// same.
 ///
 /// ```
 /// # #[salsa::db]
