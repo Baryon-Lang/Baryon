@@ -67,6 +67,7 @@ mod background;
 mod base64;
 mod boolean_targets;
 mod borrowed_fillers;
+mod borrowed_names;
 mod borrowing_captures;
 mod broadcast;
 mod bsplines;

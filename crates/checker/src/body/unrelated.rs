@@ -323,6 +323,14 @@ impl<'db> Body<'db> {
                 Some("a type parameter may stand for a float; give the index the type `i64`")
             }
             TypeKind::Enum(_) => None,
+            // `m[m.nonzero()]` (roadmap 1.7.99).
+            TypeKind::Tuple(items)
+                if items
+                    .iter()
+                    .any(|item| matches!(item.kind(self.db), TypeKind::Array { .. })) =>
+            {
+                Some("choose the elements with the mask itself: `m[m < 5]`")
+            }
             _ => whole.then_some(
                 "only an `Array` takes a choice of elements, `a[mask]` or `a[positions]`",
             ),

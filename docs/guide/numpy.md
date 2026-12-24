@@ -263,6 +263,34 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
 | `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
 
+When you type a NumPy name that is written another way here, the error says what to write.
+File `habits/main.byn`:
+
+```python
+def main():
+    a = Array([1.0, 2.0, 3.0])
+    print(Array.square(a), a.tolist())
+```
+
+```text
+$ baryon check habits
+error: `Array` has no function `square`
+ --> main.byn:3:11
+  |
+3 |     print(Array.square(a), a.tolist())
+  |           ^^^^^^^^^^^^^^^ not defined
+  = note: write `a ** 2`
+
+error: `Array[f64, 1]` has no method `tolist` taking these arguments
+ --> main.byn:3:28
+  |
+3 |     print(Array.square(a), a.tolist())
+  |                            ^^^^^^^^^^ not defined
+  = note: write `[x for x in a]`
+
+checked 1 file(s): 2 error(s)
+```
+
 A loop is not the slow path here that it is in Python: it compiles to machine code, as the
 whole-array form does, so writing one costs lines, not speed.
 [Loops that run fast](arrays-and-numbers.md#2-loops-that-run-fast) shows `prange` and `simd`,
