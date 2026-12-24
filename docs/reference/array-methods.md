@@ -21,7 +21,10 @@ set.
 | `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
 | `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
 | `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
-| `a.argmax()`, `a.argmin()` | The position of the largest and of the smallest element of a rank-1 `Array`, an `i64`. See [Positions and running totals](#positions-and-running-totals) |
+| `a.argmax()`, `a.argmin()` | The position of the largest and of the smallest element of an `Array`, an `i64`. See [Positions and running totals](#positions-and-running-totals) |
+| `a.argmax(axis=k)`, `a.argmin(axis=k)` | The position along axis `k` for each place of the other axes. See [Positions in an image](#positions-in-an-image) |
+| `Array.unravel_index(position, a.shape)` | The row and the column of a position. See [Positions in an image](#positions-in-an-image) |
+| `Array.where(condition, x, y)` | `x`'s element where `condition` is true and `y`'s where it is not. See [Choosing between two arrays](#choosing-between-two-arrays) |
 | `a.cumsum()`, `a.cumprod()` | The running sums and products of a rank-1 `Array`, a new array of the same length. See [Positions and running totals](#positions-and-running-totals) |
 | `Array.diff(a)` | Each element of a rank-1 `Array` less the one before it, a new array one element shorter. See [Positions and running totals](#positions-and-running-totals) |
 | `a.argsort()` | The positions that put a rank-1 `Array` in rising order, an `Array[i64, 1]`. See [Sorting positions](#sorting-positions) |
@@ -73,7 +76,7 @@ def reset(forces: InOut[Array[f64, 1]]):
 
 `a.argmax()`, `a.argmin()`, `a.cumsum()` and `a.cumprod()` are NumPy's methods of those names,
 and `Array.diff(a)` is `numpy.diff(a)` (roadmap 1.14.9). Each takes a rank-1 `Array` and gives
-NumPy's result.
+NumPy's result; `argmax` and `argmin` take [any rank](#positions-in-an-image) too.
 
 ```python
 def main() -> None:
@@ -103,10 +106,73 @@ def main() -> None:
   than 64 bits to 64 bits; Baryon does not, as for `a.sum()`. Write `a.astype(int).cumsum()`
   for NumPy's numbers. A result that does not fit the element type
   [overflows](types.md#integer-overflow) as any integer arithmetic does.
-- **For now** these take rank-1 arrays only and have no `axis=`. A view, such as one column
-  `grid[:, 0]`, is a rank-1 array.
+- **For now** `cumsum`, `cumprod` and `diff` take rank-1 arrays only and have no `axis=`. A view,
+  such as one column `grid[:, 0]`, is a rank-1 array.
 - **Cost**: one pass each; `cumsum`, `cumprod` and `diff` allocate their result, and an array
   of `bool`s is first copied as `i64`s.
+
+### Positions in an image
+
+`argmax` and `argmin` of an `Array` of two or more dimensions count the position row by row, as
+NumPy does, and `Array.unravel_index`, NumPy's function of that name, turns it into the row and the
+column (roadmap 4.2.18.21).
+
+```python
+def main() -> None:
+    image = Array([[1.0, 5.0, 2.0], [9.0, 0.0, 3.0]])
+    print(image.argmax())                                 # 3
+    row, column = Array.unravel_index(image.argmax(), image.shape)
+    print(row, column)                                    # 1 0
+    print(image.argmax(axis=0))                           # [1 0 1]
+    print(image.argmin(axis=1))                           # [0 1]
+    rows, columns = Array.unravel_index(Array([1, 5]), image.shape)
+    print(rows, columns)                                  # [0 1] [1 2]
+```
+
+- **`axis=k`**, or `k` alone, gives the position along that axis for each place of the others: an
+  array of `i64` with that axis removed. `axis=-1` is the last. The axis is a whole number written
+  in the program, and one that the array does not have is a compile error.
+- **Ties and NaNs** follow the rule above, along each line too: the first of equal elements, and
+  the first NaN before every number.
+- **`Array.unravel_index(position, shape)`** takes a shape of one, two or three dimensions and
+  gives a tuple of that many `int`s. With an `Array[int, 1]` of positions and a shape of two it
+  gives the rows and the columns, as `image[rows, columns]` takes them in NumPy. A position
+  outside the shape panics, where NumPy raises `ValueError`.
+- **Cost**: one pass over the array, which allocates only the result. Along the first axis each
+  column is read to its end before the next, which on a large image is about four times slower than
+  along the last.
+
+### Choosing between two arrays
+
+`Array.where(condition, x, y)` is NumPy's `where` with three arguments (roadmap 4.2.18.21): a new
+array with `x`'s element where `condition` is true and `y`'s where it is not.
+
+```python
+from math import inf
+
+
+def main() -> None:
+    height = Array([12.0, 48.0, 71.0, 35.0])
+    airmass = Array([4.6, 1.34, 1.06, 1.74])
+    up = height > 30.0
+    print(Array.where(up, airmass, inf).argmin())         # 2
+    print(Array.where(up, height, 0.0))                   # [ 0. 48. 71. 35.]
+    print(Array.where(up, 1, -1))                         # [-1  1  1  1]
+    print(Array.where(up, height, 0.0).sum())             # 154.0
+```
+
+- **Each argument is an array or one value**, at least one is an array, and the three
+  [broadcast](array-arithmetic.md#broadcasting) as the operands of `+` do.
+- **The condition is a `bool`** or an array of them. NumPy also takes numbers and reads 0 as false;
+  here write `a != 0`.
+- **`x` and `y` are numbers or `bool`s.** The result has the element type that `x + y` has, so whole
+  numbers and floats give floats, and a number literal takes the type of the other. Arrays with a
+  unit and arrays of text are not built yet.
+- **Both sides are computed for every element**, as in NumPy: `Array.where(a > 0.0, 1.0 / a, 0.0)`
+  divides by the zeros too, and keeps none of the results.
+- **`numpy.where(condition)`** with one argument is `mask.nonzero()`.
+- **Cost**: one pass. In a longer expression it joins the loop of the whole, so
+  `Array.where(up, height, 0.0).sum()` stores no array.
 
 ### Clipping, rounding and nonzero
 

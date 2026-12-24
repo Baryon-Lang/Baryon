@@ -14,6 +14,7 @@
 //! - `a.T` and `a.reshape(shape)`, views of the array, are in `views`.
 //! - `x in a`, whether any element equals `x`, is in `contains`.
 
+mod choosing;
 mod contains;
 mod from_list;
 mod joining;
@@ -39,8 +40,8 @@ const FIXED_METHODS: &str = concat!(
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
-    "`clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, ",
-    "`nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`"
+    "`clip`, `reshape`, `fill`, `argmax`, `argmin`, `nonzero`, `tofile`, `tobytes` and, for one ",
+    "dimension, `argsort`, `unique`, `nunique`, `cumsum` and `cumprod`"
 );
 
 impl<'db> Body<'db> {
@@ -62,7 +63,11 @@ impl<'db> Body<'db> {
             "save" => return self.array_save(node, arguments),
             "concatenate" | "stack" => return self.array_joined(node, name, arguments),
             "interp" | "arange" | "linspace" | "diff" => {
-                return self.array_library(node, name, arguments);
+                return self.array_library(node, ("arrays", name), arguments);
+            }
+            "where" => return self.array_where(node, arguments),
+            "unravel_index" => {
+                return self.array_library(node, ("arrays_positions", name), arguments);
             }
             _ => {}
         }
@@ -328,7 +333,7 @@ impl<'db> Body<'db> {
             ("sum" | "prod" | "min" | "max", _) => {
                 self.axis_or_whole(node, (base, reduced), name, arguments)
             }
-            ("argsort" | "unique" | "nunique" | "argmax" | "argmin" | "cumsum" | "cumprod", [])
+            ("argsort" | "unique" | "nunique" | "cumsum" | "cumprod", [])
                 if is_array && rank_one && arguments.keywords.is_empty() =>
             {
                 self.walked(node, name, base, element)
@@ -384,6 +389,7 @@ impl<'db> Body<'db> {
             "tofile" | "tobytes" | "astype" => self.array_only(node, name, base, arguments),
             "decode" => self.decode(node, base, arguments),
             "clip" | "nonzero" => self.numpy_method(node, name, (base, element), arguments),
+            "argmax" | "argmin" => self.extreme_position(node, name, (base, element), arguments),
             "round" if given => self.numpy_method(node, name, (base, element), arguments),
             _ => return None,
         })

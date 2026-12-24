@@ -20,6 +20,7 @@ mod array_files;
 mod array_joining;
 mod array_math;
 mod array_methods;
+mod array_positions;
 mod array_ranges;
 mod array_walks;
 mod assertions;

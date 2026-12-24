@@ -233,6 +233,9 @@ checked 1 file(s): 1 error(s)
 | `a.sum(axis=1, keepdims=True)` | the same, with `keepdims` written `True` or `False` |
 | `a @ b`, `a.dot(b)` | the same |
 | `np.clip(a, 0.0, 1.0)`, `np.round(a, 2)`, `np.nonzero(a)` | `a.clip(0.0, 1.0)`, `a.round(2)`, `a.nonzero()`, with NumPy's bits |
+| `np.argmax(a)`, `np.argmin(a, axis=0)` | `a.argmax()`, `a.argmin(axis=0)` |
+| `np.unravel_index(i, a.shape)` | `Array.unravel_index(i, a.shape)`, for one, two or three dimensions |
+| `np.where(a > 0.0, a, 0.0)` | `Array.where(a > 0.0, a, 0.0)`; `np.where(mask)` is `mask.nonzero()` |
 | `np.argsort(a)`, `np.unique(a)` | `a.argsort()`, and `a.unique()`, which keeps first-appearance order where NumPy's sorts |
 | `np.median`, `np.percentile` | `median`, `percentile` from `stats` |
 | `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |

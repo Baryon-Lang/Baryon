@@ -376,6 +376,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   in, `get_constellation`; and matching by the distance in space, `match_coordinates_3d` and
   `search_around_3d`, with their `SkyCoord` methods. All but the random points are AstroPy 8.0.3's
   to the last bit ([reference](docs/reference/sky-functions.md), roadmap 4.2.18.1).
+- **`argmax` and `argmin` of images**, whole or with `axis=`, `Array.unravel_index` for the row and
+  the column, and `Array.where(condition, x, y)`, with NumPy's results
+  ([positions](docs/reference/array-methods.md#positions-in-an-image),
+  [choosing](docs/reference/array-methods.md#choosing-between-two-arrays), roadmap 4.2.18.21).
 - **[Five AstroPy programs in Baryon](docs/reference/astropy-programs.md)**, side by side with the
   same output: an observing plan, proper motions, a catalog match, a light curve and image cutouts,
   with every line that has to change and why (roadmap 4.2.18.20).

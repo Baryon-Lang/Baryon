@@ -75,8 +75,9 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The member of `math`, or `"abs"`, that the call `node` applies to arrays element by
-    /// element, with its arguments in order; `None` for any other node.
+    /// The member of `math`, `"abs"`, or `"where"` for `Array.where`, that the call `node`
+    /// applies to arrays element by element, with its arguments in order; `None` for any other
+    /// node.
     fn array_math_call(&self, node: NodeId) -> Option<(String, Vec<NodeId>)> {
         if self.tree.kind(node) != SyntaxKind::Call || !self.is_array(self.ty(node)) {
             return None;
@@ -86,7 +87,7 @@ impl<'db> Builder<'db> {
             return None;
         };
         let member = match name.split_once('.') {
-            Some(("math", member)) => member,
+            Some(("math", member) | ("Array", member @ "where")) => member,
             None if name == "abs" => name.as_str(),
             _ => return None,
         };
@@ -109,6 +110,9 @@ impl<'db> Builder<'db> {
         }
         let element = self.element(self.ty(*arguments.first()?));
         let count = trees.len();
+        if member == "where" {
+            return self.array_where_tree(trees, result, node);
+        }
         let mut trees = trees.into_iter();
         match (member.as_str(), count) {
             ("floor" | "ceil" | "trunc", 1) => {
@@ -190,6 +194,31 @@ impl<'db> Builder<'db> {
                 }
             },
         }
+    }
+
+    /// The [`Elementwise`] tree of `Array.where(condition, x, y)`, the call `node` with the trees
+    /// `arguments`: `chosen` of `<std>/arrays_positions.byn` at each element, whose type is
+    /// `element`.
+    fn array_where_tree(
+        &mut self,
+        arguments: Vec<Elementwise<'db>>,
+        element: Type<'db>,
+        node: NodeId,
+    ) -> Option<Elementwise<'db>> {
+        let Some(item) = self.library_function("arrays_positions", "chosen") else {
+            self.unsupported(node, "`Array.where` without the standard library");
+            return None;
+        };
+        Some(Elementwise::Call(Box::new(ElementCall {
+            callee: Callee::Function {
+                item,
+                type_arguments: vec![element],
+            },
+            arguments,
+            parameters: vec![self.boolean_type(), element, element],
+            returns: element,
+            result: element,
+        })))
     }
 
     /// The `@elementwise` library function the call `node` applies to arrays, with its

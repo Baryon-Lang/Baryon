@@ -332,6 +332,7 @@ mod escapes;
 mod evaluation_order;
 mod everyday_builtins;
 mod expressions;
+mod extreme_positions;
 mod extremes;
 mod facts;
 mod field_defaults;
