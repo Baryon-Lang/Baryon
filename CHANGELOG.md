@@ -23,7 +23,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   to the first `raise`. Before, the program printed only `error: ValueError: ...` and left you to
   find the place. `baryon run` and `baryon test` do this; a program built with `--release` runs the
   same code as before and prints the error alone
-  ([Errors](docs/reference/errors.md#main); roadmap 0.8.37, #PRLINK).
+  ([Errors](docs/reference/errors.md#main); roadmap 0.8.37, [#3022](https://github.com/Baryon-Lang/Baryon/pull/3022)).
 - `LinearLSQFitter` fits a surface or a line to 1,000 points or more in about half the time: a
   `Polynomial2D(2)` at a million points takes 0.21 s, where it took 0.37. **The last digits of such
   a fit change once**, for closer ones: against exact solutions the typical error is a third of what
