@@ -736,6 +736,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `quad(lambda x: a * x, 0.0, 1.0)`. It is one expression, reads the variables around it without
   copying them, and runs as fast as a named function there. It cannot be kept in a variable yet
   ([A `lambda`](docs/reference/function-types.md#a-lambda), roadmap 1.7.95).
+- **`time.sleep(seconds)`**, and the everyday functions of **`os.path`**: `join`, `split`,
+  `splitext`, `basename`, `dirname`, `normpath`, `abspath`, `isabs`, `expanduser`, `exists`, `isfile`
+  and `isdir`, each taking a `str` or a `Path`
+  ([`os.path`](docs/reference/files-and-processes.md#ospath), roadmap 1.7.92).
 
 ### Changed
 
