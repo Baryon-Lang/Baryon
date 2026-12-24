@@ -1,5 +1,6 @@
 //! The notes under the errors a script written for `AstroPy` and matplotlib meets first: each says
-//! what to write in Baryon (roadmap 4.2.19.32).
+//! what to write in Baryon (roadmap 4.2.19.32), and so do those of a beginner who forgets a unit
+//! (roadmap 4.2.19.37).
 
 use driver::Session;
 
@@ -160,6 +161,77 @@ fn places_and_whole_numbers_are_given_where_they_are_used() {
             "a `Time` holds no place: give it to the call that needs one, as in `t.light_travel_time(star, location=site)`",
             "convert it: `counts.astype(f64)`",
             "convert it: `(counts + 1).astype(f64)`",
+        ]
+    );
+}
+
+/// A number without its unit, a unit where a number goes, or a unit of another kind, says what to
+/// write.
+#[test]
+fn a_missing_or_wrong_unit_says_what_to_write() {
+    let imports = "import astrobaryon.units as u\nimport byplot as plt\n\
+                   from astrobaryon.coordinates import SkyCoord\n\
+                   from astrobaryon.modeling.models import BlackBody\n\
+                   from astrobaryon.time import Time";
+    let body = [
+        "a = SkyCoord(10.0, 20.0, unit=\"deg\")",
+        "b = SkyCoord(10.0, 21.0, unit=\"deg\")",
+        "print(a.separation(b) < 5.0)",
+        "print(Time(\"2024-01-01\") + 5.0)",
+        "print(Time(\"2024-01-01\") + 5.0 * u.km)",
+        "print(Time(\"2024-01-01\") > 2460000.5)",
+        "star = BlackBody(temperature=5000.0)",
+        "days = Array([1.0, 2.0]) * u.day",
+        "plt.axes().plot(days, Array([1.0, 2.0]))",
+        "far: float = 3.0 * u.pc",
+        "print((500.0 * u.nm).to(u.THz))",
+        "print((500.0 * u.nm).to(u.s))",
+    ];
+    assert_eq!(
+        notes(imports, &body),
+        [
+            "give the number its unit, `5.0 * u.arcsec`, or take the angle's, `.arcsec` or `.deg`",
+            "a time takes a length of time, such as `5.0 * u.day` or `30.0 * u.min`",
+            "a time takes a length of time, such as `5.0 * u.day` or `30.0 * u.min`",
+            "a time compares with another time, such as `Time(\"2026-01-01\")` or `Time(2461041.5, format=\"jd\")`",
+            "`temperature` takes a quantity: give the number its unit: `5000.0 * u.K`",
+            "`x` takes plain numbers: `days.value` is the number alone, in `d`; `.to_value(...)` gives it in a unit you name",
+            "`(3.0 * u.pc).value` is the number alone, in `pc`; `.to_value(...)` gives it in a unit you name",
+            "a wavelength, a frequency and an energy of light convert with `.to(u.THz, equivalencies=u.spectral())`",
+            "`nm` reduces to `0.000000001 m` and `s` to `s`",
+        ]
+    );
+}
+
+/// A unit spelled almost right names the unit, and one like no other the list of them.
+#[test]
+fn a_unit_spelled_almost_right_names_the_unit() {
+    let body = [
+        "print(3.0 * u.parsecs)",
+        "print(2.0 * u.kev)",
+        "print(1.0 * u.ly)",
+        "print(1.0 * u.furlong)",
+    ];
+    assert_eq!(
+        notes("import astrobaryon.units as u", &body),
+        [
+            "the unit is `u.parsec`",
+            "the unit is `u.keV`",
+            "the unit is `u.lyr`",
+            "only a module's constants, such as `math.pi`, and most functions of `math` are read without a call; the language reference lists what `astrobaryon.units` has",
+        ]
+    );
+}
+
+/// `AstroPy`'s `Planck18` is a value, and `AstroBaryon`'s a function that makes it.
+#[test]
+fn a_cosmology_is_called_first() {
+    let body = ["print(cosmo.age(0.0))", "print(cosmo.H0)"];
+    assert_eq!(
+        notes("from astrobaryon.cosmology import Planck18 as cosmo", &body),
+        [
+            "call it for the value it makes, as in `cosmo().age`",
+            "call it for the value it makes, as in `cosmo().H0`",
         ]
     );
 }

@@ -9,7 +9,9 @@ program cannot, so a program's own `axes_base.byn` is never hidden by it.
 adds the methods that draw other data.
 """
 
-from artist import Artist, Kind, Text, Ticks, check_alpha, dashes, drawn_size, plot_format
+from artist import (
+    Artist, Kind, Text, Ticks, check_alpha, dashes, drawn_size, plot_format, uneven,
+)
 from axis import make_ticks
 from colors import to_hex
 from figure import is_log
@@ -76,7 +78,7 @@ class AxesBase(Struct):
         `linestyle` is not one of those, and `savefig` panics on a `marker` that is not, where
         matplotlib raises `ValueError`: a mistake in the program, not its data.
         """
-        assert len(x) == len(y), "plot needs x and y of the same length"
+        assert len(x) == len(y), uneven("plot", "y", len(x), len(y))
         check_alpha(alpha)
         style, mark, hue = plot_format(fmt)
         if linestyle is not None:

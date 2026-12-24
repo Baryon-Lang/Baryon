@@ -14,7 +14,41 @@
 use crate::files::{ErrorKind, OsFailure};
 use std::cmp::Ordering;
 use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::{fs, io};
+
+/// The operating system's number for "No such file or directory", on Linux and macOS alike.
+const NOT_FOUND: i32 = 2;
+
+/// What to say under an uncaught `OSError` with the number `errno` about `path`: the folder of
+/// `path` that is not there, or the folder a relative `path` was looked for in, which is where the
+/// program was started and not where its source is. `None` for any other error, for no path, and
+/// for a file missing from a folder named from the root, which the path says already. A bare name
+/// with no extension, such as `git`, gets none either: it is most likely a program `subprocess`
+/// looked for in the folders of `PATH`, and the error does not say which of the two it was.
+pub(crate) fn missing_note(errno: i32, path: &str) -> Option<String> {
+    if errno != NOT_FOUND || path.is_empty() {
+        return None;
+    }
+    let path = Path::new(path);
+    let folder = path.parent().filter(|folder| folder.as_os_str() != "");
+    let started = std::env::current_dir().ok()?;
+    if let Some(folder) = folder.filter(|folder| !folder.exists()) {
+        let place = if folder.is_relative() {
+            format!(" in {}, where the program was started", started.display())
+        } else {
+            String::new()
+        };
+        return Some(format!("there is no folder {}{place}", folder.display()));
+    }
+    let program = folder.is_none() && path.extension().is_none();
+    (path.is_relative() && !program).then(|| {
+        format!(
+            "there is no such file in {}, where the program was started",
+            started.display()
+        )
+    })
+}
 
 /// How many bytes at the start of `text` are its root: 2 for exactly two slashes, which POSIX
 /// lets a system give a meaning of its own and `pathlib` therefore keeps, 1 for one slash or
