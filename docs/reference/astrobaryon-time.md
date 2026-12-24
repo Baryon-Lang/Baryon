@@ -195,8 +195,8 @@ def main() -> Raises[None, ValueError]:
     print(dates.unix[0])       # 1677283200.0
 ```
 
-- **Joining them**: `Time([start, end])` puts times side by side, each moved to the first one's scale,
-  or to the one `scale=` names, in the first one's format. `Time(ts, format="jd")` and
+- **Joining them**: `Time([start, end])` puts times side by side, each moved to the first one's
+  scale, or to the one `scale=` names, in the first one's format. `Time(ts, format="jd")` and
   `ts.copy(format="jd")` are the same times in another format.
 - **Making them**: a `list[str]` or an `Array[str, 1]` of texts in any text format one `Time`
   reads, so `Time(log.date_obs)` makes them of a frame's column, or a list or array of numbers in
@@ -221,12 +221,12 @@ def main() -> Raises[None, ValueError]:
 - **Comparing**: `t > start`, `t <= other` and the other four give one `bool` for each time, with
   one time on the other side or as many. The other side is moved to this one's scale first, as for
   one time. So `t[t > start]` is the times after `start`.
-- **Putting them in order**: `t.min()`, `t.max()` and `t.mean()` are one `Time`, `t.sort()` the times in
-  order, `t.argmin()` and `t.argmax()` a position, and `t.argsort()` the positions in order, which
-  put another array in the same order, `flux[t.argsort()]`. Each looks past the date as one `f64`, so
-  times a picosecond apart are told apart, as in AstroPy; `sort` leaves `t` itself as it is. Times in
-  UTC are averaged in TAI, so a leap second between them counts. `min`, `max`, `mean`, `argmin` and
-  `argmax` panic for no times.
+- **Putting them in order**: `t.min()`, `t.max()` and `t.mean()` are one `Time`, `t.sort()` the
+  times in order, `t.argmin()` and `t.argmax()` a position, and `t.argsort()` the positions in
+  order, which put another array in the same order, `flux[t.argsort()]`. Each looks past the date as
+  one `f64`, so times a picosecond apart are told apart, as in AstroPy; `sort` leaves `t` itself as
+  it is. Times in UTC are averaged in TAI, so a leap second between them counts. `min`, `max`,
+  `mean`, `argmin` and `argmax` panic for no times.
 - **Counting them**: `t.shape` is `(3,)` and `t.size` 3 for three times, as `len(t)`.
 - **Changing scale**: `t.tt`, `t.tdb`, `t.ut1` and the rest, and `t.to_scale(scale, table)`,
   run the one-time change on every element in parallel, with the path and ERFA's `dtdb` table
