@@ -4,7 +4,8 @@ Roadmap 4.2.4.9 adds eleven of AstroPy's frames to [`SkyCoord`](sky-coordinates.
 with `transform_to` by object or by name, a property of the same name, and the same steps for
 many positions: four fixed frames here, six frames centred on the Sun or the Earth
 [below](#frames-centred-on-the-sun-or-the-earth), and
-[Galactocentric](#the-galactocentric-frame).
+[Galactocentric](#the-galactocentric-frame). Roadmap 4.2.18.15 adds three
+[at rest among the stars](#at-rest-among-the-stars).
 
 - **`FK4(equinox="B1950", obstime=None)`**, the fourth Fundamental Katalog, whose positions
   carry the E-terms of aberration, the part of the annual aberration the Earth's elliptical
@@ -180,6 +181,45 @@ stops the program with `a direction cannot move to or from the Galactic centre: 
 distance`, where AstroPy raises `ConvertError`. A `galcen_distance` below `z_sun`, zero
 included, has no tilt, so x and z are NaN and y is not, as in AstroPy.
 
+## At rest among the stars
+
+The Sun moves through the stars around it at about 20 km/s. Radio astronomers give the velocity of
+a cloud with that taken out, in the *local standard of rest*, the frame in which the stars near the
+Sun are at rest on average. AstroPy has a frame for each value of the Sun's velocity in use:
+
+- **`LSRK()`**, the kinematic standard of radio astronomy: 20 km/s toward right ascension 18h and
+  declination 30° of 1900 (Gordon 1975).
+- **`LSRD()`**, the dynamical one: (9, 12, 7) km/s along the Galactic axes (Delhaye 1965).
+- **`LSR()`**, the value of Schönrich et al. (2010): (11.1, 12.24, 7.25) km/s.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import LSRK, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    star = SkyCoord(ra=269.452 * u.deg, dec=4.693 * u.deg, distance=1.828 * u.pc,
+                    pm_ra_cosdec=-801.551 * u.mas / u.yr, pm_dec=10362.394 * u.mas / u.yr,
+                    radial_velocity=-110.11 * u.km / u.s)
+    rest = star.transform_to(LSRK())
+    print(f"{rest.radial_velocity.value:.6f} {rest.pm_dec.value:.6f}")
+    print(f"{star.galactic.pm_l_cosb.value:.6f} {star.galactic.pm_b.value:.6f}")
+```
+
+```text
+-92.036064 11349.209728
+8886.644339 5389.735226
+```
+
+Their axes and origin are those of ICRS, so a position keeps its right ascension and declination
+and only its velocity changes. `star.lsrk`, `star.lsrd` and `star.lsr` are the same three, as
+properties. That takes all of a velocity: a proper motion, a radial velocity and
+the distance that makes the first a speed. Give zeros for a motion you leave out on purpose,
+`pm_ra_cosdec=0 * u.mas / u.yr`. A direction, or a proper motion or a radial velocity alone, stops
+the program, where AstroPy raises `TypeError`. AstroPy's `LSR(v_bary=...)`, another velocity of the
+Sun, and `GalacticLSR` are not built. A position with a distance and no velocity goes in and comes
+out as it is.
+
 ## Validation
 
 `tests/build/sky_frames.rs` runs a program that `tests/fixtures/sky_frames/generate.py` writes with
@@ -214,19 +254,25 @@ transforms by name and by property, between Galactocentric frames and through ch
 frame's attributes; and arrays. That is 384 lines, with tests that a direction stops at the
 Galactic centre and that a position cannot be made in Galactocentric.
 
+`tests/build/sky_motion.rs` checks velocities with `tests/fixtures/sky_motion/astropy_lines.py`:
+nine stars, among them Barnard's star, two within 1.1° of a pole and one at 8 kpc, one at a time
+and as one coordinate, turned between the six fixed frames and at two equinoxes, taken into the
+three standards of rest, between them and back. The 227 lines agree with AstroPy 8.0.3's to 1e-14
+of the velocity. AstroPy's radial velocity picks up a rounding in the last digits from a turn;
+here a turn leaves it as it was given.
+
 ## Not built yet
 
-- Velocities carried through FK4's E-terms or into the frames centred on the Sun or the Earth,
-  as through every other transform.
+- Velocities carried into the frames centred on the Sun or the Earth.
 - These six frames at many times at once, as `GCRS` can be: positions that carry different
   times of observation stop the program on the way into one.
 - `obsgeoloc` and `obsgeovel` of `PrecessedGeocentric`, which stay at the Earth's centre.
 - From ITRS into FK4 given another `obstime`, AstroPy steps through the CIRS at that time, which
   needs the Earth orientation table; here the step goes through the CIRS at the ITRS time, so
   the result can differ from AstroPy's in its last bits, about 10⁻¹³ degrees.
-- Velocities into Galactocentric, and with them its `galcen_v_sun`, the Sun's velocity, which
-  moves only velocities.
-- A coordinate made in Galactocentric: the constructors take angles, so one made there by name
-  stops the program; transform a position into the frame instead.
+- Another `galcen_v_sun` than AstroPy's default, the Sun's velocity in the Galaxy, which moves only
+  [velocities](sky-velocities.md).
+- A coordinate made in Galactocentric by name, which stops the program; give `SkyCoord` x, y and z
+  and `frame=Galactocentric()` instead.
 - AstroPy's `galactocentric_frame_defaults`, which switches to the `"pre-v4.0"` parameter set.
-- AstroPy's other frames: Galactic LSR, TEME and the rest.
+- AstroPy's other frames: `GalacticLSR` and the rest.

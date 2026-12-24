@@ -44,8 +44,9 @@ flux in squares: [ 360.04220371 1150.47991116 1865.13374044 2445.64658346]
 
 ## What every profile shares
 
-Each class takes the image `data`, the centre `xycen` as `(x, y)` pixels, its sizes, and the
-keywords `error=None` (each pixel's 1-sigma error, an image), `mask=None` (`True` marks a pixel
+Each class takes the image `data`, the centre `xycen` as `(x, y)` pixels or in an array of the two,
+as [`centroid_2dg`](photutils-centroids.md) gives it, its sizes, an array of any real numbers such
+as `Array.arange(26)`, and the keywords `error=None` (each pixel's 1-sigma error, an image), `mask=None` (`True` marks a pixel
 to leave out), `method="exact"` and `subpixels=5`. The method says how much of each pixel an
 aperture covers, as in [aperture photometry](photutils-aperture.md): `"exact"` geometry,
 `"center"` (a pixel counts wholly or not at all) or `"subpixel"` (`subpixels` samples a side).

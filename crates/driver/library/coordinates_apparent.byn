@@ -1,0 +1,189 @@
+"""The steps into and out of AstroPy's two frames of the Earth's true equator of date (roadmap
+4.2.18.8): `TETE`, whose right ascensions start at the true equinox, the apparent places of
+almanacs and of JPL Horizons, and `TEME`, whose x axis is the mean equinox, the frame satellite
+orbits in two-line elements come in.
+
+    frame = tete_at(obstime, when, place)
+    there = move_apparent(position, source, frame, None)
+
+`TETE` is GCRS turned by the bias, precession and nutation of its time, as `CIRS` is by the
+celestial pole alone; the two share the equator and differ by where right ascension starts.
+AstroPy's graph gives it steps to GCRS and to ITRS, which also reaches `AltAz` and `HADec`, and
+its `DatedFrame` holds the GCRS at the Earth's centre in `astrom`, the GCRS at its place in
+`paired`, GCRS to `TETE` in `c2i` and `TETE` to ITRS in `turn`. `TEME` has one step, to the ITRS
+of its time at the Earth's centre, by the mean sidereal time of 1982 and the polar motion, as
+the published satellite theory sets out. Its `DatedFrame` is that ITRS under `TEME`'s number.
+
+A path takes AstroPy's steps with one difference: where AstroPy would first carry a position to
+an ITRS of the target's time and place and only then leave ITRS, this turns out of the ITRS it
+is in and carries it from there. The two agree to rounding, about 1e-12 of the distance.
+
+`coordinates_dated_more` sends every transform with one of these frames here. AstroPy is copyright
+(c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon_frames_bodies import gcrs_astrom_at, place_posvel
+from astrobaryon_frames_dated import Instant, Site
+from coordinates_dated import Air, DatedFrame, gcrs_at_time_of, same_place
+from coordinates_dated_more import between_any, gcrs_part, is_dated_more
+from coordinates_dated_more import same_moment, to_icrs_any
+from coordinates_dated_paths import Held, between, from_icrs, gcrs_of, held_at_vector
+from coordinates_dated_paths import itrs_at_site, itrs_middle, position_vector, to_icrs
+from coordinates_frames import GCRS_FRAME, ITRS_FRAME, TEME_FRAME, TETE_FRAME, is_heliocentric
+from coordinates_frames import is_observed
+from coordinates_lengths import LENGTH_AU
+from erfa import Mat3, PV, Vec3, c2tcio, gmst82, gst06, ir, pnm06a, pom00, rxp, sp00, trxp
+
+
+def is_apparent(code: int) -> bool:
+    """Whether the frame numbered `code` is `TETE` or `TEME`, one of this module's."""
+    return code == TETE_FRAME or code == TEME_FRAME
+
+
+def is_geocentre(place: Site) -> bool:
+    """Whether `place` is the Earth's centre, where a frame given no place has its observer."""
+    return place.x == 0.0 and place.y == 0.0 and place.z == 0.0
+
+
+def tete_at(obstime: Time[f64], when: Instant, place: Site) -> DatedFrame:
+    """The `TETE` frame at `obstime`, whose scales `when` holds, seen from `place`: AstroPy's
+    `pnm06a` matrix, its `tete_to_itrs_mat`, and the GCRS at the Earth's centre and at `place`,
+    whose velocity gives the diurnal aberration. The nutation series is most of its cost."""
+    from_gcrs = pnm06a(when.tt1, when.tt2)
+    sidereal = gst06(when.ut11, when.ut12, when.tt1, when.tt2, from_gcrs)
+    polar = pom00(when.xp, when.yp, sp00(when.tt1, when.tt2))
+    to_itrs = c2tcio(ir(), sidereal, polar)
+    centre = gcrs_astrom_at(when, PV.zeros())
+    seen = gcrs_astrom_at(when, place_posvel(place, to_itrs, from_gcrs))
+    return DatedFrame(TETE_FRAME, obstime, when, place, centre, seen, from_gcrs, to_itrs,
+                      Air(0.0, 0.0, 0.0, 0.0, 0), 0.0, 0.0, Vec3.zeros(), LENGTH_AU)
+
+
+def teme_to_itrs(when: Instant) -> Mat3:
+    """The rotation from `TEME` to ITRS at `when`, AstroPy's `teme_to_itrs_mat`: the mean sidereal
+    time of 1982 and polar motion, with no TIO locator, as the satellite theory leaves it out."""
+    return c2tcio(ir(), gmst82(when.ut11, when.ut12), pom00(when.xp, when.yp, 0.0))
+
+
+def _itrs_of(teme: DatedFrame) -> DatedFrame:
+    """The ITRS at the time of a `TEME` frame, at the Earth's centre."""
+    out = teme
+    out.code = ITRS_FRAME
+    return out
+
+
+def _on_earth(frame: DatedFrame) -> DatedFrame:
+    """The ITRS a path from `TETE` to `frame`, an ITRS, `AltAz` or `HADec` frame, goes through."""
+    return frame if frame.code == ITRS_FRAME else itrs_at_site(frame)
+
+
+def _tete_beside(itrs: DatedFrame, tete: DatedFrame) -> DatedFrame:
+    """The `TETE` frame at the time and place of `itrs`: `tete` itself when it is at both, which
+    saves making one."""
+    if same_moment(itrs, tete) and same_place(itrs, tete):
+        return tete
+    return tete_at(itrs.obstime, itrs.when, itrs.place)
+
+
+def path_middle(source: DatedFrame, target: DatedFrame) -> DatedFrame | None:
+    """The frame every position on the way from `source` to `target` moves through that costs
+    far more to make than a move does, to make it once for an array: a `TETE` beside an ITRS, or
+    `itrs_middle`'s CIRS. None where there is none, or where a step makes its own."""
+    if source.code == TEME_FRAME:
+        return path_middle(_itrs_of(source), target)
+    if target.code == TEME_FRAME:
+        return path_middle(source, _itrs_of(target))
+    if source.code == TETE_FRAME and (target.code == ITRS_FRAME or is_observed(target.code)):
+        return _tete_beside(_on_earth(target), source)
+    if target.code == TETE_FRAME and (source.code == ITRS_FRAME or is_observed(source.code)):
+        return _tete_beside(_on_earth(source), target)
+    return itrs_middle(source, target)
+
+
+def _out_of_tete(h: Held[f64], tete: DatedFrame, gcrs: DatedFrame) -> Held[f64]:
+    """The `TETE` position `h` in the GCRS frame `gcrs`, AstroPy's `tete_to_gcrs`: turned back to
+    the GCRS seen from the frame's place, then moved."""
+    here = held_at_vector(trxp(tete.c2i, position_vector(h)), h)
+    return between(here, gcrs_of(tete), gcrs)
+
+
+def _into_tete(h: Held[f64], gcrs: DatedFrame, tete: DatedFrame) -> Held[f64]:
+    """The position `h` in the GCRS frame `gcrs` in `tete`, AstroPy's `gcrs_to_tete`: moved to the
+    GCRS seen from the frame's place, then turned."""
+    there = between(h, gcrs, gcrs_of(tete))
+    return held_at_vector(rxp(tete.c2i, position_vector(there)), h)
+
+
+def _out_of_teme(h: Held[f64], teme: DatedFrame) -> Held[f64]:
+    """The `TEME` position `h` in the ITRS of its time."""
+    return held_at_vector(rxp(teme_to_itrs(teme.when), position_vector(h)), h)
+
+
+def _into_teme(h: Held[f64], teme: DatedFrame) -> Held[f64]:
+    """The position `h`, in the ITRS of `teme`'s time, in `teme`."""
+    return held_at_vector(trxp(teme_to_itrs(teme.when), position_vector(h)), h)
+
+
+def apparent_from_icrs(h: Held[f64], frame: DatedFrame) -> Held[f64]:
+    """The ICRS position `h` in `frame`, a `TETE` or `TEME`."""
+    if frame.code == TEME_FRAME:
+        return _into_teme(from_icrs(h, _itrs_of(frame)), frame)
+    gcrs = gcrs_part(frame)
+    return _into_tete(from_icrs(h, gcrs), gcrs, frame)
+
+
+def apparent_to_icrs(h: Held[f64], frame: DatedFrame) -> Held[f64]:
+    """The position `h` in `frame`, a `TETE` or `TEME`, in ICRS."""
+    if frame.code == TEME_FRAME:
+        return to_icrs(_out_of_teme(h, frame), _itrs_of(frame))
+    gcrs = gcrs_part(frame)
+    return to_icrs(_out_of_tete(h, frame, gcrs), gcrs)
+
+
+def _gcrs_toward(source: DatedFrame, target: DatedFrame) -> DatedFrame:
+    """The GCRS that AstroPy's path from the `TETE` frame `source` to `target` goes through:
+    `target` itself when it is one, else the GCRS at the Earth's centre at `target`'s time."""
+    if target.code == GCRS_FRAME:
+        return target
+    if is_dated_more(target.code):
+        return gcrs_part(target)
+    if same_moment(source, target):
+        return gcrs_part(source)
+    return gcrs_at_time_of(target)
+
+
+def move_apparent(
+    h: Held[f64], source: DatedFrame, target: DatedFrame, middle: DatedFrame | None,
+) -> Held[f64]:
+    """The position `h` in the dated frame `source` moved into the dated frame `target`, a
+    different one, where either is a `TETE` or `TEME`. `middle` is `path_middle` of the two when it
+    is made already."""
+    if source.code == TEME_FRAME:
+        return between_any(_out_of_teme(h, source), _itrs_of(source), target, middle)
+    if target.code == TEME_FRAME:
+        return _into_teme(between_any(h, source, _itrs_of(target), middle), target)
+    if source.code == TETE_FRAME:
+        if target.code == ITRS_FRAME or is_observed(target.code):
+            itrs = _on_earth(target)
+            beside = middle if middle is not None else _tete_beside(itrs, source)
+            there = between_any(h, source, beside)
+            turned = held_at_vector(rxp(beside.turn, position_vector(there)), h)
+            return between(turned, itrs, target)
+        if target.code == TETE_FRAME:
+            return apparent_from_icrs(apparent_to_icrs(h, source), target)
+        gcrs = _gcrs_toward(source, target)
+        return between_any(_out_of_tete(h, source, gcrs), gcrs, target)
+    if source.code == ITRS_FRAME or is_observed(source.code):
+        itrs = _on_earth(source)
+        beside = middle if middle is not None else _tete_beside(itrs, target)
+        terrestrial = position_vector(between(h, source, itrs))
+        here = held_at_vector(trxp(beside.turn, terrestrial), h)
+        return between_any(here, beside, target)
+    if is_heliocentric(source.code):
+        return apparent_from_icrs(to_icrs_any(h, source), target)
+    if source.code == GCRS_FRAME:
+        return _into_tete(h, source, target)
+    gcrs = gcrs_part(target)
+    return _into_tete(between_any(h, source, gcrs), gcrs, target)

@@ -63,11 +63,11 @@ fn render(backtrace: &str) -> String {
 }
 
 /// Each frame of `backtrace` that is the program's, in order: its location is in a `.byn` file,
-/// or it has none and its function is named as the backend names one. The functions that run
-/// a chunk of a `prange` loop are left out: the compiler made them, and the loop's body follows.
+/// or it has none and its function is named as the backend names one. The functions that run a
+/// chunk of a `prange` loop are left out: the compiler made them, and the loop's body follows them.
 fn frames(backtrace: &str) -> Vec<Frame<'_>> {
     let mut frames = Vec::new();
-    let mut called = "";
+    let mut inner = "";
     let mut lines = backtrace.lines().map(str::trim).peekable();
     while let Some(line) = lines.next() {
         let function = match line.split_once(": ") {
@@ -79,11 +79,11 @@ fn frames(backtrace: &str) -> Vec<Frame<'_>> {
             None => is_compiled(function).then_some(UNKNOWN),
         };
         if let Some(location) = location
-            && !runs_chunk(function, called)
+            && !is_chunk(function, inner)
         {
             frames.push(Frame { function, location });
         }
-        called = function;
+        inner = function;
     }
     frames
 }
@@ -106,23 +106,24 @@ fn is_compiled(function: &str) -> bool {
     function.contains('.') && !function.contains("::")
 }
 
-/// Whether `function` is one the compiler made to run a chunk of a `prange` loop, where `called` is
-/// the function it called: `main.fill.chunk0`, or the `main.fill.loop0` that it may leave the
-/// iterations to, both above the body, `main.fill.body0`. A function of the program that is named
-/// `chunk0` calls no such body.
-fn runs_chunk(function: &str, called: &str) -> bool {
-    let above = |maker: &str, made: &[&str]| {
-        function
-            .rsplit_once(maker)
-            .zip(called.rsplit_once('.'))
-            .is_some_and(|((owner, number), (of, name))| {
-                owner == of
-                    && made
-                        .iter()
-                        .any(|kind| name.strip_prefix(kind) == Some(number))
+/// Whether `function` is one that runs a chunk of a `prange` loop, `main.fill.chunk0` or the
+/// `main.fill.loop0` it may call. `inner` is the function that it called: one of these calls the
+/// loop's body or the other, which tells it from a function a programmer named `chunk0`.
+fn is_chunk(function: &str, inner: &str) -> bool {
+    let numbered = |name: &str, kinds: &[&str]| {
+        kinds.iter().any(|kind| {
+            name.strip_prefix(kind).is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
             })
+        })
     };
-    above(".loop", &["body"]) || above(".chunk", &["body", "loop"])
+    function.rsplit_once('.').is_some_and(|(parent, name)| {
+        numbered(name, &["chunk", "loop"])
+            && inner
+                .strip_prefix(parent)
+                .and_then(|inner| inner.strip_prefix('.'))
+                .is_some_and(|inner| numbered(inner, &["body", "loop"]))
+    })
 }
 
 #[cfg(test)]
@@ -193,8 +194,8 @@ mod tests {
         );
     }
 
-    /// The functions that run a chunk of a `prange` loop are not the programmer's, but one named as
-    /// they are is.
+    /// The functions that run a chunk of a `prange` loop are not the programmer's, with a location
+    /// or without; one the programmer named `chunk0` stays.
     #[test]
     fn the_chunk_of_a_parallel_loop_is_left_out() {
         let text = "   0: main.many.body0
@@ -202,21 +203,17 @@ mod tests {
    1: main.many.loop0
              at /heat/main.byn:3:14
    2: main.many.chunk0
-             at /heat/main.byn:3:14
-   3: main.few.body12
-             at /heat/main.byn:9:5
-   4: main.few.chunk12
-             at /heat/main.byn:8:5
+   3: main.other.body12
+             at /heat/main.byn:8:9
+   4: main.other.chunk12
+             at /heat/main.byn:7:14
    5: main.chunk0
              at /heat/main.byn:12:5
-   6: main.loop1
-             at /heat/main.byn:14:5
 ";
         assert_eq!(
             render(text),
-            "backtrace, most recent call last:\n  main.loop1 at /heat/main.byn:14:5\n  \
-             main.chunk0 at /heat/main.byn:12:5\n  main.few.body12 at /heat/main.byn:9:5\n  \
-             main.many.body0 at /heat/main.byn:4:27\n"
+            "backtrace, most recent call last:\n  main.chunk0 at /heat/main.byn:12:5\n  \
+             main.other.body12 at /heat/main.byn:8:9\n  main.many.body0 at /heat/main.byn:4:27\n"
         );
     }
 

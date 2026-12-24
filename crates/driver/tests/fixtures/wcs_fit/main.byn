@@ -1,0 +1,426 @@
+"""Written by `generate.py`: fits of world coordinate systems to stars, and the other functions of
+`astrobaryon.wcs.utils` on them."""
+
+from math import nan
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import FK4, FK4NoETerms, FK5, Galactic, ICRS, SkyCoord
+from astrobaryon.wcs import NoConvergence, WCS
+from astrobaryon.wcs.utils import (
+    celestial_frame_to_wcs, fit_wcs_from_points, is_proj_plane_distorted,
+    local_partial_pixel_derivatives, non_celestial_pixel_scales, pixel_to_pixel,
+    skycoord_to_pixel,
+)
+
+
+def show(bound: str, w: WCS) -> Raises[None, ValueError]:
+    """Prints the keywords of `w` and where it puts three pixels."""
+    print("0", w.wcs.ctype[0], w.wcs.ctype[1], f"'{w.wcs.radesys}'", w.wcs.equinox, w.pixel_shape)
+    print("1e-11", w.wcs.crval[0], w.wcs.crval[1])
+    for x, y in [(0.0, 0.0), (511.5, 300.0), (1000.0, 700.0)]:
+        lon, lat = w.pixel_to_world_values(x, y)
+        print(bound, lon, lat)
+
+
+def between(first: WCS, second: WCS) -> Raises[None, ValueError]:
+    """Prints the pixels of `second` that show what three pixels of `first` show."""
+    for x, y in [(0.0, 0.0), (511.5, 300.0), (1000.0, 700.0)]:
+        ours_x, ours_y = pixel_to_pixel(first, second, x, y)
+        print("1e-5", ours_x, ours_y)
+    ours_xs, ours_ys = pixel_to_pixel(first, second, Array([3.0, 900.0]), Array([5.0, 20.0]))
+    print("1e-5", ours_xs[0], ours_xs[1], ours_ys[0], ours_ys[1])
+
+
+def shape(w: WCS) -> Raises[None, ValueError]:
+    """Prints whether `w`'s pixels are square, and how the sky changes over one."""
+    print("0", is_proj_plane_distorted(w), is_proj_plane_distorted(w, maxerr=0.5))
+    changes = local_partial_pixel_derivatives(w, 20.0, 30.0)
+    shares = local_partial_pixel_derivatives(w, 20.0, 30.0, normalize_by_world=True)
+    print("1e-7", changes[0, 0], changes[0, 1], changes[1, 0], changes[1, 1])
+    print("1e-3", shares[0, 0], shares[0, 1], shares[1, 0], shares[1, 1])
+
+
+def stars0() -> Raises[WCS, ValueError]:
+    """The system fitted to the stars of image 0."""
+    x = Array([
+        0.892, 174.702, 355.03, 842.677,
+        794.948, 476.805, 321.673, 879.637,
+        349.694, 793.742, 111.672, 225.332,
+    ])
+    y = Array([
+        126.14, 645.74, 420.849, 681.536,
+        748.138, 139.625, 539.882, 621.693,
+        692.034, 523.865, 792.728, 227.951,
+    ])
+    lon = Array([
+        150.1956883, 150.1609063, 150.1248123, 150.0272084,
+        150.036761, 150.1004393, 150.1314891, 150.0198114,
+        150.1258812, 150.0370043, 150.1735234, 150.1507697,
+    ])
+    lat = Array([
+        2.141425, 2.2453467, 2.2003696, 2.2525054,
+        2.2658262, 2.144125, 2.2241761, 2.2405364,
+        2.2546066, 2.2209717, 2.2747437, 2.1617894,
+    ])
+    stars = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame="icrs")
+    return fit_wcs_from_points(
+        (x, y), stars, projection="TAN",
+    )
+
+
+def stars1() -> Raises[WCS, ValueError]:
+    """The system fitted to the stars of image 1."""
+    x = Array([
+        128.79, 577.284, 889.697, 919.925,
+        826.789, 65.564, 772.439, 241.724,
+        672.524, 226.545, 737.827, 963.955,
+    ])
+    y = Array([
+        401.303, 695.421, 259.922, 512.369,
+        76.049, 432.889, 309.95, 611.038,
+        193.996, 132.1, 44.231, 50.897,
+    ])
+    lon = Array([
+        0.0933362, 0.0250022, 359.8869323, 359.9152999,
+        359.8762515, 0.1133051, 359.9227164, 0.0952646,
+        359.930749, 0.0312927, 359.893521, 359.8391079,
+    ])
+    lat = Array([
+        -45.0380559, -44.9422931, -44.9864173, -44.9396964,
+        -45.0245439, -45.0388914, -44.9895109, -44.9904339,
+        -45.019592, -45.0749361, -45.03897, -45.0151344,
+    ])
+    stars = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame="icrs")
+    return fit_wcs_from_points(
+        (x, y), stars, projection="STG",
+    )
+
+
+def stars2() -> Raises[WCS, ValueError]:
+    """The system fitted to the stars of image 2."""
+    x = Array([
+        346.683, 821.48, 978.046, 387.306,
+        320.691, 720.894, 336.019, 199.82,
+        232.814, 704.897, 775.294, 716.121,
+    ])
+    y = Array([
+        114.23, 608.727, 232.801, 252.111,
+        208.578, 315.424, 604.018, 515.374,
+        483.332, 41.254, 585.204, 655.848,
+    ])
+    lon = Array([
+        0.1009881, 359.9391644, 0.0977123, 0.0494153,
+        0.0619778, 0.0475261, 359.9071314, 359.9325548,
+        359.9474988, 0.1543372, 359.9451956, 359.9132978,
+    ])
+    lat = Array([
+        60.0365994, 59.9259457, 59.9081299, 60.0238429,
+        60.0384691, 59.9559408, 60.0217102, 60.0516282,
+        60.0462481, 59.9685238, 59.9358617, 59.9450484,
+    ])
+    stars = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame="icrs")
+    return fit_wcs_from_points(
+        (x, y), stars, projection="TAN", proj_point=SkyCoord(359.99 * u.deg, 60.0 * u.deg),
+    )
+
+
+def stars3() -> Raises[WCS, ValueError]:
+    """The system fitted to the stars of image 3."""
+    x = Array([
+        629.496, 939.849, 505.332, 948.301,
+        634.069, 351.224, 316.667, 621.419,
+        351.922, 158.987, 954.647, 596.368,
+    ])
+    y = Array([
+        174.154, 251.597, 549.658, 776.338,
+        208.356, 766.898, 188.753, 408.653,
+        726.528, 82.039, 185.296, 496.159,
+    ])
+    lon = Array([
+        83.7616819, 83.7029834, 83.7993485, 83.7196307,
+        83.7619707, 83.8374114, 83.8240859, 83.7714631,
+        83.8358657, 83.8515631, 83.6977406, 83.7794723,
+    ])
+    lat = Array([
+        -5.4429974, -5.4169591, -5.3733509, -5.3133143,
+        -5.4361021, -5.335914, -5.4509871, -5.3970911,
+        -5.3438411, -5.4774801, -5.4295031, -5.3807262,
+    ])
+    stars = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame="fk5", equinox="J1975.0")
+    return fit_wcs_from_points(
+        (x, y), stars, projection="STG", proj_point=SkyCoord(84.107 * u.deg, -5.385 * u.deg),
+    )
+
+
+def stars4() -> Raises[WCS, ValueError]:
+    """The system fitted to the stars of image 4."""
+    x = Array([
+        833.297, 805.453, 603.36, 500.304,
+        342.209, 197.187, 306.686, 930.914,
+        716.279, 373.316, 235.616, 486.785,
+    ])
+    y = Array([
+        36.374, 391.109, 639.742, 567.842,
+        177.428, 143.592, 705.803, 526.294,
+        193.071, 411.515, 106.433, 772.338,
+    ])
+    lon = Array([
+        201.1361321, 201.0927285, 201.0121183, 200.990947,
+        200.9865202, 200.9498974, 200.9238093, 201.1136638,
+        201.0880908, 200.9716228, 200.9642304, 200.9667474,
+    ])
+    lat = Array([
+        47.0475942, 46.9828737, 46.9500067, 46.9705692,
+        47.0547569, 47.071026, 46.9578604, 46.9488664,
+        47.0261961, 47.0086324, 47.0753862, 46.9330569,
+    ])
+    stars = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame="fk4", equinox="B1950.0")
+    return fit_wcs_from_points(
+        (x, y), stars, projection="TAN",
+    )
+
+
+def stars5() -> Raises[WCS, ValueError]:
+    """The system fitted to the stars of image 5."""
+    x = Array([
+        226.744, 931.216, 224.874, 547.57,
+        749.577, 653.176, 683.158, 966.041,
+        846.682, 674.943, 324.955, 264.147,
+    ])
+    y = Array([
+        181.24, 155.771, 765.485, 129.58,
+        606.264, 196.142, 505.618, 654.933,
+        317.282, 44.398, 324.278, 417.218,
+    ])
+    lon = Array([
+        121.2022059, 121.0911992, 121.2913461, 121.1455371,
+        121.1873335, 121.1396073, 121.1821269, 121.1618328,
+        121.1286217, 121.1132036, 121.2090254, 121.2324155,
+    ])
+    lat = Array([
+        -21.6692987, -21.5732379, -21.5869136, -21.631224,
+        -21.5352511, -21.6068738, -21.5588771, -21.4977518,
+        -21.5623718, -21.6252437, -21.6351807, -21.6306337,
+    ])
+    stars = SkyCoord(l=lon * u.deg, b=lat * u.deg, frame="galactic")
+    return fit_wcs_from_points(
+        (x, y), stars, projection="TAN", proj_point=SkyCoord(10.718 * u.deg, 41.243 * u.deg),
+    )
+
+
+def stars6() -> Raises[WCS, ValueError]:
+    """The system fitted to the stars of image 6."""
+    x = Array([
+        114.122, 241.556, 49.252, 926.795,
+        65.155, 458.053, 645.528, 663.127,
+        983.876, 535.896, 595.313, 485.14,
+        660.398, 389.817, 883.96, 303.805,
+        67.825, 979.696, 936.354, 948.209,
+        196.893, 396.652, 333.207, 608.536,
+        963.869, 81.915, 960.482, 895.865,
+        682.391, 407.443, 376.046, 321.216,
+        650.94, 442.506, 245.511, 53.27,
+        768.671, 518.482, 478.294, 59.025,
+    ])
+    y = Array([
+        50.765, 391.726, 234.21, 12.168,
+        112.817, 284.262, 358.114, 359.138,
+        307.162, 735.918, 42.499, 68.379,
+        160.05, 263.756, 166.199, 468.408,
+        734.002, 725.876, 306.526, 121.788,
+        699.419, 379.822, 638.367, 103.834,
+        424.632, 411.361, 328.343, 760.196,
+        192.61, 163.413, 699.743, 335.566,
+        88.615, 586.133, 207.763, 178.385,
+        29.922, 606.306, 205.466, 205.907,
+    ])
+    lon = Array([
+        10.788097, 10.7622881, 10.8095095, 10.5717021,
+        10.802485, 10.7024309, 10.6544024, 10.6497537,
+        10.5633051, 10.6922733, 10.6604398, 10.690257,
+        10.6458783, 10.7200433, 10.5866312, 10.7475849,
+        10.8162565, 10.5740927, 10.5759317, 10.5685263,
+        10.7812863, 10.7209236, 10.7437523, 10.6583457,
+        10.5713368, 10.8049942, 10.5700168, 10.5971945,
+        10.640791, 10.7130487, 10.7338288, 10.7398855,
+        10.6467414, 10.7135612, 10.756969, 10.8071498,
+        10.6141305, 10.6938777, 10.6952401, 10.8062675,
+    ])
+    lat = Array([
+        41.2203766, 41.2904149, 41.2556897, 41.2267901,
+        41.2318417, 41.2728047, 41.2907657, 41.2912746,
+        41.2864513, 41.3642171, 41.2271136, 41.2303469,
+        41.2516038, 41.267535, 41.2566782, 41.3067825,
+        41.3556015, 41.3699141, 41.285509, 41.2489469,
+        41.3509782, 41.290759, 41.341191, 41.2395305,
+        41.3095151, 41.2915175, 41.2902688, 41.3753254,
+        41.2584599, 41.2478844, 41.354194, 41.2806285,
+        41.2372385, 41.3326838, 41.2538759, 41.244662,
+        41.2276045, 41.338036, 41.2574797, 41.2502342,
+    ])
+    stars = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame="icrs")
+    return fit_wcs_from_points(
+        (x, y), stars, projection="TAN", sip_degree=2,
+    )
+
+
+def stars7() -> Raises[WCS, ValueError]:
+    """The system fitted to the stars of image 7."""
+    x = Array([
+        546.252, 564.55, 277.402, 478.613,
+        185.763, 720.53, 198.205, 51.716,
+        489.701, 300.4, 819.542, 431.458,
+        323.299, 29.892, 470.382, 449.818,
+        984.742, 90.286, 899.524, 305.44,
+        635.095, 40.435, 694.992, 298.067,
+        979.513, 401.541, 639.621, 189.146,
+        181.779, 884.75, 422.476, 202.77,
+        706.455, 958.777, 109.557, 313.228,
+        802.055, 132.126, 185.78, 375.717,
+    ])
+    y = Array([
+        631.883, 328.072, 201.739, 309.979,
+        142.456, 578.183, 71.637, 329.883,
+        172.835, 146.196, 449.698, 140.23,
+        668.288, 10.594, 51.529, 239.357,
+        646.136, 728.77, 378.678, 581.985,
+        692.053, 368.933, 272.895, 38.146,
+        481.24, 202.737, 153.358, 265.237,
+        717.88, 266.353, 473.428, 434.383,
+        625.381, 450.509, 173.787, 757.865,
+        26.854, 197.442, 750.482, 113.291,
+    ])
+    lon = Array([
+        266.4498727, 266.381001, 266.346531, 266.3751685,
+        266.3312276, 266.4410878, 266.3153887, 266.3711846,
+        266.3441945, 266.3343637, 266.4137821, 266.3356216,
+        266.4537605, 266.2981791, 266.3162464, 266.3585256,
+        266.4618344, 266.4629662, 266.3992077, 266.4337049,
+        266.4653656, 266.3798526, 266.3710482, 266.3097743,
+        266.4241585, 266.3492342, 266.3427583, 266.3592128,
+        266.4622873, 266.3733507, 266.411276, 266.3980011,
+        266.4515707, 266.4167459, 266.3368281, 266.4740262,
+        266.3172544, 266.3426559, 266.4698193, 266.3283886,
+    ])
+    lat = Array([
+        -28.9903085, -28.9813615, -29.0363695, -28.9981753,
+        -29.0535851, -28.9546233, -29.0498763, -29.0835136,
+        -28.9935685, -29.0308222, -28.9326045, -29.0046074,
+        -29.0353321, -29.0823298, -28.9952964, -29.0026804,
+        -28.9030272, -29.0827236, -28.9153701, -29.0373911,
+        -28.9736499, -29.086433, -28.9543723, -29.029403,
+        -28.9011745, -29.0116606, -28.963325, -29.0550438,
+        -29.0643418, -28.9163457, -29.0122072, -29.0552649,
+        -28.9582561, -28.9047827, -29.0692999, -29.0388858,
+        -28.9286536, -29.0652176, -29.0641085, -29.0152444,
+    ])
+    stars = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame="fk5")
+    return fit_wcs_from_points(
+        (x, y), stars, projection="STG", proj_point=SkyCoord(266.4 * u.deg, -29.0 * u.deg), sip_degree=3,
+    )
+
+
+def main() -> Raises[None, ValueError | NoConvergence]:
+    """Prints every value, in the order of `expected.txt`."""
+    w0 = stars0()
+    show("1e-9", w0)
+    shape(w0)
+    w1 = stars1()
+    show("1e-9", w1)
+    shape(w1)
+    w2 = stars2()
+    show("1e-9", w2)
+    shape(w2)
+    w3 = stars3()
+    show("1e-9", w3)
+    shape(w3)
+    w4 = stars4()
+    show("1e-9", w4)
+    shape(w4)
+    w5 = stars5()
+    show("1e-9", w5)
+    shape(w5)
+    w6 = stars6()
+    show("1e-7", w6)
+    shape(w6)
+    w7 = stars7()
+    show("1e-7", w7)
+    shape(w7)
+    show("1e-9", celestial_frame_to_wcs(ICRS(), projection="CAR"))
+    show("1e-9", celestial_frame_to_wcs(FK5(), projection="CAR"))
+    show("1e-9", celestial_frame_to_wcs(FK5(equinox="J2015.5"), projection="CAR"))
+    show("1e-9", celestial_frame_to_wcs(FK4(), projection="CAR"))
+    show("1e-9", celestial_frame_to_wcs(FK4(equinox="B1975"), projection="CAR"))
+    show("1e-9", celestial_frame_to_wcs(FK4NoETerms(), projection="CAR"))
+    show("1e-9", celestial_frame_to_wcs(Galactic(), projection="CAR"))
+    f0 = celestial_frame_to_wcs(ICRS())
+    f0.wcs.crval = Array([202.47, 47.2])
+    f0.wcs.crpix = Array([500.0, 400.0])
+    f0.wcs.cdelt = Array([-0.0003, 0.0003])
+    f1 = celestial_frame_to_wcs(FK5(equinox="J2015.5"))
+    f1.wcs.crval = Array([202.47, 47.2])
+    f1.wcs.crpix = Array([500.0, 400.0])
+    f1.wcs.cdelt = Array([-0.0003, 0.0003])
+    f2 = celestial_frame_to_wcs(FK4(equinox="B1975"))
+    f2.wcs.crval = Array([201.9, 47.45])
+    f2.wcs.crpix = Array([500.0, 400.0])
+    f2.wcs.cdelt = Array([-0.0003, 0.0003])
+    f3 = celestial_frame_to_wcs(FK4NoETerms())
+    f3.wcs.crval = Array([201.9, 47.45])
+    f3.wcs.crpix = Array([500.0, 400.0])
+    f3.wcs.cdelt = Array([-0.0003, 0.0003])
+    f4 = celestial_frame_to_wcs(Galactic())
+    f4.wcs.crval = Array([104.85, 68.56])
+    f4.wcs.crpix = Array([500.0, 400.0])
+    f4.wcs.cdelt = Array([-0.0003, 0.0003])
+    between(f0, f0)
+    between(f0, f1)
+    between(f0, f2)
+    between(f0, f3)
+    between(f0, f4)
+    between(f1, f0)
+    between(f1, f1)
+    between(f1, f2)
+    between(f1, f3)
+    between(f1, f4)
+    between(f2, f0)
+    between(f2, f1)
+    between(f2, f2)
+    between(f2, f3)
+    between(f2, f4)
+    between(f3, f0)
+    between(f3, f1)
+    between(f3, f2)
+    between(f3, f3)
+    between(f3, f4)
+    between(f4, f0)
+    between(f4, f1)
+    between(f4, f2)
+    between(f4, f3)
+    between(f4, f4)
+    f2.wcs.equinox = nan
+    seen = f2.pixel_to_world(3.0, 4.0)
+    print("1e-10", seen.frame_name, seen.ra.degree, seen.dec.degree)
+    many = SkyCoord(ra=Array([202.4, 202.5]) * u.deg, dec=Array([47.1, 47.3]) * u.deg)
+    xs, ys = skycoord_to_pixel(many, f2)
+    print("1e-5", xs[0], xs[1], ys[0], ys[1])
+    start = WCS(naxis=2)
+    start.wcs.ctype = ["RA---SIN", "DEC--SIN"]
+    start.wcs.radesys = "ICRS"
+    start.wcs.cd = Array([
+        [-0.00017493713156445663, 0.00010099999999999999],
+        [0.00010099999999999999, 0.00017493713156445663],
+    ])
+    known = SkyCoord(
+        ra=Array([0.0685727, 359.8560523, 0.1643068, 359.9673483, 0.0294456]) * u.deg,
+        dec=Array([-45.115994, -45.0199773, -44.9864652, -44.9638624, -45.027794]) * u.deg,
+    )
+    x = Array([10.0, 900.0, 40.0, 700.0, 350.0])
+    y = Array([20.0, 60.0, 750.0, 500.0, 333.0])
+    show("1e-9", fit_wcs_from_points((x.copy(), y.copy()), known, projection=start))
+    centre = SkyCoord(0.01 * u.deg, -45.0 * u.deg)
+    show("1e-9", fit_wcs_from_points((x, y), known, centre, start))
+    plain = WCS(naxis=2)
+    plain.wcs.cdelt = Array([-2.5, 0.125])
+    scales = non_celestial_pixel_scales(plain)
+    print("0", scales.value[0], scales.value[1], scales.unit)

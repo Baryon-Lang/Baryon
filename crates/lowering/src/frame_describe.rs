@@ -67,17 +67,13 @@ impl Builder<'_> {
             }
             let (values, element) = match column.element.kind(self.db) {
                 &TypeKind::Optional(element) => {
-                    let arguments = vec![
+                    let parts = (
                         stored.clone().project(Projection::Field(VALUES)),
                         stored.project(Projection::Field(VALIDITY)),
-                    ];
-                    let gathered = self.array_of(element);
-                    let Some(there) =
-                        self.frame_call("present", vec![element], arguments, gathered, node)
-                    else {
+                    );
+                    let Some(there) = self.present_values(element, parts, node) else {
                         return;
                     };
-                    self.drop_later(there);
                     (Place::from(there), element)
                 }
                 _ => (stored, column.element),

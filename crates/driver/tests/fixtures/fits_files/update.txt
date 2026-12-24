@@ -1,0 +1,19 @@
+Extension 9 is out of bound or not found.
+Extension ('NOPE', 1) not found.
+Extension ('SCI', 7) not found.
+Verification reported errors:
+HDUList's 0th element is not a primary HDU.
+Primary HDU does not contain an EXTEND keyword equal to T even though there are extension HDUs.
+Note: astropy.io.fits uses zero-based indexing.
+a table
+16.0
+Filename: updated.fits
+No.    Name      Ver    Type      Cards   Dimensions   Format
+  0  PRIMARY       1 PrimaryHDU       6   (3, 2)   float32   
+  1                1 ImageHDU        11   (2, 2)   float32   
+  2  CAT           1 BinTableHDU     13   2R x 2C   [6A, D]   
+  3                1 BinTableHDU     12   2R x 2C   [6A, D]   
+  4  EMPTY         1 ImageHDU         6   ()      
+  5                1 ImageHDU        11   (3, 2)   float32   
+  6                1 BinTableHDU     12   2R x 2C   [6A, D]   
+  7                1 ImageHDU        11   (3, 2)   float32   

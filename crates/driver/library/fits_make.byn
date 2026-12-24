@@ -116,6 +116,36 @@ def scaling_set(records: InOut[list[str]], scale: str, zero: str):
     _set(records, "BZERO", _number(zero), None, "BSCALE")
 
 
+def image_reset(records: InOut[list[str]], layout: list[str], zero: str):
+    """Makes the image header `records` say that its data is laid out as `layout` says, with the
+    `BZERO` `zero`, `""` for none, as AstroPy's `update_header` does after `hdu.data = image`: the
+    cards that are there keep their places and comments."""
+    _set(records, "BITPIX", _number(plain(field_of(layout, "BITPIX")).strip()), None, "")
+    axes = int_of(plain(field_of(layout, "NAXIS")))
+    before = int_of(plain(field_of(records, "NAXIS")))
+    _set(records, "NAXIS", entry_int(axes), None, "")
+    after = "NAXIS"
+    for axis in range(1, axes + 1):
+        length = _number(plain(field_of(layout, f"NAXIS{axis}")).strip())
+        _set(records, f"NAXIS{axis}", length, None, after)
+        after = f"NAXIS{axis}"
+    for axis in range(axes + 1, before + 1):
+        edit_remove_card(records, edit_find(records, f"NAXIS{axis}"))
+    for keyword in ["BSCALE", "BZERO"]:
+        if edit_find(records, keyword) >= 0:
+            edit_remove_card(records, edit_find(records, keyword))
+    if zero != "":
+        scaling_set(records, "1", zero)
+
+
+def int_of(written: str) -> int:
+    """The whole number a card of a layout holds; 0 for what is none."""
+    try:
+        return int(written)
+    except ValueError:
+        return 0
+
+
 def _number(written: str) -> tuple[str, str, str]:
     """A number, as a card already writes it, as a new value."""
     kind = "int" if written.lstrip("+-0123456789") == "" else "float"

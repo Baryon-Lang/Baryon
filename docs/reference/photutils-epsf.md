@@ -33,7 +33,7 @@ def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
     if found is None:
         return
     places = PSFInitParams(found["x_centroid"].copy(), found["y_centroid"].copy())
-    stars = extract_stars(image, places, size=(25, 25))
+    stars = extract_stars(image, places, size=25)
     result = EPSFBuilder(oversampling=4)(stars)
     rows, columns = result.epsf.shape
     print(f"{stars.n_stars} stars, a model of {rows} by {columns}")
@@ -102,12 +102,12 @@ Use bright stars that stand alone, with the sky already subtracted: whatever els
 goes into the model. They should fall on the pixels in every way, which takes some 25 stars or
 more at 4 times oversampling. With fewer, parts of the model are guessed from what surrounds them.
 
-`extract_stars(data, catalogs, size=(11, 11))` cuts a box of `size`, `(rows, columns)`, both odd,
-around each place. The box should hold the star's wings; 25 by 25 suits a star 3 pixels wide.
+`extract_stars(data, catalogs, size=(11, 11))` cuts a box of `size`, `(rows, columns)` or one
+number for both, odd, around each place. The box should hold the star's wings; 25 by 25 suits a star 3 pixels wide.
 
 | `data` | `catalogs` | Result |
 | --- | --- | --- |
-| An array | A `PSFInitParams(x, y)`, with `flux=` where you have it | The stars of one image, every pixel with the weight 1 |
+| An array | A `PSFInitParams(x, y)`, of floats or the whole pixels of `find_peaks`, with `flux=` where you have it | The stars of one image, every pixel with the weight 1 |
 | An `NDData` or `CCDData` | The same | Each pixel's weight is one over its standard deviation, and 0 where masked |
 | A list of `CCDData` | A list with a `PSFInitParams` for each | The stars of several images, all different |
 | A list of `CCDData`, each with a `wcs` | A `list[SkyCoord]`, one for each star | The same stars in every image, linked: each has one place on the sky and one flux |
@@ -116,12 +116,16 @@ A star is left out when its box leaves the image, its place or flux is not finit
 it is good. `not_extracted` lists which, by their places in the catalog.
 
 The result, an `EPSFStars`, has `all_stars`, the list of `EPSFStar`; `n_stars`, which counts a
-linked star once, and `n_all_stars`, which counts its images; and `center_flat` and `flux`, with a
-row or value for each image. `stars[0]` is its first `EPSFStar`, and `for star in stars:` goes
-through `all_stars`. An `EPSFStar` has its `data`, `weights` and `mask`, its `flux`, its
-`center` in the image and `cutout_center` in the box. `register_epsf(epsf)` draws the model at the
-star's place, and `compute_residual_image(epsf)` gives the star less it. A star without a flux in
-the catalog has the sum of its box, with its masked pixels filled from those around them.
+linked star once, and `n_all_stars`, which counts its images; and `center_flat`,
+`cutout_center_flat` and `flux`, with a row or value for each image. `n_good_stars` counts those
+that `EPSFBuilder` has not given up. `stars[0]` is its first `EPSFStar`, and `for star in stars:`
+goes through `all_stars`. An `EPSFStar` has its `data`, `weights` and `mask`, its `flux`, its
+`center` in the image, `cutout_center` in the box, and `id_label`, its number, or `None` without
+one. After a build its `fit_status` says how its last fit ended: 0 when it found a place, 1 when the
+box to fit left the cutout, 3 when the place found lay outside it, and 4 when the box had no good
+pixel. `register_epsf(epsf)` draws the model at the star's place, and `compute_residual_image(epsf)`
+gives the star less it. A star without a flux in the catalog has the sum of its box, with its masked
+pixels filled from those around them.
 
 ## Building the model
 
@@ -154,11 +158,16 @@ better place. Passes repeat until the places stop moving, then five more sharpen
 | `iterations`, `converged` | The passes until the places settled, and whether they had by the end |
 | `final_center_accuracy`, `final_converged_fraction` | How far the last pass moved a star, in pixels, and the share that had settled |
 | `excluded_star_indices`, `n_excluded_stars` | The stars whose fits failed from the fourth pass on and that were given up |
-| `iteration_info`, `iteration_epsfs` | A table with a row for each pass, and the model after each |
+| `iteration_info`, `iteration_epsfs` | A table with a row for each pass, a `DataFrame[EPSFIteration]`, and the model after each |
 | `initial_epsf` | The image the build started from, or `None` for nothing |
 | `smoothing_kernel`, `fit_shape` | The weights and box last used, whether chosen or given |
 | `center_asymmetry` | How far the model's centre of mass is from its centre of symmetry, in pixels, or `None` where it cannot be measured |
 | `nonuniform_phases` | Whether the fitted places crowd on one part of a pixel, a sign that they are wrong; judged for 32 stars or more |
+
+The columns of `iteration_info` are `iteration`, from 1; `stage`, `"build"` or `"refine"`;
+`converged` and `converged_fraction`; `max_center_shift`, how far the star that moved most did, less
+what all moved together, `common_center_shift`, both in pixels; `n_fit_failed`; and
+`max_epsf_change`, the model's largest change as a share of its last peak.
 
 `result.plot_iterations()` gives a [figure](plotting.md#grids-of-plots) to save, a row for each
 pass: the model on a logarithmic scale, and its change from the pass before as a share of the last
@@ -215,7 +224,7 @@ four cores, release build, Linux (Photutils 3.1.1 uses one):
 
 | Photutils | Photutils-Baryon | Differences |
 | --- | --- | --- |
-| `extract_stars(NDData(image), table, size=25)` | `extract_stars(image, PSFInitParams(x, y), size=(25, 25))` | An array works too; a struct, not a table; `size` is always a pair |
+| `extract_stars(NDData(image), table, size=25)` | `extract_stars(image, PSFInitParams(x, y), size=25)` | An array works too; a struct, not a table |
 | One table with a `skycoord` column and several images | `extract_stars(images, places, flux=...)` | `places` is a `list[SkyCoord]`, one for each star |
 | `stars[0]`, `len(stars)` | The same | They go by image: a star linked across three images counts three times, where Photutils counts it once, as `n_stars` does |
 | `stars[2:5]`, `del stars[0]` | `EPSFStars([EPSFStar(star) for star in chosen])` | Make a new one of the stars wanted |
