@@ -738,7 +738,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: the body of a `prange` loop gets what a `range` loop does, index checks made once and
   several iterations at once, since it runs a chunk of iterations instead of one. On one core of a
   2.3 GHz Xeon a loop of `exp` takes 1.6 nanoseconds a number instead of 5.6, and `2.0 * x[i] + 1.0`
-  0.3 instead of 0.9 ([parallel loops](docs/reference/parallel-loops.md), roadmap 2.20).
+  0.3 instead of 0.9 ([parallel loops](docs/reference/parallel-loops.md), roadmap 2.20). A body with
+  a loop in a loop, such as a stencil's, still runs one iteration, which is faster there (roadmap
+  2.39).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
 - **`lambda`** as an argument of a call, as in Python: `stars.sort(key=lambda star: star[1])`,

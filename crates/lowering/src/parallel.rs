@@ -20,6 +20,8 @@
 //! A loop over device arrays runs on a GPU (decision 0099): it gets an error edge, as a call that
 //! can raise does, for the `DeviceError` it can fail with. A device runs each iteration on its own,
 //! so the body of such a loop runs the one its first parameter names and has no chunk.
+//! So does the body of a loop that has a loop in a loop of its own, which gains nothing from the
+//! chunk's loop around them (roadmap 2.39).
 //!
 //! The checker proved the body safe to run this way (its `parallel` module): shared arrays are
 //! written only at the loop variable's index, shared scalars only as reductions, and nothing leaves
@@ -209,12 +211,14 @@ impl<'db> Builder<'db> {
         let (accumulations, targets) = pass_accumulated(accumulated, &mut passed);
 
         // The checker recorded an error for a loop that runs on a GPU, and only for one. A device
-        // runs one iteration at a time; a thread runs a chunk of them.
+        // runs one iteration at a time; a thread runs a chunk of them, unless the body has a loop in
+        // a loop of its own.
         let errors = self.typed.errors(statement).to_vec();
-        if errors.is_empty() {
+        let chunked = errors.is_empty() && self.loops_deep(statement) < 3;
+        if chunked {
             passed.push(("last".into(), i64, Mode::Owned, None));
         }
-        let last = errors.is_empty().then(|| Local::new(passed.len()));
+        let last = chunked.then(|| Local::new(passed.len()));
 
         let mut nested = self.nested(statement, &passed, &self.rebound(statement));
         nested.accumulated = targets;
@@ -242,6 +246,18 @@ impl<'db> Builder<'db> {
             self.dispatch(&edge, &errors, statement);
             self.start(finished);
         }
+    }
+
+    /// How deep the loops of `node` go: 1 for a loop with none inside, 2 for one with a loop inside.
+    ///
+    /// From 3 on, the body of a `prange` loop runs one iteration at a time. Its own loop in a loop
+    /// covers thousands of elements, so a chunk's loop around them saves nothing, and with it LLVM
+    /// kept the addresses of all the arrays' rows for the whole chunk and ran out of registers: a
+    /// stencil over a cube took a tenth longer (roadmap 2.39).
+    fn loops_deep(&self, node: NodeId) -> usize {
+        let deepest = self.tree.children(node).map(|child| self.loops_deep(child));
+        let looped = matches!(self.tree.kind(node), SyntaxKind::For | SyntaxKind::While);
+        usize::from(looped) + deepest.max().unwrap_or(0)
     }
 
     /// The number of iterations of a loop from `start` to `bound` by the constant `step`, in a
