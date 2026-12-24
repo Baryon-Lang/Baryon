@@ -17,7 +17,9 @@ const BUILT: &str = "an array with missing values has `len`, `shape`, `size`, `n
                      `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and \
                      `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the \
                      comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for \
-                     whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24";
+                     whole numbers `&`, `|`, `^` and `~`, and for numbers a column's walks, \
+                     such as `rolling`, `shift`, `rank`, `median` and `ffill`; the rest comes \
+                     with roadmap item 3.24";
 
 impl<'db> Body<'db> {
     /// Whether `ty` is an array with missing values.
@@ -104,6 +106,9 @@ impl<'db> Body<'db> {
                     rank: 1,
                 },
             );
+        }
+        if let Some(walked) = self.column_walk(node, base, name, arguments) {
+            return walked;
         }
         if let &TypeKind::OptionalArray(element) = base.kind(self.db) {
             if let Some(narrowed) = self.optional_array_narrowed(node, element, name, arguments) {

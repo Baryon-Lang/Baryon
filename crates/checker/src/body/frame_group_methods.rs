@@ -20,7 +20,7 @@ const TEXT_REDUCTIONS: [&str; 6] = ["min", "max", "first", "last", "count", "nun
 
 /// The columns a grouping's reduction reads, as the expression chose them.
 #[derive(Clone, Copy)]
-enum Chosen {
+pub(super) enum Chosen {
     /// `df.groupby(...).sum()`: every column that is not a key.
     Every,
     /// `df.groupby(...)["v"].sum()` or `df.groupby(...)[["v", "n"]].sum()`: the index.
@@ -66,18 +66,24 @@ impl<'db> Body<'db> {
         let grouped = grouped.and_then(|frame| self.frame_agg(node, frame, arguments));
         let grouped = grouped.or_else(|| self.group_rows(node, function, arguments));
         grouped.or_else(|| {
-            let method = self.grouped_method(function)?;
+            let Some(method) = self.grouped_method(function, &REDUCTIONS) else {
+                return self.group_walk(node, function, arguments);
+            };
             self.frame_group_method(node, method, arguments)
         })
     }
 
     /// The frame, the grouping and the columns chosen when `function`, the callee of a call,
     /// is a reduction of a grouping written as a method, read from the syntax alone:
-    /// `df.groupby(...).sum`, `df.groupby(...)[...].sum` or `df.groupby(...).v.sum`. `None`
-    /// for any other callee, `agg` included.
-    fn grouped_method(&self, function: NodeId) -> Option<(NodeId, NodeId, Chosen)> {
+    /// `df.groupby(...).sum`, `df.groupby(...)[...].sum` or `df.groupby(...).v.sum`, or another of
+    /// the `methods` in its place. `None` for any other callee, `agg` included.
+    pub(super) fn grouped_method(
+        &self,
+        function: NodeId,
+        methods: &[&str],
+    ) -> Option<(NodeId, NodeId, Chosen)> {
         let method = self.tree.child(function, Role::Attribute)?;
-        if !REDUCTIONS.contains(&self.tree.text(method, self.text)) {
+        if !methods.contains(&self.tree.text(method, self.text)) {
             return None;
         }
         let value = self.tree.child(function, Role::Value)?;
@@ -279,7 +285,11 @@ impl<'db> Body<'db> {
     /// The column of the frame of type `base` that `name` names in `df.groupby(...).name`,
     /// with `name` as the node an error about it points at. `None` after reporting a name
     /// that is no column.
-    fn grouped_attribute(&mut self, name: NodeId, base: Type<'db>) -> Option<(String, NodeId)> {
+    pub(super) fn grouped_attribute(
+        &mut self,
+        name: NodeId,
+        base: Type<'db>,
+    ) -> Option<(String, NodeId)> {
         let written = self.tree.text(name, self.text).to_owned();
         let TypeKind::DataFrame { columns, .. } = base.kind(self.db) else {
             return None;

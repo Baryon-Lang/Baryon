@@ -92,6 +92,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | --- | --- |
 | [DataFrames](dataframes.md) | `DataFrame[S]`: a table whose columns are arrays and whose column names the compiler checks, with pandas's names |
 | [Sorting, grouping and joining DataFrames](dataframe-operations.md) | `sort_values`, `groupby(...).agg(...)`, the inner `merge`, `drop_duplicates` and `concat`, with what each costs and where it differs from pandas |
+| [Windows, ranks and steps of a column](column-methods.md) | `a.rolling(5).mean()`, `a.shift(1)`, `a.diff()`, `a.rank()`, `a.quantile(q)`, `a.ffill()` and the rest of the methods that walk down a column, and the same inside each group, with `transform` |
 | [Missing values in a DataFrame](missing-values-in-frames.md) | A column whose field is a `T \| None`: how it is built and read, what `sort_values`, `groupby` and `merge` do with its gaps, and `dropna` and `fillna` of a frame |
 | [CSV files](csv-files.md) | `DataFrame.read_csv(path)` and `df.to_csv(path)`: how each type of column reads its cells, empty cells as `None`, the keywords built, the errors, and the differences from pandas; `csv.reader` and `csv.DictReader` for rows of text |
 | [Star catalogs](catalogs.md) | `Catalog` and `Catalogs` of the `astrobaryon.coordinates` module: describing a catalog file by its columns, looking names up offline in six formats, what a lookup gives, the errors and the cost |

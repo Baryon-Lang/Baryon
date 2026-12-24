@@ -197,13 +197,23 @@ const ARRAY_CALLS: &Notes = &[
         &["value_counts"],
         "count a frame's column: `df.value_counts(\"name\")`",
     ),
-    (&["diff"], "write `Array.diff(a)`"),
     (
-        &["shift"],
-        "join a NaN and all but the last: `Array.concatenate([Array([nan]), a[:-1]])`, with \
-         `from math import nan`",
+        &["rolling"],
+        "say what to work out for each window: `a.rolling(5).mean()`",
     ),
-    (&["between"], "write `(a >= 1.0) & (a <= 2.0)`"),
+    (
+        &["expanding"],
+        "a window as long as the column takes every row so far: \
+         `a.rolling(len(a), min_periods=1).mean()`",
+    ),
+    (
+        &["nlargest"],
+        "sort and take the last elements: `Array.sort(a)[-3:]`",
+    ),
+    (
+        &["nsmallest"],
+        "sort and take the first elements: `Array.sort(a)[:3]`",
+    ),
     (
         &["corr"],
         "it is in `stats`: `from stats import corrcoef`, then `corrcoef(a, b)`",

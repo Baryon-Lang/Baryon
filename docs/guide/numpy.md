@@ -276,7 +276,7 @@ File `habits/main.byn`:
 ```python
 def main():
     a = Array([1.0, 2.0, 3.0])
-    print(Array.square(a), a.tolist())
+    print(Array.square(a), a.item())
 ```
 
 ```text
@@ -284,16 +284,16 @@ $ baryon check habits
 error: `Array` has no function `square`
  --> main.byn:3:11
   |
-3 |     print(Array.square(a), a.tolist())
+3 |     print(Array.square(a), a.item())
   |           ^^^^^^^^^^^^^^^ not defined
   = note: write `a ** 2`
 
-error: `Array[f64, 1]` has no method `tolist` taking these arguments
+error: `Array[f64, 1]` has no method `item` taking these arguments
  --> main.byn:3:28
   |
-3 |     print(Array.square(a), a.tolist())
-  |                            ^^^^^^^^^^ not defined
-  = note: write `[x for x in a]`
+3 |     print(Array.square(a), a.item())
+  |                            ^^^^^^^^ not defined
+  = note: read the element by its position: `a[0]`
 
 checked 1 file(s): 2 error(s)
 ```

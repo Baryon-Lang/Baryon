@@ -10,8 +10,9 @@ use types::{Integer, Primitive, Type, TypeKind};
 /// What an array of `str` can do, for messages.
 const BUILT: &str = "an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, \
                      masks, comparisons, `in`, `for` loops, `print`, `str` and the methods \
-                     `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is \
-                     roadmap idea I.60";
+                     `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` \
+                     and `max`; for any other work, go through the elements: \
+                     `Array([name.upper() for name in names])`";
 
 impl<'db> Body<'db> {
     /// `names[i]` on a text array: the element, a `str` borrowed from the array. A slice,
@@ -69,7 +70,8 @@ impl<'db> Body<'db> {
     /// `unique()` the distinct elements in the order they first appear, and `nunique()` how
     /// many there are, an `i64` (decision 0045); `argsort()` gives the positions that put
     /// the elements in rising order, and `min()` and `max()` a new `str`, the element that
-    /// comes first and last by `<`. No other method is built.
+    /// comes first and last by `<`. `between` and `tolist` are a column's
+    /// ([`Body::column_walk`]). No other method is built.
     pub(super) fn text_array_method(
         &mut self,
         node: NodeId,
@@ -92,6 +94,9 @@ impl<'db> Body<'db> {
                 }
                 _ => {}
             }
+        }
+        if let Some(walked) = self.column_walk(node, base, name, arguments) {
+            return walked;
         }
         self.untyped(arguments);
         self.text_array_unbuilt(node, &format!("the method `{name}`"))

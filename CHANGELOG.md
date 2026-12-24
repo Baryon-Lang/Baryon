@@ -24,6 +24,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- pandas's methods that walk down a column, on any array of numbers and on a column that may hold
+  `None`: `a.rolling(7).mean()`, and `sum`, `min`, `max`, `median`, `std`, `var` and `count` with
+  `min_periods` and `center`; `shift`, `diff`, `pct_change`, `rank`, `median`, `quantile`, `cummax`,
+  `cummin`, `ffill`, `bfill`, `interpolate`, `between`, `abs` and `tolist`. Inside each group,
+  `df.groupby("key")["a"].transform("sum")`, `cumsum`, `shift`, `rank` and the rest, and
+  `df.groupby("key").cumcount()`, give a column for `df.assign`
+  ([Windows, ranks and steps of a column](docs/reference/column-methods.md), roadmap 3.13.46).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

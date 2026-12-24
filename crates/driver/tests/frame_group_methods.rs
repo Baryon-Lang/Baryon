@@ -47,7 +47,7 @@ def main() -> None:
     k = df.groupby("k").size(numeric_only=True)
     l = df.groupby("k")["s"].min(numeric_only=True)
     m = DataFrame({"size": Array([1])}).groupby("size").size()
-    n = df.groupby("k").cumsum()
+    n = df.groupby("k").prod()
 "#;
 
 /// The diagnostics of [`PROGRAM`].
@@ -140,7 +140,7 @@ error: the result would have two columns named `size`
 error: `groupby` is followed by a reduction, which says what to work out for each group
   --> main.byn:22:9
    |
-22 |     n = df.groupby("k").cumsum()
+22 |     n = df.groupby("k").prod()
    |         ^^^^^^^^^^^^^^^ groups with nothing worked out
    = note: for example `df.groupby("symbol").sum()` or `df.groupby("symbol").agg(total=("volume", "sum"))`"#;
 

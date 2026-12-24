@@ -90,37 +90,37 @@ fn array_attributes_and_methods_say_what_to_write() {
     let program = r"
 def main() -> None:
     a = Array([1.0, 2.0])
-    print(a.dtype, a.ravel(), a.tolist(), a.median())
+    print(a.dtype, a.ravel(), a.idxmax(), a.idxmin())
 ";
     assert_eq!(
         check_one(program),
         r"error: `Array[f64, 1]` has no attribute `dtype`
  --> main.byn:3:11
   |
-3 |     print(a.dtype, a.ravel(), a.tolist(), a.median())
+3 |     print(a.dtype, a.ravel(), a.idxmax(), a.idxmin())
   |           ^^^^^^^ not defined
   = note: the element type is part of the array's type, which the compiler knows: it is in the name `Array[f64, 1]`; `a.astype(f32)` converts
 
 error: `Array[f64, 1]` has no method `ravel` taking these arguments
  --> main.byn:3:20
   |
-3 |     print(a.dtype, a.ravel(), a.tolist(), a.median())
+3 |     print(a.dtype, a.ravel(), a.idxmax(), a.idxmin())
   |                    ^^^^^^^^^ not defined
   = note: write `a.reshape(a.size)`, a view of `a` as one row of numbers
 
-error: `Array[f64, 1]` has no method `tolist` taking these arguments
+error: `Array[f64, 1]` has no method `idxmax` taking these arguments
  --> main.byn:3:31
   |
-3 |     print(a.dtype, a.ravel(), a.tolist(), a.median())
+3 |     print(a.dtype, a.ravel(), a.idxmax(), a.idxmin())
   |                               ^^^^^^^^^^ not defined
-  = note: write `[x for x in a]`
+  = note: it is `a.argmax()`
 
-error: `Array[f64, 1]` has no method `median` taking these arguments
+error: `Array[f64, 1]` has no method `idxmin` taking these arguments
  --> main.byn:3:43
   |
-3 |     print(a.dtype, a.ravel(), a.tolist(), a.median())
+3 |     print(a.dtype, a.ravel(), a.idxmax(), a.idxmin())
   |                                           ^^^^^^^^^^ not defined
-  = note: it is in `stats`: `from stats import median, quantile`, then `median(a)`"
+  = note: it is `a.argmin()`"
     );
 }
 

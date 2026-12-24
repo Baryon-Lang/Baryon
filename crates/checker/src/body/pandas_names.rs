@@ -113,7 +113,21 @@ const METHODS: &Notes = &[
         "choose rows with a mask: `df[df[\"a\"] > 1.0]`",
     ),
     (
-        &["resample", "rolling"],
+        &[
+            "rolling",
+            "expanding",
+            "shift",
+            "diff",
+            "pct_change",
+            "rank",
+            "ffill",
+            "bfill",
+        ],
+        "choose a column, and give the result a name: `df.assign(b=df[\"a\"].shift(1))` or \
+         `df.assign(b=df[\"a\"].rolling(7).mean())`",
+    ),
+    (
+        &["resample"],
         "dates are not built yet: group by a column that holds the day or the month, as in \
          `df.groupby(\"month\")[\"a\"].max()`",
     ),
@@ -129,11 +143,6 @@ const METHODS: &Notes = &[
     (
         &["apply", "map", "applymap", "transform", "pipe"],
         "work on a column and put the result in a new frame: `df.assign(b=sqrt(df[\"a\"]))`",
-    ),
-    (
-        &["shift"],
-        "shift one column: `Array.concatenate([Array([nan]), df[\"a\"][:-1]])`, with \
-         `from math import nan`",
     ),
     (
         &["to_excel", "to_json"],

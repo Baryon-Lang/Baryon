@@ -1,0 +1,226 @@
+//! pandas's methods that walk down a column (roadmap 3.13.46), through every stage up to the type
+//! checker: the type each gives, and the mistakes it reports.
+//!
+//! These tests live in the driver because they need several implementations, and only an
+//! application crate may depend on more than one (decision 0001).
+
+use driver::Session;
+
+/// Checks `main.byn` and returns every diagnostic, rendered and joined by blank lines. An empty
+/// string means the program is clean. The program's first newline is dropped.
+fn check_one(text: &str) -> String {
+    let mut session = Session::new();
+    if let Err(error) = session.add_file("main.byn", text.strip_prefix('\n').unwrap_or(text)) {
+        return error.to_string();
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// The program of `walks_of_a_column_are_typed_and_checked`.
+const PROGRAM: &str = r#"
+class Row(Struct):
+    k: str
+    n: int
+    a: f64
+    o: int | None
+
+
+def errors(df: DataFrame[Row], how: str, flag: bool) -> None:
+    a = df["a"].rolling(3)
+    b = df["a"].rolling("7D").mean()
+    c = df["a"].rolling(3).apply(how)
+    d = df["a"].rolling(3).mean(1)
+    e = df["a"].shift("a")
+    f = df["a"].shift(1, 2)
+    g = df["a"].rank(method=how)
+    h = df["a"].rank(ascending=flag)
+    i = df["a"].between("a", "b")
+    j = df["k"].shift(1)
+    k = df["a"].quantile([0.1, 0.5])
+    l = df["a"].cummax(axis=0)
+    m = df.groupby("k").transform("mean")
+    n = df.groupby("k")["a"].transform(how)
+    o = df.groupby("k")["k"].shift(1)
+    p = df.groupby("n")["n"].rank()
+    q = df.groupby("k")[["a", "n"]].cumsum()
+    r = df.groupby("k").cumcount(ascending=False)
+    s = df.groupby("k")["w"].diff()
+    t = df.shift(1)
+    u: int = df["n"].cummax()
+    v: int = df["o"].shift()
+    w: int = df.groupby("k")["n"].transform("sum")
+    x: int = df.groupby("a")["n"].transform("sum")
+"#;
+
+/// The diagnostics of [`PROGRAM`].
+const EXPECTED: &str = r#"error: `Array[f64, 1]` has no method `rolling` taking these arguments
+ --> main.byn:9:9
+  |
+9 |     a = df["a"].rolling(3)
+  |         ^^^^^^^^^^^^^^^^^^ not defined
+  = note: say what to work out for each window: `a.rolling(5).mean()`
+
+error: `window` of `rolling` is a number of rows; windows of time are not built yet
+  --> main.byn:10:25
+   |
+10 |     b = df["a"].rolling("7D").mean()
+   |                         ^^^^ of another kind
+
+error: a window has no method `apply` yet
+  --> main.byn:11:9
+   |
+11 |     c = df["a"].rolling(3).apply(how)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+   = note: a window has `mean`, `sum`, `min`, `max`, `median`, `std`, `var` and `count`: `a.rolling(5).mean()`
+
+error: `mean` takes no arguments
+  --> main.byn:12:9
+   |
+12 |     d = df["a"].rolling(3).mean(1)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+
+error: `periods` of `shift` is a whole number
+  --> main.byn:13:23
+   |
+13 |     e = df["a"].shift("a")
+   |                       ^^^ of another kind
+
+error: `shift` takes `periods` alone
+  --> main.byn:14:9
+   |
+14 |     f = df["a"].shift(1, 2)
+   |         ^^^^^^^^^^^^^^^^^^^ wrong arguments
+
+error: `method` of `rank` is `"average"`, `"min"`, `"max"`, `"first"` or `"dense"`, written out
+  --> main.byn:15:29
+   |
+15 |     g = df["a"].rank(method=how)
+   |                             ^^^ of another kind
+
+error: `ascending` of `rank` is `True` or `False`, written out
+  --> main.byn:16:32
+   |
+16 |     h = df["a"].rank(ascending=flag)
+   |                                ^^^^ of another kind
+
+error: `left` of `between` is a value like the column's, `f64`
+  --> main.byn:17:25
+   |
+17 |     i = df["a"].between("a", "b")
+   |                         ^^^ of another kind
+
+error: `right` of `between` is a value like the column's, `f64`
+  --> main.byn:17:30
+   |
+17 |     i = df["a"].between("a", "b")
+   |                              ^^^ of another kind
+
+error: the method `shift` is not built for an array of `str` yet
+  --> main.byn:18:9
+   |
+18 |     j = df["k"].shift(1)
+   |         ^^^^^^^^^^^^^^^^ an array of `str`
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
+
+error: `q` of `quantile` is a number
+  --> main.byn:19:26
+   |
+19 |     k = df["a"].quantile([0.1, 0.5])
+   |                          ^^^^^^^^^^ of another kind
+
+error: `cummax` takes no arguments
+  --> main.byn:20:9
+   |
+20 |     l = df["a"].cummax(axis=0)
+   |         ^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+
+error: `transform` of a grouping takes one column
+  --> main.byn:21:9
+   |
+21 |     m = df.groupby("k").transform("mean")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no one column
+   = note: choose it, and give the result a name: `df.assign(new=df.groupby("key")["a"].transform("sum"))`
+
+error: `func` of `transform` is `"sum"`, `"min"`, `"max"`, `"first"`, `"last"`, `"count"`, `"mean"`, `"var"`, `"std"`, `"median"`, `"size"` or `"nunique"`, written out
+  --> main.byn:22:40
+   |
+22 |     n = df.groupby("k")["a"].transform(how)
+   |                                        ^^^ of another kind
+
+error: `shift` of a grouping takes a column of numbers, and `k` holds `str`
+  --> main.byn:23:9
+   |
+23 |     o = df.groupby("k")["k"].shift(1)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
+   = note: only numbers are moved inside their groups: a column of numbers that stand for the texts does the work
+
+error: `n` is a key of the grouping
+  --> main.byn:24:9
+   |
+24 |     p = df.groupby("n")["n"].rank()
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ a key
+   = note: choose another column: every row of a group has the same key
+
+error: `cumsum` of a grouping takes one column
+  --> main.byn:25:9
+   |
+25 |     q = df.groupby("k")[["a", "n"]].cumsum()
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no one column
+   = note: choose it, and give the result a name: `df.assign(new=df.groupby("key")["a"].cumsum())`
+
+error: `cumcount` takes no arguments
+  --> main.byn:26:9
+   |
+26 |     r = df.groupby("k").cumcount(ascending=False)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+
+error: `DataFrame[Row]` has no column `w`
+  --> main.byn:27:25
+   |
+27 |     s = df.groupby("k")["w"].diff()
+   |                         ^^^ not a column
+   = note: its columns are `k`, `n`, `a`, `o`
+
+error: a `DataFrame` has no method `shift` yet
+  --> main.byn:28:9
+   |
+28 |     t = df.shift(1)
+   |         ^^^^^^^^^^^ not defined yet
+   = note: choose a column, and give the result a name: `df.assign(b=df["a"].shift(1))` or `df.assign(b=df["a"].rolling(7).mean())`
+
+error: expected `i64`, found `Array[i64, 1]`
+  --> main.byn:29:14
+   |
+29 |     u: int = df["n"].cummax()
+   |              ^^^^^^^^^^^^^^^^ the annotation says `i64`
+
+error: expected `i64`, found `Array[f64, 1]`
+  --> main.byn:30:14
+   |
+30 |     v: int = df["o"].shift()
+   |              ^^^^^^^^^^^^^^^ the annotation says `i64`
+
+error: expected `i64`, found `Array[i64, 1]`
+  --> main.byn:31:14
+   |
+31 |     w: int = df.groupby("k")["n"].transform("sum")
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`
+
+error: expected `i64`, found `Array[f64, 1]`
+  --> main.byn:32:14
+   |
+32 |     x: int = df.groupby("a")["n"].transform("sum")
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`"#;
+
+/// A window with no reduction, an unknown one or a length of time; wrong and misplaced arguments,
+/// words and flags that are not written out; text where numbers are needed; a grouping with no
+/// column, a key, several columns or a missing one; and the type each form gives.
+#[test]
+fn walks_of_a_column_are_typed_and_checked() {
+    assert_eq!(check_one(PROGRAM), EXPECTED);
+}
