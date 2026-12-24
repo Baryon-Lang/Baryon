@@ -1,0 +1,375 @@
+"""`Tabular1D` and `Tabular2D` for `astrobaryon.modeling.models` (roadmap 4.2.19.12): a table of
+values read between its points, as a model.
+
+`AstroPy` evaluates these models with SciPy's `interpn`; the steps here are those of SciPy 1.18's
+`_evaluate_linear`, `_evaluate_nearest` and `evaluate_linear_2d` in its order, so every value has
+their bits. The grid is checked once, when the model is made, where `AstroPy` checks it on every
+call: a call then costs a bisection of each axis, however long the table.
+
+A table has no parameters, so no fitter takes one, as in `AstroPy`. It is no member of `Model1D`
+either: a call can raise `ValueError`, and a compound's cannot.
+
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, and SciPy (c) 2001-2002 Enthought,
+Inc., 2003 SciPy Developers, both under the BSD 3-clause license; the full notices are in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/astrobaryon.modeling.models.byn`, which re-exports both
+names (decision 0062); a program cannot import it.
+"""
+
+from math import isnan, nan
+
+
+class Tabular1D(Struct):
+    """A table of values, straight lines between them, as `AstroPy`'s `Tabular1D`: a filter's
+    transmission, an extinction curve or a detector's response as a model.
+
+    ```
+    from astrobaryon.modeling.models import Tabular1D
+
+    def main() -> Raises[None, ValueError]:
+        transmission = Tabular1D(
+            points=Array([400.0, 500.0, 600.0]), lookup_table=Array([0.0, 0.8, 0.2])
+        )
+        print(transmission(550.0))
+    ```
+    """
+
+    points: tuple[Array[f64, 1]]  # where the table is known, ascending or descending
+    lookup_table: Array[f64, 1]  # the value at each point
+    method: str  # `"linear"`, or `"nearest"` for the value of the nearest point
+    bounds_error: bool  # whether a call outside the points raises
+    fill_value: f64 | None  # the value outside when it does not; `None` extrapolates
+
+    def __init__(
+        self,
+        points: Array[f64, 1] | None = None,
+        lookup_table: Array[f64, 1] | None = None,
+        method: str = "linear",
+        bounds_error: bool = True,
+        fill_value: f64 | None = nan,
+    ) -> Raises[None, ValueError]:
+        """A table of copies of `points` and `lookup_table`, the points 0, 1, 2, ... when not
+        given. Raises `ValueError`, with SciPy's message where it has one, without a table, for
+        points neither ascending nor descending or not as many as the values, and for a method
+        SciPy does not know; its spline methods, such as `"cubic"`, stop the program as not
+        built yet."""
+        if lookup_table is None:
+            raise ValueError("Must provide a lookup table.")
+        _check_method(method)
+        count = len(lookup_table)
+        axis = _numbered(count) if points is None else points.copy()
+        _check_axis(axis, count, 0)
+        self.points = (axis,)
+        self.lookup_table = lookup_table.copy()
+        self.method = method.copy()
+        self.bounds_error = bounds_error
+        self.fill_value = fill_value
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text with the points as Baryon writes an array."""
+        return _text(
+            "Tabular1D", 1, f"({self.points[0]},)", f"{self.lookup_table}", self.method,
+            self.fill_value, self.bounds_error,
+        )
+
+    @property
+    def bounding_box(self) -> tuple[f64, f64]:
+        """The least and the greatest point, as `AstroPy`'s `bounding_box`."""
+        return _limits(self.points[0])
+
+    @property
+    def inverse(self) -> Raises[Tabular1D, RuntimeError]:
+        """The table read backwards, the point at each value, as `AstroPy`'s `inverse`. Raises
+        `RuntimeError`, where `AstroPy` raises `NotImplementedError`, unless the values all rise
+        or all fall."""
+        table = self.lookup_table.copy()
+        points = self.points[0].copy()
+        if len(table) > 1 and table[0] > table[len(table) - 1]:
+            table = _backwards(table)
+            points = _backwards(points)
+        try:
+            return Tabular1D(table, points, self.method, self.bounds_error, self.fill_value)
+        except ValueError:
+            raise RuntimeError("a table has an inverse only when its values all rise or all fall")
+
+    def __call__(self, x: f64) -> Raises[f64, ValueError]:
+        """The table at `x`. Raises `ValueError` with SciPy's message for an `x` outside the
+        points, or NaN, unless `bounds_error` is `False`."""
+        if self.bounds_error:
+            _check_inside(self.points[0], x, 0)
+        return self._at(x)
+
+    def __call__(self, x: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+        """The table at each point of `x`, raising as for one point."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            if self.bounds_error:
+                _check_inside(self.points[0], x[k], 0)
+            out[k] = self._at(x[k])
+        return out
+
+    def __call__(self, x: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+        """The table at each point of a grid `x`, raising as for one point."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                if self.bounds_error:
+                    _check_inside(self.points[0], x[i, j], 0)
+                out[i, j] = self._at(x[i, j])
+        return out
+
+    def _at(self, x: f64) -> f64:
+        """The table at `x`, wherever it is."""
+        if isnan(x):
+            return nan
+        fill = self.fill_value
+        if fill is not None and _outside(self.points[0], x):
+            return fill
+        low, high, distance = _cell(self.points[0], x)
+        if self.method == "nearest":
+            return self.lookup_table[low if distance <= 0.5 else high]
+        result = 0.0 + self.lookup_table[low] * (1.0 - distance)
+        return result + self.lookup_table[high] * distance
+
+
+class Tabular2D(Struct):
+    """A table of values on a grid, read between its points along both axes, as `AstroPy`'s
+    `Tabular2D`. `lookup_table[i, j]` is the value at `x = points[0][i]`, `y = points[1][j]`,
+    so `x` runs down the table's rows.
+
+    ```
+    from astrobaryon.modeling.models import Tabular2D
+
+    def main() -> Raises[None, ValueError]:
+        response = Tabular2D(lookup_table=Array([[0.0, 1.0], [2.0, 3.0]]))
+        print(response(0.5, 0.5))
+    ```
+    """
+
+    points: tuple[Array[f64, 1], Array[f64, 1]]  # the grid's `x` and `y`
+    lookup_table: Array[f64, 2]  # the value at each `(x, y)`
+    method: str  # `"linear"`, or `"nearest"` for the value of the nearest point
+    bounds_error: bool  # whether a call outside the grid raises
+    fill_value: f64 | None  # the value outside when it does not; `None` extrapolates
+
+    def __init__(
+        self,
+        points: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+        lookup_table: Array[f64, 2] | None = None,
+        method: str = "linear",
+        bounds_error: bool = True,
+        fill_value: f64 | None = nan,
+    ) -> Raises[None, ValueError]:
+        """A table of copies of `points`, a pair of arrays, and `lookup_table`, the points
+        0, 1, 2, ... along each axis when not given. Raises `ValueError` as `Tabular1D` does."""
+        if lookup_table is None:
+            raise ValueError("Must provide a lookup table.")
+        _check_method(method)
+        rows = lookup_table.shape[0]
+        columns = lookup_table.shape[1]
+        x = _numbered(rows) if points is None else points[0].copy()
+        y = _numbered(columns) if points is None else points[1].copy()
+        _check_axis(x, rows, 0)
+        _check_axis(y, columns, 1)
+        self.points = (x, y)
+        self.lookup_table = lookup_table.copy()
+        self.method = method.copy()
+        self.bounds_error = bounds_error
+        self.fill_value = fill_value
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text with the points as Baryon writes an array."""
+        return _text(
+            "Tabular2D", 2, f"({self.points[0]}, {self.points[1]})", f"{self.lookup_table}",
+            self.method, self.fill_value, self.bounds_error,
+        )
+
+    @property
+    def bounding_box(self) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """`((y_low, y_high), (x_low, x_high))`, the grid's limits, `y` first as in every
+        bounding box of `AstroPy`'s."""
+        return (_limits(self.points[1]), _limits(self.points[0]))
+
+    def __call__(self, x: f64, y: f64) -> Raises[f64, ValueError]:
+        """The table at `(x, y)`. Raises `ValueError` with SciPy's message for a point outside
+        the grid, or with a NaN, unless `bounds_error` is `False`."""
+        if self.bounds_error:
+            _check_inside(self.points[0], x, 0)
+            _check_inside(self.points[1], y, 1)
+        return self._at(x, y)
+
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1]
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The table at each point `(x[k], y[k])`, raising as for one point."""
+        assert x.shape[0] == y.shape[0], "x and y have different lengths"
+        if self.bounds_error:
+            for value in x:
+                _check_inside(self.points[0], value, 0)
+            for value in y:
+                _check_inside(self.points[1], value, 1)
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = self._at(x[k], y[k])
+        return out
+
+    def __call__(
+        self, x: Array[f64, 2], y: Array[f64, 2]
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The table at each point of a grid, such as the `x` and `y` of `mgrid`, raising as
+        for one point."""
+        assert x.shape[0] == y.shape[0] and x.shape[1] == y.shape[1], (
+            "x and y have different shapes"
+        )
+        if self.bounds_error:
+            for i in range(x.shape[0]):
+                for j in range(x.shape[1]):
+                    _check_inside(self.points[0], x[i, j], 0)
+            for i in range(y.shape[0]):
+                for j in range(y.shape[1]):
+                    _check_inside(self.points[1], y[i, j], 1)
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = self._at(x[i, j], y[i, j])
+        return out
+
+    def _at(self, x: f64, y: f64) -> f64:
+        """The table at `(x, y)`, wherever it is."""
+        if isnan(x) or isnan(y):
+            return nan
+        fill = self.fill_value
+        if fill is not None and (_outside(self.points[0], x) or _outside(self.points[1], y)):
+            return fill
+        row = _cell(self.points[0], x)
+        column = _cell(self.points[1], y)
+        return _between(self.lookup_table, self.method == "nearest", row, column)
+
+
+def _text(
+    name: str, inputs: int, points: str, table: str, method: str, fill_value: f64 | None,
+    bounds_error: bool,
+) -> str:
+    """The text of the model `name` of `inputs` inputs, its arrays already written."""
+    return "\n".join([
+        f"Model: {name}", f"N_inputs: {inputs}", "N_outputs: 1", "Parameters: ",
+        f"  points: {points}", f"  lookup_table: {table}", f"  method: {method}",
+        f"  fill_value: {fill_value}", f"  bounds_error: {bounds_error}",
+    ])
+
+
+def _numbered(count: int) -> Array[f64, 1]:
+    """The points 0, 1, 2, ... of a table of `count` values given none."""
+    out: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        out[k] = float(k)
+    return out
+
+
+def _backwards(values: Array[f64, 1]) -> Array[f64, 1]:
+    """A copy of `values` from the last to the first."""
+    count = len(values)
+    out: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        out[k] = values[count - 1 - k]
+    return out
+
+
+def _limits(axis: Array[f64, 1]) -> tuple[f64, f64]:
+    """The least and the greatest of an axis's points, which are its two ends."""
+    first = axis[0]
+    last = axis[len(axis) - 1]
+    return (first, last) if first <= last else (last, first)
+
+
+def _check_method(method: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` with SciPy's message for a method it does not know, and stops the
+    program at one that is not built yet."""
+    if method == "linear" or method == "nearest":
+        return
+    spline = method == "slinear" or method == "cubic" or method == "quintic" or method == "pchip"
+    assert not (spline or method == "splinef2d"), f"`method='{method}'` is not built yet"
+    raise ValueError(
+        "interpn only understands the methods 'linear', 'nearest', 'slinear', 'cubic', "
+        f"'quintic', 'pchip', and 'splinef2d'. You provided {method}."
+    )
+
+
+def _check_axis(axis: Array[f64, 1], values: int, dimension: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` with SciPy's message unless the axis is strictly ascending or strictly
+    descending and has as many points as the table has `values` along it."""
+    count = len(axis)
+    if count == 0:
+        raise ValueError(f"There are no points in dimension {dimension}")
+    falling = axis[0] > axis[count - 1]
+    for k in range(count - 1):
+        ordered = axis[k + 1] < axis[k] if falling else axis[k + 1] > axis[k]
+        if not ordered:
+            raise ValueError(
+                f"The points in dimension {dimension} must be strictly ascending or descending"
+            )
+    if count != values:
+        raise ValueError(
+            f"There are {count} points and {values} values in dimension {dimension}"
+        )
+
+
+def _check_inside(axis: Array[f64, 1], point: f64, dimension: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` with SciPy's message for a `point` outside the axis, or NaN."""
+    low, high = _limits(axis)
+    if not (low <= point and point <= high):
+        raise ValueError(f"One of the requested xi is out of bounds in dimension {dimension}")
+
+
+def _outside(axis: Array[f64, 1], point: f64) -> bool:
+    """Whether `point` lies below the least point of the axis or above its greatest."""
+    low, high = _limits(axis)
+    return point < low or point > high
+
+
+def _cell(axis: Array[f64, 1], point: f64) -> tuple[int, int, f64]:
+    """The two neighbours on the axis that `point` lies between, the lesser first, and how far
+    from the one to the other it is, from 0 to 1. A point past an end is in the cell at that end,
+    at a distance below 0 or above 1; an axis of one point gives it twice, at distance 0.
+
+    SciPy turns a descending axis round before it searches; here the search counts from the far
+    end instead, so that the arithmetic is the same and the axis stays as given."""
+    last = len(axis) - 1
+    if last == 0:
+        return (0, 0, 0.0)
+    falling = axis[0] > axis[last]
+    first = last if falling else 0
+    step = -1 if falling else 1
+    low = 0
+    width = last
+    while width > 1:
+        half = width // 2
+        low = low + half if point >= axis[first + step * (low + half)] else low
+        width -= half
+    high = low + 1
+    if falling:
+        low = last - low
+        high = last - high
+    return (low, high, (point - axis[low]) / (axis[high] - axis[low]))
+
+
+def _between(
+    table: Array[f64, 2], nearest: bool, row: tuple[int, int, f64], column: tuple[int, int, f64]
+) -> f64:
+    """The value of `table` within the `_cell` of its rows and that of its columns: the `nearest`
+    corner's, or the four corners' weighted by distance, as SciPy adds them up."""
+    i0, i1, down = row
+    j0, j1, across = column
+    if nearest:
+        return table[i0 if down <= 0.5 else i1, j0 if across <= 0.5 else j1]
+    if i0 == i1 and j0 == j1:
+        return table[i0, j0]
+    if j0 == j1:
+        return table[i0, j0] * (1.0 - down) + table[i1, j0] * down
+    if i0 == i1:
+        return table[i0, j0] * (1.0 - across) + table[i0, j1] * across
+    result = 0.0 + table[i0, j0] * (1.0 - down) * (1.0 - across)
+    result = result + table[i0, j1] * (1.0 - down) * across
+    result = result + table[i1, j0] * down * (1.0 - across)
+    return result + table[i1, j1] * down * across
