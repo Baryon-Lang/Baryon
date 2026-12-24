@@ -41,6 +41,7 @@ mod builtins;
 mod bytest;
 mod calls;
 mod captures;
+mod cell_rows;
 mod choice_advice;
 mod class_functions;
 mod class_hints;
