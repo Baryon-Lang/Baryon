@@ -29,7 +29,7 @@ impl<'db> Body<'db> {
     }
 
     /// `value.method(arguments)` when `value`, of type `base`, is of a class of the standard
-    /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, or
+    /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, `set` and `pop`, or
     /// a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
     fn library_class_method(
         &mut self,
@@ -44,8 +44,11 @@ impl<'db> Body<'db> {
         {
             return Some(result);
         }
-        if self.is_header(base) && callee == "get" {
-            return Some(self.header_get(node, value, base, arguments));
+        if self.is_header(base)
+            && let Some(result) =
+                self.header_method(node, (value, base), callee, arguments, expected)
+        {
+            return Some(result);
         }
         self.device_method(node, (value, base), callee, arguments)
             .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))

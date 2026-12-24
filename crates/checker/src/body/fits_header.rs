@@ -1,7 +1,8 @@
 //! A FITS `Header`'s values (decision 0044 and its amendment of 2026-12-20): `header[key]` and
 //! `header[index]`, `header.get(key, default)`, `header[key] = value`, `header.comments[key]`
 //! read and set, and a `Card`'s `card.value`, as `AstroPy`'s `Header` and `Card` read and set
-//! them. `key in header` is the class's own `__contains__` (decision 0101).
+//! them, with [`super::fits_header_methods`] for `set`, `pop` and several cards at once.
+//! `key in header` is the class's own `__contains__` (decision 0101).
 //!
 //! A card holds a string, an integer, a float or a logical value, and a Baryon value has one
 //! type, so a read takes its type from the context, as `exposure: float = header["EXPTIME"]`
@@ -112,6 +113,9 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         };
         let Some(kind) = expected.and_then(|ty| self.card_kind(ty)) else {
+            if let Some(function) = expected.and_then(|ty| self.cards_function(ty)) {
+                return self.header_cards(node, function, (value, base), key);
+            }
             self.expression(key, None);
             return self.untyped_header_value(node);
         };
@@ -140,7 +144,7 @@ impl<'db> Body<'db> {
 
     /// The value a header read, a call of type `ty` at `node`, gives once its error is passed
     /// on.
-    fn read_value(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
+    pub(super) fn read_value(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
         self.fallible_at(node, ty, "reading a header value can fail with");
         match ty.kind(self.db) {
             TypeKind::Fallible { value, .. } => *value,
@@ -259,14 +263,8 @@ impl<'db> Body<'db> {
         self.check_early(key, None);
         let found = self.check_early(default, None);
         let Some(kind) = self.card_kind(found) else {
-            let message = format!(
-                "a header value is a `str`, an `int`, a `float` or a `bool`, found `{}`",
-                self.show(found)
-            );
             self.forget_early(&[key, default]);
-            return self
-                .lowerer
-                .error(default, &message, "not a card's type", None);
+            return self.not_a_card_value(default, found);
         };
         let given = Arguments {
             positional: vec![key, default],
@@ -309,16 +307,11 @@ impl<'db> Body<'db> {
         let found = self.check_early(written, None);
         let Some(kind) = self.card_kind(found) else {
             self.forget_early(&[written]);
-            let message = format!(
-                "a header value is a `str`, an `int`, a `float` or a `bool`, found `{}`",
-                self.show(found)
-            );
             self.expression(key, None);
             if let Some(comment) = comment {
                 self.expression(comment, None);
             }
-            self.lowerer
-                .error(written, &message, "not a card's type", None);
+            self.not_a_card_value(written, found);
             return true;
         };
         let suffix = self.key_suffix(key);

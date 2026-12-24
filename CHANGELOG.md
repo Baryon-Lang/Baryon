@@ -11,6 +11,47 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **`fits.open`** lists the HDUs of a FITS file, for reading, as AstroPy's does: `hdul[1]`,
+  `hdul["SCI"]`, `hdul["SCI", 2]`, loops, `with`, and each HDU's `header`, `name`, `ver` and
+  `is_image`. `image: Array[f32, 2] = hdul[1].data` reads its image, and
+  `stars: DataFrame[Star] = hdul["CAT"].data` its table, from the file on each use; `baryon
+  check` warns of one repeated in a loop
+  ([reference](docs/reference/data-files.md#opening-a-file), roadmap 4.2.19.2).
+- **FITS files of several HDUs**, made with AstroPy's names: `fits.PrimaryHDU(image, header)`,
+  `fits.ImageHDU(image, name="SCI")`, `fits.BinTableHDU(frame, name="STARS")`,
+  `fits.HDUList([...])`, `hdul.append(hdu)` and `hdul.writeto(name, overwrite=True)`, which also
+  writes the HDUs `fits.open` gave. The files are AstroPy's byte for byte
+  ([reference](docs/reference/data-files.md#writing-a-file-of-several-hdus), roadmap 4.2.19.4).
+- **FITS files changed in place**, as AstroPy changes them: `fits.append(name, image, header)`,
+  `fits.update(name, image, header, "SCI")`, `hdu.data = image`, `hdul.insert(1, hdu)`,
+  `hdul["SCI"] = hdu`, `del hdul[2]`, and `header.update(other)`, which adds the cards of a
+  cutout's WCS ([reference](docs/reference/data-files.md#changing-the-hdus-of-a-file), roadmap
+  4.2.19.5).
+- **FITS tables made of columns**, with AstroPy's names: `fits.Column(name="flux", format="E",
+  array=fluxes)`, `fits.ColDefs`, `fits.BinTableHDU.from_columns(columns)` and `hdul[1].columns`, whose
+  names and formats can be chosen while the program runs. The files are AstroPy's byte for byte
+  ([reference](docs/reference/fits-tables.md#tables-made-of-columns), roadmap 4.2.19.7).
+- **`fits.FITSDiff`** tells what differs between two FITS files, with AstroPy's options and its report
+  letter for letter, and `fits.HDUDiff`, `fits.HeaderDiff` and `fits.printdiff` with it
+  ([reference](docs/reference/fits-compare.md), roadmap 4.2.19.9).
+- **FITS headers edited as in AstroPy**: `header.set("GAIN", 1.5, after="EXPTIME")`,
+  `header.pop("LATPOLE")`, `header.extend(cards)`, `header.clear()`, `del header["OBSERVER"]`,
+  `for keyword in header:`, the wildcards of `places: fits.Header = header["CR*"]`, and `notes:
+  list[str] = header["HISTORY"]` ([reference](docs/reference/fits-headers.md#methods), roadmap
+  4.2.19.10).
+- **Stacks of images** in `sigma_clip` and `SigmaClip`, and `sigma_clipped_stats(stack, axis=0)`,
+  which combines exposures without their cosmic rays, with AstroPy's bits
+  ([reference](docs/reference/astrobaryon-stats.md#combining-images), roadmap 4.2.19.10).
+- `from astrobaryon.modeling import models, fitting`: a module of a standard package is imported
+  from the package, as in Python.
+- [Five AstroPy data programs in Baryon](docs/reference/astropy-data-programs.md), each beside the
+  AstroPy program that prints the same text.
+- `header.copy(strip=True)`, `header.strip()` and `len(header)`, as AstroPy's.
+- `tobytes`, `Array.frombuffer`, `tofile` and `Array.fromfile` work in a function generic over
+  `Number` or `Float`.
+- `fits.getval`, `fits.setval`, `fits.delval` and `fits.info` (roadmap 4.2.5.8) read or change one
+  card of a FITS file and list what a file holds, as AstroPy's do
+  ([reference](docs/reference/data-files.md#changing-and-listing-a-file)).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

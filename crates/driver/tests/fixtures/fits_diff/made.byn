@@ -1,0 +1,53 @@
+import fits
+from pathlib import Path
+
+class Star(Struct):
+    name: str
+    flux: f32
+
+def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    card = fits.Card("HISTORY", "bias taken off")
+    a = fits.Header([fits.Card("OBJECT", "M31"), fits.Card("EXPTIME", 30.0), card.copy()])
+    b = fits.Header([fits.Card("OBJECT", "M33"), fits.Card("FILTER", "r"), card.copy(), card])
+    diff = fits.HeaderDiff(a, b)
+    print(diff.identical, diff.common_keywords, diff.diff_keyword_count, diff.diff_keywords)
+    print(diff.diff_duplicate_keywords)
+    print(diff.report(indent=1))
+    print(fits.HeaderDiff(a, a).identical, fits.HeaderDiff(a, b, ignore_keywords=["*"]).identical)
+    first = fits.ImageHDU(Array.zeros((2, 3)), name="SCI")
+    second = fits.ImageHDU(Array.ones((2, 3)), name="ERR", ver=2)
+    hdu = fits.HDUDiff(first, second, numdiffs=1)
+    print(hdu.identical, hdu.diff_extnames, hdu.diff_extvers, hdu.diff_extlevels)
+    print(hdu.diff_headers.identical, hdu.diff_extension_types)
+    print(hdu.report())
+    fits.printdiff(first, first)
+    # AstroPy takes the difference of two `uint8`s as one, where it wraps around to 61.
+    bytes = fits.ImageHDU(Array([200, 5]).astype(u8))
+    fits.printdiff(bytes, fits.ImageHDU(Array([5, 5]).astype(u8)), numdiffs=-1)
+    print(fits.HDUDiff(bytes, fits.PrimaryHDU(Array([200, 5]).astype(u8))).diff_extension_types)
+    stars = DataFrame([Star("M31", 1.5), Star("M33", 2.5)])
+    others = DataFrame([Star("M31", 1.5), Star("M34", 2.0)])
+    one = fits.HDUList([fits.PrimaryHDU(), first.copy(), fits.BinTableHDU(stars, name="CAT")])
+    two = fits.HDUList([fits.PrimaryHDU(), first, fits.BinTableHDU(others, name="CAT")])
+    both = fits.FITSDiff(one, two)
+    print(both.identical, both.diff_hdu_count, len(both.diff_hdus))
+    for place, what, name, ver in both.diff_hdus:
+        print(place, name, ver, what.identical)
+    one.writeto("one.fits", overwrite=True)
+    two.writeto("two.fits", overwrite=True)
+    fits.printdiff("one.fits", "two.fits", ignore_fields=["flux"])
+    fits.printdiff("one.fits", "two.fits", "CAT", numdiffs=1)
+    fits.printdiff("one.fits", "two.fits", ext=1)
+    fits.printdiff("one.fits", "two.fits", ext=("cat", 1), rtol=0.5)
+    fits.printdiff(one, one)
+    both.report("report.txt", overwrite=True)
+    print(Path("report.txt").read_text() == both.report())
+    try:
+        both.report("report.txt")
+    except OSError as error:
+        print(error)
+    try:
+        fits.FITSDiff("one.fits", "none.fits")
+    except OSError as error:
+        print(error)
+    print(fits.FITSDiff("one.fits", "one.fits").identical)

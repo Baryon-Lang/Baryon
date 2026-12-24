@@ -71,6 +71,7 @@ pub(crate) mod field_defaults;
 mod files;
 mod fits;
 mod fits_header;
+mod fits_header_methods;
 mod fits_make;
 mod fits_open;
 mod fits_table;

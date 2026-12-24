@@ -282,11 +282,13 @@ impl<'a> Importer<'a> {
         if (module, member) == ("enum", "Enum") {
             return Definition::Builtin("Enum");
         }
-        self.library_at(module, member, depth)
-            .unwrap_or_else(|| Definition::Standard {
-                module,
-                member: Some(member.to_owned()),
-            })
+        self.library_at(module, member, depth).unwrap_or_else(|| {
+            let submodule = standard(&format!("{module}.{member}"));
+            Definition::Standard {
+                module: submodule.unwrap_or(module),
+                member: submodule.is_none().then(|| member.to_owned()),
+            }
+        })
     }
 
     /// The definition of `name` in the standard library's source file for `module`, if the

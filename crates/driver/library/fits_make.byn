@@ -213,21 +213,26 @@ def hdu_bytes(
         text = op_text(records, "", True, True).encode()
         fits = plain(field_of(records, "DATASUM")).replace("'", "").strip() == f"{datasum}"
         if fits and (not summed or fits_sum(text, 0, len(text), datasum) == 0xFFFFFFFF):
-            return _joined(text, padded)
+            return joined([text, padded])
         sums_set(records, datasum, summed)
     elif checksum:
         sums_set(records, datasum, True)
     head = op_text(records, "", True, True)
     if checksum or summed:
         head = fits_checksummed(head, datasum)
-    return _joined(head.encode(), padded)
+    return joined([head.encode(), padded])
 
 
-def _joined(head: Array[u8, 1], data: Array[u8, 1]) -> Array[u8, 1]:
-    """The bytes `head`, then `data`."""
-    out: Array[u8, 1] = Array.zeros(len(head) + len(data), u8)
-    out[: len(head)] = head
-    out[len(head) :] = data
+def joined(parts: list[Array[u8, 1]]) -> Array[u8, 1]:
+    """The bytes `parts`, one after the other."""
+    size = 0
+    for part in parts:
+        size += len(part)
+    out: Array[u8, 1] = Array.zeros(size, u8)
+    at = 0
+    for part in parts:
+        out[at : at + len(part)] = part
+        at += len(part)
     return out
 
 
@@ -299,3 +304,28 @@ def _set(
     except ValueError:
         edit_remove_card(records, edit_find(records, keyword))
         _set(records, keyword, entry, comment, after)
+
+
+def stripped(records: list[str]) -> list[str]:
+    """The header `records` without the cards AstroPy's `Header.strip` takes out: the first of each
+    that says how data is laid out, for as many axes and columns as `NAXIS` and `TFIELDS` say."""
+    out = [record.copy() for record in records]
+    gone: list[str] = []
+    for axis in range(min(int_of(plain(field_of(out, "NAXIS"))), 999)):
+        gone.append(f"NAXIS{axis + 1}")
+    columns = min(int_of(plain(field_of(out, "TFIELDS"))), 999)
+    for stem in [
+        "TFORM", "TSCAL", "TZERO", "TNULL", "TTYPE", "TUNIT", "TDISP", "TDIM", "THEAP", "TBCOL",
+    ]:
+        for column in range(columns):
+            gone.append(f"{stem}{column + 1}")
+    for keyword in [
+        "SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT", "GROUPS", "BSCALE",
+        "BZERO", "TFIELDS",
+    ]:
+        gone.append(keyword.copy())
+    for keyword in gone:
+        card = edit_find(out, keyword)
+        if card >= 0:
+            edit_remove_card(out, card)
+    return out

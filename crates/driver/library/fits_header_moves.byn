@@ -1,0 +1,222 @@
+"""A header's cards set in a place, taken out, matched and joined to another's (roadmap
+4.2.19.10): what `header.set`, `del header[key]`, `header["CR*"]` and `header.extend` do to the
+header's records, as `AstroPy`'s `Header` does it.
+
+Internal to the standard library: `<std>/fits.byn` holds the methods, and
+`<std>/fits_header_place.byn` the functions the checker sends typed calls to.
+"""
+
+from fits_card_format import card_lookup
+from fits_card_parse import card_commentary
+from fits_header_edit import edit_append, edit_entry, edit_find, edit_image, edit_insert
+from fits_header_edit import edit_keywords, edit_parts, edit_remove_card, edit_set, edit_starts
+from fits_header_ops import new_image, op_comment, op_insert_image, op_set, op_where
+from fits_make import stripped
+
+
+class Extending(Struct):
+    """How `header.extend` joins the cards: its options, as `AstroPy` names them."""
+
+    strip: bool  # leave out the cards that say how data is laid out
+    unique: bool  # leave out a card whose keyword the header has
+    update: bool  # set the header's card of the same keyword instead of adding another
+    update_first: bool  # let a first `SIMPLE` or `XTENSION` replace the header's other one
+    flags: tuple[bool, bool, bool]  # `useblanks`, `bottom` and `end`, as `header.append` has them
+
+
+class Keywords(Struct):
+    """The keywords of a header one at a time, for `for keyword in header:`."""
+
+    _names: list[str]  # every card's keyword, in order
+    _place: int  # the next one to hand out
+
+    def __init__(self, records: list[str]):
+        """The keywords of the header `records`, from the first."""
+        self._names = edit_keywords(records)
+        self._place = 0
+
+    def __next__(self: InOut[Self]) -> Raises[str, StopIteration]:
+        """The next card's keyword."""
+        if self._place >= len(self._names):
+            raise StopIteration()
+        self._place += 1
+        return self._names[self._place - 1].copy()
+
+
+def _target(records: list[str], before: str | None, after: str | None) -> Raises[int, KeyError]:
+    """Where a card set `before` or `after` a keyword goes: the index of the card it goes before,
+    or the count of cards for the end. `before` counts when both are given."""
+    if before is not None:
+        return op_where(records, before)
+    if after is not None:
+        return op_where(records, after) + 1
+    return len(edit_starts(records)) - 1
+
+
+def _moved(records: InOut[list[str]], keyword: str, before: str | None, after: str | None) -> (
+    Raises[None, KeyError]
+):
+    """Moves the first card `keyword` before or after another, unless it is there already."""
+    old = op_where(records, keyword)
+    place = _target(records, before, after)
+    last = len(edit_starts(records)) - 2
+    if place > last and old == last:
+        return
+    if (before is not None and old == place - 1) or (before is None and old == place):
+        return
+    image = edit_image(records, edit_starts(records), old)
+    edit_remove_card(records, old)
+    op_insert_image(records, _target(records, before, after), image, (True, False))
+
+
+def move_put(
+    records: InOut[list[str]],
+    keyword: str,
+    entry: tuple[str, str, str],
+    comment: str | None,
+    before: str | None,
+    after: str | None,
+) -> Raises[None, KeyError | ValueError]:
+    """`header.set(keyword, value, comment, before, after)`: sets the card's value, `entry`, kept
+    as it is when its kind is `"undefined"`, and its comment unless that is None; a keyword
+    the header lacks gets a card, before or after the card named, or where `header.append` puts
+    it; a card the header has moves there. A commentary keyword always gets new cards."""
+    note = ("", False)
+    if comment is not None:
+        note = (comment.copy(), True)
+    placed = before is not None or after is not None
+    name = card_lookup(keyword)
+    if not card_commentary(name) and edit_find(records, name) >= 0:
+        if entry[0] != "undefined":
+            op_set(records, keyword, entry, note)
+        elif note[1]:
+            op_comment(records, edit_find(records, name), note[0])
+        if placed:
+            _moved(records, name, before, after)
+        return
+    if not placed:
+        op_set(records, keyword, entry, note)
+        return
+    place = _target(records, before, after)
+    if not card_commentary(name):
+        op_insert_image(records, place, new_image(keyword, entry, note[0])[0], (True, False))
+        return
+    made: list[str] = []
+    op_set(made, name, entry, note)
+    for index in range(len(made) - 1, -1, -1):
+        edit_insert(records, place, made[index], True)
+
+
+def wildcard(key: str) -> bool:
+    """Whether `key` is a pattern, as `AstroPy` judges it: it holds `*` or `?`, or ends in
+    `...`."""
+    return "*" in key or "?" in key or key.endswith("...")
+
+
+def _fits(name: str, pattern: str) -> bool:
+    """Whether the whole of `name` fits `pattern`, both upper case: `*` is any text, `...` any
+    text without a space, `?` one character, and any other character itself."""
+    letters = [one.copy() for one in name]
+    parts = [one.copy() for one in pattern]
+    # `reached[i]`: whether the pattern so far can fit the first `i` letters.
+    reached = [True] + [False for _ in letters]
+    part = 0
+    while part < len(parts):
+        dots = part + 2 < len(parts) and "".join(parts[part : part + 3]) == "..."
+        if dots or parts[part] == "*":
+            for at in range(len(letters)):
+                if reached[at] and not (dots and letters[at] == " "):
+                    reached[at + 1] = True
+            part += 3 if dots else 1
+            continue
+        for at in range(len(letters), 0, -1):
+            fits = parts[part] == "?" or parts[part] == letters[at - 1]
+            reached[at] = reached[at - 1] and fits
+        reached[0] = False
+        part += 1
+    return reached[len(letters)]
+
+
+def match_cards(records: list[str], pattern: str) -> list[int]:
+    """The indices of the cards whose keyword fits the wildcard `pattern`, in any case."""
+    wanted = pattern.upper()
+    found: list[int] = []
+    keywords = edit_keywords(records)
+    for card in range(len(keywords)):
+        if _fits(keywords[card].upper(), wanted):
+            found.append(card)
+    return found
+
+
+def move_delete(records: InOut[list[str]], key: str) -> Raises[None, KeyError]:
+    """`del header[key]`: takes out every card with the keyword `key`, or every one the wildcard
+    `key` fits. No card with the keyword raises `KeyError`; a wildcard that fits none does
+    nothing."""
+    cards: list[int] = []
+    if wildcard(key):
+        cards = match_cards(records, key)
+    else:
+        wanted = card_lookup(key)
+        op_where(records, key)
+        keywords = edit_keywords(records)
+        for card in range(len(keywords)):
+            if card_lookup(keywords[card]) == wanted:
+                cards.append(card)
+    for index in range(len(cards) - 1, -1, -1):
+        edit_remove_card(records, cards[index])
+
+
+def _has_text(records: list[str], keyword: str, text: str) -> Raises[bool, ValueError]:
+    """Whether the header has a commentary card `keyword` that holds `text`."""
+    starts = edit_starts(records)
+    for card in range(len(starts) - 1):
+        parts = edit_parts(records, starts, card)
+        if parts.keyword == keyword and parts.value == text:
+            return True
+    return False
+
+
+def move_extend(
+    records: InOut[list[str]], cards: list[str], how: Extending
+) -> Raises[None, ValueError]:
+    """`header.extend(cards, ...)`: the cards the options leave, each appended in order as
+    `header.append` places it; with `update` a card the header has is set instead. `AstroPy`
+    chooses all the cards to add before it adds one, so two of one keyword in `cards` are both
+    added."""
+    given = stripped(cards) if how.strip else [record.copy() for record in cards]
+    starts = edit_starts(given)
+    names = edit_keywords(records)
+    first = names[0].copy() if len(names) > 0 else ""
+    added: list[int] = []
+    for card in range(len(starts) - 1):
+        parts = edit_parts(given, starts, card)
+        known = edit_find(records, parts.keyword) >= 0
+        if card_commentary(parts.keyword):
+            blank = parts.keyword == "" and parts.value == ""
+            if not ((how.unique or how.update) and known) or blank:
+                added.append(card)
+            elif not _has_text(records, parts.keyword, parts.value):
+                added.append(card)
+            continue
+        if not how.update:
+            if not (how.unique and known):
+                added.append(card)
+            continue
+        leading = card == 0 and how.update_first
+        kinds = (parts.keyword.copy(), first.copy())
+        if leading and (kinds == ("SIMPLE", "XTENSION") or kinds == ("XTENSION", "SIMPLE")):
+            edit_remove_card(records, 0)
+            op_insert_image(records, 0, edit_image(given, starts, card), (True, False))
+        elif known:
+            edit_set(records, parts.keyword, edit_entry(parts), parts.comment, True)
+        elif leading:
+            edit_append(
+                records, edit_image(given, starts, card), parts.keyword, (True, False, False)
+            )
+        else:
+            added.append(card)
+    for card in added:
+        edit_append(
+            records, edit_image(given, starts, card), edit_parts(given, starts, card).keyword,
+            how.flags,
+        )
