@@ -2,7 +2,7 @@
 //! earlier run kept when nothing it was built from has changed ([`kept`](crate::kept)).
 
 use crate::arguments::with_warnings;
-use crate::kept::{Inputs, PROGRAM, Programs};
+use crate::kept::{Inputs, PROGRAM, Programs, stamp};
 use crate::{BuildOptions, compile_files, package, parts, scratch};
 use std::fs;
 use std::path::Path;
@@ -55,13 +55,15 @@ pub(crate) fn run(
     let ran = built.and_then(|built| match built {
         Ok(_) => {
             // The program starts first: a copy on the disk takes 10 ms, more on a slow one, and
-            // nobody should wait that long for the first line of output.
+            // nobody should wait that long for the first line of output. It could put another file
+            // in its own place meanwhile, which must not be kept.
+            let as_built = stamp(&program);
             let running =
                 start(&program).map_err(|error| format!("{}: {error}", program.display()))?;
             if let Some((programs, inputs)) = keeping
                 && inputs.still_hold(&directory, options)
             {
-                programs.keep(inputs, &program);
+                programs.keep(inputs, &program, as_built.as_deref());
             }
             finish(running, &program)
         }

@@ -29,7 +29,7 @@
 
 mod inputs;
 
-pub(crate) use inputs::Inputs;
+pub(crate) use inputs::{Inputs, stamp};
 
 use std::fs::{self, DirBuilder, File, Permissions};
 use std::io;
@@ -155,11 +155,14 @@ impl Programs {
 
     /// Keeps the program `built`, just built from `inputs`, and removes the ones used longest ago
     /// when there are too many. It is copied, about 5 ms, so `built` can run and be removed as if
-    /// nothing were kept.
-    pub(crate) fn keep(&self, inputs: &Inputs, built: &Path) {
+    /// nothing were kept. `as_built` is its [`stamp`] from before it started: one that has put
+    /// another file in its own place since is not kept.
+    pub(crate) fn keep(&self, inputs: &Inputs, built: &Path, as_built: Option<&[u8]>) {
         let writing = self.folder.join(new_name("writing"));
         let place = self.place(inputs);
         let kept = self.write(inputs, built, &writing).is_ok()
+            && as_built.is_some()
+            && stamp(built).as_deref() == as_built
             // Another run may have kept the same program first. What is there and cannot be used is
             // damaged, and makes way.
             && self.find(inputs).is_none()
