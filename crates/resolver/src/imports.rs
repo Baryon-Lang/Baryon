@@ -282,18 +282,21 @@ impl<'a> Importer<'a> {
         if (module, member) == ("enum", "Enum") {
             return Definition::Builtin("Enum");
         }
-        // `import os` brings `os.path` with it, as in Python (roadmap 1.7.92).
-        if (module, member) == ("os", "path") {
-            return Definition::Standard {
-                module: "os.path",
-                member: None,
-            };
+        // `import os` brings `os.path` with it, as in Python (roadmap 1.7.92), and `import images`
+        // its modules.
+        if let Some(found) = self.library_at(module, member, depth) {
+            return found;
         }
-        self.library_at(module, member, depth)
-            .unwrap_or_else(|| Definition::Standard {
+        match standard(&format!("{module}.{member}")) {
+            Some(submodule) => Definition::Standard {
+                module: submodule,
+                member: None,
+            },
+            None => Definition::Standard {
                 module,
                 member: Some(member.to_owned()),
-            })
+            },
+        }
     }
 
     /// The definition of `name` in the standard library's source file for `module`, if the

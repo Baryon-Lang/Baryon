@@ -9,7 +9,7 @@ A writer is chosen by the extension. Each format's own files know nothing of the
 from os import ErrorKind
 
 from gif_read import gif_parts, is_gif, read_gif
-from images_classic import classic_file, classic_format, classic_in
+from images_classic import classic_file, classic_format, classic_in, classic_name
 from images_index import bits_for, check_indexes, looked_up
 from images_modes import mode_name
 from images_samples import Samples, of_bytes, of_floats, of_indexes, of_words
@@ -74,6 +74,17 @@ def samples_in(
         raise _bad_file("cannot identify image file")
     _check_page(page, 1)
     return classic
+
+
+def format_in(data: Array[u8, 1]) -> str:
+    """The name of the format of `data`, a file that `samples_in` opens, as Pillow calls it."""
+    if is_tiff(data):
+        return "TIFF"
+    if is_png(data):
+        return "PNG"
+    if is_gif(data):
+        return "GIF"
+    return "JPEG" if is_jpeg(data) else classic_name(data)
 
 
 def _check_page(page: int, count: int) -> Raises[None, OSError]:

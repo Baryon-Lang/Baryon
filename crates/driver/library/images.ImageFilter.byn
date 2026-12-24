@@ -1,0 +1,224 @@
+"""The filters of Pillow's `ImageFilter`, for `image.filter` (roadmap 4.8.39), with its results:
+
+```python
+from images import Image, ImageFilter
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.open("moon.png")
+    photo.filter(ImageFilter.SHARPEN).save("sharp.png")
+    photo.filter(ImageFilter.GaussianBlur(2)).save("soft.png")
+```
+
+The ready-made ones are constants, and those with settings are classes. A program can write its own:
+a class with the trait `Filter` of `images`. They work on the samples as they are, the sRGB numbers
+of the file, and on each channel by itself, alpha too. `images.filters` has GIMP's, which work on
+light and leave the alpha.
+"""
+
+from math import isfinite
+
+from images import Filter, Image
+from images_box_passes import box_blurred, box_radius
+from images_each_sample import sharpened
+from images_matrices import convolved, weights_of
+from images_modes import depth_in
+from images_solid import solid_mode
+from images_windows import commonest, ranked
+
+BLUR: Final = "BLUR"  # the mean of the 16 pixels around the 5 by 5 square
+CONTOUR: Final = "CONTOUR"  # edges drawn dark on white
+DETAIL: Final = "DETAIL"  # a light sharpening
+EDGE_ENHANCE: Final = "EDGE_ENHANCE"  # stronger edges
+EDGE_ENHANCE_MORE: Final = "EDGE_ENHANCE_MORE"  # still stronger
+EMBOSS: Final = "EMBOSS"  # a relief lit from one corner, flat parts brighter by half
+FIND_EDGES: Final = "FIND_EDGES"  # edges bright on black
+SHARPEN: Final = "SHARPEN"  # a sharpening
+SMOOTH: Final = "SMOOTH"  # a light blur
+SMOOTH_MORE: Final = "SMOOTH_MORE"  # a light blur of 5 by 5 pixels
+
+
+class Kernel(Struct, Filter):
+    """The weighed sum of the pixels around each: `kernel` has the weights of a square of `size`,
+    (3, 3) or (5, 5), the lowest row first as in Pillow. The sum is divided by `scale`, the sum of
+    the weights unless it is given, and `offset` is added, on the scale of 0 to 255. The pixels at
+    the edge that lack a neighbour stay as they are.
+
+    `filter` raises `ValueError` for another size, another number of weights, a scale of 0, or
+    numbers that are not finite or whose sums would not be."""
+
+    size: tuple[int, int]
+    kernel: list[f64]
+    scale: f64 | None = None
+    offset: f64 = 0.0
+
+    def filter(self, image: Image) -> Raises[Image, ValueError]:
+        """`image` through this filter."""
+        if self.size[0] != self.size[1] or (self.size[0] != 3 and self.size[0] != 5):
+            raise ValueError("bad kernel size")
+        if len(self.kernel) != self.size[0] * self.size[1]:
+            raise ValueError("not enough coefficients in kernel")
+        given = self.scale
+        scale = sum(self.kernel) if given is None else given
+        if scale == 0.0:
+            raise ValueError("the weights add up to 0: give a scale, such as 1")
+        weights = weights_of(self.size[0], self.kernel, scale, self.offset)
+        # The largest result there can be, of samples of 16 bits.
+        largest = abs(f64(weights.offset)) * 257.0
+        for weight in weights.values:
+            largest += abs(f64(weight)) * 65535.0
+        if not isfinite(f64(f32(largest))):
+            raise ValueError("the weights and the offset must be finite, and not too large")
+        depth = depth_in(solid_mode(image))
+        if depth == 8:
+            return Image.fromarray(convolved(image.to_array(u8), weights))
+        if depth == 16:
+            return Image.fromarray(convolved(image.to_array(u16), weights))
+        return Image.fromarray(convolved(image.to_array(f32), weights))
+
+
+class Blur(Struct, Filter):
+    """What `BoxBlur` and `GaussianBlur` make: the mean of a box, `passes` times over. For pictures
+    of 8 and 16 bits; `filter` raises `ValueError` for a float picture."""
+
+    across: f32  # how far the box reaches to the left and right, in pixels
+    down: f32  # and up and down
+    passes: int
+
+    def filter(self, image: Image) -> Raises[Image, ValueError]:
+        """`image` through this filter."""
+        if depth_in(solid_mode(image)) == 8:
+            samples = image.to_array(u8)
+            return Image.fromarray(box_blurred(samples, self.across, self.down, self.passes))
+        if depth_in(solid_mode(image)) == 32:
+            raise ValueError("image has wrong mode: images.filters has blurs for floats")
+        words = image.to_array(u16)
+        return Image.fromarray(box_blurred(words, self.across, self.down, self.passes))
+
+
+def BoxBlur(radius: f64) -> Raises[Blur, ValueError]:
+    """The mean of the square that reaches `radius` pixels to each side; a part of a pixel counts by
+    its part. The time does not grow with the radius. `ValueError` for a radius below 0, or of 2³¹
+    and more."""
+    return BoxBlur((radius, radius))
+
+
+def BoxBlur(radius: tuple[f64, f64]) -> Raises[Blur, ValueError]:
+    """The same with one radius across and another down."""
+    _check_radius(radius)
+    return Blur(f32(radius[0]), f32(radius[1]), 1)
+
+
+def GaussianBlur(radius: f64 = 2.0) -> Raises[Blur, ValueError]:
+    """A blur close to a Gaussian whose standard deviation is `radius` pixels: three box blurs in a
+    row. The time does not grow with the radius. `gaussian_blur` of `images.filters` is nearer to a
+    Gaussian, and mixes light rather than sRGB numbers. `ValueError` as for `BoxBlur`."""
+    return GaussianBlur((radius, radius))
+
+
+def GaussianBlur(radius: tuple[f64, f64]) -> Raises[Blur, ValueError]:
+    """The same with one deviation across and another down."""
+    _check_radius(radius)
+    return Blur(box_radius(f32(radius[0])), box_radius(f32(radius[1])), 3)
+
+
+class UnsharpMask(Struct, Filter):
+    """Sharpens: `percent` of the difference between the picture and its `GaussianBlur` of `radius`
+    is added, where that is more than `threshold`, on the scale of 0 to 255. For pictures of 8 and
+    16 bits.
+
+    `filter` raises `ValueError` as `BoxBlur` does."""
+
+    radius: f64 = 2.0
+    percent: int = 150
+    threshold: int = 3
+
+    def filter(self, image: Image) -> Raises[Image, ValueError]:
+        """`image` through this filter."""
+        soft = GaussianBlur(self.radius).filter(image)
+        if depth_in(solid_mode(image)) == 8:
+            sharp = sharpened(image.to_array(u8), soft.to_array(u8), self.percent, self.threshold)
+            return Image.fromarray(sharp)
+        return Image.fromarray(
+            sharpened(image.to_array(u16), soft.to_array(u16), self.percent, self.threshold)
+        )
+
+
+class RankFilter(Struct, Filter):
+    """Sorts the pixels of the square of `size` by `size` around each, an odd number, and takes the
+    one at `rank`, 0 for the smallest. The edge pixels repeat outwards.
+
+    `filter` raises `ValueError` for an even size or one below 1, or a rank outside the square."""
+
+    size: int
+    rank: int
+
+    def filter(self, image: Image) -> Raises[Image, ValueError]:
+        """`image` through this filter."""
+        if self.size < 1 or self.size % 2 == 0 or self.size > 23169:
+            raise ValueError("bad filter size")
+        if self.rank < 0 or self.rank >= self.size * self.size:
+            raise ValueError("bad rank value")
+        depth = depth_in(solid_mode(image))
+        if depth == 8:
+            return Image.fromarray(ranked(image.to_array(u8), self.size, self.rank))
+        if depth == 16:
+            return Image.fromarray(ranked(image.to_array(u16), self.size, self.rank))
+        return Image.fromarray(ranked(image.to_array(f32), self.size, self.rank))
+
+
+class MedianFilter(Struct, Filter):
+    """The middle one, in order, of the square of `size` by `size` pixels around each: removes
+    specks and keeps edges. `filter` raises `ValueError` as `RankFilter` does."""
+
+    size: int = 3
+
+    def filter(self, image: Image) -> Raises[Image, ValueError]:
+        """`image` through this filter."""
+        return RankFilter(self.size, self.size * self.size // 2).filter(image)
+
+
+class MinFilter(Struct, Filter):
+    """The smallest of the square of `size` by `size` pixels around each: dark parts grow. `filter`
+    raises `ValueError` as `RankFilter` does."""
+
+    size: int = 3
+
+    def filter(self, image: Image) -> Raises[Image, ValueError]:
+        """`image` through this filter."""
+        return RankFilter(self.size, 0).filter(image)
+
+
+class MaxFilter(Struct, Filter):
+    """The largest of the square of `size` by `size` pixels around each: bright parts grow. `filter`
+    raises `ValueError` as `RankFilter` does."""
+
+    size: int = 3
+
+    def filter(self, image: Image) -> Raises[Image, ValueError]:
+        """`image` through this filter."""
+        return RankFilter(self.size, self.size * self.size - 1).filter(image)
+
+
+class ModeFilter(Struct, Filter):
+    """The value found most often in the square of `size` pixels around each, the smallest of
+    several, and the pixel's own where none is found more than twice. For 8-bit pictures.
+
+    `filter` raises `ValueError` for a picture of 16 bits or floats."""
+
+    size: int = 3
+
+    def filter(self, image: Image) -> Raises[Image, ValueError]:
+        """`image` through this filter."""
+        if depth_in(solid_mode(image)) != 8:
+            raise ValueError("ModeFilter takes 8 bits a sample: change the mode first")
+        return Image.fromarray(commonest(image.to_array(u8), self.size))
+
+
+def _check_radius(radius: tuple[f64, f64]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a radius that no blur takes, NaN included."""
+    for side in [radius[0], radius[1]]:
+        if not side >= 0.0:
+            raise ValueError("radius must be >= 0")
+        if side >= 2147483648.0:
+            raise ValueError("radius too large")

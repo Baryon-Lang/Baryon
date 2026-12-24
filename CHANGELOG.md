@@ -795,6 +795,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   (roadmap 4.7.57).
 - `s.pop()` takes the newest element out of a set and gives it, at the same cost at any size. Python
   promises no order there ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
+- **Pillow's tutorial in Baryon.** `images` has `ImageFilter`, `ImageOps`, `ImageEnhance` and
+  `ImageChops`, [with Pillow's results exactly](docs/reference/image-pillow.md), and `Image` has
+  `new`, `split`, `merge`, `blend`, `point`, `filter`, `histogram`, `getbbox`, `getpixel`,
+  `putpixel` and `format`. `save` takes a format, `resize` a box and `paste` a colour. A module's
+  submodule can be imported by name, `from images import filters` (roadmap 4.8.38, 4.8.39).
 
 ### Changed
 
