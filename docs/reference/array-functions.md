@@ -1,7 +1,7 @@
 # Bytes, printing and functions of arrays
 
 What else works on [arrays](arrays.md): their bytes as numbers, how `print` writes them, the
-math functions, exact sums, interpolation and random numbers.
+math functions, exact sums, interpolation and where random numbers are.
 [What works and what is coming](status.md#arrays) says which parts the compiler builds into programs
 yet.
 ## Bytes as numbers
@@ -587,34 +587,6 @@ on one core, where NumPy takes 0.17 s.
 
 ## Random numbers
 
-`random.Philox` is a counter-based random number generator: the numbers of stream `k` of a seed
-are a fixed function of the seed, `k` and how many came before, so a run is reproducible and
-parallel streams never share state ([decision 0028](../decisions/0028-philox-random-numbers.md)).
-
-- `Philox(seed, stream=0)` makes a generator. `seed` and `stream` are `int`s; a negative one
-  panics.
-- `generator.uniform()` draws the next `f64` in `[0, 1)`. It changes the generator, so
-  `generator` must be a variable or an `InOut` parameter.
-- `Philox` is also the generator's type, so a function takes one as
-  `def walk(generator: InOut[Philox]) -> f64:`, or `random.Philox` after `import random`.
-
-A `Philox` moves; it is not a copy type, so two values can never draw the same numbers by
-accident. Give each `prange` chunk its own stream, as the
-[Monte Carlo example](../examples/monte_carlo_pi.byn) does:
-
-```python
-from random import Philox
-
-
-def mean_of_draws(seed: int, n: int) -> f64:
-    generator = Philox(seed, stream=0)
-    total = 0.0
-    for _ in range(n):
-        total += generator.uniform()
-    return total / n
-```
-
-The numbers are NumPy's, bit for bit: `Philox(seed, stream=k)` draws what
-`numpy.random.Generator(numpy.random.Philox(key=seed).jumped(k)).random()` draws. NumPy's
-`Philox(seed)` without `key=` hashes the seed first, so it draws different numbers. More
-distributions and generators come with the standard library (roadmap 1.14).
+`from random import default_rng` makes NumPy's generator, `rng = default_rng(42)`, with
+`rng.normal(0.0, 1.0, size=(512, 512))` and its other methods, and `random.Philox` gives each chunk
+of a `prange` loop a stream of its own. [Random numbers](random-numbers.md) has both.

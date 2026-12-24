@@ -439,7 +439,7 @@ The MVP standard library is deliberately narrow so the compiler team is not also
 | `collections` | `list`, `str` (UTF-8), a hash map |
 | `io` | standard streams, files, `print` with f-strings |
 | `math` | `sqrt`, `exp`, trigonometry, `fma`, over libm |
-| `random` | counter-based generators (Philox) |
+| `random` | counter-based generators (Philox), and NumPy's `default_rng` |
 | `thread` | `spawn`, `join`, `Mutex`, atomics |
 
 There is no `ffi` module ([0012](../decisions/0012-no-ffi-in-mvp.md)). Phase 3 adds `linalg` and
