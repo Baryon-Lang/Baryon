@@ -41,6 +41,7 @@ mod builtins;
 mod bytest;
 mod calls;
 mod captures;
+mod choice_advice;
 mod class_functions;
 mod class_hints;
 mod class_items;

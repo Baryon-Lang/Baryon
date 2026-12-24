@@ -21,14 +21,28 @@ def main() -> Raises[None, OSError | ValueError]:
     print(Array([a[r, c] for r, c in zip(keep.nonzero()[0], j)]))
     table = Array([[1, 0], [0, 1]])
     print(j[table.flatten()].copy().reshape(2, 2), a[table.flatten()].copy().reshape(2, 2, 3))
-    c = Array.zeros((2, 3, 4))
-    print(c[1, :, :].shape, c[:, :, 2].shape, Array([[10 * i + j for j in range(4)] for i in range(5)]))
+    cube = Array.zeros((2, 3, 4))
+    print(cube[1, :, :].shape, cube[:, :, 2].shape, Array([[10 * i + j for j in range(4)] for i in range(5)]))
     b = Array.arange(12)
     d = b.reshape(2, 6).copy()
     print(b[:, None].shape, b[:, None] + b[None, :3], d.shape)
     z = Array([1.0, 2.0]) * 1j
     print(exp(z.real) * (cos(z.imag) + sin(z.imag) * 1j))
     print(a.copy().reshape(3, 2))
+    print((a + a).T[j].T, (a + a)[i][:, 1:3], Array([1.0, 2.0]).astype(f32))
+    for r, c in zip(i, j):
+        a[r, c] += 7
+    for c in j:
+        a[:, c] *= 2
+    for r in i:
+        a[r, 1:3] += 1
+    for r in keep.nonzero()[0]:
+        a[r, 0] = 50
+    print(a)
+    for k in table.flatten():
+        a[k, :] = 3
+        b[k] = 9
+    print(a, b[:3])
 ";
     let expected = "\
 [[0 1 2]
@@ -62,6 +76,13 @@ def main() -> Raises[None, OSError | ValueError]:
 [[0 1]
  [2 3]
  [4 5]]
+[[ 4  2]
+ [10  8]] [[ 2  4]
+ [ 8 10]] [1. 2.]
+[[50  3 19]
+ [50 23 11]]
+[[3 3 3]
+ [3 3 3]] [9 9 2]
 ";
     prints(
         "the_notes_for_the_quickstart_show_code_that_runs",
