@@ -1748,6 +1748,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - [Coming from Python](docs/guide/coming-from-python.md), a guide page in the order of Python's
   official tutorial: each program in Python and in Baryon, printing the same, and what had to
   change (roadmap 0.8.27, 1.7.121, [#2859](https://github.com/Baryon-Lang/Baryon/pull/2859)).
+- **`ax.invert_yaxis()` and `ax.invert_xaxis()`** turn a plot's axis around, as magnitudes and right
+  ascension are drawn, and `ax.grid` takes `axis`, `color`, `linestyle`, `linewidth` and `alpha`
+  ([Turning an axis around](docs/reference/plotting.md#turning-an-axis-around), roadmap 4.2.19.35).
 
 ### Fixed
 

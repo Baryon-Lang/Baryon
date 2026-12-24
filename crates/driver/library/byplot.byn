@@ -309,8 +309,7 @@ class Axes(Struct):
         `"auto"` lets the image fill the axes. An `X` with no rows or no columns draws no image.
         Copies `X`. Panics on a `cmap`, `origin`, `aspect` or `alpha` matplotlib raises
         `ValueError` for."""
-        self.images.append(make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha))
-        self._aspect_equal = equal_aspect(aspect)
+        self._place_image(make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha), aspect)
 
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: Array[f64, 2], vmin: f64 | None = None,
@@ -320,7 +319,14 @@ class Axes(Struct):
         """`imshow` colored by the rows of `cmap`, red, green, blue and perhaps alpha from 0 to
         1, as matplotlib draws with `ListedColormap(cmap)`: the first at `vmin`, the last at
         `vmax`, each over an equal part of the range between."""
-        self.images.append(make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha))
+        self._place_image(make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha), aspect)
+
+    def _place_image(self: InOut[Self], image: Owned[Image], aspect: str) -> None:
+        """Adds `image`, whose extent now says which way round the axes run, and takes its
+        `aspect`."""
+        self.images.append(image)
+        self._turned_x = False
+        self._turned_y = False
         self._aspect_equal = equal_aspect(aspect)
 
     def colorbar(
@@ -401,6 +407,8 @@ class Axes(Struct):
         _attached(top, True)
         if top.ylim is not None:
             self.ylim = top.ylim
+        elif top._turned_y:
+            self.invert_yaxis()
         if top.ylog:
             self.ylog = True
         if top.yticks is not None:
@@ -438,6 +446,8 @@ class Axes(Struct):
             self.categories = right.categories.copy()
         if right.xlim is not None:
             self.xlim = right.xlim
+        elif right._turned_x:
+            self.invert_xaxis()
         if right.xlog:
             self.xlog = True
         if right.xticks is not None:
