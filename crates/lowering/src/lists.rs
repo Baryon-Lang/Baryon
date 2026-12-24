@@ -125,8 +125,19 @@ impl<'db> Builder<'db> {
             return;
         }
         let source = self.borrow(list);
-        let length = self.length(&source, ty, 0, node);
-        let array = self.ty(node);
+        self.numbers_from_list(place, (&source, ty), self.ty(node), node);
+    }
+
+    /// The items of the list at `source`, of type `ty` and a copy type, into `place`: a new
+    /// one-dimensional array of type `array`.
+    pub(crate) fn numbers_from_list(
+        &mut self,
+        place: &Place,
+        (source, ty): (&Place, Type<'db>),
+        array: Type<'db>,
+        node: NodeId,
+    ) {
+        let length = self.length(source, ty, 0, node);
         self.assign(
             place.clone(),
             Rvalue::NewArray(array, vec![length.clone()]),

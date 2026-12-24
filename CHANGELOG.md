@@ -716,6 +716,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `<SkyCoord (ICRS): (ra, dec) in deg` and the numbers, `print(c.ra)` `10d41m04.488s`, `print(t)`
   `2026-01-10 21:00:00.000`, and `f"{c.ra:.3f}"` `10.685 deg`, one or many
   ([reference](docs/reference/printing-sky-values.md), roadmap 4.2.18.23).
+- **`DataFrame({"a": [1, 2], "b": "x"})`** takes lists and one value for every row as columns, as
+  pandas does, beside arrays, and so does `df.assign(c=[3, 4])`
+  ([Building a frame](docs/reference/dataframes.md#building-a-frame),
+  roadmap 3.13.36).
 
 ### Changed
 
