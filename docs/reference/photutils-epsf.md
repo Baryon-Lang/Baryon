@@ -116,12 +116,16 @@ A star is left out when its box leaves the image, its place or flux is not finit
 it is good. `not_extracted` lists which, by their places in the catalog.
 
 The result, an `EPSFStars`, has `all_stars`, the list of `EPSFStar`; `n_stars`, which counts a
-linked star once, and `n_all_stars`, which counts its images; and `center_flat` and `flux`, with a
-row or value for each image. `stars[0]` is its first `EPSFStar`, and `for star in stars:` goes
-through `all_stars`. An `EPSFStar` has its `data`, `weights` and `mask`, its `flux`, its
-`center` in the image and `cutout_center` in the box. `register_epsf(epsf)` draws the model at the
-star's place, and `compute_residual_image(epsf)` gives the star less it. A star without a flux in
-the catalog has the sum of its box, with its masked pixels filled from those around them.
+linked star once, and `n_all_stars`, which counts its images; and `center_flat`,
+`cutout_center_flat` and `flux`, with a row or value for each image. `n_good_stars` counts those
+that `EPSFBuilder` has not given up. `stars[0]` is its first `EPSFStar`, and `for star in stars:`
+goes through `all_stars`. An `EPSFStar` has its `data`, `weights` and `mask`, its `flux`, its
+`center` in the image, `cutout_center` in the box, and `id_label`, its number, or `None` without
+one. After a build its `fit_status` says how its last fit ended: 0 when it found a place, 1 when the
+box to fit left the cutout, 3 when the place found lay outside it, and 4 when the box had no good
+pixel. `register_epsf(epsf)` draws the model at the star's place, and `compute_residual_image(epsf)`
+gives the star less it. A star without a flux in the catalog has the sum of its box, with its masked
+pixels filled from those around them.
 
 ## Building the model
 
@@ -154,11 +158,16 @@ better place. Passes repeat until the places stop moving, then five more sharpen
 | `iterations`, `converged` | The passes until the places settled, and whether they had by the end |
 | `final_center_accuracy`, `final_converged_fraction` | How far the last pass moved a star, in pixels, and the share that had settled |
 | `excluded_star_indices`, `n_excluded_stars` | The stars whose fits failed from the fourth pass on and that were given up |
-| `iteration_info`, `iteration_epsfs` | A table with a row for each pass, and the model after each |
+| `iteration_info`, `iteration_epsfs` | A table with a row for each pass, a `DataFrame[EPSFIteration]`, and the model after each |
 | `initial_epsf` | The image the build started from, or `None` for nothing |
 | `smoothing_kernel`, `fit_shape` | The weights and box last used, whether chosen or given |
 | `center_asymmetry` | How far the model's centre of mass is from its centre of symmetry, in pixels, or `None` where it cannot be measured |
 | `nonuniform_phases` | Whether the fitted places crowd on one part of a pixel, a sign that they are wrong; judged for 32 stars or more |
+
+The columns of `iteration_info` are `iteration`, from 1; `stage`, `"build"` or `"refine"`;
+`converged` and `converged_fraction`; `max_center_shift`, how far the star that moved most did, less
+what all moved together, `common_center_shift`, both in pixels; `n_fit_failed`; and
+`max_epsf_change`, the model's largest change as a share of its last peak.
 
 `result.plot_iterations()` gives a [figure](plotting.md#grids-of-plots) to save, a row for each
 pass: the model on a logarithmic scale, and its change from the pass before as a share of the last
