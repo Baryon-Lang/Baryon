@@ -1589,6 +1589,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   characters, and `capwords` ([`string`](docs/reference/python-modules.md#string), roadmap 1.7.114).
 - **`functools.reduce`**, with and without `initial`
   ([`functools`](docs/reference/python-modules.md#functools), roadmap 1.7.116).
+- **Whole numbers in `math`**: `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod`, exact
+  or a panic past 64 bits ([Whole numbers](docs/reference/array-functions.md#whole-numbers), roadmap
+  1.7.122).
 
 ### Fixed
 
