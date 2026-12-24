@@ -38,6 +38,8 @@ enum Kind<'db> {
     List,
     /// A dict, which is ordered by nothing.
     Dict,
+    /// A set, which is ordered by what it holds.
+    Set,
 }
 
 impl<'db> Body<'db> {
@@ -93,7 +95,8 @@ impl<'db> Body<'db> {
         false
     }
 
-    /// Whether no arithmetic operator applies to `ty`: a struct, an enum member, a dict,
+    /// Whether no arithmetic operator applies to `ty`: a struct, an enum member, a dict, a set
+    /// (two of one type combine, which the `sets` module checks first),
     /// `None`, or a union of such (roadmap 1.9.425). Lists, tuples and text take `+` and `*`,
     /// which [`Body::uncombinable`] checks.
     pub(super) fn no_arithmetic(&self, ty: Type<'db>) -> bool {
@@ -102,7 +105,7 @@ impl<'db> Body<'db> {
             TypeKind::Optional(_) => false,
             _ => matches!(
                 self.kind_of(ty),
-                Some(Kind::Record | Kind::Member(_) | Kind::Dict | Kind::Nothing)
+                Some(Kind::Record | Kind::Member(_) | Kind::Dict | Kind::Set | Kind::Nothing)
             ),
         }
     }
@@ -224,6 +227,7 @@ impl<'db> Body<'db> {
             TypeKind::Struct(_) => Kind::Record,
             TypeKind::Tuple(_) => Kind::Tuple,
             TypeKind::List(_) => Kind::List,
+            TypeKind::Dict { .. } if ty.set_item(self.db).is_some() => Kind::Set,
             TypeKind::Dict { .. } => Kind::Dict,
             _ => return None,
         })

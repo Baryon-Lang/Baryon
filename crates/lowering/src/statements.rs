@@ -55,14 +55,14 @@ impl<'db> Builder<'db> {
                 let targets: Vec<NodeId> =
                     self.tree.children_with(statement, Role::Target).collect();
                 match (targets.as_slice(), child(Role::Value)) {
-                    ([target], Some(value)) => self.store(*target, value),
+                    ([target], Some(value)) => self.store_or_discard(*target, value),
                     (targets, Some(value)) => self.store_in_each(targets, value),
                     _ => {}
                 }
             }
             SyntaxKind::AnnotatedAssign => {
                 if let (Some(target), Some(value)) = (child(Role::Target), child(Role::Value)) {
-                    self.store(target, value);
+                    self.store_or_discard(target, value);
                 }
             }
             SyntaxKind::AugmentedAssign => match child(Role::Target) {
@@ -222,6 +222,24 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(Local::RETURN), Rvalue::Use(moved), value);
     }
 
+    /// `target = value`, where a value given to `_` is dropped at once, as a call on its own line
+    /// drops what it returns (decision 0113).
+    fn store_or_discard(&mut self, target: NodeId, value: NodeId) {
+        self.store(target, value);
+        self.drop_unused(target);
+    }
+
+    /// Drops the value just moved into `target` when `target` is the name `_`, which holds
+    /// nothing. The variable is then empty, so leaving the function drops nothing twice.
+    pub(crate) fn drop_unused(&mut self, target: NodeId) {
+        if self.text_of(target) == "_"
+            && let Some(variable) = self.target_variable(target)
+            && self.needs_drop(self.local_type(variable))
+        {
+            self.push(StatementKind::Drop(Place::from(variable)), target);
+        }
+    }
+
     /// `target = value`. The value is computed first, then the old value of a target that owns
     /// memory is dropped, then the new one moves in, so `x = f(x)` reads the old `x`.
     pub(crate) fn store(&mut self, target: NodeId, value: NodeId) {
@@ -263,6 +281,11 @@ impl<'db> Builder<'db> {
         }
         if !self.needs_drop(ty) {
             return self.write(place, ty, value);
+        }
+        if matches!(ty.kind(self.db), TypeKind::Str)
+            && let Some(added) = self.values_appended(target, value)
+        {
+            return self.append_values(&place, &added, target);
         }
         let temporary = self.temporary(ty, value);
         // Dropped if building the value fails part way; moved into the target otherwise. A value
@@ -395,6 +418,9 @@ impl<'db> Builder<'db> {
         let syntax = self.tree.node(statement).operator();
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.append_text(target, value, statement);
+        }
+        if ty.set_item(self.db).is_some() {
+            return self.set_in_place(syntax, (target, value), statement);
         }
         if self.is_joining(syntax, ty) {
             return self.joining_in_place(syntax, (target, value), ty, statement);

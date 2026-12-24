@@ -1,0 +1,61 @@
+# Text that grows where it is, `s += piece`.
+
+
+# site: text_appended once
+# `+=` and `s = s + piece` on a variable that starts as a literal, a field, an element, an
+# `InOut` parameter and a new text, with a literal, a new text, and the text itself.
+class Page(Struct):
+    title: str
+    lines: list[str]
+
+
+def add_to(text: InOut[str], count: int):
+    for i in range(count):
+        text += f"{i},"
+
+
+def text_appended():
+    s = "start"
+    s += "-literal"
+    s += f"-new {len(s)}"
+    s += s
+    s += s[0:5]
+    s = s + "|" + f"{len(s)}" + s[1]
+    s = s + s
+    empty = ""
+    empty += ""
+    empty += f"{1}"
+    page = Page("page", ["first", f"line {2}"])
+    page.title += page.title
+    page.title += page.lines[1]
+    page.lines[0] += page.lines[1]
+    page.lines[1] += "!"
+    page.lines[-1] += page.lines[-1]
+    add_to(page.title, 40)
+    kept = page.title.copy()
+    page.title += "after"
+    moved = s
+    moved += "end"
+    for c in "añb":
+        moved += c
+    print(moved, empty, kept)
+    print(page.title, page.lines[0], page.lines[1])
+
+
+# site: text_appended_or_raised once
+# A value that raises leaves the text as it was.
+def piece(i: int) -> Raises[str, Oops]:
+    if i == 2:
+        raise Oops(f"no piece {i}")
+    return f"piece {i} "
+
+
+def text_appended_or_raised():
+    s = f"text {0} "
+    for i in range(4):
+        try:
+            s += piece(i)
+            s = s + "and " + piece(i + 1)
+        except Oops as error:
+            print(error.what)
+    print(s)

@@ -64,7 +64,7 @@ fn fields_are_split_by_the_separator() {
         String::from_utf8_lossy(&ran.stdout),
         format!(
             "{table}{table}['x;y' 'plain, text']\n\
-             ValueError(message=\"semi.csv: the header has no column 'symbol'\")\n"
+             semi.csv: the header has no column 'symbol'\n"
         )
     );
     let written = |name: &str| std::fs::read_to_string(directory.join("package").join(name));

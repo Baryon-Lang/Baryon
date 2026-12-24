@@ -4,7 +4,10 @@
 
 use super::growing::Sizes;
 use diagnostics::{Diagnostic, Severity};
-use mir::{Body, Builtin, Callee, Phase, TerminatorKind};
+use mir::{
+    Argument, Body, Builtin, Callee, Operand, Phase, Piece, Place, Rvalue, StatementKind,
+    TerminatorKind,
+};
 use source::Span;
 use syntax::{Role, SyntaxKind};
 use types::{Declaration, Item, Nominal, TypeDb, TypeKind, TypedBody};
@@ -210,6 +213,87 @@ fn each_struct<'db>(
     }
 }
 
+impl<'db> Instances<'db> {
+    /// Adds the `__str__` and `__repr__` of each struct that writing a value of one of the types
+    /// `pending` as text may reach and is not yet found (decision 0108): the struct itself, or one
+    /// it holds, however deep. The backend calls the method where it writes the value, which no
+    /// call in a body names, as with a drop's `__del__`.
+    pub(crate) fn follow_shown(
+        &mut self,
+        db: &'db dyn TypeDb,
+        mut pending: Vec<types::Type<'db>>,
+        declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
+        shown_by: &dyn Fn(&Nominal<'db>, bool) -> Option<Item<'db>>,
+    ) {
+        let mut visited = std::collections::HashSet::new();
+        while let Some(ty) = pending.pop() {
+            if !visited.insert(ty) {
+                continue;
+            }
+            match ty.kind(db) {
+                TypeKind::Tuple(members) | TypeKind::Union(members) => pending.extend(members),
+                TypeKind::List(element)
+                | TypeKind::Optional(element)
+                | TypeKind::Array { element, .. }
+                | TypeKind::Fixed { element, .. } => pending.push(*element),
+                TypeKind::Dict { key, value } => pending.extend([*key, *value]),
+                TypeKind::Struct(nominal) => {
+                    for item in [false, true]
+                        .into_iter()
+                        .filter_map(|inside| shown_by(nominal, inside))
+                    {
+                        let instance = Instance {
+                            item,
+                            arguments: nominal.arguments.clone(),
+                        };
+                        if self.seen.insert(instance.clone()) {
+                            self.found.push(instance);
+                        }
+                    }
+                    if let types::Declared::Struct(fields) = declared(nominal) {
+                        pending.extend(fields);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The types of the variables whose value, or a part of it, `body` or one of its `prange` bodies
+/// writes as text: with `print`, to a stream or a file, or in an f-string.
+pub(crate) fn shown_types<'db>(body: &Body<'db>) -> Vec<types::Type<'db>> {
+    let mut types: Vec<types::Type<'db>> = body.outlined.iter().flat_map(shown_types).collect();
+    let shown = |place: &Place| body.locals[place.local.index()].ty;
+    for block in &body.blocks {
+        for statement in &block.statements {
+            if let StatementKind::Assign(_, Rvalue::Format(pieces)) = &statement.kind {
+                types.extend(pieces.iter().filter_map(|piece| match piece {
+                    Piece::Value(place, _) | Piece::Formatted(place, _) | Piece::Repr(place) => {
+                        Some(shown(place))
+                    }
+                    Piece::Text(_) => None,
+                }));
+            }
+        }
+        if let TerminatorKind::Call {
+            callee: Callee::Builtin(Builtin::Print | Builtin::PrintError | Builtin::File(_)),
+            arguments,
+            ..
+        } = &block.terminator.kind
+        {
+            types.extend(arguments.iter().filter_map(|argument| match argument {
+                Argument::Borrow(place) | Argument::InOut(place) | Argument::Spread(place) => {
+                    Some(shown(place))
+                }
+                Argument::Owned(Operand::Copy(place) | Operand::Move(place)) => Some(shown(place)),
+                Argument::Owned(Operand::Constant(_)) => None,
+            }));
+        }
+    }
+    types
+}
+
 /// The error for the call at `span` of the generic function `item`, at the end of a chain of
 /// calls whose types only grow.
 fn endless(db: &dyn TypeDb, item: Item<'_>, span: Span) -> Diagnostic {
@@ -248,12 +332,16 @@ pub(crate) fn ready<'db>(
 ) -> Result<Body<'db>, Vec<Diagnostic>> {
     let mut body = lowered(db, instance, checked_at)?;
     if !instance.arguments.is_empty() {
-        let Declaration::Function(signature) = &db.declaration(instance.item).declaration else {
+        // A lambda is generic in what the function around it writes (the decision 0026 amendment of
+        // 2026-12-23).
+        let around = super::functions::around_lambda(db, instance.item);
+        let function = around.unwrap_or(instance.item);
+        let Declaration::Function(signature) = &db.declaration(function).declaration else {
             return Err(Vec::new());
         };
         // Each `Callable` parameter is an implicit type parameter after the written ones
         // (decision 0026).
-        let parameters: Vec<types::Type<'db>> = class_parameters(db, instance.item)
+        let parameters: Vec<types::Type<'db>> = class_parameters(db, function)
             .into_iter()
             .chain(signature.type_parameters.iter().copied())
             .chain(
@@ -261,7 +349,9 @@ pub(crate) fn ready<'db>(
                     .parameters
                     .iter()
                     .map(|parameter| parameter.ty)
-                    .filter(|ty| matches!(ty.kind(db), TypeKind::Callable { .. })),
+                    .filter(|ty| {
+                        around.is_none() && matches!(ty.kind(db), TypeKind::Callable { .. })
+                    }),
             )
             .collect();
         if parameters.len() != instance.arguments.len() {

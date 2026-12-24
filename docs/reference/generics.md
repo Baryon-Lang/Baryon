@@ -34,7 +34,8 @@ A type argument is never written at the call; the compiler infers it from the ar
 - **A generic struct is built the same way:** `Pair(1.5, 2.5)` is a `Pair[f64]`.
 - **A struct's type arguments may also be written**, as on a class function, and the arguments
   are then checked against them: `Box[f64]([])` is a `Box` with an empty `list[f64]`, and
-  `Pair[f64](1, 2)` makes its literals `f64`
+  `Pair[f64](1, 2)` makes its literals `f64`. A call with no arguments takes them from where the
+  struct goes, as `[]` does: `counts: Counter[str] = Counter()`
   ([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)). The class
   with its arguments is not yet a value: `mk = Box[f64]` is an error; call it where the value is
   made, or name the type at module level, `FBox = Box[f64]`, and call `FBox(...)`.
@@ -227,7 +228,9 @@ called or not:
 | `/`, `round`, the `math` functions | no | no | yes |
 
 A "no" is an error in the function, which names the bound to write. `/` needs `Float` because the
-quotient of two whole numbers is an `f64`, not a `T`.
+quotient of two whole numbers is an `f64`, not a `T`. For complex numbers, which `Float` leaves out,
+name the type, `def ratio(a: complex, b: complex) -> complex:`, or multiply by the inverse under
+`Number`, `a * b ** -1`, whose last digits can differ from those of `a / b`.
 
 ```text
 error: `min` needs an order, which `T` does not promise
@@ -322,7 +325,7 @@ error: `Node` holds itself with a larger type argument, which would make a new t
 
 ### Traits
 
-A trait names a set of operations a type supports. The standard library has four, and user code
+A trait names a set of operations a type supports. The language has five, and user code
 declares its own ([decision 0031](../decisions/0031-traits-are-protocols.md)).
 
 | Trait | A type satisfies it if it supports | Satisfied by |
@@ -331,6 +334,7 @@ declares its own ([decision 0031](../decisions/0031-traits-are-protocols.md)).
 | `Float` | `Number`, plus `/`, the `math` functions and `**`, which is `math.pow` | `f32`, `f64` |
 | `VectorSpace` | `+` and `-` with itself, `*` by an `f64` on either side, and reading by position: `len(y)` and `y[i]`, an `f64` | `f64`, `Fixed[f64, ...]`, `Array[f64, ...]` |
 | `Copy` | Copying on assignment | See [copy types](values-and-references.md#copy-types) |
+| `Hashable` | Being the key of a `dict`, `dict[K, int]`, and `.copy()` | Integers, `bool`, `str`, enums and tuples of them: [the keys a `dict` takes](collection-types.md#dictionaries) |
 
 ### Declaring a trait
 

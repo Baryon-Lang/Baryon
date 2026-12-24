@@ -7,8 +7,8 @@
 //! `[(i, j) for i in range(n) for j in range(i)]` makes the pairs with `j < i`, row by row.
 //!
 //! Each clause loops the way the `loops` module lowers a `for` statement: over `range`, an array,
-//! a list, a tuple, a `str` or a struct with a length and an index, and `enumerate`, `zip` and
-//! `reversed` of them. `simd(range(…))` runs as its plain `range`, since `simd` only asks for
+//! a list, a tuple, a `str`, an iterator or a struct with a length and an index, and `enumerate`,
+//! `zip` and `reversed` of them. `simd(range(…))` runs as its plain `range`, since `simd` only asks for
 //! vectorizing and a comprehension has no sum whose order it could change. `prange` is a
 //! statement's parallel loop, so the checker rejects a comprehension over it and lowering never
 //! sees one. The temporaries a pass makes are dropped when the pass ends, so a pass that builds
@@ -56,14 +56,20 @@ impl<'db> Builder<'db> {
         });
     }
 
-    /// The dict comprehension `{k: v for ...}` into `place`: an empty `dict`, then, inside the
-    /// innermost loop, the entry for each key and value set as `d[k] = v` sets it, so a key
-    /// produced twice keeps its first place and its last value, as in Python.
+    /// The dict comprehension `{k: v for ...}`, or the set comprehension `{x for ...}`, into
+    /// `place`: an empty `dict` or set, then, inside the innermost loop, the entry for each key
+    /// and value set as `d[k] = v` sets it, so a key produced twice keeps its first place and its
+    /// last value, as in Python, or each value added when it is new.
     pub(crate) fn dict_comprehension(&mut self, place: &Place, node: NodeId) {
         let ty = self.ty(node);
         self.assign(place.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
         self.each_value(node, None, &mut |builder| {
-            builder.dict_comprehension_entry(place, node);
+            if ty.set_item(builder.db).is_none() {
+                return builder.dict_comprehension_entry(place, node);
+            }
+            if let Some(value) = builder.tree.child(node, Role::Value) {
+                builder.add_element(place, ty, value, node);
+            }
         });
     }
 
@@ -125,13 +131,7 @@ impl<'db> Builder<'db> {
                 _ => builder.jump(&mut Some(next), clause),
             }
         };
-        if self.is_range(iterator) {
-            self.range_loop(clause, target, iterator, pass);
-        } else if self.is_dict_loop(iterator) {
-            self.dict_loop(clause, target, iterator, pass);
-        } else if !self.class_loop(clause, target, iterator, &mut *pass) {
-            self.collection_loop(clause, target, iterator, pass);
-        }
+        self.loop_over(clause, target, iterator, pass);
     }
 
     /// Appends the value of the comprehension `node`, converted to the element type of `ty`, to

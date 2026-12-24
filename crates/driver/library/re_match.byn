@@ -140,7 +140,16 @@ def search_from(
     end = matcher._end
     at = start
     while at <= end:
-        if len(program.leading) > 0:
+        if len(program.beginning) > 0:
+            at = _next_beginning(program.beginning, text, at, end)
+            if at < 0:
+                return -1
+            if program.whole:
+                matcher._put_back(0)
+                matcher.slots[0] = at
+                matcher.slots[1] = at + len(program.beginning)
+                return matcher.slots[1]
+        elif len(program.leading) > 0:
             at = _next_start(program.leading, text, at, end)
             if at == end:
                 return -1
@@ -148,6 +157,19 @@ def search_from(
         if found >= 0:
             return found
         at += 1
+    return -1
+
+
+def _next_beginning(beginning: Array[i32, 1], text: Array[i32, 1], start: int, end: int) -> int:
+    """The first position from `start` where `beginning` stands before `end`, or -1."""
+    first = beginning[0]
+    for at in range(start, end - len(beginning) + 1):
+        if text[at] == first:
+            matched = 1
+            while matched < len(beginning) and text[at + matched] == beginning[matched]:
+                matched += 1
+            if matched == len(beginning):
+                return at
     return -1
 
 

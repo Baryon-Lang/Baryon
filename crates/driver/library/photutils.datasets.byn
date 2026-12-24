@@ -9,11 +9,8 @@ system for them.
 
 `make_4gaussians_image` and `make_100gaussians_image` are the images Photutils' documentation
 and tests use: four or a hundred Gaussian sources on a background of 5, with Gaussian noise.
-Without noise they are Photutils' images, every pixel within a unit in the last place. With
-noise they differ, because Photutils draws its noise from NumPy's PCG64 generator and Baryon
-from its `Philox`: the noise has the same distribution and is the same on every call, but it
-is not Photutils' noise. A test that needs Photutils' exact noisy image reads the one recorded
-from Photutils (`tests/fixtures/photutils/`).
+Every pixel is within a unit in the last place of Photutils'. The noise is Photutils' too: both
+draw from NumPy's `default_rng(seed)`, so a seed gives the same image in both.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -24,8 +21,10 @@ from photutils_model_image import make_model_image as make_model_image
 from photutils_model_params import make_model_params as make_model_params
 from photutils_model_params import make_random_models_table as make_random_models_table
 from photutils_model_params import params_table_to_models as params_table_to_models
-from photutils_noise import POISSON_LAM_MAX, generator, normal_draws, poisson, standard_normal
 from math import cos, isfinite, pi, sin
+from random import default_rng
+from random_normal import normal_tables
+from random_stream import stream
 
 from astrobaryon_wcs_wcs import WCS
 
@@ -33,10 +32,11 @@ from astrobaryon_wcs_wcs import WCS
 def _with_noise(image: Owned[Array[f64, 2]], stddev: f64) -> Array[f64, 2]:
     """`image` plus normal noise of mean 0 and standard deviation `stddev`, drawn with seed 0
     row by row, as Photutils adds it."""
-    draws = normal_draws(0)
+    draws = stream([u64(0)])
+    normal = normal_tables()
     for row in range(image.shape[0]):
         for column in range(image.shape[1]):
-            image[row, column] += 0.0 + stddev * standard_normal(draws)
+            image[row, column] += stddev * normal.draw(draws)
     return image
 
 
@@ -74,33 +74,20 @@ def make_noise_image(
     side of `shape`, a negative `seed`, a negative `stddev`, and a Poisson `mean` that is
     negative, NaN or past NumPy's largest (roadmap 1.9.1023, 1.9.1024). Poisson counts come
     back as `f64`, where Photutils gives an integer array."""
-    rows, columns = shape
     if mean is None:
         raise ValueError("'mean' must be input")
-    if rows < 0 or columns < 0:
+    if shape[0] < 0 or shape[1] < 0:
         raise ValueError("negative dimensions are not allowed")
-    _check_seed(seed)
-    image: Array[f64, 2] = Array.zeros((rows, columns))
+    rng = default_rng(seed)
     if distribution == "gaussian":
         if stddev is None:
             raise ValueError("'stddev' must be input for Gaussian noise")
-        if stddev < 0.0:
-            raise ValueError("scale < 0")
-        draws = normal_draws(seed)
-        for row in range(rows):
-            for column in range(columns):
-                image[row, column] = mean + stddev * standard_normal(draws)
-    elif distribution == "poisson":
-        _check_lam(mean)
-        counts = generator(seed)
-        for row in range(rows):
-            for column in range(columns):
-                image[row, column] = float(poisson(counts, mean))
-    else:
-        raise ValueError(
-            f"Invalid distribution: {distribution}. Use either 'gaussian' or 'poisson'."
-        )
-    return image
+        return rng.normal(mean, stddev, size=shape)
+    if distribution == "poisson":
+        return rng.poisson(mean, size=shape).astype(f64)
+    raise ValueError(
+        f"Invalid distribution: {distribution}. Use either 'gaussian' or 'poisson'."
+    )
 
 
 def apply_poisson_noise(
@@ -122,32 +109,8 @@ def apply_poisson_noise(
         for column in range(columns):
             if data[row, column] < 0.0:
                 raise ValueError("data must not contain any negative values")
-    for row in range(rows):
-        for column in range(columns):
-            _check_lam(data[row, column])
-    _check_seed(seed)
-    counts = generator(seed)
-    image: Array[f64, 2] = Array.zeros((rows, columns))
-    for row in range(rows):
-        for column in range(columns):
-            image[row, column] = float(poisson(counts, data[row, column]))
-    return image
-
-
-def _check_seed(seed: int | None) -> Raises[None, ValueError]:
-    """`ValueError` with NumPy's message for a negative seed, which NumPy's `default_rng`
-    refuses and `Philox` cannot take."""
-    if seed is not None and seed < 0:
-        raise ValueError("expected non-negative integer")
-
-
-def _check_lam(lam: f64) -> Raises[None, ValueError]:
-    """`ValueError` with NumPy's messages for a Poisson mean NumPy's `poisson` refuses: below
-    zero, NaN, or past its largest, `2**63 - 1 - 10 * sqrt(2**63 - 1)`, infinity included."""
-    if not lam >= 0.0:
-        raise ValueError("lam < 0 or lam is NaN")
-    if lam > POISSON_LAM_MAX:
-        raise ValueError("lam value too large")
+    rng = default_rng(seed)
+    return rng.poisson(data).astype(f64)
 
 
 def make_wcs(shape: tuple[int, int], galactic: bool = False) -> WCS:

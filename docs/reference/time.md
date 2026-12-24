@@ -4,14 +4,15 @@
 compiler builds into programs yet.
 
 A simulation that reports how long each phase took needs a clock. Baryon's `time` module keeps
-Python's name and three of its functions, with Python's meanings (roadmap 1.13.19). Each takes no
-arguments and gives an `f64` of seconds.
+Python's name and four of its functions, with Python's meanings (roadmap 1.13.19 and 1.7.92). The
+three clocks take no arguments and give an `f64` of seconds.
 
 | Function | Gives | Use it for |
 | --- | --- | --- |
 | `time.perf_counter()` | Seconds on a clock that never goes back, with the finest resolution the system has | Timing a piece of a program |
 | `time.monotonic()` | The same clock as `perf_counter` | Timeouts and intervals, as in Python |
 | `time.time()` | Seconds since 1970-01-01 00:00:00 UTC, as the system's date has it | Stamping a result with when it was made |
+| `time.sleep(seconds)` | Nothing: the program waits that long, or a little longer, using no processor time | Waiting between two tries, or pacing a display |
 
 ```python
 import time
@@ -45,9 +46,20 @@ quarter of a microsecond, as in Python.
 
 The functions can be imported by name too: `from time import perf_counter`.
 
+## Waiting
+
+`time.sleep(0.5)` waits half a second. It takes an `f64`, so `time.sleep(2)` works and a variable
+that holds an `int` is written `time.sleep(f64(n))`. A negative number or a NaN stops the program
+with a panic, where Python raises `ValueError`. In a `prange` loop only the iteration that calls it
+waits; the other cores carry on.
+
+A line `print` ends is written at once, so it shows before the wait. Text with no line end, such as
+`print(".", end="")`, is held until the line ends, as in Python; `print(".", end="", flush=True)`
+shows it.
+
 ## What is not built yet
 
-The rest of Python's `time` module is not built: `sleep`, the `_ns` forms such as
+The rest of Python's `time` module is not built: the `_ns` forms such as
 `perf_counter_ns`, `process_time`, and the calendar functions such as `localtime` and `strftime`.
 Using one is a compile error that names it. A clock read without its call, such as
 `f = time.perf_counter`, is an error too: only calls of the clocks are built.

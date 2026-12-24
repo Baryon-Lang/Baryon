@@ -28,13 +28,25 @@ impl<'db> Builder<'db> {
         start: Option<NodeId>,
         node: NodeId,
     ) {
-        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) || self.is_complex(element) {
-            return self.unsupported(node, "`sum` of complex numbers from a generator");
+        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
+            return self.unsupported(
+                node,
+                "`sum` of values that are not numbers from a generator",
+            );
         }
         let Some(value) = self.tree.child(generator, Role::Value) else {
             return;
         };
         let result = self.ty(node);
+        if self.is_complex(result) {
+            let sum = self.complex_sum(result, start, node);
+            self.each_value(generator, None, &mut |builder| {
+                let read = builder.read_value(value, element);
+                let term = builder.as_summand(Place::from(read), element, node);
+                builder.add_to_complex_sum(sum, (term, builder.summand(element)), node);
+            });
+            return self.finish_complex_sum(&place, sum, node);
+        }
         let total = self.temporary(result, node);
         let initial = match start {
             Some(start) => self.operand_as(start, result),
@@ -162,14 +174,14 @@ impl<'db> Builder<'db> {
     }
 
     /// A new `bool` temporary holding `value`.
-    fn truth_flag(&mut self, value: bool, node: NodeId) -> Local {
+    pub(crate) fn truth_flag(&mut self, value: bool, node: NodeId) -> Local {
         let flag = self.temporary(self.boolean_type(), node);
         self.assign(Place::from(flag), Rvalue::Use(self.truth(value)), node);
         flag
     }
 
     /// The constant `value`.
-    fn truth(&self, value: bool) -> Operand<'db> {
+    pub(crate) fn truth(&self, value: bool) -> Operand<'db> {
         Operand::Constant(Constant {
             ty: self.boolean_type(),
             value: ConstantValue::Bool(value),
@@ -178,7 +190,7 @@ impl<'db> Builder<'db> {
 
     /// Adds `term` to `total`: plainly the first time, when `begun` is `False`, and with
     /// Neumaier's compensation after that.
-    fn step_after_first(
+    pub(crate) fn step_after_first(
         &mut self,
         (total, compensation, begun): (Local, Local, Local),
         term: Operand<'db>,

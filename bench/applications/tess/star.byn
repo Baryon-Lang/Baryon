@@ -1,0 +1,46 @@
+"""What the TESS period search finds for one star: a row of its catalog."""
+
+
+class Star(Struct, Copy):
+    """A row of the catalog: what the search found for one star."""
+
+    tic: i64  # the star's number in the TESS Input Catalog
+    points: i64  # the points searched for transits, 0 when the star could not be searched
+    wave_period: f64  # days, the highest Lomb-Scargle peak
+    wave_power: f64  # the height of that peak, 0 to 1
+    wave_fap: f64  # the probability that noise alone gives a peak this high
+    period: f64  # days, the best transit period
+    duration: f64  # days, how long that transit lasts
+    transit_time: f64  # days, the middle of the first transit, as BJD - 2457000
+    depth: f64  # the share of the star's light the transit blocks
+    depth_snr: f64  # the depth over its error
+    depth_odd: f64  # the depth of the 1st, 3rd, 5th... transits alone
+    depth_even: f64  # the depth of the others; far from `depth_odd` means two stars, not a planet
+    transits: i64  # the transits with at least one point in them
+
+
+def not_searched(tic: i64) -> Star:
+    """The catalog row of a star that could not be searched."""
+    return Star(tic, 0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
+
+
+def looks_like_a_planet(star: Star) -> bool:
+    """Whether the box found for `star` could be a planet: a strong dip seen at least three
+    times, no deeper than a giant planet makes in front of a star like the Sun or smaller, and
+    shorter than the longest box tried; odd and even dips alike, as those of two stars passing
+    in front of each other often are not; and a star whose light does not mostly follow a wave."""
+    return (
+        star.transits >= 3
+        and star.depth_snr > 30.0
+        and star.depth < 0.03
+        and star.duration < 0.29
+        and abs(star.depth_odd - star.depth_even) < 0.1 * star.depth
+        and star.wave_power < 0.3
+    )
+
+
+def candidates(stars: list[Star]) -> list[Star]:
+    """The stars that pass `looks_like_a_planet`, the strongest dip first."""
+    found = [star for star in stars if looks_like_a_planet(star)]
+    order = Array([-star.depth_snr for star in found]).argsort()
+    return [found[i] for i in order]

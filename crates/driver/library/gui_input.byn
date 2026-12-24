@@ -40,8 +40,7 @@ class Input(Struct):
             if self.held == "":
                 self.x = -1.0
                 self.y = -1.0
-            # What the mouse does after the keyboard went is no part of a drag before it.
-            return event.kind == EventKind.BLUR
+            return False
         self.x = event.x
         self.y = event.y
         if event.kind == EventKind.PRESS and event.button == 1:

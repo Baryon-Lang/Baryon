@@ -1,13 +1,14 @@
 """The helpers behind `Angle`, `Longitude` and `Latitude` for one angle (roadmap 4.2.4.1): unit
 names checked against the engine's, angles made where a check cannot fail, wrap angles, the
-latitude range check and `to_string`'s precision, kept out of `coordinates_angle` so each of
-its methods is a short call (card 181).
+latitude range check and `to_string`'s precision, and what `print` writes for an angle, kept out
+of `coordinates_angle` so each of its methods is a short call (card 181).
 """
 
 from astrobaryon.units import deg as _deg
 from coordinates_angle import Angle
-from coordinates_angles import angle_units
+from coordinates_angles import angle_string, angle_units
 from math import nan
+from shown_numbers import shown_numbers, shown_places, shown_words
 
 
 def known_unit(unit: str) -> str:
@@ -38,6 +39,14 @@ def made_angle(value: f64, unit: str) -> Angle[f64]:
         return Angle(value, unit)
     except ValueError:
         return Angle(nan * _deg)
+
+
+def made_angles(values: Array[f64, 1], unit: str) -> Angle[Array[f64, 1]]:
+    """The angles `values` in `unit`, a unit the engine knows, as `made_angle` makes one."""
+    try:
+        return Angle(values, unit)
+    except ValueError:
+        return Angle(values * nan * _deg)
 
 
 def wrap_or_full(wrap_angle: Angle[f64] | None) -> Angle[f64]:
@@ -72,3 +81,24 @@ def precision_digits(precision: int | None) -> int:
     if precision is None:
         return -1
     return precision if precision >= 0 else -2
+
+
+def angle_shown(value: f64, unit: str) -> str:
+    """The angle `value` in `unit` as AstroPy's `str(angle)` writes it, `to_string()` with nothing
+    chosen: `10d30m00s`."""
+    try:
+        return angle_string(value, unit, "", False, "fromunit", -1, False, False, 3)
+    except ValueError:
+        return f"{value} {unit}"  # only for a unit that is no angle's, which none is made with
+
+
+def angles_shown(values: Array[f64, 1], unit: str) -> str:
+    """Many angles in `unit` as AstroPy's `str(angles)` writes them: `[1d30m00s 2d30m00s]`."""
+    words = [angle_shown(values[place], unit) for place in shown_places(len(values))]
+    return shown_words(words, " ", 0, len(values))
+
+
+def quantities_named(name: str, values: Array[f64, 1], unit: str) -> str:
+    """Many numbers in `unit` as AstroPy's `repr` writes a quantity of the class `name`:
+    `<Angle [1.5, 2.5] deg>`."""
+    return f"<{name} {shown_numbers(values, len(name) + 2)} {unit}>"

@@ -11,6 +11,7 @@ gives AstroPy's bits.
 
 from astrobaryon import units as u
 from astrobaryon.time import Time
+from astrobaryon_time_rules import BYEAR_STR, ISO, JYEAR_STR
 from astrobaryon_frames import space_motion_full, wrap_longitude
 from coordinates_angle import Latitude, Longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
@@ -267,13 +268,22 @@ def bearing(apart: f64, lat1: f64, lat2: f64) -> f64:
 
 
 def equinox_time(equinox1: f64, equinox2: f64) -> Time[f64]:
-    """The equinox `equinox1 + equinox2`, a two-part TT Julian date, as a `Time` in TT."""
+    """The equinox `equinox1 + equinox2`, a two-part TT Julian date, as a `Time` in TT, which is
+    written as AstroPy writes it: `J2000.000` or `B1950.000` for an epoch, else as a date."""
     time: Time[f64] | None = None
     try:
         time = Time(equinox1, equinox2, format="jd", scale="tt")
     except ValueError as error:
         assert False, error.message
     assert time is not None
+    julian = time.jyear
+    besselian = time.byear
+    if abs(julian - round(julian, 3)) < 1e-9:
+        time.format_code = JYEAR_STR
+    elif abs(besselian - round(besselian, 3)) < 1e-9:
+        time.format_code = BYEAR_STR
+    else:
+        time.format_code = ISO
     return time
 
 

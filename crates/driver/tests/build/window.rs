@@ -3,9 +3,9 @@
 //!
 //! `Xvfb` is an X server that keeps its screen in a file, and `xdotool` moves its mouse and
 //! presses its keys. On a machine without either, each program still builds and its run without a
-//! screen is still checked, but nothing opens, unless `BARYON_REQUIRE_SCREEN` is set, which makes
-//! a missing one an error. The checks of the window code's own parts are unit tests of the
-//! `runtime` crate.
+//! screen is still checked, but nothing opens, unless `BARYON_REQUIRE_SCREEN` is set, as Linux CI
+//! sets it (roadmap 0.9.6), which makes a missing one an error. The checks of the window code's own
+//! parts are unit tests of the `runtime` crate.
 
 use super::{Scratch, baryon_build, package, stderr};
 use std::io::{self, BufRead, BufReader, Read};
@@ -108,7 +108,7 @@ pub(super) fn build(name: &str, main: &str) -> io::Result<(Scratch, PathBuf)> {
     // A machine without Xlib says so instead.
     let error = stderr(&output);
     assert!(
-        error.starts_with("error: WindowError(message='no window: th"),
+        error.starts_with("error: WindowError: no window: th"),
         "{error}"
     );
     Ok((directory, program))

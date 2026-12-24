@@ -58,16 +58,16 @@ What becomes easier, what becomes harder, and what we give up.
 | [0023. The language is named Baryon, its files end in `.byn`, and its tool is `baryon`](0023-language-name-baryon.md) | Accepted |
 | [0024. Accumulated arrays compile to an `Accumulate` statement over lazily made private blocks](0024-compiling-accumulated-arrays.md) | Accepted |
 | [0025. The VS Code extension lives in `editors/vscode/` and highlights with Python's grammar](0025-vscode-extension.md) | Accepted |
-| [0026. A function passed as an argument is a compile-time argument, compiled once per function](0026-functions-as-arguments.md) | Accepted, amended 2026-11-19 and 2026-12-20 |
+| [0026. A function passed as an argument is a compile-time argument, compiled once per function](0026-functions-as-arguments.md) | Accepted, amended 2026-11-19, 2026-12-20 and 2026-12-23 |
 | [0027. When a default parameter value is evaluated](0027-default-parameter-evaluation.md) | Accepted |
-| [0028. `random.Philox` gives the same numbers as NumPy's Philox, and the compiler builds it in](0028-philox-random-numbers.md) | Accepted |
+| [0028. `random.Philox` gives the same numbers as NumPy's Philox, and the compiler builds it in](0028-philox-random-numbers.md) | Accepted, amended 2026-12-24 |
 | [0029. The runtime keeps the standard library; programs drop unused code, not `std`](0029-runtime-size.md) | Accepted |
 | [0030. Integer overflow panics in debug builds and wraps in release builds](0030-integer-overflow.md) | Accepted |
 | [0031. A trait is a `Protocol` class, and a type implements it by naming it as a base](0031-traits-are-protocols.md) | Accepted |
 | [0032. A value that is one of several kinds is a union of structs, taken apart with `match`](0032-sum-types-are-unions-of-structs.md) | Accepted |
 | [0033. `print` writes an array as NumPy does](0033-printing-arrays.md) | Accepted |
 | [0034. `raise ... from` is rejected; a cause is kept in a field](0034-no-error-chaining.md) | Accepted |
-| [0035. `dict` is Python's dict, with keys that compare exactly](0035-dict.md) | Accepted |
+| [0035. `dict` is Python's dict, with keys that compare exactly](0035-dict.md) | Accepted, amended 2026-12-23 |
 | [0036. Files and processes use Python's names, built natively in the runtime](0036-files-and-processes.md) | Accepted |
 | [0037. `int(text)` and `float(text)` raise a built-in `ValueError`](0037-reading-numbers-from-text.md) | Accepted |
 | [0038. Standard-library classes are Baryon source shipped inside the compiler](0038-standard-library-in-baryon.md) | Accepted |
@@ -136,6 +136,9 @@ What becomes easier, what becomes harder, and what we give up.
 | [0102. The image library is `images`, with Pillow's names](0102-image-library-named-images.md) | Accepted |
 | [0103. The maths functions of GPU loops are one library file, written in Baryon](0103-maths-functions-for-gpu-loops.md) | Accepted |
 | [0105. A program that builds with 1.0.0 keeps building through every 1.x release](0105-what-1-0-0-promises.md) | Accepted |
+| [0108. A class's `__str__` and `__repr__` say how `print` writes it](0108-a-class-writes-itself.md) | Accepted |
+| [0109. scikit-image's functions are in one module, `images.analysis`](0109-scikit-image-functions-in-one-module.md) | Accepted while the image library is a preview |
 | [0100. A frame's columns may have units, be times and be sky positions, and `Table` reads and writes them](0100-frames-with-units-times-and-positions.md) | Accepted |
 | [0106. Baryon draws its buttons, menus and fields itself](0106-baryon-draws-its-controls.md) | Accepted |
 | [0107. A program asks its controls what happened, and no control stores a function](0107-a-program-asks-its-controls.md) | Accepted |
+| [0113. `_` holds nothing: it takes any value and cannot be read](0113-underscore-holds-nothing.md) | Accepted |

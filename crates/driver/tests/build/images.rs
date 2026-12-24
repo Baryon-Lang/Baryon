@@ -134,6 +134,8 @@ L at 95: True, smaller True
 RGB at 75: True, smaller True
 RGB at 95: True, smaller True
 pages: (3, 2) (5, 4)
+all: [(3, 2), (5, 4)]
+TIFF file: it is 5 by 4, more than the limit of 14 pixels
 it has 2 pages, counted from 0, and page 2 was asked for
 it has 2 pages, counted from 0, and page -1 was asked for
 (30, 20) PNG file: it is 30 by 20, more than the limit of 599 pixels
@@ -143,9 +145,9 @@ it has 1 page, counted from 0, and page 1 was asked for
 OSError cannot write mode RGBA as JPEG: change it first, `image.convert(\"RGB\")`
 OSError cannot write mode I;16 as JPEG: change it first, `image.convert(\"L\")`
 OSError cannot write mode L;F as PNG: change it first, `image.convert(\"I;16\")`
-ValueError ValueError(message='quality is 1 to 100, not 0')
-ValueError ValueError(message='unknown file extension: .webp')
-ValueError ValueError(message='cannot write empty image')
+ValueError quality is 1 to 100, not 0
+ValueError unknown file extension: .webp
+ValueError cannot write empty image
 ";
 
 /// The 497 files of the older formats that `classic.rs` tries on their readers open by
@@ -291,7 +293,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "images",
         include_str!("../../../../docs/reference/images.md"),
-        10,
+        14,
     )
 }
 

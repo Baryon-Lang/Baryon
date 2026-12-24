@@ -84,11 +84,12 @@ It prints what AstroPy does:
 
 ## Cost
 
-Clipping with no axis copies the finite values twice, reads both copies in each pass, up to
-`maxiters` passes, and selects each median in place, about 1.5n comparisons on average. Along an
-axis, each line is copied to a buffer once, each pass reads it about four times, and the lines run
-on every core. The robust statistics copy the data two or three times and take two medians.
-Nothing is sorted.
+Clipping with no axis copies the finite values once, or twice below 20,000 of them, and reads the
+values left in each pass, up to `maxiters` passes, with a [median](statistics.md#median) in each.
+Along an axis, each line is copied to a buffer once, each pass reads it about four times, and the
+lines run on every core. The robust statistics copy the data two or three times and take two
+medians, and those of 16,384 values or more run on every core. Nothing is sorted. On a million
+values, `sigma_clipped_stats` takes 8 ms on one core, `mad_std` 4 and `biweight_location` 7.
 
 ## For AstroPy users
 

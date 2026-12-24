@@ -126,6 +126,7 @@ impl<'db> Builder<'db> {
                 Part::Element(position) => self.element_at(source, position, target),
             };
             self.assign_part(target, part, from);
+            self.drop_unused(target);
         }
     }
 

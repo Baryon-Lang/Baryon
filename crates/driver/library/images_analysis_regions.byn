@@ -1,0 +1,295 @@
+"""The measurements of labelled objects in `images.analysis` (roadmap 4.8.43): scikit-image
+0.26.0's `regionprops` and the properties of its regions.
+
+A region is measured by its pixels' places. The ellipse whose spread in every direction is the
+region's own gives its axes, eccentricity and orientation: twice the standard deviation along
+each axis is half that axis.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, inf, pi, sqrt
+
+from images_analysis_hull import hull_area
+from ndimage_measure import find_objects
+from ndimage_morphology import binary_fill_holes
+
+
+class RegionProperties(Struct):
+    """One object of a labelled picture, from `regionprops`. The properties are worked out when
+    they are read, those about the brightness from the picture `regionprops` was given, NaN
+    without one.
+
+    ```
+    for region in regionprops(label(mask)):
+        print(region.label, region.area, region.centroid)
+    ```
+    """
+
+    label: int  # the object's number in the labelled picture
+    bbox: tuple[int, int, int, int]  # its first row and column, and one past its last ones
+    image: Array[bool, 2]  # its pixels, cut out to `bbox`
+    image_intensity: Array[f64, 2]  # the brightness inside `bbox`, 0 where it has no pixel
+    _measured: bool  # whether there was a picture to take the brightness from
+
+    @property
+    def area(self) -> f64:
+        """How many pixels the object has."""
+        return f64(self.image.sum())
+
+    @property
+    def area_bbox(self) -> f64:
+        """How many pixels its bounding box has."""
+        return f64(self.image.shape[0] * self.image.shape[1])
+
+    @property
+    def extent(self) -> f64:
+        """The share of the bounding box it fills."""
+        return self.area / self.area_bbox
+
+    @property
+    def area_filled(self) -> f64:
+        """How many pixels it has with its holes filled."""
+        around: Array[bool, 2] = Array.zeros((3, 3)) == 0.0
+        try:
+            return f64(binary_fill_holes(self.image, around).sum())
+        except RuntimeError:
+            return self.area
+        except IndexError:
+            return self.area
+
+    @property
+    def area_convex(self) -> f64:
+        """How many pixels its convex hull has: the shape a rubber band round it takes."""
+        return f64(hull_area(self.image))
+
+    @property
+    def solidity(self) -> f64:
+        """The share of its convex hull it fills: 1 for a shape without dents."""
+        return self.area / self.area_convex
+
+    @property
+    def equivalent_diameter_area(self) -> f64:
+        """The diameter of a circle of its area."""
+        return sqrt(4.0 * self.area / pi)
+
+    @property
+    def coords(self) -> Array[int, 2]:
+        """The row and column of each of its pixels, a row for each."""
+        places: Array[int, 2] = Array.zeros((self.image.sum(), 2), dtype=int)
+        at = 0
+        for i in range(self.image.shape[0]):
+            for j in range(self.image.shape[1]):
+                if self.image[i, j]:
+                    places[at, 0] = self.bbox[0] + i
+                    places[at, 1] = self.bbox[1] + j
+                    at += 1
+        return places
+
+    @property
+    def centroid(self) -> tuple[f64, f64]:
+        """The row and column of its middle: the mean of its pixels'."""
+        rows = 0
+        columns = 0
+        for i in range(self.image.shape[0]):
+            for j in range(self.image.shape[1]):
+                if self.image[i, j]:
+                    rows += self.bbox[0] + i
+                    columns += self.bbox[1] + j
+        return f64(rows) / self.area, f64(columns) / self.area
+
+    @property
+    def inertia_tensor(self) -> tuple[f64, f64, f64]:
+        """How its pixels spread about its middle: the mean square distance along the columns, the
+        mean product of the two distances with its sign turned, and the mean square distance along
+        the rows. scikit-image gives the three as a 2 by 2 matrix, the second one twice."""
+        row, column = self.centroid
+        down = 0.0
+        across = 0.0
+        both = 0.0
+        for i in range(self.image.shape[0]):
+            for j in range(self.image.shape[1]):
+                if self.image[i, j]:
+                    y = f64(self.bbox[0] + i) - row
+                    x = f64(self.bbox[1] + j) - column
+                    down += y * y
+                    across += x * x
+                    both += x * y
+        return across / self.area, -both / self.area, down / self.area
+
+    @property
+    def inertia_tensor_eigvals(self) -> tuple[f64, f64]:
+        """The mean square distances of its pixels from its middle along its long axis and its
+        short one."""
+        a, b, c = self.inertia_tensor
+        middle = (a + c) / 2.0
+        half = sqrt((a - c) * (a - c) / 4.0 + b * b)
+        return max(middle + half, 0.0), max(middle - half, 0.0)
+
+    @property
+    def axis_major_length(self) -> f64:
+        """The length of the long axis of the ellipse that spreads as it does."""
+        largest, _ = self.inertia_tensor_eigvals
+        return 4.0 * sqrt(largest)
+
+    @property
+    def axis_minor_length(self) -> f64:
+        """The length of the short axis of the ellipse that spreads as it does."""
+        _, smallest = self.inertia_tensor_eigvals
+        return 4.0 * sqrt(smallest)
+
+    @property
+    def eccentricity(self) -> f64:
+        """How far that ellipse is from a circle: 0 for a circle, towards 1 for a line."""
+        largest, smallest = self.inertia_tensor_eigvals
+        if largest == 0.0:
+            return 0.0
+        return sqrt(1.0 - smallest / largest)
+
+    @property
+    def orientation(self) -> f64:
+        """The angle between the rows' axis, which points down, and the long axis, in radians from
+        -pi/2 to pi/2, counter-clockwise."""
+        a, b, c = self.inertia_tensor
+        if a - c == 0.0:
+            return pi / 4.0 if b < 0.0 else -pi / 4.0
+        return 0.5 * atan2(-2.0 * b, c - a)
+
+    @property
+    def perimeter(self) -> f64:
+        """The length of its outline: that of a line through the middles of its border pixels, a
+        step along an edge counting 1 and one across a corner the square root of 2 (Benkrid and
+        Crookes, 2000)."""
+        return _perimeter(self.image)
+
+    @property
+    def intensity_mean(self) -> f64:
+        """The mean brightness of its pixels."""
+        if not self._measured:
+            return inf - inf
+        return self.image_intensity[self.image].mean()
+
+    @property
+    def intensity_max(self) -> f64:
+        """The brightness of its brightest pixel."""
+        if not self._measured:
+            return inf - inf
+        return self.image_intensity[self.image].max()
+
+    @property
+    def intensity_min(self) -> f64:
+        """The brightness of its darkest pixel."""
+        if not self._measured:
+            return inf - inf
+        return self.image_intensity[self.image].min()
+
+    @property
+    def centroid_weighted(self) -> tuple[f64, f64]:
+        """The row and column where its brightness balances."""
+        if not self._measured:
+            return inf - inf, inf - inf
+        total = 0.0
+        rows = 0.0
+        columns = 0.0
+        for i in range(self.image.shape[0]):
+            for j in range(self.image.shape[1]):
+                total += self.image_intensity[i, j]
+                rows += f64(i) * self.image_intensity[i, j]
+                columns += f64(j) * self.image_intensity[i, j]
+        return f64(self.bbox[0]) + rows / total, f64(self.bbox[1]) + columns / total
+
+
+def _perimeter(image: Array[bool, 2]) -> f64:
+    """The length of the outline of the True pixels: each border pixel adds a length by how many
+    border pixels touch it along an edge and at a corner."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    border: Array[int, 2] = Array.zeros((rows + 2, columns + 2), dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            inner = i > 0 and j > 0 and i < rows - 1 and j < columns - 1
+            if inner:
+                inner = image[i - 1, j] and image[i + 1, j] and image[i, j - 1] and image[i, j + 1]
+            if image[i, j] and not inner:
+                border[i + 1, j + 1] = 1
+    straight = 0
+    slanted = 0
+    mixed = 0
+    for i in range(1, rows + 1):
+        for j in range(1, columns + 1):
+            if border[i, j] == 0:
+                continue
+            edges = border[i - 1, j] + border[i + 1, j] + border[i, j - 1] + border[i, j + 1]
+            corners = border[i - 1, j - 1] + border[i - 1, j + 1]
+            corners += border[i + 1, j - 1] + border[i + 1, j + 1]
+            if (edges == 2 or edges == 3) and corners <= 2:
+                straight += 1
+            elif (edges == 0 and corners == 2) or (edges == 1 and corners == 3):
+                slanted += 1
+            elif edges == 1 and (corners == 1 or corners == 2):
+                mixed += 1
+    root = sqrt(2.0)
+    return f64(straight) + f64(slanted) * root + f64(mixed) * (1.0 + root) / 2.0
+
+
+def _regions(
+    label_image: Array[int, 2], intensity: Array[f64, 2] | None,
+) -> list[RegionProperties]:
+    """The regions of `label_image`, with the brightness of `intensity` when it is given."""
+    regions: list[RegionProperties] = []
+    places = find_objects(label_image)
+    for k in range(len(places)):
+        place = places[k]
+        if place is None:
+            continue
+        rows = place.row_stop - place.row_start
+        columns = place.column_stop - place.column_start
+        inside: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+        light: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                row = place.row_start + i
+                column = place.column_start + j
+                if label_image[row, column] == k + 1:
+                    inside[i, j] = True
+                    if intensity is not None:
+                        light[i, j] = intensity[row, column]
+        regions.append(
+            RegionProperties(
+                label=k + 1,
+                bbox=(place.row_start, place.column_start, place.row_stop, place.column_stop),
+                image=inside, image_intensity=light, _measured=intensity is not None,
+            )
+        )
+    return regions
+
+
+def regionprops(label_image: Array[int, 2]) -> list[RegionProperties]:
+    """The objects of a labelled picture, in the order of their numbers, to be measured: see
+    `RegionProperties`. Pixels of 0 or below are the ground, and a number no pixel has gives no
+    region. Each region holds a copy of its bounding box."""
+    return _regions(label_image, None)
+
+
+def regionprops(
+    label_image: Array[int, 2], intensity_image: Array[f64, 2],
+) -> Raises[list[RegionProperties], ValueError]:
+    """The objects of a labelled picture, with the brightness of `intensity_image` to measure too.
+    Raises `ValueError` with scikit-image's message for a picture of another shape."""
+    if (
+        label_image.shape[0] != intensity_image.shape[0]
+        or label_image.shape[1] != intensity_image.shape[1]
+    ):
+        raise ValueError("Label and intensity image shapes must match, except for channel (last) "
+                         "axis.")
+    return _regions(label_image, intensity_image)
+
+
+def regionprops(
+    label_image: Array[int, 2], intensity_image: Array[u8, 2],
+) -> Raises[list[RegionProperties], ValueError]:
+    """The objects of a labelled picture, with the brightness of a picture of bytes, from 0 to
+    255."""
+    return regionprops(label_image, intensity_image.astype(f64))

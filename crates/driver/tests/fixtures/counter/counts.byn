@@ -1,0 +1,45 @@
+from collections import Counter
+
+
+def of_lengths(words: list[str]) -> Counter[int]:
+    lengths: Counter[int] = Counter()
+    for word in words:
+        lengths[len(word)] += 1
+    return lengths
+
+
+def main():
+    words = "the cat and the dog and the bird sat on the mat by the old stone wall".split()
+    counts = Counter(words)
+    print(counts["the"], counts["fish"], "fish" in counts, "cat" in counts)
+    print(len(counts), counts.total(), counts.get("dog"), counts.get("fish"), counts.get("fish", 9))
+    print(counts.most_common(3), counts.most_common(0), counts.most_common(-2))
+    print(counts.most_common())
+    counts["fish"] += 2
+    counts["cat"] = 7
+    del counts["dog"]
+    del counts["never seen"]
+    counts.update(["bird", "bird", "fox"])
+    for word in counts:
+        print(word, counts[word])
+    for i, (word, count) in enumerate(counts.items()):
+        print(i, word, count)
+    print(sum(counts.values()), max(counts.values()), sorted(counts.keys())[:3])
+
+    print(Counter("mississippi").most_common(2))
+    numbers = Counter([3, 1, 3, 3, 2, 1])
+    print(numbers[3], [n for n in numbers], numbers.most_common(1))
+    points = Counter([(1, "a"), (2, "b"), (1, "a")])
+    print(points[(1, "a")], points.most_common(1), (2, "b") in points)
+    print(of_lengths(words).most_common())
+
+    a = Counter("aabd")
+    b = Counter("abbbc")
+    print((a + b).items(), (a - b).items(), (b - a).items())
+    print(a == b, a == Counter("daba"), a != Counter("daba"))
+    kept = a.copy()
+    kept.subtract(b)
+    print(kept.items(), sorted(kept.elements()), a["b"])
+    kept.update(b)
+    kept.subtract(["d", "d"])
+    print(kept.items(), kept["c"], kept == a)

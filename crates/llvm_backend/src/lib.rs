@@ -193,6 +193,7 @@ mod list;
 mod literal;
 mod math;
 mod module;
+mod optimized_parts;
 mod padding;
 mod pairwise;
 mod panic;
@@ -207,6 +208,7 @@ mod process;
 mod random;
 mod rounded;
 mod rvalue;
+mod shown;
 mod sort;
 mod split;
 mod streams;
@@ -224,6 +226,7 @@ mod unchanging;
 mod unions;
 mod view;
 mod warnings;
+mod wide;
 mod written;
 
 use source::Span;
@@ -235,6 +238,11 @@ pub use functions_of_eight::without_masks;
 pub use helpers::{FindHelper, Helper};
 pub use module::Module;
 pub use written::Written;
+
+/// The symbol of the method that writes a struct as text, `__str__` or `__repr__`, when its class
+/// has one (decision 0108): the one for a value inside another when the flag is set. The type
+/// checker knows it; the application passes it to [`Module::shown_by`] through a callback.
+pub type ShownBy<'a, 'db> = dyn Fn(&types::Nominal<'db>, bool) -> Option<String> + 'a;
 
 /// One test of a test program, as [`Module::tests`] takes it: the symbol of its function, and the
 /// error types the function can raise.
@@ -251,6 +259,9 @@ pub struct ClassNames {
     pub class: String,
     /// A struct's field names, or an enum's member names, in declaration order.
     pub members: Vec<String>,
+    /// The position of the field that `print` writes in place of the value, unquoted: the message
+    /// of an error whose class has no `__str__` (decision 0108).
+    pub message: Option<usize>,
 }
 
 /// The `__del__` of a struct's class, which a drop of the struct calls before it drops the

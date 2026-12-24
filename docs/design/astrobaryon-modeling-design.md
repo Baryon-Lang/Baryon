@@ -51,7 +51,7 @@ These facts constrain every option. Each was checked on `main` on 2026-12-20.
 - **Functions are compile-time arguments** ([decision
   0026](../decisions/0026-functions-as-arguments.md)). A module-level function passed to a
   `Callable` parameter is compiled into the callee. A `Callable` cannot be stored in a struct field,
-  a list or a return value, and there are no lambdas or closures.
+  a list or a return value, and a `lambda` is only an argument of a call.
 - **Units are compile-time first** ([decisions 0059](../decisions/0059-units-compile-time-first.md)
   and [0078](../decisions/0078-units-syntax.md)). `Quantity[u.K]` is a type; a quantity of the same
   kind converts where a unit is named. A run-time unit, for units known only when the program runs,
@@ -240,7 +240,7 @@ fitted = fitter(model, x, y, tied=same_width)
 - Checked at compile time: a tie of the wrong model type does not compile.
 - Departure: the function sits on the fitter's call, not on the parameter, so a model does not
   carry its ties from one fit to the next. AstroPy's lambdas do not port as written in any
-  option, since Baryon has no lambdas; each becomes a named function.
+  option, since Baryon keeps no lambda in a field; each becomes a named function.
 
 **B. Functions stored in struct fields (idea I.90).** A new record amends decision 0026: a
 `Callable` may be stored, as a function pointer called indirectly. `Parameter.tied` then holds

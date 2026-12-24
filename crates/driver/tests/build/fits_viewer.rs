@@ -106,7 +106,7 @@ placed.fits (60, 80) ['x 40, y 30', 'Value 399.7152', '13:11:34.20 -01:21:55.9']
 No value ['', '', '']
 packed.fits.fz (60, 80) ['x 40, y 30', 'Value 399.7152', '']
 No value ['', '', '']
-cube.fits ValueError(message='no image of two axes')
+cube.fits no image of two axes
 ['Star at x 3.00, y 4.00', 'Flux 50 +- 2', 'Sky 1 a pixel']
 plain.fits.gz is gzipped: unpack it first, with gunzip
 (99.0, 105.10817500963319)

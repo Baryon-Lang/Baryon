@@ -123,6 +123,8 @@ impl<'db> Builder<'db> {
         self.enter();
         self.return_value(default);
         self.leave(default);
+        // A lambda's `Owned` parameters, and what a comprehension names, end here.
+        self.drop_all(default);
         self.terminate(TerminatorKind::Return, default);
     }
 

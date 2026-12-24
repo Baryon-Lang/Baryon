@@ -181,16 +181,23 @@ def time(system: str, field: str, cell: str) -> Raises[None, OSError]:
         print(error.message)
 
 
-def place(system: str, prefix: str) -> Raises[None, OSError]:
-    """Prints the position of a file in the frame `system`, or why it has none."""
+def place(system: str, prefix: str, second: str = "c") -> Raises[None, OSError]:
+    """Prints the position of a file in the frame `system`, with `dec` in that of the `ID`
+    `second`, or why it has none."""
     text = f"<VOTABLE version=\"1.4\"><RESOURCE>{system}<TABLE>"
     for name in prefix.split(" "):
-        text += f"<FIELD name=\"place.{name}\" datatype=\"double\" unit=\"deg\" ref=\"c\"/>"
+        reference = second.copy() if name == "dec" else "c"
+        text += f"<FIELD name=\"place.{name}\" datatype=\"double\" unit=\"deg\""
+        text += f" ref=\"{reference}\"/>"
     text += "<DATA><TABLEDATA><TR><TD>120.5</TD><TD>-20</TD></TR></TABLEDATA></DATA>"
     Path("x.vot").write_text(text + "</TABLE></RESOURCE></VOTABLE>")
     try:
         read: DataFrame[Star] = Table.read("x.vot")
         print(read.place.icrs.ra.deg, read.place.icrs.dec.deg)
+        for one in read.place:
+            seen = one.obstime
+            if seen is not None:
+                print("seen", seen.scale, seen.jyear)
     except ValueError as error:
         print(error.message)
 
@@ -232,8 +239,15 @@ def main() -> Raises[None, OSError | ValueError]:
     place("<COOSYS ID=\"c\" system=\"galactic\"/>", "ra dec")
     place("<COOSYS ID=\"c\" system=\"eq_FK5\" equinox=\"nan\"/>", "ra dec")
     place("<COOSYS ID=\"c\" system=\"ecl_FK5\"/>", "ra dec")
+    place("<COOSYS ID=\"c\" system=\"ICRS\" epoch=\"J2016.0\"/>", "ra dec")
+    place("<COOSYS ID=\"c\" system=\"ICRS\" epoch=\"2015.5\"/>", "ra dec")
+    place("<COOSYS ID=\"c\" system=\"ICRS\" epoch=\"soon\"/>", "ra dec")
     place("", "ra dec")
     place("", "x y")
+    first = "<COOSYS ID=\"c\" system=\"ICRS\"/>"
+    place(first + "<COOSYS ID=\"d\" system=\"eq_FK5\" equinox=\"B1950\"/>", "ra dec", "d")
+    place("<COOSYS ID=\"c\" system=\"FK5\"/>"
+        + "<COOSYS ID=\"d\" system=\"eq_FK5\" equinox=\"2000.0\"/>", "ra dec", "d")
     try:
         when = DataFrame([Transit(Time(1.7e9, format="unix", scale="utc"), 1.0)])
         Table.write(when, "y.vot")
@@ -276,8 +290,15 @@ x.vot: the column 'transit' has no scale of time: it names no `TIMESYS` of the f
 x.vot: the column 'place' is in the frame 'galactic', which has no 'ra'; its parts are 'l' and so on
 x.vot: the column 'place' has the equinox 'nan', not a year
 x.vot: the column 'place' is in the frame 'ecl_FK5', not read yet
+[120.5] [-20.]
+seen tt 2016.0
+[120.5] [-20.]
+seen tt 2015.5
+x.vot: the column 'place' has the epoch 'soon', not a year
 x.vot: the column 'place' has no frame: 'place.ra' names no `COOSYS` of the file; read its parts and make a `SkyCoord` of them
 x.vot: the table has no column 'place'; it has place.x, place.y
+x.vot: the column 'place' is in two frames: 'place.ra' in 'ICRS' and 'place.dec' in 'eq_FK5' of B1950
+[120.49999341] [-19.99999395]
 y.vot: the column 'transit' holds times in the format 'unix', which a VOTable does not have; make them again in days, `Time(t.mjd, format="mjd", scale=t.scale)`
 y.vot: the column 'place' holds positions in the frame 'barycentricmeanecliptic', which a VOTable does not have; transform them first, with `place.icrs`
 False

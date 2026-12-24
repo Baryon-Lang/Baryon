@@ -3,12 +3,8 @@ with `apply_separation` from `utils/_coords.py`: an image's limiting flux and ma
 the scatter of the flux in circular apertures placed at random on its blank sky. Internal to
 `photutils.utils`, which re-exports it.
 
-Photutils draws the apertures from NumPy's `default_rng(seed)`, a PCG64 generator, which Baryon
-does not have. Here they come from Baryon's `Philox` generator, which draws what NumPy's
-`Generator(Philox(key=seed))` draws: the pixels by Floyd's algorithm over uniform draws, and
-each position's shift within its pixel by one uniform draw an axis. So a seed places other
-apertures than in Photutils, and the depth differs by the scatter of a random sample; from the
-same apertures, every number has Photutils' bits.
+The apertures are placed by NumPy's `default_rng(seed)`, as Photutils places them, so a seed gives
+Photutils' apertures, fluxes and depth.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -26,10 +22,9 @@ from astrobaryon_stats_nan import numbers
 from ndimage_morphology import binary_dilation
 from photutils_calc import default_clip
 from photutils_errors import circular_footprint
-from photutils_noise import generator
 from photutils_photometry import aperture_sums, circle_shape
 from photutils_shapes import CircularAperture
-from random import Philox
+from random import Generator, default_rng
 from spatial_kdtree import KDTree
 
 
@@ -59,7 +54,7 @@ class ImageDepth(Struct):
     n_apertures: int  # the apertures in each iteration
     n_iters: int  # the iterations
     overlap: bool  # whether apertures may overlap
-    seed: int | None  # the generator's seed, or None for the clock's
+    seed: int | None  # the generator's seed, or None for the system's
     zeropoint: f64  # the magnitude of a flux of 1
     sigma_clip: SigmaClip | None  # the clipper of the fluxes, or None
     dilate_radius: int  # `ceil(aper_radius + mask_pad)`: how far apertures keep clear
@@ -139,7 +134,7 @@ class ImageDepth(Struct):
         wanted = self.n_apertures
         if not self.overlap:
             wanted = int(min(1.5 * float(self.n_apertures), 0.1 * float(count)))
-        draws = generator(self.seed)
+        draws = default_rng(self.seed)
         apertures: list[CircularAperture] = []
         used: Array[int, 1] = Array.zeros(self.n_iters, dtype=int)
         all_fluxes: list[Array[f64, 1]] = []
@@ -243,29 +238,19 @@ def _checked(aper_radius: f64, mask_pad: f64, n_apertures: int, n_iters: int) ->
 
 
 def random_positions(
-    centres: Array[f64, 2], count: int, draws: InOut[Philox],
+    centres: Array[f64, 2], count: int, draws: InOut[Generator],
 ) -> Raises[Array[f64, 2], ValueError]:
     """`count` of the rows of `centres`, none twice, each shifted by a uniform draw in
-    [-0.5, 0.5) on each axis: the pixels by Floyd's algorithm, pixel `min(floor(u (j + 1)), j)`
-    for `j` from `n - count` to `n - 1`, or `j` itself when that one is taken, then the shifts,
-    `x` before `y` for each position. Raises `ValueError` with Photutils' message when `count`
-    is above the number of centres."""
+    [-0.5, 0.5) on each axis, `x` before `y`. Raises `ValueError` with Photutils' message when
+    `count` is above the number of centres."""
     total = centres.shape[0]
     if count > total:
         raise ValueError("Too many apertures for given unmasked area")
-    taken: Array[bool, 1] = Array.zeros(total, bool)
-    chosen: Array[int, 1] = Array.zeros(count, dtype=int)
+    chosen = draws.choice(total, count, replace=False)
+    found = draws.uniform(-0.5, 0.5, size=(count, 2))
     for k in range(count):
-        j = total - count + k
-        pick = min(int(draws.uniform() * float(j + 1)), j)
-        if taken[pick]:
-            pick = j
-        taken[pick] = True
-        chosen[k] = pick
-    found: Array[f64, 2] = Array.zeros((count, 2))
-    for k in range(count):
-        found[k, 0] = centres[chosen[k], 0] + (-0.5 + 1.0 * draws.uniform())
-        found[k, 1] = centres[chosen[k], 1] + (-0.5 + 1.0 * draws.uniform())
+        found[k, 0] += centres[chosen[k], 0]
+        found[k, 1] += centres[chosen[k], 1]
     return found
 
 

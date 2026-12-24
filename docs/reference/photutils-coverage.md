@@ -16,7 +16,8 @@ Each name is one of:
 
 Photutils-Baryon keeps Photutils' module, class, function and argument names (the chief
 designer, 2026-12-09); [the plan](../design/photutils-roadmap.md) says how each part maps onto
-Baryon and in what order the rows are built.
+Baryon and in what order the rows are built. [Photutils' user
+guide, in Baryon](photutils-user-guide.md) goes through its examples page by page.
 
 
 ## `photutils`
@@ -276,7 +277,7 @@ Baryon and in what order the rows are built.
 | --- | --- | --- |
 | `CutoutImage` | Mapped | [`CutoutImage`](photutils-utils.md#cutoutimage); always a copy |
 | `DeblendWarning` | Mapped | [`DeblendWarning`](photutils-segmentation.md#deblending) |
-| `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); other random apertures for a seed (Baryon's `Philox` generator); the clipper as the second argument; no progress bar |
+| `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); the clipper as the second argument; no progress bar |
 | `NoDetectionsWarning` | Mapped | [`NoDetectionsWarning`](photutils-detection.md#for-photutils-users) |
 | `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of |
 | `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row; equal distances ordered by index |

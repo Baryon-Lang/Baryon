@@ -1,0 +1,26 @@
+# `__format__` gets the text after the colon, and `""` without one; `!r`, `!s` and `print` do not
+# call it. Python writes the same for the same class.
+class Length(Struct):
+    value: f64
+    unit: str
+
+    def __str__(self) -> str:
+        return f"{self.value} long {self.unit}"
+
+    def __repr__(self) -> str:
+        return f"<{self.value} {self.unit}>"
+
+    def __format__(self, specification: str) -> str:
+        return f"[{specification}] {self.value} {self.unit}"
+
+
+def made(k: f64) -> Length:
+    return Length(k, "m")
+
+
+def main() -> None:
+    a = Length(1.5, "km")
+    width = 7
+    print(a, f"{a}", f"{a:.2f}|{a:latex}|{a:>{width}}", f"{a!r:>12}|{a!s}|{a=}|{a=:.1f}|{a = !s}")
+    print(f"{made(2.0):x} {made(3.0)} {[made(4.0)]}", str(a))
+    print(rf"{a:\d}", f"{a:\t}")

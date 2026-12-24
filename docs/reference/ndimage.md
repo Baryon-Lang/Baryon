@@ -94,7 +94,7 @@ take a line, `Array[f64, 1]`, and filter an image along one `axis`, the last by 
 | `laplace(input, mode="reflect", cval=0.0)` | The second differences along both axes, added |
 | `gaussian_laplace(input, sigma, mode="reflect", cval=0.0, truncate=4.0, radius=None)`, `gaussian_gradient_magnitude(...)` | The Laplacian, or the steepness, of the image smoothed by a Gaussian first |
 | `generic_filter(input, function, size, ...)` | `function`, a function of a line of the neighbours' values in the box or under `footprint`, called for each pixel |
-| `binary_dilation(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask grown by `structure`, the four edge neighbours by default, `iterations` times or, below 1, until it stops growing; `mask` says which pixels may change |
+| `binary_dilation(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask grown by `structure`, the four edge neighbours by default, `iterations` times or, below 1, until it stops growing; `mask` says which pixels may change. Here and in the three below, `structure` is a mask, or whole numbers whose nonzero ones count |
 | `binary_erosion(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask shrunk by `structure`: a pixel stays True where every neighbour the structure names is True |
 | `binary_opening(input, structure, iterations=1, origin=0, mask=None, border_value=0)`, `binary_closing(...)` | Erosion then dilation, which drops small patches, or dilation then erosion, which closes small gaps |
 | `binary_fill_holes(input, structure, origin=0)` | A mask with the False patches that do not reach the image's edge turned True |
@@ -166,8 +166,10 @@ either. `correlate`, `convolve`, their `1d` forms and the Gaussian and edge filt
 the rank filters, the maximum and minimum filters of a box, `zoom`, `shift`, `rotate`,
 `affine_transform`, the first round of a dilation or erosion of a mask, and
 `distance_transform_edt` share the rows of all but a small image among every core. A rank filter
-of an image looks at the whole window for each pixel, a few times over; one of a line keeps the
-window sorted, so its cost grows far more slowly with `size`. Repeating a dilation or erosion
+of an image looks at the whole window for each pixel, a few times over. One of a line keeps a window
+below 64 values sorted as it moves; from there on it sorts each `size` values once and links them in
+order (Suomela, [arXiv:1406.1717](https://arxiv.org/abs/1406.1717)), so its cost hardly grows with
+`size`. Repeating a dilation or erosion
 whose structure holds its centre looks only at the pixels that changed in the round before, and
 `distance_transform_edt` takes a few steps per pixel however far the distances are. A
 `generic_filter` calls its function once per pixel with a fresh line of the neighbours.

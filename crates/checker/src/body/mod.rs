@@ -79,6 +79,7 @@ mod fits_update;
 mod flow;
 mod formatted;
 mod frame_agg_forms;
+mod frame_building;
 mod frame_csv;
 mod frame_describe;
 mod frame_distinct;
@@ -89,12 +90,14 @@ mod frame_group_methods;
 mod frame_groups;
 mod frame_join_keys;
 mod frame_joins;
+mod frame_members;
 mod frame_missing;
 mod frame_parquet;
 mod frame_rows;
 mod frame_schema;
 mod frame_sort;
 mod frame_stack;
+mod frame_whole;
 mod frames;
 mod function_instances;
 mod function_notes;
@@ -113,7 +116,9 @@ mod integrate;
 mod item_equality;
 mod iterable_lists;
 mod joining;
+mod keys;
 mod keyword_overloads;
+mod lambdas;
 mod lent;
 mod library;
 mod list_copies;
@@ -130,12 +135,14 @@ mod methods;
 mod module_calls;
 mod moved_fields;
 mod moves;
+mod named_set_methods;
 mod nearness;
 mod netcdf;
 mod netcdf_writing;
 mod npy;
 mod number_builtins;
 mod number_conversions;
+mod numbered_loops;
 mod numbers;
 mod numpy_names;
 mod open_values;
@@ -164,6 +171,7 @@ mod reductions;
 pub(crate) mod relations;
 mod selection;
 mod sequences;
+mod sets;
 mod several_targets;
 mod shared;
 mod shown_parameters;
@@ -201,8 +209,8 @@ mod written_constructors;
 use crate::lower::Lowerer;
 use crate::outline::Entry;
 use database::{Definition, File, Package};
-pub(crate) use dicts::key_error as dict_key_error;
 pub(crate) use files::literal as string_literal;
+pub(crate) use keys::{Holder, key_error};
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Signature, Type, TypeDb, TypeKind, TypedBody};
@@ -417,6 +425,9 @@ struct Body<'db> {
     /// Arguments checked ahead of the call that takes them, in source order, with their types
     /// (the `source_order` module).
     checked_early: BTreeMap<NodeId, Type<'db>>,
+    /// While a lambda's expression is checked rather than a function's body, what it reads and
+    /// raises (the `lambdas` module).
+    lambda: Option<lambdas::Lambda<'db>>,
 }
 
 impl<'db> Body<'db> {

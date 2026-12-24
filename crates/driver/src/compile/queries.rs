@@ -123,15 +123,7 @@ pub(super) fn written<'db>(
         &shorter
     };
     let item = *wanted.item(db);
-    // A default's function raises what the function it belongs to declares.
-    let owner = owner(db, package, item);
-    let raises = match &db.declaration(owner).declaration {
-        Declaration::Function(signature) => match signature.returns.kind(db) {
-            TypeKind::Fallible { errors, .. } => errors.as_slice(),
-            _ => &[],
-        },
-        _ => &[],
-    };
+    let raises = raises(db, package, item);
     let declared = declared(db, package);
     let names = names(db, package);
     let symbol =
@@ -153,6 +145,8 @@ pub(super) fn written<'db>(
     let mut module = llvm_backend::Module::new(db, &sources, &declared, &names, &symbol);
     module.destructors(&destructor);
     module.copiers(&copier);
+    let shown_by = shown_by(db, package);
+    module.shown_by(&shown_by);
     let compile = |outlined: &Body<'db>, reductions: &[mir::ReductionOperator]| {
         kernels::compile(db, settings, &declared, outlined, reductions)
     };
@@ -178,6 +172,30 @@ pub(super) fn written<'db>(
                 None => at(db, item, unsupported.to_string()),
             }),
     )
+}
+
+/// The errors the function `item` raises, in order: those its signature lists, those of the
+/// function a default belongs to, or those a lambda's expression can fail with.
+fn raises<'db>(db: &'db dyn TypeDb, package: Package, item: Item<'db>) -> &'db [types::Type<'db>] {
+    let returns = if let Some(function) = functions::around_lambda(db, item) {
+        let lambda = db.body(function).expression(item.name(db));
+        lambda.and_then(|lambda| match lambda.kind(db) {
+            TypeKind::Function { callable, .. } => match callable.kind(db) {
+                TypeKind::Callable { returns, .. } => Some(*returns),
+                _ => None,
+            },
+            _ => None,
+        })
+    } else {
+        match &db.declaration(owner(db, package, item)).declaration {
+            Declaration::Function(signature) => Some(signature.returns),
+            _ => None,
+        }
+    };
+    match returns.map(|returns| returns.kind(db)) {
+        Some(TypeKind::Fallible { errors, .. }) => errors,
+        _ => &[],
+    }
 }
 
 /// The text of `file` up to the end of the line holding the byte at `end`: the part of the
@@ -349,8 +367,13 @@ fn shown<'db>(db: &'db dyn TypeDb, package: Package, ty: types::Type<'db>) -> St
 }
 
 /// The symbol of `item` without type arguments, from its file's functions; empty for an item
-/// that is no function.
+/// that is no function. A lambda's is that of the function around it, then its number there
+/// (the decision 0026 amendment of 2026-12-23).
 fn base_symbol<'db>(db: &'db dyn TypeDb, package: Package, item: Item<'db>) -> String {
+    if let Some(function) = functions::around_lambda(db, item) {
+        let function = base_symbol(db, package, function);
+        return format!("{function}:lambda{}", functions::lambda_number(db, item));
+    }
     file_functions(db, package, item.file(db))
         .iter()
         .find_map(|function| {
@@ -427,8 +450,20 @@ fn copiers<'db>(db: &'db dyn TypeDb, package: Package) -> impl Fn(&Nominal<'db>)
     }
 }
 
+/// The symbol of the `__str__` or `__repr__` that writes each struct of `package` as text, when
+/// its class has one (decision 0108): the one for a value inside another when the flag is set.
+pub(super) fn shown_by<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+) -> impl Fn(&Nominal<'db>, bool) -> Option<String> {
+    move |nominal, inside| {
+        checker::shown_by(db, package, nominal, inside)
+            .map(|item| symbol(db, package, item, &nominal.arguments))
+    }
+}
+
 /// The names `print` writes for each struct or enum of `package`: the class's name, then its
-/// fields' or members' names in declaration order.
+/// fields' or members' names in declaration order, and which field is an error's text.
 pub(super) fn names<'db>(
     db: &'db dyn TypeDb,
     package: Package,
@@ -451,6 +486,7 @@ pub(super) fn names<'db>(
                 .display(db)
                 .to_string(),
             members,
+            message: checker::message_of(db, package, nominal),
         }
     }
 }

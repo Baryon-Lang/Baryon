@@ -1,6 +1,6 @@
 # 0036. Files and processes use Python's names, built natively in the runtime
 
-Status: Accepted
+Status: Accepted, amended 2026-12-02, 2026-12-09 and 2026-12-23
 Date: 2026-11-10
 Roadmap: 1.13.6
 
@@ -362,3 +362,36 @@ ra = Array.frombuffer(rows, f64, count=n, offset=8, stride=20, byteorder=">")
   they are. No element type holds a byte order: `">f8"` as a type of its own was the option
   not chosen, since every array operation would then have to know about it.
 - Positional, they follow `count` and `offset`, as `stride` and `byteorder`.
+
+## Amendment, 2026-12-23: the everyday functions of `os.path`, and `time.sleep`
+
+The chief designer agreed on 2026-12-23 to add the everyday Python forms that first programs miss,
+on the condition that none slows the language down (roadmap 1.7.92). Two of them touch this record.
+
+- **`os.path`** gains `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, `abspath`,
+  `isabs`, `expanduser`, `exists`, `isfile` and `isdir`, which the amendment of 2026-12-02 left to
+  `Path`. A `Path` answers the same questions, but programs written for Python call these, and each
+  was an error. They are written in Baryon, in the library's `os.path` file, on what `Path` and
+  `os` already build, so the runtime gains nothing. Each takes a `str` or a `Path`.
+- **`time.sleep(seconds)`** is one call of the runtime. A negative or NaN wait is a panic and not a
+  `ValueError`, as `sys.exit(256)` is: it is a mistake in the program, and raising would ask for a
+  `try` around every wait.
+
+A program that uses neither compiles as before.
+
+## Amendment, 2026-12-24: finding files and making directories through a `Path`
+
+Whole programs written for AstroPy start by going over a folder:
+`for path in sorted(Path("raw").glob("*.fits")):`, after `out.mkdir(parents=True, exist_ok=True)`.
+None of the three built, so each such program stopped at its first lines (roadmap 1.7.107).
+
+- `path.glob(pattern)` matches what Python 3.13's does, wildcards, `**`, hidden files and
+  symbolic links included, and gives a `list[Path]`, as `iterdir()` does. It is a
+  `Raises[list[Path], OSError]`, though only a path that is not UTF-8 raises: Python treats a
+  directory it cannot read as empty, and so does this.
+- **It gives the paths sorted**, and each once. Python gives the order the system lists files in,
+  so the same program stacks images in another order on another machine. Sorting costs little
+  beside reading the directories.
+- `path.mkdir(parents=False, exist_ok=False)` is Python's without `mode`.
+- `sorted` and `sort` order a list of paths part by part, as Python orders two paths. `<` between
+  two paths is not built.

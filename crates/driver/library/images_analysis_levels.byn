@@ -1,0 +1,357 @@
+"""Brightness levels for the `images.analysis` module (roadmap 4.8.42): scikit-image 0.26.0's
+`histogram`, `cumulative_distribution`, `equalize_hist`, `rescale_intensity`, `adjust_gamma`,
+`adjust_log`, `adjust_sigmoid`, `img_as_float`, `img_as_ubyte` and `rgb2gray`.
+
+A picture's numbers mean what scikit-image takes them to mean: `u8` runs from 0 to 255, `f64`
+from 0.0 to 1.0. A histogram of whole numbers has one bin for each number from the smallest to
+the largest; one of floats has `nbins` bins of equal width.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp, inf, log2
+
+import stats
+
+# How much of the light of red, green and blue the eye sees (Rec. 709, as scikit-image rounds it).
+_RED: Final = 0.2125
+_GREEN: Final = 0.7154
+_BLUE: Final = 0.0721
+
+
+def flat(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The pixels of `image` in row-by-row order, as a new array."""
+    pixels: Array[f64, 1] = Array.zeros(image.shape[0] * image.shape[1])
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            pixels[i * image.shape[1] + j] = image[i, j]
+    return pixels
+
+
+def checked_pixels(rows: int, columns: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a picture without a pixel, which has no smallest or largest one."""
+    if rows == 0 or columns == 0:
+        raise ValueError("the image has no pixels")
+
+
+def histogram(
+    image: Array[u8, 2], nbins: int = 256,
+) -> Raises[tuple[Array[int, 1], Array[f64, 1]], ValueError]:
+    """How many pixels have each number, and the numbers: one bin for each from the darkest pixel
+    to the brightest, whatever `nbins` is, as scikit-image counts whole numbers. Raises
+    `ValueError` for a picture without a pixel. One pass over the picture."""
+    checked_pixels(image.shape[0], image.shape[1])
+    counts: Array[int, 1] = Array.zeros(256, dtype=int)
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            counts[int(image[i, j])] += 1
+    first = int(image.min())
+    last = int(image.max())
+    return counts[first:last + 1].copy(), Array.arange(first, last + 1).astype(f64)
+
+
+def histogram(
+    image: Array[f64, 2], nbins: int = 256,
+) -> Raises[tuple[Array[int, 1], Array[f64, 1]], ValueError]:
+    """How many pixels fall in each of `nbins` bins of equal width between the darkest pixel and
+    the brightest, and the middle of each bin. Raises `ValueError` for a picture without a pixel
+    or with NaN or infinity in it, for fewer than one bin, and for more than the numbers between
+    the two can part."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if nbins < 1:
+        raise ValueError("`bins` must be positive, when an integer")
+    low = image.min()
+    high = image.max()
+    if not high - low < inf:
+        raise ValueError("autodetected range of the image is not finite")
+    width = (high - low) / f64(nbins)
+    if high > low and (high - width == high or low + width == low):
+        raise ValueError(f"Too many bins for data range. Cannot create {nbins} finite-sized bins.")
+    counts, edges = stats.histogram(flat(image), nbins)
+    middles = (edges[:nbins] + edges[1:]) / 2.0
+    return counts, middles
+
+
+def _running_share(counts: Array[int, 1]) -> Array[f64, 1]:
+    """The share of all the pixels that lie in each bin or a darker one."""
+    totals = counts.cumsum()
+    share = totals.astype(f64)
+    return share / share[len(share) - 1]
+
+
+def cumulative_distribution(
+    image: Array[u8, 2], nbins: int = 256,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The share of the pixels as dark as each level or darker, and the levels: `histogram` added
+    up and divided by the number of pixels."""
+    counts, middles = histogram(image, nbins)
+    return _running_share(counts), middles
+
+
+def cumulative_distribution(
+    image: Array[f64, 2], nbins: int = 256,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The share of the pixels in each bin or a darker one, and the middles of the bins."""
+    counts, middles = histogram(image, nbins)
+    return _running_share(counts), middles
+
+
+def equalize_hist(
+    image: Array[u8, 2], nbins: int = 256,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` with its brightness spread evenly from 0 to 1: each pixel becomes the share of the
+    pixels as dark as it or darker, so a flat grey picture gains contrast. Raises `ValueError`
+    for a picture without a pixel."""
+    share, _ = cumulative_distribution(image, nbins)
+    first = int(image.min())
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        for j in range(image.shape[1]):
+            result[i, j] = share[int(image[i, j]) - first]
+    return result
+
+
+def equalize_hist(
+    image: Array[f64, 2], nbins: int = 256,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` with its brightness spread evenly from 0 to 1, by the straight lines between the
+    shares at the middles of `nbins` bins. A bisection of the bins for each pixel."""
+    share, middles = cumulative_distribution(image, nbins)
+    values = Array.interp(flat(image), middles, share)
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        for j in range(image.shape[1]):
+            result[i, j] = values[i * image.shape[1] + j]
+    return result
+
+
+def _between(
+    image: Array[f64, 2], low: f64, high: f64, bottom: f64, top: f64,
+) -> Array[f64, 2]:
+    """`image` clipped to `low` and `high`, then stretched to run from `bottom` to `top`; clipped
+    to those instead when `low` equals `high`."""
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        for j in range(image.shape[1]):
+            value = min(max(image[i, j], low), high)
+            if low != high:
+                value = (value - low) / (high - low)
+                value = value * (top - bottom) + bottom
+            else:
+                value = min(max(value, bottom), top)
+            result[i, j] = value
+    return result
+
+
+def rescale_intensity(
+    image: Array[u8, 2], in_range: tuple[f64, f64] | None = None,
+) -> Raises[Array[u8, 2], ValueError]:
+    """`image` stretched so that the two levels of `in_range`, or the darkest and the brightest
+    pixel, become 0 and 255; what lies outside them is cut to them. Raises `ValueError` for a
+    picture without a pixel, or a range that is not finite."""
+    return rescale_intensity(image, in_range, (0.0, 255.0)).astype(u8)
+
+
+def rescale_intensity(
+    image: Array[u8, 2], in_range: tuple[f64, f64] | None, out_range: tuple[f64, f64],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` stretched so that `in_range`, or the darkest and the brightest pixel for `None`,
+    becomes `out_range`, as floats."""
+    return rescale_intensity(image.astype(f64), in_range, out_range)
+
+
+def rescale_intensity(
+    image: Array[f64, 2], in_range: tuple[f64, f64] | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` stretched so that the two levels of `in_range`, or the darkest and the brightest
+    pixel, become 0 and 1, or -1 and 1 when the lower level is below 0."""
+    checked_pixels(image.shape[0], image.shape[1])
+    low = image.min() if in_range is None else in_range[0]
+    return rescale_intensity(image, in_range, (0.0 if low >= 0.0 else -1.0, 1.0))
+
+
+def rescale_intensity(
+    image: Array[f64, 2], in_range: tuple[f64, f64] | None, out_range: tuple[f64, f64],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` stretched so that `in_range`, or the darkest and the brightest pixel for `None`,
+    becomes `out_range`. Raises `ValueError` where a level is NaN or infinite; scikit-image
+    warns and gives a picture of NaN."""
+    checked_pixels(image.shape[0], image.shape[1])
+    low = image.min()
+    high = image.max()
+    if in_range is not None:
+        low, high = in_range
+    bottom, top = out_range
+    if not (abs(high - low) < inf and abs(top - bottom) < inf):
+        raise ValueError("the intensity levels must be finite")
+    return _between(image, low, high, bottom, top)
+
+
+def _not_negative(image: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Raises `ValueError` when a pixel is below 0."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if image.min() < 0.0:
+        raise ValueError(
+            "Image Correction methods work correctly only on images with non-negative values. "
+            "Use rescale_intensity first."
+        )
+
+
+def _through(image: Array[u8, 2], table: Array[u8, 1]) -> Array[u8, 2]:
+    """Each pixel replaced by the entry of `table` at its level."""
+    result: Array[u8, 2] = Array.zeros((image.shape[0], image.shape[1]), dtype=u8)
+    for i in prange(image.shape[0]):
+        for j in range(image.shape[1]):
+            result[i, j] = table[int(image[i, j])]
+    return result
+
+
+def adjust_gamma(
+    image: Array[u8, 2], gamma: f64 = 1.0, gain: f64 = 1.0,
+) -> Raises[Array[u8, 2], ValueError]:
+    """`gain * image ** gamma`, on levels counted from 0 to 1: a `gamma` above 1 darkens, one
+    below 1 brightens, black and white staying as they are. Raises `ValueError` for a `gamma`
+    below 0 or a `gain` that is not finite."""
+    if gamma < 0.0:
+        raise ValueError("Gamma should be a non-negative real number.")
+    table: Array[u8, 1] = Array.zeros(256, dtype=u8)
+    levels = Array.linspace(0.0, 1.0, 256)
+    for level in range(256):
+        value = min(255.0 * gain * levels[level] ** gamma, 255.0)
+        if value != value:
+            raise ValueError("gamma and gain must be numbers")
+        table[level] = u8(round(max(value, 0.0)))
+    return _through(image, table)
+
+
+def adjust_gamma(
+    image: Array[f64, 2], gamma: f64 = 1.0, gain: f64 = 1.0,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`gain * image ** gamma`. Raises `ValueError` for a `gamma` or a pixel below 0."""
+    if gamma < 0.0:
+        raise ValueError("Gamma should be a non-negative real number.")
+    _not_negative(image)
+    return image ** gamma * gain
+
+
+def _log_level(value: f64, gain: f64, inv: bool) -> f64:
+    """The logarithmic correction of a level from 0 to 1, or with `inv` its opposite."""
+    if inv:
+        return (2.0 ** value - 1.0) * gain
+    return log2(1.0 + value) * gain
+
+
+def adjust_log(
+    image: Array[u8, 2], gain: f64 = 1.0, inv: bool = False,
+) -> Raises[Array[u8, 2], ValueError]:
+    """`gain * log2(1 + image)` on levels counted from 0 to 1, which brightens the shadows, or with
+    `inv` `gain * (2 ** image - 1)`, which darkens them; fractions of a level are dropped. Raises
+    `ValueError` when `gain` takes a level outside 0 to 255, where scikit-image wraps it round."""
+    table: Array[u8, 1] = Array.zeros(256, dtype=u8)
+    for level in range(256):
+        table[level] = _byte(_table_log(f64(level), gain, inv))
+    return _through(image, table)
+
+
+def _table_log(level: f64, gain: f64, inv: bool) -> f64:
+    """`_log_level` for a level from 0 to 255, multiplied in scikit-image's order."""
+    if inv:
+        return (2.0 ** (level / 255.0) - 1.0) * 255.0 * gain
+    return log2(1.0 + level / 255.0) * 255.0 * gain
+
+
+def _byte(value: f64) -> Raises[u8, ValueError]:
+    """`value` without its fraction, or `ValueError` when no byte holds it."""
+    if not (value > -1.0 and value < 256.0):
+        raise ValueError("the gain takes a level outside 0 to 255")
+    return u8(value)
+
+
+def adjust_log(
+    image: Array[f64, 2], gain: f64 = 1.0, inv: bool = False,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`gain * log2(1 + image)`, or with `inv` `gain * (2 ** image - 1)`. Raises `ValueError` for a
+    pixel below 0."""
+    _not_negative(image)
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        for j in range(image.shape[1]):
+            result[i, j] = _log_level(image[i, j], gain, inv)
+    return result
+
+
+def _sigmoid(value: f64, cutoff: f64, gain: f64, inv: bool) -> f64:
+    """The S-shaped curve through one half at `cutoff`, or with `inv` one less it."""
+    share = 1.0 / (1.0 + exp(gain * (cutoff - value)))
+    return 1.0 - share if inv else share
+
+
+def adjust_sigmoid(
+    image: Array[u8, 2], cutoff: f64 = 0.5, gain: f64 = 10.0, inv: bool = False,
+) -> Raises[Array[u8, 2], ValueError]:
+    """`1 / (1 + exp(gain * (cutoff - image)))` on levels counted from 0 to 1: more contrast about
+    `cutoff`, the more the larger `gain` is; with `inv`, the negative of that. Fractions of a level
+    are dropped. Raises `ValueError` for a `cutoff` or `gain` that is NaN."""
+    table: Array[u8, 1] = Array.zeros(256, dtype=u8)
+    for level in range(256):
+        table[level] = _byte(_sigmoid(f64(level) / 255.0, cutoff, gain, inv) * 255.0)
+    return _through(image, table)
+
+
+def adjust_sigmoid(
+    image: Array[f64, 2], cutoff: f64 = 0.5, gain: f64 = 10.0, inv: bool = False,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`1 / (1 + exp(gain * (cutoff - image)))`. Raises `ValueError` for a pixel below 0."""
+    _not_negative(image)
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        for j in range(image.shape[1]):
+            result[i, j] = _sigmoid(image[i, j], cutoff, gain, inv)
+    return result
+
+
+def img_as_float(image: Array[u8, 2]) -> Array[f64, 2]:
+    """The levels 0 to 255 as floats from 0 to 1."""
+    return image.astype(f64) * (1.0 / 255.0)
+
+
+def img_as_float(image: Array[u8, 3]) -> Array[f64, 3]:
+    """The levels 0 to 255 of a colour picture as floats from 0 to 1."""
+    return image.astype(f64) * (1.0 / 255.0)
+
+
+def img_as_ubyte(image: Array[f64, 2]) -> Raises[Array[u8, 2], ValueError]:
+    """The levels 0 to 1 as bytes from 0 to 255, each the nearest one. Raises `ValueError` with
+    scikit-image's message for a pixel outside -1 to 1; one below 0 becomes 0."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if not (image.min() >= -1.0 and image.max() <= 1.0):
+        raise ValueError("Images of type float must be between -1 and 1.")
+    return (image * 255.0).round().clip(0.0, 255.0).astype(u8)
+
+
+def img_as_ubyte(image: Array[f64, 3]) -> Raises[Array[u8, 3], ValueError]:
+    """The levels 0 to 1 of a colour picture as bytes from 0 to 255, each the nearest one."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if not (image.min() >= -1.0 and image.max() <= 1.0):
+        raise ValueError("Images of type float must be between -1 and 1.")
+    return (image * 255.0).round().clip(0.0, 255.0).astype(u8)
+
+
+def rgb2gray(image: Array[f64, 3]) -> Raises[Array[f64, 2], ValueError]:
+    """The brightness of a colour picture, `0.2125 * red + 0.7154 * green + 0.0721 * blue`. Raises
+    `ValueError` unless each pixel has three numbers; drop an alpha channel with
+    `image[:, :, :3]`."""
+    if image.shape[2] != 3:
+        raise ValueError(f"the image must have 3 channels, not {image.shape[2]}")
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        for j in range(image.shape[1]):
+            result[i, j] = _RED * image[i, j, 0] + _GREEN * image[i, j, 1] + _BLUE * image[i, j, 2]
+    return result
+
+
+def rgb2gray(image: Array[u8, 3]) -> Raises[Array[f64, 2], ValueError]:
+    """The brightness of a colour picture of bytes, from 0 to 1."""
+    return rgb2gray(img_as_float(image))

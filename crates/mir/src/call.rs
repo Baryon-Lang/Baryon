@@ -149,6 +149,13 @@ pub enum Builtin {
     /// `f64`. It draws the generator's next 64-bit output `u` and gives `(u >> 11) * 2**-53`, a
     /// float in `[0, 1)`, as `NumPy`'s `Generator.random()` does. The call cannot fail.
     Uniform,
+    /// The full product of two whole numbers with a carry added, `a * b + c`: three arguments,
+    /// each a `u64` passed `Owned`; the destination is a `tuple[u64, u64]`, the high 64 bits of
+    /// the 128 and then the low 64. The result always fits, so nothing is checked in any build
+    /// and the call cannot fail. It is one multiplication and one addition of the processor:
+    /// numbers of several words are multiplied, and with `b` of 1 added, by passing the high
+    /// half on as the next carry. Only the standard library's own files can write it.
+    CarryingProduct,
     /// Compares two `str`s as Python orders them, by code point with a prefix first: two
     /// arguments, each a `str` passed `Borrow`, or `Owned` for a literal; the destination has type
     /// `i64` and gets -1 when the first comes first, 0 when they are equal and 1 when the second
@@ -211,6 +218,13 @@ pub enum Builtin {
     /// position at or after the argument that holds an entry, or -1 when none does. A loop over a
     /// `dict` starts at 0 and passes one past each position it visits. The call cannot fail.
     DictNext,
+    /// `s.pop()` on a set, a `dict` whose values take no memory: one argument, the `dict` passed
+    /// `InOut`; the destination has the key type and receives the key of the newest entry, the
+    /// last in insertion order, moved out. The entry is gone, at the same cost at any size, and
+    /// the other entries keep their positions. The values must own no memory, since the call
+    /// leaves the entry's value undropped. An empty one panics with `pop from an empty set`, the
+    /// message of Python's `KeyError`; the call cannot fail otherwise.
+    SetPop,
     /// `len(sys.argv)`, how many command-line arguments the program was started with, the
     /// program itself included (decision 0036): no arguments; the destination has type `i64`.
     /// Lowering builds `sys.argv` from it and [`Argument`](Self::Argument). The call cannot fail.
@@ -255,6 +269,11 @@ pub enum Builtin {
     /// jump when the system's date is set, so time a computation with
     /// [`MonotonicClock`](Self::MonotonicClock) instead. The call cannot fail.
     WallClock,
+    /// `time.sleep(seconds)` (roadmap 1.7.92): one argument, an `f64` passed `Owned`; the
+    /// destination has type `None`. The thread that calls it waits that long, or a little longer,
+    /// and uses no processor time. A negative number of seconds, a NaN and one too large for the
+    /// system's clock panic.
+    Sleep,
     /// Sorts a `list` in place, for `sorted(values)` (roadmap 1.13.13): two arguments, the list
     /// passed `InOut` and a `bool` passed `Owned`, set to sort from the largest; the destination
     /// has type `None`. The elements are numbers, `bool`s or `str`s, which Python orders: numbers
@@ -383,6 +402,7 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::Pop.name(), "list.pop");
     /// assert_eq!(mir::Builtin::Philox.name(), "random.Philox");
     /// assert_eq!(mir::Builtin::Uniform.name(), "Philox.uniform");
+    /// assert_eq!(mir::Builtin::CarryingProduct.name(), "carrying product");
     /// assert_eq!(mir::Builtin::ContainsStr.name(), "str in");
     /// assert_eq!(mir::Builtin::CharacterStr.name(), "str character");
     /// assert_eq!(mir::Builtin::Text(mir::TextMethod::Split).name(), "str.split");
@@ -390,6 +410,7 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::Exit.name(), "sys.exit");
     /// assert_eq!(mir::Builtin::MonotonicClock.name(), "time.monotonic");
     /// assert_eq!(mir::Builtin::WallClock.name(), "time.time");
+    /// assert_eq!(mir::Builtin::Sleep.name(), "time.sleep");
     /// assert_eq!(mir::Builtin::Sort.name(), "sorted");
     /// assert_eq!(mir::Builtin::Copy.name(), "copy through a type parameter");
     /// assert_eq!(mir::Builtin::FromBuffer.name(), "Array.frombuffer");
@@ -424,6 +445,7 @@ impl Builtin {
             Self::Pop => "list.pop",
             Self::Philox => "random.Philox",
             Self::Uniform => "Philox.uniform",
+            Self::CarryingProduct => "carrying product",
             Self::CompareStr => "str comparison",
             Self::ContainsStr => "str in",
             Self::LengthStr => "len of str",
@@ -434,6 +456,7 @@ impl Builtin {
             Self::DictInsert => "dict insert",
             Self::DictRemove => "dict remove",
             Self::DictNext => "dict iteration",
+            Self::SetPop => "set pop",
             Self::ArgumentCount => "len of sys.argv",
             Self::Argument => "sys.argv item",
             Self::EnvironmentGet => "os.environ.get",
@@ -441,6 +464,7 @@ impl Builtin {
             Self::Exit => "sys.exit",
             Self::MonotonicClock => "time.monotonic",
             Self::WallClock => "time.time",
+            Self::Sleep => "time.sleep",
             Self::Sort => "sorted",
             Self::Copy => "copy through a type parameter",
             Self::FromBuffer => "Array.frombuffer",

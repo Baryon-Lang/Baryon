@@ -1,5 +1,6 @@
 //! Python's everyday built-in functions (roadmap 1.7.69 and 1.7.71). `any` and `all`
 //! are the `generators` module's, and `divmod` and `pow` the `number_builtins` module's.
+//! `_carrying_product`, which only the library can name, is the `random` module's.
 //! `chr(code)` and `ord(character)` are
 //! [`TextMethod::FromCode`] and [`TextMethod::CodeOf`] calls, which panic for a number that is
 //! no character and for text that is not one character.
@@ -29,6 +30,10 @@ impl Builder<'_> {
             }
             ("pow", &[base, exponent]) => {
                 self.power_call(place.clone(), (base, exponent), node);
+                return true;
+            }
+            ("_carrying_product", &[a, b, carry]) => {
+                self.carrying_product(place.clone(), [a, b, carry], node);
                 return true;
             }
             ("chr", &[code]) => {

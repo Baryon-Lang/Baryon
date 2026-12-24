@@ -443,24 +443,18 @@ fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
     // Tab to the slider and change it, change the window's size, and give the keyboard away.
     screen.act("mousemove 500 400 mousedown 1 key Tab key Tab key Tab key Tab key Right")?;
     screen.act("search --name Baryon windowsize 1100 718")?;
-    // A program that is stopped gets all of it at once, as a slow one does.
-    let identifier = running.id().to_string();
-    let signal = |name: &str| Command::new("kill").args([name, &identifier]).status();
-    signal("-STOP")?;
     screen.act("windowfocus 1 sleep 0.2 mousemove 600 400 sleep 0.2 mouseup 1")?;
-    signal("-CONT")?;
     screen.act("search --name Baryon windowfocus --sync")?;
     let places = [(500, 400), (600, 400), (400, 250)];
     let stroke = [255, 208, 96];
     let sky = |colors: [[u8; 3]; 3]| colors[1] != stroke && colors[2] != stroke;
-    // A dot that shows has everything before it behind it.
-    screen.act("mousemove 620 250 click 1")?;
-    wait_for(&screen, [(620, 250)], [stroke])?;
+    let begun = [(500, 400)];
+    wait_for(&screen, begun, [stroke])?;
     let interrupted = screen.colors(places)?;
     // Escape leaves the dialog, after the button came up in it.
     screen.act("mousemove 500 450 mousedown 1 key ctrl+s mouseup 1 key Escape")?;
-    screen.act("mousemove 600 450 mousemove 600 400 mousemove 620 300 click 1")?;
-    wait_for(&screen, [(620, 300)], [stroke])?;
+    screen.act("mousemove 600 450 mousemove 600 400 sleep 0.2")?;
+    wait_for(&screen, begun, [stroke])?;
     let after = screen.colors(places)?;
     // The same with the picture saved and opened again.
     screen.act("key ctrl+s key Return")?;

@@ -211,6 +211,15 @@ def binary_dilation(
     return binary_dilation(input, _cross(), iterations, mask, border_value, origin)
 
 
+def binary_dilation(
+    input: Array[bool, 2], structure: Array[int, 2], iterations: int = 1,
+    mask: Array[bool, 2] | None = None, border_value: int = 0, origin: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """The same with `structure` as numbers, whose nonzero points count, such as Photutils'
+    `circular_footprint`."""
+    return binary_dilation(input, structure != 0, iterations, mask, border_value, origin)
+
+
 def binary_erosion(
     input: Array[bool, 2], structure: Array[bool, 2], iterations: int = 1,
     mask: Array[bool, 2] | None = None, border_value: int = 0, origin: int = 0,
@@ -232,6 +241,14 @@ def binary_erosion(
     return binary_erosion(input, _cross(), iterations, mask, border_value, origin)
 
 
+def binary_erosion(
+    input: Array[bool, 2], structure: Array[int, 2], iterations: int = 1,
+    mask: Array[bool, 2] | None = None, border_value: int = 0, origin: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """The same with `structure` as numbers, whose nonzero points count."""
+    return binary_erosion(input, structure != 0, iterations, mask, border_value, origin)
+
+
 def binary_opening(
     input: Array[bool, 2], structure: Array[bool, 2], iterations: int = 1, origin: int = 0,
     mask: Array[bool, 2] | None = None, border_value: int = 0,
@@ -248,6 +265,14 @@ def binary_opening(
 ) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
     """`input` opened by the cross of a pixel's four edge neighbours."""
     return binary_opening(input, _cross(), iterations, origin, mask, border_value)
+
+
+def binary_opening(
+    input: Array[bool, 2], structure: Array[int, 2], iterations: int = 1, origin: int = 0,
+    mask: Array[bool, 2] | None = None, border_value: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """The same with `structure` as numbers, whose nonzero points count."""
+    return binary_opening(input, structure != 0, iterations, origin, mask, border_value)
 
 
 def binary_closing(
@@ -267,6 +292,14 @@ def binary_closing(
 ) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
     """`input` closed by the cross of a pixel's four edge neighbours."""
     return binary_closing(input, _cross(), iterations, origin, mask, border_value)
+
+
+def binary_closing(
+    input: Array[bool, 2], structure: Array[int, 2], iterations: int = 1, origin: int = 0,
+    mask: Array[bool, 2] | None = None, border_value: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """The same with `structure` as numbers, whose nonzero points count."""
+    return binary_closing(input, structure != 0, iterations, origin, mask, border_value)
 
 
 def binary_fill_holes(

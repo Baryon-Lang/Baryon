@@ -38,6 +38,7 @@ impl<'db> Body<'db> {
             SyntaxKind::BooleanOperation => self.boolean(node),
             SyntaxKind::Compare => self.compare(node),
             SyntaxKind::Conditional => self.conditional(node, expected),
+            SyntaxKind::Lambda => self.lambda(node, expected),
             SyntaxKind::Tuple => self.tuple(node, self.inside_optional(expected)),
             SyntaxKind::List => self.list(node, self.inside_optional(expected)),
             SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
@@ -48,14 +49,15 @@ impl<'db> Body<'db> {
             SyntaxKind::DictionaryComprehension => {
                 self.dict_comprehension(node, self.inside_optional(expected))
             }
+            SyntaxKind::Set => self.set_display(node, self.inside_optional(expected)),
+            SyntaxKind::SetComprehension => {
+                self.set_comprehension(node, self.inside_optional(expected))
+            }
             SyntaxKind::Generator => self.generator(node),
             _ => {
                 // Constructs a later slice types, or the syntax check rejects: their parts are
                 // still checked.
                 let children: Vec<NodeId> = self.tree.children(node).collect();
-                if self.tree.kind(node) == SyntaxKind::SetComprehension {
-                    self.comprehensions(node);
-                }
                 for child in children {
                     if self.tree.kind(child).is_expression()
                         && self.tree.kind(child) != SyntaxKind::Comprehension
@@ -254,6 +256,7 @@ impl<'db> Body<'db> {
                         item,
                         type_arguments: Vec::new(),
                         callable,
+                        captures: Vec::new(),
                     },
                 )
             }
@@ -331,7 +334,7 @@ impl<'db> Body<'db> {
             vec![index]
         };
         if let &TypeKind::Dict { key, value } = base.kind(self.db) {
-            return self.dict_subscript(node, (key, value), &indices);
+            return self.keyed_item(node, base, (key, value), &indices);
         }
         let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
         let new_axes = indices.iter().any(|&index| is_none(index));

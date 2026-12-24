@@ -1,6 +1,6 @@
-//! `exp`, `sin` and `cos` of eight numbers at once, and the last two together, for loops the
-//! compiler vectorizes (roadmap 1.13.26 and 1.13.31). Every result has the bits of the function of
-//! one number.
+//! `exp`, `sin`, `cos`, the last two together and `pow` of eight numbers at once, for loops the
+//! compiler vectorizes (roadmap 1.13.26, 1.13.28 and 1.13.31). Every result has the bits of the
+//! function of one number.
 //!
 //! # How the bits are kept
 //!
@@ -28,9 +28,10 @@
 //!
 //! # How the lanes arrive
 //!
-//! In four vector registers of two floats each, which every x86-64 and arm64 processor has and
-//! both C calling conventions pass, so a program built for any processor can call these. Through
-//! memory, four small stores read back as two wide loads would cost more than the arithmetic.
+//! In four vector registers of two floats each, eight for the two arguments of `pow`, which every
+//! x86-64 and arm64 processor has and both C calling conventions pass, so a program built for any
+//! processor can call these. Through memory, four small stores read back as two wide loads would
+//! cost more than the arithmetic.
 
 #[cfg(target_arch = "x86_64")]
 mod avx2;
@@ -73,6 +74,24 @@ fn finish<Result>(
     for (lane, (result, argument)) in results.iter_mut().zip(spread(arguments)).enumerate() {
         if settled >> lane & 1 == 0 {
             *result = function(argument);
+        }
+    }
+}
+
+/// [`finish`] for a `function` of two numbers, the lanes of `bases` and of `exponents`.
+#[cold]
+#[inline(never)]
+fn finish_two(
+    results: &mut [f64; LANES],
+    bases: Arguments,
+    exponents: Arguments,
+    settled: u32,
+    function: fn(f64, f64) -> f64,
+) {
+    let arguments = spread(bases).into_iter().zip(spread(exponents));
+    for (lane, (result, (base, exponent))) in results.iter_mut().zip(arguments).enumerate() {
+        if settled >> lane & 1 == 0 {
+            *result = function(base, exponent);
         }
     }
 }
@@ -148,4 +167,76 @@ lanes_function! {
     /// [`sin_and_cos`](super::sin_and_cos) of eight numbers, each sine beside its cosine in
     /// `results`: the same bits.
     sin_and_cos -> [f64; 2], sines_and_cosines, sine_beside_cosine
+}
+
+/// [`pow`](super::pow) of eight pairs of numbers, the bases in the first four registers and the
+/// exponents in the last four, written to `results`: the same bits.
+#[inline]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "an array of registers would go through memory"
+)]
+pub(crate) fn pow(
+    results: &mut [f64; LANES],
+    first: Two,
+    second: Two,
+    third: Two,
+    fourth: Two,
+    first_exponents: Two,
+    second_exponents: Two,
+    third_exponents: Two,
+    fourth_exponents: Two,
+    needed: u32,
+) {
+    #[cfg(target_arch = "x86_64")]
+    #[allow(
+        unsafe_code,
+        reason = "calls code for processor features it checked for"
+    )]
+    if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
+        // SAFETY: the processor has AVX2 and fused multiply-add, all the function needs.
+        unsafe {
+            avx2::powers(
+                results,
+                first,
+                second,
+                third,
+                fourth,
+                first_exponents,
+                second_exponents,
+                third_exponents,
+                fourth_exponents,
+                needed,
+            );
+        }
+    } else {
+        let bases = [first, second, third, fourth];
+        let exponents = [
+            first_exponents,
+            second_exponents,
+            third_exponents,
+            fourth_exponents,
+        ];
+        finish_two(results, bases, exponents, !needed, super::pow);
+    }
+    #[cfg(target_arch = "aarch64")]
+    #[allow(
+        unsafe_code,
+        reason = "calls code for a feature every arm64 processor has"
+    )]
+    // SAFETY: every processor this target runs on has NEON, all the function needs.
+    unsafe {
+        neon::powers(
+            results,
+            first,
+            second,
+            third,
+            fourth,
+            first_exponents,
+            second_exponents,
+            third_exponents,
+            fourth_exponents,
+            needed,
+        );
+    }
 }

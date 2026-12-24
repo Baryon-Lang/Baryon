@@ -19,6 +19,7 @@ pub(crate) fn shown<'db>(
             item,
             type_arguments,
             callable,
+            ..
         } => fitting(db, expected, (*item, type_arguments, *callable)),
         _ => function,
     }

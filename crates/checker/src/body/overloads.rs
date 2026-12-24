@@ -11,7 +11,8 @@
 //! kind, at a rank after one in exactly its unit. Of the overloads that fit, the one whose every
 //! argument's rank is no higher than another's wins; when none is, the call is ambiguous. When
 //! nothing fits, a number literal is also taken as the number an optional holds, so `vmin=-1`
-//! fits a `vmin: f64 | None` (roadmap 1.9.2163). A
+//! fits a `vmin: f64 | None` (roadmap 1.9.2163). A lambda fits a `Callable` of as many values as it
+//! takes, since its types come from there. A
 //! generic overload, whose bound excludes the concrete overloads' types (point 6), is chosen
 //! when no concrete one fits. The chosen overload is then checked as an ordinary call, so
 //! every error the call has is reported against it.
@@ -44,6 +45,8 @@ pub(super) struct Given<'db> {
     pub(super) climbs: bool,
     /// Whether it is a tuple written out in the call, whose quantities convert one by one.
     pub(super) tuple: bool,
+    /// How many values a lambda takes; `None` for any other argument.
+    pub(super) lambda: Option<usize>,
 }
 
 /// The kind of number literal an argument is.
@@ -370,6 +373,9 @@ impl<'db> Body<'db> {
     /// The type of the argument `node`, checked without an expected type: `type[T]` for the name
     /// of a type, which is an error anywhere but at a parameter that takes one.
     fn given_type(&mut self, node: NodeId) -> Type<'db> {
+        if self.tree.kind(node) == SyntaxKind::Lambda {
+            return self.unread_lambda();
+        }
         match self.named_class(node) {
             Some(ty) => ty,
             None => self.expression(node, None),
@@ -386,6 +392,7 @@ impl<'db> Body<'db> {
             parts: self.display_parts(node, ty),
             climbs: false,
             tuple: self.tree.kind(node) == SyntaxKind::Tuple,
+            lambda: self.lambda_values(node),
         }
     }
 
@@ -473,6 +480,9 @@ impl<'db> Body<'db> {
                 .as_ref()
                 .is_some_and(|value| listed.contains(value))
                 .then_some(0);
+        }
+        if let Some(values) = argument.lambda {
+            return self.takes_lambda(parameter, values).then_some(0);
         }
         let written = argument.value.is_some() || argument.literal != Literal::No;
         let primitive = match parameter.kind(self.db) {

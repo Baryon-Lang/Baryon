@@ -12,6 +12,10 @@
 use database::Definition;
 use std::collections::HashMap;
 
+/// The name that holds nothing: no scope binds it, each target written so is a binding of its
+/// own, and reading it is an error (decision 0113).
+pub(crate) const UNUSED: &str = "_";
+
 /// What kind of code a scope belongs to. Only the kind decides who can see in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScopeKind {

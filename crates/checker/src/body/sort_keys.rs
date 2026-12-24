@@ -23,9 +23,10 @@ impl<'db> Body<'db> {
 
     /// The type of `value`, given as `key=`, before [`sorted_by`](Self::sorted_by) checks it.
     /// A built-in, `len` or `str.lower`, has no value of its own, which is an error anywhere
-    /// else, so its type here is the unknown one.
+    /// else, so its type here is the unknown one, and so is a lambda's, whose parameter's type is
+    /// the element's.
     pub(super) fn sort_key(&mut self, value: NodeId) -> Type<'db> {
-        if self.names_built_in(value) {
+        if self.names_built_in(value) || self.tree.kind(value) == SyntaxKind::Lambda {
             return self.lowerer.unknown();
         }
         self.expression(value, None)
@@ -44,6 +45,13 @@ impl<'db> Body<'db> {
         if relations::is_unknown(self.db, element) {
             return result;
         }
+        let found = if self.tree.kind(value) == SyntaxKind::Lambda {
+            let found = self.lambda_of(value, (&[element], &[Mode::Borrow]), None);
+            self.typed.expressions.insert(Key(value), found);
+            found
+        } else {
+            found
+        };
         if self.built_in_key(value, element) {
             return result;
         }
@@ -148,7 +156,8 @@ impl<'db> Body<'db> {
             let hint = "complex numbers have no order; sort by their moduli, `key=abs`";
             self.lowerer
                 .error(node, &message, "complex numbers", Some(hint));
-        } else if !self.has_order(item) && !relations::is_open(self.db, item) {
+        } else if !self.has_order(item) && !self.is_path(item) && !relations::is_open(self.db, item)
+        {
             let message = format!("`{callee}` of a `{}` is not built yet", self.show(list));
             let hint = "a list of numbers, `bool`s, `str`s or tuples of those can be sorted; give \
                         `key=` for any other";
@@ -182,6 +191,7 @@ impl<'db> Body<'db> {
                 item: Item::new(self.db, self.lowerer.package, file, name),
                 type_arguments,
                 callable,
+                captures: Vec::new(),
             },
         );
         self.typed.expressions.insert(Key(value), ty);

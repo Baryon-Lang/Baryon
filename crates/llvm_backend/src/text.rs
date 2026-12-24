@@ -7,10 +7,11 @@
 //! code needs to know about it.
 
 use crate::Unsupported;
-use crate::function::Function;
+use crate::function::{Function, block_label};
+use crate::late_loops::place_type;
 use crate::print::{CAPTURE, Form};
 use crate::ty::Number;
-use mir::{Piece, Place};
+use mir::{Argument, BlockId, Piece, Place};
 use types::{FormatSpec, Type, TypeKind};
 
 /// The LLVM type of a `str` value.
@@ -71,10 +72,44 @@ impl Function<'_, '_, '_> {
     }
 }
 
-impl Function<'_, '_, '_> {
+impl<'db> Function<'_, '_, 'db> {
+    /// Writes `text += piece` ([`TextMethod::Append`](mir::TextMethod::Append)) and goes to
+    /// `target`: the runtime adds the piece to the end of the `str` at the text's address.
+    pub(crate) fn text_append(
+        &mut self,
+        arguments: &[Argument<'db>],
+        target: BlockId,
+    ) -> Result<(), Unsupported> {
+        let [Argument::InOut(text), piece] = arguments else {
+            return Err(Unsupported::new("`str +=` with these arguments"));
+        };
+        let (bytes, length) = self.text_argument(piece)?;
+        let (address, _) = self.place(text)?;
+        self.declare(
+            "baryon_rt_text_append",
+            "declare void @baryon_rt_text_append(ptr, ptr, i64) nounwind",
+        );
+        self.line(&format!(
+            "call void @baryon_rt_text_append(ptr {address}, ptr {bytes}, i64 {length})"
+        ));
+        self.line(&format!("br label %{}", block_label(target)));
+        Ok(())
+    }
+
     /// The new, owned `str` that `pieces` build, through the runtime's string builder: one call
-    /// per piece, then one that hands the bytes over (the `Format` rvalue).
+    /// per piece, then one that hands the bytes over (the `Format` rvalue). A `str` alone, which is
+    /// how `text.copy()` arrives, is copied in one call instead.
     pub(crate) fn format(&mut self, pieces: &[Piece]) -> Result<String, Unsupported> {
+        if let [Piece::Value(place, spec)] = pieces
+            && *spec == FormatSpec::default()
+            && place_type(self.types, self.body, place)
+                .is_some_and(|ty| matches!(ty.kind(self.types.db), TypeKind::Str))
+        {
+            let (address, ty) = self.place(place)?;
+            if let Some(value) = self.load(&address, ty)? {
+                return Ok(self.copy_text(&value));
+            }
+        }
         self.declare(
             "baryon_rt_text_new",
             "declare ptr @baryon_rt_text_new() nounwind",
@@ -187,28 +222,16 @@ impl Function<'_, '_, '_> {
         ))
     }
 
-    /// A new, owned `str` holding the bytes of the `str` value `value`, as `copy()` makes one:
-    /// one piece through the runtime's string builder, so the copy owns a buffer of its own
-    /// even when `value` points at a constant.
+    /// A new, owned `str` holding the bytes of the `str` value `value`, as `copy()` makes one,
+    /// so the copy owns a buffer of its own even when `value` points at a constant.
     pub(crate) fn copy_text(&mut self, value: &str) -> String {
-        self.declare(
-            "baryon_rt_text_new",
-            "declare ptr @baryon_rt_text_new() nounwind",
-        );
-        let builder = self.emit("call ptr @baryon_rt_text_new()");
         let (bytes, length) = self.text_parts(value);
-        self.append(
-            &builder,
-            "str",
-            &format!("ptr {bytes}, i64 {length}"),
-            "null",
-        );
         self.declare(
-            "baryon_rt_text_finish",
-            &format!("declare {TEXT} @baryon_rt_text_finish(ptr) nounwind"),
+            "baryon_rt_text_copy",
+            &format!("declare {TEXT} @baryon_rt_text_copy(ptr, i64) nounwind"),
         );
         self.emit(&format!(
-            "call {TEXT} @baryon_rt_text_finish(ptr {builder})"
+            "call {TEXT} @baryon_rt_text_copy(ptr {bytes}, i64 {length})"
         ))
     }
 

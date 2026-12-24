@@ -6,7 +6,7 @@
 //! literal shows nothing. The sweep closes that gap by generating the programs instead:
 //!
 //! - A *kind* is a type that owns memory, such as `str` built at run time, `list[str]`, a dict,
-//!   an `Array`, a struct with a `str` and a list, a union of structs, a tuple, or a struct that
+//!   a set, an `Array`, a struct with a `str` and a list, a union of structs, a tuple, or a struct that
 //!   holds itself (decision 0076). Every value a kind makes is new, built from a number, never a
 //!   literal.
 //! - A *site* is one place values go through: a temporary borrowed by a call, a conditional
@@ -50,7 +50,7 @@ struct Kind {
     size: &'static str,
 }
 
-/// Every kind the sweep covers: text, lists, dicts and arrays, structs, unions and tuples that
+/// Every kind the sweep covers: text, lists, dicts, sets and arrays, structs, unions and tuples that
 /// hold them, an optional, containers nested two deep, a struct whose class has `__del__`
 /// (decision 0063), alone and in a list, a generic `Copy` struct holding a list, which moves
 /// (decision 0090), and an array on a GPU (decision 0093), whose program builds everywhere and
@@ -206,6 +206,13 @@ const KINDS: &[Kind] = &[
         size: "len(v.value)",
     },
     Kind {
+        name: "set",
+        annotation: "set[str]",
+        new: r#"{f"k{@}", f"j{@}"}"#,
+        show: &["for name in v:", "    print(name)"],
+        size: "len(v)",
+    },
+    Kind {
         name: DEVICE_ARRAY,
         annotation: "DeviceArray[f64, 1]",
         new: "on_device(@)",
@@ -223,6 +230,7 @@ const SITES: &[&str] = &[
     include_str!("../fixtures/ownership/conditional_parts.byn"),
     include_str!("../fixtures/ownership/loops.byn"),
     include_str!("../fixtures/ownership/containers.byn"),
+    include_str!("../fixtures/ownership/sets.byn"),
     include_str!("../fixtures/ownership/calls.byn"),
     include_str!("../fixtures/ownership/call_fields.byn"),
     include_str!("../fixtures/ownership/errors.byn"),
@@ -232,6 +240,8 @@ const SITES: &[&str] = &[
     include_str!("../fixtures/ownership/operators.byn"),
     include_str!("../fixtures/ownership/quantities.byn"),
     include_str!("../fixtures/ownership/items.byn"),
+    include_str!("../fixtures/ownership/appending.byn"),
+    include_str!("../fixtures/ownership/lambdas.byn"),
 ];
 
 /// Sites that fail today for every kind, each with the bug and who owns its fix. They are left
@@ -482,13 +492,14 @@ sweeps! {
     ownership_of_linked_list => 15,
     ownership_of_boxed_optional => 16,
     ownership_of_copy_struct_of_list => 17,
-    ownership_of_device_array => 18,
+    ownership_of_set => 18,
+    ownership_of_device_array => 19,
 }
 
 /// The kinds and the test functions agree: one test per kind.
 #[test]
 fn every_kind_has_a_test() {
-    assert_eq!(KINDS.len(), 19);
+    assert_eq!(KINDS.len(), 20);
     assert!(sites().len() > 100);
     assert!(
         KNOWN

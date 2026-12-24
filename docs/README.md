@@ -13,7 +13,12 @@ says where a newcomer, a Python programmer, and a NumPy, pandas or SciPy user sh
 [Install Baryon](guide/install.md) comes first: numbered steps for macOS and Linux, from a
 download or from source, a first program to prove the install, and troubleshooting.
 
-How to code in Baryon is taught by thirteen guide pages, read in order. CI runs every step of
+[Baryon Basics](guide/basics/README.md) is a book for people who have never programmed: 21 chapters
+from the first program to a simulation of the planets, each with recipes.
+Boxes compare every chapter with Python, and with Rust where a program's memory is the subject. CI
+runs its programs as it runs the guide's.
+
+For readers who already program, how to code in Baryon is taught by thirteen guide pages, read in order. CI runs every step of
 each as written, so every program in them builds and prints what the page shows.
 
 1. The [beginner's guide](guide/README.md) runs a first program, lets the compiler catch a
@@ -31,6 +36,8 @@ each as written, so every program in them builds and prints what the page shows.
    `math`, exact sums, random numbers, `linalg`, `fft` and `stats`.
 7. [Coming from NumPy](guide/numpy.md) puts NumPy code beside the Baryon that does the same,
    and lists what NumPy does that Baryon does not do yet, with what to write instead.
+   [NumPy's and pandas's beginner guides, line by line](guide/beginner-guides.md) is for looking
+   one line up.
 8. [Data, files and plots](guide/data-files-and-plots.md) covers `DataFrame`, files and paths,
    text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot`.
 9. [A worked analysis with DataFrame](guide/dataframes.md) writes one pandas analysis again in
@@ -65,8 +72,12 @@ each as written, so every program in them builds and prints what the page shows.
     exposures, matches them, moves each frame onto the first and stacks them.
 19. [Look at a FITS image and measure a star](guide/astronomy-viewer.md) is a FITS viewer in a
     window, to use and to change.
-16. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
+20. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
     GIMP's menus, what is not here, and brightens the dark part of a picture.
+21. [Coming from Pillow](guide/coming-from-pillow.md) goes through the jobs of Pillow's tutorial as
+    Baryon programs, and lists what is written another way.
+22. [Coming from scikit-image](guide/coming-from-scikit-image.md) does the same for finding and
+    measuring things in pictures.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.
@@ -104,6 +115,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`bench/README.md`](../bench/README.md) | The baseline benchmark suite: the kernels, how to run and record them, and the numbers Baryon must match |
 | [`bench/astrobaryon/pipelines/README.md`](../bench/astrobaryon/pipelines/README.md) | Three end-to-end AstroBaryon pipelines against AstroPy 8, stage by stage, on one core and four |
 | [`bench/astrobaryon/README.md`](../bench/astrobaryon/README.md) | The AstroBaryon prototype against AstroPy 8: what is timed, how, and the recorded numbers, slower cases included |
+| [`bench/applications/tess/README.md`](../bench/applications/tess/README.md) | The TESS period search, a whole program against the same one in AstroPy: how to run it on 1,000 real light curves, the measured times, and the planets it finds |
 | [`bench/frame_matching/README.md`](../bench/frame_matching/README.md) | `match_frames` against scikit-image on drawn planets and ground: how often each finds the shift, how accurate it is and how long it takes |
 | [`bench/star_matching/README.md`](../bench/star_matching/README.md) | `match_stars` against astroalign on the same pairs of star lists: how often each is right, wrong or gives up, how accurate it is and how long it takes |
 | [`bench/photutils/README.md`](../bench/photutils/README.md) | Photutils-Baryon against Photutils 3.1.1 on a large crowded field: backgrounds, star finding, segmentation, apertures and star fitting, on one core and four |
@@ -120,6 +132,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`design/pixinsight-roadmap.md`](design/pixinsight-roadmap.md) | PixInsight remade in Baryon: the published method behind each process, the clean-room rules, what it needs from the Photutils, GIMP, graphics and GPU rows, its library and application rows in build order, validation, and a stacking session as a Baryon program |
 | [`design/warnings-study.md`](design/warnings-study.md) | Warnings for every library port: how Python's `warnings` module is used by AstroPy, Photutils, pyerfa and SciPy, what other compiled languages do, measured loop costs, and four designs compared |
 | [`design/astrobaryon-performance-target.md`](design/astrobaryon-performance-target.md) | How much faster than AstroPy AstroBaryon can be on large telescope data, on one core and on several: three end-to-end pipelines measured stage by stage, the measured verdict on 5 and 3 times, the work that closes the gap, and the chief designer's answers to five questions |
+| [`design/tess-period-search-demo.md`](design/tess-period-search-demo.md) | The TESS period search demo for the 1.0.0 release: the data, the steps, the AstroPy program it is measured against, how its answers are checked, what is left to measure, and its rows |
 | [`design/correctly-rounded-maths-study.md`](design/correctly-rounded-maths-study.md) | Whether Baryon's `sin`, `cos`, `exp` and the rest should return the correctly rounded result: how often glibc, NumPy and Apple differ, what it costs, which libraries could supply it under which licence, and three questions for the chief designer |
 | [`design/gpu-study.md`](design/gpu-study.md) | How GPU arrays and kernels fit Baryon: device arrays as their own type, kernels from checked `prange` loops, reductions, panics and device errors, a spike on Mesa's lavapipe, and the proposal for D.28 with five questions for the chief designer |
 | [`design/windows-and-controls-study.md`](design/windows-and-controls-study.md) | Windows, input, drawing and controls for the image editor: what was measured, and a recommendation for D.30 to D.35 |

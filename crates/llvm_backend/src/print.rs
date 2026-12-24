@@ -134,6 +134,17 @@ impl<'db> Function<'_, '_, 'db> {
             TypeKind::Optional(inner) => self.print_optional(stream, value, ty, *inner, form)?,
             TypeKind::Tuple(items) => self.print_tuple(stream, value, ty, items)?,
             TypeKind::Struct(nominal) => {
+                if let Some(symbol) = (self.types.shown_by)(nominal, form == Form::Repr) {
+                    return self.print_shown(stream, value, ty, &symbol);
+                }
+                if form == Form::Print
+                    && let Some(position) = (self.types.names)(nominal).message
+                {
+                    let text = self.message_field(value, ty, position)?;
+                    let (bytes, length) = self.text_parts(&text);
+                    self.print_bytes(stream, &bytes, &length);
+                    return Ok(());
+                }
                 let fields = match (self.types.declared)(nominal) {
                     Declared::Struct(fields) => fields,
                     Declared::Enum { .. } => return Err(self.printing(ty)),
@@ -351,7 +362,7 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Prints the `length` bytes at `bytes` to `stream`.
-    fn print_bytes(&mut self, stream: u8, bytes: &str, length: &str) {
+    pub(crate) fn print_bytes(&mut self, stream: u8, bytes: &str, length: &str) {
         self.declare(
             "baryon_rt_print_str",
             "declare void @baryon_rt_print_str(i32, ptr, i64) nounwind",
