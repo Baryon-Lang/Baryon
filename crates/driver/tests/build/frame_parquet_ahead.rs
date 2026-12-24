@@ -1,11 +1,11 @@
-//! `read_parquet` decodes several columns at once (roadmap 3.14.10), built and run: more
-//! columns than one group holds come back in the frame's order, and a file with several
+//! `read_parquet` reads the columns of a frame at once (roadmap 3.14.10), built and run: ten
+//! columns of seven types come back in the frame's order, and a file with several
 //! damaged columns gives the error of the frame's first one, as reading one after the other
 //! does.
 
 use super::examples::prints;
 
-/// Writes ten columns of 5,000 rows, more than the reader decodes one at a time, and reads
+/// Writes ten columns of 5,000 rows, more than the reader reads one after the other, and reads
 /// them in another order. Then overwrites the front half of the file, which holds the first
 /// columns, and reads a whole column before two damaged ones, and that column alone.
 const PROGRAM: &str = r#"
@@ -99,6 +99,6 @@ hurt.parquet: the pages of the column 'c' are damaged
 ";
 
 #[test]
-fn columns_decoded_at_once_keep_their_order_and_their_errors() {
+fn columns_read_at_once_keep_their_order_and_their_errors() {
     prints("parquet-ahead", PROGRAM, PRINTED).unwrap();
 }

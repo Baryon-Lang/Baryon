@@ -503,9 +503,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and give an alpha, and `Image.save_all` writes animated GIFs. A program's own `images.byn` must be
   renamed. The module is a preview, whose names and forms may still change (roadmap 4.6.3, 4.6.4,
   4.6.5, 4.6.13, 4.8.2.3, 4.8.12.3, 4.8.19).
-- Faster: `DataFrame.read_parquet` decodes up to eight columns at once. A million orders of eight
-  columns are read in 0.058 s where they took 0.110. It needs room for up to eight decoded columns
-  besides the frame, where it needed one ([Cost](docs/reference/parquet-files.md#cost), roadmap
+- Faster: `DataFrame.read_parquet` reads the columns at once, each on a core of its own. A million
+  orders of eight columns are read in 0.040 s on 4 cores where they took 0.110. It needs room for
+  one more column on each core besides the frame, where it needed one in all ([Cost](docs/reference/parquet-files.md#cost), roadmap
   3.14.10).
 - Faster: `df.to_parquet` works on every core and writes the same file. A million orders of eight
   columns take 0.20 s where they took 0.40 ([Cost](docs/reference/parquet-files.md#cost), roadmap

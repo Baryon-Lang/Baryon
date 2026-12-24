@@ -33,7 +33,6 @@ from frame_fits import fits_codes, fits_first_table, fits_table_plan
 from frame_fits_columns import fits_table_optional_f64, fits_table_read
 from frame_fits_whole import fits_table_optional_i64, fits_table_optional_str
 from frame_parquet import parquet_plan
-from frame_parquet_pages import Column
 from frame_parquet_text import parquet_optional_str
 from frame_parquet_types import parquet_optional_f64
 from frame_parquet_whole import parquet_optional_i64
@@ -178,19 +177,18 @@ def _fixed(
 def _parquet(path: str, names: list[str]) -> Raises[list[CatalogColumn], OSError | ValueError]:
     """The columns `names` of the Parquet file `path`: text, whole numbers or floats."""
     plan = parquet_plan(path, names)
-    ahead: list[Column] = []
     columns: list[CatalogColumn] = []
     for column in range(len(names)):
         physical = plan[3 + 4 * column]
         name = names[column].copy()
         if physical == 6:
-            got = parquet_optional_str(plan, column, path, name, ahead)
+            got = parquet_optional_str(plan, column, path, name)
             columns.append(_text(_texts(got[0][0], got[0][1], got[1])))
         elif physical == 1 or physical == 2:
-            whole = parquet_optional_i64(plan, column, path, name, ahead)
+            whole = parquet_optional_i64(plan, column, path, name)
             columns.append(_wholes(whole[0], whole[1]))
         elif physical == 4 or physical == 5:
-            real = parquet_optional_f64(plan, column, path, name, ahead)
+            real = parquet_optional_f64(plan, column, path, name)
             columns.append(_floats(real[0], real[1]))
         else:
             raise ValueError(f"{path}: the column '{name}' holds no text and no numbers")

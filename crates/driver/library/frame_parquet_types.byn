@@ -34,8 +34,7 @@ The numbers of a column are the file's bytes read with `Array.frombuffer`, one c
 the column, so a float keeps every bit the file holds, a NaN's included.
 """
 
-from frame_parquet_ahead import parquet_next
-from frame_parquet_pages import Column
+from frame_parquet_pages import Column, parquet_column
 from math import nan
 
 
@@ -121,7 +120,6 @@ def _floats(
     column: int,
     path: str,
     name: str,
-    ahead: InOut[list[Column]],
     valid: InOut[Array[u8, 1]],
 ) -> Raises[Array[f64, 1], OSError | ValueError]:
     """The column for a field of `f64`: a `DOUBLE`, or a `FLOAT` widened. A missing value is
@@ -134,7 +132,7 @@ def _floats(
     scale = plan[5 + 4 * column] - 1000
     if (physical != 4 and physical != 5) and parquet_held(plan, column) != "decimals":
         raise ValueError(parquet_refused(plan, column, path, name, "f64"))
-    got = parquet_next(plan, column, path, name, ahead)
+    got = parquet_column(plan, column, path, name)
     rows = plan[0]
     valid = got.valid.copy()
     held = Array.zeros(0, f64)
@@ -273,20 +271,20 @@ def parquet_gap(valid: Array[u8, 1], rows: int, path: str, name: str) -> Raises[
 
 
 def parquet_f64(
-    plan: list[int], column: int, path: str, name: str, ahead: InOut[list[Column]]
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[f64, 1], OSError | ValueError]:
     """The column for a field of `f64`; a missing value is NaN, as pandas reads one."""
     valid = Array.zeros(0, u8)
-    wide = _floats(plan, column, path, name, ahead, valid)
+    wide = _floats(plan, column, path, name, valid)
     return wide
 
 
 def parquet_optional_f64(
-    plan: list[int], column: int, path: str, name: str, ahead: InOut[list[Column]]
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[f64, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `f64 | None`: its values and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    wide = _floats(plan, column, path, name, ahead, valid)
+    wide = _floats(plan, column, path, name, valid)
     return (wide, valid)
 
 
@@ -295,14 +293,13 @@ def _singles(
     column: int,
     path: str,
     name: str,
-    ahead: InOut[list[Column]],
     valid: InOut[Array[u8, 1]],
 ) -> Raises[Array[f32, 1], OSError | ValueError]:
     """The column for a field of `f32`, a `FLOAT`, with NaN under a missing value, and in
     `valid` its validity bitmap. The values are the file's bytes, read in one copy."""
     if plan[3 + 4 * column] != 4:
         raise ValueError(parquet_refused(plan, column, path, name, "f32"))
-    got = parquet_next(plan, column, path, name, ahead)
+    got = parquet_column(plan, column, path, name)
     rows = plan[0]
     valid = got.valid.copy()
     held = Array.frombuffer(got.raw, f32)
@@ -311,18 +308,18 @@ def _singles(
 
 
 def parquet_f32(
-    plan: list[int], column: int, path: str, name: str, ahead: InOut[list[Column]]
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[f32, 1], OSError | ValueError]:
     """The column for a field of `f32`; a missing value is NaN."""
     valid = Array.zeros(0, u8)
-    result = _singles(plan, column, path, name, ahead, valid)
+    result = _singles(plan, column, path, name, valid)
     return result
 
 
 def parquet_optional_f32(
-    plan: list[int], column: int, path: str, name: str, ahead: InOut[list[Column]]
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[f32, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `f32 | None`: its values and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    result = _singles(plan, column, path, name, ahead, valid)
+    result = _singles(plan, column, path, name, valid)
     return (result, valid)
