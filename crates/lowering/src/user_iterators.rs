@@ -148,7 +148,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The library's `StopIteration`, the error that ends a loop over a class's `__next__`.
-    fn stop_iteration(&self) -> Option<Type<'db>> {
+    pub(crate) fn stop_iteration(&self) -> Option<Type<'db>> {
         let file = modules(self.db, self.package).library("builtins")?;
         let tree = self.db.parse(file).tree();
         let text = file.source(self.db).text();

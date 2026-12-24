@@ -50,11 +50,11 @@ def main():
   `if`.
 - An array of rank 2 or more has the methods [`a.any()` and `a.all()`](array-methods.md#methods).
 
-## Generators in `sum`, `any` and `all`
+## Generators in `sum`, `any`, `all` and `next`
 
-A generator is a list comprehension without the square brackets. `sum`, `any` and `all` take one as
-their first argument, and use each value as the loop makes it. No list is built, so the sum of a
-billion terms needs no memory:
+A generator is a list comprehension without the square brackets. `sum`, `any`, `all` and `next` take
+one as their first argument, and use each value as the loop makes it. No list is built, so the sum
+of a billion terms needs no memory:
 
 ```python
 def main():
@@ -64,6 +64,7 @@ def main():
     print(sum(x > 3.5 for x in xs))                        # 1
     print(sum(i * j for i in range(4) for j in range(i)))  # 11
     print(sum((x for x in xs), 10.0))                      # 17.0
+    print(next((x for x in xs if x > 3.5), None))          # 4.0
 ```
 
 - **The loops** are those of a [list comprehension](collection-types.md#lists): any number of `for`
@@ -73,6 +74,9 @@ def main():
   CPython's. Of `bool`s it counts the `True`s.
 - **A start** follows the generator, which then needs brackets of its own, as in Python. The start
   may not call a function: compute it on the line before.
+- **`next` gives the first value** and ends the loops there. It needs a default, in case nothing
+  passes, and so the generator has brackets of its own. In Python the rest of the values could be
+  taken later; here they cannot, since the generator is no value.
 - **Anywhere else** a generator is a compile error, so it cannot be stored in a variable or given to
   another function. Write a list comprehension there.
 
