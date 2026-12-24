@@ -307,6 +307,45 @@ def main():
     print(command_line("Aperture photometry on a FITS image.", arguments))
 "#;
 
+/// A list given to `parse_args` is read in place of the command line, one options struct for each
+/// command, and the list can be used after; without one, `sys.argv` is read, here empty.
+#[test]
+fn a_given_list_is_read_in_place_of_the_command_line() {
+    const COMMANDS: &str = r#"
+import argparse
+
+
+class Add(Struct, Fields):
+    title: str
+    priority: str = "normal"
+
+
+class Done(Struct, Fields):
+    ids: list[int]
+
+
+class All(Struct, Fields):
+    radius: f64 = 3.0
+
+
+def main():
+    words = "Water --priority high".split()
+    task = argparse.parse_args(Add, words)
+    print(task.title, task.priority, words)
+    print(argparse.parse_args(Done, ["1", "3"]).ids)
+    print(argparse.parse_args(options=All, args=["--radius", "2"]).radius)
+    print(argparse.parse_args(All, []).radius, argparse.parse_args(All, None).radius)
+    print(argparse.parse_args(All).radius)
+"#;
+    let (_directory, program) = build("argparse-given", COMMANDS).unwrap();
+    let ran = Command::new(&program).output().unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "Water high ['Water', '--priority', 'high']\n[1, 3]\n2.0\n3.0 3.0\n3.0\n"
+    );
+}
+
 /// The tool's usage line, as its help and its errors start.
 const USAGE: &str = "usage: tool [-h] [--radius RADIUS] [--verbose] image\n";
 
