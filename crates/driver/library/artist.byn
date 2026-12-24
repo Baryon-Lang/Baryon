@@ -31,6 +31,7 @@ class Kind(Enum):
     UNSEEN = 10  # nothing: points the range shown holds, such as the tails of `quiver`'s arrows
     COLUMN = 11  # a filled band from `axvspan`, whose y are fractions of the axes' height
     ROW = 12  # a filled band from `axhspan`, whose x are fractions of the axes' width
+    STEPS = 13  # the outline of `hist`'s bars together, which hold the range as `BARS` do
 
 
 class Artist(Struct):
@@ -49,7 +50,7 @@ class Artist(Struct):
     y: Array[f64, 1]  # the y of each point, or the top of each bar, whose base is 0
     widths: Array[f64, 1]  # each bar's width; a contour's grid box, x0, x1, y0, y1; else empty
     color: str  # an SVG color, `#rrggbb`
-    linewidth: f64  # a line's width in points; 0 for no line
+    linewidth: f64  # a line's or an edge's width in points; 0 for no line
     dashes: list[f64]  # a line's on and off lengths in points; empty for a solid line
     marker: str  # the marker at each point, as `backend_svg` names them; "" for none
     markersize: f64  # a marker's size across, in points
@@ -57,6 +58,7 @@ class Artist(Struct):
     alpha: f64  # the opacity it is drawn with, from 0 to 1
     mapped: int = -1  # the place in the axes' images of the `Image` that colors each marker, or -1
     turn: int = 0  # when a legend names it: 1, after all the others, for `bar` and `errorbar`
+    edge: str = "none"  # the color of a bar's edge, `linewidth` wide, or `"none"`
 
 
 def histogram_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
@@ -122,6 +124,7 @@ class Text(Struct):
     ha: str  # `"left"`, `"center"` or `"right"`: which of its sides is at `x`
     va: str  # `"baseline"`, `"bottom"`, `"center"` or `"top"`: what is at `y`
     color: str  # its color, as `"#rrggbb"`
+    upright: bool  # whether it is turned to read upwards
 
 
 class View(Struct):
@@ -187,7 +190,10 @@ def is_line(kind: Kind) -> bool:
 
 def takes_label(kind: Kind) -> bool:
     """Whether the legend can show a `kind`: a line, markers, bars or a filled area."""
-    return is_line(kind) or kind == Kind.MARKERS or kind == Kind.BARS or is_area(kind)
+    return (
+        is_line(kind) or kind == Kind.MARKERS or kind == Kind.BARS or kind == Kind.STEPS
+        or is_area(kind)
+    )
 
 
 def is_area(kind: Kind) -> bool:
@@ -229,7 +235,7 @@ def plot_format(fmt: str) -> tuple[str, str, str]:
         if found == "C":
             while k + len(found) < len(fmt) and fmt[k + len(found)] in "0123456789":
                 found = fmt[k:k + len(found) + 1]
-        is_marker = found in ["o", ".", ",", "s", "^", "v", "D", "+", "x", "_", "|"]
+        is_marker = found in ["o", ".", ",", "s", "^", "v", "<", ">", "D", "*", "+", "x", "_", "|"]
         is_color = not is_marker and find_color(found) != ""
         assert is_style or is_marker or is_color, (
             f"{fmt!r} is not a valid format string (unrecognized character {found!r}): use a "

@@ -17,6 +17,7 @@ from math import isfinite
 from backend_bases import RendererBase
 from colors import to_rgb
 from font import Font, is_math_label, load, math_layout
+from markers import corners
 from pdf_file import code, number, text_string, write_pdf
 
 KAPPA: Final = 0.5522847498  # a quarter circle's Bezier control distance, as a fraction of r
@@ -321,8 +322,12 @@ def _marker(marker: str, half: f64) -> tuple[str, str]:
         return (f"{plus} 0 m {minus} 0 l ", "S")
     if marker == "|":
         return (f"0 {minus} m 0 {plus} l ", "S")
-    known = marker == "x"
-    assert known, f"{marker!r} is not a marker: 'o', '.', 's', '^', 'v', 'D', '+', 'x', '_' or '|'"
+    if marker != "x":
+        across, down = corners(marker, half)
+        path = "1 j "  # round joins, so that a star's points are not drawn out
+        for k in range(len(across)):
+            path += f"{number(across[k])} {number(-down[k])} " + ("m " if k == 0 else "l ")
+        return (path + "h ", "B")
     return (f"{minus} {minus} m {plus} {plus} l {minus} {plus} m {plus} {minus} l ", "S")
 
 
