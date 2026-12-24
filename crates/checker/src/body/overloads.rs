@@ -437,13 +437,11 @@ impl<'db> Body<'db> {
         if let Some(&ty) = self.checked_early.get(&node) {
             return ty;
         }
-        match self.named_class(node) {
-            Some(ty) => ty,
-            None => {
-                let floats = self.mixed_floats(node);
-                self.expression(node, floats)
-            }
+        if let Some(ty) = self.named_class(node) {
+            return ty;
         }
+        let floats = self.mixed_floats(node);
+        self.expression(node, floats)
     }
 
     /// The argument `node`, already checked to have type `ty`, as a call's overloads are
