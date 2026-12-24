@@ -1,0 +1,71 @@
+from astrobaryon.nddata import CCDData, Uncertainty
+from astrobaryon import units as u
+from astrobaryon.modeling.models import Polynomial1D
+import ccdproc
+
+
+def lines(data: Array[f64, 2], error: Uncertainty | None, mask: Array[bool, 2] | None):
+    for i, j in [(0, 0), (1, 1), (2, 3), (3, 4), (7, 8), (9, 12)]:
+        print(f"{data[i, j]:.11g}")
+        if error is not None:
+            print(f"  +- {error.array[i, j]:.11g}")
+        if mask is not None:
+            print(1 if mask[i, j] else 0)
+
+
+def show(name: str, ccd: CCDData):
+    print("==", name, ccd.data.shape, f"[{ccd.unit}]")
+    lines(ccd.data, ccd.uncertainty, ccd.mask)
+    for key in ccd.meta.keys():
+        print(key.upper())
+
+
+def made(first: int, level: f64, scale: f64) -> Raises[CCDData, ValueError]:
+    seed = first
+    image: Array[f64, 2] = Array.zeros((10, 23))
+    for i in range(10):
+        for j in range(23):
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            image[i, j] = level + scale * (float(seed) / 2147483648.0 - 0.5) + float(i)
+    return CCDData(image, unit="adu")
+
+
+def main() -> Raises[None, ValueError]:
+    raw = made(1, 500.0, 40.0)
+    raw.meta["exposure"] = 30.0
+    dev = ccdproc.create_deviation(raw, gain=1.5 * u.electron / u.adu, readnoise=5.0 * u.electron)
+    show("dev", dev)
+    g = ccdproc.gain_correct(dev, 1.5 * u.electron / u.adu)
+    show("gain", g)
+    a = ccdproc.subtract_overscan(g, overscan=g[:, 20:], overscan_axis=1)
+    show("over", a)
+    show("overmed", ccdproc.subtract_overscan(g, fits_section="[21:23, 1:10]", median=True))
+    fitted = ccdproc.subtract_overscan(g, overscan=g[:, 20:], model=Polynomial1D(1))
+    show("overmodel", fitted)
+    show("axis0", ccdproc.subtract_overscan(g, overscan=g[8:, :], overscan_axis=0))
+    t = ccdproc.trim_image(a, fits_section="[1:20, 1:10]")
+    show("trim", t)
+    show("trim2", ccdproc.trim_image(a[:, :20]))
+    bias = made(5, 20.0, 5.0)
+    bias = ccdproc.gain_correct(ccdproc.trim_image(bias[:, :20]), 1.0 * u.electron / u.adu)
+    b = ccdproc.subtract_bias(t, bias)
+    show("bias", b)
+    dark = bias.multiply(0.1)
+    dark.meta["exposure"] = 15.0
+    d = ccdproc.subtract_dark(b, dark, exposure_time="exposure", scale=True)
+    show("dark", d)
+    d2 = ccdproc.subtract_dark(
+        b, dark, dark_exposure=30.0 * u.s, data_exposure=15.0 * u.s, scale=True
+    )
+    show("dark2", d2)
+    flat = ccdproc.trim_image(made(9, 1000.0, 100.0)[:, :20])
+    show("flat", ccdproc.flat_correct(d, flat))
+    show("flatmin", ccdproc.flat_correct(d, flat, min_value=1000.0))
+    show("flatnorm", ccdproc.flat_correct(d, flat, norm_value=900.0))
+    show("photon", ccdproc.gain_correct(raw, 2.0, gain_unit="photon / adu"))
+    p = ccdproc.ccd_process(
+        raw, oscan="[21:23,1:10]", trim="[1:20, 1:10]", error=True,
+        gain=2.0 * u.electron / u.adu, readnoise=5.0 * u.electron, dark_frame=dark,
+        exposure_key="exposure", dark_scale=True, master_flat=flat,
+    )
+    show("process", p)

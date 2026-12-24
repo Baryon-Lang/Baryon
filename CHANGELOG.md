@@ -951,6 +951,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `c = text[i]` and `c = text[i:j]` with no `.copy()`: each is a new text already, and keeping one
   was an error. Programs that write `text[i].copy()` build as before and no longer make the text
   twice ([Strings](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.13.41).
+- **`ccdproc` reduces a camera's raw frames**, with the names and the numbers of ccdproc 2.5.1:
+  overscan, bias, dark, flat, gain and an uncertainty for each pixel, many frames combined to one,
+  cosmic rays and bad pixels. A part of a `CCDData` is `ccd[:, 2048:]`. The two reductions of
+  AstroPy's CCD guide are on a page in both languages
+  ([ccdproc](docs/reference/ccdproc.md), [the guide](docs/reference/ccd-reduction-guide.md),
+  roadmap 4.2.15.8).
 
 ### Changed
 

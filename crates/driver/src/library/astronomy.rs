@@ -1,7 +1,7 @@
-//! The standard library's `AstroBaryon` and `Photutils-Baryon` files, `astrobaryon*.byn` and
-//! `photutils*.byn`, kept apart from the general list so that neither passes 500 lines.
+//! The standard library's `AstroBaryon`, `Photutils-Baryon` and `ccdproc` files, `astrobaryon*.byn`,
+//! `photutils*.byn` and `ccdproc*.byn`, kept apart from the general list so that neither passes 500 lines.
 
-/// The `AstroBaryon` and `Photutils-Baryon` library files: each file's path under
+/// The `AstroBaryon`, `Photutils-Baryon` and `ccdproc` library files: each file's path under
 /// [`database::LIBRARY_ROOT`] and its text, as [`super::GENERAL`] holds the others'.
 pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon.constants",
@@ -108,6 +108,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_nddata_ccd",
     "astrobaryon_nddata_ccd_files",
     "astrobaryon_nddata_ccd_parts",
+    "astrobaryon_nddata_ccd_slice",
     "astrobaryon_nddata_cutout",
     "astrobaryon_nddata_data",
     "astrobaryon_nddata_utils",
@@ -224,6 +225,14 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils.psf_matching",
     "photutils.segmentation",
     "photutils.utils",
+    "ccdproc",
+    "ccdproc_combine",
+    "ccdproc_combiner",
+    "ccdproc_cosmic",
+    "ccdproc_lacosmic",
+    "ccdproc_pixels",
+    "ccdproc_section",
+    "ccdproc_steps",
     "photutils_anyaperture",
     "photutils_aperstats",
     "photutils_aperstats_results",
