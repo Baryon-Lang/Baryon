@@ -256,7 +256,7 @@ fn a_dataclass_is_a_struct() {
 class Dog(Struct):
     name: str
 ";
-    let expected = r#"
+    let expected = r"
 error: `@dataclass` is not needed
  --> main.byn:1:1
   |
@@ -269,6 +269,6 @@ error: undefined name `dataclass`
   |
 1 | @dataclass
   |  ^^^^^^^^^ not defined in this scope
-  = note: a class with the base `Struct` is a dataclass, with no decorator"#;
+  = note: a class with the base `Struct` is a dataclass, with no decorator";
     assert_eq!(check_one(program), expected.trim_start());
 }

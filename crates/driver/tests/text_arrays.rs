@@ -93,7 +93,6 @@ error: list items must share one type, found `str` and `f64`
   |
 9 |     wrong: Array[str, 1] = Array([1.0])
   |                                   ^^^ a different type
-  = note: a list holds values of one type; a tuple, `(1, "a")`, or a `Struct` holds different ones
 
 error: an element of an array of `str` cannot be assigned yet
   --> main.byn:10:5
