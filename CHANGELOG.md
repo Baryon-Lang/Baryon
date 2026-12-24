@@ -2340,6 +2340,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - The arguments that follow one that SciPy, matplotlib, Photutils or ccdproc has and Baryon leaves
   out are by name only in 72 more functions, so the missing one can be added without breaking a
   program (roadmap 1.14.55).
+- An array of rank 2 or more unpacks into its rows, `first, second = grid`, and into its columns
+  with `x, y = grid.T`. Each name gets a copy ([Arrays](docs/reference/arrays.md)). So
+  `t, v = Array.loadtxt(path, unpack=True)` gives each name a column of the file, as in NumPy
+  (roadmap 1.14.49).
 
 ### Fixed
 

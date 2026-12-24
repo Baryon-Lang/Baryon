@@ -10,12 +10,13 @@
 //! both counts when it differs from the number of targets. Its elements then go into a tuple,
 //! which unpacks as any other. Elements of a copy type are read, and the list stays usable;
 //! elements that own memory move out of the list, which ends empty and is dropped. A rank-1
-//! `Array` of numbers, a slice or a row included, unpacks as such a list does.
+//! `Array` of numbers, a slice or a row included, unpacks as such a list does. One of a higher
+//! rank gives each target a copy of its row (roadmap 1.14.49).
 
 use crate::builder::Builder;
 use mir::{
     Argument, BinaryOperator, Builtin, Callee, Check, Constant, Local, Operand, Place, Projection,
-    Rvalue, TerminatorKind,
+    Rvalue, SliceIndex, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
@@ -27,6 +28,13 @@ impl<'db> Builder<'db> {
             return self.swap(places, targets);
         }
         let ty = self.ty(value);
+        if self.rank(ty) > 1 {
+            let held = self.borrow(value);
+            self.enter();
+            let (rows, ty) = self.rows_as_tuple(targets, &held, ty);
+            self.unpack_place(targets, &Place::from(rows), ty);
+            return self.leave(targets);
+        }
         if let Some(element) = self.counted_element(ty) {
             if self.is_copy(element) {
                 let held = self.borrow(value);
@@ -219,6 +227,57 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(taken), Rvalue::Aggregate(ty, elements), targets);
         self.drop_later(taken);
         (taken, ty)
+    }
+
+    /// Copies of the rows of the array at `source`, of type `ty` and a rank above 1, one for each
+    /// of `targets`, in a tuple that the scope around it drops, and the tuple's type. Every copy
+    /// is made before a target is assigned, so a target may hold the array itself.
+    ///
+    /// Cost: one allocation for each row and one pass over the array.
+    fn rows_as_tuple(
+        &mut self,
+        targets: NodeId,
+        source: &Place,
+        ty: Type<'db>,
+    ) -> (Local, Type<'db>) {
+        let count = self.tree.children_with(targets, Role::Item).count();
+        self.check_unpacked_length(targets, source, ty, count);
+        let rank = self.rank(ty);
+        let element = self.element(ty);
+        let row = TypeKind::Array {
+            element,
+            rank: rank - 1,
+        };
+        let row = Type::new(self.db, row);
+        // As `Self::array_copy` chooses: the backend copies a block, a loop copies a line.
+        let block = rank > 2
+            && matches!(
+                element.kind(self.db),
+                TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+            );
+        let whole: Vec<SliceIndex> = (1..rank)
+            .map(|dimension| self.whole_dimension(source, ty, dimension, targets))
+            .collect();
+        let mut rows = Vec::new();
+        for position in (0i128..).take(count) {
+            let index = Constant::integer(self.int_type(), position);
+            let at_row = self.temporary(self.int_type(), targets);
+            let constant = Rvalue::Use(Operand::Constant(index));
+            self.assign(Place::from(at_row), constant, targets);
+            let mut entries = vec![SliceIndex::Index(at_row)];
+            entries.extend(whole.iter().cloned());
+            let view = source.clone().project(Projection::Slice(entries));
+            rows.push(Operand::Move(if block {
+                self.built_copy_of(view, row, targets)
+            } else {
+                Place::from(self.copy_view(view, row, targets))
+            }));
+        }
+        let tuple = Type::new(self.db, TypeKind::Tuple(vec![row; count]));
+        let taken = self.temporary(tuple, targets);
+        self.assign(Place::from(taken), Rvalue::Aggregate(tuple, rows), targets);
+        self.drop_later(taken);
+        (taken, tuple)
     }
 
     /// Assigns the part of the unpacked value at `source`, of type `from`, to `target`, which
