@@ -139,6 +139,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `Array.zeros` of less than 4 MiB writes its zeros at once again, so that the threads of a `prange`
   loop do not wait for each other to get its pages: finding and measuring the sources of a 512 by
   512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
+- **Faster image tools.** On a photo of 24 megapixels, text and `equalize` take an eighth of the
+  time, a brush stroke, `dilate` and `erode` a fifth, `sobel` less than half, and a layer half on
+  one core. `sobel` can differ by one level where a result lay in the middle between two, and
+  `dilate` and `erode` where two neighbours are equally light.
 
 ### What may need a change in your program
 
