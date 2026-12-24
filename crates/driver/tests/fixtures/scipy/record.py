@@ -138,12 +138,31 @@ def take_searches_as_keywords():
     optimize.basinhopping, optimize.brute = hop, search
 
 
+def seed_the_samplers():
+    """Lets `monte_carlo_test` take a seed and hand a generator to `rvs`."""
+    from scipy import stats
+
+    test = stats.monte_carlo_test
+    stats.odds_ratio = importlib.import_module("scipy.stats.contingency").odds_ratio
+
+    def seeded(data, rvs, statistic, *, rng, **options):
+        generator = np.random.default_rng(rng)
+
+        def drawn(size):
+            return np.array([rvs(generator, size[1]) for _ in range(size[0])])
+
+        return test(data, drawn, lambda x: statistic(x), **options)
+
+    stats.monte_carlo_test = seeded
+
+
 PREPARE = {
     "distributions": draw_by_inverse,
     "constraints": take_options_as_keywords,
     "gradients": take_options_as_keywords,
     "programs": take_bounds_as_a_pair,
     "searches": take_searches_as_keywords,
+    "resampling": seed_the_samplers,
     "roots": take_options_as_keywords,
 }
 """What to change in SciPy before a program runs, by the program's name."""
@@ -154,7 +173,7 @@ def record(name):
     PREPARE.get(name, lambda: None)()
     random.default_rng = np.random.default_rng
     random.Generator = np.random.Generator
-    for module in ("stats", "signal", "signal.windows", "optimize", "integrate", "fft"):
+    for module in ("stats", "signal", "signal.windows", "optimize", "integrate", "fft", "linalg"):
         sys.modules[module] = importlib.import_module(f"scipy.{module}")
     lines = []
     scope = {
