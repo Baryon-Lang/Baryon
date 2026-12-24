@@ -24,6 +24,9 @@ module is a preview: names and results may still change.
 This file only names them. The files `images_analysis_...` hold them, with their documentation.
 """
 
+from images_analysis_background import ball_kernel as ball_kernel
+from images_analysis_background import ellipsoid_kernel as ellipsoid_kernel
+from images_analysis_background import rolling_ball as rolling_ball
 from images_analysis_blobs import blob_dog as blob_dog
 from images_analysis_blobs import blob_doh as blob_doh
 from images_analysis_blobs import blob_log as blob_log
@@ -95,14 +98,17 @@ from images_analysis_noise import denoise_tv_chambolle as denoise_tv_chambolle
 from images_analysis_noise import random_noise as random_noise
 from images_analysis_patches import denoise_nl_means as denoise_nl_means
 from images_analysis_peaks import peak_local_max as peak_local_max
+from images_analysis_polar import warp_polar as warp_polar
 from images_analysis_rebuild import reconstruction as reconstruction
 from images_analysis_regions import RegionProperties as RegionProperties
 from images_analysis_regions import regionprops as regionprops
+from images_analysis_regions import regionprops_table as regionprops_table
 from images_analysis_registration import estimate_transform as estimate_transform
 from images_analysis_registration import phase_cross_correlation as phase_cross_correlation
 from images_analysis_segments import probabilistic_hough_line as probabilistic_hough_line
 from images_analysis_skeleton import skeletonize as skeletonize
 from images_analysis_superpixels import slic as slic
+from images_analysis_template import match_template as match_template
 from images_analysis_texture import graycomatrix as graycomatrix
 from images_analysis_texture import graycoprops as graycoprops
 from images_analysis_texture import local_binary_pattern as local_binary_pattern

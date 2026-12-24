@@ -293,3 +293,117 @@ def regionprops(
     """The objects of a labelled picture, with the brightness of a picture of bytes, from 0 to
     255."""
     return regionprops(label_image, intensity_image.astype(f64))
+
+
+def regionprops_table(
+    label_image: Array[int, 2], intensity_image: Array[f64, 2] | None = None,
+    properties: list[str] | None = None, separator: str = "-",
+) -> Raises[dict[str, Array[f64, 1]], ValueError]:
+    """The objects of a labelled picture measured into columns, one number for each object, in the
+    order of their labels. `properties` are names of `RegionProperties`, by default `label` and
+    `bbox`. One of several numbers gives a column for each, such as `centroid-0` and `centroid-1`,
+    with `separator` between. All are floats, labels and counts too. For a `DataFrame` make a list
+    of your own row class from `regionprops`.
+
+    Raises `ValueError` for a name that is not a number or a few of a region, such as `image`, and
+    for a picture of brightness of another shape."""
+    regions = _regions(label_image, None)
+    if intensity_image is not None:
+        regions = regionprops(label_image, intensity_image)
+    chosen = ["label", "bbox"] if properties is None else properties.copy()
+    table: dict[str, Array[f64, 1]] = {}
+    for name in chosen:
+        endings = _endings(name)
+        columns: Array[f64, 2] = Array.zeros((len(endings), len(regions)))
+        for k in range(len(regions)):
+            numbers = _numbers(regions[k], name)
+            for i in range(len(endings)):
+                columns[i, k] = numbers[i]
+        for i in range(len(endings)):
+            title = name + "".join([separator + part for part in endings[i].split()])
+            table[title] = columns[i, :].copy()
+    return table
+
+
+def regionprops_table(
+    label_image: Array[int, 2], intensity_image: Array[u8, 2],
+    properties: list[str] | None = None, separator: str = "-",
+) -> Raises[dict[str, Array[f64, 1]], ValueError]:
+    """The same with the brightness of a picture of bytes, from 0 to 255."""
+    return regionprops_table(label_image, intensity_image.astype(f64), properties, separator)
+
+
+def _endings(name: str) -> Raises[list[str], ValueError]:
+    """The places of the numbers of a property, their parts with a space between; raises
+    `ValueError` for a name that has none."""
+    if name == "bbox":
+        return ["0", "1", "2", "3"]
+    if name in ["centroid", "centroid_weighted", "inertia_tensor_eigvals"]:
+        return ["0", "1"]
+    if name == "inertia_tensor":
+        return ["0 0", "0 1", "1 0", "1 1"]
+    if name in _single_names():
+        return [""]
+    if name in ["image", "image_intensity", "coords"]:
+        raise ValueError(f"{name} is an array for each region, no column: read it in a loop")
+    raise ValueError(f"a region has no property {name}")
+
+
+def _single_names() -> list[str]:
+    """The properties that are one number."""
+    return [
+        "label", "area", "area_bbox", "area_convex", "area_filled", "axis_major_length",
+        "axis_minor_length", "eccentricity", "equivalent_diameter_area", "extent",
+        "intensity_max", "intensity_mean", "intensity_min", "orientation", "perimeter", "solidity",
+    ]
+
+
+def _numbers(region: RegionProperties, name: str) -> list[f64]:
+    """The numbers of a property that `_endings` knows."""
+    match name:
+        case "label":
+            return [f64(region.label)]
+        case "bbox":
+            return [f64(edge) for edge in region.bbox]
+        case "centroid":
+            row, column = region.centroid
+            return [row, column]
+        case "centroid_weighted":
+            row, column = region.centroid_weighted
+            return [row, column]
+        case "inertia_tensor":
+            down, both, across = region.inertia_tensor
+            return [down, both, both, across]
+        case "inertia_tensor_eigvals":
+            largest, smallest = region.inertia_tensor_eigvals
+            return [largest, smallest]
+        case "area":
+            return [region.area]
+        case "area_bbox":
+            return [region.area_bbox]
+        case "area_convex":
+            return [region.area_convex]
+        case "area_filled":
+            return [region.area_filled]
+        case "axis_major_length":
+            return [region.axis_major_length]
+        case "axis_minor_length":
+            return [region.axis_minor_length]
+        case "eccentricity":
+            return [region.eccentricity]
+        case "equivalent_diameter_area":
+            return [region.equivalent_diameter_area]
+        case "extent":
+            return [region.extent]
+        case "intensity_max":
+            return [region.intensity_max]
+        case "intensity_mean":
+            return [region.intensity_mean]
+        case "intensity_min":
+            return [region.intensity_min]
+        case "orientation":
+            return [region.orientation]
+        case "perimeter":
+            return [region.perimeter]
+        case _:
+            return [region.solidity]
