@@ -644,6 +644,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that `centroid_2dg` gives, the profiles take whole-number radii, `Array.arange(26)`, and
   `extract_stars` takes `size=25` and the whole-pixel places of `find_peaks`
   ([profiles](docs/reference/photutils-profiles.md#what-every-profile-shares), roadmap 4.7.53).
+- A rank-1 array unpacks into names, `x, y = centroid_com(data)` or `x, y = positions[0, :]`, and
+  `reshape` takes a shape held in a tuple, `noise.reshape(data.shape)`
+  ([Arrays](docs/reference/arrays.md#transpose-and-reshape), roadmap 1.7.100).
 
 ### Changed
 
