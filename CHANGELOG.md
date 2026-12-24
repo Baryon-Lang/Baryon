@@ -2300,6 +2300,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   its memory cleared when it is made, on every core, so that a `prange` loop that adds into it,
   `result[i, j] += x`, does not wait for the system: 0.020 s on four cores, 0.042 in 0.5.0
   ([Layout](docs/reference/arrays.md#layout), roadmap 2.58).
+- Smaller arrays from `Array.zeros` too, of 2.5 MiB or more: the first `prange` loop that adds into one
+  takes 0.5 ms for 640 by 640 numbers on four cores, 0.8 in 0.5.0, and 4.9 for 2048 by 2048, 8.9 in
+  0.5.0. The same holds on a Linux that is set to give no large pages (roadmap 2.59).
 
 ### Fixed
 
