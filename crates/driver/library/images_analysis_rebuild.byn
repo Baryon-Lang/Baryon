@@ -1,0 +1,111 @@
+"""Pictures rebuilt from a seed for the `images.analysis` module (roadmap 4.8.49): scikit-image
+0.26.0's `reconstruction`, by the two passes of Vincent ("Morphological grayscale reconstruction in
+image analysis", IEEE Transactions on Image Processing 2, 1993), and then from the brightest pixel
+down, so that none is raised more than once.
+
+Internal to the standard library: `images.analysis` re-exports the public name. The
+settings and messages are those of scikit-image, copyright (c) 2003-2011 the Massachusetts Institute
+of Technology, the Broad Institute and Lee Kamentsky, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from images_analysis_levels import checked_pixels
+from photutils_watershed import Entry, pop, push
+
+
+def _swept(
+    level: InOut[Array[f64, 2]], mask: Array[f64, 2], order: int, waiting: InOut[list[Entry]],
+) -> None:
+    """One pass over the picture, from its first pixel for an `order` of 1 and from its last for
+    -1. Each pixel takes the brightest level among itself and the four neighbours already passed,
+    but no more than its `mask`. A pixel that could still light one of those goes to `waiting`."""
+    rows, columns = mask.shape
+    for step in range(rows):
+        i = step if order == 1 else rows - 1 - step
+        before = i - order
+        for pace in range(columns):
+            j = pace if order == 1 else columns - 1 - pace
+            best = level[i, j]
+            if j - order >= 0 and j - order < columns:
+                best = max(best, level[i, j - order])
+            if before >= 0 and before < rows:
+                for k in range(max(j - 1, 0), min(j + 2, columns)):
+                    best = max(best, level[before, k])
+            best = min(best, mask[i, j])
+            level[i, j] = best
+            if order == 1:
+                continue
+            lights = j + 1 < columns and _lights(level, mask, best, i, j + 1)
+            if i + 1 < rows:
+                for k in range(max(j - 1, 0), min(j + 2, columns)):
+                    lights = lights or _lights(level, mask, best, i + 1, k)
+            if lights:
+                push(waiting, Entry(value=-best, age=0, index=i * columns + j))
+
+
+def _lights(level: Array[f64, 2], mask: Array[f64, 2], best: f64, i: int, j: int) -> bool:
+    """Whether a pixel of the level `best` can raise its neighbour at row `i` and column `j`."""
+    return level[i, j] < best and level[i, j] < mask[i, j]
+
+
+def _rebuilt(seed: Array[f64, 2], mask: Array[f64, 2]) -> Array[f64, 2]:
+    """`reconstruction` by dilation."""
+    rows, columns = mask.shape
+    level = seed.copy()
+    waiting: list[Entry] = []
+    _swept(level, mask, 1, waiting)
+    _swept(level, mask, -1, waiting)
+    while len(waiting) > 0:
+        brightest = pop(waiting)
+        i, j = brightest.index // columns, brightest.index % columns
+        best = level[i, j]
+        if -brightest.value < best:
+            continue  # it was raised since, and waits a second time
+        for row in range(max(i - 1, 0), min(i + 2, rows)):
+            for column in range(max(j - 1, 0), min(j + 2, columns)):
+                if _lights(level, mask, best, row, column):
+                    raised = min(best, mask[row, column])
+                    level[row, column] = raised
+                    push(waiting, Entry(value=-raised, age=0, index=row * columns + column))
+    return level
+
+
+def reconstruction(
+    seed: Array[f64, 2], mask: Array[f64, 2], method: str = "dilation",
+) -> Raises[Array[f64, 2], ValueError]:
+    """What of `mask` can be reached from `seed`: the levels of `seed` spread to their eight
+    neighbours, again and again, but nowhere above `mask`. From a seed of `mask` less a height it
+    gives the picture without its peaks, so that `mask` less it holds the peaks alone. A `method`
+    of `"erosion"` lowers the levels instead, nowhere below `mask`, which fills holes. Raises
+    `ValueError` for another `method`, shapes that differ, a seed on the wrong side of the mask,
+    and NaN. Cost: two passes over the picture, then one step through a heap for each pixel still
+    raised."""
+    if seed.shape[0] != mask.shape[0] or seed.shape[1] != mask.shape[1]:
+        raise ValueError("the seed and the mask must have the same shape")
+    checked_pixels(seed.shape[0], seed.shape[1])
+    if seed.min() != seed.min() or mask.min() != mask.min():
+        raise ValueError("the seed and the mask must not hold NaN")
+    if method == "dilation":
+        if (seed > mask).any():
+            raise ValueError(
+                "Intensity of seed image must be less than that of the mask image for "
+                "reconstruction by dilation."
+            )
+        return _rebuilt(seed, mask)
+    if method != "erosion":
+        raise ValueError(
+            f"Reconstruction method can be one of 'erosion' or 'dilation'. Got '{method}'."
+        )
+    if (seed < mask).any():
+        raise ValueError(
+            "Intensity of seed image must be greater than that of the mask image for "
+            "reconstruction by erosion."
+        )
+    return -_rebuilt(-seed, -mask)
+
+
+def reconstruction(
+    seed: Array[u8, 2], mask: Array[u8, 2], method: str = "dilation",
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for pictures of bytes. The result is floats from 0 to 255."""
+    return reconstruction(seed.astype(f64), mask.astype(f64), method)
