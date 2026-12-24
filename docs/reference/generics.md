@@ -151,7 +151,7 @@ AstroBaryon's `SkyCoord`, `Time`, `TimeDelta`, `Angle`, `Longitude` and `Latitud
 one value, so `c: SkyCoord` and `SkyCoord.from_name("M31")` read as in AstroPy.
 
 Inside a generic function, a type parameter is its own type: a `T` matches only `T`, and only the
-operations its bound allows apply to it.
+operations its bound allows apply to it. [What a bound allows](#what-a-bound-allows) lists them.
 
 - **Converting to `T`.** Under `Number` or `Float`, `T` converts one real number, an integer or
   a float of any width, as the number type it stands for would: `T(len(xs))` is `f32(len(xs))`
@@ -198,8 +198,9 @@ integer type, so `x * 0.5` needs `[T: Float]`. An integer literal of type `T` is
 not fit in `u8`". Under `VectorSpace` a literal is an `f64`, which is what scales a vector.
 
 Under `Float`, a value works as an `f32` or `f64` does: `/`, `//`, `%`, `**` and their in-place
-forms, `abs(x)`, `round(x)`, `round(x, 2)`, `min(x, 0.0)`, `max(x, y)` and the `math` functions,
-and `sum`, `min`, `max`, `sorted` and `in` of a `list[T]` or, but for `sorted`, an `Array[T, 1]`.
+forms, `divmod(x, y)`, `abs(x)`, `round(x)`, `round(x, 2)`, `min(x, 0.0)`, `max(x, y)` and the
+`math` functions, and `sum`, `min`, `max`, `sorted` and `in` of a `list[T]` or, but for `sorted`,
+an `Array[T, 1]`.
 Each gives the bits the same code gives when it is written for `f32` or `f64`.
 A start given to `sum` is a `T` too, `sum(xs, T(0))`.
 
@@ -213,14 +214,73 @@ def main():
     print(spread([0.25, -3.5, 2.0], 0.5))  # 5.5
 ```
 
-Under `Number`, `/`, `//`, `%`, `**`, `abs`, `min` and `max` wait for checking per instance
-(roadmap item 1.7.32): an integer instance checks its divisor and a float one does not, `/` gives
-an `f64` for integers, and a complex number has no order.
+### What a bound allows
 
-Two more forms build for most instances and stop the build, with an error naming roadmap item
-1.7.32, for an instance Python refuses with `TypeError`: `T(y)` where `y`'s type parameter is
-given `complex` and `T` a real type, and fill, alignment or width, `f"{x:>6}"`, on an unbounded
-`T` given a list, tuple, dict, struct, array, optional or enum.
+The bound says what the body may do with a `T`, and the compiler checks the body once against it,
+called or not:
+
+| On values of a `T` | No bound, or `Copy` | `Number` | `Float` |
+| --- | --- | --- | --- |
+| `==`, `!=`, `in`, `not in`, `xs.index(x)`, `xs.count(x)` | yes, judged at the call | yes | yes |
+| `+`, `-`, `*`, `**`, `-x`, `sum(xs)` | no | yes | yes |
+| `<`, `<=`, `>`, `>=`, `min`, `max`, `sorted`, `list.sort`, `//`, `%`, `divmod`, `abs` | no | yes, but not for complex numbers | yes |
+| `/`, `round`, the `math` functions | no | no | yes |
+
+A "no" is an error in the function, which names the bound to write. `/` needs `Float` because the
+quotient of two whole numbers is an `f64`, not a `T`.
+
+```text
+error: `min` needs an order, which `T` does not promise
+ --> main.byn:2:16
+  |
+2 |     return min(a, b)
+  |                ^ not allowed by the bound
+  = note: bound the type parameter by `Number` or `Float`: `[T: Number]`
+```
+
+A few types lack a form that their bound allows: a struct with no `__eq__` cannot be compared, and
+complex numbers have no order. The error is then at the call that makes `T` that type, with the
+form beside it, and through any generic functions in between:
+
+```text
+error: `largest` cannot take `complex128` as its `T`: `max` is not defined on complex numbers
+ --> main.byn:6:11
+  |
+6 |     print(largest([1j, 2j]))
+  |           ^^^^^^^^^^^^^^^^^ called here
+  ::: main.byn:2:16
+  |
+2 |     return max(xs)
+  |                -- complex numbers
+  = note: complex numbers have no order; compare their moduli with `abs(z)`
+```
+
+So are `T(y)` where `y` is complex and `T` a real type, and a width, `f"{x:>6}"`, on a list or
+another value that takes none.
+
+Each form does what it does on the type a call gives: `//` on an `i64` panics for a zero divisor,
+where on an `f64` it raises none, and `==` on two `str`s compares their text.
+
+```python
+def clamp[T: Number](x: T, low: T, high: T) -> T:
+    return max(low, min(x, high))
+
+
+def distinct[T](xs: list[T]) -> list[T]:
+    kept: list[T] = []
+    for x in xs:
+        if x not in kept:
+            kept.append(x.copy())
+    return kept
+
+
+def main():
+    print(clamp(5, 0, 3), clamp(-1.5, 0.0, 1.0))  # 3 0.0
+    print(distinct(["a", "b", "a"]), distinct([1, 1]))  # ['a', 'b'] [1]
+```
+
+Whole-array operations on an `Array[T, 1]`, such as `a + a` and `a.max()`, are allowed under any
+bound and judged at the call.
 
 A `VectorSpace` state is also read by position. `len(y)` is its number of elements and `y[i]` reads
 element `i` as an `f64`, with the bounds check an `Array` has. An `f64` state has length 1, and
@@ -267,8 +327,8 @@ declares its own ([decision 0031](../decisions/0031-traits-are-protocols.md)).
 
 | Trait | A type satisfies it if it supports | Satisfied by |
 | --- | --- | --- |
-| `Number` | `+ - * /`, comparison, and literals | Every number type |
-| `Float` | `Number`, plus the `math` functions and `**`, which is `math.pow` | `f32`, `f64` |
+| `Number` | `+ - *`, comparison, and literals | Every number type |
+| `Float` | `Number`, plus `/`, the `math` functions and `**`, which is `math.pow` | `f32`, `f64` |
 | `VectorSpace` | `+` and `-` with itself, `*` by an `f64` on either side, and reading by position: `len(y)` and `y[i]`, an `f64` | `f64`, `Fixed[f64, ...]`, `Array[f64, ...]` |
 | `Copy` | Copying on assignment | See [copy types](values-and-references.md#copy-types) |
 
