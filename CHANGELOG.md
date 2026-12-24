@@ -431,6 +431,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   for some 50 names of Pillow's that `images` does another way, such as `Image.Transpose` and
   `ImageDraw`. `Image.open_all` lists every picture of an animation or a TIFF file (roadmap 4.8.40,
   4.8.41).
+- **scikit-image's tutorials in Baryon.** The new module
+  [`images.analysis`](docs/reference/image-analysis.md) finds and measures things in pictures with
+  48 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
+  peaks, contours and `regionprops`. A guide, [Coming from
+  scikit-image](docs/guide/coming-from-scikit-image.md), does its tutorials' jobs (roadmap 4.8.42 to
+  4.8.44). The minimum, maximum and grey morphology of `ndimage` over a footprint that is not a
+  square use every core and take several pixels at a time, with the same results.
 - **Text on pictures.** [`images.fonts`](docs/reference/image-text.md) turns text into a path, in
   the built-in font or any TrueType or OpenType file, with kerning, ligatures and accents, broken
   into lines or along a curve. Scripts that need shaping, such as Arabic, are an error for now

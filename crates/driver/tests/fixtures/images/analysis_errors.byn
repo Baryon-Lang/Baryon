@@ -1,0 +1,102 @@
+"""What `images.analysis` does with pictures without a pixel, NaN, infinity and settings that make
+no sense, one line each."""
+
+from math import inf, nan
+
+from images.analysis import (
+    adjust_gamma, adjust_log, canny, clear_border, disk, find_contours, histogram, img_as_ubyte,
+    label, mark_boundaries, peak_local_max, regionprops, remove_small_objects, rescale_intensity,
+    threshold_li, threshold_local, threshold_niblack, threshold_otsu, watershed,
+)
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, RuntimeError | ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    empty: Array[f64, 2] = Array.zeros((0, 5))
+    damaged = image.copy()
+    damaged[1, 2] = nan
+    octets = img_as_ubyte(image)
+    labels = label(image > 0.3)
+    match case:
+        case 0:
+            threshold_otsu(empty)
+        case 1:
+            threshold_otsu(damaged)
+        case 2:
+            threshold_li(damaged)
+        case 3:
+            threshold_li(image, -1.0)
+        case 4:
+            threshold_local(image, 4)
+        case 5:
+            threshold_niblack(empty)
+        case 6:
+            histogram(image, 0)
+        case 7:
+            histogram(image, 9223372036854775807)
+        case 8:
+            rescale_intensity(image, (nan, 1.0))
+        case 9:
+            rescale_intensity(octets, (-inf, inf))
+        case 10:
+            adjust_gamma(octets, -1.0)
+        case 11:
+            adjust_gamma(octets, 1.0, inf)
+        case 12:
+            adjust_gamma(image - 1.0)
+        case 13:
+            adjust_log(octets, 2.0)
+        case 14:
+            img_as_ubyte(image * 2.0)
+        case 15:
+            canny(image, 1.0, 0.3, 0.1)
+        case 16:
+            canny(image, 1.0, 0.1, 1.5, None, True)
+        case 17:
+            disk(-1)
+        case 18:
+            label(labels, 3)
+        case 19:
+            clear_border(labels, 100)
+        case 20:
+            remove_small_objects(labels - 1)
+        case 21:
+            watershed(empty, labels)
+        case 22:
+            peak_local_max(empty)
+        case 23:
+            find_contours(empty)
+        case 24:
+            find_contours(image, 0.5, "middle")
+        case 25:
+            regionprops(labels, empty)
+        case _:
+            mark_boundaries(image, labels, mode="subpixel")
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((6, 7))
+    for i in range(6):
+        for j in range(7):
+            image[i, j] = f64((i * j) % 5) / 5.0
+    for case in range(27):
+        try:
+            refused(case, image)
+            print(case, "gave a result")
+        except ValueError as error:
+            print(case, error.message)
+        except RuntimeError as error:
+            print(case, error.message)
+
+    # What has a result all the same.
+    nothing: Array[bool, 2] = Array.zeros((0, 5)) != 0.0
+    print(label(nothing).shape, len(regionprops(label(nothing))), canny(image[:2, :]).sum())
+    even: Array[f64, 2] = Array.ones((4, 4))
+    print(threshold_otsu(even), threshold_li(even), peak_local_max(even).shape)
+    damaged = image.copy()
+    damaged[2, 3] = nan
+    print(len(find_contours(damaged, 0.5)), len(find_contours(image, nan)))
+    speck = image > 9.0
+    speck[2, 3] = True
+    for region in regionprops(label(speck)):
+        print(region.intensity_mean, region.axis_minor_length, region.solidity)

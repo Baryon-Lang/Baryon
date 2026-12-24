@@ -186,6 +186,7 @@ mod image_drizzle;
 mod image_stacking;
 mod image_transforms;
 mod images;
+mod images_analysis;
 mod images_brushes;
 mod images_filters;
 mod images_fonts;

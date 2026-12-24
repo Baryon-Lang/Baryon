@@ -63,6 +63,10 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
         "PIL" => {
             "the module is `images` here, with Pillow's names: `from images import Image, ImageOps`"
         }
+        "skimage" => {
+            "scikit-image's functions are in one module here, under their own names: \
+             `from images.analysis import label, threshold_otsu`"
+        }
         "h5py" => "the module is `h5by` here: `import h5by`",
         "statistics" => "`mean` and the like are methods of an `Array`, and `stats` has `median`",
         "typing" => {
