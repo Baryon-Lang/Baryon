@@ -2200,6 +2200,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   square roots in a `prange` 5 where they took 116, and `affine_transform` of 256 by 256 pixels always
   2.5 ms where it took 2.5 or 4.1. Results are the same
   ([reference](docs/reference/parallel-loops.md#prange), roadmap 2.48).
+- `image.arc`, `image.chord`, `image.pieslice` and `image.polygon`, which cover the same pixels as
+  Pillow's `ImageDraw` and take the same colours as `ellipse`. Angles are in degrees, clockwise
+  from the right (roadmap 4.8.62).
 
 ### Fixed
 

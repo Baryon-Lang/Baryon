@@ -187,7 +187,7 @@ the same settings give another picture of the same kind.
 
 | GIMP | Write |
 | --- | --- |
-| Pencil lines and shapes | `image.line`, `image.rectangle`, `image.ellipse` |
+| Pencil lines and shapes | `image.line`, `image.rectangle`, `image.ellipse`, `image.arc`, `image.pieslice`, `image.polygon` |
 | Color Picker | `image.to_array(u8)[row, column, :]` |
 | Paintbrush, Pencil, Airbrush | [`Brush(12.0).paint(image, path, "red")`](../reference/image-brushes.md), with `hard=True` or a `rate` ≠ |
 | Eraser, Smudge | `brush.erase(image, path)`, `brush.smudge(image, path)` ≠ |
