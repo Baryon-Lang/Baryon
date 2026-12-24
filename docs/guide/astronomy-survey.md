@@ -507,6 +507,7 @@ File `survey/galaxy.byn`:
 
 from math import pi
 
+from astrobaryon import units as u
 from astrobaryon.modeling.fitting import NonFiniteValueError, TRFLSQFitter
 from astrobaryon.modeling.models import Sersic2D
 from photutils.isophote import Ellipse, EllipseGeometry
@@ -527,7 +528,7 @@ def measure_galaxy(
     bottom = int(y) - HALF
     data = image.data[bottom:bottom + 2 * HALF, left:left + 2 * HALF].copy()
     error = image.error[bottom:bottom + 2 * HALF, left:left + 2 * HALF].copy()
-    angle = source.orientation[0] * pi / 180.0
+    angle = source.orientation[0].to(u.rad).value
 
     start = EllipseGeometry(x - f64(left), y - f64(bottom), 6.0, source.ellipticity[0], angle)
     rings = Ellipse(data, geometry=start).fit_image(minsma=3.0, maxsma=20.0, step=0.4)

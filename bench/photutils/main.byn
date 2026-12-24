@@ -74,7 +74,7 @@ def segments(image: Array[f64, 2], case: str) -> Raises[Result, RuntimeError | V
     total = flux.sum() + x.sum() + width.sum()
     if case == "catalog_all":
         for values in [
-            catalog.orientation, catalog.eccentricity, catalog.perimeter, catalog.gini,
+            catalog.orientation.value, catalog.eccentricity, catalog.perimeter, catalog.gini,
             catalog.min_value, catalog.max_value, catalog.segment_flux, catalog.x_centroid_quad,
             catalog.x_centroid_win, catalog.flux_radius(0.5),
         ]:
