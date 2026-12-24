@@ -1259,6 +1259,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: a loop of powers, `x ** y` or `math.pow`, runs eight iterations at once in a release
   build, as one of `exp` does, with the same bits: 7.5 nanoseconds a power instead of 13 to 19 on a
   2.3 GHz Xeon ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.28).
+- Faster: a loop of `math.atan`, `math.atan2` or `math.hypot` runs eight iterations at once in a
+  release build too, with the same bits: about 4 nanoseconds an arctangent instead of 11 to 13, and
+  1.8 a hypotenuse instead of 6 ([In loops](docs/reference/array-functions.md#in-loops), roadmap
+  1.13.42).
 - **Needs a change in your program:** `/` on a value of a type parameter bound by `Number` is an
   error, since the quotient of two whole numbers is no `T`. In 0.5.0 it built for calls with floats
   or complex numbers. Write the bound the error names, `[T: Float]`. A function that divides complex

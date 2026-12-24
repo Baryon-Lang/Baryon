@@ -1,4 +1,4 @@
-//! The first steps of `exp`, `sin`, `cos`, the last two together and `pow` over lanes, written once
+//! The first steps of `exp`, `sin`, `cos`, the last two together, and `pow` over lanes, written once
 //! for every kind of processor.
 //!
 //! A macro rather than a trait, because a function compiled for processor features can call
