@@ -269,7 +269,6 @@ impl Pool {
             let shared = Arc::clone(&shared);
             let thread = std::thread::Builder::new()
                 .name(format!("baryon-worker-{number}"))
-                .stack_size(crate::deep_calls::WORKER_STACK)
                 .spawn(move || work_forever(&shared));
             started += usize::from(thread.is_ok());
         }
@@ -305,7 +304,6 @@ impl Pool {
 
 /// A worker's whole life: wait for a job it has not seen, work on it, repeat.
 fn work_forever(shared: &Shared) {
-    crate::deep_calls::watch_worker();
     let mut seen = 0;
     loop {
         let job = {

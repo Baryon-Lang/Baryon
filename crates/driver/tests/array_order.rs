@@ -46,7 +46,7 @@ def main() -> None:
   |
 2 |     a.sort()
   |     ^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = a.copy()`
+  = note: to change the caller's value, declare `a: InOut[Array[f64, 1]]`; to change a copy, start with `work = a.copy()`
 
 error: `Array.sort` takes the array first
  --> main.byn:9:11
@@ -195,6 +195,7 @@ error: `v` has type `i64` here, found `f64`
   |
 8 |     print(Array.searchsorted(words, "a"), Array.searchsorted(a, 1.5))
   |                                                                 ^^^ type `f64`
+  = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: `+` cannot combine `Array[i64, 1]` and `str`
  --> main.byn:9:47

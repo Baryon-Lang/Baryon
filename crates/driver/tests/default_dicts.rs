@@ -39,13 +39,34 @@ def main():
     assert_eq!(check_one(program), REFUSED);
 }
 
+/// With the types written in the call, what makes a value is still checked against them.
+#[test]
+fn written_types_are_checked_against_what_makes_a_value() {
+    let program = r#"
+from collections import defaultdict
+
+
+def main():
+    groups = defaultdict[str, list[int]](list)
+    groups["a"].append(1)
+    names = defaultdict[str, set[str]](list)
+"#;
+    let expected = r"error: `defaultdict(list)` makes a `list`, but the values here are `set[str]`
+ --> main.byn:7:40
+  |
+7 |     names = defaultdict[str, set[str]](list)
+  |                                        ^^^^ makes another type
+  = note: name what makes one, such as `defaultdict(lambda: [0, 0])`";
+    assert_eq!(check_one(program), expected);
+}
+
 /// What [`what_a_defaultdict_refuses_says_what_to_write`] reports.
 const REFUSED: &str = r#"error: `d` is a read-only parameter, so it cannot be changed
  --> main.byn:5:16
   |
 5 |     return len(d["a"])
   |                ^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = d.copy()`
+  = note: to change the caller's value, declare `d: InOut[defaultdict[str, list[int]]]`; to change a copy, start with `work = d.copy()`
 
 error: `d` cannot be changed while a loop goes over it
   --> main.byn:11:9
@@ -56,7 +77,7 @@ error: `d` cannot be changed while a loop goes over it
    |
 10 |     for k in d:
    |              - the loop goes over `d` here
-   = note: loop over the indices instead: `for i in range(len(d)):`
+   = note: loop over a copy instead: `for k in d.copy():`
 
 error: `d` cannot be changed while a loop goes over it
   --> main.byn:11:9
@@ -67,7 +88,7 @@ error: `d` cannot be changed while a loop goes over it
    |
 10 |     for k in d:
    |              - the loop goes over `d` here
-   = note: loop over the indices instead: `for i in range(len(d)):`
+   = note: loop over a copy instead: `for k in d.copy():`
 
 error: `defaultdict(list)` makes a `list`, but the values here are `i64`
   --> main.byn:12:44

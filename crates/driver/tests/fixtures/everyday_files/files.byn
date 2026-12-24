@@ -1,0 +1,55 @@
+import os
+import subprocess
+from pathlib import Path
+
+
+def shown(root: Path) -> Raises[str, OSError]:
+    return " ".join([str(path) for path in root.rglob("*")])
+
+
+def main() -> Raises[None, OSError | ValueError | subprocess.CalledProcessError]:
+    root = Path("play")
+    (root / "a" / "b").mkdir(parents=True, exist_ok=True)
+    (root / "one.txt").write_text("1\n")
+    (root / "a" / "b" / "two.txt").write_text("2\n")
+    new = (root / "one.txt").rename(root / "a" / "uno.txt")
+    print(new, new.relative_to(root), new.relative_to("play/a"), root.relative_to("play"))
+    print(new.replace("play/eins.txt"), len(Path("play/eins.txt").read_bytes()))
+    print(Path("play/raw").write_bytes(Array([7, 8, 9]).astype(u8)), Path("play/raw").read_bytes()[2])
+    Path("play/new").touch()
+    Path("play/raw").touch()
+    print(shown(root))
+    print(root.joinpath("x").is_absolute(), Path("/tmp").is_absolute(), Path("a/b").relative_to("."))
+    Path("play/none").unlink(missing_ok=True)
+    try:
+        Path("play/none").unlink()
+    except OSError as error:
+        print(error)
+    try:
+        Path("play/new").touch(exist_ok=False)
+    except OSError as error:
+        print(error)
+    for bad in ["ply", "/play", "play/one"]:
+        try:
+            print(root.relative_to(bad))
+        except ValueError as error:
+            print(error)
+    print(Path("/a/b").relative_to("/"), Path("/a/b").relative_to("/a"))
+    for path in root.rglob("*"):
+        if path.is_file():
+            path.unlink()
+    print(shown(root))
+    (root / "a" / "b" / "deep").mkdir(parents=True)
+    for name in ["f.txt", "a/g.txt", "a/b/deep/h.txt", ".hidden"]:
+        (root / name).touch()
+    (root / "a-b").mkdir()
+    subprocess.check_call(["ln", "-s", "a", "play/link"])
+    subprocess.check_call(["ln", "-s", "nowhere", "play/broken"])
+    for topdown in [True, False]:
+        for top in ["play", "play/a/", "nowhere"]:
+            for folder, folders, files in os.walk(top, topdown=topdown):
+                print(folder, folders, files)
+    print(len(os.walk(root)), len(os.walk(".")) > 5)
+    os.replace("play/f.txt", "play/a/g.txt")
+    os.unlink("play/a/g.txt")
+    print((root / "a" / "g.txt").exists())

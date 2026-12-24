@@ -82,6 +82,7 @@ mod fits_header;
 mod fits_header_methods;
 mod fits_make;
 mod fits_open;
+mod fits_pair;
 mod fits_section;
 mod fits_table;
 mod fits_update;
@@ -129,6 +130,7 @@ mod integrate;
 mod item_equality;
 mod iterable_lists;
 mod joining;
+mod kept_copies;
 mod keys;
 mod keyword_overloads;
 mod lambda_overloads;
@@ -187,6 +189,7 @@ mod places;
 mod private_warnings;
 mod process;
 mod properties;
+mod python_classes;
 mod python_notes;
 mod quantities;
 mod raised_classes;
@@ -227,7 +230,7 @@ mod unit_names;
 mod units;
 mod unpacked_copies;
 mod unrelated;
-mod untyped_calls;
+pub(crate) mod untyped_calls;
 mod user_iterators;
 mod value_calls;
 mod value_receivers;
@@ -426,6 +429,9 @@ struct Body<'db> {
     /// The errors reported as neither handled nor declared, whose notes are written at the end
     /// of the body (the `unhandled` module).
     unhandled: Vec<unhandled::Unhandled<'db>>,
+    /// What the first `return` of a function with no return type gives, which the note of an
+    /// unhandled error writes in the `Raises` it asks for.
+    undeclared_return: Option<Type<'db>>,
     /// The enclosing `prange` and `simd` loops, innermost last: at most one of each, the
     /// `simd` loop inside the `prange` one (the `parallel` module).
     parallel: Vec<parallel::Parallel>,

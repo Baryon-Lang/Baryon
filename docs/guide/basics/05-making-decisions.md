@@ -168,7 +168,7 @@ error: `or` needs `bool` operands, found `str`
   |
 3 |     if color == "red" or "blue":
   |                          ^^^^^^ not a `bool`
-  = note: `and` and `or` take `bool`s and give a `bool`, never one of the values
+  = note: write the whole question again: `color == "blue"`
 
 checked 1 file(s): 1 error(s)
 ```

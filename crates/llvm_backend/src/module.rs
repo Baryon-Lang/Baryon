@@ -168,11 +168,9 @@ impl<'a, 'db> Module<'a, 'db> {
     /// module.entry("main.main", &[])?;
     /// assert_eq!(
     ///     module.finish(),
-    ///     "define i32 @main() {\nstart:\n  call void @baryon_rt_start()\n  \
-    ///      call void @main.main()\n  \
+    ///     "define i32 @main() {\nstart:\n  call void @main.main()\n  \
     ///      call void @baryon_rt_flush()\n  ret i32 0\n}\n\n\
     ///      declare void @baryon_rt_flush() nounwind\n\
-    ///      declare void @baryon_rt_start() nounwind\n\
     ///      declare void @main.main()\n"
     /// );
     /// # Ok::<(), llvm_backend::Unsupported>(())

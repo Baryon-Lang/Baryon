@@ -344,3 +344,27 @@ def main():
     )
     .unwrap();
 }
+
+/// `dict` and `Counter` take a generator, whose values they list first
+/// (roadmap 1.7.133).
+#[test]
+fn dicts_and_counters_take_a_generator() {
+    let program = r#"
+from collections import Counter
+
+
+def main():
+    words = ["pear", "fig", "apple", "fig"]
+    print(dict((word.upper(), len(word)) for word in words))
+    print(Counter(len(word) for word in words).most_common(1))
+    print(len(set(word[0] for word in words)))
+"#;
+    prints(
+        "built-ins-dict-counter-generators",
+        program,
+        "{'PEAR': 4, 'FIG': 3, 'APPLE': 5}\n\
+         [(3, 2)]\n\
+         3\n",
+    )
+    .unwrap();
+}

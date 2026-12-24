@@ -599,6 +599,9 @@ prints
   infinity or a NaN, or a power of `x` passes the largest `f64`. A NaN in `y` gives NaN coefficients.
 - `x` and `y` of different lengths, no points, or a degree below 0 panic with NumPy's message where
   NumPy raises an exception.
+- `Array.polyfit(x, y, deg, cov=True)` gives a pair, the coefficients and their covariance matrix,
+  so `sqrt(Array.diag(cov))` holds the standard errors. As in NumPy it is scaled by how far the
+  points lie from the curve, and it needs more points than coefficients.
 - Whole numbers are converted first: `Array.polyfit(Array.arange(5).astype(f64), y, 1)`.
 
 Differences from NumPy: `y` is one set of measured values, not a matrix of several, and there is no

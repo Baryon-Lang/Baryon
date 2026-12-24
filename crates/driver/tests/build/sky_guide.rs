@@ -5,24 +5,6 @@
 use super::sky_shown::{assert_as_astropy, printed};
 use std::io;
 
-/// Headers of images whose distortion is a table in another part of the file.
-const LOOKUP_TABLES: &str = "\
-import fits
-from astrobaryon.wcs import WCS
-
-
-def main() -> Raises[None, KeyError]:
-    for name in [\"CPDIS1\", \"CPDIS2\", \"CQDIS1\"]:
-        header = fits.Header()
-        header[\"CTYPE1\"] = \"RA---TAN\"
-        header[\"CTYPE2\"] = \"DEC--TAN\"
-        header[name] = \"Lookup\"
-        try:
-            print(WCS(header).naxis)
-        except ValueError as error:
-            print(error)
-";
-
 /// A unit given by itself to an angle, a distance, a position and an image, two in a tuple, one
 /// held in a variable, and one that is no angle's (roadmap 4.2.18.28).
 #[test]
@@ -130,20 +112,21 @@ fn intervals_are_multiplied_divided_and_compared_as_in_astropy() -> io::Result<(
     Ok(())
 }
 
-/// The program of the page on times that makes them from an interval prints the text beside it
-/// (roadmap 4.2.18.33).
+/// The programs of the page on times that make them from an interval and turn them into
+/// `datetime`s print the text beside them (roadmaps 4.2.18.33 and 4.2.18.61).
 #[test]
 fn the_page_on_times_prints_what_it_says() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/astrobaryon-time.md");
-    let mut blocks = page
-        .split("The same times from an interval")
-        .nth(1)
-        .unwrap_or_default()
-        .split("```");
-    let program = blocks.nth(1).unwrap_or_default();
-    let text = blocks.nth(1).unwrap_or_default();
-    let ran = printed("sky-guide-page", program.trim_start_matches("python\n"))?;
-    assert_eq!(ran, text.trim_start_matches("text\n"));
+    for (package, section) in [
+        ("sky-guide-page", "The same times from an interval"),
+        ("sky-guide-datetime", "## To and from `datetime`"),
+    ] {
+        let mut blocks = page.split(section).nth(1).unwrap_or_default().split("```");
+        let program = blocks.nth(1).unwrap_or_default();
+        let text = blocks.nth(1).unwrap_or_default();
+        let ran = printed(package, program.trim_start_matches("python\n"))?;
+        assert_eq!(ran, text.trim_start_matches("text\n"), "{section}");
+    }
     Ok(())
 }
 
@@ -292,16 +275,85 @@ fn unusual_headers_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
-/// A header whose distortion is a table in the file is refused when it is read, not mapped without
-/// it (roadmap 4.2.18.51, issue #2940).
+/// Angles in minutes and seconds of arc, `mas` and `uas`, made from numbers, texts and quantities,
+/// converted, added, wrapped and written (roadmap 4.2.18.58).
 #[test]
-fn a_lookup_table_distortion_is_refused() -> io::Result<()> {
-    let ran = printed("sky-guide-wcs-lookup", LOOKUP_TABLES)?;
+fn angles_in_small_units_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-small-units",
+        include_str!("../fixtures/sky_guide/small_units.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/small_units.txt"));
+    Ok(())
+}
+
+/// The plain angle of a longitude and of a latitude, one and many, added and written (roadmap
+/// 4.2.18.59).
+#[test]
+fn plain_angles_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-plain-angles",
+        include_str!("../fixtures/sky_guide/plain_angles.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/plain_angles.txt"));
+    Ok(())
+}
+
+/// The sine of an angle, positions from a table of two columns and from many pixels, a site
+/// written as text, and whether two positions share a frame (roadmap 4.2.18.60).
+#[test]
+fn everyday_forms_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-everyday",
+        include_str!("../fixtures/sky_guide/everyday.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/everyday.txt"));
+    Ok(())
+}
+
+/// UTC times plus many intervals, and their differences, to the last bit across leap seconds and
+/// the years when UTC drifted (roadmap 4.2.18.62).
+#[test]
+fn times_moved_by_many_intervals_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-steps",
+        include_str!("../fixtures/sky_guide/steps.byn"),
+    )?;
+    assert_eq!(ran, include_str!("../fixtures/sky_guide/steps.txt"));
+    Ok(())
+}
+
+/// A time read as a `datetime`, moved to a time zone, rounded to the microsecond and made from
+/// one, for one time and for many, and the years and leap seconds none holds (roadmap
+/// 4.2.18.61).
+#[test]
+fn datetimes_of_times_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-moments",
+        include_str!("../fixtures/sky_guide/moments.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/moments.txt"));
+    Ok(())
+}
+
+/// A table of positions with another number of columns than two is an error that says so.
+#[test]
+fn a_table_of_positions_has_two_columns() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-three-columns",
+        "\
+from astrobaryon.coordinates import SkyCoord
+
+def main() -> None:
+    try:
+        print(SkyCoord(Array([[1.0, 2.0, 3.0]]), unit=\"deg\"))
+    except ValueError as error:
+        print(error)
+",
+    )?;
     assert_eq!(
         ran,
-        "the distortion CPDIS1 names, a table in the file, is not built\n\
-         the distortion CPDIS2 names, a table in the file, is not built\n\
-         the distortion CQDIS1 names, a table in the file, is not built\n"
+        "a table of positions has 2 columns, the two angles, found 3\n"
     );
     Ok(())
 }

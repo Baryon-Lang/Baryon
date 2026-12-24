@@ -96,7 +96,7 @@ error: `link` was moved
    |
 30 |     print(keep(link))
    |                ---- `link` moved here
-   = note: to keep both, move a copy: `link.copy()`
+   = note: a value has one owner, so once it is moved `link` no longer holds it; to keep both, move a copy: `print(keep(link.copy()))`
 
 error: `some` was moved
   --> main.byn:34:11
@@ -107,7 +107,7 @@ error: `some` was moved
    |
 33 |     print(keep_some(some))
    |                     ---- `some` moved here
-   = note: to keep both, move a copy: `some.copy() if some is not None else None`, and annotate the target as `Link | None` if you assign it
+   = note: a value has one owner, so once it is moved `some` no longer holds it; to keep both, move a copy: `some.copy() if some is not None else None`, and annotate the target as `Link | None` if you assign it
 
 error: `s` was moved
   --> main.byn:37:11
@@ -118,7 +118,7 @@ error: `s` was moved
    |
 36 |     print(keep_text(s))
    |                     - `s` moved here
-   = note: to keep both, move a copy: `s.copy() if s is not None else None`, and annotate the target as `str | None` if you assign it
+   = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `s.copy() if s is not None else None`, and annotate the target as `str | None` if you assign it
 
 error: `p` was moved
   --> main.byn:40:11
@@ -129,7 +129,7 @@ error: `p` was moved
    |
 39 |     print(keep_pair(p))
    |                     - `p` moved here
-   = note: to keep both, move a copy: `p.copy()`
+   = note: a value has one owner, so once it is moved `p` no longer holds it; to keep both, move a copy: `print(keep_pair(p.copy()))`
 
 error: `log` was moved
   --> main.byn:53:20
@@ -140,6 +140,6 @@ error: `log` was moved
    |
 52 |     print(keep_log(log))
    |                    --- `log` moved here
-   = note: a copy of `Log` cannot be made; restructure so the value has one owner"
+   = note: a value has one owner, so once it is moved `log` no longer holds it; a copy of `Log` cannot be made; restructure so the value has one owner"
     );
 }

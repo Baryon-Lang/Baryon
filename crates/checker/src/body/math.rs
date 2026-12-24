@@ -94,6 +94,11 @@ impl<'db> Body<'db> {
         {
             return Some(ty);
         }
+        if let [argument] = *positional.as_slice()
+            && let Some(ty) = self.sine_of_angle((node, member), (argument, types[0]))
+        {
+            return Some(ty);
+        }
         let mut types = types;
         let unit = match self.math_units((node, member), positional, &mut types) {
             Ok(unit) => unit,

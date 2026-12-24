@@ -191,15 +191,18 @@ mod outline;
 mod packs;
 mod padding;
 mod passing;
+mod photutils_names;
 mod pillow_names;
 mod properties;
 mod quantity_constants;
 mod receivers;
+mod scipy_names;
 mod shown;
 mod standard_types;
 mod traits;
 mod unit_text;
 mod units;
+mod untyped_returns;
 mod written_bounds;
 
 pub use builtin_functions::is_builtin;

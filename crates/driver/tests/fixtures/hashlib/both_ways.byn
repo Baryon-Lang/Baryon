@@ -1,0 +1,45 @@
+"""SHA-256 of data whose end falls about a block's edge, by `hashlib` and by the library's rounds
+in Baryon alone, which `hashlib` leaves to the processor where it can. `rounds.byn` is the library's
+`hashlib_rounds.byn`."""
+
+from hashlib import sha256
+from rounds import round_constants, rounds_sha256
+
+
+def data(count: int) -> Array[u8, 1]:
+    """`count` bytes with no pattern."""
+    out = Array.zeros(count, u8)
+    x = 17
+    for i in range(count):
+        x = (x * 1103515245 + 12345) % 2147483648
+        out[i] = u8((x >> 16) & 255)
+    return out
+
+
+def in_baryon(text: Array[u8, 1], constants: Array[u64, 1]) -> str:
+    """The digest of `text` by the rounds in Baryon."""
+    state = Array([
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+    ]).astype(u64)
+    blocks = (len(text) + 72) // 64
+    whole = Array.zeros(64 * blocks, u8)
+    whole[: len(text)] = text
+    whole[len(text)] = u8(128)
+    for k in range(8):
+        whole[len(whole) - 1 - k] = u8((len(text) * 8 >> 8 * k) & 255)
+    rounds_sha256(state, constants, whole, 0, blocks)
+    return "".join([f"{int(word):08x}" for word in state])
+
+
+def main():
+    """Compares both for every length to 300, and for bytes that do not lie side by side."""
+    constants = round_constants()
+    text = data(600)
+    different = 0
+    for n in range(301):
+        if sha256(text[:n]).hexdigest() != in_baryon(text[:n], constants):
+            different += 1
+        if sha256(text[: 2 * n : 2]).hexdigest() != in_baryon(text[: 2 * n : 2], constants):
+            different += 1
+    print(different)

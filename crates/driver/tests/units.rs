@@ -179,7 +179,8 @@ error: `x` has type `f64`, found `Quantity[f64, km]`
   --> main.byn:12:17
    |
 12 |     print(plain(d))
-   |                 ^ type `Quantity[f64, km]`"
+   |                 ^ type `Quantity[f64, km]`
+   = note: `d.value` is the number alone, in `km`; `.to_value(...)` gives it in a unit you name"
     );
 }
 

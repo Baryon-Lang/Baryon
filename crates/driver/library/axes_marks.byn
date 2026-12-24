@@ -9,7 +9,9 @@ cannot, so a program's own `axes_marks.byn` is never hidden by it.
 """
 
 from annotation import Annotation, FancyArrowPatch, FancyBboxPatch, check_annotation
-from artist import Artist, Kind, Text, check_alpha, dashes, drawn_size, histogram_bars
+from artist import (
+    Artist, Kind, Text, check_alpha, dashes, drawn_size, histogram_bars, uneven,
+)
 from axes_base import AxesBase, axes_base
 from axes_extras import Steps, StyledTicks
 from colors import to_hex
@@ -211,7 +213,7 @@ class AxesMarks(Struct):
         place, height or width is NaN or infinite draws nothing, as in matplotlib. Copies its
         arguments. Panics when `x` and `height` differ in length, `color` is not a color or
         `alpha` is outside 0 to 1."""
-        assert len(x) == len(height), "bar needs x and height of the same length"
+        assert len(x) == len(height), uneven("bar", "height", len(x), len(height))
         check_alpha(alpha)
         hue = self._color(color, False)
         edge = "none" if edgecolor == "" else to_hex(edgecolor)
@@ -291,8 +293,9 @@ class AxesMarks(Struct):
         of elements and the width of its bin, so the bars' areas add up to 1, and returns those.
         `alpha` is the bars' opacity. `histtype="step"` draws the outline of them all, unfilled, in
         `color`, `"stepfilled"` fills it, and `edgecolor` is `bar`'s, or that outline's color.
-        matplotlib returns its bars too, as a third value; here they stay in the axes. Panics as `stats.histogram` does, on fewer than one bin or a NaN or
-        infinite element, on an `alpha` outside 0 to 1, and on any other `histtype`."""
+        matplotlib returns its bars too, as a third value; here they stay in the axes. Panics as
+        `stats.histogram` does, on fewer than one bin or a NaN or infinite element, on an `alpha`
+        outside 0 to 1, and on any other `histtype`."""
         counts, edges = histogram(x, bins)
         return self._bins(
             counts, edges, color, label, density, alpha, histtype, edgecolor, linewidth

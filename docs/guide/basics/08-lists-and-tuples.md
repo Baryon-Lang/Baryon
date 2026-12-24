@@ -309,7 +309,7 @@ error: `monday` was moved
   |
 3 |     tuesday = monday
   |               ------ `monday` moved here
-  = note: to keep both, move a copy: `monday.copy()`
+  = note: a value has one owner, so once it is moved `monday` no longer holds it; to keep both, move a copy: `tuesday = monday.copy()`
 
 checked 1 file(s): 1 error(s)
 ```

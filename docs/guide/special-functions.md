@@ -186,7 +186,7 @@ argument, to the accuracy the reference states. The differences:
 
 | In SciPy | In Baryon | Why |
 | --- | --- | --- |
-| `gamma(np.array([1.0, 2.5]))` applies to each element | Takes one `f64`; call it in a loop | Array arguments come with roadmap 3.18.13 |
+| `gamma(np.array([1.0, 2.5]))` applies to each element | The same | A function with a default argument or several results takes one number at a time, `Array([factorial(n) for n in counts])` |
 | `hankel1(v, x)` with `x` an `f64` variable | `hankel1(v, complex(x, 0.0))` | The Hankel functions take a `complex128`, and Baryon converts a number only when asked; a literal `hankel1(0.5, 3.0)` works |
 | `gamma(n)` with `n` an `int` variable | `gamma(f64(n))` | Baryon converts a number only when asked; a literal `gamma(5)` works ([Types](../reference/types.md#conversions)) |
 | `with special.errstate(...)`, `special.geterr()` | Not there | A value out of the domain gives NaN, as SciPy's does |

@@ -418,8 +418,9 @@ impl<'db> Body<'db> {
                     || self.no_arithmetic(base) =>
             {
                 let message = format!("a value of type `{}` cannot be indexed", self.show(base));
-                let hint = self.class_hint(base, "__getitem__");
-                self.lowerer.error(node, &message, "not a sequence", hint)
+                let hint = self.no_items_hint(node, base);
+                self.lowerer
+                    .error(node, &message, "not a sequence", hint.as_deref())
             }
             _ => unknown,
         }
@@ -495,7 +496,13 @@ impl<'db> Body<'db> {
             }
             if !(self.indexes(ty, whole) || whole && self.is_slice(ty)) {
                 let message = format!("an index must be an integer, found `{}`", self.show(ty));
-                let hint = self.index_hint(ty, whole);
+                let hint = if self.divides(part)
+                    && matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)))
+                {
+                    Some("`/` always gives a float; `//` divides whole numbers")
+                } else {
+                    self.index_hint(ty, whole)
+                };
                 self.lowerer.error(part, &message, "not an integer", hint);
             }
         }

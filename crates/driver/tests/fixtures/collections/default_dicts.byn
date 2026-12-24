@@ -23,6 +23,22 @@ def many():
         print(k, dict(v))
 
 
+def written():
+    places = defaultdict[str, list[tuple[int, int]]](list)
+    places["a"].append((1, 2))
+    places["a"].append((3, 4))
+    count = defaultdict[int, int](int)
+    count[7] += 2
+    firsts: defaultdict[str, set[str]] = defaultdict(set)
+    for w in ["apple", "avocado", "apple"]:
+        firsts[w[0]].add(w.copy())
+    sevens = defaultdict[str, int](lambda: 7)
+    sets = defaultdict[int, set[int]](set)
+    sets[1].add(2)
+    b = len(firsts["b"])
+    print(dict(places), dict(count), len(firsts["a"]), b, sevens["x"], dict(sets))
+
+
 def main():
     words = ["apple", "avocado", "bean", "beet", "carrot"]
     groups: defaultdict[str, list[str]] = defaultdict(list)
@@ -52,3 +68,4 @@ def main():
         print(word, n)
     print(max(c.values()), dict(c))
     many()
+    written()

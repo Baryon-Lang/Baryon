@@ -12,6 +12,10 @@ import fits
 
 from astrobaryon_wcs_prm import Wcsprm
 
+# The highest order a header may give a polynomial, far above any camera's: one from damaged bytes
+# would ask for gigabytes of coefficients.
+_HIGHEST_ORDER: Final = 99
+
 
 class Sip(Struct):
     """A SIP distortion, AstroPy's `Sip`: the forward polynomials `a` and `b`, from pixels to
@@ -197,7 +201,8 @@ def header_sip(header: fits.Header, prm: Wcsprm) -> Raises[Sip | None, KeyError 
     `A_ORDER` above 1 with `A_p_q` and `B_ORDER` with `B_p_q`, and the same for `AP` and `BP`;
     a pair whose second order is 1 or less is dropped. None without any. Raises AstroPy's
     `ValueError` for an order without its partner or a distortion without `CRPIX1` and
-    `CRPIX2` or of another number of axes than two, and `KeyError` for a card of the wrong type."""
+    `CRPIX2` or of another number of axes than two, `ValueError` for an order above 99, and
+    `KeyError` for a card of the wrong type."""
     a, b = _pair(header, "A", "B")
     ap, bp = _pair(header, "AP", "BP")
     if a is None and ap is None:
@@ -215,9 +220,13 @@ def _pair(
 ) -> Raises[tuple[Array[f64, 2] | None, Array[f64, 2] | None], KeyError | ValueError]:
     """The polynomials `first` and `second` of one pair, both None unless both orders are
     above 1. Raises `ValueError` in AstroPy's words when one order is above 1 and the other
-    card is missing."""
+    card is missing, and for an order above 99."""
     first_order: int = header.get(f"{first}_ORDER", 0)
     second_order: int = header.get(f"{second}_ORDER", 0)
+    highest = max(first_order, second_order)
+    if highest > _HIGHEST_ORDER:
+        name = f"{first}_ORDER" if first_order == highest else f"{second}_ORDER"
+        raise ValueError(f"{name} is {highest}, and the highest order read is 99")
     if first_order > 1:
         if f"{second}_ORDER" not in header:
             raise ValueError(

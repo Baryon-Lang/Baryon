@@ -1,0 +1,45 @@
+from heapq import heapify, heappop, heappush, heappushpop, heapreplace, nlargest, nsmallest
+
+
+class Job(Struct):
+    cost: int
+    name: str
+
+    def __lt__(self, other: Job) -> bool:
+        return self.cost < other.cost
+
+
+def main():
+    seed = 12345
+    xs: list[int] = []
+    for i in range(200):
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        xs.append(seed % 50)
+    heap = xs.copy()
+    heapify(heap)
+    print(heap)
+    for x in xs[:40]:
+        print(heappushpop(heap, x), heapreplace(heap, x + 7), end=" ")
+    print(heap)
+    out: list[int] = []
+    while len(heap) > 0:
+        out.append(heappop(heap))
+    print(out)
+    waiting: list[tuple[int, str]] = []
+    for x in xs[:30]:
+        heappush(waiting, (x % 5, f"job{x}"))
+    print(waiting)
+    print(heappop(waiting))
+    print(nsmallest(3, waiting), nlargest(3, waiting))
+    print(nlargest(0, waiting), nsmallest(-2, xs), nsmallest(40, xs), nlargest(40, xs))
+    print(nlargest(2, waiting, key=lambda p: len(p[1])), nsmallest(3, xs, key=lambda v: -v))
+    jobs: list[Job] = []
+    for x in xs[:30]:
+        heappush(jobs, Job(x % 7, f"j{x}"))
+    while len(jobs) > 0:
+        job = heappop(jobs)
+        print(job.cost, job.name, end=";")
+    print()
+    fs = [2.5, 1.5]
+    heapify(fs)
+    print(fs)

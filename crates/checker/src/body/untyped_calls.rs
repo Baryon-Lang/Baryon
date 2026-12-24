@@ -209,7 +209,8 @@ impl<'db> Body<'db> {
             return ty;
         }
         let message = format!("`{module}.{member}` is not a value in Baryon");
-        let hint = python_member_note(module, member).unwrap_or_else(|| format!(
+        let hint = python_member_note(module, member).or_else(|| self.near_unit(module, member));
+        let hint = hint.unwrap_or_else(|| format!(
             "only a module's constants, such as `math.pi`, and most functions of `math` are read \
              without a call; the language reference lists what `{module}` has"
         ));
@@ -241,8 +242,9 @@ impl<'db> Body<'db> {
 
 /// What to write instead of `module.member`, a function Python programmers reach for first and
 /// Baryon does another way: `random`'s functions on a generator nobody named, pyplot's functions
-/// on the current axes, `csv`'s writers, Pillow's other modules and `AstroPy`'s tables. `None` for any other member.
-fn python_member_note(module: &str, member: &str) -> Option<String> {
+/// on the current axes, `csv`'s writers, Pillow's other modules, `AstroPy`'s tables and `SciPy`'s
+/// functions. `None` for any other member.
+pub(crate) fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
             "random",
@@ -260,6 +262,15 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
              the next number from 0 up to 1"
                 .to_owned(),
         ),
+        ("argparse", "ArgumentParser") => Some(
+            "the arguments are the fields of a class, `class Options(Struct, Fields):` with \
+             `path: str` and `lines: int = 10`, and `options = argparse.parse_args(Options)` reads \
+             them"
+                .to_owned(),
+        ),
+        ("re", "error") => {
+            Some("it is `re.PatternError` here, and only `re.try_compile` raises it".to_owned())
+        }
         ("byplot", _) => crate::matplotlib_names::module_note(member),
         ("csv", "writer" | "DictWriter") => Some(
             "write each row's text: `f.write(\",\".join(cells) + \"\\n\")`, or a whole table with \
@@ -267,6 +278,8 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
                 .to_owned(),
         ),
         ("images", _) => crate::pillow_names::module_note(member).map(str::to_owned),
-        _ => crate::astropy_names::module_note(module, member).map(str::to_owned),
+        _ => crate::astropy_names::module_note(module, member)
+            .or_else(|| crate::scipy_names::module_note(module, member))
+            .map(str::to_owned),
     }
 }

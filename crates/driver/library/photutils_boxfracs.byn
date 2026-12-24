@@ -2,22 +2,29 @@
 same to the bit as `pixel_frac` of `photutils_photometry.byn` gives pixel by pixel. Internal to
 `photutils.aperture`.
 
-A circle settles the pixels its edge does not cross in one plain loop, which the processor runs
-several pixels at a time. The pixels it crosses are gathered in batches, so the arcsine and the
-sine of each arc, most of the time of a small circle, are worked out eight at a time.
+A circle or an ellipse settles the pixels its edge does not cross in one plain loop, which the
+processor runs several pixels at a time. The pixels a circle crosses are gathered in batches, so
+the arcsine and the sine of each arc, most of the time of a small circle, are worked out eight at
+a time.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import asin, sin
+from math import asin, sin, sqrt
 
+from photutils_ellipse import ellipse_overlap_exact, ellipse_overlap_subpixel
 from photutils_geometry import CorePieces, circle_overlap_exact, circle_overlap_subpixel
 from photutils_geometry import core_pieces
-from photutils_photometry import CIRCLE, CIRCULAR_ANNULUS, Grid, Shape, pixel_frac
+from photutils_photometry import CIRCLE, CIRCULAR_ANNULUS, ELLIPSE, ELLIPTICAL_ANNULUS, Grid
+from photutils_photometry import Shape, pixel_frac
 
 _CROSSED: Final = -1.0  # marks a pixel the edge may cross, whose fraction needs the geometry
 _BATCH: Final = 64  # the pixels, and the arcs, worked out together
+_STRIP: Final = 2048  # the pixels of a strip, whose fractions stay in the nearest cache
+_CIRCLE_FEW: Final = 4  # up to so many pixels, exact circles are faster one by one
+_ELLIPSE_FEW: Final = 9  # the same for exact ellipses
+_FEW: Final = 25  # up to so many pixels, sampling them is faster one by one
 
 
 class Box(Struct, Copy):
@@ -51,21 +58,14 @@ def box_fractions(
     shape: Shape, grid: Grid, box: Box, use_exact: bool, subpixels: int,
 ) -> Array[f64, 1]:
     """The fractions of the pixels `box` of `grid` inside `shape`, one row after another. Cost: a
-    few operations per pixel and the geometry of the pixels an edge crosses, for circles and
-    annuli; `pixel_frac` of each pixel for the other shapes."""
+    few operations per pixel and the geometry of the pixels an edge crosses, for circles, ellipses
+    and their annuli; `pixel_frac` of each pixel for the other shapes."""
     columns = max(box.x1 - box.x0, 0)
     rows = max(box.y1 - box.y0, 0)
     out: Array[f64, 1] = Array.zeros(rows * columns)
-    if shape.code == CIRCLE:
-        _circle(out, grid, box, shape.params[0], use_exact, subpixels)
-        return out
-    if shape.code == CIRCULAR_ANNULUS:
-        hole: Array[f64, 1] = Array.zeros(rows * columns)
-        _circle(out, grid, box, shape.params[1], use_exact, subpixels)
-        _circle(hole, grid, box, shape.params[0], use_exact, subpixels)
-        for i in range(rows * columns):
-            left = out[i] - hole[i]
-            out[i] = left if left > 0.0 else 0.0
+    if _round(shape):
+        hole: Array[f64, 1] = Array.zeros(rows * columns if has_hole(shape) else 0)
+        strip_fractions(out, hole, shape, grid, box, use_exact, subpixels)
         return out
     for i in range(rows):
         for j in range(columns):
@@ -73,6 +73,58 @@ def box_fractions(
                 shape.code, shape.params, grid, box.x0 + j, box.y0 + i, use_exact, subpixels,
             )
     return out
+
+
+def _round(shape: Shape) -> bool:
+    """Whether `strip_fractions` knows `shape`: a circle, an ellipse or an annulus of either."""
+    code = shape.code
+    return (
+        code == CIRCLE or code == CIRCULAR_ANNULUS or code == ELLIPSE
+        or code == ELLIPTICAL_ANNULUS
+    )
+
+
+def has_hole(shape: Shape) -> bool:
+    """Whether `shape` is an annulus `strip_fractions` needs a `hole` for."""
+    return shape.code == CIRCULAR_ANNULUS or shape.code == ELLIPTICAL_ANNULUS
+
+
+def strip_rows(shape: Shape, box: Box, use_exact: bool, subpixels: int) -> int:
+    """How many rows of `box` `strip_fractions` should find at a time, few enough for their
+    fractions to stay in the nearest cache; 0 where `pixel_frac` of one pixel after another is
+    faster: rectangles, polygons, and a few pixels, fewer when each is exact."""
+    if not _round(shape):
+        return 0
+    columns = max(box.x1 - box.x0, 1)
+    rows = max(box.y1 - box.y0, 1)
+    exact = _CIRCLE_FEW if shape.code == CIRCLE else _ELLIPSE_FEW
+    if rows * columns <= (exact if use_exact else _FEW):
+        return 0
+    return min(max(_STRIP // columns, 1), rows)
+
+
+def strip_fractions(
+    out: InOut[Array[f64, 1]], hole: InOut[Array[f64, 1]], shape: Shape, grid: Grid, box: Box,
+    use_exact: bool, subpixels: int,
+):
+    """Writes the fractions of the pixels `box` of `grid` inside `shape`, a circle, an ellipse or
+    an annulus of either, into `out`, one row after another. An annulus needs a `hole` as long as
+    `out`; the others do not read it."""
+    if shape.code == CIRCLE:
+        _circle(out, grid, box, shape.params[0], use_exact, subpixels)
+        return
+    if shape.code == ELLIPSE:
+        _ellipse(out, grid, box, shape.params, 0, 2, use_exact, subpixels)
+        return
+    if shape.code == CIRCULAR_ANNULUS:
+        _circle(out, grid, box, shape.params[1], use_exact, subpixels)
+        _circle(hole, grid, box, shape.params[0], use_exact, subpixels)
+    else:
+        _ellipse(out, grid, box, shape.params, 2, 4, use_exact, subpixels)
+        _ellipse(hole, grid, box, shape.params, 0, 4, use_exact, subpixels)
+    for i in range((box.y1 - box.y0) * (box.x1 - box.x0)):
+        left = out[i] - hole[i]
+        out[i] = left if left > 0.0 else 0.0
 
 
 def _circle(
@@ -103,6 +155,75 @@ def _circle(
                 continue
             add_pixel(edge, out, start + j, xmin, ymin, xmax, ymax)
     finish(out, edge)
+
+
+def _ellipse(
+    out: InOut[Array[f64, 1]], grid: Grid, box: Box, p: Array[f64, 1], axes: int, turn: int,
+    use_exact: bool, subpixels: int,
+):
+    """Writes the fractions of the pixels `box` into `out` for the ellipse whose semi-axes are the
+    two values of `p` from `axes`, and the cosine and sine of whose angle the two from `turn`."""
+    rx = p[axes]
+    ry = p[axes + 1]
+    cos_theta = p[turn]
+    sin_theta = p[turn + 1]
+    columns = max(box.x1 - box.x0, 0)
+    for iy in range(box.y0, box.y1):
+        start = (iy - box.y0) * columns
+        _settled_ellipse(
+            out[start:start + columns], grid, iy, box.x0, rx, ry, cos_theta, sin_theta,
+        )
+        ymin = grid.gymin + float(iy - grid.iymin) * grid.dy
+        ymax = ymin + grid.dy
+        for j in range(columns):
+            if out[start + j] != _CROSSED:
+                continue
+            xmin = grid.gxmin + float(box.x0 + j - grid.ixmin) * grid.dx
+            xmax = xmin + grid.dx
+            if use_exact:
+                out[start + j] = ellipse_overlap_exact(
+                    xmin, ymin, xmax, ymax, rx, ry, cos_theta, sin_theta,
+                ) * grid.norm
+            else:
+                out[start + j] = ellipse_overlap_subpixel(
+                    xmin, ymin, xmax, ymax, rx, ry, cos_theta, sin_theta, subpixels,
+                )
+
+
+def _settled_ellipse(
+    row: InOut[Array[f64, 1]], grid: Grid, iy: int, x0: int, rx: f64, ry: f64, cos_theta: f64,
+    sin_theta: f64,
+):
+    """`_settled` for the ellipse of semi-axes `rx` and `ry`: its quadratic form at the centre of
+    each pixel from column `x0` of row `iy`, rounded and compared as in `ellipse_pixel_frac`."""
+    dx = grid.dx
+    dy = grid.dy
+    first = x0 - grid.ixmin
+    left = grid.gxmin
+    low = grid.gymin + float(iy - grid.iymin) * dy
+    y = low + 0.5 * dy
+    r = max(rx, ry)
+    if not (low + dy > -r - 0.5 * dy and low < r + 0.5 * dy):
+        row[:] = 0.0
+        return
+    inv_rx2 = 1.0 / (rx * rx)
+    inv_ry2 = 1.0 / (ry * ry)
+    cxx = cos_theta * cos_theta * inv_rx2 + sin_theta * sin_theta * inv_ry2
+    cyy = sin_theta * sin_theta * inv_rx2 + cos_theta * cos_theta * inv_ry2
+    cxy = 2.0 * cos_theta * sin_theta * (inv_rx2 - inv_ry2)
+    y_squared = cyy * y * y
+    margin = 0.5 * sqrt(dx * dx + dy * dy) / min(rx, ry)
+    within = (1.0 - margin) * (1.0 - margin) if 1.0 - margin > 0.0 else -1.0
+    beyond = (1.0 + margin) * (1.0 + margin)
+    lowest = -r - 0.5 * dx
+    highest = r + 0.5 * dx
+    for i in range(row.shape[0]):
+        start = left + float(first + i) * dx
+        x = start + 0.5 * dx
+        form = cxx * x * x + y_squared + cxy * x * y
+        inside = 1.0 if form <= within else _CROSSED
+        near = inside if form < beyond or form != form else 0.0
+        row[i] = near if start + dx > lowest and start < highest else 0.0
 
 
 def _centres(row: InOut[Array[f64, 1]], grid: Grid, iy: int, x0: int, r: f64):

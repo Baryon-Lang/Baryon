@@ -61,7 +61,7 @@ error: iterations of this parallel loop all write `d[k]`
    |
  9 |     for i in prange(100):
    |              ----------- iterations run in parallel
-   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
    = note: to keep a value for one iteration, assign a new variable inside the loop
 
 error: iterations of this parallel loop all write `h.d[0]`
@@ -73,7 +73,7 @@ error: iterations of this parallel loop all write `h.d[0]`
    |
 14 |     for i in prange(2):
    |              --------- iterations run in parallel
-   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
    = note: to keep a value for one iteration, assign a new variable inside the loop
 
 error: iterations of this vector loop all write `e[\"a\"]`
@@ -85,7 +85,7 @@ error: iterations of this vector loop all write `e[\"a\"]`
    |
 17 |     for i in simd(range(2)):
    |              -------------- iterations run several at a time
-   = note: a shared variable is written in a vector loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
    = note: to keep a value for one iteration, assign a new variable inside the loop"
     );
 }
@@ -126,7 +126,7 @@ error: iterations of this parallel loop all write `xs`
   |
 7 |     for i in prange(900):
   |              ----------- iterations run in parallel
-  = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+  = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
   = note: to keep a value for one iteration, assign a new variable inside the loop
 
 error: iterations of this vector loop all write `xs`
@@ -138,7 +138,7 @@ error: iterations of this vector loop all write `xs`
    |
  9 |     for i in simd(range(900)):
    |              ---------------- iterations run several at a time
-   = note: a shared variable is written in a vector loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
    = note: to keep a value for one iteration, assign a new variable inside the loop
 
 error: iterations of this parallel loop all write `xs`
@@ -150,7 +150,7 @@ error: iterations of this parallel loop all write `xs`
    |
 11 |     for i in prange(900):
    |              ----------- iterations run in parallel
-   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
    = note: to keep a value for one iteration, assign a new variable inside the loop
 
 error: iterations of this parallel loop all write `holder.names`
@@ -162,7 +162,7 @@ error: iterations of this parallel loop all write `holder.names`
    |
 14 |     for i in prange(1):
    |              --------- iterations run in parallel
-   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
    = note: to keep a value for one iteration, assign a new variable inside the loop";
     assert_eq!(check_one(program.trim_start()), expected.trim_start());
 }

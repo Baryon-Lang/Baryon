@@ -42,20 +42,23 @@ fn touches_are_drawn_as_the_reference_file() -> io::Result<()> {
 
 /// Minor ticks fall where matplotlib's `AutoMinorLocator` puts them: five parts between ticks 1 or
 /// 5 times a power of ten apart, four between those 2 apart, whichever way the axis runs, and none
-/// beside a single tick. Contour levels in a list draw what an array of them does, and a star is
-/// drawn in PNG and PDF files as well.
+/// beside a single tick. Ticks a program gives in any order, or twice, count once and in theirs;
+/// ones so close that the axis would need more than 1,000 marks, which once took for ever, get
+/// none. Contour levels in a list draw what an array of them does, and a star is drawn in PNG and
+/// PDF files as well.
 #[test]
 fn minor_ticks_and_level_lists_follow_matplotlib() -> io::Result<()> {
     let program = r#"
 import byplot as plt
 
 
-def saved(low: f64, high: f64, tick: bool) -> Raises[int, OSError | ValueError]:
+def saved(low: f64, high: f64, ticks: list[f64]) -> Raises[int, OSError | ValueError]:
     ax = plt.axes()
     ax.set_xlim(low, high)
     ax.set_ylim(0, 1)
-    if tick:
-        ax.set_xticks([low])
+    if len(ticks) > 0:
+        ax.set_xticks(ticks)
+        ax.set_xlim(low, high)
     ax.set_yticks(Array.zeros(0))
     ax.minorticks_on()
     ax.savefig("ticks.svg")
@@ -81,7 +84,9 @@ def contours(listed: bool) -> Raises[str, OSError | ValueError]:
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    print(saved(0, 10, False), saved(0, 5, False), saved(5, 0, False), saved(0, 1, True))
+    print(saved(0, 10, []), saved(0, 5, []), saved(5, 0, []), saved(0, 1, [0]))
+    print(saved(0, 10, [1, 1]), saved(0, 10, [5, 0, 10]), saved(0, 10, [0, 2, 4, 6]))
+    print(saved(0, 10, [0, 1e-12]))
     print(contours(True) == contours(False))
     ax = plt.axes()
     ax.plot([1, 2], [3, 4], "*")
@@ -91,7 +96,7 @@ def main() -> Raises[None, OSError | ValueError]:
     let (ran, _plot) = run("plot-touches-minor", program)?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout).into_owned();
-    assert_eq!(printed, "15 20 20 0\nTrue\n");
+    assert_eq!(printed, "15 20 20 0\n0 8 17\n0\nTrue\n");
     Ok(())
 }
 

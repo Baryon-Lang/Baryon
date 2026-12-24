@@ -11,7 +11,9 @@ a program's own `tick_marks.byn` is never hidden by it.
 from artist import View
 from axis import MINOR_LENGTH, TICK_LENGTH, XAxis, YAxis, is_shown
 from backend_bases import RendererBase
-from math import log10
+from math import inf, isfinite, log10
+
+MOST_MARKS: Final = 1000.0  # the minor ticks an axis may have, matplotlib's `Locator.MAXTICKS`
 
 
 class Marks(Struct, Copy):
@@ -62,22 +64,38 @@ def restyled(marks: Marks, direction: str, near: bool | None, far: bool | None) 
 def between(majors: list[f64], low: f64, high: f64) -> list[f64]:
     """The minor ticks of an even axis from `low` to `high`, as matplotlib's `AutoMinorLocator`
     places them: each step between `majors` in five when it is 1, 2.5 or 5 times a power of ten, or
-    else in four; none with fewer than two of them."""
-    if len(majors) < 2:
+    else in four. The step is that of the two lowest of different values, in whatever order they
+    are. None with fewer than two of those, nor when there would be more than `MOST_MARKS`, where
+    matplotlib warns and draws them all."""
+    first_major = inf
+    second_major = inf
+    for major in majors:
+        if major < first_major:
+            second_major = first_major
+            first_major = major
+        elif major > first_major and major < second_major:
+            second_major = major
+    step = second_major - first_major
+    if not isfinite(step):
         return []
-    step = majors[1] - majors[0]
     digits = 10.0 ** (log10(abs(step)) % 1.0)
     fifths = False
     for whole in [1.0, 2.5, 5.0, 10.0]:
         fifths = fifths or abs(digits - whole) < 1e-5 * whole
     parts = 5 if fifths else 4
     small = step / f64(parts)
-    first = int(round((low - majors[0]) / small))
-    last = int(round((high - majors[0]) / small))
+    if not abs(high - low) / small <= MOST_MARKS:
+        return []
+    first = int(round((low - first_major) / small))
+    last = int(round((high - first_major) / small))
     found: list[f64] = []
     for k in range(min(first, last), max(first, last) + 1):
-        if k % parts != 0:
-            found.append(majors[0] + f64(k) * small)
+        place = first_major + f64(k) * small
+        covered = False
+        for major in majors:
+            covered = covered or abs(major - place) < 1e-5 * abs(high - low)
+        if not covered:
+            found.append(place)
     return found
 
 

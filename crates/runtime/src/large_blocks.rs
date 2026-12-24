@@ -10,8 +10,8 @@
 //!   Here each block starts its array 8,256 bytes further than the last one did.
 //! - **Steps of a large power of two within one array**, as down a column of a 4096 by 4096 array.
 //!   With pages of 4 KiB the system scatters the array over memory, which spreads the places; a
-//!   2 MiB page keeps them. So an array whose size a large power of two divides keeps small pages,
-//!   and the others ask for large ones, which are filled and found faster.
+//!   2 MiB page keeps them. So an array of more than 32 MiB whose size a large power of two divides
+//!   keeps small pages, and the others ask for large ones, which are filled and found faster.
 //!
 //! Measured on a 2.3 GHz Xeon with 2 MiB of cache a core, in seconds, or milliseconds for the last
 //! two:
@@ -23,12 +23,29 @@
 //! | Adding up the columns of 4000 by 4000 `f64` | 139 | 38 | 38 |
 //! | Transposing 4000 by 4000 `f64` | 134 | 81 | 81 |
 //!
+//! Up to 32 MiB the second habit costs less than small pages do (roadmap 2.46). Several threads
+//! that fill neighbouring rows of an array are given its small pages one at a time, 158,000
+//! requests for 20 arrays of 2048 by 2048 where one thread made 42,000, since Linux then no
+//! longer hands out four at once. In milliseconds, on four cores but for the two loops on one:
+//!
+//! | Program | Small pages | Large pages |
+//! | --- | --- | --- |
+//! | `Background2D` of 2048 by 2048 | 341 | 124 |
+//! | Filling a new 2048 by 2048 array of zeros | 4.7 | 3.6 |
+//! | Transposing 2048 by 2048 | 31 | 29 |
+//! | Adding three rows of 2048 by 2048, column by column | 67 | 39 |
+//! | The same of 4096 by 4096 | 289 | 406 |
+//!
+//! The price is memory for an array of zeros of such a size that a program writes only in part:
+//! each write brings in 2 MiB where it brought in 4 KiB, as in arrays of every other size.
+//!
 //! An array of single bytes is left where the system puts it, and only asks for its pages: a text is
 //! one, and a text the runtime built, or that `text += piece` grew with the system's `realloc`
 //! (roadmap 1.13.37), lies in a block of its own that `place` never saw.
 //!
-//! The blocks of arrays of 32 MiB or more with small pages are kept for the next array of their size
-//! (`large_blocks/kept.rs`), since those pages take longest to fill, unless it is one of zeros.
+//! The blocks of arrays of 32 MiB or more whose size 1 MiB divides are kept for the next array
+//! of their size (`large_blocks/kept.rs`), since new pages take long to fill, unless it is one
+//! of zeros.
 //!
 //! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
 
@@ -73,6 +90,10 @@ mod linux {
     /// array of `f64` is the smallest that has it.
     const SCATTERED: usize = 1 << 20;
 
+    /// The longest array that has large pages whatever divides its size: 32 MiB, a 2048 by 2048
+    /// image of `f64` (roadmap 2.46).
+    const LONG: usize = 32 << 20;
+
     /// The number of arrays placed so far, which picks the next start. It moves an array in memory
     /// and changes no result.
     static PLACED: AtomicUsize = AtomicUsize::new(0);
@@ -92,9 +113,15 @@ mod linux {
         Layout::from_size_align(size, align_of::<usize>()).ok()
     }
 
-    /// Whether an array of `size` bytes keeps small pages, since a large power of two divides it.
-    pub(super) const fn scattered(size: usize) -> bool {
+    /// Whether a large power of two divides `size`, the bytes of an array.
+    pub(super) const fn stepped(size: usize) -> bool {
         size.is_multiple_of(SCATTERED)
+    }
+
+    /// Whether an array of `size` bytes keeps small pages: a long one that a large power of two
+    /// divides.
+    pub(super) const fn scattered(size: usize) -> bool {
+        stepped(size) && size > LONG
     }
 
     /// Memory for an array of `layout`, whose block is `whole`, with every byte zero when `zeroed`:
@@ -180,7 +207,7 @@ mod linux {
     /// The block at `block`, which the system gave for `layout` itself, once a large one of single
     /// bytes has asked for its pages. Null when `block` is.
     pub(crate) fn plain(block: *mut u8, layout: Layout) -> *mut u8 {
-        let asks = layout.size() >= LARGE && !layout.size().is_multiple_of(SCATTERED);
+        let asks = layout.size() >= LARGE && !scattered(layout.size());
         if asks && layout.align() == 1 && !block.is_null() {
             advise_large_pages(block, layout.size());
         }
@@ -263,7 +290,7 @@ mod elsewhere {
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use super::linux::{LARGE, LINE, STARTS, STEP, whole};
+    use super::linux::{LARGE, LINE, STARTS, STEP, scattered, stepped, whole};
     use super::{Layout, kept};
     use crate::memory::{allocate, allocate_zeroed, array_layout, deallocate, resize};
 
@@ -281,6 +308,16 @@ mod tests {
         assert_eq!(whole(page_aligned), None);
         let largest = array_layout(1, isize::MAX.cast_unsigned() - 64, 8).unwrap();
         assert_eq!(whole(largest), None);
+    }
+
+    /// A 2048 by 2048 image of `f64` has large pages, and its block is kept for the next one; a
+    /// 4096 by 4096 one has small pages, and one of a few more elements large ones.
+    #[test]
+    fn only_a_long_array_of_a_power_of_two_keeps_small_pages() {
+        let image = 2048 * 2048 * 8;
+        assert!(stepped(image) && !scattered(image));
+        assert!(stepped(4 * image) && scattered(4 * image));
+        assert!(!stepped(4 * image + 8) && !scattered(4 * image + 8));
     }
 
     /// Large arrays that live at once do not overlap, hold what is written to them in every

@@ -12,7 +12,6 @@
 //! frames under the function's name.
 
 use crate::Unsupported;
-use crate::debug::FRAME;
 use crate::function::Function;
 use crate::literal::global;
 use types::Type;
@@ -67,7 +66,7 @@ impl<'db> Function<'_, '_, 'db> {
         let (location, ssa) = (self.location.take(), std::mem::take(&mut self.ssa));
         let written = write(self);
         let text = format!(
-            "define internal void {symbol}({parameter}) {FRAME} {{\nstart:\n{}{}  ret void\n{}}}\n",
+            "define internal void {symbol}({parameter}) {{\nstart:\n{}{}  ret void\n{}}}\n",
             self.slots, self.code, self.failures
         );
         self.code = saved.code;

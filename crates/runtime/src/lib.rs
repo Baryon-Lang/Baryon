@@ -28,6 +28,7 @@
 //! | [`baryon_rt_chunk_count`], [`baryon_rt_parallel_for`] | Run a `prange` loop on the thread pool, in fixed chunks |
 //! | [`baryon_rt_accumulator_new`], [`baryon_rt_accumulator_slot`], [`baryon_rt_accumulator_table`], [`baryon_rt_accumulator_chunk_done`], [`baryon_rt_accumulator_finish`] | Give each chunk of a `prange` loop private blocks of an array listed in `accumulate=`, and combine them into it in the fixed tree |
 //! | [`baryon_rt_print_i64`], [`baryon_rt_print_u64`], [`baryon_rt_print_f64`], [`baryon_rt_print_f32`], [`baryon_rt_print_bool`], [`baryon_rt_print_str`] | Print one argument of `print` to standard output, or a field of an error that ends `main` to standard error, as Python writes it |
+//! | [`baryon_rt_print_missing_file`] | Say which folder was looked in for a missing file, under the error that ended `main` |
 //! | [`baryon_rt_show_begin`], [`baryon_rt_show_end`] | Stand around a call of a class's `__str__` or `__repr__` that `print` or an f-string makes (decision 0108) |
 //! | [`baryon_rt_text_new`], [`baryon_rt_text_str`], [`baryon_rt_text_i64`], [`baryon_rt_text_u64`], [`baryon_rt_text_f64`], [`baryon_rt_text_f32`], [`baryon_rt_text_bool`], [`baryon_rt_text_captured`], [`baryon_rt_text_finish`] | Build an owned `str` from pieces, each value formatted with a [`FormatSpec`] as Python's `format` writes it: an f-string or a `+` |
 //! | [`baryon_rt_text_copy`] | Copy a `str` into memory of its own, for `copy()` |
@@ -54,7 +55,7 @@
 //! | [`baryon_rt_file_open`], [`baryon_rt_file_read`], [`baryon_rt_file_read_line`], [`baryon_rt_file_read_lines`], [`baryon_rt_file_write`], [`baryon_rt_file_flush`], [`baryon_rt_file_close`], [`baryon_rt_file_drop`], [`baryon_rt_file_share`] | Open a text file and read, write, flush and close it, or give a second handle on it, each failure written as an `OSError` the way a compiled function raises one (decision 0036) |
 //! | [`baryon_rt_environment_entries`] | List every environment variable's name and value, for `os.environ.copy()` |
 //! | [`baryon_rt_path_part`], [`baryon_rt_path_join`], [`baryon_rt_path_is`] | The parts of a `pathlib.Path` as CPython's `pathlib` gives them, joining with `/`, and whether a path names a file or a directory (decision 0036) |
-//! | [`baryon_rt_path_list`], [`baryon_rt_path_glob`], [`baryon_rt_path_remove`], [`baryon_rt_path_rename`], [`baryon_rt_path_make_directory`], [`baryon_rt_path_remove_directory`], [`baryon_rt_path_copy`], [`baryon_rt_path_size`], [`baryon_rt_current_directory`] | List a directory, find the paths that match a pattern, remove and rename a file, make and remove directories, copy a file, read a file's size and read the current directory, each failure written as an `OSError` |
+//! | [`baryon_rt_path_list`], [`baryon_rt_path_entries`], [`baryon_rt_path_glob`], [`baryon_rt_path_remove`], [`baryon_rt_path_rename`], [`baryon_rt_path_make_directory`], [`baryon_rt_path_remove_directory`], [`baryon_rt_path_copy`], [`baryon_rt_path_size`], [`baryon_rt_current_directory`] | List a directory, with or without what each entry is, find the paths that match a pattern, remove and rename a file, make and remove directories, copy a file, read a file's size and read the current directory, each failure written as an `OSError` |
 //! | [`baryon_rt_array_from_file`], [`baryon_rt_array_to_file`] | Read a file of raw elements into a new array and write an array's elements to a file, as `NumPy`'s `fromfile` and `tofile` do, or save a FITS file opened with `mode="update"`, each failure an `OSError` (decision 0036) |
 //! | [`baryon_rt_array_load`], [`baryon_rt_array_load_member`], [`baryon_rt_array_save`] | Read a `.npy` file, or one taken out of a `.npz` archive, into a new array of the element type and rank the program names, and write an array as one, as `NumPy`'s `load` and `save` do, each failure an `OSError` (decision 0043) |
 //! | [`baryon_rt_fits_cards`], [`baryon_rt_fits_read`], [`baryon_rt_fits_write`], [`baryon_rt_fits_verify`] | Read the header cards and the image of one HDU of a FITS file, write an array as a FITS image with a program's cards, and check a file's `CHECKSUM` and `DATASUM` cards, as `AstroPy`'s `getheader`, `getdata`, `writeto` and `checksum=True` do, each failure an `OSError` (decision 0044) |
@@ -68,7 +69,6 @@
 //! | [`baryon_rt_format_spec`], [`baryon_rt_format_filled`] | Read a format specification the program made as it ran, `f"{x:{spec}}"`, and check one whose width or precision alone is a value, `f"{x:{width}.2f}"` |
 //! | [`baryon_rt_local_offset`] | How many seconds the computer's own clock is ahead of UTC at a moment, for the standard `datetime` module (roadmap 1.7.118) |
 //! | [`baryon_rt_sleep`] | Stop the calling thread for a number of seconds, for `time.sleep` (roadmap 1.7.92) |
-//! | [`baryon_rt_start`] | Have calls that go too deep reported, before the C `main` runs the program |
 //! | [`baryon_rt_flush`] | Write out a line `print(..., end="")` left unended, before the C `main` returns |
 //! | [`baryon_rt_warn`], [`baryon_rt_warn_counted`], [`baryon_rt_warnings_filter`], [`baryon_rt_warnings_reset`], [`baryon_rt_warnings_save`], [`baryon_rt_warnings_restore`], [`baryon_rt_warnings_record`], [`baryon_rt_warnings_recorded`], [`baryon_rt_warnings_record_text`], [`baryon_rt_warnings_record_line`], [`baryon_rt_warnings_close`], [`baryon_rt_warnings_fail`] | Issue a warning, shown on standard error, recorded, ignored or turned into a panic as the thread's filters decide, change those filters, and read what a `catch_warnings(record=True)` block recorded, and fail a `bytest.warns` block, for the `warnings` and `bytest` modules (decision 0082) |
 //!
@@ -112,7 +112,6 @@ mod abi;
 mod accumulate;
 mod backtrace;
 mod complex;
-mod deep_calls;
 mod dict;
 mod files;
 mod format;
@@ -132,6 +131,7 @@ mod print;
 mod print_array;
 mod radix;
 mod rounded;
+mod sha256;
 mod shortest;
 mod streams;
 mod strings;
@@ -145,9 +145,9 @@ pub use abi::{
     ArrayHeader, CompletedProcess, DeviceBuffer, DeviceError, DeviceKernel, DeviceMemory,
     ELEMENT_BOOL, ELEMENT_COMPLEX64, ELEMENT_COMPLEX128, ELEMENT_F32, ELEMENT_F64, ELEMENT_I8,
     ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
-    ElementLayout, FailedDeviceCheck, FilledSpec, Gemm, OsError, OwnedList, OwnedText,
-    RaisedDeviceError, RaisedEndOfInput, RaisedError, RaisedValueError, SineAndCosine, TextBuilder,
-    TextValue, ValueError, WindowNumbers, WindowPicture, WindowTitle,
+    ElementLayout, FailedDeviceCheck, FilledSpec, Gemm, HashState, HashedBytes, OsError, OwnedList,
+    OwnedText, RaisedDeviceError, RaisedEndOfInput, RaisedError, RaisedValueError, SineAndCosine,
+    SortedText, TextBuilder, TextValue, ValueError, WindowNumbers, WindowPicture, WindowTitle,
     baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish, baryon_rt_accumulator_new,
     baryon_rt_accumulator_slot, baryon_rt_accumulator_table, baryon_rt_acos_f32,
     baryon_rt_acos_f64, baryon_rt_allocate, baryon_rt_allocate_array,
@@ -169,54 +169,55 @@ pub use abi::{
     baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write,
     baryon_rt_flush, baryon_rt_format_filled, baryon_rt_format_spec, baryon_rt_gpu_allocate,
     baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device, baryon_rt_gpu_free,
-    baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write, baryon_rt_hdf5_change,
-    baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop, baryon_rt_hdf5_open,
-    baryon_rt_hdf5_read, baryon_rt_hypot_f32, baryon_rt_hypot_f64, baryon_rt_hypot_f64x8,
-    baryon_rt_input, baryon_rt_local_offset, baryon_rt_log_f32, baryon_rt_log_f64,
-    baryon_rt_log_f64x8, baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log2_f64x8,
-    baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_log10_f64x8, baryon_rt_matrix_product_f32,
-    baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_multiply_matrices_f32,
-    baryon_rt_multiply_matrices_f64, baryon_rt_netcdf_chunks, baryon_rt_netcdf_define,
-    baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
+    baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write, baryon_rt_hashlib_sha256,
+    baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
+    baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32, baryon_rt_hypot_f64,
+    baryon_rt_hypot_f64x8, baryon_rt_input, baryon_rt_local_offset, baryon_rt_log_f32,
+    baryon_rt_log_f64, baryon_rt_log_f64x8, baryon_rt_log2_f32, baryon_rt_log2_f64,
+    baryon_rt_log2_f64x8, baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_log10_f64x8,
+    baryon_rt_matrix_product_f32, baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock,
+    baryon_rt_multiply_matrices_f32, baryon_rt_multiply_matrices_f64, baryon_rt_netcdf_chunks,
+    baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
     baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_element, baryon_rt_panic_exponent,
     baryon_rt_panic_index, baryon_rt_panic_item, baryon_rt_panic_key,
     baryon_rt_panic_length_mismatch, baryon_rt_panic_reshape, baryon_rt_panic_slice,
     baryon_rt_panic_stepped_slice, baryon_rt_panic_unpack, baryon_rt_parallel_for,
-    baryon_rt_path_copy, baryon_rt_path_glob, baryon_rt_path_is, baryon_rt_path_join,
-    baryon_rt_path_list, baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
-    baryon_rt_path_remove_directory, baryon_rt_path_rename, baryon_rt_path_size,
-    baryon_rt_philox_new, baryon_rt_philox_uniform, baryon_rt_pow_f32, baryon_rt_pow_f64,
-    baryon_rt_pow_f64x8, baryon_rt_power_complex64, baryon_rt_power_complex128,
+    baryon_rt_path_copy, baryon_rt_path_entries, baryon_rt_path_glob, baryon_rt_path_is,
+    baryon_rt_path_join, baryon_rt_path_list, baryon_rt_path_make_directory, baryon_rt_path_part,
+    baryon_rt_path_remove, baryon_rt_path_remove_directory, baryon_rt_path_rename,
+    baryon_rt_path_size, baryon_rt_philox_new, baryon_rt_philox_uniform, baryon_rt_pow_f32,
+    baryon_rt_pow_f64, baryon_rt_pow_f64x8, baryon_rt_power_complex64, baryon_rt_power_complex128,
     baryon_rt_print_array, baryon_rt_print_bool, baryon_rt_print_complex64,
     baryon_rt_print_complex128, baryon_rt_print_f32, baryon_rt_print_f64, baryon_rt_print_i64,
-    baryon_rt_print_str, baryon_rt_print_str_quoted, baryon_rt_print_u64, baryon_rt_round_f32,
-    baryon_rt_round_f64, baryon_rt_round_i64, baryon_rt_show_begin, baryon_rt_show_end,
-    baryon_rt_sin_and_cos_f64, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f32, baryon_rt_sin_f64,
-    baryon_rt_sin_f64x8, baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sleep, baryon_rt_sort,
-    baryon_rt_sort_paths, baryon_rt_sort_str, baryon_rt_start, baryon_rt_str_capitalize,
-    baryon_rt_str_code_of, baryon_rt_str_compare, baryon_rt_str_contains, baryon_rt_str_count,
-    baryon_rt_str_encode, baryon_rt_str_ends_with, baryon_rt_str_find, baryon_rt_str_find_within,
-    baryon_rt_str_from_code, baryon_rt_str_index, baryon_rt_str_is_digit, baryon_rt_str_is_kind,
-    baryon_rt_str_join, baryon_rt_str_length, baryon_rt_str_lower, baryon_rt_str_pad,
-    baryon_rt_str_parse_float, baryon_rt_str_parse_int, baryon_rt_str_partition,
-    baryon_rt_str_remove_affix, baryon_rt_str_replace, baryon_rt_str_replace_at_most,
-    baryon_rt_str_split, baryon_rt_str_split_at_most, baryon_rt_str_split_lines,
-    baryon_rt_str_split_whitespace, baryon_rt_str_split_whitespace_at_most,
-    baryon_rt_str_starts_with, baryon_rt_str_strip, baryon_rt_str_strip_characters,
-    baryon_rt_str_swap_case, baryon_rt_str_take, baryon_rt_str_title, baryon_rt_str_upper,
-    baryon_rt_str_zero_fill, baryon_rt_subprocess_run, baryon_rt_sum_f32, baryon_rt_sum_f64,
-    baryon_rt_sum_strided_f32, baryon_rt_sum_strided_f64, baryon_rt_tan_f32, baryon_rt_tan_f64,
-    baryon_rt_tanh_f32, baryon_rt_tanh_f64, baryon_rt_text_append, baryon_rt_text_bool,
-    baryon_rt_text_captured, baryon_rt_text_complex64, baryon_rt_text_complex128,
-    baryon_rt_text_copy, baryon_rt_text_f32, baryon_rt_text_f64, baryon_rt_text_finish,
-    baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str, baryon_rt_text_u64,
-    baryon_rt_wall_clock, baryon_rt_warn, baryon_rt_warn_counted, baryon_rt_warnings_close,
-    baryon_rt_warnings_fail, baryon_rt_warnings_filter, baryon_rt_warnings_record,
-    baryon_rt_warnings_record_line, baryon_rt_warnings_record_text, baryon_rt_warnings_recorded,
-    baryon_rt_warnings_reset, baryon_rt_warnings_restore, baryon_rt_warnings_save,
-    baryon_rt_window_close, baryon_rt_window_next, baryon_rt_window_open, baryon_rt_window_scale,
-    baryon_rt_window_set_title, baryon_rt_window_show,
+    baryon_rt_print_missing_file, baryon_rt_print_str, baryon_rt_print_str_quoted,
+    baryon_rt_print_u64, baryon_rt_round_f32, baryon_rt_round_f64, baryon_rt_round_i64,
+    baryon_rt_show_begin, baryon_rt_show_end, baryon_rt_sin_and_cos_f64,
+    baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f32, baryon_rt_sin_f64, baryon_rt_sin_f64x8,
+    baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sleep, baryon_rt_sort,
+    baryon_rt_sort_keys_alike, baryon_rt_sort_keys_piece, baryon_rt_sort_paths, baryon_rt_sort_str,
+    baryon_rt_str_capitalize, baryon_rt_str_code_of, baryon_rt_str_compare, baryon_rt_str_contains,
+    baryon_rt_str_count, baryon_rt_str_encode, baryon_rt_str_ends_with, baryon_rt_str_find,
+    baryon_rt_str_find_within, baryon_rt_str_from_code, baryon_rt_str_index,
+    baryon_rt_str_is_digit, baryon_rt_str_is_kind, baryon_rt_str_join, baryon_rt_str_length,
+    baryon_rt_str_lower, baryon_rt_str_pad, baryon_rt_str_parse_float, baryon_rt_str_parse_int,
+    baryon_rt_str_partition, baryon_rt_str_remove_affix, baryon_rt_str_replace,
+    baryon_rt_str_replace_at_most, baryon_rt_str_split, baryon_rt_str_split_at_most,
+    baryon_rt_str_split_lines, baryon_rt_str_split_whitespace,
+    baryon_rt_str_split_whitespace_at_most, baryon_rt_str_starts_with, baryon_rt_str_strip,
+    baryon_rt_str_strip_characters, baryon_rt_str_swap_case, baryon_rt_str_take,
+    baryon_rt_str_title, baryon_rt_str_upper, baryon_rt_str_zero_fill, baryon_rt_subprocess_run,
+    baryon_rt_sum_f32, baryon_rt_sum_f64, baryon_rt_sum_strided_f32, baryon_rt_sum_strided_f64,
+    baryon_rt_tan_f32, baryon_rt_tan_f64, baryon_rt_tanh_f32, baryon_rt_tanh_f64,
+    baryon_rt_text_append, baryon_rt_text_bool, baryon_rt_text_captured, baryon_rt_text_complex64,
+    baryon_rt_text_complex128, baryon_rt_text_copy, baryon_rt_text_f32, baryon_rt_text_f64,
+    baryon_rt_text_finish, baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str,
+    baryon_rt_text_u64, baryon_rt_wall_clock, baryon_rt_warn, baryon_rt_warn_counted,
+    baryon_rt_warnings_close, baryon_rt_warnings_fail, baryon_rt_warnings_filter,
+    baryon_rt_warnings_record, baryon_rt_warnings_record_line, baryon_rt_warnings_record_text,
+    baryon_rt_warnings_recorded, baryon_rt_warnings_reset, baryon_rt_warnings_restore,
+    baryon_rt_warnings_save, baryon_rt_window_close, baryon_rt_window_next, baryon_rt_window_open,
+    baryon_rt_window_scale, baryon_rt_window_set_title, baryon_rt_window_show,
 };
 pub use accumulate::Accumulator;
 pub use dict::{DictLayout, KeyPart, STR_PART, Table};

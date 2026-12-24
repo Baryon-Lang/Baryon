@@ -16,10 +16,25 @@ def main():
 
 Every function takes `f64` arguments and returns an `f64`, except `lambertw`, `kelvin` and the
 overloads of a `complex128` argument: [`loggamma`](special-gamma-functions.md#the-gamma-family) and
-[the Bessel functions](special-bessel-functions.md#bessel-functions-of-complex-argument). The
-[everyday helpers](special-integrals-and-polynomials.md#everyday-helpers) except `comb`, `perm` and
-`factorial` also take arrays, element by element, as SciPy's do; the other functions do not yet
-(roadmap 3.18.13), so call them in a loop.
+[the Bessel functions](special-bessel-functions.md#bessel-functions-of-complex-argument).
+
+Those of numbers that return a number, two thirds of them, also take arrays, element by element, as
+SciPy's do (roadmap 3.18.13): `j1(x)`, `gammaln(x)`, or `jv(2, x)`, where numbers and arrays mix
+and broadcast. Such a call joins the expression it stands in, so `(2.0 * j1(x) / x) ** 2` is one
+loop with no array in between ([decision 0073](../decisions/0073-elementwise-functions.md)):
+
+```python
+from special import j1
+
+
+def airy_pattern(x: Array[f64, 1]) -> Array[f64, 1]:
+    """The brightness of a star's image through a round opening, 1 at the middle."""
+    return (2.0 * j1(x) / x) ** 2
+```
+
+A function that returns several numbers, such as `airy`, `sici` or `ellipj`, or has an argument with
+a default, such as `factorial`, `comb`, `zeta` or `spherical_jn`, takes one number at a time:
+`Array([factorial(n) for n in counts])`.
 
 Nothing here calls SciPy, Cephes or the C library's `tgamma`, `lgamma` or `erf`. Each function
 is built from the series and recurrences below and the elementary functions `exp`, `log`,

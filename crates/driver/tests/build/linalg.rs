@@ -3,6 +3,7 @@
 //! `NumPy`'s numbers bit for bit, so `NumPy` solves the very same system. Results are printed to 12
 //! significant digits, since `LAPACK`, under `NumPy`, adds in its own order.
 
+mod banded;
 mod blas;
 mod blocks;
 mod complex;

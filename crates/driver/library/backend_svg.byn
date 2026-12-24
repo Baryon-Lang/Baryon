@@ -123,8 +123,8 @@ class RendererSVG(Struct, RendererBase):
         """Draws the marker `marker` centred on each finite point, `size` points across, filled
         and edged in `color` with an edge `edgewidth` wide, as matplotlib's markers are:
         `"o"` a circle, `"."` a circle half as big, `"s"` a square, `"^"` and `"v"` triangles
-        pointing up and down, as `"<"` and `">"` do left and right, `"D"` a diamond, `"*"` a star, `"+"` and `"x"` crosses, and `"_"` and `"|"`
-        lines across and up, which are edge only.
+        pointing up and down, as `"<"` and `">"` do left and right, `"D"` a diamond, `"*"` a star,
+        `"+"` and `"x"` crosses, and `"_"` and `"|"` lines across and up, which are edge only.
         Each is `opacity` from 0 to 1 opaque, its edge and its fill together, where matplotlib's
         edge darkens the fill under it.
         The marker is defined once and placed at each point, so a point costs one short element.

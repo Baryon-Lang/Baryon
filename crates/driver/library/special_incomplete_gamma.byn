@@ -202,6 +202,7 @@ def gamma_parts(a: f64, x: f64) -> tuple[f64, f64]:
     return (1.0 - upper, upper)
 
 
+@elementwise
 def gammainc(a: f64, x: f64) -> f64:
     """The regularized lower incomplete gamma function P(a, x) = γ(a, x) / Γ(a), as
     `scipy.special.gammainc`: the probability that a gamma variable of shape `a` is below `x`.
@@ -235,6 +236,7 @@ def gammainc(a: f64, x: f64) -> f64:
     return lower
 
 
+@elementwise
 def gammaincc(a: f64, x: f64) -> f64:
     """The regularized upper incomplete gamma function Q(a, x) = Γ(a, x) / Γ(a) = 1 − P(a, x),
     as `scipy.special.gammaincc`, with its own precision in its tail: `gammaincc(1.0, 700.0)`
@@ -361,6 +363,7 @@ def _gamma_inverse(a: f64, lower: f64, upper: f64) -> f64:
     return x
 
 
+@elementwise
 def gammaincinv(a: f64, y: f64) -> f64:
     """The inverse of `gammainc` in `x`, as `scipy.special.gammaincinv`: the `x` with
     P(a, x) = y, for `y` from 0 to 1. 0 at y = 0, ∞ at y = 1, NaN outside.
@@ -384,6 +387,7 @@ def gammaincinv(a: f64, y: f64) -> f64:
     return _gamma_inverse(a, y, 1.0 - y)
 
 
+@elementwise
 def gammainccinv(a: f64, y: f64) -> f64:
     """The inverse of `gammaincc` in `x`, as `scipy.special.gammainccinv`: the `x` with
     Q(a, x) = y, for `y` from 0 to 1. ∞ at y = 0, 0 at y = 1, NaN outside. A tiny `y` keeps its

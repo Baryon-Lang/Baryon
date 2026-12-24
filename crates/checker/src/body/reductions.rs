@@ -256,6 +256,10 @@ impl<'db> Body<'db> {
     /// numbers.
     fn not_numbers(&mut self, sequence: NodeId, ty: Type<'db>) -> Type<'db> {
         let message = match (self.tree.kind(sequence), ty.kind(self.db)) {
+            // What the elements are made of is reported already.
+            (_, &TypeKind::List(element)) if relations::is_unknown(self.db, element) => {
+                return self.lowerer.unknown();
+            }
             (SyntaxKind::Generator, &TypeKind::List(element)) => {
                 format!("`sum` of values of type `{}`", self.show(element))
             }

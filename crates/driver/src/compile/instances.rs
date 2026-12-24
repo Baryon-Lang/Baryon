@@ -30,7 +30,7 @@ pub(crate) struct Instances<'db> {
     found: Vec<Instance<'db>>,
     /// The same instances, to find a repeat in constant time.
     seen: std::collections::HashSet<Instance<'db>>,
-    /// How many of `found` [`next`](Self::next) has handed out.
+    /// How many of `found` [`wave`](Self::wave) has handed out.
     handed: usize,
     /// How large the type arguments are, to end a chain of calls that would grow for ever.
     sizes: Sizes<'db>,
@@ -50,11 +50,11 @@ impl<'db> Instances<'db> {
         }
     }
 
-    /// The next instance to compile, or `None` when every instance found so far has been.
-    pub(crate) fn next(&mut self) -> Option<Instance<'db>> {
-        let instance = self.found.get(self.handed)?.clone();
-        self.handed += 1;
-        Some(instance)
+    /// The instances found since the last call, to compile next, in the order found.
+    pub(crate) fn wave(&mut self) -> Vec<Instance<'db>> {
+        let wave = self.found[self.handed..].to_vec();
+        self.handed = self.found.len();
+        wave
     }
 
     /// Whether every instance found so far has been handed out.
@@ -341,19 +341,23 @@ pub(crate) fn ready<'db>(
         };
         // Each `Callable` parameter is an implicit type parameter after the written ones
         // (decision 0026).
-        let parameters: Vec<types::Type<'db>> = class_parameters(db, function)
-            .into_iter()
-            .chain(signature.type_parameters.iter().copied())
-            .chain(
-                signature
-                    .parameters
-                    .iter()
-                    .map(|parameter| parameter.ty)
-                    .filter(|ty| {
-                        around.is_none() && matches!(ty.kind(db), TypeKind::Callable { .. })
-                    }),
-            )
-            .collect();
+        let parameters: Vec<types::Type<'db>> =
+            class_parameters(db, function)
+                .into_iter()
+                .chain(signature.type_parameters.iter().copied())
+                .chain(
+                    signature
+                        .parameters
+                        .iter()
+                        .map(|parameter| parameter.ty)
+                        .filter(|ty| {
+                            around.is_none() && matches!(ty.kind(db), TypeKind::Callable { .. })
+                        }),
+                )
+                .chain(around.into_iter().flat_map(|function| {
+                    super::functions::callables_read(db, function, instance.item)
+                }))
+                .collect();
         if parameters.len() != instance.arguments.len() {
             return Err(vec![
                 Diagnostic::error("this call's type arguments do not match the function's")

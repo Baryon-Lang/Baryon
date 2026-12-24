@@ -24,7 +24,6 @@ class StyledTicks(Struct):
     y: TickStyle  # those of the y axis
 
 
-
 class Steps(Struct):
     """The outline of the bars of `hist(histtype="step")`."""
 
