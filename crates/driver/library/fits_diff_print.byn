@@ -1,0 +1,106 @@
+"""`fits.printdiff`: the report of `fits.FITSDiff` or `fits.HDUDiff`, printed (roadmap 4.2.19.9), as
+AstroPy 8.0.3's `astropy/io/fits/convenience.py` has it. `<std>/fits.byn` re-exports it; a program
+cannot import this file.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits_diff import FITSDiff, HDUDiff
+from fits_open import HDU, HDUList, open
+
+
+def printdiff(
+    inputa: str, inputb: str, ignore_hdus: list[str] = [], ignore_keywords: list[str] = [],
+    ignore_comments: list[str] = [], ignore_fields: list[str] = [], numdiffs: int = 10,
+    rtol: float = 0.0, atol: float = 0.0, ignore_blanks: bool = True,
+    ignore_blank_cards: bool = True,
+) -> Raises[None, OSError]:
+    """Prints what differs between two FITS files, as AstroPy's `fits.printdiff`. The options are
+    those of `fits.FITSDiff`.
+
+    ```
+    import fits
+
+    fits.writeto("a.fits", Array.zeros((2, 3)), overwrite=True)
+    fits.writeto("b.fits", Array.ones((2, 3)), overwrite=True)
+    fits.printdiff("a.fits", "b.fits", numdiffs=2)
+    ```
+
+    Raises `OSError` when a file cannot be read or is not FITS."""
+    print(FITSDiff(
+        inputa, inputb, ignore_hdus, ignore_keywords, ignore_comments, ignore_fields, numdiffs,
+        rtol, atol, ignore_blanks, ignore_blank_cards,
+    ).report())
+
+
+def printdiff(
+    inputa: HDUList, inputb: HDUList, ignore_hdus: list[str] = [], ignore_keywords: list[str] = [],
+    ignore_comments: list[str] = [], ignore_fields: list[str] = [], numdiffs: int = 10,
+    rtol: float = 0.0, atol: float = 0.0, ignore_blanks: bool = True,
+    ignore_blank_cards: bool = True,
+) -> Raises[None, OSError]:
+    """Prints what differs between two lists of HDUs."""
+    print(FITSDiff(
+        inputa, inputb, ignore_hdus, ignore_keywords, ignore_comments, ignore_fields, numdiffs,
+        rtol, atol, ignore_blanks, ignore_blank_cards,
+    ).report())
+
+
+def printdiff(
+    inputa: HDU, inputb: HDU, ignore_keywords: list[str] = [], ignore_comments: list[str] = [],
+    ignore_fields: list[str] = [], numdiffs: int = 10, rtol: float = 0.0, atol: float = 0.0,
+    ignore_blanks: bool = True, ignore_blank_cards: bool = True,
+) -> Raises[None, OSError]:
+    """Prints what differs between two HDUs."""
+    print(HDUDiff(
+        inputa, inputb, ignore_keywords, ignore_comments, ignore_fields, numdiffs, rtol, atol,
+        ignore_blanks, ignore_blank_cards,
+    ).report())
+
+
+def printdiff(
+    inputa: str, inputb: str, ext: int, ignore_keywords: list[str] = [],
+    ignore_comments: list[str] = [], ignore_fields: list[str] = [], numdiffs: int = 10,
+    rtol: float = 0.0, atol: float = 0.0, ignore_blanks: bool = True,
+    ignore_blank_cards: bool = True,
+) -> Raises[None, OSError]:
+    """Prints what differs between the HDUs numbered `ext` of two FITS files."""
+    first = open(inputa)
+    second = open(inputb)
+    print(HDUDiff(
+        first[ext], second[ext], ignore_keywords, ignore_comments, ignore_fields, numdiffs, rtol,
+        atol, ignore_blanks, ignore_blank_cards,
+    ).report())
+
+
+def printdiff(
+    inputa: str, inputb: str, ext: str, ignore_keywords: list[str] = [],
+    ignore_comments: list[str] = [], ignore_fields: list[str] = [], numdiffs: int = 10,
+    rtol: float = 0.0, atol: float = 0.0, ignore_blanks: bool = True,
+    ignore_blank_cards: bool = True,
+) -> Raises[None, OSError | KeyError]:
+    """Prints what differs between the HDUs named `ext` of two FITS files. Raises `KeyError`
+    when one has none."""
+    first = open(inputa)
+    second = open(inputb)
+    print(HDUDiff(
+        first[ext], second[ext], ignore_keywords, ignore_comments, ignore_fields, numdiffs, rtol,
+        atol, ignore_blanks, ignore_blank_cards,
+    ).report())
+
+
+def printdiff(
+    inputa: str, inputb: str, ext: tuple[str, int], ignore_keywords: list[str] = [],
+    ignore_comments: list[str] = [], ignore_fields: list[str] = [], numdiffs: int = 10,
+    rtol: float = 0.0, atol: float = 0.0, ignore_blanks: bool = True,
+    ignore_blank_cards: bool = True,
+) -> Raises[None, OSError | KeyError]:
+    """Prints what differs between the HDUs of two FITS files with a name and an `EXTVER`.
+    Raises `KeyError` when one has none."""
+    first = open(inputa)
+    second = open(inputb)
+    print(HDUDiff(
+        first[ext], second[ext], ignore_keywords, ignore_comments, ignore_fields, numdiffs, rtol,
+        atol, ignore_blanks, ignore_blank_cards,
+    ).report())

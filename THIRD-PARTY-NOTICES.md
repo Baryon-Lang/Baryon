@@ -862,11 +862,85 @@ are checked. AstroPy is under the BSD 3-clause license quoted in
 | [`crates/driver/library/fits_header_values.byn`](crates/driver/library/fits_header_values.byn) | A header's values read and set by type |
 | [`crates/driver/library/fits_files.byn`](crates/driver/library/fits_files.byn) | `setval` and `delval` of `convenience.py`, with `Header.set` |
 | [`crates/driver/library/fits_info.byn`](crates/driver/library/fits_info.byn) | The lines of `info`, from the `_summary` of each HDU class and the image header of `hdu/compressed/header.py` |
+| [`crates/driver/library/fits_diff.byn`](crates/driver/library/fits_diff.byn) | `FITSDiff` and `HDUDiff` of `astropy/io/fits/diff.py`, and their reports |
+| [`crates/driver/library/fits_diff_header.byn`](crates/driver/library/fits_diff_header.byn) | `HeaderDiff` of `diff.py` |
+| [`crates/driver/library/fits_diff_image.byn`](crates/driver/library/fits_diff_image.byn) | `ImageDataDiff` and `RawDataDiff` of `diff.py`, and how `hdu/image.py` scales an image |
+| [`crates/driver/library/fits_diff_table.byn`](crates/driver/library/fits_diff_table.byn) | `TableDataDiff` of `diff.py` |
+| [`crates/driver/library/fits_diff_cells.byn`](crates/driver/library/fits_diff_cells.byn) | The cells of a table as `fitsrec.py` reads them |
+| [`crates/driver/library/fits_diff_values.byn`](crates/driver/library/fits_diff_values.byn) | `where_not_allclose` and the arrays of `report_diff_values`, of `astropy/utils/diff.py` |
+| [`crates/driver/library/fits_diff_text.byn`](crates/driver/library/fits_diff_text.byn) | The two lines of `report_diff_values` |
+| [`crates/driver/library/fits_diff_print.byn`](crates/driver/library/fits_diff_print.byn) | `printdiff` of `convenience.py` |
+| [`crates/driver/tests/fixtures/fits_diff/`](crates/driver/tests/fixtures/fits_diff/) | The script that records AstroPy's reports, the files it compares and the programs that check `fits.FITSDiff` against them |
 | [`crates/driver/tests/fixtures/fits_files/`](crates/driver/tests/fixtures/fits_files/) | The script that records AstroPy's changed files, and the programs that compare them |
 | [`crates/driver/tests/fixtures/fits_headers/`](crates/driver/tests/fixtures/fits_headers/) | The script that records AstroPy's edits and readings, and the programs that check `fits.Header` against them, with its output |
 | [`crates/runtime/src/files/fits/checksum.rs`](crates/runtime/src/files/fits/checksum.rs) | The checksum cards `fits.writeto` writes, and the check of `fits.getdata(..., checksum=True)` |
 | [`crates/driver/library/fits_checksum.byn`](crates/driver/library/fits_checksum.byn) | The checksum cards `CompImageHDU.writeto` writes |
 | [`crates/driver/tests/fixtures/fits_checksum/`](crates/driver/tests/fixtures/fits_checksum/) | The script that records AstroPy's files with checksums and its checks, and the program that writes and checks them again |
+
+## Python's difflib
+
+The marks `fits.FITSDiff` puts under two values that differ (roadmap 4.2.19.9) are those of
+`difflib.ndiff`, which AstroPy calls. The functions that find them follow `SequenceMatcher` and
+`Differ` of CPython 3.14's `Lib/difflib.py`, by Tim Peters. What was changed: written in Baryon, for
+two lines at a time and characters alone, with the ranges still to search in a list and without the
+functions a program could give.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/fits_diff_text.byn`](crates/driver/library/fits_diff_text.byn) | The longest runs two lines share, and the marks under the rest |
+
+Python is under this license:
+
+```text
+PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2
+--------------------------------------------
+
+1. This LICENSE AGREEMENT is between the Python Software Foundation
+("PSF"), and the Individual or Organization ("Licensee") accessing and
+otherwise using this software ("Python") in source or binary form and
+its associated documentation.
+
+2. Subject to the terms and conditions of this License Agreement, PSF hereby
+grants Licensee a nonexclusive, royalty-free, world-wide license to reproduce,
+analyze, test, perform and/or display publicly, prepare derivative works,
+distribute, and otherwise use Python alone or in any derivative version,
+provided, however, that PSF's License Agreement and PSF's notice of copyright,
+i.e., "Copyright (c) 2001 Python Software Foundation; All Rights Reserved"
+are retained in Python alone or in any derivative version prepared by Licensee.
+
+3. In the event Licensee prepares a derivative work that is based on
+or incorporates Python or any part thereof, and wants to make
+the derivative work available to others as provided herein, then
+Licensee hereby agrees to include in any such work a brief summary of
+the changes made to Python.
+
+4. PSF is making Python available to Licensee on an "AS IS"
+basis.  PSF MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PSF MAKES NO AND
+DISCLAIMS ANY REPRESENTATION OR WARRANTY OF MERCHANTABILITY OR FITNESS
+FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF PYTHON WILL NOT
+INFRINGE ANY THIRD PARTY RIGHTS.
+
+5. PSF SHALL NOT BE LIABLE TO LICENSEE OR ANY OTHER USERS OF PYTHON
+FOR ANY INCIDENTAL, SPECIAL, OR CONSEQUENTIAL DAMAGES OR LOSS AS
+A RESULT OF MODIFYING, DISTRIBUTING, OR OTHERWISE USING PYTHON,
+OR ANY DERIVATIVE THEREOF, EVEN IF ADVISED OF THE POSSIBILITY THEREOF.
+
+6. This License Agreement will automatically terminate upon a material
+breach of its terms and conditions.
+
+7. Nothing in this License Agreement shall be deemed to create any
+relationship of agency, partnership, or joint venture between PSF and
+Licensee.  This License Agreement does not grant permission to use PSF
+trademarks or trade name in a trademark sense to endorse or promote
+products or services of Licensee, or any third party.
+
+8. By copying, installing or otherwise using Python, Licensee
+agrees to be bound by the terms and conditions of this License
+Agreement.
+
+Copyright (c) 2001 Python Software Foundation; All Rights Reserved
+```
 
 ## AstroPy's visualization
 
