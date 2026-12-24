@@ -102,6 +102,9 @@ impl<'db> Body<'db> {
                 returns: instance.returns,
             },
         );
+        if let Some(error) = self.named_parameter_in_value(node, item) {
+            return Some(error);
+        }
         Some(Type::new(
             self.db,
             TypeKind::Function {

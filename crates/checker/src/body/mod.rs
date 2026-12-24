@@ -146,6 +146,7 @@ mod number_conversions;
 mod numbered_loops;
 mod numbers;
 mod numpy_names;
+mod one_way_arguments;
 mod open_values;
 mod operator_methods;
 mod operators;
