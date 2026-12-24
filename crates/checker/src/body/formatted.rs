@@ -70,7 +70,10 @@ impl<'db> Body<'db> {
             }
             return;
         }
-        let class = match ty.kind(self.db) {
+        // A quantity's specification formats its number and leaves the unit after it, so it is
+        // checked, and refused for an array, as the number's is (roadmap 1.9.2176).
+        let number = self.quantity_parts(ty).map_or(ty, |(value, _)| value);
+        let class = match number.kind(self.db) {
             TypeKind::Primitive(Primitive::Integer(_)) => FormatClass::Integer,
             TypeKind::Primitive(Primitive::Float(_)) => FormatClass::Float,
             TypeKind::Primitive(Primitive::Bool) => FormatClass::Bool,
@@ -88,6 +91,18 @@ impl<'db> Body<'db> {
                 return;
             }
             TypeKind::Str | TypeKind::Enum(_) => FormatClass::Text,
+            // `AstroPy` pads a unit's text and knows formats for one, such as `latex`; neither is
+            // built.
+            TypeKind::Unit(_) if given => {
+                let hint = "format its text instead: make it with `str(unit)` first";
+                self.lowerer.error(
+                    format,
+                    "a format specification on a unit is not built yet",
+                    "not built yet",
+                    Some(hint),
+                );
+                return;
+            }
             // Python's lists, tuples, dicts, structs, `None` and arrays take no specification
             // (roadmap 1.9.425).
             TypeKind::List(_)
@@ -98,6 +113,9 @@ impl<'db> Body<'db> {
             | TypeKind::Union(_)
             | TypeKind::Array { .. }
             | TypeKind::Fixed { .. }
+            | TypeKind::TextArray
+            | TypeKind::OptionalArray(_)
+            | TypeKind::DataFrame { .. }
                 if given =>
             {
                 let message = format!(

@@ -235,3 +235,29 @@ error: `decode` takes only `encoding="utf-8"`
   = note: bytes are decoded as UTF-8: write `data.decode()` (decision 0064)"#
     );
 }
+
+/// An array of text, an array with missing values and a data frame take no specification, as
+/// other arrays take none; each printed the start of its text (roadmap 1.9.2176).
+#[test]
+fn a_specification_on_a_library_array_is_refused() {
+    for (value, shown) in [
+        ("Array([\"a\", \"b\"])", "Array[str, 1]"),
+        ("Array([1, None])", "Array[i64 | None, 1]"),
+        ("DataFrame([Row(1.0)])", "DataFrame[Row]"),
+    ] {
+        let program = format!(
+            "class Row(Struct):\n    a: f64\n\n\ndef main():\n    x = {value}\n    print(f\"{{x:.2}}\")\n"
+        );
+        assert_eq!(
+            check(&program),
+            format!(
+                "\
+error: a value of type `{shown}` takes no format specification
+ --> main.byn:7:16
+  |
+7 |     print(f\"{{x:.2}}\")
+  |                ^^ a format specification"
+            )
+        );
+    }
+}
