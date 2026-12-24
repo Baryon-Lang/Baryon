@@ -665,6 +665,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **A second x or y axis on a plot**: draw `top = plt.axes()`, then `ax.twiny(top)` puts its x axis
   along the top of `ax`, and `ax.twinx(right)` a y axis along the right, drawn as matplotlib draws
   them ([Second axes](docs/reference/plot-second-axes.md), roadmap 4.2.19.27).
+- **`ax.invert_yaxis()` and `ax.invert_xaxis()`** turn a plot's axis around, as magnitudes and right
+  ascension are drawn, and `ax.grid` takes `axis`, `color`, `linestyle`, `linewidth` and `alpha`
+  ([Turning an axis around](docs/reference/plotting.md#turning-an-axis-around), roadmap 4.2.19.30).
 - **`stats.histogram2d` and `Array.logspace`**, as NumPy's
   ([`histogram2d`](docs/reference/statistics.md#histogram2d),
   [Evenly spaced numbers](docs/reference/array-ranges.md#evenly-spaced-numbers), roadmap 4.2.19.22).
