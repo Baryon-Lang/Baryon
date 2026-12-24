@@ -16,6 +16,7 @@
 //!   `ordering`.
 //! - `x in a`, whether any element equals `x`, is in `contains`.
 
+mod choosing;
 mod complex_arrays;
 mod contains;
 mod from_list;
@@ -43,8 +44,8 @@ const FIXED_METHODS: &str = concat!(
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
-    "`clip`, `reshape`, `transpose`, `flatten`, `fill`, `tofile`, `tobytes` and, for one ",
-    "dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod`, `sort` and `nonzero`"
+    "`clip`, `reshape`, `transpose`, `flatten`, `fill`, `argmax`, `argmin`, `nonzero`, `tofile`, ",
+    "`tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `cumsum`, `cumprod` and `sort`"
 );
 
 impl<'db> Body<'db> {
@@ -91,6 +92,10 @@ impl<'db> Body<'db> {
             }
             "sort" | "flip" | "searchsorted" | "unique" => {
                 return self.array_ordered(node, name, arguments);
+            }
+            "where" => return self.array_where(node, arguments),
+            "unravel_index" => {
+                return self.array_library(node, "arrays_positions", name, arguments);
             }
             _ => {}
         }
@@ -369,7 +374,7 @@ impl<'db> Body<'db> {
             ("sum" | "prod" | "min" | "max", _) => {
                 self.axis_or_whole(node, (base, reduced), name, arguments)
             }
-            ("argsort" | "unique" | "nunique" | "argmax" | "argmin" | "cumsum" | "cumprod", [])
+            ("argsort" | "unique" | "nunique" | "cumsum" | "cumprod", [])
                 if is_array && rank_one && arguments.keywords.is_empty() =>
             {
                 self.walked(node, name, base, element)
@@ -428,6 +433,7 @@ impl<'db> Body<'db> {
             "clip" | "nonzero" => self.numpy_method(node, name, (base, element), arguments),
             "flatten" => self.flattened(node, element, arguments),
             "sort" => self.sorted_in_place(node, base, arguments),
+            "argmax" | "argmin" => self.extreme_position(node, name, (base, element), arguments),
             "round" if given => self.numpy_method(node, name, (base, element), arguments),
             _ => return None,
         })
