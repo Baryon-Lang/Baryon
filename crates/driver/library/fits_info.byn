@@ -13,9 +13,11 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from fits_header_edit import edit_keywords
 from fits_tiles_header import damaged, data_bytes, plain, text, value, whole
 
-def described(cards: list[str], path: str) -> Raises[str, OSError]:
+def described(cards: list[str], path: str, made: bool = False) -> Raises[str, OSError]:
     """The line of the HDU with the header `cards`, after its number: name, version, type,
-    cards, size and what it holds. `path` names the file in an error."""
+    cards, size and what it holds. `path` names the file in an error. AstroPy shows an HDU that
+    a program `made` by the array it holds: an image without `rescales to`, and a table's
+    columns in quotes."""
     kind = _kind(cards)
     name = text(value(cards, "EXTNAME"))
     if name == "" and kind == "PrimaryHDU" or name == "" and kind == "GroupsHDU":
@@ -28,7 +30,7 @@ def described(cards: list[str], path: str) -> Raises[str, OSError]:
         columns = whole(cards, "TFIELDS", 0, path)
         size = f"{whole(cards, 'NAXIS2', 0, path)}R x {columns}C"
         forms = [text(value(cards, f"TFORM{column}")) for column in range(1, columns + 1)]
-        held = "[" + ", ".join(forms) + "]"
+        held = "[" + ", ".join([f"'{form}'" if made else form.copy() for form in forms]) + "]"
     elif kind == "NonstandardExtHDU":
         size = f"({data_bytes(cards, path)},)"
     elif kind == "CompImageHDU":
@@ -45,7 +47,13 @@ def described(cards: list[str], path: str) -> Raises[str, OSError]:
             groups = f"{whole(cards, 'GCOUNT', 1, path)} Groups  "
             groups = groups + f"{whole(cards, 'PCOUNT', 0, path)} Parameters"
         size = _shown(axes)
-        held = _type(cards, whole(cards, "BITPIX", 8, path), axes, path)
+        if made and len(axes) > 0:
+            # An image without pixels has a type too.
+            held = _type(cards, whole(cards, "BITPIX", 8, path), [1], path)
+            shift = held.find("to ")
+            held = held[shift + 3 : len(held) - 1].copy() if shift >= 0 else held
+        else:
+            held = _type(cards, whole(cards, "BITPIX", 8, path), axes, path)
     version = whole(cards, "EXTVER", 1, path)
     return f"{name:10}  {version:3} {kind:11}  {count:5d}   {size}   {held}   {groups}"
 

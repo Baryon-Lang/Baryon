@@ -53,7 +53,8 @@ This prints:
 - **The prior on the number of blocks** is set one of three ways, as in AstroPy: `p0`, the
   false-alarm probability a new edge must beat (`4 - log(73.53 p0 n^-0.478)`); `gamma`, the
   prior odds of each extra block (`-log(gamma)`); or `ncp_prior` itself. `ncp_prior` wins
-  over `gamma`, and `gamma` over `p0`.
+  over `gamma`, and `gamma` over `p0`. `.compute_ncp_prior(N)` of `Events`, `RegularEvents` or
+  `PointMeasures` gives the prior `gamma` or `p0` stands for with `N` points.
 - **Times are sorted for you**: `t` may come in any order, and `x` stands with it. `sigma` is not
   reordered, as in AstroPy 8.0.3, so give unsorted times with one error for all, or sort `t`,
   `x` and `sigma` together first.

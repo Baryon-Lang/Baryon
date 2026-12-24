@@ -1,0 +1,98 @@
+"""Matching positions in space for `SkyCoord` arrays (roadmap 4.2.18.1): AstroPy's
+`match_coordinates_3d` and `search_around_3d`, which find the nearest position by the distance
+between two points, not by the angle between two directions. The steps are those of
+`coordinates_sky_match` with the positions' points in place of their unit vectors.
+
+Every position needs a distance. AstroPy takes positions without any as points of a unit sphere
+and gives distances with no unit; here that raises, since the results are always in parsecs,
+and `match_coordinates_sky` finds the same neighbours.
+
+Internal to the standard library: `astrobaryon.coordinates` gives these to users as
+`SkyCoord.match_to_catalog_3d`, `SkyCoord.search_around_3d`, `match_coordinates_3d` and
+`search_around_3d`.
+"""
+
+from coordinates_dated_many import HeldMany, held_at
+from coordinates_sky_match import Matched, Pairs, has_nan, held_apart, nearest_one, pairs_near
+from coordinates_sky_match import point_parsecs, point_row
+from math import inf, sqrt
+from spatial_search import nearest
+from spatial_tree import Tree, built
+
+
+def space_points(h: HeldMany) -> Array[f64, 2]:
+    """The positions `h` as points in parsecs, one row each, NaN for one with no distance."""
+    n = h.lon.shape[0]
+    out: Array[f64, 2] = Array.zeros((n, 3))
+    for i in prange(n):
+        v = point_parsecs(held_at(h, i))
+        out[i, 0] = v[0]
+        out[i, 1] = v[1]
+        out[i, 2] = v[2]
+    return out
+
+
+def _checked(points: Array[f64, 2], what: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` with AstroPy's message when one of `points` is NaN, and the reason a
+    position is one here."""
+    if has_nan(points):
+        raise ValueError(
+            f"{what} coordinates cannot contain NaN entries: each position needs a distance"
+        )
+
+
+def space_tree(h: HeldMany) -> Raises[Tree, ValueError]:
+    """The k-d tree of the positions `h` as points in parsecs, built as AstroPy builds it."""
+    points = space_points(h)
+    _checked(points, "Catalog")
+    return built(points, 10, False, False)
+
+
+def space_matched(
+    found: HeldMany, seen: HeldMany, catalog: HeldMany, nthneighbor: int,
+) -> Raises[Matched, ValueError | IndexError]:
+    """The `nthneighbor`-th nearest position of `catalog` in space to each position of `found`,
+    in the catalog's frame, as AstroPy's `match_coordinates_3d` finds it: its index, the angle in
+    degrees from it to `seen`, `found` put into the catalog's frame once more, and the distance
+    in parsecs. Raises `ValueError` for a position without a distance and an `nthneighbor` below
+    1, and `IndexError` when the catalog has fewer than `nthneighbor` positions."""
+    size = catalog.lon.shape[0]
+    tree = space_tree(catalog)
+    points = space_points(found)
+    _checked(points, "Matching")
+    if nthneighbor < 1:
+        raise ValueError("zero-size array to reduction operation maximum which has no identity")
+    if nthneighbor > size:
+        raise IndexError(f"index {size} is out of bounds for axis 0 with size {size}")
+    n = points.shape[0]
+    indices: Array[int, 1] = Array.zeros(n, dtype=int)
+    for i in prange(n):
+        if nthneighbor == 1:
+            indices[i] = nearest_one(tree, points[i, 0], points[i, 1], points[i, 2])
+        else:
+            near = nearest(tree, point_row(points, i), [nthneighbor], 0.0, 2.0, inf)
+            indices[i] = near[1][0]
+    degrees = Array.zeros(n)
+    parsecs = Array.zeros(n)
+    for i in prange(n):
+        k = indices[i]
+        degrees[i] = held_apart(held_at(catalog, k), held_at(seen, i))
+        total = 0.0
+        for axis in range(3):
+            side = tree.data[k, axis] - points[i, axis]
+            total += side * side
+        parsecs[i] = sqrt(total)
+    return (indices, degrees, parsecs)
+
+
+def space_pairs(
+    first: HeldMany, second: HeldMany, back: HeldMany, radii: list[f64],
+) -> Raises[Pairs, ValueError]:
+    """Every pair of a position of `first` and one of `second`, in one frame, at most `radii[i]`
+    parsecs apart for position `i` of `first`, as AstroPy's `search_around_3d` finds them, in the
+    order `coordinates_sky_match` gives pairs. `back` is `second` put into `first`'s frame once
+    more. Raises `ValueError` for a position without a distance in either set."""
+    tree = space_tree(second)
+    points = space_points(first)
+    _checked(points, "Catalog")
+    return pairs_near(points, tree, first, back, radii)

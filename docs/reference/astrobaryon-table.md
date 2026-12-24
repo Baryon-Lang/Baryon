@@ -295,6 +295,10 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
 | `SkyCoord` | Positions AstroPy or Baryon wrote, in the frame the header gives: [the columns of one name](#columns-of-positions), `place.ra`, `place.dec` and the rest |
 | any of the four rows before `Time` with `\| None` | The same, where an empty cell, `""`, is `None` |
 
+A column of plain numbers with the unit `''`, which AstroPy holds as a `Quantity` in
+`u.dimensionless_unscaled`, is read into a `Quantity` of that unit or one that converts to it, such as
+`u.percent`, or into an `f64` or `f32`. `Table.info` names it `Quantity[u.dimensionless_unscaled]`.
+
 A column of `float32` read into a field of `f64` holds the very numbers of the file's `f32`s, as
 AstroPy has them, whatever the format: a cell written `0.1` gives `0.10000000149011612`. Read it into
 an `f32` to see `0.1`.

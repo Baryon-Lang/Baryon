@@ -1,5 +1,6 @@
 //! The everyday methods of `str` (roadmap 1.7.74), `count`, `isdigit`, `title`, `splitlines`,
-//! `ljust`, `rjust` and `center`, and `chr` and `ord` (roadmap 1.7.71): what each passes to its
+//! `ljust`, `rjust` and `center`, `chr` and `ord` (roadmap 1.7.71), and `isalpha` and the tests
+//! beside it, `capitalize`, `swapcase` and `zfill` (roadmap 1.7.91): what each passes to its
 //! runtime function. The [`string_methods`](crate::string_methods) module, which writes every
 //! other method, makes the calls.
 //!
@@ -14,7 +15,7 @@ use crate::string_methods::{Returns, shape};
 use mir::{Argument, TextMethod};
 
 /// A runtime function, what it returns, and the LLVM arguments of the call.
-type RuntimeCall = (&'static str, Returns, Vec<String>);
+pub(crate) type RuntimeCall = (&'static str, Returns, Vec<String>);
 
 impl<'db> Function<'_, '_, 'db> {
     /// The call of the runtime function for `method`, one of this module's, with `arguments`,
@@ -41,10 +42,41 @@ impl<'db> Function<'_, '_, 'db> {
                 let values = vec![self.text_value(&arguments[0])?];
                 ("baryon_rt_str_is_digit", Returns::Boolean, values)
             }
-            TextMethod::Title => {
+            TextMethod::IsAlphabetic
+            | TextMethod::IsAlphanumeric
+            | TextMethod::IsDecimal
+            | TextMethod::IsNumeric
+            | TextMethod::IsWhitespace
+            | TextMethod::IsLower
+            | TextMethod::IsUpper => {
                 shape(1)?;
+                let kind = match method {
+                    TextMethod::IsAlphabetic => 0,
+                    TextMethod::IsAlphanumeric => 1,
+                    TextMethod::IsDecimal => 2,
+                    TextMethod::IsNumeric => 3,
+                    TextMethod::IsWhitespace => 4,
+                    TextMethod::IsLower => 5,
+                    _ => 6,
+                };
+                let values = vec![self.text_value(&arguments[0])?, format!("i32 {kind}")];
+                ("baryon_rt_str_is_kind", Returns::Boolean, values)
+            }
+            TextMethod::Title | TextMethod::Capitalize | TextMethod::SwapCase => {
+                shape(1)?;
+                let symbol = match method {
+                    TextMethod::Title => "baryon_rt_str_title",
+                    TextMethod::Capitalize => "baryon_rt_str_capitalize",
+                    _ => "baryon_rt_str_swap_case",
+                };
                 let values = vec![self.text_value(&arguments[0])?];
-                ("baryon_rt_str_title", Returns::Text, values)
+                (symbol, Returns::Text, values)
+            }
+            TextMethod::ZeroFill => {
+                shape(2)?;
+                let text = self.text_value(&arguments[0])?;
+                let width = self.position(&arguments[1])?;
+                ("baryon_rt_str_zero_fill", Returns::Text, vec![text, width])
             }
             TextMethod::SplitLines => {
                 shape(2)?;
@@ -88,7 +120,7 @@ impl<'db> Function<'_, '_, 'db> {
                 self.one_character(&text, "`ord` of a `str` that is not one character long");
                 ("baryon_rt_str_code_of", Returns::Integer, vec![text])
             }
-            _ => return Err(Unsupported::new(method.name())),
+            _ => self.text_search(method, arguments)?,
         })
     }
 
@@ -101,7 +133,7 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// The `i64` that `argument` passes, as an LLVM call argument.
-    fn position(&mut self, argument: &Argument<'db>) -> Result<String, Unsupported> {
+    pub(crate) fn position(&mut self, argument: &Argument<'db>) -> Result<String, Unsupported> {
         Ok(format!("i64 {}", self.owned_value(argument)?))
     }
 

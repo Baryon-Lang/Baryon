@@ -1,0 +1,88 @@
+"""Internal file of the image library (roadmap 4.8.15.6): the font files installed on the computer.
+A program cannot import this file.
+
+Sources: the XDG Base Directory Specification for where a Linux computer keeps shared data, in whose
+folders `fonts` holds the fonts, and the folders that Font Book on a Mac installs fonts into. That a
+font is named by its file, with or without the ending, is as in Pillow.
+"""
+
+import os
+from pathlib import Path
+
+# How deep folders are looked into, so that one that leads back to itself comes to an end.
+_DEEPEST: Final = 6
+
+
+def place_of(path: str) -> str:
+    """Where the font file is that a program calls `path`: there, or, if there is none and it names
+    no folder, among the installed fonts. `path` itself when it is nowhere."""
+    if "/" not in path and not Path(path).exists():
+        found = found_in(font_folders(), path)
+        if found is not None:
+            return found
+    return path.copy()
+
+
+def font_folders() -> list[str]:
+    """Where fonts are installed, those of the user first. Some may not exist."""
+    folders: list[str] = []
+    home = os.getenv("HOME", "")
+    own = os.getenv("XDG_DATA_HOME", "")
+    if own != "":
+        folders.append(own + "/fonts")
+    elif home != "":
+        folders.append(home + "/.local/share/fonts")
+    if home != "":
+        folders.append(home + "/.fonts")
+        folders.append(home + "/Library/Fonts")
+    shared = os.getenv("XDG_DATA_DIRS", "")
+    if shared == "":
+        shared = "/usr/local/share:/usr/share"
+    for folder in shared.split(":"):
+        if folder != "":
+            folders.append(folder + "/fonts")
+    folders.append("/Library/Fonts")
+    folders.append("/System/Library/Fonts")
+    return folders
+
+
+def found_in(folders: list[str], name: str) -> str | None:
+    """The path of the font file `name` in the first of `folders` that has it, at any depth, or
+    `None`. A `name` without an ending stands for a `.ttf`, else an `.otf`, else a `.ttc`."""
+    names = [name.copy()]
+    if not _is_font(name):
+        names = [name + ".ttf", name + ".otf", name + ".ttc"]
+    for folder in folders:
+        files: list[str] = []
+        _add_files(files, folder, 0)
+        for wanted in names:
+            for file in files:
+                if file.endswith("/" + wanted):
+                    return file.copy()
+    return None
+
+
+def _add_files(files: InOut[list[str]], folder: str, depth: int) -> None:
+    """Adds the paths of the font files in `folder` to `files`, by name, then those of the folders
+    in it. One that cannot be read has none."""
+    if depth > _DEEPEST:
+        return
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return
+    inner: list[str] = []
+    for name in names:
+        path = folder + "/" + name
+        if _is_font(name):
+            files.append(path)
+        elif Path(path).is_dir():
+            inner.append(path)
+    for path in inner:
+        _add_files(files, path, depth + 1)
+
+
+def _is_font(name: str) -> bool:
+    """Whether `name` ends as a font file does."""
+    end = name.lower()
+    return end.endswith(".ttf") or end.endswith(".otf") or end.endswith(".ttc")

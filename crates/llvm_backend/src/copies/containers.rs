@@ -66,9 +66,12 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// A copy of the array of type `ty` at `address`: a new array of its shape whose elements
-    /// lie in row-major order, so a view's copy is contiguous whatever its strides. Element `i`
-    /// of the copy is found in the source by splitting `i` into one index per dimension,
-    /// innermost first, and adding up each index times its stride.
+    /// lie in row-major order, so a view's copy is contiguous whatever its strides.
+    ///
+    /// Cost: one `llvm.memcpy` when the elements of the source lie in that order too, which the
+    /// strides tell as the program runs, one for each row when only those of a row do, as in a
+    /// part cut out of a picture, and otherwise a loop for each dimension. A photograph has three
+    /// channels in its last dimension, so loops over it take three to five times as long.
     pub(super) fn copy_array(
         &mut self,
         address: &str,
@@ -91,46 +94,109 @@ impl<'db> Function<'_, '_, 'db> {
                 into.push(self.emit(&format!("load i64, ptr {at}")));
             }
         }
-        // The product cannot overflow: the source's allocation checked it.
+        // The strides of the copy, and its number of elements. No product can overflow: the
+        // source's allocation checked it.
+        let mut row_major = vec!["1".to_owned(); lengths.len()];
         let mut count = "1".to_owned();
-        for length in &lengths {
+        for (stride, length) in row_major.iter_mut().zip(&lengths).rev() {
+            stride.clone_from(&count);
             count = self.emit(&format!("mul i64 {count}, {length}"));
         }
         let buffer = self.allocate_elements(&count, layout);
-        self.counted_loop(&count, &mut |function, index| {
-            // Every length is above zero here, or the loop would not run.
-            let mut rest = index.to_owned();
-            let mut offset = "0".to_owned();
-            for (length, stride) in lengths.iter().zip(&strides).rev() {
-                let position = function.emit(&format!("urem i64 {rest}, {length}"));
-                rest = function.emit(&format!("udiv i64 {rest}, {length}"));
-                let step = function.emit(&format!("mul i64 {position}, {stride}"));
-                offset = function.emit(&format!("add i64 {offset}, {step}"));
-            }
+        // Whether the elements of one step of the first dimension lie next to each other, and
+        // whether all do. Where a length is 1 the stride is never used, and a slice may leave any
+        // there. In one dimension there is no row to move at once.
+        let mut rows = "true".to_owned();
+        let mut whole = rows.clone();
+        for dimension in (0..lengths.len()).rev() {
+            rows.clone_from(&whole);
+            let (stride, wanted) = (&strides[dimension], &row_major[dimension]);
+            let same = self.emit(&format!("icmp eq i64 {stride}, {wanted}"));
+            let single = self.emit(&format!("icmp eq i64 {}, 1", lengths[dimension]));
+            let fits = self.emit(&format!("or i1 {same}, {single}"));
+            whole = self.emit(&format!("and i1 {whole}, {fits}"));
+        }
+        if rank == 1 {
+            rows.clone_from(&whole);
+        }
+        let [moved, apart, done] = [(); 3].map(|()| self.fresh_block());
+        self.line(&format!("br i1 {rows}, label %{moved}, label %{apart}"));
+        self.line_label(&moved);
+        let times = self.emit(&format!("select i1 {whole}, i64 1, i64 {}", lengths[0]));
+        let step = &row_major[0];
+        let size = self.emit(&format!("select i1 {whole}, i64 {count}, i64 {step}"));
+        let bytes = self.emit(&format!("mul i64 {size}, {}", layout.size()));
+        self.declare(
+            "llvm.memcpy.p0.p0.i64",
+            "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
+        );
+        self.counted_loop(&times, &mut |function, index| {
+            let mut place = |base: &str, stride: &str| {
+                let offset = function.emit(&format!("mul i64 {index}, {stride}"));
+                function.emit(&format!(
+                    "getelementptr inbounds {llvm}, ptr {base}, i64 {offset}"
+                ))
+            };
+            let (from, to) = (place(&data, &strides[0]), place(&buffer, step));
+            function.line(&format!(
+                "call void @llvm.memcpy.p0.p0.i64(ptr {to}, ptr {from}, i64 {bytes}, i1 false)"
+            ));
+            Ok(())
+        })?;
+        self.line(&format!("br label %{done}"));
+        self.line_label(&apart);
+        let mut element_copy = |function: &mut Self, from: &str, to: &str| {
             let from = function.emit(&format!(
-                "getelementptr inbounds {llvm}, ptr {data}, i64 {offset}"
+                "getelementptr inbounds {llvm}, ptr {data}, i64 {from}"
             ));
             let value = function.emit(&format!("load {llvm}, ptr {from}"));
             let to = function.emit(&format!(
-                "getelementptr inbounds {llvm}, ptr {buffer}, i64 {index}"
+                "getelementptr inbounds {llvm}, ptr {buffer}, i64 {to}"
             ));
             function.line(&format!("store {llvm} {value}, ptr {to}"));
             // A whole-value store leaves padding undefined (roadmap 1.9.1126).
-            function.zero_padding(&to, element)?;
-            Ok(())
-        })?;
+            function.zero_padding(&to, element)
+        };
+        let steps: Vec<_> = lengths
+            .iter()
+            .zip(&strides)
+            .zip(&row_major)
+            .map(|((length, from), to)| [length.as_str(), from, to])
+            .collect();
+        self.nested_loops(&steps, ("0", "0"), &mut element_copy)?;
+        self.line(&format!("br label %{done}"));
+        self.line_label(&done);
         let mut value = self.emit(&format!("insertvalue {header} poison, ptr {buffer}, 0"));
-        let mut stride = "1".to_owned();
-        for dimension in (0..rank).rev() {
-            let length = &lengths[dimension as usize];
+        for (dimension, (length, stride)) in lengths.iter().zip(&row_major).enumerate() {
             value = self.emit(&format!(
                 "insertvalue {header} {value}, i64 {length}, 1, {dimension}"
             ));
             value = self.emit(&format!(
                 "insertvalue {header} {value}, i64 {stride}, 2, {dimension}"
             ));
-            stride = self.emit(&format!("mul i64 {stride}, {length}"));
         }
         Ok(value)
+    }
+
+    /// Runs `body` for each index of two arrays of one shape, the last dimension innermost, with
+    /// the place of the element in each. `steps` has for each dimension its length and the
+    /// strides of the two, and `places` is where they begin.
+    fn nested_loops(
+        &mut self,
+        steps: &[[&str; 3]],
+        places: (&str, &str),
+        body: &mut dyn FnMut(&mut Self, &str, &str) -> Result<(), Unsupported>,
+    ) -> Result<(), Unsupported> {
+        let Some((&[length, first, second], inner)) = steps.split_first() else {
+            return body(self, places.0, places.1);
+        };
+        self.counted_loop(length, &mut |function, index| {
+            let mut moved = |place: &str, stride: &str| {
+                let step = function.emit(&format!("mul i64 {index}, {stride}"));
+                function.emit(&format!("add i64 {place}, {step}"))
+            };
+            let (from, to) = (moved(places.0, first), moved(places.1, second));
+            function.nested_loops(inner, (&from, &to), body)
+        })
     }
 }

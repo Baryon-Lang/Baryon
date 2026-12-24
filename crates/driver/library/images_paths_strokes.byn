@@ -1,0 +1,323 @@
+"""Internal file of the image library (roadmap 4.8.14.1): the outlines that cover a line of some
+width, with its joins, ends and dashes. A program cannot import this file.
+
+Source: PDF (ISO 32000-1, 8.4.3.2 to 8.4.3.6), which defines each word used here, and SVG 2 (9.5.3
+and chapter 13) where PDF leaves a choice open: what a dash or line of no length shows, and that a
+list of an odd number of dashes is gone through twice. The stroke is what a piece for each short
+line, one for each join and one for each end hold together, so it never has a hole where it bends
+tightly or meets itself. All pieces go round the same way, for `inside` in the file
+`images_paths_areas`.
+"""
+
+from math import acos, atan2, ceil, cos, fmod, hypot, nan, pi, sin, sqrt
+
+from images_paths_curves import Line
+
+
+class Cap(Enum):
+    """How a line that is not closed, or a dash, ends."""
+
+    BUTT = 0  # at its last place, square across
+    ROUND = 1  # in half a circle around its last place
+    SQUARE = 2  # square across, half the width past its last place
+
+
+class Join(Enum):
+    """How two lines meet at a node."""
+
+    MITER = 0  # their outer edges go on until they meet
+    ROUND = 1  # a circle around the node fills the gap
+    BEVEL = 2  # a straight cut fills the gap
+
+
+class Pen(Struct):
+    """What a line is drawn with, lengths in pixels."""
+
+    width: f64
+    cap: Cap
+    join: Join
+    limit: f64  # a miter longer than this many widths is cut to a bevel
+    dashes: list[f64]  # lengths drawn and left out in turn; none for a solid line
+    offset: f64  # how far into the dashes the line starts
+
+
+class Shape(Struct):
+    """Outlines as they are made, each closed by a NaN."""
+
+    x: list[f64]
+    y: list[f64]
+
+
+def outlines(line: Line, pen: Pen, away: f64) -> Shape:
+    """The outlines that together cover `line` drawn with `pen`, each closed by a NaN and all going
+    round the same way. Round parts stay within `away` pixels of their circle."""
+    shape = Shape([], [])
+    if len(line.x) > 0:
+        reached = distances(line)
+        total = reached[len(reached) - 1]
+        dashes = spans(total, line.closed, pen.dashes, pen.offset)
+        for start, end in dashes:
+            if start == 0.0 and end == total:
+                _draw(shape, line, pen, away)
+            else:
+                _draw(shape, part_of(line, reached, start, end), pen, away)
+    return shape
+
+
+def distances(line: Line) -> list[f64]:
+    """How far along `line` each of its places is, and for a closed one also how long it is."""
+    count = len(line.x)
+    reached: list[f64] = [0.0]
+    for k in range(count if line.closed else count - 1):
+        after = (k + 1) % count
+        reached.append(reached[k] + hypot(line.x[after] - line.x[k], line.y[after] - line.y[k]))
+    return reached
+
+
+def spans(total: f64, closed: bool, dashes: list[f64], offset: f64) -> list[tuple[f64, f64]]:
+    """From where to where a line `total` long is drawn with `dashes`, lengths drawn and left out in
+    turn, over and over, of which the line starts `offset` into the first. An odd number of them
+    goes twice, so each is drawn once and left out once. When the last dash of a `closed` line
+    reaches its start and one starts there, they are one, which ends past `total`. No length may be
+    below 0, and one must be above."""
+    if len(dashes) == 0:
+        return [(0.0, total)]
+    count = len(dashes) if len(dashes) % 2 == 0 else 2 * len(dashes)
+    period = 0.0
+    for which in range(count):
+        period += dashes[which % len(dashes)]
+    into = fmod(offset, period)
+    at = 0.0 - into if into >= 0.0 else -into - period
+    which = 0
+    found: list[tuple[f64, f64]] = []
+    # What is left of a line by rounding shows no dash of its own.
+    last = total * (1.0 - 1e-9)
+    while at < last or (at == 0.0 and total == 0.0):
+        end = at + dashes[which % len(dashes)]
+        if which % 2 == 0 and end >= 0.0 and (end > 0.0 or at == 0.0):
+            found.append((max(at, 0.0), min(end, total) if end < last else total))
+        at = end
+        which = (which + 1) % count
+        if total == 0.0 and at == 0.0 and which == 0:
+            break
+    if closed and len(found) > 1 and found[0][0] == 0.0 and found[-1][1] == total:
+        joined = found[1:len(found) - 1]
+        joined.append((found[-1][0], total + found[0][1]))
+        return joined
+    return found
+
+
+def part_of(line: Line, reached: list[f64], start: f64, end: f64) -> Line:
+    """The part of `line` from `start` to `end` along it. `reached` is what `distances` gives. In a
+    closed line `end` may lie past the end, and the part then goes on from the first place."""
+    part = Line([], [], [], [], [], False)
+    count = len(line.x)
+    pieces = len(reached) - 1
+    total = reached[pieces]
+    low, high = 0, max(pieces - 1, 0)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if reached[middle] <= start:
+            low = middle
+        else:
+            high = middle - 1
+    _add_place(part, line, reached, low, start)
+    passed = 0.0  # how long the rounds gone so far are
+    k = low + 1
+    while k < pieces or line.closed:
+        if k == pieces:
+            k = 0
+            passed = total
+        if passed + reached[k] >= end or passed + reached[k] >= start + total:
+            break
+        if passed + reached[k] > start:
+            part.x.append(line.x[k])
+            part.y.append(line.y[k])
+            part.into.append(line.into[k])
+            part.out.append(line.out[k])
+            part.corner.append(line.corner[k])
+        k += 1
+    if end > start:
+        piece = (k - 1 + pieces) % pieces
+        _add_place(part, line, reached, piece, end - passed if k > 0 else end)
+    return part
+
+
+def _add_place(
+    part: InOut[Line], line: Line, reached: list[f64], piece: int, distance: f64
+) -> None:
+    """Adds to `part` the place `distance` along `line`, which lies on its piece `piece`."""
+    after = (piece + 1) % len(line.x)
+    length = reached[piece + 1] - reached[piece] if piece + 1 < len(reached) else 0.0
+    share = min((distance - reached[piece]) / length, 1.0) if length > 0.0 else 0.0
+    x = (1.0 - share) * line.out[piece][0] + share * line.into[after][0]
+    y = (1.0 - share) * line.out[piece][1] + share * line.into[after][1]
+    size = hypot(x, y)
+    way = (x / size, y / size) if size > 0.0 else line.out[piece]
+    part.x.append(line.x[piece] + share * (line.x[after] - line.x[piece]))
+    part.y.append(line.y[piece] + share * (line.y[after] - line.y[piece]))
+    part.into.append(way)
+    part.out.append(way)
+    part.corner.append(False)
+
+
+def _draw(shape: InOut[Shape], line: Line, pen: Pen, away: f64) -> None:
+    """Adds to `shape` what covers all of `line`, without dashes."""
+    count = len(line.x)
+    half = 0.5 * pen.width
+    if count == 1:
+        # Two ends back to back: nothing, a circle or a square.
+        _add_cap(shape, (line.x[0], line.y[0]), line.out[0], half, pen.cap, away)
+        back = (-line.out[0][0], -line.out[0][1])
+        _add_cap(shape, (line.x[0], line.y[0]), back, half, pen.cap, away)
+        return
+    pieces = count if line.closed else count - 1
+    before = _chord(line, pieces - 1)
+    for k in range(pieces):
+        after = (k + 1) % count
+        chord = _chord(line, k)
+        starts = k == 0 and not line.closed
+        ends = k == pieces - 1 and not line.closed
+        # At its ends and at corners a curve's own direction counts, not that of the short line.
+        first = line.out[k] if starts or line.corner[k] else chord
+        last = line.into[after] if ends or line.corner[after] else chord
+        _add_piece(shape, line, k, after, first, last, half)
+        place = (line.x[k], line.y[k])
+        if starts:
+            _add_cap(shape, place, (-first[0], -first[1]), half, pen.cap, away)
+        elif line.corner[k]:
+            _add_corner(shape, place, line.into[k], first, half, pen.join, pen.limit, away)
+        else:
+            _add_corner(shape, place, before, first, half, Join.ROUND, 1.0, away)
+        if ends:
+            _add_cap(shape, (line.x[after], line.y[after]), last, half, pen.cap, away)
+        before = chord
+
+
+def _chord(line: Line, k: int) -> tuple[f64, f64]:
+    """The direction, of length 1, of the piece of `line` that starts at place `k`."""
+    after = (k + 1) % len(line.x)
+    x, y = line.x[after] - line.x[k], line.y[after] - line.y[k]
+    size = hypot(x, y)
+    return (x / size, y / size) if size > 0.0 else line.out[k]
+
+
+def _add_piece(
+    shape: InOut[Shape],
+    line: Line,
+    start: int,
+    end: int,
+    first: tuple[f64, f64],
+    last: tuple[f64, f64],
+    half: f64,
+) -> None:
+    """Adds the four-sided piece around `line` from place `start` to place `end`, `half` wide on
+    each side, square to `first` where it starts and to `last` where it ends. In a tight bend one
+    side of it runs backwards, so it goes in as two triangles."""
+    x0, y0, x1, y1 = line.x[start], line.y[start], line.x[end], line.y[end]
+    a = (x0 - half * first[1], y0 + half * first[0])
+    b = (x0 + half * first[1], y0 - half * first[0])
+    c = (x1 + half * last[1], y1 - half * last[0])
+    d = (x1 - half * last[1], y1 + half * last[0])
+    if _area([a, b, c]) * _area([a, c, d]) > 0.0 and _area([b, c, d]) * _area([a, b, d]) > 0.0:
+        _add(shape, [a, b, c, d])
+    else:
+        _add(shape, [a, b, c])
+        _add(shape, [a, c, d])
+
+
+def _add_corner(
+    shape: InOut[Shape],
+    place: tuple[f64, f64],
+    into: tuple[f64, f64],
+    out: tuple[f64, f64],
+    half: f64,
+    join: Join,
+    limit: f64,
+    away: f64,
+) -> None:
+    """Fills the gap on the outer side of `place`, where a line that comes in along `into` goes on
+    along `out`."""
+    across = into[0] * out[1] - into[1] * out[0]
+    along = into[0] * out[0] + into[1] * out[1]
+    angle = atan2(abs(across), along)
+    if angle < 1e-9:
+        return
+    side = -half if across > 0.0 else half
+    x, y = -side * into[1], side * into[0]
+    places = [place, (place[0] + x, place[1] + y)]
+    if join == Join.MITER and limit * cos(0.5 * angle) >= 1.0:
+        # The tip lies on the line halfway between the two edges.
+        reach = side / (1.0 + along)
+        places.append((
+            place[0] - reach * (into[1] + out[1]), place[1] + reach * (into[0] + out[0])
+        ))
+    elif join == Join.ROUND:
+        _add_arc(places, place, (x, y), angle if across > 0.0 else -angle, away)
+    places.append((place[0] - side * out[1], place[1] + side * out[0]))
+    _add(shape, places)
+
+
+def _add_cap(
+    shape: InOut[Shape],
+    place: tuple[f64, f64],
+    way: tuple[f64, f64],
+    half: f64,
+    cap: Cap,
+    away: f64,
+) -> None:
+    """Ends a line at `place`, which it reaches along `way`."""
+    x, y = -half * way[1], half * way[0]
+    places = [(place[0] + x, place[1] + y)]
+    if cap == Cap.BUTT:
+        return
+    if cap == Cap.SQUARE:
+        places.append((place[0] + x + y, place[1] + y - x))
+        places.append((place[0] - x + y, place[1] - y - x))
+    else:
+        _add_arc(places, place, (x, y), -pi, away)
+    places.append((place[0] - x, place[1] - y))
+    _add(shape, places)
+
+
+def _add_arc(
+    places: InOut[list[tuple[f64, f64]]],
+    middle: tuple[f64, f64],
+    start: tuple[f64, f64],
+    angle: f64,
+    away: f64,
+) -> None:
+    """Adds the places between the ends of the arc around `middle` that starts at `start` from it
+    and turns by `angle`, close enough for lines between them to stay within `away` of it."""
+    radius = hypot(start[0], start[1])
+    step = 2.0 * acos(max(1.0 - away / radius, 0.0)) if radius > 0.0 else pi
+    # Below this the cosine is 1 to the last digit.
+    step = max(step, sqrt(away / (radius + away)))
+    count = ceil(abs(angle) / step)
+    for k in range(1, count):
+        turned = angle * k / count
+        x = start[0] * cos(turned) - start[1] * sin(turned)
+        y = start[0] * sin(turned) + start[1] * cos(turned)
+        places.append((middle[0] + x, middle[1] + y))
+
+
+def _area(places: list[tuple[f64, f64]]) -> f64:
+    """Twice the area inside `places`, below 0 when they go round the other way."""
+    total = 0.0
+    for k in range(1, len(places) - 1):
+        x0, y0 = places[k][0] - places[0][0], places[k][1] - places[0][1]
+        x1, y1 = places[k + 1][0] - places[0][0], places[k + 1][1] - places[0][1]
+        total += x0 * y1 - x1 * y0
+    return total
+
+
+def _add(shape: InOut[Shape], places: list[tuple[f64, f64]]) -> None:
+    """Adds the outline through `places`, turned so that every one goes round the same way."""
+    turned = _area(places) < 0.0
+    count = len(places)
+    for k in range(count):
+        x, y = places[count - 1 - k] if turned else places[k]
+        shape.x.append(x)
+        shape.y.append(y)
+    shape.x.append(nan)
+    shape.y.append(nan)

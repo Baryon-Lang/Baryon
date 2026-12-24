@@ -8,18 +8,27 @@ A writer is chosen by the extension. Each format's own files know nothing of the
 
 from os import ErrorKind
 
+from gif_read import gif_parts, is_gif, read_gif
 from images_classic import classic_file, classic_format, classic_in
+from images_index import bits_for, check_indexes, looked_up
 from images_modes import mode_name
-from images_samples import Samples, of_bytes, of_floats, of_words
+from images_samples import Samples, of_bytes, of_floats, of_indexes, of_words
 from images_turn import Transpose, turned
 from jpeg_read import exif_in, is_jpeg, read_jpeg
 from jpeg_write import write_jpeg
-from png_read import GREY, GREY_ALPHA, RGB, RGBA, PngImage, is_png, read_png
-from png_samples import expanded8, expanded16
+from png_read import GREY, GREY_ALPHA, INDEXED, RGB, RGBA, PngImage, bad_png, is_png, read_png
+from png_samples import expanded8, expanded16, palette_of, samples8
 from png_write import packed8, packed16, write_png
 from tiff_read import TiffPage, is_tiff, orientation_in, read_tiff, tiff_pages
-from tiff_samples import tiff_bytes, tiff_floats, tiff_words
-from tiff_write import page_of_bytes, page_of_floats, page_of_words, write_tiff
+from tiff_samples import is_indexed, tiff_bytes, tiff_floats, tiff_indexes, tiff_palette, tiff_words
+from tiff_write import page_of_bytes, page_of_floats, page_of_indexes, page_of_words, write_tiff
+
+
+def _wrong_mode(depth: int, channels: int, format: str, held: str) -> OSError:
+    """The error for a picture of `depth` bits and `channels` that `format` cannot hold, naming
+    `held`, the nearest mode it can."""
+    problem = f"cannot write mode {mode_name(depth, channels)} as {format}"
+    return _bad_file(f'{problem}: change it first, `image.convert("{held}")`')
 
 
 def _bad_file(problem: Owned[str]) -> OSError:
@@ -31,8 +40,8 @@ def samples_in(
     data: Array[u8, 1], upright: bool, max_pixels: int, page: int
 ) -> Raises[Samples, OSError]:
     """The picture in `data`, the bytes of a whole file of any format known here. With `upright` it
-    is turned as the file's orientation note says. `page` counts from 0, and only TIFF has more than
-    one.
+    is turned as the file's orientation note says. `page` counts from 0; only TIFF files and GIF
+    animations have more than one.
 
     # Errors
 
@@ -49,10 +58,17 @@ def samples_in(
         image = read_png(data, max_pixels)
         if image.depth == 16:
             return of_words(expanded16(image))
+        if image.layout == INDEXED:
+            return _png_indexes(image)
         return of_bytes(expanded8(image))
     if is_jpeg(data):
         _check_page(page, 1)
         return _turned(of_bytes(read_jpeg(data, max_pixels)), _exif_turn(data) if upright else 1)
+    if is_gif(data):
+        file = gif_parts(data)
+        _check_page(page, len(file.parts))
+        shown = read_gif(data, file, page, max_pixels)
+        return of_indexes(shown.pixels, shown.palette)
     classic = classic_in(data, max_pixels)
     if classic is None:
         raise _bad_file("cannot identify image file")
@@ -67,8 +83,20 @@ def _check_page(page: int, count: int) -> Raises[None, OSError]:
         raise _bad_file(f"it has {held}, counted from 0, and page {page} was asked for")
 
 
+def _png_indexes(image: PngImage) -> Raises[Samples, OSError]:
+    """The indexes and the palette of a PNG file that has one."""
+    indexes, palette = samples8(image), palette_of(image)
+    try:
+        check_indexes(indexes, palette)
+    except ValueError as error:
+        raise bad_png(error.message)
+    return of_indexes(indexes, palette)
+
+
 def _tiff_samples(page: TiffPage) -> Samples:
     """The samples of a TIFF page, as stored."""
+    if is_indexed(page):
+        return of_indexes(tiff_indexes(page), tiff_palette(page))
     if page.is_float:
         return of_floats(tiff_floats(page))
     if page.bits == 16:
@@ -103,7 +131,7 @@ def _turned(samples: Owned[Samples], orientation: int) -> Samples:
         Transpose.ROTATE_90,
     ][orientation - 2]
     if samples.depth == 8:
-        return of_bytes(turned(samples.bytes, method))
+        return of_indexes(turned(samples.bytes, method), samples.palette)
     if samples.depth == 16:
         return of_words(turned(samples.words, method))
     return of_floats(turned(samples.floats, method))
@@ -114,12 +142,15 @@ def file_of(
     bytes: Array[u8, 3],
     words: Array[u16, 3],
     floats: Array[f32, 3],
+    palette: Array[u8, 2],
     depth: int,
     compress_level: int,
     quality: int,
 ) -> Raises[Array[u8, 1], OSError | ValueError]:
     """The bytes of a file in the format that `extension` names, `.png` or another in small letters,
-    of the picture in one of the three arrays, which `depth` picks as in `Samples`.
+    of the picture in one of the three arrays, which `depth` picks as in `Samples`. PNG and TIFF
+    files keep a `palette`, but for one with alpha in TIFF, which has no room for it; in every other
+    format the pixels get the colours they name.
 
     # Errors
 
@@ -134,6 +165,17 @@ def file_of(
         raise ValueError(f"compress_level is 0 to 9, not {compress_level}")
     if quality < 1 or quality > 100:
         raise ValueError(f"quality is 1 to 100, not {quality}")
+    if len(palette) > 0 and bytes.shape[0] > 0 and bytes.shape[1] > 0:
+        if extension == ".png":
+            return _indexed_png(bytes, palette, compress_level)
+        if extension.startswith(".tif") and palette.shape[1] == 3:
+            return write_tiff([page_of_indexes(bytes, palette)], level=compress_level)
+    if len(palette) > 0:
+        colors = looked_up(bytes, palette)
+        no_palette: Array[u8, 2] = Array.zeros((0, 0), u8)
+        return file_of(
+            extension, colors, words, floats, no_palette, depth, compress_level, quality
+        )
     height, width, channels = bytes.shape
     if depth == 16:
         height, width, channels = words.shape
@@ -144,9 +186,9 @@ def file_of(
     is_tiff_name = extension.startswith(".t")
     is_jpeg_name = extension.startswith(".j")
     if is_jpeg_name and (depth != 8 or channels % 2 == 0):
-        raise _bad_file("cannot write mode " + mode_name(depth, channels) + " as JPEG")
+        raise _wrong_mode(depth, channels, "JPEG", mode_name(8, 1 if channels < 3 else 3))
     if depth == 32 and not is_tiff_name:
-        raise _bad_file("cannot write mode " + mode_name(depth, channels) + " as PNG")
+        raise _wrong_mode(depth, channels, "PNG", mode_name(16, channels))
     if height == 0 or width == 0:
         raise ValueError("cannot write empty image")
     if is_jpeg_name:
@@ -161,4 +203,26 @@ def file_of(
     layout = [GREY, GREY_ALPHA, RGB, RGBA][channels - 1]
     none: Array[u8, 1] = Array.zeros(0, u8)
     held = PngImage(rows, none.copy(), none, [], width, height, depth, layout)
+    return write_png(held, compress_level)
+
+
+def _indexed_png(indexes: Array[u8, 3], palette: Array[u8, 2], compress_level: int) -> Array[u8, 1]:
+    """The bytes of a PNG file that keeps `palette`, in as few bits a pixel as its length allows."""
+    height, width, _ = indexes.shape
+    colors, channels = palette.shape
+    bits = bits_for(colors)
+    alphas = 0
+    if channels == 4:
+        for index in range(colors):
+            if palette[index, 3] < 255:
+                alphas = index + 1
+    transparency: Array[u8, 1] = Array.zeros(alphas, u8)
+    listed: Array[u8, 1] = Array.zeros(3 * colors, u8)
+    for index in range(colors):
+        for channel in range(3):
+            listed[3 * index + channel] = palette[index, channel]
+        if index < alphas:
+            transparency[index] = palette[index, 3]
+    rows = packed8(indexes, bits)
+    held = PngImage(rows, listed, transparency, [], width, height, bits, INDEXED)
     return write_png(held, compress_level)

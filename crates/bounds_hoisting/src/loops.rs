@@ -347,9 +347,9 @@ fn moves(rvalue: &Rvalue<'_>, local: Local) -> bool {
         Rvalue::Binary(_, left, right) | Rvalue::CheckedBinary(_, left, right) => {
             moved(left, local) || moved(right, local)
         }
-        Rvalue::Aggregate(_, operands) | Rvalue::NewArray(_, operands) => {
-            operands.iter().any(|operand| moved(operand, local))
-        }
+        Rvalue::Aggregate(_, operands)
+        | Rvalue::NewArray(_, operands)
+        | Rvalue::ZeroedArray(_, operands) => operands.iter().any(|operand| moved(operand, local)),
         Rvalue::Length(..)
         | Rvalue::Stride(..)
         | Rvalue::IsPresent(_)

@@ -1,5 +1,6 @@
 //! Creating arrays (language reference, "Creating arrays"): `Array.zeros`, `Array.ones` and
-//! `Array.fill` allocate an `Array` and set each element in a loop nest; the same functions on a
+//! `Array.fill` allocate an `Array` and set each element in a loop nest, except that `zeros` of
+//! numbers or `bool`s asks for memory that holds zeros; the same functions on a
 //! `Fixed` type, such as `Vec3.zeros()`, build the value from its elements. `zeros` of an array of
 //! `Copy` structs zeroes every field.
 
@@ -10,7 +11,8 @@ use types::{Declaration, Item, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// `Array.zeros(shape)`, `Array.ones(shape)` and `Array.fill(shape, value)` into `place`:
-    /// a new array of the call's type, then a loop nest that sets every element.
+    /// a new array of the call's type, then a loop nest that sets every element. `zeros` of
+    /// numbers or `bool`s is a `ZeroedArray`, which costs no pass over its memory.
     pub(crate) fn new_array(
         &mut self,
         place: &Place,
@@ -24,6 +26,12 @@ impl<'db> Builder<'db> {
             return;
         };
         let lengths = self.shape_lengths(shape);
+        // The zero of every number type, and `False`, is all zero bytes.
+        let plain = matches!(element.kind(self.db), TypeKind::Primitive(_))
+            || self.is_number_parameter(element);
+        if function == "zeros" && plain {
+            return self.assign(place.clone(), Rvalue::ZeroedArray(ty, lengths), node);
+        }
         let Some(value) = self.fill_value(function, element, arguments.get(1).copied(), node)
         else {
             return;

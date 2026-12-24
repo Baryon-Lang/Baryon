@@ -22,12 +22,14 @@ impl<'db> Function<'_, '_, 'db> {
     /// elements allocated and the header built. Panics when the shape's element count does not
     /// fit in an `i64`; the runtime panics when a length is negative or memory runs out.
     ///
-    /// Cost: one allocation, of the elements only; they are not initialized, except that an
-    /// element type with struct padding starts as zeros (the `padding` module).
+    /// Cost: one allocation, of the elements only; they are zeros when `zeroed` says so, and
+    /// otherwise not initialized, except that an element type with struct padding starts as zeros
+    /// (the `padding` module).
     pub(crate) fn new_array(
         &mut self,
         ty: Type<'db>,
         lengths: &[Operand<'db>],
+        zeroed: bool,
     ) -> Result<String, Unsupported> {
         let (element, rank) = self.array(ty)?;
         let header = self.types.value(ty)?;
@@ -54,12 +56,17 @@ impl<'db> Function<'_, '_, 'db> {
             }
         }
         let location = self.constants.location(self.span);
+        let allocate = if zeroed {
+            "baryon_rt_allocate_zeroed_array"
+        } else {
+            "baryon_rt_allocate_array"
+        };
         self.declare(
-            "baryon_rt_allocate_array",
-            "declare noalias nonnull ptr @baryon_rt_allocate_array(i64, i64, i64, ptr) nounwind",
+            allocate,
+            &format!("declare noalias nonnull ptr @{allocate}(i64, i64, i64, ptr) nounwind"),
         );
         let data = self.emit(&format!(
-            "call ptr @baryon_rt_allocate_array(i64 {count}, i64 {}, i64 {}, ptr {location})",
+            "call ptr @{allocate}(i64 {count}, i64 {}, i64 {}, ptr {location})",
             layout.size(),
             layout.align()
         ));

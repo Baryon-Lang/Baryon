@@ -9,6 +9,7 @@ ways go over the picture once, from its own samples and back into samples of the
 from images import Image
 from images_colors import encoded, linear
 from images_modes import depth_in
+from images_solid import solid_mode
 from images_tables import (
     Tables,
     byte_for_number,
@@ -33,7 +34,7 @@ from images_tables import (
 def opened(image: Image, in_light: bool, channels: int) -> Array[f64, 3]:
     """The red, green and blue of `image`, 0 to 1, as light or as sRGB numbers, and with 4
     `channels` its alpha after them, 1 where it has none. A grey picture has three equal colours."""
-    depth, none = depth_in(image.mode), no_tables()
+    depth, none = depth_in(solid_mode(image)), no_tables()
     if depth == 8:
         bytes = image.to_array(u8)
         if in_light:
@@ -56,7 +57,7 @@ def closed(
     """The inverse of `opened`: `image` with the colours in `changed`, which has its size. The mode
     stays, so a grey picture gets them weighed into grey as `Image.convert` does. The alpha is that
     of `changed`, or stays as well where that has only three channels."""
-    depth, none = depth_in(image.mode), no_tables()
+    depth, none = depth_in(solid_mode(image)), no_tables()
     if depth == 8:
         bytes = image.to_array(u8)
         if in_light:
