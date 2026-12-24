@@ -1989,7 +1989,7 @@ PERFORMANCE OF THIS SOFTWARE.
 ## scikit-image
 
 `images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 to
-4.8.54): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
+4.8.55): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
 whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
 | File | Holds |
@@ -2008,6 +2008,7 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_blobs.byn`](crates/driver/library/images_analysis_blobs.byn) | `blob_log`, `blob_dog` and `blob_doh` |
 | [`crates/driver/library/images_analysis_colors.byn`](crates/driver/library/images_analysis_colors.byn) | `label2rgb` and `mark_boundaries` |
 | [`crates/driver/library/images_analysis_fits.byn`](crates/driver/library/images_analysis_fits.byn) | `ransac`, `LineModelND` and `CircleModel` |
+| [`crates/driver/library/images_analysis_hog.byn`](crates/driver/library/images_analysis_hog.byn) | `hog` |
 | [`crates/driver/library/images_analysis_hough.byn`](crates/driver/library/images_analysis_hough.byn) | The Hough transforms, their peaks and `circle_perimeter` |
 | [`crates/driver/library/images_analysis_segments.byn`](crates/driver/library/images_analysis_segments.byn) | `probabilistic_hough_line` |
 | [`crates/driver/library/images_analysis_corners.byn`](crates/driver/library/images_analysis_corners.byn) | `structure_tensor`, `corner_harris` and `corner_peaks` |
@@ -2021,6 +2022,7 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_sampling.byn`](crates/driver/library/images_analysis_sampling.byn) | The interpolation of `warp` |
 | [`crates/driver/library/images_analysis_skeleton.byn`](crates/driver/library/images_analysis_skeleton.byn) | `skeletonize`, with its table |
 | [`crates/driver/library/images_analysis_superpixels.byn`](crates/driver/library/images_analysis_superpixels.byn) | `slic` |
+| [`crates/driver/library/images_analysis_texture.byn`](crates/driver/library/images_analysis_texture.byn) | `graycomatrix`, `graycoprops` and `local_binary_pattern` |
 | [`crates/driver/library/images_analysis_warps.byn`](crates/driver/library/images_analysis_warps.byn) | Transforms, `warp`, `rotate`, `resize` and `rescale` |
 | [`crates/driver/library/images_analysis_wavelets.byn`](crates/driver/library/images_analysis_wavelets.byn) | `denoise_wavelet` and `estimate_sigma` |
 

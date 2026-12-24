@@ -70,6 +70,21 @@ fn laying_shapes_gives_scikit_images_results() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the texture functions, and settings at the ends of their range pass.
+#[test]
+fn mistakes_with_textures_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-texture-errors",
+        include_str!("../fixtures/images/analysis_texture_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_texture_errors.txt")
+    );
+    Ok(())
+}
+
 /// So do the functions that find spots, lines and circles, as `record_analysis_spots.py` recorded.
 #[test]
 fn finding_spots_gives_scikit_images_results() -> io::Result<()> {
@@ -79,6 +94,21 @@ fn finding_spots_gives_scikit_images_results() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, include_str!("../fixtures/images/analysis_spots.txt"));
+    Ok(())
+}
+
+/// So do the texture functions, as `record_analysis_texture.py` recorded.
+#[test]
+fn textures_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-texture",
+        include_str!("../fixtures/images/analysis_texture.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_texture.txt")
+    );
     Ok(())
 }
 
@@ -209,6 +239,6 @@ fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        6,
+        7,
     )
 }
