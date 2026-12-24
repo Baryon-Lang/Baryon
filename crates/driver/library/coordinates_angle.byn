@@ -15,13 +15,14 @@ Current limits:
 from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
 from astrobaryon.units import hourangle as _hourangle, rad as _rad
 from coordinates_angle_many import angles_to, angles_wrap
-from coordinates_angle_parts import checked_unit, made_angle
-from coordinates_angle_parts import precision_digits, wrap_or_full, wrapped_at
+from coordinates_angle_parts import angle_shown, angles_shown, checked_unit, made_angle
+from coordinates_angle_parts import precision_digits, quantities_named, wrap_or_full, wrapped_at
 from coordinates_angle_text import angle_parse, longitude_text
 from coordinates_angles import angle_string, angle_to, angle_wrap
 from coordinates_latitude import Latitude as Latitude
 from coordinates_sexagesimal import dms_tuple, hms_tuple, many_dms, many_hms, many_signed_dms
 from coordinates_sexagesimal import one_dms, one_hms, one_signed_dms, signed_dms_tuple
+from shown_numbers import shown_number, unit_text, units_text
 
 
 @default_types(f64)
@@ -206,6 +207,31 @@ class Angle[V](Struct):
         return angle_string(
             self.value, self.unit, unit, decimal, sep, digits, alwayssign, pad, fields
         )
+
+    def __str__(self: Angle[f64]) -> str:
+        """What `print` writes, AstroPy's text: `10d30m00s` in degrees, `10h30m00s` in hours."""
+        return angle_shown(self.value, self.unit)
+
+    def __repr__(self: Angle[f64]) -> str:
+        """The class, the number and its unit, as AstroPy writes them: `<Angle 10.5 deg>`."""
+        return f"<Angle {shown_number(self.value)} {self.unit}>"
+
+    def __str__(self: Angle[Array[f64, 1]]) -> str:
+        """What `print` writes for many, `[1d30m00s 2d30m00s]`, the middle left out past 1000."""
+        return angles_shown(self.value, self.unit)
+
+    def __repr__(self: Angle[Array[f64, 1]]) -> str:
+        """The class, the numbers and their unit: `<Angle [1.5, 2.5] deg>`."""
+        return quantities_named("Angle", self.value, self.unit)
+
+    def __format__(self: Angle[f64], specification: str) -> str:
+        """What an f-string writes: the number and its unit, as AstroPy's, `f"{a}"` `10.5 deg` and
+        `f"{a:.2f}"` `10.50 deg`; `print` writes `10d30m00s`."""
+        return unit_text(self.value, self.unit, specification)
+
+    def __format__(self: Angle[Array[f64, 1]], specification: str) -> str:
+        """What an f-string writes for many, with no specification: `[1.5 2.5] deg`."""
+        return units_text(self.value, self.unit, specification)
 
     def wrap_at(self: Angle[f64], wrap_angle: Angle[f64]) -> Angle[f64]:
         """The angle wrapped into the 360° that end at `wrap_angle`, its start included, in
@@ -585,6 +611,31 @@ class Longitude[V](Struct):
         """The longitude as `Angle.to_string` writes an angle, keyword for keyword."""
         angle = made_angle(self.value, self.unit)
         return angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
+
+    def __str__(self: Longitude[f64]) -> str:
+        """What `print` writes, AstroPy's text: `10d30m00s` in degrees, `10h30m00s` in hours."""
+        return angle_shown(self.value, self.unit)
+
+    def __repr__(self: Longitude[f64]) -> str:
+        """The class, the number and its unit, as AstroPy writes them: `<Longitude 10.5 deg>`."""
+        return f"<Longitude {shown_number(self.value)} {self.unit}>"
+
+    def __str__(self: Longitude[Array[f64, 1]]) -> str:
+        """What `print` writes for many, `[1d30m00s 2d30m00s]`, the middle left out past 1000."""
+        return angles_shown(self.value, self.unit)
+
+    def __repr__(self: Longitude[Array[f64, 1]]) -> str:
+        """The class, the numbers and their unit: `<Longitude [1.5, 2.5] deg>`."""
+        return quantities_named("Longitude", self.value, self.unit)
+
+    def __format__(self: Longitude[f64], specification: str) -> str:
+        """What an f-string writes: the number and its unit, as AstroPy's, `f"{a}"` `10.5 deg` and
+        `f"{a:.2f}"` `10.50 deg`; `print` writes `10d30m00s`."""
+        return unit_text(self.value, self.unit, specification)
+
+    def __format__(self: Longitude[Array[f64, 1]], specification: str) -> str:
+        """What an f-string writes for many, with no specification: `[1.5 2.5] deg`."""
+        return units_text(self.value, self.unit, specification)
 
     def wrap_at(self: Longitude[f64], wrap_angle: Angle[f64]) -> Angle[f64]:
         """The longitude as an `Angle` wrapped at `wrap_angle`, as `Angle.wrap_at` wraps one."""

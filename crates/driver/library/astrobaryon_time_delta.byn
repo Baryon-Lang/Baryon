@@ -17,6 +17,7 @@ from astrobaryon_time_deltas import (
     from_delta_jd as _from_delta_jd, from_sec as _from_sec, to_delta_jd as _to_delta_jd,
     to_sec as _to_sec,
 )
+from astrobaryon_time_shown import deltas_text as _deltas_text
 from astrobaryon_time_rules import (
     JD as _JD, SEC as _SEC, NO_SCALE as _NO_SCALE, scale_name as _scale_name,
     bad_format as _bad_format, delta_scale_code as _delta_scale_code, rescaled as _rescaled,
@@ -177,6 +178,15 @@ class TimeDelta[V](Struct, Copy):
     def value(self: TimeDelta[f64]) -> f64:
         """The interval in its format: `jd` for days, `sec` for seconds."""
         return self.sec if self.format_code == _SEC else self.jd
+
+    def __str__(self: TimeDelta[f64]) -> str:
+        """What `print` writes, AstroPy's text: the interval in its format, `0.5`."""
+        return f"{self.value}"
+
+    def __repr__(self: TimeDelta[f64]) -> str:
+        """The scale, the format and the interval, as AstroPy writes them:
+        `<TimeDelta object: scale='tai' format='jd' value=0.5>`."""
+        return f"<TimeDelta object: scale='{self.scale}' format='{self.format}' value={self}>"
 
     def _in(self: TimeDelta[f64], scale: int) -> TimeDelta:
         """The same interval in the scale numbered `scale`. An interval of no scale, or one
@@ -378,6 +388,15 @@ class TimeDelta[V](Struct, Copy):
         for i in prange(n):
             out[i] = _to_sec(self.jd1[i], self.jd2[i])
         return out
+
+    def __str__(self: TimeDelta[Array[f64, 1]]) -> str:
+        """What `print` writes for many, AstroPy's text: `[0.5 1. ]`."""
+        return _deltas_text(self)
+
+    def __repr__(self: TimeDelta[Array[f64, 1]]) -> str:
+        """The scale, the format and the intervals, as one interval's `repr` writes them."""
+        name = "sec" if self.format_code == _SEC else "jd"
+        return f"<TimeDelta object: scale='{self.scale}' format='{name}' value={self}>"
 
     def at(self: TimeDelta[Array[f64, 1]], index: int) -> TimeDelta[f64]:
         """The interval at `index`, as AstroPy's `dt[index]`; a negative index counts from the
