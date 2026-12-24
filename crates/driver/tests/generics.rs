@@ -136,7 +136,8 @@ error: `b` has type `f64` here, found `i64`
   --> main.byn:23:23
    |
 23 |     return largest(x, n)
-   |                       ^ type `i64`"
+   |                       ^ type `i64`
+   = note: convert it: `f64(n)`"
     );
 }
 

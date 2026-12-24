@@ -250,6 +250,8 @@ Raises[f64, ValueError]]`
   --> main.byn:25:17
    |
 25 |     print(apply(fails))
-   |                 ^^^^^ type `Callable[[f64, f64], Raises[f64, ValueError]]`"
+   |                 ^^^^^ type `Callable[[f64, f64], Raises[f64, ValueError]]`
+   = note: `fails` can fail, and this call has no way to pass its error on: catch \
+         `ValueError` inside `fails` and return a value there, such as `nan` for an `f64`"
     );
 }

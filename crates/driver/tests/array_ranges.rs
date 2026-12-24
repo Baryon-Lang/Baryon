@@ -106,8 +106,8 @@ error: `astype` cannot convert elements of type `Point`
     );
 }
 
-/// `arange` of a whole number and a float mixed fits no overload, and the error lists them;
-/// a `Fixed` array has no `astype`.
+/// `arange` of a whole number and a float mixed fits no overload, and the error shows the
+/// conversion; a `Fixed` array has no `astype`.
 #[test]
 fn mixed_arguments_and_fixed_arrays_are_errors() {
     let program = r"
@@ -127,7 +127,7 @@ error: no overload of `Array.arange` takes these arguments
   |
 6 |     print(Array.arange(0, n, 0.5))
   |           ^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-  = note: the overloads are `def arange(stop: int) -> Array[int, 1]`, `def arange(start: int, stop: int, step: int = 1) -> Array[int, 1]`, `def arange(stop: f64) -> Array[f64, 1]`, `def arange(start: f64, stop: f64, step: f64 = 1.0) -> Array[f64, 1]`
+  = note: convert it: `f64(n)`
 
 error: `Fixed[f64, (3,)]` has no method `astype` taking these arguments
  --> main.byn:7:11

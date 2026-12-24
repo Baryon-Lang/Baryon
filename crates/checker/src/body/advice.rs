@@ -69,8 +69,35 @@ impl<'db> Body<'db> {
                 TypeKind::Primitive(Primitive::Float(_)),
                 TypeKind::Primitive(Primitive::Integer(_)),
             ) => Some(format!("convert it: `{}({value})`", self.show(wanted))),
+            (TypeKind::Callable { returns, .. }, _) => self.failing_function_note(*returns, found),
             _ => None,
         }
+    }
+
+    /// The note for a function `found` that can fail where one that `returns` a plain value is
+    /// needed, as `brentq` needs: `None` when either is not so.
+    fn failing_function_note(&self, returns: Type<'db>, found: Type<'db>) -> Option<String> {
+        let (name, callable) = match found.kind(self.db) {
+            TypeKind::Function { item, callable, .. } => (self.function_name(*item), *callable),
+            _ => return None,
+        };
+        let TypeKind::Callable { returns: given, .. } = callable.kind(self.db) else {
+            return None;
+        };
+        let TypeKind::Fallible { value, errors } = given.kind(self.db) else {
+            return None;
+        };
+        let errors: Vec<String> = errors
+            .iter()
+            .map(|&error| format!("`{}`", self.show(error)))
+            .collect();
+        (*value == returns).then(|| {
+            format!(
+                "`{name}` can fail, and this call has no way to pass its error on: catch {} inside \
+                 `{name}` and return a value there, such as `nan` for an `f64`",
+                errors.join(" and ")
+            )
+        })
     }
 
     /// How the values of `node`, an array with missing values whose elements are `element`s,

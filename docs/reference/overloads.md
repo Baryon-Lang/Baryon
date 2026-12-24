@@ -29,7 +29,8 @@ The rules:
 - A quantity in another unit of the kind a parameter names fits it, after one in exactly that unit,
   and is converted, as for any other function: `search_around_sky(a, b, 10.0 * u.arcsec)` takes the
   overload with one limit in degrees.
-- A call no overload fits is an error that lists the overloads.
+- A call no overload fits is an error that lists the overloads, or shows the one conversion that
+  makes it fit, `f64(n)`.
 - An overloaded name used as a value, without calling it, must go where a `Callable` is expected,
   such as `apply(special.loggamma, z)` with `f: Callable[[complex128], complex128]`; it stands for
   the overload with that signature.

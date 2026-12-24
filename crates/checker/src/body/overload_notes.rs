@@ -75,6 +75,11 @@ impl<'db> Body<'db> {
         if let Some(advice) = self.missing_values_note(candidates, arguments) {
             return advice;
         }
+        if missing(candidates, given, &fits).is_none()
+            && let Some(advice) = self.converted_note(candidates, given, arguments, &fits)
+        {
+            return advice;
+        }
         let headers: Vec<String> = candidates
             .iter()
             .map(|candidate| format!("`{}`", candidate.header))
@@ -127,6 +132,55 @@ impl<'db> Body<'db> {
             Some(missing) => format!("with these arguments it also needs {missing}"),
             None => format!("no one overload takes these together; the parameters are {names}"),
         }
+    }
+
+    /// The note for a call that an overload of `candidates` takes once some of its arguments are
+    /// converted, `chi2.sf(x, dof)` with a whole `dof` or `curve_fit(f, x, y, [1.0])`: how each is
+    /// written. `None` when no overload is that near, or none is needed.
+    fn converted_note(
+        &self,
+        candidates: &[Candidate<'db>],
+        given: &[(Option<String>, Given<'db>)],
+        arguments: &Arguments,
+        fits: impl Fn(usize, usize, &Given<'db>) -> bool,
+    ) -> Option<String> {
+        let nodes: Vec<NodeId> = arguments
+            .positional
+            .iter()
+            .copied()
+            .chain(arguments.keywords.iter().map(|&(_, value)| value))
+            .collect();
+        candidates
+            .iter()
+            .enumerate()
+            .find_map(|(index, candidate)| {
+                let mut filled = vec![false; candidate.parameters.len()];
+                let mut notes: Vec<String> = Vec::new();
+                for (position, ((keyword, argument), &node)) in given.iter().zip(&nodes).enumerate()
+                {
+                    let place = match keyword {
+                        Some(name) => candidate
+                            .parameters
+                            .iter()
+                            .position(|parameter| parameter.name == *name)?,
+                        None => (position < candidate.positional).then_some(position)?,
+                    };
+                    *filled.get_mut(place)? = true;
+                    if !fits(index, place, argument) {
+                        let wanted = candidate.parameters[place].ty;
+                        let note = self.conversion_note(node, wanted, argument.ty)?;
+                        if !notes.contains(&note) {
+                            notes.push(note);
+                        }
+                    }
+                }
+                let complete = candidate
+                    .parameters
+                    .iter()
+                    .zip(filled)
+                    .all(|(parameter, filled)| filled || parameter.default);
+                (complete && !notes.is_empty()).then(|| notes.join("; "))
+            })
     }
 
     /// The note for a call that gives an array with missing values where some overload among

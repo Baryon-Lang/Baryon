@@ -312,7 +312,8 @@ error: `+` cannot combine `Offset` and `tuple[i64, i64]`
 }
 
 /// A literal the held type cannot hold, `300` for a `u8 | None`, and a variable of another number
-/// type still fit no overload: only a literal climbs (roadmap 1.9.2163).
+/// type still fit no overload: only a literal climbs (roadmap 1.9.2163), and the error shows how the
+/// variable is converted (roadmap 1.7.139).
 #[test]
 fn only_a_literal_that_fits_climbs_into_an_optional() {
     let program = "
@@ -351,7 +352,7 @@ error: no overload of `show` takes these arguments
    |
 16 |     reader.show(\"a\", whole)
    |     ^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-   = note: {overloads}"
+   = note: convert it: `f64(whole)`"
         )
     );
 }

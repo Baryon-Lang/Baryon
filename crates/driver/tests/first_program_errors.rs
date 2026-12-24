@@ -102,6 +102,54 @@ def main():
     );
 }
 
+/// Calls of the library's functions that lack one conversion show it, also where the function has
+/// overloads, which were listed instead, or takes a function: whole degrees of freedom, a list as
+/// the first guess, and a function that can fail (roadmap 1.7.139).
+#[test]
+fn a_library_call_shows_the_conversion_it_lacks() {
+    let program = r#"
+from optimize import brentq, fsolve, minimize
+from stats import chi2
+
+
+def shifted(x: f64) -> Raises[f64, ValueError]:
+    if x < 0.0:
+        raise ValueError("negative")
+    return x - 1.0
+
+
+def square(x: Array[f64, 1]) -> Array[f64, 1]:
+    return x * x - 2.0
+
+
+def total(x: Array[f64, 1]) -> f64:
+    return (x * x).sum()
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    dof = 17
+    points = Array([1.0, 2.0])
+    print(chi2.sf(12.0, dof))
+    print(chi2.sf(points, len(points) - 1))
+    print(chi2.pdf(dof, df=dof))
+    print(fsolve(square, [1.0]))
+    print(minimize(total, [1, 2], method="BFGS"))
+    print(brentq(shifted, 0.0, 2.0))
+"#;
+    assert_eq!(
+        notes(program),
+        [
+            "convert it: `f64(dof)`",
+            "convert it: `f64(len(points) - 1)`",
+            "convert it: `f64(dof)`",
+            "an array is made from a list: `Array([1.0])`",
+            "an array is made from a list: `Array([1, 2]).astype(f64)`",
+            "`shifted` can fail, and this call has no way to pass its error on: catch \
+             `ValueError` inside `shifted` and return a value there, such as `nan` for an `f64`",
+        ]
+    );
+}
+
 /// A shape written as two arguments and a row read as `NumPy` reads it show the form that works.
 #[test]
 fn a_grid_shows_its_shape_and_its_rows() {

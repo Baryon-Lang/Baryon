@@ -199,7 +199,9 @@ impl<'db> Body<'db> {
                 self.show(ty)
             );
             let label = format!("type `{}`", self.show(ty));
-            let reason = self.function_note(shown, ty);
+            let reason = self
+                .conversion_note(argument, shown, ty)
+                .or_else(|| self.function_note(shown, ty));
             self.lowerer
                 .error(argument, &message, &label, reason.as_deref());
         } else if parameter.mode == Mode::InOut {
