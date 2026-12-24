@@ -113,7 +113,7 @@ def main() -> None:
 - **For now** `diff` takes rank-1 arrays only and has no `axis=`. A view, such as one column
   `grid[:, 0]`, is a rank-1 array.
 - **Cost**: one pass each; `cumsum`, `cumprod` and `diff` allocate their result, and an array
-  of `bool`s or of integers narrower than 64 bits is first copied in 64 bits.
+  of `bool`s is first copied in 64 bits.
 
 ### Running totals along an axis
 

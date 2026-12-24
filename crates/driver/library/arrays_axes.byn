@@ -6,12 +6,12 @@ Programs call them as methods, and none can import this file. The checker picks 
 the array and the arguments: a function ending in `_axis` takes a matrix and an axis, one in
 `_whole` a matrix alone, which it reads row by row as one long array, and one in `_line` a rank-1
 array and its one axis. Integers narrower than 64 bits go to the functions ending in `_signed` or
-`_unsigned`, which copy them to `int` or `u64` first, so that the running sums fit as NumPy's do
+`_unsigned`, which write `int`s or `u64`s, so that the running sums fit as NumPy's do
 (decision 0122). `_layers` and `_solid` are `_axis` and `_whole` for three dimensions.
 `arrays.byn` holds the methods of a rank-1 array with no axis.
 """
 
-from arrays import cumprod, cumsum
+from arrays import cumprod, cumprod_wide, cumsum, cumsum_wide
 
 
 def _check_axis(axis: int, rank: int) -> None:
@@ -45,37 +45,47 @@ def cumprod_whole[T: Number](a: Array[T, 2]) -> Array[T, 1]:
     return cumprod(values)
 
 
-def cumsum_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:
-    """`m.cumsum(axis=k)`: a matrix of `m`'s shape with the running sums down each column for
-    axis 0, and along each row for axis 1."""
+def _add_along_matrix[T: Number](result: InOut[Array[T, 2]], axis: int) -> None:
+    """Turns `result` into its running sums along `axis`, in place."""
     _check_axis(axis, 2)
-    rows, columns = a.shape
-    result = a.copy()
+    rows, columns = result.shape
     if axis == 1 or axis == -1:
         for i in range(rows):
             for j in range(1, columns):
                 result[i, j] += result[i, j - 1]
-        return result
+        return
     for i in range(1, rows):
         for j in range(columns):
             result[i, j] += result[i - 1, j]
+
+
+def cumsum_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:
+    """`m.cumsum(axis=k)`: a matrix of `m`'s shape with the running sums down each column for
+    axis 0, and along each row for axis 1."""
+    result = a.copy()
+    _add_along_matrix(result, axis)
     return result
+
+
+def _multiply_along_matrix[T: Number](result: InOut[Array[T, 2]], axis: int) -> None:
+    """Turns `result` into its running products along `axis`, in place."""
+    _check_axis(axis, 2)
+    rows, columns = result.shape
+    if axis == 1 or axis == -1:
+        for i in range(rows):
+            for j in range(1, columns):
+                result[i, j] *= result[i, j - 1]
+        return
+    for i in range(1, rows):
+        for j in range(columns):
+            result[i, j] *= result[i - 1, j]
 
 
 def cumprod_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:
     """`m.cumprod(axis=k)`: a matrix of `m`'s shape with the running products down each column
     for axis 0, and along each row for axis 1."""
-    _check_axis(axis, 2)
-    rows, columns = a.shape
     result = a.copy()
-    if axis == 1 or axis == -1:
-        for i in range(rows):
-            for j in range(1, columns):
-                result[i, j] *= result[i, j - 1]
-        return result
-    for i in range(1, rows):
-        for j in range(columns):
-            result[i, j] *= result[i - 1, j]
+    _multiply_along_matrix(result, axis)
     return result
 
 
@@ -86,12 +96,10 @@ def cumsum_solid[T: Number](a: Array[T, 3]) -> Array[T, 1]:
     return cumsum(values)
 
 
-def cumsum_layers[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
-    """`c.cumsum(axis=k)` of three dimensions: an array of `c`'s shape with the running
-    sums along axis `k`. It keeps the element type."""
+def _add_along_solid[T: Number](result: InOut[Array[T, 3]], axis: int) -> None:
+    """Turns `result` into its running sums along `axis`, in place."""
     _check_axis(axis, 3)
-    layers, rows, columns = a.shape
-    result = a.copy()
+    layers, rows, columns = result.shape
     along = axis % 3
     if along == 0:
         for i in range(1, layers):
@@ -108,6 +116,13 @@ def cumsum_layers[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
             for j in range(rows):
                 for k in range(1, columns):
                     result[i, j, k] += result[i, j, k - 1]
+
+
+def cumsum_layers[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
+    """`c.cumsum(axis=k)` of three dimensions: an array of `c`'s shape with the running
+    sums along axis `k`. It keeps the element type."""
+    result = a.copy()
+    _add_along_solid(result, axis)
     return result
 
 
@@ -118,12 +133,10 @@ def cumprod_solid[T: Number](a: Array[T, 3]) -> Array[T, 1]:
     return cumprod(values)
 
 
-def cumprod_layers[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
-    """`c.cumprod(axis=k)` of three dimensions: an array of `c`'s shape with the running
-    products along axis `k`. It keeps the element type."""
+def _multiply_along_solid[T: Number](result: InOut[Array[T, 3]], axis: int) -> None:
+    """Turns `result` into its running products along `axis`, in place."""
     _check_axis(axis, 3)
-    layers, rows, columns = a.shape
-    result = a.copy()
+    layers, rows, columns = result.shape
     along = axis % 3
     if along == 0:
         for i in range(1, layers):
@@ -140,20 +153,19 @@ def cumprod_layers[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
             for j in range(rows):
                 for k in range(1, columns):
                     result[i, j, k] *= result[i, j, k - 1]
+
+
+def cumprod_layers[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
+    """`c.cumprod(axis=k)` of three dimensions: an array of `c`'s shape with the running
+    products along axis `k`. It keeps the element type."""
+    result = a.copy()
+    _multiply_along_solid(result, axis)
     return result
 
 
-def _line_as[T: Number, W: Number](a: Array[T, 1], _like: W) -> Array[W, 1]:
-    """`a` as numbers of `_like`'s type. A type parameter's value converts to another type
-    parameter only (decision 0066), so the functions below cannot write `int(a[i])`."""
-    wide: Array[W, 1] = Array.zeros(len(a), W)
-    for i in range(len(a)):
-        wide[i] = W(a[i])
-    return wide
-
-
 def _table_as[T: Number, W: Number](a: Array[T, 2], _like: W) -> Array[W, 2]:
-    """The matrix `a` as numbers of `_like`'s type."""
+    """The matrix `a` as numbers of `_like`'s type. A type parameter's value converts to another type
+    parameter only (decision 0066), so the functions below cannot write `int(a[i, j])`."""
     rows, columns = a.shape
     wide: Array[W, 2] = Array.zeros((rows, columns), W)
     for i in range(rows):
@@ -175,99 +187,127 @@ def _solid_as[T: Number, W: Number](a: Array[T, 3], _like: W) -> Array[W, 3]:
 
 def cumsum_line_signed[T: Number](a: Array[T, 1], axis: int) -> Array[int, 1]:
     """`a.cumsum(axis=0)` of a rank-1 array of signed integers narrower than 64 bits."""
-    return cumsum_line(_line_as(a, 0), axis)
+    _check_axis(axis, 1)
+    return cumsum_wide(a, 0)
 
 
 def cumsum_whole_signed[T: Number](a: Array[T, 2]) -> Array[int, 1]:
     """`m.cumsum()` of a matrix of signed integers narrower than 64 bits."""
-    return cumsum_whole(_table_as(a, 0))
+    values = a.flatten()
+    return cumsum_wide(values, 0)
 
 
 def cumsum_axis_signed[T: Number](a: Array[T, 2], axis: int) -> Array[int, 2]:
     """`m.cumsum(axis=k)` of a matrix of signed integers narrower than 64 bits."""
-    return cumsum_axis(_table_as(a, 0), axis)
+    wide = _table_as(a, 0)
+    _add_along_matrix(wide, axis)
+    return wide
 
 
 def cumsum_line_unsigned[T: Number](a: Array[T, 1], axis: int) -> Array[u64, 1]:
     """`a.cumsum(axis=0)` of a rank-1 array of unsigned integers narrower than 64 bits."""
-    return cumsum_line(_line_as(a, u64(0)), axis)
+    _check_axis(axis, 1)
+    return cumsum_wide(a, u64(0))
 
 
 def cumsum_whole_unsigned[T: Number](a: Array[T, 2]) -> Array[u64, 1]:
     """`m.cumsum()` of a matrix of unsigned integers narrower than 64 bits."""
-    return cumsum_whole(_table_as(a, u64(0)))
+    values = a.flatten()
+    return cumsum_wide(values, u64(0))
 
 
 def cumsum_axis_unsigned[T: Number](a: Array[T, 2], axis: int) -> Array[u64, 2]:
     """`m.cumsum(axis=k)` of a matrix of unsigned integers narrower than 64 bits."""
-    return cumsum_axis(_table_as(a, u64(0)), axis)
+    wide = _table_as(a, u64(0))
+    _add_along_matrix(wide, axis)
+    return wide
 
 
 def cumprod_line_signed[T: Number](a: Array[T, 1], axis: int) -> Array[int, 1]:
     """`a.cumprod(axis=0)` of a rank-1 array of signed integers narrower than 64 bits."""
-    return cumprod_line(_line_as(a, 0), axis)
+    _check_axis(axis, 1)
+    return cumprod_wide(a, 0)
 
 
 def cumprod_whole_signed[T: Number](a: Array[T, 2]) -> Array[int, 1]:
     """`m.cumprod()` of a matrix of signed integers narrower than 64 bits."""
-    return cumprod_whole(_table_as(a, 0))
+    values = a.flatten()
+    return cumprod_wide(values, 0)
 
 
 def cumprod_axis_signed[T: Number](a: Array[T, 2], axis: int) -> Array[int, 2]:
     """`m.cumprod(axis=k)` of a matrix of signed integers narrower than 64 bits."""
-    return cumprod_axis(_table_as(a, 0), axis)
+    wide = _table_as(a, 0)
+    _multiply_along_matrix(wide, axis)
+    return wide
 
 
 def cumprod_line_unsigned[T: Number](a: Array[T, 1], axis: int) -> Array[u64, 1]:
     """`a.cumprod(axis=0)` of a rank-1 array of unsigned integers narrower than 64 bits."""
-    return cumprod_line(_line_as(a, u64(0)), axis)
+    _check_axis(axis, 1)
+    return cumprod_wide(a, u64(0))
 
 
 def cumprod_whole_unsigned[T: Number](a: Array[T, 2]) -> Array[u64, 1]:
     """`m.cumprod()` of a matrix of unsigned integers narrower than 64 bits."""
-    return cumprod_whole(_table_as(a, u64(0)))
+    values = a.flatten()
+    return cumprod_wide(values, u64(0))
 
 
 def cumprod_axis_unsigned[T: Number](a: Array[T, 2], axis: int) -> Array[u64, 2]:
     """`m.cumprod(axis=k)` of a matrix of unsigned integers narrower than 64 bits."""
-    return cumprod_axis(_table_as(a, u64(0)), axis)
+    wide = _table_as(a, u64(0))
+    _multiply_along_matrix(wide, axis)
+    return wide
 
 
 def cumsum_solid_signed[T: Number](a: Array[T, 3]) -> Array[int, 1]:
     """`c.cumsum()` of three dimensions of signed integers narrower than 64 bits."""
-    return cumsum_solid(_solid_as(a, 0))
+    values = a.flatten()
+    return cumsum_wide(values, 0)
 
 
 def cumsum_layers_signed[T: Number](a: Array[T, 3], axis: int) -> Array[int, 3]:
     """`c.cumsum(axis=k)` of three dimensions of signed integers narrower than 64 bits."""
-    return cumsum_layers(_solid_as(a, 0), axis)
+    wide = _solid_as(a, 0)
+    _add_along_solid(wide, axis)
+    return wide
 
 
 def cumsum_solid_unsigned[T: Number](a: Array[T, 3]) -> Array[u64, 1]:
     """`c.cumsum()` of three dimensions of unsigned integers narrower than 64 bits."""
-    return cumsum_solid(_solid_as(a, u64(0)))
+    values = a.flatten()
+    return cumsum_wide(values, u64(0))
 
 
 def cumsum_layers_unsigned[T: Number](a: Array[T, 3], axis: int) -> Array[u64, 3]:
     """`c.cumsum(axis=k)` of three dimensions of unsigned integers narrower than 64 bits."""
-    return cumsum_layers(_solid_as(a, u64(0)), axis)
+    wide = _solid_as(a, u64(0))
+    _add_along_solid(wide, axis)
+    return wide
 
 
 def cumprod_solid_signed[T: Number](a: Array[T, 3]) -> Array[int, 1]:
     """`c.cumprod()` of three dimensions of signed integers narrower than 64 bits."""
-    return cumprod_solid(_solid_as(a, 0))
+    values = a.flatten()
+    return cumprod_wide(values, 0)
 
 
 def cumprod_layers_signed[T: Number](a: Array[T, 3], axis: int) -> Array[int, 3]:
     """`c.cumprod(axis=k)` of three dimensions of signed integers narrower than 64 bits."""
-    return cumprod_layers(_solid_as(a, 0), axis)
+    wide = _solid_as(a, 0)
+    _multiply_along_solid(wide, axis)
+    return wide
 
 
 def cumprod_solid_unsigned[T: Number](a: Array[T, 3]) -> Array[u64, 1]:
     """`c.cumprod()` of three dimensions of unsigned integers narrower than 64 bits."""
-    return cumprod_solid(_solid_as(a, u64(0)))
+    values = a.flatten()
+    return cumprod_wide(values, u64(0))
 
 
 def cumprod_layers_unsigned[T: Number](a: Array[T, 3], axis: int) -> Array[u64, 3]:
     """`c.cumprod(axis=k)` of three dimensions of unsigned integers narrower than 64 bits."""
-    return cumprod_layers(_solid_as(a, u64(0)), axis)
+    wide = _solid_as(a, u64(0))
+    _multiply_along_solid(wide, axis)
+    return wide
