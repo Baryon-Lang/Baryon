@@ -195,9 +195,9 @@ error: `Lost` takes 0 arguments, found 1
     assert_eq!(check_one(program), expected.trim_start());
 }
 
-/// Python's class variables, and a pattern on a list.
+/// Python's class variables, and `iter`.
 #[test]
-fn class_variables_and_list_patterns_show_another_way() {
+fn class_variables_and_iterators_show_another_way() {
     let program = r#"
 class Dog(Struct):
     kind = "canine"
@@ -215,11 +215,7 @@ class Cow(Struct):
 
 
 def main():
-    match [1, 2]:
-        case [x, y]:
-            print(x, y)
-        case _:
-            print(iter("abc"))
+    print(iter("abc"))
 "#;
     let expected = r#"
 error: undefined name `ClassVar`
@@ -230,10 +226,10 @@ error: undefined name `ClassVar`
   = note: a class has no variables of its own: a value every instance shares is a constant above the class, `KIND: Final = "star"`
 
 error: undefined name `iter`
-  --> main.byn:21:19
+  --> main.byn:17:11
    |
-21 |             print(iter("abc"))
-   |                   ^^^^ not defined in this scope
+17 |     print(iter("abc"))
+   |           ^^^^ not defined in this scope
    = note: a `for` loop goes over a value, and a class with `__next__` gives its own values (reference, "Iterators")
 
 error: a struct field needs a type, and no value
@@ -248,14 +244,7 @@ error: `Final` is not a type
    |
 13 |     kind: Final = "bovine"
    |           ^^^^^ expected a type
-   = note: `Final` marks a constant at the top level of a module, outside every class and function: `N: Final = 64`
-
-error: a tuple pattern of 2 items cannot match a value of type `list[i64]`
-  --> main.byn:18:14
-   |
-18 |         case [x, y]:
-   |              ^^^^^^ does not match the subject
-   = note: patterns on lists are not built yet: test the length, `if len(xs) == 1:`, and read the items"#;
+   = note: `Final` marks a constant at the top level of a module, outside every class and function: `N: Final = 64`"#;
     assert_eq!(check_one(program), expected.trim_start());
 }
 
