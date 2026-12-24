@@ -1406,9 +1406,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `next((s.copy() for s in stars if s.hot), None)`, the first value that passes a test
   ([Iterators](docs/reference/syntax.md#iterators), roadmap 1.7.109).
 - `min`, `max`, `sum`, `any` and `all` take whatever a `for` loop goes over: `max(d.values())`,
-  `max(d, key=f)`, `sum(range(n))`, `min(text)`. So do `list` and `sorted` of an iterator class;
-  `dict(zip(names, values))` makes a `dict`, and `zip(xs, ys, strict=True)` panics when the lengths
-  differ ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.123).
+  `max(d, key=f)`, `sum(range(n))`, `sum((1, 2, 3))`, `min(text)`. So do `list` and `sorted` of an
+  iterator class; `dict(zip(names, values))` makes a `dict`, and `zip(xs, ys, strict=True)` panics
+  when the lengths differ ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.123 and
+  1.7.149).
 - **`itertools`**, with Python's names and answers: `combinations`, `permutations`, `product`,
   `pairwise`, `accumulate`, `groupby`, `chain`, `zip_longest` and eleven more
   ([Python's everyday modules](docs/reference/python-modules.md#itertools), roadmap 1.7.111).
