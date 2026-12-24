@@ -66,15 +66,15 @@ for i in range(nx):
 
 On Linux an array of 4 MiB or more asks for memory pages of 2 MiB, which are filled and found
 faster than those of 4 KiB: adding up the columns of a 4000 by 4000 array takes 38 ms with them and
-139 without. An array whose size in bytes a large power of two divides, 1 MiB, keeps small pages, as
-one of 4096 by 4096 does: walking down its columns takes steps of a power of two, which fill the
+139 without. An array of more than 32 MiB whose size in bytes a large power of two divides, 1 MiB,
+keeps small pages, as one of 4096 by 4096 does: walking down its columns takes steps of a power of two, which fill the
 same few places of the processor's cache over and over, and large pages make that worse. A side a
 little longer than a power of two, 4104 for 4096, walks fastest.
 
-Small pages take long to fill the first time, so on Linux the memory of a freed array of 32 MiB or
+New pages take long to fill the first time, so on Linux the memory of a freed array of 32 MiB or
 more whose size 1 MiB divides is kept for the next array of exactly that size, 256 MiB in all at
-most. A loop that copies a 2048 by 2048 array of `f64` on each pass takes 2.5 ms a pass with it and
-10 without. `Array.zeros` always asks the system for new memory, which it clears only where the
+most. A loop that copies a 4096 by 4096 array of `f64` on each pass takes 19 ms a pass with it and
+38 without. `Array.zeros` always asks the system for new memory, which it clears only where the
 program writes.
 
 A new array is contiguous. A view (a slice) has an offset and a stride per dimension, which is how a
