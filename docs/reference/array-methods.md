@@ -423,7 +423,7 @@ time, so the last bit can differ.
 first, in row-major order, along every axis: that is NumPy's order for products, floats included,
 so the bits are NumPy's. A product of `bool`s is an `int`, and an empty line gives 1. Integer
 overflow is checked as `*` checks it, so a product past the type's range panics where NumPy
-wraps around; a `--release` build wraps as NumPy does. Complex products are not built yet.
+wraps around; a `--release` build wraps as NumPy does. Complex numbers multiply as `*` does.
 
 `a.min(axis=k)` and `a.max(axis=k)` follow the rules of `a.min()`: a NaN anywhere in a line makes
 that result NaN, and an axis of length 0 panics, even when the other axes are long, as NumPy
