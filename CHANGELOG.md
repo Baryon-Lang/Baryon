@@ -186,6 +186,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - The Gauss rules, `roots_legendre` and its relatives, take their nodes from `linalg`'s
   `eigvalsh_tridiagonal`. The last digits of a few nodes and weights change
   ([Gauss quadrature](docs/reference/special-integrals-and-polynomials.md), roadmap 3.18.51).
+- `betainc` and what is built on it, such as the beta, F and t distributions, is 4 to 27 times as
+  fast near the mean with both shapes from 100 up, by Temme's expansion with coefficients of our
+  own; its results move by at most 7e-16 (roadmap 3.18.50).
 
 ### What may need a change in your program
 
