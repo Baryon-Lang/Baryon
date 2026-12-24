@@ -1,0 +1,275 @@
+"""The simplex method behind `linprog` and `milp` (roadmap 3.20.13): the least `c @ x` with
+`row_lower <= a @ x <= row_upper` and `lower <= x <= upper`. An internal file.
+
+Each row gets a variable of its own, its sum. At every step some of the variables, the basic ones,
+are written as sums of the others, which rest at a bound; a table holds the coefficients. A step
+lets one resting variable move, which lowers the cost, until a basic one meets a bound and changes
+places with it. The first phase lowers the sum of what the bounds are broken by; the second
+lowers the cost.
+The table is dense: a step costs rows times columns.
+"""
+
+from linalg import LinAlgError, solve
+from math import inf, isinf, nan
+
+OPTIMAL: Final = 0
+"""The state of a program with an answer."""
+SPENT: Final = 1
+"""The state after too many steps."""
+INFEASIBLE: Final = 2
+"""The state of a program no point can meet."""
+UNBOUNDED: Final = 3
+"""The state of a program whose cost falls for ever."""
+
+_ROOM: Final = 1.0e-9
+"""How far rounding may put a value past its bound, or a slope from 0."""
+
+
+class Program(Struct):
+    """A linear program."""
+
+    c: Array[f64, 1]
+    """The cost of a unit of each variable."""
+    a: Array[f64, 2]
+    """The rows."""
+    row_lower: Array[f64, 1]
+    """The least sum of each row."""
+    row_upper: Array[f64, 1]
+    """The greatest."""
+    lower: Array[f64, 1]
+    """The least value of each variable."""
+    upper: Array[f64, 1]
+    """The greatest."""
+
+
+class Solution(Struct):
+    """What `solved` gives."""
+
+    state: int
+    """`OPTIMAL` or why not."""
+    x: Array[f64, 1]
+    """The best point."""
+    prices: Array[f64, 1]
+    """The change in the cost for a unit more at each row's bound."""
+    slopes: Array[f64, 1]
+    """The change in the cost for a unit more of each variable, once the rows are paid for."""
+    steps: int
+    """Steps taken."""
+
+
+class _Table(Struct):
+    """The state of the method."""
+
+    table: Array[f64, 2]
+    """The basic variables in terms of the resting ones, the cost in the last row."""
+    basic: list[int]
+    """The variable of each row; the rows' own come after the program's."""
+    resting: list[int]
+    """The variable of each column."""
+    lower: Array[f64, 1]
+    """The least value of every variable."""
+    upper: Array[f64, 1]
+    """The greatest."""
+    values: Array[f64, 1]
+    """The value of every variable."""
+
+    def broken(self, variable: int) -> f64:
+        """How far a value is above its bound; negative below."""
+        value = self.values[variable]
+        room = _ROOM * (1.0 + abs(value))
+        if value > self.upper[variable] + room:
+            return value - self.upper[variable]
+        if value < self.lower[variable] - room:
+            return value - self.lower[variable]
+        return 0.0
+
+    def entering(self, slopes: Array[f64, 1], first: bool) -> int:
+        """The column whose move lowers the cost fastest, or with `first` the one of the lowest
+        number, which cannot go round in a circle; -1 if none does."""
+        best = _ROOM
+        found = -1
+        for j in range(len(self.resting)):
+            variable = self.resting[j]
+            slope = slopes[j]
+            value = self.values[variable]
+            helps = slope < 0.0 and value < self.upper[variable]
+            helps = helps or slope > 0.0 and value > self.lower[variable]
+            if not helps or abs(slope) <= _ROOM:
+                continue
+            if first and (found < 0 or variable < self.resting[found]):
+                found = j
+            elif not first and abs(slope) > best:
+                best = abs(slope)
+                found = j
+        return found
+
+    def leaving(self, column: int, sign: f64, first: bool) -> tuple[int, f64]:
+        """The row that first meets a bound as a column moves, and how far that is. Row -1 is the
+        column's own other bound."""
+        moving = self.resting[column]
+        reach = self.upper[moving] - self.lower[moving]
+        row = -1
+        size = 0.0
+        for i in range(len(self.basic)):
+            rate = sign * self.table[i, column]
+            if abs(rate) <= _ROOM:
+                continue
+            variable = self.basic[i]
+            value = self.values[variable]
+            past = self.broken(variable)
+            bound = self.upper[variable] if rate > 0.0 else self.lower[variable]
+            if past != 0.0:
+                if (past > 0.0) == (rate > 0.0):
+                    continue
+                bound = self.upper[variable] if past > 0.0 else self.lower[variable]
+            if isinf(bound):
+                continue
+            distance = max((bound - value) / rate, 0.0)
+            tied = abs(distance - reach) <= 1.0e-12 * (1.0 + reach) if not isinf(reach) else False
+            better = abs(rate) > size
+            if first and row >= 0:
+                better = variable < self.basic[row]
+            if distance < reach and not tied or tied and row >= 0 and better:
+                reach = min(reach, distance)
+                row = i
+                size = abs(rate)
+        return row, reach
+
+    def moved(self: InOut[Self], column: int, distance: f64):
+        """Moves a resting variable, and the basic ones with it."""
+        self.values[self.resting[column]] += distance
+        for i in range(len(self.basic)):
+            self.values[self.basic[i]] += self.table[i, column] * distance
+
+    def exchanged(self: InOut[Self], row: int, column: int):
+        """Makes the variable of a row rest and that of a column basic."""
+        rows, columns = self.table.shape
+        pivot = self.table[row, column]
+        for j in range(columns):
+            self.table[row, j] /= -pivot
+        self.table[row, column] = 1.0 / pivot
+        for i in range(rows):
+            share = self.table[i, column]
+            if i == row or share == 0.0:
+                continue
+            for j in range(columns):
+                self.table[i, j] += share * self.table[row, j]
+            self.table[i, column] = share / pivot
+        leaving = self.basic[row]
+        self.basic[row] = self.resting[column]
+        self.resting[column] = leaving
+
+
+def _ended(state: int, program: Program, steps: int) -> Solution:
+    """A program without an answer."""
+    n = len(program.c)
+    empty = Array.fill(n, nan)
+    return Solution(state, empty.copy(), Array.fill(program.a.shape[0], nan), empty, steps)
+
+
+def _resting_place(lower: f64, upper: f64) -> f64:
+    """Where a variable rests at first: the bound nearer 0, or 0 without one."""
+    if isinf(lower) and isinf(upper):
+        return 0.0
+    if isinf(lower) or not isinf(upper) and abs(upper) < abs(lower):
+        return upper
+    return lower
+
+
+def solved(program: Program, maxiter: int) -> Solution:
+    """Solves a program."""
+    m, n = program.a.shape
+    for j in range(n):
+        if program.lower[j] > program.upper[j]:
+            return _ended(INFEASIBLE, program, 0)
+    table = Array.zeros((m + 1, n))
+    lower = Array.zeros(n + m)
+    upper = Array.zeros(n + m)
+    values = Array.zeros(n + m)
+    for j in range(n):
+        lower[j] = program.lower[j]
+        upper[j] = program.upper[j]
+        values[j] = _resting_place(lower[j], upper[j])
+        table[m, j] = program.c[j]
+    for i in range(m):
+        lower[n + i] = program.row_lower[i]
+        upper[n + i] = program.row_upper[i]
+        for j in range(n):
+            table[i, j] = program.a[i, j]
+            values[n + i] += program.a[i, j] * values[j]
+    state = _Table(
+        table, [n + i for i in range(m)], [j for j in range(n)], lower, upper, values
+    )
+    steps = 0
+    idle = 0
+    while True:
+        slopes = Array.zeros(n)
+        mending = False
+        for i in range(m):
+            past = state.broken(state.basic[i])
+            if past != 0.0:
+                mending = True
+                for j in range(n):
+                    slopes[j] += state.table[i, j] if past > 0.0 else -state.table[i, j]
+        if not mending:
+            slopes = state.table[m, :].copy()
+        # Many steps in place can be a circle: the lowest number first leaves it (Bland, 1977).
+        first = idle > 2 * (m + n)
+        column = state.entering(slopes, first)
+        if column < 0:
+            if mending:
+                return _ended(INFEASIBLE, program, steps)
+            return _refined(program, state, steps)
+        if steps >= maxiter:
+            return _ended(SPENT, program, steps)
+        steps += 1
+        sign = 1.0 if slopes[column] < 0.0 else -1.0
+        row, distance = state.leaving(column, sign, first)
+        if isinf(distance):
+            return _ended(UNBOUNDED, program, steps)
+        idle = idle + 1 if distance == 0.0 else 0
+        state.moved(column, sign * distance)
+        variable = state.resting[column] if row < 0 else state.basic[row]
+        low = state.lower[variable]
+        high = state.upper[variable]
+        above = high - state.values[variable]
+        state.values[variable] = high if abs(above) < abs(state.values[variable] - low) else low
+        if row >= 0:
+            state.exchanged(row, column)
+
+
+def _refined(program: Program, state: _Table, steps: int) -> Solution:
+    """The answer, worked out again from the program itself, free of the table's rounding."""
+    m, n = program.a.shape
+    x = state.values[:n].copy()
+    prices = Array.zeros(m)
+    inside = [variable for variable in state.basic if variable < n]
+    tight = [variable - n for variable in state.resting if variable >= n]
+    size = len(inside)
+    if size > 0:
+        matrix = Array.zeros((size, size))
+        sums = Array.zeros(size)
+        costs = Array.zeros(size)
+        for i in range(size):
+            sums[i] = state.values[n + tight[i]]
+            costs[i] = program.c[inside[i]]
+            for j in range(n):
+                sums[i] -= program.a[tight[i], j] * x[j]
+            for k in range(size):
+                matrix[i, k] = program.a[tight[i], inside[k]]
+                sums[i] += matrix[i, k] * x[inside[k]]
+        try:
+            found = solve(matrix, sums)
+            paid = solve(matrix.T.copy(), costs)
+            for k in range(size):
+                x[inside[k]] = found[k]
+                prices[tight[k]] = paid[k]
+        except LinAlgError:
+            # The table's own values stand.
+            for j in range(n):
+                if state.resting[j] >= n:
+                    prices[state.resting[j] - n] = state.table[m, j]
+    slopes = program.c - prices @ program.a
+    for variable in inside:
+        slopes[variable] = 0.0
+    return Solution(OPTIMAL, x, prices, slopes, steps)
