@@ -1125,6 +1125,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **A very long function builds many times faster**: a `main` of 1,200 lines with thousands of sky
+  positions took 290 s in a debug build of the compiler and takes 27, and the program is the same
+  byte for byte. Each move and drop was looked up among all the values of the function
+  (roadmap 2.47).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is
