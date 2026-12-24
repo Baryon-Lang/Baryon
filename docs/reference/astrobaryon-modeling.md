@@ -219,8 +219,8 @@ It prints what AstroPy 8.0.3 prints, to the last digit:
 
 - The temperature is a quantity in kelvins: another unit of temperature, such as `u.deg_C`, does
   not compile. Its parameter holds the number of kelvins, `sun.temperature.value`, with a lower
-  bound of 0, as does `scale`; `print(sun.temperature)` shows it without the unit AstroPy adds. `BlackBody` raises `ValueError` with AstroPy's message for a
-  temperature below zero; `BlackBodyNu(...)` and `BlackBodyLambda(...)` build without the
+  bound of 0, as does `scale`; `print(sun.temperature)` shows it without the unit AstroPy adds.
+  `BlackBody` raises `ValueError` with AstroPy's message for a temperature below zero; `BlackBodyNu(...)` and `BlackBodyLambda(...)` build without the
   check and stop the program with that message when called. A NaN temperature gives NaN.
 - A frequency or wavelength that is negative or not finite gives an `AstropyUserWarning`, as in
   AstroPy, and a frequency of 0 does too.
