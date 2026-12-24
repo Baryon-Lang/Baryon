@@ -73,8 +73,9 @@ little longer than a power of two, 4104 for 4096, walks fastest.
 Small pages take long to fill the first time, so on Linux the memory of a freed array of 32 MiB or
 more whose size 1 MiB divides is kept for the next array of exactly that size, 256 MiB in all at
 most. A loop that copies a 2048 by 2048 array of `f64` on each pass takes 2.5 ms a pass with it and
-10 without. `Array.zeros` always asks the system for new memory, which it clears only where the
-program writes.
+10 without. `Array.zeros` of 4 MiB or more always asks the system for new memory, which it clears
+only where the program writes. A smaller one is filled with zeros at once, since several threads that
+first write its small pages would wait for each other.
 
 A new array is contiguous. A view (a slice) has an offset and a stride per dimension, which is how a
 view can skip elements or pick a column without copying.

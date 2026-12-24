@@ -97,17 +97,24 @@ fn allocate_large(layout: Layout) -> *mut u8 {
     }
 }
 
-/// The size in bytes below which [`allocate_zeroed`] writes the zeros itself. The system's
-/// `malloc` keeps small blocks at hand for each thread and glibc's `calloc` does not use them, so
-/// asking for zeros costs about 8 ns more than asking for memory and writing them.
-const WRITTEN_ZEROS: usize = 4096;
+/// The size in bytes below which [`allocate_zeroed`] writes the zeros itself: 4 MiB, the size from
+/// which `large_blocks` asks Linux for large pages.
+///
+/// Pages the system hands out empty are filled by the threads that first write them, and with pages
+/// of 4 KiB those threads wait for each other in the system: measuring the sources of a 512 by 512
+/// image, whose arrays have 2 MiB, took 73 ms on four cores with `calloc` and takes 40 with the
+/// zeros written here (roadmap 2.49). A larger array has few large pages, and gains from a `prange`
+/// loop that fills it on every core. For the smallest blocks `calloc` is slower too, by about 8 ns,
+/// since glibc's does not use the blocks that `malloc` keeps at hand for each thread.
+const WRITTEN_ZEROS: usize = 4 << 20;
 
 /// Allocates memory for `layout` with every byte zero, for `Array.zeros` and for memory that is
 /// read into, such as an array filled from a file. A zero-sized layout allocates nothing, as in
 /// [`allocate`].
 ///
-/// Cost: the system allocator maps a large request as fresh pages, which the operating system
-/// zeroes as each is first touched, so this costs no pass over the memory.
+/// Cost: one pass over the memory below [`WRITTEN_ZEROS`] bytes. The system allocator maps a larger
+/// request as fresh pages, which the operating system zeroes as each is first touched, so that
+/// costs no pass.
 ///
 /// # Errors
 ///
@@ -119,7 +126,7 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
     if layout.size() < WRITTEN_ZEROS {
         let pointer = allocate(layout)?;
         // SAFETY: the allocation holds `layout.size()` bytes and nothing else refers to it.
-        #[allow(unsafe_code, reason = "writes the zeros of a small block")]
+        #[allow(unsafe_code, reason = "writes the zeros of a block of few pages")]
         unsafe {
             pointer.write_bytes(0, layout.size());
         }
@@ -258,6 +265,34 @@ mod tests {
         }
         let empty = array_layout(0, 8, 32).unwrap();
         assert_eq!(allocate_zeroed(empty).unwrap().as_ptr().addr(), 32);
+    }
+
+    /// Memory a freed array has written holds zeros again, on both sides of the size from which
+    /// the system provides them.
+    #[test]
+    fn reused_memory_is_all_zero() {
+        for size in [
+            WRITTEN_ZEROS / 2,
+            WRITTEN_ZEROS - 8,
+            WRITTEN_ZEROS,
+            2 * WRITTEN_ZEROS,
+        ] {
+            let layout = array_layout(1, size, 8).unwrap();
+            for _ in 0..2 {
+                let pointer = allocate_zeroed(layout).unwrap();
+                // SAFETY: the allocation holds `size` initialized bytes, and nothing else refers
+                // to it.
+                #[allow(unsafe_code, reason = "views the allocation under test as a slice")]
+                let bytes = unsafe { std::slice::from_raw_parts_mut(pointer.as_ptr(), size) };
+                assert!(bytes.iter().all(|&byte| byte == 0));
+                bytes.fill(255);
+                // SAFETY: `pointer` came from `allocate_zeroed` with `layout` and is freed once.
+                #[allow(unsafe_code, reason = "frees the allocation under test")]
+                unsafe {
+                    deallocate(pointer, layout);
+                }
+            }
+        }
     }
 
     #[test]
