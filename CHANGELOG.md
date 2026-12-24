@@ -492,6 +492,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `FileNotFoundError`, and calls such as `random.random()` and `plt.xlabel()`
   ([reference](docs/reference/differences-from-python.md#names-that-look-like-pythons-modules),
   roadmap 1.7.89).
+- Some 150 names of NumPy and pandas that Baryon writes another way are answered with what to
+  write: `Array.square(a)` with `a ** 2`, `a.tolist()` with `[x for x in a]`, `df.iloc` with
+  `df[1:3]`, and `np.zeros(3)` with `Array.zeros(3)`. `df * 2.0`, `df > 1.0` and `df["a"] = 5.0`
+  are errors that show the form for one column
+  ([Coming from NumPy](docs/guide/numpy.md#5-not-built-yet), roadmap 1.7.99).
 - **Type errors show the line that works**, with the program's own names: a list where an array is
   needed (`Array(x)`), a row of a grid (`a[0, :]`), a shape (`Array.zeros((20, 30))`), a new column
   (`df.assign(snr=...)`) and text joined to a number. Every unhandled error of a function names

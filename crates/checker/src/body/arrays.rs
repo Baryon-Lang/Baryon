@@ -25,7 +25,7 @@ mod views;
 
 use super::builtin_keywords::creation_dtype;
 use super::calls::Arguments;
-use super::{Body, relations};
+use super::{Body, numpy_names, relations};
 use crate::forms::is_copy;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{Float, Integer, Primitive, Type, TypeKind};
@@ -69,12 +69,14 @@ impl<'db> Body<'db> {
         if !matches!(name, "zeros" | "ones" | "fill") {
             self.untyped(arguments);
             let message = format!("`Array` has no function `{name}`");
-            return self.lowerer.error(
-                node,
-                &message,
-                "not defined",
-                Some("arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"),
-            );
+            let hint = numpy_names::function_note(name).unwrap_or_else(|| {
+                "arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, \
+                 `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"
+                    .to_owned()
+            });
+            return self
+                .lowerer
+                .error(node, &message, "not defined", Some(&hint));
         }
         if let Some(refused) = self.creation_keyword(name, arguments) {
             return refused;
@@ -363,7 +365,8 @@ impl<'db> Body<'db> {
                 } else {
                     FIXED_METHODS
                 };
-                let hint = format!("version 0 defines {methods}");
+                let hint = numpy_names::method_note(name)
+                    .unwrap_or_else(|| format!("version 0 defines {methods}"));
                 self.lowerer
                     .error(node, &message, "not defined", Some(&hint))
             }
@@ -420,12 +423,11 @@ impl<'db> Body<'db> {
             ),
             _ => {
                 let message = format!("`{}` has no attribute `{name}`", self.show(base));
-                self.lowerer.error(
-                    node,
-                    &message,
-                    "not defined",
-                    Some("an array has `shape`, `size` and, at rank 2, `T`"),
-                )
+                let hint = numpy_names::attribute_note(name).unwrap_or_else(|| {
+                    "an array has `shape`, `size` and, at rank 2, `T`".to_owned()
+                });
+                self.lowerer
+                    .error(node, &message, "not defined", Some(&hint))
             }
         })
     }

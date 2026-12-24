@@ -5,7 +5,7 @@
 //! name the frame does not have is an error that lists the names it has.
 
 use super::calls::Arguments;
-use super::{Body, relations};
+use super::{Body, pandas_names, relations};
 use crate::frames::{COLUMN_TYPES, column_element, is_column};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Integer, Primitive, Type, TypeKind};
@@ -396,7 +396,10 @@ impl<'db> Body<'db> {
             .map(|column| format!("`{}`", column.name))
             .collect();
         let message = format!("`{}` has no column `{name}`", self.show(base));
-        let hint = format!("its columns are {}", names.join(", "));
+        let hint = pandas_names::attribute_note(name).map_or_else(
+            || format!("its columns are {}", names.join(", ")),
+            str::to_owned,
+        );
         self.lowerer
             .error(node, &message, "not a column", Some(&hint))
     }
@@ -462,12 +465,12 @@ impl<'db> Body<'db> {
                     function,
                     &message,
                     "not defined yet",
-                    Some(
+                    Some(pandas_names::method_note(callee).unwrap_or(
                         "a `DataFrame` has `copy`, `head`, `tail`, `itertuples`, `assign`, `drop`, \
                          `rename`, `sort_values`, `groupby(...).agg(...)`, `merge`, \
                          `drop_duplicates`, `dropna`, `fillna` and `to_csv` today; the rest of \
                          decision 0045's methods come with roadmap items 3.13.6, 3.13.8 and 3.13.9",
-                    ),
+                    )),
                 )
             }
         }

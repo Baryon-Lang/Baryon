@@ -56,7 +56,8 @@ impl<'db> Body<'db> {
             ("dict", TypeKind::Dict { .. }) => "copy it: `d.copy()`",
             ("dict", _) => "start from `d: dict[str, i64] = {}` and store each item in a loop",
             ("len", TypeKind::Tuple(_)) => {
-                "a tuple's length is part of its type, so write the number"
+                "a tuple's length is part of its type, so write the number; an array's number of \
+                 dimensions is `a.ndim`"
             }
             ("str", _) if is_file(self, ty) => "read its text: `f.read()`",
             ("bool", kind)
