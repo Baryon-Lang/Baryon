@@ -201,6 +201,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 4.7.32).
 - `CentroidQuadratic` takes a box of other rows than columns, `fit_boxsize=(5, 7)`, as Photutils'
   does ([reference](docs/reference/photutils-centroids.md#for-photutils-users), roadmap 4.7.45).
+- `if __name__ == "__main__": main()` may end a file, as in Python
+  ([Source files](docs/reference/syntax.md#source-files), roadmap 1.7.121.5).
 - A table of any columns of a Photutils-Baryon catalogue, with units:
   `DataFrame({"label": catalog.label, "flux": catalog.kron_flux * u.electron})`, which `Table.write`
   saves for AstroPy
