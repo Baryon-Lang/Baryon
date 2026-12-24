@@ -3,6 +3,61 @@ from astrobaryon import units as u
 from astrobaryon.coordinates import Angle, Distance, Latitude, Longitude
 
 
+def quotients() -> Raises[None, ValueError]:
+    """One distance over another in a different unit, as a plain number. A quantity is turned into
+    parsecs before Baryon divides, so its last digits can differ and ten are compared."""
+    d = Distance(10.1, "kpc")
+    p = Distance(700.7, "pc")
+    c = Distance(3.3, "lyr")
+    s = Distance(1.7, "AU")
+    many = Distance(Array([1.1, 2.2, 3.3]), "Mpc")
+    print("d / d", (d / d).to_value(u.one))
+    print("d / p", (d / p).to_value(u.one))
+    print("d / c", (d / c).to_value(u.one))
+    print("d / s", (d / s).to_value(u.one))
+    print("d / (2.5 * u.pc)", (d / (2.5 * u.pc)).to_value(u.one))
+    print("d / (2.5 * u.kpc)", f"{(d / (2.5 * u.kpc)).to_value(u.one):.10e}")
+    print("d / (2.5 * u.lyr)", f"{(d / (2.5 * u.lyr)).to_value(u.one):.10e}")
+    print("d / (2.5 * u.AU)", f"{(d / (2.5 * u.AU)).to_value(u.one):.10e}")
+    print("d / (2.5e6 * u.km)", f"{(d / (2.5e6 * u.km)).to_value(u.one):.10e}")
+    print("p / d", (p / d).to_value(u.one))
+    print("p / p", (p / p).to_value(u.one))
+    print("p / c", (p / c).to_value(u.one))
+    print("p / s", (p / s).to_value(u.one))
+    print("p / (2.5 * u.pc)", (p / (2.5 * u.pc)).to_value(u.one))
+    print("p / (2.5 * u.kpc)", f"{(p / (2.5 * u.kpc)).to_value(u.one):.10e}")
+    print("p / (2.5 * u.lyr)", f"{(p / (2.5 * u.lyr)).to_value(u.one):.10e}")
+    print("p / (2.5 * u.AU)", f"{(p / (2.5 * u.AU)).to_value(u.one):.10e}")
+    print("p / (2.5e6 * u.km)", f"{(p / (2.5e6 * u.km)).to_value(u.one):.10e}")
+    print("c / d", (c / d).to_value(u.one))
+    print("c / p", (c / p).to_value(u.one))
+    print("c / c", (c / c).to_value(u.one))
+    print("c / s", (c / s).to_value(u.one))
+    print("c / (2.5 * u.pc)", (c / (2.5 * u.pc)).to_value(u.one))
+    print("c / (2.5 * u.kpc)", f"{(c / (2.5 * u.kpc)).to_value(u.one):.10e}")
+    print("c / (2.5 * u.lyr)", f"{(c / (2.5 * u.lyr)).to_value(u.one):.10e}")
+    print("c / (2.5 * u.AU)", f"{(c / (2.5 * u.AU)).to_value(u.one):.10e}")
+    print("c / (2.5e6 * u.km)", f"{(c / (2.5e6 * u.km)).to_value(u.one):.10e}")
+    print("s / d", (s / d).to_value(u.one))
+    print("s / p", (s / p).to_value(u.one))
+    print("s / c", (s / c).to_value(u.one))
+    print("s / s", (s / s).to_value(u.one))
+    print("s / (2.5 * u.pc)", (s / (2.5 * u.pc)).to_value(u.one))
+    print("s / (2.5 * u.kpc)", f"{(s / (2.5 * u.kpc)).to_value(u.one):.10e}")
+    print("s / (2.5 * u.lyr)", f"{(s / (2.5 * u.lyr)).to_value(u.one):.10e}")
+    print("s / (2.5 * u.AU)", f"{(s / (2.5 * u.AU)).to_value(u.one):.10e}")
+    print("s / (2.5e6 * u.km)", f"{(s / (2.5e6 * u.km)).to_value(u.one):.10e}")
+    print("many / d", (many / d).to_value(u.one))
+    print("many / p", (many / p).to_value(u.one))
+    print("many / c", (many / c).to_value(u.one))
+    print("many / s", (many / s).to_value(u.one))
+    print("many / (2.5 * u.pc)", (many / (2.5 * u.pc)).to_value(u.one))
+    print("many / (2.5 * u.kpc)", (many / (2.5 * u.kpc)).to_value(u.one))
+    print("many / (2.5 * u.lyr)", (many / (2.5 * u.lyr)).to_value(u.one))
+    print("many / (2.5 * u.AU)", (many / (2.5 * u.AU)).to_value(u.one))
+    print("many / (2.5e6 * u.km)", (many / (2.5e6 * u.km)).to_value(u.one))
+
+
 def main() -> Raises[None, ValueError]:
     a = Angle(10.123456789, "deg")
     b = Angle(1.7, "hourangle")
@@ -408,6 +463,7 @@ def main() -> Raises[None, ValueError]:
     print(lon != ra, lon != lon, lons != lon, lons != lons[1], lat != lat, lats != lat)
     far()
     left_sides()
+    quotients()
 
 
 def far() -> Raises[None, ValueError]:
