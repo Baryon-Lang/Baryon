@@ -242,10 +242,6 @@ class Late(Struct):
         print(each(xs, lambda x: x + self.first))
 
 
-def held(xs: list[int], f: Callable[[int], int]) -> list[int]:
-    return each(xs, lambda x: -f(x))
-
-
 def main():
     for i in prange(2):
         print(each([1], lambda x: x + i))
@@ -261,17 +257,10 @@ const NOT_BUILT: &str = r"error: a `lambda` that reads the struct `__init__` is 
    |                                      ^^^^ not built yet
    = note: define a function with `def` at the top level of the module instead
 
-error: a `lambda` that reads `f`, which holds a function, is not built yet
-  --> main.byn:31:32
-   |
-31 |     return each(xs, lambda x: -f(x))
-   |                                ^ not built yet
-   = note: define a function with `def` at the top level of the module instead
-
 error: a `lambda` that is inside a `prange` or `simd` loop is not built yet
-  --> main.byn:36:25
+  --> main.byn:32:25
    |
-36 |         print(each([1], lambda x: x + i))
+32 |         print(each([1], lambda x: x + i))
    |                         ^^^^^^^^^^^^^^^ not built yet
    = note: define a function with `def` at the top level of the module instead";
 

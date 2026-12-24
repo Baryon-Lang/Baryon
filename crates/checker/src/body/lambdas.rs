@@ -125,6 +125,7 @@ impl<'db> Body<'db> {
                 },
             )
         };
+        let captured: Vec<Type<'db>> = captured.iter().map(|read| read.ty).collect();
         let callable = TypeKind::Callable {
             parameters: parameters.to_vec(),
             modes: modes.to_vec(),
@@ -134,9 +135,19 @@ impl<'db> Body<'db> {
             self.db,
             TypeKind::Function {
                 item: Item::new(self.db, self.lowerer.package, self.lowerer.file, node),
-                type_arguments: self.lowerer.parameters_in_scope(),
+                type_arguments: self
+                    .lowerer
+                    .parameters_in_scope()
+                    .into_iter()
+                    .chain(
+                        captured
+                            .iter()
+                            .copied()
+                            .filter(|ty| matches!(ty.kind(self.db), TypeKind::Callable { .. })),
+                    )
+                    .collect(),
                 callable: Type::new(self.db, callable),
-                captures: captured.iter().map(|read| read.ty).collect(),
+                captures: captured,
             },
         )
     }
@@ -213,9 +224,13 @@ impl<'db> Body<'db> {
         }
         let captured = self.read_by_lambda(node);
         for read in &captured {
-            if relations::holds_function(self.db, read.ty) {
+            let function = matches!(
+                read.ty.kind(self.db),
+                TypeKind::Callable { .. } | TypeKind::Function { .. }
+            );
+            if !function && relations::holds_function(self.db, read.ty) {
                 let name = self.tree.text(read.node, self.text);
-                let what = format!("reads `{name}`, which holds a function,");
+                let what = format!("reads `{name}`, whose items are functions,");
                 self.not_in_a_lambda(read.node, &what);
                 return None;
             }
