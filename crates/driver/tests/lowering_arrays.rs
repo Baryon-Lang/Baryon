@@ -449,12 +449,12 @@ def make(n: i64) -> Array[Boundary, 1]:
     assert_eq!(
         lower(program, &["make"]),
         "\
-error: lowering does not handle `zeros` of an array of `Boundary` yet
+error: the compiler cannot handle `zeros` of an array of `Boundary` yet
  --> main.byn:7:12
   |
 7 |     return Array.zeros(n, dtype=Boundary)
-  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now"
     );
 }
 
@@ -522,12 +522,12 @@ def main():
             lower(&program, &["main"]),
             format!(
                 "\
-error: lowering does not handle an operator on a whole array of `Fixed` arrays yet
+error: the compiler cannot handle an operator on a whole array of `Fixed` arrays yet
  --> main.byn:4:{column}
   |
 4 |     {operation}
-  | {space}{carets} not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+  | {space}{carets} not built yet
+  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now"
             ),
             "{operation}"
         );

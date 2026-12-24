@@ -417,7 +417,7 @@ checked 2 file(s): 4 error(s)
 
 ## 6. Not built yet
 
-Some Python features are not in version 0 of the language: nested functions, generators,
+Some Python features are not in version 0 of the language: nested functions, `yield`,
 `global` and `nonlocal`, `:=`, and the rest listed in
 [Differences from Python](../reference/differences-from-python.md#what-python-has-that-version-0-does-not).
 Each is a compile error with a note on what to write instead; none is silently ignored.
@@ -473,12 +473,12 @@ def main():
 
 ```text
 $ baryon run rows
-error: lowering does not handle changing the value of a conditional expression yet
+error: the compiler cannot handle changing the value of a conditional expression yet
  --> main.byn:5:6
   |
 5 |     (evens if number % 2 == 0 else odds).append(number)
-  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now
 
 ```
 

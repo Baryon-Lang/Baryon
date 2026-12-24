@@ -1,6 +1,6 @@
 //! Calls the checker cannot give a type to, reported where they are written (roadmap 1.9.48 and
 //! 1.9.49) instead of passing on an unknown type that a later stage stops on with a message
-//! about itself, such as "lowering does not handle this call yet":
+//! about itself, such as "the compiler cannot handle this call yet":
 //!
 //! - a type parameter called as a conversion, `T(0)`, under a bound other than `Number` or
 //!   `Float`, the two that allow it (decision 0066);

@@ -51,6 +51,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   fifth to a quarter less time and a `SourceCatalog` with its half-light radii a sixth less. A loop
   of `math.asin` runs eight iterations at once in a release build too, 4.7 nanoseconds an arcsine
   instead of 8 to 10 (roadmap 4.7.48).
+- The error for a form the compiler cannot build yet says so in plain words, `the compiler cannot
+  handle ... yet`, and that it is a gap in the compiler, not a mistake in the program. It named
+  "lowering", "the LLVM backend" and a roadmap number (roadmap 0.8.31, [#2968](https://github.com/Baryon-Lang/Baryon/pull/2968)).
 
 ### What may need a change in your program
 

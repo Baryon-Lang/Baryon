@@ -189,9 +189,9 @@ This compresses the 11,600-byte table at level 9 into a 4,390-byte file and prin
 `compress(data, compresslevel=9, mtime=None)` gives `data` as one gzip member, as Python's does:
 `compresslevel` runs from 0 to 9 as `zlib.compress`'s `level`, and the header records no file
 name, the operating system 255, "unknown", and `mtime`, a time in seconds since 1970. Python
-writes the current time when `mtime` is `None`; Baryon has no clock yet and writes 0, which RFC
-1952 reads as "no time recorded", so the same data always gives the same file. Its cost is
-`zlib.compress`'s.
+writes the current time when `mtime` is `None`; Baryon writes 0, which RFC 1952 reads as "no time
+recorded", so the same data always gives the same file. For the current time, pass
+`mtime=int(time.time())`. Its cost is `zlib.compress`'s.
 
 ### `gzip.decompress`
 
