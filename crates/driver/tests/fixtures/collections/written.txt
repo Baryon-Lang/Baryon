@@ -1,0 +1,5 @@
+deque(['first', 'a', "it's"]) deque(['first', 'a', "it's"]) [deque(['first', 'a', "it's"])]
+deque([], maxlen=2)
+deque([2.5, 6.0], maxlen=2)
+defaultdict({})
+defaultdict({'a': [1], 'b': [2]})

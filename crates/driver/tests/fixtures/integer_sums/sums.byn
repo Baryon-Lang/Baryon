@@ -38,6 +38,24 @@ def image_of_wholes() -> Array[i32, 2]:
     return pixels
 
 
+def cubes() -> None:
+    """The running sums and products of two images in one array of three dimensions, of an unsigned
+    and of a signed type."""
+    counts = Array.zeros((2, 3, 4), u16)
+    signed = Array.zeros((2, 3, 4), i8)
+    for i in range(2):
+        for j in range(3):
+            for k in range(4):
+                counts[i, j, k] = u16(65000 + 12 * i + 4 * j + k)
+                signed[i, j, k] = i8(-120 + 12 * i + 4 * j + k)
+    print(counts.cumsum(), signed.cumsum(), signed[:, 0, :].cumprod())
+    print(counts.cumsum(axis=0), counts.cumsum(axis=1), counts.cumsum(axis=-1))
+    print(signed.cumsum(axis=0), signed.cumsum(axis=1), signed.cumsum(axis=2))
+    print(counts[:, :, :2].cumprod(), signed[:, :2, :1].cumprod())
+    print(counts.cumprod(axis=2), signed.cumprod(axis=1))
+    print(counts.sum(axis=(0, 2)), signed.prod(axis=0))
+
+
 def main():
     bytes = image_of_bytes()
     print(bytes.sum(), bytes.mean(), bytes[3, :].sum(), bytes[:, ::3].sum())
@@ -71,3 +89,4 @@ def main():
     print(wholes[0, :4].cumsum(axis=0), wholes[:2, 0].cumprod(axis=0))
     empty: Array[u16, 1] = Array.zeros(0, u16)
     print(empty.sum(), empty.prod(), empty.cumsum())
+    cubes()

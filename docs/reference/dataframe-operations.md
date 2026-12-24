@@ -164,10 +164,11 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   column that is not `f64` or `i64` is converted to one of them first, which copies it.
   A `sum` or a `mean` of floats by one key that is not a float reads the rows once in the
   order they are stored when the keys lie close together, which whole numbers counted from
-  a small base, `bool`s and text do. When the one key is such a whole number, `bool` or text and
-  cannot be `None`, and no reduction is the `min`, `max`, `first` or `last` of text, or any but
-  `size` of a column that may hold `None`, the rows are not sorted at all, and every core reads a
-  part of them; the digits do not depend on how many cores there are. A `median` or a `nunique`
+  a small base, `bool`s and text do. When the one key is such a whole number, `bool` or text,
+  whether or not it may be `None`, and no reduction is the `min`, `max`, `first` or `last` of text or
+  the `nunique` of a column of whole numbers, `bool`s or text that may hold `None`, the rows are not
+  sorted at all, and every core reads a part of them. A column that may hold `None` is copied once
+  more; the digits do not depend on how many cores there are. A `median` or a `nunique`
   also copies its column, to put the values of each group side by side.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
@@ -357,8 +358,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
 - **Cost:** for `n` rows in the two frames together and `k` pairs, about `n + k` steps, on every
   core for the lookups, and one copy of each column of the result. One key of numbers is looked
   up as it is, straight by value when the keys are whole numbers in a range not much wider than
-  `n`, and through a hash of them otherwise. A key of `str`, a key that may hold `None`, several
-  keys and `how="outer"` first sort the `n` rows by each key column. The result is the same on
+  `n`, and through a hash of them otherwise. A key of numbers that may hold `None` is copied first,
+  with a number that is no key in place of each `None`. A key of `str`, several keys and `how="outer"` first sort the `n` rows by each key column. The result is the same on
   any number of cores.
 
 ### Left, right and outer joins
@@ -521,8 +522,9 @@ With the prices 189.5, 410.0, 191.0 and 20.0 and the volumes 100, 250, 50 and 10
   not a number. A frame with no column of numbers is a compile error, and so is a column
   of numbers named `statistic`.
 - **NaN is left out**, as in pandas. `std` divides by one less than the count, so one value
-  has none and gives NaN. A column's own `std()` divides by the count unless given `ddof=1`
-  ([Columns](dataframes.md#columns)). A column with no values has the count 0 and NaN for the rest.
+  has none and gives NaN. A column's own `std` asks which of the two you mean, `ddof=1` or
+  `ddof=0` ([Columns](dataframes.md#columns)). A column with no values has the count 0 and
+  NaN for the rest.
 - **A quartile between two values is taken on the line between them**, as pandas and
   NumPy's `percentile` take it.
 - **A column holding both `0.0` and `-0.0` may print a zero with the other sign** in

@@ -177,6 +177,6 @@ def main():
     assert!(!built.status.success());
     assert_eq!(
         stderr(&built),
-        "error: lowering does not handle changing the value of a conditional expression yet\n --> main.byn:8:12\n  |\n8 |     print((a if len(a) > 5 else b).pop())\n  |            ^^^^^^^^^^^^^^^^^^^^^^ not lowered yet\n  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues\n\nerror: lowering does not handle changing the value of a conditional expression yet\n  --> main.byn:11:10\n   |\n11 |     bump(c if c > 0 else d)\n   |          ^^^^^^^^^^^^^^^^^ not lowered yet\n   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues\n\n"
+        "error: the compiler cannot handle changing the value of a conditional expression yet\n --> main.byn:8:12\n  |\n8 |     print((a if len(a) > 5 else b).pop())\n  |            ^^^^^^^^^^^^^^^^^^^^^^ not built yet\n  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now\n\nerror: the compiler cannot handle changing the value of a conditional expression yet\n  --> main.byn:11:10\n   |\n11 |     bump(c if c > 0 else d)\n   |          ^^^^^^^^^^^^^^^^^ not built yet\n   = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now\n\n"
     );
 }

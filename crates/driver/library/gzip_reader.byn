@@ -1,0 +1,157 @@
+"""Reading a gzip file a block at a time, for `gzip.open` and `<std>/fits_gzip.byn`, split from
+`gzip.byn` (roadmap 4.2.19.29): a program that only reads then does not compile what writes one, as
+a `GzipFile` does, which writes its data out when it is dropped. The compiler reads this file for
+`gzip`; a program cannot import it.
+"""
+
+from os import ErrorKind
+from gzip_header import ended, header, word
+import zlib
+
+
+class Reader(Struct):
+    """A gzip file being read from its start, 64 KiB at a time."""
+
+    name: str  # the path of the file
+    _offset: int  # the bytes of the file read so far
+    _decoder: zlib.Decompress  # the deflate stream of the current member
+    _crc: int  # the CRC-32 of the current member's data so far
+    _size: int  # the length of the current member's data so far
+    _ready: Array[u8, 1]  # decoded data, of which `_at` bytes have been given
+    _at: int  # the bytes of `_ready` already given
+    _input: Array[u8, 1]  # bytes read from the file and not yet decoded
+    _ended: bool  # whether the last block of the file has been read
+    _inside: bool  # whether `_decoder` is part way through a member
+
+    def start(self: InOut[Self]) -> Raises[None, OSError]:
+        """Reads the first block. Raises `OSError` when the file cannot be read."""
+        self._input = _block(self.name, 0)
+        self._offset = len(self._input)
+        self._ended = len(self._input) < 65536
+
+    def read(self: InOut[Self], size: int) -> Raises[Array[u8, 1], OSError]:
+        """The next `size` bytes of data, or the rest when `size` is negative, as
+        `GzipFile.read(size)` gives them."""
+        parts: list[Array[u8, 1]] = []
+        gathered = 0
+        while size < 0 or gathered < size:
+            if self._at == len(self._ready):
+                if not self._advance():
+                    break
+            else:
+                stop = len(self._ready)
+                # Compared as differences, so a `size` near the largest `int` cannot overflow.
+                if size >= 0 and size - gathered < stop - self._at:
+                    stop = self._at + (size - gathered)
+                parts.append(self._ready[self._at : stop].copy())
+                gathered += stop - self._at
+                self._at = stop
+        return concatenated(parts, gathered)
+
+    def _more(self: InOut[Self]) -> Raises[bool, OSError]:
+        """Reads the next block of the file onto `_input`; `False` at the end of the file."""
+        if self._ended:
+            return False
+        block = _block(self.name, self._offset)
+        length = len(block)
+        self._offset += length
+        self._ended = length < 65536
+        self._input = concatenated([self._input.copy(), block], -1)
+        return length > 0
+
+    def _skip_padding(self: InOut[Self]) -> Raises[None, OSError]:
+        """Drops the zero bytes that may pad the file after a member, as Python does, reading
+        on while the padding runs to the end of the bytes read so far."""
+        while True:
+            skip = 0
+            while skip < len(self._input) and self._input[skip] == 0:
+                skip += 1
+            self._input = self._input[skip:].copy()
+            if len(self._input) > 0:
+                return
+            if not self._more():
+                return
+
+    def _advance(self: InOut[Self]) -> Raises[bool, OSError]:
+        """Decodes the next part of the file into `_ready`, starting a member, ending one or
+        decoding a block of one; `False` at the end of the data."""
+        self._ready = Array.zeros(0, u8)
+        self._at = 0
+        if not self._inside:
+            # Zero padding is skipped after a member's trailer, never before the first member,
+            # which Python refuses as not gzip (roadmap 1.9.925).
+            more = True
+            while len(self._input) < 2 and more:
+                more = self._more()
+            if len(self._input) == 0:
+                return False
+            start = header(self._input)
+            while start < 0 and self._more():
+                start = header(self._input)
+            if start < 0:
+                raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+            self._decoder = zlib.decompressobj(-15)
+            self._ready = self._decoder.decompress(self._input[start:].copy())
+            self._input = Array.zeros(0, u8)
+            self._inside = True
+            self._crc = 0
+            self._size = 0
+        elif self._decoder.eof:
+            self._input = concatenated([self._decoder.unused_data.copy(), self._input.copy()], -1)
+            while len(self._input) < 8:
+                if not self._more():
+                    break
+            if len(self._input) < 8:
+                raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+            if word(self._input, 0) != self._crc:
+                raise OSError(ErrorKind.INVALID_DATA, i32(0), "CRC check failed", "")
+            if word(self._input, 4) != self._size & 0xFFFFFFFF:
+                message = "Incorrect length of data produced"
+                raise OSError(ErrorKind.INVALID_DATA, i32(0), message, "")
+            self._input = self._input[8:].copy()
+            self._skip_padding()
+            self._inside = False
+            return self._advance()
+        else:
+            if not self._more():
+                raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+            self._ready = self._decoder.decompress(self._input)
+            self._input = Array.zeros(0, u8)
+        self._crc = zlib.crc32(self._ready, self._crc)
+        self._size += len(self._ready)
+        return True
+
+
+def reader(name: str) -> Raises[Reader, OSError]:
+    """The gzip file `name`, for `start` to begin; it is not looked at yet."""
+    empty = Array.zeros(0, u8)
+    decoder = zlib.decompressobj(-15)
+    return Reader(name.copy(), 0, decoder, 0, 0, empty.copy(), 0, empty.copy(), False, False)
+
+
+def _block(filename: str, offset: int) -> Raises[Array[u8, 1], OSError]:
+    """The 64 KiB of the file `filename` from `offset`, or all of them to the end when
+    fewer are left. `Array.fromfile` raises `INVALID_DATA` when a file holds fewer elements
+    than its `count`, so that is how the last block is found."""
+    try:
+        return Array.fromfile(filename, u8, count=65536, offset=offset)
+    except OSError as error:
+        if error.kind != ErrorKind.INVALID_DATA:
+            raise
+    return Array.fromfile(filename, u8, offset=offset)
+
+
+def concatenated(parts: list[Array[u8, 1]], total: int) -> Array[u8, 1]:
+    """The bytes of `parts`, one after another, in a new array; `total` is their number of
+    bytes, or -1 to count them."""
+    if total < 0:
+        total = 0
+        for part in parts:
+            total += len(part)
+    joined = Array.zeros(total, u8)
+    position = 0
+    for part in parts:
+        for i in range(len(part)):
+            joined[position + i] = part[i]
+        position += len(part)
+    return joined

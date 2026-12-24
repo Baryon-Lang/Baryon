@@ -1,0 +1,224 @@
+"""`timedelta`, the span between two moments, for the `datetime` module, which re-exports it.
+
+The compiler reads this file for `<std>/datetime.byn`; a program cannot import it.
+"""
+
+import math
+from datetime_calendar import DAY_SECONDS, SECOND, split
+
+_MOST_DAYS: Final[int] = 999999999  # the longest span either way, as in Python
+_EXACT: Final[int] = 9007199254740992  # up to here every whole number is an `f64`
+
+
+def _to_even(numerator: int, denominator: int) -> int:
+    """`numerator / denominator` to the nearest whole number, a half to the even one."""
+    quotient, rest = divmod(numerator, denominator)
+    twice = 2 * abs(rest)
+    size = abs(denominator)
+    if twice > size or twice == size and quotient % 2 == 1:
+        return quotient + 1
+    return quotient
+
+
+def _nearest(count: int, rest: f64) -> int:
+    """`count + rest` to the nearest whole number, a half to the even one, without the error that
+    adding them first would make."""
+    whole = int(rest)
+    total = count + whole
+    left = rest - f64(whole)
+    if left > 0.5 or left == 0.5 and total % 2 == 1:
+        return total + 1
+    if left < -0.5 or left == -0.5 and total % 2 == 1:
+        return total - 1
+    return total
+
+
+class timedelta(Struct, Copy):
+    """A span of time to the microsecond: `timedelta(days=1, hours=12)`, or what one moment minus
+    another gives. It is kept as whole `days`, which may be negative, and `seconds` and
+    `microseconds` that never are, as in Python: minus one second is -1 day and 86,399 seconds."""
+
+    days: int  # -999,999,999 to 999,999,999
+    seconds: int  # 0 to 86,399
+    microseconds: int  # 0 to 999,999
+
+    def __init__(
+        self, days: int = 0, seconds: int = 0, microseconds: int = 0, milliseconds: int = 0,
+        minutes: int = 0, hours: int = 0, weeks: int = 0,
+    ):
+        """The span of all of these together. Panics past 999,999,999 days, where Python raises
+        `OverflowError`."""
+        carried, micro = divmod(microseconds + milliseconds * 1000, SECOND)
+        more, second = divmod(seconds + minutes * 60 + hours * 3600 + carried, DAY_SECONDS)
+        total = days + weeks * 7 + more
+        assert abs(total) <= _MOST_DAYS, (
+            f"OverflowError: days={total}; must have magnitude <= 999999999"
+        )
+        self.days = total
+        self.seconds = second
+        self.microseconds = micro
+
+    def __init__(
+        self, days: f64 = 0.0, seconds: f64 = 0.0, microseconds: f64 = 0.0,
+        milliseconds: f64 = 0.0, minutes: f64 = 0.0, hours: f64 = 0.0, weeks: f64 = 0.0,
+    ):
+        """The same for spans with fractions, `timedelta(hours=1.5)`. What is left below a
+        microsecond is added up and rounded, a half to the even one, as Python does."""
+        whole_days, whole_seconds, micro = 0, 0, 0
+        left = 0.0
+        parts = [
+            (microseconds, 1), (milliseconds, 1000), (seconds, SECOND), (minutes, 60 * SECOND),
+            (hours, 3600 * SECOND), (days, DAY_SECONDS * SECOND), (weeks, 7 * DAY_SECONDS * SECOND),
+        ]
+        for value, size in parts:
+            assert math.isfinite(value), f"ValueError: cannot convert float {value} to integer"
+            # Past this, a span is longer than any other part could bring back.
+            assert abs(value) < 1e17, (
+                f"OverflowError: {value}; days must have magnitude <= 999999999"
+            )
+            fraction, whole = split(value)
+            if size % (DAY_SECONDS * SECOND) == 0:
+                whole_days += int(whole) * (size // (DAY_SECONDS * SECOND))
+            elif size % SECOND == 0:
+                whole_seconds += int(whole) * (size // SECOND)
+            else:
+                micro += int(whole) * size
+            fraction, whole = split(fraction * f64(size))
+            micro += int(whole)
+            left += fraction
+        micro = _nearest(micro, left)
+        span = timedelta(whole_days, whole_seconds, micro)
+        self.days = span.days
+        self.seconds = span.seconds
+        self.microseconds = span.microseconds
+
+    def _total(self) -> int:
+        """The span in microseconds. Panics past about 292,000 years, which an `int` cannot
+        count."""
+        assert abs(self.days) < 106751991, "OverflowError: a timedelta this long has no exact total"
+        return (self.days * DAY_SECONDS + self.seconds) * SECOND + self.microseconds
+
+    def total_seconds(self) -> f64:
+        """The whole span in seconds, with a fraction."""
+        seconds = self.days * DAY_SECONDS + self.seconds
+        if abs(seconds) < _EXACT // SECOND:
+            return f64(seconds * SECOND + self.microseconds) / 1e6
+        return f64(seconds) + f64(self.microseconds) / 1e6
+
+    def __add__(self, other: timedelta) -> timedelta:
+        """The two spans together."""
+        return timedelta(
+            self.days + other.days, self.seconds + other.seconds,
+            self.microseconds + other.microseconds,
+        )
+
+    def __sub__(self, other: timedelta) -> timedelta:
+        """How much longer this span is than `other`."""
+        return timedelta(
+            self.days - other.days, self.seconds - other.seconds,
+            self.microseconds - other.microseconds,
+        )
+
+    def __neg__(self) -> timedelta:
+        """The same span the other way."""
+        return timedelta(-self.days, -self.seconds, -self.microseconds)
+
+    def __abs__(self) -> timedelta:
+        """The span, forwards."""
+        return -self if self.days < 0 else self
+
+    def __mul__(self, count: int) -> timedelta:
+        """`count` of this span."""
+        return timedelta(self.days * count, self.seconds * count, self.microseconds * count)
+
+    def __mul__(self, factor: f64) -> timedelta:
+        """The span `factor` times as long, to the nearest microsecond, a half to the even one."""
+        total = self._total()
+        product = f64(total) * factor
+        assert abs(product) < 9e18, "OverflowError: the timedelta is too long"
+        # The product is `product + rest` without error, for a span of up to 285 years.
+        rest = math.fma(f64(total), factor, -product)
+        whole = int(product)
+        return timedelta(microseconds=_nearest(whole, (product - f64(whole)) + rest))
+
+    def __rmul__(self, count: int) -> timedelta:
+        """`count` of this span."""
+        return self * count
+
+    def __rmul__(self, factor: f64) -> timedelta:
+        """The span `factor` times as long."""
+        return self * factor
+
+    def __truediv__(self, other: timedelta) -> f64:
+        """How many times `other` fits in this span, with a fraction."""
+        return f64(self._total()) / f64(other._total())
+
+    def __truediv__(self, count: int) -> timedelta:
+        """One of `count` equal parts, to the nearest microsecond, a half to the even one."""
+        return timedelta(microseconds=_to_even(self._total(), count))
+
+    def __truediv__(self, divisor: f64) -> timedelta:
+        """The span divided by a number, to the nearest microsecond, a half to the even one."""
+        assert divisor != 0.0, "ZeroDivisionError: division by zero"
+        total = f64(self._total())
+        quotient = total / divisor
+        assert abs(quotient) < 9e18, "OverflowError: the timedelta is too long"
+        # What the nearest whole quotient leaves of the span, without error, holds the rest.
+        micro = int(quotient)
+        left = math.fma(-f64(micro), divisor, total)
+        more = int(left / divisor)
+        micro += more
+        twice = 2.0 * math.fma(-f64(more), divisor, left)
+        if abs(twice) > abs(divisor) or abs(twice) == abs(divisor) and micro % 2 == 1:
+            micro += 1 if (twice > 0.0) == (divisor > 0.0) else -1
+        return timedelta(microseconds=micro)
+
+    def __floordiv__(self, other: timedelta) -> int:
+        """How many whole times `other` fits in this span."""
+        return self._total() // other._total()
+
+    def __floordiv__(self, count: int) -> timedelta:
+        """One of `count` equal parts, rounded down to the microsecond."""
+        return timedelta(microseconds=self._total() // count)
+
+    def __mod__(self, other: timedelta) -> timedelta:
+        """What is left of this span after `other` as many times as it fits."""
+        return timedelta(microseconds=self._total() % other._total())
+
+    def __eq__(self, other: timedelta) -> bool:
+        """Whether the two spans are as long."""
+        return (
+            self.days == other.days and self.seconds == other.seconds
+            and self.microseconds == other.microseconds
+        )
+
+    def __lt__(self, other: timedelta) -> bool:
+        """Whether this span is the shorter one, a negative one being shorter than none."""
+        return self._parts() < other._parts()
+
+    def __le__(self, other: timedelta) -> bool:
+        """Whether this span is no longer than `other`."""
+        return self._parts() <= other._parts()
+
+    def _parts(self) -> tuple[int, int, int]:
+        """The fields in the order they are compared."""
+        return (self.days, self.seconds, self.microseconds)
+
+    def __str__(self) -> str:
+        """The span as `1 day, 2:03:04.000005`."""
+        minutes, second = divmod(self.seconds, 60)
+        text = f"{minutes // 60}:{minutes % 60:02d}:{second:02d}"
+        if self.days != 0:
+            text = f"{self.days} day{"" if abs(self.days) == 1 else "s"}, {text}"
+        return text if self.microseconds == 0 else f"{text}.{self.microseconds:06d}"
+
+    def __repr__(self) -> str:
+        """The span as Python code, `datetime.timedelta(days=1, seconds=7384)`."""
+        parts: list[str] = []
+        if self.days != 0:
+            parts.append(f"days={self.days}")
+        if self.seconds != 0:
+            parts.append(f"seconds={self.seconds}")
+        if self.microseconds != 0:
+            parts.append(f"microseconds={self.microseconds}")
+        return f"datetime.timedelta({"0" if len(parts) == 0 else ", ".join(parts)})"

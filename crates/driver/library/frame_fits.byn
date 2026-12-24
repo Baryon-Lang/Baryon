@@ -17,7 +17,7 @@ marks a missing value.
 The plan `fits_table_plan` gives is a list of whole numbers:
 
 - four to start: the rows of the table, the bytes of a row, where the table's data starts in
-  the file, and the columns wanted;
+  the file, or, below 0, how far into what a gzipped file unzips to, and the columns wanted;
 - ten for each wanted column: its type code as its position in `fits_codes()` (8 for
   `D`), its repeat count, where its bytes start in a row, how many bytes it takes, 1 when
   `TNULL` is set and then its value, how it is scaled (0 not at all, 1 by a whole `TZERO`
@@ -30,6 +30,7 @@ the HDUs before the table to find where it starts; no data is read.
 """
 
 import os
+from fits_gzip import gzip_hdu_at, gzip_table, gzipped
 from os import ErrorKind
 
 LARGEST_COUNT: Final = 9223372036854775807  # 2**63 - 1: no size a header gives may pass it
@@ -113,6 +114,9 @@ def _header(path: str, start: int, size: int) -> Raises[tuple[list[str], int], O
     while at + 2880 <= size:
         block = Array.fromfile(path, u8, count=2880, offset=at)
         at += 2880
+        # A gzip file, which has no cards: `<std>/fits_gzip.byn` reads it.
+        if at == 2880 and block[0] == u8(31) and block[1] == u8(139):
+            return (cards, 0)
         # A byte past ASCII reads as `?`, as AstroPy reads it, so each card stays 80 characters;
         # a character of several bytes made the last card shorter than its slice.
         for index in range(2880):
@@ -291,12 +295,16 @@ def fits_table_hdu(path: str) -> Raises[int, OSError]:
 
     Raises `OSError` when the file cannot be read or is not FITS."""
     size = os.path.getsize(path)
-    if size < 2880:
+    cards: list[str] = []
+    if size >= 2880:
+        cards = _header(path, 0, size)[0].copy()
+    if len(cards) == 0 and gzipped(path):
+        cards = gzip_hdu_at(path, 0)[0].copy()
+    elif size < 2880:
         raise _damaged(path, "the file is too short to be FITS")
-    found = _header(path, 0, size)
-    if len(found[0]) == 0 or card_plain(card_value(found[0], "SIMPLE")) != "T":
+    if len(cards) == 0 or card_plain(card_value(cards, "SIMPLE")) != "T":
         raise _damaged(path, "the file is not FITS: it does not start with SIMPLE = T")
-    return 1 if _data_bytes(found[0], True, path) == 0 else 0
+    return 1 if _data_bytes(cards, True, path) == 0 else 0
 
 
 def fits_first_table(path: str) -> Raises[int, OSError | ValueError]:
@@ -311,7 +319,15 @@ def fits_first_table(path: str) -> Raises[int, OSError | ValueError]:
     at = 0
     index = 0
     while at < size:
-        found = _header(path, at, size)
+        found: tuple[list[str], int] = ([], 0)
+        if size >= 2880:
+            found = _header(path, at, size)
+        if index == 0 and len(found[0]) == 0:
+            # FITS that has no cards before it is unzipped.
+            first = gzip_table(path)
+            if first > 0:
+                return first
+            break
         extension = card_text(card_value(found[0], "XTENSION"))
         if index > 0 and (extension == "BINTABLE" or extension == "A3DTABLE"):
             return index
@@ -329,13 +345,16 @@ def _next_hdu(start: int, data: int, size: int) -> int:
 
 def fits_table_cards(path: str, ext: int) -> Raises[tuple[list[str], int], OSError | ValueError]:
     """The header cards of the binary table in the HDU `ext` of the FITS file `path`, and the byte
-    where its rows start. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does.
+    where its rows start: in a gzipped file, how many bytes after its start once unzipped, below 0.
+    An `ext` below 0 counts from the last HDU, -1, as AstroPy's does.
 
     Raises `OSError` when the file cannot be read, is not FITS, is cut short, or has a header
     that does not say what the standard requires, and `ValueError` when the HDU is not a
     binary table."""
     size = os.path.getsize(path)
     if size < 2880:
+        if gzipped(path):
+            return _gzipped_cards(path, ext)
         raise _damaged(path, "the file is too short to be FITS")
     at = 0
     index = 0
@@ -347,18 +366,31 @@ def fits_table_cards(path: str, ext: int) -> Raises[tuple[list[str], int], OSErr
             raise _damaged(path, f"the file has no HDU {wanted}")
         found = _header(path, at, size)
         cards = found[0].copy()
+        if index == 0 and len(cards) == 0 and gzipped(path):
+            return _gzipped_cards(path, ext)
         if index == 0 and (len(cards) == 0 or card_plain(card_value(cards, "SIMPLE")) != "T"):
             raise _damaged(path, "the file is not FITS: it does not start with SIMPLE = T")
         data = _data_bytes(cards, index == 0, path)
         start = at + found[1]
         if index == wanted:
-            extension = card_text(card_value(cards, "XTENSION"))
-            if extension != "BINTABLE" and extension != "A3DTABLE":
-                what = _kind(cards, path)
-                raise ValueError(f"{path}: HDU {wanted} is {what}, not a binary table")
+            _checked_table(cards, path, wanted)
             return (cards, start)
         at = _next_hdu(start, data, size)
         index += 1
+
+
+def _checked_table(cards: list[str], path: str, ext: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless `cards`, the header of the HDU `ext`, is a binary table's."""
+    extension = card_text(card_value(cards, "XTENSION"))
+    if extension != "BINTABLE" and extension != "A3DTABLE":
+        raise ValueError(f"{path}: HDU {ext} is {_kind(cards, path)}, not a binary table")
+
+
+def _gzipped_cards(path: str, ext: int) -> Raises[tuple[list[str], int], OSError | ValueError]:
+    """`fits_table_cards` of a gzipped file."""
+    cards, start, size = gzip_hdu_at(path, ext)
+    _checked_table(cards, path, ext)
+    return (cards, -start)
 
 
 def fits_table_plan(
@@ -382,7 +414,11 @@ def fits_table_plan_pairs(
     has such a column as one whole number of 16 bytes, so its bytes are turned around as one: the
     second `f64` then comes first."""
     cards, start = fits_table_cards(path, ext)
-    return fits_table_columns(cards, path, start, os.path.getsize(path), names, pairs)
+    size = os.path.getsize(path)
+    if start < 0:
+        # The rows of a gzipped file are counted against its data, which `gzip_hdu_at` checked.
+        size = start + _data_bytes(cards, False, path)
+    return fits_table_columns(cards, path, start, size, names, pairs)
 
 
 def fits_table_columns(

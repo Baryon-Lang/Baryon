@@ -9,7 +9,6 @@
 
 use super::Body;
 use super::calls::Arguments;
-use database::library_module;
 use syntax::{NodeId, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Primitive, StandardType, Type, TypeKind};
 
@@ -185,7 +184,7 @@ impl<'db> Body<'db> {
             "read" | "readline" => Some(str),
             "readlines" => Some(Type::new(self.db, TypeKind::List(str))),
             "flush" | "close" => Some(nothing),
-            "_share" if library_module(self.lowerer.file.source(self.db).name()).is_some() => {
+            "_share" if self.in_library() => {
                 Some(Type::new(self.db, TypeKind::Standard(StandardType::File)))
             }
             "write" => None,
@@ -209,7 +208,11 @@ impl<'db> Body<'db> {
             Some(_) => {
                 self.untyped(arguments);
                 let message = format!("`{method}` takes no arguments");
-                return self.lowerer.error(node, &message, "wrong arguments", None);
+                let hint = (method == "read").then_some(
+                    "`f.read()` gives the whole file; to hold less of it at once, loop over its \
+                     lines: `for line in f:`",
+                );
+                return self.lowerer.error(node, &message, "wrong arguments", hint);
             }
             None if given == 1 && arguments.keywords.is_empty() => {
                 let text = arguments.positional[0];
@@ -231,6 +234,26 @@ impl<'db> Body<'db> {
             }
         };
         self.raises_os_error(node, value)
+    }
+
+    /// Reports the attribute `name` of a `File`, which has methods alone, and returns the unknown
+    /// type. Before, `f.name` had no type and the build stopped in lowering, which showed nothing
+    /// to write instead (roadmap 1.7.137).
+    pub(super) fn file_attribute(&mut self, node: NodeId, name: &str) -> Type<'db> {
+        let message = format!("`File` has no attribute `{name}`");
+        let hint = match name {
+            "name" => {
+                "the name is the path the file was opened with; keep that in a variable: \
+                 `path = \"notes.txt\"`, then `with open(path) as f:`"
+            }
+            "closed" => {
+                "a closed file cannot be used, which the compiler checks, so there is nothing to \
+                 ask"
+            }
+            _ => "a `File` has `read`, `readline`, `readlines`, `write`, `flush` and `close`",
+        };
+        self.lowerer
+            .error(node, &message, "not defined", Some(hint))
     }
 
     /// `for line in file:` or a comprehension's `for line in file`, where `statement` is the

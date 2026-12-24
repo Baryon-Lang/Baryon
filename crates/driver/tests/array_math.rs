@@ -326,3 +326,37 @@ fn(_1: Array[f64, 1], _2: Array[f64, 2]) -> Array[f64, 2] {
 "
     );
 }
+
+/// An overloaded function marked `@elementwise` is chosen by the elements of its arrays, real or
+/// complex, and the error for elements neither takes shows the overloads without the mark.
+#[test]
+fn an_overload_is_chosen_by_the_elements_of_an_array() {
+    let clean = r"
+from special import jv
+
+
+def clean(x: Array[f64, 2], z: Array[complex128, 1], orders: Array[f64, 1]):
+    real: Array[f64, 2] = jv(0, x)
+    mixed: Array[f64, 2] = jv(orders, x)
+    turned: Array[complex128, 1] = jv(0.5, z)
+    one: f64 = jv(1.0, 2.0)
+";
+    assert_eq!(check(clean), "");
+    let whole = r"
+from special import jv
+
+
+def whole(n: Array[int, 1]):
+    print(jv(0, n))
+";
+    assert_eq!(
+        check(whole),
+        "\
+error: no overload of `jv` takes these arguments
+ --> main.byn:5:11
+  |
+5 |     print(jv(0, n))
+  |           ^^^^^^^^ no overload fits
+  = note: the overloads are `def jv(v: f64, x: f64) -> f64`, `def jv(v: f64, z: complex128) -> complex128`"
+    );
+}

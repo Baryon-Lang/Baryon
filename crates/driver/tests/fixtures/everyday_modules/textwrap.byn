@@ -1,0 +1,47 @@
+import textwrap
+from textwrap import dedent, fill, shorten, wrap
+
+
+def main():
+    text = (
+        "Hello there -- you goof-ball, use the -b option! It's a well-known fact--really--that "
+        "x-y-ray machines (co-op) e-mail\tare 3-4 times\nbetter. She said \"no!\" Then left. "
+        "antidisestablishmentarianism-counterrevolutionaries"
+    )
+    for width in [1, 5, 12, 20, 33, 70, 200]:
+        print(wrap(text, width))
+        print(wrap(text, width, break_long_words=False, break_on_hyphens=False))
+        print(wrap(text, width, drop_whitespace=False, replace_whitespace=False, expand_tabs=False))
+        print(wrap(text, width, fix_sentence_endings=True, tabsize=4))
+    print(fill(text, 40, initial_indent="* ", subsequent_indent="  "))
+    for lines in [1, 2, 3, 9]:
+        print(wrap(text, 30, max_lines=lines), wrap(text, 30, max_lines=lines, placeholder="..."))
+    print(
+        shorten("Hello  world!", width=12), shorten("Hello  world!", width=11),
+        shorten("Hello world", width=10, placeholder="...")
+    )
+    print([dedent("""
+        first
+          second
+
+        \tthird
+    """), dedent("  a\n\t b"), dedent("   \n  x\n y"), dedent("none")])
+    print(
+        [
+            textwrap.indent("hello\n\n \nworld", "  "),
+            textwrap.indent("a\n\nb\n", "+ ", lambda line: True)
+        ]
+    )
+    wrapper = textwrap.TextWrapper(width=25, initial_indent="> ")
+    print(
+        wrapper.fill("one two three four five six seven eight nine ten"), wrapper.wrap(""),
+        wrap("   ")
+    )
+    alphabet = ["a", "b", "-", " ", "x", "é", "1", "--", ".", "\"", "_", "word", "\t"]
+    state = 7
+    for i in range(150):
+        made = ""
+        for _ in range(1 + i % 40):
+            state = state * 48271 % 2147483647
+            made += alphabet[state // 65536 % 13]
+        print(wrap(made, 1 + i % 17), wrap(made, 5 + i % 9, max_lines=1 + i % 3, placeholder="~"))

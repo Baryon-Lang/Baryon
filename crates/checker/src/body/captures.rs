@@ -32,11 +32,7 @@ impl<'db> Body<'db> {
         if !self.moves(ty) {
             // Stored, so its case reads the variable, wherever else the name borrows (roadmap
             // 1.9.388).
-            if let (Some(&Definition::Local(binding)), Some(case)) =
-                (self.lowerer.definition(name), self.case)
-            {
-                self.stored_capture_cases.push((binding, case));
-            }
+            self.stored_capture(name);
             return;
         }
         if let Some(&Definition::Local(binding)) = self.lowerer.definition(name) {
@@ -56,6 +52,16 @@ impl<'db> Body<'db> {
             {
                 self.mistyped_captures.insert(binding);
             }
+        }
+    }
+
+    /// Records that the case being checked stores the capture `name` in its variable, so that it
+    /// borrows nothing: a copy type, or the new list of a `*rest`.
+    pub(super) fn stored_capture(&mut self, name: NodeId) {
+        if let (Some(&Definition::Local(binding)), Some(case)) =
+            (self.lowerer.definition(name), self.case)
+        {
+            self.stored_capture_cases.push((binding, case));
         }
     }
 

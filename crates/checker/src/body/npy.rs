@@ -38,14 +38,36 @@ impl<'db> Body<'db> {
         let str = Type::new(self.db, TypeKind::Str);
         let found = self.expression(path, Some(str));
         self.expect(path, str, found, "a path is");
-        let array = match expected.map(|ty| (ty, ty.kind(self.db))) {
-            Some((ty, TypeKind::Array { element, .. })) if self.is_npy_element(*element) => ty,
+        if self.loads_whole_archive(node, path) {
+            return self.lowerer.unknown();
+        }
+        let array = match self.npy_array(node, expected) {
+            Ok(array) => array,
+            Err(error) => return error,
+        };
+        self.record_npy(node, "Array.load", vec![path]);
+        self.raises_library_error(node, array, "OSError")
+    }
+
+    /// The type of the array that `node` reads from a `.npy` file, or from one in an archive:
+    /// the one the context expects, else `Array[f64, 1]`.
+    ///
+    /// # Errors
+    ///
+    /// The type of the reported error, when the array expected holds what no `.npy` file does.
+    pub(super) fn npy_array(
+        &mut self,
+        node: NodeId,
+        expected: Option<Type<'db>>,
+    ) -> Result<Type<'db>, Type<'db>> {
+        match expected.map(|ty| (ty, ty.kind(self.db))) {
+            Some((ty, TypeKind::Array { element, .. })) if self.is_npy_element(*element) => Ok(ty),
             Some((ty, TypeKind::Array { .. })) => {
                 let message = format!(
                     "`Array.load` cannot read a `.npy` file into an `{}`",
                     self.show(ty)
                 );
-                return self.lowerer.error(
+                Err(self.lowerer.error(
                     node,
                     &message,
                     "not a number type",
@@ -53,15 +75,13 @@ impl<'db> Body<'db> {
                         "a `.npy` file holds numbers, `bool`s or complex numbers; records are \
                          roadmap 3.25's",
                     ),
-                );
+                ))
             }
             _ => {
                 let element = Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)));
-                Type::new(self.db, TypeKind::Array { element, rank: 1 })
+                Ok(Type::new(self.db, TypeKind::Array { element, rank: 1 }))
             }
-        };
-        self.record_npy(node, "Array.load", vec![path]);
-        self.raises_library_error(node, array, "OSError")
+        }
     }
 
     /// `Array.save(path, a)`: any `Array` of numbers, `bool`s or complex numbers, a view
@@ -83,34 +103,36 @@ impl<'db> Body<'db> {
         self.expect(path, str, found, "a path is");
         let found = self.expression(array, None);
         self.forget_early(&[array]);
-        match found.kind(self.db) {
-            TypeKind::Array { element, .. } if self.is_npy_element(*element) => {}
-            TypeKind::Unknown => return self.lowerer.unknown(),
-            kind => {
-                let hint = if matches!(kind, TypeKind::Array { .. }) {
-                    "a `.npy` file names its element type as `NumPy` does; records are roadmap \
-                     3.25's"
-                } else {
-                    "make an array first, such as `Array(values)` of a list"
-                };
-                let message = format!(
-                    "`Array.save` writes an `Array` of numbers, `bool`s or complex numbers, \
-                     found `{}`",
-                    self.show(found)
-                );
-                return self
-                    .lowerer
-                    .error(array, &message, "cannot be saved", Some(hint));
-            }
+        if !self.is_saved(array, found, "Array.save") {
+            return self.lowerer.unknown();
         }
         self.record_npy(node, "Array.save", vec![path, array]);
         let nothing = Type::new(self.db, TypeKind::None);
         self.raises_library_error(node, nothing, "OSError")
     }
 
+    /// Whether `callee` can write the argument `array` of type `found`, reporting one it cannot.
+    pub(super) fn is_saved(&mut self, array: NodeId, found: Type<'db>, callee: &str) -> bool {
+        let hint = match found.kind(self.db) {
+            TypeKind::Array { element, .. } if self.is_npy_element(*element) => return true,
+            TypeKind::Unknown => return false,
+            TypeKind::Array { .. } => {
+                "a `.npy` file names its element type as `NumPy` does; records are roadmap 3.25's"
+            }
+            _ => "make an array first, such as `Array(values)` of a list",
+        };
+        let message = format!(
+            "`{callee}` writes an `Array` of numbers, `bool`s or complex numbers, found `{}`",
+            self.show(found)
+        );
+        self.lowerer
+            .error(array, &message, "cannot be saved", Some(hint));
+        false
+    }
+
     /// The arguments of `callee`, named `names` as `NumPy` names them, each by position or by
     /// keyword; `None`, with the error reported, when one is missing, given twice or unknown.
-    fn npy_arguments<const N: usize>(
+    pub(super) fn npy_arguments<const N: usize>(
         &mut self,
         node: NodeId,
         arguments: &Arguments,
@@ -167,7 +189,7 @@ impl<'db> Body<'db> {
     }
 
     /// Records the call `node` of the built-in `name` with `arguments`.
-    fn record_npy(&mut self, node: NodeId, name: &str, arguments: Vec<NodeId>) {
+    pub(super) fn record_npy(&mut self, node: NodeId, name: &str, arguments: Vec<NodeId>) {
         let call = Call {
             callee: Callee::Builtin(name.to_owned()),
             type_arguments: Vec::new(),

@@ -42,7 +42,8 @@ from astrobaryon_frames_dated import observer_astrom, plus
 from coordinates_apparent import is_geocentre
 from coordinates_dated import Air, Carried, DatedFrame, placed_at, same_frame, with_air
 from coordinates_frames import CIRS_FRAME, GALACTOCENTRIC_FRAME, GCRS_FRAME
-from coordinates_frames import HCRS_FRAME, ITRS_FRAME, PRECESSED_FRAME, TEME_FRAME, TETE_FRAME
+from coordinates_frames import HCRS_FRAME, HELIO_IAU76_FRAME, ITRS_FRAME, PRECESSED_FRAME
+from coordinates_frames import TEME_FRAME, TETE_FRAME
 from coordinates_frames import frame_has_equinox, is_cartesian, is_fk4, is_geocentric
 from coordinates_frames import is_heliocentric, is_observed
 from coordinates_lengths import LENGTH_AU, LENGTH_PC, length_factor
@@ -113,7 +114,7 @@ def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
 
 def frame_attributes(code: int) -> int:
     """The kinds of attribute the frame numbered `code` has, which a transform into it sets."""
-    if code == HCRS_FRAME:
+    if code == HCRS_FRAME or code == HELIO_IAU76_FRAME:
         return OBSTIME
     if code == GALACTOCENTRIC_FRAME:
         return CENTRE

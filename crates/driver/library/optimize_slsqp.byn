@@ -1,0 +1,424 @@
+"""SLSQP, D. Kraft's sequential least squares programming ("A software package for sequential
+quadratic programming", DFVLR-FB 88-28, 1988), as SciPy 1.18's `slsqp.c` (roadmap 3.20.4): the
+search behind `minimize` with `ineq=` and `eq=`. An internal file.
+
+Each round replaces the function by a parabola whose curvature it learns, and the constraints by
+planes, solves that problem in `optimize_quadratic.byn`, and walks along the answer. A struct cannot
+hold a function (decision 0026), so `Slsqp` says in `ask` what it needs.
+"""
+
+from math import isinf, isnan, nan, sqrt
+from optimize_quadratic import SOLVED, Answer, constrained
+
+DONE: Final = 0
+"""`ask` when the search has ended."""
+VALUES: Final = 1
+"""`ask` when it needs the function and the constraints at `x`."""
+SLOPES: Final = 2
+"""`ask` when it needs their derivatives at `x`."""
+
+
+class SlsqpResult(Struct):
+    """What `minimize` gives with `method="SLSQP"`, with the fields of SciPy's result."""
+
+    x: Array[f64, 1]
+    """The best point found."""
+    jac: Array[f64, 1]
+    """The gradient there."""
+    multipliers: Array[f64, 1]
+    """How much the least value would change for a small change of each constraint, those of `eq`
+    first; 0 for one that does not hold the minimum back."""
+    message: str
+    """What `status` means, in SciPy's words."""
+    fun: f64
+    """The least value found."""
+    nit: int
+    """How many rounds the search took."""
+    nfev: int
+    """How many times `fun` was called, those for a gradient by differences among them."""
+    njev: int
+    """How many gradients were found."""
+    status: int
+    """0 for success, 4 for constraints no point can meet, 8 for a direction that does not lead
+    down, 9 for too many rounds."""
+    success: bool
+    """Whether `status` is 0."""
+
+
+class Slsqp(Struct):
+    """A search as it runs."""
+
+    ask: int
+    """What it needs next."""
+    x: Array[f64, 1]
+    """Where it needs it, and in the end the answer."""
+    lower: Array[f64, 1]
+    """The least value of each variable."""
+    upper: Array[f64, 1]
+    """The greatest value of each variable."""
+    fun: f64
+    """The function at `x`."""
+    gradient: Array[f64, 1]
+    """Its gradient."""
+    limits: Array[f64, 1]
+    """The constraints at `x`, equalities first."""
+    normals: Array[f64, 2]
+    """Their Jacobian."""
+    equalities: int
+    """How many are equalities."""
+    prices: Array[f64, 1]
+    """Their multipliers."""
+    weights: Array[f64, 1]
+    """What breaking each one costs in the line search."""
+    curvature: Array[f64, 2]
+    """The curvature as L D Lᵀ: D on the diagonal and L below it."""
+    before: Array[f64, 1]
+    """`x` when the round began."""
+    step: Array[f64, 1]
+    """The step from there."""
+    slope: Array[f64, 1]
+    """The gradient of the function less the priced constraints when the round began."""
+    start_fun: f64
+    """The function when the round began."""
+    start_merit: f64
+    """The function and the cost of broken constraints then."""
+    descent: f64
+    """How fast that falls along the step."""
+    relaxed: bool
+    """Whether the planes had no common point and were moved."""
+    line: int
+    """Tries along the step."""
+    resets: int
+    """How often the curvature was forgotten."""
+    ftol: f64
+    """How small a gain ends the search."""
+    maxiter: int
+    """The most rounds."""
+    nit: int
+    """Rounds so far."""
+    nfev: int
+    """Calls of the function so far."""
+    njev: int
+    """Gradients so far."""
+    status: int
+    """SciPy's exit mode."""
+
+    def values(self: InOut[Self], fun: f64, eq: Array[f64, 1], ineq: Array[f64, 1]):
+        """Takes the function and the constraints at `x`."""
+        count = len(eq) + len(ineq)
+        started = self.njev > 0
+        if not started:
+            self.equalities = len(eq)
+            self.limits = Array.zeros(count)
+            self.prices = Array.zeros(count)
+            self.weights = Array.zeros(count)
+        assert len(eq) == self.equalities and count == len(self.limits), _LENGTH
+        for i in range(count):
+            self.limits[i] = eq[i] if i < len(eq) else ineq[i - len(eq)]
+        self.fun = fun
+        self.nfev += 1
+        self.ask = SLOPES
+        if not started:
+            return
+        rise = self.fun + self._broken(self.weights) - self.start_merit
+        if rise > self.descent / 10.0 and self.line <= 10 or isnan(rise) and self.line <= 10:
+            shorter = self.descent / (2.0 * (self.descent - rise))
+            self._walk(shorter if shorter > 0.1 else 0.1)
+        elif self._settled(self.ftol):
+            self.status = 0
+            self.ask = DONE
+
+    def _broken(self, weights: Array[f64, 1]) -> f64:
+        """What the broken constraints at `x` cost."""
+        total = 0.0
+        for i in range(len(self.limits)):
+            over = self.limits[i] if i < self.equalities else 0.0
+            total += weights[i] * max(-self.limits[i], over)
+        return total
+
+    def _settled(self, ftol: f64) -> bool:
+        """Whether the last step changed nearly nothing and the constraints hold."""
+        length = sqrt(self.step.dot(self.step))
+        still = abs(self.fun - self.start_fun) < ftol or length < ftol
+        broken = self._broken(Array.zeros(len(self.limits)) + 1.0)
+        return still and broken < ftol and not self.relaxed and self.fun == self.fun
+
+    def _walk(self: InOut[Self], part: f64):
+        """Shortens the step to a part of itself and asks for the values there."""
+        self.line += 1
+        self.descent *= part
+        self.step *= part
+        self.x = self.before + self.step
+        self.ask = VALUES
+
+    def _priced(self) -> Array[f64, 1]:
+        """The gradient of the function less the constraints times their multipliers."""
+        result = self.gradient.copy()
+        for i in range(len(self.limits)):
+            for j in range(len(result)):
+                result[j] -= self.normals[i, j] * self.prices[i]
+        return result
+
+    def slopes(
+        self: InOut[Self], gradient: Array[f64, 1], eq: Array[f64, 2], ineq: Array[f64, 2]
+    ):
+        """Takes the gradient and the constraints' Jacobians at `x` and begins the next round."""
+        n = len(self.x)
+        assert len(gradient) == n, "`jac` must return a value for each variable of `x0`"
+        assert eq.shape == (self.equalities, n), _SHAPE
+        assert ineq.shape == (len(self.limits) - self.equalities, n), _SHAPE
+        self.gradient = gradient.copy()
+        self.normals = Array.zeros((len(self.limits), n))
+        for i in range(len(self.limits)):
+            for j in range(n):
+                self.normals[i, j] = (
+                    eq[i, j] if i < self.equalities else ineq[i - self.equalities, j]
+                )
+        self.njev += 1
+        if self.njev == 1:
+            self._rounds(True)
+            return
+        learned = self._learned()
+        self._rounds(not learned)
+
+    def _learned(self: InOut[Self]) -> bool:
+        """Changes the curvature to explain the last step (Powell's damped BFGS). False if the step
+        says nothing."""
+        n = len(self.x)
+        change = self._priced() - self.slope
+        image = self.step.copy()
+        for i in range(n):
+            for j in range(i + 1, n):
+                image[i] += self.curvature[j, i] * self.step[j]
+        for i in range(n):
+            image[i] *= self.curvature[i, i]
+        for i in range(n - 1, -1, -1):
+            for j in range(i):
+                image[i] += self.curvature[i, j] * image[j]
+        measured = self.step.dot(change)
+        expected = self.step.dot(image)
+        if measured < 0.2 * expected:
+            share = (expected - 0.2 * expected) / (expected - measured)
+            measured = 0.2 * expected
+            change = share * change + (1.0 - share) * image
+        if measured == 0.0 or expected == 0.0:
+            return False
+        _updated(self.curvature, change, 1.0 / measured)
+        _updated(self.curvature, image, -1.0 / expected)
+        return True
+
+    def _rounds(self: InOut[Self], forgetting: bool):
+        """Finds the next direction, starting the curvature again while it does not lead down."""
+        forget = forgetting
+        while True:
+            if forget:
+                self.resets += 1
+                if self.resets > 5:
+                    self.status = 0 if self._settled(10.0 * self.ftol) else 8
+                    self.ask = DONE
+                    return
+                n = len(self.x)
+                self.curvature = Array.zeros((n, n))
+                for i in range(n):
+                    self.curvature[i, i] = 1.0
+            self.status = 9
+            if self.nit >= self.maxiter:
+                self.ask = DONE
+                return
+            self.nit += 1
+            if not self._directed():
+                self.ask = DONE
+                return
+            if self.descent < 0.0:
+                self.line = 0
+                self._walk(1.0)
+                return
+            forget = True
+
+    def _directed(self: InOut[Self]) -> bool:
+        """Solves for the step. False at the minimum or where there is no step."""
+        n = len(self.x)
+        found = self._solved(0.0)
+        self.relaxed = False
+        left = 1.0
+        if found.state == 6 and n == self.equalities:
+            found.state = 4
+        if found.state == 4:
+            # The planes have no common point: move them together, at a price.
+            self.relaxed = True
+            weight = 100.0
+            for _ in range(6):
+                found = self._solved(weight)
+                weight *= 10.0
+                if found.state != 4:
+                    break
+        if found.state != SOLVED:
+            self.status = found.state
+            return False
+        if self.relaxed:
+            left = 1.0 - found.x[n]
+        self.step = found.x[:n].copy()
+        self.prices = found.multipliers[: len(self.limits)].copy()
+        self.slope = self._priced()
+        self.start_fun = self.fun
+        self.before = self.x.copy()
+        fall = self.gradient.dot(self.step)
+        unsolved = abs(fall)
+        for i in range(len(self.limits)):
+            price = abs(self.prices[i])
+            self.weights[i] = max(price, (self.weights[i] + price) / 2.0)
+            unsolved += price * abs(self.limits[i])
+        broken = self._broken(Array.zeros(len(self.limits)) + 1.0)
+        small = unsolved < self.ftol and broken < self.ftol
+        if small and not self.relaxed and self.fun == self.fun:
+            self.status = 0
+            return False
+        cost = self._broken(self.weights)
+        self.start_merit = self.fun + cost
+        self.descent = fall - cost * left
+        return True
+
+    def _solved(self, weight: f64) -> Answer:
+        """The step to the least value of the parabola between the planes. A `weight` above 0 adds a
+        variable from 0 to 1 that moves the planes until they meet."""
+        n = len(self.x)
+        size = n + 1 if weight > 0.0 else n
+        a = Array.zeros((size, size))
+        b = Array.zeros(size)
+        for i in range(n):
+            b[i] = self.gradient[i]
+            for j in range(i):
+                b[i] -= self.curvature[i, j] * b[j]
+        for i in range(n):
+            root = sqrt(self.curvature[i, i])
+            b[i] /= -root
+            a[i, i] = root
+            for j in range(i + 1, n):
+                a[i, j] = self.curvature[j, i] * root
+        if weight > 0.0:
+            a[n, n] = weight
+        equalities = self.equalities
+        e = Array.zeros((equalities, size))
+        f = Array.zeros(equalities)
+        inequalities = len(self.limits) - equalities
+        rows: list[tuple[int, f64, f64]] = []
+        for j in range(size):
+            low = self.lower[j] - self.x[j] if j < n else 0.0
+            if not (isinf(low) or isnan(low)):
+                rows.append((j, 1.0, low))
+        for j in range(size):
+            high = self.upper[j] - self.x[j] if j < n else 1.0
+            if not (isinf(high) or isnan(high)):
+                rows.append((j, -1.0, -high))
+        g = Array.zeros((inequalities + len(rows), size))
+        h = Array.zeros(inequalities + len(rows))
+        for i in range(len(self.limits)):
+            for j in range(n):
+                if i < equalities:
+                    e[i, j] = self.normals[i, j]
+                else:
+                    g[i - equalities, j] = self.normals[i, j]
+            if i < equalities:
+                f[i] = -self.limits[i]
+            else:
+                h[i - equalities] = -self.limits[i]
+            if weight > 0.0 and i < equalities:
+                e[i, n] = -self.limits[i]
+            elif weight > 0.0:
+                g[i - equalities, n] = max(-self.limits[i], 0.0)
+        for k in range(len(rows)):
+            j, sign, limit = rows[k]
+            g[inequalities + k, j] = sign
+            h[inequalities + k] = limit
+        found = constrained(a, b, e, f, g, h)
+        if found.state == SOLVED:
+            for j in range(n):
+                low = self.lower[j] - self.x[j]
+                high = self.upper[j] - self.x[j]
+                if found.x[j] < low:
+                    found.x[j] = low
+                elif found.x[j] > high:
+                    found.x[j] = high
+        return found
+
+    def result(self) -> SlsqpResult:
+        """The result of a search that has ended."""
+        return SlsqpResult(
+            self.x.copy(), self.gradient.copy(), self.prices.copy(), _message(self.status),
+            self.fun, self.nit, self.nfev, self.njev, self.status, self.status == 0,
+        )
+
+
+def slsqp(
+    x0: Array[f64, 1], bounds: tuple[Array[f64, 1], Array[f64, 1]], ftol: f64, maxiter: int
+) -> Slsqp:
+    """A search from `x0`, moved to where the bounds allow. It asks for the values there."""
+    n = len(x0)
+    lower = bounds[0].copy()
+    upper = bounds[1].copy()
+    x = x0.copy()
+    for i in range(n):
+        x[i] = min(max(x[i], lower[i]), upper[i])
+    return Slsqp(
+        VALUES, x, lower, upper, nan, Array.zeros(n), Array.zeros(0),
+        Array.zeros((0, n)), 0, Array.zeros(0), Array.zeros(0), Array.zeros((n, n)), x0.copy(),
+        Array.zeros(n), Array.zeros(n), 0.0, 0.0, 0.0, False, 0, 0, abs(ftol), maxiter, 0, 0, 0, 0,
+    )
+
+
+def _message(status: int) -> str:
+    """SciPy's words for the exit modes."""
+    return [
+        "Optimization terminated successfully",
+        "Function evaluation required (f & c)",
+        "More equality constraints than independent variables",
+        "More than 3*n iterations in LSQ subproblem",
+        "Inequality constraints incompatible",
+        "Singular matrix E in LSQ subproblem",
+        "Singular matrix C in LSQ subproblem",
+        "Rank-deficient equality constraint subproblem HFTI",
+        "Positive directional derivative for linesearch",
+        "Iteration limit reached",
+    ][status].copy()
+
+
+_LENGTH: Final = "`eq` and `ineq` must return the same number of values each time"
+"""The message for constraints that come and go."""
+_SHAPE: Final = "a constraint Jacobian has a row for each value and a column for each variable"
+"""The message for a Jacobian of another shape."""
+
+
+def _updated(a: InOut[Array[f64, 2]], vector: Array[f64, 1], scale: f64):
+    """Changes the factors L D Lᵀ in `a` to those of the matrix with `scale * vector * vectorᵀ`
+    added (Fletcher and Powell, 1974)."""
+    n = len(vector)
+    z = vector.copy()
+    t = 1.0 / scale
+    sums = Array.zeros(n)
+    if scale < 0.0:
+        w = vector.copy()
+        for i in range(n):
+            t += w[i] * w[i] / a[i, i]
+            for j in range(i + 1, n):
+                w[j] -= w[i] * a[j, i]
+        if t >= 0.0:
+            t = 2.220446049250313e-16 / scale
+        for i in range(n - 1, -1, -1):
+            sums[i] = t
+            t -= w[i] * w[i] / a[i, i]
+    for i in range(n):
+        value = z[i]
+        delta = value / a[i, i]
+        after = sums[i] if scale < 0.0 else t + delta * value
+        growth = after / t
+        a[i, i] *= growth
+        beta = delta / after
+        for j in range(i + 1, n):
+            old = a[j, i]
+            if growth <= 4.0:
+                z[j] -= value * old
+                a[j, i] = old + beta * z[j]
+            else:
+                a[j, i] = t / after * old + beta * z[j]
+                z[j] -= value * old
+        t = after

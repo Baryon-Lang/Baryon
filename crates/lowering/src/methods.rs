@@ -42,6 +42,11 @@ impl<'db> Builder<'db> {
             .is_some_and(|&array| matches!(self.ty(array).kind(self.db), TypeKind::Fixed { .. }));
         match (method, arguments) {
             ("copy", [array]) if !fixed => self.array_copy(place, *array, node),
+            // A `Fixed` array is a copy type, so its copy is the value itself.
+            ("copy", [array]) => {
+                let source = self.borrow(*array);
+                self.assign(place, Rvalue::Use(Operand::Copy(source)), node);
+            }
             ("sum" | "prod", [array]) => self.array_fold(place, method, *array, node),
             ("any" | "all", [array]) => {
                 let (source, ty) = (self.borrow(*array), self.ty(*array));
@@ -50,7 +55,7 @@ impl<'db> Builder<'db> {
             ("min" | "max", [array]) if !self.is_text_array(*array) => {
                 self.array_extreme(place, method == "min", *array, node);
             }
-            ("sum" | "prod" | "min" | "max", [array, axis]) => {
+            ("sum" | "prod" | "min" | "max" | "any" | "all", [array, axis]) => {
                 self.axis_reduction(place, method, (*array, *axis), node);
             }
             ("mean" | "var" | "std", _) => {

@@ -1,0 +1,200 @@
+"""Floats that may be NaN, which count as missing beside `None`, written in Baryon (decision
+0045, part 3 as amended, roadmap 3.13.43).
+
+The compiler calls these functions; a program cannot import this file.
+
+A column of floats marks a missing value in one of two ways: `None`, a 0 in the validity bitmap
+of a column that may hold one, and NaN, which any float may be. `isna`, `notna`, `dropna`,
+`fillna`, `count` and the reductions take both as missing, as pandas does. A *number* here is an
+element that is neither. `<std>/frame_missing.byn` has the same functions for elements that
+cannot be NaN: whole numbers, `bool`s and text.
+
+`value == value` is false for a NaN alone.
+"""
+
+from frame_missing import present_count
+
+
+def not_numbers[T: Number](values: Array[T, 1], wanted: bool) -> Array[bool, 1]:
+    """For each element of `values`, whether it is NaN, when `wanted`, or a number, when not:
+    `isna()` and `notna()` of an array that holds no `None`. From 262,144 elements on, every
+    core takes a part. Cost: one pass and one array of `bool`s."""
+    count = len(values)
+    if count < 262144:
+        return Array([(value != value) == wanted for value in values])
+    result = Array.zeros(count, dtype=bool)
+    # SAFETY: `result` has an element for each of `values`.
+    with unsafe:
+        for at in prange(count):
+            value = values.unchecked[at]
+            result.unchecked[at] = (value != value) == wanted
+    return result
+
+
+def not_there[T: Number](values: Array[T, 1], bits: Array[u8, 1], wanted: bool) -> Array[bool, 1]:
+    """`not_numbers` for an array with missing values, whose validity bitmap is `bits`."""
+    count = len(values)
+    result = Array.zeros(count, dtype=bool)
+    # SAFETY: `result` has an element for each of `values`, and `bits` a bit.
+    with unsafe:
+        if count < 262144:
+            for at in range(count):
+                value = values.unchecked[at]
+                there = ((int(bits.unchecked[at >> 3]) >> (at & 7)) & 1) == 1
+                result.unchecked[at] = (there & (value == value)) != wanted
+        else:
+            for at in prange(count):
+                value = values.unchecked[at]
+                there = ((int(bits.unchecked[at >> 3]) >> (at & 7)) & 1) == 1
+                result.unchecked[at] = (there & (value == value)) != wanted
+    return result
+
+
+def has_nan[T: Number](values: Array[T, 1], first: int, count: int) -> bool:
+    """Whether one of the `count` elements of `values` from `first` on is NaN. A column mostly
+    holds none, and this pass, which the compiler vectorizes, lets the functions below use the
+    bitmap alone then."""
+    found = 0
+    # SAFETY: the elements read lie before `first + count`.
+    with unsafe:
+        for at in range(first, first + count):
+            value = values.unchecked[at]
+            found += int(value != value)
+    return found > 0
+
+
+def number_count[T: Number](values: Array[T, 1], bits: Array[u8, 1], first: int, count: int) -> int:
+    """How many of the `count` elements of `values` from `first` on, a multiple of eight, are
+    numbers, where `bits` is the validity bitmap of `values`. Cost: one pass over both, and a
+    second when there is a NaN."""
+    if not has_nan(values, first, count):
+        if first == 0:
+            return present_count(bits, count)
+        return present_count(bits[first // 8 :], count)
+    there = 0
+    # SAFETY: the elements read lie before `first + count`.
+    with unsafe:
+        for at in range(first, first + count):
+            value = values.unchecked[at]
+            there += ((int(bits.unchecked[at >> 3]) >> (at & 7)) & 1) & int(value == value)
+    return there
+
+
+def count_numbers[T: Number](values: Array[T, 1], bits: Array[u8, 1]) -> int:
+    """How many elements of `values`, whose validity bitmap is `bits`, are numbers: `count()`.
+    From 262,144 elements on, every core takes a part."""
+    count = len(values)
+    if count < 262144:
+        return number_count(values, bits, 0, count)
+    there = 0
+    for block in prange((count + 65535) // 65536):
+        first = block * 65536
+        there += number_count(values, bits, first, min(65536, count - first))
+    return there
+
+
+def numbers[T: Number](values: Array[T, 1], bits: Array[u8, 1]) -> Array[T, 1]:
+    """The numbers of `values`, whose validity bitmap is `bits`, in order, as a new array:
+    `dropna()`. Cost: a count of them, then a pass that writes every element to the next free
+    place and moves on from it only when the element is a number."""
+    count = number_count(values, bits, 0, len(values))
+    if count == 0:
+        return values[:0].copy()
+    result = Array.fill((count,), values[0])
+    at = 0
+    kept = 0
+    # SAFETY: `count` elements are numbers, so `kept` reaches it before `at` passes the last.
+    with unsafe:
+        while kept < count:
+            value = values.unchecked[at]
+            result.unchecked[kept] = value
+            kept += ((int(bits.unchecked[at >> 3]) >> (at & 7)) & 1) & int(value == value)
+            at += 1
+    return result
+
+
+def number_starts[T: Number](values: Array[T, 1], bits: Array[u8, 1]) -> Array[i64, 1]:
+    """Where the numbers of each block of 65,536 elements start among all of them, and after
+    them how many there are: `gap_starts` of `<std>/frame_choice.byn` for numbers."""
+    count = len(values)
+    blocks = (count + 65535) // 65536
+    starts = Array.zeros(blocks + 1, dtype=i64)
+    for block in prange(blocks):
+        first = block * 65536
+        starts[block] = number_count(values, bits, first, min(65536, count - first))
+    total = 0
+    for block in range(blocks + 1):
+        kept = starts[block]
+        starts[block] = total
+        total += kept
+    return starts
+
+
+def number_block[T: Number](
+    result: InOut[Array[T, 1]],
+    values: Array[T, 1],
+    bits: Array[u8, 1],
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """Copies the numbers of block `block` of `values` to their place in `result`, which
+    `starts` of `number_starts` gives, and writes no other element of it."""
+    to = starts[block]
+    end = starts[block + 1]
+    at = block * 65536
+    # SAFETY: `starts` counts the numbers, so `to` reaches `end` inside the block.
+    with unsafe:
+        while to < end:
+            value = values.unchecked[at]
+            result.unchecked[to] = value
+            to += ((int(bits.unchecked[at >> 3]) >> (at & 7)) & 1) & int(value == value)
+            at += 1
+
+
+def nan_filled[T: Number](values: Array[T, 1], value: T) -> Array[T, 1]:
+    """A copy of `values` with `value` in place of each NaN: `fillna(value)` of an array that
+    holds no `None`."""
+    return Array([given if given == given else value for given in values])
+
+
+def gaps_filled[T: Number](values: Array[T, 1], bits: Array[u8, 1], value: T) -> Array[T, 1]:
+    """A copy of `values`, whose validity bitmap is `bits`, with `value` in place of each `None`
+    and each NaN: `fillna(value)`."""
+    count = len(values)
+    result = Array.fill((count,), value)
+    # SAFETY: `bits` has a bit for each element.
+    with unsafe:
+        for at in range(count):
+            given = values.unchecked[at]
+            there = ((int(bits.unchecked[at >> 3]) >> (at & 7)) & 1) == 1
+            result.unchecked[at] = given if there & (given == given) else value
+    return result
+
+
+def any_nan[T: Number](values: Array[T, 1]) -> bool:
+    """Whether an element of `values` is NaN: `dropna()` of a frame copies every row when no
+    column says so."""
+    return has_nan(values, 0, len(values))
+
+
+def any_not_there[T: Number](values: Array[T, 1], bits: Array[u8, 1]) -> bool:
+    """`any_nan` for a column that may hold `None`, whose validity bitmap is `bits`: whether an
+    element is missing in either way."""
+    return any_gap(bits, len(values)) or has_nan(values, 0, len(values))
+
+
+def any_gap(bits: Array[u8, 1], count: int) -> bool:
+    """Whether one of the `count` elements whose validity bitmap is `bits` is `None`."""
+    return present_count(bits, count) < count
+
+
+def both_masks(mask: Array[bool, 1], others: Array[bool, 1]) -> Array[bool, 1]:
+    """Whether each element is true in both masks: a row that `dropna()` of a frame keeps has a
+    value in every column."""
+    return mask & others
+
+
+def either_mask(mask: Array[bool, 1], others: Array[bool, 1]) -> Array[bool, 1]:
+    """Whether each element is true in either mask: a row that `dropna(how="all")` keeps has a
+    value in some column."""
+    return mask | others

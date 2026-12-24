@@ -98,7 +98,7 @@ def _pixel_ellipse(
         case EllipticalAperture() as ellipse:
             back[0] = ellipse.a
             back[1] = ellipse.b
-            back[2] = ellipse.theta * 57.29577951308232
+            back[2] = ellipse.theta.value * 57.29577951308232
         case CircularAperture():
             print("to_pixel gave a circle")
 
@@ -111,7 +111,7 @@ def _pixel_ring(back: InOut[Array[f64, 1]], ring: CircularAnnulus | EllipticalAn
             back[4] = oval.a_out
             back[5] = oval.b_in
             back[6] = oval.b_out
-            back[7] = oval.theta * 57.29577951308232
+            back[7] = oval.theta.value * 57.29577951308232
         case CircularAnnulus():
             print("to_pixel gave a ring")
 

@@ -1,0 +1,65 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.48): the system of some of the axes of a
+cube, for `WCS.sub` and `WCS.celestial`. Internal to `astrobaryon.wcs`.
+
+A radio image has a frequency and a Stokes axis beside the two on the sky, `NAXIS` 4, and a
+spectral cube has 3 axes. An axis can be taken out when the matrix joins it to none of the others:
+an element that does would be lost.
+"""
+
+from astrobaryon_wcs_prm import Wcsprm, celestial_axes, take_tpv
+
+
+def sub_keywords(prm: Wcsprm, axes: list[int]) -> Raises[Wcsprm, ValueError]:
+    """The keywords of the axes `axes` of `prm`, counted from 1, in that order. Raises `ValueError`,
+    with wcslib's messages, for an axis `prm` does not have or one given twice, for a matrix that
+    joins one of them to an axis left out, and for one of the two axes on the sky without the
+    other."""
+    for k in range(len(axes)):
+        if axes[k] < 1 or axes[k] > prm.naxis or axes[k] in axes[:k]:
+            raise ValueError("Invalid subimage specification.")
+    has_cd = prm.has_cd()
+    for axis in axes:
+        for other in range(1, prm.naxis + 1):
+            if other not in axes:
+                if _joins(prm, has_cd, axis - 1, other - 1):
+                    message = "Non-zero off-diagonal matrix elements excluded from the subimage."
+                    raise ValueError(message)
+    lng, lat = celestial_axes(prm)
+    if lng >= 0 and (lng + 1 in axes) != (lat + 1 in axes):
+        raise ValueError("Unmatched celestial axes.")
+    made = Wcsprm(len(axes))
+    for k in range(len(axes)):
+        i = axes[k] - 1
+        made.crpix[k] = prm.crpix[i]
+        made.cdelt[k] = prm.cdelt[i]
+        made.crval[k] = prm.crval[i]
+        made.ctype[k] = prm.ctype[i].copy()
+        made.cunit[k] = prm.cunit[i].copy()
+        for m in range(len(axes)):
+            made.pc[k, m] = prm.pc[i, axes[m] - 1]
+            made.cd[k, m] = prm.cd[i, axes[m] - 1]
+        for axis, number, value in prm.pv:
+            if axis == i + 1:
+                made.pv.append((k + 1, number, value))
+        for axis, number, value in prm._tpv:
+            if axis == i + 1:
+                made._tpv.append((k + 1, number, value))
+    made._has_tpv = prm._has_tpv and lng + 1 in axes
+    made.lonpole = prm.lonpole
+    made.latpole = prm.latpole
+    made.radesys = prm.radesys.copy()
+    made.equinox = prm.equinox
+    made.dateobs = prm.dateobs.copy()
+    made.mjdobs = prm.mjdobs
+    made.restfrq = prm.restfrq
+    made.restwav = prm.restwav
+    made.specsys = prm.specsys.copy()
+    take_tpv(made)
+    return made
+
+
+def _joins(prm: Wcsprm, has_cd: bool, first: int, second: int) -> bool:
+    """Whether the matrix of `prm`, `CD` when it `has_cd`, joins the axes `first` and `second`."""
+    if has_cd:
+        return prm.cd[first, second] != 0.0 or prm.cd[second, first] != 0.0
+    return prm.pc[first, second] != 0.0 or prm.pc[second, first] != 0.0

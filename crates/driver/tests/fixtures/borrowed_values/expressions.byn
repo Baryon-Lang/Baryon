@@ -1,0 +1,146 @@
+# Displays, comprehensions, operators, conditional expressions, f-strings and lambdas.
+# Places that take a value (roadmap 1.18.6), each the body of one function.
+# See crates/driver/tests/build/borrowed_values.rs.
+
+# place: list_display
+result = [BORROWED, NEW2]
+
+# place: comprehension
+result = [BORROWED for i in range(2)]
+
+# place: set_display
+result = {BORROWED}
+
+# place: set_comprehension
+result = {BORROWED for i in range(2)}
+
+# place: dict_display
+result = {1: BORROWED}
+
+# place: dict_key
+result = {BORROWED: 1}
+
+# place: dict_comprehension
+result = {i: BORROWED for i in range(2)}
+
+# place: dict_comprehension_key
+result = {BORROWED: i for i in range(2)}
+
+# place: tuple_display
+result = (BORROWED, 1)
+
+# place: nested_display
+result = [(BORROWED, [BORROWED])]
+
+# place: sort_key_gives
+result = [3, 1]
+result.sort(key=lambda each: BORROWED)
+
+# place: or
+result = BORROWED or NEW2
+
+# place: or_right
+result = NEW2 or BORROWED
+
+# place: and
+result = BORROWED and NEW2
+
+# place: and_right
+result = NEW2 and BORROWED
+
+# place: or_shown
+print(BORROWED or NEW2)
+
+# place: conditional
+result = BORROWED if n > 0 else NEW2
+
+# place: conditional_else
+result = NEW2 if n > 0 else BORROWED
+
+# place: conditional_both
+result = BORROWED if n > 0 else BORROWED
+
+# place: conditional_shown
+print(size(BORROWED if n > 0 else NEW2))
+
+# place: conditional_lent
+print(size(NEW2 if n > 0 else BORROWED))
+
+# place: conditional_nested
+result = (BORROWED if n > 0 else NEW2) if n < 2 else BORROWED
+
+# place: conditional_moved
+print(take(BORROWED if n > 0 else NEW2))
+
+# place: f_string
+result = f"{BORROWED}"
+
+# place: f_string_spec
+result = f"{BORROWED:>40}"
+
+# place: f_string_repr
+result = f"{BORROWED!r}"
+
+# place: percent
+result = "%s" % BORROWED
+
+# place: walrus
+if size(each := BORROWED) > 0:
+    print(1)
+
+# place: add_lists
+items = [NEW1, NEW2]
+result = items + [BORROWED]
+
+# place: times
+result = [BORROWED] * 2
+
+# place: value_plus
+result = BORROWED + NEW2
+
+# place: in
+print(BORROWED in xs)
+
+# place: equal
+print(BORROWED == NEW2)
+
+# place: slice_of_display
+result = [BORROWED, NEW2][0:1]
+
+# place: index_of_display
+result = [BORROWED, NEW2][0].copy()
+
+# place: index_of_tuple
+result = (BORROWED, 1)[0].copy()
+
+# place: yield
+yield BORROWED
+
+# place: nested_generator
+for each in (each_of for each_of in [BORROWED, NEW2]):
+    print(size(each))
+
+# place: dict_unpacked
+result = {**{1: BORROWED}, 2: NEW2}
+
+# place: list_unpacked
+result = [*[BORROWED, NEW2], BORROWED]
+
+# place: yield_from
+yield from [BORROWED]
+
+# place: parallel_loop
+sizes = Array.zeros(4)
+for i in prange(4):
+    sizes[i] = float(size(BORROWED))
+print(sizes)
+
+# place: subscript
+tags = ["a", "b"]
+print(tags[size(BORROWED) % 2])
+
+# place: negate
+print(-size(BORROWED))
+
+# place: less
+print(size(BORROWED) < size(NEW2))

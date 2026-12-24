@@ -8,7 +8,7 @@ is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isfinite
 
-from photutils_model_image import CENTERS, Sampling, SourceBox, drawn_in, source_box
+from photutils_model_image import CENTERS, Sampling, SourceBox, drawn_in, side_about, source_box
 from photutils_psf_engine import ceil_of
 from photutils_psf_profile import PSFModel
 
@@ -18,9 +18,9 @@ def drawn[M: PSFModel](
     psf_shape: tuple[int, int] | None, places: tuple[int, int, int],
 ) -> Array[f64, 2]:
     """An image of `shape` with a star for each row of `values`, the model's parameters, `x_0`
-    and `y_0` first and second of `places` among them. It is drawn on a box of `psf_shape`, or the
-    size of the model's bounding box, with the star's `background` added over the box. A star with
-    a value that is not finite is left out."""
+    and `y_0` first and second of `places` among them. It is drawn on a box of `psf_shape`, or one
+    that holds the model's bounding box, with the mean `background` of the stars whose boxes hold
+    a pixel added there, but for NaN ones. A star with a value that is not finite is left out."""
     boxes: list[SourceBox] = []
     for star in range(values.shape[0]):
         box = _box_of(model, shape, values, star, psf_shape, places)
@@ -39,7 +39,10 @@ def _box_of[M: PSFModel](
         if not isfinite(values[star, p]):
             return None
     y_limits, x_limits = model.fit_bounding_box(values[star, :].copy())
-    size = (ceil_of(y_limits[1] - y_limits[0]), ceil_of(x_limits[1] - x_limits[0]))
+    size = (
+        side_about(y_limits, values[star, places[1]]),
+        side_about(x_limits, values[star, places[0]]),
+    )
     if psf_shape is not None:
         size = (f64(psf_shape[0]), f64(psf_shape[1]))
     return source_box(star, (values[star, places[0]], values[star, places[1]]), size, shape)

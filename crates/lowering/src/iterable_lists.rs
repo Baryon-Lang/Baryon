@@ -7,7 +7,7 @@
 
 use crate::builder::Builder;
 use crate::user_iterators::Given;
-use mir::{Argument, Builtin, Operand, Place, Rvalue, TerminatorKind};
+use mir::{Argument, Builtin, Local, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
@@ -63,8 +63,7 @@ impl<'db> Builder<'db> {
         {
             return self.built_copy(place.clone(), source, node);
         }
-        let made = Place::from(self.temporary(ty, node));
-        self.assign(made.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
+        let (local, made) = self.unfinished(ty, node);
         let list = made.clone();
         let add = &mut |builder: &mut Self, value, _| {
             let nothing = Type::new(builder.db, TypeKind::None);
@@ -73,6 +72,7 @@ impl<'db> Builder<'db> {
             builder.builtin_call(Builtin::Append, arguments, done, node);
         };
         self.each_listed(source, node, add);
+        self.forget_temporary(local);
         self.assign(place.clone(), Rvalue::Use(Operand::Move(made)), node);
     }
 
@@ -83,12 +83,11 @@ impl<'db> Builder<'db> {
     /// Cost: one pass over the pairs, copying each, with the inserts that grow the table.
     pub(crate) fn dict_call(&mut self, place: &Place, source: NodeId, node: NodeId) {
         let ty = self.ty(node);
-        if matches!(self.ty(source).kind(self.db), TypeKind::Dict { .. }) {
-            let dict = Argument::Borrow(self.borrow(source));
+        if self.dict_within(self.ty(source)).is_some() {
+            let dict = Argument::Borrow(self.dict_place(source));
             return self.builtin_call(Builtin::Copy, vec![dict], place.clone(), node);
         }
-        let made = Place::from(self.temporary(ty, node));
-        self.assign(made.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
+        let (local, made) = self.unfinished(ty, node);
         let dict = made.clone();
         let set = &mut |builder: &mut Self, pair, element| {
             builder.enter();
@@ -96,7 +95,19 @@ impl<'db> Builder<'db> {
             builder.leave(node);
         };
         self.each_listed(source, node, set);
+        self.forget_temporary(local);
         self.assign(place.clone(), Rvalue::Use(Operand::Move(made)), node);
+    }
+
+    /// An empty collection of type `ty` for the call `node` to fill, as a local and its place. An
+    /// error raised by an iterator part of the way drops it with what it holds. The caller calls
+    /// [`forget_temporary`](Self::forget_temporary) once it is full and moves it.
+    fn unfinished(&mut self, ty: Type<'db>, node: NodeId) -> (Local, Place) {
+        let local = self.temporary(ty, node);
+        let made = Place::from(local);
+        self.assign(made.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
+        self.drop_later(local);
+        (local, made)
     }
 
     /// The loop over `source` that the call `node` makes a collection of: each pass gives `take`

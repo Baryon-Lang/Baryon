@@ -46,6 +46,7 @@ def python_of(text):
     text = text.replace("import CCDData, Uncertainty", "import CCDData")
     text = text.replace("from math import exp, sqrt", "from numpy import exp, sqrt")
     text = text.replace("from math import isfinite, nan", "from numpy import isfinite, nan")
+    text = text.replace("from math import inf, nan", "from numpy import inf, nan")
     text = text.replace("from stats import median", "from numpy import median")
     text = re.sub(r" -> Raises\[.*\]:", ":", text)
     text = re.sub(r'(exposure_\w+="exposure",)', r"\1 exposure_unit=u.second,", text)

@@ -194,6 +194,7 @@ def _negative_b(b: f64, x: f64) -> f64:
     return times_power_of_two(2.0 * first, first_power) + second
 
 
+@elementwise
 def hyp0f1(b: f64, x: f64) -> f64:
     """The confluent hypergeometric limit function ₀F₁(; b; x), as `scipy.special.hyp0f1` for
     real arguments: the solution of x w″ + b w′ − w = 0 that is 1 at x = 0.

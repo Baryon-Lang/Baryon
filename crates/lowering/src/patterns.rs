@@ -5,17 +5,19 @@
 //! the first part that does not match: a [`Switch`](mir::TerminatorKind::Switch) on an enum
 //! member, an `Equal` comparison with a number, a comparison of the text with a `str`, an
 //! [`IsPresent`](mir::Rvalue::IsPresent) test for `None`, a switch on the member a union holds
-//! (the `unions` module), and the same tests on each item of a tuple or field of a struct. Only
+//! (the `unions` module), the length of a list (the `list_patterns` module), and the same tests on
+//! each item of a tuple or a list or field of a struct. Only
 //! when the whole pattern matched are its captures assigned, then the guard is tested. The
 //! checker proved that the cases without a guard cover every value, so falling past the last
 //! case cannot happen.
 //!
 //! The first version handles the patterns the checker accepts (literals, enum members, `True`,
-//! `False`, `None`, tuples, class patterns, captures, `_` and `a | b`), with one limit: an
+//! `False`, `None`, tuples, lists, class patterns, captures, `_` and `a | b`), with one limit: an
 //! `a | b` pattern may not capture. A capture that is not of a copy type names its part of the
 //! subject in place, whoever owns the subject (decision 0032, roadmap 1.7.63).
 
 use crate::builder::Builder;
+use crate::list_patterns::Rest;
 use diagnostics::Diagnostic;
 use mir::{
     Argument, BinaryOperator, BlockId, Check, Constant, ConstantValue, Operand, Place, Projection,
@@ -24,9 +26,17 @@ use mir::{
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
-/// A capture a matched pattern assigns: the name's node, and the place and type of the part of
-/// the subject it names.
-pub(crate) type Capture<'db> = (NodeId, Place, Type<'db>);
+/// A capture a matched pattern assigns: the name's node, the part of the subject it names, and the
+/// type of that part.
+pub(crate) type Capture<'db> = (NodeId, Part, Type<'db>);
+
+/// The part of a subject that a capture names.
+pub(crate) enum Part {
+    /// The value at this place.
+    Whole(Place),
+    /// The items of a list that a `*rest` stands for (the `list_patterns` module).
+    Rest(Rest),
+}
 
 impl<'db> Builder<'db> {
     /// `match value:` and its cases.
@@ -48,7 +58,14 @@ impl<'db> Builder<'db> {
             }
             // A capture that borrows part of the subject names it only inside its case.
             let aliases = self.aliases.clone();
-            for (name, place, ty) in captures {
+            for (name, part, ty) in captures {
+                let place = match part {
+                    Part::Whole(place) => place,
+                    Part::Rest(rest) => {
+                        self.rest_capture(name, &rest, ty);
+                        continue;
+                    }
+                };
                 if !self.capture(name, place, ty) {
                     return;
                 }
@@ -113,7 +130,7 @@ impl<'db> Builder<'db> {
                     return false;
                 }
                 if let Some(name) = self.tree.child(pattern, Role::Name) {
-                    captures.push((name, place, ty));
+                    captures.push((name, Part::Whole(place), ty));
                 }
                 true
             }
@@ -163,8 +180,11 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::PatternSequence => {
                 let (place, ty) = self.present(place, ty, fail, pattern);
+                if matches!(ty.kind(self.db), TypeKind::List(_)) {
+                    return self.list_test(pattern, &place, ty, fail, captures);
+                }
                 let TypeKind::Tuple(types) = ty.kind(self.db).clone() else {
-                    self.unsupported(pattern, "sequence patterns on values other than tuples");
+                    self.unsupported(pattern, "sequence patterns on values of this type");
                     return false;
                 };
                 let items: Vec<NodeId> = self.tree.children_with(pattern, Role::Item).collect();

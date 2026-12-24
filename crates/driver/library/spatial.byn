@@ -1,10 +1,13 @@
 """The `spatial` module: SciPy's spatial algorithms, with `scipy.spatial`'s names (roadmap
-3.22.2).
+3.22.2 and 3.22.9). `spatial.distance` holds the distances.
 
 A k-d tree finds the points nearest a point, the points within a radius of it, and the pairs
 of points close together, in about `log n` steps a query instead of `n`: `KDTree` builds one
 and `cKDTree` is the same tree with SciPy's other default leaf size. Points are the rows of a
 two-dimensional array, in any number of dimensions. Distances have SciPy 1.18's bits.
+
+Points in the plane have triangles between them, an outline and cells: `Delaunay`, `ConvexHull` and
+`Voronoi`.
 
 SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -12,3 +15,6 @@ SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers,
 
 from spatial_kdtree import KDTree as KDTree
 from spatial_kdtree import cKDTree as cKDTree
+from spatial_delaunay import Delaunay as Delaunay
+from spatial_hull import ConvexHull as ConvexHull
+from spatial_voronoi import Voronoi as Voronoi
