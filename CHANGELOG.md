@@ -616,14 +616,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   program before. `star.radial_velocity_correction(obstime=t, location=site)` gives what the Earth's
   motion adds to a measured velocity ([reference](docs/reference/sky-velocities.md), roadmap
   4.2.18.14 and 4.2.18.17).
-- **Generic functions compare and order their values.** `==`, `!=`, `in`, `xs.index(x)` and
-  `xs.count(x)` work on a value of any type parameter, and `<`, `//`, `%`, `**`, `abs`, `sum`,
-  `min`, `max` and `sorted` under `Number`, where each stopped the build before. The bound says
-  what the body may do, so `min(a, b)` on an unbounded `T` is an error in the function that names
-  the bound to write, and so is `/` under `Number`, which built for floats alone: write
-  `[T: Float]`. A type that lacks a form, such as complex numbers for `max` or a struct with no
-  `__eq__` for `==`, is an error at the call, with the form beside it
-  ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
 - **Assignment to several targets**, `rows = columns = 100` and `self.x = self.y = 0.0`, for values
   copied by their bits; for a list, an array or a `str`, which Python would share, the error shows the
   lines to write ([Several targets](docs/reference/values-and-references.md#several-targets), roadmap
@@ -752,6 +744,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`enumerate` of a `dict`, its views, a file or an iterator**, as in
   `for i, (name, mass) in enumerate(masses.items()):` or `for i, row in enumerate(csv.reader(f)):`
   ([`for` loops](docs/reference/syntax.md#enumerate-zip-and-reversed), roadmap 1.7.105).
+- `sum` of complex numbers, in a list or from a generator, and of any numbers with a complex start,
+  such as `sum(signal)` or `sum(a * b for a, b in pairs)`. It rounds as CPython 3.14 does, which
+  keeps the rounding errors of each part and adds them back at the end
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.101).
+- **Generic functions compare and order their values.** `==`, `!=`, `in`, `xs.index(x)` and
+  `xs.count(x)` work on a value of any type parameter, and `<`, `//`, `%`, `**`, `abs`, `sum`,
+  `min`, `max` and `sorted` under `Number`, where each stopped the build before. The bound says
+  what the body may do, so `min(a, b)` on an unbounded `T` is an error in the function that names
+  the bound to write. A type that lacks a form, such as complex numbers for `max` or a struct with no
+  `__eq__` for `==`, is an error at the call, with the form beside it
+  ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
 
 ### Changed
 
@@ -1061,6 +1064,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: a loop of powers, `x ** y` or `math.pow`, runs eight iterations at once in a release
   build, as one of `exp` does, with the same bits: 7.5 nanoseconds a power instead of 13 to 19 on a
   2.3 GHz Xeon ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.28).
+- **Needs a change in your program:** `/` on a value of a type parameter bound by `Number` is an
+  error, since the quotient of two whole numbers is no `T`. In 0.5.0 it built for calls with floats
+  or complex numbers. Write the bound the error names, `[T: Float]`. A function that divides complex
+  numbers names their type instead of `T`, `def ratio(a: complex, b: complex) -> complex:`, or
+  multiplies by the inverse, `a * b ** -1`, whose last digits can differ
+  ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
 
 ### Fixed
 

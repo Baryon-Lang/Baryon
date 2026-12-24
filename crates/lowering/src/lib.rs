@@ -324,6 +324,7 @@ mod class_loops;
 mod collections;
 mod compensated;
 mod complex;
+mod complex_sums;
 mod comprehensions;
 mod conditionals;
 mod constant_integers;
