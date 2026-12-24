@@ -1,7 +1,7 @@
 //! Python's small modules built and run, against what Python 3.13 prints for the same program.
 
 use super::examples::prints;
-use super::{BARYON, build_runtime, package, panic_report, stderr};
+use super::{BARYON, baryon_build, build_runtime, package, panic_report, stderr};
 use std::io;
 use std::process::Command;
 
@@ -64,6 +64,23 @@ def main():
     assert!(
         report.starts_with("panic: assertion failed: integer overflow"),
         "{report}"
+    );
+    Ok(())
+}
+
+/// `shutil` in a scratch folder: files and trees copied, moved and removed, by `str` and by `Path`,
+/// and each call that fails (roadmap 1.7.117). Python prints the same lines for the same program.
+#[test]
+fn shutil_copies_moves_and_removes() -> io::Result<()> {
+    let program = include_str!("../fixtures/everyday_modules/shutil.byn");
+    let directory = package("module-shutil", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/everyday_modules/shutil.txt")
     );
     Ok(())
 }
