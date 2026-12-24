@@ -250,3 +250,58 @@ error: `save` has no parameter `save_all`
   = note: `Image.save_all(path, frames, duration=100, loop=0)` writes a list of pictures as an animation"#;
     assert_eq!(check_one(program), expected.trim_start());
 }
+
+/// Python's last lines are accepted in the one shape that does what a program does anyway, and
+/// only at the end of the file (roadmap 1.7.121.5).
+#[test]
+fn a_file_may_end_by_calling_main() {
+    let main = "def main():\n    print(1)\n\n\n";
+    for last in [
+        "if __name__ == \"__main__\":\n    main()\n",
+        "if __name__ == '__main__': main()  # start\n",
+    ] {
+        assert_eq!(check_one(&format!("{main}{last}")), "", "{last}");
+    }
+    for other in [
+        "if __name__ == \"__main__\":\n    print(2)\n",
+        "if __name__ == \"__main__\":\n    main()\n    main()\n",
+        "if __name__ == \"__main__\":\n    main()\nelse:\n    main()\n",
+        "if __name__ == \"__main__\":\n    main(1)\n",
+        "if __name__ != \"__main__\":\n    main()\n",
+        "if __name__ == \"main\":\n    main()\n",
+        "if __name__ == \"__main__\":\n    main()\n\n\nLIMIT: Final = 1\n",
+    ] {
+        let report = check_one(&format!("{main}{other}"));
+        assert!(
+            report.contains("only definitions may be at the top level of a module"),
+            "{other}: {report}"
+        );
+    }
+    let program = r#"
+import sys
+
+
+def main() -> int:
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+"#;
+    let expected = r#"
+error: only definitions may be at the top level of a module
+ --> main.byn:8:1
+  |
+8 | if __name__ == "__main__":
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is code that would run when the module loads
+  = note: a module holds only imports, `Final` constants, type aliases, functions and classes; the program starts at its `main` function
+  = note: move this into `main` or another function
+
+error: undefined name `__name__`
+ --> main.byn:8:4
+  |
+8 | if __name__ == "__main__":
+  |    ^^^^^^^^ not defined in this scope
+  = note: a program always starts at `main`, so nothing needs to ask: `if __name__ == "__main__": main()` is accepted as a file's last lines, in only that shape. Put other code in `main`, which ends with `sys.exit(status)` to give a status"#;
+    assert_eq!(check_one(program), expected.trim_start());
+}
