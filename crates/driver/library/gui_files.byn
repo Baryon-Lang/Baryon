@@ -25,15 +25,16 @@ def save_file(
     ui: InOut[Ui], title: str = "Save as", name: str = "", folder: str = ""
 ) -> Raises[str | None, ValueError]:
     """Asks the person where to save, with `name` filled in and starting in `folder`, by default the
-    one the program runs in. Gives the path, or `None` when they press Cancel or Escape, or close the
-    window. A name that exists has to be confirmed. Nothing is written."""
+    one the program runs in. Gives the path, or `None` when they press Cancel or Escape, or close
+    the window. A name that exists has to be confirmed. Nothing is written."""
     return _choose(ui, title, "Save", folder, name, [])
 
 
 def _choose(
     ui: InOut[Ui], title: str, action: str, folder: str, name: str, endings: list[str]
 ) -> Raises[str | None, ValueError]:
-    """The dialog both are: a folder's files, a name to edit, and buttons for `action` and Cancel."""
+    """The dialog both are: a folder's files, a name to edit, and buttons for `action` and
+    Cancel."""
     ui.skip_turn()
     here = _whole(folder)
     asked = ""  # the path the person was asked about replacing

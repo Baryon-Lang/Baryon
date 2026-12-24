@@ -328,8 +328,8 @@ class Ui(Struct):
         self: InOut[Self], label: str, rows: list[str], chosen: int, width: f64 = 0.0,
         height: f64 = 0.0, key: str = ""
     ) -> int:
-        """A list of `rows` of text, one of them chosen by a click or the arrow keys. Gives the place
-        of the chosen one now, -1 for none, so the program writes
+        """A list of `rows` of text, one of them chosen by a click or the arrow keys. Gives the
+        place of the chosen one now, -1 for none, so the program writes
         `chosen = ui.list_box("Layers", names, chosen)`. The wheel scrolls it.
 
         It is `width` by `height` pixels, 200 by 160 units of the desktop when they are 0. `key` is

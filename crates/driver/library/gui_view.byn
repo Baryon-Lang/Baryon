@@ -1,5 +1,5 @@
-"""The `gui_view` library file: `View`, which part of a large picture a window shows and how big, and
-the drawing of that part (roadmap 4.6.10).
+"""The `gui_view` library file: `View`, which part of a large picture a window shows and how big,
+and the drawing of that part (roadmap 4.6.10).
 
 A program names it through `gui`. The picture stays the program's own array. Each turn reads only
 the pixels that are visible, and only those that changed when the program says which, so painting on

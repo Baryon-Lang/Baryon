@@ -80,8 +80,8 @@ def no_input() -> Input:
 
 
 def edited(letters: list[str], cursor: int, key: str, typed: str) -> tuple[str, int]:
-    """The text of `letters`, and where the cursor is, after the key `key` or the typed text `typed`,
-    either of them empty, with the cursor after the first `cursor` letters."""
+    """The text of `letters`, and where the cursor is, after the key `key` or the typed text
+    `typed`, either of them empty, with the cursor after the first `cursor` letters."""
     at = min(cursor, len(letters))
     now = at
     skipped = -1  # the letter a key takes out
