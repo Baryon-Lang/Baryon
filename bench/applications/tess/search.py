@@ -50,9 +50,9 @@ def cleaned(t, flux, error, quality):
     return t, flux, error, flat, np.isfinite(flat)
 
 
-def search(path, period_step):
+def search(path, period_step, objective):
     """The catalog row of the light curve at `path`, with trial transit periods `period_step`
-    times AstroPy's step apart, and the seconds of its four steps."""
+    times AstroPy's step apart and ranked by `objective`, and the seconds of its four steps."""
     start = time.perf_counter()
     columns = read(path)
     loaded = time.perf_counter()
@@ -69,7 +69,7 @@ def search(path, period_step):
 
     bls = BoxLeastSquares(t[kept], flat[kept], error[kept])
     found = bls.autopower(DURATIONS, minimum_period=0.5, maximum_period=13.0,
-                          frequency_factor=period_step)
+                          frequency_factor=period_step, objective=objective)
     best = found.power.argmax()
     stats = bls.compute_stats(found.period[best], found.duration[best], found.transit_time[best])
     box = time.perf_counter()
@@ -86,10 +86,10 @@ def tic_of(path):
     return int(path.name.split("-")[2])
 
 
-def attempt(path, period_step):
+def attempt(path, period_step, objective):
     """`search`, or an empty row for a star that cannot be searched."""
     try:
-        return search(path, period_step)
+        return search(path, period_step, objective)
     except (OSError, ValueError, np.linalg.LinAlgError):
         return (tic_of(path), 0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0), None
 
@@ -101,9 +101,10 @@ def main():
     parser.add_argument("catalog")
     parser.add_argument("--processes", type=int, default=1)
     parser.add_argument("--period-step", type=float, default=1.0)
+    parser.add_argument("--objective", default="likelihood", choices=["likelihood", "snr"])
     args = parser.parse_args()
     paths = sorted(args.directory.glob("*_lc.fits"))
-    one = functools.partial(attempt, period_step=args.period_step)
+    one = functools.partial(attempt, period_step=args.period_step, objective=args.objective)
     start = time.perf_counter()
     if args.processes == 1:
         results = [one(path) for path in paths]

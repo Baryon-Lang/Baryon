@@ -42,10 +42,13 @@ python3 plant.py /tmp/tess /tmp/catalogs/baryon-4.fits /tmp/planted
 /tmp/catalogs/tess /tmp/planted planted-baryon.fits
 python3 search.py /tmp/planted planted-astropy.fits --processes 4
 python3 accuracy.py planted /tmp/planted/truth.csv planted-*.fits
+python3 accuracy.py cuts /tmp/planted/truth.csv /tmp/catalogs/baryon-4.fits \
+    /tmp/catalogs/baryon-4.fits planted-baryon.fits
 ```
 
 `main --help` lists the program's options, among them `--period-step`, which spaces the trial
-periods more finely.
+periods more finely, and `--objective snr`, AstroPy's other way to rank dips
+([accuracy](#accuracy)).
 
 ## The stars
 
@@ -63,17 +66,17 @@ one with [#2480](https://github.com/Baryon-Lang/Baryon/pull/2480) and
 
 | 1,000 stars | AstroPy, 4 processes | Baryon, 4 cores | AstroPy, 1 core | Baryon, 1 core |
 | --- | --- | --- | --- | --- |
-| **Whole run** | **1,020 s** | **625 s** | **@A1@ s** | **@B1@ s** |
-| Per star | 1.02 s | 0.63 s | @A1S@ s | @B1S@ s |
-| Read the files | 10.4 s | 3.9 s | @A1R@ s | @B1R@ s |
-| Clean and flatten | 2.7 s | 5.8 s | @A1C@ s | @B1C@ s |
-| Wave search | 78.6 s | 39.9 s | @A1W@ s | @B1W@ s |
-| Transit search | 3,982 s | 2,447 s | @A1X@ s | @B1X@ s |
+| **Whole run** | **1,020 s** | **625 s** | **4,070 s** | **@B1@ s** |
+| Per star | 1.02 s | 0.63 s | 4.07 s | @B1S@ s |
+| Read the files | 10.4 s | 3.9 s | 10.4 s | @B1R@ s |
+| Clean and flatten | 2.7 s | 5.8 s | 2.7 s | @B1C@ s |
+| Wave search | 78.6 s | 39.9 s | 75.0 s | @B1W@ s |
+| Transit search | 3,982 s | 2,447 s | 3,981 s | @B1X@ s |
 
 The steps are summed over the cores, so on four cores they add up to about four times the run.
 Each column is the fastest of its runs: two for AstroPy on four processes, three for Baryon on
 four cores, one each on one core. The machine is shared, and its speed moved by about a tenth
-between runs.
+between runs. During both one-core runs its other cores did other work.
 
 - **On four cores Baryon takes 61% of the time** that AstroPy takes on four processes, which is
   how an astronomer would run 20,000 independent stars. Against the AstroPy program as first
@@ -84,6 +87,8 @@ between runs.
   keeps AstroPy's bits, and one division for each point and period.
 - **Cleaning is slower than SciPy's.** The running median, 721 points wide, moves many values for
   each new point, where SciPy keeps two heaps. It costs about half a second of the run.
+  [#2639](https://github.com/Baryon-Lang/Baryon/pull/2639), after these timings, takes a star's
+  median from 3.4 ms to 1.6, against SciPy's 1.2.
 
 ## Accuracy
 
@@ -96,22 +101,42 @@ on four.
 **Planted transits.** 500 transits of known period (0.6 to 12 days), depth and length, rounded as
 a star like the Sun makes them, in the real light curves of quiet stars:
 
-| Signal to noise | Planted | Found by both programs | Found by Baryon with a finer grid |
-| --- | --- | --- | --- |
-| 5 to 8 | 96 | 30 | 29 |
-| 8 to 11 | 112 | 96 | 95 |
-| 11 to 14 | 94 | 89 | 89 |
-| 14 to 17 | 100 | 100 | 100 |
-| 17 to 20 | 98 | 98 | 98 |
-| All | 500 | 413 | 411 |
+| Signal to noise | Planted | Found by both programs | Both, with `--objective snr` | Baryon, with a finer grid |
+| --- | --- | --- | --- | --- |
+| 5 to 8 | 96 | 30 | 44 | 29 |
+| 8 to 11 | 112 | 96 | 104 | 95 |
+| 11 to 14 | 94 | 89 | 91 | 89 |
+| 14 to 17 | 100 | 100 | 100 | 100 |
+| 17 to 20 | 98 | 98 | 98 | 98 |
+| All | 500 | 413 | 437 | 411 |
 
 A transit counts as found when its period stays within the transit's length of the true one over
-the whole sector and its middle falls within one length of the true middle. Six more came out at a
-multiple of their period. For those found, two thirds of the periods are within about 0.05% of the
-true ones. Depths come out 10% too shallow at the median: a flat box is fitted to a rounded dip, and
-the running median, which bends a little into each transit, probably takes some more.
+the whole sector and its middle falls within one length of the true middle. Half or twice the
+period does not count: six more came out at such a multiple. For those found, two thirds of the
+periods are within about 0.05% of the true ones. Depths come out 10% too shallow at the median: a
+flat box is fitted to a rounded dip, and the running median, which bends a little into each
+transit, probably takes some more.
 
-**A finer grid finds no more planets.** Baryon's last column spaced the trial periods at 0.53 of
+**Ranking dips by signal to noise finds no more planets in practice.** AstroPy's default objective,
+the likelihood, overrates a box that covers much of a short period, and some weak planets lose to
+one. `--objective snr`, an option of AstroPy's that both programs have, ranks each dip by its depth
+over its error, and the right period comes out on top for 437 transits instead of 413. But it also
+gives stars without a planet stronger dips. Counted above a least signal to noise, which any search
+needs, the two rankings are about equal:
+
+| Signal to noise above | Default: planted found | Default: false dips | `snr`: planted found | `snr`: false dips |
+| --- | --- | --- | --- | --- |
+| no limit | 413 | 563 | 437 | 563 |
+| 7 | 380 | 37 | 388 | 53 |
+| 8 | 346 | 16 | 351 | 23 |
+| 9 | 303 | 7 | 307 | 12 |
+
+The false dips are the strongest of each of the 563 quiet stars that the transits were planted in,
+searched with nothing planted. Those stars were chosen from the default search, which favours it a
+little: none has a dip above 10 there. The option takes both programs longer ([BLS
+cost](../../../docs/reference/astrobaryon-bls.md#cost)), and the timings here use the default.
+
+**Nor does a finer grid.** The last column of the first table spaced the trial periods at 0.53 of
 AstroPy's step, to spend the time it saves. The weak transits are lost in the noise, not between
 trial periods, so Baryon's speed buys more stars in the same time, not better answers for each.
 More trial lengths were not tried.

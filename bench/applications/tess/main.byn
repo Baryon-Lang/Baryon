@@ -26,6 +26,8 @@ class Options(Struct, Fields):
     """The FITS table to write, one row per star."""
     period_step: f64 = 1.0
     """The step between trial transit periods, over AstroPy's own."""
+    objective: str = "likelihood"
+    """How transits are ranked: AstroPy's "likelihood" or "snr", the depth over its error."""
     figure: str | None = None
     """List the stars that may have a planet and draw the six strongest here (.png, .svg)."""
     stars: list[int] = []
@@ -41,12 +43,12 @@ class Seconds(Struct, Copy):
     box: f64  # box least squares and its statistics
 
 
-def search(path: str, tic: i64, period_step: f64) -> Raises[
+def search(path: str, tic: i64, period_step: f64, objective: str) -> Raises[
     tuple[Star, Seconds], OSError | ValueError | RuntimeError | LinAlgError
 ]:
     """Searches the light curve at `path`, of star `tic`, with trial transit periods
-    `period_step` times AstroPy's step apart. Raises what the file or a step of the search
-    raises, such as `ValueError` for a star with no good points."""
+    `period_step` times AstroPy's step apart, ranked by `objective`. Raises what
+    the file or a step of the search raises, such as `ValueError` for a star with no good points."""
     start = time.perf_counter()
     lc: DataFrame[LightCurve] = fits.getdata(path, 1)
     read = time.perf_counter()
@@ -69,7 +71,11 @@ def search(path: str, tic: i64, period_step: f64) -> Raises[
         curve.t[curve.kept], curve.flat[curve.kept], curve.error[curve.kept]
     )
     found = bls.autopower(
-        durations, minimum_period=0.5, maximum_period=13.0, frequency_factor=period_step
+        durations,
+        objective=objective,
+        minimum_period=0.5,
+        maximum_period=13.0,
+        frequency_factor=period_step,
     )
     best = found.power.argmax()
     stats = bls.compute_stats(found.period[best], found.duration[best], found.transit_time[best])
@@ -98,6 +104,7 @@ def main() -> Raises[None, OSError | ValueError | RuntimeError]:
     options = argparse.parse_args(Options)
     directory = options.directory.copy()
     period_step = options.period_step
+    objective = options.objective.copy()
     names = sorted([name.copy() for name in os.listdir(directory) if name.endswith("_lc.fits")])
     # A name reads `tess<start>-s<sector>-<TIC number>-<run>-s_lc.fits`.
     tics = [int(name.split("-")[2]) for name in names]
@@ -110,7 +117,7 @@ def main() -> Raises[None, OSError | ValueError | RuntimeError]:
     failed = 0
     for i in prange(len(names)):
         try:
-            star, seconds = search(f"{directory}/{names[i]}", tics[i], period_step)
+            star, seconds = search(f"{directory}/{names[i]}", tics[i], period_step, objective)
             stars[i] = star
             read += seconds.read
             clean += seconds.clean

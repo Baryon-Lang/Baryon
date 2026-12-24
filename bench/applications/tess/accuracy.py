@@ -1,14 +1,17 @@
 """Holds the TESS period search's answers against the truth, for Baryon and AstroPy alike.
 
     python3 accuracy.py planted <truth.csv> <catalog.fits>...
+    python3 accuracy.py cuts <truth.csv> <default.fits> <plain.fits> <planted.fits>
     python3 accuracy.py nasa <nasa-detections.csv> <catalog.fits>...
     python3 accuracy.py waves <light curves> <baryon.fits> <astropy.fits> [--stars 40]
 
-`planted` counts the planted transits (`plant.py`) each catalog has at the right period and
-time, by how strong they are, and how close their periods, depths and lengths are. `nasa` does
-the same for the signals NASA's own search found in the sample (`detections.py`). `waves` works
-out the exact height of the Lomb-Scargle peak in 50-digit arithmetic for the stars where the two
-catalogs differ most, and says which program is closer. It needs `mpmath`.
+`planted` counts the planted transits (`plant.py`) each catalog has at the right period and time,
+by how strong they are, and how close their periods, depths and lengths are. `cuts` counts them
+again above some signals to noise, beside the dips the same search reports in stars with nothing
+planted. `nasa` does what `planted` does for the signals NASA's own search found in the sample
+(`detections.py`). `waves` works out the exact height of the Lomb-Scargle peak in 50-digit
+arithmetic for the stars where the two catalogs differ most, and says which program is closer. It
+needs `mpmath`.
 """
 
 import argparse
@@ -17,6 +20,8 @@ import pathlib
 
 import numpy as np
 from astropy.table import Table
+
+from plant import quiet
 
 BASELINE = 26.3  # days, from the first point of sector 20 to the last
 
@@ -76,6 +81,22 @@ def planted(truth, catalogs):
         for name, ours in [("period", "period"), ("depth", "depth"), ("length", "duration")]:
             errors = [star[ours] / row[name] - 1 for row, star in right]
             print(f"  {name:<7} off by", spread(errors))
+
+
+def cuts(truth, default, plain, planted_too):
+    """Prints, for some least signals to noise, how many planted transits a search finds and how
+    many dips it reports in the quiet stars of the catalog `default` with nothing planted in
+    them. `plain` is the search's catalog of the real light curves and `planted_too` its catalog
+    of the planted ones."""
+    stars = {int(star["tic"]): star for star in Table.read(planted_too)}
+    found = [star["depth_snr"] for row in rows(truth) for star in [stars[int(row["tic"])]]
+             if verdict(star, row["period"], row["middle"], row["length"]) == "yes"]
+    hosts = set(quiet(Table.read(default)))
+    false = [star["depth_snr"] for star in Table.read(plain) if int(star["tic"]) in hosts]
+    print(f"{planted_too}: {len(found)} found, {len(false)} quiet stars")
+    for least in [0, 7, 8, 9, 10]:
+        print(f"  signal to noise above {least:>2}: {sum(snr > least for snr in found)} found, "
+              f"{sum(snr > least for snr in false)} dips where nothing was planted")
 
 
 def nasa(truth, catalogs):
@@ -167,6 +188,9 @@ def main():
         kind = kinds.add_parser(name)
         kind.add_argument("truth", type=pathlib.Path)
         kind.add_argument("catalogs", nargs="+")
+    cut = kinds.add_parser("cuts")
+    for name in ["truth", "default", "plain", "planted_too"]:
+        cut.add_argument(name)
     wave = kinds.add_parser("waves")
     wave.add_argument("curves", type=pathlib.Path)
     wave.add_argument("baryon")
@@ -175,6 +199,8 @@ def main():
     args = parser.parse_args()
     if args.kind == "waves":
         waves(args.curves, args.baryon, args.astropy, args.stars)
+    elif args.kind == "cuts":
+        cuts(args.truth, args.default, args.plain, args.planted_too)
     else:
         {"planted": planted, "nasa": nasa}[args.kind](args.truth, args.catalogs)
 
