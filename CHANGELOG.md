@@ -1066,6 +1066,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/astrobaryon-wcs.md#mapping-points), roadmap 4.2.18.41).
 - `if __name__ == "__main__": main()` may end a file, as in Python
   ([Source files](docs/reference/syntax.md#source-files), roadmap 1.7.121.5).
+- **Units written as text in the program**, as AstroPy code writes them: `q.to("km / s")`,
+  `q.to_value("m")`, `5 * u.Unit("erg / (s cm2)")` and `u.Quantity("3 m/s")` are read while the
+  program is compiled, with the types and the speed of `u.km / u.s`, and a misspelled unit is an
+  error at the text ([Units written as text](docs/reference/units.md#units-written-as-text),
+  roadmap 3.35.9). `u.Quantity(21.1, u.cm)` may be a module-level constant.
 
 ### Changed
 
