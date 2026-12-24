@@ -12,7 +12,8 @@ Current limits:
   their units and properties; `to_string` and `wrap_at` are built for one angle only.
 """
 
-from astrobaryon.units import deg as _deg, hourangle as _hourangle, rad as _rad
+from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
+from astrobaryon.units import hourangle as _hourangle, rad as _rad
 from coordinates_angle_many import angles_to, angles_wrap
 from coordinates_angle_parts import checked_unit, made_angle
 from coordinates_angle_parts import precision_digits, wrap_or_full, wrapped_at
@@ -213,6 +214,185 @@ class Angle[V](Struct):
         wrap = angle_to(wrap_angle.value, wrap_angle.unit, self.unit)
         return made_angle(angle_wrap(self.value, self.unit, wrap), self.unit)
 
+    # Choosing among many angles, and comparing with a quantity (roadmap 4.2.18.18).
+
+    def __init__(self: Angle[f64], many: Angle[Array[f64, 1]], index: int):
+        """The angle of `many` at `index`. Internal: a program writes `many[index]`."""
+        self.value = many.value[index + len(many) if -len(many) <= index < 0 else index]
+        self.unit = many.unit.copy()
+
+    def __init__(self: Angle[Array[f64, 1]], many: Angle[Array[f64, 1]], places: Array[i64, 1]):
+        """The angles of `many` at `places`. Internal: a program writes `many[places]`."""
+        self.value = many.value[places]
+        self.unit = many.unit.copy()
+
+    def __len__(self: Angle[Array[f64, 1]]) -> int:
+        """How many angles there are."""
+        return self.value.shape[0]
+
+    def __getitem__(self: Angle[Array[f64, 1]], index: int) -> Angle[f64]:
+        """The angle at `index`; `-1` is the last."""
+        return Angle(self, index)
+
+    def __getitem__(self: Angle[Array[f64, 1]], rows: slice) -> Angle[Array[f64, 1]]:
+        """The angles in a range, `[1:3]`, holding an array of their own."""
+        return Angle(self, Array.arange(len(self))[rows].copy())
+
+    def __getitem__(self: Angle[Array[f64, 1]], mask: Array[bool, 1]) -> Angle[Array[f64, 1]]:
+        """The angles where `mask`, one `bool` for each, is true."""
+        return Angle(self, Array.arange(len(self))[mask])
+
+    def __getitem__(self: Angle[Array[f64, 1]], places: Array[i64, 1]) -> Angle[Array[f64, 1]]:
+        """The angles at `places`, in their order, such as a match's indices."""
+        return Angle(self, places)
+
+    @property
+    def arcmin(self: Angle[f64]) -> f64:
+        """The angle in minutes of arc."""
+        return self.quantity.to(_arcmin).value
+
+    @property
+    def arcminute(self: Angle[f64]) -> f64:
+        """`arcmin`, by AstroPy's longer name."""
+        return self.arcmin
+
+    @property
+    def arcsec(self: Angle[f64]) -> f64:
+        """The angle in seconds of arc."""
+        return self.quantity.to(_arcsec).value
+
+    @property
+    def arcsecond(self: Angle[f64]) -> f64:
+        """`arcsec`, by AstroPy's longer name."""
+        return self.arcsec
+
+    @property
+    def quantity(self: Angle[f64]) -> Quantity[_deg]:
+        """The angle in degrees as a quantity, which `.to(unit)` reads: AstroPy's
+        `.to(u.arcsec)` is written the same here."""
+        return self.degree * _deg
+
+    @property
+    def arcmin(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The angles in minutes of arc."""
+        return self.quantity.to(_arcmin).value
+
+    @property
+    def arcminute(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """`arcmin`, by AstroPy's longer name."""
+        return self.arcmin
+
+    @property
+    def arcsec(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The angles in seconds of arc."""
+        return self.quantity.to(_arcsec).value
+
+    @property
+    def arcsecond(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """`arcsec`, by AstroPy's longer name."""
+        return self.arcsec
+
+    @property
+    def quantity(self: Angle[Array[f64, 1]]) -> Quantity[Array[f64, 1], _deg]:
+        """The angles in degrees as a quantity, which `.to(unit)` reads."""
+        return self.degree * _deg
+
+    def __lt__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is less than `other`, a quantity in any unit of angle."""
+        return self.degree < other.value
+
+    def __lt__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is less than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree < other.value
+
+    def __le__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is at most `other`, a quantity in any unit of angle."""
+        return self.degree <= other.value
+
+    def __le__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is at most `other`, a quantity in any unit of angle: a mask."""
+        return self.degree <= other.value
+
+    def __gt__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is more than `other`, a quantity in any unit of angle."""
+        return self.degree > other.value
+
+    def __gt__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is more than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree > other.value
+
+    def __ge__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is at least `other`, a quantity in any unit of angle."""
+        return self.degree >= other.value
+
+    def __ge__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is at least `other`, a quantity in any unit of angle: a mask."""
+        return self.degree >= other.value
+
+    def __eq__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is equal to `other`, a quantity in any unit of angle."""
+        return self.degree == other.value
+
+    def __eq__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is equal to `other`, a quantity in any unit of angle: a mask."""
+        return self.degree == other.value
+
+    def __ne__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is other than `other`, a quantity in any unit of angle."""
+        return self.degree != other.value
+
+    def __ne__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is other than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree != other.value
+
+    def __lt__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is less than the angle `other`."""
+        return self.degree < other.degree
+
+    def __lt__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is less than the angle `other`: a mask."""
+        return self.degree < other.degree
+
+    def __le__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is at most the angle `other`."""
+        return self.degree <= other.degree
+
+    def __le__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is at most the angle `other`: a mask."""
+        return self.degree <= other.degree
+
+    def __gt__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is more than the angle `other`."""
+        return self.degree > other.degree
+
+    def __gt__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is more than the angle `other`: a mask."""
+        return self.degree > other.degree
+
+    def __ge__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is at least the angle `other`."""
+        return self.degree >= other.degree
+
+    def __ge__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is at least the angle `other`: a mask."""
+        return self.degree >= other.degree
+
+    def __eq__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is equal to the angle `other`."""
+        return self.degree == other.degree
+
+    def __eq__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is equal to the angle `other`: a mask."""
+        return self.degree == other.degree
+
+    def __ne__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is other than the angle `other`."""
+        return self.degree != other.degree
+
+    def __ne__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is other than the angle `other`: a mask."""
+        return self.degree != other.degree
+
 
 @default_types(f64)
 class Longitude[V](Struct):
@@ -409,3 +589,142 @@ class Longitude[V](Struct):
     def wrap_at(self: Longitude[f64], wrap_angle: Angle[f64]) -> Angle[f64]:
         """The longitude as an `Angle` wrapped at `wrap_angle`, as `Angle.wrap_at` wraps one."""
         return made_angle(self.value, self.unit).wrap_at(wrap_angle)
+
+    # Choosing among many longitudes, and comparing with a quantity (roadmap 4.2.18.18).
+
+    def __init__(self: Longitude[f64], many: Longitude[Array[f64, 1]], index: int):
+        """The longitude of `many` at `index`. Internal: a program writes `many[index]`."""
+        self.value = many.value[index + len(many) if -len(many) <= index < 0 else index]
+        self.unit = many.unit.copy()
+        self.wrap_angle = made_angle(many.wrap_angle.value, many.wrap_angle.unit)
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], many: Longitude[Array[f64, 1]], places: Array[i64, 1],
+    ):
+        """The longitudes of `many` at `places`. Internal: a program writes `many[places]`."""
+        self.value = many.value[places]
+        self.unit = many.unit.copy()
+        self.wrap_angle = made_angle(many.wrap_angle.value, many.wrap_angle.unit)
+
+    def __len__(self: Longitude[Array[f64, 1]]) -> int:
+        """How many longitudes there are."""
+        return self.value.shape[0]
+
+    def __getitem__(self: Longitude[Array[f64, 1]], index: int) -> Longitude[f64]:
+        """The longitude at `index`; `-1` is the last."""
+        return Longitude(self, index)
+
+    def __getitem__(self: Longitude[Array[f64, 1]], rows: slice) -> Longitude[Array[f64, 1]]:
+        """The longitudes in a range, `[1:3]`, holding an array of their own."""
+        return Longitude(self, Array.arange(len(self))[rows].copy())
+
+    def __getitem__(
+        self: Longitude[Array[f64, 1]], mask: Array[bool, 1],
+    ) -> Longitude[Array[f64, 1]]:
+        """The longitudes where `mask`, one `bool` for each, is true."""
+        return Longitude(self, Array.arange(len(self))[mask])
+
+    def __getitem__(
+        self: Longitude[Array[f64, 1]], places: Array[i64, 1],
+    ) -> Longitude[Array[f64, 1]]:
+        """The longitudes at `places`, in their order, such as a match's indices."""
+        return Longitude(self, places)
+
+    @property
+    def arcmin(self: Longitude[f64]) -> f64:
+        """The longitude in minutes of arc."""
+        return self.quantity.to(_arcmin).value
+
+    @property
+    def arcminute(self: Longitude[f64]) -> f64:
+        """`arcmin`, by AstroPy's longer name."""
+        return self.arcmin
+
+    @property
+    def arcsec(self: Longitude[f64]) -> f64:
+        """The longitude in seconds of arc."""
+        return self.quantity.to(_arcsec).value
+
+    @property
+    def arcsecond(self: Longitude[f64]) -> f64:
+        """`arcsec`, by AstroPy's longer name."""
+        return self.arcsec
+
+    @property
+    def quantity(self: Longitude[f64]) -> Quantity[_deg]:
+        """The longitude in degrees as a quantity, which `.to(unit)` reads: AstroPy's
+        `.to(u.arcsec)` is written the same here."""
+        return self.degree * _deg
+
+    @property
+    def arcmin(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The longitudes in minutes of arc."""
+        return self.quantity.to(_arcmin).value
+
+    @property
+    def arcminute(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """`arcmin`, by AstroPy's longer name."""
+        return self.arcmin
+
+    @property
+    def arcsec(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The longitudes in seconds of arc."""
+        return self.quantity.to(_arcsec).value
+
+    @property
+    def arcsecond(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """`arcsec`, by AstroPy's longer name."""
+        return self.arcsec
+
+    @property
+    def quantity(self: Longitude[Array[f64, 1]]) -> Quantity[Array[f64, 1], _deg]:
+        """The longitudes in degrees as a quantity, which `.to(unit)` reads."""
+        return self.degree * _deg
+
+    def __lt__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is less than `other`, a quantity in any unit of angle."""
+        return self.degree < other.value
+
+    def __lt__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is less than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree < other.value
+
+    def __le__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is at most `other`, a quantity in any unit of angle."""
+        return self.degree <= other.value
+
+    def __le__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is at most `other`, a quantity in any unit of angle: a mask."""
+        return self.degree <= other.value
+
+    def __gt__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is more than `other`, a quantity in any unit of angle."""
+        return self.degree > other.value
+
+    def __gt__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is more than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree > other.value
+
+    def __ge__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is at least `other`, a quantity in any unit of angle."""
+        return self.degree >= other.value
+
+    def __ge__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is at least `other`, a quantity in any unit of angle: a mask."""
+        return self.degree >= other.value
+
+    def __eq__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is equal to `other`, a quantity in any unit of angle."""
+        return self.degree == other.value
+
+    def __eq__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is equal to `other`, a quantity in any unit of angle: a mask."""
+        return self.degree == other.value
+
+    def __ne__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is other than `other`, a quantity in any unit of angle."""
+        return self.degree != other.value
+
+    def __ne__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is other than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree != other.value

@@ -17,12 +17,12 @@ from coordinates_dated import DatedFrame
 from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
 from coordinates_dated_paths import OBSTIME, Held, negative_distance
-from coordinates_frame_paths import FrameStep, PathEnds
+from coordinates_frame_paths import FrameStep
 from coordinates_frames import ICRS_FRAME
 from coordinates_lengths import LENGTH_PC
 from coordinates_sky_parts import equinox_time, has_rates, held_length, held_parsecs, moved_place
 from coordinates_sky_parts import turned, unit_name
-from coordinates_sky_paths import ManyPaths
+from coordinates_sky_paths import ManyPaths, path_for_all
 from astrobaryon_frames import space_motion_full
 from erfa import ErfaError
 from math import isnan, nan, sin
@@ -69,9 +69,7 @@ def turned_many(
 
 def turned_alike(h: HeldMany, step: FrameStep, part_velocity: bool) -> HeldMany:
     """Every position of `h` turned by the one `step`, as `turned_many` turns them."""
-    ends = PathEnds(ICRS_FRAME, 0.0, 0.0, ICRS_FRAME, 0.0, 0.0)
-    return turned_many(h, ManyPaths(ends, 0, None, None, None, None, False, [step]),
-                       part_velocity)
+    return turned_many(h, path_for_all([step]), part_velocity)
 
 
 def fk4_times(

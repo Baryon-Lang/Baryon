@@ -30,7 +30,7 @@ class hms_tuple[V](Struct):
 
     def __getitem__(self: hms_tuple[f64], index: int) -> f64:
         """The hours, minutes or seconds for 0, 1 or 2, from the end when negative."""
-        return [self.h, self.m, self.s][index + 3 if index < 0 else index]
+        return [self.h, self.m, self.s][index + 3 if -3 <= index < 0 else index]
 
 
 @default_types(f64)
@@ -44,7 +44,7 @@ class dms_tuple[V](Struct):
 
     def __getitem__(self: dms_tuple[f64], index: int) -> f64:
         """The degrees, minutes or seconds for 0, 1 or 2, from the end when negative."""
-        return [self.d, self.m, self.s][index + 3 if index < 0 else index]
+        return [self.d, self.m, self.s][index + 3 if -3 <= index < 0 else index]
 
 
 @default_types(f64)
@@ -59,7 +59,7 @@ class signed_dms_tuple[V](Struct):
 
     def __getitem__(self: signed_dms_tuple[f64], index: int) -> f64:
         """The sign, degrees, minutes or seconds for 0 to 3, from the end when negative."""
-        return [self.sign, self.d, self.m, self.s][index + 4 if index < 0 else index]
+        return [self.sign, self.d, self.m, self.s][index + 4 if -4 <= index < 0 else index]
 
 
 def _split(a: f64) -> tuple[f64, f64, f64]:
