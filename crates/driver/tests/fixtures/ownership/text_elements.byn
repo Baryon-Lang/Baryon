@@ -26,6 +26,12 @@ def text_elements_set():
     names = labels[1:]
     relabel(names, text)
     print(text, len(names), names[2])
+    names[0] = text
+    names[1] = names[0]
+    names[2] = f"last{3}"
+    notes[0] = names[1]
+    notes[1] = None
+    print(text, [name.copy() for name in names], notes)
 
 
 # site: text_elements_chosen once

@@ -73,9 +73,9 @@ This prints `1.5 None 2.5`, then `4.0`.
 - **An index out of range stops the program**, as it does for any array.
 - **`bids[i] = 2.0` and `bids[i] = None` change one element** of an array of numbers or
   `bool`s, and take any `f64 | None`. So does every element a mask, positions, a list or
-  a slice chooses: `bids[bids > 100.0] = None`, `bids[1:3] = 0.0`. One element of text
-  cannot be assigned, but all that a mask chooses can, `names[names == "?"] = None`, as in
-  [an array of text](text-arrays.md#setting-elements).
+  a slice chooses: `bids[bids > 100.0] = None`, `bids[1:3] = 0.0`. Elements of text are set
+  the same way, `names[0] = "x"` and `names[names == "?"] = None`, at the cost that
+  [an array of text](text-arrays.md#setting-elements) gives.
 - **A `for` loop gives each element in turn**, an `f64 | None` here, alone or inside
   `enumerate`, `zip` and `reversed`, and in a comprehension:
   `[bid for bid in bids if bid is not None]`. The array is borrowed for the loop, as any
@@ -423,7 +423,7 @@ Each of these is a compile error that names what an array with missing values ha
   tuple, `held[0] += 1.0`;
 - methods other than `isna`, `notna`, `dropna`, `fillna`, `copy`, `argsort`, `unique`,
   `nunique`, `isin`, `count`, `sum`, `mean`, `min`, `max`, `var` and `std`;
-- assigning one element of text, where all that a mask chooses can be;
+- `+=` on an element of text;
 - one as a struct field;
 - more than one dimension: `Array[f64 | None, 2]`.
 

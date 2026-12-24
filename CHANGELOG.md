@@ -839,9 +839,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   names, sort only its distinct texts: for 300,000 rows with 200 names a `mean` by name takes 6 ms,
   from 53, and a sort by name 28 ms, from 76
   ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.37).
-- Set elements of an array of text: `names[names == "?"] = "unknown"`, `names[1:3] = "x"` or
-  `names[mask] = other[mask]`, and `None` where the array may hold it. One element alone stays an
-  error ([Arrays of text](docs/reference/text-arrays.md#setting-elements), roadmap 3.24.3).
 - **Functions of quantities**, as in AstroPy: `math.sqrt(G * M / r)`, `math.sin(30.0 * u.deg)`,
   `math.exp(-h * nu / (k * T))`, `min`, `max`, `round`, `%` and `//` of values with a unit, and an
   array's `var`, `dot` and `clip`. `q.si`, `q.cgs` and `q.decompose()` change the system of units,
@@ -942,6 +939,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   tables section by section (roadmap 4.2.6.21).
 - **`a.reshape(3, -1)`** works out the length written as `-1` from the others, as in NumPy
   ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape), roadmap 1.14.34).
+- Set elements of an array of text: `names[names == "?"] = "unknown"`, `names[1:3] = "x"` or
+  `names[mask] = other[mask]`, one element, `names[0] = "x"`, and `None` where the array may hold
+  it ([Arrays of text](docs/reference/text-arrays.md#setting-elements), roadmap 3.24.3 and 3.24.7).
 
 ### Changed
 
