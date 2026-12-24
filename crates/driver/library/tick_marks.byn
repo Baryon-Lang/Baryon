@@ -1,0 +1,129 @@
+"""The `tick_marks` library file: ticks that point into the axes, stand on the far edges too or
+divide an even axis further, as matplotlib's `tick_params` and `minorticks_on` ask (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot, so
+a program's own `tick_marks.byn` is never hidden by it.
+
+`axis` draws the outer part of the ticks at the bottom and the left, with their labels.
+`draw_tick_marks` draws the rest, only in programs that ask for it.
+"""
+
+from artist import View
+from axis import MINOR_LENGTH, TICK_LENGTH, XAxis, YAxis, is_shown
+from backend_bases import RendererBase
+from math import log10
+
+
+class Marks(Struct, Copy):
+    """How the major ticks of one axis stand, or its minor ones."""
+
+    outside: f64 = 1.0  # how much of a tick points away from the axes, from 0 to 1
+    inside: f64 = 0.0  # how much points into them
+    near: bool = True  # whether they stand on the bottom or left edge
+    far: bool = False  # whether they stand on the top or right edge
+
+    def outer(self: Self) -> f64:
+        """The part of a tick outside the bottom or left edge, which `axis` draws."""
+        return self.outside if self.near else 0.0
+
+
+class TickStyle(Struct, Copy):
+    """How the ticks of one axis are drawn."""
+
+    major: Marks  # the ticks with labels
+    minor: Marks  # the shorter ones between them
+    divided: bool = False  # whether an even axis has minor ticks
+
+    def outward(self: Self) -> tuple[f64, f64]:
+        """The parts of major and minor ticks that `axis` draws."""
+        return (self.major.outer(), self.minor.outer())
+
+
+def tick_style() -> TickStyle:
+    """matplotlib's default: ticks outside the bottom and the left, minor ones on logarithmic axes
+    alone."""
+    return TickStyle(Marks(), Marks())
+
+
+def restyled(marks: Marks, direction: str, near: bool | None, far: bool | None) -> Marks:
+    """`marks` as `tick_params` changes them: `""` and `None` leave a setting as it is. Panics on a
+    `direction` that is not one."""
+    outside, inside = (marks.outside, marks.inside)
+    if direction != "":
+        known = direction in ["in", "out", "inout"]
+        assert known, f"{direction!r} is not a direction: use 'in', 'out' or 'inout'"
+        outside = 0.5 if direction == "inout" else (1.0 if direction == "out" else 0.0)
+        inside = 1.0 - outside
+    return Marks(
+        outside, inside, marks.near if near is None else near, marks.far if far is None else far
+    )
+
+
+def between(majors: list[f64], low: f64, high: f64) -> list[f64]:
+    """The minor ticks of an even axis from `low` to `high`, as matplotlib's `AutoMinorLocator`
+    places them: each step between `majors` in five when it is 1, 2.5 or 5 times a power of ten, or
+    else in four; none with fewer than two of them."""
+    if len(majors) < 2:
+        return []
+    step = majors[1] - majors[0]
+    digits = 10.0 ** (log10(abs(step)) % 1.0)
+    fifths = False
+    for whole in [1.0, 2.5, 5.0, 10.0]:
+        fifths = fifths or abs(digits - whole) < 1e-5 * whole
+    parts = 5 if fifths else 4
+    small = step / f64(parts)
+    first = int(round((low - majors[0]) / small))
+    last = int(round((high - majors[0]) / small))
+    found: list[f64] = []
+    for k in range(min(first, last), max(first, last) + 1):
+        if k % parts != 0:
+            found.append(majors[0] + f64(k) * small)
+    return found
+
+
+def draw_tick_marks[R: RendererBase](
+    styles: tuple[TickStyle, TickStyle], xaxis: XAxis, yaxis: YAxis, view: View, renderer: InOut[R]
+) -> None:
+    """Draws the ticks of `xaxis` and `yaxis` that `styles` ask for and `axis` leaves out."""
+    for along_x in [True, False]:
+        style = styles[0] if along_x else styles[1]
+        log = view.log_x if along_x else view.log_y
+        low, high = (view.x0, view.x1) if along_x else (view.y0, view.y1)
+        majors = xaxis.get_majorticklocs() if along_x else yaxis.get_majorticklocs()
+        minors = xaxis.get_minorticklocs() if along_x else yaxis.get_minorticklocs()
+        even = style.divided and not log
+        if even:
+            minors = between(majors, low, high)
+        for k in range(len(majors) + len(minors)):
+            major = k < len(majors)
+            value = majors[k] if major else minors[k - len(majors)]
+            if not is_shown(value, low, high, log):
+                continue
+            marks = style.major if major else style.minor
+            length = TICK_LENGTH if major else MINOR_LENGTH
+            width = 0.8 if major else 0.6
+            at = view.to_x(Array([value]))[0] if along_x else view.to_y(Array([value]))[0]
+            inside = length * marks.inside
+            outside = length * marks.outside
+            if marks.near:
+                drawn = outside if even and not major else 0.0
+                edge, inwards = (view.bottom, -1.0) if along_x else (view.left, 1.0)
+                _tick(at, edge - inwards * drawn, edge + inwards * inside, along_x, width, renderer)
+            if marks.far:
+                edge, inwards = (view.top, 1.0) if along_x else (view.right, -1.0)
+                start = edge - inwards * outside
+                _tick(at, start, edge + inwards * inside, along_x, width, renderer)
+
+
+def _tick[R: RendererBase](
+    at: f64, start: f64, end: f64, along_x: bool, width: f64, renderer: InOut[R]
+) -> None:
+    """Draws one tick from `start` to `end` across an axis, nothing when they are the same."""
+    if start == end:
+        return
+    along = Array([at, at])
+    across = Array([start, end])
+    if along_x:
+        renderer.draw_path(along, across, "#000000", width, [], "butt", 1.0, False)
+    else:
+        renderer.draw_path(across, along, "#000000", width, [], "butt", 1.0, False)

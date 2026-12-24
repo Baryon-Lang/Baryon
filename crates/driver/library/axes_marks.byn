@@ -9,10 +9,13 @@ cannot, so a program's own `axes_marks.byn` is never hidden by it.
 """
 
 from annotation import Annotation, FancyArrowPatch, FancyBboxPatch, check_annotation
-from artist import Artist, Kind, Text, check_alpha, dashes, drawn_size
+from artist import Artist, Kind, Text, check_alpha, dashes, drawn_size, histogram_bars
 from axes_base import AxesBase, axes_base
+from axes_extras import Steps, StyledTicks
 from colors import to_hex
 from math import inf, isfinite, nan
+from stats import histogram
+from tick_marks import TickStyle, restyled, tick_style
 
 
 class AxesMarks(Struct):
@@ -23,20 +26,21 @@ class AxesMarks(Struct):
 
     def text(
         self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
-        va: str = "baseline", color: str = "k",
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0,
     ) -> None:
         """Writes `s` at the data point `(x, y)`, `fontsize` points tall, as matplotlib's `text`:
         `ha` puts its `"left"`, `"center"` or `"right"` side at `x`, and `va` puts its
         `"baseline"`, `"bottom"`, `"center"` or `"top"` at `y`. The text is not clipped to the
         axes and leaves the range shown alone. It is black unless `color` says otherwise. A size
         below 1 is drawn at 1, as matplotlib draws it. Text at a NaN or infinite `x` or `y`
-        draws nothing, as in matplotlib. Panics on any other `ha` or `va`, or a NaN or infinite
+        draws nothing, as in matplotlib. `rotation=90` turns it to read upwards, and `ha` and `va`
+        then place it as turned. Panics on any other `ha`, `va` or `rotation`, or a NaN or infinite
         `fontsize`."""
-        self._extras.append(checked_text(x, y, s, fontsize, ha, va, color))
+        self._extras.append(checked_text(x, y, s, fontsize, ha, va, color, rotation))
 
     def text(
         self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
-        va: str = "baseline", color: str = "k", *, bbox: FancyBboxPatch,
+        va: str = "baseline", color: str = "k", *, bbox: FancyBboxPatch, rotation: f64 = 0.0,
     ) -> None:
         """`text` in a box, matplotlib's `bbox=dict(...)`:
         `ax.text(1.0, 2.0, "M31", bbox=plt.FancyBboxPatch(boxstyle="round", facecolor="w"))`. The
@@ -44,7 +48,7 @@ class AxesMarks(Struct):
         otherwise."""
         self.annotate(
             s, (x, y), annotation_clip=False, fontsize=fontsize, ha=ha, va=va, color=color,
-            bbox=bbox.copy(),
+            bbox=bbox.copy(), rotation=rotation,
         )
 
     def annotate(
@@ -52,7 +56,7 @@ class AxesMarks(Struct):
         xycoords: str = "data", textcoords: str | None = None,
         arrowprops: FancyArrowPatch | None = None, annotation_clip: bool | None = None, *,
         fontsize: f64 = 10.0, ha: str = "left", va: str = "baseline", color: str = "k",
-        bbox: FancyBboxPatch | None = None,
+        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0,
     ) -> None:
         """Writes `text` about the point `xy`, as matplotlib's `annotate`: at `xytext`, or at the
         point itself without one, and with `arrowprops` an arrow from the text to the point.
@@ -70,7 +74,7 @@ class AxesMarks(Struct):
         arguments are `text`'s. The range shown does not change. Panics on what matplotlib raises
         `ValueError` for, and on an arrow or box style that `byplot` lacks."""
         place = xy if xytext is None else xytext
-        said = checked_text(place[0], place[1], text, fontsize, ha, va, color)
+        said = checked_text(place[0], place[1], text, fontsize, ha, va, color, rotation)
         arrow: FancyArrowPatch | None = None
         if arrowprops is not None:
             arrow = arrowprops.copy()
@@ -196,6 +200,242 @@ class AxesMarks(Struct):
         at = Array([x])
         self.vlines(at, ymin, ymax, colors, linestyles, label, linewidth=linewidth, alpha=alpha)
 
+    def bar(
+        self: InOut[Self], x: Array[f64, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """Draws a bar from 0 to `height[i]` centred on each `x[i]`, `width` wide, as
+        matplotlib's `bar`, at opacity `alpha`; a negative height hangs below 0. With `edgecolor`
+        each has an edge `linewidth` points wide, which `alpha` leaves opaque. A bar whose
+        place, height or width is NaN or infinite draws nothing, as in matplotlib. Copies its
+        arguments. Panics when `x` and `height` differ in length, `color` is not a color or
+        `alpha` is outside 0 to 1."""
+        assert len(x) == len(height), "bar needs x and height of the same length"
+        check_alpha(alpha)
+        hue = self._color(color, False)
+        edge = "none" if edgecolor == "" else to_hex(edgecolor)
+        self.artists.append(
+            Artist(
+                Kind.BARS, x - 0.5 * width, height.copy(), Array.fill(len(x), width),
+                hue, drawn_size(linewidth) if edge != "none" else 0.0, [], "", 0.0, label.copy(),
+                alpha, turn=1, edge=edge,
+            )
+        )
+
+    def bar(
+        self: InOut[Self], x: list[str], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` over named categories, as matplotlib draws them: the first name at 0, the next
+        at 1 and so on, each written under its bar. A name used in an earlier call on these axes
+        keeps its place, so two sets of bars line up."""
+        self.bar(
+            self._places(x), height, width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: list[str], height: list[f64], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` of numbers in a list over named categories."""
+        self.bar(
+            x, Array(height), width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: list[str], height: Array[i64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` of whole numbers, such as counts, over named categories."""
+        self.bar(
+            x, height.astype(f64), width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: list[f64], height: list[f64], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` of numbers in lists."""
+        self.bar(
+            Array(x), Array(height), width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: Array[i64, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` over whole numbers."""
+        self.bar(
+            x.astype(f64), height, width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def hist(
+        self: InOut[Self], x: Array[f64, 1], bins: int = 10, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Draws the histogram of `x` in `bins` equal bins from its smallest to its largest
+        element, as matplotlib's `hist`, and returns the counts and the `bins + 1` edges, which
+        `stats.histogram` computes with NumPy's bits. `density` divides each count by the number
+        of elements and the width of its bin, so the bars' areas add up to 1, and returns those.
+        `alpha` is the bars' opacity. `histtype="step"` draws the outline of them all, unfilled, in
+        `color`, `"stepfilled"` fills it, and `edgecolor` is `bar`'s, or that outline's color.
+        matplotlib returns its bars too, as a third value; here they stay in the axes. Panics as `stats.histogram` does, on fewer than one bin or a NaN or
+        infinite element, on an `alpha` outside 0 to 1, and on any other `histtype`."""
+        counts, edges = histogram(x, bins)
+        return self._bins(
+            counts, edges, color, label, density, alpha, histtype, edgecolor, linewidth
+        )
+
+    def hist(
+        self: InOut[Self], x: Array[f64, 1], bins: Array[f64, 1], color: str = "",
+        label: str = "", density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` in the bins between the edges `bins`, which need not be of one width. An element
+        outside them all is not counted, and does not count for `density` either. Panics on edges
+        that do not rise."""
+        counts, edges = histogram(x, bins)
+        return self._bins(
+            counts, edges, color, label, density, alpha, histtype, edgecolor, linewidth
+        )
+
+    def hist(
+        self: InOut[Self], x: Array[i64, 1], bins: int = 10, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of whole numbers."""
+        return self.hist(
+            x.astype(f64), bins, color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def hist(
+        self: InOut[Self], x: list[f64], bins: int = 10, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of numbers in a list."""
+        return self.hist(
+            Array(x), bins, color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def hist(
+        self: InOut[Self], x: Array[f64, 1], bins: list[f64], color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` between the edges of a list, as in `bins=[0, 1, 2, 5]`."""
+        return self.hist(
+            x, Array(bins), color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def _bins(
+        self: InOut[Self], counts: Array[int, 1], edges: Array[f64, 1], color: str, label: str,
+        density: bool, alpha: f64, histtype: str, edgecolor: str, linewidth: f64,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Draws the bars of a histogram and returns their heights and edges, as `hist` does."""
+        check_alpha(alpha)
+        heights = counts.astype(f64)
+        if density:
+            total = heights.sum()
+            for k in range(len(heights)):
+                heights[k] = heights[k] / (edges[k + 1] - edges[k]) / total
+        known = histtype in ["bar", "step", "stepfilled"]
+        assert known, f"{histtype!r} is not a histtype: use 'bar', 'step' or 'stepfilled'"
+        hue = self._color(color, False)
+        edge = "none" if edgecolor == "" else to_hex(edgecolor)
+        if histtype != "step":
+            bars = histogram_bars(heights, edges, hue, label)
+            bars.alpha = alpha
+            if histtype == "bar" and edge != "none":
+                bars.edge = edge.copy()
+                bars.linewidth = drawn_size(linewidth)
+            self.artists.append(bars)
+        if histtype == "step" or (histtype == "stepfilled" and edge != "none"):
+            line = hue if edge == "none" else edge
+            outline = histogram_bars(heights, edges, line, label if histtype == "step" else "")
+            outline.kind = Kind.STEPS
+            outline.alpha = alpha
+            outline.linewidth = drawn_size(linewidth)
+            self._extras.append(Steps(len(self.artists)))
+            self.artists.append(outline)
+        return (heights, edges.copy())
+
+    def tick_params(
+        self: InOut[Self], axis: str = "both", *, which: str = "major", direction: str = "",
+        bottom: bool | None = None, top: bool | None = None, left: bool | None = None,
+        right: bool | None = None, labelbottom: bool | None = None, labelleft: bool | None = None,
+    ) -> None:
+        """Changes how the ticks are drawn, as matplotlib's `tick_params`: `direction` points them
+        `"in"`, `"out"` or `"inout"`; `bottom`, `top`, `left` and `right` say which edges have them,
+        and `labelbottom=False` and `labelleft=False` leave out the numbers. `which` is `"major"`,
+        `"minor"` or `"both"`, and `axis` `"x"`, `"y"` or `"both"`. What is left out stays as it is.
+        Panics on any other text."""
+        assert axis in ["both", "x", "y"], "tick_params's axis must be 'x', 'y' or 'both'"
+        known = which in ["both", "major", "minor"]
+        assert known, "tick_params's which must be 'major', 'minor' or 'both'"
+        x, y = self._tick_styles()
+        if which != "minor":
+            if axis != "y":
+                x.major = restyled(x.major, direction, bottom, top)
+            if axis != "x":
+                y.major = restyled(y.major, direction, left, right)
+        if which != "major":
+            if axis != "y":
+                x.minor = restyled(x.minor, direction, bottom, top)
+            if axis != "x":
+                y.minor = restyled(y.minor, direction, left, right)
+        self._style_ticks(x, y)
+        if labelbottom is not None and axis != "y":
+            self._bare_x = not labelbottom
+        if labelleft is not None and axis != "x":
+            self._bare_y = not labelleft
+
+    def minorticks_on(self: InOut[Self]) -> None:
+        """Draws minor ticks on even axes too, four or three between two numbers, as matplotlib's
+        `minorticks_on`. A logarithmic axis always has them."""
+        x, y = self._tick_styles()
+        x.divided = True
+        y.divided = True
+        self._style_ticks(x, y)
+
+    def _tick_styles(self: Self) -> tuple[TickStyle, TickStyle]:
+        """How the ticks of the x and the y axis are drawn so far."""
+        for extra in self._extras:
+            match extra:
+                case StyledTicks() as ticks:
+                    return (ticks.x, ticks.y)
+                case _:
+                    pass
+        return (tick_style(), tick_style())
+
+    def _style_ticks(self: InOut[Self], x: TickStyle, y: TickStyle) -> None:
+        """Draws the ticks of the x and the y axis as `x` and `y` say from now on."""
+        self._outward = (x.outward(), y.outward())
+        for i in range(len(self._extras)):
+            match self._extras[i]:
+                case StyledTicks():
+                    self._extras[i] = StyledTicks(x, y)
+                    return
+                case _:
+                    pass
+        self._extras.append(StyledTicks(x, y))
+
 
 def axes_marks() -> AxesMarks:
     """An axes with nothing drawn on it."""
@@ -203,16 +443,18 @@ def axes_marks() -> AxesMarks:
 
 
 def checked_text(
-    x: f64, y: f64, text: str, fontsize: f64, ha: str, va: str, color: str
+    x: f64, y: f64, text: str, fontsize: f64, ha: str, va: str, color: str, rotation: f64
 ) -> Text:
-    """The `Text` that `Axes.text` writes. Panics on an alignment, size or color it lacks."""
+    """The `Text` that `Axes.text` writes. Panics on an alignment, size, color or angle it lacks."""
     across = ha == "left" or ha == "center" or ha == "right"
     assert across, f"{ha!r} is not a horizontal alignment: use 'left', 'center' or 'right'"
     assert fontsize < inf, f"fontsize ({fontsize}) is not a size"
     up = va == "baseline" or va == "bottom" or va == "center" or va == "top"
     assert up, f"{va!r} is not a vertical alignment: 'baseline', 'bottom', 'center' or 'top'"
+    turned = rotation == 90.0
+    assert turned or rotation == 0.0, f"text is turned by 0 or 90 degrees, not {rotation}"
     size = max(fontsize, 1.0)
-    return Text(x, y, text.copy(), size, ha.copy(), va.copy(), to_hex(color))
+    return Text(x, y, text.copy(), size, ha.copy(), va.copy(), to_hex(color), turned)
 
 
 def _band(

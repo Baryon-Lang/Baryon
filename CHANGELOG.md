@@ -150,6 +150,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   matplotlib's form, is an error that writes its keys the new way. A `"\n"` in `ax.text` starts a
   new line, where it drew an empty box
   ([Text with an arrow or a box](docs/reference/plot-annotations.md), roadmap 3.15.17).
+- **Plots look as journals ask**: `ax.tick_params(direction="in", top=True, right=True)`,
+  `ax.minorticks_on()`, `fig.subplots_adjust(hspace=0)`, `ax.legend(frameon=False, fontsize=8)`,
+  `ax.hist(x, histtype="step")`, bars with an `edgecolor`, `ax.text(..., rotation=90)`, star markers
+  `"*"`, and contour `levels` in a list
+  ([Laying plots out](docs/reference/plot-layout.md#ticks), roadmap 3.15.18).
 - **Plots take lists and whole numbers** where scripts give them most:
   `ax.plot([1, 2, 4], [1, 4, 16])`, `ax.bar(names, counts)`, `ax.hist(counts)`,
   `ax.imshow(spins)`, `ax.set_xticks([0, 5, 10])`; and `hist` and `stats.histogram` count between

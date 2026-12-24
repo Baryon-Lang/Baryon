@@ -12,7 +12,8 @@ LINE_HEIGHT: Final = 1.2  # from one line of several to the next, in font sizes:
 
 
 class TextBox(Struct):
-    """The rectangle a text takes on the page, in points, and the baseline of its first line."""
+    """The rectangle a text takes on the page, in points, and the baseline of its first line: how
+    far down it is, or how far across for a text turned to read upwards."""
 
     left: f64  # its left edge
     top: f64  # its top edge
@@ -38,6 +39,8 @@ def text_box[R: RendererBase](text: Text, x: f64, y: f64, renderer: InOut[R]) ->
     count = len(lines)
     lead = 0.5 * (LINE_HEIGHT * text.size - tall) if count > 1 else 0.0
     whole = f64(count) * (tall + 2.0 * lead)
+    if text.upright:
+        width, whole = (whole, width)
     top = y - whole + below + lead  # the last line's baseline is at y
     if text.va == "bottom":
         top = y - whole
@@ -50,21 +53,24 @@ def text_box[R: RendererBase](text: Text, x: f64, y: f64, renderer: InOut[R]) ->
         left = x - 0.5 * width
     elif text.ha == "right":
         left = x - width
-    return TextBox(left, top, left + width, top + whole, top + lead + tall - below)
+    first = (left if text.upright else top) + lead + tall - below
+    return TextBox(left, top, left + width, top + whole, first)
 
 
 def draw_lines[R: RendererBase](text: Text, box: TextBox, renderer: InOut[R]) -> None:
-    """Writes `text` in its `box`, each line on the side of it that `ha` names."""
+    """Writes `text` in its `box`, each line on the side of it that `ha` names, where a text turned
+    upwards has its left side at the bottom."""
     anchor = "start"
-    x = box.left
+    along = box.bottom if text.upright else box.left
     if text.ha == "center":
         anchor = "middle"
-        x = 0.5 * (box.left + box.right)
+        along = 0.5 * (box.top + box.bottom if text.upright else box.left + box.right)
     elif text.ha == "right":
         anchor = "end"
-        x = box.right
+        along = box.top if text.upright else box.right
     lines = text.text.split("\n")
     for k in range(len(lines)):
         if lines[k] != "":
-            y = box.baseline + f64(k) * LINE_HEIGHT * text.size
-            renderer.draw_text(x, y, lines[k], text.size, anchor, False, text.color)
+            line = box.baseline + f64(k) * LINE_HEIGHT * text.size
+            x, y = (line, along) if text.upright else (along, line)
+            renderer.draw_text(x, y, lines[k], text.size, anchor, text.upright, text.color)

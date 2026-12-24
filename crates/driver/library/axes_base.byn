@@ -53,6 +53,8 @@ class AxesBase(Struct):
     xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
     ylog: bool  # whether the y axis is logarithmic
     _fit_box: bool  # whether the box is narrowed to give `_aspect`, or the range shown widened
+    _outward: tuple[tuple[f64, f64], tuple[f64, f64]]  # how much of a major and of a minor tick is
+    # outside the axes, for the x axis and for the y axis
     _hidden: bool  # whether `axis("off")` hides the box, the ticks and the labels
     _bare_x: bool  # whether the x axis's ticks have no numbers
     _bare_y: bool  # whether the y axis's ticks have no numbers
@@ -75,7 +77,8 @@ class AxesBase(Struct):
         `"dashed"`, `"dotted"` and `"dashdot"`, with dashes that grow with `linewidth` as
         matplotlib's do, or `""` or `"None"` for no line; left out, it is `fmt`'s, or `"-"`.
         `marker` puts a marker `markersize` points across at each point: `"o"`, `"."`, `"s"`,
-        `"^"`, `"v"`, `"D"`, `"+"`, `"x"`, `"_"` or `"|"`. `alpha` is the opacity, from 0 to 1.
+        `"^"`, `"v"`, `"<"`, `">"`, `"D"`, `"*"`, `"+"`, `"x"`, `"_"` or `"|"`. `alpha` is the
+        opacity, from 0 to 1.
         A point with a NaN or infinite coordinate breaks the line there, and a size or width that
         is negative, NaN or infinite draws nothing. Copies `x` and `y`, so they can change
         afterwards.
@@ -454,7 +457,7 @@ def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
         [], [], "", 12.0, "", "", None, None, 0, 0, [], None, None, None, None, 0.0, False, False,
-        False, False, True, False, False, False, False, False,
+        False, False, True, ((1.0, 1.0), (1.0, 1.0)), False, False, False, False, False,
     )
 
 

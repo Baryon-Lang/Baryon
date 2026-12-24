@@ -1,0 +1,34 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fig = plt.subplots(2, 3, figsize=(12.0, 7.0))
+    data = Array([1.0, 1.5, 1.6, 2.2, 2.4, 2.5, 3.1, 3.3, 4.8])
+    fig.axes[0].hist(data, bins=4, histtype="step", color="k", label="steps")
+    fig.axes[0].hist(data, bins=[1, 3, 5], alpha=0.5, edgecolor="r", linewidth=2, label="bars")
+    fig.axes[0].legend(fontsize=8)
+    fig.axes[1].hist(data, bins=4, histtype="stepfilled", color="c", edgecolor="b")
+    fig.axes[1].bar([5, 6], [2.0, 1.0], color="y", edgecolor="k", label="bar")
+    fig.axes[1].legend(title="No box", frameon=False, loc="upper right")
+    fig.axes[1].tick_params("x", labelbottom=False)
+    for k, marker in enumerate(["*", "<", ">"]):
+        x = Array([0.0, 1.0, 2.0])
+        fig.axes[2].plot(x, x + f64(k), marker=marker, markersize=10, label=marker)
+    fig.axes[2].legend(["star", "left", "right"], fontsize=12)
+    fig.axes[2].minorticks_on()
+    fig.axes[3].plot([0, 10], [100, 0], "k*")
+    fig.axes[3].minorticks_on()
+    fig.axes[3].tick_params(which="both", direction="in", top=True, right=True)
+    fig.axes[4].loglog([1, 1000], [1, 100])
+    fig.axes[4].tick_params(direction="inout", right=True)
+    fig.axes[4].tick_params("x", which="minor", bottom=False, top=True)
+    fig.axes[5].set_xlim(0, 4)
+    fig.axes[5].axvline(2)
+    fig.axes[5].text(2, 0.5, "turned\ntwice", rotation=90, ha="right", va="center")
+    fig.axes[5].text(2, 0.5, "Hα", rotation=90)
+    fig.axes[5].annotate(
+        "in a box", (1, 0.2), (3, 0.6), rotation=90, bbox=plt.FancyBboxPatch("round"),
+        arrowprops=plt.FancyArrowPatch("->"),
+    )
+    fig.subplots_adjust(left=0.05, right=0.98, wspace=0.25, hspace=0)
+    fig.savefig("plot.svg")

@@ -1,0 +1,31 @@
+"""The `steps` library file: draws the outline of a histogram, as matplotlib's
+`histtype="step"` does (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot, so
+a program's own `steps.byn` is never hidden by it.
+"""
+
+from artist import Artist, View
+from backend_bases import RendererBase
+
+
+def draw_steps[R: RendererBase](bars: Artist, view: View, renderer: InOut[R]) -> None:
+    """Draws the line from the base at the left of the first of `bars` over the top of each to the
+    base at the right of the last, where a logarithmic axis has its base at the bottom."""
+    count = len(bars.x)
+    x = Array.zeros(2 * count + 2)
+    y = Array.zeros(2 * count + 2)
+    for k in range(count):
+        x[2 * k + 1] = bars.x[k]
+        x[2 * k + 2] = bars.x[k] + bars.widths[k]
+        y[2 * k + 1] = bars.y[k]
+        y[2 * k + 2] = bars.y[k]
+    x[0] = bars.x[0]
+    x[2 * count + 1] = x[2 * count]
+    across = view.to_x(x)
+    down = view.to_y(y)
+    if view.log_y:
+        for k in range(len(down)):
+            if y[k] <= 0.0:
+                down[k] = view.bottom
+    renderer.draw_path(across, down, bars.color, bars.linewidth, [], "butt", bars.alpha, True)

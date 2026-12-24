@@ -49,7 +49,8 @@ pub(crate) fn parameter_note(
              astrobaryon.visualization.wcsaxes import WCSAxes`, then `ax = WCSAxes(wcs)`"
         }
         ("subplots", "gridspec_kw") => {
-            "write the ratios on their own: `plt.subplots(2, 1, height_ratios=[3, 1])`"
+            "write the ratios on their own, `plt.subplots(2, 1, height_ratios=[3, 1])`, and the \
+             gaps after it, `fig.subplots_adjust(hspace=0)`"
         }
         ("text", "transform") => {
             "`ax.annotate(\"M31\", (0.05, 0.9), xycoords=\"axes fraction\")` writes at a place in the \
@@ -104,8 +105,10 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`"
         }
         ("Figure", "show") => "save it and look at the file: `fig.savefig(\"plot.png\")`",
-        ("Figure", "subplots_adjust" | "set_tight_layout") => {
-            "`fig.tight_layout()` makes room for the labels"
+        ("Figure", "set_tight_layout") => "`fig.tight_layout()` makes room for the labels",
+        ("Axes" | "WCSAxes", "set_xticklabels" | "set_yticklabels") => {
+            "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers \
+             out with `ax.tick_params(labelbottom=False, labelleft=False)`"
         }
         _ => return None,
     };

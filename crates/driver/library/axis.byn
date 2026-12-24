@@ -37,6 +37,7 @@ class XAxis(Struct):
     ticks: Ticks | None  # the ticks a program fixed, or `None` for `ticker`'s
     log: bool  # whether the scale is logarithmic, as `set_xscale("log")` makes it
     bare: bool = False  # whether the ticks have no labels, as inside a grid that shares them
+    outward: tuple[f64, f64] = (1.0, 1.0)  # the parts of major and minor ticks outside the axes
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as matplotlib's `get_majorticklocs`: those a
@@ -79,7 +80,7 @@ class XAxis(Struct):
         for label in _labels(self.vmin, self.vmax, minor, self.log):
             labels.append(label.copy())
         _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
-        reach = self.bottom + down * (TICK_LENGTH + TICK_PAD + height)
+        reach = self.bottom + down * (TICK_LENGTH * self.outward[0] + TICK_PAD + height)
         if self.bare:
             labels = ["" for _ in labels]
             named = True
@@ -90,11 +91,13 @@ class XAxis(Struct):
             major = k < len(ticks)
             value = ticks[k] if major else minor[k - len(ticks)]
             if is_shown(value, self.vmin, self.vmax, self.log):
-                length = TICK_LENGTH if major else MINOR_LENGTH
+                part = self.outward[0] if major else self.outward[1]
+                length = part * (TICK_LENGTH if major else MINOR_LENGTH)
                 at = self.left + (_scaled(value, self.log) - low) * scale
                 ends = Array([self.bottom, self.bottom + down * length])
                 width = 0.8 if major else 0.6
-                renderer.draw_path(Array([at, at]), ends, "#000000", width, [], "butt", 1.0, False)
+                if part > 0.0:
+                    renderer.draw_path(Array([at, at]), ends, "#000000", width, [], "butt", 1.0, False)
                 edge = self.bottom + down * (length + (TICK_PAD if major else MINOR_PAD))
                 _, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
                 baseline = edge + tall - deep if down > 0.0 else edge - deep
@@ -126,6 +129,7 @@ class YAxis(Struct):
     ticks: Ticks | None  # the ticks a program fixed, or `None` for `ticker`'s
     log: bool  # whether the scale is logarithmic, as `set_yscale("log")` makes it
     bare: bool = False  # whether the ticks have no labels, as inside a grid that shares them
+    outward: tuple[f64, f64] = (1.0, 1.0)  # the parts of major and minor ticks outside the axes
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as `XAxis.get_majorticklocs`, with one interval per two font
@@ -169,7 +173,7 @@ class YAxis(Struct):
         anchor = "end" if outward < 0.0 else "start"
         low = _scaled(self.vmin, self.log)
         scale = (self.bottom - self.top) / (_scaled(self.vmax, self.log) - low)
-        reach = self.left + outward * (TICK_LENGTH + TICK_PAD)
+        reach = self.left + outward * (TICK_LENGTH * self.outward[0] + TICK_PAD)
         if self.bare:
             labels = ["" for _ in labels]
             named = True
@@ -178,11 +182,13 @@ class YAxis(Struct):
             major = k < len(ticks)
             value = ticks[k] if major else minor[k - len(ticks)]
             if is_shown(value, self.vmin, self.vmax, self.log):
-                length = TICK_LENGTH if major else MINOR_LENGTH
+                part = self.outward[0] if major else self.outward[1]
+                length = part * (TICK_LENGTH if major else MINOR_LENGTH)
                 at = self.bottom - (_scaled(value, self.log) - low) * scale
                 ends = Array([self.left, self.left + outward * length])
                 width = 0.8 if major else 0.6
-                renderer.draw_path(ends, Array([at, at]), "#000000", width, [], "butt", 1.0, False)
+                if part > 0.0:
+                    renderer.draw_path(ends, Array([at, at]), "#000000", width, [], "butt", 1.0, False)
                 edge = self.left + outward * (length + (TICK_PAD if major else MINOR_PAD))
                 wide, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
                 middle = at + 0.5 * (tall - deep)

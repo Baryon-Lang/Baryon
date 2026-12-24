@@ -84,14 +84,14 @@ with open("matplotlib_colormaps.txt", "w") as f:
 
 `polynomials.svg`, `offset.svg`, `shapes.svg`, `markers.svg`, `histogram.svg`, `grid.svg`,
 `saddle.svg`, `auto.svg`, `logaxes.svg`, `lognarrow.svg`, `figures.svg`, `contours.svg`,
-`saddles.svg`, `patches.svg`, `ticks.svg`, `twins.svg` and `annotations.svg` are Baryon's own
+`saddles.svg`, `patches.svg`, `ticks.svg`, `twins.svg`, `annotations.svg` and `touches.svg` are Baryon's own
 output, checked by eye against matplotlib's drawing of the same data and stored so any change to
 how a plot is drawn shows up as a difference. When a change to drawing is intended, write them
 again from the programs in `plotting.rs`, `plotting_images.rs`, which draws `grid.svg`,
 `saddle.svg` and `auto.svg`, `plotting_log.rs`, which draws `logaxes.svg` and `lognarrow.svg`,
 `plotting_figures.rs`, which draws `figures.svg` and `ticks.svg`, `plotting_contour.rs`, which draws
 `contours.svg` and `saddles.svg`, and `plotting_patches.rs`, which draws `patches.svg`, and from
-`twins.byn` and `annotations.byn`, which write `twins.svg` and `annotations.svg` as `plot.svg`, and
+`twins.byn`, `annotations.byn` and `touches.byn`, which write their SVG file as `plot.svg`, and
 look at them before committing.
 `figures.svg` was also compared with matplotlib 3.11.2's SVG of the same figure, drawn with
 `font.family` set to DejaVu Sans: its text is placed within a thousandth of a point of
@@ -108,7 +108,9 @@ sides, the grids, the legend and the titles agree, and a few y axes have fewer o
 matplotlib measures its own text for how many fit. `annotations.svg` was compared with matplotlib's
 drawing of the same twelve plots, whose program differs in `dict(` for the two structs: the arrows,
 heads, bends, boxes and lines of text agree, apart from the side of a box or the start of an arrow
-that depends on an estimated width.
+that depends on an estimated width. `touches.svg` was compared with matplotlib's drawing of the same six
+plots: ticks, turned text, stars, legends and histograms agree. Bars and outlines of one plot lie in
+another order, and matplotlib's `alpha` fades an edge too.
 
 `tutorial` holds ten programs of the kinds matplotlib's beginner tutorials draw, `simple.byn` to
 `scatter.byn`, each with the SVG file it writes, for

@@ -16,6 +16,7 @@ from math import floor, isfinite, nan
 from backend_bases import RendererBase
 from colors import to_rgb
 from font import Font, is_math_label, load, math_layout
+from markers import corners
 from png import write_png
 from raster import bounds, circle, clip_lines, coverage, stroke, union, whole_pixel
 
@@ -432,6 +433,10 @@ def _marker(marker: str, size: f64) -> tuple[list[f64], list[f64], list[f64], li
     elif marker == "D":
         fill_x = [0.0, half, 0.0, -half, nan]
         fill_y = [-half, 0.0, half, 0.0, nan]
+    elif marker not in ["+", "_", "|", "x"]:
+        fill_x, fill_y = corners(marker, half)
+        fill_x.append(nan)
+        fill_y.append(nan)
     if len(fill_x) > 0:
         edge_x: list[f64] = []
         edge_y: list[f64] = []
@@ -450,6 +455,4 @@ def _marker(marker: str, size: f64) -> tuple[list[f64], list[f64], list[f64], li
         return ([], [], [half, -half], [0.0, 0.0])
     if marker == "|":
         return ([], [], [0.0, 0.0], [-half, half])
-    known = marker == "x"
-    assert known, f"{marker!r} is not a marker: 'o', '.', 's', '^', 'v', 'D', '+', 'x', '_' or '|'"
     return ([], [], [-half, half, nan, -half, half], [-half, half, nan, half, -half])

@@ -1,0 +1,32 @@
+"""The `markers` library file: the markers drawn as one polygon, whose corners every renderer takes
+from here (decision 0046).
+
+It is internal to the standard library: the renderers import it, and a program cannot, so a
+program's own `markers.byn` is never hidden by it.
+"""
+
+from math import cos, pi, sin
+
+INNER: Final = 0.381966  # a star's inner corners, as a part of the way to its points, matplotlib's
+
+
+def corners(marker: str, half: f64) -> tuple[list[f64], list[f64]]:
+    """The corners of `marker` centred on 0, 0, as x to the right and y downwards: `"*"`, a star of
+    five points `half` from its centre, or `"<"` or `">"`, a triangle `2 * half` across that points
+    left or right. Panics on any other, which no renderer draws."""
+    if marker == "<":
+        return ([-half, half, half], [0.0, -half, half])
+    if marker == ">":
+        return ([half, -half, -half], [0.0, half, -half])
+    assert marker == "*", (
+        f"{marker!r} is not a marker: 'o', '.', 's', '^', 'v', '<', '>', 'D', '*', '+', 'x', '_' "
+        + "or '|'"
+    )
+    xs: list[f64] = []
+    ys: list[f64] = []
+    for k in range(10):
+        reach = half if k % 2 == 0 else INNER * half
+        angle = f64(k) * pi / 5.0
+        xs.append(reach * sin(angle))
+        ys.append(-reach * cos(angle))
+    return (xs, ys)

@@ -48,7 +48,7 @@ where they are in one of three ways:
 
 With no `levels`, `contour` and `contourf` pick about seven at round values, as matplotlib does.
 A whole number asks for about that many, `ax.contourf(X, Y, V, 20)`, and an array gives them,
-`levels=Array.linspace(-1.0, 1.0, 21)`; they must rise.
+`levels=Array.linspace(-1.0, 1.0, 21)` or a list, `levels=[0.1, 0.5, 0.9]`; they must rise.
 
 A colorbar after `contourf` shows its bands, with a tick at each level, or at every second, third
 and so on when there are more than ten. Levels that are not evenly apart get bands of one height.
@@ -109,7 +109,7 @@ def main() -> Raises[None, OSError | ValueError]:
 
 - Nothing is returned: `cs = ax.contourf(...)` then `fig.colorbar(cs, ax=ax)` is `ax.contourf(...)`
   then `ax.colorbar()`.
-- `levels` is an array, not a list: `Array([0.1, 0.5, 0.9])`.
+- `levels` over a grid of 2-D `x` and `y` is an array, not a list: `Array([0.1, 0.5, 0.9])`.
 - `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
 - `clabel`, `extend`, `norm`, `shading="gouraud"`, `streamplot`, `quiverkey`, and `quiver`'s

@@ -24,11 +24,14 @@ backends to come.
 | `Patch(x, y, facecolor, edgecolor, linewidth, alpha)`, `outline_patch(x, y, fill, color, edgecolor, facecolor, linewidth, alpha)`, `add_patch_artists(artists, patch)` | A patch as its outline, closed loops with NaN between them; the patch of any outline, with matplotlib's default colors; the fill and edge artists `add_patch` draws | `patches.Patch`, `patches.PathPatch` |
 | `Text(x, y, text, size, ha, va)` | A piece of text as an axes keeps it | `text.Text` |
 | `axes_fields()`, `AxesFields` | An empty `AxesFields`, which embeds an `AxesBase` and holds the images and colorbars, with the methods that draw values over a plane | `axes._axes.Axes` |
-| `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between those two, with the methods that draw steps, bands and lines | `axes._axes.Axes` |
+| `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between those two, with the methods that draw bars, histograms, steps, bands, lines and text, and that style ticks | `axes._axes.Axes` |
 | `widened(ax, shown, ratio)` | The range shown, with one direction widened for `axis("equal")` | `Axes.apply_aspect` |
 | `Layout`, `Linked`, `make_linked(grid, sharex, sharey, heights, widths)`, `linked_axes(grid, ncols, layout)` | Whether a figure's axes share anything; the axes of a grid as they share it | `sharex`, `GridSpec` |
 | `linear_table(name, reverse)` | The colors of a colormap that runs evenly between a few | `LinearSegmentedColormap` |
-| `Extra` | The union of what only some programs draw, so that others do not carry its code: `Arrows`, `Text`, `Annotation` | — |
+| `Extra` | The union of what only some programs draw, so that others do not carry its code: `Arrows`, `Text`, `Annotation`, `StyledTicks`, `Steps` | — |
+| `TickStyle(major, minor, divided)`, `Marks(outside, inside, near, far)`, `restyled(marks, direction, near, far)`, `draw_tick_marks(styles, xaxis, yaxis, view, renderer)`, `between(majors, low, high)` | How the ticks of an axis stand; a change by `tick_params`; the ticks `axis` does not draw; an even axis's minor ticks | `Axis.set_tick_params`, `AutoMinorLocator` |
+| `corners(marker, half)`, `draw_steps(bars, view, renderer)` | The corners of a star or a sideways triangle; the outline of a histogram | `MarkerStyle`, `Axes.hist` |
+
 | `Annotation(text, xy, xycoords, textcoords, arrow, box, clipped)`, `check_annotation(note)`, `draw_annotation(note, view, renderer)` | One text of `annotate`, or of `text` with a box; panics on a style it lacks; draws it | `text.Annotation` |
 | `Curve(x0, y0, x1, y1, x2, y2)`, `connect(...)`, `cut_start(path, inside)`, `without_ends(path, a, b)`, `draw_line_arrow(...)`, `draw_simple_arrow(...)` | An arrow's path, a quadratic Bézier curve; the path between two points, without its part over the text and the gaps at its ends; the arrow with open, filled or bar heads; the arrow that is one shape | `patches.ConnectionStyle`, `patches.ArrowStyle` |
 | `text_box(text, x, y, renderer)`, `draw_lines(text, box, renderer)` | The rectangle of a text of one or more lines, and its drawing | `Text._get_layout` |

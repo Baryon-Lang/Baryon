@@ -81,6 +81,20 @@ class AxesFields(Struct):
         x, y = counted(Z)
         self.contour(x, y, Z, levels, colors, cmap, linewidths)
 
+    def contour(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: list[f64],
+        colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> None:
+        """`contour` at the levels of a list."""
+        self.contour(x, y, Z, Array(levels), colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], Z: Array[f64, 2], levels: list[f64], colors: str = "",
+        cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> None:
+        """`contour(Z)` at the levels of a list, `ax.contour(image, levels=[50, 100, 200])`."""
+        self.contour(Z, Array(levels), colors, cmap, linewidths)
+
     def contourf(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
         levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis", alpha: f64 = 1.0,
@@ -124,6 +138,13 @@ class AxesFields(Struct):
         """`contourf` of `Z[i, j]` at x = `j` and y = `i`, as matplotlib's `contourf(Z)`."""
         x, y = counted(Z)
         self.contourf(x, y, Z, levels, cmap, alpha)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: list[f64],
+        cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """`contourf` between the levels of a list."""
+        self.contourf(x, y, Z, Array(levels), cmap, alpha)
 
     def pcolormesh(
         self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], C: Array[f64, 2],

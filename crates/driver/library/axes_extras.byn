@@ -10,10 +10,25 @@ and all it calls. """
 from annotation import Annotation
 from artist import Text
 from quiver import Arrows
+from tick_marks import TickStyle
 
 
 class Nothing(Struct):
     """The kind that draws nothing."""
 
 
-Extra = Nothing | Arrows | Text | Annotation
+class StyledTicks(Struct):
+    """How `tick_params` and `minorticks_on` have the ticks drawn."""
+
+    x: TickStyle  # those of the x axis
+    y: TickStyle  # those of the y axis
+
+
+
+class Steps(Struct):
+    """The outline of the bars of `hist(histtype="step")`."""
+
+    place: int  # which of the axes' artists they are
+
+
+Extra = Nothing | Arrows | Text | Annotation | StyledTicks | Steps

@@ -922,8 +922,8 @@ Credits: Mattia Verga
 
 `byplot` places ticks, writes their labels, fits a figure's labels, draws annotations and colors
 images as matplotlib 3.11.2 does (decision [0046](docs/decisions/0046-plotting.md)). The files below
-follow its steps, or carry its colors. The rest of `byplot` draws in its own way and shares only matplotlib's names,
-defaults and messages.
+follow its steps, or carry its colors. The rest of `byplot` draws in its own way and shares only
+matplotlib's names, defaults and messages.
 
 What changed: the steps are written anew in Baryon, with fixed types, for the cases `byplot` has, so
 options it lacks are left out. Ticks are placed on linear and logarithmic axes only. The place of
@@ -942,6 +942,7 @@ tables of 256 colors as bytes.
 | [`crates/driver/library/backend_agg.byn`](crates/driver/library/backend_agg.byn) | `_snap`, the rule of the C++ class `PathSnapper` |
 | [`crates/driver/library/annotation.byn`](crates/driver/library/annotation.byn) | Where an annotation and the ends of its arrow go, from `text.py`, and the box styles `square` and `round`, from `patches.py` |
 | [`crates/driver/library/arrows.byn`](crates/driver/library/arrows.byn) | The connection style `arc3` and the arrow styles, from `patches.py` and `bezier.py` |
+| [`crates/driver/library/tick_marks.byn`](crates/driver/library/tick_marks.byn) | `between`, the steps of `AutoMinorLocator` of `ticker.py` |
 | [`crates/driver/library/text_box.byn`](crates/driver/library/text_box.byn) | Where the lines of a text go, from `Text._get_layout` of `text.py` |
 | [`crates/driver/library/cm.byn`](crates/driver/library/cm.byn) | The colors of nine colormaps, recorded from matplotlib |
 

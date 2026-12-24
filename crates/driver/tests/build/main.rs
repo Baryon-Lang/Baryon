@@ -386,6 +386,7 @@ mod plotting_patches;
 mod plotting_pdf;
 mod plotting_png;
 mod plotting_tight;
+mod plotting_touches;
 mod plotting_tutorial;
 mod plotting_twins;
 mod plotting_values;

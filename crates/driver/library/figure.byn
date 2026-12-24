@@ -76,6 +76,27 @@ class Figure(Struct):
         if found is not None:
             self.subplotpars = found
 
+    def subplots_adjust(
+        self: InOut[Self], left: f64 | None = None, bottom: f64 | None = None,
+        right: f64 | None = None, top: f64 | None = None, wspace: f64 | None = None,
+        hspace: f64 | None = None,
+    ) -> None:
+        """Moves the edges of the grid of axes and sets the gaps in it, as matplotlib's
+        `subplots_adjust`: `left`, `right`, `bottom` and `top` are fractions of the figure, from its
+        lower left corner, and `wspace` and `hspace` the gaps between columns and between rows, as
+        fractions of an axes. `hspace=0` lets a plot touch its residuals. What is left out stays as
+        it is. Panics when an edge would be past the one opposite, where matplotlib raises
+        `ValueError`."""
+        now = self.subplotpars
+        params = SubplotParams(
+            now.left if left is None else left, now.right if right is None else right,
+            now.bottom if bottom is None else bottom, now.top if top is None else top,
+            now.wspace if wspace is None else wspace, now.hspace if hspace is None else hspace,
+        )
+        assert params.left < params.right, "left cannot be >= right"
+        assert params.bottom < params.top, "bottom cannot be >= top"
+        self.subplotpars = params
+
     def _size(self: Self) -> tuple[f64, f64]:
         """The figure's width and height in points, rounded, since 4.8 inches times 72 is
         345.59999999999997 points."""
@@ -127,14 +148,20 @@ class Figure(Struct):
         self: Self, renderer: InOut[R], width: f64, height: f64
     ) -> None:
         """Draws each axes in its cell of the grid, `width` by `height` points, through
-        `renderer`."""
+        `renderer`. Axes closer than labels need have a white background, which covers the labels
+        of those before that reach into them, as matplotlib's has."""
+        touching = min(self.subplotpars.wspace, self.subplotpars.hspace) < 0.1
         match self._layout:
             case Linked() as linked:
                 together = linked_axes(self.axes, self.ncols, linked)
                 for k in range(len(together)):
+                    if touching:
+                        _clear(self._cell(k), self.axes[k], renderer)
                     draw_axes(together[k], self._cell(k), renderer)
             case _:
                 for k in range(len(self.axes)):
+                    if touching:
+                        _clear(self._cell(k), self.axes[k], renderer)
                     draw_axes(self.axes[k], self._cell(k), renderer)
         if self.title != "":
             _, line, descent = renderer.get_text_width_height_descent("0", self.title_size)
@@ -230,6 +257,19 @@ def subplots(
     fig = subplots(nrows, ncols, figsize)
     fig._layout = make_linked((nrows, ncols), False, False, [], width_ratios)
     return fig
+
+
+def _clear[R: RendererBase](
+    cell: tuple[f64, f64, f64, f64], ax: Axes, renderer: InOut[R]
+) -> None:
+    """Paints the `cell` of `ax` white, unless `axis("off")` hides it or a colorbar or its aspect
+    leaves part of the cell to its neighbours."""
+    if ax._hidden or len(ax._colorbars) > 0 or ax._aspect != 0.0:
+        return
+    left, top, right, bottom = cell
+    renderer.draw_rectangle(
+        left, top, right - left, bottom - top, "#ffffff", 1.0, "none", 0.0, False
+    )
 
 
 def _overhang(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> Overhang:

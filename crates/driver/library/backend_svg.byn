@@ -13,6 +13,7 @@ take too, so `byplot` lays a figure out once for every format.
 from backend_bases import RendererBase
 from font import approximate_width, is_math_label, math_layout
 from math import isfinite
+from markers import corners
 from png import encode
 
 
@@ -122,7 +123,7 @@ class RendererSVG(Struct, RendererBase):
         """Draws the marker `marker` centred on each finite point, `size` points across, filled
         and edged in `color` with an edge `edgewidth` wide, as matplotlib's markers are:
         `"o"` a circle, `"."` a circle half as big, `"s"` a square, `"^"` and `"v"` triangles
-        pointing up and down, `"D"` a diamond, `"+"` and `"x"` crosses, and `"_"` and `"|"`
+        pointing up and down, as `"<"` and `">"` do left and right, `"D"` a diamond, `"*"` a star, `"+"` and `"x"` crosses, and `"_"` and `"|"`
         lines across and up, which are edge only.
         Each is `opacity` from 0 to 1 opaque, its edge and its fill together, where matplotlib's
         edge darkens the fill under it.
@@ -134,9 +135,11 @@ class RendererSVG(Struct, RendererBase):
         name = f"marker{len(self.elements)}"
         shade = f' opacity="{opacity}"' if opacity < 1.0 else ""
         paint = f'fill="{color}" stroke="{color}" ' if len(colors) == 0 else ""
+        # Round joins, so that a star's points are not drawn out.
+        join = ' stroke-linejoin="round"' if marker == "*" else ""
         self.elements.append(
             f'<defs><path id="{name}" d="{_marker_path(marker, size)}" {paint}'
-            + f'stroke-width="{edgewidth}"{shade}/></defs>'
+            + f'stroke-width="{edgewidth}"{join}{shade}/></defs>'
         )
         group: list[str] = [f"<g{cut}>"]
         for i in range(len(x)):
@@ -356,8 +359,12 @@ def _marker_path(marker: str, size: f64) -> str:
         return f"M{_number(half)} 0H{_number(-half)}"
     if marker == "|":
         return f"M0 {_number(-half)}V{_number(half)}"
-    known = marker == "x"
-    assert known, f"{marker!r} is not a marker: 'o', '.', 's', '^', 'v', 'D', '+', 'x', '_' or '|'"
+    if marker != "x":
+        across, down = corners(marker, half)
+        path = ""
+        for k in range(len(across)):
+            path += ("M" if k == 0 else "L") + f"{_number(across[k])} {_number(down[k])}"
+        return path + "Z"
     return (
         f"M{_number(-half)} {_number(-half)}L{_number(half)} {_number(half)}"
         + f"M{_number(-half)} {_number(half)}L{_number(half)} {_number(-half)}"
