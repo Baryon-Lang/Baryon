@@ -1,0 +1,126 @@
+"""One sample in a few numbers, the t-tests, correlations, normality and tables of counts of
+`stats` (roadmap 3.23.2). `record.py` records SciPy's lines."""
+
+from random import default_rng
+from stats import chi2_contingency, chisquare, describe, fisher_exact, gmean, hmean, iqr
+from stats import jarque_bera, kendalltau, kurtosis, kurtosistest, linregress, mode, moment
+from stats import normaltest, pearsonr, rankdata, sem, skew, skewtest, spearmanr, trim_mean
+from stats import ttest_1samp, ttest_ind, ttest_ind_from_stats, ttest_rel, zscore
+
+
+def each(values: Array[f64, 1]) -> str:
+    """Every element with all its digits."""
+    return " ".join([str(value) for value in values])
+
+
+def show_shape(a: Array[f64, 1]):
+    """What one sample looks like."""
+    d = describe(a)
+    print(d.nobs, d.minmax, d.mean, d.variance, d.skewness, d.kurtosis)
+    print(skew(a, bias=False), kurtosis(a, fisher=False), kurtosis(a, bias=False))
+    print(moment(a, 1), moment(a, 2), moment(a, 5), sem(a), iqr(a), iqr(a, rng=(10.0, 90.0)))
+    print(gmean(a), hmean(a), trim_mean(a, 0.1), trim_mean(a, 0.25))
+    print(each(zscore(a)))
+    print(each(zscore(a, ddof=1)))
+
+
+def show_ttests(a: Array[f64, 1], b: Array[f64, 1]):
+    """The t-tests with every alternative."""
+    for alternative in ["two-sided", "less", "greater"]:
+        one = ttest_1samp(a, 5.0, alternative=alternative)
+        print(one.statistic, one.pvalue, one.df)
+        around = one.confidence_interval(0.9)
+        print(around.low, around.high)
+        two = ttest_ind(a, b, alternative=alternative)
+        print(two.statistic, two.pvalue, two.df)
+        around = two.confidence_interval()
+        print(around.low, around.high)
+        welch = ttest_ind(a, b, equal_var=False, alternative=alternative)
+        print(welch.statistic, welch.pvalue, welch.df)
+        pairs = ttest_rel(a[0:15], b, alternative=alternative)
+        print(pairs.statistic, pairs.pvalue, pairs.df)
+    known = ttest_ind_from_stats(15.0, 2.5, 13, 12.0, 3.5, 11, equal_var=False)
+    print(known.statistic, known.pvalue)
+
+
+def show_correlations(x: Array[f64, 1], y: Array[f64, 1]):
+    """How two series go together."""
+    for alternative in ["two-sided", "less", "greater"]:
+        r = pearsonr(x, y, alternative=alternative)
+        print(r.statistic, r.pvalue)
+        around = r.confidence_interval(0.95)
+        print(around.low, around.high)
+        rank = spearmanr(x, y, alternative=alternative)
+        print(rank.statistic, rank.pvalue)
+        tau = kendalltau(x, y, alternative=alternative)
+        print(tau.statistic, tau.pvalue)
+        tau = kendalltau(x, y, method="asymptotic", alternative=alternative)
+        print(tau.statistic, tau.pvalue)
+        line = linregress(x, y, alternative=alternative)
+        print(line.slope, line.intercept, line.rvalue, line.pvalue, line.stderr)
+        print(line.intercept_stderr)
+
+
+def show_normality(a: Array[f64, 1]):
+    """Whether a sample could be normal."""
+    for alternative in ["two-sided", "less", "greater"]:
+        lean = skewtest(a, alternative=alternative)
+        tails = kurtosistest(a, alternative=alternative)
+        print(lean.statistic, lean.pvalue, tails.statistic, tails.pvalue)
+    both = normaltest(a)
+    print(both.statistic, both.pvalue)
+    large = jarque_bera(a)
+    print(large.statistic, large.pvalue)
+
+
+def show_tables():
+    """Counts against what is expected."""
+    dice = Array([16.0, 18.0, 16.0, 14.0, 12.0, 12.0])
+    even = chisquare(dice)
+    print(even.statistic, even.pvalue)
+    expected = Array([16.0, 16.0, 16.0, 16.0, 16.0, 8.0])
+    known = chisquare(dice, f_exp=expected)
+    print(known.statistic, known.pvalue)
+    known = chisquare(dice, f_exp=expected, ddof=1)
+    print(known.statistic, known.pvalue)
+    wide = chi2_contingency(Array([[10.0, 10.0, 20.0], [20.0, 20.0, 20.0]]))
+    print(wide.statistic, wide.pvalue, wide.dof, wide.expected_freq[0, 1], wide.expected_freq[1, 2])
+    aspirin = Array([[176.0, 230.0], [21035.0, 21018.0]])
+    small = chi2_contingency(aspirin)
+    print(small.statistic, small.pvalue, small.dof)
+    small = chi2_contingency(aspirin, correction=False)
+    print(small.statistic, small.pvalue, small.dof)
+    for alternative in ["two-sided", "less", "greater"]:
+        exact = fisher_exact(Array([[7, 17], [15, 5]]), alternative=alternative)
+        print(exact.statistic, exact.pvalue)
+        exact = fisher_exact(Array([[120, 95], [80, 130]]), alternative=alternative)
+        print(exact.statistic, exact.pvalue)
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(7)
+    a = rng.normal(5.5, 1.5, size=40)
+    b = rng.normal(5.0, 2.5, size=15)
+    skewed = rng.exponential(3.0, size=200)
+    ties = Array([1.0, 2.0, 2.0, 3.0, 5.0, 5.0, 5.0, 8.0, 9.0, 1.0])
+    other = Array([2.0, 1.0, 2.0, 4.0, 4.0, 6.0, 5.0, 9.0, 7.0, 3.0])
+    show_shape(a)
+    show_shape(skewed)
+    show_ttests(a, b)
+    show_correlations(a[0:15], b)
+    show_correlations(ties, other)
+    show_correlations(skewed[0:100], skewed[100:200] + skewed[0:100])
+    show_normality(a)
+    show_normality(skewed)
+    for method in ["average", "min", "max", "dense", "ordinal"]:
+        print(each(rankdata(ties, method=method)))
+    often = mode(ties)
+    print(often.mode, often.count)
+    show_tables()
+    same = Array([3.0, 3.0, 3.0, 3.0])
+    rising = Array([1.0, 2.0, 3.0, 4.0])
+    print(skew(same), kurtosis(same), pearsonr(same, rising).statistic)
+    print(spearmanr(same, rising).pvalue, kendalltau(same, rising).statistic)
+    print(pearsonr(rising, rising).statistic, spearmanr(rising, rising).pvalue)
+    print(kendalltau(rising, rising).pvalue, linregress(rising, rising).pvalue)
+    print(ttest_1samp(same, 3.0).pvalue, ttest_1samp(same, 2.0).pvalue)
