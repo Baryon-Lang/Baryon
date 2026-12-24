@@ -57,6 +57,7 @@ of its page. The promise and its limits are
 | [Operators on structs](operators.md) | `+`, `==`, `+=` and the rest on a struct through `__add__`, `__eq__`, `__iadd__`: how an operator finds its method, reflected and in-place forms, several operand types |
 | [Indexing, length and loops on classes](class-indexing.md) | `x[i]`, `x[1:3]`, `x[i] = v`, `del x[i]`, `in`, `len` and `for` on a class through `__getitem__` and the rest: overloads by index type, `slice`, and `Borrow[T]`, which hands out the element itself |
 | [Units of measure](units.md) | Quantities, `5.0 * u.km` and `Quantity[u.km / u.s]`: what units allow, where a unit is converted for you, `to`, `value` and `unit`, defining units |
+| [Functions of quantities](quantity-functions.md) | `math`, `min`, `round`, `%` and the array methods on values with a unit, `q.si`, `q.cgs`, `q.decompose()`, and units written as LaTeX and Unicode |
 | [Functions as values](function-types.md) | Default parameter values, functions as arguments, extra arguments for a callback |
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |
 | [Overloaded functions and methods](overloads.md) | Library functions, and any struct's methods and `__init__`, that share a name, picked by argument type or by a literal option |

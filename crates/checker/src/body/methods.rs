@@ -84,7 +84,11 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let converted = self.standing_quantity(function, (value, base), &callee);
-        if let Some(result) = self.quantity_to(node, converted, &callee, arguments) {
+        if let Some(result) = self
+            .quantity_to(node, converted, &callee, arguments)
+            .or_else(|| self.unit_method(node, (value, base), &callee, arguments))
+            .or_else(|| self.quantity_dot(node, base, &callee, arguments))
+        {
             return result;
         }
         // A method of a quantity's array, such as `sum`, is the array's, in its unit (0078).
@@ -94,10 +98,12 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         };
         if base != written {
+            let checked = self.method_units(node, written, &callee, arguments);
             let result = match self.container_method(node, base, &callee, arguments) {
                 Some(result) => result,
                 None => self.untyped(arguments),
             };
+            self.forget_early(&checked);
             return self.with_unit(result, unit);
         }
         if let Some(result) =

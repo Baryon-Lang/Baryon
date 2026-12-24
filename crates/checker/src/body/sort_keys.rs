@@ -132,6 +132,8 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(primitive) => !matches!(primitive, Primitive::Complex(_)),
             TypeKind::Str | TypeKind::Unknown => true,
             TypeKind::Parameter { .. } => self.is_ordered_parameter(ty),
+            // The quantities of one list have one unit, so their numbers order them.
+            TypeKind::Quantity { value, .. } => self.has_order(*value),
             TypeKind::Tuple(items) => !items.is_empty() && items.iter().all(|&i| self.has_order(i)),
             _ => false,
         }

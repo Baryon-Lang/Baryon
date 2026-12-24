@@ -70,7 +70,17 @@ impl<'db> Body<'db> {
             }
             return;
         }
-        let class = match ty.kind(self.db) {
+        // A unit's specification pads its text or names a format, and a quantity's formats its
+        // number (roadmap 1.9.2176); an array with a unit takes none, as the array does.
+        let number = self.quantity_parts(ty).map_or(ty, |(value, _)| value);
+        if matches!(ty.kind(self.db), TypeKind::Unit(_)) || number != ty && self.is_number(number) {
+            let class = self.unit_format_class(ty, text.as_deref());
+            if let (Some(class), Some(text)) = (class, text) {
+                self.check_format_spec(format, ty, &text, class);
+            }
+            return;
+        }
+        let class = match number.kind(self.db) {
             TypeKind::Primitive(Primitive::Integer(_)) => FormatClass::Integer,
             TypeKind::Primitive(Primitive::Float(_)) => FormatClass::Float,
             TypeKind::Primitive(Primitive::Bool) => FormatClass::Bool,
@@ -98,6 +108,9 @@ impl<'db> Body<'db> {
             | TypeKind::Union(_)
             | TypeKind::Array { .. }
             | TypeKind::Fixed { .. }
+            | TypeKind::TextArray
+            | TypeKind::OptionalArray(_)
+            | TypeKind::DataFrame { .. }
                 if given =>
             {
                 let message = format!(

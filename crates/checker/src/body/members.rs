@@ -76,7 +76,8 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.fits_attribute(node, (value, base), name, expected) {
             return ty;
         }
-        if let Some(ty) = self.quantity_attribute(node, (value, base), name) {
+        let own = self.quantity_attribute(node, (value, base), name);
+        if let Some(ty) = own.or_else(|| self.unit_attribute(node, (value, base), name)) {
             return ty;
         }
         // `shape`, `size` and `T` of a quantity's array; `T` keeps the unit (0078).

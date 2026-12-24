@@ -468,6 +468,7 @@ mod traits;
 mod union_members;
 mod union_with_none;
 mod unions;
+mod unit_functions;
 mod unit_scales;
 mod units;
 mod units_close;

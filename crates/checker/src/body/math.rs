@@ -13,6 +13,9 @@
 //! `np.sin` does (decision 0073): `sin(a)` of an `Array[f32, 1]` is an `Array[f32, 1]`, and
 //! `hypot(a, b)` broadcasts its two arguments as `a + b` does. `fma` does not take arrays yet.
 //!
+//! Quantities are made plain numbers first, in the unit the function computes in, and its result
+//! gets its unit back (decision 0078; `quantities/functions.rs`).
+//!
 //! The constants `pi`, `e`, `tau`, `inf` and `nan` are `f64`s with Python's values.
 //!
 //! `fsum`, the exactly rounded sum of a sequence, is the `exact_sums` module's, and `isclose` the
@@ -79,10 +82,27 @@ impl<'db> Body<'db> {
             return Some(self.lowerer.error(node, &message, &found, None));
         }
         let positional = &arguments.positional;
-        if types.iter().any(|&ty| self.is_any_array(ty)) {
-            return Some(self.array_math(node, member, result, &types, positional));
+        if let [argument] = *positional.as_slice()
+            && let Some(ty) = self.angle_in((node, member), argument, types[0])
+        {
+            return Some(ty);
         }
-        Some(self.math_element(node, member, result, &types, positional))
+        let mut types = types;
+        let unit = match self.math_units((node, member), positional, &mut types) {
+            Ok(unit) => unit,
+            Err(error) => return Some(error),
+        };
+        // A quantity rounded to a whole number keeps its unit, so it stays a float.
+        let result = match result {
+            Returns::Integer if unit.is_some() => Returns::Float,
+            result => result,
+        };
+        if types.iter().any(|&ty| self.is_any_array(ty)) {
+            let ty = self.array_math(node, member, result, &types, positional);
+            return Some(self.with_unit(ty, unit));
+        }
+        let ty = self.math_element(node, member, result, &types, positional);
+        Some(self.with_unit(ty, unit))
     }
 
     /// `member` of arrays, element by element (decision 0073): the element type is what

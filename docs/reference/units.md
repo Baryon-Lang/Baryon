@@ -121,13 +121,19 @@ the same unit spelled another way, such as `u.N * u.m` for `u.J`, needs no conve
 
 A quantity that stores an array also has the array's indexing and slices, `len`, a `for` loop
 over its elements, `shape`, `size`, and the methods whose result is in the array's unit: `sum`,
-`mean`, `min`, `max`, `std`, `cumsum`, `copy`, `reshape`,
-`transpose` and `flatten`. `argmin` and `argmax` give plain
-integers. `value` and `unit` cannot be assigned.
+`mean`, `min`, `max`, `std`, `cumsum`, `copy`, `reshape`, `transpose`, `flatten`, `round`, `clip`,
+`unique` and `fill`. `argmin`, `argmax`, `argsort` and `nunique` give plain integers. `value` and
+`unit` cannot be assigned.
+
+What `math`, `min`, `round`, `%`, `var` and `dot` give, `q.si`, `q.cgs` and `q.decompose()`, and a
+unit as LaTeX are in [Functions of quantities](quantity-functions.md).
 
 `print` and an f-string write a quantity as its number, a space and its unit, and a format
-specification applies to the number: `f"{v:.1f}"` is `220.0 km / s`. A `Quantity[u.pc] | None`
-prints the same way when it holds a quantity, `1.5 pc`, and `None` when it holds none.
+specification applies to the number: `f"{v:.1f}"` is `220.0 km / s`, and `f"{v:latex}"` is
+AstroPy's LaTeX. A specification a float does not take, such as `f"{v:x}"`, is a compile error, and
+so is any specification on a quantity that stores an array, as on an array. A
+`Quantity[u.pc] | None` prints the same way when it holds a quantity, `1.5 pc`, and `None` when it
+holds none.
 
 ## Defining units
 
@@ -177,14 +183,11 @@ re-export a name the compiler provides.
 ## Not built yet
 
 Each of these is a compile error that says so, never a number without its unit
-(roadmap 3.35.1):
+(roadmap 3.35.3):
 
 - a unit of a new kind, `def_unit("smoot")` with no definition;
-- `%` and `//` on quantities, and the built-ins `min`, `max`, `sum`, `round`, `str` and the
-  number conversions, such as `f64(q)`, given a quantity: take `.value` or `.to_value(...)`;
-- the array methods whose result has another unit, `var`, `prod` and `dot`, and the `math`
-  functions, such as `math.sqrt` of an area or `math.sin` of an angle;
-- AstroPy's `decompose`, `si` and `cgs`;
+- the array method `prod`, whose unit depends on how many elements there are, and what
+  [Functions of quantities](quantity-functions.md#not-built-yet) lists;
 - an array quantity borrowed from the caller, returned where another unit is named: write
   `return x.to(unit)`;
 - a quantity of `f32` numbers, `Quantity[f32, u.km]`: `f32(1.5) * u.km` is "`*` cannot mix
@@ -195,7 +198,8 @@ generic struct whose type is the struct's type parameter.
 
 A quantity given for a type parameter prints with its unit: `print(x)` and `f"{x}"` with `x: T`
 in a generic function write `2.0 km` when the call gives a `Quantity[u.km]`. Each unit makes an
-instance of its own, as each number type does.
+instance of its own, as each number type does. A unit alone, `u.km`, given to such a function is a
+compile error.
 
 A table's column whose unit is known only when the program runs is converted to the unit its field
 names, by [`Table.read`](astrobaryon-table.md). Other values read from files are roadmap 4.2.3.

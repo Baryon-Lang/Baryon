@@ -1,0 +1,34 @@
+"""What a unit or a quantity is called in text the compiler cannot write alone (roadmap
+3.35.1): `unit.physical_type`, and `f"{distance:latex}"`, whose number only the running program
+knows. A program cannot import this file.
+"""
+
+from astrobaryon_units_physical import physical_type
+
+
+def physical_name(units: str) -> str:
+    """AstroPy's name for the kind of a unit whose irreducible units are `units`, such as
+    `"m:1 s:-1"`: `"speed/velocity"`, or `"unknown"` for a kind it has no name for."""
+    name = physical_type(units)
+    if name == "":
+        return "unknown"
+    return name
+
+
+def _number(text: str) -> str:
+    """A number's text in LaTeX: `1.5e-07` becomes `1.5 \\times 10^{-7}`."""
+    parts = text.split("e")
+    if len(parts) != 2:
+        return text.replace("nan", "{\\rm NaN}").replace("inf", "\\infty")
+    power = parts[1].lstrip("0+")
+    if power.startswith("-"):
+        power = "-" + power[1:].lstrip("0")
+    return parts[0] + " \\times 10^{" + power + "}"
+
+
+def in_latex(number: str, unit: str) -> str:
+    """A quantity as one formula: its number, a space and the LaTeX of its unit, `\\mathrm{}`
+    for a plain number. A raised symbol, such as a degree's, has no space before it."""
+    if unit.removeprefix("\\mathrm{").startswith("{}^"):
+        return "$" + _number(number) + unit + "$"
+    return "$" + _number(number) + " \\; " + unit + "$"

@@ -41,101 +41,59 @@ import units as u
 def main():
     d = 2.0 * u.km
     xs = Array([1.0, 2.0]) * u.m
-    print(f64(d), round(d), min(d, 3.0 * u.m))
-    print(xs.var(), xs.prod(), xs.dot(xs))
-    print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+    print(f64(d))
+    print(xs.prod())
+    print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
 ";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r"error: `f64` does not take `Quantity[f64, km]` yet
+        r"error: `f64` takes a plain number, not a quantity in `km`
  --> main.byn:7:15
   |
-7 |     print(f64(d), round(d), min(d, 3.0 * u.m))
-  |               ^ a value with a unit
-  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
-
-error: `round` does not take `Quantity[f64, km]` yet
- --> main.byn:7:25
-  |
-7 |     print(f64(d), round(d), min(d, 3.0 * u.m))
-  |                         ^ a value with a unit
-  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
-
-error: `min` does not take `Quantity[f64, km]` yet
- --> main.byn:7:33
-  |
-7 |     print(f64(d), round(d), min(d, 3.0 * u.m))
-  |                                 ^ a value with a unit
-  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
-
-error: `var` on a quantity is not built yet
- --> main.byn:8:11
-  |
-8 |     print(xs.var(), xs.prod(), xs.dot(xs))
-  |           ^^^^^^^^ not built yet
-  = note: call it on the numbers, `.value.var(...)`, and give the result its unit
+7 |     print(f64(d))
+  |               ^ another kind of unit
+  = note: `km` reduces to `1000 m`; its number is `.value`, or `.to_value(...)` in a unit you name
 
 error: `prod` on a quantity is not built yet
- --> main.byn:8:21
+ --> main.byn:8:11
   |
-8 |     print(xs.var(), xs.prod(), xs.dot(xs))
-  |                     ^^^^^^^^^ not built yet
+8 |     print(xs.prod())
+  |           ^^^^^^^^^ not built yet
   = note: call it on the numbers, `.value.prod(...)`, and give the result its unit
 
-error: `dot` on a quantity is not built yet
- --> main.byn:8:32
-  |
-8 |     print(xs.var(), xs.prod(), xs.dot(xs))
-  |                                ^^^^^^^^^^ not built yet
-  = note: call it on the numbers, `.value.dot(...)`, and give the result its unit
-
-error: `%` does not combine `Quantity[f64, km]` and `Quantity[f64, km]`
+error: `not` does not apply to `Quantity[f64, km]`
  --> main.byn:9:11
   |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
   |           ^^^^^ not an operation on units
-  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
-
-error: `//` does not combine `Quantity[f64, km]` and `Quantity[f64, km]`
- --> main.byn:9:18
-  |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                  ^^^^^^ not an operation on units
-  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
-
-error: `not` does not apply to `Quantity[f64, km]`
- --> main.byn:9:26
-  |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                          ^^^^^ not an operation on units
   = note: a quantity takes `-` and `+`; a unit's own value takes neither
 
 error: `~` does not apply to `Quantity[f64, km]`
- --> main.byn:9:33
+ --> main.byn:9:18
   |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                                 ^^ not an operation on units
+9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                  ^^ not an operation on units
   = note: a quantity takes `-` and `+`; a unit's own value takes neither
 
 error: `+` does not combine `Unit[km]` and `Unit[m]`
- --> main.byn:9:37
+ --> main.byn:9:22
   |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                                     ^^^^^^^^^^ not an operation on units
+9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                      ^^^^^^^^^^ not an operation on units
   = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
 
 error: `-` does not apply to `Unit[km]`
- --> main.byn:9:49
+ --> main.byn:9:34
   |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                                                 ^^^^^ not an operation on units
+9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                                  ^^^^^ not an operation on units
   = note: a quantity takes `-` and `+`; a unit's own value takes neither
 
 error: `<` cannot compare `Unit[km]` and `Unit[m]`
- --> main.byn:9:60
+ --> main.byn:9:45
   |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                                                            ^^^^^^ not two quantities
+9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                                             ^^^^^^ not two quantities
   = note: two quantities of one kind compare; a unit's own value does not"
     );
 }

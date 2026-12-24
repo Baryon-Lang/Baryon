@@ -1,0 +1,193 @@
+//! The attributes and methods that need only the unit: `q.si`, `q.cgs` and `q.decompose()` of a
+//! quantity or a unit, and a unit's own `to`, `is_equivalent`, `to_string` and
+//! `physical_type` (decision 0078, roadmap 3.35.1).
+//!
+//! Each is worked out here from the type. What changes a value is recorded as the unit step it
+//! is; a text or a `bool` is a constant that lowering writes from the type.
+
+use super::super::Body;
+use super::super::calls::Arguments;
+use super::super::operator_methods::Operand;
+use super::super::units::Side;
+use super::systems::{self, System};
+use syntax::NodeId;
+use types::{Call, Callee, Key, Primitive, Type, TypeKind, Unit};
+
+impl<'db> Body<'db> {
+    /// The type of `value.si`, `value.cgs` or `value.physical_type` at `node`, on a quantity or a
+    /// unit; `None` for any other name or value.
+    pub(in super::super) fn unit_attribute(
+        &mut self,
+        node: NodeId,
+        value: Operand<'db>,
+        name: &str,
+    ) -> Option<Type<'db>> {
+        let unit = match self.side(value.1) {
+            Side::Unit(unit) | Side::Quantity(_, unit) => unit,
+            Side::Number | Side::Other => return None,
+        };
+        let Some(system) = systems::system(name) else {
+            return (name == "physical_type" && matches!(self.side(value.1), Side::Unit(_)))
+                .then(|| self.unit_answer(node, "Unit.physical_type", &[value.0], TypeKind::Str));
+        };
+        let target = System::simplest(system, &unit);
+        if let Some(target) = target {
+            return Some(self.in_unit(node, value, &unit, target));
+        }
+        let message = format!(
+            "`{unit}` has no {} form: it reduces to `{}`",
+            name.to_uppercase(),
+            unit.decomposed()
+        );
+        Some(
+            self.lowerer
+                .error(node, &message, "no such unit in the system", None),
+        )
+    }
+
+    /// The type of the call `node` of `value.name(arguments)` for the methods this module knows,
+    /// on a quantity or a unit; `None` for any other.
+    pub(in super::super) fn unit_method(
+        &mut self,
+        node: NodeId,
+        value: Operand<'db>,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let (unit, alone) = match self.side(value.1) {
+            Side::Unit(unit) => (unit, true),
+            Side::Quantity(_, unit) => (unit, false),
+            Side::Number | Side::Other => return None,
+        };
+        let positional = arguments.positional.as_slice();
+        let plain = arguments.keywords.is_empty();
+        match (name, positional) {
+            ("decompose", []) if plain => {
+                let target = systems::decomposed(&unit);
+                Some(match target {
+                    Some(target) => self.in_unit(node, value, &unit, target),
+                    None => self.unit_out_of_range(node),
+                })
+            }
+            ("to", &[target]) if alone && plain => {
+                let target = self.unit_argument(target, "to")?;
+                Some(self.number_in(node, value.0, &unit, &target, None))
+            }
+            ("to", &[target, number]) if alone && plain => {
+                let target = self.unit_argument(target, "to")?;
+                let float = self.unit_number();
+                let found = self.expression(number, Some(float));
+                Some(self.number_in(node, number, &unit, &target, Some(found)))
+            }
+            ("is_equivalent", &[target]) if plain => {
+                self.unit_argument(target, "is_equivalent")?;
+                let answer = TypeKind::Primitive(Primitive::Bool);
+                Some(self.unit_answer(node, "Unit.is_equivalent", &[value.0, target], answer))
+            }
+            ("to_string", _) => Some(self.unit_to_string(node, value, arguments)),
+            _ => None,
+        }
+    }
+
+    /// The type of `node`, which is `value` in `target`, a unit of the kind of `unit`, its own:
+    /// the quantity converted, or for a unit alone `target` with the scale it has, `1000 m / s`.
+    fn in_unit(
+        &mut self,
+        node: NodeId,
+        value: Operand<'db>,
+        unit: &Unit,
+        target: Unit,
+    ) -> Type<'db> {
+        let Ok(factor) = unit.conversion_factor(&target) else {
+            return self.unit_out_of_range(node);
+        };
+        let Side::Quantity(number, _) = self.side(value.1) else {
+            return self.unit_type(node, target.scaled(factor));
+        };
+        self.unit_read(node, value.0, factor);
+        self.quantity(number, target)
+    }
+
+    /// The type of `unit.to(target, number)`, the call `node`: the number, or the array of
+    /// them, at `inner`, times the factor between the units. With no number it is one, which is
+    /// what a unit is as a value, so `inner` is the unit.
+    fn number_in(
+        &mut self,
+        node: NodeId,
+        inner: NodeId,
+        unit: &Unit,
+        target: &Unit,
+        found: Option<Type<'db>>,
+    ) -> Type<'db> {
+        let Ok(factor) = unit.conversion_factor(target) else {
+            self.different_kinds(node, unit, target);
+            return self.lowerer.unknown();
+        };
+        let ty = found.map_or_else(|| self.unit_number(), |ty| self.floats_of(ty));
+        if !crate::units::holds_floats(self.db, ty) {
+            if matches!(ty.kind(self.db), TypeKind::Unknown) {
+                return ty;
+            }
+            let message = format!(
+                "`to` converts a float or an array of floats, found `{}`",
+                self.show(ty)
+            );
+            let hint = "convert the numbers first, such as `f64(n)`";
+            return self
+                .lowerer
+                .error(inner, &message, "not a float type", Some(hint));
+        }
+        self.unit_read(node, inner, factor);
+        ty
+    }
+
+    /// The type of the whole numbers `ty` once they are floats, as `AstroPy` converts them:
+    /// `Array[f64, 1]` for an `Array[int, 1]`. Any other type is itself.
+    fn floats_of(&self, ty: Type<'db>) -> Type<'db> {
+        let whole =
+            |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Integer(_)));
+        match *ty.kind(self.db) {
+            _ if whole(ty) => self.unit_number(),
+            TypeKind::Array { element, rank } if whole(element) => {
+                let element = self.unit_number();
+                Type::new(self.db, TypeKind::Array { element, rank })
+            }
+            _ => ty,
+        }
+    }
+
+    /// The unit the argument `node` of the method `name` is; `None` after reporting any other
+    /// value.
+    fn unit_argument(&mut self, node: NodeId, name: &str) -> Option<Unit> {
+        let found = self.expression(node, None);
+        match self.side(found) {
+            Side::Unit(unit) => Some(unit),
+            _ if matches!(found.kind(self.db), TypeKind::Unknown) => None,
+            _ => {
+                let message = format!("`{name}` takes a unit, found `{}`", self.show(found));
+                let hint = format!("for example `u.km.{name}(u.m)`");
+                self.lowerer
+                    .error(node, &message, "not a unit", Some(&hint));
+                None
+            }
+        }
+    }
+
+    /// Records `node` as the built-in `name` of `arguments`, which lowering answers from their
+    /// types alone, and returns its type, of kind `kind`.
+    pub(super) fn unit_answer(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        arguments: &[NodeId],
+        kind: TypeKind<'db>,
+    ) -> Type<'db> {
+        let call = Call {
+            callee: Callee::Builtin(name.to_owned()),
+            type_arguments: Vec::new(),
+            arguments: arguments.iter().map(|&node| Some(Key(node))).collect(),
+        };
+        self.typed.calls.insert(Key(node), call);
+        Type::new(self.db, kind)
+    }
+}
