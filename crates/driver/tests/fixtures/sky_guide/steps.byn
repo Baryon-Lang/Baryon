@@ -1,0 +1,27 @@
+"""UTC times moved by many intervals and subtracted, across leap seconds, the ends of months and
+the years before 1972, when UTC drifted, to the last bit as AstroPy 8.0.3 gives them."""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+
+
+def _moved(start: Time, step: f64) -> Raises[None, ValueError]:
+    """Every seventh of 40 times `step` seconds apart from `start`, and how far each is from the
+    start."""
+    times = start + Array([float(k) for k in range(40)]) * step * u.s
+    apart = times - start
+    for k in range(0, 40, 7):
+        print(times.jd1[k], times.jd2[k], apart.jd1[k], apart.jd2[k], (start + k * step * u.s).jd2)
+
+
+def main() -> Raises[None, ValueError]:
+    """One series for each kind of day."""
+    for text in [
+        "2026-01-27 23:10:00", "2016-12-31 20:00:00.25", "2016-12-27 12:00:00",
+        "1972-06-30 23:00:00", "1971-12-27 06:00:00", "1965-02-27 01:02:03.4",
+        "2015-06-28 23:59:59", "2028-12-27 03:00:00",
+    ]:
+        _moved(Time(text), 613.37)
+        _moved(Time(text), 7201.5)
+    for scale in ["tai", "tt", "tdb", "tcb"]:
+        _moved(Time("2016-12-31 20:00:00", scale=scale), 3600.1)
