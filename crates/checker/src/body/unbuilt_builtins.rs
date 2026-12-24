@@ -66,9 +66,12 @@ impl<'db> Body<'db> {
                 "copy it: `d.copy()`"
             }
             ("dict", _) => "start from `d: dict[str, i64] = {}` and store each item in a loop",
-            ("len", TypeKind::Tuple(_)) => {
-                "a tuple's length is part of its type, so write the number; an array's number of \
-                 dimensions is `a.ndim`"
+            ("len", TypeKind::Tuple(items))
+                if items
+                    .iter()
+                    .any(|item| matches!(item.kind(self.db), TypeKind::Unpacked(_))) =>
+            {
+                "how many items `*Ts` stands for is known only at each call"
             }
             ("str", _) if is_file(self, ty) => "read its text: `f.read()`",
             ("bool", kind)
@@ -92,7 +95,7 @@ impl<'db> Body<'db> {
             "list" if count == 0 => "write an empty list as `xs: list[i64] = []`",
             "dict" if count == 0 => "write an empty dict as `d: dict[str, i64] = {}`",
             "str" if count == 0 => "write empty text as `\"\"`",
-            "list" | "dict" | "str" | "tuple" | "len" | "abs" => "give it one value",
+            "list" | "dict" | "str" | "repr" | "tuple" | "len" | "abs" => "give it one value",
             "min" | "max" | "round" if count == 0 => "give it a value",
             _ => return None,
         };

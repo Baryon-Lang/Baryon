@@ -157,6 +157,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
   other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md)
   limits both to a part of a picture (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
+- `repr(x)` is the text `f"{x!r}"` writes, and
+  [`len` of a tuple](docs/reference/built-in-functions.md#len-of-a-tuple) is the number of items its
+  type gives (roadmap 1.7.121.4).
 - Photutils-Baryon's lists of sources take an index, a slice, a list of places or a mask, as
   Photutils' do: `catalog[catalog.kron_flux > 100.0]`, `stats[0]`, `isolist[2:5]`, and
   `apertures[flux > 100.0]` for every aperture shape; `segm[10:50, 20:80]` cuts a segmentation image
