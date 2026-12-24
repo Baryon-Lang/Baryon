@@ -24,6 +24,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `c.cumsum()` and `c.cumprod()` of arrays of three dimensions, whole or with `axis=`, as in
+  NumPy.
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
