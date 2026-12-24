@@ -290,7 +290,7 @@ impl<'db> Lowerer<'db> {
             let message = format!("`{name}` is not a type");
             let hint = match name {
                 "Final" => "`Final` marks a module-level constant: `N: Final = 64`",
-                "Number" | "Float" | "VectorSpace" | "Copy" => {
+                "Number" | "Float" | "VectorSpace" | "Copy" | "Hashable" => {
                     "a trait bounds a type parameter: `def f[T: Number](x: T)`"
                 }
                 "Exception" => {

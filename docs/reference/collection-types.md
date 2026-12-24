@@ -357,6 +357,47 @@ moves like a list ([values and references](values-and-references.md#moves)). Loo
 fixed seed, so a program behaves the same on every run. `popitem`, `fromkeys`, `|` and `**` in a
 display are not in the language yet.
 
+### Counting with `Counter`
+
+`collections.Counter` counts equal values, with Python's names (roadmap 1.7.94). It is a struct
+that holds a `dict[K, int]`, and a value never seen has the count 0:
+
+```python
+from collections import Counter
+
+
+def main():
+    counts = Counter("the cat and the dog and the bird".split())
+    print(counts["the"], counts["fish"])  # 3 0
+    print(counts.most_common(2))          # [('the', 3), ('and', 2)]
+    for word, n in counts.items():        # in the order first seen
+        print(word, n)
+
+    lengths: Counter[int] = Counter()     # an empty one needs its type written
+    for word in ["cat", "bird", "dog"]:
+        lengths[len(word)] += 1
+    print(lengths[3], lengths.total())    # 2 3
+```
+
+| Operation | Meaning |
+| --- | --- |
+| `Counter(xs)`, `Counter(text)` | The counts of a list's elements, or of the characters of a `str` |
+| `Counter()`, `Counter[str]()` | No counts yet, with the type from where it is stored, or written |
+| `c[x]`, `c[x] = n`, `c[x] += n`, `del c[x]` | The count of `x`, read, written, updated, forgotten. A missing `x` reads as 0 and is not added, and `del` of one does nothing |
+| `x in c`, `len(c)`, `for x in c` | Whether `x` has a count, how many values have one, and each value in the order first seen |
+| `c.keys()`, `c.values()`, `c.items()` | New lists of the values, the counts and the pairs, so `sorted(c.keys())` and `sum(c.values())` work |
+| `c.get(x)`, `c.get(x, default)` | The count, or `None` or the default when `x` has none |
+| `c.most_common(n)`, `c.most_common()` | The `n` largest counts, or all, each as `(value, count)`, the largest first; equal counts keep the order first seen |
+| `c.update(xs)`, `c.subtract(xs)` | Counts the elements of a list, or adds another `Counter`'s counts; `subtract` takes them away, below 0 too |
+| `c.total()`, `c.elements()` | The sum of the counts, and a list with each value as many times as its count |
+| `a + b`, `a - b`, `a == b` | The counts added or taken away, keeping those above 0; whether every count is equal, one not there being 0 |
+
+Values are what a `dict` key may be. Counting costs what the loop
+`counts[x] = counts.get(x, 0) + 1` costs over a `dict`. Differences from Python: `print(c)` shows
+the struct, `Counter(counts={'the': 3, ...})`, in the order first seen; `elements()`, `keys()`,
+`values()` and `items()` are lists; and `Counter(d)` of a `dict`, keyword counts, `a & b` and
+`a | b` are not built. `c.counts` is the `dict` itself, for what only a `dict` does.
+
 ## Sets
 
 `set[T]` holds each value once, as Python's `set` does. An element is what a `dict` key can be: an

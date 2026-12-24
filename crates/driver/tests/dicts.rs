@@ -390,3 +390,49 @@ error: `counts` cannot be changed while a loop goes over it
 6 |     pairs = [k for k in range(2) for k, counts[k] in counts.items()]
   |                                                      ------ the loop goes over `counts` here
   = note: loop over a copy instead: `for k in counts.copy():`";
+
+/// A type parameter that is a `dict` key must be bounded by `Hashable`, and a type argument that
+/// cannot be a key is refused where the class is written, each with the reason.
+#[test]
+fn a_type_parameter_key_needs_its_bound() {
+    let program = r#"from collections import Counter
+
+
+def count[K](xs: list[K]) -> int:
+    seen: dict[K, int] = {}
+    return len(seen)
+
+
+def kinds[K: Hashable](xs: list[K]) -> int:
+    seen: dict[K, int] = {}
+    return len(seen)
+
+
+def main():
+    counts: Counter[f64] = Counter()
+    print(kinds([(1, "a")]), kinds([1.5]))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `K` cannot be a dict key
+ --> main.byn:5:16
+  |
+5 |     seen: dict[K, int] = {}
+  |                ^ not a key type
+  = note: bound it to the types a key may have: `[K: Hashable]`
+
+error: `Counter` needs `K` to be a `Hashable`, found `f64`
+  --> main.byn:15:13
+   |
+15 |     counts: Counter[f64] = Counter()
+   |             ^^^^^^^^^^^^ bound not satisfied
+   = note: floats are not compared exactly: `0.1 + 0.2` is not `0.3`. Bin the value to an integer first, such as `int(x / width)`
+
+error: `kinds` needs `K` to be a `Hashable`, found `f64`
+  --> main.byn:16:30
+   |
+16 |     print(kinds([(1, "a")]), kinds([1.5]))
+   |                              ^^^^^^^^^^^^ bound not satisfied
+   = note: floats are not compared exactly: `0.1 + 0.2` is not `0.3`. Bin the value to an integer first, such as `int(x / width)`"#
+    );
+}

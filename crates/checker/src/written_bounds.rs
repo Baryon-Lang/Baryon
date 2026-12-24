@@ -20,7 +20,7 @@
 
 use crate::lower::Lowerer;
 use crate::outline::{Kind, outline};
-use crate::traits::{bound, satisfies};
+use crate::traits::{Trait, bound, satisfies, unmet_bound};
 use database::{File, Package};
 use diagnostics::Diagnostic;
 use syntax::NodeId;
@@ -95,7 +95,10 @@ impl<'db> Lowerer<'db> {
                 bound.name(self.db),
                 ty.display(self.db)
             );
-            self.error(node, &message, "bound not satisfied", None);
+            let hint = (bound == Trait::Hashable)
+                .then(|| unmet_bound(self.db, bound, ty))
+                .flatten();
+            self.error(node, &message, "bound not satisfied", hint.as_deref());
             if let Bounds::Collected(found) = &mut self.bounds
                 && let Some(error) = self.diagnostics.pop()
             {
