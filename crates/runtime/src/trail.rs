@@ -3,9 +3,10 @@
 //!
 //! An error is a value that a function returns, so when it reaches `main` the calls it came
 //! through are over and no stack holds them. Compiled code notes each step instead: the `raise`
-//! ([`raised`], or [`started`] when the function goes on for a while), and each call the error leaves ([`passed`]). A step is written into a ring of
-//! [`STEPS`] steps that each thread has, so noting allocates nothing, frees nothing and takes a
-//! few stores; names and lines are only read when the trail is printed ([`report`]).
+//! ([`raised`], or [`started`] when the function goes on for a while), and each call the error
+//! leaves ([`passed`]). A step is written into a ring of [`STEPS`] steps that each thread has, so
+//! noting allocates nothing, frees nothing and takes a few stores; names and lines are only read
+//! when the trail is printed ([`report`]).
 //!
 //! Each step knows the one before it by number, so a trail is found again whatever other errors
 //! were raised and caught meanwhile: a bare `raise` goes on with the trail of the error it

@@ -240,9 +240,9 @@ impl<'db> Function<'_, '_, 'db> {
             return;
         }
         let tracked = place(error).filter(|place| self.trail.tracks(place.local));
-        // In a block that drops nothing, nothing runs between the call and the `raise`, so the error
-        // the call raised is still the last the runtime noted. A drop may run a `__del__`, which
-        // may raise and catch errors of its own.
+        // In a block that drops nothing, nothing runs between the call and the `raise`, so the
+        // error the call raised is still the last the runtime noted. A drop may run a `__del__`,
+        // which may raise and catch errors of its own.
         let edge = self.trail.edges.get(&self.block);
         let statements = &self.body.blocks[self.block.index()].statements;
         if edge.is_some_and(|edge| tracked.is_some_and(|place| place.local == edge.error))
