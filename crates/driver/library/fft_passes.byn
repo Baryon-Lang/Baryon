@@ -8,19 +8,7 @@ are the same.
 (decision 0062).
 """
 
-from math import cos, pi, sin
-
 from fft_engine import smallest_prime_factor
-
-
-def circle(n: int, count: int, sign: f64) -> Array[complex128, 1]:
-    """The first `count` of the `n` points `exp(sign * 2πi k / n)`, each from `cos` and `sin`
-    and never by repeated multiplication, so errors do not grow."""
-    points = Array.zeros(count, complex128)
-    for k in range(count):
-        angle = 2.0 * pi * k / n
-        points[k] = complex(cos(angle), sign * sin(angle))
-    return points
 
 
 def mixed_radix(
@@ -228,9 +216,9 @@ def power_of_two(
     conjugated: bool,
 ):
     """Transforms lines whose length n is a power of two, in place, as
-    `fft_engine._power_of_two` does: bit-reversal order, then log2(n) passes of butterflies, each
-    twiddle factor read from the n / 2 in `twiddles`, or its conjugate when `conjugated`, which
-    transforms the other way.
+    `fft_powers.transform_power_of_two` does: bit-reversal order, then log2(n) passes of
+    butterflies, each twiddle factor read from the n / 2 in `twiddles`, or its conjugate when
+    `conjugated`, which transforms the other way.
     """
     n = real.shape[0]
     reverse_rows(real, imag)

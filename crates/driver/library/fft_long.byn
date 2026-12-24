@@ -1,5 +1,6 @@
 """The transform of one long vector under the `fft` module (decision 0040). `transform` hands a
-short vector to `fft_engine.byn`; from `LONG` points on, it works in two steps on every core.
+short vector to `fft_engine.byn`; from `LONG` points on, or past `WHOLE` for a power of two, it
+works in two steps on every core.
 
 Past the size of the processor's cache, passes over the whole vector spend their time waiting for
 memory. So a vector of n = rows × columns points is read as a matrix, row by row. The first step
@@ -19,29 +20,34 @@ from math import cos, pi, sin
 from fft_engine import largest_prime_factor, power_of_two_value, smallest_prime_factor
 from fft_engine import transform as transform_short
 from fft_passes import mixed_radix, power_of_two, reverse_rows
+from fft_powers import circle
 
 LINES: Final = 32  # columns, then rows, taken together
 LONG: Final = 65536  # points; below it, starting the threads costs more than they save
+# Up to this power of two `fft_powers`, on one core, is as fast as the two steps are on four.
+WHOLE: Final = 131072
 
 
 def transform(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
     """The sum over `j` of `x[j] * exp(sign * 2πi jk / n)` for each `k`, unscaled, for any length
     n, by the method and with the bits of `fft_engine.transform`. Panics when `x` is empty.
 
-    From `LONG` points on it holds three arrays of n numbers, its result and the factors included;
-    a length with a prime factor above 23 does so for the power of two above 2n, from `LONG / 2`
-    points on.
+    Past the lengths it hands on it holds three arrays of n numbers, its result and the factors
+    included; a length with a prime factor above 23 does so for the power of two above 2n.
     """
     n = len(x)
-    if 2 * n <= LONG:
-        return transform_short(x, sign)
-    if n & (n - 1) == 0:
-        return _power_of_two(x, _circle(n, n // 2, sign), False)
-    if largest_prime_factor(n) > 23:
-        return _bluestein(x, sign)
     if n < LONG:
         return transform_short(x, sign)
-    return _mixed_radix(x, sign)
+    if n & (n - 1) == 0:
+        if n <= WHOLE:
+            return transform_short(x, sign)
+        return _power_of_two(x, circle(n, n // 2, sign), False)
+    if largest_prime_factor(n) <= 23:
+        return _mixed_radix(x, sign)
+    # Bluestein's algorithm transforms the first power of two from 2n - 1 on.
+    if 2 * n - 1 <= WHOLE:
+        return transform_short(x, sign)
+    return _bluestein(x, sign)
 
 
 def scaled(x: Owned[Array[complex128, 1]], scale: f64) -> Array[complex128, 1]:
@@ -56,25 +62,15 @@ def scaled(x: Owned[Array[complex128, 1]], scale: f64) -> Array[complex128, 1]:
     return x
 
 
-def _circle(n: int, count: int, sign: f64) -> Array[complex128, 1]:
-    """The first `count` of the `n` points `exp(sign * 2πi k / n)`, as `fft_passes.circle` gives
-    them, computed on every core."""
-    points = Array.zeros(count, complex128)
-    for k in prange(count):
-        angle = 2.0 * pi * k / n
-        points[k] = complex(cos(angle), sign * sin(angle))
-    return points
-
-
 def _power_of_two(
     x: Array[complex128, 1], twiddles: Array[complex128, 1], conjugated: bool
 ) -> Array[complex128, 1]:
     """The transform of `x`, whose length n is a power of two, with the n / 2 factors `twiddles`,
     or their conjugates when `conjugated`, which transforms the other way.
 
-    The passes of `fft_engine._power_of_two` up to size `rows` combine points `columns` apart in
-    `x`, so they are the whole transform of each column; the passes after them combine what the
-    columns gave for one row, and only their factors differ from row to row.
+    The passes of `fft_powers.transform_power_of_two` up to size `rows` combine points `columns`
+    apart in `x`, so they are the whole transform of each column; the passes after them combine what
+    the columns gave for one row, and only their factors differ from row to row.
     """
     n = len(x)
     rows = 1
@@ -151,10 +147,10 @@ def _last_passes(
     real: InOut[Array[f64, 2]], imag: InOut[Array[f64, 2]], twiddles: Array[complex128, 1],
     conjugated: bool, first: int, rows: int,
 ):
-    """The passes of `fft_engine._power_of_two` past size `rows`, on the lines of rows `first` on.
-    They are those of `fft_passes.power_of_two`, but every line has its own factors, and two
-    passes are done in one walk over the rows, which reads and writes memory half as often; an odd
-    number of passes leaves one, done first. Butterfly `k` of a size s turns row `i` by point
+    """The passes of `fft_powers.transform_power_of_two` past size `rows`, on the lines of rows
+    `first` on. They are those of `fft_passes.power_of_two`, but every line has its own factors, and
+    two passes are done in one walk over the rows, which reads and writes memory half as often; an
+    odd number of passes leaves one, done first. Butterfly `k` of a size s turns row `i` by point
     `(k * rows + i) / (s * rows)` of the circle.
     """
     columns = real.shape[0]
@@ -262,7 +258,7 @@ def _mixed_radix(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
         radix = _next_radix(columns)
         rows *= radix
         columns //= radix
-    twiddles = _circle(n, n, sign)
+    twiddles = circle(n, n, sign)
     lines = _lines_of(columns)
     done = Array.zeros((columns // lines, rows, lines), complex128)
     for group in prange(columns // lines):
@@ -470,7 +466,7 @@ def _bluestein(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
             b[j] = chirp[j].conjugate()
         elif m - j < n:
             b[j] = chirp[m - j].conjugate()
-    twiddles = _circle(m, m // 2, -1.0)
+    twiddles = circle(m, m // 2, -1.0)
     a = _power_of_two(a, twiddles, False)
     b = _power_of_two(b, twiddles, False)
     for k in prange(m):
