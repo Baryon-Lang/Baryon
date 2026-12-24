@@ -671,6 +671,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   returns, breaks, continues or fails, as in Python. `return`, `break` and `continue` that would
   leave the block are errors, since they hide the error on its way out
   ([Cleaning up with `finally`](docs/reference/errors.md#cleaning-up-with-finally), roadmap 1.7.96).
+- [A Photutils script in Baryon](docs/guide/photutils-stars.md), two guide pages: six whole
+  Photutils programs, for [stars](docs/guide/photutils-stars.md) and
+  [galaxies](docs/guide/photutils-galaxies.md), each beside its Baryon version that prints the same
+  lines, with a table of what has to change (roadmap 4.7.55).
 
 ### Changed
 

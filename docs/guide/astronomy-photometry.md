@@ -425,6 +425,8 @@ print(f"rebuilt from 5 to 25 px within {100 * worst:.1f}%")
 
 ## Where to go next
 
+- [A Photutils script in Baryon](photutils-stars.md) takes six whole programs over and lists every
+  line that has to change.
 - [From a raw frame to a catalog](astronomy-survey.md) puts these steps together on one image with
   galaxies, touching stars and bad pixels, and checks the answer.
 - [Choosing how to measure](astronomy-choices.md) compares the ways to estimate the sky, centre a star,
