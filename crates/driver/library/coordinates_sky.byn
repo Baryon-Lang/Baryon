@@ -68,8 +68,10 @@ from coordinates_sky_offset import SkyOffsetFrame, coord_frame_name, directed, e
 from coordinates_sky_offset import like_many, many_directed, many_offsets_by, not_matching
 from coordinates_sky_offset import offset_longitude, offset_longitudes, offset_made
 from coordinates_sky_offset import offset_sides, offsets_by, offsets_made, same_frames
-from coordinates_sky_numbers import arrays_made, numbers_made, text_made, texts_made
-from coordinates_sky_numbers import units_named
+from coordinates_sky_fixed import FixedFrame, fixed_place
+from coordinates_sky_numbers import arrays_made, given_arrays, given_lists, given_numbers
+from coordinates_sky_numbers import numbers_made, observed_once, text_lists_made
+from coordinates_sky_numbers import text_made, texts_made, units_named, whole_texts_made
 from coordinates_apparent_frames import ApparentFrame, ApparentFrames, apparent_frame
 from coordinates_distance import Distance
 from coordinates_sky_dated import CartesianFrame, CartesianFrames, EquatorialFrame
@@ -414,18 +416,21 @@ class SkyCoord[V](Struct, Copy):
         self.moved = False
 
     def __init__(
-        self: SkyCoord[f64], ra: f64, dec: f64, *, unit: str,
+        self: SkyCoord[f64], ra: f64 | None = None, dec: f64 | None = None, *, unit: str,
         frame: str = "icrs", distance: Quantity[u.pc] | None = None,
         equinox: str | None = None, obstime: Time[f64] | None = None,
         pm_ra_cosdec: Quantity[u.mas / u.yr] | None = None,
         pm_dec: Quantity[u.mas / u.yr] | None = None,
         radial_velocity: Quantity[u.km / u.s] | None = None,
+        l: f64 | None = None, b: f64 | None = None,
     ) -> Raises[None, ValueError]:
         """The position at two plain numbers in `unit`, `"deg"` for both or `"hourangle,deg"`:
-        `SkyCoord(ra=10.684, dec=41.269, unit="deg")` (roadmap 4.2.18.10). In a frame with
-        other names for its angles give them in order. Raises `ValueError` for a unit that is not
-        an angle's, and as the form with quantities does."""
-        made = numbers_made(ra, dec, units_named(unit), frame, distance, equinox, obstime)
+        `SkyCoord(ra=10.684, dec=41.269, unit="deg")` (roadmap 4.2.18.10), or
+        `SkyCoord(l=121.17, b=-21.57, unit="deg", frame="galactic")`. In a frame with other names
+        for its angles give them in order. Raises `ValueError` for a unit that is not an angle's,
+        and as the form with quantities does."""
+        lon, lat = given_numbers(ra, dec, l, b, frame)
+        made = numbers_made(lon, lat, units_named(unit), frame, distance, equinox, obstime)
         self.frame_code = made.frame_code
         self.equinox1 = made.equinox1
         self.equinox2 = made.equinox2
@@ -440,6 +445,51 @@ class SkyCoord[V](Struct, Copy):
         self.rows = None
         self.attributes = made.attributes
         self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], ra: Quantity[u.deg], dec: Quantity[u.deg], *, frame: FixedFrame,
+        distance: Quantity[u.pc] | None = None, obstime: Time[f64] | None = None,
+        pm_ra_cosdec: Quantity[u.mas / u.yr] | None = None,
+        pm_dec: Quantity[u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[u.km / u.s] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position in a `frame` given as an object, `SkyCoord(1.0 * u.deg, 2.0 * u.deg,
+        frame=FK5(equinox="J1975"))` (roadmap 4.2.18.31), at the frame's own equinox and, unless
+        `obstime` is given, its time. In a frame with other names for its angles give them in
+        order. Raises `ValueError` as the form with the frame's name does."""
+        where = fixed_place(frame)
+        motion = ordered_motion(
+            where.name, [pm_ra_cosdec, pm_dec, None, None, None, None, None, None],
+        )
+        made = SkyCoord(
+            ra, dec, distance=distance, radial_velocity=radial_velocity, frame=where.name,
+            obstime=where.obstime if obstime is None else obstime,
+        )
+        self.frame_code = made.frame_code
+        self.equinox1 = where.equinox1
+        self.equinox2 = where.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = motion[0]
+        self.pm_lat = motion[1]
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = attributes_made(made.obstime is not None, where.has_equinox)
+        self.moved = False
+
+    def __init__(self: SkyCoord[f64], other: SkyCoord[f64]):
+        """The same position as `other`, as AstroPy's `SkyCoord(other)` gives."""
+        self.frame_code = other.frame_code
+        self.equinox1 = other.equinox1
+        self.equinox2 = other.equinox2
+        self.position = other.position
+        self.pm_lon_coslat = other.pm_lon_coslat
+        self.pm_lat = other.pm_lat
+        self.radial_velocity_km_s = other.radial_velocity_km_s
+        self.obstime = other.obstime
+        self.rows = None
+        self.attributes = other.attributes
+        self.moved = other.moved
 
     def __init__(
         self: SkyCoord[f64], text: str, *, unit: str = "",
@@ -1191,12 +1241,18 @@ class SkyCoord[V](Struct, Copy):
 
     @property
     def fk4(self: SkyCoord[f64]) -> SkyCoord[f64]:
-        """The coordinate in FK4 at its equinox, B1950 unless it was given one."""
+        """The coordinate in FK4 at its equinox, B1950 unless it was given one. One in it
+        already is returned as it is, as in AstroPy."""
+        if self.frame_code == FK4_FRAME:
+            return SkyCoord(self)
         return self._as(FK4_FRAME)
 
     @property
     def fk4noeterms(self: SkyCoord[f64]) -> SkyCoord[f64]:
-        """The coordinate in FK4NoETerms at its equinox, B1950 unless it was given one."""
+        """The coordinate in FK4NoETerms at its equinox, B1950 unless it was given one. One in it
+        already is returned as it is, as in AstroPy."""
+        if self.frame_code == FK4_NO_E_FRAME:
+            return SkyCoord(self)
         return self._as(FK4_NO_E_FRAME)
 
     @property
@@ -1924,14 +1980,129 @@ class SkyCoord[V](Struct, Copy):
         self.moved = False
 
     def __init__(
-        self: SkyCoord[Array[f64, 1]], ra: Array[f64, 1], dec: Array[f64, 1], *, unit: str,
+        self: SkyCoord[Array[f64, 1]], first: Quantity[Array[f64, 1], u.deg],
+        second: Quantity[Array[f64, 1], u.deg], *, obstime: Time[f64],
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        frame: str = "icrs", equinox: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions given in order, all observed at the one time `obstime` (roadmap
+        4.2.18.31). Raises `ValueError` as the form with a time for each does."""
+        made = observed_once(first, second, distance, frame, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: Quantity[Array[f64, 1], u.deg],
+        dec: Quantity[Array[f64, 1], u.deg], *, frame: FixedFrame,
+        distance: Quantity[Array[f64, 1], u.pc] | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions in a `frame` given as an object, as one position is made, all at the
+        frame's time or at `obstime`. Raises `ValueError` as that does, and for arrays of
+        different lengths."""
+        where = fixed_place(frame)
+        made = observed_once(
+            ra, dec, distance, where.name, None, where.obstime if obstime is None else obstime,
+        )
+        self.frame_code = made.frame_code
+        self.equinox1 = where.equinox1
+        self.equinox2 = where.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = attributes_made(made.obstime is not None, where.has_equinox)
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: list[f64] | None = None,
+        dec: list[f64] | None = None, *, unit: str,
         frame: str = "icrs", distance: Quantity[Array[f64, 1], u.pc] | None = None,
-        equinox: str | None = None,
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+        l: list[f64] | None = None, b: list[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions from lists of plain numbers in `unit`: `SkyCoord([1, 2, 3], [-30, 45, 8],
+        unit="deg")` (roadmap 4.2.18.31), or by the names `l` and `b` in the galactic frame. Raises
+        `ValueError` as the form with arrays does."""
+        first, second = given_lists(ra, dec, l, b, frame)
+        made = arrays_made(first, second, units_named(unit), frame, distance, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: list[str], dec: list[str], *, unit: str = "",
+        frame: str = "icrs", distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions, each longitude and latitude a text, as two texts make one position:
+        `SkyCoord(["0h42m44.3s", "1h33m50.9s"], ["+41d16m09s", "+30d39m37s"])` (roadmap
+        4.2.18.31). Raises `ValueError` for text that is no angle and for lists of different
+        lengths."""
+        made = text_lists_made(ra, dec, units_named(unit), frame, distance, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], texts: list[str], *, unit: str = "",
+        frame: str = "icrs", distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions, each written as one text, as `SkyCoord` reads one: `SkyCoord(["0h42m44.3s
+        +41d16m09s", "1h33m50.9s +30d39m37s"])` (roadmap 4.2.18.31). Raises `ValueError` for a
+        text without two angles, or without their units."""
+        made = whole_texts_made(texts, units_named(unit), frame, distance, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: Array[f64, 1] | None = None,
+        dec: Array[f64, 1] | None = None, *, unit: str,
+        frame: str = "icrs", distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+        l: Array[f64, 1] | None = None, b: Array[f64, 1] | None = None,
     ) -> Raises[None, ValueError]:
         """Many positions at plain numbers in `unit`, as one position is made: `SkyCoord(ra=ras,
-        dec=decs, unit="deg")`. Raises `ValueError` as that does, and for arrays of different
-        lengths."""
-        made = arrays_made(ra, dec, units_named(unit), frame, distance, equinox)
+        dec=decs, unit="deg")`, all observed at `obstime` when it is given. Raises `ValueError` as
+        that does, and for arrays of different lengths."""
+        first, second = given_arrays(ra, dec, l, b, frame)
+        made = arrays_made(first, second, units_named(unit), frame, distance, equinox, obstime)
         self.frame_code = made.frame_code
         self.equinox1 = made.equinox1
         self.equinox2 = made.equinox2
@@ -2767,12 +2938,18 @@ class SkyCoord[V](Struct, Copy):
 
     @property
     def fk4(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
-        """The positions in FK4 at their equinox, B1950 unless given one."""
+        """The positions in FK4 at their equinox, B1950 unless given one. Those in it already
+        are returned as they are, as in AstroPy."""
+        if self.frame_code == FK4_FRAME:
+            return SkyCoord(self)
         return self._as(FK4_FRAME)
 
     @property
     def fk4noeterms(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
-        """The positions in FK4NoETerms at their equinox, B1950 unless given one."""
+        """The positions in FK4NoETerms at their equinox, B1950 unless given one. Those in it already
+        are returned as they are, as in AstroPy."""
+        if self.frame_code == FK4_NO_E_FRAME:
+            return SkyCoord(self)
         return self._as(FK4_NO_E_FRAME)
 
     @property

@@ -126,9 +126,11 @@ def main() -> Raises[None, ValueError]:
 ### Many angles
 
 `Angle`, `Longitude` and `Latitude` hold an array as readily as one value, `Angle[Array[f64, 1]]`
-([decision 0084](../decisions/0084-one-time-or-many.md)): `Angle(values, "deg")` from an array and
-a unit, or `Angle(values * u.deg)` from a quantity in degrees, hour angle or radians, the array
-copied. `degree`, `hour`, `hourangle`, `radian`, `deg` and `rad` give an array, and `hms`, `dms`
+([decision 0084](../decisions/0084-one-time-or-many.md)): `Angle(values, "deg")` from an array or
+a list and a unit, `Angle([1, 2, 3], u.deg)`, or `Angle(values * u.deg)` from a quantity in degrees,
+hour angle or radians, the numbers copied. A list of texts, `Angle(["10d30m", "2h"])`, is read text
+by text and held in `unit`, or in the first one's unit when none is given. Another `Angle` makes
+one too, `Longitude(Angle("-10d"))` or `Latitude(angles)`. `degree`, `hour`, `hourangle`, `radian`, `deg` and `rad` give an array, and `hms`, `dms`
 and `signed_dms` an array of each part, read by name. `Longitude` wraps each element as AstroPy
 wraps an array: when any element is out of range, every element goes through the arithmetic, so a
 −0.0 that would have stayed alone becomes 0.0. `Latitude` checks every element and raises AstroPy's
@@ -285,7 +287,7 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `print(a)`, `f"{a:.2f}"`, `print(d)`, `print(loc)`, `[a]` | The same text | `loc` prints in metres; formats are a sign, a width, a precision, `f` and `e` ([What they print](printing-sky-values.md)) |
 | `loc.to_geodetic("GRS80")` | The same | None |
 | `EarthLocation.of_site("subaru")`, `get_site_names()` | The same, ten sites | Each site from its own observatory's page; AstroPy downloads a longer list |
-| `Angle(array, u.deg)`, `Longitude(array * u.deg)`, `a.degree` | `Angle(array, "deg")`, `Longitude(array * u.deg)`, `a.degree` | `to_string` and `wrap_at` of many are not built |
+| `Angle(array, u.deg)`, `Angle([1, 2], u.deg)`, `Angle(["1d", "2h"])`, `Longitude(angle)`, `a.degree` | The same | `to_string` and `wrap_at` of many are not built |
 | `Angle([...])`, `EarthLocation.of_address(...)` | Not built | Lists are not read |
 
 ## Side by side with AstroPy
