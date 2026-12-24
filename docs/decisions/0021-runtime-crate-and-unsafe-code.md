@@ -135,6 +135,13 @@ it takes tens of milliseconds and building a kernel takes several, so neither ca
 loop. It holds nothing more than that and the memory it copies through, and
 `crates/runtime/src/gpu/open.rs` documents it.
 
+**Amended 2026-12-24** (roadmap 1.9.2177 and 1.9.2178). The C `main` calls `baryon_rt_start()`
+first, which installs the runtime's one signal handler, for the fault that ends a full stack. It
+reports calls that went too deep as a panic does, and leaves every other fault to the system. For
+its report the runtime's own allocations, not the program's, go through an allocator that can
+switch to memory apart from `malloc`'s. `crates/runtime/src/deep_calls.rs` documents both, and why
+a call costs nothing.
+
 ## Consequences
 
 - The runtime is tested like the rest of the compiler: unit tests for chunks, layouts and

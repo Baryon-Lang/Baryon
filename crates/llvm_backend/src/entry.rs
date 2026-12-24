@@ -12,7 +12,7 @@
 //! clean-up that would.
 
 use crate::Unsupported;
-use crate::debug::UNWIND_TABLE;
+use crate::debug::FRAME;
 use crate::function::Function;
 use crate::literal::global;
 use crate::print::{Form, STDERR};
@@ -29,6 +29,7 @@ impl<'db> Function<'_, '_, 'db> {
         errors: &[Type<'db>],
     ) -> Result<(String, BTreeMap<String, String>), Unsupported> {
         let signature = self.entry_signature("define i32 @main()");
+        self.start();
         self.run(symbol, errors, "")?;
         let text = self.finished(&signature);
         Ok((text, self.calls))
@@ -45,6 +46,7 @@ impl<'db> Function<'_, '_, 'db> {
         tests: &[crate::Test<'_, 'db>],
     ) -> Result<(String, BTreeMap<String, String>), Unsupported> {
         let signature = self.entry_signature("define i32 @main(i32 %count, ptr %arguments)");
+        self.start();
         self.declare("atoi", "declare i32 @atoi(ptr)");
         let given = self.emit("icmp sge i32 %count, 2");
         self.line(&format!("br i1 {given}, label %chosen, label %unknown"));
@@ -69,6 +71,15 @@ impl<'db> Function<'_, '_, 'db> {
         Ok((text, self.calls))
     }
 
+    /// Has the runtime report calls that go too deep, before the program runs.
+    fn start(&mut self) {
+        self.declare(
+            "baryon_rt_start",
+            "declare void @baryon_rt_start() nounwind",
+        );
+        self.line("call void @baryon_rt_start()");
+    }
+
     /// The whole C `main` with `signature`, as text: the slots that printing or dropping an
     /// unhandled error asked for, the code, the failure blocks it jumps to, and the printers it
     /// outlined after the function, as [`write_body`](Self::write_body) writes any function's
@@ -89,7 +100,7 @@ impl<'db> Function<'_, '_, 'db> {
         match self.constants.entry_subprogram() {
             Some(scope) => {
                 self.fixed_location = Some(format!("!DILocation(line: 0, scope: {scope})"));
-                format!("{signature} {UNWIND_TABLE} !dbg {scope}")
+                format!("{signature} {FRAME} !dbg {scope}")
             }
             None => signature.to_owned(),
         }

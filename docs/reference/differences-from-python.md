@@ -64,6 +64,7 @@ library modules that keep a Python module's name.
 
 | Python | Here | Why |
 | --- | --- | --- |
+| A function that calls itself more than 1,000 deep raises `RecursionError` | The program stops when the stack is full, some ten thousand calls deep or more, and names the function | Counting would cost time in each call. [Too many nested calls](errors.md#too-many-nested-calls) |
 | Exceptions unwind, and any function may raise | A function that can fail says so with `Raises[T, E]`; errors are return values | Failure is visible in signatures and costs one branch. [Errors](errors.md) |
 | Every failure is an exception and can be caught | Bugs such as an index out of range panic, and panics cannot be caught | A caught bug is an ignored bug. [Panics](errors.md#panics) |
 | `re.compile` raises `re.PatternError` for a bad pattern | It stops the program; `re.try_compile` raises | A pattern written in the program should need no `try`. [Regular expressions](regular-expressions.md#differences-from-python) |

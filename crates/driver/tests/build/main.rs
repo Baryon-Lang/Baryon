@@ -88,6 +88,7 @@ mod compressed_edges;
 mod converted_arguments;
 mod cosmology;
 mod curve_fit;
+mod deep_calls;
 mod default_calls;
 mod defaults;
 mod destructors;
