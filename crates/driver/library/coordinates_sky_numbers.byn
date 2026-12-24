@@ -99,6 +99,16 @@ def given_arrays(
     raise ValueError("a position takes one longitude and one latitude")
 
 
+def given_columns(table: Array[f64, 2]) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The two columns of `table`, the longitudes and the latitudes. Raises `ValueError` for another
+    number of columns: with three AstroPy reads the last as distances."""
+    if table.shape[1] != 2:
+        raise ValueError(
+            f"a table of positions has 2 columns, the two angles, found {table.shape[1]}"
+        )
+    return (table[:, 0].copy(), table[:, 1].copy())
+
+
 def numbers_made(
     lon: f64, lat: f64, units: tuple[str, str], frame: str, distance: Quantity[u.pc] | None,
     equinox: str | None, obstime: Time[f64] | None,

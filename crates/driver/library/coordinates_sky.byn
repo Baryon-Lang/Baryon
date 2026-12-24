@@ -61,7 +61,7 @@ from coordinates_sky_apart import as_many, compared, frame_time, in_degrees
 from coordinates_sky_chosen import held_chosen, held_repeated, rows_chosen, sky_at, sky_each
 from coordinates_sky_chosen import times_chosen
 from coordinates_sky_chosen import times_repeated
-from coordinates_sky_equal import equal_many, equal_one
+from coordinates_sky_equal import equal_many, equal_one, frames_equal
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
 from coordinates_sky_match import matched, one_held, parsecs_between
 from coordinates_sky_motion import SkyMotion, velocity_along, velocity_vector
@@ -72,7 +72,8 @@ from coordinates_sky_offset import offset_longitude, offset_longitudes, offset_m
 from coordinates_sky_offset import offset_sides, offsets_by, offsets_made, same_frames
 from coordinates_sky_fixed import FixedFrame, fixed_place
 from coordinates_sky_pairs import pairs_within
-from coordinates_sky_numbers import arrays_made, given_arrays, given_lists, given_numbers
+from coordinates_sky_numbers import arrays_made, given_arrays, given_columns, given_lists
+from coordinates_sky_numbers import given_numbers
 from coordinates_sky_numbers import numbers_made, observed_once, text_lists_made
 from coordinates_sky_numbers import text_made, texts_made, units_named, whole_texts_made
 from coordinates_apparent_frames import ApparentFrame, ApparentFrames, apparent_frame
@@ -1448,6 +1449,15 @@ class SkyCoord[V](Struct, Copy):
         """Whether each of `other` differs from this position, as for two."""
         return ~equal_many(SkyCoord(self, 1), other)
 
+    def is_equivalent_frame(self: SkyCoord[f64], other: SkyCoord[f64]) -> bool:
+        """Whether `other` is in the same frame, every attribute alike, wherever the two point: the
+        times of observation and the equinox too, even in a frame without them, as in AstroPy."""
+        return frames_equal(SkyCoord(self, 1), SkyCoord(other, 1))
+
+    def is_equivalent_frame(self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]) -> bool:
+        """The same for many positions, which are in one frame."""
+        return frames_equal(SkyCoord(self, 1), other)
+
     def position_angle(
         self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]
     ) -> Angle[Array[f64, 1]]:
@@ -2129,6 +2139,27 @@ class SkyCoord[V](Struct, Copy):
         +41d16m09s", "1h33m50.9s +30d39m37s"])` (roadmap 4.2.18.31). Raises `ValueError` for a
         text without two angles, or without their units."""
         made = whole_texts_made(texts, units_named(unit), frame, distance, equinox, obstime)
+        self._frame_code = made._frame_code
+        self._equinox1 = made._equinox1
+        self._equinox2 = made._equinox2
+        self._position = held_copy(made._position)
+        self._pm_lon_coslat = made._pm_lon_coslat.copy()
+        self._pm_lat = made._pm_lat.copy()
+        self._radial_velocity_km_s = made._radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self._rows = None
+        self._attributes = made._attributes
+        self._moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], table: Array[f64, 2], *, unit: str, frame: str = "icrs",
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions from an array of a row each and two columns, the two angles in `unit`:
+        `SkyCoord(wcs.calc_footprint(), unit="deg")` (roadmap 4.2.18.60). Raises `ValueError` for
+        another number of columns, and as the form with two arrays does."""
+        first, second = given_columns(table)
+        made = arrays_made(first, second, units_named(unit), frame, None, equinox, obstime)
         self._frame_code = made._frame_code
         self._equinox1 = made._equinox1
         self._equinox2 = made._equinox2
@@ -3185,6 +3216,15 @@ class SkyCoord[V](Struct, Copy):
     ) -> Raises[Array[bool, 1], ValueError]:
         """Whether each position differs from the one of `other` at its place: a mask."""
         return ~equal_many(self, other)
+
+    def is_equivalent_frame(self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64]) -> bool:
+        """Whether `other` is in the same frame, every attribute alike, wherever the two point: the
+        times of observation and the equinox too, even in a frame without them, as in AstroPy."""
+        return frames_equal(self, SkyCoord(other, 1))
+
+    def is_equivalent_frame(self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]]) -> bool:
+        """The same for many positions, which are in one frame."""
+        return frames_equal(self, other)
 
     def position_angle(
         self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]]
