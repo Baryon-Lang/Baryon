@@ -2618,6 +2618,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the three or more floats that a function returns, as `airy(x)[0]` in a loop could. Earlier
   releases have this fault too: build such a program again. A debug build and arm64 do not have it
   ([#3127](https://github.com/Baryon-Lang/Baryon/issues/3127), found by Claude, roadmap 1.9.2228).
+- The marker `"D"` is the square of its size turned by 45 degrees, as matplotlib draws it, where it had
+  half that area ([#3131](https://github.com/Baryon-Lang/Baryon/issues/3131)). Found by Claude, roadmap
+  3.15.21.
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

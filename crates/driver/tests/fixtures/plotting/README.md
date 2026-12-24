@@ -115,6 +115,7 @@ with matplotlib's drawing of the same six plots, with `LogNorm` for `norm="log"`
 and AstroPy's `imshow_norm`: colors, the ticks of the colorbars, sizes, edges and the legend agree.
 `shapes.svg`, `markers.svg`, `waves.png` and two files of `tutorial` were written again when
 `scatter`'s edges became 1 point wide, as matplotlib 3.11 draws them, where they were 1.5.
+The diamond in `markers.svg` was written again as matplotlib's square on a corner.
 `logdata.svg` was compared with matplotlib's drawing of the same eight plots, made by the same
 calls: bars, outlines, error bars, bands, cells and limits agree.
 
