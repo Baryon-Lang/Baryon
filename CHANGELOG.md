@@ -942,6 +942,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   does its tutorials' jobs (roadmap 4.8.42 to 4.8.44, 4.8.46, 4.8.47 and 4.8.49 to 4.8.52). The
   minimum, maximum and grey morphology of `ndimage` over a footprint that is not a square use every
   core and take several pixels at a time, with the same results.
+- `Image.open`, `Image.open_all`, `image.save` and `Image.save_all` take a `Path` as well as text
+  ([Opening a file](docs/reference/images.md#opening-a-file), roadmap 4.8.57).
 
 ### Changed
 

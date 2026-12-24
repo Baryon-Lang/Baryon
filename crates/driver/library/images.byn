@@ -241,6 +241,17 @@ class Image(Struct):
         except OSError as error:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), error.strerror.copy(), fp.copy())
 
+    def open(
+        fp: Path, upright: bool = True, max_pixels: int = MOST_PIXELS, page: int = 0
+    ) -> Raises[Image, OSError]:
+        """The same for a file named by a `Path`, such as one that `glob` or `iterdir` gives.
+
+        # Errors
+
+        `OSError` as for the name as text.
+        """
+        return Image.open(str(fp), upright, max_pixels, page)
+
     def open_all(
         fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS
     ) -> Raises[list[Image], OSError]:
@@ -266,6 +277,17 @@ class Image(Struct):
             return found
         except OSError as error:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), error.strerror.copy(), fp.copy())
+
+    def open_all(
+        fp: Path, upright: bool = True, max_pixels: int = MOST_PIXELS
+    ) -> Raises[list[Image], OSError]:
+        """The same for a file named by a `Path`.
+
+        # Errors
+
+        `OSError` as for `open`.
+        """
+        return Image.open_all(str(fp), upright, max_pixels)
 
     def fromarray(obj: Array[u8, 2]) -> Image:
         """The grey picture in `obj`, height by width, with 0 as black and 255 as white. Copies
@@ -996,6 +1018,17 @@ class Image(Struct):
             compress_level, quality,
         ).tofile(fp)
 
+    def save(
+        self, fp: Path, format: str | None = None, compress_level: int = 6, quality: int = 75
+    ) -> Raises[None, OSError | ValueError]:
+        """The same for a file named by a `Path`.
+
+        # Errors
+
+        `ValueError` and `OSError` as for the name as text.
+        """
+        self.save(str(fp), format, compress_level, quality)
+
     def save_all(
         fp: str, frames: list[Image], duration: int = 100, loop: int | None = None
     ) -> Raises[None, OSError | ValueError]:
@@ -1026,6 +1059,17 @@ class Image(Struct):
                 raise ValueError("images do not match")
             held.append(frame._gif_frame(duration // 10))
         save_gif(fp, held, size, loop)
+
+    def save_all(
+        fp: Path, frames: list[Image], duration: int = 100, loop: int | None = None
+    ) -> Raises[None, OSError | ValueError]:
+        """The same for a file named by a `Path`.
+
+        # Errors
+
+        `ValueError` and `OSError` as for the name as text.
+        """
+        Image.save_all(str(fp), frames, duration, loop)
 
     def _put_through(
         self: InOut[Self], added: Image, mask: Image, left: int, top: int, is_fill: bool
