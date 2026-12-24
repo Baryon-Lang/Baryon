@@ -651,6 +651,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `Array.concatenate((a, b))` with a tuple, as in NumPy
   ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape),
   [Joining arrays](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.30).
+- **Times and positions in VOTable files**: `Table.write` keeps the scale of a `Time` column and the
+  frame of a `SkyCoord` column, which AstroPy refuses to write, and `Table.read` makes a `Time` of an
+  archive's times, Gaia's `TCB` days from 2455197.5 included
+  ([reference](docs/reference/votable-files.md#times-and-positions), roadmap 4.2.6.18).
 
 ### Changed
 
