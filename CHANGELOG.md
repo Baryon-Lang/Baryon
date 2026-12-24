@@ -1472,6 +1472,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   200,000 numbers more memory than most machines have. An array of up to 256 numbers builds as
   before ([#2708](https://github.com/Baryon-Lang/Baryon/issues/2708), found by Claude, roadmap
   1.9.2167).
+- A release build of a program that uses `LombScargle` with an error for each measurement works with
+  Ubuntu's `clang` 15, which crashed on it. `baryon build` compiles a file that `clang` 15 or 16
+  fails on a second time, without the pass at fault. The results are the same to the bit
+  ([#2586](https://github.com/Baryon-Lang/Baryon/issues/2586), found by Neon, roadmap 1.9.1446).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

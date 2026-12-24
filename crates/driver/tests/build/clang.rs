@@ -52,6 +52,54 @@ fn an_old_clang_is_refused_with_its_version() {
     );
 }
 
+/// A `clang` 15 that crashes on a module of a release build gets it again without the pass at
+/// fault, as Ubuntu's 15.0.7 needs for a sine and a cosine of one angle (issue #2586). The stand-in
+/// is this machine's `clang`, which crashes unless the option is there.
+#[test]
+fn an_older_clang_that_crashes_is_run_again_without_the_pass_at_fault() {
+    build_runtime();
+    let program = "def main():\n    print(1)\n";
+    let directory = package("crashing-clang", &[("main.byn", program)]).unwrap();
+    let path = std::env::var("PATH").unwrap();
+    let bin = directory.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let script = bin.join("clang");
+    let text = format!(
+        "#!/bin/sh\n\
+         case \"$*\" in\n\
+         --version) echo 'Ubuntu clang version 15.0.7'; exit;;\n\
+         *-fno-slp-vectorize*) echo again >> '{}';;\n\
+         *' -c '*) echo 'Stack dump:' >&2; exit 1;;\n\
+         esac\n\
+         PATH='{path}' exec clang \"$@\"\n",
+        directory.join("log").display()
+    );
+    fs::write(&script, text).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let build = |release: bool| {
+        Command::new(BARYON)
+            .arg("build")
+            .args(release.then_some("--release"))
+            .arg(directory.join("package"))
+            .arg(directory.join("program"))
+            .env("PATH", format!("{}:{path}", bin.display()))
+            .output()
+            .unwrap()
+    };
+    let optimized = build(true);
+    assert!(optimized.status.success(), "{}", stderr(&optimized));
+    let tries = fs::read_to_string(directory.join("log")).unwrap();
+    assert!(tries.starts_with("again\n"), "{tries}");
+    let output = Command::new(directory.join("program")).output().unwrap();
+    assert_eq!(output.stdout, b"1\n");
+
+    // A debug build runs no such pass, so the crash is reported.
+    let refused = build(false);
+    assert_eq!(refused.status.code(), Some(2));
+    let report = "clang could not compile the program, which is a bug in baryon:\nStack dump:\n";
+    assert!(stderr(&refused).contains(report), "{}", stderr(&refused));
+}
+
 /// No `clang` at all gets the message that says how to install one.
 #[test]
 fn a_missing_clang_says_how_to_install_one() {
