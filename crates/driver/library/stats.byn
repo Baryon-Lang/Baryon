@@ -198,6 +198,30 @@ def histogram(a: Array[f64, 1], bins: int) -> tuple[Array[int, 1], Array[f64, 1]
     return counts, edges
 
 
+def histogram(a: Array[f64, 1], bins: Array[f64, 1]) -> tuple[Array[int, 1], Array[f64, 1]]:
+    """`histogram` in the bins between the edges `bins`, as `numpy.histogram(a, edges)`: they need
+    not be of one width, and an element outside them all, or NaN, is not counted. Panics on fewer
+    than two edges, or edges that fall or are NaN, where NumPy raises `ValueError`. A search
+    through the edges for each element of `a`."""
+    assert len(bins) >= 2, "histogram needs at least two edges"
+    for k in range(len(bins) - 1):
+        assert bins[k] <= bins[k + 1], "`bins` must increase monotonically, when an array"
+    counts = Array.zeros(len(bins) - 1, dtype=int)
+    for x in a:
+        if not (bins[0] <= x and x <= bins[len(bins) - 1]):
+            continue
+        low = 0  # the bin lies from `low` up to but not including `high`
+        high = len(counts)
+        while high - low > 1:
+            middle = (low + high) // 2
+            if bins[middle] <= x:
+                low = middle
+            else:
+                high = middle
+        counts[low] += 1
+    return counts, bins.copy()
+
+
 def _bin_edges(a: Array[f64, 1], bins: int) -> Array[f64, 1]:
     """The `bins + 1` edges `histogram` gives for `a`, and its panics. Two passes over `a`."""
     assert bins >= 1, "histogram needs at least one bin"

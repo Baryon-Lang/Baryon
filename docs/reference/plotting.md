@@ -71,7 +71,7 @@ A matplotlib script changes in two places:
 | `fig, ax = plt.subplots()` | `ax = plt.axes()` | Baryon values have one owner, so `fig` and `ax` cannot share a figure: drawing on `ax` would not change `fig` |
 | `fig.savefig("p.svg")` | `ax.savefig("p.svg")` | The axes are saved in a figure of their own |
 | `fig, axs = plt.subplots(2, 2)`, `axs[1, 0].plot(t, x)` | `fig = plt.subplots(2, 2)`, `fig.axes[2].plot(t, x)` | The figure owns its axes, so they are reached through it, row by row, as matplotlib's `fig.axes` lists them |
-| `ax.plot([1, 2, 3])` | `ax.plot(Array([1.0, 2.0, 3.0]))` | Data are arrays of `f64`; a `list[str]` as x names categories |
+| `ax.plot([1, 2, 3])`, `ax.plot(counts)` | The same | [Lists and whole numbers](#lists-and-whole-numbers) work where a plot takes them most; a `list[str]` as x names categories |
 | `ax.plot(t, x, "r--", t, y, "bs")` | one `ax.plot` for each line | A call draws one line |
 | `ax.plot(t, x, lw=2, c="r", ls=":", ms=3)`, `ax.scatter(x, y, c="r")` | `linewidth=2`, `color="r"`, `linestyle=":"`, `markersize=3` | Each argument has one name; `scatter`'s `c` is an array of values |
 | `ax.hist(x, facecolor="g")`, `ax.axis([0, 6, 0, 20])` | `color="g"`; `ax.axis((0, 6, 0, 20))` | One name again; four limits are a tuple |
@@ -97,7 +97,7 @@ moved script is never drawn wrong in silence.
 | `ax.scatter(x, y, s=36.0, color="", marker="o", label="", alpha=1.0)` | Draws a marker at each point; `s` is its area in points squared | `Axes.scatter` |
 | `ax.scatter(x, y, c=values, cmap="viridis", vmin=None, vmax=None, ...)` | Colors each marker [by its value](#markers-colored-by-a-value) | `Axes.scatter`, with an array as `c` |
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0)` | Draws a bar from 0 to `height[i]` centred on each `x[i]` | `Axes.bar` |
-| `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0)` | Draws the histogram of `x` in `bins` equal bins and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges | `Axes.hist`, which also returns the bars |
+| `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr, xerr=0.0, ...)` with numbers | The same error at every point; 0 draws no bars. To give `xerr` alone, write `yerr=0.0` too | `Axes.errorbar`, with numbers |
@@ -129,8 +129,37 @@ moved script is never drawn wrong in silence.
 | `ax.savefig(fname, dpi=100.0)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files), and `dpi` a PNG's dots an inch | `Figure.savefig` |
 
 `x` and `y` are `Array[f64, 1]`s of the same length; `plot` copies them, so they can change
-afterwards. Lists and integer arrays come with generic functions over the element type: until
-then, `Array([1.0, 2.0])` makes an array of a list.
+afterwards.
+
+### Lists and whole numbers
+
+These forms take data as matplotlib does, and draw what the same call with arrays of `f64` draws:
+
+| Method | Also takes |
+| --- | --- |
+| `plot` | Two lists, one list, one `Array[i64, 1]`, or an `Array[i64, 1]` as either `x` or `y` |
+| `loglog`, `semilogx`, `semilogy` | Two lists |
+| `scatter` | Two lists, an `Array[i64, 1]` as `x`, or one point: `ax.scatter(0, 0)` |
+| `bar` | Two lists, an `Array[i64, 1]` as `x`, and over names a list or an `Array[i64, 1]` of heights |
+| `hist` | A list or an `Array[i64, 1]` |
+| `imshow` | An `Array[i64, 2]`, such as the spins of an Ising model |
+| `set_xticks`, `set_yticks` | A list or an `Array[i64, 1]` |
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.semilogy([10, 100, 1000], [0.1, 0.012, 0.0009], "o-", label="error")
+    ax.set_xticks([0, 500, 1000])
+    ax.savefig("error.svg")
+```
+
+A list written in the call holds whole numbers or numbers with a point, as above. A name such as
+`steps = [10, 100]` is a `list[int]`, which these do not take: write `steps = [10.0, 100.0]`. For
+every other argument, `Array(values)` makes an array of a `list[f64]` and `counts.astype(f64)` one
+of whole numbers.
 
 A bar or a text whose place, height or width is NaN or infinite is left out, as matplotlib does.
 A point with a NaN or infinite coordinate is left out and breaks the line there, as matplotlib

@@ -16,7 +16,7 @@ the rest of NumPy's statistics functions, with NumPy's names and results ([decis
 | `nansum`, `nanmean`, `nanstd`, `nanmin`, `nanmax`, `nanmedian`, `nanpercentile` | The statistics of [what is not NaN](#leaving-out-nans) | The same names |
 | `average(a, weights)` | The mean of `a` weighted by `weights` | `numpy.average(a, weights=weights)` |
 | `histogram2d(x, y, bins=10)` | The number of points in each cell of a grid, and the grid's edges in x and in y | `numpy.histogram2d(x, y, bins)` |
-| `histogram(a, bins)` | The counts of `a` in `bins` equal bins, and the bins' edges | `numpy.histogram(a, bins)` |
+| `histogram(a, bins)` | The counts of `a` in `bins` equal bins, or between the edges `bins`, and the bins' edges | `numpy.histogram(a, bins)` |
 | `cov(x, y)` | The 2 by 2 covariance matrix of `x` and `y` | `numpy.cov(x, y)` |
 | `corrcoef(x, y)` | The 2 by 2 matrix of correlation coefficients of `x` and `y` | `numpy.corrcoef(x, y)` |
 
@@ -184,6 +184,10 @@ where NumPy raises `ValueError`. So do bins narrower than the spacing of `f64` a
 as 10 bins over `1e16` to `1e16 + 4`, where two edges would be equal: the panic says "Too many bins
 for data range", NumPy's words. It makes two passes over `a`.
 
+`bins` can be an `Array[f64, 1]` of edges instead, which need not be of one width, as in NumPy:
+`histogram(a, Array([0.0, 1.0, 10.0, 100.0]))` counts three bins. Elements outside the edges, and
+NaN, are not counted. Edges that fall, or fewer than two, panic.
+
 ```python
 from stats import histogram
 
@@ -249,6 +253,5 @@ def correlation(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
 The first version takes rank-1 `f64` arrays. NumPy's `axis=` argument, several quantiles in
 one call, its other quantile methods, and arrays of other element types are not built: they need
 functions that accept arrays of any rank or element type, which the standard library cannot
-write yet. `histogram`'s and `histogram2d`'s other ways to choose bins, such as a list of edges or
-`"auto"`, `range=`, `weights=` and `density=`, and `cov` and `corrcoef` of more than two variables are not
-built either.
+write yet. `histogram2d`'s bins from edges, bins chosen by a rule such as `"auto"`, `range=`,
+`weights=` and `density=`, and `cov` and `corrcoef` of more than two variables are not built either.
