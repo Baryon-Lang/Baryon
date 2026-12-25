@@ -18,7 +18,8 @@
 //! `how="left"`, `"right"` and `"outer"` keep the rows that have no partner: `matched_rows` lists
 //! the pairs of the first two and `outer_pairs` those of the last, and the
 //! [`frame_outer`](crate::frame_outer) module builds the columns that then may hold `None`.
-//! `how="cross"` lists every pair (roadmap 3.13.73).
+//! `how="cross"` lists every pair (roadmap 3.13.73). `validate=` looks for keys that repeat before
+//! the rows are paired (roadmap 3.13.74).
 
 use crate::builder::Builder;
 use crate::frame_outer::Join;
@@ -293,6 +294,9 @@ impl<'db> Builder<'db> {
             && let [(sides, element, key)] = keys.as_slice()
             && let Some([left, right]) = self.key_codes(sides, *element, *key)
         {
+            if !self.keys_validated("valid_keys", vec![left.clone(), right.clone()], node) {
+                return None;
+            }
             let arguments = vec![left, right, how];
             let rows = self.frame_call("matched_rows", Vec::new(), arguments, pair, node)?;
             return Some(self.both_rows(rows));
@@ -318,6 +322,9 @@ impl<'db> Builder<'db> {
             self.folded_keys(numbers, false, node)?
         };
         let left_count = Place::from(left_count);
+        if !self.keys_validated("valid_ids", vec![ids.clone(), left_count.clone()], node) {
+            return None;
+        }
         let (function, arguments) = match kind {
             Join::Outer => ("outer_pairs", vec![ids, left_count]),
             _ => ("matched_ids", vec![ids, left_count, how]),

@@ -363,7 +363,7 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   its rows until it meets one.
 - **This is the inner join**, which `how="inner"` also names: a row with no partner is
   left out. [The other joins](#left-right-and-outer-joins) keep such rows.
-- **pandas's other arguments**, such as `sort=` and `validate=`, are not built.
+- **pandas's other arguments**, such as `sort=`, are not built.
 - **Cost:** for `n` rows in the two frames together and `k` pairs, about `n + k` steps, on every
   core for the lookups, and one copy of each column of the result. One key of numbers is looked
   up as it is, straight by value when the keys are whole numbers in a range not much wider than
@@ -486,6 +486,28 @@ print(len(listed[listed._merge == "right_only"]), "listed, never traded")
 
 The column holds texts, where pandas's is a categorical, and works with every `how`. What `indicator=` is
 given is a literal, since the result's type lists its columns.
+
+### Keys that must not repeat
+
+A key that repeats by mistake makes a join longer than the program expects. `validate=` makes that a
+`ValueError`, with pandas's words (roadmap 3.13.74):
+
+```python
+def prices(trades: DataFrame[Trade], listings: DataFrame[Listing]) -> Raises[None, ValueError]:
+    print(trades.merge(listings, on="symbol", validate="many_to_one"))
+```
+
+| `validate=` | In short | What must not repeat |
+| --- | --- | --- |
+| `"one_to_one"` | `"1:1"` | A key in either frame |
+| `"one_to_many"` | `"1:m"` | A key in the left frame |
+| `"many_to_one"` | `"m:1"` | A key in the right frame |
+| `"many_to_many"` | `"m:m"` | Nothing |
+
+With a listing twice the error is `Merge keys are not unique in right dataset; not a many-to-one merge`.
+Keys that no row of the other frame has count too, and two NaN or two `None` are one key. The rule is a
+string literal, since a call with one can fail and a call without cannot. **Cost:** the different keys of
+the frame are counted before the join.
 
 ## Rows that repeat
 

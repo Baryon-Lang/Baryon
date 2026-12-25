@@ -1524,6 +1524,8 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   partner](docs/reference/dataframe-operations.md#rows-without-a-partner), roadmap 3.13.64).
   `indicator=True` adds a column that says which frame each row came from (roadmap 3.13.66).
   `how="cross"` pairs every row of one with every row of the other (roadmap 3.13.73).
+  `validate="one_to_one"` and its sisters raise `ValueError` for a key that repeats (roadmap
+  3.13.74).
 - **`df.take(rows)`, `df.round(decimals)`, `df.equals(other)` and `df.to_string()`**: rows by
   position, numbers rounded, two frames compared, and the text of a whole frame. The new page
   [Coming from AstroPy's tables](docs/guide/astropy-tables.md) follows AstroPy's guide to data
