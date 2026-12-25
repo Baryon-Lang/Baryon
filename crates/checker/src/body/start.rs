@@ -50,6 +50,7 @@ impl<'db> Body<'db> {
             mistyped_captures: BTreeSet::new(),
             listed_tuples: BTreeSet::new(),
             accessors: BTreeSet::new(),
+            copied_items: BTreeSet::new(),
             taken_generators: BTreeSet::new(),
             loops: Vec::new(),
             loop_ends: BTreeSet::new(),
