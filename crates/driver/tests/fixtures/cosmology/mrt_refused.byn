@@ -1,0 +1,48 @@
+"""A model without a name and without neutrinos in a machine-readable table, and what is said of
+files that hold no cosmology (roadmap 4.2.8.6)."""
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import Cosmology, FlatLambdaCDM, cosmology_equal
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    cosmo = FlatLambdaCDM(70.0, 0.3)
+    cosmo.write("given.mrt")
+    with open("given.mrt") as file:
+        text = file.read()
+    print(text)
+    again = Cosmology.read("given.mrt")
+    print(cosmology_equal(cosmo, again), again)
+    try:
+        cosmo.write("given.mrt")
+    except OSError as e:
+        print(e)
+    try:
+        cosmo.write("given.tex", format="ascii.latex")
+    except ValueError as e:
+        print(e)
+    cosmo.name = "two\nlines"
+    try:
+        cosmo.write("other.mrt")
+    except ValueError as e:
+        print(e)
+    said(text, "km.Mpc-1.s-1", "        km/s")
+    said(text, "km.Mpc-1.s-1", "        km/q")
+    said(text, "km.Mpc-1.s-1", "km/s/Mpc    ")
+    said(text, "H0  ", "H1  ")
+    said(text, "\nFlatLambdaCDM", "\nLambdaCDM    ")
+    said(text, "\nFlatLambdaCDM", "\n             ")
+    said(text, "\nFlatLambdaCDM 70.0 0.3 0.0 3.04 0.0", "")
+    said(text, "", "FlatLambdaCDM 70.0 0.3 0.0 3.04 0.0\n")
+    said(text, " 70.0 0.3 0.0 3.04", " many 0.3 0.0 3.04")
+    said("H0,Om0\n70,0.3\n", "", "")
+
+
+def said(text: str, old: str, new: str) -> Raises[None, OSError]:
+    """What reading `text` with `new` in place of `old`, or at its end, gives."""
+    with open("changed.mrt", "w") as file:
+        file.write(text + new if old == "" else text.replace(old, new))
+    try:
+        print(Cosmology.read("changed.mrt"))
+    except ValueError as e:
+        print(e)

@@ -1,17 +1,24 @@
 """Internal file of `linalg` (decision 0040): eigenvalues and eigenvectors of a symmetric
-matrix, `eigh` and `eigvalsh`, by Householder tridiagonalization and the implicit QL iteration,
-and their `complex128` overloads for a Hermitian matrix (roadmap 3.10.10), which reduce it to a
-real tridiagonal matrix first. `linalg_tridiagonal` holds the two steps. `linalg` re-exports each
-(decision 0062); a program cannot import this file.
+matrix, `eigh` and `eigvalsh`, and their `complex128` overloads for a Hermitian matrix (roadmap
+3.10.10). Householder reflections reduce the matrix to a real tridiagonal one, whose eigenvalues
+the implicit QL iteration finds (`linalg_tridiagonal`), or divide and conquer for a real matrix of
+many rows (`linalg_cuppen`). `linalg` re-exports each (decision 0062); a program cannot import this
+file.
 """
 
-from math import copysign, fabs, hypot
+from math import copysign, fabs, hypot, isfinite
 from linalg_blocks import solve_lower, solve_upper
 from linalg_common import LinAlgError, reflection_power, scaling_power, split_exponent
 from linalg_common import times_power_of_two
 from linalg_complex import complex_norm_from, complex_times_power_of_two
+from linalg_cuppen import symmetric_eigen
 from linalg_factor import cholesky
 from linalg_tridiagonal import diagonalize, tridiagonalize
+
+# The most rows of a matrix whose eigenvalues and eigenvectors are found by iteration.
+SMALL: Final = 96
+# The same where the eigenvalues alone are asked for: iteration takes less time up to about here.
+VALUES: Final = 800
 
 
 def eigh[T: Float](a: Array[T, 2]) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
@@ -19,9 +26,10 @@ def eigh[T: Float](a: Array[T, 2]) -> Raises[tuple[Array[T, 1], Array[T, 2]], Li
     `numpy.linalg.eigh(a)`: column `v[:, i]` is the unit eigenvector of `w[i]`.
 
     Reads only `a`'s lower triangle, as NumPy does. Householder reduction to a tridiagonal matrix,
-    then the implicit QL iteration, EISPACK's `tred2` and `tql2`: about 9n³ multiply-adds, those of
-    the iteration on every core for a matrix of more than 64 rows. Each eigenvector's sign is the
-    algorithm's, as in NumPy, whose signs can differ. A matrix whose largest entry lies outside
+    then the implicit QL iteration, EISPACK's `tred2` and `tql2`, about 9n³ multiply-adds; for more
+    than `SMALL` rows divide and conquer, LAPACK's way in `syevd`, at most 14n³/3, most of them in
+    matrix products on every core. Each eigenvector's sign is the algorithm's, as in NumPy, whose
+    signs can differ. A matrix whose largest entry lies outside
     2^±458 (2^±39 in `f32`) is first divided by a power of two, as LAPACK's `syevd` scales it, and
     the eigenvalues multiplied back. Raises `LinAlgError` when the iteration does not converge;
     panics when `a` is not square.
@@ -56,16 +64,16 @@ def eigh(
 
 def eigvalsh[T: Float](a: Array[T, 2]) -> Raises[Array[T, 1], LinAlgError]:
     """The eigenvalues of a symmetric matrix `a` in ascending order, as `numpy.linalg.eigvalsh`:
-    the `w` of `eigh(a)`, bit for bit. It leaves out the eigenvectors, whose work is most of
-    `eigh`'s: about 4n³/3 multiply-adds.
+    the `w` of `eigh(a)`, bit for bit up to `SMALL` rows and to within rounding past them. It leaves
+    out the eigenvectors, whose work is most of `eigh`'s: about 4n³/3 multiply-adds.
     """
     w, _ = _eigen(a, False)
     return w
 
 
 def eigvalsh(a: Array[f64, 2], b: Array[f64, 2]) -> Raises[Array[f64, 1], LinAlgError]:
-    """The eigenvalues of `eigh(a, b)` in ascending order, bit for bit, without the vectors, as
-    `scipy.linalg.eigvalsh(a, b)`.
+    """The eigenvalues of `eigh(a, b)` in ascending order, without the vectors, as
+    `scipy.linalg.eigvalsh(a, b)`: bit for bit up to `SMALL` rows, to within rounding past them.
     """
     w, _ = _generalized(a, b, False)
     return w
@@ -124,6 +132,16 @@ def _eigen[T: Float](
                 v[i, j] = times_power_of_two(v[i, j], -power)
     d = Array.zeros(n, T)
     e = Array.zeros(n, T)
+    # Iteration turns a NaN or an infinite entry into NaN in the first eigenvalue and at least all
+    # others but one. Dividing would leave more of them numbers, which would look right.
+    if n > (SMALL if vectors else VALUES) and isfinite(v).all():
+        falling, columns = symmetric_eigen(v, vectors)
+        for i in range(n):
+            d[i] = times_power_of_two(falling[n - 1 - i], power)
+            if vectors:
+                for j in range(n):
+                    v[i, n - 1 - j] = columns[i, j]
+        return d, v
     if n > 0:
         tridiagonalize(v, d, e, vectors)
         diagonalize(v, d, e, vectors)
