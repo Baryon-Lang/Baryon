@@ -240,7 +240,7 @@ const ARRAY_CALLS: &Notes = &[
     ),
     (
         &["ewm"],
-        "not built yet; a mean over a window is `a.rolling(5).mean()`",
+        "it stands before a reduction, in one expression: `a.ewm(span=10).mean()`",
     ),
     (
         &["to_numpy"],

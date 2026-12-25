@@ -233,3 +233,97 @@ fn a_mistake_before_a_chain_is_one_error() {
         check_one("def f(m: Array[f64, 1]) -> None:\n    a = (m + \"b\").rolling(2).sum()\n");
     assert_eq!(found.matches("error:").count(), 1, "{found}");
 }
+
+/// The program of `weights_of_a_column_are_typed_and_checked`.
+const WEIGHTS: &str = r#"
+from math import nan
+
+
+def main() -> None:
+    a = Array([1.0, nan, 3.0])
+    n: int = a.ewm(span=2).mean()
+    b = a.ewm().mean()
+    c = a.ewm(com=1, span=2).mean()
+    d = a.ewm(span=2).median()
+    e = a.ewm(span=2, times=a).mean()
+    f = a.ewm(span=2, adjust=False).sum()
+    g = a.ewm(span="2").var(bias=1)
+    df = DataFrame({"k": Array([1, 1, 2]), "a": a.copy()})
+    h = df.groupby("k")["a"].ewm(span=2).mean()
+    i = a.ewm(span=2)
+"#;
+
+/// The diagnostics of [`WEIGHTS`].
+const WEIGHTS_EXPECTED: &str = r#"error: expected `i64`, found `Array[f64, 1]`
+ --> main.byn:6:14
+  |
+6 |     n: int = a.ewm(span=2).mean()
+  |              ^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`
+
+error: `ewm` takes one of `com`, `span`, `halflife` and `alpha`
+ --> main.byn:7:9
+  |
+7 |     b = a.ewm().mean()
+  |         ^^^^^^^ none is given
+  = note: `a.ewm(span=10)` weighs as a mean over about 10 rows; the others say the same in other numbers
+
+error: `ewm` takes one of `com`, `span`, `halflife` and `alpha`
+ --> main.byn:8:9
+  |
+8 |     c = a.ewm(com=1, span=2).mean()
+  |         ^^^^^^^^^^^^^^^^^^^^ more than one is given
+  = note: `a.ewm(span=10)` weighs as a mean over about 10 rows; the others say the same in other numbers
+
+error: `ewm` has no method `median` yet
+ --> main.byn:9:9
+  |
+9 |     d = a.ewm(span=2).median()
+  |         ^^^^^^^^^^^^^^^^^^^^^^ not built yet
+  = note: it has `mean`, `sum`, `var` and `std`: `a.ewm(span=10).mean()`
+
+error: `ewm` takes `com`, `span`, `halflife`, `alpha`, `min_periods`, `adjust` and `ignore_na`
+  --> main.byn:10:9
+   |
+10 |     e = a.ewm(span=2, times=a).mean()
+   |         ^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+
+error: `sum` of `ewm` is not defined with `adjust=False`
+  --> main.byn:11:23
+   |
+11 |     f = a.ewm(span=2, adjust=False).sum()
+   |                       ^^^^^^ not for a sum
+   = note: pandas raises for it too; `mean` takes it
+
+error: `span` of `ewm` is a number
+  --> main.byn:12:20
+   |
+12 |     g = a.ewm(span="2").var(bias=1)
+   |                    ^^^ of another kind
+
+error: `bias` of `var` is `True` or `False`, written out
+  --> main.byn:12:34
+   |
+12 |     g = a.ewm(span="2").var(bias=1)
+   |                                  ^ of another kind
+
+error: `ewm` of the groups of a `DataFrame` is not built yet
+  --> main.byn:14:30
+   |
+14 |     h = df.groupby("k")["a"].ewm(span=2).mean()
+   |                              ^^^ not a reduction
+   = note: not built for groups yet: loop over them, `for key, rows in df.groupby("b"):`, and work on a column of each, `rows["a"].quantile(0.9)`
+
+error: `Array[f64, 1]` has no method `ewm` taking these arguments
+  --> main.byn:15:9
+   |
+15 |     i = a.ewm(span=2)
+   |         ^^^^^^^^^^^^^ not defined
+   = note: it stands before a reduction, in one expression: `a.ewm(span=10).mean()`"#;
+
+/// `ewm` and its reduction give an array of `f64`. The mistakes: no speed and two of them, a
+/// reduction and an argument that are not built, the sum that pandas refuses too, values of other
+/// types, weights inside groups, and `ewm` with no reduction.
+#[test]
+fn weights_of_a_column_are_typed_and_checked() {
+    assert_eq!(check_one(WEIGHTS), WEIGHTS_EXPECTED);
+}

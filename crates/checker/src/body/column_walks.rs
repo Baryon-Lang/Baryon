@@ -18,7 +18,7 @@ use types::{Call, Callee, Column, Float, Key, Primitive, Type, TypeKind};
 
 /// What an argument of one of these methods is.
 #[derive(Clone, Copy)]
-enum Takes {
+pub(super) enum Takes {
     /// A whole number, computed when the program runs.
     Whole,
     /// A number, computed when the program runs.
@@ -34,7 +34,7 @@ enum Takes {
 }
 
 /// One parameter: its name, what it takes, and whether a call must give it.
-type Taken = (&'static str, Takes, bool);
+pub(super) type Taken = (&'static str, Takes, bool);
 
 /// How many rows to look back.
 const PERIODS: &[Taken] = &[("periods", Takes::Whole, false)];
@@ -374,7 +374,7 @@ impl<'db> Body<'db> {
 
     /// Whether every argument of the call `node` of `name` is one that `taken` lists, of its type;
     /// reports the first that is not. `element` is what the column holds.
-    fn walk_arguments(
+    pub(super) fn walk_arguments(
         &mut self,
         node: NodeId,
         name: &str,
@@ -524,7 +524,7 @@ impl<'db> Body<'db> {
 
     /// Records the call `node` as one of the builtin `name` on the array or frame `read`. Lowering
     /// reads the other arguments from the syntax.
-    fn walk_recorded(&mut self, node: NodeId, name: &str, read: NodeId) {
+    pub(super) fn walk_recorded(&mut self, node: NodeId, name: &str, read: NodeId) {
         let call = Call {
             callee: Callee::Builtin(name.to_owned()),
             type_arguments: Vec::new(),
@@ -534,7 +534,7 @@ impl<'db> Body<'db> {
     }
 
     /// The type `f64`.
-    fn wide_float(&self) -> Type<'db> {
+    pub(super) fn wide_float(&self) -> Type<'db> {
         Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
     }
 
@@ -544,7 +544,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `ty` is a whole number or a float.
-    fn holds_numbers(&self, ty: Type<'db>) -> bool {
+    pub(super) fn holds_numbers(&self, ty: Type<'db>) -> bool {
         matches!(
             ty.kind(self.db),
             TypeKind::Primitive(Primitive::Integer(_) | Primitive::Float(_))
@@ -560,7 +560,7 @@ impl<'db> Body<'db> {
     }
 
     /// The type of an array of rank 1 of `element`s.
-    fn line_of(&self, element: Type<'db>) -> Type<'db> {
+    pub(super) fn line_of(&self, element: Type<'db>) -> Type<'db> {
         Type::new(self.db, TypeKind::Array { element, rank: 1 })
     }
 }

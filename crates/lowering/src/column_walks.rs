@@ -509,7 +509,7 @@ impl<'db> Builder<'db> {
 
     /// The place of the column `array` as `f64`s, with NaN for each `None`: the column itself when
     /// that is what it holds. A new array is dropped when the statement ends.
-    fn column_floats(&mut self, array: NodeId, node: NodeId) -> Option<Place> {
+    pub(crate) fn column_floats(&mut self, array: NodeId, node: NodeId) -> Option<Place> {
         let float = self.float_type();
         if let Some(element) = self.optional_array_element(array) {
             let source = self.borrow(array);
@@ -532,7 +532,12 @@ impl<'db> Builder<'db> {
     }
 
     /// The `True` or `False` written for the parameter `name` of the call `call`, or `default`.
-    fn walk_flag(&self, call: NodeId, (position, name): (usize, &str), default: bool) -> bool {
+    pub(crate) fn walk_flag(
+        &self,
+        call: NodeId,
+        (position, name): (usize, &str),
+        default: bool,
+    ) -> bool {
         self.walk_given(call, position, name)
             .map_or(default, |flag| self.text_of(flag) == "True")
     }
