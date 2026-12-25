@@ -15,9 +15,9 @@ argument carries no more digits than an `f64` holds, so no implementation can do
 A range is where the tests and the pre-release sweeps against mpmath found every value right, not
 a proof. The sweeps drew arguments at random over each range, a few hundred to a few thousand a
 function, and also tried the ends: ±∞, NaN, ±1e300, the subnormal numbers and the largest `int`.
-A build test, `crates/driver/tests/build/special_ranges.rs` with its two neighbours, checks both ends of every range at
-the promised tolerance on every change, so a change that narrows one fails CI.
-Work to widen a range is planned on the roadmap, one row for each family below.
+A build test, `crates/driver/tests/build/special_ranges.rs` with its two neighbours, checks both
+ends of every range at the promised tolerance on every change, so a change that narrows one fails
+CI. Work to widen a range is planned on the roadmap, one row for each family below.
 
 The ranges hold for every argument whose value fits an `f64`. Where the true value is past the
 largest `f64`, about 1.8e308, the result is ±∞ with the value's sign, and where it is below the
@@ -32,7 +32,7 @@ Roadmap 3.18.22.
 | --- | --- | --- |
 | `gamma`, `rgamma`, `gammasgn`, `gammaln`, `loggamma`, `psi`, `digamma` | Any x, and any complex z for `loggamma` | |
 | `polygamma` | Order 0 to 3,000, any x | Not tested past order 3,000 |
-| `beta`, `betaln` | Any a and b, whole or not, above 0 or below; `beta` with an argument above 200, to about 300 ULP (4.3e-14) instead of the accuracy table's figure where the logarithm is small. At a large negative argument SciPy loses digits: it is 7e-12 off at `beta(-5000.5, 5002.25)` | |
+| `beta`, `betaln` | Any a and b, whole or not, above 0 or below; `beta` with an argument above 200, to about 300 ULP (4.3e-14) instead of the accuracy table's figure where the logarithm is small. At a negative argument that is not whole, `beta` is off by up to 2e-13 where the value it is reflected to, B(1 − a, a + b) and the like, is below 1e-290, and `betaln` by up to 10 ULP where a and b nearly cancel. At a large negative argument SciPy loses digits: it is 7e-12 off at `beta(-5000.5, 5002.25)` | |
 | `poch` | Any z and m, tested for z from −1e6 to 1e16 | |
 | `binom`, `comb` | n to ±1e7, whole or not, except a whole n below 0; k to ±1e15, next to a pole or not, with n past ±2,000 tested for values from 1e-300 to 1e300 | At a whole n below 0, NaN, as SciPy gives, also where k is whole and the limit is finite, as `binom(-397.0, -569.0)`, 6.8e149 |
 | `factorial`, `perm` | n to 993 | |

@@ -12,6 +12,8 @@ from special_common import SQRT_TWO_PI, is_odd, sinpi, times_power_of_two
 from special_gamma import stirling, gamma, gammasgn, rgamma, gammaln, psi
 
 _WELL_INSIDE: Final = 100.0  # to this size of its argument Γ is within 1e156 and 1e-158
+_SMALLEST_BETA: Final = 1.0e-290  # from here to `_LARGEST_BETA` B(p, q) and its powers are normal
+_LARGEST_BETA: Final = 1.0e290
 _SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
 
 
@@ -215,10 +217,10 @@ def beta(a: f64, b: f64) -> f64:
     factor, p, q, sign = _reflected_beta(a, b)
     if _far_from_ends(factor):
         value = _positive_beta(p, q)
-        if _far_from_ends(value):
+        if value >= _SMALLEST_BETA and value <= _LARGEST_BETA:
             return factor * value if sign > 0.0 else factor / value
         # B(p, q) near an end of the `f64` range or past it, where the result need not be: from
-        # its logarithm, applied in two halves.
+        # its logarithm, applied in two halves, at an ULP for each unit of it.
         half = exp(0.5 * sign * betaln(p, q))
         return factor * half * half
     # An argument next to 0 or huge, with a factor near an end of the range (roadmap 1.9.179).
