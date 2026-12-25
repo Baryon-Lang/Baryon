@@ -13,6 +13,7 @@ from.
 from math import ceil, exp, sqrt
 
 _BLOCK: Final = 64  # the fewest rows that share one running sum
+_PIECE: Final = 1024  # numbers of a row that Selective Blur works on at once
 _REACH: Final = 6.0  # deviations; a neighbour farther away counts less than 1 / 65,000,000
 
 
@@ -98,30 +99,33 @@ def selected(numbers: Array[f32, 3], radius: f64, most: f64) -> Array[f32, 3]:
             x = max(0, min(columns - 1, column - reach))
             for channel in range(channels):
                 counts[row, column * channels + channel] = numbers[row, x, colors]
+    weights = Array.zeros((2 * reach + 1, 2 * reach + 1), f32)
+    for i in range(-reach, reach + 1):
+        for j in range(-reach, reach + 1):
+            weights[i + reach, j + reach] = f32(exp(-(i * i + j * j) / (2.0 * radius)))
     limit = f32(most)
     result = numbers.copy()
     for row in prange(rows):
-        total, sums = Array.zeros(width, f32), Array.zeros(width, f32)
-        end = first + width
-        for i in range(-reach, reach + 1):
-            y = max(0, min(rows - 1, row + i))
-            for j in range(-reach, reach + 1):
-                weight = f32(exp(-(i * i + j * j) / (2.0 * radius)))
-                start = first + j * channels
-                stop = start + width
+        # A piece of the row at a time, for all it needs to stay in the fastest memory.
+        for begin in range(0, width, _PIECE):
+            size = min(_PIECE, width - begin)
+            total, sums = Array.zeros(size, f32), Array.zeros(size, f32)
+            end, stop = begin + size, begin + size + 2 * first
+            for i in range(2 * reach + 1):
+                y = max(0, min(rows - 1, row + i - reach))
                 if has_alpha:
                     _add_counted(
-                        total, sums, wide[y, start:stop], counts[y, start:stop],
-                        wide[row, first:end], weight, limit,
+                        total, sums, wide[y, begin:stop], counts[y, begin:stop],
+                        wide[row, first + begin : first + end], weights[i, :], channels, limit,
                     )
                 else:
                     _add_alike(
-                        total, sums, wide[y, start:stop], wide[row, first:end], weight, limit
+                        total, sums, wide[y, begin:stop], wide[row, first + begin : first + end],
+                        weights[i, :], channels, limit,
                     )
-        for column in range(columns):
-            for channel in range(colors):
-                place = column * channels + channel
-                if total[place] > 0.0:
+            for place in range(size):
+                channel, column = (begin + place) % channels, (begin + place) // channels
+                if channel < colors and total[place] > 0.0:
                     result[row, column, channel] = sums[place] / total[place]
     return result
 
@@ -151,11 +155,50 @@ def _add_times(sums: InOut[Array[f64, 1]], row: Array[f32, 1], times: f64) -> No
 
 def _add_alike(
     total: InOut[Array[f32, 1]], sums: InOut[Array[f32, 1]], values: Array[f32, 1],
+    middles: Array[f32, 1], weights: Array[f32, 1], channels: int, limit: f32,
+) -> None:
+    """Adds the neighbours of each number of `middles` in one row, where they are no farther than
+    `limit` from it. `total` gets their weights. The first neighbour of `middles[i]` is `values[i]`
+    and the others are `channels` apart. Four are added at a time, from the left on: the order is
+    that of the weights, on which the last digits depend."""
+    for first in range(0, len(weights) // 4 * 4, 4):
+        _add_four(
+            total, sums, values[first * channels :], middles, channels,
+            (weights[first], weights[first + 1], weights[first + 2], weights[first + 3]), limit,
+        )
+    for one in range(len(weights) // 4 * 4, len(weights)):
+        _add_one(total, sums, values[one * channels :], middles, weights[one], limit)
+
+
+def _add_four(
+    total: InOut[Array[f32, 1]], sums: InOut[Array[f32, 1]], values: Array[f32, 1],
+    middles: Array[f32, 1], channels: int, weights: tuple[f32, f32, f32, f32], limit: f32,
+) -> None:
+    """Four neighbours of `_add_alike`. One loop over plain rows, so that the processor takes
+    several numbers at a time."""
+    none: f32 = 0.0
+    a, b, c, d = weights
+    # `values` reaches three neighbours past the end of the others.
+    with unsafe:
+        for place in range(total.shape[0]):
+            middle = middles.unchecked[place]
+            v = values.unchecked[place]
+            w = values.unchecked[place + channels]
+            x = values.unchecked[place + 2 * channels]
+            y = values.unchecked[place + 3 * channels]
+            p = a if abs(v - middle) <= limit else none
+            q = b if abs(w - middle) <= limit else none
+            r = c if abs(x - middle) <= limit else none
+            s = d if abs(y - middle) <= limit else none
+            total.unchecked[place] = total.unchecked[place] + p + q + r + s
+            sums.unchecked[place] = sums.unchecked[place] + p * v + q * w + r * x + s * y
+
+
+def _add_one(
+    total: InOut[Array[f32, 1]], sums: InOut[Array[f32, 1]], values: Array[f32, 1],
     middles: Array[f32, 1], weight: f32, limit: f32,
 ) -> None:
-    """Adds one neighbour of each pixel of a row, where it is no farther than `limit` from the one
-    in the middle. `total` gets its weight. One loop over plain rows, so that the processor takes
-    several numbers at a time."""
+    """One neighbour of `_add_alike`."""
     none: f32 = 0.0
     for place in range(total.shape[0]):
         value = values[place]
@@ -166,12 +209,59 @@ def _add_alike(
 
 def _add_counted(
     total: InOut[Array[f32, 1]], sums: InOut[Array[f32, 1]], values: Array[f32, 1],
-    shares: Array[f32, 1], middles: Array[f32, 1], weight: f32, limit: f32,
+    shares: Array[f32, 1], middles: Array[f32, 1], weights: Array[f32, 1], channels: int,
+    limit: f32,
 ) -> None:
     """`_add_alike` where each neighbour counts by its share."""
+    for first in range(0, len(weights) // 4 * 4, 4):
+        _add_four_counted(
+            total, sums, values[first * channels :], shares[first * channels :], middles, channels,
+            (weights[first], weights[first + 1], weights[first + 2], weights[first + 3]), limit,
+        )
+    for one in range(len(weights) // 4 * 4, len(weights)):
+        _add_one_counted(
+            total, sums, values[one * channels :], shares[one * channels :], middles, weights[one],
+            limit,
+        )
+
+
+def _add_four_counted(
+    total: InOut[Array[f32, 1]], sums: InOut[Array[f32, 1]], values: Array[f32, 1],
+    shares: Array[f32, 1], middles: Array[f32, 1], channels: int,
+    weights: tuple[f32, f32, f32, f32], limit: f32,
+) -> None:
+    """`_add_four` where each neighbour counts by its share."""
+    none: f32 = 0.0
+    a, b, c, d = weights
+    # `values` and `shares` reach three neighbours past the end of the others.
+    with unsafe:
+        for place in range(total.shape[0]):
+            middle = middles.unchecked[place]
+            v = values.unchecked[place]
+            w = values.unchecked[place + channels]
+            x = values.unchecked[place + 2 * channels]
+            y = values.unchecked[place + 3 * channels]
+            p = a * shares.unchecked[place]
+            q = b * shares.unchecked[place + channels]
+            r = c * shares.unchecked[place + 2 * channels]
+            s = d * shares.unchecked[place + 3 * channels]
+            # Worked out before it is known whether they count, for no branch to be in the way.
+            p = p if abs(v - middle) <= limit else none
+            q = q if abs(w - middle) <= limit else none
+            r = r if abs(x - middle) <= limit else none
+            s = s if abs(y - middle) <= limit else none
+            total.unchecked[place] = total.unchecked[place] + p + q + r + s
+            sums.unchecked[place] = sums.unchecked[place] + p * v + q * w + r * x + s * y
+
+
+def _add_one_counted(
+    total: InOut[Array[f32, 1]], sums: InOut[Array[f32, 1]], values: Array[f32, 1],
+    shares: Array[f32, 1], middles: Array[f32, 1], weight: f32, limit: f32,
+) -> None:
+    """`_add_one` where the neighbour counts by its share."""
     none: f32 = 0.0
     for place in range(total.shape[0]):
-        value = values[place]
-        kept = weight * shares[place] if abs(value - middles[place]) <= limit else none
+        value, share = values[place], weight * shares[place]
+        kept = share if abs(value - middles[place]) <= limit else none
         total[place] += kept
         sums[place] += kept * value

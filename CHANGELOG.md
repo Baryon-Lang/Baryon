@@ -45,6 +45,10 @@ each may carry new features as well as fixes.
   with the same samples as before. On one core a picture of 24 million pixels takes 0.13 s where
   they took 1.3 and 1.4, with no more memory than one more copy of it
   ([Cost](docs/reference/image-colors.md#cost), roadmap 4.8.108).
+- **`selective_blur`**, with the same samples as before. Where a picture's alpha differs from pixel
+  to pixel it is up to 19 times as fast: 512 by 512 pixels with a random alpha take 35 ms on one
+  core where they took 660. Pictures without an alpha take a tenth to a third less (roadmap
+  4.8.109).
 
 ### What may need a change in your program
 
