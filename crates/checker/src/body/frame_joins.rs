@@ -3,9 +3,10 @@
 //! The result has one row for each pair of a row of `left` and a row of `right` whose key
 //! columns hold the same values: an inner join. `how="left"`, `"right"` and `"outer"` also
 //! keep the rows of one frame or both that have no partner, and the other frame's columns
-//! then may hold `None`. Its columns are those of `left`, then those
-//! of `right` that are not keys; two columns left with one name are told apart as pandas
-//! tells them, with `_x` for the left one and `_y` for the right one, or with the two
+//! then may hold `None`. `"left_anti"` and `"right_anti"` keep only such rows of one frame, and
+//! their columns are those of `"left"` and `"right"` (roadmap 3.13.64). Its columns are those of
+//! `left`, then those of `right` that are not keys; two columns left with one name are told apart
+//! as pandas tells them, with `_x` for the left one and `_y` for the right one, or with the two
 //! `suffixes=`. The keys are string literals, checked against both frames when compiling,
 //! and a key must have one type in both. `left_on=` and `right_on=` name a key that has two
 //! names ([`frame_join_keys`](super::frame_join_keys)); both of its columns are kept.
@@ -262,7 +263,7 @@ impl<'db> Body<'db> {
     }
 
     /// The join `how`, the `how=` of a `merge`, asks for: the inner join when it is left
-    /// out. `None` after a report when it is not one of the four names, written as a string
+    /// out. `None` after a report when it is not one of the six names, written as a string
     /// literal, since the result's type depends on it.
     fn join_kind(&mut self, how: Option<NodeId>) -> Option<Join> {
         let Some(how) = how else {
@@ -270,16 +271,17 @@ impl<'db> Body<'db> {
         };
         match self.literal_text(how) {
             Some("inner") => return Some(Join::Inner),
-            Some("left") => return Some(Join::Left),
-            Some("right") => return Some(Join::Right),
+            // A row of an anti join has no partner, as some rows of a left or right join have none.
+            Some("left" | "left_anti") => return Some(Join::Left),
+            Some("right" | "right_anti") => return Some(Join::Right),
             Some("outer") => return Some(Join::Outer),
             _ => {}
         }
         self.expression(how, None);
         self.lowerer.error(
             how,
-            "`how` is `\"inner\"`, `\"left\"`, `\"right\"` or `\"outer\"`, written as a string \
-             literal",
+            "`how` is `\"inner\"`, `\"left\"`, `\"right\"`, `\"outer\"`, `\"left_anti\"` or \
+             `\"right_anti\"`, written as a string literal",
             "not a join",
             Some("the result's type depends on it, so it must be known when compiling"),
         );

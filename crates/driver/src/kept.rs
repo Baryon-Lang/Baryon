@@ -26,18 +26,19 @@
 //!
 //! **Nobody else's files.** A program is used only when it, its folders and the cache folder
 //! belong to this user and no other user may write to them ([`Programs::is_private`]), and when no
-//! other user may put another folder in the place of one above them ([`Programs::stays`]).
+//! other user may put another folder in the place of one above them ([`users::stays_in`]).
 
 mod inputs;
 
 pub(crate) use inputs::Inputs;
 
+use crate::users::{self, new_name, stays_in};
 use std::fs::{self, DirBuilder, File, Permissions};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
-use std::{env, process, thread};
+use std::{env, process};
 
 /// How many bytes of programs are kept: about 100 debug builds of 5 MB. The ones used longest ago
 /// go first.
@@ -52,14 +53,6 @@ pub(crate) const PROGRAM: &str = "program";
 
 /// The name of the file that says what a program was built from.
 const INPUTS: &str = "inputs";
-
-/// The bit of a folder's mode that lets only the owner of a file in it rename or remove the file,
-/// as in `/tmp`.
-const STICKY: u32 = 0o1000;
-
-/// The user that a container shows in place of every user it does not know, such as the root of the
-/// machine around it, who owns `/home` there.
-const NOBODY: u32 = 65534;
 
 /// The folder of kept programs, found to belong to this user alone.
 pub(crate) struct Programs {
@@ -100,7 +93,7 @@ impl Programs {
     /// `limit` bytes of them. Nothing is created where the folder to create it in is another
     /// user's, so `sudo baryon run` leaves nothing of root's in the home of the user who ran it.
     fn within(cache: &Path, limit: u64) -> Option<Self> {
-        let user = user()?;
+        let user = users::user()?;
         let existing = cache.ancestors().find(|folder| folder.exists())?;
         if fs::metadata(existing).ok()?.uid() != user {
             return None;
@@ -114,7 +107,7 @@ impl Programs {
             user,
             limit,
         };
-        if !cache.ancestors().skip(1).all(|above| programs.stays(above)) {
+        if !cache.parent().is_none_or(|above| stays_in(above, user)) {
             return None;
         }
         // Each is checked before anything is created in it.
@@ -132,15 +125,6 @@ impl Programs {
     fn is_private(&self, path: &Path) -> bool {
         fs::symlink_metadata(path).is_ok_and(|found| {
             !found.is_symlink() && found.uid() == self.user && found.mode() & 0o022 == 0
-        })
-    }
-
-    /// Whether what this user has in the folder `above` stays there: no other user but root may
-    /// rename it. One who could would put a folder of their own in its place after it was checked.
-    fn stays(&self, above: &Path) -> bool {
-        fs::metadata(above).is_ok_and(|found| {
-            [self.user, 0, NOBODY].contains(&found.uid())
-                && (found.mode() & 0o022 == 0 || found.mode() & STICKY != 0)
         })
     }
 
@@ -252,26 +236,6 @@ impl Programs {
             }
         }
     }
-}
-
-/// A name for a new file or folder that nobody else uses: `start`, the process's number, the
-/// thread's, and the time, which tells apart two machines that share a home folder and a process
-/// number. Two threads can read the same time, since a Mac's clock counts microseconds.
-fn new_name(start: &str) -> String {
-    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-    let moment = now.map_or(0, |since| since.as_nanos());
-    let thread = format!("{:?}", thread::current().id());
-    let thread: String = thread.chars().filter(char::is_ascii_digit).collect();
-    format!("{start}-{}-{thread}-{moment}", process::id())
-}
-
-/// The user this process creates files as, which the standard library has no other way to say than
-/// to create one. `create_new` refuses a link that somebody else put in its place.
-fn user() -> Option<u32> {
-    let probe = env::temp_dir().join(new_name("baryon-user"));
-    let created = File::create_new(&probe).ok()?;
-    let _ = fs::remove_file(&probe);
-    Some(created.metadata().ok()?.uid())
 }
 
 /// Creates the folder `path`, and those it is in, for this user alone, unless it is there already.

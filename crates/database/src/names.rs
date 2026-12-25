@@ -150,7 +150,8 @@ pub const BUILTINS: [&str; 79] = [
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
 /// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
 /// data, named as `astropy.modeling.models` and `astropy.modeling.fitting` are, with
-/// `astrobaryon.modeling` for what `astropy.modeling` itself holds, and
+/// `astrobaryon.modeling` for what `astropy.modeling` itself holds and `astrobaryon.modeling.utils`
+/// for its helpers, and
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
 /// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, with
@@ -208,7 +209,7 @@ pub const BUILTINS: [&str; 79] = [
 /// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern. `heapq` and `bisect`, a
 /// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's.
 /// `io` is roadmap 4.8.61's file in memory.
-pub const STANDARD_MODULES: [&str; 115] = [
+pub const STANDARD_MODULES: [&str; 116] = [
     "math",
     "random",
     "sys",
@@ -283,6 +284,7 @@ pub const STANDARD_MODULES: [&str; 115] = [
     "astrobaryon.modeling",
     "astrobaryon.modeling.models",
     "astrobaryon.modeling.fitting",
+    "astrobaryon.modeling.utils",
     "astrobaryon.wcs",
     "astrobaryon.wcs.utils",
     "astrobaryon.visualization",

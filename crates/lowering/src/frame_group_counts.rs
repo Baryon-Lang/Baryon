@@ -139,6 +139,7 @@ impl<'db> Builder<'db> {
             gaps: true,
             key: None,
             firsts: false,
+            share: groups.share.clone(),
         })
     }
 }

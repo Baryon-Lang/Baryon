@@ -5,6 +5,7 @@ use super::*;
 use crate::BuildOptions;
 use driver::Profile;
 use std::collections::HashSet;
+use std::thread;
 
 /// An empty cache folder for the test `name`.
 fn cache(name: &str) -> PathBuf {

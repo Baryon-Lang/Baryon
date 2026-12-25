@@ -20,9 +20,9 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Column, Exponent, Float, Integer, Key, Primitive, Type, TypeKind};
 
 /// The ways `agg` makes one value of a group's values, as pandas names them.
-pub(super) const REDUCTIONS: [&str; 12] = [
+pub(super) const REDUCTIONS: [&str; 13] = [
     "sum", "min", "max", "first", "last", "count", "mean", "var", "std", "median", "size",
-    "nunique",
+    "nunique", "prod",
 ];
 
 impl<'db> Body<'db> {
@@ -300,6 +300,13 @@ impl<'db> Body<'db> {
         // A column with a unit is reduced as its numbers are, and the result has the unit, or
         // its square for `var` (decision 0100).
         if let Some((value, unit)) = self.quantity_parts(stored.element) {
+            if how == "prod" {
+                let message = format!("`prod` cannot reduce `{}`, which has a unit", stored.name);
+                let hint = "the product's unit would depend on how many rows a group has";
+                self.lowerer
+                    .error(column, &message, "has a unit", Some(hint));
+                return None;
+            }
             let numbers = Column {
                 name: stored.name.clone(),
                 element: value,
@@ -367,12 +374,26 @@ impl<'db> Body<'db> {
             read.element.kind(self.db),
             TypeKind::Primitive(Primitive::Integer(integer)) if !integer.is_signed()
         );
+        let flags = matches!(
+            read.element.kind(self.db),
+            TypeKind::Primitive(Primitive::Bool)
+        );
+        if how == "quantile" && flags {
+            let message = format!(
+                "`quantile` cannot reduce `{}`, a column of `bool`",
+                read.name
+            );
+            let hint = "the share of `True` is its mean: `df.groupby(\"key\")[\"a\"].mean()`";
+            self.lowerer
+                .error(column, &message, "a column of `bool`", Some(hint));
+            return None;
+        }
         Some(match how {
             "count" => primitive(Primitive::Integer(Integer::I64)),
             // As in pandas, so that a later release need not change the type (roadmap 3.13.52).
-            "sum" if unsigned => primitive(Primitive::Integer(Integer::U64)),
-            "sum" if !float => primitive(Primitive::Integer(Integer::I64)),
-            "sum" | "min" | "max" | "first" | "last" => read.element,
+            "sum" | "prod" if unsigned => primitive(Primitive::Integer(Integer::U64)),
+            "sum" | "prod" if !float => primitive(Primitive::Integer(Integer::I64)),
+            "sum" | "prod" | "min" | "max" | "first" | "last" => read.element,
             // As in pandas, whose grouped median of such a column is a `float64` only where an
             // `f32` cannot hold it.
             "median" | "var" | "std" if single => read.element,

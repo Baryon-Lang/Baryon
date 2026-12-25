@@ -1,5 +1,5 @@
-"""The `median` and the `nunique` of `groupby`, on every core, written in Baryon (decision 0045,
-roadmap 3.13.33).
+"""The `median`, `quantile` and `nunique` of `groupby`, on every core, written in Baryon
+(decision 0045, roadmap 3.13.33).
 
 The compiler calls these functions; a program cannot import this file. Both need the values of a
 group side by side, but not in order. When the rows are grouped by one column of whole numbers that
@@ -17,6 +17,7 @@ from frame_groups import SHORT
 from frame_keys import close_numbers
 from frame_sums import far_firsts, key_parts, key_span
 from math import inf, nan
+from stats_select import selected, smallest_after
 
 
 class _Gathered[T: Number](Struct):
@@ -324,6 +325,47 @@ def group_medians(
         return result
     for group in prange(groups):
         result[group] = _median(gathered, column, key, order, starts[group], starts[group + 1])
+    return result
+
+
+def _quantile(values: InOut[Array[f64, 1]], share: f64) -> f64:
+    """The value below which the fraction `share` of `values` lies, which hold no NaN, on the line
+    between two of them, worked out as pandas does; NaN when there are none. The values are left in
+    another order."""
+    count = len(values)
+    if count == 0:
+        return nan
+    place = share * float(count - 1)
+    before = int(place)
+    part = place - float(before)
+    below = selected(values, before)
+    if part == 0.0:
+        return below
+    return below + (smallest_after(values, before) - below) * part
+
+
+def group_quantiles(
+    column: Array[f64, 1], key: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1],
+    firsts: bool, share: f64,
+) -> Array[f64, 1]:
+    """`quantile(share)` of each group's values of `column`, which are given as for
+    `group_medians`. Panics for a `share` outside 0 to 1, with pandas's message."""
+    assert 0.0 <= share and share <= 1.0, (
+        f"Each 'q' must be between 0 and 1. Got '{share}' instead"
+    )
+    if firsts and far_firsts(key, order, starts, key_span(key)):
+        return group_quantiles(column, close_numbers(key, False), order, starts, firsts, share)
+    groups = len(starts) - 1
+    result = Array.zeros(groups)
+    gathered = _gathered(column, key, firsts, 0.0)
+    if len(column) < SHORT:
+        for group in range(groups):
+            values = _group(gathered, column, key, order, starts[group], starts[group + 1], 0.0)
+            result[group] = _quantile(values, share)
+        return result
+    for group in prange(groups):
+        values = _group(gathered, column, key, order, starts[group], starts[group + 1], 0.0)
+        result[group] = _quantile(values, share)
     return result
 
 

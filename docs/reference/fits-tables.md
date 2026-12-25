@@ -307,7 +307,7 @@ What differs from AstroPy:
 | --- | --- | --- |
 | `from astropy.io import fits` | `import fits` | None |
 | `fits.getdata("stars.fits", 1)` | `stars: DataFrame[Star] = fits.getdata("stars.fits", 1)` | The program names the columns it wants and their types |
-| `Table.read("stars.fits", hdu=1)` | The same `fits.getdata` call | Missing values are masked as `Table.read` masks them |
+| `Table.read("stars.fits", hdu=1)` | The same `fits.getdata` call, or [`Table.read`](astrobaryon-table-fits.md) by the same name | Missing values are masked as `Table.read` masks them |
 | `data["RA"]`, `data.field("RA")` | `stars.RA`, `stars["RA"]` | A frame's column, not a NumPy array view |
 | `fits.open(path)[1].data` | `stars: DataFrame[Star] = fits.open(path)[1].data` | The frame's type is written, and each use reads the file ([Opening a file](data-files.md#opening-a-file)) |
 | Variable-length array (`P`, `Q`), complex (`C`, `M`) and vector columns | Not built | A schema naming one is refused ([What a frame does not read yet](#what-a-frame-does-not-read-yet)) |

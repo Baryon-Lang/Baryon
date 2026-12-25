@@ -141,3 +141,44 @@ def group_integers[T: Number](
     for group in prange(groups):
         result[group] = _reduced_integers(column, order, starts[group], starts[group + 1], how)
     return result
+
+
+def _product(column: Array[f64, 1], order: Array[i64, 1], low: int, high: int) -> f64:
+    """The product of one group's values, rows `low` to `high` of `order`, NaN left out."""
+    product = 1.0
+    for at in range(low, high):
+        value = column[order[at]]
+        if value == value:
+            product *= value
+    return product
+
+
+def group_products(
+    column: Array[f64, 1], order: Array[i64, 1], starts: Array[i64, 1]
+) -> Array[f64, 1]:
+    """`prod()` of each group: its values multiplied in the frame's order, NaN left out, and 1 for a
+    group with none, as in pandas. The groups of a long frame are reduced in parallel."""
+    groups = len(starts) - 1
+    result = Array.zeros(groups)
+    if len(order) < SHORT:
+        for group in range(groups):
+            result[group] = _product(column, order, starts[group], starts[group + 1])
+        return result
+    for group in prange(groups):
+        result[group] = _product(column, order, starts[group], starts[group + 1])
+    return result
+
+
+def group_whole_products[T: Number](
+    column: Array[T, 1], order: Array[i64, 1], starts: Array[i64, 1]
+) -> Array[T, 1]:
+    """`group_products` of whole numbers. A product past the type `T` panics in a debug build, and
+    wraps round in a release build, as in pandas."""
+    groups = len(starts) - 1
+    result = Array.fill((groups,), T(1))
+    for group in range(groups):
+        product = T(1)
+        for at in range(starts[group], starts[group + 1]):
+            product *= column[order[at]]
+        result[group] = product
+    return result

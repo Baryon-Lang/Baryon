@@ -346,6 +346,7 @@ fn large_unsigned_numbers_are_reduced() -> io::Result<()> {
 [18446744073709551614 18446744073709551615]
 [18446744073709551614 18446744073709551615]
 18446744073709551615 9223372036854775807 18446744073709551615 9223372036854775807 [2 1]
+[18446744073709551614 18446744073709551615]
 ",
     )
 }
@@ -374,6 +375,8 @@ def main():
     print(some.groupby(\"k\").max().n[1], some.groupby(\"k\").first().n[0], end=\" \")
     print(some.groupby(\"k\", sort=False).max().n[1], end=\" \")
     print(some.groupby(\"k\", sort=False).last().n[0], some.groupby(\"k\", sort=False).count().n)
+    half = DataFrame({\"k\": Array([1, 1, 2]), \"n\": Array([big, u64(2), top])})
+    print(half.groupby(\"k\").prod().n)
 ";
 
 /// The median of an odd count of values is the one in the middle, however large: above 9e307 it

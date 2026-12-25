@@ -1,8 +1,10 @@
-"""A small photo editor: layers, a brush, undo, zooming, and dialogs to open and save.
+"""A small photo editor: layers, a brush, undo and redo, zooming, and dialogs to open and save.
 
 Run it with a picture's path, or without one to paint on an empty night sky. The wheel scrolls,
 Control and the wheel zoom, and dragging with the middle button moves the picture. Control and Z
-take a stroke back, Control and O open a picture, and Control and S save one.
+take the last change back, Control and Y make it again, Control and O open a picture, and Control
+and S save one. A name that ends in `.xcf` keeps the layers, for this program and for GIMP; any
+other holds what the window shows.
 
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
 together only the pixels under it.
@@ -12,41 +14,89 @@ import math
 import sys
 import gui
 from images import Image
-from images.layers import Layer, merge_layers
+from images.layers import Blend, Layer, merge_layers, open_layers, save_layers
+
+
+class Change(Enum):
+    """What a step did to the picture."""
+
+    PAINT = 0  # changed pixels of a layer
+    ADD = 1  # put a layer in
+    REMOVE = 2  # took a layer out
+    RAISE = 3  # swapped a layer with the one above it
+    LOOK = 4  # changed how a layer shows, not its pixels
+
+
+class Look(Struct, Copy):
+    """How a layer shows."""
+
+    opacity: f64  # 0 to 1
+    mode: Blend  # how its colours mix with what is below
+    visible: bool  # whether it shows at all
+    is_older: bool  # whether the mode mixes as in GIMP 2.8, which only an opened file wants
 
 
 class Patch(Struct):
-    """A part of a layer as it was before the brush touched it."""
+    """A part of a layer as it was before a step."""
 
-    layer: int  # which layer
     left: int  # its left column in the picture
     top: int  # its top row
     before: Image  # its pixels
 
 
+class Step(Struct):
+    """One change of the picture, with what it takes to turn it back."""
+
+    change: Change  # what happened
+    layer: int  # to which layer
+    look: Look  # for `LOOK`, how the layer showed before
+    patches: list[Patch] = []  # for `PAINT`, what the brush covered, the oldest first
+    held: list[Layer] = []  # for `REMOVE`, the layer itself
+
+
 class Editor(Struct):
-    """A picture in layers, and what it takes to undo."""
+    """A picture in layers, and what it takes to undo and redo."""
 
     layers: list[Layer]  # the lowest first, each as large as the picture
     flat: Array[u8, 3]  # the layers put together, which is what the window shows
-    history: list[Patch]  # every part the brush changed, the oldest first
-    strokes: list[int]  # how long `history` was when each stroke began
+    chosen: int  # the layer that the brush and the controls change
+    done: list[Step] = []  # every step, the oldest first
+    undone: list[Step] = []  # the steps taken back, the last one to make again first
+    painting: bool = False  # whether the newest step is a stroke that still goes on
+    settled: bool = True  # whether the next change of a look is a step of its own
+
+    def size(self) -> tuple[int, int]:
+        """The picture's width and height."""
+        return (self.flat.shape[1], self.flat.shape[0])
+
+    def record(self: InOut[Self], step: Owned[Step]) -> None:
+        """Adds a step. What was taken back before it cannot be made again."""
+        self.done.append(step)
+        self.undone = []
+        self.painting = False
+        self.settled = True
+
+    def begin(self: InOut[Self]) -> None:
+        """Begins a stroke on the chosen layer, which `paint` goes on with."""
+        self.record(Step(Change.PAINT, self.chosen, look_of(self.layers[self.chosen])))
+        self.painting = True
 
     def paint(
-        self: InOut[Self], layer: int, start: tuple[f64, f64], end: tuple[f64, f64], radius: f64
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], radius: f64
     ) -> Raises[gui.Box, ValueError]:
-        """Draws from `start` to `end` on `layer` and gives the part of the picture it changed."""
-        rows, columns, _ = self.flat.shape
+        """Draws from `start` to `end` and gives the part of the picture it changed."""
+        columns, rows = self.size()
         x0, y0 = start
         x1, y1 = end
         left = max(math.floor(min(x0, x1) - radius) - 1, 0)
         top = max(math.floor(min(y0, y1) - radius) - 1, 0)
         right = min(math.ceil(max(x0, x1) + radius) + 2, columns)
         bottom = min(math.ceil(max(y0, y1) + radius) + 2, rows)
-        if left >= right or top >= bottom:
+        if not self.painting or left >= right or top >= bottom:
             return gui.Box(0.0, 0.0, 0.0, 0.0)
+        layer = self.done[-1].layer
         before = self.layers[layer].image.crop((left, top, right, bottom))
-        self.history.append(Patch(layer, left, top, before))
+        self.done[-1].patches.append(Patch(left, top, before))
         # Dots closer together than their radius look like a line.
         dots = math.ceil(math.hypot(x1 - x0, y1 - y0) / (0.3 * radius)) + 1
         for dot in range(dots):
@@ -60,23 +110,68 @@ class Editor(Struct):
         return self.refresh(left, top, right, bottom)
 
     def undo(self: InOut[Self]) -> Raises[gui.Box | None, ValueError]:
-        """Takes the last stroke back and gives the part of the picture it changed, or `None` when
-        there is no stroke."""
-        if len(self.strokes) == 0:
-            return None
-        rows, columns, _ = self.flat.shape
-        left, top, right, bottom = columns, rows, 0, 0
-        begun = self.strokes.pop()
-        while len(self.history) > begun:
-            patch = self.history.pop()
-            self.layers[patch.layer].image.paste(patch.before, (patch.left, patch.top))
-            left = min(left, patch.left)
-            top = min(top, patch.top)
-            right = max(right, patch.left + patch.before.width)
-            bottom = max(bottom, patch.top + patch.before.height)
-        if left >= right:
-            return None
-        return self.refresh(left, top, right, bottom)
+        """Takes the last step back and gives the part of the picture it changed, `None` for all of
+        it."""
+        if len(self.done) == 0:
+            return gui.Box(0.0, 0.0, 0.0, 0.0)
+        step = self.done.pop()
+        back, box = self.turn_back(step)
+        self.undone.append(back)
+        return box
+
+    def redo(self: InOut[Self]) -> Raises[gui.Box | None, ValueError]:
+        """Makes the step again that `undo` took back last, and gives the part it changed."""
+        if len(self.undone) == 0:
+            return gui.Box(0.0, 0.0, 0.0, 0.0)
+        step = self.undone.pop()
+        back, box = self.turn_back(step)
+        self.done.append(back)
+        return box
+
+    def turn_back(
+        self: InOut[Self], step: Owned[Step]
+    ) -> Raises[tuple[Step, gui.Box | None], ValueError]:
+        """Takes `step` back. Gives the step that this was in turn, so that turning that one back
+        makes `step` again, and the part of the picture that changed. Chooses the step's layer."""
+        self.painting = False
+        self.settled = True
+        layer = step.layer
+        change = step.change
+        if change == Change.PAINT:
+            self.chosen = layer
+            columns, rows = self.size()
+            left, top, right, bottom = columns, rows, 0, 0
+            back = Step(Change.PAINT, layer, step.look)
+            while len(step.patches) > 0:
+                patch = step.patches.pop()
+                edges = (
+                    patch.left, patch.top,
+                    patch.left + patch.before.width, patch.top + patch.before.height,
+                )
+                now = self.layers[layer].image.crop(edges)
+                back.patches.append(Patch(patch.left, patch.top, now))
+                self.layers[layer].image.paste(patch.before, (patch.left, patch.top))
+                left, top = min(left, edges[0]), min(top, edges[1])
+                right, bottom = max(right, edges[2]), max(bottom, edges[3])
+            if left >= right:
+                return (back, gui.Box(0.0, 0.0, 0.0, 0.0))
+            return (back, self.refresh(left, top, right, bottom))
+        look = step.look
+        if change == Change.ADD:
+            change = Change.REMOVE
+            step.held.append(self.layers.pop(layer))
+        elif change == Change.REMOVE:
+            change = Change.ADD
+            self.layers.insert(layer, step.held.pop())
+        elif change == Change.RAISE:
+            above = self.layers.pop(layer + 1)
+            self.layers.insert(layer, above)
+        else:
+            look = look_of(self.layers[layer])
+            show_as(self.layers[layer], step.look)
+        self.chosen = min(layer, len(self.layers) - 1)
+        self.refresh_all()
+        return (Step(change, layer, look, held=step.held), None)
 
     def refresh(
         self: InOut[Self], left: int, top: int, right: int, bottom: int
@@ -84,33 +179,127 @@ class Editor(Struct):
         """Puts the layers together again in one part of the picture, and gives that part."""
         parts: list[Layer] = []
         for layer in self.layers:
-            piece = layer.image.crop((left, top, right, bottom))
-            parts.append(Layer(piece, opacity=layer.opacity, visible=layer.visible))
+            if layer.visible:
+                piece = layer.image.crop((left, top, right, bottom))
+                part = Layer(piece, layer.mode, layer.opacity, composite=layer.composite)
+                part.is_older = layer.is_older
+                parts.append(part)
         merged = merge_layers(parts, (right - left, bottom - top)).to_array(u8)
         self.flat[top:bottom, left:right, :] = merged[:, :, :3]
         width = float(right - left)
         return gui.Box(float(left), float(top), width, float(bottom - top))
 
     def refresh_all(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Puts the whole picture together again, after a layer was hidden or faded."""
-        rows, columns, _ = self.flat.shape
+        """Puts the whole picture together again, after more than a few pixels changed."""
+        columns, rows = self.size()
         self.refresh(0, 0, columns, rows)
 
+    def change_look(self: InOut[Self], look: Look) -> Raises[None, ValueError]:
+        """Gives the chosen layer another look, as a step. All that one pull at a slider does is one
+        step."""
+        if self.settled:
+            self.record(Step(Change.LOOK, self.chosen, look_of(self.layers[self.chosen])))
+            self.settled = False
+        chosen = self.chosen
+        show_as(self.layers[chosen], look)
+        self.refresh_all()
+
     def add_layer(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Adds a clear layer on top."""
-        rows, columns, _ = self.flat.shape
-        clear: Array[u8, 3] = Array.zeros((rows, columns, 4), dtype=u8)
-        self.layers.append(Layer(Image.fromarray(clear), name=f"Paint {len(self.layers)}"))
+        """Puts in a clear layer above the chosen one, and chooses it."""
+        layer = clear_layer(self.size(), f"Paint {len(self.layers)}")
+        self.chosen += 1
+        self.record(Step(Change.ADD, self.chosen, look_of(layer)))
+        self.layers.insert(self.chosen, layer)
+        # A clear layer shows when it is the lowest: the one above it then has a layer to mix with.
+        self.refresh_all()
+
+    def remove_layer(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Takes the chosen layer out, and chooses the one below it."""
+        step = Step(Change.REMOVE, self.chosen, look_of(self.layers[self.chosen]))
+        step.held.append(self.layers.pop(self.chosen))
+        self.record(step)
+        self.chosen = max(self.chosen - 1, 0)
+        self.refresh_all()
+
+    def move_layer(self: InOut[Self], up: bool) -> Raises[None, ValueError]:
+        """Swaps the chosen layer with the one above it, or below it when not `up`. It stays the
+        chosen one."""
+        lower = self.chosen if up else self.chosen - 1
+        self.record(Step(Change.RAISE, lower, look_of(self.layers[lower])))
+        above = self.layers.pop(lower + 1)
+        self.layers.insert(lower, above)
+        self.chosen = lower + 1 if up else lower
+        self.refresh_all()
 
 
-def edit(picture: Image) -> Raises[Editor, ValueError]:
-    """An editor of `picture`, with one clear layer above it to paint on."""
-    flat: Array[u8, 3] = Array.zeros((picture.height, picture.width, 3), dtype=u8)
-    layers = [Layer(picture.convert("RGBA"), name="Picture")]
-    editor = Editor(layers=layers, flat=flat, history=[], strokes=[])
-    editor.add_layer()
+def look_of(layer: Layer) -> Look:
+    """How `layer` shows."""
+    return Look(layer.opacity, layer.mode, layer.visible, layer.is_older)
+
+
+def show_as(layer: InOut[Layer], look: Look) -> None:
+    """Gives `layer` another look."""
+    layer.opacity = look.opacity
+    layer.mode = look.mode
+    layer.visible = look.visible
+    layer.is_older = look.is_older
+
+
+def clear_layer(size: tuple[int, int], name: str) -> Raises[Layer, ValueError]:
+    """A layer of `size`, a width and a height, with nothing on it."""
+    clear: Array[u8, 3] = Array.zeros((size[1], size[0], 4), dtype=u8)
+    return Layer(Image.fromarray(clear), name=name)
+
+
+def edit(layers: Owned[list[Layer]], size: tuple[int, int]) -> Raises[Editor, ValueError]:
+    """An editor of `layers`, each of `size`, a width and a height."""
+    flat: Array[u8, 3] = Array.zeros((size[1], size[0], 3), dtype=u8)
+    highest = len(layers) - 1
+    editor = Editor(layers=layers, flat=flat, chosen=highest)
     editor.refresh_all()
     return editor
+
+
+def edit_picture(picture: Image) -> Raises[Editor, ValueError]:
+    """An editor of `picture`, with one clear layer above it to paint on."""
+    layers = [Layer(picture.convert("RGBA"), name="Picture"), clear_layer(picture.size, "Paint 1")]
+    return edit(layers, picture.size)
+
+
+def open_file(path: str) -> Raises[tuple[Editor, str], OSError | ValueError]:
+    """An editor of the file at `path`, and what a person must know of it, or an empty text."""
+    if not path.lower().endswith(".xcf"):
+        return (edit_picture(Image.open(path)), "")
+    opened = open_layers(path)
+    simpler = len(opened.channels) + len(opened.paths) + len(opened.left_out) > 0
+    simpler = simpler or ";" in opened.mode  # more than 8 bits for a colour
+    layers: list[Layer] = []
+    while len(opened.layers) > 0:
+        layer = opened.layers.pop(0)
+        simpler = simpler or layer.is_group or layer.mask is not None
+        look = look_of(layer)
+        name = layer.name.copy()
+        composite = layer.composite
+        # Alone, seen in full and as large as the picture. A group becomes one layer.
+        layer.opacity = 1.0
+        layer.visible = True
+        alone = [layer]
+        image = merge_layers(alone, opened.size).convert("RGBA")
+        layers.append(Layer(image, look.mode, look.opacity, name=name, visible=look.visible,
+                            composite=composite))
+        layers[-1].is_older = look.is_older
+    if len(layers) == 0:
+        layers.append(clear_layer(opened.size, "Paint 1"))
+    said = "Opened as plain layers." if simpler else ""
+    return (edit(layers, opened.size), said)
+
+
+def save_file(editor: Editor, path: str) -> Raises[None, OSError | ValueError]:
+    """Saves the layers, or for a name that does not end in `.xcf` what the window shows."""
+    if path.lower().endswith(".xcf"):
+        save_layers(path, editor.layers, editor.size())
+    else:
+        Image.fromarray(editor.flat).save(path)
 
 
 def night() -> Raises[Image, ValueError]:
@@ -124,26 +313,30 @@ def night() -> Raises[Image, ValueError]:
 
 
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
-    editor = edit(Image.open(sys.argv[1]) if len(sys.argv) > 1 else night())
+    said = ""
+    editor = edit_picture(night())
+    if len(sys.argv) > 1:
+        editor, said = open_file(sys.argv[1])
     ui = gui.open("Baryon photo editor", 1100, 720)
     view = gui.view()
     radius = 8.0
-    chosen = 1  # the layer the brush paints on
+    blends = [Blend(k).name.replace("_", " ").capitalize() for k in range(33)]
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
-    said = ""
     while ui.frame():
-        nothing = gui.Box(0.0, 0.0, 0.0, 0.0)
-        changed: gui.Box | None = nothing
+        scale = ui.view.scale
+        changed: gui.Box | None = gui.Box(0.0, 0.0, 0.0, 0.0)
         shortcut = ""
         lifted = False
         tip: tuple[f64, f64] | None = None  # where the brush went in this turn
         for event in ui.events:
+            if event.kind == gui.EventKind.PRESS or event.kind == gui.EventKind.KEY_PRESS:
+                editor.settled = True
             if event.kind == gui.EventKind.KEY_PRESS and (event.control or event.command):
                 shortcut = event.key.copy()
             elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
                 last = (view.column(event.x), view.row(event.y))
                 tip = last
-                editor.strokes.append(len(editor.history))
+                editor.begin()
             elif event.kind == gui.EventKind.MOVE:
                 tip = (view.column(event.x), view.row(event.y))
             elif event.kind == gui.EventKind.RELEASE and event.button == 1:
@@ -153,20 +346,19 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 lifted = True  # another window has the keyboard, and may get the release
         # All the movements of a turn make one line of the brush.
         if last is not None and tip is not None:
-            changed = editor.paint(chosen, last, tip, radius)
+            changed = editor.paint(last, tip, radius)
             last = tip
-        if lifted or shortcut in ["o", "s", "z"]:
+        if lifted or shortcut in ["o", "s", "y", "z"]:
             last = None  # a dialog, too, would take the release for itself
 
         if ui.button("Open") or shortcut == "o":
-            path = gui.open_file(ui, "Open a picture", endings=[".png", ".jpg", ".jpeg", ".bmp"])
+            endings = [".png", ".jpg", ".jpeg", ".bmp", ".xcf"]
+            path = gui.open_file(ui, "Open a picture", endings=endings)
             if path is not None:
                 try:
-                    editor = edit(Image.open(path))
+                    editor, said = open_file(path)
                     view = gui.view()
-                    chosen = 1
                     changed = None
-                    said = ""
                 except (OSError, ValueError) as error:
                     said = "That file does not open."
         ui.beside()
@@ -174,26 +366,56 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             path = gui.save_file(ui, "Save the picture as", "picture.png")
             if path is not None:
                 try:
-                    Image.fromarray(editor.flat).save(path)
+                    save_file(editor, path)
                     said = "Saved."
                 except (OSError, ValueError) as error:
                     said = "It was not saved."
         ui.beside()
         if ui.button("Undo") or shortcut == "z":
-            undone = editor.undo()
-            changed = nothing if undone is None else undone
-        radius = ui.slider("Brush", radius, 1.0, 60.0)
-        names = [layer.name.copy() for layer in editor.layers]
-        chosen = max(ui.list_box("Layers", names, chosen, width=250.0 * ui.view.scale), 0)
-        shown = ui.check_box("Show this layer", editor.layers[chosen].visible)
-        if shown != editor.layers[chosen].visible:
-            editor.layers[chosen].visible = shown
-            editor.refresh_all()
-            changed = None
-        if ui.button("New layer"):
-            editor.add_layer()
-            chosen = len(editor.layers) - 1
+            changed = editor.undo()
         ui.beside()
+        if ui.button("Redo") or shortcut == "y":
+            changed = editor.redo()
+        radius = ui.slider("Brush", radius, 1.0, 60.0)
+
+        count = len(editor.layers)
+        # The list shows the highest layer first, as it lies on the others.
+        names = [editor.layers[count - 1 - k].name.copy() for k in range(count)]
+        row = ui.list_box("Layers", names, count - 1 - editor.chosen, 250.0 * scale, 122.0 * scale)
+        editor.chosen = count - 1 - max(row, 0)
+        if ui.button("New"):
+            editor.add_layer()
+            changed = None
+            ui.again()
+        ui.beside()
+        if ui.button("Delete") and len(editor.layers) > 1:
+            editor.remove_layer()
+            changed = None
+            ui.again()
+        ui.beside()
+        if ui.button("Raise") and editor.chosen + 1 < len(editor.layers):
+            editor.move_layer(True)
+            changed = None
+            ui.again()
+        ui.beside()
+        if ui.button("Lower") and editor.chosen > 0:
+            editor.move_layer(False)
+            changed = None
+            ui.again()
+        look = look_of(editor.layers[editor.chosen])
+        visible = ui.check_box("Show this layer", look.visible)
+        percent = 100.0 * look.opacity
+        faded = ui.slider("Opacity", percent, 0.0, 100.0)
+        mode = ui.list_box("Blending", blends, look.mode.value, 250.0 * scale, 98.0 * scale)
+        if visible != look.visible or faded != percent or mode != look.mode.value:
+            if faded != percent:
+                look.opacity = 0.01 * faded
+            if mode != look.mode.value:
+                look.mode = Blend(mode)
+                look.is_older = False
+            look.visible = visible
+            editor.change_look(look)
+            changed = None
         if ui.button("Whole picture"):
             view.fit()
         ui.text(f"{100.0 * view.zoom:.0f}%  {said}")

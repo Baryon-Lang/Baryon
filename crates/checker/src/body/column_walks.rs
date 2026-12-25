@@ -18,7 +18,7 @@ use types::{Call, Callee, Column, Float, Key, Primitive, Type, TypeKind};
 
 /// What an argument of one of these methods is.
 #[derive(Clone, Copy)]
-enum Takes {
+pub(super) enum Takes {
     /// A whole number, computed when the program runs.
     Whole,
     /// A number, computed when the program runs.
@@ -34,7 +34,7 @@ enum Takes {
 }
 
 /// One parameter: its name, what it takes, and whether a call must give it.
-type Taken = (&'static str, Takes, bool);
+pub(super) type Taken = (&'static str, Takes, bool);
 
 /// How many rows to look back.
 const PERIODS: &[Taken] = &[("periods", Takes::Whole, false)];
@@ -73,9 +73,10 @@ const WINDOW_REDUCTIONS: &str = "a window has `mean`, `sum`, `min`, `max`, `medi
                                  and `count`: `a.rolling(5).mean()`";
 
 /// The methods of one chosen column of a grouping that give a column as long as the frame.
-const GROUP_WALKS: [&str; 11] = [
+const GROUP_WALKS: [&str; 12] = [
     "transform",
     "cumsum",
+    "cumprod",
     "cummax",
     "cummin",
     "cumcount",
@@ -263,7 +264,7 @@ impl<'db> Body<'db> {
         }
         let taken: &[Taken] = match name.as_str() {
             "transform" => &[("func", Takes::Word(&REDUCTIONS), true)],
-            "cumsum" => &[],
+            "cumsum" | "cumprod" => &[],
             _ => parameters(&name)?,
         };
         if !self.walk_arguments(node, &name, taken, whole, arguments) {
@@ -288,13 +289,36 @@ impl<'db> Body<'db> {
                 };
                 self.reduced_element(node, &read, &how)?
             }
-            "cumsum" if integer && !optional => whole,
+            "cumsum" | "cumprod" if integer && !optional => whole,
             "cummax" | "cummin" if !optional => stored,
             _ => float,
         };
         self.walk_recorded(node, &format!("DataFrame.group_{name}"), frame);
         let element = kept(self, element);
         Some(self.line_of(element))
+    }
+
+    /// Takes the `q` of `df.groupby("key").quantile(q)`, the call `node`, out of `arguments` and
+    /// checks it, a number computed when the program runs. False after reporting an argument that
+    /// is not one of pandas's, or not built.
+    pub(super) fn quantile_share(&mut self, node: NodeId, arguments: &mut Arguments) -> bool {
+        let is_numeric =
+            |body: &Self, keyword: NodeId| body.tree.text(keyword, body.text) == "numeric_only";
+        let (numeric, rest) = std::mem::take(&mut arguments.keywords)
+            .into_iter()
+            .partition(|&(keyword, _)| is_numeric(self, keyword));
+        let share = Arguments {
+            positional: std::mem::take(&mut arguments.positional),
+            keywords: rest,
+        };
+        arguments.keywords = numeric;
+        let float = self.wide_float();
+        let taken = &[("q", Takes::Real, false)];
+        let fits = self.walk_arguments(node, "quantile", taken, float, &share);
+        if !fits {
+            self.untyped(arguments);
+        }
+        fits
     }
 
     /// The one column of numbers that `chosen` names of the frame `base`, for the method `name` of
@@ -350,7 +374,7 @@ impl<'db> Body<'db> {
 
     /// Whether every argument of the call `node` of `name` is one that `taken` lists, of its type;
     /// reports the first that is not. `element` is what the column holds.
-    fn walk_arguments(
+    pub(super) fn walk_arguments(
         &mut self,
         node: NodeId,
         name: &str,
@@ -500,7 +524,7 @@ impl<'db> Body<'db> {
 
     /// Records the call `node` as one of the builtin `name` on the array or frame `read`. Lowering
     /// reads the other arguments from the syntax.
-    fn walk_recorded(&mut self, node: NodeId, name: &str, read: NodeId) {
+    pub(super) fn walk_recorded(&mut self, node: NodeId, name: &str, read: NodeId) {
         let call = Call {
             callee: Callee::Builtin(name.to_owned()),
             type_arguments: Vec::new(),
@@ -510,7 +534,7 @@ impl<'db> Body<'db> {
     }
 
     /// The type `f64`.
-    fn wide_float(&self) -> Type<'db> {
+    pub(super) fn wide_float(&self) -> Type<'db> {
         Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
     }
 
@@ -520,7 +544,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `ty` is a whole number or a float.
-    fn holds_numbers(&self, ty: Type<'db>) -> bool {
+    pub(super) fn holds_numbers(&self, ty: Type<'db>) -> bool {
         matches!(
             ty.kind(self.db),
             TypeKind::Primitive(Primitive::Integer(_) | Primitive::Float(_))
@@ -536,7 +560,7 @@ impl<'db> Body<'db> {
     }
 
     /// The type of an array of rank 1 of `element`s.
-    fn line_of(&self, element: Type<'db>) -> Type<'db> {
+    pub(super) fn line_of(&self, element: Type<'db>) -> Type<'db> {
         Type::new(self.db, TypeKind::Array { element, rank: 1 })
     }
 }

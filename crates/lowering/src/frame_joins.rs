@@ -80,7 +80,8 @@ impl<'db> Builder<'db> {
         }
         let kind = self.join_kind(node);
         let count = self.counted_rows(left, &left_source, node);
-        let Some(rows) = self.joined_rows(keys, count, kind, node) else {
+        let rows = self.joined_rows(keys, count, kind, node);
+        let Some(rows) = rows.and_then(|rows| self.kept_pairs(rows, kind, node)) else {
             return;
         };
         let mut made = Vec::new();
@@ -307,7 +308,7 @@ impl<'db> Builder<'db> {
 
     /// The two columns of positions in `rows`, a pair the library returned, which is dropped
     /// when the statement ends.
-    fn both_rows(&mut self, rows: Local) -> [Place; 2] {
+    pub(crate) fn both_rows(&mut self, rows: Local) -> [Place; 2] {
         self.drop_later(rows);
         [0, 1].map(|side| Place::from(rows).project(Projection::Field(side)))
     }

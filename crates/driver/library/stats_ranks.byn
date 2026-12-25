@@ -123,6 +123,8 @@ def wilcoxon(
     up to 50 values, or up to 13 where some are 0 or equal, and from a normal distribution beyond.
     NaN where a value is NaN. Panics for another `zero_method` or `method`."""
     way = side(alternative)
+    known = zero_method == "wilcox" or zero_method == "pratt" or zero_method == "zsplit"
+    assert known, "zero_method must be 'wilcox', 'pratt' or 'zsplit'"
     kept = x[x != 0.0] if zero_method == "wilcox" else x.copy()
     n = len(kept)
     # A sum is NaN for infinities of both signs too; a rank only where a value is NaN.
@@ -143,8 +145,6 @@ def wilcoxon(
             if zero_method == "zsplit":
                 plus += ranks[i] / 2.0
                 minus += ranks[i] / 2.0
-            else:
-                assert zero_method == "pratt", "zero_method must be 'wilcox', 'pratt' or 'zsplit'"
             ranks[i] = 0.0
     statistic = min(plus, minus) if way == 0 else plus
     plain = n == len(x) and zeros == 0 and _cubes(sizes) == 0.0

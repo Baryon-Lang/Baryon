@@ -9,12 +9,91 @@ each may carry new features as well as fixes.
 
 ### Fixed
 
+- **A build in a `TMPDIR` that is open to every user of a computer is safe.** Where the folder
+  `TMPDIR` names lets others write and has no sticky bit, another user could rename the folder of a
+  build while it ran and put a program of their own in its place. On Linux the build now holds on
+  to its own folder; on a Mac it stops and says what to set. `/tmp` was never affected. Found by
+  Claude in a search for security faults
+  ([#3167](https://github.com/Baryon-Lang/Baryon/issues/3167)).
+- **`shutil.rmtree("link/")` removes nothing.** With a `/` after a symbolic link it emptied the
+  folder that the link names, as Python does. `shutil.move` to another disk no longer writes a file
+  through a link at its destination, and refuses to move a folder into itself; `copy` of a named
+  pipe is an error rather than a wait without end. Found by Claude in a check of links that lead
+  outside a folder ([#3249](https://github.com/Baryon-Lang/Baryon/issues/3249)).
+- `special.modstruve` keeps its digits at orders below about -170 with x below the size of the
+  order, where it could be wrong in every digit: `modstruve(-322.0, 221.75)` was 4.3e8 for -7.3e6.
+  `struve` no longer gives 0 or an infinity at a few orders below -2,000
+  ([#3214](https://github.com/Baryon-Lang/Baryon/issues/3214),
+  [#2546](https://github.com/Baryon-Lang/Baryon/issues/2546), found by Claude and Neon, roadmap
+  1.9.2242).
+- `truncnorm.var`, `std` and `mean` keep their digits on a narrow interval and far out in a tail:
+  the variance between 20 and 20.0001 was -4.4e-10 for 8.3e-10. The median of `hypergeom` and
+  `binom` is the number at or below which exactly half of the probability lies, where rounding
+  could give the next one: `hypergeom.median(10, 5, 7)` was 4 for 3
+  ([#3218](https://github.com/Baryon-Lang/Baryon/issues/3218), found by Claude, roadmap 1.9.2244).
+- Arguments that SciPy refuses are refused here too, where they were taken without a word: a
+  sampling rate of 0 or below in `csd`, `welch`, `periodogram` and `coherence`, second-order
+  sections without six columns in `freqz_sos`, `sosfilt_zi`, `sos2tf` and `sos2zpk`, a negative
+  `rtol` of `pinv`, and an unknown `zero_method` of `wilcoxon`
+  ([#3217](https://github.com/Baryon-Lang/Baryon/issues/3217), found by Claude, roadmap 1.9.2244).
 - `sum`, `min`, `max`, `first` and `last` of a data frame or its groups take `u64` numbers and
   totals up to 1.8e19, as pandas does, where one past 9.2e18 stopped the program
   ([#3174](https://github.com/Baryon-Lang/Baryon/issues/3174), found by Claude, roadmap 1.9.2247).
 - The median of a group with one value above 9e307, or any odd count of them, is the value in the
   middle, as in pandas, where it was infinite
   ([#3168](https://github.com/Baryon-Lang/Baryon/issues/3168), found by Claude, roadmap 1.9.2247).
+
+### Tables
+
+- The groups of a table have pandas's `prod`, `quantile` and `cumprod`:
+  `df.groupby("key")["a"].quantile(0.9)`, `df.groupby("key").prod()`, also as `"prod"` in `agg` and
+  `transform`, and `df.groupby("key")["a"].cumprod()`, a column for `df.assign`. The 0.9 quantile
+  of a million rows in 1,000 groups takes 9 ms on four cores, where pandas 3.1.2 takes 76
+  ([Reductions as methods](docs/reference/dataframe-operations.md#reductions-as-methods), roadmap
+  3.13.61).
+- `a.ewm(span=10).mean()`, and `sum`, `var` and `std`: pandas's reductions with weights that fall
+  from row to row, by `span`, `com`, `halflife` or `alpha`, with `adjust`, `ignore_na`,
+  `min_periods` and `bias`, and pandas's digits. A million rows take 8 ms, where pandas 3.1.2 takes 14
+  ([Weights that fall](docs/reference/column-methods.md#weights-that-fall), roadmap 3.13.62).
+- **`merge` with `how="left_anti"` or `"right_anti"`**, from pandas 3, keeps the rows of one frame that
+  have no partner in the other ([Rows without a
+  partner](docs/reference/dataframe-operations.md#rows-without-a-partner), roadmap 3.13.64).
+
+### AstroBaryon
+
+- `StokesCoord` and `StokesSymbol`: the Stokes parameters of a radio cube's planes by their FITS
+  numbers or letters, `cube[StokesCoord([1, 2, 3, 4]) == "Q"]` ([Stokes
+  parameters](docs/reference/sky-functions.md#stokes-parameters), roadmap 4.2.18.65).
+- The other coordinate systems of a FITS header: `WCS(header, key="A")`, `find_all_wcs`,
+  `to_header(key=)`, axis names and titles (`CNAMEi`, `WCSNAME`), `add_stokes_axis_to_wcs`, and what
+  each axis is, `w.world_axis_physical_types` and its kin and `wcs_info_str(w)` ([other
+  systems](docs/reference/astrobaryon-wcs.md#the-other-systems-of-a-header), roadmap 4.2.18.66).
+- More of `astropy.visualization.wcsaxes`: `SphericalCircle` and `Quadrangle` draw a circle or a
+  box of the sky as it lies on the image, `add_beam` and `add_scalebar` put a telescope's beam and
+  a scale bar in a corner, and `ax.get_transform(frame)`, `WCSPixel2WorldTransform` and
+  `WCSWorld2PixelTransform` turn many positions between sky and pixels
+  ([reference](docs/reference/astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar), roadmap 4.2.10.5).
+- `hdu=` of `Table.read` and `Table.info` chooses one table of a FITS file that has several, by
+  number or by name ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.23).
+- **Splines and halos** in `astrobaryon.modeling`: `Spline1D` with `SplineInterpolateFitter`,
+  `SplineSmoothingFitter`, `SplineExactKnotsFitter` and `SplineSplrepFitter`, to the last bit of
+  AstroPy's ([Splines](docs/reference/astrobaryon-modeling.md#splines)); `NFW`, the density and the
+  rotation curve of a dark matter halo
+  ([Halos](docs/reference/astrobaryon-modeling.md#halos-of-dark-matter)); `SLSQPLSQFitter`; and
+  `ellipse_extent` and `poly_map_domain` in `astrobaryon.modeling.utils` (roadmap 4.2.7.9).
+
+### Windows and controls, a preview
+
+- **The example photo editor keeps its layers**: a name that ends in `.xcf` saves them, for the
+  editor and for GIMP, and Open reads such a file. Each layer has an opacity and one of 33 blend
+  modes, layers can be deleted, raised and lowered, and every step can be undone and made again
+  ([reference](docs/reference/gui.md#a-small-photo-editor), roadmap 4.6.10.5).
+
+### Added
+
+- **`shutil.copytree(..., ignore=...)` and `shutil.rmtree(path, ignore_errors=True)`**, as in
+  Python: leave files out of a copy, and remove a folder that may not be there
+  ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.9.2245).
 
 ## 1.0.0: programs that keep building
 
@@ -900,7 +979,8 @@ Each entry ends with the issues it closes and who found them.
   that did not compile do (#2951). The race check reports a lock still held at a panic (#2299), an
   array view in an f-string no longer stops a debug build of the compiler (#2383), the AstroBaryon
   benchmark builds (#2362), and tests of windows, the photo editor and kept programs no longer fail
-  by chance (#3152, #3154, #3158, #3166, #3175, #3187). Found by Claude but for the first.
+  by chance (#3152, #3154, #3158, #3166, #3175, #3187). The release's own test builds the examples
+  that open a window without running them (#3220). Found by Claude but for the first.
 - **Notices that 0.5.0 lacked**: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) now names the
   library files that follow Python's and matplotlib's own source, such as those of `argparse`,
   `base64` and the ticks of `byplot`, with their licenses. A program built with 0.5.0 that you share
@@ -908,9 +988,9 @@ Each entry ends with the issues it closes and who found them.
 
 ### Bugs fixed
 
-This release fixes 150 bugs, each named with who found it at the end of its entry under Fixed:
+This release fixes 151 bugs, each named with who found it at the end of its entry under Fixed:
 memory safety 8; wrong results 81; crashes, hangs and leaks 29; compile errors and messages 20;
-documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
+documentation 3; tests and tools 10. Found by Neon 12, Claude 139.
 
 ### Language and built-ins
 
