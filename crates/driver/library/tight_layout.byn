@@ -14,7 +14,7 @@ import warnings
 from backend_bases import RendererBase
 from font import Font, load
 from math import inf, isfinite
-from mathtext import Reader, is_math, line_box, reader
+from mathtext import Reader, is_math, line_box, plain_text, reader
 
 FONT_SIZE: Final = 10.0  # matplotlib's `font.size`, in points, which the padding is counted in
 
@@ -148,7 +148,8 @@ class Extent(Struct, RendererBase):
         `RendererAgg` measures it."""
         if is_math(text):
             return line_box(self.formulas.lay_out(text, size, self.font), size)
-        return (self.font.width(text) / 2048.0 * size, size, 492.0 / 2048.0 * size)
+        shown = plain_text(text)
+        return (self.font.width(shown) / 2048.0 * size, size, 492.0 / 2048.0 * size)
 
     def _points(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], around: f64, clip: bool
