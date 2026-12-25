@@ -147,6 +147,9 @@ each may carry new features as well as fixes.
   13), and all vectors of 1000 rows 15 ms (SciPy 12)
   ([least squares](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
   [three diagonals](docs/reference/banded-matrices.md), roadmap 3.10.24).
+- `stats.fisher_exact` of large counts leaves out the tables too unlikely to change the sum, so one
+  of thirty million in each place takes 4 ms
+  ([How close to SciPy](docs/reference/statistical-tests.md#how-close-to-scipy), roadmap 3.23.7).
 
 ### AstroBaryon
 
