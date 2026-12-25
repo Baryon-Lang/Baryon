@@ -358,6 +358,7 @@ ColDefs(
 | `A8` | text of up to 8 characters |
 | `I6` | a whole number, at the right end of 6 characters |
 | `F8.3` | a number with 3 digits after the point |
+| `F` | as `F16.7` |
 | `E15.7`, `D25.17` | a number with a power of ten, `1.5000000E+00` or `1.50000000000000000D+00` |
 | `L`, `B` or `I`, `J`, `K`, `E`, `D` | what holds every value of the binary format: `A1`, `I10`, `I11`, `I21`, `E15.7`, `D25.17` |
 
@@ -371,6 +372,7 @@ ColDefs(
 - `fits.TableHDU.from_columns` takes `header`, `name` and `ver` as `fits.BinTableHDU.from_columns`
   does, which in turn makes a binary table of columns with these formats.
 
+For `F` alone AstroPy writes `TFORM1 = 'F'`, which gives no width, and six digits after the point.
 Where AstroPy stops with an error or writes other numbers, Baryon writes the table: columns of
 binary formats without a `null`, unsigned numbers, and a file's columns with one. Unsigned numbers past
 2⁶³ are written, but neither reads them back. A column that starts before the end of the one before

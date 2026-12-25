@@ -63,8 +63,8 @@ def tform(format: str) -> Raises[tuple[str, int, str], VerifyError]:
 def ascii_tform(format: str) -> tuple[str, str]:
     """The format `format` as the `TFORM` of an ASCII table, and the letter of the binary column its
     values fit: `("F8.3", "D")`, and `("", "")` for what is no such format. `"F"` alone is `F16.7`,
-    as in AstroPy. `"A8"` is left out, as it is text in a binary table too, and so are `"f8"` and
-    its kin, NumPy's types."""
+    where AstroPy writes `TFORM1 = 'F'`, which gives no width. `"A8"` is left out, as it is text in
+    a binary table too, and so are `"f8"` and its kin, NumPy's types."""
     if format.strip() in ["f4", "f8", "i2", "i4", "i8"]:
         return ("", "")
     wanted = format.strip().upper()
