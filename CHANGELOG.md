@@ -98,8 +98,8 @@ each may carry new features as well as fixes.
 ### Changed
 
 - Floats turn into text in about 0.4 of the time, with the same digits as before: `f"{x}"`
-  takes 77 ns, where it took 211. `to_csv` writes a million rows of three number columns in 0.28 s on
-  one core, where it took 0.48 (roadmap 1.13.45).
+  takes 71 ns, where it took 187. `to_csv` writes a million rows of three number columns in 0.30 s
+  on one core, where it took 0.53 (roadmap 1.13.45).
 - A short text made in a [`prange`](docs/reference/parallel-loops.md) loop, such as an f-string of a
   number, takes 20 ns on 4 cores, where it took 24 (roadmap 1.13.46).
 

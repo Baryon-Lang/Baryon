@@ -7,10 +7,10 @@
 //! the interval, and it then has the fewest digits. If none does, the nearer of the two multiples
 //! of `10^k` around the float is the answer, the even one at a tie, as in Python's `repr`.
 //!
-//! So only the float and the interval's two ends are needed in units of `10^k`, each times four with
-//! its last bit set when something was cut off, which is enough for every comparison to be exact.
-//! Each takes one product with the 128 leading bits of a power of ten, from the table [`POWERS`],
-//! which the compiler works out.
+//! So only the float and the interval's two ends are needed in units of `10^k`, each times four
+//! with its last bit set when something was cut off, which is enough for every comparison to be
+//! exact. Each takes one product with the 128 leading bits of a power of ten, from the table
+//! [`POWERS`], which the compiler works out.
 
 /// A finite float other than zero, without its sign.
 #[derive(Clone, Copy)]
