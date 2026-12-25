@@ -8,6 +8,8 @@ hold -1 for the frame that has no row for it, and the columns taken from that fr
 there:
 
 - `outer_pairs` lists the pairs of an outer join, whose rows follow the sorted keys.
+- `alone_rows` keeps the pairs of a left or right join that have no partner, for `how="left_anti"`
+  and `"right_anti"`.
 - `taken_gaps` takes a column's elements at the rows of the pairs, with a filler where the row is
   -1, and `gap_bits` gives the validity bitmap that marks those as `None`. `taken_gap_bits` does so
   for a column that already may hold `None`. A column of text is taken by compiled code at the rows
@@ -81,6 +83,26 @@ def outer_pairs(
                 rights[at] = right_rows[other]
                 at += 1
     return (lefts, rights)
+
+
+def alone_rows(
+    rows: Array[i64, 1], partners: Array[i64, 1]
+) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """The pairs of a left join whose row of the left frame has no partner, `rows` being those rows
+    and `partners` the right frame's, -1 where there is none; the other way round for a right join.
+    An empty `rows` beside `partners` stands for every row in order, as `matched_rows` of
+    `<std>/frame_lookup.byn` gives it. Cost: two passes over the pairs."""
+    count = 0
+    for partner in partners:
+        if partner < 0:
+            count += 1
+    kept = Array.zeros(count, dtype=i64)
+    at = 0
+    for pair in range(len(partners)):
+        if partners[pair] < 0:
+            kept[at] = pair if len(rows) == 0 else rows[pair]
+            at += 1
+    return (kept, no_rows(count))
 
 
 def taken_gaps[T: Copy](column: Array[T, 1], rows: Array[i64, 1], filler: T) -> Array[T, 1]:

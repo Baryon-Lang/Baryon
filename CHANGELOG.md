@@ -49,6 +49,9 @@ each may carry new features as well as fixes.
   from row to row, by `span`, `com`, `halflife` or `alpha`, with `adjust`, `ignore_na`,
   `min_periods` and `bias`, and pandas's digits. A million rows take 8 ms, where pandas 3.1.2 takes 14
   ([Weights that fall](docs/reference/column-methods.md#weights-that-fall), roadmap 3.13.62).
+- **`merge` with `how="left_anti"` or `"right_anti"`**, from pandas 3, keeps the rows of one frame that
+  have no partner in the other ([Rows without a
+  partner](docs/reference/dataframe-operations.md#rows-without-a-partner), roadmap 3.13.64).
 
 ### AstroBaryon
 
