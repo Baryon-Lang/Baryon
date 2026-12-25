@@ -23,6 +23,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
 | [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
+| [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all |
 
@@ -218,6 +219,42 @@ Label 2
 The picture to write on is clear, but of the text's own colour, `"#ffd06000"`: the soft edges of the
 letters mix with it. What lies beyond the edited picture is cut off. The text is pixels then, as a
 brush stroke is; to change its words, undo it and write it again.
+
+### Cut, copy and paste
+
+`copied()` gives what is selected of the chosen layer, or all of the layer when nothing is, as a
+`Cutout`. `cut()` gives the same and clears it on the layer, as one step. `paste(cutout)` puts it on
+a layer of its own, called "Pasted" or what you say, which is chosen then:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.choose(0)
+    editor.select(Selection.ellipse(editor.size, (100, 100, 300, 250)))
+    moon = editor.copied()
+    print(moon.image.size, moon.at)
+    editor.paste(moon, "Moon")
+    editor.select(None)
+    editor.move_layer((200, 50))
+    other = Editor.from_image(Image.new("RGB", (100, 80), "black"))
+    other.paste(moon)
+    print(len(editor.layers), other.layers[2].name, other.flat[40, 50, :])
+```
+
+```text
+(200, 150) (100, 100)
+3 Pasted [32 48 64]
+```
+
+A cutout holds its pixels as an `image` with alpha, and `at`, where they were. A soft edge of the
+selection stays soft. `paste` puts it where it was when all of it fits there, and otherwise in the
+middle; what is larger than the picture is cut off. `add_layer(name, cutout.image, at)` puts it
+anywhere else. No editor owns a cutout, so it goes from one picture to another.
 
 ### Moving a layer
 

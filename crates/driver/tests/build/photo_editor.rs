@@ -1,5 +1,5 @@
 //! The example photo editor (`docs/examples/photo_editor`, roadmap 4.6.10.2, 4.6.10.5,
-//! 4.6.10.6, 4.6.10.9, 4.8.75, 4.8.78 and 4.8.79), used by mouse and keyboard on a screen
+//! 4.6.10.6, 4.6.10.9, 4.8.75, 4.8.78, 4.8.79 and 4.8.82), used by mouse and keyboard on a screen
 //! of the test's own, as `window.rs` makes one.
 
 use super::gui::{BACKGROUND, wait_for};
@@ -202,7 +202,7 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
         // The palette's lower left corner is black. Fill, and take it back.
         ("mousemove 8 162 click 1", [yellow, sky, black]),
         (
-            "mousemove 118 22 click 1 mousemove 118 97 click 1",
+            "mousemove 118 22 click 1 mousemove 118 169 click 1",
             [black, sky, black],
         ),
         ("key ctrl+z", [yellow, sky, black]),
@@ -227,8 +227,8 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
         ("key ctrl+z", [yellow, sky, yellow]),
         // Nothing but the box is selected, and then all but the box: Clear takes the stroke there.
         (
-            "mousemove 118 22 click 1 mousemove 118 145 click 1 mousemove 118 22 click 1 \
-             mousemove 118 121 click 1",
+            "mousemove 118 22 click 1 mousemove 118 217 click 1 mousemove 118 22 click 1 \
+             mousemove 118 193 click 1",
             [yellow, sky, yellow],
         ),
         // A click ends the selection, so the brush paints everywhere again.
@@ -275,7 +275,7 @@ fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
     let painted = wait_for(&screen, places, [yellow, [19, 30, 78]])?;
     // Select the stroke, and cut to it: what is left lies in the middle of the grey.
     screen.act("mousemove 100 341 click 1 mousemove 500 300 click 1")?;
-    screen.act("mousemove 118 22 click 1 mousemove 118 193 click 1")?;
+    screen.act("mousemove 118 22 click 1 mousemove 118 265 click 1")?;
     let cut = wait_for(&screen, [(500, 300), (620, 360)], [around, yellow])?;
     screen.act("key ctrl+z")?;
     let back = wait_for(&screen, places, painted)?;
@@ -356,5 +356,52 @@ fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
     assert_eq!(pulled, [empty[0], yellow]);
     assert_eq!(back, written);
     assert_eq!(gone, empty);
+    Ok(())
+}
+
+/// What is selected is cut, and pasted on a layer of its own, which is then pulled about.
+#[test]
+fn the_example_photo_editor_cuts_and_pastes() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-paste", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // On the stroke inside the box to be selected, beside it, and below the stroke.
+    let places = [(500, 300), (420, 300), (500, 360)];
+    let yellow = [255, 208, 96];
+    let night = screen.colors([places[0], places[2]])?;
+    screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
+    wait_for(&screen, [places[0]], [yellow])?;
+    let steps = [
+        // Select a box around the middle of the stroke, and cut it out.
+        (
+            "mousemove 60 269 click 1 mousemove 460 280 mousedown 1 mousemove 540 320 mouseup 1 \
+             key ctrl+x",
+            [night[0], yellow, night[1]],
+        ),
+        ("key ctrl+v", [yellow, yellow, night[1]]),
+        // Pull what was pasted down.
+        (
+            "mousemove 60 365 click 1 mousemove 500 300 mousedown 1 mousemove 500 360 mouseup 1",
+            [night[0], yellow, yellow],
+        ),
+        (
+            "key ctrl+z key ctrl+z key ctrl+z",
+            [yellow, yellow, night[1]],
+        ),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        let found = wait_for(&screen, places, expected)?;
+        assert_eq!(found, expected, "after {action}");
+    }
+    running.kill()?;
+    running.wait()?;
     Ok(())
 }

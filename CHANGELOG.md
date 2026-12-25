@@ -19,6 +19,10 @@ each may carry new features as well as fixes.
   filter's settings beside the picture, which follows them until Keep or Drop, with a chart of the
   dark and the light pixels. `Editor.replace(image, same_step=True)` puts one try in the
   place of the last ([reference](docs/reference/image-editing.md#filters), roadmap 4.8.81).
+- **Cut, copy and paste**: `Editor.cut()`, `copied()` and `paste(cutout)` of
+  [`images.editing`](docs/reference/image-editing.md#cut-copy-and-paste) take what is selected of a
+  layer, its soft edge too, to a layer of its own, in the same picture or another. The example photo
+  editor has them in its Edit menu (roadmap 4.8.82).
 
 ### Faster
 
