@@ -5,6 +5,14 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- [`statistics.NormalDist`](docs/reference/python-modules.md#normaldist), the normal distribution as
+  a value: `pdf`, `cdf`, `inv_cdf`, `quantiles`, `overlap`, `zscore`, `from_samples`, `samples`
+  with a seed, and `+`, `-`, `*` and `/`.
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
