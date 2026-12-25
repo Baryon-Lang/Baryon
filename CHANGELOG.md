@@ -12,6 +12,9 @@ each may carry new features as well as fixes.
 - **`shutil.copytree(..., ignore=...)` and `shutil.rmtree(path, ignore_errors=True)`**, as in
   Python: leave files out of a copy, and remove a folder that may not be there
   ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.9.2245).
+- **`tempfile.mkdtemp`, `gettempdir` and `gettempprefix`**: a folder of its own for a program's
+  temporary files, which no other user can enter
+  ([`tempfile`](docs/reference/python-modules.md#tempfile), roadmap 1.7.157).
 
 ### Fixed
 

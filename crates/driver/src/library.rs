@@ -892,6 +892,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "style_text",
     "subprocess",
     "sun_files",
+    "tempfile",
     "text_box",
     "text_lines",
     "text_columns",

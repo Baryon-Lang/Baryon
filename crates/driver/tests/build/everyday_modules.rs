@@ -2,7 +2,7 @@
 
 use super::examples::prints;
 use super::{BARYON, baryon_build, build_runtime, package, panic_report, stderr};
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::Command;
 use std::{fs, io};
@@ -171,6 +171,35 @@ fn shutil_does_not_follow_a_link_out() -> io::Result<()> {
         String::from_utf8_lossy(&ran.stdout),
         include_str!("../fixtures/everyday_modules/shutil_links.txt")
     );
+    Ok(())
+}
+
+/// `tempfile` makes folders for the program's user alone, in `TMPDIR` and where it is told, under
+/// names of their own, and leaves nothing of its search behind (roadmap 1.7.157). Python prints the
+/// same lines for the same program.
+#[test]
+fn tempfile_makes_private_folders() -> io::Result<()> {
+    let program = include_str!("../fixtures/everyday_modules/tempfile.byn");
+    let directory = package("module-tempfile", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let scratch = directory.join("scratch");
+    fs::create_dir(&scratch)?;
+    let ran = Command::new(&executable)
+        .env("TMPDIR", &scratch)
+        .current_dir(&directory)
+        .output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/everyday_modules/tempfile.txt")
+    );
+    let made = fs::read_dir(&scratch)?.collect::<io::Result<Vec<_>>>()?;
+    assert_eq!(made.len(), 2);
+    for folder in made {
+        let access = folder.metadata()?.permissions().mode();
+        assert_eq!(access & 0o777, 0o700, "{}", folder.path().display());
+    }
     Ok(())
 }
 
