@@ -2,10 +2,10 @@
 //! by the Baryon code in `<std>/frame_csv_write.byn`. The `frame_csv` module reads such files.
 //!
 //! The library knows nothing of the schema, so this module calls it in a loop over groups of
-//! 65,536 rows: once for each column, which adds the column's cells of those rows to a table by the
-//! column's type, and once for the group's lines, which `csv_lines` joins from the table and adds to
-//! those before. So only one group's cells take memory at a time. `csv_write` then writes the header
-//! and the lines, and only this last call can fail.
+//! 65,536 rows: once for each column, which adds the column's cells of those rows to a table by
+//! the column's type, and once for the group's lines, which `csv_lines` joins from the table and
+//! adds to those before. So only one group's cells take memory at a time. `csv_write` then writes
+//! the header and the lines, and only this last call can fail.
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};

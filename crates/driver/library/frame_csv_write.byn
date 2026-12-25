@@ -24,11 +24,17 @@ from frame_csv_types import csv_optional_single_cells, csv_single_cells
 from math import isnan
 
 # How many rows a part has. One iteration of a parallel loop makes its cells, and one its lines.
-# A multiple of 8, so that a part's bits start with a byte of the validity bitmap.
-_ROWS: Final = 4096
+# A multiple of 8, so that a part's bits start with a byte of the validity bitmap. Few enough that
+# the text of its lines, which moves as it grows, stays in a core's own cache: with 4,096 rows two
+# columns of text took a twentieth longer.
+_ROWS: Final = 1024
 
 # How many parts hold their cells at once.
-_TOGETHER: Final = 16
+_TOGETHER: Final = 64
+
+
+# The cells of a group: a list for each part, with a list of texts in it for each column.
+Cells = list[list[list[str]]]
 
 
 def _quoted(text: str, sep: str) -> str:
@@ -112,7 +118,7 @@ def csv_groups(rows: int) -> int:
     return (rows + _TOGETHER * _ROWS - 1) // (_TOGETHER * _ROWS)
 
 
-def csv_table() -> list[list[list[str]]]:
+def csv_table() -> Cells:
     """The cells of a group before its first column: none, in each of its parts."""
     return [[] for _ in range(_TOGETHER)]
 
@@ -124,7 +130,7 @@ def _part(group: int, part: int, rows: int) -> tuple[int, int]:
     return first, min(first + _ROWS, rows)
 
 
-def csv_float_part(table: InOut[list[list[list[str]]]], group: int, column: Array[f64, 1], missing: str):
+def csv_float_part(table: InOut[Cells], group: int, column: Array[f64, 1], missing: str):
     """Adds the cells that `csv_float_cells` makes of `column` to the parts of group `group`."""
     for part in prange(_TOGETHER):
         first, end = _part(group, part, len(column))
@@ -132,7 +138,7 @@ def csv_float_part(table: InOut[list[list[list[str]]]], group: int, column: Arra
 
 
 def csv_optional_float_part(
-    table: InOut[list[list[list[str]]]], group: int, values: Array[f64, 1], bits: Array[u8, 1], missing: str
+    table: InOut[Cells], group: int, values: Array[f64, 1], bits: Array[u8, 1], missing: str
 ):
     """`csv_float_part` for a column that may hold `None`."""
     for part in prange(_TOGETHER):
@@ -141,7 +147,7 @@ def csv_optional_float_part(
         table[part].append(cells)
 
 
-def csv_single_part(table: InOut[list[list[list[str]]]], group: int, column: Array[f32, 1], missing: str):
+def csv_single_part(table: InOut[Cells], group: int, column: Array[f32, 1], missing: str):
     """`csv_float_part` for a column of `f32`, with the cells of `csv_single_cells`."""
     for part in prange(_TOGETHER):
         first, end = _part(group, part, len(column))
@@ -149,7 +155,7 @@ def csv_single_part(table: InOut[list[list[list[str]]]], group: int, column: Arr
 
 
 def csv_optional_single_part(
-    table: InOut[list[list[list[str]]]], group: int, values: Array[f32, 1], bits: Array[u8, 1], missing: str
+    table: InOut[Cells], group: int, values: Array[f32, 1], bits: Array[u8, 1], missing: str
 ):
     """`csv_single_part` for a column that may hold `None`."""
     for part in prange(_TOGETHER):
@@ -158,7 +164,7 @@ def csv_optional_single_part(
         table[part].append(cells)
 
 
-def csv_plain_part[T: Copy](table: InOut[list[list[list[str]]]], group: int, column: Array[T, 1]):
+def csv_plain_part[T: Copy](table: InOut[Cells], group: int, column: Array[T, 1]):
     """`csv_float_part` for a column of integers or of `bool`, with the cells of
     `csv_plain_cells`."""
     for part in prange(_TOGETHER):
@@ -167,7 +173,7 @@ def csv_plain_part[T: Copy](table: InOut[list[list[list[str]]]], group: int, col
 
 
 def csv_optional_plain_part[T: Copy](
-    table: InOut[list[list[list[str]]]], group: int, values: Array[T, 1], bits: Array[u8, 1], missing: str
+    table: InOut[Cells], group: int, values: Array[T, 1], bits: Array[u8, 1], missing: str
 ):
     """`csv_plain_part` for a column that may hold `None`."""
     for part in prange(_TOGETHER):
@@ -176,7 +182,7 @@ def csv_optional_plain_part[T: Copy](
         table[part].append(cells)
 
 
-def csv_text_part(table: InOut[list[list[list[str]]]], group: int, column: Array[str, 1], sep: str):
+def csv_text_part(table: InOut[Cells], group: int, column: Array[str, 1], sep: str):
     """`csv_float_part` for a column of `str`, with the cells of `csv_text_cells`."""
     for part in prange(_TOGETHER):
         first, end = _part(group, part, len(column))
@@ -184,7 +190,7 @@ def csv_text_part(table: InOut[list[list[list[str]]]], group: int, column: Array
 
 
 def csv_optional_text_part(
-    table: InOut[list[list[list[str]]]],
+    table: InOut[Cells],
     group: int,
     values: Array[str, 1],
     bits: Array[u8, 1],
@@ -215,7 +221,7 @@ def _joined(columns: list[list[str]], rows: int, sep: str) -> str:
     return text
 
 
-def csv_lines(table: InOut[list[list[list[str]]]], lines: InOut[list[str]], group: int, rows: int, sep: str):
+def csv_lines(table: InOut[Cells], lines: InOut[list[str]], group: int, rows: int, sep: str):
     """Adds the lines of group `group` of a table of `rows` rows to `lines`, one text for each
     part, and frees the cells in `table`."""
     made = ["" for _ in range(_TOGETHER)]

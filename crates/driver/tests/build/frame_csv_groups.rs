@@ -81,11 +81,11 @@ fn expected(rows: u32) -> String {
     format!("number,count,half,other,single,narrow,word,note\n{lines}")
 }
 
-/// A part holds 4,096 rows and a group 65,536, so the frames have a row less, as many, and a row
+/// A part holds 1,024 rows and a group 65,536, so the frames have a row less, as many, and a row
 /// more than each, besides no rows and one.
 #[test]
 fn every_row_is_written_wherever_the_rows_are_cut() {
-    let sizes = [0, 1, 4095, 4096, 4097, 65_535, 65_536, 65_537, 140_000];
+    let sizes = [0, 1, 1023, 1024, 1025, 65_535, 65_536, 65_537, 140_000];
     let directory = package("csv_groups", &[("main.byn", PROGRAM)]).unwrap();
     let (output, executable) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
