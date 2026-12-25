@@ -1,5 +1,5 @@
-//! The example photo editor (`docs/examples/photo_editor.byn`, roadmap 4.6.10.2, 4.6.10.5 and
-//! 4.6.10.6), used by mouse and keyboard on a screen of the test's own, as `window.rs` makes one.
+//! The example photo editor (`docs/examples/photo_editor.byn`, roadmap 4.6.10.2, 4.6.10.5,
+//! 4.6.10.6 and 4.6.10.9), used by mouse and keyboard on a screen of the test's own, as `window.rs` makes one.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::window::{Screen, build};
@@ -127,9 +127,9 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
         ("key ctrl+z", sky),
         ("key ctrl+y", stroke),
         // Delete, and then the stroke's layer below the sky's.
-        ("mousemove 105 446 click 1", sky),
+        ("mousemove 204 22 click 1 mousemove 204 97 click 1", sky),
         ("key ctrl+z", stroke),
-        ("mousemove 250 446 click 1", sky),
+        ("mousemove 204 22 click 1 mousemove 204 145 click 1", sky),
     ];
     for (action, expected) in steps {
         screen.act(action)?;
@@ -146,7 +146,7 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
     // In the opened file the sky lies on top and is chosen, and there is nothing to take back.
     screen.act("key ctrl+o type picture.xcf")?;
     screen.act("key Return key ctrl+z")?;
-    screen.act("mousemove 250 446 click 1")?;
+    screen.act("mousemove 204 22 click 1 mousemove 204 145 click 1")?;
     let opened = wait_for(&screen, place, stroke)?;
     running.kill()?;
     running.wait()?;
@@ -178,36 +178,48 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
     let steps = [
         // Select a box, then paint across its right side.
         (
-            "mousemove 100 233 click 1 mousemove 450 250 mousedown 1 mousemove 550 350 mouseup 1",
+            "mousemove 100 269 click 1 mousemove 450 250 mousedown 1 mousemove 550 350 mouseup 1",
             [sky, sky, yellow],
         ),
         (
-            "mousemove 100 185 click 1 mousemove 460 300 mousedown 1 mousemove 620 300 mouseup 1",
+            "mousemove 100 221 click 1 mousemove 460 300 mousedown 1 mousemove 620 300 mouseup 1",
             [yellow, sky, yellow],
         ),
         // The palette's lower left corner is black. Fill, and take it back.
         ("mousemove 8 162 click 1", [yellow, sky, black]),
-        // Tab goes on from the list of layers over the buttons, which may lie below the screen.
         (
-            "mousemove 100 315 click 1 key Tab key Tab key Tab key Tab key Tab key Tab key Tab key \
-             Tab key Tab key space",
+            "mousemove 118 22 click 1 mousemove 118 97 click 1",
             [black, sky, black],
         ),
         ("key ctrl+z", [yellow, sky, black]),
         // Pick the stroke's colour.
         (
-            "mousemove 100 281 click 1 mousemove 500 300 click 1",
+            "mousemove 100 317 click 1 mousemove 500 300 click 1",
             [yellow, sky, yellow],
         ),
         // Erase along the stroke, and take it back.
         (
-            "mousemove 100 209 click 1 mousemove 460 300 mousedown 1 mousemove 620 300 mouseup 1",
+            "mousemove 100 245 click 1 mousemove 460 300 mousedown 1 mousemove 620 300 mouseup 1",
             [sky, sky, yellow],
         ),
         ("key ctrl+z", [yellow, sky, yellow]),
+        // The ninth filter turns the colours of what is selected into their negatives.
+        (
+            "mousemove 293 22 click 1 mousemove 293 241 click 1",
+            [[0, 47, 159], sky, yellow],
+        ),
+        ("key ctrl+z", [yellow, sky, yellow]),
+        ("key ctrl+y", [[0, 47, 159], sky, yellow]),
+        ("key ctrl+z", [yellow, sky, yellow]),
+        // Nothing but the box is selected, and then all but the box: Clear takes the stroke there.
+        (
+            "mousemove 118 22 click 1 mousemove 118 145 click 1 mousemove 118 22 click 1 \
+             mousemove 118 121 click 1",
+            [yellow, sky, yellow],
+        ),
         // A click ends the selection, so the brush paints everywhere again.
         (
-            "mousemove 100 257 click 1 mousemove 500 400 click 1 mousemove 100 185 click 1",
+            "mousemove 100 293 click 1 mousemove 500 400 click 1 mousemove 100 221 click 1",
             [yellow, sky, yellow],
         ),
         (
