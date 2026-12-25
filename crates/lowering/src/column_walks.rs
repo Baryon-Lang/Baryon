@@ -234,8 +234,12 @@ impl<'db> Builder<'db> {
             )
         };
         let mut read;
+        // The bounds are computed in the order written, which keywords may reverse.
+        let evaluated;
         let (function, types) = if matches!(element.kind(self.db), TypeKind::Str) {
-            read = vec![self.borrow(array), self.borrow(low), self.borrow(high)];
+            read = vec![self.borrow(array)];
+            evaluated = self.evaluate_in_order(&[low, high]);
+            read.extend([self.borrow(low), self.borrow(high)]);
             ("texts_between", Vec::new())
         } else {
             let types = [element, self.ty(low), self.ty(high)];
@@ -255,12 +259,14 @@ impl<'db> Builder<'db> {
                 self.column_floats(array, node)?
             };
             read = vec![values];
+            evaluated = self.evaluate_in_order(&[low, high]);
             for bound in [low, high] {
                 let bound = self.operand_as(bound, through);
                 read.push(Place::from(self.held(through, bound, node)));
             }
             ("numbers_between", vec![through])
         };
+        self.forget_evaluated(&evaluated);
         for side in ["left", "right"] {
             let kept = inclusive == "both" || inclusive == side;
             read.push(Place::from(self.held_flag(kept, node)));
@@ -281,13 +287,18 @@ impl<'db> Builder<'db> {
             .and_then(|function| self.tree.child(function, Role::Value))?;
         let values = self.column_floats(array, node)?;
         let window = self.walk_given(windows, 0, "window")?;
+        let least = self.walk_given(windows, 1, "min_periods");
+        // The two are computed in the order written, which keywords may reverse.
+        let written: Vec<NodeId> = [Some(window), least].into_iter().flatten().collect();
+        let evaluated = self.evaluate_in_order(&written);
         let window = self.operand_as(window, int);
         let window = self.held(int, window, node);
-        let least = match self.walk_given(windows, 1, "min_periods") {
+        let least = match least {
             Some(least) => self.operand_as(least, int),
             None => Operand::Constant(Constant::integer(int, -1)),
         };
         let least = self.held(int, least, node);
+        self.forget_evaluated(&evaluated);
         let center = self.walk_flag(windows, (2, "center"), false);
         let center = self.held_flag(center, node);
         let mut read = vec![values];

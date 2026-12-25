@@ -16,7 +16,7 @@ use mir::{
     BinaryOperator, Constant, ConstantValue, Elementwise, Operand, Piece, Place, Projection, Rvalue,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{FormatSpec, Type, TypeKind, UnitStep};
+use types::{Callee, FormatSpec, Type, TypeKind, UnitStep};
 
 /// The most numbers of a list beside a unit that are stored one by one, `[1, 2] * u.deg`.
 const WRITTEN_NUMBERS: usize = 32;
@@ -41,8 +41,9 @@ impl<'db> Builder<'db> {
     /// (issue #3184). Their values are dropped at the end of the statement. A unit with no call
     /// in it, such as `u.km` or `distance.unit`, costs nothing.
     ///
-    /// A conditional, `a().unit if near else b().unit`, is computed whole, so only the branch
-    /// taken runs, and a unit computed early already is not computed again.
+    /// A call that gives the unit itself, `units.pop()`, runs whole (issue #3190). A conditional,
+    /// `a().unit if near else b().unit`, is computed whole, so only the branch taken runs, and a
+    /// unit computed early already is not computed again.
     pub(crate) fn unit_calls(&mut self, node: NodeId) {
         if self.is_evaluated(node) {
             return;
@@ -52,9 +53,25 @@ impl<'db> Builder<'db> {
             let whole = self.temporary(ty, node);
             return self.conditional(&Place::from(whole), ty, node);
         }
+        if self.gives_unit(node) {
+            let whole = self.temporary(self.ty(node), node);
+            return self.call(Place::from(whole), node);
+        }
         let parts: Vec<NodeId> = self.tree.children(node).collect();
         let evaluated = self.evaluate_in_order(&parts);
         self.forget_evaluated(&evaluated);
+    }
+
+    /// Whether the unit `node` is a call of a function or of a method of a list or a dict, which
+    /// may do more than give its result. `Unit("km")` does no more.
+    fn gives_unit(&self, node: NodeId) -> bool {
+        self.typed
+            .call(node)
+            .is_some_and(|call| match &call.callee {
+                Callee::Function(_) | Callee::Method(_) | Callee::Value => true,
+                Callee::Builtin(name) => name.starts_with("list.") || name.starts_with("dict."),
+                _ => false,
+            })
     }
 
     /// The list of `node` when it is a list times or divided by a unit, `[1, 2] * u.deg`, which
