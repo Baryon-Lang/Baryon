@@ -21,6 +21,8 @@ each may carry new features as well as fixes.
   8,192 points or more change once, those of `least_squares` and `curve_fit` too, with errors as
   small as before
   ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.19).
+- `Chebyshev2D` and `Legendre2D` at many points take an eighth of the time on one core: a million
+  pixels in 19 ms where they took 149 (roadmap 4.2.14.20).
 
 ### What may need a change in your program
 

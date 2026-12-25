@@ -639,6 +639,11 @@ about 32 complex terms; and one term per coefficient per point for a polynomial;
 derivatives a row per parameter per operator. `fit_deriv` makes one array of one row per parameter
 and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 by 625 numbers.
 
+`Chebyshev2D` and `Legendre2D` take 256 points through each step together, and all seven polynomials
+share 16,384 points or more out between the cores, with the bits of one point alone. A
+`Chebyshev2D(2, 1)` image of a million pixels takes 19 ms on one core and 14 on four, where AstroPy
+takes 35, and a `Polynomial1D(5)` along a million points 5 and 2.5, where it takes 11.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |

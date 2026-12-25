@@ -17,7 +17,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Linear2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
-from astrobaryon_models_series_tables import turned
+from astrobaryon_models_series_tables import MANY_POINTS, turned
 from astrobaryon_models_text import text_series_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
@@ -115,8 +115,13 @@ class Polynomial2D(Struct, Linear2DModel):
             ordered[n] = values[order[n]]
         x_window = window_of(self.x_domain, self.x_window)
         y_window = window_of(self.y_domain, self.y_window)
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
+        count = x.shape[0]
+        out: Array[f64, 1] = Array.zeros(count)
+        if count < MANY_POINTS:
+            for k in range(count):
+                out[k] = _horner_2d(x_window.mapped(x[k]), y_window.mapped(y[k]), ordered, steps)
+            return out
+        for k in prange(count):
             out[k] = _horner_2d(x_window.mapped(x[k]), y_window.mapped(y[k]), ordered, steps)
         return out
 

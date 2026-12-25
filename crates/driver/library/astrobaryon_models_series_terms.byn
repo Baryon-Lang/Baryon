@@ -1,12 +1,19 @@
 """The sums behind AstroBaryon's polynomial series (roadmap 4.2.7.3): the coefficients' names, the
 sums of `Polynomial1D`, `Chebyshev1D` and `Legendre1D` at a point, and `AstroPy` 8.0's
 `imhorner` for `Chebyshev2D` and `Legendre2D`, the multivariate Horner scheme of
-`OrthoPolynomialBase`, with the steps it reads from its `_alpha` table, and the polynomials at
-a point its `_fcache` gives, each in `AstroPy`'s order of operations.
+`OrthoPolynomialBase`, with the steps it reads from its `_alpha` table, and the polynomials its
+`_fcache` holds, each in `AstroPy`'s order of operations.
 
 Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astropy
 Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
+
+
+from astrobaryon_models_series_tables import MANY_POINTS
+from astrobaryon_models_windows import Window
+
+_BLOCK: Final = 256  # the points of a surface that go through each step together
+_MANY_BLOCKS: Final = 16  # fewer blocks are not worth handing out to the cores
 
 
 def series_steps(x_degree: int, y_degree: int) -> list[int]:
@@ -35,62 +42,118 @@ def series_steps(x_degree: int, y_degree: int) -> list[int]:
     return out
 
 
-def series_sum(terms: Array[f64, 1], values: Array[f64, 1], steps: list[int]) -> f64:
-    """`AstroPy`'s `imhorner` at one point: `terms` are its `_fcache` there, `values` the
-    coefficients in the order of `param_names`, which read backward are its `invlex_coeff`, with
-    three zeros after, and `steps` from `series_steps`. Each partial sum `r[k]` is the term
-    `k - 1` times the running coefficient plus the sums below it, and the result adds them all
-    in order to the last coefficient."""
+def legendre_cached_step(degree: f64, x: f64, last: f64, before: f64) -> f64:
+    """`i Pi = (2i - 1) x P(i-1) - (i - 1) P(i-2)`, with `i` the `degree`, in the order of
+    operations of `Legendre2D._fcache`, which is not that of its `fit_deriv`."""
+    return ((2.0 * degree - 1.0) * x * last - (degree - 1.0) * before) / degree
+
+
+def series_values(
+    x: Array[f64, 1], y: Array[f64, 1], windows: tuple[Window, Window], degrees: tuple[int, int],
+    values: Array[f64, 1], step: Callable[[f64, f64, f64, f64], f64],
+) -> Array[f64, 1]:
+    """`AstroPy`'s `imhorner` at each point `(x[k], y[k])`, mapped by `windows` first: a series of
+    `degrees` in `x` and in `y` whose polynomials follow `step`, with the coefficients `values` in
+    the order of `param_names`. A block of points goes through each step together, and many blocks
+    on every core."""
+    n = x.shape[0]
+    steps = series_steps(degrees[0], degrees[1])
+    count = (n + _BLOCK - 1) // _BLOCK
+    out: Array[f64, 2] = Array.zeros((count, min(n, _BLOCK)))
+    if count < _MANY_BLOCKS:
+        for b in range(count):
+            start = b * _BLOCK
+            size = min(_BLOCK, n - start)
+            _series_block(
+                x[start:start + size], y[start:start + size], windows, degrees, values, steps, step,
+                out[b, :size],
+            )
+    else:
+        for b in prange(count):
+            start = b * _BLOCK
+            size = min(_BLOCK, n - start)
+            _series_block(
+                x[start:start + size], y[start:start + size], windows, degrees, values, steps, step,
+                out[b, :size],
+            )
+    joined: Array[f64, 1] = Array.zeros(n)
+    for b in range(count):
+        size = min(_BLOCK, n - b * _BLOCK)
+        joined[b * _BLOCK:b * _BLOCK + size] = out[b, :size]
+    return joined
+
+
+def _series_block(
+    x: Array[f64, 1], y: Array[f64, 1], windows: tuple[Window, Window], degrees: tuple[int, int],
+    values: Array[f64, 1], steps: list[int], step: Callable[[f64, f64, f64, f64], f64],
+    out: InOut[Array[f64, 1]],
+):
+    """`series_values` of one block of points, written to `out`.
+
+    The rows of `terms` are `AstroPy`'s `_fcache`, the polynomials in `x` and then those in `y`.
+    `values` read backward are its `invlex_coeff`, with three zeros after. Each partial sum
+    `r[k]`, a row of `held`, is the term `k - 1` times the running coefficient plus the sums below
+    it, and the result adds them all in order to the last coefficient."""
+    size = x.shape[0]
+    across = degrees[0] + 1
+    width = across + degrees[1] + 1
+    terms: Array[f64, 2] = Array.zeros((width, size))
+    _filled(terms, 0, x, windows[0], degrees[0], step)
+    _filled(terms, across, y, windows[1], degrees[1], step)
+    held: Array[f64, 2] = Array.zeros((width + 2, size))
+    total: Array[f64, 1] = Array.zeros(size)
     count = values.shape[0]
-    held: Array[f64, 1] = Array.zeros(terms.shape[0] + 4)
     r0 = values[count - 1]
     for n in range(1, count + 3):
         k = steps[n - 1]
-        total = 0.0
+        for p in range(size):
+            total[p] = 0.0
         for i in range(1, k + 1):
-            total = total + held[i]
-        held[k] = terms[k - 1] * (r0 + total)
+            for p in range(size):
+                total[p] += held[i, p]
+        for p in range(size):
+            held[k, p] = terms[k - 1, p] * (r0 + total[p])
         r0 = values[count - 1 - n] if n < count else 0.0
         for i in range(1, k):
-            held[i] = 0.0
-    result = r0
-    for i in range(1, held.shape[0]):
-        result = result + held[i]
-    return result
+            for p in range(size):
+                held[i, p] = 0.0
+    for p in range(size):
+        out[p] = r0
+    for i in range(1, width + 2):
+        for p in range(size):
+            out[p] += held[i, p]
 
 
-def chebyshev_terms(x: f64, y: f64, x_degree: int, y_degree: int) -> Array[f64, 1]:
-    """`Chebyshev2D._fcache` at one point: `T0(x)` to `Tm(x)`, then `T0(y)` to `Tn(y)`, by
-    `Ti = 2 x T(i-1) - T(i-2)`, set in `AstroPy`'s order so that a degree of 0 keeps what
-    `AstroPy` keeps."""
-    across = x_degree + 1
-    out: Array[f64, 1] = Array.zeros(across + y_degree + 2)
-    out[0] = 1.0
-    out[1] = x
-    out[across] = 1.0
-    out[across + 1] = y
-    for n in range(2, across):
-        out[n] = 2.0 * x * out[n - 1] - out[n - 2]
-    for n in range(across + 2, across + y_degree + 1):
-        out[n] = 2.0 * y * out[n - 1] - out[n - 2]
-    return out
+def _filled(
+    terms: InOut[Array[f64, 2]], first: int, x: Array[f64, 1], window: Window, degree: int,
+    step: Callable[[f64, f64, f64, f64], f64],
+):
+    """Writes the polynomials of degree 0 to `degree` at each point of `x`, mapped by `window`, to
+    the rows of `terms` from `first` on: 1, the point, and then each by `step`."""
+    for p in range(x.shape[0]):
+        terms[first, p] = 1.0
+        if degree > 0:
+            terms[first + 1, p] = window.mapped(x[p])
+    for i in range(2, degree + 1):
+        row = first + i
+        for p in range(x.shape[0]):
+            terms[row, p] = step(f64(i), terms[first + 1, p], terms[row - 1, p], terms[row - 2, p])
 
 
-def legendre_terms(x: f64, y: f64, x_degree: int, y_degree: int) -> Array[f64, 1]:
-    """`Legendre2D._fcache` at one point: `P0(x)` to `Pm(x)`, then `P0(y)` to `Pn(y)`, by
-    `i Pi = (2i - 1) x P(i-1) - (i - 1) P(i-2)`, set in `AstroPy`'s order."""
-    across = x_degree + 1
-    out: Array[f64, 1] = Array.zeros(across + y_degree + 2)
-    out[0] = 1.0
-    out[1] = x
-    out[across] = 1.0
-    out[across + 1] = y
-    for n in range(2, across):
-        rising = f64(2 * (n - 1) + 1) * x * out[n - 1]
-        out[n] = (rising - f64(n - 1) * out[n - 2]) / f64(n)
-    for n in range(2, y_degree + 1):
-        rising = f64(2 * (n - 1) + 1) * y * out[n + across - 1]
-        out[n + across] = (rising - f64(n - 1) * out[n + across - 2]) / f64(n)
+def sums_at(
+    x: Array[f64, 1], window: Window, values: Array[f64, 1],
+    total: Callable[[f64, Array[f64, 1]], f64],
+) -> Array[f64, 1]:
+    """`total(point, values)`, a series of one variable with the coefficients `values`, at each
+    point of `x`, mapped by `window` first; many points on every core."""
+    count = x.shape[0]
+    out: Array[f64, 1] = Array.zeros(count)
+    if count < MANY_POINTS:
+        for k in range(count):
+            out[k] = total(window.mapped(x[k]), values)
+        return out
+    for k in prange(count):
+        out[k] = total(window.mapped(x[k]), values)
     return out
 
 
