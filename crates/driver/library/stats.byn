@@ -13,6 +13,7 @@ from stats_binned import binned_statistic as binned_statistic
 from stats_binom import binom as binom
 from stats_binomtest import BinomTestResult as BinomTestResult, binomtest as binomtest
 from stats_bootstrap import BootstrapResult as BootstrapResult, bootstrap as bootstrap
+from stats_cauchy import cauchy as cauchy
 from stats_chi2 import chi2 as chi2
 from stats_circular import circmean as circmean, circstd as circstd, circvar as circvar
 from stats_correlation import kendalltau as kendalltau, linregress as linregress
@@ -23,12 +24,18 @@ from stats_gamma import gamma as gamma
 from stats_groups import bartlett as bartlett, f_oneway as f_oneway, fligner as fligner
 from stats_groups import friedmanchisquare as friedmanchisquare, kruskal as kruskal
 from stats_groups import levene as levene
+from stats_gumbel_r import gumbel_r as gumbel_r
+from stats_halfnorm import halfnorm as halfnorm
 from stats_histogram import histogram as histogram, histogram2d as histogram2d
 from stats_hypergeom import hypergeom as hypergeom
 from stats_kde import gaussian_kde as gaussian_kde
 from stats_ks import ks_1samp as ks_1samp, ks_2samp as ks_2samp, kstest as kstest
+from stats_laplace import laplace as laplace
 from stats_lines import stack_medians
+from stats_logistic import logistic as logistic
 from stats_lognorm import lognorm as lognorm
+from stats_loguniform import loguniform as loguniform
+from stats_maxwell import maxwell as maxwell
 from stats_means import gmean as gmean, hmean as hmean
 from stats_measures import SigmaclipResult as SigmaclipResult, entropy as entropy, gstd as gstd
 from stats_measures import median_abs_deviation as median_abs_deviation
@@ -41,11 +48,14 @@ from stats_norm import norm as norm
 from stats_normality import jarque_bera as jarque_bera, kurtosistest as kurtosistest
 from stats_normality import normaltest as normaltest, shapiro as shapiro, skewtest as skewtest
 from stats_odds import OddsRatioResult as OddsRatioResult, odds_ratio as odds_ratio
+from stats_pareto import pareto as pareto
 from stats_poisson import poisson as poisson
+from stats_powerlaw import powerlaw as powerlaw
 from stats_pvalues import combine_pvalues as combine_pvalues
 from stats_pvalues import false_discovery_control as false_discovery_control
 from stats_ranks import mannwhitneyu as mannwhitneyu, ranksums as ranksums
 from stats_ranks import wilcoxon as wilcoxon
+from stats_rayleigh import rayleigh as rayleigh
 from stats_resampling import ResamplingResult as ResamplingResult
 from stats_resampling import monte_carlo_test as monte_carlo_test
 from stats_resampling import permutation_test as permutation_test
@@ -59,6 +69,7 @@ from stats_slopes import siegelslopes as siegelslopes, theilslopes as theilslope
 from stats_t import t as t
 from stats_tables import chi2_contingency as chi2_contingency, chisquare as chisquare
 from stats_tables import fisher_exact as fisher_exact
+from stats_triang import triang as triang
 from stats_truncnorm import truncnorm as truncnorm
 from stats_ttest import ttest_1samp as ttest_1samp, ttest_ind as ttest_ind
 from stats_ttest import ttest_ind_from_stats as ttest_ind_from_stats, ttest_rel as ttest_rel
