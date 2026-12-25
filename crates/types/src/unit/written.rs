@@ -1,6 +1,9 @@
 //! A unit as a program writes it: a scale times named units raised to rational powers.
 
-use super::{BaseUnit, Decomposed, Dimension, Exponent, IncompatibleUnits, write_product};
+use super::open::{add_open_power, merged};
+use super::{
+    BaseUnit, Decomposed, Dimension, Exponent, IncompatibleUnits, OpenUnit, write_product,
+};
 use std::fmt;
 
 /// A unit as a program writes it, `u.km / u.s` or `1000.0 * u.m`: a scale times named units
@@ -52,6 +55,9 @@ pub struct Unit {
     base_scale: u64,
     /// The base units and their powers.
     dimension: Dimension,
+    /// The unit parameters of a generic definition in the unit and their powers, sorted, none
+    /// with a zero power: `U` in `Quantity[f64, U]` (decision 0124). Empty in every other unit.
+    open: Vec<(OpenUnit, Exponent)>,
 }
 
 impl Unit {
@@ -64,6 +70,7 @@ impl Unit {
             named_scales: vec![definition.scale().to_bits()],
             base_scale: definition.scale().to_bits(),
             dimension: definition.dimension(),
+            open: Vec::new(),
         }
     }
 
@@ -76,6 +83,7 @@ impl Unit {
             named_scales: vec![1.0_f64.to_bits()],
             base_scale: 1.0_f64.to_bits(),
             dimension: Dimension::base(base),
+            open: Vec::new(),
         }
     }
 
@@ -88,7 +96,38 @@ impl Unit {
             named_scales: Vec::new(),
             base_scale: 1.0_f64.to_bits(),
             dimension: Dimension::DIMENSIONLESS,
+            open: Vec::new(),
         }
+    }
+
+    /// The unit the parameter `parameter` stands for inside its generic definition.
+    #[must_use]
+    pub fn open(parameter: OpenUnit) -> Self {
+        Self {
+            open: vec![(parameter, Exponent::ONE)],
+            ..Self::number()
+        }
+    }
+
+    /// The unit without the unit parameters in it: its scale and its named units.
+    pub(super) fn without_open(&self) -> Self {
+        Self {
+            open: Vec::new(),
+            ..self.clone()
+        }
+    }
+
+    /// The unit parameters in the unit and their powers. Empty for a unit that is known.
+    #[must_use]
+    pub fn open_factors(&self) -> &[(OpenUnit, Exponent)] {
+        &self.open
+    }
+
+    /// Whether a unit parameter is in the unit, so that it is known only where the generic
+    /// definition is used.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        !self.open.is_empty()
     }
 
     /// The scale the named units are multiplied by.
@@ -103,7 +142,8 @@ impl Unit {
         &self.factors
     }
 
-    /// The unit reduced to base units: its kind and its scale.
+    /// The unit reduced to base units: its kind and its scale. A unit parameter in it, whose
+    /// kind is not known, is left out, so ask [`is_open`](Self::is_open) first.
     #[must_use]
     pub fn decomposed(&self) -> Decomposed {
         Decomposed {
@@ -116,13 +156,13 @@ impl Unit {
     /// quantity mixes with plain numbers in `+` and `-` (decision 0078, point 3).
     #[must_use]
     pub fn is_dimensionless(&self) -> bool {
-        self.dimension.is_dimensionless()
+        self.dimension.is_dimensionless() && !self.is_open()
     }
 
     /// Whether the unit is the plain number one: no names left and no scale, as `km / km`.
     #[must_use]
     pub fn is_unscaled_number(&self) -> bool {
-        self.factors.is_empty() && self.scale == 1.0_f64.to_bits()
+        self.factors.is_empty() && !self.is_open() && self.scale == 1.0_f64.to_bits()
     }
 
     /// The unit times `factor`, as `1000.0 * u.m`. `None` when the scale is no longer finite
@@ -133,6 +173,7 @@ impl Unit {
             self.scale() * factor,
             self.named_factors(),
             Decomposed::new(self.decomposed().scale() * factor, self.dimension)?,
+            self.open.clone(),
         )
     }
 
@@ -149,6 +190,7 @@ impl Unit {
             self.scale() * other.scale(),
             factors,
             self.decomposed().multiply(&other.decomposed())?,
+            merged(&self.open, &other.open, |power| power)?,
         )
     }
 
@@ -163,6 +205,7 @@ impl Unit {
             self.scale() / other.scale(),
             factors,
             self.decomposed().divide(&other.decomposed())?,
+            merged(&self.open, &other.open, Exponent::negated)?,
         )
     }
 
@@ -182,15 +225,27 @@ impl Unit {
             self.scale()
                 .powf(f64::from(power.numerator()) / f64::from(power.denominator()))
         };
-        Self::rebuilt(scale, factors, self.decomposed().power(power)?)
+        let mut open = Vec::with_capacity(self.open.len());
+        for (parameter, own) in &self.open {
+            add_open_power(&mut open, parameter, own.checked_mul(power)?)?;
+        }
+        Self::rebuilt(scale, factors, self.decomposed().power(power)?, open)
     }
 
     /// The factor that converts a value in this unit to one in `target`: multiply by it.
     ///
     /// # Errors
     ///
-    /// [`IncompatibleUnits`] when the two units are of different kinds.
+    /// [`IncompatibleUnits`] when the two units are of different kinds. Two unit parameters may
+    /// stand for different kinds, so a unit with one converts only to a unit with the same
+    /// parameters to the same powers.
     pub fn conversion_factor(&self, target: &Self) -> Result<f64, IncompatibleUnits> {
+        if self.open != target.open {
+            return Err(IncompatibleUnits {
+                from: self.dimension,
+                to: target.dimension,
+            });
+        }
         self.decomposed().conversion_factor(&target.decomposed())
     }
 
@@ -211,7 +266,12 @@ impl Unit {
     /// `CompositeUnit` sorts its bases before it decomposes them. Dividing by a named unit's
     /// scale instead can differ by one unit in the last place, as `AU / km` does (roadmap
     /// 1.9.454). `decomposed` gives the kind.
-    fn rebuilt(scale: f64, named: Vec<(Named, Exponent)>, decomposed: Decomposed) -> Option<Self> {
+    fn rebuilt(
+        scale: f64,
+        named: Vec<(Named, Exponent)>,
+        decomposed: Decomposed,
+        open: Vec<(OpenUnit, Exponent)>,
+    ) -> Option<Self> {
         // `Decomposed::new` checks a scale and takes one within rounding of one as one.
         let scale = Decomposed::new(scale, Dimension::DIMENSIONLESS)?.scale();
         let mut ordered: Vec<&(Named, Exponent)> = named.iter().collect();
@@ -253,6 +313,7 @@ impl Unit {
             named_scales,
             base_scale: base_scale.scale().to_bits(),
             dimension: decomposed.dimension(),
+            open,
         })
     }
 }
@@ -285,6 +346,11 @@ impl fmt::Display for Unit {
             .factors
             .iter()
             .map(|(symbol, power)| (symbol.as_str(), *power))
+            .chain(
+                self.open
+                    .iter()
+                    .map(|(parameter, power)| (parameter.text(), *power)),
+            )
             .collect();
         match (self.scale == 1.0_f64.to_bits(), parts.is_empty()) {
             (true, _) => write_product(formatter, parts),

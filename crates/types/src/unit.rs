@@ -21,10 +21,12 @@ use std::fmt;
 
 mod base;
 mod exponent;
+mod open;
 mod written;
 
 pub use base::BaseUnit;
 pub use exponent::Exponent;
+pub use open::OpenUnit;
 pub use written::Unit;
 
 /// A product of [base units](BaseUnit) raised to rational powers: the kind of a quantity, such
