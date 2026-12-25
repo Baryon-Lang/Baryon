@@ -163,6 +163,10 @@ each may carry new features as well as fixes.
   where pandas 3.1.2 takes 5.5 s
   ([Reductions of one column](docs/reference/dataframe-operations.md#reductions-of-one-column),
   roadmap 3.13.75).
+- `df.sort_values` takes pandas's `ignore_index=` and `kind=`, and `df.drop_duplicates` takes
+  `ignore_index=`, so a line written for pandas builds. They change nothing: a frame's rows are always
+  numbered from 0 and its sort is stable
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.76).
 
 ### Numerics: SciPy's modules
 
