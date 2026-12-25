@@ -123,6 +123,37 @@ impl<'db> Body<'db> {
         );
         None
     }
+
+    /// Whether `validate`, the `validate=` of a `merge`, which has a key when `keyed`, asks that a
+    /// key does not repeat, as in pandas: `one_to_one` in either frame, `one_to_many` in the left
+    /// one and `many_to_one` in the right one, or `1:1`, `1:m` and `m:1`. `many_to_many` asks for
+    /// nothing. `None` after a report.
+    pub(super) fn join_validate(&mut self, validate: Option<NodeId>, keyed: bool) -> Option<bool> {
+        let Some(validate) = validate else {
+            return Some(false);
+        };
+        let checked = match self.literal_text(validate) {
+            Some("one_to_one" | "1:1" | "one_to_many" | "1:m" | "many_to_one" | "m:1") => true,
+            Some("many_to_many" | "m:m") => false,
+            _ => {
+                self.expression(validate, None);
+                self.lowerer.error(
+                    validate,
+                    "`validate` is `\"one_to_one\"`, `\"one_to_many\"`, `\"many_to_one\"` or \
+                     `\"many_to_many\"`, written as a string literal",
+                    "not a rule for the keys",
+                    Some("or in short `\"1:1\"`, `\"1:m\"`, `\"m:1\"` or `\"m:m\"`"),
+                );
+                return None;
+            }
+        };
+        if !keyed {
+            let message = "`validate` is about the keys, and `how=\"cross\"` has none";
+            self.lowerer.error(validate, message, "no keys", None);
+            return None;
+        }
+        Some(checked)
+    }
 }
 
 /// `count` columns, in words a message can use: `1 column`, `2 columns`.

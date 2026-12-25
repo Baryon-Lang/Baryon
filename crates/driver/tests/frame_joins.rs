@@ -175,6 +175,9 @@ def joining(trades: DataFrame[Trade], listings: DataFrame[Listing], name: str):
     f = trades.merge(listings, on="symbol", indicator=name)
     g = trades.merge(listings, on="symbol", indicator="lot")
     h = trades.merge(listings, on="symbol", how="cross")
+    i = trades.merge(listings, on="symbol", validate="1-1")
+    j = trades.merge(listings, how="cross", validate="1:1")
+    k = trades.merge(listings, on="symbol", validate="1:1")
 "#;
     assert_eq!(
         check_one(program),
@@ -231,6 +234,26 @@ error: `how="cross"` pairs every row with every row, so it takes no key
    |
 23 |     h = trades.merge(listings, on="symbol", how="cross")
    |                                   ^^^^^^^^ a key
-   = note: leave the key out, or join on it with another `how`"#
+   = note: leave the key out, or join on it with another `how`
+
+error: `validate` is `"one_to_one"`, `"one_to_many"`, `"many_to_one"` or `"many_to_many"`, written as a string literal
+  --> main.byn:24:54
+   |
+24 |     i = trades.merge(listings, on="symbol", validate="1-1")
+   |                                                      ^^^^^ not a rule for the keys
+   = note: or in short `"1:1"`, `"1:m"`, `"m:1"` or `"m:m"`
+
+error: `validate` is about the keys, and `how="cross"` has none
+  --> main.byn:25:54
+   |
+25 |     j = trades.merge(listings, how="cross", validate="1:1")
+   |                                                      ^^^^^ no keys
+
+error: `trades.merge` can fail with `ValueError`, which is not handled here
+  --> main.byn:26:9
+   |
+26 |     k = trades.merge(listings, on="symbol", validate="1:1")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"#
     );
 }
