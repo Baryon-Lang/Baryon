@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Fixed
 
+- `Table.read`, `Table.info`, `columns` and `info()` refuse a FITS table that claims more than the
+  999 columns the standard allows. With a number such as 2**63 - 1 in a damaged file they ran
+  without end and took ever more memory
+  ([#3346](https://github.com/Baryon-Lang/Baryon/issues/3346), found by Claude, roadmap 1.9.2256).
 - **A build in a `TMPDIR` that is open to every user of a computer is safe.** Where the folder
   `TMPDIR` names lets others write and has no sticky bit, another user could rename the folder of a
   build while it ran and put a program of their own in its place. On Linux the build now holds on

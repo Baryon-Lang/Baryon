@@ -94,6 +94,15 @@ def card_whole(cards: list[str], key: str, default: int, path: str) -> Raises[in
         raise _damaged(path, f"the card {key} does not hold a whole number")
 
 
+def card_columns(cards: list[str], path: str) -> Raises[int, OSError]:
+    """How many columns the table of `cards` has, 0 without a card. Raises `OSError` past the
+    standard's 999, so that no loop over them runs for as long as a damaged file says."""
+    fields = card_whole(cards, "TFIELDS", 0, path)
+    if fields < 0 or fields > 999:
+        raise _damaged(path, "the card TFIELDS must be between 0 and 999")
+    return fields
+
+
 def card_real(cards: list[str], key: str, default: float, path: str) -> Raises[float, OSError]:
     """The number of the card `key`, its exponent marked `E` or `D`, or `default` when no
     card has it."""
@@ -432,8 +441,7 @@ def fits_table_columns(
     fields = card_whole(cards, "TFIELDS", -1, path)
     if row < 0 or rows < 0 or fields < 0 or card_whole(cards, "BITPIX", 0, path) != 8:
         raise _damaged(path, "the table's header lacks BITPIX = 8, NAXIS1, NAXIS2 or TFIELDS")
-    if fields > 999:
-        raise _damaged(path, "the card TFIELDS must be between 0 and 999")
+    card_columns(cards, path)
     if rows == LARGEST_COUNT:
         raise _damaged(path, "the card NAXIS2 must be below 2**63 - 1, to count a frame's rows")
     if row > 0 and rows > (size - start) // row:
