@@ -72,6 +72,11 @@ each may carry new features as well as fixes.
   quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
   writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
   ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+- `w.wcs.aux` reads, sets and writes the observer's place and the size of the Sun or a planet, and
+  `w.wcs.cel` gives a system's projection, which `Prjprm` also gives by itself: AstroPy's `Auxprm`,
+  `Celprm` and `Prjprm`
+  ([The observer and the projection](docs/reference/astrobaryon-wcs.md#the-observer-and-the-projection),
+  roadmap 3.32.4). `to_header()` now keeps cards such as `DSUN_OBS`, which it dropped.
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
@@ -80,12 +85,12 @@ each may carry new features as well as fixes.
 
 ### How much of AstroPy is there
 
-- 403 of AstroPy's 919 public names are built, 14 more than in 1.0.0, and 64 are to come. That is 86%
-  of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names that
-  were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's 69%;
-  counted as before, 72% are there. The names left out are mostly error classes, base classes and
-  inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what to
-  use instead (roadmap 4.2.11.2).
+- 406 of AstroPy's 919 public names are built, 17 more than in 1.0.0, and 61 are to come. That is
+  87% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+  that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
+  69%; counted as before, 72% are there. The names left out are mostly error classes, base classes
+  and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
+  to use instead (roadmap 4.2.11.2).
 
 ### Fixed
 

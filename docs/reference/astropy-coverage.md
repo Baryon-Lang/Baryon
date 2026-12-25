@@ -18,7 +18,7 @@ Each name is one of:
 - **Coming**: planned, in the roadmap row named.
 - **Not provided**: left out, with the reason and what to use instead.
 
-**How much is there.** 403 names are mapped, 64 are coming and 452 are not provided: 86% of the
+**How much is there.** 406 names are mapped, 61 are coming and 452 are not provided: 87% of the
 names meant to be built, the mapped and the coming ones. Release 1.0.0 gave 69%, and most of the
 rise is not new work. On 2026-12-25 the chief designer agreed to leave out 95 of the 172 names that
 were coming then, so fewer names count: that alone took the 389 names of 1.0.0 from 69% to 83%.

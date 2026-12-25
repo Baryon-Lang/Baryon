@@ -784,8 +784,9 @@ def main() -> Raises[None, KeyError | ValueError]:
 - **The cards:** `WCSAXES`, `CRPIXi`, each `PCi_j` that differs from the identity's, `CDELTi`,
   `CUNITi` and `CTYPEi` where set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes, `LATPOLE`,
   `CNAMEi` and `WCSNAME` where set, `MJDREF`, `DATE-OBS` and `MJD-OBS` when the date of the
-  observation is known, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes. `MJDREF` is
-  always 0: a `WCS` does not hold the reference time of the header it was read from.
+  observation is known, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes, and the
+  observer's cards where set. `MJDREF` is always 0: a `WCS` does not hold the reference time of the
+  header it was read from.
 - **The date of the observation** is `w.wcs.dateobs`, text, and `w.wcs.mjdobs`, a Modified Julian
   Date, from the header's `DATE-OBS` and `MJD-OBS`. When the header has one of them, the other is
   made from it, as in AstroPy, and `DATE-OBS` in the old form `10/01/98` becomes `1998-01-10`, and
@@ -807,6 +808,60 @@ def main() -> Raises[None, KeyError | ValueError]:
   (the chief designer, card 203). The values agree with AstroPy's to 12 significant digits,
   and AstroPy reads every header the tests write back to the same world coordinates, to the
   bit.
+
+## The observer and the projection
+
+An image of the Sun or of a planet says in its header how large the body is and where it was seen
+from. `w.wcs.aux` holds that, and `w.wcs.cel` the map projection and how it lies on the sky:
+
+```python
+import fits
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    header = fits.Header()
+    header["CTYPE1"] = "HPLN-TAN"
+    header["CTYPE2"] = "HPLT-TAN"
+    header["CUNIT1"] = "arcsec"
+    header["CUNIT2"] = "arcsec"
+    header["CRVAL2"] = 900.0
+    header["RSUN_REF"] = 695700000.0
+    header["DSUN_OBS"] = 151000000000.0
+    w = WCS(header)
+    radius = w.wcs.aux.rsun_ref
+    distance = w.wcs.aux.dsun_obs
+    if radius is not None and distance is not None:
+        print(f"the Sun's radius is {radius / distance * 206264.806:.1f} arcseconds")
+    print(w.wcs.aux.hgln_obs)
+    cel = w.wcs.cel
+    print(cel.prj.name, cel.prj.conformal, cel.ref)
+    x, y = cel.prj.prjs2x(Array([0.0, 45.0]), Array([89.0, 89.0]))
+    print(x, y)
+```
+
+It prints:
+
+```text
+the Sun's radius is 950.3 arcseconds
+None
+gnomonic False [  0.     0.25 180.     0.25]
+[0.         0.70717859] [-1.00010155 -0.70717859]
+```
+
+- **`w.wcs.aux`** is an `Auxprm`: `rsun_ref`, `dsun_obs`, `crln_obs`, `hgln_obs` and `hglt_obs` for
+  the Sun, and `a_radius`, `b_radius`, `c_radius`, `blon_obs`, `blat_obs` and `bdis_obs` for another
+  body, metres and degrees. Each is `None` without its card, can be set, and is written by
+  `to_header()`.
+- **`w.wcs.cel`** is a `Celprm`: `ref`, the reference point with the `LONPOLE` and `LATPOLE` in use;
+  `euler`, the angles of the turn from the map's sphere to the sky's; and `prj`. It is worked out
+  each time and is a copy, so changing it does not change `w`. A system without axes on the sky
+  gives an empty one, whose `latpreq` is -1.
+- **`Prjprm`** is a projection alone: `prj = Prjprm()` and `prj.code = "ZEA"`. `prjx2s(x, y)` goes
+  from the plane to the map's own sphere and `prjs2x(phi, theta)` back, NaN off the map. `name`,
+  `category`, `equiareal`, `conformal`, `global_projection`, `divergent` and `simplezen` say what
+  kind of map it is, `get_pvi` and `set_pvi` hold its parameters, and `phi0`, `theta0` and `r0` move
+  its origin and scale it.
 
 ## For AstroPy users
 
@@ -857,6 +912,9 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `w.world_axis_physical_types` and its kin | The same | A longitude without its latitude has a correlation matrix, where AstroPy raises an error |
 | `w.calc_footprint()`, `w.calc_footprint(header)`, `axes=`, `undistort=`, `center=` | The same | Without a size a `ValueError`, where AstroPy warns and gives `None` |
 | `w.wcs.dateobs`, `w.wcs.mjdobs` | The same | |
+| `w.wcs.aux`, `Auxprm` | The same | A latitude `hglt_obs` without a longitude is written too, where AstroPy leaves it out |
+| `w.wcs.cel`, `Celprm()` | The same | Made ready by itself, where AstroPy's is empty until `w.wcs.set()`. No reference point other than the projection's own, and no `offset` |
+| `Prjprm()`, `prjx2s`, `prjs2x` | The same | Two arrays of one dimension. `name` and the like answer before `set()`. No `bounds`, `m`, `n` and `w`, wcslib's own working numbers. `COD` with an `r0` other than 180 / pi scales as the others do, where wcslib mixes degrees into it, and `PCO` maps the points of `x` 0, where wcslib gives NaN |
 | `w.footprint_contains(coord)` | The same | `coord.contained_by(w)` is not built |
 | `w.proj_plane_pixel_scales()`, `w.proj_plane_pixel_area()` | The same | One quantity of two lengths, where AstroPy gives a list of two; `ValueError` without celestial axes, and the first for a cube |
 

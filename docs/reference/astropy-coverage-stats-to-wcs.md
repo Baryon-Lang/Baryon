@@ -338,10 +338,10 @@ first part says what each status means and how the list is checked.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `Auxprm` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `Auxprm` | Mapped | [`Auxprm`](astrobaryon-wcs.md#the-observer-and-the-projection): `w.wcs.aux`, the size of the Sun or a planet and the observer's place |
 | `BaseHighLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `BaseLowLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
-| `Celprm` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `Celprm` | Mapped | [`Celprm`](astrobaryon-wcs.md#the-observer-and-the-projection): `w.wcs.cel`, how the map lies on the sky; without `offset` |
 | `DistortionLookupTable` | Mapped | [Lookup tables](astrobaryon-wcs.md#lookup-tables) |
 | `FITSFixedWarning` | Not provided | A warning class: nothing here gives it |
 | `FITSWCSAPIMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
@@ -368,7 +368,7 @@ first part says what each status means and how the list is checked.
 | `PRJ_PVN` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
 | `PRJ_QUADCUBE` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
 | `PRJ_ZENITHAL` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
-| `Prjprm` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `Prjprm` | Mapped | [`Prjprm`](astrobaryon-wcs.md#the-observer-and-the-projection): `w.wcs.cel.prj`, or one projection by itself; without `bounds`, `m`, `n` and `w` |
 | `RA_DEC_ORDER` | Not provided | Docstring templates AstroPy uses to write its own documentation |
 | `RETURNS` | Not provided | Docstring templates AstroPy uses to write its own documentation |
 | `SingularMatrixError` | Not provided | An error class: a function that raises `ValueError` today cannot raise another without breaking programs that catch it, which 1.0.0 promises not to do; catch `ValueError`, whose message says what is wrong |
