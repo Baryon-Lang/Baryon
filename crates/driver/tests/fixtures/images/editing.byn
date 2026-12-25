@@ -1,6 +1,6 @@
 """Uses every method of `images.editing`, on small pictures whose pixels are easy to say."""
 
-from images import Image
+from images import Image, Transpose
 from images.brushes import Brush
 from images.editing import Editor, Look
 from images.filters import invert
@@ -120,11 +120,38 @@ def layers() -> Raises[None, OSError | RuntimeError | ValueError]:
     print(names(Editor.from_layers([], (3, 2))), open_layers("kept.xcf").size)
 
 
+def sizes() -> Raises[None, ValueError]:
+    """Cuts, scales and turns a picture of four colours, and takes all of it back."""
+    corners = Image.new("RGB", (6, 4), "#ff0000")
+    corners.rectangle((3, 0, 5, 1), fill="#00ff00")
+    corners.rectangle((0, 2, 2, 3), fill="#0000ff")
+    editor = Editor.from_image(corners)
+    editor.select(Selection.rectangle(editor.size, (0, 0, 3, 4)))
+    editor.transpose(Transpose.ROTATE_90)
+    print("turned:", editor.size, pixel(editor, 0, 0), pixel(editor, 0, 5), pixel(editor, 3, 5))
+    print("selected still:", editor.selection() is not None)
+    editor.crop((0, 0, 2, 3))
+    print("cut:", editor.size, pixel(editor, 0, 0), pixel(editor, 1, 2))
+    editor.crop((-1, 0, 2, 4))
+    print("wider:", editor.size, pixel(editor, 0, 0), pixel(editor, 1, 0), pixel(editor, 1, 3))
+    editor.resize((9, 8))
+    print("scaled:", editor.size, pixel(editor, 8, 1), names(editor))
+    editor.fill("#ffffff")
+    editor.undo()
+    for _ in range(4):
+        box = editor.undo()
+        print("back:", editor.size, box, is_whole(editor))
+    print(bool((editor.flat == corners.to_array(u8)).all()), names(editor), editor.can_undo)
+    for _ in range(4):
+        editor.redo()
+    print("again:", editor.size, pixel(editor, 8, 1), is_whole(editor))
+
+
 def refusals() -> Raises[None, OSError | RuntimeError]:
     """What each method refuses, after which the picture is as it was."""
     try:
         editor = Editor.from_layers([Layer(Image.new("RGB", (8, 6), "#808080"))], (8, 6))
-        for case in range(9):
+        for case in range(11):
             try:
                 if case == 0:
                     editor.replace(Image.new("RGB", (6, 8)))
@@ -142,6 +169,10 @@ def refusals() -> Raises[None, OSError | RuntimeError]:
                     editor.change_look(Look(1.5, Blend.NORMAL, True, False))
                 elif case == 7:
                     editor.fill("no colour")
+                elif case == 8:
+                    editor.crop((3, 0, 3, 6))
+                elif case == 9:
+                    editor.resize((0, 6))
                 else:
                     Editor.from_layers([], (0, 5))
             except ValueError as error:
@@ -163,7 +194,7 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
         editor = Editor.from_image(Image.new("RGB", (24, 18), "#406080"))
         first = editor.flat.copy()
         for _ in range(25):
-            deed = draw.randrange(10)
+            deed = draw.randrange(12)
             color = f"#{draw.randrange(1 << 32):08x}"
             x, y = draw.uniform(-5.0, 29.0), draw.uniform(-5.0, 23.0)
             if deed < 3:
@@ -186,6 +217,15 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
                 editor.remove_layer()
             elif deed == 8 and editor.chosen > 0:
                 editor.lower_layer()
+            elif deed == 10:
+                editor.transpose(Transpose(draw.randrange(7)))
+            elif deed == 11:
+                columns, rows = editor.size
+                part = (draw.randrange(4) - 1, 0, columns + 1 - draw.randrange(3), rows)
+                if draw.random() < 0.5:
+                    editor.crop(part)
+                else:
+                    editor.resize((columns + 2, rows - 1))
             elif deed == 9:
                 editor.choose(draw.randrange(len(editor.layers)))
                 mode = Blend(draw.randrange(33))
@@ -194,6 +234,7 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
         wrong += 0 if is_whole(editor) else 1
         while editor.can_undo:
             editor.undo()
+        wrong += 0 if editor.size == (24, 18) else 1
         wrong += 0 if bool((editor.flat == first).all()) and is_whole(editor) else 1
         while editor.can_redo:
             editor.redo()
@@ -204,5 +245,6 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
 def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     pixels()
     layers()
+    sizes()
     refusals()
     many()

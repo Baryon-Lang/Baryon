@@ -30,7 +30,7 @@ The steps themselves are in the file `images_editing_steps`.
 
 import math
 
-from images import Image
+from images import Image, Transpose
 from images.brushes import Brush, Touch
 from images.layers import Layer, merge_layers, open_layers, save_layers
 from images.selections import Selection
@@ -366,6 +366,42 @@ class Editor(Struct):
         self._swap(lower)
         self.chosen = lower
 
+    def crop(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
+        """Cuts the picture to `box`, its left, top, right and bottom, as one step. A side beyond
+        the picture adds clear space there instead. This ends a selection, as `resize` and
+        `transpose` do. `selection.bounds()` is the box of what is selected.
+
+        # Errors
+
+        `ValueError` when no pixel is left.
+        """
+        left, top, right, bottom = box
+        if right <= left or bottom <= top:
+            raise ValueError("a picture has at least one pixel")
+        made: list[Image] = []
+        for layer in self.layers:
+            made.append(layer.image.crop(box))
+        self._give_images(made)
+
+    def resize(self: InOut[Self], size: tuple[int, int]) -> Raises[None, ValueError]:
+        """Scales the picture to `size`, a width and a height, as `Image.resize` does, as one step.
+
+        # Errors
+
+        `ValueError` when a side is less than 1.
+        """
+        made: list[Image] = []
+        for layer in self.layers:
+            made.append(layer.image.resize(size))
+        self._give_images(made)
+
+    def transpose(self: InOut[Self], method: Transpose) -> Raises[None, ValueError]:
+        """Turns the picture by quarters or mirrors it, as `Image.transpose` does, as one step."""
+        made: list[Image] = []
+        for layer in self.layers:
+            made.append(layer.image.transpose(method))
+        self._give_images(made)
+
     def undo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
         """Takes the last step back, chooses the layer it was on, and gives the part it changed.
         Without a step it does nothing."""
@@ -425,6 +461,37 @@ class Editor(Struct):
         # Even a clear layer shows when it is the lowest: the next one then has a layer to mix with.
         self._refresh_all()
 
+    def _give_images(self: InOut[Self], images: Owned[list[Image]]) -> Raises[None, ValueError]:
+        """Gives each layer another image, all of one size, as a step."""
+        layers: list[Layer] = []
+        for k in range(len(images)):
+            layer = Layer(
+                images[k], name=self.layers[k].name, composite=self.layers[k].composite
+            )
+            show_as(layer, look_of(self.layers[k]))
+            layers.append(layer)
+        step = Step(Change.SIZE, self.chosen, self.look())
+        self._exchange(layers)
+        step.held = layers
+        self._record(step)
+        self._refresh_all()
+
+    def _exchange(self: InOut[Self], layers: InOut[list[Layer]]) -> None:
+        """Swaps the layers with `layers`, and takes the size of those. Nothing is selected then,
+        since what was selected had the old shape."""
+        before: list[Layer] = []
+        while len(self.layers) > 0:
+            before.append(self.layers.pop(0))
+        while len(layers) > 0:
+            self.layers.append(layers.pop(0))
+        while len(before) > 0:
+            layers.append(before.pop(0))
+        columns, rows = self.layers[0].image.size
+        self.flat = Array.zeros((rows, columns, 3), dtype=u8)
+        self.shown = Array.zeros((rows, columns, 3), dtype=u8)
+        self._cover = Array.zeros((rows, columns), dtype=f32)
+        self._selected = Array.zeros((0, 0), dtype=f32)
+
     def _swap(self: InOut[Self], lower: int) -> Raises[None, ValueError]:
         """Swaps the layer `lower` with the one above it as a step."""
         self._record(Step(Change.RAISE, lower, look_of(self.layers[lower])))
@@ -454,6 +521,8 @@ class Editor(Struct):
         elif change == Change.RAISE:
             above = self.layers.pop(layer + 1)
             self.layers.insert(layer, above)
+        elif change == Change.SIZE:
+            self._exchange(step.held)
         else:
             look = look_of(self.layers[layer])
             show_as(self.layers[layer], step.look)

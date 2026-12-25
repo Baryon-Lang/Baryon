@@ -29,6 +29,9 @@ each may carry new features as well as fixes.
   [`images.editing`](docs/reference/image-editing.md) holds a picture in layers, paints, fills and
   filters it where it is selected, takes every step back and makes it again, and opens and saves
   GIMP's `.xcf` files. It is a preview, as the image library is (roadmap 4.8.71).
+- **Crop, scale, turn and mirror a picture in layers**: `Editor`'s `crop`, `resize` and `transpose`
+  change every layer in one step to undo. The example photo editor has them in its Edit menu, and
+  selects by colour with a click (roadmap 4.8.75).
 
 ## 1.0.0: programs that keep building
 
