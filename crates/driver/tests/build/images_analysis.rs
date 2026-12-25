@@ -1,4 +1,4 @@
-//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.68).
+//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.70).
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -96,6 +96,19 @@ fn parting_a_picture_gives_scikit_images_results() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, include_str!("../fixtures/images/analysis_areas.txt"));
+    Ok(())
+}
+
+/// So do objects thinned to lines and the filters that find vessels and fibres, as
+/// `record_analysis_lines.py` recorded it.
+#[test]
+fn finding_thin_lines_gives_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-lines",
+        include_str!("../fixtures/images/analysis_lines.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_lines.txt"));
     Ok(())
 }
 
@@ -323,12 +336,27 @@ fn mistakes_in_parting_a_picture_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the functions that thin objects and find thin lines.
+#[test]
+fn mistakes_in_finding_thin_lines_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-lines-errors",
+        include_str!("../fixtures/images/analysis_lines_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_lines_errors.txt")
+    );
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        10,
+        11,
     )
 }
