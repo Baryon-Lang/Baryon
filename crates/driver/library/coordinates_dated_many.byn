@@ -3,7 +3,7 @@
 frame to another, for every position of a catalog at once.
 
 Each position runs the scalar path whole, `from_icrs_any`, `to_icrs_any` or `between_any`, in a
-`prange` loop, or the same operations in blocks for directions into `AltAz`, so it gets exactly
+`prange` loop, or the same operations for many positions together, so it gets exactly
 the bits a one-position `SkyCoord` gets, at any thread count: the positions are independent and
 nothing is reduced across them. The frame, made once, is shared read-only by every thread, so its
 cost, mostly ERFA's `epv00` and `pnm06a`, is paid once per array and not once per position.
@@ -12,13 +12,17 @@ No program can import this file until the public `SkyCoord` holds arrays; its te
 their package.
 """
 
-from coordinates_altaz_blocks import altaz_in_blocks, in_blocks
+from astrobaryon_frames_dated import scaled
+from coordinates_altaz_blocks import in_block_frame, in_blocks, moved_in_blocks
 from coordinates_apparent import path_middle
 from coordinates_dated import DatedFrame
 from coordinates_dated_more import between_any, from_icrs_any, to_icrs_any
-from coordinates_dated_paths import Held, cirs_of, from_icrs, to_icrs, turn_in
+from coordinates_dated_paths import Held, cirs_of, from_icrs, in_unit_of, to_icrs, turn_in
 from coordinates_dated_paths import turn_out
-from coordinates_frames import ALTAZ_FRAME, ITRS_FRAME
+from coordinates_frames import GALACTOCENTRIC_FRAME, ITRS_FRAME
+from coordinates_lengths import LENGTH_KPC
+from coordinates_turned_arrays import distances_known, points_moved
+from erfa import rxp, tr
 
 FROM_ICRS: Final = 0  # a step from ICRS into the target frame
 TO_ICRS: Final = 1  # a step from the source frame into ICRS
@@ -98,17 +102,24 @@ def _moved(h: HeldMany, kind: int, source: DatedFrame, target: DatedFrame) -> He
 
 
 def from_icrs_many(h: HeldMany, frame: DatedFrame) -> HeldMany:
-    """`from_icrs` of every ICRS position of `h` into the dated `frame`, directions into `AltAz` in
-    blocks."""
-    if frame.code == ALTAZ_FRAME:
+    """`from_icrs` of every ICRS position of `h` into the dated `frame`: directions into `AltAz`,
+    `GCRS` and `CIRS` in blocks, and many positions into `Galactocentric` a step at a time."""
+    if frame.code == GALACTOCENTRIC_FRAME and distances_known(h) == True:
+        offset = in_unit_of(scaled(-1.0, frame.offset), LENGTH_KPC, held_at(h, 0))
+        return points_moved(h, [frame.turn], offset)
+    if in_block_frame(frame.code):
         group: Array[i64, 1] = Array.zeros(h.lon.shape[0], i64)
         if in_blocks(h, group, [frame]):
-            return altaz_in_blocks(h, group, [frame])
+            return moved_in_blocks(h, group, [frame])
     return _moved(h, FROM_ICRS, frame, frame)
 
 
 def to_icrs_many(h: HeldMany, frame: DatedFrame) -> HeldMany:
     """`to_icrs` of every position of `h`, in the dated `frame`, into ICRS."""
+    if frame.code == GALACTOCENTRIC_FRAME and distances_known(h) == True:
+        back = tr(frame.turn)
+        offset = in_unit_of(rxp(back, frame.offset), LENGTH_KPC, held_at(h, 0))
+        return points_moved(h, [back], offset)
     return _moved(h, TO_ICRS, frame, frame)
 
 

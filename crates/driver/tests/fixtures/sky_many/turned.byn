@@ -1,0 +1,108 @@
+"""Checks 8,200 positions turned a step at a time for all of them (roadmap 4.2.18.74) against the
+one-position transform: held in degrees, in radians and as vectors, with distances and without,
+the poles, longitude 0, a NaN and the Galactic centre among them, through one rotation, two and
+none, into and out of the Galactocentric frame, and into `GCRS` and `CIRS`. Each must hold the bits
+the position gets alone. Prints `done`, or how many differ."""
+
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from coordinates_dated import DatedFrame, cirs_frame, gcrs_frame
+from coordinates_dated_many import HeldMany, from_icrs_many, held_at, held_many, to_icrs_many
+from coordinates_dated_more import from_icrs_any, to_icrs_any
+from coordinates_dated_paths import Held
+from coordinates_frame_paths import FrameStep
+from coordinates_frames import CIRS_FRAME, FK5_FRAME, GALACTIC_FRAME, ICRS_FRAME
+from coordinates_frames import SUPERGALACTIC_FRAME
+from coordinates_galactocentric import centre_frame, centre_made
+from coordinates_lengths import LENGTH_PC
+from coordinates_sky_many import turned_many
+from coordinates_sky_parts import turned
+from coordinates_sky_paths import fixed_path, path_for_all
+from math import copysign, isnan, nan
+
+COUNT: Final = 8200
+
+
+def apart(a: f64, b: f64) -> int:
+    """0 where `a` and `b` have the same bits, NaN counting as equal to NaN, and 1 elsewhere."""
+    return int(not ((a == b and copysign(1.0, a) == copysign(1.0, b)) or (isnan(a) and isnan(b))))
+
+
+def differing(many: HeldMany, k: int, one: Held[f64]) -> int:
+    """How many numbers of position `k` of `many` differ from `one`."""
+    found = held_at(many, k)
+    wrong = apart(found.lon, one.lon) + apart(found.lat, one.lat)
+    wrong += apart(found.distance, one.distance) + int(found.unit_code != one.unit_code)
+    wrong += int(found.is_vector != one.is_vector)
+    if one.is_vector:
+        wrong += apart(found.x, one.x) + apart(found.y, one.y) + apart(found.z, one.z)
+    return wrong
+
+
+def misturned(start: HeldMany, paths: list[list[FrameStep]]) -> int:
+    """How many numbers of `start` differ after the rotations of each of `paths`."""
+    wrong = 0
+    for path in paths:
+        many = turned_many(start, path_for_all(path), False)
+        for i in range(0, COUNT, 7):
+            wrong += differing(many, i, turned(held_at(start, i), path, False))
+    return wrong
+
+
+def misplaced(start: HeldMany, centre: DatedFrame) -> int:
+    """How many numbers of `start` differ after the way into the frame `centre` and out of it."""
+    wrong = 0
+    into = from_icrs_many(start, centre)
+    out = to_icrs_many(start, centre)
+    for i in range(0, COUNT, 7):
+        wrong += differing(into, i, from_icrs_any(held_at(start, i), centre))
+        wrong += differing(out, i, to_icrs_any(held_at(start, i), centre))
+    return wrong
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    """Moves the positions both ways and counts the differences."""
+    lon = Array.zeros(COUNT)
+    lat = Array.zeros(COUNT)
+    distance = Array.zeros(COUNT)
+    for i in range(COUNT):
+        lon[i] = (i * 137.50776405003785) % 360.0
+        lat[i] = ((i * 0.6180339887498949) % 1.0) * 180.0 - 90.0
+        distance[i] = 1.0 + (i * 7.77) % 9000.0
+    lat[7] = 90.0
+    lat[14] = -90.0
+    lon[21], lat[21] = (0.0, 0.0)
+    lon[28], lat[28], distance[28] = (266.4051, -28.936175, 8122.0)
+    distance[42] = 0.0
+    j2000 = (2451545.0, 0.0)
+    paths: list[list[FrameStep]] = []
+    for ends in [(ICRS_FRAME, GALACTIC_FRAME), (ICRS_FRAME, FK5_FRAME), (ICRS_FRAME, ICRS_FRAME),
+                 (SUPERGALACTIC_FRAME, ICRS_FRAME)]:
+        paths.append(fixed_path(ends[0], j2000, 0, None, ends[1], (2460000.5, 0.0), None))
+    when = Time("2026-12-25 18:00:00")
+    skies: list[DatedFrame] = [gcrs_frame(when), cirs_frame(when, IERS_A.open(), CIRS_FRAME)]
+    centre = centre_frame(centre_made(nan, nan, nan, nan, nan))
+    wrong = 0
+    none = Array.fill((COUNT,), nan)
+    for unit_code in [0, 2]:
+        if unit_code == 2:
+            lon = lon * 0.017453292519943295
+            lat = lat * 0.017453292519943295
+        vectors = turned_many(
+            held_many(lon, lat, unit_code, distance, LENGTH_PC), path_for_all(paths[0]), False
+        )
+        gap = lon.copy()
+        gap[35] = nan
+        directions = held_many(gap, lat, unit_code, none, LENGTH_PC)
+        points = held_many(gap, lat, unit_code, distance, LENGTH_PC)
+        wrong += misturned(directions, paths)
+        wrong += misturned(points, paths) + misplaced(points, centre)
+        wrong += misturned(vectors, paths) + misplaced(vectors, centre)
+        for frame in skies:
+            many = from_icrs_many(directions, frame)
+            for i in range(0, COUNT, 7):
+                wrong += differing(many, i, from_icrs_any(held_at(directions, i), frame))
+    if wrong == 0:
+        print("done")
+    else:
+        print("wrong", wrong)

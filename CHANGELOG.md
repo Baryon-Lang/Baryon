@@ -109,6 +109,9 @@ each may carry new features as well as fixes.
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
 - Sidereal times, offsets, directions and distances in space of many times and positions take a
   quarter to a half of 1.0.0's time on one core, and less than AstroPy's.
+- Many positions move between the fixed frames, and into `Galactocentric`, `GCRS` and `CIRS`, in a
+  third of 1.0.0's time on one core: 100,000 to the galactic frame in 6.4 ms, where AstroPy
+  takes 28. Into `AltAz` they take under two thirds of it.
 - `linalg.lstsq` and `linalg.eigh_tridiagonal` take little more than NumPy's and SciPy's time for
   many columns or rows: a fit of 300 curves to 300 points 23 ms on one core where it took 354 (NumPy
   13), and all vectors of 1000 rows 15 ms where they took 890 (SciPy 12)

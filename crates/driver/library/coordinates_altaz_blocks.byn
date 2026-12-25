@@ -1,21 +1,21 @@
-"""Many ICRS directions into `AltAz`, in blocks (roadmap 4.2.17.2): the same steps as `from_icrs` of
-`<std>/coordinates_dated_paths.byn` takes for one position, one step at a time for up to 64
-positions that share a frame, instead of every step for one position at a time.
+"""Many ICRS directions into `AltAz` (roadmap 4.2.17.2), `GCRS` and `CIRS`, in blocks: the same
+steps as `from_icrs` of `<std>/coordinates_dated_paths.byn` takes for one position, one step at a
+time for up to 64 positions that share a frame, instead of every step for one position at a time.
 
 The compiler runs the loops of a step eight positions at a time, sines and cosines included
 (roadmap 1.13.26), and each position gets the bits it gets alone: every number is made by the same
-operations in the same order. Arctangents still run one at a time.
+operations in the same order.
 
 The compiler reads this file for the other files of the library; a program cannot import it.
 """
 
-from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, wrap_longitude
+from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG
 from astrobaryon_frames_dated import HALF_PI
 from coordinates_dated import DatedFrame
 from coordinates_dated_paths import Held
-from coordinates_frames import ALTAZ_FRAME
-from erfa import Astrom, anp
-from erfa_common import SRS
+from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME
+from coordinates_turned_arrays import latitude_of, longitude_of, positive
+from erfa import D2PI, SRS, Astrom
 from math import atan2, cos, isnan, nan, sin, sqrt
 
 _BLOCK: Final = 64  # how many positions take a step together
@@ -137,17 +137,22 @@ def _refracted(p: _Vectors, count: int, astrom: Astrom, before: InOut[_Vectors],
 
 
 def _block(
-    h: Held[Array[f64, 1]], begin: int, count: int, astrom: Astrom, at: int,
+    h: Held[Array[f64, 1]], begin: int, count: int, frame: DatedFrame, at: int,
     out_lon: InOut[Array[f64, 1]], out_lat: InOut[Array[f64, 1]],
 ):
-    """Positions `begin` to `begin + count` of `h`, at most 64, in the `AltAz` frame of `astrom`:
-    azimuth and altitude in radians into `out_lon` and `out_lat` from `at` on."""
+    """Positions `begin` to `begin + count` of `h`, at most 64, in `frame`: longitude and latitude,
+    for `AltAz` azimuth and altitude, in radians into `out_lon` and `out_lat` from `at` on."""
+    astrom = frame.astrom
     lon = _Numbers.zeros()
     lat = _Numbers.zeros()
     if h.unit_code == 0:
         for k in range(count):
             lon[k] = h.lon[begin + k] * DEG_TO_RAD
             lat[k] = h.lat[begin + k] * DEG_TO_RAD
+    elif frame.code == GCRS_FRAME:
+        for k in range(count):
+            lon[k] = h.lon[begin + k]
+            lat[k] = h.lat[begin + k]
     else:
         for k in range(count):
             lon[k] = (h.lon[begin + k] * RAD_TO_DEG) * DEG_TO_RAD
@@ -155,33 +160,45 @@ def _block(
     p = _no_vectors()
     _directions(lon, lat, count, p)
     _apparent(p, count, astrom)
+    if frame.code != ALTAZ_FRAME:
+        for k in range(count):
+            out_lon[at + k] = longitude_of(p.x[k], p.y[k])
+            out_lat[at + k] = latitude_of(p.x[k], p.y[k], p.z[k])
+        return
     for k in range(count):
-        d2 = p.x[k] * p.x[k] + p.y[k] * p.y[k]
-        theta = 0.0 if d2 == 0.0 else atan2(p.y[k], p.x[k])
-        lon[k] = anp(theta) - astrom.eral
-        lat[k] = 0.0 if p.z[k] == 0.0 else atan2(p.z[k], sqrt(d2))
+        theta = atan2(p.y[k], p.x[k])
+        turned = 0.0 if p.x[k] * p.x[k] + p.y[k] * p.y[k] == 0.0 else theta
+        lon[k] = (turned + D2PI if turned < 0.0 else turned) - astrom.eral
+    for k in range(count):
+        lat[k] = latitude_of(p.x[k], p.y[k], p.z[k])
     _directions(lon, lat, count, p)
     before = _no_vectors()
     after = _no_vectors()
     _refracted(p, count, astrom, before, after)
     for k in range(count):
-        x = before.x[k]
-        y = before.y[k]
-        azimuth = atan2(y, -x) if x != 0.0 or y != 0.0 else 0.0
-        out_lon[at + k] = wrap_longitude(anp(azimuth))
+        azimuth = atan2(before.y[k], -before.x[k])
+        overhead = before.x[k] == 0.0 and before.y[k] == 0.0
+        out_lon[at + k] = positive(0.0 if overhead else azimuth)
+    for k in range(count):
         level = sqrt(after.x[k] * after.x[k] + after.y[k] * after.y[k])
         out_lat[at + k] = HALF_PI - atan2(level, after.z[k])
+
+
+def in_block_frame(code: int) -> bool:
+    """Whether directions go into the frame numbered `code` in blocks."""
+    return code == ALTAZ_FRAME or code == CIRS_FRAME or code == GCRS_FRAME
 
 
 def in_blocks(
     h: Held[Array[f64, 1]], group: Array[i64, 1], frames: list[DatedFrame],
 ) -> bool:
-    """Whether `altaz_in_blocks` moves `h`, position `i` into `frames[group[i]]`: every frame is
-    `AltAz`, no position has a distance, and positions of one frame lie together, eight or more on
-    average, since a block of one position costs more than the position alone. Cost: one pass."""
+    """Whether `moved_in_blocks` moves `h`, position `i` into `frames[group[i]]`: every frame is one
+    `in_block_frame` names, no position has a distance, and positions of one frame lie together,
+    eight or more on average, since a block of one position costs more than the position alone.
+    Cost: one pass."""
     n = h.lon.shape[0]
     for frame in frames:
-        if frame.code != ALTAZ_FRAME:
+        if not in_block_frame(frame.code):
             return False
     runs = 0
     placed = 0
@@ -193,10 +210,10 @@ def in_blocks(
     return placed == 0 and n > 0 and runs * 8 <= n
 
 
-def altaz_in_blocks(
+def moved_in_blocks(
     h: Held[Array[f64, 1]], group: Array[i64, 1], frames: list[DatedFrame],
 ) -> Held[Array[f64, 1]]:
-    """Every ICRS direction of `h` in its `AltAz` frame, `frames[group[i]]` for position `i`, with
+    """Every ICRS direction of `h` in its frame, `frames[group[i]]` for position `i`, with
     the bits `from_icrs` gives each, in parallel. `in_blocks` must hold."""
     n = h.lon.shape[0]
     blocks = (n + _BLOCK - 1) // _BLOCK
@@ -211,7 +228,7 @@ def altaz_in_blocks(
             while stop < end and group[stop] == group[at]:
                 stop += 1
             _block(
-                h, at, stop - at, frames[int(group[at])].astrom, at - begin, lon[b, :], lat[b, :]
+                h, at, stop - at, frames[int(group[at])], at - begin, lon[b, :], lat[b, :]
             )
             at = stop
     return Held(
