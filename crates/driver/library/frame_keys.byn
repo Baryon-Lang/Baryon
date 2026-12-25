@@ -18,6 +18,7 @@ where each starts in them, one element more than there are texts.
 
 from frame_lookup import SHORT, key_range
 from frame_order import ordered_floats, ordered_integers
+from frame_text_order import text_order, text_word
 
 # The lower 32 bits of a number.
 _HALF: Final = 0xFFFFFFFF
@@ -33,21 +34,6 @@ def _mixed(state: u64, word: u64) -> u64:
     return low ^ (low >> u64(29)) ^ turned
 
 
-def _word(data: Array[u8, 1], at: int) -> u64:
-    """The 8 bytes of `data` from `at` as one number, the first byte lowest. The caller makes sure
-    that they are there."""
-    with unsafe:
-        low = (
-            u64(data.unchecked[at]) | (u64(data.unchecked[at + 1]) << u64(8))
-            | (u64(data.unchecked[at + 2]) << u64(16)) | (u64(data.unchecked[at + 3]) << u64(24))
-        )
-        high = (
-            u64(data.unchecked[at + 4]) | (u64(data.unchecked[at + 5]) << u64(8))
-            | (u64(data.unchecked[at + 6]) << u64(16)) | (u64(data.unchecked[at + 7]) << u64(24))
-        )
-        return low | (high << u64(32))
-
-
 def _text_hash(data: Array[u8, 1], begin: int, end: int) -> u64:
     """A hash of the text in bytes `begin` to `end` of `data`: eight bytes at a time, the last
     eight again with those before them when the length is no multiple of eight."""
@@ -59,9 +45,9 @@ def _text_hash(data: Array[u8, 1], begin: int, end: int) -> u64:
         return _mixed(state, word)
     at = begin
     while at + 8 < end:
-        state = _mixed(state, _word(data, at))
+        state = _mixed(state, text_word(data, at))
         at += 8
-    return _mixed(state, _word(data, end - 8))
+    return _mixed(state, text_word(data, end - 8))
 
 
 def _same_text(data: Array[u8, 1], offsets: Array[i64, 1], one: int, other: int) -> bool:
@@ -74,7 +60,7 @@ def _same_text(data: Array[u8, 1], offsets: Array[i64, 1], one: int, other: int)
     if offsets[other + 1] - against != end - begin:
         return False
     while begin + 8 <= end:
-        if _word(data, begin) != _word(data, against):
+        if text_word(data, begin) != text_word(data, against):
             return False
         begin += 8
         against += 8
@@ -176,61 +162,10 @@ def _renumbered(ids: InOut[Array[i64, 1]], ranks: Array[i64, 1]):
         ids[at] = ranks[ids[at]]
 
 
-def _packed(data: Array[u8, 1], begin: int, end: int) -> i64:
-    """The first six of bytes `begin` to `end` of `data` and how many there are, 7 for more than
-    six, as a number below `2 ** 51`. Of two texts the one that comes first has the smaller number,
-    and two texts with one number are equal unless both have more than six bytes."""
-    number = 0
-    for at in range(begin, begin + 6):
-        number = (number << 8) | (int(data[at]) if at < end else 0)
-    return (number << 3) | min(end - begin, 7)
-
-
-def _text_order(
-    data: Array[u8, 1], offsets: Array[i64, 1], rows: Array[i64, 1]
-) -> Array[i64, 1]:
-    """The positions of `rows` in the order of the texts they name, by their bytes, which is the
-    order of Python's `<`. What all the texts begin with is passed over, and they are sorted by the
-    next six bytes as numbers; texts that are alike so far are sorted by the six after those.
-    Cost: about `n` steps for each six bytes that texts have in common."""
-    count = len(rows)
-    order = Array([at for at in range(count)])
-    if count < 2:
-        return order
-    first = offsets[rows[0]]
-    common = offsets[rows[0] + 1] - first
-    for row in rows:
-        begin = offsets[row]
-        common = min(common, offsets[row + 1] - begin)
-        alike = 0
-        while alike < common and data[begin + alike] == data[first + alike]:
-            alike += 1
-        common = alike
-    # Each part of `order` still to be sorted, and how many bytes its texts have in common.
-    parts: list[tuple[int, int, int]] = [(0, count, common)]
-    while len(parts) > 0:
-        low, high, depth = parts.pop()
-        keys = Array.zeros(high - low, dtype=i64)
-        for at in range(low, high):
-            row = rows[order[at]]
-            keys[at - low] = _packed(data, offsets[row] + depth, offsets[row + 1])
-        held = order[low:high].copy()
-        turn = ordered_integers(keys, Array.arange(0, high - low, 1), True)
-        start = low
-        for at in range(low, high):
-            order[at] = held[turn[at - low]]
-            key = keys[turn[at - low]]
-            if at + 1 == high or keys[turn[at + 1 - low]] != key:
-                if at > start and key & 7 == 7:
-                    parts.append((start, at + 1, depth + 6))
-                start = at + 1
-    return order
-
-
 def _sorted_numbers(data: Array[u8, 1], offsets: Array[i64, 1]) -> Array[i64, 1]:
     """`text_numbers` by a sort of every row."""
     count = len(offsets) - 1
-    order = _text_order(data, offsets, Array([row for row in range(count)]))
+    order = text_order(data, offsets, Array([row for row in range(count)]))
     result = Array.zeros(count, dtype=i64)
     number = 0
     for at in range(count):
@@ -273,7 +208,7 @@ def text_numbers(data: Array[u8, 1], offsets: Array[i64, 1], sort: bool) -> Arra
         return _sorted_numbers(data, offsets)
     if sort:
         ranks = Array.zeros(len(firsts), dtype=i64)
-        order = _text_order(data, offsets, firsts)
+        order = text_order(data, offsets, firsts)
         for rank in range(len(order)):
             ranks[order[rank]] = rank
         _renumbered(ids, ranks)

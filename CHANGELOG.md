@@ -137,6 +137,15 @@ each may carry new features as well as fixes.
   only those columns, and `df[mask].copy()` copies once: about twice as fast on 4 million rows
   ([columns](docs/reference/dataframes.md#choosing-and-changing-columns), roadmap 3.13.48).
 
+## Unreleased
+
+### Changed
+
+- Faster: `sort_values` and `groupby` by a column of text whose texts begin alike, such as file
+  paths, with the same results: a table of 100,000 paths in ten folders sorts in 18 ms on one
+  core, from 24, and one of 60 texts of 100,000 bytes that differ at their ends in 3.4, from 20
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.70).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
