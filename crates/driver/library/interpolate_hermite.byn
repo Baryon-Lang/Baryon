@@ -187,11 +187,14 @@ def pchip_interpolate(
     xi: Array[f64, 1], yi: Array[f64, 1], x: f64, der: int = 0, axis: int = 0
 ) -> f64:
     """`PchipInterpolator(xi, yi)`, or its `der`-th derivative, at `x` (roadmap 3.21.14)."""
-    return PchipInterpolator(xi, yi, axis)(x, der)
+    curve = PchipInterpolator(xi, yi, axis)
+    # SciPy takes the derivative's own coefficients, which round differently from `curve(x, der)`.
+    return curve(x) if der == 0 else curve.derivative(der)(x)
 
 
 def pchip_interpolate(
     xi: Array[f64, 1], yi: Array[f64, 1], x: Array[f64, 1], der: int = 0, axis: int = 0
 ) -> Array[f64, 1]:
     """The same at each point of `x`, in a new array."""
-    return PchipInterpolator(xi, yi, axis)(x, der)
+    curve = PchipInterpolator(xi, yi, axis)
+    return curve(x) if der == 0 else curve.derivative(der)(x)

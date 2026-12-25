@@ -20,6 +20,35 @@ fn curves_through_points_match_scipy() -> io::Result<()> {
     )
 }
 
+/// The derivatives of `pchip_interpolate` have `SciPy`'s bits, which come from the derivative's own
+/// coefficients: evaluating the curve's derivative directly rounds these six differently.
+#[test]
+fn derivatives_of_pchip_interpolate_have_scipys_bits() -> io::Result<()> {
+    matches_scipy("pchip-derivatives", SLOPES, SLOPES_IN_SCIPY, 0.0)
+}
+
+/// Slopes and curvatures of one curve, at a point and at an array of one.
+const SLOPES: &str = r#"from interpolate import pchip_interpolate
+
+
+def main():
+    y = Array([1.7, 4.1, 1.7, -6.5, 4.5])
+    x = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+    for der in [1, 2]:
+        for at in [1.7, 3.3, 1.6]:
+            print(pchip_interpolate(x, y, at, der), pchip_interpolate(x, y, Array([at]), der)[0])
+"#;
+
+/// What `SciPy` 1.18.1 gives for [`SLOPES`].
+const SLOPES_IN_SCIPY: &str = "\
+-3.2839245283018856 -3.2839245283018856
+7.061999999999996 7.061999999999996
+-3.0104150943396224 -3.0104150943396224
+-2.4090566037735854 -2.4090566037735854
+22.28 22.28
+-3.0611320754716975 -3.0611320754716975
+";
+
 /// The program of the page prints what the page shows.
 #[test]
 fn the_polynomials_page_s_example_runs() -> io::Result<()> {
