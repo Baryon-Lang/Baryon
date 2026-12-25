@@ -10,7 +10,7 @@ from math import pi
 
 from astrobaryon_models_fittable import copied, holding
 from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter, over_pixels
-from astrobaryon_models_radial import AIRY_ZERO_OVER_PI
+from astrobaryon_models_airy import AIRY_ZERO_OVER_PI
 from photutils_psf_profile import (
     BoundingRectangle, PixelNodes, PSFModel, at_point, on_grid, pixel_nodes,
     pixel_slopes, pixel_values, point_slopes, point_values, square,

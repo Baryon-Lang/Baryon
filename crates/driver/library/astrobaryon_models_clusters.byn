@@ -13,7 +13,7 @@ from math import log10, pi, pow, sqrt
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
-from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from astrobaryon_models_parameter import FLOAT_EPSILON, Bounds, Parameter, hold_three, hold_two
 from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
@@ -37,11 +37,18 @@ class KingProjectedAnalytic1D(Struct, Fittable1DModel):
     r_core: Parameter  # the core radius
     r_tide: Parameter  # the tidal radius, where the density ends
 
-    def __init__(self, amplitude: f64 = 1.0, r_core: f64 = 1.0, r_tide: f64 = 2.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, r_core: f64 = 1.0, r_tide: f64 = 2.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """A King profile with `AstroPy`'s defaults: scale 1, core radius 1, tidal radius 2."""
         self.amplitude = Parameter("amplitude", amplitude, min=FLOAT_EPSILON)
         self.r_core = Parameter("r_core", r_core, min=FLOAT_EPSILON)
         self.r_tide = Parameter("r_tide", r_tide, min=FLOAT_EPSILON)
+        if fixed is not None or bounds is not None:
+            hold_three(
+                "KingProjectedAnalytic1D", fixed, bounds, self.amplitude, self.r_core, self.r_tide,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -167,10 +174,15 @@ class Plummer1D(Struct, Fittable1DModel):
     mass: Parameter  # the total mass
     r_plum: Parameter  # the radius that sets the size of the core
 
-    def __init__(self, mass: f64 = 1.0, r_plum: f64 = 1.0):
+    def __init__(
+        self, mass: f64 = 1.0, r_plum: f64 = 1.0, fixed: dict[str, bool] | None = None,
+        bounds: Bounds | None = None,
+    ):
         """A Plummer sphere with `AstroPy`'s defaults: mass 1, radius 1."""
         self.mass = Parameter("mass", mass)
         self.r_plum = Parameter("r_plum", r_plum)
+        if fixed is not None or bounds is not None:
+            hold_two("Plummer1D", fixed, bounds, self.mass, self.r_plum)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
