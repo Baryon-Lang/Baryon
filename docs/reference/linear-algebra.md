@@ -274,9 +274,9 @@ The algorithm reduces `a` to a tridiagonal matrix with Householder reflections, 
 eigenvalues by the implicit QL iteration, EISPACK's `tred2` and `tql2`, about 9n³ multiply-adds.
 Past 96 rows it divides the tridiagonal matrix instead (Cuppen, 1981; Gu and Eisenstat, 1995), at
 most 14n³/3 in all, and fewer where eigenvalues lie close: 0.03 s for n = 400 on one core.
-`eigvalsh` needs 4n³/3 of them, and a little over half of the time; it divides past 800 rows. An eigenvector's sign is not
-part of the answer, and it can differ from NumPy's. Raises `LinAlgError("Eigenvalues did not converge")` if the iteration does
-not converge within 30 steps for an eigenvalue, as LAPACK does; panics when `a` is not square.
+`eigvalsh` needs 4n³/3 of them, and a little over half of the time; it divides past 800 rows. An
+eigenvector's sign is not part of the answer, and it can differ from NumPy's. Raises
+`LinAlgError("Eigenvalues did not converge")` if the iteration does not converge within 30 steps for an eigenvalue, as LAPACK does; panics when `a` is not square.
 A matrix whose largest entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two first,
 as LAPACK does, so the iteration neither overflows nor underflows.
 
