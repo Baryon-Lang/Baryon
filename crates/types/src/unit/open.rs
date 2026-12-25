@@ -114,7 +114,8 @@ impl Unit {
 
     /// The unit with each unit parameter replaced by the unit `unit_of` gives for it; one it gives
     /// none for stays. `None` when a power or the scale of the result leaves the range units are
-    /// kept in, as for [`multiply`](Self::multiply).
+    /// kept in, as for [`multiply`](Self::multiply), and for a magnitude with a reference, which
+    /// no parameter stands for.
     #[must_use]
     pub fn with_open(&self, unit_of: impl Fn(&OpenUnit) -> Option<Self>) -> Option<Self> {
         if !self.is_open() {
@@ -123,6 +124,9 @@ impl Unit {
         let mut result = self.without_open();
         for (parameter, power) in self.open_factors() {
             let unit = unit_of(parameter).unwrap_or_else(|| Self::open(parameter.clone()));
+            if unit.reference().is_some() {
+                return None;
+            }
             result = result.multiply(&unit.power(*power)?)?;
         }
         Some(result)
@@ -130,12 +134,17 @@ impl Unit {
 
     /// The one unit parameter of the unit and the unit it must stand for to make the whole
     /// `found`: for `U2` and `km2`, `U` and `km`. `None` when the unit has no parameter or
-    /// several, which `found` alone cannot tell apart, or when no such unit exists.
+    /// several, which `found` alone cannot tell apart, when no such unit exists, or for a magnitude
+    /// with a reference, which no unit parameter stands for.
     #[must_use]
     pub fn solve(&self, found: &Self) -> Option<(&OpenUnit, Self)> {
         let [(parameter, power)] = self.open_factors() else {
             return None;
         };
+        // `U` in a definition adds and scales as every unit does, which a reference does not.
+        if found.reference().is_some() {
+            return None;
+        }
         let rest = found.divide(&self.without_open())?;
         let root = Exponent::new(power.denominator(), power.numerator())?;
         Some((parameter, rest.power(root)?))
