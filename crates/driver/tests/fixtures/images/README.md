@@ -28,6 +28,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `shapes.byn` | The program that draws the shapes and colours and compares, and tries `offset` and the errors |
 | `arcs.byn` | The program that draws those of `arcs.txt` and compares, and tries each kind of colour and the errors |
 | `photo_jobs.byn` | The program that changes one channel with `levels` and `curves` in every kind of mode, selects by whole numbers and prints bounds |
+| `shortcuts.byn` | The program that compares the shorter ways of layers, pasting, brushes, `threshold` and `resample` with the general ones |
 | `animations.byn` | The program that writes animations and their samples, which [`../../build/images_gif.rs`](../../build/images_gif.rs) reads back |
 | `record.py` | The script that writes `modes.txt` |
 | `record_files.py` | The script that writes `turns.txt` and `pages.txt` |
