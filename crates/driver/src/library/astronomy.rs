@@ -100,6 +100,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_models_parameter",
     "astrobaryon_models_peaks_2d",
     "astrobaryon_models_planes",
+    "astrobaryon_models_points",
     "astrobaryon_models_polynomial_2d",
     "astrobaryon_models_polynomials",
     "astrobaryon_models_powerlaws",

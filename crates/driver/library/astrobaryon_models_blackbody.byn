@@ -24,6 +24,7 @@ from astrobaryon import units as u
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_points import at_points
 from astrobaryon_models_text import text_black_body
 from astrobaryon_units_equivalencies import C, C_AA_S, H, K_B
 
@@ -98,6 +99,14 @@ def energies_in_hz(energies: Array[f64, 1], joule_in_unit: f64) -> Array[f64, 1]
 def usable(frequency: f64) -> bool:
     """Whether light can have `frequency`, in Hz: above 0 and finite."""
     return isfinite(frequency) and frequency > 0.0
+
+
+def all_usable(frequencies: Array[f64, 1]) -> bool:
+    """Whether light can have every one of `frequencies`, in Hz."""
+    for frequency in frequencies:
+        if not usable(frequency):
+            return False
+    return True
 
 
 def warn_invalid_light() -> None:
@@ -266,14 +275,9 @@ class BlackBodyNu(Struct, Fittable1DModel):
         Hz, in `erg / (cm2 Hz s sr)` as plain numbers, as `AstroPy`'s `evaluate` gives them
         during a fit. Gives an `AstropyUserWarning` for a frequency that is not above 0 and
         finite."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        whole = True
-        for k in range(x.shape[0]):
-            whole = whole and usable(x[k])
-            out[k] = per_frequency(x[k], temperature, scale)
-        if not whole:
+        if not all_usable(x):
             warn_invalid_light()
-        return out
+        return at_points(x, per_frequency, (temperature, scale))
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

@@ -16,6 +16,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -81,24 +82,17 @@ class Voigt1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The profile at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _voigt(
-                    x[i, j], self.x_0.value, self.amplitude_L.value, self.fwhm_L.value,
-                    self.fwhm_G.value,
-                )
-        return out
+        return at_grid(
+            x, _voigt,
+            (self.x_0.value, self.amplitude_L.value, self.fwhm_L.value, self.fwhm_G.value),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64,
     ) -> Array[f64, 1]:
         """The profile of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _voigt(x[k], x_0, amplitude_L, fwhm_L, fwhm_G)
-        return out
+        return at_points(x, _voigt, (x_0, amplitude_L, fwhm_L, fwhm_G))
 
     def fit_deriv(
         self, x: Array[f64, 1], x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64,
