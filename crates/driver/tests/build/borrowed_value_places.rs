@@ -172,6 +172,10 @@ const BUILT_INS_WITHOUT_PLACE: &[(&str, &[&str])] = &[
         "copies what it is given: the rows of frames, the name of a unit, a prompt",
         &["concat", "def_unit", "input"],
     ),
+    (
+        "makes a new array of numbers from numbers it reads",
+        &["cut", "qcut"],
+    ),
 ];
 
 /// The methods of a list, a dict and a set that no place calls.

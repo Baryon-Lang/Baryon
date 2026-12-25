@@ -327,13 +327,6 @@ def main() -> None:
   |               ^^^^^^^^^^^ not defined in this scope
   = note: dates are not built yet: keep ISO dates as `str`, which sort by time, and take the month with `Array([day[:7] for day in days])`
 
-error: undefined name `cut`
- --> main.byn:5:11
-  |
-5 |     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
-  |           ^^^ not defined in this scope
-  = note: not built yet: write a function that names the bin of one value, then `Array([bin(x) for x in a])`
-
 error: `DataFrame[a: f64, b: str, n: i64]` has no column `d`
  --> main.byn:4:8
   |
@@ -341,6 +334,13 @@ error: `DataFrame[a: f64, b: str, n: i64]` has no column `d`
   |        ^^^ not a column
   = note: its columns are `a`, `b`, `n`
   = note: a new column makes a new frame: `with_d = df.assign(d=...)`
+
+error: `cut` is not built yet
+ --> main.byn:5:11
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |           ^^^^^^^^^^^^^^^^^^ not built yet
+  = note: write a function that names the bin of one value, then `Array([bin(x) for x in a])`
 
 error: `Array` has no function `maximum`
  --> main.byn:5:31
