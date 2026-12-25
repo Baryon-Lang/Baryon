@@ -14,7 +14,7 @@ from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.table import MaskedColumn, QTable, Table
-from astropy.time import Time
+from astropy.time import Time, TimeDelta
 
 HERE = Path(__file__).parent
 
@@ -39,6 +39,46 @@ def write_several() -> None:
     fits.HDUList(hdus).writeto(HERE / "several.fits", overwrite=True)
     whole = (HERE / "several.fits").read_bytes()
     (HERE / "several.fits.gz").write_bytes(gzip.compress(whole, mtime=0))
+
+
+def write_counted() -> None:
+    """Writes tables of times that count from a date in their headers, as telescopes write them, and
+    prints the times: AstroPy's sum of the date and the intervals, since its `Table.read` overlooks
+    `MJDREFI`, `TIMEOFFS` and `TIMEZERO`."""
+    seconds = np.array([63072000.5, 473385602.123456, 750000000.000001])
+    days = np.array([1.25, 1000.123456789, 3000.0])
+    leap = np.array([0.0, 86400.5, 86402.0])
+    tables = {
+        "CHANDRA": ("TIME", seconds, "s", {"TIMESYS": "TT", "MJDREF": 50814.0, "TIMEZERO": 0.0}),
+        "NICER": ("TIME", seconds, "s", {
+            "TIMESYS": "TT", "MJDREFI": 56658, "MJDREFF": 7.775925925925930e-04, "TIMEZERO": -1.0,
+        }),
+        "BARY": ("TIME", days, "d", {
+            "TIMESYS": "TDB", "MJDREFI": 57000, "TIMEUNIT": "d", "TIMEOFFS": 0.5, "TIMEZERO": 99.0,
+        }),
+        "GTI": ("START", leap, "s", {"DATEREF": "2016-12-31T00:00:00"}),
+        "GPS": ("TIME", seconds, "s", {"TIMESYS": "GPS", "MJDREF": 44244.0}),
+        "MILLI": ("TIME", seconds, "ms", {"TIMESYS": "TT", "MJDREF": 50814.0}),
+    }
+    hdus = [fits.PrimaryHDU()]
+    for name, (column, values, unit, cards) in tables.items():
+        made = fits.Column(column, "D", unit=unit, array=values)
+        hdus.append(fits.BinTableHDU.from_columns([made], name=name))
+        hdus[-1].header.update(cards)
+    fits.HDUList(hdus).writeto(HERE / "counted.fits", overwrite=True)
+
+    after = TimeDelta(seconds, format="sec")
+    nicer = Time(56658, 7.775925925925930e-04, format="mjd", scale="tt")
+    dates = [
+        Time(50814.0, format="mjd", scale="tt") + after,
+        nicer + TimeDelta(-1.0, format="sec") + after,
+        Time(57000, format="mjd", scale="tdb") + TimeDelta(0.5, format="jd") + TimeDelta(days),
+        Time("2016-12-31T00:00:00", format="fits") + TimeDelta(leap, format="sec"),
+    ]
+    for times in dates:
+        print(times.scale, times.format)
+        for one in times:
+            print(one.iso, repr(float(one.jd1)), repr(float(one.jd2)))
 
 
 def write_times() -> None:
@@ -171,6 +211,7 @@ def main() -> None:
     parts.write(HERE / "parts.fits", overwrite=True)
 
     write_times()
+    write_counted()
     write_positions()
     write_several()
 

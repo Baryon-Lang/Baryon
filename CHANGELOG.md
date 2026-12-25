@@ -1970,6 +1970,8 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 - **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time
   and its scale, as AstroPy stores them, and read the dates other programs write
   ([reference](docs/reference/astrobaryon-table-fits.md#times-in-fits-files), roadmap 4.2.6.11).
+  Seconds that count from a date in the header, as Chandra and NICER write them, are read as times
+  too, with `MJDREFI`, `MJDREFF` and `TIMEZERO`, which AstroPy overlooks (roadmap 4.2.6.25).
 - **A column of sky positions in a FITS table**: `Table.read` and `Table.write` keep the frame,
   equinox, distances, motions and times of observation, as AstroPy stores them
   ([reference](docs/reference/astrobaryon-table-fits.md#positions-in-fits-files), roadmap 4.2.6.14).

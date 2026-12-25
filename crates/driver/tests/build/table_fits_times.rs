@@ -189,3 +189,71 @@ fn times_in_a_fits_file_keep_their_bits_and_scale() -> io::Result<()> {
     assert_eq!(written[0], fs::read(fixture("fits_units/times.fits"))?);
     Ok(())
 }
+
+/// Reads each table of `counted.fits` as times, then as plain numbers.
+const COUNTED: &str = r#"
+from astrobaryon import units as u
+from astrobaryon.table import Table
+from astrobaryon.time import Time
+
+
+class Event(Struct):
+    time: Time
+
+
+class Plain(Struct):
+    time: Quantity[u.s]
+
+
+def show(name: str, column: str) -> Raises[None, OSError]:
+    try:
+        events: DataFrame[Event] = Table.read("counted.fits", hdu=name, columns={"time": column})
+        print(events.time.scale, events.time.format)
+        for time in events.time:
+            print(time.iso, time.jd1, time.jd2)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name in ["CHANDRA", "NICER", "BARY", "GPS", "MILLI"]:
+        show(name, "TIME")
+    show("GTI", "START")
+    plain: DataFrame[Plain] = Table.read("counted.fits", hdu="NICER", columns={"time": "TIME"})
+    print(plain.time)
+    print(Table.info("counted.fits", hdu="NICER"))
+"#;
+
+/// What [`COUNTED`] prints.
+const COUNTED_PRINTED: &str = r"tt mjd
+2000-01-01 00:00:00.500 2451545.0 -0.499994212962963
+2013-01-01 00:00:02.123 2456294.0 -0.49997542296294817
+2021-10-07 13:20:00.000 2459495.0 0.05555555556659347
+tt mjd
+2016-01-01 00:01:06.684 2457389.0 -0.4992281944444445
+2029-01-01 00:01:08.307 2462138.0 -0.4992094044444296
+2037-10-07 13:21:06.184 2465339.0 0.05632157408511196
+tdb mjd
+2014-12-10 18:00:00.000 2457002.0 0.25
+2017-09-04 14:57:46.667 2458001.0 0.12345678899998802
+2023-02-25 12:00:00.000 2460001.0 0.0
+counted.fits: the column 'TIME' holds float64, not times; read it as that type and make a `Time` of it
+counted.fits: the column 'TIME' holds float64, not times; read it as that type and make a `Time` of it
+utc fits
+2016-12-31 00:00:00.000 2457754.0 -0.5
+2016-12-31 23:59:60.500 2457754.0 0.49999421302994174
+2017-01-01 00:00:01.000 2457755.0 -0.4999884259259259
+[6.30720005e+07 4.73385602e+08 7.50000000e+08] s
+counted.fits: 3 rows, 1 columns
+name  type     unit
+TIME  float64  s
+";
+
+/// Times that count from a date in the header have the bits of `AstroPy`'s sum of that date and the
+/// intervals, a day with a leap second too, and stay numbers for a field that is no `Time`.
+#[test]
+fn times_that_count_from_a_date_in_the_header_are_read() -> io::Result<()> {
+    let (printed, _) = run("fits-counted", COUNTED, &["fits_units/counted.fits"], &[])?;
+    assert_eq!(printed, COUNTED_PRINTED);
+    Ok(())
+}
