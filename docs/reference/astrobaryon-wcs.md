@@ -614,6 +614,38 @@ so `pix2foc` has AstroPy's bits. A pixel past the table's edge takes the edge's 
 - `Cutout2D` moves the tables with the corner of the cutout, so its pixels keep their places on the
   sky ([differences](#for-astropy-users)).
 
+A table can also be made by hand, from a flat field's or a calibration star's shifts say, and set
+on any `WCS` of two axes. `w.cpdis1` and `w.cpdis2` are the tables of `CPDISi`, `w.det2im1` and
+`w.det2im2` those of `D2IMDISi`, each `None` without one:
+
+```python
+from astrobaryon.wcs import WCS, DistortionLookupTable
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    shifts: Array[f32, 2] = Array([[0.0, 0.5], [0.0, 0.5]])
+    table = DistortionLookupTable(shifts, (1.0, 1.0), (1.0, 1.0), (100.0, 100.0))
+    print(table.get_offset(51.0, 1.0))
+    w.cpdis1 = table
+    x, y = w.pix2foc(Array([51.0, 101.0]), Array([1.0, 60.0]), 1)
+    print(x)
+    w.cpdis1 = None
+    print(w.has_distortion)
+```
+
+```text
+0.25
+[ 51.25 101.5 ]
+False
+```
+
+`DistortionLookupTable(data, crpix, crval, cdelt)` takes the shifts in pixels as an `Array[f32, 2]`,
+a row for each row of the image, then three `(x, y)` pairs: the table's reference element, counted
+from 1, the image pixel it stands for, counted from 1, and the pixels from one element to the next.
+`get_offset(x, y)` is the shift at one 1-based pixel. A table without elements panics when it is
+looked up, and a `WCS` of three axes with one raises `ValueError`.
+
 ### The distortion of survey cameras
 
 Images from DECam, PTF and many other wide-field cameras, solved with SCAMP, carry the *TPV*
@@ -774,7 +806,8 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `TPV`, and `TAN` with `PVi_5` or higher | The same | Not without `PVi_1`, with `CDELTi` other than 1 or with the latitude first |
 | The plate solution of a Digitized Sky Survey image | The same positions | AstroPy keeps the polynomial inside wcslib; here it is `w.sip`, so `wcs_pix2world` and `to_header()` leave it out as they do any distortion, and `all_pix2world` and `to_header(relax=True)` hold it |
 | `Cutout2D` of an image with lookup tables | The cutout's pixels keep their positions | AstroPy moves `CRPIX` and SIP and leaves the tables where they were, so a cutout's pixels take the shifts of others, wrong by up to twice the tables' size |
-| `WCS(header, hdul)`, `minerr=` | The same, from an open `HDUList` | `cpdis1`, `det2im1` and `DistortionLookupTable` are not fields: the tables are read, not built by hand |
+| `WCS(header, hdul)`, `minerr=` | The same, from an open `HDUList` | |
+| `DistortionLookupTable(...)`, `w.cpdis1`, `w.cpdis2`, `w.det2im1`, `w.det2im2` | The same | `data` is an `Array[f32, 2]`, as AstroPy's must be |
 | `minerr` above `CPERRi` | The table is left out | AstroPy raises `ValueError` or `MemoryError`: it leaves the cards to wcslib, which refuses them |
 | One `D2IMDISi` table without the other | `all_world2pix` goes back through it | AstroPy's `has_distortion` asks for both, so its way back leaves the one out |
 | `w.pixel_to_world(x_array, y_array)` | The same | None; `.each()` gives a list |

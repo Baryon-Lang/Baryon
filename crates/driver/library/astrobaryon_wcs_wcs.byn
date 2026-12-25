@@ -31,7 +31,9 @@ from astrobaryon_wcs_slice import cut_keywords, cut_sip, cut_tables, cuts
 from astrobaryon_wcs_solve import MANY, NoConvergence, failure, focal
 from astrobaryon_wcs_steps import to_offsets, to_world
 from astrobaryon_wcs_sub import sub_keywords
-from astrobaryon_wcs_tables import Tables, header_tables, moved_tables, refuse_tables
+from astrobaryon_wcs_tables import (
+    Tables, has_tables, header_tables, moved_tables, no_tables, refuse_tables,
+)
 from astrobaryon_wcs_types import is_spectral as spectrum_type
 from astrobaryon_wcs_write import wcs_header
 
@@ -61,7 +63,7 @@ class WCS(Struct):
     pixel_shape: tuple[int, int] | None  # `(NAXIS1, NAXIS2)`, None without or for a cube
     _sizes: list[int]  # each `NAXISi` of the header, 0 without
     sip: Sip | None  # the SIP distortion, None without one
-    _tables: Tables | None  # the lookup tables, None without one
+    _tables: Embed[Tables]  # the lookup tables, set as `w.cpdis1 = DistortionLookupTable(...)`
 
     def __init__(
         self, header: fits.Header, *, naxis: int | None = None, key: str = " ",
@@ -76,7 +78,7 @@ class WCS(Struct):
         prm, sip, sizes = header_system(header, naxis, key)
         self.wcs = prm
         self.sip = sip
-        self._tables = None
+        self._tables = no_tables()
         self.pixel_shape = _two(sizes)
         self._sizes = sizes
 
@@ -100,7 +102,7 @@ class WCS(Struct):
         set."""
         self.wcs = Wcsprm(naxis)
         self.sip = None
-        self._tables = None
+        self._tables = no_tables()
         self.pixel_shape = None
         self._sizes = [0] * naxis
 
@@ -192,7 +194,7 @@ class WCS(Struct):
     @property
     def has_distortion(self) -> bool:
         """Whether a distortion is present: the SIP polynomials or a lookup table."""
-        return self.sip is not None or self._tables is not None
+        return self.sip is not None or has_tables(self._tables)
 
     @property
     def array_shape(self) -> tuple[int, int] | None:
@@ -409,7 +411,7 @@ class WCS(Struct):
         """The world coordinates of the pixels `(x, y)`, counted from `origin`: 0 as in arrays,
         1 as in FITS. NaN for a pixel outside the projection's domain. Raises `ValueError` for
         a system that cannot transform (see `Wcsprm`). Cost: one pass over the points."""
-        return distorted_to_world(setup(self.wcs), None, None, x, y, origin)
+        return distorted_to_world(setup(self.wcs), None, no_tables(), x, y, origin)
 
     def wcs_pix2world(
         self, x: f64, y: f64, origin: int,

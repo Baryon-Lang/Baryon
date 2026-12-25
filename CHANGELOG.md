@@ -7,6 +7,12 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- `DistortionLookupTable` makes a lookup-table distortion by hand, and `w.cpdis1`, `w.cpdis2`,
+  `w.det2im1` and `w.det2im2` read or set those of a `WCS`
+  ([Lookup tables](docs/reference/astrobaryon-wcs.md#lookup-tables), roadmap 3.32.3).
+
 ### Speed
 
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
