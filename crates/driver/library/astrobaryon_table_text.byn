@@ -255,6 +255,25 @@ def text_cells(
     return (_data_of(file), bounded, factors, kinds, len(positions))
 
 
+def text_rows(
+    path: str, format: str
+) -> Raises[tuple[TableColumns, list[list[str]]], OSError | ValueError]:
+    """What the header of the table of text `path` says about its columns, and the texts of each of
+    its rows, empty where a value is missing: for a small table, which a program holds whole. Raises
+    as `text_cells` does."""
+    file = _open(path, format, "")
+    width = len(file.columns.names)
+    wanted = [1 for _ in range(width)]
+    fields = [0 for _ in range(2 * width)]
+    rows: list[list[str]] = []
+    while _row(path, file, wanted, fields):
+        texts: list[str] = []
+        for at in range(width):
+            texts.append(file.data[fields[2 * at] : fields[2 * at + 1]].decode())
+        rows.append(texts)
+    return (_columns_of(file), rows)
+
+
 def _kind_of(data: Array[u8, 1], start: int, end: int) -> int:
     """What the cell from `start` to `end`, which is not empty, holds, `_WHOLE` to `_TEXT`, or
     `_LARGE` for a whole number past an `i64`."""

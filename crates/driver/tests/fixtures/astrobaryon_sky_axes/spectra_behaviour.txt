@@ -1,0 +1,18 @@
+1 True True
+em.freq [GHz] 6
+1.422 1.424 1.426 1.428 1.430
+em.energy [keV] 0
+1 2 3 4 5 6
+ 0
+5025 5050 5075 5100
+'m' and 'GHz' are not convertible
+'furlong' did not parse as unit: At col 0, furlong is not a valid unit.  If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+Invalid format: dd:mm
+Invalid format: x.
+Invalid format: x.xy
+Invalid format: d.d
+Invalid format: 
+EllipticalFrame needs a longitude and a latitude
+RectangularFrame1D is for one axis, and the system has 2
+an angle is written in 'deg' or 'hourangle', not 'm'
+2° 4° 6° 8° 10°
