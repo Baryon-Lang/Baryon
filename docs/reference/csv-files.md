@@ -314,15 +314,19 @@ alone, when the file cannot be made or written.
 ## Cost
 
 The whole file is held in memory while its columns are built, with 16 bytes more for each
-cell of a column the schema names, and all of that is freed before `read_csv` returns. The
+cell of a column the schema names and 24 for one of `f64`, and all of that is freed before
+`read_csv` returns. The
 columns it gives are as large as the same columns built any other way. A column of `f32` or
 of a whole number type narrower than `i64` is read as `f64` or `i64` first, 8 bytes for each
 cell, and narrowed.
 
 A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs, and
 gives the same frame or the same error, naming the same row, as one read in order. Ten million rows
-of an `i64` and two `f64`, 424 MB, take 0.59 s on a machine with 4 cores and 1.8 s on one of them,
-where pandas 3.1.2 takes 0.20 s and 0.72 s. A million orders of eight columns, three of them of
+of an `i64` and two `f64`, 424 MB, take 0.42 s on a machine with 4 cores and 1.3 s on one of them,
+where pandas 3.1.2 takes 0.28 s and 1.1 s. The cells of a column of `f64` or `i64` become numbers
+as they are found, so the file's bytes are passed over once for all such columns. The columns of
+other types, and a file read with `nrows=`, `na_values=`, `thousands=` or `decimal=`, are read after
+the cells are found, one column at a time. A million orders of eight columns, three of them of
 `str`, 60 MB, take 0.12 s and 0.37 s, where pandas takes 0.07 s and 0.19 s. Two things keep part of
 the work on one core:
 

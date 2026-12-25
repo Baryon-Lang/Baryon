@@ -9,9 +9,11 @@
 //! this module calls it once for the file and once or more for each column the checker
 //! found in the frame's type:
 //!
-//! 1. `csv_cells(path, names, sep, missing, skip, limit, comment)` reads the file and finds
+//! 1. `csv_cells(path, names, sep, missing, skip, limit, comment, ahead)` reads the file and finds
 //!    the cells of the columns `names`, after `skiprows=` lines and for `nrows=` rows at most.
-//! 2. For a column of numbers or `bool`s, `csv_floats`, `csv_integers` or `csv_bools` reads
+//!    `ahead` names the columns of `f64` and `i64` whose numbers it reads as it finds them
+//!    (roadmap 3.14.11), which `csv_ready_floats` and `csv_ready_integers` then give.
+//! 2. For any other column of numbers or `bool`s, `csv_floats`, `csv_integers` or `csv_bools` reads
 //!    its cells, or the function of a narrower number type in `<std>/frame_csv_types.byn`.
 //!    With `thousands=` or `decimal=`, `csv_plain_numbers` first writes the cells of a column
 //!    of numbers in the form these read (the `csv_marks` module).
@@ -81,7 +83,8 @@ impl<'db> Builder<'db> {
         }
         let written = Rvalue::Aggregate(list(text), written);
         self.assign(Place::from(names), written, node);
-        let found = vec![self.bitmap_type(), self.csv_bounds_type()];
+        let ready = self.csv_floats_type();
+        let found = vec![self.bitmap_type(), self.csv_bounds_type(), ready];
         let cells = self.temporary(Type::new(self.db, TypeKind::Tuple(found)), node);
         let path = self.borrow(path);
         let sep = self.csv_character(node, "sep", ",");
@@ -92,7 +95,15 @@ impl<'db> Builder<'db> {
         let skip = self.csv_count(node, "skiprows", 0);
         let limit = self.csv_count(node, "nrows", i128::from(i64::MAX));
         let wanted = Place::from(names);
-        let given = [path, wanted, sep, missing, skip, limit, comment];
+        let ahead: String = columns
+            .iter()
+            .map(|column| {
+                self.csv_ahead(column, node)
+                    .map_or('-', |(letter, _)| letter)
+            })
+            .collect();
+        let ahead = self.csv_text(&ahead, node);
+        let given = [path, wanted, sep, missing, skip, limit, comment, ahead];
         let given = given.into_iter().map(Argument::Borrow).collect();
         if !self.csv_call("csv_cells", given, Place::from(cells), node) {
             return;
@@ -110,7 +121,13 @@ impl<'db> Builder<'db> {
             let position = self.held(int, position, node);
             let label = Place::from(names).project(Projection::Index(vec![position]));
             let at = (Place::from(position), count.clone());
-            let Some(column) = self.csv_column(cells, at, (label, column), node) else {
+            let built_ahead = self.csv_ahead(column, node);
+            let Some(column) = (match built_ahead {
+                Some((_, reader)) => {
+                    self.csv_ready_column(cells, at, (label, column, reader), node)
+                }
+                None => self.csv_column(cells, at, (label, column), node),
+            }) else {
                 self.forget();
                 return;
             };
