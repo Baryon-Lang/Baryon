@@ -254,7 +254,8 @@ def main() -> None:
 /// `Array.sort` gives the numbers at those positions to the bit. The arrays are numbers spread
 /// evenly, of very different sizes and signs, already in order, close together but for a few far
 /// away, which takes every pass, with both zeros, falling, falling in pairs of equal numbers
-/// (roadmap 1.14.51), and with NaN and infinities.
+/// (roadmap 1.14.51), and with NaN and infinities. The last length is divided into four parts
+/// (roadmap 1.14.68), and the numbers far away are outside the sample's dividers.
 #[test]
 fn numbers_sorted_by_their_bits_are_in_stable_order() {
     let program = "\

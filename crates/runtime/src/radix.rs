@@ -29,6 +29,10 @@ pub(crate) trait Keyed: Copy + PartialOrd {
     /// `reverse`; the same for `-0.0` and `0.0`; and the largest of all for every NaN, whichever
     /// way the sort goes.
     fn key(self, reverse: bool) -> u64;
+
+    /// Whether no float with other bits compares as equal to this one, or not at all: true for all
+    /// but `-0.0`, which equals `0.0`, and the NaNs.
+    fn told_by_value(self) -> bool;
 }
 
 /// Implements [`Keyed`] for the float `$float`, whose bits are a `$bits`.
@@ -48,6 +52,10 @@ macro_rules! keyed {
                 // negative ones the other way round. No infinity gives the key of a NaN.
                 let key = if bits & SIGN == 0 { bits | SIGN } else { !bits };
                 (if reverse { !key } else { key }).into()
+            }
+
+            fn told_by_value(self) -> bool {
+                !self.is_nan() && (self != 0.0 || self.is_sign_positive())
             }
         }
     };

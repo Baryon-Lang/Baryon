@@ -4,8 +4,9 @@
 //! Sorting takes the list's elements in place, as their address and count. Numbers and `bool`s
 //! go through one function that takes the element type as one of the `ELEMENT_*` constants of
 //! the `print_array` module; `str`s have their own, since each is two words that point to its
-//! bytes. Every sort is stable, as Python's is: equal elements keep their order, also when
-//! `reverse` is set, which compares the other way round rather than reversing the result.
+//! bytes. Every sort gives the stable order, as Python's does: equal elements keep their order,
+//! also when `reverse` is set. Equal integers have the same bits, and so do equal floats but for
+//! `-0.0` and `0.0`, so a list of them needs no stable sort to be in that order (roadmap 1.14.68).
 //!
 //! Floats sort with every NaN last, in either direction, as `numpy.sort` puts them (chief designer,
 //! 2026-11-10). Python's order with a NaN depends on where the NaN starts. `-0.0` and `0.0` are
@@ -25,9 +26,9 @@ use std::ffi::c_void;
 /// `reverse`. `element` is the element type, one of the `ELEMENT_*` constants for a `bool`, an
 /// integer or a float; a complex number has no order.
 ///
-/// It is a stable merge sort: O(n log n) comparisons, and a buffer of half the elements. Many
-/// floats in no order go through the `radix` sort instead, which is stable too: at most seven
-/// passes over them, and a buffer of as many.
+/// Cost: O(n log n) comparisons, and no buffer. Many floats in no order go through the `radix`
+/// sort instead: at most seven passes over them, and a buffer of as many. Fewer floats with a NaN
+/// or `-0.0` among them take a stable merge sort, with a buffer of half the elements.
 ///
 /// # Safety
 ///
@@ -63,10 +64,9 @@ pub unsafe extern "C" fn baryon_rt_sort(
     unsafe fn sort<T: Ord>(values: *mut c_void, count: i64, reverse: bool) {
         // SAFETY: the caller guarantees `count` initialized `T`s at `values`, unaliased.
         let values = unsafe { elements(values.cast::<T>(), count) };
+        values.sort_unstable();
         if reverse {
-            values.sort_by(|a, b| b.cmp(a));
-        } else {
-            values.sort();
+            values.reverse();
         }
     }
     // Each arm reads the elements as the type `element` names, as the caller guarantees they
@@ -207,11 +207,17 @@ impl Text {
 }
 
 /// Sorts `values` stably from the smallest, or from the largest when `reverse`, with every NaN
-/// last either way: many in no order by their bits, which gives the same result sooner, and the
-/// others by comparing them.
+/// last either way: many in no order by their bits, those whose equal ones cannot be told apart
+/// by a sort that need not be stable, which takes half the time, and the others by comparing
+/// them. Each gives the same result.
 fn sort_floats<T: radix::Keyed>(values: &mut [T], reverse: bool) {
     if radix::pays(values) {
         radix::sort(values, reverse);
+    } else if values.iter().all(|value| value.told_by_value()) {
+        values.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+        if reverse {
+            values.reverse();
+        }
     } else {
         compare_floats(values, reverse);
     }
@@ -252,6 +258,7 @@ unsafe fn elements<'a, T>(values: *mut T, count: i64) -> &'a mut [T] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::radix::Keyed;
 
     /// Sorts `values` of the type `element` names through the exported function.
     #[allow(unsafe_code, reason = "calls the exported function")]
@@ -327,6 +334,35 @@ mod tests {
             let bits = |values: Vec<f32>| values.into_iter().map(f32::to_bits).collect::<Vec<_>>();
             let by_bits = sorted(short.clone(), ELEMENT_F32, reverse);
             assert_eq!(bits(by_bits), bits(compared));
+        }
+    }
+
+    #[test]
+    fn numbers_sort_as_a_stable_sort_puts_them() {
+        let steps = (0..2000_u64).map(|at| at.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let mut whole: Vec<i64> = steps.map(|bits| bits.cast_signed() >> 40).collect();
+        whole.extend([i64::MIN, -1, 0, 1, i64::MAX]);
+        let mut floats: Vec<f64> = (0..2000).map(|at| f64::from(at * 7 % 1000 - 500)).collect();
+        floats.extend([f64::INFINITY, 5e-324, -5e-324, f64::NEG_INFINITY]);
+        assert!(floats.iter().all(|value| value.told_by_value()));
+        for count in [0, 1, 9, 40, 1000, 2004] {
+            for reverse in [false, true] {
+                let some = whole[2005 - count..].to_vec();
+                let mut compared = some.clone();
+                compared.sort_by(|a, b| if reverse { b.cmp(a) } else { a.cmp(b) });
+                assert_eq!(sorted(some, ELEMENT_I64, reverse), compared);
+                let mut some = floats[2004 - count..].to_vec();
+                for last in [None, Some(-0.0), Some(f64::NAN)] {
+                    some.extend(last);
+                    let mut compared = some.clone();
+                    compare_floats(&mut compared, reverse);
+                    let bits = |values: Vec<f64>| -> Vec<u64> {
+                        values.into_iter().map(f64::to_bits).collect()
+                    };
+                    let result = sorted(some.clone(), ELEMENT_F64, reverse);
+                    assert_eq!(bits(result), bits(compared));
+                }
+            }
         }
     }
 

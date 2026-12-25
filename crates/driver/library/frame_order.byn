@@ -20,7 +20,10 @@ rows, see `bench/dataframe/README.md`.
 group starts in the sorted rows. `<std>/frame_sums.byn` holds that grouping's sums.
 """
 
-from radix_order import float_keys, integer_keys, ordered_by_bits, sorted_by_bits
+from radix_order import (
+    float_keys, float_values, integer_keys, integer_values, ordered_by_bits, sorted_by_bits,
+    told_by_bits,
+)
 
 
 def _merged[T: Number](
@@ -187,17 +190,21 @@ def ordered_integers(
 
 def sorted_values[T: Number](values: Array[T, 1]) -> Array[T, 1]:
     """A new array of `values` in the rising order `ordered` puts them in, NaN last. The compiler
-    calls `sorted_floats` for `f64` in its place."""
+    calls `sorted_floats` for `f64` and `sorted_integers` for `i64` in its place."""
     return values[ordered(values, Array.arange(0, len(values), 1), True)]
 
 
 def sorted_floats(values: Array[f64, 1]) -> Array[f64, 1]:
     """`sorted_values` of floats, by their bits and without their positions: two thirds of the
     time. Where a `-0.0` or a NaN needs its position to keep its bits, as `sorted_values` does."""
-    result = sorted_by_bits(values)
-    if result is not None:
-        return result
+    if told_by_bits(values):
+        return sorted_by_bits(values, float_keys, float_values)
     return values[ordered_floats(values, Array.arange(0, len(values), 1), True)]
+
+
+def sorted_integers(values: Array[i64, 1]) -> Array[i64, 1]:
+    """`sorted_values` of integers, by their bits and without their positions: half the time."""
+    return sorted_by_bits(values, integer_keys, integer_values)
 
 
 def ordered_flags(
