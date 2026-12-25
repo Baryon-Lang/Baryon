@@ -57,6 +57,10 @@ each may carry new features as well as fixes.
 - `DistortionLookupTable` makes a lookup-table distortion by hand, and `w.cpdis1`, `w.cpdis2`,
   `w.det2im1` and `w.det2im2` read or set those of a `WCS`
   ([Lookup tables](docs/reference/astrobaryon-wcs.md#lookup-tables), roadmap 3.32.3).
+- `WCSAxes` of a system of one axis plots a spectrum with its wavelengths, frequencies or velocities
+  below it, AstroPy's `RectangularFrame1D`, and `ax.coords[0].set_format_unit("Angstrom")` writes
+  them in any unit of their kind ([A spectrum](docs/reference/astrobaryon-sky-axes.md#a-spectrum),
+  roadmap 4.2.10.8).
 
 ### Fixed
 
