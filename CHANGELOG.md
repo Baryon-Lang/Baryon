@@ -166,6 +166,11 @@ each may carry new features as well as fixes.
   where they took 0.56 s, 1.3 s on one core where they took 2.0 s, and a file of a thousand rows
   takes half the time. pandas 3.1 takes 0.28 s and 1.1 s
   ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.11).
+- Faster: `groupby`, `drop_duplicates` and `unique` by a key the rows are in order of already, with
+  the same results: with 300,000 rows of 150,000 floats on one core, `unique` takes 1.5 ms, from 6,
+  and a `mean` 6, from 14. For shuffled floats in 30,000 to 100,000 groups a `mean` takes half the
+  time on one core and as long on four
+  ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.65).
 
 ### Added
 
