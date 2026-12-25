@@ -472,6 +472,10 @@ The compiler, or an error when the program runs, says what to write.
   is J2000, where it was `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
   `c.pm_lon_coslat`, in an ecliptic or offset frame, are quantities, where they were plain numbers
   in every frame (roadmap 4.2.18.39).
+- **Six library functions can no longer be handed to another function by their name alone**:
+  `fft.fft`, `fft.ifft`, `integrate.trapezoid`, `interpolate.splev`, `interpolate.interpn` and
+  `byplot.subplots` have a second form now, for more dimensions or other arguments. Write
+  `use(lambda y: trapezoid(y), x)` for `use(trapezoid, x)`, and the same for `f = trapezoid`.
 
 ### Fixed
 
@@ -870,7 +874,8 @@ Each entry ends with the issues it closes and who found them.
 - Found and fixed in code new since 0.5.0, before any release had it. Memory safety: an array of
   texts stored over an element of a list or a dict (#2966), `next` over a generator (#2976), a
   copied slice of what a call gives (#3179) and an in-place operator on an item of a class (#3181).
-  Wrong results: a dragged control after its window lost the keyboard (#2771), gray DDS files from
+  Wrong results: `df.price.value_counts()` counted another column or stopped the build (#3371), a
+  dragged control after its window lost the keyboard (#2771), gray DDS files from
   Pillow (#2809), `os.path.exists` of a file with `/.` after its name (#2880), infinite pixels in
   `ccdproc` (#2889, #2890), a NaN given to `linprog`, `milp` and `nnls` (#2905), `odeint` past a
   `tcrit` (#2931), `stats.bootstrap` with infinities (#3080), `Table.info` of cells with underscores
@@ -898,9 +903,9 @@ Each entry ends with the issues it closes and who found them.
 
 ### Bugs fixed
 
-This release fixes 151 bugs, each named with who found it at the end of its entry under Fixed:
-memory safety 8; wrong results 81; crashes, hangs and leaks 29; compile errors and messages 20;
-documentation 3; tests and tools 10. Found by Neon 12, Claude 139.
+This release fixes 152 bugs, each named with who found it at the end of its entry under Fixed:
+memory safety 8; wrong results 82; crashes, hangs and leaks 29; compile errors and messages 20;
+documentation 3; tests and tools 10. Found by Neon 12, Claude 140.
 
 ### Language and built-ins
 
@@ -2941,8 +2946,11 @@ documentation 3; tests and tools 10. Found by Neon 12, Claude 139.
 - The median of a group that holds one value above 9e307 is infinite (#3168).
 - `truncnorm.var` loses digits on a very narrow interval, and `hypergeom.median` can be one off at
   a tie (#3218). Some SciPy functions take arguments that SciPy refuses (#3217).
-- A function with several forms refuses a list that mixes whole numbers and floats,
-  `minimum=[0, 0.5]`. Write each number with a point (#2777).
+- `sum_labels` and `center_of_mass` of `ndimage` take a label of -1 for every label above 0, and
+  stop the program at labels in the billions, as in 0.5.0 (#3316). `images.stacking.stack` ignores
+  the `grow` of a `SigmaClip` (#3223), and `rotate` of a 16-bit gray picture can take the pixel
+  beside the right one, for a few pixels (#3345). A FITS table that claims 2**63 - 1 columns keeps
+  `Table.read` busy without end (#3346).
 - A few forms pass `baryon check` and then stop the build: a `defaultdict` of lists of a struct
   with `__del__` (#2936), a generic value called through a `__call__` that changes it (#2903), a
   trait method's default argument through a type parameter (#2729), and a unit's physical type
