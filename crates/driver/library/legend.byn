@@ -8,7 +8,8 @@ program cannot, so a program's own `legend.byn` is never hidden by it.
 lays it out from the axes' artists and draws it.
 """
 
-from artist import Artist, Kind, View, is_area, is_line, pixel_or, scatter_edge
+from artist import Artist, Kind, View, is_area, is_bars, is_based, is_line, pixel_or, scatter_edge
+from bars import bar_sides
 from backend_bases import RendererBase
 from math import isfinite
 
@@ -147,7 +148,7 @@ def _draw_sample[R: RendererBase](
     """Draws the sample of `artists[index]`, `20 * em` points long from `start` and centred on the
     height `middle`."""
     artist = artists[index].copy()
-    if artist.kind == Kind.BARS or is_area(artist.kind):
+    if is_bars(artist.kind) or is_area(artist.kind):
         renderer.draw_rectangle(
             start, middle - 3.5 * em, 20.0 * em, 7.0 * em, artist.color, artist.alpha, artist.edge,
             artist.linewidth, False,
@@ -251,6 +252,16 @@ def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
             if artist.kind == Kind.CONTOUR or artist.kind == Kind.FILLED:
                 continue
             px, py = view.points(artist)
+            if is_based(artist.kind):
+                x0, y0, x1, y1 = bar_sides(artist, view)
+                for i in range(len(x0)):
+                    if not (isfinite(x1[i] - x0[i]) and isfinite(y1[i] - y0[i])):
+                        continue  # not drawn
+                    apart_x = min(x0[i], x1[i]) >= right or max(x0[i], x1[i]) <= left
+                    apart_y = min(y0[i], y1[i]) >= bottom or max(y0[i], y1[i]) <= top
+                    if not apart_x and not apart_y:
+                        badness += 1
+                continue
             crossed = False
             for i in range(len(px)):
                 if artist.kind == Kind.BARS:

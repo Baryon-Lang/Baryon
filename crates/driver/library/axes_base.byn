@@ -45,6 +45,7 @@ class AxesBase(Struct):
     line_colors: int  # how many colors of the cycle `plot` has taken
     patch_colors: int  # how many `scatter`, `bar` and `hist` have taken, from their own cycle
     categories: list[str]  # the names given as x, each at its place in the list
+    _rows: list[str]  # the names given as y, by `barh`
     grid_x: GridLines | None  # the lines drawn up from the x axis's ticks, `None` for none
     grid_y: GridLines | None  # the lines drawn across from the y axis's ticks, `None` for none
     xticks: Ticks | None  # the x axis's ticks when `set_xticks` fixes them
@@ -126,7 +127,7 @@ class AxesBase(Struct):
         markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
     ) -> None:
         """`plot` over named categories, as `bar` places them."""
-        at = self._places(x)
+        at = self._places(x, True)
         self.plot(at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
 
     def plot(
@@ -457,23 +458,27 @@ class AxesBase(Struct):
         if axis != "x":
             self.grid_y = lines if visible else None
 
-    def _places(self: InOut[Self], names: list[str]) -> Array[f64, 1]:
-        """Where each of `names` falls on the x axis, as matplotlib places text given as x: the
-        first name ever given at 0, each new one at the next whole number, and a name given
-        before where it was. The x axis is then ticked at every name. Costs one look through the
-        names known for each one given."""
+    def _places(self: InOut[Self], names: list[str], along_x: bool) -> Array[f64, 1]:
+        """Where each of `names` falls on the x axis, or on the y axis, as matplotlib places text
+        given for numbers: the first name ever given at 0, each new one at the next whole number,
+        and a name given before where it was. The axis is then ticked at every name. Costs one look
+        through the names known for each one given."""
+        known = self.categories.copy() if along_x else self._rows.copy()
         places = Array.zeros(len(names))
         for i in range(len(names)):
             place = 0
-            while place < len(self.categories) and self.categories[place] != names[i]:
+            while place < len(known) and known[place] != names[i]:
                 place += 1
-            if place == len(self.categories):
-                self.categories.append(names[i].copy())
+            if place == len(known):
+                known.append(names[i].copy())
             places[i] = f64(place)
-        every = Array.zeros(len(self.categories))
-        for i in range(len(every)):
-            every[i] = f64(i)
-        self.xticks = make_ticks(every, self.categories)
+        ticks = make_ticks(Array([f64(i) for i in range(len(known))]), known)
+        if along_x:
+            self.xticks = ticks
+            self.categories = known
+        else:
+            self.yticks = ticks
+            self._rows = known
         return places
 
     def _color(self: InOut[Self], color: str, line: bool) -> str:
@@ -492,7 +497,7 @@ class AxesBase(Struct):
 def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
-        [], [], "", 12.0, "", "", None, None, 0, 0, [], None, None, None, None, 0.0,
+        [], [], "", 12.0, "", "", None, None, 0, 0, [], [], None, None, None, None, 0.0,
         ((1.0, 1.0), (1.0, 1.0)), Slant(), Slant(), False, False, False, False, True, False, False,
         False, False, False,
     )

@@ -6,7 +6,7 @@ cannot, so a program's own `axes_contours.byn` is never hidden by it.
 """
 
 from artist import Artist, Kind
-from axes_marks import AxesMarks, axes_marks
+from axes_bars import AxesBars, axes_bars
 from colors import to_hex
 from contour import contour_levels, contour_set, counted, plane
 from contour_labels import LevelLabels, format_levels, percent_levels
@@ -21,9 +21,9 @@ class ContourSet(Struct):
 
 
 class AxesContours(Struct):
-    """An `AxesMarks` with contour lines. Make an empty one with `axes_contours()`."""
+    """An `AxesBars` with contour lines. Make an empty one with `axes_contours()`."""
 
-    base: Embed[AxesMarks]  # the lines, steps, bands, titles, ranges, scales and ticks
+    base: Embed[AxesBars]  # bars and stems, and all that `AxesMarks` holds
 
     def contour(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
@@ -190,4 +190,4 @@ def _chosen(CS: ContourSet, levels: Array[f64, 1]) -> Array[f64, 1]:
 
 def axes_contours() -> AxesContours:
     """An `AxesContours` with nothing drawn."""
-    return AxesContours(axes_marks())
+    return AxesContours(axes_bars())
