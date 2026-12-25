@@ -103,6 +103,8 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- `deblend_sources` takes four fifths of the time on one core and three fifths on four, with the same
+  labels ([benchmark](bench/photutils/README.md), roadmap 4.7.85).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
