@@ -62,6 +62,13 @@ class Exchange(Struct):
             case None:
                 return "No picture is copied yet."
 
+    def turn_to(self: InOut[Self], opened: Editor, editor: Editor) -> None:
+        """`opened` takes the place of `editor`. When either has a colour profile, what was copied
+        comes from the clipboard alone from then on, where it is in the colours of a screen."""
+        if opened.profile is not None or editor.profile is not None:
+            self.own = None
+            self.sent = Array.zeros(0, dtype=u8)
+
     def _is_own(self, data: Array[u8, 1]) -> bool:
         """Whether the clipboard's `data` is what this program put there."""
         return len(data) == len(self.sent) and (data == self.sent).all()

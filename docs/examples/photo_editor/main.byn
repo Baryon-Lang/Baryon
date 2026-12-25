@@ -341,7 +341,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             path = gui.open_file(ui, "Open a picture", endings=endings)
             if path is not None:
                 try:
-                    editor = Editor.open(path)
+                    opened = Editor.open(path)
+                    exchange.turn_to(opened, editor)
+                    editor = opened
                     said = "Opened as plain layers." if editor.is_simplified else ""
                     view = gui.view()
                     everything = True
