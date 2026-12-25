@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### What may need a change in your program
 
+- **A `defaultdict` whose values cannot be copied is an error in the check**, such as one of a class
+  with `__del__`, also where the program only stores into it (#2936). Give the class a method
+  `copy`, or use a plain `dict`.
 - **Left-out boxes of `Background2D` use every known box that ties.** Where known boxes are exactly
   as near as the tenth, all of them count, as in Photutils 3.2.0; one of them did, so a left-out box
   and the map around it can move by a few percent. `ShepardIDWInterpolator` does the same, and its
@@ -16,8 +19,9 @@ each may carry new features as well as fixes.
   brightest pixel is at the edge of its box is the ordinary centroid with its errors, not that pixel
   with errors of NaN
   ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.74).
-- **A file of your own called `shlex.byn`, `calendar.byn`, `html.byn` or `colorsys.byn`** has the
-  name of a standard module now. Rename the file, and the imports of it; the error names the file.
+- **A file of your own called `calendar.byn`, `cmath.byn`, `colorsys.byn`, `html.byn`, `json.byn`,
+  `shlex.byn` or `tempfile.byn`** has the name of a standard module now. Rename the file, and the
+  imports of it; the error names the file.
 - A plot label with two dollar signs, such as `"$5 to $6"`, is now read as a formula, as in
   matplotlib. Write `r"\$5 to \$6"` for the signs themselves. The powers of ten beside a
   logarithmic axis move by up to 0.8 points, to where matplotlib draws them.
@@ -66,8 +70,6 @@ each may carry new features as well as fixes.
 - `images.stacking.stack` raises `ValueError` for a `SigmaClip` with `grow`, which it ignored
   without a word: the values beside a clipped one are those of other frames there
   ([#3223](https://github.com/Baryon-Lang/Baryon/issues/3223), found by Claude, roadmap 4.9.10.8).
-- `timedelta / timedelta` gives Python's last digit for spans of more than 285 years too
-  ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude).
 - One `timedelta` divided by another is rounded as Python rounds it, however long the two are: past
   285 years the last digit could differ
   ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude, roadmap 1.9.2250).
@@ -113,6 +115,28 @@ each may carry new features as well as fixes.
 - `rotate` of a 16-bit grey picture with `NEAREST` gives Pillow's pixels. Now and then it took the
   pixel next to the right one, where a place lay almost on the line between two
   ([#3345](https://github.com/Baryon-Lang/Baryon/issues/3345), found by Claude, roadmap 4.8.76).
+- `hyperu` of `special` keeps its digits for an a below 0 that is not whole with b far from 1, where
+  it could lose every one: `hyperu(-33.07, 138.0, 42.2)` was 13 powers of ten too large. Its
+  stated range now goes down to an a of −150, from −35
+  ([the ranges](docs/reference/special-ranges.md), roadmap 3.18.56).
+- A bytes literal, `b"abc"`, is an error of `baryon check` that says what to write,
+  `"abc".encode()`, where it passed the check and stopped the build. There is no `bytes` type yet
+  ([#3358](https://github.com/Baryon-Lang/Baryon/issues/3358), found by Claude, roadmap 1.9.2257).
+- `df.price.value_counts()` counts the column `price`, as `df["price"].value_counts()` does. For a
+  name longer than one letter it stopped the build or, in a frame that also has a column `ric`,
+  counted that one ([#3371](https://github.com/Baryon-Lang/Baryon/issues/3371), found by Claude,
+  roadmap 1.9.2259).
+- `json.dumps({**settings, "n": 1})` writes the joined dict, where a dict written in the call took no
+  `**` ([#3366](https://github.com/Baryon-Lang/Baryon/issues/3366), found by Claude, roadmap
+  1.9.2258).
+- `json.dumps` of a set is an error that names `sorted(names)`, where it wrote names that hold
+  `[null]` ([#3374](https://github.com/Baryon-Lang/Baryon/issues/3374), found by Claude, roadmap 1.9.2258).
+- `argmax` and `argmin` of an array of dates or spans build, and its `sum`, `prod` and `dot`, which
+  passed the check and stopped the build, are errors that say what to write
+  ([#3373](https://github.com/Baryon-Lang/Baryon/issues/3373), found by Claude).
+- `special.betainc` and `betaincc` keep about one more digit where one shape is far larger than the
+  other: `betaincc(751.5, 1e15, 8.3078e-13)` was 1e-13 off. No slower
+  ([the ranges](docs/reference/special-ranges.md), roadmap 3.18.57).
 
 ### Python's modules
 
@@ -157,6 +181,18 @@ each may carry new features as well as fixes.
   own function or variable of either name keeps it. pandas's default, which names the intervals in a
   column of categories, is an error that shows `map` with a dict
   ([Intervals](docs/reference/column-methods.md#intervals), roadmap 3.13.71).
+- `df.groupby("shop")["sold"].agg(["mean", "std"])`, `.agg("mean")` and
+  `.agg(lambda s: s.max() - s.min())`, which `apply` takes too: one chosen column reduced by names or
+  by a function of the program. A function called for 100,000 groups of a million rows takes 80 ms,
+  where pandas 3.1.2 takes 5.5 s
+  ([Reductions of one column](docs/reference/dataframe-operations.md#reductions-of-one-column),
+  roadmap 3.13.75).
+- `df.sort_values` takes pandas's `ignore_index=` and `kind=`, and `df.drop_duplicates` takes
+  `ignore_index=`, so a line written for pandas builds. They change nothing: a frame's rows are always
+  numbered from 0 and its sort is stable
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.76).
+- `df.groupby("shop").agg(spread=("price", spread))`: a function defined with `def` in place of a
+  reduction's name ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.77).
 
 ### Numerics: SciPy's modules
 
@@ -542,6 +578,21 @@ each may carry new features as well as fixes.
   `seek`, `tell` and `truncate` with Python's names, and `for line in memory:`. Writing and reading a
   million short lines takes as long as in Python
   ([the `io` module](docs/reference/python-modules.md#io), roadmap 1.7.163).
+- `signal` has `zoom_fft` and `czt`, the spectrum between two frequencies as finely as asked,
+  `envelope`, `argrelextrema`, `medfilt2d`, `vectorstrength`, `unique_roots`, `max_len_seq` and
+  `czt_points`, with SciPy's names and results
+  ([reference](docs/reference/signal-spectra.md#close-to-one-frequency), roadmap 3.36.10).
+- **`path.open(mode)`** on a `Path`, for `open(path, mode)`: `with path.open("w") as out:`
+  ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.164).
+- **Any item of a tuple, and slices of one.** `names[i % 3]` reads a tuple of one type at a position
+  that only the running program knows, and `a.shape[1:]`, `t[:-1]` and `t[::-1]` give a new tuple,
+  as in Python. Both passed `baryon check` and then stopped the build
+  ([Positions and slices](docs/reference/collection-types.md#positions-and-slices),
+  [#3357](https://github.com/Baryon-Lang/Baryon/issues/3357), found by Claude, roadmap 1.9.2257).
+- [`image.regular_polygon`](docs/reference/images.md#drawing), a triangle, a square, a hexagon or any
+  polygon of equal sides on a circle, with Pillow's pixels (roadmap 4.8.77).
+- `ax.streamplot(X, Y, U, V)` draws the lines a flow or a field follows, in one color or colored
+  and widened by values along them ([Streamlines](docs/reference/plot-fields.md#streamlines)).
 
 ## 1.0.0: programs that keep building
 

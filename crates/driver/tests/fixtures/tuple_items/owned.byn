@@ -1,0 +1,65 @@
+def label(which: tuple[str, str], i: int) -> str:
+    return which[i]
+
+
+def longest(rows: list[tuple[str, int]]) -> str:
+    best = (rows[0][0].copy(), rows[0][1])
+    for row in rows:
+        if row[1:] > best[1:]:
+            best = (row[0].copy(), row[1])
+    return best[0].copy()
+
+
+class Grid(Struct):
+    shape: tuple[int, int, int]
+    names: tuple[str, str]
+
+    def inner(self) -> tuple[int, int]:
+        return self.shape[1:]
+
+    def name(self, i: int) -> str:
+        return self.names[i]
+
+
+def turn() -> int:
+    print("turn")
+    return 1
+
+
+def make() -> tuple[str, str]:
+    print("make")
+    return ("x" * 30, "y" * 30)
+
+
+def pick[T: Copy](items: tuple[T, T], i: int) -> T:
+    return items[i]
+
+
+def main() -> None:
+    data: Array[u8, 1] = Array([137, 80])
+    print(data)
+    print(label(("a" * 40, "b" * 40), 1), longest([("a", 1), ("b", 5), ("c", 2)]))
+    g = Grid((2, 3, 4), ("first" * 9, "second" * 9))
+    print(g.inner(), g.name(1), g.names[:1], g.shape[turn()])
+    print(make()[turn()], make()[1:], make()[::-1])
+    a = Array.zeros(g.shape[1:])
+    print(a.shape, pick((1.5, 2.5), 1))
+    held: tuple[float | None, float | None] = (1.5, None)
+    for i in range(2):
+        value = held[i]
+        if value is not None:
+            print(value + 1.0)
+        print(held[i])
+    words = ("p" * 20, "q" * 20)
+    out: list[str] = []
+    for i in range(4):
+        out.append(words[i % 2])
+        text = words[i % 2]
+        text = words[(i + 1) % 2]
+        if i == 2:
+            continue
+        out.append(text)
+    print(out)
+    small: u8 = 1
+    print(words[small], (10, 20, 30)[small] + 1)
+    words2 = words[::-1]

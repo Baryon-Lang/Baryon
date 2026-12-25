@@ -89,6 +89,27 @@ def write_counted() -> None:
             print(one.iso, repr(float(one.jd1)), repr(float(one.jd2)))
 
 
+def write_far() -> None:
+    """Writes tables whose times count from a date in their headers to a day that no date can name, in
+    the second row or for the header's own date, and one with NaN for a missing time."""
+    tables = {
+        "UTC": ([1.0, 1e17], {"MJDREF": 50814.0}),
+        "TT": ([1.0, -1e17], {"TIMESYS": "TT", "MJDREF": 50814.0}),
+        # A day that has a date but no leap seconds, which ERFA has from 4800 BC on.
+        "EARLY": ([1.0, (-68560.0 - 2450814.5) * 86400.0], {"MJDREF": 50814.0}),
+        "START": ([1.0, 2.0], {"MJDREF": 1e17}),
+        "ADDED": ([1.0, 2.0], {"MJDREF": 50814.0, "TIMEZERO": 1e17}),
+        "MISSING": ([1.0, np.nan], {"MJDREF": 50814.0}),
+    }
+    hdus = [fits.PrimaryHDU()]
+    for name, (values, cards) in tables.items():
+        column = fits.Column(name="TIME", format="D", array=np.array(values), unit="s")
+        hdu = fits.BinTableHDU.from_columns([column], name=name)
+        hdu.header.update(cards)
+        hdus.append(hdu)
+    fits.HDUList(hdus).writeto(HERE / "far.fits", overwrite=True)
+
+
 def write_times() -> None:
     """Writes the tables with columns of times, and prints what AstroPy reads from them."""
     rng = np.random.default_rng(7)
@@ -220,6 +241,7 @@ def main() -> None:
 
     write_times()
     write_counted()
+    write_far()
     write_positions()
     write_several()
 

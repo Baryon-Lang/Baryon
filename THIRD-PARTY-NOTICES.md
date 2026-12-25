@@ -530,6 +530,8 @@ part of SciPy, under the BSD 3-clause license whose text is given under
 | [`crates/driver/library/signal_lombscargle.byn`](crates/driver/library/signal_lombscargle.byn) | `lombscargle` with weights and a floating mean, from `_spectral_py.py` |
 | [`crates/driver/library/signal_resampling.byn`](crates/driver/library/signal_resampling.byn) | `resample`, `resample_poly`, `decimate` and `hilbert`, from `_signaltools.py` |
 | [`crates/driver/library/signal_systems.byn`](crates/driver/library/signal_systems.byn) | `TransferFunction`, `step`, `impulse` and `lsim`, from `_ltisys.py` and `_lti_conversion.py` |
+| [`crates/driver/library/signal_measures.byn`](crates/driver/library/signal_measures.byn) | `envelope`, `argrelextrema`, `vectorstrength`, `unique_roots` and `max_len_seq` with its table of taps, from `_signaltools.py`, `_peak_finding.py` and `_max_len_seq.py` |
+| [`crates/driver/library/signal_zoom.byn`](crates/driver/library/signal_zoom.byn) | `czt`, `czt_points` and `zoom_fft`, from `_czt.py` |
 | [`crates/driver/library/signal_waves.byn`](crates/driver/library/signal_waves.byn) | The test waves, from `_waveforms.py` |
 
 ## SciPy's integrate (solve_ivp)
@@ -1097,6 +1099,7 @@ tables of 256 colors as bytes.
 | [`crates/driver/library/cm.byn`](crates/driver/library/cm.byn) | The colors of nine colormaps, recorded from matplotlib |
 | [`crates/driver/library/axes_base.byn`](crates/driver/library/axes_base.byn) | What every axes holds, its ranges, scales and ticks, after `axes/_base.py` |
 | [`crates/driver/library/axes_fields.byn`](crates/driver/library/axes_fields.byn) | Images, contours, meshes and arrows, after `axes/_axes.py` |
+| [`crates/driver/library/streamplot.byn`](crates/driver/library/streamplot.byn) | How a flow's lines are followed, spaced and given arrows, from `streamplot.py` |
 | [`crates/driver/library/axes_marks.byn`](crates/driver/library/axes_marks.byn) | Steps, bands, segments and text, after `axes/_axes.py` |
 
 matplotlib's license, and the one its older parts are under:
@@ -2719,7 +2722,8 @@ mechanisms:
 
 `images` follows Pillow 13.0.0's `src/libImaging/Draw.c` step for step to choose the pixels of a
 line, a rectangle and an ellipse (roadmap 4.6.5.4), and of an arc, a chord, a slice of a pie and a
-polygon (roadmap 4.8.62), its `ImageDraw.py` for a rectangle with round corners (roadmap 4.8.72),
+polygon (roadmap 4.8.62), its `ImageDraw.py` for a rectangle with round corners (roadmap 4.8.72)
+and the corners of a regular polygon (roadmap 4.8.77),
 and its `Paste.c`, `Blend.c`, `Filter.c`, `BoxBlur.c`, `UnsharpMask.c`, `ModeFilter.c` and
 `Chops.c`, and `ImageFilter.py`, `ImageOps.py` and `ImageEnhance.py`, for the filters and tools of
 its own names (roadmap 4.8.38 and 4.8.39). The steps in which `Image.reduce` and
@@ -2731,7 +2735,7 @@ Pillow is under the MIT-CMU license below.
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/images_shapes.byn`](crates/driver/library/images_shapes.byn) | The lines, rectangles, ellipses and the polygon behind a wide line |
-| [`crates/driver/library/images_arcs.byn`](crates/driver/library/images_arcs.byn) | The arcs, chords, slices of a pie, the outline of a polygon and the rectangle with round corners |
+| [`crates/driver/library/images_arcs.byn`](crates/driver/library/images_arcs.byn) | The arcs, chords, slices of a pie, the outline of a polygon, the corners of a regular one and the rectangle with round corners |
 | [`crates/driver/library/images_paste.byn`](crates/driver/library/images_paste.byn) | A colour filled in through a mask |
 | [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
 | [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |

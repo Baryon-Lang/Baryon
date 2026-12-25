@@ -10,7 +10,7 @@
 //! arguments of any such call.
 
 use crate::builder::Builder;
-use crate::frame_groups::REDUCTIONS;
+use crate::frame_groups::{BY_FUNCTION, REDUCTIONS};
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -98,6 +98,9 @@ impl<'db> Builder<'db> {
         let function = self.tree.child(node, Role::Function)?;
         let method = self.tree.child(function, Role::Attribute)?;
         let method = self.text_of(method);
+        if let Some(reductions) = self.column_reductions(node) {
+            return Some(reductions);
+        }
         if method != "agg" {
             let how = numbered(method)?;
             let read = made.iter().map(|new| (node, new.name.clone(), how));
@@ -132,8 +135,13 @@ impl<'db> Builder<'db> {
                 .children_with(self.keyword_value(argument), Role::Item)
                 .collect();
             let (&read, &how) = (pair.first()?, pair.get(1)?);
-            let how = numbered(self.written_text(how))?;
-            reductions.push((argument, self.written_text(read).to_owned(), how));
+            let read = self.written_text(read).to_owned();
+            // A function of the program is worked out for the values of each group.
+            if self.transforming(how).is_some() {
+                reductions.push((how, read, BY_FUNCTION));
+                continue;
+            }
+            reductions.push((argument, read, numbered(self.written_text(how))?));
         }
         Some(reductions)
     }
@@ -455,13 +463,17 @@ impl<'db> Builder<'db> {
             .unwrap_or(argument)
     }
 
-    /// The text the string literal `node` writes, without its quotes.
+    /// The name or the choice `node` writes: the text of a string literal without its quotes, and
+    /// that of a name as it stands, `price` in `df.price.value_counts()`.
     pub(crate) fn written_text(&self, node: NodeId) -> &'db str {
         let text = self.text_of(node);
+        if self.tree.kind(node) != SyntaxKind::StringLiteral {
+            return text;
+        }
         text.get(1..text.len().saturating_sub(1)).unwrap_or(text)
     }
 
-    /// The column of `columns` that the string literal `node` names, with its position in
+    /// The column of `columns` that `node`, a string literal or a name, gives, with its position in
     /// the tuple that stores the frame.
     pub(crate) fn named_column(
         &self,
