@@ -13,7 +13,7 @@ in `THIRD-PARTY-NOTICES.md`.
 
 from astrobaryon_wcs_prm import Wcsprm, copied
 from astrobaryon_wcs_sip import Sip
-from astrobaryon_wcs_tables import Lookup, Tables
+from astrobaryon_wcs_tables import DistortionLookupTable, Tables
 
 
 class Cut(Struct, Copy):
@@ -22,6 +22,11 @@ class Cut(Struct, Copy):
     start: int  # the first pixel taken, counted from 0
     step: int  # how many pixels one new pixel stands for
     size: int  # how many are taken, 0 when the axis's size is not known
+
+
+def one(index: int) -> slice:
+    """The slice of the one pixel or plane `index`, counted from the end when negative."""
+    return slice(index, None) if index == -1 else slice(index, index + 1)
 
 
 def cuts(view: list[slice], sizes: list[int], numpy_order: bool) -> Raises[list[Cut], ValueError]:
@@ -132,19 +137,19 @@ def _scaled(terms: Array[f64, 2] | None, across: f64, up: f64, own: f64) -> Arra
     return made
 
 
-def cut_tables(tables: Tables | None, taken: list[Cut]) -> Tables | None:
-    """The lookup tables `tables` in the pixels of the part `taken`, or None."""
-    if tables is None:
-        return None
+def cut_tables(tables: Tables, taken: list[Cut]) -> Tables:
+    """The lookup tables `tables` in the pixels of the part `taken`."""
     return Tables(
-        detector_x=_cut_table(tables.detector_x, taken, 0),
-        detector_y=_cut_table(tables.detector_y, taken, 1),
-        optics_x=_cut_table(tables.optics_x, taken, 0),
-        optics_y=_cut_table(tables.optics_y, taken, 1),
+        det2im1=_cut_table(tables.det2im1, taken, 0),
+        det2im2=_cut_table(tables.det2im2, taken, 1),
+        cpdis1=_cut_table(tables.cpdis1, taken, 0),
+        cpdis2=_cut_table(tables.cpdis2, taken, 1),
     )
 
 
-def _cut_table(table: Lookup | None, taken: list[Cut], axis: int) -> Lookup | None:
+def _cut_table(
+    table: DistortionLookupTable | None, taken: list[Cut], axis: int,
+) -> DistortionLookupTable | None:
     """The table `table` of shifts along the axis `axis` in the pixels of the part `taken`."""
     if table is None:
         return None
@@ -154,5 +159,5 @@ def _cut_table(table: Lookup | None, taken: list[Cut], axis: int) -> Lookup | No
         table.cdelt[0] / float(taken[0].step), table.cdelt[1] / float(taken[1].step)
     )
     if taken[axis].step != 1:
-        made.shifts /= f32(taken[axis].step)
+        made.data /= f32(taken[axis].step)
     return made

@@ -68,6 +68,9 @@ into the source's.
 `match_to_catalog_3d` and `search_around_3d` compare positions in space rather than directions:
 [Matching in space](sky-functions.md#matching-in-space).
 
+To join two tables on their positions, `join_skycoord` makes the column to join on:
+[Joining on near positions](astrobaryon-table.md#joining-on-near-positions).
+
 ## How it matches
 
 Each position becomes a unit vector, and SciPy's k-d tree, the [`spatial`](spatial.md) module's,
