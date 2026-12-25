@@ -9,104 +9,96 @@ each may carry new features as well as fixes.
 
 ### Added
 
-- **Pull a layer about**: `Editor.move_layer((right, down))` of
+  **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
-  undo, and the example photo editor has a tool for it (roadmap 4.8.78).
-- **Write on a picture**: the example photo editor puts a text of any size on a layer of its own,
-  and `Editor.add_layer(name, image, at)` does so with any picture
+  undo, and the example photo editor has a tool for it (roadmap 4.8.78). **Write on a picture**: the
+  example photo editor puts a text of any size on a layer of its own, and `Editor.add_layer(name,
+  image, at)` does so with any picture
   ([reference](docs/reference/image-editing.md#a-picture-or-a-text-as-a-layer), roadmap 4.8.79).
-- **Levels, curves and the other filters tried on the picture**: the example photo editor shows a
+  **Levels, curves and the other filters tried on the picture**: the example photo editor shows a
   filter's settings beside the picture, which follows them until Keep or Drop, with a chart of the
-  dark and the light pixels. `Editor.replace(image, same_step=True)` puts one try in the
-  place of the last ([reference](docs/reference/image-editing.md#filters), roadmap 4.8.81).
-- **Cut, copy and paste**: `Editor.cut()`, `copied()` and `paste(cutout)` of
+  dark and the light pixels. `Editor.replace(image, same_step=True)` puts one try in the place of
+  the last ([reference](docs/reference/image-editing.md#filters), roadmap 4.8.81). **Cut, copy and
+  paste**: `Editor.cut()`, `copied()` and `paste(cutout)` of
   [`images.editing`](docs/reference/image-editing.md#cut-copy-and-paste) take what is selected of a
   layer, its soft edge too, to a layer of its own, in the same picture or another. The example photo
-  editor has them in its Edit menu (roadmap 4.8.82).
-- **Layer masks**: an `Editor` keeps the masks of an `.xcf` file, makes one from a selection, lets a
-  brush, a fill or a filter change it, and applies or removes it
-  ([reference](docs/reference/image-editing.md#masks), roadmap 4.8.83). The example photo editor has
-  this in its Layer menu.
-- **Scaling and turning one layer**: `editor.transform_layer(transform)` of `images.editing` scales,
-  turns, slants or mirrors a layer, or what is selected of it, with soft edges
+  editor has them in its Edit menu (roadmap 4.8.82). **Layer masks**: an `Editor` keeps the masks of
+  an `.xcf` file, makes one from a selection, lets a brush, a fill or a filter change it, and
+  applies or removes it ([reference](docs/reference/image-editing.md#masks), roadmap 4.8.83). The
+  example photo editor has this in its Layer menu. **Scaling and turning one layer**:
+  `editor.transform_layer(transform)` of `images.editing` scales, turns, slants or mirrors a layer,
+  or what is selected of it, with soft edges
   ([reference](docs/reference/image-editing.md#scaling-and-turning-a-layer), roadmap 4.8.84). The
   example photo editor does it by handles in the picture. `gui.View` has `lines`, drawn over the
-  picture without changing it ([reference](docs/reference/gui.md#large-pictures)).
-- **Retouching a layer with a brush**: after `editor.begin()` of `images.editing`, `clone`, `heal`,
-  `dodge`, `smudge`, `blur` and `sharpen` go on with a stroke as `paint` does, a piece at a time
+  picture without changing it ([reference](docs/reference/gui.md#large-pictures)). **Retouching a
+  layer with a brush**: after `editor.begin()` of `images.editing`, `clone`, `heal`, `dodge`,
+  `smudge`, `blur` and `sharpen` go on with a stroke as `paint` does, a piece at a time
   ([reference](docs/reference/image-editing.md#retouching), roadmap 4.8.85). The example photo
-  editor has them as the tool Retouch.
-- **Selecting as in GIMP** in the example photo editor: one tool for boxes, ellipses, free lines and
-  areas of one colour. Shift adds to what is selected, Control takes from it, a pull inside moves
-  it, and a menu lets it grow or shrink ([reference](docs/reference/gui.md#large-pictures), roadmap
-  4.8.86).
-- **The clipboard**: `Window.copy_text`, `copy_png`, `pasted_text` and `pasted_png` of `window`
-  exchange text and pictures with other programs, on Linux and on a Mac
+  editor has them as the tool Retouch. **Selecting as in GIMP** in the example photo editor: one
+  tool for boxes, ellipses, free lines and areas of one colour. Shift adds to what is selected,
+  Control takes from it, a pull inside moves it, and a menu lets it grow or shrink
+  ([reference](docs/reference/gui.md#large-pictures), roadmap 4.8.86). **The clipboard**:
+  `Window.copy_text`, `copy_png`, `pasted_text` and `pasted_png` of `window` exchange text and
+  pictures with other programs, on Linux and on a Mac
   ([reference](docs/reference/window.md#the-clipboard), roadmap 4.8.99). The example photo editor
-  copies and pastes pictures with them.
-- **Selecting in text fields**: `ui.text_field` and `ui.spin_box` of `gui` select with Shift, the
-  mouse or Control and A, and copy, cut and paste ([reference](docs/reference/gui.md#the-keyboard),
-  roadmap 4.8.99). `ui.is_typing()` says whether these keys are for a text.
-- **Bucket fill**: `Editor.fill(color, area)` fills a selection of its own, such as
-  `Selection.region`, all that looks like a place
+  copies and pastes pictures with them. **Selecting in text fields**: `ui.text_field` and
+  `ui.spin_box` of `gui` select with Shift, the mouse or Control and A, and copy, cut and paste
+  ([reference](docs/reference/gui.md#the-keyboard), roadmap 4.8.99). `ui.is_typing()` says whether
+  these keys are for a text. **Bucket fill**: `Editor.fill(color, area)` fills a selection of its
+  own, such as `Selection.region`, all that looks like a place
   ([reference](docs/reference/image-editing.md#a-part-of-the-picture), roadmap 4.8.87). The example
   photo editor has it as the tool Fill, and beside it Gradient, which a pull of the mouse lays.
-- **Texts that stay texts**: `editor.add_text(Text("Vega", size=48.0))` of `images.editing` writes
+  **Texts that stay texts**: `editor.add_text(Text("Vega", size=48.0))` of `images.editing` writes
   on a layer of its own, and `text()` and `change_text` change its words, size, colour, font and
   place later ([reference](docs/reference/image-editing.md#texts), roadmap 4.8.88).
   `images.fonts.installed_fonts()` names the fonts of the computer. The tool Write of the example
-  photo editor does both.
-- `Editor.merge_down()` and `Editor.flatten()` of `images.editing` make one layer of two, or of all
+  photo editor does both. `Editor.save` of `images.editing` keeps what is clear in PNG, TIFF and
+  other files with room for it, where it laid the picture on black
+  ([reference](docs/reference/image-editing.md#files), roadmap 4.8.100). `Editor.merge_down()` and
+  `Editor.flatten()` of `images.editing` make one layer of two, or of all
   ([reference](docs/reference/image-editing.md#layers), roadmap 4.8.106). The Layer menu of the
-  example photo editor has both.
-- `Editor.limit_steps(memory)` and `steps_memory` of `images.editing` say how much memory the steps
-  for `undo` may take, 2 GB if not set, and how much they do
-  ([reference](docs/reference/image-editing.md#steps), roadmap 4.8.89).
-- Every method of a cosmology that takes a redshift also takes an array of them, `cosmo.H(z)`,
-  `cosmo.critical_density(z)` and `cosmo.comoving_volume(z)` among them, as in AstroPy
-  ([Many redshifts at once](docs/reference/astrobaryon-cosmology.md#many-redshifts-at-once),
-  roadmap 4.2.8.4).
-- `default_cosmology.get()` and `default_cosmology.validate("WMAP9")` in `astrobaryon.cosmology`
+  example photo editor has both. `Editor.limit_steps(memory)` and `steps_memory` of `images.editing`
+  say how much memory the steps for `undo` may take, 2 GB if not set, and how much they do
+  ([reference](docs/reference/image-editing.md#steps), roadmap 4.8.89). Every method of a cosmology
+  that takes a redshift also takes an array of them, `cosmo.H(z)`, `cosmo.critical_density(z)` and
+  `cosmo.comoving_volume(z)` among them, as in AstroPy ([Many redshifts at
+  once](docs/reference/astrobaryon-cosmology.md#many-redshifts-at-once), roadmap 4.2.8.4).
+  `default_cosmology.get()` and `default_cosmology.validate("WMAP9")` in `astrobaryon.cosmology`
   ([Cosmology](docs/reference/astrobaryon-cosmology.md#making-a-cosmology), roadmap 4.2.8.5).
-- `fits.TableHDU.from_columns` makes a FITS text table of a list of columns with the formats `"A8"`,
+  `fits.TableHDU.from_columns` makes a FITS text table of a list of columns with the formats `"A8"`,
   `"I6"`, `"F8.3"`, `"E15.7"` and `"D25.17"`, each at a `start` of its own if it says one, or of the
-  columns of a binary table: AstroPy's file byte for byte, in half its time
-  ([Making an ASCII table](docs/reference/fits-tables.md#making-an-ascii-table), roadmap 4.2.5.12).
-- `fits.tabledump` writes a FITS table as text files to edit, AstroPy's byte for byte, and
-  `fits.tableload` makes a table of them again
-  ([A table as text files](docs/reference/fits-tables.md#a-table-as-text-files-to-edit), roadmap
-  4.2.5.13).
-- `join_skycoord` and `join_distance`, from `astrobaryon.table`, number the rows of two tables whose
-  positions or numbers are near each other, so that `merge` joins on them: AstroPy's numbers, five to
-  seven times as fast
-  ([Joining on near positions](docs/reference/astrobaryon-table.md#joining-on-near-positions), roadmap
-  4.2.6.27).
-- `cosmo.write("lcdm.mrt")` writes a cosmology as a machine-readable table of the AAS journals,
-  AstroPy's file byte for byte, and `Cosmology.read` reads one
-  ([Cosmologies in files](docs/reference/astrobaryon-cosmology.md#cosmologies-in-files), roadmap
-  4.2.8.6).
-- `cube[0]`, `cube[0, :, :]` and `cube[:, y, x]` of a `WCS` give the system of one plane or of the
-  spectrum at one pixel, for up to four axes
-  ([One plane or one spectrum](docs/reference/astrobaryon-wcs.md#one-plane-or-one-spectrum), roadmap
-  3.32.2).
-- `DistortionLookupTable` makes a lookup-table distortion by hand, and `w.cpdis1`, `w.cpdis2`,
-  `w.det2im1` and `w.det2im2` read or set those of a `WCS`
-  ([Lookup tables](docs/reference/astrobaryon-wcs.md#lookup-tables), roadmap 3.32.3).
-- `WCSAxes` of a system of one axis plots a spectrum with its wavelengths, frequencies or velocities
-  below it, AstroPy's `RectangularFrame1D`, and `ax.coords[0].set_format_unit("Angstrom")` writes
-  them in any unit of their kind ([A spectrum](docs/reference/astrobaryon-sky-axes.md#a-spectrum),
-  roadmap 4.2.10.8).
-- `t.plot_date` and `Time(20103.5, format="plot_date")`, the days from 1970 at which Matplotlib
-  places dates ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.7).
-- `SkyCoord` takes more of the forms AstroPy's guide shows: texts and plain numbers with a frame
-  object, `SkyCoord("1h12m43.2s", "+1d12m43s", frame=Galactic())`, a distance and motions beside one
-  text, `l=` and `b=` as texts, two arrays of plain numbers, a longitude beside a quantity, and a
-  list of positions, `SkyCoord([vega, altair])`; `FK4(obstime="J1992.21")` takes its time as text
-  ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.18.75).
-- `u.Quantity([1, 2.5], u.m)` and `u.h.to(u.s, [1, 2])` take a list, and `u.Quantity` a list of
-  quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
-  writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
-  ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+  columns of a binary table: AstroPy's file byte for byte, in half its time ([Making an ASCII
+  table](docs/reference/fits-tables.md#making-an-ascii-table), roadmap 4.2.5.12). `fits.tabledump`
+  writes a FITS table as text files to edit, AstroPy's byte for byte, and `fits.tableload` makes a
+  table of them again ([A table as text
+  files](docs/reference/fits-tables.md#a-table-as-text-files-to-edit), roadmap 4.2.5.13).
+  `join_skycoord` and `join_distance`, from `astrobaryon.table`, number the rows of two tables whose
+  positions or numbers are near each other, so that `merge` joins on them: AstroPy's numbers, five
+  to seven times as fast ([Joining on near
+  positions](docs/reference/astrobaryon-table.md#joining-on-near-positions), roadmap 4.2.6.27).
+  `cosmo.write("lcdm.mrt")` writes a cosmology as a machine-readable table of the AAS journals,
+  AstroPy's file byte for byte, and `Cosmology.read` reads one ([Cosmologies in
+  files](docs/reference/astrobaryon-cosmology.md#cosmologies-in-files), roadmap 4.2.8.6). `cube[0]`,
+  `cube[0, :, :]` and `cube[:, y, x]` of a `WCS` give the system of one plane or of the spectrum at
+  one pixel, for up to four axes ([One plane or one
+  spectrum](docs/reference/astrobaryon-wcs.md#one-plane-or-one-spectrum), roadmap 3.32.2).
+  `DistortionLookupTable` makes a lookup-table distortion by hand, and `w.cpdis1`, `w.cpdis2`,
+  `w.det2im1` and `w.det2im2` read or set those of a `WCS` ([Lookup
+  tables](docs/reference/astrobaryon-wcs.md#lookup-tables), roadmap 3.32.3). `WCSAxes` of a system
+  of one axis plots a spectrum with its wavelengths, frequencies or velocities below it, AstroPy's
+  `RectangularFrame1D`, and `ax.coords[0].set_format_unit("Angstrom")` writes them in any unit of
+  their kind ([A spectrum](docs/reference/astrobaryon-sky-axes.md#a-spectrum), roadmap 4.2.10.8).
+  `t.plot_date` and `Time(20103.5, format="plot_date")`, the days from 1970 at which Matplotlib
+  places dates ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.7). `SkyCoord` takes more
+  of the forms AstroPy's guide shows: texts and plain numbers with a frame object,
+  `SkyCoord("1h12m43.2s", "+1d12m43s", frame=Galactic())`, a distance and motions beside one text,
+  `l=` and `b=` as texts, two arrays of plain numbers, a longitude beside a quantity, and a list of
+  positions, `SkyCoord([vega, altair])`; `FK4(obstime="J1992.21")` takes its time as text ([Sky
+  coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.18.75). `u.Quantity([1, 2.5], u.m)`
+  and `u.h.to(u.s, [1, 2])` take a list, and `u.Quantity` a list of quantities, `[60.0 * u.s, 1.0 *
+  u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])` writes a quantity in the base
+  units named, and `u.Unit("")` is the unit of a plain number ([Units of
+  measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
 
 ### Fixed
 

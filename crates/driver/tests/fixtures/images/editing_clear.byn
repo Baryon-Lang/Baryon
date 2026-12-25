@@ -1,0 +1,39 @@
+"""What `Editor.save` keeps of a picture that is clear in part, by format (roadmap 4.8.100)."""
+
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def pixel(image: Image, x: int) -> Raises[list[int], ValueError]:
+    """Red, green, blue and alpha at `x` of the first row."""
+    samples = image.convert("RGBA").to_array(u8)
+    return [int(samples[0, x, k]) for k in range(4)]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    # Red all through, red half through, and clear.
+    editor = Editor.from_layers([], (6, 4))
+    editor.fill("#ff0000", Selection.rectangle(editor.size, (0, 0, 2, 4)))
+    editor.fill("#ff000080", Selection.rectangle(editor.size, (2, 0, 4, 4)))
+    endings = ["png", "PNG", "tif", "tiff", "bmp", "tga", "qoi", "pam", "sgi", "ico", "gif", "jpg", "ppm", "xpm"]
+    for ending in endings:
+        editor.save(f"part.{ending}")
+        image = Image.open(f"part.{ending}")
+        if ending == "jpg":
+            print(ending, image.mode, pixel(image, 5)[3])
+        else:
+            print(ending, image.mode, pixel(image, 0), pixel(image, 2), pixel(image, 5))
+    again = Editor.open("part.png")
+    print("opened:", bool((again.flat == editor.flat).all()), pixel(again.layers[0].image, 2))
+
+    # Nothing is clear any more, so the file has no alpha.
+    editor.choose(0)
+    editor.fill("#0000ff")
+    editor.save("whole.png")
+    print("whole:", Image.open("whole.png").mode, pixel(Image.open("whole.png"), 5))
+    look = editor.look()
+    look.visible = False
+    editor.change_look(look)
+    editor.save("hidden.png")
+    print("hidden:", Image.open("hidden.png").mode, pixel(Image.open("hidden.png"), 5))
