@@ -378,25 +378,31 @@ fn the_example_photo_editor_cuts_and_pastes() -> io::Result<()> {
     let night = screen.colors([places[0], places[2]])?;
     screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
     wait_for(&screen, [places[0]], [yellow])?;
+    // A tool's row in the list turns blue once it is chosen, and only then may the mouse draw.
     let steps = [
         // Select a box around the middle of the stroke, and cut it out.
         (
-            "mousemove 60 269 click 1 mousemove 460 280 mousedown 1 mousemove 540 320 mouseup 1 \
-             key ctrl+x",
+            269,
+            "mousemove 460 280 mousedown 1 mousemove 540 320 mouseup 1 key ctrl+x",
             [night[0], yellow, night[1]],
         ),
-        ("key ctrl+v", [yellow, yellow, night[1]]),
+        (269, "key ctrl+v", [yellow, yellow, night[1]]),
         // Pull what was pasted down.
         (
-            "mousemove 60 365 click 1 mousemove 500 300 mousedown 1 mousemove 500 360 mouseup 1",
+            365,
+            "mousemove 500 300 mousedown 1 mousemove 500 360 mouseup 1",
             [night[0], yellow, yellow],
         ),
         (
+            365,
             "key ctrl+z key ctrl+z key ctrl+z",
             [yellow, yellow, night[1]],
         ),
     ];
-    for (action, expected) in steps {
+    let blue = [38, 102, 204];
+    for (tool, action, expected) in steps {
+        screen.act(&format!("mousemove 60 {tool} click 1"))?;
+        assert_eq!(wait_for(&screen, [(240, tool)], [blue])?, [blue]);
         screen.act(action)?;
         let found = wait_for(&screen, places, expected)?;
         assert_eq!(found, expected, "after {action}");
