@@ -8,7 +8,7 @@ the lines that bound the shape. `images_shapes` says what a span is, and
 `THIRD-PARTY-NOTICES.md` has Pillow's license.
 """
 
-from math import cos, floor, fmod, isfinite, pi, sin, sqrt
+from math import cos, floor, fmod, isfinite, pi, radians, sin, sqrt
 
 from images_shapes import Span, add_span, ellipse_spans, polygon_spans, rectangle_spans, ring
 from images_shapes import thin_line, wide_line
@@ -226,6 +226,42 @@ def rounded_spans(
 def _filled(box: tuple[int, int, int, int], size: tuple[int, int]) -> list[Span]:
     """The pixels of the rectangle `box`, none when its edges are the wrong way round."""
     return rectangle_spans(box, None, size) if box[0] <= box[2] else []
+
+
+def regular_corners(
+    circle: tuple[f64, f64, f64], sides: int, rotation: f64
+) -> Raises[list[tuple[int, int]], ValueError]:
+    """The corners of a polygon of so many equal `sides` on a `circle`, the column and the row of
+    its centre and its radius. The first is the lower left one, turned `rotation` degrees
+    counterclockwise, and the others follow counterclockwise. A place is rounded to two decimals and
+    then cut to a whole number.
+
+    # Errors
+
+    `ValueError` for fewer than three sides, a radius that is not above 0, a rotation that is not
+    finite, and a corner more than 2147483647 pixels away.
+    """
+    column, row, radius = circle
+    if sides < 3:
+        raise ValueError("n_sides should be an int > 2")
+    if not radius > 0.0:
+        raise ValueError("bounding_circle radius should be > 0")
+    if not isfinite(rotation):
+        raise ValueError("an angle must be finite")
+    if not abs(column) + abs(row) + radius <= 2147483647.0:
+        raise ValueError("a place or a width is at most 2147483647")
+    step = 360.0 / float(sides)
+    angle = (270.0 - 0.5 * step) + rotation
+    corners: list[tuple[int, int]] = []
+    for _ in range(sides):
+        turn = radians(360.0 - angle)
+        corners.append(
+            (int(round(radius * cos(turn) + column, 2)), int(round(radius * sin(turn) + row, 2)))
+        )
+        angle += step
+        if angle > 360.0:
+            angle -= 360.0
+    return corners
 
 
 def check_radius(radius: f64) -> Raises[None, ValueError]:

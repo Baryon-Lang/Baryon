@@ -579,6 +579,8 @@ each may carry new features as well as fixes.
   as in Python. Both passed `baryon check` and then stopped the build
   ([Positions and slices](docs/reference/collection-types.md#positions-and-slices),
   [#3357](https://github.com/Baryon-Lang/Baryon/issues/3357), found by Claude, roadmap 1.9.2257).
+- [`image.regular_polygon`](docs/reference/images.md#drawing), a triangle, a square, a hexagon or any
+  polygon of equal sides on a circle, with Pillow's pixels (roadmap 4.8.77).
 
 ## 1.0.0: programs that keep building
 
