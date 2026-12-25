@@ -9,7 +9,7 @@ from stats_densities import binomial_probability
 from stats_results import SignificanceResult, side
 
 # The most tables with the same sums that are gone through one by one: a search costs more there.
-SHORT: Final = 30
+SHORT: Final = 40
 
 
 class Chi2ContingencyResult(Struct):
