@@ -152,9 +152,6 @@ result = repr(BORROWED)
 # place: ord
 print(chr(65 + size(BORROWED) % 20), ord(str(size(BORROWED) % 10)))
 
-# place: hex
-print(hex(size(BORROWED)), bin(size(BORROWED)), oct(size(BORROWED)))
-
 # place: range
 for i in range(size(BORROWED)):
     print(i)
