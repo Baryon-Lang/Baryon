@@ -48,9 +48,6 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::Slice => self.slice_value(place, node),
             SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
-            SyntaxKind::Subscript if self.is_copied_from_tuple(node) => {
-                self.copy_from_tuple(place, ty, node);
-            }
             SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
             SyntaxKind::Name if self.is_class_value(node) => {
                 self.assign(place, Rvalue::Aggregate(ty, Vec::new()), node);
@@ -72,6 +69,9 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::Subscript if self.is_text_subscript(node) => {
                 self.text_subscript(place, node);
+            }
+            SyntaxKind::Subscript if self.is_copied_from_tuple(node) => {
+                self.copy_from_tuple(place, ty, node);
             }
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => {
                 let operand = self.operand(node);

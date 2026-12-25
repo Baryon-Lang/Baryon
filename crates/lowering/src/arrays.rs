@@ -398,7 +398,7 @@ impl<'db> Builder<'db> {
     /// computed from the lengths, or from the type.
     pub(crate) fn is_array_attribute(&self, node: NodeId) -> bool {
         if self.tree.kind(node) == SyntaxKind::Subscript {
-            // `a.shape[i]` and `a.shape[1:]` read the tuple itself (the `tuple_items` module).
+            // `a.shape[i]` and `a.shape[1:]` read the tuple itself (the `items_of_tuples` module).
             let constant = self
                 .tree
                 .child(node, Role::Index)

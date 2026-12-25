@@ -68,7 +68,7 @@ impl<'db> Body<'db> {
 
     /// The item `node` of a tuple of `items` that the constant `index` names, counting from the end
     /// when it is negative, as in Python (roadmap 1.9.442); an error when the constant is past
-    /// either end. An `index` that is no constant is the `tuple_items` module's. A
+    /// either end. An `index` that is no constant is the `items_of_tuples` module's. A
     /// negative index on a tuple with an unpacked part, `tuple[f64, *Ts]`, is an error too.
     pub(super) fn item_at(
         &mut self,

@@ -133,6 +133,7 @@ mod initializer_calls;
 mod initializers;
 mod integrate;
 mod item_equality;
+mod items_of_tuples;
 mod iterable_lists;
 mod joining;
 mod kept_copies;
@@ -226,7 +227,6 @@ mod text;
 mod text_arrays;
 mod text_columns;
 mod text_tables;
-mod tuple_items;
 mod unbuilt_builtins;
 mod unchanging;
 mod unhandled;
@@ -387,7 +387,7 @@ struct Body<'db> {
     /// The tuple displays read as lists: those `Array(...)` is given (the `arrays` module).
     listed_tuples: BTreeSet<NodeId>,
     /// The slices of tuples and the items at positions known only when the program runs, checked
-    /// so far. Each is a new value, though it is written as a place (the `tuple_items` module).
+    /// so far. Each is a new value, though it is written as a place (the `items_of_tuples` module).
     copied_items: BTreeSet<NodeId>,
     /// The generator expressions whose value the program keeps: those `next` is given (the
     /// `generators` module). `sum`, `any` and `all` only read theirs.

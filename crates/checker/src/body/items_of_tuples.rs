@@ -104,8 +104,8 @@ impl<'db> Body<'db> {
     /// error for a number that is not known or that lies past either end.
     fn positions_taken(&mut self, slice: NodeId, count: usize) -> Option<Vec<usize>> {
         let length = i128::try_from(count).ok()?;
-        let step = self.range_number(slice, Role::Step)?.unwrap_or(1);
-        if step == 0 {
+        let stride = self.range_number(slice, Role::Step)?.unwrap_or(1);
+        if stride == 0 {
             self.lowerer.error(
                 slice,
                 "the step of a slice cannot be 0",
@@ -136,7 +136,7 @@ impl<'db> Body<'db> {
                 written
             });
         }
-        let (first, end) = if step > 0 {
+        let (first, end) = if stride > 0 {
             (0, length)
         } else {
             (length - 1, -1)
@@ -146,15 +146,15 @@ impl<'db> Body<'db> {
         let start = start.map_or(
             first,
             |start| {
-                if step < 0 { start.min(first) } else { start }
+                if stride < 0 { start.min(first) } else { start }
             },
         );
         let stop = stop.unwrap_or(end);
         let mut positions = Vec::new();
         let mut at = start;
-        while (step > 0 && at < stop) || (step < 0 && at > stop) {
+        while (stride > 0 && at < stop) || (stride < 0 && at > stop) {
             positions.push(usize::try_from(at).ok()?);
-            at = at.saturating_add(step);
+            at = at.saturating_add(stride);
         }
         Some(positions)
     }

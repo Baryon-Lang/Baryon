@@ -51,29 +51,6 @@ With no type written, a tuple or dict whose part is only ever `None`, such as
 store the type `None` on its own inside another value. Write the type
 with room for a value, `t: tuple[f64, f64 | None] = (1.5, None)`.
 
-### Positions and slices
-
-`names[i]` takes a position that only the running program knows, and `shape[1:]` a part of the tuple
-as a new tuple:
-
-```python
-def main():
-    names = ("red", "green", "blue")
-    for i in range(4):
-        print(names[i % 3], end=" ")  # red green blue red
-    grid = Array.zeros((2, 3, 4))
-    print(grid.shape[1:], names[::-1])  # (3, 4) ('blue', 'green', 'red')
-```
-
-- **A position in a variable** needs a tuple whose items share one type, since the type of
-  `names[i]` must be known. One outside the tuple panics, as for a list, and a negative one counts
-  from the end only when it is written as a constant.
-- **A slice** takes constants, `t[1:]`, `t[:-1]` or `t[::2]`, since the number of items is part of a
-  tuple's type; a list takes any numbers. One past either end is a compile error.
-- **Both copy** the items they read, so the items are numbers, `str`s, other
-  [`Copy` types](copy-types.md) or tuples of these. Keep a list or an array in a list, where
-  `xs[i]` reads it in place.
-
 ### Comparing tuples and lists
 
 Two tuples, or two lists, compare item by item, as in Python:
@@ -106,6 +83,29 @@ compile error.
 A NaN equals nothing, itself included, and so a tuple or a list that holds one is not equal to
 itself. Python first asks whether the two items are the same object, so its answer there depends on
 where each NaN came from.
+
+### Positions and slices
+
+`names[i]` takes a position that only the running program knows, and `shape[1:]` a part of the tuple
+as a new tuple:
+
+```python
+def main():
+    names = ("red", "green", "blue")
+    for i in range(4):
+        print(names[i % 3], end=" ")  # red green blue red
+    grid = Array.zeros((2, 3, 4))
+    print(grid.shape[1:], names[::-1])  # (3, 4) ('blue', 'green', 'red')
+```
+
+- **A position in a variable** needs a tuple whose items share one type, since the type of
+  `names[i]` must be known. One outside the tuple panics, as for a list, and a negative one counts
+  from the end only when it is written as a constant.
+- **A slice** takes constants, `t[1:]`, `t[:-1]` or `t[::2]`, since the number of items is part of a
+  tuple's type; a list takes any numbers. One past either end is a compile error.
+- **Both copy** the items they read, so the items are numbers, `str`s, other
+  [`Copy` types](copy-types.md) or tuples of these. Keep a list or an array in a list, where
+  `xs[i]` reads it in place.
 
 ## Lists
 
