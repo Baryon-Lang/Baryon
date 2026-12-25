@@ -92,60 +92,63 @@ data](docs/reference/earth-orientation.md)).
 
 ### Speed
 
-Against 0.5.0, with 414 programs, functions and loops timed on a shared 2.3 GHz Xeon, release
-builds. The middle case of each group took this share of 0.5.0's time:
+Against 0.5.0, with 653 programs, functions and loops timed on one core and 529 on four of a
+shared 2.3 GHz Xeon, release builds. The middle case of each group took this share of 0.5.0's
+time:
 
 | Group | Cases | One core | Four cores |
 | --- | ---: | ---: | ---: |
-| Astronomy: sky positions, times, FITS, cosmology | 38 | 51% | 50% |
-| Photutils' measurements | 8 | 72% | 63% |
-| `groupby` | 15 | 59% | 23% |
-| Library functions | 13 | 58% | 46% |
-| Everyday code: text, lists, dicts, sorting | 40 | 70% | 66% |
-| Loops over numbers | 34 | 87% | 74% |
-| Whole programs of physics and data | 11 | 99% | 96% |
-| Sums of 8-, 16- and 32-bit integers | 36 | 156% | 157% |
+| Astronomy: sky positions, times, FITS, cosmology | 38 | 52% | 54% |
+| Photutils' measurements | 8 | 71% | 64% |
+| `groupby` | 15 | 63% | 27% |
+| `groupby`, `unique` and `median` by unevenly spread keys | 99 | 42% | 25% |
+| Library functions | 13 | 59% | 42% |
+| Everyday code: text, lists, dicts, sorting | 40 | 73% | 70% |
+| Special functions | 134 | 77% | not timed |
+| Large arrays and images | 53 | 87% | 68% |
+| Loops over numbers | 34 | 90% | 93% |
+| Whole programs of physics and data | 11 | 100% | 100% |
+| Sums of 8-, 16- and 32-bit integers | 36 | 150% | 150% |
 
 Slower than in 0.5.0:
 
 - Sums of small integers, up to 13 times for 8-bit ones: 0.5.0 added in the elements' own type and
   could wrap round to a wrong number. They are as fast as NumPy's or faster.
-- `groupby`, `unique` and `drop_duplicates` on one core by floats that nearly all differ: up to
-  1.3 times in most cases, and 1.8 for `unique` of nearly sorted ones.
+- `groupby`, `unique` and sorts by floats, on one core: up to 1.5 times for floats that are spread
+  evenly. Unevenly spread ones sort in a third of the time, and on four cores both are faster.
+- `groupby` of two whole-number keys with 300,000 groups on one core, 6 to 24% (a quarter faster
+  on four).
 - Small programs that use tables take longer to compile the first time, since more of the library
   works on several cores. Large ones compile in about half the time with `--release`.
-- Smaller ones: `exp` in a loop on one core, 2 to 5%; `RegularGridInterpolator` called one point at
-  a time, 6.5% (one call on an array is faster); `gammainc` for a shape of 100,000, 10%;
-  `special.kv` at some arguments, 1 to 3 ns a call; `groupby` of two whole-number keys with 300,000
-  groups on one core, 10 to 15% (faster on four); and writing only a few places of a new large
-  array, about a third (filling it takes half the time).
+- Smaller ones: `gammainc` for a shape of 100,000, 9%; `UnivariateSpline` with `s`, 6%; `elliprg`,
+  4%; `exp` in a loop on one core, 2 to 3%.
 
 Against Python's libraries, on the same machine, slower and faster alike. Python's times leave out
-its imports, 1.5 to 1.9 s for the AstroPy programs:
+its imports, 0.7 s for the AstroPy programs:
 
 | Task | Python | Baryon, one core | Baryon, four cores |
 | --- | ---: | ---: | ---: |
-| A star catalog, from FITS file to FITS file | 3.69 s | 1.17 s | 0.72 s |
-| Matching two catalogs, with distances | 24.2 s | 8.65 s | 3.91 s |
-| A time series of a million rows, UTC to barycentric time | 1.06 s | 0.65 s | 0.36 s |
-| Photutils: the background of an image | 2.85 s | 2.09 s | 1.86 s |
-| Photutils: finding stars | 2.54 s | 1.00 s | 0.45 s |
-| Photutils: a catalog with every property | 0.95 s | 1.03 s | 0.39 s |
-| Photutils: the first properties of a catalog | 0.39 s | 0.76 s | 0.31 s |
-| Photutils: fitting a star's shape to stars | 2.84 s | 0.11 s | 0.09 s |
+| A star catalog, from FITS file to FITS file | 3.35 s | 1.11 s | 0.61 s |
+| Matching two catalogs, with distances | 19.0 s | 8.42 s | 3.53 s |
+| A time series of a million rows, UTC to barycentric time | 0.99 s | 0.64 s | 0.33 s |
+| Photutils: the background of an image | 2.56 s | 1.99 s | 0.60 s |
+| Photutils: finding stars | 2.30 s | 0.99 s | 0.44 s |
+| Photutils: a catalog with every property | 0.79 s | 0.91 s | 0.35 s |
+| Photutils: the first properties of a catalog | 0.40 s | 0.74 s | 0.29 s |
+| Photutils: fitting a star's shape to stars | 2.54 s | 0.11 s | 0.09 s |
 
 | Task, on four cores | Python | Baryon |
 | --- | ---: | ---: |
-| pandas: `groupby` | 0.22 s | 0.01 s |
-| pandas: `sort_values` | 1.25 s | 0.36 s |
-| pandas: `merge` | 0.23 s | 0.14 s |
-| pandas: reading a CSV file | 0.35 s | 0.63 s, slower |
-| pandas: writing a CSV file | 39.3 s | 7.1 s |
-| AstroPy: a million positions from ICRS to Galactic | 0.20 s | 0.24 s, slower |
-| SciPy: an orbit with `RK45` | 5.94 s | 0.02 s |
+| pandas: `groupby` | 0.19 s | 0.03 s |
+| pandas: `sort_values` | 1.40 s | 0.31 s |
+| pandas: `merge` | 0.21 s | 0.11 s |
+| pandas: reading a CSV file | 0.28 s | 0.70 s, slower |
+| pandas: writing a CSV file | 32.1 s | 9.5 s |
+| AstroPy: a million positions from ICRS to Galactic | 0.20 s | 0.22 s, slower |
+| SciPy: an orbit with `RK45` | 5.38 s | 0.03 s |
 
-Of 20 special functions timed against SciPy, 16 are as fast or faster; `erfc`, `gamma`, `hyp2f1`
-and, on some machines, `ellipk` take 1.1 to 1.5 times as long.
+Of 20 special functions timed against SciPy, 17 are as fast or faster; `gamma`, `hyp2f1` and
+`erfc` take 1.1 to 1.3 times as long.
 
 ### What may need a change in your program
 
