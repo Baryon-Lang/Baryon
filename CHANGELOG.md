@@ -424,6 +424,10 @@ each may carry new features as well as fixes.
   derivatives, and `barycentric_interpolate`, `krogh_interpolate` and `pchip_interpolate`, which do
   the work in one call. The names and results are SciPy's
   ([reference](docs/reference/interpolation-polynomials.md), roadmap 3.21.14).
+- `optimize` has `fixed_point`, `approx_fprime` and `check_grad`, which find a gradient by
+  differences and check one written by hand, and `isotonic_regression`, the closest values that
+  never go down. The names and results are SciPy's, to the last bit
+  ([reference](docs/reference/optimize-tools.md), roadmap 3.20.21).
 
 ## 1.0.0: programs that keep building
 
