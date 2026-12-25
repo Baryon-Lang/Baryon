@@ -980,9 +980,9 @@ Each entry ends with the issues it closes and who found them.
 
 ### Bugs fixed
 
-This release fixes 151 bugs, each named with who found it at the end of its entry under Fixed:
-memory safety 8; wrong results 81; crashes, hangs and leaks 29; compile errors and messages 20;
-documentation 3; tests and tools 10. Found by Neon 12, Claude 139.
+This release fixes 185 bugs, each named with who found it at the end of its entry under Fixed:
+memory safety 8; wrong results 98; crashes, hangs and leaks 32; compile errors and messages 33;
+documentation 3; tests and tools 11. Found by Neon 13, Claude 172.
 
 ### Language and built-ins
 
