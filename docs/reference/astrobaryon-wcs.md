@@ -289,6 +289,51 @@ def main() -> Raises[None, KeyError | ValueError]:
   axis that is not there raise `ValueError`. So does a header of more than two axes with a SIP
   distortion, unless `naxis=2` is given, as in AstroPy.
 
+## Part of an image
+
+A `WCS` is sliced as its image is, and the pixels of the part keep their places on the sky:
+
+```python
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([512.5, 512.5])
+    w.wcs.crval = Array([150.1163, 2.2055])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    w.pixel_shape = (1024, 1024)
+    part = w[100:300, 400:900]  # the system of image[100:300, 400:900]
+    print(part.pixel_shape, part.wcs.crpix)
+    print(w.pixel_to_world_values(410.0, 130.0))
+    print(part.pixel_to_world_values(10.0, 30.0))
+    coarse = w[::4, ::4]  # every fourth pixel each way
+    print(coarse.pixel_shape, coarse.wcs.cdelt)
+```
+
+```text
+(500, 200) [112.5 412.5]
+(150.13661400616255, 2.129199911402798)
+(150.13661400616255, 2.129199911402798)
+(256, 256) [-0.0008  0.0008]
+```
+
+- **`w[rows, columns]`** takes the slices of an array, the rows first, and a cube takes three:
+  `w[channels, rows, columns]`. An axis without a slice is taken whole.
+- **`w.slice((rows, columns))`** is the same, and `w.slice((columns, rows), numpy_order=False)` takes
+  them in the order of the FITS axes.
+- With a step, one new pixel stands for as many of the old, and its middle is theirs: that of an
+  image whose pixels were averaged in blocks. The middle of `image[::4, ::4]`'s first pixel is so
+  1.5 old pixels further on than the pixel itself. AstroPy does the same.
+- A bound counted from the end, `w[:, -100:]`, needs `pixel_shape`: without it a negative start
+  raises `ValueError`. A step below 1 raises it too.
+- A single row or column, `w[5, :]`, is a compile error: the system of one axis cut across the sky
+  has two world coordinates for each pixel. Take a plane out of a cube with
+  [`celestial`](#cubes-and-radio-images).
+- The SIP polynomials and [lookup tables](#lookup-tables) are cut with the image.
+- **Cost:** a copy of the keywords and of the tables, whatever the image's size.
+
 ## Spectra and the points of a cube
 
 A spectrum has one axis, and `pixel_to_world_values` takes the pixel alone; a cube takes
@@ -655,6 +700,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `from astropy.wcs import WCS` | `from astrobaryon.wcs import WCS` | None |
 | `WCS(header)`, `WCS(header, naxis=2)`, `WCS(naxis=2)` | The same | `pixel_shape` is None for more, and `naxis=2` gives the two axes' where AstroPy gives every axis's |
 | `w.celestial`, `w.sub([1, 2])`, `w.sub(2)` | The same | No `WCSSUB_` flags; `celestial` without celestial axes raises `ValueError`, where AstroPy gives a system of no axes |
+| `w[10:50, 20:80]`, `w[::2, ::2]`, `w.slice(view, numpy_order=True)` | The same | Slices only: no whole number, `...` or bound that is not whole. A step below 0 raises `ValueError`, not `NotImplementedError` |
 | `w.spectral` | The same | Without a spectral axis it raises `ValueError`, where AstroPy gives a system of no axes |
 | `w.wcs_pix2world(points, 0)` | The same | The wrong number of columns or coordinates raises `ValueError`, where AstroPy sometimes raises `TypeError` |
 | `ENER` in eV | The same | The exact electronvolt of the SI, where wcslib's is a part in 10 million lower |
@@ -774,6 +820,10 @@ out. Of 6,380 random headers, 220 for each of 29 kinds of projection, distortion
 linear system, all agree within 5e-10 degrees and 1e-6 pixels but those of the slant `SIN` and
 `NCP`: there AstroPy's own pixels come back up to 1.3e-4 pixels off, and Baryon's within 4e-9.
 Arrays of 200,000 points give the same bits on one core and on four, and the bits of single points.
+
+`tests/fixtures/wcs/slices.py` had AstroPy cut 13 images, nine of them with lookup tables, and a cube
+14 and 5 ways each, with steps, bounds from the end and bounds past it; the sizes, the keywords and
+the places of the pixels are the same to ten decimals.
 
 ## Coming
 

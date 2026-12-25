@@ -296,6 +296,9 @@ each may carry new features as well as fixes.
 - [Star targets](docs/reference/collection-types.md#star-targets), `first, *rest = items`, as in
   Python: the star's name takes the items the others leave, as a new list. The value is a list, an
   array of rank 1 or a tuple. A star in a `for` loop or inside other names is not built yet.
+- A `WCS` is sliced as its image is, `w[10:50, 20:80]`, `w[::2, ::2]` or `w.slice(...)`, with the
+  distortion cut to match ([World coordinate
+  systems](docs/reference/astrobaryon-wcs.md#part-of-an-image), roadmap 4.2.18.69).
 
 ## 1.0.0: programs that keep building
 

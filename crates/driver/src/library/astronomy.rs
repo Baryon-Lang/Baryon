@@ -236,6 +236,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_wcs_shown",
     "astrobaryon_wcs_sip",
     "astrobaryon_wcs_sky",
+    "astrobaryon_wcs_slice",
     "astrobaryon_wcs_solve",
     "astrobaryon_wcs_sphere",
     "astrobaryon_wcs_steps",
