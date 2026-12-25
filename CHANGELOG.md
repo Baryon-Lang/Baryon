@@ -39,6 +39,8 @@ each may carry new features as well as fixes.
 - `decode_aperture_flags`, `decode_segmentation_flags` and `decode_psf_flags` take
   `return_bit_values=True`, which gives the bits as numbers, and `ApertureStats` has `copy()` and
   `properties` ([statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.82).
+- `find_peaks` takes a border of its own for rows and columns, `border=(5, 0)`, and `SourceCatalog`
+  has `copy()` and `properties` ([peaks](docs/reference/photutils-detection.md), roadmap 4.7.83).
 
 ### What may need a change in your program
 
