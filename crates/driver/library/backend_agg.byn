@@ -15,8 +15,10 @@ sharp. `print_png` gives the PNG file's bytes.
 from math import floor, isfinite, nan
 from backend_bases import RendererBase
 from colors import to_rgb
-from font import Font, is_math_label, load, math_layout
+from font import Font, load
 from markers import corners
+from mathtext import Reader, is_math, line_box, plain_text, reader
+from mathtext_layout import Formula
 from png import write_png
 from raster import bounds, circle, clip_lines, coverage, stroke, union, whole_pixel
 
@@ -33,6 +35,7 @@ class RendererAgg(Struct, RendererBase):
 
     pixels: Array[f64, 3]  # the image, rows from the top, by columns, by red, green and blue
     font: Font  # DejaVu Sans, read once
+    formulas: Reader  # what reads the formulas in labels
     scale: f64  # pixels a point, `dpi / 72`
     clip_left: int  # the clip rectangle's first column
     clip_top: int  # its first row
@@ -203,28 +206,26 @@ class RendererAgg(Struct, RendererBase):
         color: str,
     ) -> None:
         """Draws `text` in `color` from DejaVu Sans's outlines, as `RendererSVG.draw_text`
-        describes; a mathtext label from `LogFormatterSciNotation` is laid out as
-        `font.math_layout` places it."""
-        if is_math_label(text):
-            coefficient, exponent, at_ten, at_exponent, width = math_layout(text, size)
-            left = x - _shift(anchor, width)
-            if coefficient != "":
-                self._glyphs(left, y, coefficient + "×", size, False, color)
-            self._glyphs(left + at_ten, y, "10", size, False, color)
-            self._glyphs(left + at_exponent, y - 0.413 * size, exponent, 0.7 * size, False, color)
+        describes."""
+        if is_math(text):
+            self._formula(self.formulas.lay_out(text, size, self.font), x, y, anchor, rotate, color)
             return
-        shift = _shift(anchor, self.font.width(text) / 2048.0 * size)
+        shown = plain_text(text)
+        shift = _shift(anchor, self.font.width(shown) / 2048.0 * size)
         if rotate:
-            self._glyphs(x, y + shift, text, size, True, color)
+            self._glyphs(x, y + shift, shown, size, True, color)
         else:
-            self._glyphs(x - shift, y, text, size, False, color)
+            self._glyphs(x - shift, y, shown, size, False, color)
 
-    def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
+    def get_text_width_height_descent(
+        self: InOut[Self], text: str, size: f64
+    ) -> tuple[f64, f64, f64]:
         """How wide `text` is in DejaVu Sans at `size` points, from the font's own advances and
         kerning, and the line box `RendererSVG` gives it, as matplotlib 3.11 sizes it."""
-        if is_math_label(text):
-            return (math_layout(text, size)[4], 1.1762 * size, 0.3224 * size)
-        return (self.font.width(text) / 2048.0 * size, size, 492.0 / 2048.0 * size)
+        if is_math(text):
+            return line_box(self.formulas.lay_out(text, size, self.font), size)
+        shown = plain_text(text)
+        return (self.font.width(shown) / 2048.0 * size, size, 492.0 / 2048.0 * size)
 
     def print_png(self: Self) -> Raises[Array[u8, 1], OSError]:
         """The bytes of a PNG file of the image, each colour rounded to the nearest of 256
@@ -303,6 +304,36 @@ class RendererAgg(Struct, RendererBase):
         xs, ys = self.font.outline(text, size * self.scale, x * self.scale, y * self.scale, rotate)
         self._fill(xs, ys, color, 1.0, False, False)
 
+    def _formula(
+        self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, rotate: bool, color: str
+    ) -> None:
+        """Fills the letters and rules of `line` in `color`, its anchor at `(x, y)` in points."""
+        shift = _shift(anchor, line.width)
+        s = self.scale
+        xs: list[f64] = []
+        ys: list[f64] = []
+        for k in range(len(line.x)):
+            along = line.x[k] - shift
+            left = s * (x - line.y[k] if rotate else x + along)
+            base = s * (y - along if rotate else y - line.y[k])
+            across, down = (self.formulas.math if line.math[k] else self.font).letter_outline(
+                line.places[k], s * line.size[k], line.tall[k], left, base, rotate
+            )
+            xs.extend(across)
+            ys.extend(down)
+        for k in range(0, len(line.rules), 4):
+            left, base, wide, high = (
+                line.rules[k] - shift, line.rules[k + 1], line.rules[k + 2], line.rules[k + 3]
+            )
+            for along, up in [
+                (left, base), (left + wide, base), (left + wide, base + high), (left, base + high)
+            ]:
+                xs.append(s * (x - up if rotate else x + along))
+                ys.append(s * (y - along if rotate else y - up))
+            xs.append(nan)
+            ys.append(nan)
+        self._fill(xs, ys, color, 1.0, False, False)
+
     def _box(
         self: Self, left: int, top: int, right: int, bottom: int, clip: bool
     ) -> tuple[int, int, int, int]:
@@ -355,7 +386,7 @@ def renderer_agg(width: f64, height: f64, dpi: f64) -> RendererAgg:
     scale = dpi / 72.0
     columns = floor(width * scale + 0.5)
     rows = floor(height * scale + 0.5)
-    return RendererAgg(Array.ones((rows, columns, 3)), load(), scale, 0, 0, columns, rows)
+    return RendererAgg(Array.ones((rows, columns, 3)), load(), reader(), scale, 0, 0, columns, rows)
 
 
 def _snap(value: f64, line: f64) -> f64:
