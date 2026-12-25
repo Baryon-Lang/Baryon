@@ -206,7 +206,8 @@ const ARRAY_CALLS: &Notes = &[
     (
         &["map", "apply"],
         "call the function on the array, `sqrt(a)`, or on each element: \
-         `Array([f(x) for x in a])`; a dict is read the same way: `Array([names[x] for x in a])`",
+         `Array([f(x) for x in a])`; `map` takes a dict for an array of whole numbers, `bool`s or \
+         `str`",
     ),
     (&["tolist", "to_list"], "write `[x for x in a]`"),
     (&["abs"], "`abs` is built in: `abs(a)`"),
