@@ -161,6 +161,11 @@ each may carry new features as well as fixes.
   `levels` 0.06 (0.11), `with_layer` 0.39 (0.49), a stroke of a brush 0.24 (0.38), `resample` 2.2
   (3.1) and `rotate` with `BICUBIC` 1.8 (1.9). `rotate` with `NEAREST`, its default, takes about a
   tenth longer on one core for a picture in `"RGB"`, and less on four (roadmap 4.8.66).
+- Faster: `DataFrame.read_csv` reads the numbers of columns of `f64` and `i64` while it finds their
+  cells, with the same values and the same errors. Ten million rows, 424 MB, take 0.42 s on 4 cores
+  where they took 0.56 s, 1.3 s on one core where they took 2.0 s, and a file of a thousand rows
+  takes half the time. pandas 3.1 takes 0.28 s and 1.1 s
+  ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.11).
 
 ### Added
 
