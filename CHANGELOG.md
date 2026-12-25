@@ -51,7 +51,6 @@ each may carry new features as well as fixes.
   `Selection.region`, all that looks like a place
   ([reference](docs/reference/image-editing.md#a-part-of-the-picture), roadmap 4.8.87). The example
   photo editor has it as the tool Fill, and beside it Gradient, which a pull of the mouse lays.
-  ([reference](docs/reference/window.md#the-clipboard), roadmap 4.8.99).
 - Every method of a cosmology that takes a redshift also takes an array of them, `cosmo.H(z)`,
   `cosmo.critical_density(z)` and `cosmo.comoving_volume(z)` among them, as in AstroPy
   ([Many redshifts at once](docs/reference/astrobaryon-cosmology.md#many-redshifts-at-once),
