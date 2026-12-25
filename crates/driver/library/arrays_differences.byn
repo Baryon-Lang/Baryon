@@ -1,0 +1,73 @@
+"""`Array.diff` with `n` or `axis`, and of an array of more than one dimension (roadmap 1.14.64).
+
+Programs call it through `Array` (decision 0043), and none can import this file. The checker picks
+the function by the rank of the array given; `Array.diff(a)` of a line alone is `diff` of
+`arrays.byn`.
+"""
+
+from arrays import diff
+
+
+def _times(n: int) -> None:
+    """Panics when `n` is below 0, where NumPy raises `ValueError`."""
+    assert n >= 0, f"order must be non-negative but got {n}"
+
+
+def _from_front(axis: int, rank: int) -> int:
+    """`axis` of an array of `rank` dimensions counted from the front. Panics on one that the array
+    does not have, where NumPy raises `AxisError`."""
+    assert -rank <= axis and axis < rank, (
+        f"axis {axis} is out of bounds for array of dimension {rank}"
+    )
+    return axis % rank
+
+
+def diff_times[T: Number](a: Array[T, 1], n: int = 1, axis: int = -1) -> Array[T, 1]:
+    """`Array.diff(a, n)`: the differences of neighbours, taken `n` times over, as `numpy.diff`:
+    with `n=2` the change of the change. The result is `n` elements shorter, and `n=0` gives a copy."""
+    _times(n)
+    _from_front(axis, 1)
+    result = a.copy()
+    for _ in range(min(n, len(a))):
+        result = diff(result)
+    return result
+
+
+def _once[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:
+    """The differences of the neighbours of `a`, at least one element long, along `axis`."""
+    if axis == 0:
+        return a[1:, :] - a[:-1, :]
+    return a[:, 1:] - a[:, :-1]
+
+
+def diff_matrix[T: Number](a: Array[T, 2], n: int = 1, axis: int = -1) -> Array[T, 2]:
+    """`Array.diff(m, n, axis)` of a matrix: along each row, or for axis 0 each row less the one
+    above it."""
+    _times(n)
+    k = _from_front(axis, 2)
+    rows, columns = a.shape
+    result = a.copy()
+    for _ in range(min(n, rows if k == 0 else columns)):
+        result = _once(result, k)
+    return result
+
+
+def _once_stack[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
+    """The differences of the neighbours of `a`, at least one element long, along `axis`."""
+    if axis == 0:
+        return a[1:, :, :] - a[:-1, :, :]
+    if axis == 1:
+        return a[:, 1:, :] - a[:, :-1, :]
+    return a[:, :, 1:] - a[:, :, :-1]
+
+
+def diff_stack[T: Number](a: Array[T, 3], n: int = 1, axis: int = -1) -> Array[T, 3]:
+    """`Array.diff(a, n, axis)` of an array of three dimensions, such as a stack of images: for axis
+    0 each image less the one before it."""
+    _times(n)
+    k = _from_front(axis, 3)
+    images, rows, columns = a.shape
+    result = a.copy()
+    for _ in range(min(n, images if k == 0 else (rows if k == 1 else columns))):
+        result = _once_stack(result, k)
+    return result

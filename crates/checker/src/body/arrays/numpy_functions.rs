@@ -39,7 +39,12 @@ const ONE_FORM: [(&str, &[&str]); 6] = [
     ("arrays_signals", &["convolve"]),
     ("arrays_steps", &["bincount"]),
     ("arrays_close", &["isclose", "allclose"]),
-    ("arrays_polynomial", &["polyval", "roots"]),
+    (
+        "arrays_polynomial",
+        &[
+            "polyval", "roots", "polyder", "polyint", "polyadd", "polysub", "polymul",
+        ],
+    ),
 ];
 
 /// The functions with one library function for each rank, the library file of each, and the
@@ -87,7 +92,8 @@ impl<'db> Body<'db> {
             let found = ("arrays_close", function.as_str());
             return Some(self.array_library_in(node, found, &callee, arguments));
         }
-        if let Some((file, function)) = self.pair_function(name, arguments) {
+        let found = self.pair_function(name, arguments);
+        if let Some((file, function)) = found.or_else(|| self.shaped_function(name, arguments)) {
             return Some(self.array_library_in(node, (file, &function), &callee, arguments));
         }
         if let Some((file, _)) = ONE_FORM.iter().find(|(_, names)| names.contains(&name)) {
