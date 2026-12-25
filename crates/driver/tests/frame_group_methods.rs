@@ -141,7 +141,7 @@ error: `groupby` is followed by a reduction, which says what to work out for eac
   --> main.byn:22:9
    |
 22 |     n = df.groupby("k").sem()
-   |         ^^^^^^^^^^^^^^ groups with nothing worked out
+   |         ^^^^^^^^^^^^^^^ groups with nothing worked out
    = note: for example `df.groupby("symbol").sum()` or `df.groupby("symbol").agg(total=("volume", "sum"))`"#;
 
 /// A reduction as a method gives the key columns, then each reduced column under its own
@@ -366,47 +366,47 @@ def main() -> None:
 
 /// The diagnostics of [`SHARES`].
 const SHARES_EXPECTED: &str = r#"error: expected `i64`, found `DataFrame[k: i64, b: i64, v: i64]`
- --> main.byn:7:17
+ --> main.byn:6:17
   |
-7 |     kept: int = df.groupby("k").prod()
+6 |     kept: int = df.groupby("k").prod()
   |                 ^^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`
 
 error: expected `i64`, found `DataFrame[k: i64, v: f64]`
- --> main.byn:8:14
+ --> main.byn:7:14
   |
-8 |     a: int = df.groupby("k")["v"].quantile(q=0.9, numeric_only=True)
+7 |     a: int = df.groupby("k")["v"].quantile(q=0.9, numeric_only=True)
   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`
 
 error: `quantile` cannot reduce `b`, a column of `bool`
- --> main.byn:9:25
+ --> main.byn:8:25
   |
-9 |     b = df.groupby("k")["b"].quantile(0.5)
+8 |     b = df.groupby("k")["b"].quantile(0.5)
   |                         ^^^ a column of `bool`
   = note: the share of `True` is its mean: `df.groupby("key")["a"].mean()`
 
 error: `q` of `quantile` is a number
-  --> main.byn:10:39
-   |
-10 |     c = df.groupby("k")["v"].quantile([0.1, 0.5])
-   |                                       ^^^^^^^^^^ of another kind
+ --> main.byn:9:39
+  |
+9 |     c = df.groupby("k")["v"].quantile([0.1, 0.5])
+  |                                       ^^^^^^^^^^ of another kind
 
 error: `quantile` takes `q` alone
-  --> main.byn:11:9
+  --> main.byn:10:9
    |
-11 |     d = df.groupby("k")["v"].quantile(0.5, interpolation="lower")
+10 |     d = df.groupby("k")["v"].quantile(0.5, interpolation="lower")
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
 
 error: `agg` has no reduction `quantile`
-  --> main.byn:12:29
+  --> main.byn:11:29
    |
-12 |     e = df.groupby("k").agg("quantile")
+11 |     e = df.groupby("k").agg("quantile")
    |                             ^^^^^^^^^^ not a reduction
    = note: it has `sum`, `min`, `max`, `first`, `last`, `count`, `mean`, `var`, `std`, `median`, `size`, `nunique`, `prod`
 
 error: `prod` cannot reduce `u`, which has a unit
-  --> main.byn:13:49
+  --> main.byn:12:49
    |
-13 |     f = df.assign(u=df["v"] * u.m).groupby("k")["u"].prod()
+12 |     f = df.assign(u=df["v"] * u.m).groupby("k")["u"].prod()
    |                                                 ^^^ has a unit
    = note: the product's unit would depend on how many rows a group has"#;
 
