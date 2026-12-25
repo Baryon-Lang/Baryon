@@ -271,3 +271,15 @@ fn sky_positions_come_back_as_one_coordinate() -> io::Result<()> {
 ",
     )
 }
+
+/// `SkyPillAperture` and `SkyPillAnnulus` through the 40 systems give Photutils 3.2.0's
+/// `to_pixel` and photometry, and `PillAperture` and `PillAnnulus` its `to_sky`, within the
+/// bounds `pills.byn` states.
+#[test]
+fn sky_pills_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/pills.byn");
+    let files = ["pills.txt", "systems.fits"];
+    let printed = fixture_output("photutils-sky-pills", program, &files)?;
+    assert_eq!(printed, "done\n");
+    Ok(())
+}

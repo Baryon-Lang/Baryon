@@ -1,0 +1,443 @@
+"""Photutils-Baryon's apertures for trails (roadmap 4.7.79): `PillAperture`, a rectangle with round
+ends, and `PillAnnulus`, the ring around one, from Photutils 3.2.0's `aperture/pill.py`, with
+Photutils' checks of their sizes and positions.
+
+Internal to the standard library: `photutils.aperture` re-exports both classes. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.units import rad as _rad
+from astrobaryon_wcs_wcs import WCS
+from byplot import Axes
+from math import pi
+
+from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_boxes
+from photutils_masks import overlap_areas
+from photutils_photometry import Shape, pill_annulus_shape, pill_shape
+from photutils_places import chosen_places
+from photutils_placing import PixelAperture
+from photutils_plot import plot_shapes
+from photutils_shown import aperture_brief, aperture_text
+from photutils_sizes import checked_positions, finite_theta, listed_positions, narrow_size
+from photutils_sizes import one_position, outer_size, positive_size
+from photutils_skypills import SkyPillAnnulus, SkyPillAperture
+from photutils_to_sky import pill_annulus_to_sky, pill_to_sky
+
+
+class PillAperture(Struct, PixelAperture):
+    """Pills of one size and angle centred on one or more positions, as Photutils' `PillAperture`:
+    rectangles with round ends, all the points within `width / 2` of a straight line. It fits the
+    trail of a satellite or an asteroid, or a star in an exposure whose tracking slipped."""
+
+    positions: Array[f64, 2]  # one row `(x, y)` per pill
+    length: f64  # the full length from tip to tip, pixels, along x before turning
+    width: f64  # the full width, pixels, twice the radius of the round ends
+    theta: Quantity[_rad]  # the counterclockwise turn from the x axis
+
+    def __init__(
+        self, positions: Array[f64, 2], length: f64, width: f64, *, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """Pills `length` by `width` turned `theta` radians about each row `(x, y)` of `positions`.
+        A `length` equal to `width` makes circles. Raises `ValueError` for a size that is not
+        positive, a `width` above `length` or positions as `CircularAperture` does, with
+        Photutils' messages."""
+        self.positions = checked_positions(positions)
+        self.length = positive_size(length, "length")
+        self.width = narrow_size(positive_size(width, "width"), length, "width", "length")
+        self.theta = finite_theta(theta) * _rad
+
+    def __init__(
+        self, positions: tuple[f64, f64], length: f64, width: f64, *, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """One pill about the position `(x, y)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.length = positive_size(length, "length")
+        self.width = narrow_size(positive_size(width, "width"), length, "width", "length")
+        self.theta = finite_theta(theta) * _rad
+
+    def __init__(
+        self, positions: Array[f64, 1], length: f64, width: f64, *, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """One pill about the position of an array `[x, y]`."""
+        self.positions = checked_positions(one_position(positions))
+        self.length = positive_size(length, "length")
+        self.width = narrow_size(positive_size(width, "width"), length, "width", "length")
+        self.theta = finite_theta(theta) * _rad
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], length: f64, width: f64, *, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """Pills about each `(x, y)` of `positions`, a list."""
+        self.positions = checked_positions(listed_positions(positions))
+        self.length = positive_size(length, "length")
+        self.width = narrow_size(positive_size(width, "width"), length, "width", "length")
+        self.theta = finite_theta(theta) * _rad
+
+    def __init__(
+        self, positions: Array[f64, 2], length: f64, width: f64, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same with `theta` as an angle with a unit, such as `30.0 * u.deg`."""
+        self.positions = checked_positions(positions)
+        self.length = positive_size(length, "length")
+        self.width = narrow_size(positive_size(width, "width"), length, "width", "length")
+        self.theta = finite_theta(theta.value) * _rad
+
+    def __init__(
+        self, positions: tuple[f64, f64], length: f64, width: f64, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same about one position."""
+        self.positions = checked_positions(one_position(positions))
+        self.length = positive_size(length, "length")
+        self.width = narrow_size(positive_size(width, "width"), length, "width", "length")
+        self.theta = finite_theta(theta.value) * _rad
+
+    def __init__(
+        self, positions: Array[f64, 1], length: f64, width: f64, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same, the position in an array `[x, y]`."""
+        self.positions = checked_positions(one_position(positions))
+        self.length = positive_size(length, "length")
+        self.width = narrow_size(positive_size(width, "width"), length, "width", "length")
+        self.theta = finite_theta(theta.value) * _rad
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], length: f64, width: f64, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same about each position of a list."""
+        self.positions = checked_positions(listed_positions(positions))
+        self.length = positive_size(length, "length")
+        self.width = narrow_size(positive_size(width, "width"), length, "width", "length")
+        self.theta = finite_theta(theta.value) * _rad
+
+    def __init__(self, other: PillAperture, at: Array[int, 1]):
+        """The pills of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = other.positions[at]
+        self.length = other.length
+        self.width = other.width
+        self.theta = other.theta
+
+    def __len__(self) -> int:
+        """How many pills there are."""
+        return self.positions.shape[0]
+
+    def __getitem__(self, index: int) -> PillAperture:
+        """The one of the pills at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return PillAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> PillAperture:
+        """The pills in the slice `index`."""
+        return PillAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> PillAperture:
+        """The pills at the places `index`, in that order."""
+        return PillAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> PillAperture:
+        """The pills at the places `index`, as an array's `argsort` gives them."""
+        return PillAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> PillAperture:
+        """The pills where the mask `index`, one value each, holds True."""
+        return PillAperture(self, chosen_places(len(self), index))
+
+    @property
+    def area(self) -> f64:
+        """The pill's area in square pixels: the straight part's and the two half discs'."""
+        radius = 0.5 * self.width
+        return (self.length - self.width) * self.width + pi * (radius * radius)
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """The bounding box of each aperture, in the order of the positions."""
+        return bounding_boxes(self.positions, self._shape())
+
+    def to_mask(
+        self, method: str = "exact", subpixels: int = 5,
+    ) -> Raises[list[ApertureMask], ValueError]:
+        """Each aperture's `ApertureMask`, its weight for each pixel of its bounding box, found
+        by `method` as `aperture_photometry` finds them. Raises `ValueError` for an unknown
+        method or `subpixels` below 1 with `"subpixel"`."""
+        return aperture_masks(self.positions, self._shape(), method, subpixels)
+
+    def plot(
+        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
+        lw: f64 = 1.0, fill: bool = False,
+    ) -> None:
+        """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
+        unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
+        plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
+
+    def to_sky(self, wcs: WCS) -> Raises[SkyPillAperture, ValueError]:
+        """The pills on the sky through `wcs`, the size carried to the sky at the first
+        position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
+        axes or its Jacobian is not finite."""
+        return pill_to_sky(self.positions, self.length, self.width, self.theta.value, wcs)
+
+    def area_overlap(
+        self, data: Array[f64, 2], *, mask: Array[bool, 2] | None = None, method: str = "exact",
+        subpixels: int = 5,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The area each aperture shares with `data`, in pixels: the sum of its weights over the
+        image's pixels that `mask` does not mark, NaN where it misses the image. Raises
+        `ValueError` for a mask of another shape, and as `to_mask`."""
+        return overlap_areas(self.to_mask(method, subpixels), data, mask)
+
+    def _positions(self) -> Array[f64, 2]:
+        """The positions, for the photometry driver."""
+        return self.positions.copy()
+
+    def _shape(self) -> Shape:
+        """The shape the photometry driver measures."""
+        return pill_shape(self.length, self.width, self.theta.value)
+
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [
+            ("length", f"{self.length}"),
+            ("width", f"{self.width}"),
+            ("theta", f"{self.theta.value} rad"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return aperture_text("PillAperture", self.positions, self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return aperture_brief("PillAperture", self.positions, self._words())
+
+
+class PillAnnulus(Struct, PixelAperture):
+    """Rings of one thickness between two pills of one angle about one or more positions, as
+    Photutils' `PillAnnulus`: for the sky around a trail."""
+
+    positions: Array[f64, 2]  # one row `(x, y)` per ring
+    length_in: f64  # the inner full length from tip to tip, pixels
+    length_out: f64  # the outer full length, pixels
+    width_in: f64  # the inner full width, pixels
+    theta: Quantity[_rad]  # the counterclockwise turn from the x axis
+
+    def __init__(
+        self, positions: Array[f64, 2], length_in: f64, length_out: f64,
+        width_in: f64, *, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """Rings from the pill `length_in` by `width_in` to the one that is as much wider as
+        `length_out` is longer, turned `theta` radians, about each row `(x, y)` of `positions`.
+        Raises `ValueError` for a size that is not positive, a `length_out` not above
+        `length_in`, a `width_in` above `length_in`, or positions as `CircularAperture` does,
+        with Photutils' messages."""
+        self.positions = checked_positions(positions)
+        self.length_in = positive_size(length_in, "length_in")
+        self.length_out = outer_size(length_in, length_out, "length_in", "length_out")
+        self.width_in = narrow_size(
+            positive_size(width_in, "width_in"), length_in, "width_in", "length_in",
+        )
+        self.theta = finite_theta(theta) * _rad
+
+    def __init__(
+        self, positions: tuple[f64, f64], length_in: f64, length_out: f64,
+        width_in: f64, *, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """One ring about the position `(x, y)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.length_in = positive_size(length_in, "length_in")
+        self.length_out = outer_size(length_in, length_out, "length_in", "length_out")
+        self.width_in = narrow_size(
+            positive_size(width_in, "width_in"), length_in, "width_in", "length_in",
+        )
+        self.theta = finite_theta(theta) * _rad
+
+    def __init__(
+        self, positions: Array[f64, 1], length_in: f64, length_out: f64,
+        width_in: f64, *, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """One ring about the position of an array `[x, y]`."""
+        self.positions = checked_positions(one_position(positions))
+        self.length_in = positive_size(length_in, "length_in")
+        self.length_out = outer_size(length_in, length_out, "length_in", "length_out")
+        self.width_in = narrow_size(
+            positive_size(width_in, "width_in"), length_in, "width_in", "length_in",
+        )
+        self.theta = finite_theta(theta) * _rad
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], length_in: f64, length_out: f64,
+        width_in: f64, *, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """Rings about each `(x, y)` of `positions`, a list."""
+        self.positions = checked_positions(listed_positions(positions))
+        self.length_in = positive_size(length_in, "length_in")
+        self.length_out = outer_size(length_in, length_out, "length_in", "length_out")
+        self.width_in = narrow_size(
+            positive_size(width_in, "width_in"), length_in, "width_in", "length_in",
+        )
+        self.theta = finite_theta(theta) * _rad
+
+    def __init__(
+        self, positions: Array[f64, 2], length_in: f64, length_out: f64,
+        width_in: f64, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same with `theta` as an angle with a unit, such as `30.0 * u.deg`."""
+        self.positions = checked_positions(positions)
+        self.length_in = positive_size(length_in, "length_in")
+        self.length_out = outer_size(length_in, length_out, "length_in", "length_out")
+        self.width_in = narrow_size(
+            positive_size(width_in, "width_in"), length_in, "width_in", "length_in",
+        )
+        self.theta = finite_theta(theta.value) * _rad
+
+    def __init__(
+        self, positions: tuple[f64, f64], length_in: f64, length_out: f64,
+        width_in: f64, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same about one position."""
+        self.positions = checked_positions(one_position(positions))
+        self.length_in = positive_size(length_in, "length_in")
+        self.length_out = outer_size(length_in, length_out, "length_in", "length_out")
+        self.width_in = narrow_size(
+            positive_size(width_in, "width_in"), length_in, "width_in", "length_in",
+        )
+        self.theta = finite_theta(theta.value) * _rad
+
+    def __init__(
+        self, positions: Array[f64, 1], length_in: f64, length_out: f64,
+        width_in: f64, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same, the position in an array `[x, y]`."""
+        self.positions = checked_positions(one_position(positions))
+        self.length_in = positive_size(length_in, "length_in")
+        self.length_out = outer_size(length_in, length_out, "length_in", "length_out")
+        self.width_in = narrow_size(
+            positive_size(width_in, "width_in"), length_in, "width_in", "length_in",
+        )
+        self.theta = finite_theta(theta.value) * _rad
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], length_in: f64, length_out: f64,
+        width_in: f64, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same about each position of a list."""
+        self.positions = checked_positions(listed_positions(positions))
+        self.length_in = positive_size(length_in, "length_in")
+        self.length_out = outer_size(length_in, length_out, "length_in", "length_out")
+        self.width_in = narrow_size(
+            positive_size(width_in, "width_in"), length_in, "width_in", "length_in",
+        )
+        self.theta = finite_theta(theta.value) * _rad
+
+    def __init__(self, other: PillAnnulus, at: Array[int, 1]):
+        """The rings of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = other.positions[at]
+        self.length_in = other.length_in
+        self.length_out = other.length_out
+        self.width_in = other.width_in
+        self.theta = other.theta
+
+    def __len__(self) -> int:
+        """How many rings there are."""
+        return self.positions.shape[0]
+
+    def __getitem__(self, index: int) -> PillAnnulus:
+        """The one of the rings at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return PillAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> PillAnnulus:
+        """The rings in the slice `index`."""
+        return PillAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> PillAnnulus:
+        """The rings at the places `index`, in that order."""
+        return PillAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> PillAnnulus:
+        """The rings at the places `index`, as an array's `argsort` gives them."""
+        return PillAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> PillAnnulus:
+        """The rings where the mask `index`, one value each, holds True."""
+        return PillAnnulus(self, chosen_places(len(self), index))
+
+    @property
+    def width_out(self) -> f64:
+        """The outer full width, pixels: the ring is as thick at its sides as at its ends."""
+        return self.width_in + (self.length_out - self.length_in)
+
+    @property
+    def area(self) -> f64:
+        """The ring's area in square pixels: two straight strips and what lies between two
+        circles."""
+        width_out = self.width_out
+        straight = self.length_out - width_out
+        thickness = 0.5 * (self.length_out - self.length_in)
+        radius_out = 0.5 * width_out
+        radius_in = 0.5 * self.width_in
+        rounded = pi * (radius_out * radius_out - radius_in * radius_in)
+        return 2.0 * straight * thickness + rounded
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """The bounding box of each aperture, in the order of the positions."""
+        return bounding_boxes(self.positions, self._shape())
+
+    def to_mask(
+        self, method: str = "exact", subpixels: int = 5,
+    ) -> Raises[list[ApertureMask], ValueError]:
+        """Each aperture's `ApertureMask`, its weight for each pixel of its bounding box, found
+        by `method` as `aperture_photometry` finds them. Raises `ValueError` for an unknown
+        method or `subpixels` below 1 with `"subpixel"`."""
+        return aperture_masks(self.positions, self._shape(), method, subpixels)
+
+    def plot(
+        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
+        lw: f64 = 1.0, fill: bool = False,
+    ) -> None:
+        """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
+        unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
+        plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
+
+    def to_sky(self, wcs: WCS) -> Raises[SkyPillAnnulus, ValueError]:
+        """The rings on the sky through `wcs`, the size carried to the sky at the first
+        position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
+        axes or its Jacobian is not finite."""
+        return pill_annulus_to_sky(
+            self.positions, self.length_in, self.length_out, self.width_in, self.theta.value, wcs,
+        )
+
+    def area_overlap(
+        self, data: Array[f64, 2], *, mask: Array[bool, 2] | None = None, method: str = "exact",
+        subpixels: int = 5,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The area each aperture shares with `data`, in pixels: the sum of its weights over the
+        image's pixels that `mask` does not mark, NaN where it misses the image. Raises
+        `ValueError` for a mask of another shape, and as `to_mask`."""
+        return overlap_areas(self.to_mask(method, subpixels), data, mask)
+
+    def _positions(self) -> Array[f64, 2]:
+        """The positions, for the photometry driver."""
+        return self.positions.copy()
+
+    def _shape(self) -> Shape:
+        """The shape the photometry driver measures."""
+        return pill_annulus_shape(
+            self.length_in, self.length_out, self.width_in, self.width_out, self.theta.value,
+        )
+
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [
+            ("length_in", f"{self.length_in}"),
+            ("length_out", f"{self.length_out}"),
+            ("width_in", f"{self.width_in}"),
+            ("theta", f"{self.theta.value} rad"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return aperture_text("PillAnnulus", self.positions, self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return aperture_brief("PillAnnulus", self.positions, self._words())

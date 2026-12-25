@@ -1843,6 +1843,8 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_errors.byn`](crates/driver/library/photutils_errors.byn) | `calc_total_error` and `circular_footprint`, from `utils/errors.py` and `utils/footprints.py` |
 | [`crates/driver/library/photutils_boxgrow.byn`](crates/driver/library/photutils_boxgrow.byn) | A box measured by a clipper that grows, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_estimators.byn`](crates/driver/library/photutils_estimators.byn) | The background estimators, from `background/core.py` |
+| [`crates/driver/library/photutils_pill.byn`](crates/driver/library/photutils_pill.byn) | The exact and subpixel overlap of a pill and a pixel, from 3.2.0's `geometry/_pill_overlap.pyx` |
+| [`crates/driver/library/photutils_pills.byn`](crates/driver/library/photutils_pills.byn) | The pill apertures and annuli, from 3.2.0's `aperture/pill.py` |
 | [`crates/driver/library/photutils_rms.byn`](crates/driver/library/photutils_rms.byn) | The background RMS estimators, from `background/core.py` |
 | [`crates/driver/library/photutils_finder.byn`](crates/driver/library/photutils_finder.byn) | `SourceFinder`, from `segmentation/finder.py` |
 | [`crates/driver/library/photutils_gaussians.byn`](crates/driver/library/photutils_gaussians.byn) | The two parameter tables, and `make_model_image`'s drawing of AstroPy's `Gaussian2D` |
@@ -1885,6 +1887,9 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_mesh.byn`](crates/driver/library/photutils_mesh.byn) | The mesh of box statistics, its median filter and its resampling to every pixel, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_morans.byn`](crates/driver/library/photutils_morans.byn) | `make_morans_i_map`: how alike neighbouring pixels are, from 3.2.0's `background/morans_i.py` |
 | [`crates/driver/library/photutils_morans_mask.byn`](crates/driver/library/photutils_morans_mask.byn) | `make_morans_i_mask`: the threshold, the holes filled and the opening, from 3.2.0's `background/morans_i.py` |
+| [`crates/driver/library/photutils_isotext.byn`](crates/driver/library/photutils_isotext.byn) | How isophotes print, from `isophote/` |
+| [`crates/driver/library/photutils_pixelcov.byn`](crates/driver/library/photutils_pixelcov.byn) | `pixel_to_sky_covariance`, from 3.2.0's `utils/` |
+| [`crates/driver/library/photutils_psf_sky.byn`](crates/driver/library/photutils_psf_sky.byn) | The places on the sky of fitted stars and their errors, from 3.2.0's `psf/photometry.py` |
 | [`crates/driver/library/photutils_nddata.byn`](crates/driver/library/photutils_nddata.byn) | `unpack_nddata`, from `aperture/_common.py`, and `_coerce_nddata`, from `psf/photometry.py` |
 | [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
 | [`crates/driver/library/photutils_peakcentres.byn`](crates/driver/library/photutils_peakcentres.byn) | `find_peaks`' centroids, from `detection/peakfinder.py` |
@@ -1931,6 +1936,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_segmrecord.byn`](crates/driver/library/photutils_segmrecord.byn) | The deblending record of `SegmentationImage` and `_remap_deblend_label_map`, `_remap_flags_map` and `_make_flags_map`, from `segmentation/core.py` and `segmentation/deblend.py` |
 | [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular apertures and annuli |
 | [`crates/driver/library/photutils_skyapertures.byn`](crates/driver/library/photutils_skyapertures.byn) | The circular and elliptical sky apertures and their `to_pixel`, from `aperture/circle.py` and `aperture/ellipse.py` |
+| [`crates/driver/library/photutils_skypills.byn`](crates/driver/library/photutils_skypills.byn) | The sky pill apertures and annuli, from 3.2.0's `aperture/pill.py` |
 | [`crates/driver/library/photutils_skypolygon.byn`](crates/driver/library/photutils_skypolygon.byn) | `SkyPolygonAperture` and `PolygonAperture.to_sky` of `aperture/polygon.py` |
 | [`crates/driver/library/photutils_skystats.byn`](crates/driver/library/photutils_skystats.byn) | `pixel_to_sky_covariance` and `sky_orientation_from_covariance`, from `utils/_moments.py`, and the sky centroids of `aperture/stats.py` |
 | [`crates/driver/library/photutils_skywcs.byn`](crates/driver/library/photutils_skywcs.byn) | The Jacobians, mean scales, shape carrying and frame rotation of `utils/_wcs_helpers.py` |
@@ -1959,6 +1965,7 @@ were written by Photutils itself.
 | [`crates/driver/tests/fixtures/psf_models/`](crates/driver/tests/fixtures/psf_models/) | The functional PSF models recorded from Photutils, and the program that checks against them |
 | [`crates/driver/tests/fixtures/segment_images/`](crates/driver/tests/fixtures/segment_images/) | The pixels, ticks and labels of label images drawn by Photutils with matplotlib, and the programs that check against them |
 | [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels, finder results and segmentation-masked photometry recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/pills/`](crates/driver/tests/fixtures/pills/) | The pills' sums, weights and messages recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/sky_apertures/`](crates/driver/tests/fixtures/sky_apertures/) | The sky apertures carried through 40 systems, circles as ellipses too, and the photometry, the polygons, the catalogs and the pixel areas through 20 of them recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/utils/`](crates/driver/tests/fixtures/utils/) | The Gini coefficients, one-source properties, total errors, footprints, cutouts and interpolations recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/library/photutils_aperstats_results.byn`](crates/driver/library/photutils_aperstats_results.byn) | The measurements of `ApertureStats` and their properties |
