@@ -163,7 +163,7 @@ impl<'db> Body<'db> {
     /// The type of a call of the item `name` of `file`, written as `callee`, checked as the
     /// library function its arguments route it to: the events form of `solve_ivp`
     /// (decision 0065). The quantities of `u.allclose` and `u.isclose` become numbers in one
-    /// unit first (`closeness.rs`). One that cannot be routed is reported, and is unknown, as is a
+    /// unit first (`closeness.rs`), and `u.get_physical_type` is answered from a type. One that cannot be routed is reported, and is unknown, as is a
     /// frame class given a position (`held_frames.rs`).
     fn routed_call(
         &mut self,
@@ -174,6 +174,9 @@ impl<'db> Body<'db> {
     ) -> Type<'db> {
         if let Some(error) = self.frame_given_position(node, callee, (file, name), arguments) {
             return error;
+        }
+        if let Some(kind) = self.physical_type_called(node, (file, name), arguments) {
+            return kind;
         }
         let (file, name) = self.sized_choices((file, name), arguments);
         match self.ode_method(file, name, arguments) {

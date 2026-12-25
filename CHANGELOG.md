@@ -75,6 +75,10 @@ each may carry new features as well as fixes.
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
+- `q.to_string(precision=3)`, `unit.to_string("vounit")`, the way VOTables write units, and
+  `u.get_physical_type(q)`, as in AstroPy
+  ([Units and quantities as text](docs/reference/quantity-functions.md#units-and-quantities-as-text),
+  roadmap 3.35.15).
 
 ### How much of AstroPy is there
 
