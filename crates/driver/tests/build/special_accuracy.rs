@@ -32,10 +32,8 @@
 /// the logarithm; their first argument is a count or degrees of freedom, not a shape.
 ///
 /// The elliptic integrals are held to the default 8 ULP: Carlson's duplication converges to the
-/// last digit. Jacobi's elliptic functions are held to 128: near m = 1 the first of the descending
-/// Landen steps takes the arcsine of a number near 1, which multiplies its rounding error, and
-/// reaches 96 ULP of the amplitude at u = 20 and m = 1 − 4e-11, where `SciPy` is 10 billion ULP
-/// off.
+/// last digit. Jacobi's elliptic functions are held to 16: the worst is 10 ULP of the amplitude, at
+/// m = 1 − 6e-13, and `SciPy` is 10 billion ULP off at m = 1 − 4e-11.
 ///
 /// The orthogonal polynomials and spherical harmonics are their three-term recurrences, which
 /// add a few ULP of the largest value they pass through at each degree, so they are held to 8 ULP
@@ -80,7 +78,7 @@ pub(super) fn tolerance(name: &str, want: f64, first: f64) -> f64 {
         "beta" | "binom" | "comb" => 8.0 + 2.0 * want.abs().ln().abs(),
         "yn" | "loggamma_re" | "loggamma_im" => 32.0,
         _ if name.starts_with("cbessel_") || name.starts_with("wofz_") => 16.0,
-        "ellipj_sn" | "ellipj_cn" | "ellipj_dn" | "ellipj_ph" => 128.0,
+        "ellipj_sn" | "ellipj_cn" | "ellipj_dn" | "ellipj_ph" => 16.0,
         "lpmv" => 64.0,
         "eval_legendre" | "eval_chebyt" | "eval_chebyu" | "eval_hermite" | "eval_hermitenorm"
         | "eval_laguerre" | "eval_genlaguerre" | "eval_jacobi" | "eval_gegenbauer"

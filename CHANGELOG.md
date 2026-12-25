@@ -5,6 +5,16 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Changed
+
+- The elliptic functions of `special` are accurate over a far wider range. `ellipj` keeps its digits
+  to |u| = 1e16, where it lost one for each factor of ten in u: `ellipj(41795262.0, 0.172)` was
+  6.6e-10 off and is now right to the last digit or two. `elliprf`, `elliprd` and `elliprc` take
+  any arguments, where a sum near the largest float gave NaN and a value near the smallest gave 0
+  or half its digits. No call is slower ([the ranges](docs/reference/special-ranges.md)).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

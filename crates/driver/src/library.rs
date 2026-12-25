@@ -813,6 +813,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_beta_tiny",
     "special_binom",
     "special_carlson",
+    "special_carlson_third",
     "special_common",
     "special_distributions",
     "special_elliptic",
