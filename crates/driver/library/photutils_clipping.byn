@@ -256,10 +256,24 @@ def polygon_pixel_overlap(
 ) -> f64:
     """The area inside the pixel of the polygon with the corners `xs`, `ys`: the polygon clipped to
     the pixel's left, right, bottom and top sides in turn, then the shoelace formula, as Photutils'
-    function of the same name. Pixels of one column share their `cut_column`."""
-    cut = ColumnCut()
-    cut_column(cut, xs, ys, pxmin, pxmax)
-    return cut_area(cut, pymin, pymax)
+    function of the same name. Pixels of one column share their `cut_column` instead; one pixel by
+    itself needs less room than a `ColumnCut` has, and clearing that takes time."""
+    if len(xs) <= WORTH_TRYING:
+        corners = FewCorners()
+        _column(xs, ys, pxmin, pxmax, corners)
+        if corners.count == 0:
+            return 0.0
+        if corners.count <= KEPT:
+            above = FewCorners()
+            _clipped(corners, pymin, 1.0, above)
+            if above.count <= KEPT:
+                corners.empty()
+                _clipped(above, pymax, -1.0, corners)
+                if corners.count <= KEPT:
+                    return _area(corners)
+    many = ManyCorners()
+    _column(xs, ys, pxmin, pxmax, many)
+    return _area_of_many(many, pymin, pymax)
 
 
 def _area[C: Corners](corners: C) -> f64:
