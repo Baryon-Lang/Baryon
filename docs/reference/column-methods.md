@@ -173,22 +173,10 @@ result is put back. `transform` by one key, or by several that it numbers first,
 order: it reduces the groups and then gives each row the value of its group, one pass each.
 
 On a million rows and four cores, in release builds, against pandas 3.1.2: `rank` takes 25 ms and
-<<<<<<< HEAD
 pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `ewm(span=20).mean()` 8 and 14,
-`interpolate` 2.2 and 23.5, and `transform("mean")` 16 and 16. pandas is faster at `shift` (0.8 ms,
+`interpolate` 2.2 and 23.5, and `transform("mean")` 4.8 and 18. pandas is faster at `shift` (0.8 ms,
 1.3 here), at `diff` (1.1 and 2.2), and at `ffill` and `cumsum` inside groups (9 and 14 ms, 21 and
 22 here), where it needs no order of the rows.
-||||||| 7f8f46755
-pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `interpolate` 2.2 and 23.5, and
-`transform("mean")` 16 and 16. pandas is faster at `shift` (0.8 ms, 1.3 here), at `diff` (1.1 and
-2.2), and at `ffill` and `cumsum` inside groups (9 and 14 ms, 21 and 22 here), where it needs no
-order of the rows.
-=======
-pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `interpolate` 2.2 and 23.5, and
-`transform("mean")` 4.8 and 18. pandas is faster at `shift` (0.8 ms, 1.3 here), at `diff` (1.1 and
-2.2), and at `ffill` and `cumsum` inside groups (9 and 14 ms, 21 and 22 here), where it needs no
-order of the rows.
->>>>>>> claude/transform-unsorted
 
 ## Differences from pandas
 

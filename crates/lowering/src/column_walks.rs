@@ -462,43 +462,6 @@ impl<'db> Builder<'db> {
         self.frame_call("scattered", vec![given], read, result, node)
     }
 
-<<<<<<< HEAD
-    /// The type `agg` gives the reduction `how` of `column`, when the whole call gives `given`s:
-    /// `given`, unless a key that may be missing made the result a column of floats.
-    fn transformed_type(&self, column: &Column<'db>, how: i128, given: Type<'db>) -> Type<'db> {
-        let is_float =
-            |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)));
-        let counted = matches!(how, 5 | 10 | 11);
-        if is_float(given) && (counted || (matches!(how, 0..=4 | 12) && !is_float(column.element)))
-        {
-            return if counted || matches!(how, 0 | 12) {
-                self.int_type()
-            } else {
-                column.element
-            };
-        }
-        given
-    }
-
-||||||| 7f8f46755
-    /// The type `agg` gives the reduction `how` of `column`, when the whole call gives `given`s:
-    /// `given`, unless a key that may be missing made the result a column of floats.
-    fn transformed_type(&self, column: &Column<'db>, how: i128, given: Type<'db>) -> Type<'db> {
-        let is_float =
-            |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)));
-        let counted = matches!(how, 5 | 10 | 11);
-        if is_float(given) && (counted || (how <= 4 && !is_float(column.element))) {
-            return if counted || how == 0 {
-                self.int_type()
-            } else {
-                column.element
-            };
-        }
-        given
-    }
-
-=======
->>>>>>> claude/transform-unsorted
     /// A place that holds what a row of no group is given in a column of `element`s: NaN for
     /// floats. A column of whole numbers has no such row, so its 0 is never read.
     pub(crate) fn missing_value(&mut self, element: Type<'db>, node: NodeId) -> Place {
