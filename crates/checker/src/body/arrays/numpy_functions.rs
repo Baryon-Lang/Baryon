@@ -142,8 +142,9 @@ impl<'db> Body<'db> {
     }
 
     /// The library file and function of `name` when what its first two `arguments` are decides it:
-    /// `maximum` and its neighbours by the type of the numbers, `isin` and `digitize` by whether the
-    /// first is one number, a line or a matrix, and `correlate` by whether it holds complex numbers.
+    /// `maximum` and its neighbours by the type of the numbers, `isin` and `digitize` by whether
+    /// the first is one number, a line or a matrix, and `correlate` by whether it holds complex
+    /// numbers.
     fn pair_function(
         &mut self,
         name: &str,
