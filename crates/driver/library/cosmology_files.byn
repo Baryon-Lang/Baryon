@@ -21,6 +21,7 @@ from cosmology_text import cosmology_format
 from yaml_nodes import YamlNode
 from yaml_reader import read_yaml
 
+
 class Cosmology(Struct):
     """The name AstroPy gives the class of every cosmology, here for `Cosmology.read` alone: a
     model is an `FLRW`."""
