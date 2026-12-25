@@ -78,6 +78,27 @@ line that is not in the format, a day or a measurement that is not finite or is 
 more, a file with no days, or days that skip one, with a message that names the file and what is
 wrong.
 
+## Dates before 1973, and final values
+
+`IERS_B.read(path)` reads the other table of the IERS, `eopc04.1962-now`, the C04 series of the Paris
+Observatory, from <https://hpiers.obspm.fr/iers/eop/eopc04/eopc04.1962-now>. It begins in 1962, where
+`finals2000A` begins in 1973, and holds final values only: no predictions, so it ends about a month
+before the day it was downloaded.
+
+```python
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_B, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    table = IERS_B.read("eopc04.1962-now")
+    print(Time("1965-03-04 05:06:07").to_scale("ut1", table).iso)
+```
+
+`read` gives an `IERS_A`, the one type of table here, so whatever takes the release's table takes
+this one; every value's source is `FROM_IERS_B`. It raises as `IERS_A.read` does. The file in the
+older format, `eopc04_IAU2000.62-now`, is not read and raises `ValueError`.
+
 ## The table a program uses by default
 
 `earth_orientation_table()`, as AstroPy's `iers.earth_orientation_table.get()`, gives the
@@ -175,6 +196,7 @@ few tenths of an arcsecond. `"warn"` gives the same values, with an
 | `iers.earth_orientation_table.get()` | `earth_orientation_table()` | Reads the settings file on each call; AstroPy keeps one table for the session |
 | `iers.IERS_A.open()` | `IERS_A.open()` | The release's table; AstroPy's default table also substitutes the IERS EOP C04 values for past days |
 | `iers.IERS_A.open(path)` | `IERS_A.read(path)` | `read` as in AstroPy; Baryon reads the file every call, where AstroPy's `open` keeps the first table it read |
+| `iers.IERS_B.read(path)`, `iers.IERS_B.open(path)` | The same | Gives an `IERS_A`. The path is needed: the release carries no copy of this file |
 | `table.ut1_utc(jd1, jd2)` | `table.ut1_utc(jd1, jd2)` | A quantity in seconds, as in AstroPy; one time a call |
 | `table.pm_xy(jd1, jd2)` | `table.pm_xy(jd1, jd2)` | A tuple of two quantities in arcseconds, as in AstroPy |
 | `table.ut1_utc(jd1, jd2, return_status=True)` | The same | The status is an `int` of the same codes |
@@ -185,7 +207,7 @@ few tenths of an arcsecond. `"warn"` gives the same values, with an
 ## Coming
 
 Arrays of times in one call;
-`IERS_B` and the EOP C04 file; `IERS_Auto` and downloading, which wait for networking (roadmap
+`IERS_Auto` and downloading, which wait for networking (roadmap
 3.30); the nutation corrections `dX` and `dY`, which AstroPy's transforms do not use either; the
 leap-second table, which comes with ERFA (roadmap 3.31.1); and AstroPy's other settings in
 `[utils.iers.iers]`, such as `auto_download`, which have nothing to set while Baryon does not

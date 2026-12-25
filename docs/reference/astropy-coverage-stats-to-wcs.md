@@ -249,9 +249,9 @@ first part says what each status means and how the list is checked.
 | `IERS_A_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `IERS_A_URL_MIRROR` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `IERS_Auto` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
-| `IERS_B` | Coming | Roadmap 4.2.2 |
-| `IERS_B_FILE` | Coming | Roadmap 4.2.2 |
-| `IERS_B_README` | Coming | Roadmap 4.2.2 |
+| `IERS_B` | Mapped | [`IERS_B`](earth-orientation.md#dates-before-1973-and-final-values) |
+| `IERS_B_FILE` | Not provided | The bundled file's name: the release carries no such file, and `IERS_B.read(path)` takes a downloaded one |
+| `IERS_B_README` | Not provided | The bundled file's name: the release carries no such file, and `IERS_B.read(path)` takes a downloaded one |
 | `IERS_B_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `IERS_LEAP_SECOND_FILE` | Coming | Roadmap 4.2.2 |
 | `IERS_LEAP_SECOND_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
