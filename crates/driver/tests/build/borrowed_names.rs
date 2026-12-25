@@ -8,7 +8,7 @@ use super::examples::prints;
 #[test]
 fn the_notes_for_arrays_show_code_that_runs() {
     let program = "\
-from math import asin, acos, atan, atan2, isnan, nan, sqrt
+from math import asin, acos, atan, atan2, degrees, isnan, nan, radians, sqrt
 from integrate import trapezoid
 from stats import median, quantile, corrcoef
 
@@ -28,6 +28,7 @@ def main():
     print(trapezoid(a, b), [x for x in a], a[[0, 2]], Array([sqrt(x) for x in a]), a[:2], a[-2:])
     print(median(a), quantile(a, 0.5), a.argmax(), a.argmin(), Array.diff(a), corrcoef(a, b))
     print(Array.concatenate([Array([nan]), a[:-1]]), (a >= 1.0) & (a <= 2.0), isnan(a), ~isnan(a), a.astype(f32))
+    print(a[Array([0, 2])], a[a > 0.3], m[:2, :].T, -a, radians(a), degrees(b))
 ";
     let expected = "\
 [0. 0. 0.] [1. 1. 1.] [[7.5 7.5 7.5]
@@ -53,6 +54,9 @@ def main():
 0.5 0.5 2 1 [-0.25  0.75] [[1.         0.94491118]
  [0.94491118 1.        ]]
 [ nan 0.5  0.25] [False False  True] [False False False] [ True  True  True] [0.5  0.25 1.  ]
+[0.5 1. ] [0.5 1. ] [[0. 0.]
+ [0. 1.]
+ [1. 0.]] [-0.5  -0.25 -1.  ] [0.00872665 0.00436332 0.01745329] [28.64788976 28.64788976 57.29577951]
 ";
     prints("borrowed-names-arrays", program, expected).unwrap();
 }

@@ -20,6 +20,10 @@ each may carry new features as well as fixes.
 - **`Array.append`, `insert`, `delete`, `argwhere`, `cross`, `unwrap` and more of NumPy**:
   `count_nonzero`, `flatnonzero`, `array_equal` and `geomspace` too ([NumPy's functions of
   arrays](docs/reference/numpy-functions.md), roadmap 1.14.65).
+- **`Array.split`, `hsplit`, `vsplit`, `array_split`, `rot90`, `tri`, `vander` and more of NumPy**:
+  `ravel_multi_index`, `poly`, `polydiv`, and the windows `hanning`, `hamming`, `blackman`,
+  `bartlett` and `kaiser`; `append`, `insert` and `delete` take a list too ([NumPy's functions of
+  arrays](docs/reference/numpy-functions.md), roadmap 1.14.66).
 
 ## 1.0.0: programs that keep building
 
