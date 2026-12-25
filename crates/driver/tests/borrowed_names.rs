@@ -325,7 +325,7 @@ def main() -> None:
   |
 4 |     df["d"] = to_datetime(df["b"])
   |               ^^^^^^^^^^^ not defined in this scope
-  = note: dates are not built yet: keep ISO dates as `str`, which sort by time, and take the month with `Array([day[:7] for day in days])`
+  = note: a date is a `datetime` of the module `datetime`: `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct that `read_csv` reads
 
 error: undefined name `cut`
  --> main.byn:5:11
