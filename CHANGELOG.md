@@ -13,7 +13,8 @@ each may carry new features as well as fixes.
   to |u| = 1e16, where it lost one for each factor of ten in u: `ellipj(41795262.0, 0.172)` was
   6.6e-10 off and is now right to the last digit or two. `elliprf`, `elliprd` and `elliprc` take
   any arguments, where a sum near the largest float gave NaN and a value near the smallest gave 0
-  or half its digits. No call is slower ([the ranges](docs/reference/special-ranges.md)).
+  or half its digits. No call is slower
+  ([the ranges](docs/reference/special-ranges.md), #3277).
 
 ## 1.0.0: programs that keep building
 
