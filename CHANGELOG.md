@@ -124,6 +124,11 @@ each may carry new features as well as fixes.
   name longer than one letter it stopped the build or, in a frame that also has a column `ric`,
   counted that one ([#3371](https://github.com/Baryon-Lang/Baryon/issues/3371), found by Claude,
   roadmap 1.9.2259).
+- `json.dumps({**settings, "n": 1})` writes the joined dict, where a dict written in the call took no
+  `**` ([#3366](https://github.com/Baryon-Lang/Baryon/issues/3366), found by Claude, roadmap
+  1.9.2258).
+- `json.dumps` of a set is an error that names `sorted(names)`, where it wrote names that hold
+  `[null]` ([#3374](https://github.com/Baryon-Lang/Baryon/issues/3374), found by Claude, roadmap 1.9.2258).
 
 ### Python's modules
 
