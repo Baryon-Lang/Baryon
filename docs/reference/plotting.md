@@ -14,7 +14,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `colors`, `css_colors`, `cm`, `cm_linear` | Read color names; hold the CSS names; hold the colormaps, and those that run evenly between a few colors |
 | `axes_base`, `artist`, `contour`, `transforms` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; find the ranges an axes shows |
 | `axes_marks`, `axes_bars`, `bars`, `aspect` | Hold the methods that draw steps, bands and lines, and bars and stems; draw bars that start anywhere; widen a range so units have one length |
-| `axes_fields`, `axes_contours`, `contour_labels`, `insets`, `mesh`, `quiver`, `axes_extras` | Hold the methods that draw values over a plane, and contour lines; place the labels on those; frame what an inset shows; lay out a mesh's cells; work out arrows; list what only some programs draw |
+| `axes_fields`, `axes_contours`, `axes_streams`, `contour_labels`, `insets`, `mesh`, `quiver`, `streamplot`, `axes_extras` | Hold the methods that draw values over a plane, contour lines and streamlines; place the labels on those; frame what an inset shows; lay out a mesh's cells; work out arrows; follow a flow; list what only some programs draw |
 | `figure`, `figure_links`, `axes_draw`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
@@ -116,6 +116,7 @@ moved script is never drawn wrong in silence.
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels of `Z` | `Axes.contourf(x, y, Z, ...)` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws a [colored cell](plot-fields.md#cells) of any size for each element of `C` | `Axes.pcolormesh` |
 | `ax.quiver(X, Y, U, V, ...)` | Draws an [arrow](plot-fields.md#arrows) at each point | `Axes.quiver` |
+| `ax.streamplot(x, y, u, v, ...)` | Draws the [lines a flow follows](plot-fields.md#streamlines) | `Axes.streamplot` |
 | `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0)` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
 | `ax.legend(labels, loc="best", *, title="", ncols=1, ...)` | Names what is drawn so far, in the legend's order, by the `list[str]` `labels`, then draws the legend | `Axes.legend(labels)` |
 | `ax.grid(visible=True, *, axis="both", color="#b0b0b0", linestyle="-", linewidth=0.8, alpha=1.0)` | Draws lines across the axes at every tick, or stops drawing them; `axis="x"` or `"y"` for the ticks of one axis | `Axes.grid` |
@@ -489,8 +490,9 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 [Plotting values over a plane](plot-fields.md) has the other forms, 2-D `X` and `Y`, `Z` alone and
-a number of levels, the colorbar of `contourf`, colored cells with `pcolormesh` and arrows with
-`quiver`, the level written on each line with `clabel`, and bands past the last level.
+a number of levels, the colorbar of `contourf`, colored cells with `pcolormesh`, arrows with
+`quiver`, a flow's lines with `streamplot`, the level written on each line with `clabel`, and bands
+past the last level.
 A file holds one path a level: about 15 bytes a point of a line, and up to 60 a cell a filled
 band covers in part; whole cells in a row are merged into one rectangle.
 

@@ -359,3 +359,30 @@ for name,fig in [("tight",tight),("ratios",ratios),("scales",scales)]:
             out.append("  "+" ".join(words))
 open("matplotlib_layouts.txt","w").write("\n".join(out)+"\n")
 ```
+
+`matplotlib_streams.txt` holds the lines matplotlib 3.11.2's `streamplot` finds for the five flows
+of `streams.byn`: a line each, the name of the flow, how many points the line has, and its first,
+middle and last point on the page, in points from the figure's top left. The build test in
+[`../../build/plotting_streams.rs`](../../build/plotting_streams.rs) draws the same five and
+compares. It was written with:
+
+```text
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, numpy as np
+matplotlib.rcdefaults()
+x=np.linspace(-3,3,100);y=np.linspace(-3,3,80);X,Y=np.meshgrid(x,y);U=-1-X*X+Y;V=1+X-Y*Y
+hole=U.copy();hole[35:45,40:60]=np.nan
+calls=[("plain",U,{}),("spread",U,dict(density=(.5,1),num_arrows=2,arrowsize=2)),
+("seeds",U,dict(start_points=[[-2,-2],[0,0],[1,1],[3,2.5]],num_arrows=0)),
+("forward",U,dict(density=.5,broken_streamlines=False,integration_direction="forward",maxlength=.5,minlength=.2,arrowstyle="->")),
+("hole",hole,dict(density=2,integration_direction="backward"))]
+out=[]
+for name,u,kw in calls:
+    fig,ax=plt.subplots();s=ax.streamplot(X,Y,u,V,**kw);fig.canvas.draw()
+    for line in s.lines.get_segments():
+        p=ax.transData.transform(line)*.72;p[:,1]=345.6-p[:,1]
+        ends=" ".join(f"{v:.3f}" for q in (p[0],p[len(p)//2],p[-1]) for v in q)
+        out.append(f"{name} {len(p)} {ends}")
+open("matplotlib_streams.txt","w").write("\n".join(out)+"\n")
+```
