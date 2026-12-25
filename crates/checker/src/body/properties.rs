@@ -243,6 +243,27 @@ impl<'db> Body<'db> {
         property
     }
 
+    /// The type of the call `node` of `function`, the property `name` of a struct: that of calling
+    /// what the property gives, `rotation.inverse(1.0, 2.0)`, when it is a function or a struct with
+    /// a `__call__`, as in Python; else the error of [`Self::property_called`].
+    pub(super) fn property_value_called(
+        &mut self,
+        (node, function): (NodeId, NodeId),
+        name: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let given = self.expression(function, None);
+        let called = match given.kind(self.db) {
+            TypeKind::Callable { .. } | TypeKind::Function { .. } => true,
+            TypeKind::Struct(_) => self.dunder_method(given, "__call__").is_some(),
+            _ => false,
+        };
+        if called {
+            return self.call_value((node, function), name, given, arguments);
+        }
+        self.property_called(node, name, arguments)
+    }
+
     /// Reports the call at `node` of the property `name` with parentheses, `t.jd()`, after
     /// checking its arguments.
     pub(super) fn property_called(

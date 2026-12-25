@@ -42,6 +42,9 @@ def main():
 - **Not a call.** `t.jd()` is an error that says to drop the parentheses, and so is `u.jd()` on
   a union whose members have the property. `Time.jd(t)`, through the class, is an error that
   says to read it from a value: `t.jd`.
+- **What it gives can be called**, when that is a function or a struct with `__call__`, as in
+  Python: `rotation.inverse(1.0, 2.0)` reads the property `inverse` and calls the model it gives
+  ([below](#calling-what-a-property-gives)).
 - **A use of the whole struct.** The method reads all of `self`, so the ownership rules count
   `b.key` as a use of `b`, as they count `b.method()`: a statement that also moves or changes a
   field of `b`, `d[b.key] = take(b.s)`, is an error, and so is a read in a `prange` body that
@@ -62,6 +65,34 @@ A property of an [embedded struct](generics.md#embedded-structs) is read through
 struct as its fields and methods are: `outer.double` runs `Inner.double` with `outer.inner` as
 `self` (roadmap 1.7.37, card 202). So a wide class can keep its properties in embedded structs,
 one file each, with every name still read on the outer struct.
+
+## Calling what a property gives
+
+Parentheses after a property whose value can be called read the property, then call the value:
+
+```python
+class Line(Struct, Copy):
+    slope: f64
+    start: f64
+
+    def __call__(self, x: f64) -> f64:
+        return self.slope * x + self.start
+
+    @property
+    def inverse(self) -> Line:
+        return Line(1.0 / self.slope, -self.start / self.slope)
+
+
+def main():
+    line = Line(2.0, 1.0)
+    print(line(3.0), line.inverse(7.0))   # 7.0 3.0
+    back = line.inverse
+    print([back(y) for y in [1.0, 3.0]])  # [0.0, 1.0]
+```
+
+The property runs on every call, so name its value before a loop, as `back` here. A property that
+raises follows the rules below, and one whose value would change as it is called, through a
+`__call__` of `self: InOut[Self]`, is an error, since nothing would keep the change.
 
 ## Properties that raise
 
