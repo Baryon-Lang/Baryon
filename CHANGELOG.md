@@ -501,6 +501,9 @@ each may carry new features as well as fixes.
 - **Menus and drop-down lists**: `ui.menu("File", ["Open", "Save"])` opens rows of things to do, and
   `ui.drop_down("Mode", names, mode)` is a list in one line
   ([reference](docs/reference/gui.md#menus), roadmap 4.6.10.8).
+- **Filters in the example photo editor**: eleven of them from a menu, from Blur to Tiles, change the
+  chosen layer or what is selected of it, and can be undone. A layer can be copied, and a selection
+  turned round or made soft (roadmap 4.6.10.9).
 
 ## 1.0.0: programs that keep building
 
