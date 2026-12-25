@@ -1,0 +1,19 @@
+      N           ID    FLUX
+0    12   1234567890    15.0
+1  <NA>  -9876543210    <NA>
+2     0            1  2500.0
+3   999  99999999999    -1.0
+ascii.fits: 4 rows, 10 columns
+name   type     unit  missing
+NAME   string
+GRADE  string
+RA     float64  deg
+DE     float64  deg
+N      int16          1
+HD     int32
+ID     int64
+FLUX   float64  Jy    1
+MASS   float64
+TEMP   float64
+ValueError damaged.fits: the column 'A' holds 'x2' in row 1, not a number
+OSError damaged.fits: the cards TFORM1 and TBCOL1 leave the table's rows

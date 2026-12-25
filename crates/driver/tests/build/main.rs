@@ -155,6 +155,7 @@ mod files;
 mod finally;
 mod fitpack_splines;
 mod fits;
+mod fits_ascii;
 mod fits_checksum;
 mod fits_columns;
 mod fits_compressed;
