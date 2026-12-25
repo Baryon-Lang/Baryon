@@ -327,10 +327,10 @@ def main() -> Raises[None, OSError | ValueError]:
     let read = |name: &str| fs::read_to_string(fixtures("iers").join(name)).unwrap();
     let made = read("eopc04-made.txt");
     let keep = |wanted: fn(usize) -> bool| -> String {
-        made.lines()
+        made.split_inclusive('\n')
             .enumerate()
             .filter(|(index, _)| wanted(*index))
-            .map(|(_, line)| format!("{line}\n"))
+            .map(|(_, line)| line)
             .collect()
     };
     let printed = run(
