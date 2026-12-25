@@ -39,6 +39,9 @@ Star(name='Vega', ra=279.2, count=3, small=7, good=True, period=None, bands=[Ban
 [] {}
 [{'name': 'V', 'mag': 0.0}]
 [Band(name='V', mag=0.0)]
+Star(name='Vega', ra=279.2, count=3, small=7, good=True, period=None, bands=[Band(name='V', mag=0.0)], tags={'a': [1, 2]}, notes=None, extra={'x': [1]})
+{'V': Band(name='V', mag=0.0)}
+no 'name', which `Star` needs: line 1 column 1 (char 0)
 Star(name='z', ra=1.0, count=3, small=7, good=True, period=2.0, bands=[], tags={}, notes=None, extra=None)
 expected an object, found a list: line 1 column 1 (char 0)
 Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
