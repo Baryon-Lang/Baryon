@@ -596,6 +596,49 @@ along row 40: 0.2 0.2 0.2 0.2 0.2 0.3 0.6 0.3 0.2 0.2 0.8
 spot at row 40.0, column 60.0, 29 pixels around
 ```
 
+## Peaks, sums and blocks
+
+| Function | Gives |
+| --- | --- |
+| `local_maxima(image, connectivity=2, allow_borders=True)` | A mask of every peak: the pixels, or level stretches of them, with nothing brighter beside them. `local_minima` gives the hollows |
+| `h_maxima(image, h)` | A mask of the peaks that stand out by at least `h`, without the small ones that noise makes. `h_minima` gives the hollows at least `h` deep |
+| `integral_image(image)` | At each pixel the sum of all above it and to its left, so that the sum over any rectangle takes four looks. Of bytes in whole numbers |
+| `downscale_local_mean(image, factors, cval=0)` | The picture made smaller by whole factors down and across, each pixel the mean of its block. `cval` fills up blocks that reach past the end |
+
+`label` numbers the peaks, and the numbers serve as the `markers` of `watershed`.
+
+```python
+from images import Image
+from images.analysis import downscale_local_mean, gaussian, h_maxima, integral_image, label, local_maxima
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # Two hills of light with ripples on them.
+    drawing = Image.new("L", (80, 40), 20)
+    drawing.ellipse((10, 8, 34, 32), fill="#b0b0b0")
+    drawing.ellipse((44, 8, 68, 32), fill="#d0d0d0")
+    image = gaussian(drawing.to_array(u8)[:, :, 0].copy(), 5.0)
+    for i in range(40):
+        for j in range(80):
+            image[i, j] += 0.004 * f64((i * 3 + j * 5) % 7)
+
+    print(label(local_maxima(image)).max(), "peaks,", label(h_maxima(image, 0.1)).max(), "hills")
+
+    sums = integral_image(image)
+    box = sums[32, 34] - sums[7, 34] - sums[32, 9] + sums[7, 9]
+    print(f"light in the box of the left hill: {box:.1f}")
+    small = downscale_local_mean(image, (4, 4))
+    print(small.shape, f"light {image.sum():.1f}, and {16.0 * small.sum():.1f} when shrunk")
+```
+
+It prints:
+
+```text
+82 peaks, 2 hills
+light in the box of the left hill: 288.4
+(10, 20) light 943.9, and 943.9 when shrunk
+```
+
 ## Stains, masks and segmentations compared
 
 | Function | Gives |
@@ -661,12 +704,12 @@ blur 0.51, and 0.82 out of focus
 | `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `graycomatrix`, `graycoprops`, `hog`, `local_binary_pattern`, `match_template`, `peak_local_max`, `structure_tensor` |
 | `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `blur_effect`, `centroid`, `euler_number`, `find_contours`, `intersection_coeff`, `label`, `manders_coloc_coeff`, `manders_overlap_coeff`, `moments`, `moments_central`, `moments_hu`, `moments_normalized`, `pearson_corr_coeff`, `perimeter`, `perimeter_crofton`, `profile_line`, `ransac`, `regionprops`, `regionprops_table`, `shannon_entropy` |
 | `from skimage.segmentation import ...` | `chan_vese`, `clear_border`, `expand_labels`, `felzenszwalb`, `find_boundaries`, `flood`, `flood_fill`, `join_segmentations`, `mark_boundaries`, `relabel_sequential`, `slic`, `watershed` |
-| `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `flood`, `flood_fill`, `footprint_rectangle`, `medial_axis`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `thin`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
+| `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `flood`, `flood_fill`, `footprint_rectangle`, `h_maxima`, `h_minima`, `local_maxima`, `local_minima`, `medial_axis`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `thin`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
 | `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_adapthist`, `equalize_hist`, `histogram`, `match_histograms`, `rescale_intensity` |
 | `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `lab2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv`, `rgb2lab` |
 | `from skimage.util import ...` | `img_as_float`, `img_as_ubyte`, `invert`, `random_noise` |
 | `from skimage.io import imread, imsave` | `Image.open(path).to_array(u8)` and `Image.fromarray(pixels).save(path)` of [`images`](images.md) |
-| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `warp_polar`, `estimate_transform`, `hough_circle`, `hough_circle_peaks`, `hough_line`, `hough_line_peaks`, `iradon`, `probabilistic_hough_line`, `radon`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
+| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `warp_polar`, `downscale_local_mean`, `estimate_transform`, `hough_circle`, `hough_circle_peaks`, `hough_line`, `hough_line_peaks`, `integral_image`, `iradon`, `probabilistic_hough_line`, `radon`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
 | `from skimage.registration import ...` | `phase_cross_correlation` |
 | `from skimage.filters.rank import ...` | `median`, `minimum` and `maximum` are `median_filter`, `minimum_filter` and `maximum_filter` of [`ndimage`](ndimage.md), `mean` its `uniform_filter`, over a square or, but for the last, a `footprint`. Within a footprint of the edge they differ: scikit-image leaves out what lies past it, `ndimage` fills it in. `equalize` and `enhance_contrast` have no twin, and `equalize_adapthist` does their work |
 | `from skimage.draw import ...` | `circle_perimeter`. For the rest draw on an [`Image`](images.md#drawing): `line`, `rectangle`, `ellipse`, `polygon` |
@@ -785,6 +828,12 @@ blur 0.51, and 0.82 out of focus
 - **`adapted_rand_error` and `variation_of_information`** have no `table`.
 - **`hausdorff_distance`** wants two masks of one shape, and **`blur_effect`** takes the worse of the
   two directions, with no other `reduce_func`.
+- **`local_maxima`, `h_maxima` and their opposites** take no `footprint`, and `local_maxima` no
+  `indices`: `nonzero()` of the mask gives the places. `h_maxima` gives a mask, where scikit-image
+  gives bytes of 0 and 1.
+- **`integrate`** is not there, because the name is that of the module `integrate`. Four looks do
+  the same, as in the example above.
+- **`downscale_local_mean`** takes two factors.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
 - **Not taken yet:** `mask=` of the edge filters, `markers` as a count, `compactness` and
   `watershed_line` of `watershed`, `footprint` of `peak_local_max`, `spacing` and `offset` of
@@ -816,4 +865,5 @@ picture once for each round. `sato`, `frangi`, `meijering` and `hessian` make te
 one axis for each width. `thin` passes over the picture twice for each pixel it takes off, and
 `medial_axis` sorts the pixels of the objects, both on one core. `hausdorff_distance` makes two distance transforms, `shannon_entropy`
 sorts a picture of floats, and `adapted_rand_error` and `variation_of_information` look up each pixel
-in a dictionary, on one core.
+in a dictionary, on one core. `local_maxima` looks at each pixel and its neighbours, on one
+core, and `h_maxima` costs what `reconstruction` does.
