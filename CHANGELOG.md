@@ -46,6 +46,10 @@ each may carry new features as well as fixes.
   seven times as fast
   ([Joining on near positions](docs/reference/astrobaryon-table.md#joining-on-near-positions), roadmap
   4.2.6.27).
+- `cosmo.write("lcdm.mrt")` writes a cosmology as a machine-readable table of the AAS journals,
+  AstroPy's file byte for byte, and `Cosmology.read` reads one
+  ([Cosmologies in files](docs/reference/astrobaryon-cosmology.md#cosmologies-in-files), roadmap
+  4.2.8.6).
 
 ### Fixed
 

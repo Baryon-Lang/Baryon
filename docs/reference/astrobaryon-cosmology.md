@@ -132,6 +132,12 @@ FlatwCDM(name="mine", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=0.0 K, Neff=3.04, m_n
   parameter the file leaves out takes its default.
 - A file with a parameter its class does not have, with one in another unit than AstroPy writes, or
   with several cosmologies raises `ValueError`.
+- **`cosmo.write("mine.mrt")`** writes a machine-readable table, the form the AAS journals ask for,
+  and `Cosmology.read("mine.mrt")` reads one; for another ending, `format="ascii.mrt"` says so. The
+  file is AstroPy's `format="ascii.mrt"`, byte for byte. A cosmology without a name or without
+  neutrinos has no column for them, and reads back as it was, here and in AstroPy, which cannot
+  write one itself. The table has room for one line of text, so a name with a line break raises
+  `ValueError`.
 - The notes AstroPy keeps beside its built-in sets, such as the paper each is from, are not kept.
 
 ## Many redshifts at once
@@ -251,7 +257,7 @@ method, and `Tcmb0` carries its unit.
 | `z_at_value(cosmo.age, 2 * u.Gyr)` | `cosmo.z_at_value("age", 2.0 * u.Gyr)` |
 | `isinstance(cosmo, FlatLambdaCDM)` | Not built: every model is an `FLRW` |
 | `cosmo.name`, `cosmo.meta`, `cosmo.clone(...)` | `name`, empty until set for a model made by hand; `meta` and `clone` are not built |
-| `cosmo.write("lcdm.ecsv")`, `Cosmology.read("lcdm.ecsv")` | The same, byte for byte but for the notes of the built-in sets and a name that starts with `#`, which AstroPy writes without quotes and cannot read back; no `ascii.latex`, `ascii.html` or `ascii.mrt`, and no `to_format` |
+| `cosmo.write("lcdm.ecsv")`, `Cosmology.read("lcdm.ecsv")`, and the same with `format="ascii.mrt"` | The same, byte for byte but for the notes of the built-in sets and a name that starts with `#`, which AstroPy writes without quotes and cannot read back; no `ascii.latex` or `ascii.html`, and no `to_format` |
 
 These differ from AstroPy, each a choice of the prototype that the chief designer may change:
 
