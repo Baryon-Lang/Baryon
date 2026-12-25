@@ -342,7 +342,7 @@ first part says what each status means and how the list is checked.
 | `BaseHighLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `BaseLowLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `Celprm` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
-| `DistortionLookupTable` | Coming | Roadmap 3.32: `WCS(header, hdul)` reads a file's tables; one made by hand is not built |
+| `DistortionLookupTable` | Mapped | [Lookup tables](astrobaryon-wcs.md#lookup-tables) |
 | `FITSFixedWarning` | Not provided | A warning class: nothing here gives it |
 | `FITSWCSAPIMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `HighLevelWCSMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
