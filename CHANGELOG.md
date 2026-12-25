@@ -47,6 +47,9 @@ each may carry new features as well as fixes.
   pixels (roadmap 4.8.95). In a photograph of 24 million pixels, on 4 cores, a filter becomes a step
   in 0.1 seconds instead of 0.7, undo takes 0.1 instead of 0.7, and a new opacity or a layer pulled
   about 0.2 instead of 0.7.
+- **A filter's slider on a large photograph**: the example photo editor works on what the window
+  shows while the mouse holds the slider. On 24 million pixels a change of the colours shows after
+  2 to 30 thousandths of a second instead of 200 to 500 (roadmap 4.8.97).
 
 ### What may need a change in your program
 
