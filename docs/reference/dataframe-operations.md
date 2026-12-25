@@ -123,6 +123,30 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
 | `"median"` | The middle value, or the mean of the two middle values | `f64`; `f32` for an `f32` column |
 | `"var"`, `"std"` | The sample variance and standard deviation, dividing by one less than the count | The same as `"median"` |
 
+In place of a reduction's name, the pair may hold a function defined with `def`, which takes the values
+of one group as an array and gives one number or one `bool`:
+
+```python
+def spread(values: Array[f64, 1]) -> f64:
+    return values.max() - values.min()
+
+
+def main() -> None:
+    prices = DataFrame({"symbol": Array([7, 3, 7]), "price": Array([190.0, 410.0, 191.0])})
+    print(prices.groupby("symbol").agg(mean=("price", "mean"), spread=("price", spread)))
+```
+
+This prints:
+
+```text
+   symbol   mean  spread
+0       3  410.0     0.0
+1       7  190.5     1.0
+```
+
+A `lambda` cannot stand in the pair, since one is written only as the argument of a call. For one
+column, [`agg` takes a `lambda`](#reductions-of-one-column), with the same rules and cost.
+
 - **The result's columns** are the key columns, in the order given to `groupby`, then the
   new columns, in the order given to `agg`. The keys are ordinary columns, since a frame has
   no row index; pandas makes them the index, and shows this frame after `reset_index()`.

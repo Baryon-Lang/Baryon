@@ -228,3 +228,73 @@ fn agg_reduces_one_column_by_names_or_by_a_function() {
     let (printed, _) = run("group_column_agg", REDUCED, &[], &[]).unwrap();
     assert_eq!(printed, REDUCED_PRINTED);
 }
+
+/// The program of `agg_by_name_takes_functions`.
+const NAMED: &str = r#"from math import nan
+
+
+def spread(values: Array[f64, 1]) -> f64:
+    return values.max() - values.min()
+
+
+def ranged(values: Array[i64, 1]) -> i64:
+    return values.max() - values.min()
+
+
+def many(values: Array[i64, 1]) -> bool:
+    return len(values) > 2
+
+
+def share(values: Array[i64, 1]) -> f64:
+    return f64(values[0]) / f64(values.sum())
+
+
+def latest(values: Array[i64, 1]) -> i64:
+    return values[-1]
+
+
+def main() -> None:
+    df = DataFrame(
+        {
+            "shop": Array(["north", "south", "north", "south", "north", "east"]),
+            "sold": Array([3, 1, 2, 5, 4, 7]),
+            "price": Array([1.0, nan, 3.0, 4.0, 2.5, 8.0]),
+            "name": Array(["a", "b", "c", "d", "e", "f"]),
+        }
+    )
+    print(
+        df.groupby("shop").agg(
+            total=("sold", "sum"),
+            range=("sold", ranged),
+            spread=("price", spread),
+            kinds=("name", "nunique"),
+            many=("sold", many),
+            first=("name", "first"),
+            middle=("price", "median"),
+        )
+    )
+    print(df.groupby("shop", sort=False).agg(rows=("sold", "size"), share=("sold", share)))
+    print(df.groupby(["shop", "name"]).agg(last=("sold", latest))[:2])
+"#;
+
+/// What [`NAMED`] prints: pandas 3.1.2's frames.
+const NAMED_PRINTED: &str = "    shop  total  range  spread  kinds   many first  middle
+0   east      7      0     0.0      1  False     f     8.0
+1  north      9      2     2.0      3   True     a     2.5
+2  south      6      4     NaN      2  False     b     4.0
+    shop  rows     share
+0  north     3  0.333333
+1  south     2  0.166667
+2   east     1  1.000000
+    shop name  last
+0   east    f     7
+1  north    a     3
+";
+
+/// `agg(spread=("price", spread))` (roadmap 3.13.77): functions beside reductions of numbers and
+/// text, which then read sorted rows; a `bool`; `sort=False`; and two keys.
+#[test]
+fn agg_by_name_takes_functions() {
+    let (printed, _) = run("group_named_functions", NAMED, &[], &[]).unwrap();
+    assert_eq!(printed, NAMED_PRINTED);
+}
