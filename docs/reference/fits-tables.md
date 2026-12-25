@@ -358,6 +358,7 @@ ColDefs(
 | `A8` | text of up to 8 characters |
 | `I6` | a whole number, at the right end of 6 characters |
 | `F8.3` | a number with 3 digits after the point |
+| `F` | as `F16.7` |
 | `E15.7`, `D25.17` | a number with a power of ten, `1.5000000E+00` or `1.50000000000000000D+00` |
 | `L`, `B` or `I`, `J`, `K`, `E`, `D` | what holds every value of the binary format: `A1`, `I10`, `I11`, `I21`, `E15.7`, `D25.17` |
 
@@ -371,6 +372,7 @@ ColDefs(
 - `fits.TableHDU.from_columns` takes `header`, `name` and `ver` as `fits.BinTableHDU.from_columns`
   does, which in turn makes a binary table of columns with these formats.
 
+For `F` alone AstroPy writes `TFORM1 = 'F'`, which gives no width, and six digits after the point.
 Where AstroPy stops with an error or writes other numbers, Baryon writes the table: columns of
 binary formats without a `null`, unsigned numbers, and a file's columns with one. Unsigned numbers past
 2⁶³ are written, but neither reads them back. A column that starts before the end of the one before
@@ -378,6 +380,55 @@ it is a `ValueError`; AstroPy warns and writes one over the other.
 
 **Cost:** 300,000 rows of three numbers take 0.20 s to make and write, against AstroPy's 0.45 s, the
 same bytes, built with `--release` on a four-core Linux x86-64 container.
+
+## A table as text files to edit
+
+`fits.tabledump` writes a binary table as text files that an editor can change, and `fits.tableload`
+makes a table of them again (roadmap 4.2.5.13):
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    stars = fits.BinTableHDU.from_columns([
+        fits.Column(name="target", format="4A", array=["M31", "M33"]),
+        fits.Column(name="mag", format="E", array=[3.5, 5.75]),
+    ])
+    stars.writeto("stars.fits", overwrite=True)
+    fits.tabledump("stars.fits", "stars.txt", "stars.cd", "stars.h", overwrite=True)
+    with open("stars.txt") as file:
+        print(file.read())
+    edited = fits.tableload("stars.txt", "stars.cd", "stars.h")
+    edited.writeto("edited.fits", overwrite=True)
+```
+
+It prints:
+
+```text
+"M31 " "     3.50000000000000"
+"M33 " "     5.75000000000000"
+
+```
+
+| Code | Does |
+| --- | --- |
+| `fits.tabledump(filename, datafile=None, cdfile=None, hfile=None, ext=1, overwrite=False)` | writes the rows to `datafile`, which is `stars_1.txt` of `stars.fits` when left out, and the columns to `cdfile` and the header to `hfile` when they are given. A file already there that is not empty raises `OSError` unless `overwrite` |
+| `fits.tableload(datafile, cdfile, hfile=None)` | gives the `fits.HDU` of the table. Without `hfile` it has only the cards that say how the table is laid out |
+
+- **The data file** has a line for each row and the values apart by spaces. Quotes are needed only
+  around a text with a space in it. `1` and `0` stand for `True` and `False`.
+- **The file of columns** has a line for each: the name, format, display format, unit, shape, missing
+  number, scale and zero, with `""` for one it does not have.
+- **A float has 15 digits**, as AstroPy writes it, so a `D` column can lose its last one or two.
+- **Not built yet:** columns of bits, of rows of different lengths and of scaled numbers raise
+  `ValueError`.
+
+The files are AstroPy's byte for byte, but for three things that AstroPy's `tableload` fails on: a
+unit with a space is in quotes, the missing number 0 is written, and a complex number with a negative
+imaginary part is `1-2j`, not `1+-2j`, which is read too. AstroPy's `tableload` writes `False` as a
+missing value and gives each column an empty `TDIM` card; Baryon's does neither, and it reads
+unsigned numbers, which AstroPy's cannot.
 
 ## For AstroPy users
 
