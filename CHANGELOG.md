@@ -31,6 +31,8 @@ each may carry new features as well as fixes.
   `cosmo.critical_density(z)` and `cosmo.comoving_volume(z)` among them, as in AstroPy
   ([Many redshifts at once](docs/reference/astrobaryon-cosmology.md#many-redshifts-at-once),
   roadmap 4.2.8.4).
+- `default_cosmology.get()` and `default_cosmology.validate("WMAP9")` in `astrobaryon.cosmology`
+  ([Cosmology](docs/reference/astrobaryon-cosmology.md#making-a-cosmology), roadmap 4.2.8.5).
 
 ### Fixed
 
