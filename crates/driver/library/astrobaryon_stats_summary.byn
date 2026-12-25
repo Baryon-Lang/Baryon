@@ -18,6 +18,7 @@ from astrobaryon_stats_bounds import whole_bounds
 from astrobaryon_stats_clip import SigmaClip, axis_of, finite_values, warn_invalid, whole_values
 from astrobaryon_stats_grow import grown
 from astrobaryon_stats_nan import nan_mean, nan_median, nan_std
+from astrobaryon_stats_passes import mean_of, spread_of
 
 
 def close_to(value: f64, target: f64) -> bool:
@@ -119,7 +120,8 @@ def _stats(finite: Owned[Array[f64, 1]], clipper: SigmaClip, std_ddof: int) -> t
     kept = whole_bounds(finite, clipper._clipping())
     if len(kept.values) == 0:
         return nan, nan, nan
-    return kept.values.mean(), median(kept.values), kept.values.std(ddof=std_ddof)
+    count = len(kept.values)
+    return mean_of(kept.values, count), median(kept.values), spread_of(kept.values, count, std_ddof)
 
 
 def sigma_clipped_stats(

@@ -52,7 +52,7 @@ centroid (3.649, 3.182)
 when every pixel holds the same flux and near 1 when one pixel holds it all. It is computed from
 the sorted absolute values of the finite pixels `mask` does not mark, `sum((2k - n - 1) v_k) /
 (mean(v) n (n - 1))`. It is NaN with no pixels, and 0 with one pixel or when every value is 0.
-Cost: a sort of the pixels.
+Cost: a sort of the pixels, on every core for a large image.
 
 `data_properties(data, mask=None, background=None, wcs=None)` measures the whole image as one
 source: it makes a [`SourceCatalog`](photutils-catalog.md) whose one source covers every pixel
@@ -152,7 +152,7 @@ on one number or an array of them: `ShepardIDWInterpolator(x, y)(0.4)`.
 
 A position within `conf_dist` of a known point takes that point's value. The neighbours come
 from a k-d tree ([`spatial`](spatial.md)), built once when the interpolator is made: each call
-costs one query per position, about `log n` steps. Every known point exactly as near as the last
+costs one query per position, about `log n` steps, on every core. Every known point exactly as near as the last
 neighbour is used too, as in Photutils 3.2.0, so the order of the points does not change the result.
 With `eps` above 0 none is added, and with `n_neighbors=1` the first of equally near points gives
 the value.

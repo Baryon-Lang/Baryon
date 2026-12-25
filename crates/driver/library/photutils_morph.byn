@@ -6,8 +6,9 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import isfinite, nan
+from math import nan
 
+from astrobaryon_stats_passes import finite_of, mean_of
 from astrobaryon_wcs_wcs import WCS
 from photutils_catalog import SourceCatalog
 from photutils_segmimage import SegmentationImage
@@ -18,29 +19,33 @@ def gini(data: Array[f64, 2], mask: Array[bool, 2] | None = None) -> Raises[f64,
     `gini`: 0 when the light is spread evenly, near 1 when one pixel holds it all, from the
     sorted absolute values (Lotz, Primack and Madau 2004). NaN with no pixels, 0 with one or
     with all zero. Raises `ValueError` with Photutils' message for a mask of another shape.
-    Cost: a sort of the pixels."""
+    Cost: a sort of the pixels, on every core."""
     if mask is not None:
         if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
             raise ValueError("mask must have the same shape as data")
-    kept: list[f64] = []
-    for i in range(data.shape[0]):
-        for j in range(data.shape[1]):
-            if not _masked(mask, i, j) and isfinite(data[i, j]):
-                kept.append(abs(data[i, j]))
-    count = len(kept)
+    values = finite_of(data) if mask is None else finite_of(_without(data, mask))
+    values = abs(values)
+    count = len(values)
     if count == 0:
         return nan
     if count == 1:
         return 0.0
-    values: Array[f64, 1] = Array(kept)
-    normalization = values.sum() / float(count) * float(count) * float(count - 1)
+    normalization = mean_of(values, count) * float(count) * float(count - 1)
     if normalization == 0.0:
         return 0.0
-    ordered = values[values.argsort()]
-    kernel: Array[f64, 1] = Array.zeros(count)
+    values.sort()
     for k in range(count):
-        kernel[k] = (2.0 * float(k + 1) - float(count) - 1.0) * ordered[k]
-    return kernel.sum() / normalization
+        values[k] = (2.0 * float(k + 1) - float(count) - 1.0) * values[k]
+    return values.sum() / normalization
+
+
+def _without(data: Array[f64, 2], mask: Array[bool, 2]) -> Array[f64, 2]:
+    """`data` with NaN in each pixel `mask` marks."""
+    shown = data.copy()
+    for i in prange(data.shape[0]):
+        for j in range(data.shape[1]):
+            shown[i, j] = nan if mask[i, j] else data[i, j]
+    return shown
 
 
 def data_properties(
@@ -71,10 +76,3 @@ def data_properties(
                 "background must be a scalar or a 2D array with the same shape as data"
             )
     return SourceCatalog(data, SegmentationImage(labels), background=background, wcs=wcs)
-
-
-def _masked(mask: Array[bool, 2] | None, i: int, j: int) -> bool:
-    """Whether `mask` marks pixel (`i`, `j`); never without a mask."""
-    if mask is None:
-        return False
-    return mask[i, j]

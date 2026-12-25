@@ -20,6 +20,7 @@ from astrobaryon_stats_axis import clip_stack, clip_whole_stack
 from astrobaryon_stats_bounds import Clipping, clipped, lane_bounds, whole_bounds
 from astrobaryon_stats_biweight import flat
 from astrobaryon_stats_grow import grown
+from astrobaryon_stats_passes import finite_of
 
 
 def finite_values(data: Array[f64, 1]) -> Array[f64, 1]:
@@ -39,19 +40,7 @@ def finite_values(data: Array[f64, 1]) -> Array[f64, 1]:
 
 def finite_values(data: Array[f64, 2]) -> Array[f64, 1]:
     """The finite elements of an image in C order, row after row."""
-    count = 0
-    for i in range(data.shape[0]):
-        for j in range(data.shape[1]):
-            if isfinite(data[i, j]):
-                count += 1
-    values = Array.zeros(count)
-    count = 0
-    for i in range(data.shape[0]):
-        for j in range(data.shape[1]):
-            if isfinite(data[i, j]):
-                values[count] = data[i, j]
-                count += 1
-    return values
+    return finite_of(data)
 
 
 def finite_values(data: Array[f64, 3]) -> Array[f64, 1]:

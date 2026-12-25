@@ -17,6 +17,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isfinite, nan, sqrt
 
+from astrobaryon_stats_passes import mean_of, spread_of
 from stats_select import median_of, unmoved_median
 
 MAD_TO_STD: Final = 1.482602218505602  # 1 / the normal distribution's 0.75 quantile
@@ -148,12 +149,12 @@ def lane_bounds(lane: Array[f64, 1], clipping: Clipping) -> tuple[f64, f64]:
 def _pack(values: InOut[Array[f64, 1]], count: int, lower: f64, upper: f64) -> int:
     """Packs those of the first `count` values that are from `lower` to `upper`, bounds included,
     to the front in order, NumPy's `values[(values >= lower) & (values <= upper)]`, and returns
-    how many there are."""
+    how many there are. Writes every value, so that no step waits on a comparison."""
     kept = 0
     for i in range(count):
-        if values[i] >= lower and values[i] <= upper:
-            values[kept] = values[i]
-            kept += 1
+        value = values[i]
+        values[kept] = value
+        kept += 1 if value >= lower and value <= upper else 0
     return kept
 
 
@@ -193,12 +194,12 @@ def whole_bounds(finite: Owned[Array[f64, 1]], clipping: Clipping) -> Kept:
             middle = nan
             if needs_middle:
                 middle = unmoved_median(values, size) if many else median_of(pool, size)
-            centre = middle if clipping.use_median else values[:size].mean()
+            centre = middle if clipping.use_median else mean_of(values, size)
             if clipping.use_mad_std:
                 deviations = abs((values if many else pool)[:size] - middle)
                 spread = unmoved_median(deviations, size) * MAD_TO_STD
             else:
-                spread = values[:size].std()
+                spread = spread_of(values, size)
         lower = centre - spread * clipping.sigma_lower
         upper = centre + spread * clipping.sigma_upper
         kept = _pack(values, size, lower, upper)

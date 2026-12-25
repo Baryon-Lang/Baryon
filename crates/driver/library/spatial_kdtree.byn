@@ -136,7 +136,7 @@ class KDTree(Struct):
         distance_upper_bound: f64 = inf,
     ) -> Raises[tuple[Array[f64, 2], Array[int, 2]], ValueError]:
         """For each row of `x`, the distances to and indices of its `k[i]`-th nearest points:
-        row `j` of each result is the query of point `j`."""
+        row `j` of each result is the query of point `j`. The rows are shared among the cores."""
         rows = x.shape[0]
         distances: Array[f64, 2] = Array.zeros((rows, len(k)))
         indices: Array[int, 2] = Array.zeros((rows, len(k)), dtype=int)
@@ -144,7 +144,7 @@ class KDTree(Struct):
             point = _row(x, j)
             self._checked(point, f"({rows}, {x.shape[1]})", p)
         _wanted(k)
-        for j in range(rows):
+        for j in prange(rows):
             found = nearest(self.tree, _row(x, j), k, eps, p, distance_upper_bound)
             for i in range(len(k)):
                 distances[j, i] = found[0][i]

@@ -13,6 +13,8 @@ Internal to the standard library.
 from math import isnan, nan, sqrt
 from stats import median
 
+from astrobaryon_stats_passes import mean_of, spread_of
+
 
 def numbers(values: Array[f64, 1]) -> Array[f64, 1]:
     """The elements of `values` that are not NaN, in order."""
@@ -64,12 +66,14 @@ def nan_mean(values: Array[f64, 1], running: bool = False) -> f64:
     count = _count(values)
     if count == 0:
         return nan
+    if count == len(values) and not running:
+        return mean_of(values, count)
     return nan_sum(values, running) / float(count)
 
 
 def nan_median(values: Array[f64, 1]) -> f64:
     """The median of the values that are not NaN, as `numpy.nanmedian`: NaN when all are."""
-    return median(numbers(values))
+    return median(values) if _count(values) == len(values) else median(numbers(values))
 
 
 def nan_std(values: Array[f64, 1], ddof: int = 0, running: bool = False) -> f64:
@@ -79,6 +83,8 @@ def nan_std(values: Array[f64, 1], ddof: int = 0, running: bool = False) -> f64:
     count = _count(values)
     if count - ddof <= 0 or count == 0:
         return nan
+    if count == len(values) and not running:
+        return spread_of(values, count, ddof)
     mean = nan_sum(values, running) / float(count)
     squares: Array[f64, 1] = Array.zeros(len(values))
     for i in range(len(values)):
