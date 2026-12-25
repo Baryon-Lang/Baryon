@@ -1,0 +1,115 @@
+"""What `fit.byn` and `options.byn` share: reading the images of `fit.txt`, and comparing an
+isophote's 34 quantities with those `record.py` wrote."""
+
+from math import isnan
+
+from astrobaryon import units as u
+from photutils.isophote import Isophote
+
+
+def errors() -> list[int]:
+    """For each of the 34 quantities, the index of its stated error, or -1 for none:
+    intensity, ellipticity, angle, centre, gradient and the four harmonics carry one."""
+    found: list[int] = []
+    for _ in range(34):
+        found.append(-1)
+    for pair in [(1, 2), (3, 4), (5, 6), (7, 8), (9, 10), (13, 14)]:
+        found[pair[0]] = pair[1]
+    for k in range(26, 30):
+        found[k] = k + 4
+    return found
+
+
+def close(got: list[f64], want: list[str], q: int, bound: f64) -> Raises[bool, ValueError]:
+    """Whether quantity `q` is the recorded one within `bound` times its size or, where it has
+    a stated error, times that error when larger, since an amplitude or an angle near 0 has no
+    size to compare with; or both are missing: NaN here, and NaN or None in the recording."""
+    value = got[q]
+    if want[q] == "None":
+        return isnan(value)
+    expected = float(want[q])
+    if isnan(expected) or isnan(value):
+        return isnan(expected) and isnan(value)
+    scale = abs(expected)
+    error = errors()[q]
+    if error >= 0:
+        if got[error] > scale:
+            scale = got[error]
+    return abs(value - expected) <= bound * scale
+
+
+def tolerance() -> Raises[list[f64], OSError | ValueError]:
+    """The numbers in `tolerance.txt`, which the test writes: `0 0`, every bit."""
+    bounds: list[f64] = []
+    with open("tolerance.txt") as file:
+        for line in file:
+            for word in line.strip().split(" "):
+                bounds.append(float(word))
+    return bounds
+
+
+def values(iso: Isophote) -> list[f64]:
+    """The isophote's quantities in `record.py`'s order."""
+    valid = 0.0
+    if iso.valid:
+        valid = 1.0
+    return [
+        iso.sma, iso.intensity, iso.intensity_err, iso.ellipticity, iso.ellipticity_err,
+        iso.orientation.to(u.rad).value, iso.orientation_err.to(u.rad).value, iso.x_center,
+        iso.x_center_err, iso.y_center, iso.y_center_err, iso.rms, iso.pixel_stddev, iso.gradient,
+        iso.gradient_err, iso.gradient_rel_err, iso.sector_area, f64(iso.n_data),
+        f64(iso.n_discarded), f64(iso.n_iter), valid, f64(iso.stop_code), iso.total_flux_ellipse,
+        iso.total_flux_circle, iso.n_pixels_ellipse, iso.n_pixels_circle, iso.a3, iso.b3, iso.a4,
+        iso.b4, iso.a3_err, iso.b3_err, iso.a4_err, iso.b4_err,
+    ]
+
+
+def number(text: str) -> Raises[f64 | None, ValueError]:
+    """A recorded optional float."""
+    if text == "None":
+        return None
+    return float(text)
+
+
+def flag(text: str) -> bool | None:
+    """A recorded optional bool."""
+    if text == "None":
+        return None
+    return text == "True"
+
+
+def read(name: str) -> Raises[list[str], OSError]:
+    """The lines of the file `name`."""
+    lines: list[str] = []
+    with open(name) as file:
+        for line in file:
+            lines.append(line.strip())
+    return lines
+
+
+def picture(lines: list[str], at: int) -> Raises[Array[f64, 2], ValueError]:
+    """The image of the case of `fit.txt` that starts at line `at`."""
+    header = lines[at].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    values = lines[at + 1].split(" ")
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = float(values[i * columns + j])
+    return image
+
+
+def marked(lines: list[str], at: int) -> Raises[Array[bool, 2] | None, ValueError]:
+    """The mask of the case that starts at line `at`, or None without one."""
+    if lines[at + 2] == "None":
+        return None
+    header = lines[at].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    bits = lines[at + 2].split(" ")
+    mask: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            mask[i, j] = bits[i * columns + j] == "1"
+    return mask
