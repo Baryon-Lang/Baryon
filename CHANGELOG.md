@@ -23,13 +23,26 @@ each may carry new features as well as fixes.
 - Faster: `a.astype(f64)` inside a longer expression or straight before a reduction, as in
   `mask.astype(f64).sum()`, stores no array, and `a.min()` and `a.max()` of floats end at the first
   NaN ([Converting elements](docs/reference/array-ranges.md#converting-elements), roadmap 3.13.54).
-
-### Changed
-
 - Faster: `df.groupby(keys)["a"].transform("sum")` and the other reductions given back to each row
   no longer sort the rows, with the same results: 8 million rows in 1,000 groups take 55 ms on four
   cores, from 320, and a mean 47 from 300 ([Cost](docs/reference/column-methods.md#cost), roadmap
   3.13.55).
+- Faster: `groupby`, `drop_duplicates` and `unique` by a key the rows are in order of already, with
+  the same results: with 300,000 rows of 150,000 floats on one core, `unique` takes 1.5 ms, from 6,
+  and a `mean` 6, from 14. For shuffled floats in 30,000 to 100,000 groups a `mean` takes half the
+  time on one core and as long on four
+  ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.65).
+- Choosing rows and then columns, `df[mask][["a", "b"]]` or `df.sort_values("a")[["a", "b"]]`, copies
+  only those columns, and `df[mask].copy()` copies once: about twice as fast on 4 million rows
+  ([columns](docs/reference/dataframes.md#choosing-and-changing-columns), roadmap 3.13.48).
+- Faster: `sort_values` and `groupby` by a column of text whose texts begin alike, such as file
+  paths, with the same results: a table of 100,000 paths in ten folders sorts in 18 ms on one
+  core, from 24, and one of 60 texts of 100,000 bytes that differ at their ends in 3.4, from 20
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.70).
+- Faster: `groupby` by two or more keys, one of them floats, in a table whose rows are in the order
+  of the keys already, with the same results: a `mean` of 300,000 rows, 300 names with 500 times
+  each, takes 12 ms on one core, from 28, and 8 on four, from 16
+  ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.72).
 
 ### Fixed
 
@@ -118,33 +131,6 @@ each may carry new features as well as fixes.
 - **`shutil.copytree(..., ignore=...)` and `shutil.rmtree(path, ignore_errors=True)`**, as in
   Python: leave files out of a copy, and remove a folder that may not be there
   ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.9.2245).
-
-## Unreleased
-
-### Changed
-
-- Faster: `groupby`, `drop_duplicates` and `unique` by a key the rows are in order of already, with
-  the same results: with 300,000 rows of 150,000 floats on one core, `unique` takes 1.5 ms, from 6,
-  and a `mean` 6, from 14. For shuffled floats in 30,000 to 100,000 groups a `mean` takes half the
-  time on one core and as long on four
-  ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.65).
-
-## Unreleased
-
-### Changed
-
-- Choosing rows and then columns, `df[mask][["a", "b"]]` or `df.sort_values("a")[["a", "b"]]`, copies
-  only those columns, and `df[mask].copy()` copies once: about twice as fast on 4 million rows
-  ([columns](docs/reference/dataframes.md#choosing-and-changing-columns), roadmap 3.13.48).
-
-## Unreleased
-
-### Changed
-
-- Faster: `sort_values` and `groupby` by a column of text whose texts begin alike, such as file
-  paths, with the same results: a table of 100,000 paths in ten folders sorts in 18 ms on one
-  core, from 24, and one of 60 texts of 100,000 bytes that differ at their ends in 3.4, from 20
-  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.70).
 
 ## 1.0.0: programs that keep building
 

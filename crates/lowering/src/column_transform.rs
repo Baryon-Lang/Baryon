@@ -92,7 +92,8 @@ impl<'db> Builder<'db> {
         let is_float =
             |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)));
         let counted = matches!(how, 5 | 10 | 11);
-        if is_float(given) && (counted || (matches!(how, 0..=4 | 12) && !is_float(column.element))) {
+        if is_float(given) && (counted || (matches!(how, 0..=4 | 12) && !is_float(column.element)))
+        {
             return if counted {
                 self.int_type()
             } else if matches!(how, 0 | 12) {
