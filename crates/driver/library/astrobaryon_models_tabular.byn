@@ -19,6 +19,8 @@ names (decision 0062); a program cannot import it.
 
 from math import isnan, nan
 
+from astrobaryon_models_points import MANY_PIXELS, MANY_POINTS
+
 
 class Tabular1D(Struct):
     """A table of values, straight lines between them, as `AstroPy`'s `Tabular1D`: a filter's
@@ -102,10 +104,15 @@ class Tabular1D(Struct):
 
     def __call__(self, x: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
         """The table at each point of `x`, raising as for one point."""
+        if self.bounds_error:
+            for point in x:
+                _check_inside(self.points[0], point, 0)
         out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            if self.bounds_error:
-                _check_inside(self.points[0], x[k], 0)
+        if x.shape[0] < MANY_POINTS:
+            for k in range(x.shape[0]):
+                out[k] = self._at(x[k])
+            return out
+        for k in prange(x.shape[0]):
             out[k] = self._at(x[k])
         return out
 
@@ -210,7 +217,11 @@ class Tabular2D(Struct):
             for value in y:
                 _check_inside(self.points[1], value, 1)
         out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
+        if x.shape[0] < MANY_POINTS:
+            for k in range(x.shape[0]):
+                out[k] = self._at(x[k], y[k])
+            return out
+        for k in prange(x.shape[0]):
             out[k] = self._at(x[k], y[k])
         return out
 
@@ -230,7 +241,12 @@ class Tabular2D(Struct):
                 for j in range(y.shape[1]):
                     _check_inside(self.points[1], y[i, j], 1)
         out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
+        if x.shape[0] * x.shape[1] < MANY_PIXELS:
+            for i in range(x.shape[0]):
+                for j in range(x.shape[1]):
+                    out[i, j] = self._at(x[i, j], y[i, j])
+            return out
+        for i in prange(x.shape[0]):
             for j in range(x.shape[1]):
                 out[i, j] = self._at(x[i, j], y[i, j])
         return out

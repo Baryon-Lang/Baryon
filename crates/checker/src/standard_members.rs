@@ -139,6 +139,7 @@ const BUILT_IN: [(&str, &[&str]); 14] = [
             "BinTableHDU",
             "ImageHDU",
             "PrimaryHDU",
+            "TableHDU",
             "append",
             "getdata",
             "getheader",

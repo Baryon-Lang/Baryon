@@ -8,7 +8,7 @@ def main():
     print(speed.to("m"))
     print(speed.to(name))
     print(u.Unit(name))
-    print(u.Unit(""))
+    print(u.Unit("km /"))
     print(u.Unit("m, s"))
     print(u.Unit("mag(AB)"))
     print(u.Unit("km("))

@@ -7,12 +7,87 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- **Pull a layer about**: `Editor.move_layer((right, down))` of
+  [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
+  undo, and the example photo editor has a tool for it (roadmap 4.8.78).
+- **Write on a picture**: the example photo editor puts a text of any size on a layer of its own,
+  and `Editor.add_layer(name, image, at)` does so with any picture
+  ([reference](docs/reference/image-editing.md#a-picture-or-a-text-as-a-layer), roadmap 4.8.79).
+- **Levels, curves and the other filters tried on the picture**: the example photo editor shows a
+  filter's settings beside the picture, which follows them until Keep or Drop, with a chart of the
+  dark and the light pixels. `Editor.replace(image, same_step=True)` puts one try in the
+  place of the last ([reference](docs/reference/image-editing.md#filters), roadmap 4.8.81).
+- **Cut, copy and paste**: `Editor.cut()`, `copied()` and `paste(cutout)` of
+  [`images.editing`](docs/reference/image-editing.md#cut-copy-and-paste) take what is selected of a
+  layer, its soft edge too, to a layer of its own, in the same picture or another. The example photo
+  editor has them in its Edit menu (roadmap 4.8.82).
+- **Layer masks**: an `Editor` keeps the masks of an `.xcf` file, makes one from a selection, lets a
+  brush, a fill or a filter change it, and applies or removes it
+  ([reference](docs/reference/image-editing.md#masks), roadmap 4.8.83). The example photo editor has
+  this in its Layer menu.
+- Every method of a cosmology that takes a redshift also takes an array of them, `cosmo.H(z)`,
+  `cosmo.critical_density(z)` and `cosmo.comoving_volume(z)` among them, as in AstroPy
+  ([Many redshifts at once](docs/reference/astrobaryon-cosmology.md#many-redshifts-at-once),
+  roadmap 4.2.8.4).
+- `default_cosmology.get()` and `default_cosmology.validate("WMAP9")` in `astrobaryon.cosmology`
+  ([Cosmology](docs/reference/astrobaryon-cosmology.md#making-a-cosmology), roadmap 4.2.8.5).
+- `fits.TableHDU.from_columns` makes a FITS text table of a list of columns with the formats `"A8"`,
+  `"I6"`, `"F8.3"`, `"E15.7"` and `"D25.17"`, each at a `start` of its own if it says one, or of the
+  columns of a binary table: AstroPy's file byte for byte, in half its time
+  ([Making an ASCII table](docs/reference/fits-tables.md#making-an-ascii-table), roadmap 4.2.5.12).
+- `fits.tabledump` writes a FITS table as text files to edit, AstroPy's byte for byte, and
+  `fits.tableload` makes a table of them again
+  ([A table as text files](docs/reference/fits-tables.md#a-table-as-text-files-to-edit), roadmap
+  4.2.5.13).
+- `join_skycoord` and `join_distance`, from `astrobaryon.table`, number the rows of two tables whose
+  positions or numbers are near each other, so that `merge` joins on them: AstroPy's numbers, five to
+  seven times as fast
+  ([Joining on near positions](docs/reference/astrobaryon-table.md#joining-on-near-positions), roadmap
+  4.2.6.27).
+- `cosmo.write("lcdm.mrt")` writes a cosmology as a machine-readable table of the AAS journals,
+  AstroPy's file byte for byte, and `Cosmology.read` reads one
+  ([Cosmologies in files](docs/reference/astrobaryon-cosmology.md#cosmologies-in-files), roadmap
+  4.2.8.6).
+- `cube[0]`, `cube[0, :, :]` and `cube[:, y, x]` of a `WCS` give the system of one plane or of the
+  spectrum at one pixel, for up to four axes
+  ([One plane or one spectrum](docs/reference/astrobaryon-wcs.md#one-plane-or-one-spectrum), roadmap
+  3.32.2).
+- `DistortionLookupTable` makes a lookup-table distortion by hand, and `w.cpdis1`, `w.cpdis2`,
+  `w.det2im1` and `w.det2im2` read or set those of a `WCS`
+  ([Lookup tables](docs/reference/astrobaryon-wcs.md#lookup-tables), roadmap 3.32.3).
+- `WCSAxes` of a system of one axis plots a spectrum with its wavelengths, frequencies or velocities
+  below it, AstroPy's `RectangularFrame1D`, and `ax.coords[0].set_format_unit("Angstrom")` writes
+  them in any unit of their kind ([A spectrum](docs/reference/astrobaryon-sky-axes.md#a-spectrum),
+  roadmap 4.2.10.8).
+- `t.plot_date` and `Time(20103.5, format="plot_date")`, the days from 1970 at which Matplotlib
+  places dates ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.7).
+- `SkyCoord` takes more of the forms AstroPy's guide shows: texts and plain numbers with a frame
+  object, `SkyCoord("1h12m43.2s", "+1d12m43s", frame=Galactic())`, a distance and motions beside one
+  text, `l=` and `b=` as texts, two arrays of plain numbers, a longitude beside a quantity, and a
+  list of positions, `SkyCoord([vega, altair])`; `FK4(obstime="J1992.21")` takes its time as text
+  ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.18.75).
+- `u.Quantity([1, 2.5], u.m)` and `u.h.to(u.s, [1, 2])` take a list, and `u.Quantity` a list of
+  quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
+  writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
+  ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+
 ### Fixed
 
 - A library function with several versions can again be passed where a `Callable` takes fewer
   parameters, when the rest have defaults, as any other function can: `fft`, `ifft`, `trapezoid`,
   `splev`, `interpn` and `subplots`, which programs for 0.5.0 could pass and 1.0.0 refused
   ([Overloads](docs/reference/overloads.md), roadmap 1.7.159).
+- A struct with a quantity among its fields kept no unit when a generic function printed it,
+  `Star(distance=3.0)` for `Star(distance=3.0 pc)`, and a struct that holds structs of its own
+  class, such as a tree, kept none anywhere: both now write the unit
+  ([units](docs/reference/units.md), [#3435](https://github.com/Baryon-Lang/Baryon/issues/3435),
+  roadmap 3.35.13).
+- In an `Editor`, a half clear lowest layer showed as if it were opaque, so soft edges looked hard.
+  Black shows through now ([#3429](https://github.com/Baryon-Lang/Baryon/issues/3429)).
+- A class function whose first parameter is another generic class, `Polar.of(point)`, can be called
+  ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
 
 ### Speed
 
@@ -27,6 +102,16 @@ each may carry new features as well as fixes.
   13), and all vectors of 1000 rows 15 ms where they took 890 (SciPy 12)
   ([least squares](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
   [three diagonals](docs/reference/banded-matrices.md), roadmap 3.10.24).
+- **Layers of 8 bits**: `merge_layers`, and every change of a picture in an `Editor`, with the same
+  pixels (roadmap 4.8.95). In a photograph of 24 million pixels, on 4 cores, a filter becomes a step
+  in 0.1 seconds instead of 0.7, undo takes 0.1 instead of 0.7, and a new opacity or a layer pulled
+  about 0.2 instead of 0.7.
+- **A filter's slider on a large photograph**: the example photo editor works on what the window
+  shows while the mouse holds the slider. On 24 million pixels a change of the colours shows after
+  2 to 30 thousandths of a second instead of 200 to 500 (roadmap 4.8.97).
+- Models of `astrobaryon.modeling` at many points, as an image or a long spectrum, use every core: a
+  1000 by 1000 `Moffat2D` image takes 3.7 ms on four cores where 1.0.0 took 13. A black body from
+  wavelengths takes a quarter less time on one core too.
 
 ### What may need a change in your program
 
@@ -3159,7 +3244,7 @@ documentation 3; tests and tools 11. Found by Neon 13, Claude 172.
   any size and draws only what shows or changed, `ui.list_box` chooses a row, `ui.column` starts a
   new column, `gui.open_file` and `gui.save_file` ask for a file, and text shows the accented
   letters of Europe's Latin alphabets ([reference](docs/reference/gui.md#large-pictures), roadmap
-  4.6.10.2). The example [`photo_editor.byn`](docs/examples/photo_editor.byn) uses them all, with
+  4.6.10.2). The example [`photo_editor.byn`](docs/examples/photo_editor/main.byn) uses them all, with
   layers and undo.
 - **The example photo editor keeps its layers**: a name that ends in `.xcf` saves them, for the
   editor and for GIMP, and Open reads such a file. Each layer has an opacity and one of 33 blend
