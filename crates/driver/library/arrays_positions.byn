@@ -1,5 +1,6 @@
 """What the compiler calls for NumPy's `where` with three arguments, `Array.where(…)`, and the
-functions behind `Array.unravel_index(…)` (roadmap 4.2.18.21). A program cannot import this file.
+functions behind `Array.unravel_index(…)` (roadmap 4.2.18.21) and `Array.ravel_multi_index(…)`
+(roadmap 1.14.66). A program cannot import this file.
 """
 
 
@@ -46,3 +47,41 @@ def unravel_index(
         rows[i] = row
         columns[i] = column
     return (rows, columns)
+
+
+def _entry(index: int, size: int) -> int:
+    """`index` along a dimension of `size` elements. Panics outside them, where NumPy raises
+    `ValueError`."""
+    assert 0 <= index and index < size, "invalid entry in coordinates array"
+    return index
+
+
+def ravel_multi_index(multi_index: tuple[int, int], dims: tuple[int, int]) -> int:
+    """`Array.ravel_multi_index((i, j), shape)`, `numpy.ravel_multi_index`: the place of the element
+    at row `i` and column `j` of a matrix of `shape` read row by row: what `Array.unravel_index`
+    takes apart. A place outside the matrix panics."""
+    return _entry(multi_index[0], dims[0]) * dims[1] + _entry(multi_index[1], dims[1])
+
+
+def ravel_multi_index(multi_index: tuple[int, int, int], dims: tuple[int, int, int]) -> int:
+    """The place of one element of an array of three dimensions."""
+    images, rows, columns = dims
+    image, row, column = multi_index
+    before = _entry(image, images) * rows + _entry(row, rows)
+    return before * columns + _entry(column, columns)
+
+
+def ravel_multi_index(
+    multi_index: tuple[Array[int, 1], Array[int, 1]], dims: tuple[int, int],
+) -> Array[int, 1]:
+    """The places of many elements of a matrix, from their rows and their columns. They count the
+    pairs that occur: `Array.bincount(Array.ravel_multi_index((i, j), shape))`."""
+    count = len(multi_index[0])
+    assert count == len(multi_index[1]), (
+        f"{count} rows and {len(multi_index[1])} columns, which must be as many"
+    )
+    places = Array.zeros(count, int)
+    for i in range(count):
+        row, column = _entry(multi_index[0][i], dims[0]), _entry(multi_index[1][i], dims[1])
+        places[i] = row * dims[1] + column
+    return places
