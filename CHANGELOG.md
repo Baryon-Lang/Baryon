@@ -12,6 +12,10 @@ each may carry new features as well as fixes.
 - `StokesCoord` and `StokesSymbol`: the Stokes parameters of a radio cube's planes by their FITS
   numbers or letters, `cube[StokesCoord([1, 2, 3, 4]) == "Q"]` ([Stokes
   parameters](docs/reference/sky-functions.md#stokes-parameters), roadmap 4.2.18.65).
+- The other coordinate systems of a FITS header: `WCS(header, key="A")`, `find_all_wcs`,
+  `to_header(key=)`, axis names and titles (`CNAMEi`, `WCSNAME`), `add_stokes_axis_to_wcs`, and what
+  each axis is, `w.world_axis_physical_types` and its kin and `wcs_info_str(w)` ([other
+  systems](docs/reference/astrobaryon-wcs.md#the-other-systems-of-a-header), roadmap 4.2.18.66).
 
 ## 1.0.0: programs that keep building
 

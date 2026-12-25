@@ -432,13 +432,13 @@ first part says what each status means and how the list is checked.
 | `WcsError` | Coming | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
 | `Wcsprm` | Mapped | [`Wcsprm`](astrobaryon-wcs.md) |
 | `Wtbarr` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
-| `add_stokes_axis_to_wcs` | Coming | Roadmap 3.32 |
+| `add_stokes_axis_to_wcs` | Mapped | [`add_stokes_axis_to_wcs`](astrobaryon-wcs.md#the-other-systems-of-a-header) |
 | `celestial_frame_to_wcs` | Mapped | [`celestial_frame_to_wcs`](astrobaryon-wcs.md#one-image-over-another) |
 | `custom_ctype_to_ucd_mapping` | Coming | Roadmap 3.32 |
 | `custom_frame_to_wcs_mappings` | Coming | Roadmap 3.32 |
 | `custom_wcs_to_frame_mappings` | Coming | Roadmap 3.32 |
 | `deserialize_class` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
-| `find_all_wcs` | Coming | Roadmap 3.32 |
+| `find_all_wcs` | Mapped | [`find_all_wcs`](astrobaryon-wcs.md#the-other-systems-of-a-header) |
 | `fit_wcs_from_points` | Mapped | [`fit_wcs_from_points`](astrobaryon-wcs.md#fitting-a-system-to-stars) |
 | `high_level_objects_to_values` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `is_proj_plane_distorted` | Mapped | [`is_proj_plane_distorted`](astrobaryon-wcs.md#positions-on-the-sky) |
@@ -454,5 +454,5 @@ first part says what each status means and how the list is checked.
 | `validate` | Coming | Roadmap 3.32 |
 | `validate_physical_types` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `values_to_high_level_objects` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
-| `wcs_info_str` | Coming | Roadmap 3.32 |
+| `wcs_info_str` | Mapped | [`wcs_info_str`](astrobaryon-wcs.md#the-other-systems-of-a-header) |
 | `wcs_to_celestial_frame` | Coming | Roadmap 3.32: the class of the frame would depend on the header; `w.pixel_to_world` gives positions in it |

@@ -599,6 +599,7 @@ mod warnings;
 mod warnings_loops;
 mod watching;
 mod wcs;
+mod wcs_alternates;
 mod wcs_fit;
 mod wcs_tables;
 mod wider_borrows;
