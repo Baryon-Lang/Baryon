@@ -347,13 +347,6 @@ def main() -> None:
   |               ^^^^^^^^^^^ not defined in this scope
   = note: a date is a `datetime` of the module `datetime`: `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct that `read_csv` reads
 
-error: undefined name `cut`
- --> main.byn:5:11
-  |
-5 |     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
-  |           ^^^ not defined in this scope
-  = note: not built yet: write a function that names the bin of one value, then `Array([bin(x) for x in a])`
-
 error: `DataFrame[a: f64, b: str, n: i64]` has no column `d`
  --> main.byn:4:8
   |
@@ -361,6 +354,13 @@ error: `DataFrame[a: f64, b: str, n: i64]` has no column `d`
   |        ^^^ not a column
   = note: its columns are `a`, `b`, `n`
   = note: a new column makes a new frame: `with_d = df.assign(d=...)`
+
+error: `cut` is not built yet
+ --> main.byn:5:11
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |           ^^^^^^^^^^^^^^^^^^ not built yet
+  = note: write a function that names the bin of one value, then `Array([bin(x) for x in a])`
 
 error: `Array` has no function `arctan2`
  --> main.byn:5:31
