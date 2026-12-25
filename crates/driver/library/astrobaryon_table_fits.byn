@@ -21,6 +21,7 @@ from astrobaryon_table_fits_times import fits_counted_kind, fits_time_kind, fits
 from astrobaryon_units_fits import fits_unit
 from astrobaryon_units_text import unit_text
 from frame_fits import (
+    card_columns,
     card_plain,
     card_real,
     card_text,
@@ -133,7 +134,7 @@ def fits_columns(path: str, cards: list[str]) -> Raises[TableColumns, OSError | 
     A blank `TUNITn` is no unit, as in AstroPy. Raises `ValueError` for two columns of one name,
     as AstroPy does, since the second could never be asked for."""
     header = TableColumns([], [], [], [], [], [], [], [], [])
-    for number in range(1, card_whole(cards, "TFIELDS", 0, path) + 1):
+    for number in range(1, card_columns(cards, path) + 1):
         name = card_text(card_value(cards, f"TTYPE{number}"))
         unit = card_text(card_value(cards, f"TUNIT{number}")).strip()
         kind = _type_of(cards, number, path)
