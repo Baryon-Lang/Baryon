@@ -10,6 +10,7 @@ there:
 - `outer_pairs` lists the pairs of an outer join, whose rows follow the sorted keys.
 - `alone_rows` keeps the pairs of a left or right join that have no partner, for `how="left_anti"`
   and `"right_anti"`.
+- `valid_keys` and `valid_ids` raise for a key that repeats where `validate=` says that none does.
 - `every_pair` lists the pairs of `how="cross"`, which holds no -1.
 - `pair_marks` says of each pair which frames have a row, for `indicator=`.
 - `taken_gaps` takes a column's elements at the rows of the pairs, with a filler where the row is
@@ -21,6 +22,7 @@ there:
   gives the rows by which compiled code takes a key of text.
 """
 
+from frame_distinct import first_integers
 from frame_lookup import SHORT
 
 
@@ -105,6 +107,26 @@ def alone_rows(
             kept[at] = pair if len(rows) == 0 else rows[pair]
             at += 1
     return (kept, no_rows(count))
+
+
+def valid_keys(
+    lefts: Array[i64, 1], rights: Array[i64, 1], rule: int
+) -> Raises[None, ValueError]:
+    """Raises `ValueError`, with pandas's words, when a key repeats where `validate=` of `merge`
+    says that none does: in `lefts`, the keys of the left frame, for a `rule` of 1 or 3, and in `rights`
+    for one of 2 or 3. Cost: the different keys of each are found once."""
+    left = rule != 2 and len(first_integers(lefts)) < len(lefts)
+    right = rule != 1 and len(first_integers(rights)) < len(rights)
+    if not left and not right:
+        return
+    side = "either left or right" if left and right else "left" if left else "right"
+    form = "one-to-many" if rule == 1 else "many-to-one" if rule == 2 else "one-to-one"
+    raise ValueError(f"Merge keys are not unique in {side} dataset; not a {form} merge")
+
+
+def valid_ids(ids: Array[i64, 1], left_count: int, rule: int) -> Raises[None, ValueError]:
+    """`valid_keys` for a key given as one column, the left frame's `left_count` rows first."""
+    valid_keys(ids[:left_count], ids[left_count:], rule)
 
 
 def every_pair(lefts: int, rights: int) -> tuple[Array[i64, 1], Array[i64, 1]]:
