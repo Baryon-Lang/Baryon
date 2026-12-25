@@ -117,6 +117,7 @@ mod csv;
 mod curve_fit;
 mod curve_fit_bounds;
 mod damaged_data_files;
+mod date_columns;
 mod datetime_module;
 mod deep_calls;
 mod default_calls;

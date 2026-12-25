@@ -427,7 +427,9 @@ impl<'db> Builder<'db> {
                         let field = (&list, Some(position));
                         self.text_array_of(&Place::from(local), field, length.clone(), array, node);
                     }
-                    TypeKind::Optional(_) | TypeKind::Struct(_) => {
+                    _ if matches!(column.element.kind(self.db), TypeKind::Optional(_))
+                        || self.is_object(column.element) =>
+                    {
                         let gathered = Type::new(self.db, TypeKind::List(column.element));
                         let fields = self.temporary(gathered, node);
                         let empty = Rvalue::Aggregate(gathered, Vec::new());

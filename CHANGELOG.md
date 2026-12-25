@@ -5,6 +5,20 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- **Dates in tables** (roadmap 3.13.60): a struct's field `when: datetime` is a column of a
+  `DataFrame`, and `gap: timedelta` one of spans of time. They print as pandas' do, compare, subtract,
+  sort and filter, and are keys of `groupby` and `merge`; `read_csv` and `to_csv` hold a column of
+  `datetime` ([Columns of dates](docs/reference/dataframes.md#columns-of-dates)).
+
+### Fixed
+
+- `timedelta / timedelta` gives Python's last digit for spans of more than 285 years too
+  ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

@@ -239,6 +239,12 @@ impl<'db> Builder<'db> {
             let codes = self.text_numbers(Place::from(both), sort, key)?;
             return Some((codes, int));
         }
+        if let Some(dated) = self.dated(element) {
+            // Ranked together, so that a naive date in one frame meets an aware one in the other.
+            let both = self.dates_joined(sides.to_vec(), element, key)?;
+            self.drop_later(both);
+            return Some((self.dated_ranks(Place::from(both), dated, key)?, int));
+        }
         let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
         let compared = if flag { int } else { element };
         let sides = sides.map(|side| self.converted(side, element, compared, key));

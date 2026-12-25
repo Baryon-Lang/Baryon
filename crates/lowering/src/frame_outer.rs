@@ -197,17 +197,29 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Option<Local> {
         let returns = self.values_type(element);
-        if matches!(element.kind(self.db), TypeKind::Str) {
+        let dated = self.dated(element).is_some();
+        if dated || matches!(element.kind(self.db), TypeKind::Str) {
             let positions = self.positions_type();
-            let count = self.text_array_length(&sides[0], node);
+            let count = if dated {
+                self.length(&sides[0], returns, 0, node)
+            } else {
+                self.text_array_length(&sides[0], node)
+            };
             let count = Place::from(self.held(self.int_type(), count, node));
-            let arguments = text_parts(sides);
-            let both = self.frame_call("joined_texts", Vec::new(), arguments, returns, node)?;
+            let both = if dated {
+                self.dates_joined(sides.to_vec(), element, node)?
+            } else {
+                let arguments = text_parts(sides);
+                self.frame_call("joined_texts", Vec::new(), arguments, returns, node)?
+            };
             self.drop_later(both);
             let arguments = vec![rows[0].clone(), rows[1].clone(), count];
             let rows = self.frame_call("either_rows", Vec::new(), arguments, positions, node)?;
             self.drop_later(rows);
             let arguments = vec![Place::from(both), Place::from(rows)];
+            if dated {
+                return self.frame_call("taken", vec![element], arguments, returns, node);
+            }
             return self.frame_call("text_taken", Vec::new(), arguments, returns, node);
         }
         let mut arguments = sides.to_vec();

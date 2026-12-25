@@ -383,6 +383,9 @@ impl<'db> Builder<'db> {
             TypeKind::Primitive(Primitive::Bool | Primitive::Integer(_)) => {
                 return Some(self.converted(values, element, self.int_type(), node));
             }
+            _ if let Some(dated) = self.dated(element) => {
+                return self.dated_ranks(values, dated, node);
+            }
             _ => {
                 self.unsupported(node, "a key of this type");
                 return None;

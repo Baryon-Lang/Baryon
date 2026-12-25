@@ -190,6 +190,10 @@ impl<'db> Builder<'db> {
             values = self.text_codes(values, key)?;
             element = self.int_type();
         }
+        if let Some(dated) = self.dated(element) {
+            values = self.dated_ranks(values, dated, key)?;
+            element = self.int_type();
+        }
         let flags = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
         let (function, type_arguments) = if flags {
             ("ordered_flags", Vec::new())
@@ -272,6 +276,13 @@ impl<'db> Builder<'db> {
                 return;
             };
             (source, element) = (codes, int);
+        }
+        // So is one of dates or spans.
+        if let Some(dated) = self.dated(element) {
+            let Some(ranks) = self.dated_ranks(source, dated, node) else {
+                return;
+            };
+            (source, element) = (ranks, int);
         }
         let rising = Operand::Constant(Constant {
             ty: self.boolean_type(),
