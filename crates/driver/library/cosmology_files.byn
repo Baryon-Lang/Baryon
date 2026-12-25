@@ -1,0 +1,199 @@
+"""The `cosmology_files` library file: a model of `astrobaryon.cosmology` written to an ECSV file
+and read back, `cosmo.write("lcdm.ecsv")` and `Cosmology.read("lcdm.ecsv")` (roadmap 4.2.8.3).
+
+The file is AstroPy's: a table of one row with a column for each parameter the model's class takes,
+and the class's name in the header, so AstroPy reads what Baryon writes and Baryon what AstroPy
+writes. `cosmology_file_text` in `cosmology_text` makes the text.
+
+The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan
+
+from astrobaryon_table_ecsv_file import EcsvFile, ecsv_open, ecsv_row
+from cosmology_constructors import made_model
+from cosmology_flrw import DarkEnergy
+from cosmology_model import FLRW
+from cosmology_text import cosmology_format
+from yaml_nodes import YamlNode
+from yaml_reader import read_yaml
+
+class Cosmology(Struct):
+    """The name AstroPy gives the class of every cosmology, here for `Cosmology.read` alone: a
+    model is an `FLRW`."""
+
+    def read(path: str, format: str = "") -> Raises[FLRW, OSError | ValueError]:
+        """The model in the ECSV file `path`, which `FLRW.write` or AstroPy's `Cosmology.write`
+        wrote, of the class the file names:
+
+            cosmo = Cosmology.read("lcdm.ecsv")
+
+        A parameter the file leaves out takes its default, as in AstroPy. The notes AstroPy adds to
+        its built-in sets, such as the paper, are left out. Raises `OSError` for a file that cannot
+        be read, and `ValueError` for one that is not ECSV, that does not name its class, or whose
+        columns are not that class's parameters in AstroPy's units, for more than one row, and for
+        values no model can have, as the constructors do. Cost: one small file."""
+        cosmology_format(path, format)
+        file = ecsv_open(path, "ascii.ecsv")
+        fields: list[int] = []
+        if not ecsv_row(path, file, fields):
+            raise ValueError(f"{path}: the table has no row")
+        row = _Row(file.columns.names.copy(), _texts(file, fields))
+        if ecsv_row(path, file, fields):
+            raise ValueError(f"{path}: the table has more than one row, so more than one cosmology")
+        for k in range(len(row.names)):
+            name = row.names[k].copy()
+            unit = file.columns.units[k].copy()
+            own = _unit_of(name)
+            if own != "" and unit != own and row.values[k] != "null":
+                raise ValueError(f"{path}: {name} is in '{unit}', and is read in '{own}'")
+        kind = row.taken("cosmology", "")
+        if kind == "":
+            kind = _class_named(path)
+        return _model(path, kind, row)
+
+
+def _unit_of(name: str) -> str:
+    """The unit AstroPy writes the parameter `name` in, or an empty text for a plain number."""
+    match name:
+        case "H0":
+            return "km / (Mpc s)"
+        case "Tcmb0":
+            return "K"
+        case "m_nu":
+            return "eV"
+        case "zp":
+            return "redshift"
+        case _:
+            return ""
+
+
+class _Row(Struct):
+    """The one row of a file: the parameters not yet taken."""
+
+    names: list[str]  # the columns' names
+    values: list[str]  # the text of each
+
+    def taken(self: InOut[Self], name: str, default: str) -> str:
+        """The value of `name`, taken out of the row, or `default` without one."""
+        for k in range(len(self.names)):
+            if self.names[k] == name:
+                self.names.pop(k)
+                return self.values.pop(k)
+        return default.copy()
+
+
+def _texts(file: EcsvFile, fields: list[int]) -> Raises[list[str], ValueError]:
+    """The text of each field of the row `fields` marks in `file`."""
+    texts: list[str] = []
+    for at in range(0, len(fields), 2):
+        texts.append(file.data[fields[at]:fields[at + 1]].decode())
+    return texts
+
+
+def _class_named(path: str) -> Raises[str, OSError | ValueError]:
+    """The class the header of the ECSV file `path` names among its notes, `cosmology: wCDM`."""
+    lines: list[str] = []
+    with open(path) as source:
+        for line in source:
+            if not line.startswith("#"):
+                break
+            if not line.startswith("# %ECSV"):
+                lines.append(line.rstrip("\r\n").removeprefix("#").removeprefix(" "))
+    root = read_yaml(lines)
+    at = root.find("meta")
+    if at >= 0:
+        named = _named(root.items[at])
+        if named != "":
+            return named
+        for note in root.items[at].items:
+            named = _named(note)
+            if named != "":
+                return named
+    raise ValueError(f"{path}: the file does not name its cosmology's class")
+
+
+def _named(note: YamlNode) -> str:
+    """What the mapping `note` gives as `cosmology`, or an empty text."""
+    at = note.find("cosmology")
+    return "" if at < 0 else note.items[at].text.copy()
+
+
+def _number(path: str, row: InOut[_Row], name: str, default: f64) -> Raises[f64, ValueError]:
+    """The parameter `name` of `row`, or `default`; NaN as the default stands for none."""
+    text = row.taken(name, "")
+    if text == "":
+        if default != default:
+            raise ValueError(f"{path}: the cosmology has no {name}")
+        return default
+    try:
+        return float(text)
+    except ValueError:
+        raise ValueError(f"{path}: {name} is '{text}', not a number")
+
+
+def _masses(path: str, text: str) -> Raises[list[f64], ValueError]:
+    """The neutrinos' masses in `text`, `[0.0,0.0,0.06]`; one of 0 for `null`, which stands for a
+    model without neutrinos."""
+    if text == "null":
+        return [0.0]
+    masses: list[f64] = []
+    for part in text.removeprefix("[").removesuffix("]").split(","):
+        try:
+            masses.append(float(part))
+        except ValueError:
+            raise ValueError(f"{path}: m_nu is '{text}', not a list of masses")
+    return masses
+
+
+def _model(path: str, kind: str, row: InOut[_Row]) -> Raises[FLRW, ValueError]:
+    """The model of the class `kind` with the parameters `row`, every one of which it takes."""
+    flat = kind.startswith("Flat")
+    match kind.removeprefix("Flat"):
+        case "LambdaCDM":
+            dark_energy = DarkEnergy.LAMBDA
+        case "wCDM":
+            dark_energy = DarkEnergy.CONSTANT
+        case "w0waCDM":
+            dark_energy = DarkEnergy.W0WA
+        case "wpwaCDM":
+            dark_energy = DarkEnergy.WPWA
+        case "w0wzCDM":
+            dark_energy = DarkEnergy.W0WZ
+        case _:
+            raise ValueError(f"{path}: there is no cosmology '{kind}'")
+    name = row.taken("name", "null")
+    H0 = _number(path, row, "H0", nan)
+    Om0 = _number(path, row, "Om0", nan)
+    Ode0 = 0.0 if flat else _number(path, row, "Ode0", nan)
+    Tcmb0 = _number(path, row, "Tcmb0", 0.0)
+    Neff = _number(path, row, "Neff", 3.04)
+    m_nu = _masses(path, row.taken("m_nu", "null"))
+    Ob0 = _number(path, row, "Ob0", 0.0)
+    w0, wa, wp, wz, zp = -1.0, 0.0, -1.0, 0.0, 0.0
+    match dark_energy:
+        case DarkEnergy.LAMBDA:
+            pass
+        case DarkEnergy.CONSTANT:
+            w0 = _number(path, row, "w0", w0)
+        case DarkEnergy.W0WA:
+            w0 = _number(path, row, "w0", w0)
+            wa = _number(path, row, "wa", wa)
+        case DarkEnergy.WPWA:
+            wp = _number(path, row, "wp", wp)
+            wa = _number(path, row, "wa", wa)
+            zp = _number(path, row, "zp", zp)
+        case DarkEnergy.W0WZ:
+            w0 = _number(path, row, "w0", w0)
+            wz = _number(path, row, "wz", wz)
+    if len(row.names) > 0:
+        raise ValueError(f"{path}: {kind} has no parameter {', '.join(row.names)}")
+    made = made_model(
+        dark_energy, flat, H0, Om0, Ode0, Tcmb0, Neff, m_nu, Ob0, (w0, wa, wp, wz), zp
+    )
+    if name != "null":
+        made.name = name
+    return made
