@@ -1,6 +1,6 @@
 """A small photo editor: layers, brushes, selections, filters, undo and redo, and files.
 
-Run it with a picture's path, or without one to paint on an empty night sky. The wheel scrolls,
+Run this folder with a picture's path, or without one to paint on an empty night sky. The wheel scrolls,
 Control and the wheel zoom, and dragging with the middle button moves the picture. Control and Z
 take the last change back, Control and Y make it again, Control and O open a picture, and Control
 and S save one. A name that ends in `.xcf` keeps the layers, for this program and for GIMP; any
@@ -11,20 +11,20 @@ selected, the brush, Fill, Clear and the filters change that part alone; a click
 tool ends it. Move the layer pulls the chosen layer about. Write puts the text beside it on a layer
 of its own where the button goes down, and dragging then pulls it into place.
 
-What it does to a picture is `Editor` of `images.editing`; this file is the window around it.
+A filter with settings shows them in place of the tools, and what they do on the picture, until Keep
+or Drop, which Enter and Escape press too. These are in `filters.byn`.
+
+What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
 together only the pixels under it.
 """
 
 import sys
 import gui
+from filters import Filter, Trial, settings_of
 from images import Image, Transpose
 from images.brushes import Brush
 from images.editing import Editor
-from images.filters import (
-    Edge, brightness_contrast, desaturate, edge, gaussian_blur, invert, median_blur, pixelize,
-    saturation, unsharp_mask,
-)
 from images.fonts import Font
 from images.layers import Blend
 from images.selections import Selection
@@ -41,53 +41,6 @@ class Tool(Enum):
     ALIKE = 5  # select what has about the colour under the mouse and hangs together with it
     MOVE = 6  # pull the chosen layer about
     WRITE = 7  # put a text on a layer of its own, and pull that
-
-
-class Filter(Enum):
-    """What the Filter menu does to the chosen layer, in its order."""
-
-    BLUR = 0
-    SHARPEN = 1
-    REMOVE_SPECKS = 2
-    BRIGHTEN = 3
-    DARKEN = 4
-    MORE_CONTRAST = 5
-    MORE_COLOR = 6
-    GREY = 7
-    NEGATIVE = 8
-    EDGES = 9
-    TILES = 10
-
-
-def filtered(
-    image: Image, filter: Filter, strength: f64
-) -> Raises[Image, RuntimeError | ValueError]:
-    """`image` after `filter`, with a `strength` from 0 to 100."""
-    part = 0.01 * strength
-    match filter:
-        case Filter.BLUR:
-            return gaussian_blur(image, 20.0 * part)
-        case Filter.SHARPEN:
-            return unsharp_mask(image, 3.0, 2.0 * part)
-        case Filter.REMOVE_SPECKS:
-            return median_blur(image, 1 + int(9.0 * part))
-        case Filter.BRIGHTEN:
-            return brightness_contrast(image, brightness=part)
-        case Filter.DARKEN:
-            return brightness_contrast(image, brightness=-part)
-        case Filter.MORE_CONTRAST:
-            return brightness_contrast(image, contrast=part)
-        case Filter.MORE_COLOR:
-            return saturation(image, 1.0 + 2.0 * part)
-        case Filter.GREY:
-            return desaturate(image)
-        case Filter.NEGATIVE:
-            return invert(image)
-        case Filter.EDGES:
-            return edge(image, Edge.SOBEL, 4.0 * part)
-        case Filter.TILES:
-            side = 2 + int(62.0 * part)
-            return pixelize(image, (side, side))
 
 
 def named(name: str) -> str:
@@ -150,13 +103,13 @@ def select_alike(
 
 
 def change_selection(
-    editor: InOut[Editor], strength: f64, turns: bool
+    editor: InOut[Editor], softness: f64, turns: bool
 ) -> Raises[None, ValueError]:
     """Selects what was not selected when it `turns`, and otherwise makes the edge of what is
-    selected soft, over up to 40 pixels with more `strength`. Nothing selected means everything."""
+    selected soft over `softness` pixels. Nothing selected means everything."""
     match editor.selection():
         case Selection() as now:
-            editor.select(~now if turns else now.feather(0.1 * strength, continues=True))
+            editor.select(~now if turns else now.feather(0.25 * softness, continues=True))
         case None:
             pass
 
@@ -216,6 +169,21 @@ def palette(width: int, height: int) -> Array[u8, 3]:
     return colors
 
 
+def show(
+    ui: InOut[gui.Ui], editor: Editor, view: InOut[gui.View],
+    changed: tuple[int, int, int, int], everything: bool, said: str
+) -> None:
+    """Shows how large the picture is drawn and what the editor last `said`, and the picture in the
+    rest of the window, drawing only what `changed` again, or `everything`."""
+    ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
+    ui.column()
+    left, top, right, bottom = changed
+    part: gui.Box | None = None
+    if not everything:
+        part = gui.Box(float(left), float(top), float(right - left), float(bottom - top))
+    ui.canvas("The picture", editor.shown, view, changed=part)
+
+
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
     editor = Editor.open(sys.argv[1]) if len(sys.argv) > 1 else Editor.from_image(night())
     said = "Opened as plain layers." if editor.is_simplified else ""
@@ -233,8 +201,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     text = "Text"  # what the tool Write puts on a layer
     letters = 48.0  # how large its letters are, in pixels of the picture
     blends = [named(Blend(k).name) for k in range(33)]
-    filters = [named(Filter(k).name) for k in range(11)]
-    strength = 30.0  # of a filter, in percent
+    filters = [named(Filter(k).name) for k in range(12)]
+    trial: Trial | None = None  # the filter whose settings are shown
+    softness = 12.0  # how wide Soften selection makes the edge, in pixels of the picture
     edits = ["Undo", "Redo", "Fill", "Clear", "Invert selection", "Soften selection",
              "Crop to selection", "Turn left", "Turn right", "Mirror", "Upside down", "Half size",
              "Double size"]
@@ -251,7 +220,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         for event in ui.events:
             if event.kind == gui.EventKind.PRESS or event.kind == gui.EventKind.KEY_PRESS:
                 editor.settle()
-            if event.kind == gui.EventKind.KEY_PRESS and (event.control or event.command):
+            if trial is not None:
+                if event.kind == gui.EventKind.KEY_PRESS:
+                    shortcut = event.key.copy()
+            elif event.kind == gui.EventKind.KEY_PRESS and (event.control or event.command):
                 shortcut = event.key.copy()
             elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
                 last = (view.column(event.x), view.row(event.y))
@@ -298,6 +270,24 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if lifted or shortcut in ["o", "s", "y", "z"]:
             last = None  # a dialog, too, would take the release for itself
 
+        if trial is not None:
+            ui.text(named(trial.filter.name))
+            if trial.panel(ui):
+                changed = editor.replace(trial.made(), same_step=True)
+            keeps = ui.button("Keep") or shortcut == "enter"
+            ui.beside()
+            drops = ui.button("Drop") or shortcut == "escape"
+            if keeps and not trial.is_shown:
+                trial.is_shown = True
+                changed = editor.replace(trial.made(), same_step=True)
+            if drops:
+                changed = editor.undo()
+            if keeps or drops:
+                trial = None
+                ui.again()
+            show(ui, editor, view, changed, False, "")
+            continue
+
         asked = ui.menu("File", ["Open", "Save as"])
         ui.beside()
         edit = ui.menu("Edit", edits)
@@ -334,14 +324,20 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             reshape(editor, edit - 6)
             everything = True
         elif edit >= 4:
-            change_selection(editor, strength, edit == 4)
+            change_selection(editor, softness, edit == 4)
             everything = True
         elif change >= 0:
             arrange(editor, change)
             everything = True
         elif filter >= 0:
-            made = filtered(editor.layers[editor.chosen].image, Filter(filter), strength)
-            changed = editor.replace(made)
+            tried = Trial.begin(Filter(filter), editor.layers[editor.chosen].image)
+            if sum(tried.counts) == 0:
+                said = "The chosen layer is empty."
+            else:
+                changed = editor.replace(tried.made())
+                if len(settings_of(tried.filter)) > 0 or tried.filter == Filter.CURVES:
+                    trial = tried
+                    ui.again()
         if tool == Tool.WRITE:
             text = ui.text_field("Text", text)
             letters = ui.spin_box("Size", letters, 4.0, 1000.0)
@@ -355,7 +351,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         ui.beside()
         sample = Image.new("RGB", (int(32.0 * scale), int(48.0 * scale)), color)
         ui.picture("The chosen colour", sample.to_array(u8))
-        strength = ui.slider("Filter", strength, 0.0, 100.0)
+        softness = ui.slider("Soften", softness, 0.0, 100.0)
         tool = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 194.0 * scale))
 
         count = len(editor.layers)
@@ -379,13 +375,6 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             everything = True
         if ui.button("Whole picture"):
             view.fit()
-        ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
-        ui.column()
         if editor.size != size:
             view = gui.view()  # the old one may show a place that is gone
-        left, top, right, bottom = changed
-        part: gui.Box | None = None
-        if not everything:
-            width, height = float(right - left), float(bottom - top)
-            part = gui.Box(float(left), float(top), width, height)
-        ui.canvas("The picture", editor.shown, view, changed=part)
+        show(ui, editor, view, changed, everything, said)

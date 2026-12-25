@@ -15,6 +15,10 @@ each may carry new features as well as fixes.
 - **Write on a picture**: the example photo editor puts a text of any size on a layer of its own,
   and `Editor.add_layer(name, image, at)` does so with any picture
   ([reference](docs/reference/image-editing.md#a-picture-or-a-text-as-a-layer), roadmap 4.8.79).
+- **Levels, curves and the other filters tried on the picture**: the example photo editor shows a
+  filter's settings beside the picture, which follows them until Keep or Drop, with a chart of the
+  dark and the light pixels. `Editor.replace(image, same_step=True)` puts one try in the
+  place of the last ([reference](docs/reference/image-editing.md#filters), roadmap 4.8.81).
 
 ### Fixed
 
@@ -3175,7 +3179,7 @@ documentation 3; tests and tools 11. Found by Neon 13, Claude 172.
   any size and draws only what shows or changed, `ui.list_box` chooses a row, `ui.column` starts a
   new column, `gui.open_file` and `gui.save_file` ask for a file, and text shows the accented
   letters of Europe's Latin alphabets ([reference](docs/reference/gui.md#large-pictures), roadmap
-  4.6.10.2). The example [`photo_editor.byn`](docs/examples/photo_editor.byn) uses them all, with
+  4.6.10.2). The example [`photo_editor.byn`](docs/examples/photo_editor/main.byn) uses them all, with
   layers and undo.
 - **The example photo editor keeps its layers**: a name that ends in `.xcf` saves them, for the
   editor and for GIMP, and Open reads such a file. Each layer has an opacity and one of 33 blend
