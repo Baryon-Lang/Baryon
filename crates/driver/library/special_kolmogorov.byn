@@ -150,9 +150,6 @@ def kolmogi(p: f64) -> f64:
         density = _kolmogorov_density(y)
         if value > 0.0 and density > 0.0:
             step = log(value / target) / (sign * density / value)
-            if y - step == y:
-                # The step is too small to move `y`, which has just become a bound (3.18.53).
-                return y
             if y - step > low and y - step < high:
                 following = y - step
                 if abs(step) <= 3.0e-9 * y:

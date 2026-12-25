@@ -16,7 +16,7 @@
 use super::{Body, numbers, relations};
 use crate::traits::Trait;
 use std::slice;
-use syntax::{NodeId, Operator, SyntaxKind};
+use syntax::{NodeId, Operator};
 use types::{Primitive, Type, TypeKind};
 
 /// The kind of a value for comparison: two values of different kinds are never equal.
@@ -136,15 +136,12 @@ impl<'db> Body<'db> {
             return true;
         }
         if operator == Operator::BitOr && left_kind == Some(Kind::Dict) && left == right {
-            let hint = if self.tree.kind(node) == SyntaxKind::AugmentedAssign {
-                "`a.update(b)` copies them into `a`"
-            } else {
-                "copy one and add the other to it: `both = a.copy()`, then `both.update(b)`"
-            };
+            let hint = "copy one and add the other to it: `both = a.copy()`, then \
+                        `both.update(b)`";
             self.lowerer.error(
                 node,
-                "`|` of two dicts would copy values that own memory",
-                "not copied unasked",
+                "`|` of two dicts is not built yet",
+                "not built yet",
                 Some(hint),
             );
             return true;

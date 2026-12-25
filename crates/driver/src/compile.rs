@@ -19,6 +19,7 @@ mod helpers;
 mod instances;
 mod kernels;
 mod left_out;
+mod lent_views;
 mod members;
 mod queries;
 mod sorts;

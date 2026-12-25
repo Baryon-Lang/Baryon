@@ -59,7 +59,15 @@ impl<'db> Body<'db> {
         }
         for item in items {
             if self.tree.kind(item) != SyntaxKind::DictionaryEntry {
-                self.unpacked_dict(item, &mut key, &mut value);
+                for child in self.tree.children(item).collect::<Vec<_>>() {
+                    self.expression(child, None);
+                }
+                self.lowerer.error(
+                    item,
+                    "`**` in a dict display is not supported",
+                    "unpacks another dict",
+                    Some("copy the other dict and set the extra keys: `merged = other.copy()`"),
+                );
                 continue;
             }
             for (role, slot, what) in [
@@ -109,55 +117,6 @@ impl<'db> Body<'db> {
             self.function_in_dict(node);
         }
         Type::new(self.db, TypeKind::Dict { key, value })
-    }
-
-    /// Checks `**other` at `item` in a dict display, whose entries are copied into the new dict: a
-    /// dict with the display's types of `key` and `value`, which it gives when it comes first.
-    fn unpacked_dict(
-        &mut self,
-        item: NodeId,
-        key: &mut Option<Type<'db>>,
-        value: &mut Option<Type<'db>>,
-    ) {
-        let Some(other) = self.tree.child(item, Role::Value) else {
-            return;
-        };
-        let expected = match (*key, *value) {
-            (Some(key), Some(value)) => Some(Type::new(self.db, TypeKind::Dict { key, value })),
-            _ => None,
-        };
-        let found = self.expression(other, expected);
-        if relations::is_unknown(self.db, found) {
-            return;
-        }
-        let entries = match *found.kind(self.db) {
-            TypeKind::Dict { key, value } if found.set_item(self.db).is_none() => (key, value),
-            _ => {
-                let message = format!(
-                    "`**` takes the entries of a dict, found `{}`",
-                    self.show(found)
-                );
-                self.lowerer.error(other, &message, "not a dict", None);
-                return;
-            }
-        };
-        if let Some(expected) = expected
-            && !relations::compatible(self.db, expected, found)
-        {
-            self.expect(other, expected, found, "`**` adds a dict of the same type,");
-            return;
-        }
-        if !copies_out(self.db, entries.1) {
-            let message = format!(
-                "`**` of a `{}` would copy values that own memory",
-                self.show(found)
-            );
-            let hint = "copy the dict and set the other keys: `both = other.copy()`, then \
-                        `both[k] = v`";
-            self.lowerer
-                .error(item, &message, "not copied unasked", Some(hint));
-        }
-        (*key, *value) = (Some(entries.0), Some(entries.1));
     }
 
     /// Reports the dict `node`, whose values are functions or hold them, which version 0 does
@@ -497,10 +456,10 @@ impl<'db> Body<'db> {
     }
 }
 
-/// Whether `get`, `setdefault`, `|` and `**` can copy a value of type `ty` out of a `dict`: a copy type, one
+/// Whether `get` and `setdefault` can copy a value of type `ty` out of a `dict`: a copy type, one
 /// that may be `None` included, a `str`, or a tuple of them, the values lowering copies as it
 /// copies keys. A `str | None` is not one: the copy would have to look inside it.
-pub(super) fn copies_out<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
+fn copies_out<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
         TypeKind::Str => true,
         TypeKind::Tuple(items) => items.iter().all(|&item| copies_out(db, item)),

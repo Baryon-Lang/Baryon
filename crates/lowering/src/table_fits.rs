@@ -20,7 +20,7 @@
 use crate::builder::Builder;
 use crate::optional_arrays::VALUES;
 use crate::table_files::{TableFields, values_of};
-use mir::{Argument, Constant, Local, Operand, Place, Projection, Rvalue, TerminatorKind};
+use mir::{Argument, Local, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::NodeId;
 use types::{Column, Type, TypeKind};
 
@@ -64,33 +64,6 @@ impl<'db> Builder<'db> {
         self.join(join);
     }
 
-    /// Lowers the `Table.read` call `node` when it says which table of the file it reads, with
-    /// `hdu=` or `table_id=`, and says whether it does. Only a FITS file has HDUs and only a
-    /// `VOTable` has such `ID`s, so one reader is built. The rest is as for [`Self::table_read_fits`] and
-    /// [`Self::table_read_ecsv`].
-    pub(crate) fn table_read_chosen(
-        &mut self,
-        place: &Place,
-        columns: (&[Column<'db>], &[Column<'db>]),
-        file: &[Place; 3],
-        fields: &TableFields,
-        node: NodeId,
-    ) -> bool {
-        if let Some(written) = self.keyword_of(node, "hdu") {
-            if let Some(hdu) = self.table_hdu(file, written, node) {
-                let from = (file[0].clone(), Some(hdu));
-                self.table_read_fits(place.clone(), columns, from, fields, node);
-            }
-            return true;
-        }
-        let Some(written) = self.keyword_of(node, "table_id") else {
-            return false;
-        };
-        let chosen = Some(self.table_id(written, node));
-        self.table_read_ecsv(place.clone(), columns, (file, chosen), fields, node);
-        true
-    }
-
     /// The number of the HDU that `written`, the `hdu=` of the `Table.read` call `node`, chooses in
     /// the file whose path, `format=` and `readme=` are at `file`: a number, or a name that the
     /// library looks up when the program runs. `None` after a report.
@@ -111,21 +84,6 @@ impl<'db> Builder<'db> {
         let given = given.into_iter().map(Argument::Borrow).collect();
         let hdu = Place::from(self.temporary(self.int_type(), node));
         self.csv_call(find, given, hdu.clone(), node).then_some(hdu)
-    }
-
-    /// The text and the number by which `<std>/astrobaryon_table_votable.byn` finds the table that
-    /// `written`, the `table_id=` of the `Table.read` call `node`, chooses: the `ID` given, or the
-    /// number given and an empty text.
-    pub(crate) fn table_id(&mut self, written: NodeId, node: NodeId) -> [Place; 2] {
-        let given = self.borrow(written);
-        if matches!(self.ty(written).kind(self.db), TypeKind::Str) {
-            let int = self.int_type();
-            let unnumbered = Operand::Constant(Constant::integer(int, -1));
-            return [given, Place::from(self.held(int, unnumbered, node))];
-        }
-        let text = Type::new(self.db, TypeKind::Str);
-        let unnamed = self.table_text_constant("");
-        [Place::from(self.held(text, unnamed, node)), given]
     }
 
     /// `Table.read` of the table in the HDU numbered at `hdu` of the FITS file named at `path`, its

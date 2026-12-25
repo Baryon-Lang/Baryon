@@ -26,7 +26,6 @@ from cosmology_constructors import Planck15 as Planck15, Planck18 as Planck18, W
 from cosmology_constructors import WMAP3 as WMAP3, WMAP5 as WMAP5, WMAP7 as WMAP7
 from cosmology_constructors import WMAP9 as WMAP9, w0waCDM as w0waCDM, w0wzCDM as w0wzCDM
 from cosmology_constructors import wCDM as wCDM, wpwaCDM as wpwaCDM
-from cosmology_files import Cosmology as Cosmology
 from cosmology_flat import FlatLambdaCDM as FlatLambdaCDM, FlatwCDM as FlatwCDM
 from cosmology_flat import Flatw0waCDM as Flatw0waCDM, Flatw0wzCDM as Flatw0wzCDM
 from cosmology_flat import FlatwpwaCDM as FlatwpwaCDM

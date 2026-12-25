@@ -3,14 +3,12 @@
 //! `Array.repeat` with a count for each element or along an axis, `Array.tile` with a pair of
 //! counts and `Array.pad`; and those that count, find, compare, add or leave out elements (roadmap
 //! 1.14.65): `Array.count_nonzero`, `Array.flatnonzero`, `Array.argwhere`, `Array.array_equal`,
-//! `Array.append`, `Array.insert` and `Array.delete`; and those that cut an array into parts
-//! (roadmap 1.14.66): `Array.split`, `Array.array_split`, `Array.hsplit` and `Array.vsplit`.
+//! `Array.append`, `Array.insert` and `Array.delete`.
 //!
 //! The library's generic functions are not overloaded, so each form is a function of its own,
 //! whose name says which it is: `_matrix` and `_stack` for the rank of the array, `_counts` for an
 //! array of counts, `_pair` and `_pairs` for a tuple and a tuple of tuples, `_axis` and `_axes` for
-//! an axis, `_one` for one number or one position, and `_mask` for an array of `bool`s,
-//! `_at` and `_listed` for places in an array and in a list.
+//! an axis, `_one` for one number or one position, and `_mask` for an array of `bool`s.
 
 use crate::body::Body;
 use crate::body::calls::Arguments;
@@ -117,13 +115,10 @@ impl<'db> Body<'db> {
         let second = second.or_else(|| self.keyword_value(arguments, other));
         if matches!(name, "append" | "insert" | "delete") {
             let form = second.and_then(|value| self.trial_type(value));
-            let form = match form.map(|ty| ty.kind(self.db)) {
-                Some(TypeKind::Primitive(_)) => "_one",
-                Some(TypeKind::List(_)) => "_listed",
-                _ => "",
-            };
+            let many = form.is_none_or(|ty| self.is_any_array(ty));
             let shape = if name == "delete" { shape } else { "" };
-            return Some(("arrays_edits", format!("{name}{shape}{form}")));
+            let one = if many { "" } else { "_one" };
+            return Some(("arrays_edits", format!("{name}{shape}{one}")));
         }
         let along = second.is_some_and(|value| self.tree.kind(value) != SyntaxKind::None);
         let shape = if name == "count_nonzero" && along {
@@ -134,41 +129,6 @@ impl<'db> Body<'db> {
         let mask = found.is_some_and(|ty| self.holds_bools(ty));
         let mask = if mask { "_mask" } else { "" };
         Some(("arrays_nonzero", format!("{name}{shape}{mask}")))
-    }
-
-    /// The library file and function for the call of `Array.name` with `arguments`, for the functions
-    /// that cut an array into parts, or `None` for any other `name`. Cut at given places, `split`
-    /// and `array_split` do the same; `hsplit` cuts a line along its one axis, and `vsplit` takes a
-    /// matrix alone.
-    pub(super) fn parts_function(
-        &mut self,
-        name: &str,
-        arguments: &Arguments,
-    ) -> Option<(&'static str, String)> {
-        if !matches!(name, "split" | "array_split" | "hsplit" | "vsplit") {
-            return None;
-        }
-        let first = arguments.positional.first().copied();
-        let first = first.or_else(|| self.keyword_value(arguments, "ary"));
-        let array = first.and_then(|value| self.trial_type(value));
-        let shape = match array.map(|ty| ty.kind(self.db)) {
-            Some(TypeKind::Array { rank: 2, .. }) => "_matrix",
-            _ if name == "vsplit" => "_matrix",
-            _ => "",
-        };
-        let places = arguments.positional.get(1).copied();
-        let places = places.or_else(|| self.keyword_value(arguments, "indices_or_sections"));
-        let form = places.and_then(|value| self.trial_type(value));
-        let cut = match form.map(|ty| ty.kind(self.db)) {
-            Some(TypeKind::Array { .. }) => "_at",
-            Some(TypeKind::List(_)) => "_listed",
-            _ => "",
-        };
-        let name = match (name, shape, cut) {
-            ("array_split", _, "_at" | "_listed") | ("hsplit", "", _) => "split",
-            _ => name,
-        };
-        Some(("arrays_splits", format!("{name}{shape}{cut}")))
     }
 
     /// Whether `ty` is a tuple whose first element is a tuple.

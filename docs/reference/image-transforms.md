@@ -377,16 +377,15 @@ It prints:
 (320, 240) RGBA 255 0
 ```
 
-`Image.resize`, `Image.rotate` and `Image.transform` stay as they are: they promise Pillow's pixels,
-and Pillow's last two do not weigh every pixel when the picture shrinks. Samples are weighed as they are, sRGB ones
+`Image.resize` and `Image.rotate` stay as they are: they promise Pillow's pixels, and Pillow's
+rotation does not weigh every pixel when it shrinks. Samples are weighed as they are, sRGB ones
 included, as `resize` weighs them.
 
 ## Coming from Pillow
 
-[`image.transform(size, Transform.AFFINE, data)`](images.md#turning) is in `images`, with Pillow's
-pixels. Its `data` says where each new pixel comes from, so it is the way back, and it counts from
-the picture's corner, not from the middle of the first pixel. This makes the same move here, by a
-kernel that weighs every pixel:
+`image.transform(size, Image.Transform.AFFINE, data)` and `PERSPECTIVE` have no function of the same
+name here. Their `data` says where each new pixel comes from, so it is the way back, and it counts
+from the picture's corner, not from the middle of the first pixel. This makes the same move:
 
 ```python
 from images import Image
@@ -407,8 +406,8 @@ It prints:
 (100, 70)
 ```
 
-The pixels are not those of `Image.transform`: its `BICUBIC` has a = -1, and it does not weigh every
-pixel when the picture shrinks.
+The pixels are not Pillow's: its `BICUBIC` has a = -1 here, and it does not weigh every pixel when
+the picture shrinks. `Image.rotate` has Pillow's pixels.
 
 ## Cost
 

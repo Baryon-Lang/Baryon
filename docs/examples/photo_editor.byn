@@ -1,13 +1,10 @@
-"""A small photo editor: layers, brushes, selections, undo and redo, and files to open and save.
+"""A small photo editor: layers, a brush, undo and redo, zooming, and dialogs to open and save.
 
 Run it with a picture's path, or without one to paint on an empty night sky. The wheel scrolls,
 Control and the wheel zoom, and dragging with the middle button moves the picture. Control and Z
 take the last change back, Control and Y make it again, Control and O open a picture, and Control
 and S save one. A name that ends in `.xcf` keeps the layers, for this program and for GIMP; any
 other holds what the window shows.
-
-Drag with the left button to use the tool chosen in the list. Once a part of the picture is
-selected, the brush, Fill and Clear change that part alone; a click with a selecting tool ends it.
 
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
 together only the pixels under it.
@@ -17,19 +14,7 @@ import math
 import sys
 import gui
 from images import Image
-from images.brushes import Brush, Touch
 from images.layers import Blend, Layer, merge_layers, open_layers, save_layers
-from images.selections import Selection
-
-
-class Tool(Enum):
-    """What the left button does in the picture."""
-
-    PAINT = 0  # lay the colour on the chosen layer
-    ERASE = 1  # make the chosen layer clear
-    BOX = 2  # select a rectangle, from corner to corner
-    ELLIPSE = 3  # select the ellipse in such a rectangle
-    PICK = 4  # take the colour under the mouse
 
 
 class Change(Enum):
@@ -73,12 +58,8 @@ class Editor(Struct):
     """A picture in layers, and what it takes to undo and redo."""
 
     layers: list[Layer]  # the lowest first, each as large as the picture
-    flat: Array[u8, 3]  # the layers put together
-    shown: Array[u8, 3]  # the same with a line around what is selected, which the window shows
+    flat: Array[u8, 3]  # the layers put together, which is what the window shows
     chosen: int  # the layer that the brush and the controls change
-    base: Image  # a layer as it was before the newest stroke on it
-    cover: Array[f32, 2]  # how much of each pixel that stroke covers so far, 0 to 1
-    selected: Array[f32, 2]  # how much of each pixel is selected, or no pixels when nothing is
     done: list[Step] = []  # every step, the oldest first
     undone: list[Step] = []  # the steps taken back, the last one to make again first
     painting: bool = False  # whether the newest step is a stroke that still goes on
@@ -99,16 +80,12 @@ class Editor(Struct):
         """Begins a stroke on the chosen layer, which `paint` goes on with."""
         self.record(Step(Change.PAINT, self.chosen, look_of(self.layers[self.chosen])))
         self.painting = True
-        self.base = self.layers[self.chosen].image.copy()
-        self.cover[:, :] = 0.0
 
     def paint(
-        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush, color: str
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], radius: f64
     ) -> Raises[gui.Box, ValueError]:
-        """Draws from `start` to `end`, in a clear `color` to erase, and gives the part of the
-        picture it changed."""
+        """Draws from `start` to `end` and gives the part of the picture it changed."""
         columns, rows = self.size()
-        radius = 0.5 * brush.size
         x0, y0 = start
         x1, y1 = end
         left = max(math.floor(min(x0, x1) - radius) - 1, 0)
@@ -117,81 +94,20 @@ class Editor(Struct):
         bottom = min(math.ceil(max(y0, y1) + radius) + 2, rows)
         if not self.painting or left >= right or top >= bottom:
             return gui.Box(0.0, 0.0, 0.0, 0.0)
-        x, y = float(left), float(top)
-        touches = [Touch(x0 - x, y0 - y), Touch(x1 - x, y1 - y)]
-        marks = brush.stroke((right - left, bottom - top), touches).to_array()
-        # Where a stroke crosses itself its soft edges do not add up, so the stroke is kept whole.
-        for row in range(bottom - top):
-            for column in range(right - left):
-                now = self.cover[top + row, left + column]
-                self.cover[top + row, left + column] = max(now, marks[row, column])
-        return self.lay(left, top, right, bottom, color)
-
-    def lay(
-        self: InOut[Self], left: int, top: int, right: int, bottom: int, color: str
-    ) -> Raises[gui.Box, ValueError]:
-        """Mixes `color` into one part of the layer, by what the stroke covers and is selected."""
-        box = (left, top, right, bottom)
         layer = self.done[-1].layer
-        shares = self.cover[top:bottom, left:right].copy()
-        if self.selected.size > 0:
-            shares = shares * self.selected[top:bottom, left:right]
-        ink = Image.new("RGBA", (right - left, bottom - top), color)
-        now = self.layers[layer].image.crop(box)
-        mixed = Selection.from_array(shares).apply(self.base.crop(box), ink)
-        self.layers[layer].image.paste(mixed, (left, top))
-        self.done[-1].patches.append(Patch(left, top, now))
+        before = self.layers[layer].image.crop((left, top, right, bottom))
+        self.done[-1].patches.append(Patch(left, top, before))
+        # Dots closer together than their radius look like a line.
+        dots = math.ceil(math.hypot(x1 - x0, y1 - y0) / (0.3 * radius)) + 1
+        for dot in range(dots):
+            part = float(dot + 1) / float(dots)
+            x = x0 + (x1 - x0) * part
+            y = y0 + (y1 - y0) * part
+            edges = (
+                round(x - radius), round(y - radius), round(x + radius), round(y + radius)
+            )
+            self.layers[layer].image.ellipse(edges, fill="#ffd060")
         return self.refresh(left, top, right, bottom)
-
-    def fill(self: InOut[Self], color: str) -> Raises[gui.Box, ValueError]:
-        """Lays `color`, or nothing for a clear one, on all that is selected, as one step."""
-        columns, rows = self.size()
-        left, top, right, bottom = 0, 0, columns, rows
-        if self.selected.size > 0:
-            left, top, right, bottom = Selection.from_array(self.selected).bounds()
-        self.begin()
-        self.cover[:, :] = 1.0
-        box = self.lay(left, top, right, bottom, color)
-        self.painting = False
-        return box
-
-    def select(
-        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], tool: Tool
-    ) -> Raises[None, ValueError]:
-        """Selects the box between two places or the ellipse in it, and nothing when that holds no
-        pixel."""
-        x0, y0 = start
-        x1, y1 = end
-        box = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-        columns, rows = self.size()
-        if tool == Tool.BOX:
-            self.selected = Selection.rectangle((columns, rows), box).to_array()
-        else:
-            self.selected = Selection.ellipse((columns, rows), box).to_array()
-        if self.selected.max() < 0.5:
-            self.selected = Array.zeros((0, 0), dtype=f32)
-        self.outline(0, 0, columns, rows)
-
-    def outline(self: InOut[Self], left: int, top: int, right: int, bottom: int) -> None:
-        """Copies one part of the picture to the one shown, with a dashed line inside the edge of
-        what is selected."""
-        self.shown[top:bottom, left:right, :] = self.flat[top:bottom, left:right, :]
-        if self.selected.size == 0:
-            return
-        columns, rows = self.size()
-        wide = max(columns, rows) // 800 + 1  # still a line when all of a large picture shows
-        for row in range(top, bottom):
-            for column in range(left, right):
-                if self.selected[row, column] < 0.5:
-                    continue
-                inside = row >= wide and row + wide < rows
-                inside = inside and column >= wide and column + wide < columns
-                if inside and min(
-                    self.selected[row - wide, column], self.selected[row + wide, column],
-                    self.selected[row, column - wide], self.selected[row, column + wide],
-                ) >= 0.5:
-                    continue
-                self.shown[row, column, :] = 255 if (row + column) // (4 * wide) % 2 == 0 else 0
 
     def undo(self: InOut[Self]) -> Raises[gui.Box | None, ValueError]:
         """Takes the last step back and gives the part of the picture it changed, `None` for all of
@@ -270,7 +186,6 @@ class Editor(Struct):
                 parts.append(part)
         merged = merge_layers(parts, (right - left, bottom - top)).to_array(u8)
         self.flat[top:bottom, left:right, :] = merged[:, :, :3]
-        self.outline(left, top, right, bottom)
         width = float(right - left)
         return gui.Box(float(left), float(top), width, float(bottom - top))
 
@@ -339,11 +254,8 @@ def clear_layer(size: tuple[int, int], name: str) -> Raises[Layer, ValueError]:
 def edit(layers: Owned[list[Layer]], size: tuple[int, int]) -> Raises[Editor, ValueError]:
     """An editor of `layers`, each of `size`, a width and a height."""
     flat: Array[u8, 3] = Array.zeros((size[1], size[0], 3), dtype=u8)
-    editor = Editor(
-        layers=layers, flat=flat, shown=flat.copy(), chosen=len(layers) - 1,
-        base=Image.new("RGBA", (1, 1)), cover=Array.zeros((size[1], size[0]), dtype=f32),
-        selected=Array.zeros((0, 0), dtype=f32),
-    )
+    highest = len(layers) - 1
+    editor = Editor(layers=layers, flat=flat, chosen=highest)
     editor.refresh_all()
     return editor
 
@@ -400,29 +312,6 @@ def night() -> Raises[Image, ValueError]:
     return Image.fromarray(sky)
 
 
-def color_at(picture: Array[u8, 3], column: int, row: int) -> str:
-    """The colour of the pixel nearest to a place, as `#rrggbb`."""
-    rows, columns, _ = picture.shape
-    pixel = picture[min(max(row, 0), rows - 1), min(max(column, 0), columns - 1), :].copy()
-    return f"#{int(pixel[0]):02x}{int(pixel[1]):02x}{int(pixel[2]):02x}"
-
-
-def palette(width: int, height: int) -> Array[u8, 3]:
-    """The colours to choose from: greys in the lowest quarter, and above it every hue from left to
-    right, from pale to dark."""
-    colors: Array[u8, 3] = Array.zeros((height, width, 3), dtype=u8)
-    for row in range(height):
-        down = float(row) / (0.75 * float(height))
-        for column in range(width):
-            along = float(column) / float(width - 1)
-            for channel in range(3):
-                hue = (6.0 * along + 2.0 * float(channel)) % 6.0
-                full = min(max(abs(hue - 3.0) - 1.0, 0.0), 1.0)
-                pale = 1.0 - 2.0 * down * (1.0 - full) if down < 0.5 else full * 2.0 * (1.0 - down)
-                colors[row, column, channel] = u8(255.0 * (along if down >= 1.0 else pale))
-    return colors
-
-
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
     said = ""
     editor = edit_picture(night())
@@ -431,12 +320,6 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     ui = gui.open("Baryon photo editor", 1100, 720)
     view = gui.view()
     radius = 8.0
-    soft = 0.0  # how much of the brush is soft edge, in percent
-    color = "#ffd060"
-    colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
-    tool = Tool.PAINT
-    tools = ["Paint", "Erase", "Select a box", "Select an ellipse", "Pick a colour"]
-    began = (0.0, 0.0)  # where the left button went down in the picture
     blends = [Blend(k).name.replace("_", " ").capitalize() for k in range(33)]
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
     while ui.frame():
@@ -453,9 +336,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
                 last = (view.column(event.x), view.row(event.y))
                 tip = last
-                began = (view.column(event.x), view.row(event.y))
-                if tool == Tool.PAINT or tool == Tool.ERASE:
-                    editor.begin()
+                editor.begin()
             elif event.kind == gui.EventKind.MOVE:
                 tip = (view.column(event.x), view.row(event.y))
             elif event.kind == gui.EventKind.RELEASE and event.button == 1:
@@ -465,15 +346,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 lifted = True  # another window has the keyboard, and may get the release
         # All the movements of a turn make one line of the brush.
         if last is not None and tip is not None:
-            if tool == Tool.PAINT or tool == Tool.ERASE:
-                brush = Brush(2.0 * radius, hardness=1.0 - 0.01 * soft)
-                ink = color.copy() if tool == Tool.PAINT else "#00000000"
-                changed = editor.paint(last, tip, brush, ink)
-            elif tool == Tool.PICK:
-                color = color_at(editor.flat, int(tip[0]), int(tip[1]))
-            else:
-                editor.select(began, tip, tool)
-                changed = None
+            changed = editor.paint(last, tip, radius)
             last = tip
         if lifted or shortcut in ["o", "s", "y", "z"]:
             last = None  # a dialog, too, would take the release for itself
@@ -504,15 +377,6 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if ui.button("Redo") or shortcut == "y":
             changed = editor.redo()
         radius = ui.slider("Brush", radius, 1.0, 60.0)
-        soft = ui.slider("Soft", soft, 0.0, 100.0)
-        place = ui.picture("Colours", colors)
-        for event in ui.events:
-            if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
-                color = color_at(colors, int(event.x - place.x), int(event.y - place.y))
-        ui.beside()
-        sample = Image.new("RGB", (int(32.0 * scale), int(48.0 * scale)), color)
-        ui.picture("The chosen colour", sample.to_array(u8))
-        tool = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 122.0 * scale))
 
         count = len(editor.layers)
         # The list shows the highest layer first, as it lies on the others.
@@ -542,7 +406,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         visible = ui.check_box("Show this layer", look.visible)
         percent = 100.0 * look.opacity
         faded = ui.slider("Opacity", percent, 0.0, 100.0)
-        mode = ui.list_box("Blending", blends, look.mode.value, 250.0 * scale, 74.0 * scale)
+        mode = ui.list_box("Blending", blends, look.mode.value, 250.0 * scale, 98.0 * scale)
         if visible != look.visible or faded != percent or mode != look.mode.value:
             if faded != percent:
                 look.opacity = 0.01 * faded
@@ -554,12 +418,6 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             changed = None
         if ui.button("Whole picture"):
             view.fit()
-        ui.beside()
-        if ui.button("Fill"):
-            changed = editor.fill(color)
-        ui.beside()
-        if ui.button("Clear"):
-            changed = editor.fill("#00000000")
         ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
         ui.column()
-        ui.canvas("The picture", editor.shown, view, changed=changed)
+        ui.canvas("The picture", editor.flat, view, changed=changed)

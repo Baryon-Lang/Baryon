@@ -37,8 +37,7 @@ const READ_CSV: &Notes = &[
     ),
     (
         &["parse_dates", "date_format", "dayfirst"],
-        "the frame's struct says which columns hold dates, `when: datetime`, in ISO 8601; read \
-         others as `str` and convert each with `datetime.strptime`",
+        "dates are not built yet: read the column as `str`, whose ISO dates sort by time",
     ),
     (
         &["delimiter"],
@@ -119,8 +118,8 @@ const METHODS: &Notes = &[
     ),
     (
         &["resample"],
-        "group by a column that holds the day or the month, as in \
-         `df.assign(month=df.when.dt.month).groupby(\"month\")[\"a\"].max()`",
+        "dates are not built yet: group by a column that holds the day or the month, as in \
+         `df.groupby(\"month\")[\"a\"].max()`",
     ),
     (
         &["stack", "wide_to_long"],
@@ -199,9 +198,8 @@ const FUNCTIONS: &Notes = &[
 const CONVERTERS: &Notes = &[
     (
         &["to_datetime", "date_range", "Timestamp"],
-        "a date is a `datetime` of the module `datetime`: \
-         `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct \
-         that `read_csv` reads",
+        "dates are not built yet: keep ISO dates as `str`, which sort by time, and take the month \
+         with `Array([day[:7] for day in days])`",
     ),
     (
         &["to_numeric"],
@@ -241,12 +239,15 @@ const GROUPS: &Notes = &[
          `df.groupby(\"b\").agg(low=(\"a\", \"min\"), high=(\"a\", \"max\"))`",
     ),
     (
-        &["rolling", "expanding", "ewm", "interpolate"],
-        "work on the values of each group by a function: \
-         `df.groupby(\"b\")[\"a\"].transform(lambda s: s.rolling(3).mean())`",
-    ),
-    (
-        &["nlargest", "nsmallest", "resample"],
+        &[
+            "rolling",
+            "expanding",
+            "ewm",
+            "interpolate",
+            "nlargest",
+            "nsmallest",
+            "resample",
+        ],
         "not built for groups yet: loop over them, `for key, rows in df.groupby(\"b\"):`, and \
          work on a column of each, `rows[\"a\"].quantile(0.9)`",
     ),

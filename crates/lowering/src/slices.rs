@@ -11,7 +11,8 @@
 //!   the elements are copied back into the view after it returns or raises. The callee may
 //!   assign its parameter a new array, which a view could not take without freeing memory it
 //!   does not own; copying back checks the new array has the view's shape, so a change of shape
-//!   panics. The copies cost one pass over the view each way.
+//!   panics. The copies cost one pass over the view each way. Once every function is known,
+//!   `monomorphize::lend_views` takes them out where the callee keeps its array.
 //! - **Assigned into**: `a[1:n] = value` and `a[1:n] += value` write the view's elements in
 //!   place, as one whole-array expression whose destination is the view. A number on the right
 //!   goes to every element.

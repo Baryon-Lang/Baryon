@@ -56,10 +56,9 @@ def add_mask(images: InOut[list[Image]], mask: Array[bool, 2] | None, name: str)
 
 def add_uncertainty(
     images: InOut[list[Image]], uncertainty: Uncertainty | None, name: str, key: str
-) -> Raises[None, ValueError]:
+):
     """Adds the extension `name` of `uncertainty`, with the card `key` naming its kind before
-    `EXTNAME`, as AstroPy writes one, when there is one. Raises `ValueError` for an unknown
-    one."""
+    `EXTNAME`, as AstroPy writes one, when there is one."""
     if uncertainty is None:
         return
     cards: list[str] = [fits.Card(key, uncertainty_name(uncertainty.uncertainty_type)).image]
@@ -83,12 +82,11 @@ def place_uncertainty(file: InOut[Layout], uncertainty: Uncertainty | None, inde
 def hdu_list(
     data: Array[f64, 2], header: fits.Header, mask: Array[bool, 2] | None, mask_name: str,
     uncertainty: Uncertainty | None, spread_name: str, key: str, extension: bool,
-) -> Raises[fits.HDUList, ValueError]:
+) -> fits.HDUList:
     """The HDUs of an image, as AstroPy's `CCDData.to_hdu` makes them: `data` with `header` as a
     primary HDU, or as an image extension when `extension`; the mask as bytes in the extension
     `mask_name`; and the uncertainty in `spread_name`, with the card `key` naming its kind. A part
-    that is None or whose name is `""` is left out. Raises `ValueError` for an unknown
-    uncertainty."""
+    that is None or whose name is `""` is left out."""
     hdus = [fits.ImageHDU(data, header) if extension else fits.PrimaryHDU(data, header)]
     if mask is not None and mask_name != "":
         hdus.append(fits.ImageHDU(mask.astype(u8), name=mask_name))

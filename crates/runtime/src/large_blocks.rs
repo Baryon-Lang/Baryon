@@ -75,8 +75,6 @@ pub(crate) use kept::release;
 pub(crate) use limits::{apart, freed, raise};
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{allocate, deallocate, plain, whole};
-#[cfg(feature = "race-check")]
-pub(crate) use zeros::large_pages;
 #[cfg(target_os = "linux")]
 pub(crate) use zeros::touch;
 

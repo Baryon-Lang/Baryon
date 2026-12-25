@@ -51,13 +51,6 @@ With no type written, a tuple or dict whose part is only ever `None`, such as
 store the type `None` on its own inside another value. Write the type
 with room for a value, `t: tuple[f64, f64 | None] = (1.5, None)`.
 
-`+` joins two tuples and `*` repeats one, as in Python: `(2, 3) + (4,)` is `(2, 3, 4)`, for a shape
-with one more axis, and `(0,) * 3` is `(0, 0, 0)`. The number of items is part of a tuple's type, so
-`*` takes a number written out, for 256 items at most; a list repeats any number of times,
-`[0] * n`. The new tuple holds a copy of each item, so the items are numbers, `str`s, other
-[`Copy` types](copy-types.md) or tuples of these. For an item that copies only when asked, such as a
-list, unpack the tuples and write the new one out.
-
 ### Comparing tuples and lists
 
 Two tuples, or two lists, compare item by item, as in Python:
@@ -435,8 +428,6 @@ def main():
 | `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default. The default is computed first, as in Python, with the key, as for `get` |
 | `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get`; to group into lists, use a [`defaultdict`](#grouping-with-defaultdict) |
 | `d.update(other)` | Sets each entry of `other`, a dict of the same type, in `other`'s order. `other` keeps its entries: `d` takes a copy of each, lists included, so the keys and values must have one |
-| `a \| b`, `a \|= b` | A new dict with the entries of `a`, then those of `b` as `a.update(b)` sets them; `\|=` changes `a` itself. Both are dicts of one type, whose values are copied unasked: numbers, `str`s, other `Copy` types and tuples of these. For lists or structs, write `both = a.copy()` and `both.update(b)` |
-| `{**a, k: v}` | A new dict with the entries of `a` among those written out, a later one taking the place of an earlier one with its key. The values are those `\|` takes |
 | `d.clear()` | Removes every entry |
 | `del d[k]` | Removes the entry; a missing key panics |
 | `d.copy()` | A new dict with a copy of each key and value ([What `.copy()` makes](copy-types.md#what-copy-makes)) |
@@ -449,8 +440,8 @@ copy, `for k in d.copy():`, to change the original. `keys()`, `values()` and `it
 so keep a copy to store it elsewhere: `out.append(v.copy())`. A key is copied in by `d[k] = v`,
 `setdefault` and a comprehension, so the variable it came from stays usable, as in Python. A dict
 moves like a list ([values and references](values-and-references.md#moves)). Lookups hash with a
-fixed seed, so a program behaves the same on every run. `popitem` and `fromkeys`
-are not in the language yet.
+fixed seed, so a program behaves the same on every run. `popitem`, `fromkeys`, `|` and `**` in a
+display are not in the language yet.
 
 ### Counting with `Counter`
 

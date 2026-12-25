@@ -96,9 +96,8 @@ variable was assigned before the loop on every path.
    form, `x += e` and `x -= e` (which may be mixed), `x *= e`, `x = min(x, e)` or
    `x = max(x, e)`, and the body reads `x` nowhere else. Each thread then keeps a private `x`,
    starting from the operation's identity, and the partial results are combined after the loop.
-   `x` is a plain variable holding a number, with [a unit](units.md) or without: `total += e` on
-   a quantity converts `e` to `total`'s unit, as outside a loop. Reducing into text, a whole array
-   or a struct field is not built yet: reduce into a local number and assign it after the loop.
+   `x` is a plain variable holding a number. Reducing into text, a whole array or a
+   struct field is not built yet: reduce into a local number and assign it after the loop.
    Neither is a reduction on a complex number: reduce the real and imaginary parts into two
    floats.
 

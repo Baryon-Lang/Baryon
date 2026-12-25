@@ -11,7 +11,6 @@ mod complex;
 mod failures;
 mod math;
 mod slices;
-mod units;
 
 use super::{baryon_build, error_report, package, stderr};
 use std::io;

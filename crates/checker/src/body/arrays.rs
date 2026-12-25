@@ -99,7 +99,7 @@ impl<'db> Body<'db> {
                 return self.array_ordered(node, name, arguments);
             }
             "where" => return self.array_where(node, arguments),
-            "unravel_index" | "ravel_multi_index" => {
+            "unravel_index" => {
                 return self.array_library(node, "arrays_positions", name, arguments);
             }
             _ => {}

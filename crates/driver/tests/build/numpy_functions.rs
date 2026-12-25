@@ -1,6 +1,6 @@
-//! The functions of `docs/reference/numpy-functions.md` (roadmap 1.14.47 and 1.14.63 to 1.14.66),
-//! `Array.eye`, `Array.roll`, `Array.gradient` and the others: each prints what `NumPy` 2.5.5
-//! prints for the same arguments, the page's examples run, and arguments that cannot be are panics
+//! The functions of `docs/reference/numpy-functions.md` (roadmap 1.14.47 and 1.14.63 to
+//! 1.14.65), `Array.eye`, `Array.roll`, `Array.gradient` and the others: each prints what `NumPy`
+//! 2.5.5 prints for the same arguments, the page's examples run, and arguments that cannot be are panics
 //! with `NumPy`'s messages.
 
 use super::examples::prints;
@@ -71,7 +71,7 @@ fn the_examples_of_the_page_run() -> io::Result<()> {
             .collect()
     };
     let (programs, outputs) = (blocks("```python\n"), blocks("```text\n"));
-    assert_eq!((programs.len(), outputs.len()), (6, 6));
+    assert_eq!((programs.len(), outputs.len()), (5, 5));
     for (index, (program, output)) in programs.iter().zip(outputs).enumerate() {
         prints(&format!("numpy-functions-example-{index}"), program, output)?;
     }
@@ -161,8 +161,7 @@ fn arguments_that_cannot_be_panic_as_numpy_raises() -> io::Result<()> {
     ])
 }
 
-/// The same of the functions that add and leave out elements, `cross`,
-/// `geomspace`, `split` and `ravel_multi_index`.
+/// The same of the functions that add and leave out elements, `cross` and `geomspace`.
 #[test]
 fn elements_that_are_not_there_panic_as_numpy_raises() -> io::Result<()> {
     panics_with(&[
@@ -185,21 +184,6 @@ fn elements_that_are_not_there_panic_as_numpy_raises() -> io::Result<()> {
             "geomspace-zero",
             "Array.geomspace(0.0, 1.0)",
             "Geometric sequence cannot include zero",
-        ),
-        (
-            "split-parts",
-            "Array.split(a, 2)",
-            "array split does not result in an equal division",
-        ),
-        (
-            "split-none",
-            "Array.array_split(a, 0)",
-            "number sections must be larger than 0.",
-        ),
-        (
-            "ravel-place",
-            "Array.ravel_multi_index((2, 0), (2, 3))",
-            "invalid entry in coordinates array",
         ),
     ])
 }

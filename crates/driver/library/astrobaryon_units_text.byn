@@ -482,21 +482,6 @@ def unit_product(first: str, second: str, power: int) -> Raises[str, ValueError]
     return _written(gathered(parts, second))
 
 
-def unit_root(text: str) -> Raises[str, ValueError]:
-    """What AstroPy writes for `Unit(text) ** (1 / 2)`: `adu2` gives `adu`, and `s` gives `s(1/2)`.
-    Raises `ValueError` with AstroPy's message when `text` is not a unit."""
-    parts = gathered(_parsed(text.strip()), text)
-    for index in range(len(parts.names)):
-        if parts.tops[index] % 2 == 0:
-            parts.tops[index] = parts.tops[index] // 2
-        elif parts.bottoms[index] > LARGEST // 2:
-            raise too_large(text)
-        else:
-            parts.bottoms[index] = parts.bottoms[index] * 2
-    parts.scale = parts.scale ** 0.5
-    return _written(gathered(parts, text))
-
-
 def unit_factor(text: str, scale: float, bases: str) -> Raises[float | None, ValueError]:
     """The number that converts a value in the unit written `text` to the unit that is `scale` times
     the irreducible units `bases`, such as `1000.0` and `m / s` for a kilometre a second: a value

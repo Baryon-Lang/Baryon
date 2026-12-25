@@ -8,9 +8,6 @@ from special import chdtrc
 from stats_densities import binomial_probability
 from stats_results import SignificanceResult, side
 
-# The most tables with the same sums that are gone through one by one: a search costs more there.
-SHORT: Final = 40
-
 
 class Chi2ContingencyResult(Struct):
     """What `chi2_contingency` gives."""
@@ -120,9 +117,8 @@ def _divergence(seen: f64, expected: f64, power: f64) -> f64:
 def fisher_exact(table: Array[int, 2], alternative: str = "two-sided") -> SignificanceResult:
     """Fisher's exact test of a 2 by 2 table of counts, as `scipy.stats.fisher_exact`. The
     statistic is the odds ratio of the table, `a d / (b c)`, and the p-value the probability of a
-    table at least as extreme with the same sums of rows and columns. The time grows with the square
-    root of the counts: tables too unlikely to change the sum are left out. Panics for another shape
-    and for a negative count."""
+    table at least as extreme with the same sums of rows and columns. It costs one density for each
+    such table. Panics for another shape and for a negative count."""
     assert table.shape == (2, 2), "The input `table` must be of shape (2, 2)."
     way = side(alternative)
     a, b, c, d = (table[0, 0], table[0, 1], table[1, 0], table[1, 1])
@@ -133,62 +129,14 @@ def fisher_exact(table: Array[int, 2], alternative: str = "two-sided") -> Signif
     first = a + b
     second = c + d
     drawn = a + c
-    low = max(0, drawn - second)
-    high = min(first, drawn)
-    likely = f64(drawn + 1) * (f64(first + 1) / f64(first + second + 2))
-    middle = min(max(int(likely), low), high)
+    here = _hypergeometric(a, first, second, drawn)
     total = 0.0
-    if high - low < SHORT:
-        here = _hypergeometric(a, first, second, drawn) * (1.0 + 1.0e-14)
-        for k in range(low, high + 1):
-            chance = _hypergeometric(k, first, second, drawn)
-            if chance <= here if way == 0 else (k - a) * way >= 0:
-                total += chance
-    elif way == 0:
-        here = _hypergeometric(a, first, second, drawn) * (1.0 + 1.0e-14)
-        step = 1 if a >= middle else -1
-        total = _tail(a, high if step == 1 else low, first, second, drawn)
-        # Chances fall from the middle to the other end: halve to the first no larger than `here`.
-        # Where the middle is no more likely than `a`, every other table counts.
-        above = a if _hypergeometric(middle, first, second, drawn) <= here else middle
-        end = low if step == 1 else high
-        below = end - step
-        while abs(above - below) > 1:
-            half = (above + below) // 2
-            if _hypergeometric(half, first, second, drawn) <= here:
-                below = half
-            else:
-                above = half
-        if below != end - step:
-            total += _tail(below, end, first, second, drawn)
-    else:
-        end = high if way > 0 else low
-        if (middle - a) * way > 0:
-            # The most likely table is in the sum: go out from it to both sides.
-            total = _tail(middle, end, first, second, drawn)
-            total += _tail(middle - way, a, first, second, drawn)
-        else:
-            total = _tail(a, end, first, second, drawn)
-    return SignificanceResult(odds, min(total, 1.0))
-
-
-def _tail(start: int, end: int, first: int, second: int, drawn: int) -> f64:
-    """The sum of `_hypergeometric` from `start` to `end`, both counted, where `end` is farther from
-    the most likely count. Each chance is a smaller part of the one before than that was of its
-    own, so what is left is at most a geometric series: the sum stops once that is below the last
-    bit, or once a chance is too small for an `f64`."""
-    step = 1 if end >= start else -1
-    total = 0.0
-    before = 0.0
-    for k in range(start, end + step, step):
+    for k in range(max(0, drawn - second), min(first, drawn) + 1):
         chance = _hypergeometric(k, first, second, drawn)
-        total += chance
-        if chance == 0.0:
-            return total
-        if chance < before and (chance / total) * (chance / (before - chance)) <= 1.0e-17:
-            return total
-        before = chance
-    return total
+        counted = chance <= here * (1.0 + 1.0e-14) if way == 0 else (k - a) * way >= 0
+        if counted:
+            total += chance
+    return SignificanceResult(odds, min(total, 1.0))
 
 
 def _hypergeometric(k: int, first: int, second: int, drawn: int) -> f64:

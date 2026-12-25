@@ -21,19 +21,12 @@ const MATH: [&str; 21] = [
 ];
 
 /// The functions of `stats`, under `NumPy`'s own names.
-const STATS: [&str; 14] = [
+const STATS: [&str; 7] = [
     "average",
     "corrcoef",
     "cov",
     "histogram",
     "median",
-    "nanmax",
-    "nanmean",
-    "nanmedian",
-    "nanmin",
-    "nanpercentile",
-    "nanstd",
-    "nansum",
     "percentile",
     "quantile",
 ];
@@ -93,20 +86,9 @@ const FUNCTIONS: &Notes = &[
     (&["logical_and"], "write `(a > 1.0) & (a < 2.0)`"),
     (&["logical_or"], "write `(a < 1.0) | (a > 2.0)`"),
     (&["logical_not"], "write `~mask`"),
-    (&["take"], "index with the positions: `a[Array([0, 2])]`"),
     (
-        &["compress", "extract"],
-        "index with the mask: `a[a > 1.0]`",
-    ),
-    (&["transpose"], "write `m.T`"),
-    (&["negative"], "write `-a`"),
-    (
-        &["deg2rad"],
-        "it is `radians` of `math`: `from math import radians`, then `radians(a)`",
-    ),
-    (
-        &["rad2deg"],
-        "it is `degrees` of `math`: `from math import degrees`, then `degrees(a)`",
+        &["hsplit", "vsplit", "split", "array_split"],
+        "take each part with a slice: `m[:, :2]` for columns and `m[:2, :]` for rows",
     ),
     (
         &["fromfunction"],

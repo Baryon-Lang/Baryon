@@ -326,9 +326,9 @@ first part says what each status means and how the list is checked.
 | `make_lupton_rgb` | Mapped | [`make_lupton_rgb`](astrobaryon-visualization.md#colour-images) |
 | `make_rgb` | Mapped | [`make_rgb`](astrobaryon-visualization.md#colour-images) |
 | `quantity_support` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
-| `select_step_degree` | Mapped | [`select_step_degree`](astrobaryon-sky-axes.md#for-astropy-users), of `astrobaryon.visualization.wcsaxes.utils` |
-| `select_step_hour` | Mapped | [`select_step_hour`](astrobaryon-sky-axes.md#for-astropy-users), of `astrobaryon.visualization.wcsaxes.utils` |
-| `select_step_scalar` | Mapped | [`select_step_scalar`](astrobaryon-sky-axes.md#for-astropy-users), of `astrobaryon.visualization.wcsaxes.utils` |
+| `select_step_degree` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `select_step_hour` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `select_step_scalar` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `simple_norm` | Mapped | [`simple_norm`](astrobaryon-visualization.md) |
 | `time_support` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `transform_contour_set_inplace` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |

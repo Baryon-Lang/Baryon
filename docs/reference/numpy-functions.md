@@ -1,7 +1,7 @@
 # NumPy's functions of arrays
 
 The functions a script in physics or data analysis reaches for beside arithmetic, under NumPy's
-names and with its results (roadmap 1.14.47 and 1.14.63 to 1.14.66). `np.roll(a, 1)` is
+names and with its results (roadmap 1.14.47 and 1.14.63 to 1.14.65). `np.roll(a, 1)` is
 `Array.roll(a, 1)`, as every NumPy function on [arrays](arrays.md) is called through `Array`. Each
 gives a new array, and costs one pass over it, unless the table says otherwise. `T` is any type of
 number, `complex128` included.
@@ -39,18 +39,11 @@ number, `complex128` included.
 | `Array.count_nonzero(a)`, `Array.count_nonzero(m, axis=k)` | How many elements are not zero, or not `False`: in all, or in each column or row |
 | `Array.flatnonzero(a)`, `Array.argwhere(a)` | Where they are: positions in one line, or a row with the position of each |
 | `Array.array_equal(a, b, equal_nan=True)` | Whether two arrays have one shape and equal elements; with `equal_nan` a NaN equals a NaN |
-| `Array.split(a, n, axis=k)`, `Array.split(a, places)` | A `list` of `n` arrays of one size, or cut before the elements at `places`, a list or an array; of a line, or of the rows or columns of a matrix |
-| `Array.array_split(a, n)`, `Array.hsplit(m, n)`, `Array.vsplit(m, n)` | The same with parts whose sizes differ by at most one; of columns; of rows |
-| `Array.rot90(m, k)` | A matrix turned by `k` quarters of a turn, against the clock |
-| `Array.tri(N, M, k, dtype=T)`, `Array.vander(x, N, increasing=True)` | Ones on diagonal `k` and below it; the powers of each number of `x`, a row for each |
-| `Array.ravel_multi_index((i, j), shape)` | The place of row `i`, column `j` in a matrix read row by row, of numbers or of arrays: `Array.unravel_index` the other way round |
-| `Array.hanning(M)`, `Array.hamming(M)`, `Array.blackman(M)`, `Array.bartlett(M)`, `Array.kaiser(M, beta)` | Windows of `M` points; [`signal.windows`](window.md) has more |
 | `Array.cross(a, b)` | The vector product of two vectors of three elements, or of each pair of rows of two matrices |
 | `Array.geomspace(start, stop, num, endpoint=True)` | `num` numbers from `start` to `stop`, each the same multiple of the one before |
 | `Array.unwrap(p, discont, axis=k, period=2 * pi)` | Angles without jumps: whole turns are added until no step is longer than half a turn |
 | `Array.roots(p)` | Where the polynomial `p`, highest power first, is 0 |
 | `Array.polyder(p, m)`, `Array.polyint(p, m, k)` | The coefficients of the `m`-th derivative of `p`, or of its integral with `k` as the constant |
-| `Array.poly(zeros)`, `Array.polydiv(p, q)` | The coefficients of the polynomial that is 0 at each of `zeros`; the quotient and the remainder of two polynomials |
 | `Array.polyadd(p, q)`, `Array.polysub(p, q)`, `Array.polymul(p, q)` | The coefficients of the sum, the difference and the product of two polynomials |
 | `mask.mean()` | The part of an array of `bool`s that is `True` |
 
@@ -210,34 +203,6 @@ def main() -> None:
 [  0.   1.  10. 100.]
 ```
 
-## An example: runs in a log
-
-A detector writes the number of its run beside each reading. `split` with the places where the
-number changes gives an array for each run, whatever their lengths.
-
-```python
-def main() -> None:
-    run = Array([7, 7, 7, 8, 8, 12])
-    reading = Array([1.0, 3.0, 2.0, 5.0, 7.0, 4.0])
-    starts = Array.flatnonzero(Array.diff(run)) + 1
-    for part in Array.split(reading, starts):
-        print(part, part.mean())
-
-    zeros = Array([1.0, -2.0])
-    p = Array.poly(zeros)
-    print(p, Array.polyval(p, zeros))
-    x = Array([0.0, 1.0, 2.0])
-    print(Array.vander(x, 3) @ p)
-```
-
-```text
-[1. 3. 2.] 2.0
-[5. 7.] 6.0
-[4.] 4.0
-[ 1.  1. -2.] [0. 0.]
-[-2.  0.  4.]
-```
-
 ## What differs from NumPy
 
 - `Array.roots` always gives complex numbers, since a type is known before the program runs; NumPy
@@ -264,17 +229,11 @@ def main() -> None:
 - The counts of `repeat` are an array, `Array([3, 1])`, and not a list. `k` of `polyint` is one
   number for every constant.
 - `append` and `insert` take a line of numbers or `bool`s and not of text, and `insert` one place.
-  What they add, and the places of `delete` and `split`, can be a list too.
   Each call copies the array, as in NumPy, so a loop that adds one element at a time fills a `list`
   and makes the array at the end: `Array(readings)`. `Array.concatenate` joins matrices.
 - `count_nonzero`, `flatnonzero`, `argwhere` and `array_equal` take one or two dimensions, `unwrap`
   `f64` of one or two, and `cross` vectors of three elements, two lines or two matrices.
   `array_equal` of a line and a matrix is a compile error, where NumPy gives `False`.
-- The parts that `split` and its neighbours give are copies, where NumPy's are views, and they take
-  one or two dimensions, as `rot90` takes two.
-- `poly` of complex numbers gives complex coefficients, where NumPy gives floats when the numbers
-  come in conjugate pairs; it takes no matrix. `vander` of `u8` or another narrow integer keeps that
-  type, where NumPy widens it to 64 bits: write `x.astype(int)`.
 - `geomspace` takes two ends on one side of zero, and no complex ones.
 - Not built yet: `prepend` and `append` of `diff`, `roll` along three axes at once, `repeat`, `tile`
   and `pad` of three dimensions, and the modes of `pad` that work out a border, such as `"mean"`.

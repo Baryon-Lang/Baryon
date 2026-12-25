@@ -321,24 +321,18 @@ fn is_of_tables(db: &dyn TypeDb, instance: &Instance<'_>) -> bool {
     database::library_module(file.name()).is_some_and(|module| module.starts_with("frame"))
 }
 
-/// The body of `instance`, ready for a backend: lowered, its type parameters replaced by the
+/// The body of `instance` with every call resolved: lowered, its type parameters replaced by the
 /// instance's arguments, each call of a trait's method sent to the method that implements it
-/// (`implementation`, decision 0031), each copy of a struct with its own `copy` sent to that
-/// method (`copy_method`, roadmap 1.9.60), its drops elaborated and its whole-array expressions
-/// expanded. Errors for what lowering cannot handle yet.
+/// (`implementation`, decision 0031), and each copy of a struct with its own `copy` sent to that
+/// method (`copy_method`, roadmap 1.9.60). Errors for what lowering cannot handle yet.
 ///
 /// A method of a generic class, such as `Pair[T]`'s `total`, is generic in its class's type
 /// parameters: they come first, before the method's own and its `Callable` ones, as lowering
 /// passes them at each call (roadmap 1.9.18).
-///
-/// `optimized` says that the program is a release build. In a debug build a function of the
-/// library's tables has no copies of its loops for strides of 1, so that it compiles faster
-/// (roadmap 2.52).
-pub(crate) fn ready<'db>(
+pub(crate) fn resolved<'db>(
     db: &'db dyn TypeDb,
-    (instance, optimized): (&Instance<'db>, bool),
+    instance: &Instance<'db>,
     declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
-    destructor: &dyn Fn(&Nominal<'db>) -> bool,
     implementation: &monomorphize::Implementation<'_, 'db>,
     copy_method: &monomorphize::CopyMethod<'_, 'db>,
     checked_at: &dyn Fn() -> &'db TypedBody<'db>,
@@ -397,6 +391,25 @@ pub(crate) fn ready<'db>(
     // A function passed where a shorter `Callable` is expected gets the defaults the call
     // through the `Callable` leaves out (the decision 0026 amendment of 2026-12-20).
     monomorphize::extra_defaults(&mut body, &|item| defaulted_parameters(db, item));
+    Ok(body)
+}
+
+/// `body`, the [`resolved`] body of `instance`, ready for a backend: its views lent where
+/// `replaces` allows it (roadmap 1.9.2261), its drops elaborated and its whole-array expressions
+/// expanded.
+///
+/// `optimized` says that the program is a release build. In a debug build a function of the
+/// library's tables has no copies of its loops for strides of 1, so that it compiles faster
+/// (roadmap 2.52).
+pub(crate) fn ready<'db>(
+    db: &'db dyn TypeDb,
+    (instance, optimized): (&Instance<'db>, bool),
+    mut body: Body<'db>,
+    declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
+    destructor: &dyn Fn(&Nominal<'db>) -> bool,
+    replaces: &monomorphize::Replaces<'_, 'db>,
+) -> Body<'db> {
+    monomorphize::lend_views(&mut body, replaces);
     array_fusion::fuse(db, &mut body);
     drop_elaboration::elaborate(db, &mut body, declared, destructor);
     array_expansion::expand(db, &mut body, declared);
@@ -407,7 +420,7 @@ pub(crate) fn ready<'db>(
     }
     drop_elaboration::share_exits(db, &mut body, declared, destructor);
     body.phase = Phase::Ready;
-    Ok(body)
+    body
 }
 
 /// The body of `instance` as lowering builds it: once for all the instances of a generic

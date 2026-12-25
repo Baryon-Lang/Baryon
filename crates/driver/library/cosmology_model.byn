@@ -18,7 +18,6 @@ from cosmology_compare import models_equal
 from cosmology_flrw import FLRW as _Model
 from cosmology_shown import shown
 from cosmology_solve import CosmologyError, DISTANCES, MAGNITUDES, NUMBERS, TIMES, z_at
-from cosmology_text import cosmology_write
 from cosmology_densities import H as _H, Ob as _Ob, Ode as _Ode, Odm as _Odm, Odm0 as _Odm0
 from cosmology_densities import Ogamma as _Ogamma, Ok as _Ok, Om as _Om, Onu as _Onu, Otot as _Otot
 from cosmology_densities import Otot0 as _Otot0, Tcmb as _Tcmb, Tnu as _Tnu, Tnu0 as _Tnu0
@@ -94,16 +93,6 @@ class FLRW(Struct):
         """What a list of models writes for each, AstroPy's `repr`, whose quantities stand in
         `<Quantity ...>`."""
         return shown(self._model, self.name, True)
-
-    def write(
-        self, path: str, format: str = "", overwrite: bool = False,
-    ) -> Raises[None, OSError | ValueError]:
-        """Writes the model to the ECSV file `path`, as AstroPy's `Cosmology.write` does, which
-        reads it: a table of one row, with the class's name in its header. `Cosmology.read(path)`
-        gives the model back, with every digit. Raises `OSError` for a file that is there already
-        unless `overwrite`, or that cannot be written, and `ValueError` for a name that does not end
-        in `.ecsv` without `format="ascii.ecsv"`, or for another format."""
-        cosmology_write(self._model, self.name, path, format, overwrite)
 
     @property
     def H0(self) -> Quantity[u.km / u.s / u.Mpc]:

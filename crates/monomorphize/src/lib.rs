@@ -12,7 +12,8 @@
 //! `T: Body`, becomes a direct call of the receiver type's own method in [`trait_calls`]
 //! (decision 0031), so no trait call reaches the backend. Likewise `x.copy()` on a `T` that an
 //! instance makes a struct with its own `copy` becomes a direct call of that method in
-//! [`own_copies`] (roadmap 1.9.60).
+//! [`own_copies`] (roadmap 1.9.60). [`lend_views`] then passes a slice to an `InOut` parameter
+//! without a copy where the function called never replaces its array.
 //!
 //! The instance query runs [`instantiate`] and [`read_states`], which rewrites how a body generic
 //! in `S: VectorSpace` reads its state once `S` is known, then drop elaboration and array
@@ -91,6 +92,7 @@
 mod callables;
 mod copies;
 mod defaults;
+mod lent_views;
 mod optionals;
 mod overflow;
 mod spread;
@@ -102,6 +104,7 @@ mod units;
 pub use callables::forward_callables;
 pub use copies::{CopyMethod, own_copies};
 pub use defaults::{Defaulted, extra_defaults};
+pub use lent_views::{Parameter, ParameterUse, Replaces, lend_views, parameter_use};
 use mir::{
     Body, Callee, Elementwise, LocalKind, Operand, Projection, Rvalue, StatementKind,
     TerminatorKind,

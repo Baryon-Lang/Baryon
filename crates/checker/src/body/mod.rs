@@ -61,7 +61,6 @@ mod comparable;
 mod complex;
 mod conditionals;
 mod csv_marks;
-mod date_parts;
 mod dates;
 mod default_calls;
 mod default_dicts;
@@ -126,7 +125,6 @@ mod function_instances;
 mod function_notes;
 mod generators;
 mod generics;
-mod group_functions;
 mod h5by;
 mod h5by_membership;
 mod h5by_storage;
@@ -234,7 +232,6 @@ mod text;
 mod text_arrays;
 mod text_columns;
 mod text_tables;
-mod tuple_joining;
 mod unbuilt_builtins;
 mod unchanging;
 mod unhandled;
@@ -394,8 +391,6 @@ struct Body<'db> {
     mistyped_captures: BTreeSet<NodeId>,
     /// The tuple displays read as lists: those `Array(...)` is given (the `arrays` module).
     listed_tuples: BTreeSet<NodeId>,
-    /// Each `x.dt` that a name follows, until its type is found (the `date_parts` module).
-    accessors: BTreeSet<NodeId>,
     /// The generator expressions whose value the program keeps: those `next` is given (the
     /// `generators` module). `sum`, `any` and `all` only read theirs.
     taken_generators: BTreeSet<NodeId>,

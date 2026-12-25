@@ -67,12 +67,3 @@ def _place(index: int, length: int) -> int:
     """The place among `length` that a slice's bound `index` stands for, counted from the end when
     negative. One past the ends panics where the pixels are cut, as an array's slice does."""
     return index + length if index < 0 else index
-
-
-def wcs_copy(wcs: WCS | None) -> Raises[WCS | None, ValueError]:
-    """A copy of `wcs`, or None without one."""
-    if wcs is None:
-        return None
-    out = moved_wcs(wcs, 0.0, 0.0)
-    out.pixel_shape = wcs.pixel_shape
-    return out

@@ -24,7 +24,6 @@ from base64 import b64decode
 from astrobaryon_table_columns import TableColumns
 from astrobaryon_table_votable_binary import binary_row
 from astrobaryon_table_votable_cells import missing_or_plain, unescaped
-from astrobaryon_table_votable_choice import VotableChoice, table_not_found, tables_known
 from astrobaryon_table_votable_objects import VotableSystem
 from astrobaryon_units_votable import is_unit, votable_unit_read
 from xml_reader import DONE, END, START, XmlEvent, XmlReader, xml_reader
@@ -85,10 +84,6 @@ class VotableFile(Struct):
     """How many bytes of `cells` are in use."""
     row: int
     """How many rows have been read."""
-    tables: list[str]
-    """What `table_id=` calls each table found so far, empty for one without a name."""
-    choice: VotableChoice
-    """Which table is read."""
 
 
 def _local(name: str) -> str:
@@ -102,13 +97,6 @@ def _attribute(event: XmlEvent, name: str) -> str:
         if event.names[at] == name:
             return event.values[at].copy()
     return ""
-
-
-def _identity(table: XmlEvent) -> str:
-    """What `table_id=` calls the element `table`: its `ID`, or its `name` when it has none, as in
-    AstroPy; empty for a table with neither."""
-    identity = _attribute(table, "ID")
-    return identity if identity != "" else _attribute(table, "name")
 
 
 def _kind(datatype: str) -> str:
@@ -213,12 +201,10 @@ def table_bytes(path: str) -> Raises[Array[u8, 1], OSError]:
     return data
 
 
-def votable_open(
-    path: str, choice: VotableChoice
-) -> Raises[VotableFile, OSError | ValueError]:
-    """Reads the file `path` and the header of the table `choice` names, up to its first row. Raises
-    `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is not a
-    VOTable, has no such table, or holds its rows in a way that is not read."""
+def votable_open(path: str) -> Raises[VotableFile, OSError | ValueError]:
+    """Reads the file `path` and its header, up to its first row. Raises `OSError` when the file
+    cannot be read, and `ValueError`, naming the file, when it is not a VOTable, has no table, or
+    holds its rows in a way that is not read."""
     data = table_bytes(path)
     # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
     try:
@@ -230,10 +216,7 @@ def votable_open(
     reader.close()
     columns = TableColumns([], [], [], [], [], [], [], [], [YamlNode("", "", [], MAPPING, False)])
     none = Array.zeros(0, u8)
-    file = VotableFile(
-        columns, [], [], [], [], [], [], reader, NO_ROWS, none.copy(), 0, none, 0, 0, [],
-        choice.copy(),
-    )
+    file = VotableFile(columns, [], [], [], [], [], [], reader, NO_ROWS, none.copy(), 0, none, 0, 0)
     try:
         _read_header(path, file)
     except ValueError as error:
@@ -244,27 +227,16 @@ def votable_open(
 
 
 def _read_header(path: str, file: InOut[VotableFile]) -> Raises[None, ValueError]:
-    """Reads `file` up to the rows of the table it is to read, and past its end when that one has
-    none."""
+    """Reads `file` up to the rows of its first table, and past its end when it has none."""
     open: list[str] = []
     refused = ""
-    # Whether the reader is inside a table that is not the one to read.
-    passing = False
     while True:
         event = _next(file)
         if event.kind == DONE:
-            if len(file.tables) > 0:
-                table_not_found(path, file.tables, file.choice)
             raise ValueError(f"{path}: No table found{refused}")
         if event.kind == END:
             if open.pop() == "TABLE":
-                if not passing:
-                    return _finish(path, file)
-                passing = False
-            continue
-        if passing:
-            if event.kind == START:
-                open.append(_local(event.name))
+                return _finish(path, file)
             continue
         if event.kind != START:
             text = event.text.strip()
@@ -286,10 +258,6 @@ def _read_header(path: str, file: InOut[VotableFile]) -> Raises[None, ValueError
         elif element == "VALUES" and parent == "FIELD":
             file.nulls[-1] = _attribute(event, "null").strip()
         elif element == "TABLE":
-            passing = not file.choice.takes(_identity(event), len(file.tables))
-            file.tables.append(_identity(event))
-            if passing:
-                continue
             for name in ["ID", "name"]:
                 if _attribute(event, name) != "":
                     _add_note(file, name, _attribute(event, name))
@@ -331,10 +299,9 @@ def _read_stream(
 
 
 def _finish(path: str, file: InOut[VotableFile]) -> Raises[None, ValueError]:
-    """Reads what follows the table's rows, which is to hold no other table unless the program chose
-    this one."""
-    if file.choice.given():
-        return
+    """Reads what follows the table's rows, which is to hold no other table: a program could not say
+    which one it means."""
+    tables = 1
     while True:
         try:
             event = _next(file)
@@ -343,10 +310,9 @@ def _finish(path: str, file: InOut[VotableFile]) -> Raises[None, ValueError]:
         if event.kind == DONE:
             break
         if event.kind == START and _local(event.name) == "TABLE":
-            file.tables.append(_identity(event))
-    if len(file.tables) > 1:
-        message = f"{path}: the file holds {len(file.tables)} tables; choose one with `table_id=`"
-        raise ValueError(f"{message}: {tables_known(file.tables)}")
+            tables += 1
+    if tables > 1:
+        raise ValueError(f"{path}: the file holds {tables} tables, and `Table` reads one")
 
 
 def _tag(data: Array[u8, 1], at: int, name: str, slash: bool) -> bool:

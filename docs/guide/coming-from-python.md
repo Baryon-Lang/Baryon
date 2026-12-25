@@ -768,7 +768,7 @@ it is here:
 
 | The tour | In Baryon |
 | --- | --- |
-| `os`, `sys`, `shutil`, `tempfile`, `glob`, `argparse` | [Files and processes](../reference/files-and-processes.md), [folders of files](../reference/python-modules.md#shutil), [command-line tools](../reference/command-line-tools.md) |
+| `os`, `sys`, `shutil`, `glob`, `argparse` | [Files and processes](../reference/files-and-processes.md), [folders of files](../reference/python-modules.md#shutil), [command-line tools](../reference/command-line-tools.md) |
 | `re` | [Regular expressions](../reference/regular-expressions.md) |
 | `math`, `cmath`, `statistics` | [`math`](../reference/array-functions.md#math-functions), [`cmath`](../reference/python-modules.md#cmath), [`statistics`](../reference/python-modules.md#statistics) for a list, [`stats`](../reference/statistics.md) for an array |
 | `random` | [`Random(seed)`](../reference/random-numbers.md#random) with Python's own numbers. `random.random()` with no generator is an error: a program names its generator, so a run can be repeated |

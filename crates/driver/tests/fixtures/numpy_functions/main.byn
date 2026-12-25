@@ -241,33 +241,3 @@ def main() -> Raises[None, LinAlgError]:
     print(Array.unwrap(Array([0.0, 3.0, -3.0, 0.5, 9.5])), Array.unwrap(5.0 * a, discont=5.0))
     print(Array.unwrap(100.0 * f % 360.0, period=360.0))
     print(Array.unwrap(100.0 * f % 360.0, axis=0, period=360.0))
-    for part in Array.split(n[:6], 3):
-        print(part)
-    for part in Array.split(n, [2, 3, 9]):
-        print(part)
-    for marks in Array.split(v > 0.0, Array([1])):
-        print(marks)
-    for part in Array.array_split(n, 3):
-        print(part)
-    for block in Array.split(m, 2, axis=1):
-        print(block)
-    for block in Array.array_split(m, 2):
-        print(block)
-    for block in Array.split(m, [-1], 1):
-        print(block)
-    for block in Array.hsplit(m, Array([1, 3])):
-        print(block)
-    for third in Array.vsplit(f, 3):
-        print(third)
-    print(Array.tri(3), Array.tri(2, 4, 1, dtype=int), Array.tri(3, k=-1, dtype=bool))
-    print(Array.vander(a), Array.vander(n[:3], 2), Array.vander(a, N=3, increasing=True))
-    print(Array.rot90(m), Array.rot90(m, 2), Array.rot90(m, k=-1), Array.rot90(m > 5, 4))
-    print(Array.hanning(6), Array.hamming(5), Array.hanning(1), Array.hanning(0))
-    print(Array.blackman(5)[1:], Array.bartlett(6), Array.kaiser(5, 8.6))
-    print(Array.ravel_multi_index((2, 1), (3, 4)), Array.ravel_multi_index((1, 0, 3), (2, 3, 4)))
-    print(Array.ravel_multi_index((Array([0, 2]), Array([3, 1])), (3, 4)))
-    quotient, rest = Array.polydiv(Array([2.0, 3.0, -1.0, 5.0]), Array([1.0, 2.0]))
-    print(quotient, rest, Array.polydiv(a[:1], a)[0])
-    print(Array.poly(Array([1.0, -2.0, 0.5])), Array.poly(Array([1j, 2.0 - 1j])))
-    print(Array.append(n[:3], [7, 8]), Array.insert(v, 1, [7.0, 8.0]), Array.delete(n, [0, -1]))
-    print(Array.delete(m, [0, 2], axis=1))

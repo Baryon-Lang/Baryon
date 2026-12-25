@@ -91,8 +91,7 @@ from special_spheroidal_radial import obl_rad1_cv as obl_rad1_cv, obl_rad2_cv as
 from special_elliptic import ellipk as ellipk, ellipkm1 as ellipkm1, ellipe as ellipe
 from special_elliptic import ellipkinc as ellipkinc, ellipeinc as ellipeinc, ellipj as ellipj
 from special_carlson import elliprc as elliprc, elliprd as elliprd, elliprf as elliprf
-from special_carlson import elliprg as elliprg
-from special_carlson_third import elliprj as elliprj
+from special_carlson import elliprg as elliprg, elliprj as elliprj
 from special_legendre import eval_legendre as eval_legendre, lpmv as lpmv
 from special_legendre import sph_harm_y as sph_harm_y
 from special_orthogonal import eval_chebyt as eval_chebyt

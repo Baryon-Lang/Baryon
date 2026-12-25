@@ -17,7 +17,7 @@ which `<std>/astrobaryon_table_fits_times.byn` reads.
 from astrobaryon_table_cds_readme import check_readme
 from astrobaryon_table_columns import TableColumns, checked_columns, take_notes
 from astrobaryon_table_fits_positions import BEGIN, END
-from astrobaryon_table_fits_times import fits_counted_kind, fits_time_kind, fits_time_values
+from astrobaryon_table_fits_times import fits_time_kind, fits_time_values
 from astrobaryon_units_fits import fits_unit
 from astrobaryon_units_text import unit_text
 from frame_fits import (
@@ -176,14 +176,6 @@ def fits_table_open(
     does not fit its field."""
     cards, start = fits_table_cards(path, hdu)
     header = fits_columns(path, cards)
-    for at in range(len(header.names)):
-        for index in range(len(names)):
-            if names[index] != header.names[at] or datatypes[index] != "Time":
-                continue
-            if header.times[at] == "":
-                # Numbers to any other field, and times to this one.
-                header.times[at] = fits_counted_kind(cards, at + 1, header.types[at])
-                header.whole[at] = "" if header.times[at] == "" else f"'{names[index]}', a Time"
     positions, factors, kinds = fits_columns_checked(
         path, header, names, datatypes, quantities, units, scales, bases
     )

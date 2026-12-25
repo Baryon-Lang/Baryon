@@ -17,7 +17,6 @@ from astrobaryon_table_columns import checked_columns
 from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
 from astrobaryon_table_text import table_is_text, text_cells
 from astrobaryon_table_votable import table_is_votable, votable_cells
-from astrobaryon_table_votable_choice import VotableChoice
 from frame_csv_parts import csv_one_part
 
 
@@ -51,8 +50,7 @@ def ecsv_cells(
     its field, and when a row has another number of fields than the table has columns.
     """
     if table_is_votable(path, format):
-        only = VotableChoice("", -1)
-        return votable_cells(path, only, names, datatypes, quantities, units, scales, bases)
+        return votable_cells(path, names, datatypes, quantities, units, scales, bases)
     if table_is_text(format):
         return text_cells(path, format, readme, names, datatypes, quantities, units, scales, bases)
     file = ecsv_open(path, format)

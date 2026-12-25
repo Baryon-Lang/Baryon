@@ -230,7 +230,6 @@ part of a grid line that the plot shows goes into the file, about 10 kB a line i
 | `EllipticalFrame` with ticks on its upright line, or chosen with `set_ticks_position` | Not built | The longitude is on the line across, the latitude on the oval: AstroPy's own choice |
 | A frame of one's own, from `BaseFrame` | Not built | `frame_class` is `RectangularFrame` or `EllipticalFrame` |
 | `ax.get_coords_overlay`, image cubes | Not built | |
-| `from astropy.visualization.wcsaxes.utils import select_step_degree`, `select_step_hour`, `select_step_scalar` | The same names in `astrobaryon.visualization.wcsaxes.utils` | The step is in degrees or hours, where AstroPy gives it in its own unit, `15 arcmin`; one wider than the sky stops the program, where AstroPy raises `IndexError` |
 | A plain axis beside a sky axis | `ValueError` | |
 | Helioprojective axes in arcseconds from -180 to 180 | In degrees from 0 to 360 | `set_major_formatter("s")` writes arcseconds |
 

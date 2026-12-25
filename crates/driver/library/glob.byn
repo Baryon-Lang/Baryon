@@ -16,61 +16,55 @@ def _has_pattern(text: str) -> bool:
     return "*" in text or "?" in text or "[" in text
 
 
-def _names(root: str, folder: str) -> list[str]:
-    """The names in `folder` of `root`, or in the one the program runs in when both are `""`; none
-    when it cannot be read."""
-    path = _join(root, folder)
+def _names(folder: str) -> list[str]:
+    """The names in `folder`, the one the program runs in for `""`; none when it cannot be read."""
     try:
-        return os.listdir("." if path == "" else path)
+        return os.listdir("." if folder == "" else folder)
     except OSError:
         return []
 
 
-def _there(root: str, path: str) -> bool:
-    """Whether `path` names something in `root`, a link to nothing included."""
+def _there(path: str) -> bool:
+    """Whether `path` names something, a link to nothing included."""
     folder, name = os.path.split(path)
-    return _exists(_join(root, path)) or name != "" and name in _names(root, folder)
+    return _exists(path) or name != "" and name in _names(folder)
 
 
-def _below(
-    root: str, folder: str, folders: bool, hidden: bool, found: InOut[list[str]]
-) -> None:
-    """Adds to `found` everything inside `folder` of `root`, at any depth, each folder before
-    what is in it; folders alone when `folders`."""
-    for name in _names(root, folder):
+def _below(folder: str, folders: bool, hidden: bool, found: InOut[list[str]]) -> None:
+    """Adds to `found` everything inside `folder`, at any depth, each folder before what is in it;
+    folders alone when `folders`."""
+    for name in _names(folder):
         if name.startswith(".") and not hidden:
             continue
         path = _join(folder, name)
-        inside = _isdir(_join(root, path))
+        inside = _isdir(path)
         if inside or not folders:
             found.append(path.copy())
         if inside:
-            _below(root, path, folders, hidden, found)
+            _below(path, folders, hidden, found)
 
 
-def _step(
-    root: str, folder: str, part: str, last: bool, deep: bool, include_hidden: bool
-) -> list[str]:
-    """The paths in `folder` of `root` that `part`, one part of a pattern, stands for:
-    folders alone unless it is the `last` part."""
+def _step(folder: str, part: str, last: bool, deep: bool, include_hidden: bool) -> list[str]:
+    """The paths in `folder` that `part`, one part of a pattern, stands for: folders alone unless it
+    is the `last` part."""
     found: list[str] = []
     if part == "":
-        if _isdir(_join(root, folder)):
+        if _isdir(folder):
             found.append(_join(folder, ""))
     elif deep and part == "**":
-        if folder == "" or _isdir(_join(root, folder)):
+        if folder == "" or _isdir(folder):
             found.append(_join(folder, "") if folder != "" else "")
-        _below(root, folder, not last, include_hidden, found)
+        _below(folder, not last, include_hidden, found)
     elif _has_pattern(part):
         hidden = include_hidden or part.startswith(".")
-        for name in _filter(_names(root, folder), part):
+        for name in _filter(_names(folder), part):
             if hidden or not name.startswith("."):
                 path = _join(folder, name)
-                if last or _isdir(_join(root, path)):
+                if last or _isdir(path):
                     found.append(path)
     else:
         path = _join(folder, part)
-        if _there(root, path):
+        if _there(path):
             found.append(path)
     return found
 
@@ -91,22 +85,13 @@ def _parts(pathname: str) -> tuple[str, list[str]]:
     return (folder, rest)
 
 
-def glob(
-    pathname: str,
-    *,
-    root_dir: str | None = None,
-    recursive: bool = False,
-    include_hidden: bool = False,
-) -> list[str]:
+def glob(pathname: str, *, recursive: bool = False, include_hidden: bool = False) -> list[str]:
     """The paths that match the pattern `pathname`, in the order the system gives; none when there
     is no such file. A name that starts with `.` is hidden: a pattern matches it where it starts
     with `.` too, or anywhere with `include_hidden`. With `recursive`, the part `**` stands for the
-    folder it is in and all inside it. A folder that cannot be read counts as empty. With `root_dir`
-    the pattern is looked for in that folder, and the paths start there, without its name."""
-    root = "" if root_dir is None else root_dir.copy()
+    folder it is in and all inside it. A folder that cannot be read counts as empty."""
     if not _has_pattern(pathname):
-        whole = pathname.endswith("/")
-        named = _isdir(_join(root, pathname)) if whole else _there(root, pathname)
+        named = _isdir(pathname) if pathname.endswith("/") else _there(pathname)
         return [pathname.copy()] if named else []
     folder, parts = _parts(pathname)
     found = [folder]
@@ -114,22 +99,14 @@ def glob(
         last = i == len(parts) - 1
         paths: list[str] = []
         for path in found:
-            paths.extend(_step(root, path, part, last, recursive, include_hidden))
+            paths.extend(_step(path, part, last, recursive, include_hidden))
         found = paths
     return [path.copy() for path in found if path != ""]
 
 
-def iglob(
-    pathname: str,
-    *,
-    root_dir: str | None = None,
-    recursive: bool = False,
-    include_hidden: bool = False,
-) -> list[str]:
+def iglob(pathname: str, *, recursive: bool = False, include_hidden: bool = False) -> list[str]:
     """The same list as `glob`, where Python gives an iterator over it."""
-    return glob(
-        pathname, root_dir=root_dir, recursive=recursive, include_hidden=include_hidden
-    )
+    return glob(pathname, recursive=recursive, include_hidden=include_hidden)
 
 
 def escape(pathname: str) -> str:

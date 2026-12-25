@@ -49,7 +49,6 @@ impl<'db> Body<'db> {
             stored_capture_cases: Vec::new(),
             mistyped_captures: BTreeSet::new(),
             listed_tuples: BTreeSet::new(),
-            accessors: BTreeSet::new(),
             taken_generators: BTreeSet::new(),
             loops: Vec::new(),
             loop_ends: BTreeSet::new(),

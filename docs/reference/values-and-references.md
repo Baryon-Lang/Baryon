@@ -568,8 +568,14 @@ NumPy does, so the result is the shifted array rather than one value smeared alo
 A view passed as an `InOut` argument behaves as the array's own memory: the function's changes
 reach those elements. A function may also give an `InOut` parameter a whole new array; a view
 cannot take one of another shape, so that panics, as whole-array arithmetic on arrays of different
-lengths does. Today the compiler passes such a view as a copy that it writes back after the call,
-which costs one pass over the view each way; roadmap idea I.35 removes the copy.
+lengths does.
+
+Passing a view of neighbouring elements costs nothing: a range `a[1:n]`, a row `m[i, :]` or `m[i]`,
+a block `m[2:4, 1:]` and `a.reshape(shape)` are passed where they lie. A view that skips elements,
+such as a column `m[:, j]`, `a[::2]`, `a[::-1]` or `m.T`, is passed as a copy that is written back
+after the call, which costs one pass over it each way. So is any view given to a function that may
+give the parameter a whole new array, itself or through a function it passes the parameter to. The
+results are the same either way.
 
 The `reshape` of an array made in the same expression, `a = Array.arange(6).reshape(2, 3)`, is not a
 borrow: nothing else holds that array, so it moves into its new shape and `a` owns it

@@ -117,65 +117,25 @@ def find_objects(labels: Array[int, 2], max_label: int = 0) -> list[ObjectSlice 
     return objects
 
 
-def chosen(label: int, wanted: int | None) -> bool:
-    """Whether a pixel labelled `label` is one of label `wanted`, or above 0 for None."""
-    return label > 0 if wanted is None else label == wanted
-
-
-def pixels_of(input: Array[f64, 2], labels: Array[int, 2], wanted: int | None) -> Array[f64, 1]:
-    """The pixels of `input` whose label is `wanted`, or above 0 where `wanted` is None, in
+def _kept(input: Array[f64, 2], labels: Array[int, 2], wanted: int) -> Array[f64, 1]:
+    """The pixels of `input` whose label is `wanted`, or above 0 when `wanted` is -1, in
     row-by-row order: NumPy's `input[labels > 0]` or `input[labels == wanted]`."""
     count = 0
     for i in range(input.shape[0]):
         for j in range(input.shape[1]):
-            if chosen(labels[i, j], wanted):
+            if (wanted == -1 and labels[i, j] > 0) or labels[i, j] == wanted:
                 count += 1
     values: Array[f64, 1] = Array.zeros(count)
     count = 0
     for i in range(input.shape[0]):
         for j in range(input.shape[1]):
-            if chosen(labels[i, j], wanted):
+            if (wanted == -1 and labels[i, j] > 0) or labels[i, j] == wanted:
                 values[count] = input[i, j]
                 count += 1
     return values
 
 
-def label_span(labels: Array[int, 2]) -> tuple[int, int]:
-    """The smallest number in `labels`, or 0 where none is below it, and how many whole numbers
-    there are from it to the largest, so that an array can hold a total for each. The count is 0
-    where it would be far above the number of pixels: give such labels to `renumbered` first."""
-    smallest = 0
-    largest = 0
-    for i in range(labels.shape[0]):
-        for j in range(labels.shape[1]):
-            smallest = min(smallest, labels[i, j])
-            largest = max(largest, labels[i, j])
-    # In floats, as the distance of two labels can pass the largest whole number.
-    if float(largest) - float(smallest) > 2.0 * float(labels.size) + 1000.0:
-        return (smallest, 0)
-    return (smallest, largest - smallest + 1)
-
-
-def renumbered(
-    labels: Array[int, 2], index: Array[int, 1],
-) -> tuple[Array[int, 2], Array[int, 1]]:
-    """`labels` and `index` with the distinct labels of the image numbered from 0 in order. A label
-    of `index` that no pixel has gets a number that no pixel has. For labels far apart, such as a
-    survey's source numbers."""
-    distinct = Array.unique(labels.flatten())
-    numbers = labels.copy()
-    for i in range(labels.shape[0]):
-        for j in range(labels.shape[1]):
-            numbers[i, j] = Array.searchsorted(distinct, labels[i, j])
-    places = index.copy()
-    for k in range(len(index)):
-        at = Array.searchsorted(distinct, index[k])
-        known = at < len(distinct) and distinct[at] == index[k]
-        places[k] = at if known else len(distinct)
-    return (numbers, places)
-
-
-def check_shapes(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[None, ValueError]:
+def _same_shape(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[None, ValueError]:
     """Raises `ValueError` unless `input` and `labels` have one shape (SciPy broadcasts them;
     this module takes equal shapes only)."""
     if input.shape[0] != labels.shape[0] or input.shape[1] != labels.shape[1]:
@@ -185,16 +145,16 @@ def check_shapes(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[None, Va
 def sum_labels(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
     """The sum of the pixels of `input` with a label above 0, as SciPy's `sum_labels(input,
     labels)`: NumPy's pairwise sum of them in row-by-row order."""
-    check_shapes(input, labels)
-    return pixels_of(input, labels, None).sum()
+    _same_shape(input, labels)
+    return _kept(input, labels, -1).sum()
 
 
 def sum_labels(
     input: Array[f64, 2], labels: Array[int, 2], index: int,
 ) -> Raises[f64, ValueError]:
     """The sum of the pixels of `input` labelled `index`, NumPy's pairwise sum of them."""
-    check_shapes(input, labels)
-    return pixels_of(input, labels, index).sum()
+    _same_shape(input, labels)
+    return _kept(input, labels, index).sum()
 
 
 def sum_labels(
@@ -203,31 +163,34 @@ def sum_labels(
     """The sum of the pixels of `input` for each label in `index`, as SciPy's `sum_labels` with a
     list: NumPy's `bincount`, which adds each label's pixels one after another in row-by-row
     order. A label no pixel has sums to 0. One pass over the image."""
-    check_shapes(input, labels)
-    smallest, span = label_span(labels)
-    if span == 0:
-        numbers, places = renumbered(labels, Array(index))
-        return sum_labels(input, numbers, places.tolist())
-    totals: Array[f64, 1] = Array.zeros(span)
+    _same_shape(input, labels)
+    largest = 0
+    smallest = 0
     for i in range(labels.shape[0]):
         for j in range(labels.shape[1]):
-            totals[labels[i, j] - smallest] += input[i, j]
+            largest = max(largest, labels[i, j])
+            smallest = min(smallest, labels[i, j])
+    shift = -smallest
+    totals: Array[f64, 1] = Array.zeros(largest + shift + 1)
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            totals[labels[i, j] + shift] += input[i, j]
     sums: Array[f64, 1] = Array.zeros(len(index))
     for k in range(len(index)):
-        at = index[k] - smallest
-        if at >= 0 and at < span:
+        at = index[k] + shift
+        if at >= 0 and at < len(totals):
             sums[k] = totals[at]
     return sums
 
 
 def _centers(
-    input: Array[f64, 2], labels: Array[int, 2], wanted: int | None,
+    input: Array[f64, 2], labels: Array[int, 2], wanted: int,
 ) -> Raises[tuple[f64, f64], ValueError]:
-    """The centre of mass of the pixels `pixels_of` keeps for `wanted`."""
-    check_shapes(input, labels)
-    total = pixels_of(input, labels, wanted).sum()
-    row = pixels_of(_times_place(input, 0), labels, wanted).sum() / total
-    return (row, pixels_of(_times_place(input, 1), labels, wanted).sum() / total)
+    """The centre of mass of the pixels `_kept` keeps for `wanted`."""
+    _same_shape(input, labels)
+    total = _kept(input, labels, wanted).sum()
+    row = _kept(_times_place(input, 0), labels, wanted).sum() / total
+    return (row, _kept(_times_place(input, 1), labels, wanted).sum() / total)
 
 
 def _times_place(input: Array[f64, 2], axis: int) -> Array[f64, 2]:
@@ -250,7 +213,7 @@ def center_of_mass(
     input: Array[f64, 2], labels: Array[int, 2],
 ) -> Raises[tuple[f64, f64], ValueError]:
     """The centre of mass of the pixels with a label above 0."""
-    return _centers(input, labels, None)
+    return _centers(input, labels, -1)
 
 
 def center_of_mass(

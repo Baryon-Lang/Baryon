@@ -17,7 +17,7 @@ use types::{Float, Primitive, Type, TypeKind};
 impl<'db> Body<'db> {
     /// What `ty`, one value or an array of rank 1, holds when that is a `datetime` or a
     /// `timedelta`, and whether it is an array.
-    pub(super) fn dated(&self, ty: Type<'db>) -> Option<(ColumnClass, bool)> {
+    fn dated(&self, ty: Type<'db>) -> Option<(ColumnClass, bool)> {
         let (element, many) = match *ty.kind(self.db) {
             TypeKind::Array { element, rank: 1 } => (element, true),
             _ => (ty, false),
@@ -116,8 +116,8 @@ impl<'db> Body<'db> {
 
     /// The type of the comparison `left operator right` at `node`, an array of `bool`s, where one
     /// side is an array of dates and the other an array or one of them, or the two hold spans.
-    /// Any other value beside such an array is reported, and so is `in` one. `None` for other
-    /// operands, and for `is`.
+    /// Any other value beside such an array is reported. `None` for other operands, and for `is`
+    /// and `in`.
     pub(super) fn dated_comparison(
         &mut self,
         node: NodeId,
@@ -134,16 +134,6 @@ impl<'db> Body<'db> {
                 | Operator::Greater
                 | Operator::GreaterEqual
         );
-        if matches!(operator, Operator::In | Operator::NotIn)
-            && self.dated(right).is_some_and(|(_, many)| many)
-        {
-            let message = format!("`in` does not look through `{}` yet", self.show(right));
-            let hint = "compare each element: `(df.when == day).any()`";
-            return Some(
-                self.lowerer
-                    .error(node, &message, "not built yet", Some(hint)),
-            );
-        }
         if !compares {
             return None;
         }

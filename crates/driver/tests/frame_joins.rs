@@ -125,14 +125,14 @@ error: `merge` joins two `DataFrame`s, found `Array[f64, 1]`
 17 |     d = trades.merge(trades.price, on="symbol")
    |                      ^^^^^^^^^^^^ not a `DataFrame`
 
-error: `how` is `"inner"`, `"left"`, `"right"`, `"outer"`, `"left_anti"`, `"right_anti"` or `"cross"`, written as a string literal
+error: `how` is `"inner"`, `"left"`, `"right"`, `"outer"`, `"left_anti"` or `"right_anti"`, written as a string literal
   --> main.byn:18:49
    |
 18 |     e = trades.merge(listings, on="symbol", how="sideways")
    |                                                 ^^^^^^^^^^ not a join
    = note: the result's type depends on it, so it must be known when compiling
 
-error: `how` is `"inner"`, `"left"`, `"right"`, `"outer"`, `"left_anti"`, `"right_anti"` or `"cross"`, written as a string literal
+error: `how` is `"inner"`, `"left"`, `"right"`, `"outer"`, `"left_anti"` or `"right_anti"`, written as a string literal
   --> main.byn:19:49
    |
 19 |     f = trades.merge(listings, on="symbol", how=name)
@@ -174,7 +174,6 @@ def joining(trades: DataFrame[Trade], listings: DataFrame[Listing], name: str):
     e = trades.merge(named, on="symbol")
     f = trades.merge(listings, on="symbol", indicator=name)
     g = trades.merge(listings, on="symbol", indicator="lot")
-    h = trades.merge(listings, on="symbol", how="cross")
 "#;
     assert_eq!(
         check_one(program),
@@ -224,13 +223,6 @@ error: the joined frame would have two columns named `lot`
    |
 22 |     g = trades.merge(listings, on="symbol", indicator="lot")
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ one name for two columns
-   = note: give `merge` two different `suffixes=`, or rename one of them first, with `rename(columns={...})`
-
-error: `how="cross"` pairs every row with every row, so it takes no key
-  --> main.byn:23:35
-   |
-23 |     h = trades.merge(listings, on="symbol", how="cross")
-   |                                   ^^^^^^^^ a key
-   = note: leave the key out, or join on it with another `how`"#
+   = note: give `merge` two different `suffixes=`, or rename one of them first, with `rename(columns={...})`"#
     );
 }

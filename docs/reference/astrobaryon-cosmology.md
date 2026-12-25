@@ -100,35 +100,6 @@ with equal parameters, and with one name, `Planck18` or none. With `allow_equiva
 may differ, and `FlatLambdaCDM(70.0, 0.3)` equals `LambdaCDM(70.0, 0.3, 0.7)`, which is flat too.
 AstroPy's `format=` is for cosmologies in other forms, such as tables, which are not here.
 
-## Cosmologies in files
-
-`cosmo.write(path)` writes a cosmology to an ECSV file, a small table of text, and
-`Cosmology.read(path)` gives it back with every digit. The file is AstroPy's, so a cosmology goes
-from a Python program to a Baryon one and back:
-
-```python
-from astrobaryon.cosmology import Cosmology, FlatwCDM
-
-
-def main() -> Raises[None, OSError | ValueError]:
-    cosmo = FlatwCDM(H0=70.0, Om0=0.3, w0=-0.9)
-    cosmo.name = "mine"
-    cosmo.write("mine.ecsv", overwrite=True)
-    print(Cosmology.read("mine.ecsv"))
-```
-
-```text
-FlatwCDM(name="mine", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=0.0 K, Neff=3.04, m_nu=None, Ob0=0.0, w0=-0.9)
-```
-
-- The name ends in `.ecsv`, or `format="ascii.ecsv"` says what the file is. A file that is there
-  already raises `OSError` without `overwrite=True`.
-- The class is in the file, so `read` gives a `LambdaCDM` or a `w0waCDM` as it was written. A
-  parameter the file leaves out takes its default.
-- A file with a parameter its class does not have, with one in another unit than AstroPy writes, or
-  with several cosmologies raises `ValueError`.
-- The notes AstroPy keeps beside its built-in sets, such as the paper each is from, are not kept.
-
 ## Many redshifts at once
 
 `comoving_distance`, `comoving_transverse_distance`, `angular_diameter_distance`,
@@ -244,8 +215,7 @@ method, and `Tcmb0` carries its unit.
 | `cosmo.distmod(z)` | The same, a `Quantity` in `u.mag` |
 | `z_at_value(cosmo.age, 2 * u.Gyr)` | `cosmo.z_at_value("age", 2.0 * u.Gyr)` |
 | `isinstance(cosmo, FlatLambdaCDM)` | Not built: every model is an `FLRW` |
-| `cosmo.name`, `cosmo.meta`, `cosmo.clone(...)` | `name`, empty until set for a model made by hand; `meta` and `clone` are not built |
-| `cosmo.write("lcdm.ecsv")`, `Cosmology.read("lcdm.ecsv")` | The same, byte for byte but for the notes of the built-in sets and a name that starts with `#`, which AstroPy writes without quotes and cannot read back; no `ascii.latex`, `ascii.html` or `ascii.mrt`, and no `to_format` |
+| `cosmo.name`, `cosmo.meta`, `cosmo.clone(...)` | `name` for a built-in set only; `meta`, `clone` and reading or writing files are not built |
 
 These differ from AstroPy, each a choice of the prototype that the chief designer may change:
 

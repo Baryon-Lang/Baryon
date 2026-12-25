@@ -30,15 +30,6 @@ impl<'db> Builder<'db> {
         if self.is_joining(syntax, ty) {
             return self.joining(place, syntax, (left, right), ty, node);
         }
-        match ty.kind(self.db) {
-            TypeKind::Dict { .. } if syntax == Operator::BitOr => {
-                return self.dicts_joined(place, (left, right), node);
-            }
-            TypeKind::Tuple(_) if matches!(syntax, Operator::Add | Operator::Multiply) => {
-                return self.tuples_joined(place, (left, right), node);
-            }
-            _ => {}
-        }
         // On a type parameter, `+`, `-` and `*` become the instance's number arithmetic. The
         // others depend on whether the number is an integer: `//` and `%` check the divisor,
         // and `/` converts integers to `f64`. Under `Float` the instance is a float, so the

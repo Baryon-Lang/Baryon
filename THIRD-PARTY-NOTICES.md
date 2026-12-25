@@ -378,9 +378,6 @@ license. All are part of SciPy, under the BSD 3-clause license whose text is giv
 | [`crates/driver/library/ndimage_rank.byn`](crates/driver/library/ndimage_rank.byn) | `NI_MinOrMaxFilter1D`, `NI_MinOrMaxFilter` and `NI_GenericFilter` from `src/ni_filters.c`, and the checks of `_filters.py` |
 | [`crates/driver/library/ndimage_morphology.byn`](crates/driver/library/ndimage_morphology.byn) | The dilations, erosions, openings, closings and `binary_fill_holes` as `_morphology.py` builds them on `NI_BinaryErosion` and `NI_BinaryErosion2` of `src/ni_morphology.c` and on the rank filters |
 | [`crates/driver/library/ndimage_measure.byn`](crates/driver/library/ndimage_measure.byn) | `label`, `find_objects`, `sum_labels`, `center_of_mass` and `generate_binary_structure`, numbered, ordered and checked as `_measurements.py`, `_morphology.py` and `src/ni_measure.c` do |
-| [`crates/driver/library/ndimage_extremes.byn`](crates/driver/library/ndimage_extremes.byn) | `minimum`, `maximum`, their positions, `extrema` and `median`, as `_select` of `_measurements.py` finds them |
-| [`crates/driver/library/ndimage_statistics.byn`](crates/driver/library/ndimage_statistics.byn) | `mean`, `variance` and `standard_deviation`, added in the order of `_stats` of `_measurements.py` |
-| [`crates/driver/library/ndimage_tophat.byn`](crates/driver/library/ndimage_tophat.byn) | The top hats, `morphological_gradient` and `morphological_laplace` as `_morphology.py` builds them on the grey dilations and erosions |
 | [`crates/driver/library/ndimage_splines.byn`](crates/driver/library/ndimage_splines.byn) | The spline weights, poles, gain and boundary starts of `src/ni_splines.c` |
 | [`crates/driver/library/ndimage_interpolation.byn`](crates/driver/library/ndimage_interpolation.byn) | `NI_GeometricTransform` for `map_coordinates`, with `map_coordinate` and the prepadding, from `src/ni_interpolation.c` and `_interpolation.py` |
 | [`crates/driver/library/ndimage_transform.byn`](crates/driver/library/ndimage_transform.byn) | `NI_ZoomShift` and the affine branch of `NI_GeometricTransform`, from `src/ni_interpolation.c`, and the checks of `_interpolation.py` |
@@ -919,7 +916,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_wcs_letters.byn`](crates/driver/library/astrobaryon_wcs_letters.byn) | The error messages for a `key` of `astropy/wcs/wcs.py` |
 | [`crates/driver/library/astrobaryon_wcs_sip.byn`](crates/driver/library/astrobaryon_wcs_sip.byn) | `Sip` and its polynomials, from `astropy/wcs/src/sip.c` and `sip_wrap.c`, and `WCS._read_sip_kw` of `astropy/wcs/wcs.py` |
 | [`crates/driver/library/astrobaryon_wcs_solve.byn`](crates/driver/library/astrobaryon_wcs_solve.byn) | `WCS._all_world2pix` and `NoConvergence` of `astropy/wcs/wcs.py` |
-| [`crates/driver/library/astrobaryon_wcs_slice.byn`](crates/driver/library/astrobaryon_wcs_slice.byn) | `WCS.slice`, `_scale_pixel_axis` and `_scale_sip_coefficients` of `astropy/wcs/wcs.py`, and `simplify_basic_index` of `astropy/utils/shapes.py` |
 | [`crates/driver/library/astrobaryon_wcs_sky.byn`](crates/driver/library/astrobaryon_wcs_sky.byn) | `wcs_to_celestial_frame` of `astropy/wcs/utils.py` |
 | [`crates/driver/library/astrobaryon_wcs_convert.byn`](crates/driver/library/astrobaryon_wcs_convert.byn) | `pixel_to_skycoord`, `skycoord_to_pixel` and `pixel_to_pixel` of `astropy/wcs/utils.py` |
 | [`crates/driver/library/astrobaryon_wcs_fit.byn`](crates/driver/library/astrobaryon_wcs_fit.byn) | `fit_wcs_from_points` of `astropy/wcs/utils.py` |
@@ -966,7 +962,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_peaks_2d.byn`](crates/driver/library/astrobaryon_models_peaks_2d.byn) | `Lorentz2D` and `RickerWavelet2D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_waves.byn`](crates/driver/library/astrobaryon_models_waves.byn) | `Sine1D`, `Cosine1D` and `Tangent1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_voigt.byn`](crates/driver/library/astrobaryon_models_voigt.byn) | `Voigt1D` of `astropy/modeling/functional_models.py` |
-| [`crates/driver/library/astrobaryon.visualization.wcsaxes.utils.byn`](crates/driver/library/astrobaryon.visualization.wcsaxes.utils.byn) | `select_step_degree`, `select_step_hour` and `select_step_scalar` of `astropy/visualization/wcsaxes/utils.py` |
 | [`crates/driver/library/astrobaryon_models_polynomials.byn`](crates/driver/library/astrobaryon_models_polynomials.byn) | `Polynomial1D`, `Chebyshev1D` and `Legendre1D` of `astropy/modeling/polynomial.py` |
 | [`crates/driver/library/astrobaryon_models_polynomial_2d.byn`](crates/driver/library/astrobaryon_models_polynomial_2d.byn) | `Polynomial2D` of `astropy/modeling/polynomial.py`, with its `multivariate_horner` |
 | [`crates/driver/library/astrobaryon_models_series_2d.byn`](crates/driver/library/astrobaryon_models_series_2d.byn) | `Chebyshev2D` and `Legendre2D` of `astropy/modeling/polynomial.py` |
@@ -1444,7 +1439,6 @@ license quoted in
 | [`crates/driver/library/cosmology_arrays.byn`](crates/driver/library/cosmology_arrays.byn) | The array forms of the distances, under `prange` |
 | [`crates/driver/library/astrobaryon.cosmology.units.byn`](crates/driver/library/astrobaryon.cosmology.units.byn) | The units and equivalencies of `astropy/cosmology/_src/units.py` and `units_equivalencies.py` |
 | [`crates/driver/library/astrobaryon.cosmology.byn`](crates/driver/library/astrobaryon.cosmology.byn) | The public names, parameters and units of `astropy.cosmology` |
-| [`crates/driver/library/cosmology_text.byn`](crates/driver/library/cosmology_text.byn), [`cosmology_files.byn`](crates/driver/library/cosmology_files.byn) | The columns, descriptions and notes of the file `Cosmology.write` writes, and how `Cosmology.read` takes them, of `astropy/cosmology/_src/io/builtin/` |
 | [`crates/driver/library/cosmology_shown.byn`](crates/driver/library/cosmology_shown.byn) | The text of a model |
 
 ## AstroPy's coordinates
@@ -2711,23 +2705,20 @@ mechanisms:
 
 `images` follows Pillow 13.0.0's `src/libImaging/Draw.c` step for step to choose the pixels of a
 line, a rectangle and an ellipse (roadmap 4.6.5.4), and of an arc, a chord, a slice of a pie and a
-polygon (roadmap 4.8.62), its `ImageDraw.py` for a rectangle with round corners (roadmap 4.8.72),
-and its `Paste.c`, `Blend.c`, `Filter.c`, `BoxBlur.c`, `UnsharpMask.c`, `ModeFilter.c` and
-`Chops.c`, and `ImageFilter.py`, `ImageOps.py` and `ImageEnhance.py`, for the filters and tools of
-its own names (roadmap 4.8.38 and 4.8.39). The steps in which `Image.reduce` and
-`Image.alpha_composite` round are those of its `Reduce.c` and `AlphaComposite.c` (roadmap 4.8.59).
-The places `Image.transform` reads are those of its `Geometry.c` and `Image.py` (roadmap 4.8.69).
-Pillow is under the MIT-CMU license below.
+polygon (roadmap 4.8.62), and its `Paste.c`, `Blend.c`, `Filter.c`,
+`BoxBlur.c`, `UnsharpMask.c`, `ModeFilter.c` and `Chops.c`, and `ImageFilter.py`, `ImageOps.py` and
+`ImageEnhance.py`, for the filters and tools of its own names (roadmap 4.8.38 and 4.8.39). The
+steps in which `Image.reduce` and `Image.alpha_composite` round are those of its `Reduce.c` and
+`AlphaComposite.c` (roadmap 4.8.59). Pillow is under the MIT-CMU license below.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/images_shapes.byn`](crates/driver/library/images_shapes.byn) | The lines, rectangles, ellipses and the polygon behind a wide line |
-| [`crates/driver/library/images_arcs.byn`](crates/driver/library/images_arcs.byn) | The arcs, chords, slices of a pie, the outline of a polygon and the rectangle with round corners |
+| [`crates/driver/library/images_arcs.byn`](crates/driver/library/images_arcs.byn) | The arcs, chords, slices of a pie and the outline of a polygon |
 | [`crates/driver/library/images_paste.byn`](crates/driver/library/images_paste.byn) | A colour filled in through a mask |
 | [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
 | [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |
 | [`crates/driver/library/images_pillow.byn`](crates/driver/library/images_pillow.byn) | The means of `reduce`, and one picture over another by its alpha |
-| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `transform` comes from |
 | [`crates/driver/library/images_box_passes.byn`](crates/driver/library/images_box_passes.byn) | The box blur, and the Gaussian blur of three |
 | [`crates/driver/library/images_windows.byn`](crates/driver/library/images_windows.byn) | What `ModeFilter` counts, in `commonest` |
 | [`crates/driver/library/images.ImageFilter.byn`](crates/driver/library/images.ImageFilter.byn) | What each filter does with its settings |

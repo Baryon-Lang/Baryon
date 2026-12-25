@@ -155,12 +155,12 @@ def gzip_hdu_at(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSErr
 
 
 def gzip_table(path: str) -> Raises[int, OSError]:
-    """The first HDU of the gzipped file `path` that is a table, 0 when none is."""
+    """The first HDU of the gzipped file `path` that is a binary table, 0 when none is."""
     file = _unzipped(path)
     number = 0
     while True:
         cards, size = file.header(number)
-        if number > 0 and text(value(cards, "XTENSION")) in ["BINTABLE", "A3DTABLE", "TABLE"]:
+        if number > 0 and text(value(cards, "XTENSION")) in ["BINTABLE", "A3DTABLE"]:
             return number
         if len(cards) == 0:
             return 0

@@ -6,9 +6,7 @@
 one set of readers builds the columns of a frame from either.
 """
 
-from astrobaryon_table_cds_readme import check_readme
 from astrobaryon_table_columns import TableColumns, checked_columns
-from astrobaryon_table_votable_choice import VotableChoice
 from astrobaryon_table_votable_file import votable_bytes, votable_columns, votable_open
 from astrobaryon_table_votable_file import votable_row
 from astrobaryon_table_votable_objects import mark_objects, object_fields
@@ -80,44 +78,8 @@ def settled_units(
                     raise ValueError(message + " declare the field as a `Quantity` in that")
 
 
-def votable_chosen(
-    path: str, format: str, readme: str, id: str, number: int
-) -> Raises[VotableChoice, ValueError]:
-    """The table of the VOTable `path` that `table_id=` chooses: `id` when the program gave a text,
-    and `number` when it is empty. `format` and `readme` are what the program wrote as `format=` and
-    `readme=`, empty for none. Raises `ValueError` for a file in another format, a number below 0,
-    and an empty text, which is no `ID`."""
-    check_readme(path, format, readme)
-    if not table_is_votable(path, format):
-        given = "" if format == "" else f", and the format given is '{format}'"
-        raise ValueError(f"{path}: `table_id=` chooses a table of a VOTable{given}")
-    if id == "" and number < 0:
-        raise ValueError(f"{path}: `table_id=` is the `ID` of a table or its number, from 0")
-    return VotableChoice(id.copy(), number)
-
-
-def votable_table_cells(
-    path: str,
-    format: str,
-    readme: str,
-    id: str,
-    number: int,
-    names: list[str],
-    datatypes: list[str],
-    quantities: list[bool],
-    units: list[str],
-    scales: list[float],
-    bases: list[str],
-) -> Raises[tuple[Array[u8, 1], Array[i64, 2], list[float], list[str], int], OSError | ValueError]:
-    """`votable_cells` of the table that `votable_chosen` finds for the first five, for a
-    `Table.read` with `table_id=`. Raises what the two raise."""
-    choice = votable_chosen(path, format, readme, id, number)
-    return votable_cells(path, choice, names, datatypes, quantities, units, scales, bases)
-
-
 def votable_cells(
     path: str,
-    choice: VotableChoice,
     names: list[str],
     datatypes: list[str],
     quantities: list[bool],
@@ -125,11 +87,11 @@ def votable_cells(
     scales: list[float],
     bases: list[str],
 ) -> Raises[tuple[Array[u8, 1], Array[i64, 2], list[float], list[str], int], OSError | ValueError]:
-    """`ecsv_cells` of `<std>/astrobaryon_table_ecsv.byn` for the table `choice` names of the
-    VOTable `path`. Raises `OSError` when the file cannot be read, and `ValueError`, naming the
-    file, when it is not a VOTable with that table, when it lacks one of `names`, and when a
-    column's type or unit does not fit its field."""
-    file = votable_open(path, choice)
+    """`ecsv_cells` of `<std>/astrobaryon_table_ecsv.byn` for the VOTable `path`. Raises `OSError`
+    when the file cannot be read, and `ValueError`, naming the file, when it is not a VOTable with
+    one table, when it lacks one of `names`, and when a column's type or unit does not fit its
+    field."""
+    file = votable_open(path)
     _named(file.columns, file.ids, names)
     mark_objects(
         path, file.columns, file.references, file.sizes, file.systems, names, datatypes
@@ -152,14 +114,13 @@ def votable_cells(
 
 
 def votable_info(
-    path: str, choice: VotableChoice
+    path: str,
 ) -> Raises[tuple[TableColumns, int, list[int]], OSError | ValueError]:
-    """What the table `choice` names of the VOTable `path` holds, for `Table.info`: its columns,
-    with the table's notes, how many rows it has, and how many values of each column are missing.
-    The notes are the table's `ID`, `name`, `description` and `PARAM`s, and each system of
-    coordinates or times the file names. A column that a frame cannot hold is not looked into, and
-    counts none."""
-    file = votable_open(path, choice)
+    """What the VOTable `path` holds, for `Table.info`: its columns, with the table's notes, how
+    many rows it has, and how many values of each column are missing. The notes are the table's
+    `ID`, `name`, `description` and `PARAM`s, and each system of coordinates or times the file
+    names. A column that a frame cannot hold is not looked into, and counts none."""
+    file = votable_open(path)
     wanted = [0 for _ in file.columns.names]
     for at in range(len(wanted)):
         kind = file.columns.types[at].copy()

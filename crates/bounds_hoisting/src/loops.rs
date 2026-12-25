@@ -281,7 +281,8 @@ pub(crate) fn terminator_writes(terminator: &TerminatorKind<'_>, local: Local) -
     let argument_writes = |arguments: &[Argument<'_>]| {
         arguments.iter().any(|argument| match argument {
             Argument::Borrow(_) | Argument::Spread(_) => false,
-            Argument::InOut(place) => place.local == local,
+            // A view is lent only to a function that writes its elements (roadmap 1.9.2261).
+            Argument::InOut(place) => place.local == local && !place.is_view(),
             Argument::Owned(operand) => moved(operand, local),
         })
     };

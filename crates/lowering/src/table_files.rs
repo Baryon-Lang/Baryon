@@ -95,7 +95,12 @@ impl<'db> Builder<'db> {
             return;
         };
         let file = [path.clone(), format, readme];
-        if self.table_read_chosen(&place, (checked, columns), &file, &fields, node) {
+        if let Some(written) = self.keyword_of(node, "hdu") {
+            // Only a FITS file has HDUs, so the other formats' reader is not built.
+            if let Some(hdu) = self.table_hdu(&file, written, node) {
+                let from = (path, Some(hdu));
+                self.table_read_fits(place, (checked, columns), from, &fields, node);
+            }
             return;
         }
         let into = place.clone();
@@ -106,21 +111,18 @@ impl<'db> Builder<'db> {
                 let from = (path, None);
                 builder.table_read_fits(into, (checked, columns), from, &fields, node);
             },
-            |builder| {
-                builder.table_read_ecsv(place, (checked, columns), (&file, None), &fields, node);
-            },
+            |builder| builder.table_read_ecsv(place, (checked, columns), &file, &fields, node),
         );
     }
 
     /// `Table.read` of the ECSV file whose path, `format=` and `readme=` are at `file` into `place`:
     /// the columns `columns` of the frame, as the checker found them `checked`, with `fields` what
-    /// the library is told of each. `chosen` is what [`Self::table_id`] gives for a call with
-    /// `table_id=`, which reads a `VOTable`.
-    pub(crate) fn table_read_ecsv(
+    /// the library is told of each.
+    fn table_read_ecsv(
         &mut self,
         place: Place,
         (checked, columns): (&[Column<'db>], &[Column<'db>]),
-        (file, chosen): (&[Place; 3], Option<[Place; 2]>),
+        file: &[Place; 3],
         fields: &TableFields,
         node: NodeId,
     ) {
@@ -131,19 +133,13 @@ impl<'db> Builder<'db> {
         let bounds = self.csv_bounds_type();
         let found = vec![self.bitmap_type(), bounds, factors, self.texts_type(), int];
         let cells = self.temporary(Type::new(self.db, TypeKind::Tuple(found)), node);
-        let cells_of = if chosen.is_some() {
-            "votable_table_cells"
-        } else {
-            "ecsv_cells"
-        };
         let given = file
             .iter()
             .cloned()
-            .chain(chosen.into_iter().flatten())
             .chain(fields.iter().copied().map(Place::from))
             .map(Argument::Borrow)
             .collect();
-        if !self.csv_call(cells_of, given, Place::from(cells), node) {
+        if !self.csv_call("ecsv_cells", given, Place::from(cells), node) {
             return;
         }
         self.drop_later(cells);

@@ -3,6 +3,7 @@
 mod callables;
 mod copies;
 mod element_calls;
+mod lent_views;
 mod optionals;
 mod states;
 

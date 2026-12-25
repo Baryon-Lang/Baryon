@@ -205,14 +205,6 @@ uncertainty without one takes the unit the image gives it: the same unit, its sq
 its square, `adu`, `adu2` or `1 / adu2`. One with a unit must have that one, or the container
 raises AstroPy's `ValueError`, `Unit s of uncertainty incompatible with unit adu of data`.
 
-`uncertainty.represent_as(VarianceUncertainty)` gives the same uncertainty as another of the three
-kinds, its unit with it: a standard deviation in `adu` becomes a variance in `adu2`.
-
-`UnknownUncertainty(array, unit=None)`, of the type `"unknown"`, holds numbers whose meaning
-AstroBaryon does not know, such as a quality from 0 to 1. An image carries it and a slice cuts it,
-but arithmetic, `represent_as` and writing a file raise `ValueError`, since there is no rule for
-it; `propagate_uncertainties=False` keeps it as it is and `None` leaves it out.
-
 ### Arithmetic
 
 `ccd.add(operand)`, `subtract`, `multiply` and `divide` are AstroPy's: each makes a new `CCDData`
@@ -282,43 +274,6 @@ unless `uncertainty_correlation=1.0` says otherwise.
 `propagate_uncertainties=False` keeps the first uncertainty found as it is, and `None` leaves it
 out. Two images in different units, with different kinds of uncertainty or of shapes that do not
 broadcast raise `ValueError`.
-
-### Images without a unit
-
-`NDDataRef(data, uncertainty=None, mask=None, wcs=None, meta=None, unit=None)` does the arithmetic
-and the slices of a `CCDData` for an image that may have no unit (roadmap 4.2.15.9). An image
-without one counts as plain numbers: a product with one in `adu` is in `adu`, and a sum with it
-raises `ValueError`.
-
-```python
-from astrobaryon.nddata import NDDataRef, StdDevUncertainty, VarianceUncertainty
-
-
-def main() -> Raises[None, ValueError]:
-    counts: Array[f64, 2] = Array([[900.0, 400.0], [100.0, 2500.0]])
-    image = NDDataRef(counts, StdDevUncertainty(Array([[30.0, 20.0], [10.0, 50.0]])))
-    ratio = image.divide(100.0)
-    print(ratio.data)
-    print(ratio.unit is None, ratio.shape)
-    rate = image.divide(NDDataRef(Array([[50.0]]), unit="s"))
-    print(rate.unit)
-    spread = rate.uncertainty
-    if spread is not None:
-        variance = spread.represent_as(VarianceUncertainty)
-        print(variance.uncertainty_type, variance.array)
-```
-
-```text
-[[ 9.  4.]
- [ 1. 25.]]
-True (2, 2)
-1 / s
-var [[0.36 0.16]
- [0.04 1.  ]]
-```
-
-It has no `read` or `write`, as AstroPy's has none: make a `CCDData` of its parts for a file.
-Photometry takes an `NDData` or a `CCDData`.
 
 ### Slices
 
@@ -534,10 +489,7 @@ twice counts once, with AstroPy's warning. A small array off the large one is `N
 | `CCDData.read` takes a whole `MJDREF` out of `meta`, and `write` writes the reference time its `wcs` holds | An `MJDREF` other than 0, or a 0 beside `MJDREFI`, `MJDREFF` or `DATEREF`, stays in `meta`, and `write` writes `meta`'s cards | A `WCS` does not hold the reference time; `write` adds AstroPy's `MJDREF` of 0 only when `meta` has no `MJDREF`, `MJDREFI`, `MJDREFF` or `DATEREF` |
 | `CCDData.read` takes `BSCALE`, `BZERO` and `BLANK` out of `meta` when the image is scaled, holds signed bytes, or holds unsigned integers with a `BLANK`; it keeps them for other unsigned integers, and `BLANK` for an integer image without `BSCALE` and `BZERO` | They stay in `meta` whenever the file has them | They say how the file stored the pixels, which are scaled already, with NaN for a missing one; `write` leaves them out, so the values are the same after another read. AstroPy's `write` puts a `BLANK` it kept in an image of floats, where the FITS standard forbids it |
 | `ccd.add(other)` of `Jy` and `mJy` | `ValueError` | Units are compared as text, so AstroPy's conversion is not made: give both images one unit first |
-| `IncompatibleUncertaintiesException` | `ValueError` | For two kinds of uncertainty, whose message AstroPy leaves empty, and for an unknown one |
-| `uncertainty.represent_as(StdDevUncertainty)` | The same | `ValueError` for an `UnknownUncertainty`, where AstroPy raises `TypeError` |
-| `NDDataRef(NDData(...))`, `NDDataRef.add(a, b)` | `NDDataRef(data, ...)`, `a.add(b)` | An array goes in, and the operations are methods of an image |
-| `NDData(data, uncertainty=array)` | `NDData(data, UnknownUncertainty(array))` | AstroPy makes the unknown uncertainty of a plain array itself |
+| `IncompatibleUncertaintiesException` | `ValueError` | For two kinds of uncertainty; AstroPy's has no message |
 | `multiply` or `divide` with a correlation when one image has no uncertainty | The correlation changes nothing | AstroPy stops with `UnboundLocalError` |
 | A smaller image's mask or uncertainty in a sum with a larger one | Repeated with its pixels | AstroPy raises for the mask, and keeps the uncertainty in the smaller shape |
 | `handle_mask`, `compare_wcs`, a function as `handle_meta`, an array as `uncertainty_correlation`, a `Quantity` or an `NDData` operand | Not built | The masks are joined and the first `wcs` kept, AstroPy's defaults |

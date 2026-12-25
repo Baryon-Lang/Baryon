@@ -206,11 +206,21 @@ fn stats_note(member: &str) -> Option<&'static str> {
 /// The note for a member of `scipy.ndimage`.
 fn ndimage_note(member: &str) -> Option<&'static str> {
     Some(match member {
+        "white_tophat" => "write `a - grey_opening(a, size=3)`",
+        "black_tophat" => "write `grey_closing(a, size=3) - a`",
+        "morphological_gradient" => "write `grey_dilation(a, size=3) - grey_erosion(a, size=3)`",
         "geometric_transform" => {
             "make an array of the places to read and write `map_coordinates(a, places)`"
         }
         "sum" => "it has a longer name: `sum_labels`",
-        "labeled_comprehension" => "choose the pixels first: `a[labels == 2].mean()`",
+        "mean"
+        | "minimum"
+        | "maximum"
+        | "standard_deviation"
+        | "variance"
+        | "median"
+        | "extrema"
+        | "labeled_comprehension" => "choose the pixels first: `a[labels == 2].mean()`",
         "distance_transform_bf" => "write `distance_transform_edt(a)`, the same distances",
         "distance_transform_cdt" => {
             "`distance_transform_edt(a)` gives straight distances; steps along the pixels are not \

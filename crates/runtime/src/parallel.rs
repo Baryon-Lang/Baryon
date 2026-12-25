@@ -291,10 +291,6 @@ impl Pool {
         // is a second thread, so that no worker writes them (issue #2281).
         #[cfg(all(feature = "race-check", target_arch = "x86_64"))]
         let _ = std::arch::is_x86_feature_detected!("fma");
-        // The same holds of the lock that keeps the system's setting for large pages, which an
-        // array of zeros in a loop would ask first (issue #3198).
-        #[cfg(feature = "race-check")]
-        let _ = crate::large_blocks::large_pages();
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         let shared = Arc::new(Shared {
             board: Mutex::new(Board {

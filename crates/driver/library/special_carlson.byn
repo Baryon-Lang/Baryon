@@ -1,8 +1,7 @@
 """Carlson's symmetric elliptic integrals for `special` (roadmap 3.18.9): `elliprc`,
-`elliprd`, `elliprf` and `elliprg` of real arguments, and `carlson_rc`, `carlson_rf`,
+`elliprd`, `elliprf`, `elliprg` and `elliprj` of real arguments, and `carlson_rf`,
 `carlson_rd` and `carlson_rg`, the same integrals without the checks of their arguments, which
-`special_elliptic` writes the Legendre integrals through. The integral of the third kind,
-`elliprj`, is in `special_carlson_third`.
+`special_elliptic` writes the Legendre integrals through.
 
 Carlson's duplication theorem computes each to full precision (B. C. Carlson, "Numerical
 computation of real or complex elliptic integrals", Numerical Algorithms 10, 1995).
@@ -10,22 +9,19 @@ computation of real or complex elliptic integrals", Numerical Algorithms 10, 199
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import floor, inf, isinf, isnan, log, nan, pow, sqrt
+from math import exp, floor, inf, isinf, isnan, log, nan, pi, pow, sqrt
 
 
 # Carlson's stopping rule: duplicate until 4⁻ⁿ Q < |Aₙ|, where Q is the spread of the
 # arguments about their mean A₀ times r^(-1/6) for R_F, (r/4)^(-1/6) for R_D and R_J and
 # (3r)^(-1/8) for R_C, and r = 1e-16 bounds the relative error the truncated series leaves.
 _RF_SPREAD: Final = 386.8  # (3e-16)^(-1/6), rounded up
-RD_SPREAD: Final = 584.8  # (2.5e-17)^(-1/6), rounded up
+_RD_SPREAD: Final = 584.8  # (2.5e-17)^(-1/6), rounded up
 _RC_SPREAD: Final = 87.2  # (3e-16)^(-1/8), rounded up
-_UP: Final = 1.2676506002282294e30  # 2^100, which lifts arguments near the smallest `f64`
-_UP_ROOT: Final = 1125899906842624.0  # 2^50, its square root
-_NEAR_OVERFLOW: Final = 1.0e307  # from this sum of the arguments, a step's own sums can overflow
-_NEAR_UNDERFLOW: Final = 1.0e-290  # up to this sum of the arguments, a step can round them
-_FAR: Final = 1.0e180  # from this sum of its arguments, R_D's terms can be subnormal
-_FAR_DOWN: Final = 1.90109156629516e-211  # 2^(-700)
-_HALF_FAR_DOWN_RESULT: Final = 4.552209918945439e-159  # 2^(-526), the root of ¼ (2^(-700))^(3/2)
+_UP: Final = 1.2676506002282294e30  # 2^100, one scaling step of `elliprj`
+_DOWN: Final = 7.888609052210118e-31  # 2^(-100)
+_UP_RESULT: Final = 1.42724769270596e45  # 2^150 = (2^100)^(3/2)
+_DOWN_RESULT: Final = 7.006492321624085e-46  # 2^(-150)
 
 
 def carlson_rf(x: f64, y: f64, z: f64) -> f64:
@@ -66,7 +62,7 @@ def carlson_rd(x: f64, y: f64, z: f64) -> f64:
     mean0 = (x + y + 3.0 * z) / 5.0
     x0 = x
     y0 = y
-    spread = RD_SPREAD * max(abs(mean0 - x), max(abs(mean0 - y), abs(mean0 - z)))
+    spread = _RD_SPREAD * max(abs(mean0 - x), max(abs(mean0 - y), abs(mean0 - z)))
     mean = mean0
     scale = 1.0
     total = 0.0
@@ -102,7 +98,7 @@ def carlson_rd(x: f64, y: f64, z: f64) -> f64:
     return scale * series / (mean * sqrt(mean)) + 3.0 * total
 
 
-def carlson_rc(x: f64, y: f64) -> f64:
+def _rc(x: f64, y: f64) -> f64:
     """R_C(x, y) for finite `x` of at least 0 and finite `y` above 0, by Carlson's duplication,
     λ = 2√x√y + y, to seventh order in s = 4⁻ⁿ (y₀ − A₀)/Aₙ. The closed forms through atan and
     atanh lose their digits where `x` is near `y`; this does not."""
@@ -122,6 +118,59 @@ def carlson_rc(x: f64, y: f64) -> f64:
         0.3 + s * (1.0 / 7.0 + s * (0.375 + s * (9.0 / 22.0 + s * (159.0 / 208.0 + s * 1.125))))
     )
     return series / sqrt(mean)
+
+
+def _rj(x: f64, y: f64, z: f64, p: f64) -> f64:
+    """R_J(x, y, z, p) for finite `x`, `y` and `z` of at least 0, at most one of them 0, and
+    finite `p` above 0, by Carlson's duplication, adding at each step 4⁻ⁿ R_C(1, 1 + e)/d with
+    d = (√p + √x)(√p + √y)(√p + √z) and e = (p − x)(p − y)(p − z)/d² in the current arguments.
+
+    1 + e is written as 2√p (p + λ)/d: since p − x = (√p − √x)(√p + √x), e is
+    Π(√p − √x)/Π(√p + √x), and the two products add to 2√p (p + λ). Formed as 1 + e, it
+    cancels when `p` is far below the others and e is near −1, and R_C near its singularity
+    turns that into 180 ULP; formed this way it never subtracts."""
+    mean0 = (x + y + z + 2.0 * p) / 5.0
+    x0 = x
+    y0 = y
+    z0 = z
+    spread = _RD_SPREAD * max(
+        max(abs(mean0 - x), abs(mean0 - y)), max(abs(mean0 - z), abs(mean0 - p))
+    )
+    mean = mean0
+    scale = 1.0
+    total = 0.0
+    while spread * scale >= abs(mean) and scale > 0.0:
+        rx = sqrt(x)
+        ry = sqrt(y)
+        rz = sqrt(z)
+        rp = sqrt(p)
+        step = rx * ry + rx * rz + ry * rz
+        d = (rp + rx) * (rp + ry) * (rp + rz)
+        total += scale * _rc(1.0, 2.0 * rp * (p + step) / d) / d
+        x = (x + step) * 0.25
+        y = (y + step) * 0.25
+        z = (z + step) * 0.25
+        p = (p + step) * 0.25
+        mean = (mean + step) * 0.25
+        scale *= 0.25
+    dx = (mean0 - x0) * scale / mean
+    dy = (mean0 - y0) * scale / mean
+    dz = (mean0 - z0) * scale / mean
+    dp = -(dx + dy + dz) / 2.0
+    e2 = dx * dy + dx * dz + dy * dz - 3.0 * dp * dp
+    e3 = dx * dy * dz + 2.0 * e2 * dp + 4.0 * dp * dp * dp
+    e4 = (2.0 * dx * dy * dz + e2 * dp + 3.0 * dp * dp * dp) * dp
+    e5 = dx * dy * dz * dp * dp
+    series = (
+        1.0
+        - 3.0 * e2 / 14.0
+        + e3 / 6.0
+        + 9.0 * e2 * e2 / 88.0
+        - 3.0 * e4 / 22.0
+        - 9.0 * e2 * e3 / 52.0
+        + 3.0 * e5 / 26.0
+    )
+    return scale * series / (mean * sqrt(mean)) + 6.0 * total
 
 
 def carlson_rg(x: f64, y: f64, z: f64) -> f64:
@@ -153,42 +202,17 @@ def carlson_rg(x: f64, y: f64, z: f64) -> f64:
     return 0.5 * (first + sqrt(x * y / z))
 
 
-def _quarter_step(x: f64, y: f64, z: f64) -> f64:
-    """λ/4 = (√x√y + √x√z + √y√z)/4 of the duplication step, whose sum itself can overflow."""
-    rx = 0.5 * sqrt(x)
-    ry = 0.5 * sqrt(y)
-    rz = 0.5 * sqrt(z)
-    return rx * ry + rx * rz + ry * rz
-
-
-def _rf_near_overflow(x: f64, y: f64, z: f64) -> f64:
-    """R_F(x, y, z) for arguments whose sum is near the largest `f64` or past it: one duplication
-    step in quarters, R_F(x, y, z) = R_F((x + λ)/4, (y + λ)/4, (z + λ)/4), which lifts the
-    smallest argument to at least the root of the two largest multiplied, over 4. Then
-    2^(−10) times the arguments has no digit to lose, and R_F(2^(−10)·) = 2⁵ R_F(·)."""
-    step = _quarter_step(x, y, z)
-    down = 0.0009765625  # 2^(-10)
-    return carlson_rf((x * 0.25 + step) * down, (y * 0.25 + step) * down,
-                      (z * 0.25 + step) * down) * 0.03125
-
-
-def _rf_near_underflow(x: f64, y: f64, z: f64) -> f64:
-    """R_F(x, y, z) for arguments near the smallest `f64`, whose sums a step rounds into the
-    subnormal numbers: from 2^100 times each, exactly, R_F(2^100·) = 2^(−50) R_F(·)."""
-    return carlson_rf(x * _UP, y * _UP, z * _UP) * _UP_ROOT
-
-
-def any_nan(a: f64, b: f64, c: f64) -> bool:
+def _any_nan(a: f64, b: f64, c: f64) -> bool:
     """Whether any of three arguments is NaN."""
     return isnan(a) or isnan(b) or isnan(c)
 
 
-def two_zero(x: f64, y: f64, z: f64) -> bool:
+def _two_zero(x: f64, y: f64, z: f64) -> bool:
     """Whether at least two of three arguments are 0."""
     return (x == 0.0 and (y == 0.0 or z == 0.0)) or (y == 0.0 and z == 0.0)
 
 
-def any_infinite(x: f64, y: f64, z: f64) -> bool:
+def _any_infinite(x: f64, y: f64, z: f64) -> bool:
     """Whether any of three arguments is infinite."""
     return isinf(x) or isinf(y) or isinf(z)
 
@@ -205,16 +229,12 @@ def elliprf(x: f64, y: f64, z: f64) -> f64:
     print(elliprf(0.0, 1.0, 2.0))  # 1.31102877714606, half the lemniscate constant ϖ
     ```
     """
-    if any_nan(x, y, z) or x < 0.0 or y < 0.0 or z < 0.0:
+    if _any_nan(x, y, z) or x < 0.0 or y < 0.0 or z < 0.0:
         return nan
-    if two_zero(x, y, z):
+    if _two_zero(x, y, z):
         return inf
-    if any_infinite(x, y, z):
+    if _any_infinite(x, y, z):
         return 0.0
-    if x + y + z > _NEAR_OVERFLOW:
-        return _rf_near_overflow(x, y, z)
-    if x + y + z < _NEAR_UNDERFLOW:
-        return _rf_near_underflow(x, y, z)
     return carlson_rf(x, y, z)
 
 
@@ -231,24 +251,12 @@ def elliprd(x: f64, y: f64, z: f64) -> f64:
     print(elliprd(0.0, 2.0, 1.0))  # 1.7972103521033886
     ```
     """
-    if any_nan(x, y, z) or x < 0.0 or y < 0.0 or z < 0.0:
+    if _any_nan(x, y, z) or x < 0.0 or y < 0.0 or z < 0.0:
         return nan
     if z == 0.0 or (x == 0.0 and y == 0.0):
         return inf
-    if any_infinite(x, y, z):
+    if _any_infinite(x, y, z):
         return 0.0
-    if x + y + z > _FAR:
-        # The value or its sums can leave the `f64` range. One duplication step in quarters,
-        # R_D(x, y, z) = 3/(√z (z + λ)) + ¼ R_D((x + λ)/4, (y + λ)/4, (z + λ)/4), lifts the
-        # smallest argument to at least the root of the two largest multiplied, over 4; the
-        # second term comes from 2^(−700) times its arguments, R_D(2^(−700)·) = 2^1050 R_D(·).
-        # Each term is rounded into the subnormal numbers once, where the plain sum added terms
-        # already there.
-        step = _quarter_step(x, y, z)
-        first = 0.75 / sqrt(z) / (z * 0.25 + step)
-        rest = elliprd((x * 0.25 + step) * _FAR_DOWN, (y * 0.25 + step) * _FAR_DOWN,
-                       (z * 0.25 + step) * _FAR_DOWN)
-        return first + rest * _HALF_FAR_DOWN_RESULT * _HALF_FAR_DOWN_RESULT
     return carlson_rd(x, y, z)
 
 
@@ -272,24 +280,187 @@ def elliprc(x: f64, y: f64) -> f64:
     if y < 0.0:
         if x == 0.0:
             return 0.0
-        apart = x - y
-        if apart < _NEAR_UNDERFLOW:
-            # R_C(2^100·) = 2^(−50) R_C(·), as in `_rf_near_underflow`.
-            return elliprc(x * _UP, y * _UP) * _UP_ROOT
-        if apart - y > _NEAR_OVERFLOW and y < -1.0:
-            # A sum can overflow: R_C of a quarter of its arguments, which doubles it.
-            apart = x * 0.25 - y * 0.25
-            return 0.25 * sqrt(x) / sqrt(apart) * elliprc(apart, -0.25 * y)
-        ratio = x / apart
-        if ratio < 1.0e-300:
-            # x/(x − y) is subnormal or 0; its root is neither.
-            return sqrt(x) / sqrt(apart) * carlson_rc(apart, -y)
-        return sqrt(ratio) * carlson_rc(apart, -y)
-    if x + y > _NEAR_OVERFLOW:
-        return _rf_near_overflow(x, y, y)
-    if x + y < _NEAR_UNDERFLOW:
-        return _rf_near_underflow(x, y, y)
-    return carlson_rc(x, y)
+        return sqrt(x / (x - y)) * _rc(x - y, -y)
+    return _rc(x, y)
+
+
+def _smallest_positive(a: f64, b: f64, c: f64, d: f64) -> f64:
+    """The smallest of four numbers of at least 0 that is above 0, or ∞ if none is."""
+    smallest = inf
+    for value in [a, b, c, d]:
+        if value > 0.0 and value < smallest:
+            smallest = value
+    return smallest
+
+
+def _centring_steps(largest: f64, smallest: f64) -> int:
+    """How many factors of 2^100 (negative: 2^(−100)) bring the geometric middle of `largest` and
+    `smallest` near 1, with the largest kept at most 2^500 and, where that allows it, the
+    smallest at least 2^(−500)."""
+    top = log(largest) / log(2.0)
+    bottom = log(smallest) / log(2.0)
+    shift = -0.5 * (top + bottom)
+    shift = max(shift, -500.0 - bottom)
+    shift = min(shift, 500.0 - top)
+    return int(floor(shift / 100.0 + 0.5))
+
+
+def _held(value: f64) -> bool:
+    """Whether `value` is 0 or a finite normal number: a product that neither overflowed nor lost
+    digits to underflow."""
+    return value == 0.0 or (abs(value) >= 2.2250738585072014e-308 and not isinf(value))
+
+
+def _wide_step(x: f64, y: f64, z: f64, p: f64) -> f64:
+    """R_J(x, y, z, p) for `p` above 0 and arguments too far apart for one power-of-2 scale to
+    hold, by one duplication step in their own units:
+    R_J(x, y, z, p) = 6 R_C(1, c)/d + ¼ R_J((x + λ)/4, (y + λ)/4, (z + λ)/4, (p + λ)/4), with
+    λ = √x√y + √x√z + √y√z, d = (√p + √x)(√p + √y)(√p + √z) and c = 2√p (p + λ)/d. λ is at least
+    the root of the two largest of x, y and z multiplied, so the new arguments lie within the
+    root of the old spread and the next call can scale them. d and c are kept as their three
+    factors, since a product of them can over- or underflow (roadmap 1.9.267)."""
+    rx = sqrt(x)
+    ry = sqrt(y)
+    rz = sqrt(z)
+    rp = sqrt(p)
+    step = rx * ry + rx * rz + ry * rz
+    first = rp + rx
+    second = rp + ry
+    third = rp + rz
+    size = log(2.0) + log(rp) + log(p + step) - log(first) - log(second) - log(third)
+    circular = 0.0
+    if size < -690.0:
+        # R_C(1, c) = ½ log(4/c) + O(c log c).
+        circular = 0.5 * (log(4.0) - size)
+    elif size > 690.0:
+        # R_C(1, c) = π/(2√c) + O(1/c).
+        circular = 0.5 * pi * exp(-0.5 * size)
+    else:
+        ratio = 2.0 * (rp / first) * ((p + step) / third) / second
+        if isinf(ratio) or ratio == 0.0:
+            # A partial quotient over- or underflowed; c itself is in range.
+            ratio = exp(size)
+        circular = _rc(1.0, ratio)
+    # Divided largest, smallest, middle, so that no partial quotient over- or underflows.
+    if first > second:
+        first, second = second, first
+    if second > third:
+        second, third = third, second
+    if first > second:
+        first, second = second, first
+    term = 6.0 * circular / third / first / second
+    rest = elliprj(x * 0.25 + step * 0.25, y * 0.25 + step * 0.25, z * 0.25 + step * 0.25,
+                   p * 0.25 + step * 0.25)
+    return term + 0.25 * rest
+
+
+@elementwise
+def elliprj(x: f64, y: f64, z: f64, p: f64) -> f64:
+    """Carlson's symmetric integral of the third kind,
+    R_J(x, y, z, p) = (3/2) ∫₀^∞ dt / ((t + p) √((t + x)(t + y)(t + z))), as
+    `scipy.special.elliprj` for real arguments. For `p` below 0 it is Cauchy's principal value
+    (Carlson 1995, equation 4.3). NaN when any of `x`, `y` and `z` is below 0 or `p` is 0, where
+    SciPy gives NaN for the infinite integral, ∞ when two of `x`, `y` and `z` are 0, and 0 when
+    any is ∞.
+
+    ```python
+    from special import elliprj
+
+    print(elliprj(1.0, 2.0, 3.0, 4.0))  # 0.2398480997495678
+    ```
+    """
+    if _any_nan(x, y, z) or isnan(p) or x < 0.0 or y < 0.0 or z < 0.0:
+        return nan
+    if p == 0.0:
+        return nan
+    if _two_zero(x, y, z):
+        return inf
+    if _any_infinite(x, y, z) or isinf(p):
+        return 0.0
+    if abs(p) > 1.0e40 * max(x, max(y, z)):
+        # R_J = (3/p) R_F (1 + O(√(max/|p|))), for either sign of p: the iteration's sums of p
+        # with the others round to p and its products overflow, which gave NaN (roadmap 1.9.242
+        # and 1.9.267).
+        return 3.0 / p * carlson_rf(x, y, z)
+    largest = max(max(x, y), max(z, abs(p)))
+    smallest = _smallest_positive(x, y, z, abs(p))
+    if largest > 1.0e100 or smallest < 1.0e-100:
+        # R_J(λx, λy, λz, λp) = λ^(−3/2) R_J(x, y, z, p). With λ a power of 2 every product is
+        # exact; it is chosen to centre the largest and smallest argument on 1, keeping the
+        # largest below 2^500, so that the products of three arguments the principal value
+        # forms, and the product d of three sums, neither overflow nor underflow (roadmap
+        # 1.9.244 and 1.9.267). Arguments more than e^690 apart fit no such scale: a positive
+        # `p` takes one duplication step in their own units, which pulls them together, and
+        # the principal value, whose products are split, works unscaled.
+        wide = log(largest) - log(smallest) > 690.0
+        if wide and p > 0.0:
+            return _wide_step(x, y, z, p)
+        steps = 0 if wide else _centring_steps(largest, smallest)
+        if steps != 0:
+            factor = _UP if steps > 0 else _DOWN
+            for _ in range(abs(steps)):
+                x *= factor
+                y *= factor
+                z *= factor
+                p *= factor
+            value = elliprj(x, y, z, p)
+            back = _UP_RESULT if steps > 0 else _DOWN_RESULT
+            for _ in range(abs(steps)):
+                value *= back
+            return value
+    if p > 0.0:
+        return _rj(x, y, z, p)
+    # Order x ≤ y ≤ z; the principal value takes the largest as z.
+    if x > y:
+        x, y = y, x
+    if y > z:
+        y, z = z, y
+    if x > y:
+        x, y = y, x
+    q = -p
+    total = z + q
+    xy = x * y
+    upper = z * (x + y + q)
+    shifted = (upper - xy) / total
+    pq = shifted * q
+    first = carlson_rf(x, y, z)
+    if _held(xy) and _held(upper) and _held(xy * z) and pq != 0.0 and _held(pq):
+        third = elliprj(x, y, z, shifted)
+        lead = (shifted - z) * third
+        if _held(lead):
+            # Every product is a normal number: Carlson's form as written.
+            value = lead - 3.0 * first
+            value += 3.0 * sqrt(xy * z / (xy + pq)) * _rc(xy + pq, pq)
+            return value / total
+    # Arguments spanning 10³⁰⁰ over- or underflow those products, so each is split:
+    # s = z/(z + q) (x + y + q) − x (y/(z + q)), and
+    # √(xyz/(xy + sq)) R_C(xy + sq, sq) = √z/(√x √y) R_C(1 + r, r)/√(1 + r) with r = sq/(xy),
+    # by R_C's homogeneity of degree −½ (roadmap 1.9.267). R_J(x, y, z, s) goes through
+    # `elliprj`, so that arguments far apart are scaled or stepped.
+    shifted = z / total * (x + y + q) - x * (y / total)
+    third = elliprj(x, y, z, shifted)
+    # Each term is divided by z + q before they are added, as (s − z) R_J alone can overflow.
+    value = (shifted - z) / total * third - 3.0 * first / total
+    if x > 0.0:
+        # r = s q/(x y), by its logarithm where r itself would over- or underflow.
+        size = log(shifted) - log(x) + log(q) - log(y)
+        circular = 0.0
+        if size < -69.0:
+            # R_C(1 + r, r) = ½ log(4/r) + O(r log r).
+            circular = 0.5 * (log(4.0) - size)
+        elif size > 69.0:
+            # R_C(1 + r, r)/√(1 + r) = 1/r + O(r⁻²), and √z/(√x √y)/r = √x √y √z/(s q).
+            circular = sqrt(x) * sqrt(y) / shifted / q * sqrt(x) * sqrt(y)
+        else:
+            ratio = (shifted / x) * (q / y)
+            if isnan(ratio) or isinf(ratio) or ratio == 0.0:
+                # A partial quotient over- or underflowed; pair them the other way.
+                ratio = (shifted / y) * (q / x)
+            if isnan(ratio) or isinf(ratio) or ratio == 0.0:
+                ratio = exp(size)
+            circular = _rc(1.0 + ratio, ratio) / sqrt(1.0 + ratio)
+        return value + 3.0 * circular * (sqrt(z) / total) / sqrt(x) / sqrt(y)
+    return value
 
 
 @elementwise
@@ -305,8 +476,8 @@ def elliprg(x: f64, y: f64, z: f64) -> f64:
     print(elliprg(0.0, 1.0, 1.0))  # 0.7853981633974484, π/4 within a ULP
     ```
     """
-    if any_nan(x, y, z) or x < 0.0 or y < 0.0 or z < 0.0:
+    if _any_nan(x, y, z) or x < 0.0 or y < 0.0 or z < 0.0:
         return nan
-    if any_infinite(x, y, z):
+    if _any_infinite(x, y, z):
         return inf
     return carlson_rg(x, y, z)

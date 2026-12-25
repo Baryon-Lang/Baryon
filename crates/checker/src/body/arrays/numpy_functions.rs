@@ -17,14 +17,11 @@ use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// The functions with one library function, or overloads that tell its arguments apart, and the
 /// library file of each.
-const ONE_FORM: [(&str, &[&str]); 7] = [
+const ONE_FORM: [(&str, &[&str]); 6] = [
     (
         "arrays_made",
         &[
             "eye",
-            "tri",
-            "vander",
-            "rot90",
             "identity",
             "fill_diagonal",
             "trace",
@@ -43,13 +40,9 @@ const ONE_FORM: [(&str, &[&str]); 7] = [
     ("arrays_steps", &["bincount"]),
     ("arrays_close", &["isclose", "allclose"]),
     (
-        "arrays_windows",
-        &["hanning", "hamming", "blackman", "bartlett", "kaiser"],
-    ),
-    (
         "arrays_polynomial",
         &[
-            "polyval", "roots", "polyder", "polyint", "polyadd", "polysub", "polymul", "polydiv",
+            "polyval", "roots", "polyder", "polyint", "polyadd", "polysub", "polymul",
         ],
     ),
 ];
@@ -101,34 +94,17 @@ impl<'db> Body<'db> {
             let found = ("arrays_close", function.as_str());
             return Some(self.array_library_in(node, found, &callee, arguments));
         }
-        if name == "append"
-            && let Some(&array) = arguments.positional.first()
-            && let Some(found) = self.trial_type(array)
-            && matches!(found.kind(self.db), TypeKind::Array { rank: 2.., .. })
-        {
-            self.untyped(arguments);
-            let message = format!("`{callee}` takes a line, found `{}`", self.show(found));
-            let advice =
-                "join matrices with `Array.concatenate([a, b])`, or with `axis=1` side by side";
-            return Some(self.lowerer.error(
-                node,
-                &message,
-                "more than one dimension",
-                Some(advice),
-            ));
-        }
         let found = self
             .pair_function(name, arguments)
             .or_else(|| self.shaped_function(name, arguments))
-            .or_else(|| self.elements_function(name, arguments))
-            .or_else(|| self.parts_function(name, arguments));
+            .or_else(|| self.elements_function(name, arguments));
         if let Some((file, function)) = found {
             return Some(self.array_library_in(node, (file, &function), &callee, arguments));
         }
         if let Some((file, _)) = ONE_FORM.iter().find(|(_, names)| names.contains(&name)) {
             let named = self.keyword_value(arguments, "dtype").is_some()
                 || name == "identity" && arguments.positional.len() > 1;
-            let typed = matches!(name, "eye" | "identity" | "tri") && named;
+            let typed = matches!(name, "eye" | "identity") && named;
             if let Some(rest) = typed.then(|| self.without_bool(arguments, 1)).flatten() {
                 let function = format!("{name}_mask");
                 return Some(self.array_library_in(node, (file, &function), &callee, &rest));
@@ -196,20 +172,19 @@ impl<'db> Body<'db> {
             };
             return Some(("arrays_extremes", name));
         }
-        if !matches!(name, "isin" | "digitize" | "correlate" | "poly") {
+        if !matches!(name, "isin" | "digitize" | "correlate") {
             return None;
         }
         let keyword = match name {
             "isin" => "element",
             "digitize" => "x",
-            "poly" => "seq_of_zeros",
             _ => "a",
         };
         let first = arguments.positional.first().copied();
         let first = first.or_else(|| self.keyword_value(arguments, keyword));
         let found = first.and_then(|value| self.trial_type(value));
         let ending = match (name, found.map(|ty| ty.kind(self.db))) {
-            ("correlate" | "poly", Some(TypeKind::Array { element, .. }))
+            ("correlate", Some(TypeKind::Array { element, .. }))
                 if matches!(
                     element.kind(self.db),
                     TypeKind::Primitive(Primitive::Complex(_))
@@ -229,10 +204,10 @@ impl<'db> Body<'db> {
             }
             _ => "",
         };
-        let file = match name {
-            "correlate" => "arrays_signals",
-            "poly" => "arrays_polynomial",
-            _ => "arrays_sets",
+        let file = if name == "correlate" {
+            "arrays_signals"
+        } else {
+            "arrays_sets"
         };
         Some((file, format!("{name}{ending}")))
     }

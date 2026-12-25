@@ -330,34 +330,26 @@ prints `runs/2026/step_3.csv step_3.csv step_3 .csv runs/2026`, then `-1.5`.
 
 | Python | What it gives |
 | --- | --- |
-| `Path(text)`, `Path(text, more, ...)` | the path, from one `str` or `Path`, or from several joined as with `/`; `Path()` is `.` |
-| `Path.cwd()`, `Path.home()` | the directory the program runs in; the user's home directory, from the environment variable `HOME` |
+| `Path(text)` | the path, from one `str` or `Path` |
 | `path / other` | the two joined; `other` is a `Path` or a `str`, and one that starts with `/` replaces `path` |
 | `path.name`, `path.stem`, `path.suffix` | a `str` |
 | `path.parent` | a `Path` |
-| `path.parts`, `path.parents` | a `list[str]` of its names, `/` first for a path from the root; a `list[Path]` of the directories it is in, the nearest first |
-| `path.suffixes` | a `list[str]` of every suffix, `[".fits", ".gz"]` for `m31.fits.gz` |
 | `path.with_suffix(".png")` | a `Path` with another suffix, `raw/m31.png` for `raw/m31.fits`; `""` removes it |
 | `path.with_name("m42.fits")`, `path.with_stem("m42")` | a `Path` with another name, or another name before the same suffix |
-| `path.joinpath(other)`, `path.is_absolute()` | `path / other`, with up to three names to join; whether the path starts with `/` |
+| `path.joinpath(other)`, `path.is_absolute()` | `path / other`; whether the path starts with `/` |
 | `path.relative_to(folder)` | the `Path` from `folder` to this one, `night1/m31.fits` for `raw/night1/m31.fits` and `raw`; a `ValueError` when it does not start with `folder` |
-| `path.is_relative_to(folder)` | whether `path.relative_to(folder)` gives a path |
-| `path.absolute()`, `path.expanduser()` | the `Path` from `/`, after the directory the program runs in; the `Path` with `$HOME` for a `~` at its start |
-| `path.match(pattern)` | whether the path ends as the pattern says, name by name: `"*.fits"`, `"night*/*.fits"`; one that starts with `/` takes the whole path. A `ValueError` for an empty pattern |
 | `path.exists()`, `path.is_file()`, `path.is_dir()` | a `bool`, following symbolic links; `False` when the system cannot tell |
 | `path.iterdir()` | a `list[Path]` of the directory's entries, in the order the system gives |
 | `path.glob(pattern)` | a `list[Path]` of what is below the directory and [matches the pattern](#finding-files-by-a-pattern), sorted |
 | `path.rglob(pattern)` | `path.glob("**/" + pattern)`: what matches in the directory and every one below it |
-| `path.walk()`, `path.walk(top_down=False)` | every directory from this one down, as [`os.walk`](#walking-through-folders) gives them, each a `Path` with the names of its directories and of its files; a link to a directory is among the files, as in Python, where `os.walk` has it among the directories |
 | `path.rename(target)`, `path.replace(target)` | gives the file or directory another name, replacing a file of that name, and gives the new `Path` |
 | `path.unlink()`, `path.unlink(missing_ok=True)` | removes the file; `missing_ok` accepts one that is not there |
 | `path.touch()`, `path.touch(exist_ok=False)` | makes an empty file; `exist_ok=False` refuses one that is there |
 | `path.mkdir()`, `path.mkdir(parents=True, exist_ok=True)` | makes the directory; `parents` also makes every missing one above it, and `exist_ok` accepts a directory that is there |
-| `path.rmdir()` | removes the directory, which must be empty |
 | `path.read_text()` | the file's text, a `str` |
 | `path.write_text(text)` | the number of characters written; the file is made or emptied first |
 | `path.read_bytes()`, `path.write_bytes(data)` | the whole file as an `Array[u8, 1]`, which stands where Python has `bytes`; the number of bytes written |
-| `str(path)`, `path.as_posix()`, `print(path)`, `f"{path}"` | the text |
+| `str(path)`, `print(path)`, `f"{path}"` | the text |
 | `path == other`, `path != other` | whether the two texts are equal |
 | `path.copy()` | a new `Path` with the same text |
 

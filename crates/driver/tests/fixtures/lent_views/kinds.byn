@@ -1,0 +1,103 @@
+def fill(a: InOut[Array[f64, 1]], v: f64):
+    for i in range(len(a)):
+        a[i] = v + f64(i)
+
+
+def through(a: InOut[Array[f64, 1]]):
+    fill(a, 10.0)
+    fill(a[1:], 20.0)
+    a += 0.5
+
+
+def grow(a: InOut[Array[f64, 1]]):
+    a = Array.arange(4) * 2.0
+
+
+def sometimes(a: InOut[Array[f64, 1]], again: i64):
+    a[0] += 1.0
+    if again > 0:
+        other(a, again - 1)
+
+
+def other(a: InOut[Array[f64, 1]], again: i64):
+    a[1] += 1.0
+    if again > 0:
+        sometimes(a, again - 1)
+
+
+def fails(a: InOut[Array[f64, 1]]) -> Raises[None, ValueError]:
+    a[0] = -1.0
+    raise ValueError("stopped")
+
+
+def rows(m: InOut[Array[f64, 2]]):
+    for i in prange(m.shape[0]):
+        m[i, 0] = f64(i)
+        fill(m[i, 1:], 100.0 * f64(i))
+
+
+def turn(m: InOut[Array[f64, 2]]):
+    m[0, 1] = 7.0
+    print(m.shape, m.sum())
+
+
+def scale[T: Number](a: InOut[Array[T, 1]], k: T):
+    for i in range(len(a)):
+        a[i] = a[i] * k
+
+
+class Box(Struct):
+    data: Array[f64, 1]
+
+    def set(self, a: InOut[Array[f64, 1]]):
+        for i in range(len(a)):
+            a[i] = self.data[i]
+
+
+def apply(f: Callable[[InOut[Array[f64, 1]], f64], None], a: InOut[Array[f64, 1]]):
+    f(a[::2], 3.0)
+
+
+def main():
+    a = Array.arange(10) * 1.0
+    fill(a[2:5], 50.0)
+    print(a)
+    fill(a[::-2], 70.0)
+    print(a)
+    fill(a[7:2:-3], 90.0)
+    print(a)
+    fill(a[3:3], 1.0)
+    through(a[4:8])
+    print(a)
+    grow(a[0:4])
+    print(a)
+    sometimes(a[3:6], 5)
+    print(a)
+    try:
+        fails(a[6:])
+    except ValueError as e:
+        print(e, a)
+    m = Array.zeros((4, 5))
+    rows(m)
+    print(m)
+    rows(m[1:3, ::2])
+    print(m)
+    fill(m[:, 2], 9.0)
+    print(m)
+    turn(m.T)
+    turn(m.reshape(5, 4))
+    print(m)
+    scale(a[1:4], 3.0)
+    n = Array.arange(6)
+    scale(n[::-1][0:3], 5)
+    print(a, n)
+    b = Box(Array([4.0, 5.0, 6.0]))
+    b.set(a[2:5])
+    b.set(b.data.copy()[0:2])
+    apply(fill, a)
+    print(a)
+    fill(b.data[1:], 8.0)
+    print(b.data)
+    xs = [Array.zeros(3), Array.zeros(4)]
+    fill(xs[1][1:3], 2.0)
+    print(xs)

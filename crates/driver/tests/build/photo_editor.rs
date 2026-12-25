@@ -1,5 +1,5 @@
-//! The example photo editor (`docs/examples/photo_editor.byn`, roadmap 4.6.10.2, 4.6.10.5 and
-//! 4.6.10.6), used by mouse and keyboard on a screen of the test's own, as `window.rs` makes one.
+//! The example photo editor (`docs/examples/photo_editor.byn`, roadmap 4.6.10.2 and 4.6.10.5), used
+//! by mouse and keyboard on a screen of the test's own, as `window.rs` makes one.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::window::{Screen, build};
@@ -127,9 +127,9 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
         ("key ctrl+z", sky),
         ("key ctrl+y", stroke),
         // Delete, and then the stroke's layer below the sky's.
-        ("mousemove 105 446 click 1", sky),
+        ("mousemove 105 224 click 1", sky),
         ("key ctrl+z", stroke),
-        ("mousemove 250 446 click 1", sky),
+        ("mousemove 250 224 click 1", sky),
     ];
     for (action, expected) in steps {
         screen.act(action)?;
@@ -146,84 +146,11 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
     // In the opened file the sky lies on top and is chosen, and there is nothing to take back.
     screen.act("key ctrl+o type picture.xcf")?;
     screen.act("key Return key ctrl+z")?;
-    screen.act("mousemove 250 446 click 1")?;
+    screen.act("mousemove 250 224 click 1")?;
     let opened = wait_for(&screen, place, stroke)?;
     running.kill()?;
     running.wait()?;
     assert!(saved.exists());
     assert_eq!(opened, stroke);
-    Ok(())
-}
-
-/// The example editor paints, fills, erases and clears only what is selected, takes a colour from
-/// the palette and from the picture.
-#[test]
-fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
-    let (directory, program) = build("gui-photo-selected", EDITOR)?;
-    let Some(screen) = Screen::start(&directory)? else {
-        return Ok(());
-    };
-    let mut running = Command::new(program)
-        .current_dir(&*directory)
-        .env("DISPLAY", &screen.name)
-        .env("LC_ALL", "C.UTF-8")
-        .spawn()?;
-    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
-    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
-    // One place in the box that is selected, one outside it, and the chosen colour's square.
-    let places = [(500, 300), (600, 300), (282, 140)];
-    let yellow = [255, 208, 96];
-    let black = [0, 0, 0];
-    let sky = [15, 24, 65];
-    let steps = [
-        // Select a box, then paint across its right side.
-        (
-            "mousemove 100 233 click 1 mousemove 450 250 mousedown 1 mousemove 550 350 mouseup 1",
-            [sky, sky, yellow],
-        ),
-        (
-            "mousemove 100 185 click 1 mousemove 460 300 mousedown 1 mousemove 620 300 mouseup 1",
-            [yellow, sky, yellow],
-        ),
-        // The palette's lower left corner is black. Fill, and take it back.
-        ("mousemove 8 162 click 1", [yellow, sky, black]),
-        // Tab goes on from the list of layers over the buttons, which may lie below the screen.
-        (
-            "mousemove 100 315 click 1 key Tab key Tab key Tab key Tab key Tab key Tab key Tab key \
-             Tab key Tab key space",
-            [black, sky, black],
-        ),
-        ("key ctrl+z", [yellow, sky, black]),
-        // Pick the stroke's colour.
-        (
-            "mousemove 100 281 click 1 mousemove 500 300 click 1",
-            [yellow, sky, yellow],
-        ),
-        // Erase along the stroke, and take it back.
-        (
-            "mousemove 100 209 click 1 mousemove 460 300 mousedown 1 mousemove 620 300 mouseup 1",
-            [sky, sky, yellow],
-        ),
-        ("key ctrl+z", [yellow, sky, yellow]),
-        // A click ends the selection, so the brush paints everywhere again.
-        (
-            "mousemove 100 257 click 1 mousemove 500 400 click 1 mousemove 100 185 click 1",
-            [yellow, sky, yellow],
-        ),
-        (
-            "mousemove 460 300 mousedown 1 mousemove 620 300 mouseup 1",
-            [yellow, yellow, yellow],
-        ),
-    ];
-    for (action, expected) in steps {
-        screen.act(action)?;
-        assert_eq!(
-            wait_for(&screen, places, expected)?,
-            expected,
-            "after {action}"
-        );
-    }
-    running.kill()?;
-    running.wait()?;
     Ok(())
 }

@@ -371,7 +371,7 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   its rows until it meets one.
 - **This is the inner join**, which `how="inner"` also names: a row with no partner is
   left out. [The other joins](#left-right-and-outer-joins) keep such rows.
-- **pandas's other arguments**, such as `sort=` and `validate=`, are not built.
+- **pandas's other arguments**, such as `sort=` and `validate=`, and `how="cross"`, are not built.
 - **Cost:** for `n` rows in the two frames together and `k` pairs, about `n + k` steps, on every
   core for the lookups, and one copy of each column of the result. One key of numbers is looked
   up as it is, straight by value when the keys are whole numbers in a range not much wider than
@@ -445,31 +445,6 @@ is all `None`. Give that frame's keys alone, `listings[["symbol"]]`, to keep onl
 also joins frames with columns of times or positions, which cannot hold `None`. A row that repeats stays
 as often as it was: `drop_duplicates` after the join gives the difference of two sets, AstroPy's
 `setdiff`. The rows keep their order.
-
-### Every row with every row
-
-`how="cross"` gives each row of the left frame with every row of the right one, as in pandas (roadmap
-3.13.73). It takes no key, and is how a table of all combinations is made:
-
-```python
-def main() -> None:
-    lenses = DataFrame({"focal": Array([200.0, 400.0])})
-    cameras = DataFrame({"camera": ["A", "B"], "pixel": Array([3.8, 5.4])})
-    pairs = lenses.merge(cameras, how="cross")
-    print(pairs.assign(scale=206.265 * pairs.pixel / pairs.focal))
-```
-
-```text
-   focal camera  pixel     scale
-0  200.0      A    3.8  3.919035
-1  200.0      B    5.4  5.569155
-2  400.0      A    3.8  1.959517
-3  400.0      B    5.4  2.784577
-```
-
-The rows follow the left frame, and for one row of it the right frame. A name that both frames have gets
-the two `suffixes=`. **Cost:** the result has as many rows as the product of the two numbers of rows, so
-two frames of 10,000 rows give 100 million.
 
 ### Where each row came from
 

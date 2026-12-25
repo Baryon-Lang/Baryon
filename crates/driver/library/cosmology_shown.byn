@@ -41,7 +41,7 @@ def _masses(m_nu: list[f64], inside: bool) -> str:
     return f"<Quantity [{', '.join(parts)}] eV>"
 
 
-def model_class(model: Model) -> str:
+def _kind(model: Model) -> str:
     """AstroPy's class of the model."""
     match model.shape.dark_energy:
         case DarkEnergy.LAMBDA:
@@ -61,7 +61,7 @@ def shown(model: Model, name: str, inside: bool) -> str:
     """AstroPy's text of `model` with `name`: its class, the parameters that class takes and their
     values, as `str` of it gives them, or as `repr` does with `inside`."""
     shape = model.shape
-    text = f"{model_class(model)}("
+    text = f"{_kind(model)}("
     if name != "":
         text += f"name='{name}', " if inside else f"name=\"{name}\", "
     elif inside:

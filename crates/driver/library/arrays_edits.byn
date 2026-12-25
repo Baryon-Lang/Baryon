@@ -4,8 +4,7 @@
 Programs call them through `Array` (decision 0043), and none can import this file. An array keeps
 its length, so each gives a new one, at the cost of a copy of all of it: a loop that adds one
 element at a time appends to a `list` and makes the array at the end. The checker picks the
-functions ending in `_one` for one number or one position, `_listed` for a `list` of them (roadmap
-1.14.66), and `delete_matrix` for a matrix.
+functions ending in `_one` for one number or one position, and `delete_matrix` for a matrix.
 """
 
 
@@ -29,11 +28,6 @@ def append_one[T: Copy](arr: Array[T, 1], values: T) -> Array[T, 1]:
     return insert_one(arr, len(arr), values)
 
 
-def append_listed[T: Copy](arr: Array[T, 1], values: list[T]) -> Array[T, 1]:
-    """`Array.append(a, [x, y])`: `append` of the values of a list."""
-    return insert_listed(arr, len(arr), values)
-
-
 def insert[T: Copy](arr: Array[T, 1], obj: int, values: Array[T, 1]) -> Array[T, 1]:
     """`Array.insert(a, i, values)`: a new array with `values` before the element that `a` has at
     `i`, as `numpy.insert`. A negative `i` counts from the end, and `len(a)` puts them last."""
@@ -51,11 +45,6 @@ def insert[T: Copy](arr: Array[T, 1], obj: int, values: Array[T, 1]) -> Array[T,
 def insert_one[T: Copy](arr: Array[T, 1], obj: int, values: T) -> Array[T, 1]:
     """`Array.insert(a, i, x)`: a new array with `x` before the element that `a` has at `i`."""
     return insert(arr, obj, Array([values]))
-
-
-def insert_listed[T: Copy](arr: Array[T, 1], obj: int, values: list[T]) -> Array[T, 1]:
-    """`Array.insert(a, i, [x, y])`: `insert` of the values of a list."""
-    return insert(arr, obj, Array([value for value in values]))
 
 
 def _kept(size: int, obj: Array[int, 1], axis: int) -> Array[int, 1]:
@@ -78,11 +67,6 @@ def delete_one[T: Copy](arr: Array[T, 1], obj: int) -> Array[T, 1]:
     return delete(arr, Array([obj]))
 
 
-def delete_listed[T: Copy](arr: Array[T, 1], obj: list[int]) -> Array[T, 1]:
-    """`Array.delete(a, [i, j])`: `delete` of the positions of a list."""
-    return delete(arr, Array([place for place in obj]))
-
-
 def delete_matrix[T: Number](arr: Array[T, 2], obj: Array[int, 1], axis: int) -> Array[T, 2]:
     """`Array.delete(m, places, axis=k)`: a matrix without the rows at `places` for axis 0, or
     without those columns for axis 1."""
@@ -100,8 +84,3 @@ def delete_matrix[T: Number](arr: Array[T, 2], obj: Array[int, 1], axis: int) ->
 def delete_matrix_one[T: Number](arr: Array[T, 2], obj: int, axis: int) -> Array[T, 2]:
     """`Array.delete(m, i, axis=k)`: a matrix without its row `i`, or without that column."""
     return delete_matrix(arr, Array([obj]), axis)
-
-
-def delete_matrix_listed[T: Number](arr: Array[T, 2], obj: list[int], axis: int) -> Array[T, 2]:
-    """`Array.delete(m, [i, j], axis=k)`: `delete_matrix` of the positions of a list."""
-    return delete_matrix(arr, Array([place for place in obj]), axis)

@@ -6,8 +6,6 @@ copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; t
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from photutils_apflags import bits_of
-
 N_PIXELS_FIT_PARTIAL: Final = 1  # fewer pixels were fitted than `fit_shape` holds
 POSITION_OUTSIDE_IMAGE: Final = 2  # the fitted place is off the image
 NON_POSITIVE_FLUX: Final = 4  # the fitted flux is 0 or below
@@ -21,12 +19,9 @@ NON_FINITE_POSITION: Final = 512  # the fitted place is NaN or infinite
 NON_FINITE_FLUX: Final = 1024  # the fitted flux is NaN or infinite
 NON_FINITE_LOCAL_BKG: Final = 2048  # the local background is, so none was subtracted
 POSITION_OUTSIDE_FIT_REGION: Final = 4096  # the fitted place is off the pixels fitted
-_FLAG_COUNT: Final = 13  # how many bits there are
 
 
-def decode_psf_flags(
-    flags: int, return_bit_values: Literal[False] = False
-) -> Raises[list[str], ValueError]:
+def decode_psf_flags(flags: int) -> Raises[list[str], ValueError]:
     """The names of the flag bits set in `flags`, lowest bit first, as Photutils'
     `decode_psf_flags`; `ValueError` for a negative value.
 
@@ -53,9 +48,7 @@ def decode_psf_flags(
     return names
 
 
-def decode_psf_flags(
-    flags: Array[int, 1], return_bit_values: Literal[False] = False
-) -> Raises[list[list[str]], ValueError]:
+def decode_psf_flags(flags: Array[int, 1]) -> Raises[list[list[str]], ValueError]:
     """The names of the flag bits set in each of `flags`."""
     decoded: list[list[str]] = []
     for k in range(flags.shape[0]):
@@ -63,27 +56,6 @@ def decode_psf_flags(
     return decoded
 
 
-def decode_psf_flags(
-    flags: list[int], return_bit_values: Literal[False] = False
-) -> Raises[list[list[str]], ValueError]:
+def decode_psf_flags(flags: list[int]) -> Raises[list[list[str]], ValueError]:
     """The same for a list."""
     return decode_psf_flags(Array(flags))
-
-
-def decode_psf_flags(flags: int, return_bit_values: Literal[True]) -> Raises[list[int], ValueError]:
-    """The bits set in `flags`, lowest first, as powers of 2; `ValueError` for a negative value."""
-    return bits_of(flags, _FLAG_COUNT)
-
-
-def decode_psf_flags(
-    flags: Array[int, 1], return_bit_values: Literal[True]
-) -> Raises[list[list[int]], ValueError]:
-    """The bits set in each of `flags`."""
-    return [bits_of(flag, _FLAG_COUNT) for flag in flags]
-
-
-def decode_psf_flags(
-    flags: list[int], return_bit_values: Literal[True]
-) -> Raises[list[list[int]], ValueError]:
-    """The same for a list."""
-    return [bits_of(flag, _FLAG_COUNT) for flag in flags]

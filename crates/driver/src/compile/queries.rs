@@ -13,7 +13,7 @@
 //! changed below it.
 
 use super::functions::{self, Function, file_functions};
-use crate::compile::{gpu_math, helpers, instances, kernels, members};
+use crate::compile::{gpu_math, helpers, instances, kernels, lent_views, members};
 use database::{Db, File, Package};
 use diagnostics::Diagnostic;
 use mir::Body;
@@ -30,6 +30,16 @@ pub(super) struct Wanted<'db> {
     /// One concrete type per type parameter; none for a function that is not generic.
     #[returns(ref)]
     pub(super) arguments: Vec<types::Type<'db>>,
+}
+
+impl<'db> Wanted<'db> {
+    /// The function and its type arguments, as the `instances` module names them.
+    fn instance(self, db: &'db dyn TypeDb) -> instances::Instance<'db> {
+        instances::Instance {
+            item: *self.item(db),
+            arguments: self.arguments(db).clone(),
+        }
+    }
 }
 
 /// The structs that a function's body has an arm for and the program never makes, interned so a
@@ -69,6 +79,25 @@ fn checked_at<'db>(db: &'db dyn TypeDb, wanted: Wanted<'db>) -> TypedBody<'db> {
     checker::body_at(db, *wanted.item(db), wanted.arguments(db))
 }
 
+/// The body of `wanted` with every call resolved ([`instances::resolved`]).
+pub(super) fn resolved<'db>(
+    db: &'db dyn TypeDb,
+    settings: Settings<'db>,
+    wanted: Wanted<'db>,
+) -> Result<Body<'db>, Vec<Diagnostic>> {
+    let package = *settings.package(db);
+    instances::resolved(
+        db,
+        &wanted.instance(db),
+        &declared(db, package),
+        &move |method: Item<'db>, implementor: types::Type<'db>| {
+            checker::implementation(db, package, method, implementor)
+        },
+        &move |ty: types::Type<'db>| checker::copy_method(db, package, ty),
+        &|| checked_at(db, wanted),
+    )
+}
+
 /// The body of `wanted` ready for a backend ([`instances::ready`]), or the errors of what
 /// lowering cannot handle yet.
 #[salsa::tracked(returns(ref))]
@@ -78,28 +107,22 @@ pub(super) fn ready_body<'db>(
     wanted: Wanted<'db>,
 ) -> Ready<'db> {
     let package = *settings.package(db);
-    let declared = declared(db, package);
-    let implementation = move |method: Item<'db>, implementor: types::Type<'db>| {
-        checker::implementation(db, package, method, implementor)
+    let instance = wanted.instance(db);
+    let body = match resolved(db, settings, wanted) {
+        Ok(body) => instances::ready(
+            db,
+            (&instance, *settings.wraps(db)),
+            body,
+            &declared(db, package),
+            &|nominal| checker::destructor(db, package, nominal).is_some(),
+            &|parameter| lent_views::replaces(db, settings, parameter),
+        ),
+        Err(errors) => return Ready::Errors(errors),
     };
-    let instance = instances::Instance {
-        item: *wanted.item(db),
-        arguments: wanted.arguments(db).clone(),
-    };
-    let copy_method = move |ty: types::Type<'db>| checker::copy_method(db, package, ty);
-    let destructor = |nominal: &Nominal<'db>| checker::destructor(db, package, nominal).is_some();
-    match instances::ready(
-        db,
-        (&instance, *settings.wraps(db)),
-        &declared,
-        &destructor,
-        &implementation,
-        &copy_method,
-        &|| checked_at(db, wanted),
-    ) {
-        Ok(body) if gpu_math::holds(db, instance.item) => Ready::Body(gpu_math::wrapping(body)),
-        Ok(body) => Ready::Body(body),
-        Err(errors) => Ready::Errors(errors),
+    if gpu_math::holds(db, instance.item) {
+        Ready::Body(gpu_math::wrapping(body))
+    } else {
+        Ready::Body(body)
     }
 }
 

@@ -271,7 +271,7 @@ whatever AstroPy or Baryon wrote there. The column is named `place`, also in `co
 
 ## `Table.read`
 
-`Table.read(path, format=, columns=, readme=, hdu=, table_id=)` gives the frame its context names. It raises `OSError` when
+`Table.read(path, format=, columns=, readme=, hdu=)` gives the frame its context names. It raises `OSError` when
 the file cannot be read, and `ValueError` when it does not fit the struct.
 
 - **The struct chooses the columns, by name.** A column of the file that no field names is skipped.
@@ -291,8 +291,6 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
   ([A catalog with a ReadMe](machine-readable-tables.md#a-catalog-with-a-readme)).
 - **`hdu=`** is the number or the name of a table in a FITS file that has several
   ([Files of several tables](astrobaryon-table-fits.md#files-of-several-tables)).
-- **`table_id=`** is the number or the `ID` of a table in a VOTable file that has several
-  ([Files of several tables](votable-files.md#files-of-several-tables)).
 
 | Field | The file's column |
 | --- | --- |
@@ -422,7 +420,7 @@ journals, and `"ascii.mrt"` writes them (roadmap 4.2.6.16).
 
 ## `Table.info`
 
-`Table.info(path, format=, readme=, hdu=, table_id=)` says what is in a file whose columns are not known, and
+`Table.info(path, format=, readme=, hdu=)` says what is in a file whose columns are not known, and
 `info.struct("Star")` writes the struct that reads it (roadmap 4.2.6.8). For the file above:
 
 ```python
@@ -500,6 +498,7 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 
 - Columns of times or positions in tables of text at fixed places. Each is an error that says so.
 - In a table of the CDS, columns whose unit is a logarithm, such as `[cm/s2]`.
+- Times in a FITS file that count from a date in its header.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.

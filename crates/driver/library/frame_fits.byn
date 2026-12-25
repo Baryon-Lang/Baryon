@@ -30,7 +30,6 @@ the HDUs before the table to find where it starts; no data is read.
 """
 
 import os
-from fits_ascii import ascii_start, binary_cards, is_ascii
 from fits_gzip import gzip_hdu_at, gzip_table, gzipped
 from os import ErrorKind
 
@@ -242,6 +241,8 @@ def _kind(cards: list[str], path: str) -> str:
         return "the primary HDU, an image"
     if extension == "IMAGE":
         return "an image"
+    if extension == "TABLE":
+        return "an ASCII table"
     return f"an extension of the type {extension}"
 
 
@@ -307,7 +308,7 @@ def fits_table_hdu(path: str) -> Raises[int, OSError]:
 
 
 def fits_first_table(path: str) -> Raises[int, OSError | ValueError]:
-    """The first HDU of the FITS file `path` that is a table, which AstroPy's `Table.read`
+    """The first HDU of the FITS file `path` that is a binary table, which AstroPy's `Table.read`
     reads when a program names none (roadmap 1.9.1371, Neon's issue #1996). A `fits.getdata`
     chooses otherwise, as `fits_table_hdu` says.
 
@@ -328,7 +329,7 @@ def fits_first_table(path: str) -> Raises[int, OSError | ValueError]:
                 return first
             break
         extension = card_text(card_value(found[0], "XTENSION"))
-        if index > 0 and extension in ["BINTABLE", "A3DTABLE", "TABLE"]:
+        if index > 0 and (extension == "BINTABLE" or extension == "A3DTABLE"):
             return index
         at = _next_hdu(at + found[1], _data_bytes(found[0], index == 0, path), size)
         index += 1
@@ -345,8 +346,7 @@ def _next_hdu(start: int, data: int, size: int) -> int:
 def fits_table_cards(path: str, ext: int) -> Raises[tuple[list[str], int], OSError | ValueError]:
     """The header cards of the binary table in the HDU `ext` of the FITS file `path`, and the byte
     where its rows start: in a gzipped file, how many bytes after its start once unzipped, below 0.
-    An `ext` below 0 counts from the last HDU, -1, as AstroPy's does. An ASCII table is given as the
-    binary table with its values, whose start `ascii_start` of `<std>/fits_ascii.byn` marks.
+    An `ext` below 0 counts from the last HDU, -1, as AstroPy's does.
 
     Raises `OSError` when the file cannot be read, is not FITS, is cut short, or has a header
     that does not say what the standard requires, and `ValueError` when the HDU is not a
@@ -374,17 +374,15 @@ def fits_table_cards(path: str, ext: int) -> Raises[tuple[list[str], int], OSErr
         start = at + found[1]
         if index == wanted:
             _checked_table(cards, path, wanted)
-            if is_ascii(cards):
-                return (binary_cards(cards, path), ascii_start(index))
             return (cards, start)
         at = _next_hdu(start, data, size)
         index += 1
 
 
 def _checked_table(cards: list[str], path: str, ext: int) -> Raises[None, ValueError]:
-    """Raises `ValueError` unless `cards`, the header of the HDU `ext`, is a table's."""
+    """Raises `ValueError` unless `cards`, the header of the HDU `ext`, is a binary table's."""
     extension = card_text(card_value(cards, "XTENSION"))
-    if extension not in ["BINTABLE", "A3DTABLE", "TABLE"]:
+    if extension != "BINTABLE" and extension != "A3DTABLE":
         raise ValueError(f"{path}: HDU {ext} is {_kind(cards, path)}, not a binary table")
 
 
@@ -392,8 +390,6 @@ def _gzipped_cards(path: str, ext: int) -> Raises[tuple[list[str], int], OSError
     """`fits_table_cards` of a gzipped file."""
     cards, start, size = gzip_hdu_at(path, ext)
     _checked_table(cards, path, ext)
-    if is_ascii(cards):
-        return (binary_cards(cards, path), ascii_start(ext))
     return (cards, -start)
 
 
