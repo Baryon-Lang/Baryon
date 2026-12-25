@@ -22,16 +22,18 @@ fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
 }
 
 /// The points of each line that the first path of `file`, an SVG file, draws: across and down the
-/// page, in points.
+/// page, in points. Empty when it draws none.
 fn lines(file: &str) -> Vec<Vec<(f64, f64)>> {
-    let start = file.find("<path d=\"M").unwrap() + "<path d=\"M".len();
-    let path = &file[start..start + file[start..].find('"').unwrap()];
+    let Some((_, rest)) = file.split_once("<path d=\"M") else {
+        return Vec::new();
+    };
+    let path = rest.split('"').next().unwrap_or_default();
     path.split('M')
         .map(|line| {
             line.split('L')
-                .map(|point| {
-                    let (x, y) = point.trim().split_once(' ').unwrap();
-                    (x.parse().unwrap(), y.trim().parse().unwrap())
+                .filter_map(|point| {
+                    let (x, y) = point.trim().split_once(' ')?;
+                    Some((x.parse().ok()?, y.parse().ok()?))
                 })
                 .collect()
         })
@@ -76,7 +78,8 @@ fn a_flow_has_the_lines_of_matplotlib() {
 }
 
 /// A grid of one or two dimensions, a density alone or as a pair, and a width that is the same
-/// everywhere draw the same lines; still water draws none; and lines that vary in width are drawn
+/// everywhere draw the same lines; still water draws none; a piece
+/// with no color draws neither line nor arrow; and lines that vary in width are drawn
 /// on a logarithmic axis in every format.
 #[test]
 fn each_form_draws_the_same_lines() {
@@ -88,7 +91,7 @@ fn each_form_draws_the_same_lines() {
     assert_eq!(stderr(&ran), "");
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "True\nTrue\nTrue\nTrue\nTrue\nTrue True\nTrue\n0\n0\ndone\n"
+        "True\nTrue\nTrue\nTrue\nTrue\nTrue True\nTrue\n0\n0\nTrue\ndone\n"
     );
     let page = fs::read(directory.join("b.pdf")).unwrap();
     assert!(well_formed(&page).is_some(), "b.pdf is not a PDF file");

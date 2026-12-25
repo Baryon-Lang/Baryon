@@ -1,4 +1,5 @@
 import byplot as plt
+from math import nan
 
 
 def drawn(ax: plt.Axes) -> Raises[str, OSError | ValueError]:
@@ -53,6 +54,17 @@ def main() -> Raises[None, OSError | ValueError]:
         ax.streamplot(x, y, flow, flow)
         ax.streamplot(x, y, flow, flow, color=speed)
         print(drawn(ax).count("stroke=\"#1f77b4\""))
+    # The middle has no color, so neither lines nor the heads of arrows are drawn there.
+    hole = speed.copy()
+    hole[4, 5] = nan
+    ax = plt.axes()
+    ax.streamplot(x, y, -Y, X, color=speed, num_arrows=4)
+    whole = drawn(ax)
+    ax = plt.axes()
+    ax.streamplot(x, y, -Y, X, color=hole, num_arrows=4)
+    rest = drawn(ax)
+    lines = whole.count("stroke=") - rest.count("stroke=")
+    print(rest.count("Z\"") < whole.count("Z\"") and lines > 0)
     for name in ["b.svg", "b.png", "b.pdf"]:
         ax = plt.axes()
         ax.set_xscale("log")

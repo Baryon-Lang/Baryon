@@ -215,5 +215,7 @@ and square root among them, draw with
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
 - `norm` is `"linear"` or `"log"`; `SymLogNorm`, `PowerNorm` and `BoundaryNorm` are not built yet.
 - `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
-  `transform`, `zorder` and the two `integration_max_..._scale` are not built.
+  `transform`, `zorder` and the two `integration_max_..._scale` are not built. The range shown
+  holds the lines and not the heads of the arrows, which matters on a grid far narrower than 1, and
+  `legend(loc="best")` does not steer clear of the lines.
 - `shading="gouraud"`, `quiverkey`, and `quiver`'s `units` and head sizes are not built yet.

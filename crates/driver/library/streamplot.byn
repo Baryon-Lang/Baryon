@@ -431,6 +431,8 @@ def draw_streams[R: RendererBase](
         tip_y = view.to_y(Array([0.5 * (streams.y[k] + streams.y[k + 1])]))[0]
         if not isfinite(px[k] + py[k] + tip_x + tip_y):
             continue  # no place on a logarithmic axis
+        if streams.mapped >= 0 and not isfinite(images[streams.mapped].data[0, k]):
+            continue  # no color, as the piece it stands on
         width = streams.widths[0 if even else k]
         color = streams.color.copy() if streams.mapped < 0 else colors[k].copy()
         path = without_ends(connect(px[k], py[k], tip_x, tip_y, 0.0), GAP, GAP)
