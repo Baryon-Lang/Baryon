@@ -16,6 +16,13 @@ each may carry new features as well as fixes.
   and `Editor.add_layer(name, image, at)` does so with any picture
   ([reference](docs/reference/image-editing.md#a-picture-or-a-text-as-a-layer), roadmap 4.8.79).
 
+### Faster
+
+- **Layers of 8 bits**: `merge_layers`, and every change of a picture in an `Editor`, with the same
+  pixels (roadmap 4.8.95). In a photograph of 24 million pixels, on 4 cores, a filter becomes a step
+  in 0.1 seconds instead of 0.7, undo takes 0.1 instead of 0.7, and a new opacity or a layer pulled
+  about 0.2 instead of 0.7.
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

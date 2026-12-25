@@ -290,7 +290,10 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
             elif deed == 9:
                 editor.choose(draw.randrange(len(editor.layers)))
                 mode = Blend(draw.randrange(33))
-                editor.change_look(Look(draw.random(), mode, draw.random() < 0.8, False))
+                # Some as in a file of GIMP 2.8, which are put together in another way.
+                is_older = mode == Blend.NORMAL or mode == Blend.OVERLAY or mode == Blend.SCREEN
+                is_older = is_older or mode == Blend.HARD_LIGHT or mode == Blend.GRAIN_MERGE
+                editor.change_look(Look(draw.random(), mode, draw.random() < 0.8, is_older))
         last = editor.flat.copy()
         wrong += 0 if is_whole(editor) else 1
         while editor.can_undo:

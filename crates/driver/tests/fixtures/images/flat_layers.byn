@@ -1,0 +1,64 @@
+"""The short way that `merge_layers` takes for plain layers of 8 bits, beside the one for any stack
+(roadmap 4.8.95). Both must give the same."""
+
+import random
+
+from images import Image
+from images.layers import Blend, Composite, Layer, merge_layers
+from images.selections import Selection
+
+
+def picture(numbers: InOut[random.Random], width: int, height: int) -> Raises[Image, ValueError]:
+    """A picture of random samples: a quarter of it clear, half of it opaque."""
+    pixels: Array[u8, 3] = Array.zeros((height, width, 4), u8)
+    for row in range(height):
+        for column in range(width):
+            for channel in range(4):
+                pixels[row, column, channel] = u8(numbers.randint(0, 255))
+            kind = numbers.randint(0, 3)
+            if kind < 3:
+                pixels[row, column, 3] = u8(0) if kind == 0 else u8(255)
+    return Image.fromarray(pixels)
+
+
+def agree(layers: InOut[list[Layer]], size: tuple[int, int]) -> Raises[bool, ValueError]:
+    """Whether `layers` make the same picture both ways."""
+    short = merge_layers(layers, size)
+    # A hidden layer with a mask changes nothing, but such a stack takes the long way.
+    mask = Selection.from_array(Array.zeros((1, 1), f32))
+    layers.append(Layer(Image.new("RGB", (1, 1)), mask=mask, visible=False))
+    long = merge_layers(layers, size)
+    return short.mode == long.mode and bool((short.to_array(u8) == long.to_array(u8)).all())
+
+
+def main() -> Raises[None, ValueError]:
+    numbers = random.Random(5)
+    composites = [Composite.UNION, Composite.BACKDROP, Composite.LAYER, Composite.INTERSECTION]
+    right = 0
+    for run in range(330):
+        layers: list[Layer] = []
+        for k in range(numbers.randint(1, 4)):
+            image = picture(numbers, numbers.randint(1, 12), numbers.randint(1, 12))
+            if numbers.randint(0, 3) == 0:
+                image = image.convert("RGB")
+            layer = Layer(image, at=(numbers.randint(-6, 6), numbers.randint(-6, 6)))
+            if numbers.randint(0, 1) == 0:
+                layer.mode = Blend(run % 33)
+            if numbers.randint(0, 1) == 0:
+                layer.opacity = 0.1 * f64(numbers.randint(0, 10))
+            if numbers.randint(0, 2) == 0:
+                layer.composite = composites[numbers.randint(0, 3)]
+            layer.visible = numbers.randint(0, 5) != 0
+            layers.append(layer)
+        right += int(agree(layers, (numbers.randint(1, 12), numbers.randint(1, 12))))
+    print(right)
+    # So large that what a mode makes of two bytes is worked out once for each pair of them.
+    wide = Image.new("RGBA", (1000, 501))
+    spots = picture(numbers, 40, 30)
+    for across in range(0, 1000, 40):
+        for down in range(0, 501, 30):
+            wide.paste(spots, (across, down))
+    for mode in [Blend.SCREEN, Blend.MULTIPLY, Blend.SOFT_LIGHT, Blend.DIVIDE, Blend.LUMINANCE]:
+        layers = [Layer(wide), Layer(wide, mode, 0.7, at=(7, 5)), Layer(wide, mode, at=(-9, 3))]
+        layers[2].composite = Composite.INTERSECTION
+        print(mode, agree(layers, wide.size))
