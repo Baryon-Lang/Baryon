@@ -153,6 +153,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [`odeint`](odeint.md) | SciPy's older solver, LSODA: its arguments, stiff equations and Jacobians with a band |
 | [Interpolation](interpolation.md) | The `interpolate` module: SciPy's `CubicSpline` with its four `bc_type` names, `PchipInterpolator`, `Akima1DInterpolator` and `PPoly`, with their derivatives, antiderivatives and integrals, with SciPy's bits |
 | [FITPACK splines](fitpack-splines.md) | `splrep`, `splev`, `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: FITPACK's smoothing splines with SciPy's bits, their methods, the errors and the differences from SciPy |
+| [Known slopes, and one polynomial through every point](interpolation-polynomials.md) | `CubicHermiteSpline`, `BarycentricInterpolator` and `KroghInterpolator` of the `interpolate` module: when to use which, how a polynomial goes wrong, and the differences from SciPy |
 | [Grid interpolation](grid-interpolation.md) | `RegularGridInterpolator` and `interpn`: data on a 2-D grid interpolated linearly or by the nearest point, with SciPy's bits, the errors and the differences from SciPy |
 | [Smooth curves](spline-curves.md) | `splprep`, a smooth curve through points of a plane or of space; `roots` and `solve`, where a spline takes a value; `splint`, `sproot` and `spalde`; `make_splrep` and `generate_knots` |
 | [Smooth surfaces](smooth-surfaces.md) | `bisplrep` and `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline`: a smooth surface near readings at scattered points |

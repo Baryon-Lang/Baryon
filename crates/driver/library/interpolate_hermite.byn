@@ -181,3 +181,17 @@ def _akima_slopes(x: Array[f64, 1], y: Array[f64, 1], modified: bool) -> Array[f
         if weights > 1e-9 * largest:
             t[i] = m[i + 1] + f2[i] / weights * (m[i + 2] - m[i + 1])
     return t
+
+
+def pchip_interpolate(
+    xi: Array[f64, 1], yi: Array[f64, 1], x: f64, der: int = 0, axis: int = 0
+) -> f64:
+    """`PchipInterpolator(xi, yi)`, or its `der`-th derivative, at `x` (roadmap 3.21.14)."""
+    return PchipInterpolator(xi, yi, axis)(x, der)
+
+
+def pchip_interpolate(
+    xi: Array[f64, 1], yi: Array[f64, 1], x: Array[f64, 1], der: int = 0, axis: int = 0
+) -> Array[f64, 1]:
+    """The same at each point of `x`, in a new array."""
+    return PchipInterpolator(xi, yi, axis)(x, der)

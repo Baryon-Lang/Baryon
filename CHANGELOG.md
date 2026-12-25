@@ -5,6 +5,16 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- `interpolate` has `CubicHermiteSpline`, the cubics through points whose slopes you know, and
+  `BarycentricInterpolator` and `KroghInterpolator`, the one polynomial through every point with its
+  derivatives, and `barycentric_interpolate`, `krogh_interpolate` and `pchip_interpolate`, which do
+  the work in one call. The names and results are SciPy's
+  ([reference](docs/reference/interpolation-polynomials.md), roadmap 3.21.14).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
