@@ -1,6 +1,7 @@
-//! The functions of `docs/reference/numpy-functions.md` (roadmap 1.14.47 and 1.14.63), `Array.eye`,
-//! `Array.roll`, `Array.gradient` and the others: each prints what `NumPy` 2.5.5 prints for the same arguments,
-//! the page's examples run, and arguments that cannot be are panics with `NumPy`'s messages.
+//! The functions of `docs/reference/numpy-functions.md` (roadmap 1.14.47, 1.14.63 and 1.14.64),
+//! `Array.eye`, `Array.roll`, `Array.gradient` and the others: each prints what `NumPy` 2.5.5
+//! prints for the same arguments, the page's examples run, and arguments that cannot be are panics
+//! with `NumPy`'s messages.
 
 use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};
@@ -70,7 +71,7 @@ fn the_examples_of_the_page_run() -> io::Result<()> {
             .collect()
     };
     let (programs, outputs) = (blocks("```python\n"), blocks("```text\n"));
-    assert_eq!((programs.len(), outputs.len()), (3, 3));
+    assert_eq!((programs.len(), outputs.len()), (4, 4));
     for (index, (program, output)) in programs.iter().zip(outputs).enumerate() {
         prints(&format!("numpy-functions-example-{index}"), program, output)?;
     }
@@ -106,6 +107,36 @@ fn arguments_that_cannot_be_panic_as_numpy_raises() -> io::Result<()> {
             "roll-axis",
             "Array.roll(Array.eye(2), 1, 2)",
             "axis 2 is out of bounds for array of dimension 2",
+        ),
+        (
+            "diff-negative",
+            "Array.diff(a, -1)",
+            "order must be non-negative but got -1",
+        ),
+        (
+            "diff-axis",
+            "Array.diff(Array.eye(2), axis=2)",
+            "axis 2 is out of bounds for array of dimension 2",
+        ),
+        (
+            "repeat-counts",
+            "Array.repeat(a, Array([1, 2]))",
+            "operands could not be broadcast together with shape (3,) (2,)",
+        ),
+        (
+            "pad-negative",
+            "Array.pad(a, (1, -1))",
+            "index can't contain negative values",
+        ),
+        (
+            "pad-mode",
+            "Array.pad(a, 1, \"mirror\")",
+            "mode 'mirror' is not supported",
+        ),
+        (
+            "polyder-negative",
+            "Array.polyder(a, -1)",
+            "Order of derivative must be positive (see polyint)",
         ),
         (
             "digitize-order",

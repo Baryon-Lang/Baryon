@@ -1,7 +1,7 @@
 # NumPy's functions of arrays
 
 The functions a script in physics or data analysis reaches for beside arithmetic, under NumPy's
-names and with its results (roadmap 1.14.47 and 1.14.63). `np.roll(a, 1)` is `Array.roll(a, 1)`, as every NumPy
+names and with its results (roadmap 1.14.47, 1.14.63 and 1.14.64). `np.roll(a, 1)` is `Array.roll(a, 1)`, as every NumPy
 function on [arrays](arrays.md) is called through `Array`. Each gives a new array, and costs one
 pass over it, unless the table says otherwise. `T` is any type of number, `complex128` included.
 
@@ -14,8 +14,12 @@ pass over it, unless the table says otherwise. `T` is any type of number, `compl
 | `Array.fill_diagonal(m, value)` | Nothing: writes `value` on the diagonal of `m` itself |
 | `Array.triu(m, k)`, `Array.tril(m, k)` | `m` with zeros below, or above, its diagonal `k` |
 | `Array.outer(a, b)`, `Array.kron(a, b)` | Every product `a[i] * b[j]`; the Kronecker product of two lines or two matrices |
-| `Array.tile(a, n)`, `Array.repeat(a, n)` | A line `n` times over, or each of its elements `n` times |
-| `Array.roll(a, shift, axis=k)` | The elements moved `shift` places, those past the end coming in at the front; of one to three dimensions |
+| `Array.tile(a, n)`, `Array.tile(a, (down, across))` | A line or a matrix `n` times beside itself, or so many times below and beside itself |
+| `Array.repeat(a, n)`, `Array.repeat(a, counts)` | Each element of a line `n` times, or as often as its number in the array `counts` says |
+| `Array.repeat(m, n, axis=k)`, `Array.repeat(m, counts, axis=k)` | The same of the rows of a matrix for axis 0, or of its columns for axis 1; without an axis, of its elements in one line |
+| `Array.pad(a, n, mode)`, `Array.pad(a, (before, after), mode)`, `Array.pad(m, ((top, bottom), (left, right)), mode)` | `a` with a border: `"constant"`, zeros or `constant_values=`, or the elements that `"edge"`, `"reflect"`, `"symmetric"` or `"wrap"` puts there |
+| `Array.diff(a, n, axis=k)` | The differences of neighbours, `n` times over; of one to three dimensions, along the last axis unless `axis` says otherwise |
+| `Array.roll(a, shift, axis=k)`, `Array.roll(a, (2, -1), axis=(0, 1))` | The elements moved `shift` places, those past the end coming in at the front; of one to three dimensions, along one axis or two |
 | `Array.gradient(f, h)`, `Array.gradient(f, x)` | The slope of `f`, measured `h` apart or at the points `x` |
 | `Array.gradient(m, y, x)`, `Array.gradient(m, h, axis=k)` | The slopes of a matrix down its columns and along its rows, two arrays; or one of them |
 | `Array.bincount(x, weights, minlength=n)` | How often each whole number occurs in `x`, or the sum of the `weights` beside it |
@@ -30,6 +34,8 @@ pass over it, unless the table says otherwise. `T` is any type of number, `compl
 | `Array.convolve(a, v, mode)` | The sums of `a[i] * v[k - i]`: all of them, `"full"`, or `"same"` or `"valid"` |
 | `Array.correlate(a, v, mode)` | The sums of `a[k + i] * v[i]`, with the conjugate of a complex `v`: `"valid"`, or `"same"` or `"full"` |
 | `Array.roots(p)` | Where the polynomial `p`, highest power first, is 0 |
+| `Array.polyder(p, m)`, `Array.polyint(p, m, k)` | The coefficients of the `m`-th derivative of `p`, or of its integral with `k` as the constant |
+| `Array.polyadd(p, q)`, `Array.polysub(p, q)`, `Array.polymul(p, q)` | The coefficients of the sum, the difference and the product of two polynomials |
 | `mask.mean()` | The part of an array of `bool`s that is `True` |
 
 `Array.polyfit(x, y, deg, cov=True)` gives the covariance matrix of the coefficients too: see
@@ -126,6 +132,32 @@ sort both arrays, unless `assume_unique=True` says that neither holds a number t
 `correlate` cost `len(a) * len(v)` products: for two long arrays
 [`fftconvolve`](signal-spectra.md) of `signal` costs far less.
 
+## An example: a boundary around a grid
+
+`pad` with `mode="edge"` puts a border around a grid that holds the value next to it, so that no heat
+flows out, and `diff` of the second order then gives how fast each cell warms.
+
+```python
+def main() -> None:
+    warmth = Array([[0.0, 0.0, 4.0], [0.0, 8.0, 0.0]])
+    inside = Array.pad(warmth, 1, mode="edge")
+    change = Array.diff(inside, 2, axis=0)[:, 1:-1] + Array.diff(inside, 2, axis=1)[1:-1, :]
+    print(change)
+    print(change.sum())
+
+    path = Array([1.0, -3.0, 0.0])
+    print(Array.polyder(path), Array.polyint(path, k=2.0))
+    print(Array.repeat(Array([1.5, 2.5]), Array([3, 1])))
+```
+
+```text
+[[  0.  12.  -8.]
+ [  8. -24.  12.]]
+0.0
+[ 2. -3.] [ 0.33333333 -1.5         0.          2.        ]
+[1.5 1.5 1.5 2.5]
+```
+
 ## What differs from NumPy
 
 - `Array.roots` always gives complex numbers, since a type is known before the program runs; NumPy
@@ -148,5 +180,7 @@ sort both arrays, unless `assume_unique=True` says that neither holds a number t
   number, a line or a matrix and looks in a line; `return_indices` of `intersect1d` is not built.
 - The last bits of a float sum of `convolve` or `correlate` can differ from NumPy's, which depend on
   the machine.
-- Not built yet: `roll` by several axes at once, `repeat` with a count for each element, `tile` and
-  `repeat` of matrices.
+- The counts of `repeat` are an array, `Array([3, 1])`, and not a list. `k` of `polyint` is one
+  number for every constant.
+- Not built yet: `prepend` and `append` of `diff`, `roll` along three axes at once, `repeat`, `tile`
+  and `pad` of three dimensions, and the modes of `pad` that work out a border, such as `"mean"`.

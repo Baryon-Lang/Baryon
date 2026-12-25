@@ -13,6 +13,10 @@ each may carry new features as well as fixes.
   `fmax`, `fmin`, `nan_to_num`, `isin`, `intersect1d`, `union1d`, `setdiff1d`, `setxor1d`,
   `digitize`, `convolve` and `correlate`, with NumPy's results ([NumPy's functions of
   arrays](docs/reference/numpy-functions.md), roadmap 1.14.63).
+- **`Array.pad`, `Array.diff(a, n, axis)` and more of NumPy's arguments**: `roll` along two axes,
+  `repeat` with a count for each element, `repeat` and `tile` of matrices, and `polyder`, `polyint`,
+  `polyadd`, `polysub` and `polymul` ([NumPy's functions of
+  arrays](docs/reference/numpy-functions.md), roadmap 1.14.64).
 
 ## 1.0.0: programs that keep building
 
