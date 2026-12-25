@@ -216,6 +216,7 @@ mod slice_values;
 mod sort_keys;
 mod source_order;
 mod spread_calls;
+mod star_targets;
 mod start;
 mod statement_exclusive;
 mod statements;

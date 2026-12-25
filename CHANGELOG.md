@@ -85,6 +85,8 @@ each may carry new features as well as fixes.
   written ([#3191](https://github.com/Baryon-Lang/Baryon/issues/3191)), and
   `frames[at()]["v"] = column()` computes the column before `at()`, as Python does
   ([#3192](https://github.com/Baryon-Lang/Baryon/issues/3192), found by Claude, roadmap 1.9.2248).
+- Names in brackets, `[a, b] = pair`, passed `baryon check` and stopped the build. They build in an
+  assignment, a `for` loop, a comprehension and inside other names (#3279, found by Claude).
 
 ### Python's modules
 
@@ -291,6 +293,9 @@ each may carry new features as well as fixes.
 - `signal` has `iirnotch` and `iirpeak`, filters that take out one tone or pass it alone, `iircomb`
   for the tone and its overtones, and `group_delay`, how late a filter passes each frequency, with
   SciPy's names and results ([reference](docs/reference/signal-filters.md#one-tone), roadmap 3.36.9).
+- [Star targets](docs/reference/collection-types.md#star-targets), `first, *rest = items`, as in
+  Python: the star's name takes the items the others leave, as a new list. The value is a list, an
+  array of rank 1 or a tuple. A star in a `for` loop or inside other names is not built yet.
 
 ## 1.0.0: programs that keep building
 
