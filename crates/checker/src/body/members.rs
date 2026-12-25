@@ -5,6 +5,7 @@
 use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
+use super::paths::is_path_property;
 use crate::embed::{self, Lookup, Own};
 use crate::outline::{Base, Kind, outline};
 use crate::properties::is_property;
@@ -118,7 +119,7 @@ impl<'db> Body<'db> {
             return ty;
         }
         let name = name.as_str();
-        if self.is_path(base) {
+        if self.is_path(base) && !is_path_property(name) {
             return self.path_attribute(node, name);
         }
         if let Some(ty) = self.netcdf_attribute(node, base, name) {
