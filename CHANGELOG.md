@@ -345,6 +345,9 @@ each may carry new features as well as fixes.
   `glob.glob(pattern, root_dir=folder)`**, as in Python
   ([Paths and directories](docs/reference/files-and-processes.md#paths-and-directories), roadmap
   1.7.160).
+- `NDDataRef`, an image with or without a unit that adds, subtracts, multiplies, divides and slices
+  as `CCDData` does; `UnknownUncertainty`; and `uncertainty.represent_as(VarianceUncertainty)`
+  ([reference](docs/reference/astrobaryon-nddata.md#images-without-a-unit), roadmap 4.2.15.9).
 
 ## 1.0.0: programs that keep building
 

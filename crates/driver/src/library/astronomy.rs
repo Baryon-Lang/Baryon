@@ -124,6 +124,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_nddata_ccd_slice",
     "astrobaryon_nddata_cutout",
     "astrobaryon_nddata_data",
+    "astrobaryon_nddata_ref",
     "astrobaryon_nddata_utils",
     "astrobaryon_stats_axis",
     "astrobaryon_stats_bayesian_counts",
