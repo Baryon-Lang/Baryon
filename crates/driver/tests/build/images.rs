@@ -279,6 +279,42 @@ mode L has 1 samples a pixel
     Ok(())
 }
 
+/// Rectangles with round corners cover Pillow's pixels, in each kind of colour, also those that Pillow
+/// refuses to draw, and a wrong call leaves the picture as it was.
+#[test]
+fn rounded_rectangles_are_pillows() -> io::Result<()> {
+    let found = printed(
+        "images-rounded",
+        include_str!("../fixtures/images/rounded.byn"),
+        &[("rounded.txt", include_str!("../fixtures/images/rounded.txt"))],
+    )?;
+    let expected = "\
+644 shapes cover Pillow's pixels
+[0] [255] [0]
+[0, 0, 0] [255, 165, 0] [0, 0, 128]
+[0, 0, 0] [4, 5, 6] [1, 2, 3]
+[0, 0, 0] [7, 8, 9] [1, 2, 3]
+[0, 0, 0, 0] [5, 6, 7, 8] [1, 2, 3, 4]
+[0, 0, 0, 0] [9, 9, 9, 9] [1, 2, 3, 4]
+[[0 0 1 1 1 1 1 1 1]
+ [0 1 1 1 1 1 1 1 1]
+ [1 1 1 1 1 1 1 1 1]
+ [1 1 1 1 1 1 1 1 1]
+ [1 1 1 1 1 1 1 1 1]
+ [0 1 1 1 1 1 1 1 1]
+ [0 0 1 1 1 1 1 1 1]]
+x1 must be greater than or equal to x0
+y1 must be greater than or equal to y0
+radius must be >= 0
+radius must be >= 0
+width must be >= 0
+unknown color specifier: 'nocolor'
+a round corner is part of a circle less than 46340 pixels wide
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// 617 lines, rectangles and ellipses cover Pillow's pixels, 632 colours give Pillow's samples, and
 /// `offset` brings back on one side what leaves on the other. Wrong colours, boxes and widths raise
 /// an error and draw nothing.

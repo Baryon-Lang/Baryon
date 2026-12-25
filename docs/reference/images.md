@@ -658,6 +658,10 @@ writes on it:
 - `image.rectangle(box, fill, outline, width)` takes the left, upper, right and lower edge. Unlike
   in `crop`, all four are part of the shape. `fill` colours the whole and `outline` a border
   `width` pixels wide. With neither, the border is white.
+- `image.rounded_rectangle(box, radius, fill, outline, width, corners=...)` draws the same with round
+  corners, each a quarter of a circle of `radius` pixels, or of half the shorter side when that is
+  less. `corners=(True, True, False, False)` rounds only the upper two: they are named from the
+  upper left one clockwise.
 - `image.ellipse(box, fill, outline, width)` draws the ellipse that touches the four edges, a
   circle when the box is square. It is at most 46340 pixels wide and high.
 - `image.arc(box, start, end, fill, width)` draws a part of the outline of that ellipse, from one
@@ -925,6 +929,8 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   for grey too, and `getcolors` puts the most frequent colour first, where Pillow promises no order.
 - **A clear `fillcolor` of `rotate` is what was asked for.** Pillow changes its colours when it is
   neither opaque nor turned with `NEAREST`.
+- **`rounded_rectangle` draws every shape.** Pillow raises an error when some corners are straight and
+  the round ones fill a side.
 - **There is no `show`.** Save the picture and open the file in a viewer.
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`

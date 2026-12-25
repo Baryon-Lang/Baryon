@@ -31,8 +31,8 @@ from os import ErrorKind
 from pathlib import Path
 
 from gif_write import GifFrame, gif_file
-from images_arcs import arc_spans, check_angles, check_corners, chord_spans
-from images_arcs import outlined_polygon, pie_spans
+from images_arcs import arc_spans, check_angles, check_corners, check_radius, chord_spans
+from images_arcs import outlined_polygon, pie_spans, rounded_spans
 from images_counts import box_of, counted
 from images_depth import (
     from_byte,
@@ -59,7 +59,7 @@ from images_paste import cut, put, put_channel, put_through, repeated
 from images_pillow import byte_as_number, laid_over, mixed, reduced, tallied, word_as_number
 from images_resample import Resampling as Resampling
 from images_resample import divided, fitted, multiplied, part_of, resized, whole_of
-from images_shapes import Span, check_box, check_ellipse, check_outline, check_place
+from images_shapes import LONGEST, Span, check_box, check_ellipse, check_outline, check_place
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
 from images_turn import Pivot, moved, rotated, turned
@@ -1289,6 +1289,88 @@ class Image(Struct):
         check_box(xy, width)
         self._draw_box(xy, None, self._ink(outline), width, rectangle_spans)
 
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64 = 0.0,
+        fill: str | None = None, outline: str | None = None, width: int = 1,
+        *, corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Draws the rectangle `xy` with round corners, each a quarter of a circle of `radius`
+        pixels, or of half the shorter side when that is less. `corners` says which are round: upper
+        left, upper right, lower right and lower left, all of them without it. The other arguments
+        are those of `rectangle`. The edge is not smoothed.
+
+        # Errors
+
+        `ValueError` as for `rectangle`, for a radius below 0, and for one of 23170 pixels or
+        more in a rectangle that large.
+        """
+        inside: Image | None = None
+        rim: Image | None = None
+        if fill is not None:
+            inside = self._ink(fill)
+        if outline is not None:
+            rim = self._ink(outline)
+        elif fill is None:
+            rim = self._ink("white")
+        self._draw_rounded(xy, radius, corners, inside, rim, width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        fill: int, outline: int | None = None, width: int = 1,
+        *, corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_rounded(xy, radius, corners, self._ink(fill), rim, width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        *, outline: int, width: int = 1,
+        corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with the one sample of a grey picture's colour."""
+        self._draw_rounded(xy, radius, corners, None, self._ink(outline), width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        fill: tuple[int, int, int], outline: tuple[int, int, int] | None = None, width: int = 1,
+        *, corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_rounded(xy, radius, corners, self._ink(fill), rim, width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        *, outline: tuple[int, int, int], width: int = 1,
+        corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green and blue, opaque in a mode with alpha."""
+        self._draw_rounded(xy, radius, corners, None, self._ink(outline), width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        fill: tuple[int, int, int, int], outline: tuple[int, int, int, int] | None = None,
+        width: int = 1, *, corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_rounded(xy, radius, corners, self._ink(fill), rim, width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        *, outline: tuple[int, int, int, int], width: int = 1,
+        corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green, blue and alpha."""
+        self._draw_rounded(xy, radius, corners, None, self._ink(outline), width)
+
     def ellipse(
         self: InOut[Self], xy: tuple[int, int, int, int], fill: str | None = None,
         outline: str | None = None, width: int = 1,
@@ -1991,6 +2073,24 @@ class Image(Struct):
         self._draw_shape(
             fill, outline, [] if fill is None else spans(box, angles, None, size),
             [] if outline is None else spans(box, angles, width, size),
+        )
+
+    def _draw_rounded(
+        self: InOut[Self], box: tuple[int, int, int, int], radius: f64,
+        corners: tuple[bool, bool, bool, bool] | None, fill: Image | None, outline: Image | None,
+        width: int,
+    ) -> Raises[None, ValueError]:
+        """The same for a rectangle with round corners, all four when `corners` is `None`."""
+        check_box(box, width)
+        check_radius(radius)
+        across = min(f64(box[2] - box[0]), f64(box[3] - box[1]), radius * 2.0)
+        if across >= f64(LONGEST):
+            raise ValueError(f"a round corner is part of a circle less than {LONGEST} pixels wide")
+        rounds = (True, True, True, True) if corners is None else corners
+        size = (self.height, self.width)
+        self._draw_shape(
+            fill, outline, [] if fill is None else rounded_spans(box, radius, rounds, None, size),
+            [] if outline is None else rounded_spans(box, radius, rounds, width, size),
         )
 
     def _draw_polygon(
