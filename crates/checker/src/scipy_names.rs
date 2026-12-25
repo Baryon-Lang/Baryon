@@ -121,15 +121,7 @@ fn interpolate_note(member: &str) -> Option<&'static str> {
         "splder" => "read the slope off the spline: `splev(x, tck, der=1)`",
         "splantider" => "`splint(a, b, tck)` gives the integral between two points",
         "pchip" => "it has a longer name: `PchipInterpolator`",
-        "pchip_interpolate" => "write `PchipInterpolator(x, y)(xi)`",
-        "lagrange"
-        | "BarycentricInterpolator"
-        | "KroghInterpolator"
-        | "barycentric_interpolate"
-        | "krogh_interpolate" => {
-            "one polynomial through many points swings between them; write \
-             `CubicSpline(x, y)(xi)`"
-        }
+        "lagrange" => "write `BarycentricInterpolator(x, y)`, which keeps more digits",
         _ => return None,
     })
 }
