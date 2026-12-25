@@ -175,7 +175,7 @@ first part says what each status means and how the list is checked.
 | `UFUNC_HELPERS` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `UNSUPPORTED_UFUNCS` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `Unicode` | Coming | Roadmap 4.2.3: unit text formats |
-| `Unit` | Coming | Roadmap 4.2.3: units parsed from text or made at run time |
+| `Unit` | Mapped | [`u.Unit("km / s")`](units.md#units-written-as-text), for text written in the program; text the running program finds is roadmap 4.2.3 |
 | `UnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `UnitConversionError` | Mapped | [`UnitConversionError`](astrobaryon-units.md#equivalencies), raised by a conversion with `equivalencies=`; elsewhere a mismatched unit is a compile error |
 | `UnitLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
@@ -296,24 +296,24 @@ first part says what each status means and how the list is checked.
 | `Pixel2WorldTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `PowerDistStretch` | Mapped | [`PowerDistStretch`](astrobaryon-visualization.md) |
 | `PowerStretch` | Mapped | [`PowerStretch`](astrobaryon-visualization.md) |
-| `Quadrangle` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `Quadrangle` | Mapped | [`Quadrangle`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
 | `RectangularFrame` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `RectangularFrame1D` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `SimpleNorm` | Mapped | [`SimpleNorm`](astrobaryon-visualization.md) |
 | `SinhStretch` | Mapped | [`SinhStretch`](astrobaryon-visualization.md) |
-| `SphericalCircle` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `SphericalCircle` | Mapped | [`SphericalCircle`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
 | `Spine` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `SqrtStretch` | Mapped | [`SqrtStretch`](astrobaryon-visualization.md) |
 | `SquaredStretch` | Mapped | [`SquaredStretch`](astrobaryon-visualization.md) |
 | `SymmetricInterval` | Mapped | [`SymmetricInterval`](astrobaryon-visualization.md) |
 | `WCSAxes` | Mapped | [`WCSAxes`](astrobaryon-sky-axes.md), of `astrobaryon.visualization.wcsaxes` |
 | `WCSAxesSubplot` | Not provided | AstroPy's older name for `WCSAxes`; [`WCSAxes`](astrobaryon-sky-axes.md) is the one here |
-| `WCSPixel2WorldTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `WCSWorld2PixelTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `WCSPixel2WorldTransform` | Mapped | [`WCSPixel2WorldTransform`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
+| `WCSWorld2PixelTransform` | Mapped | [`WCSWorld2PixelTransform`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
 | `World2PixelTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `ZScaleInterval` | Mapped | [`ZScaleInterval`](astrobaryon-visualization.md) |
-| `add_beam` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `add_scalebar` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `add_beam` | Mapped | [`add_beam`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
+| `add_scalebar` | Mapped | [`add_scalebar`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
 | `astropy_mpl_style` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `astropy_mpl_style_1` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `auto_assign_coord_positions` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |

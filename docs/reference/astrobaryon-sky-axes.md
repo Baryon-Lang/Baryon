@@ -84,6 +84,66 @@ Of the two ways to share out the edges, right ascension below or at the left, th
 one that shows more labels. Ticks and labels the program sets itself, with `set_xticks`,
 `set_ylabel` and the like, stay as they are.
 
+## Circles, fields, the beam and a scale bar
+
+`SphericalCircle` is every point a given angle away from a position, which most projections
+squeeze or shear, and `Quadrangle` the field between two right ascensions and two declinations,
+whose sides bend with the grid. `add_beam` draws the beam of a radio telescope in a corner, and
+`add_scalebar` a bar of a known angle:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.visualization.wcsaxes import (
+    Quadrangle, SphericalCircle, WCSAxes, add_beam, add_scalebar,
+)
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = Array([266.4, -28.9])
+    wcs.wcs.crpix = Array([150.5, 100.5])
+    wcs.wcs.cdelt = Array([-0.01, 0.01])
+    ax = WCSAxes(wcs)
+    ax.imshow(Array.zeros((200, 300)))
+    circle = SphericalCircle(
+        (266.4 * u.deg, -29.1 * u.deg), 9.0 * u.arcmin, edgecolor="yellow", facecolor="none",
+        transform=ax.get_transform("fk5"),
+    )
+    ax.add_patch(circle)
+    field = Quadrangle(
+        (266.6 * u.deg, -28.6 * u.deg), 0.5 * u.deg, 0.25 * u.deg, edgecolor="w",
+        facecolor="none", transform=ax.get_transform("icrs"),
+    )
+    ax.add_patch(field)
+    add_beam(ax, major=0.2 * u.deg, minor=6.0 * u.arcmin, angle=30.0, frame=True)
+    add_scalebar(ax, 0.5 * u.deg, label="30 arcmin", color="w")
+    ax.savefig("center.svg")
+```
+
+| Name | What it does |
+| --- | --- |
+| `SphericalCircle(center, radius, resolution=100, *, transform, ...)` | The circle of `radius` about `center`, a pair of angles or a `SkyCoord`, as a polygon of `resolution` sides for `ax.add_patch` |
+| `Quadrangle(anchor, width, height, resolution=100, *, transform, ...)` | The field from the corner `anchor`, `width` in longitude and `height` in latitude, with `resolution` points a side |
+| `ax.get_transform(frame)` | What `transform` takes: the way from positions in `"icrs"`, `"fk5"`, `"galactic"` or any other frame `SkyCoord` knows by name to the plot's pixels, or from the system's own coordinates with `"world"`. `ValueError` for another name |
+| `add_beam(ax, *, major, minor, angle, corner="bottom left", frame=False, borderpad=0.4, pad=0.5, ...)` | An ellipse `major` by `minor`, turned `angle` from north through east, as quantities or as numbers of degrees |
+| `add_beam(ax, header, ...)` | The same from a header's `BMAJ`, `BMIN` and `BPA`; `KeyError` without one of them |
+| `add_scalebar(ax, length, label="", corner="bottom right", frame=False, borderpad=0.4, pad=0.5, *, color="black", size_vertical=0.0, label_top=False)` | A bar as long as the angle `length`, a quantity or a number of degrees, with `label` under it or, with `label_top`, over it |
+| `WCSWorld2PixelTransform(wcs)`, `WCSPixel2WorldTransform(wcs)` | The two ways between a system's coordinates and its pixels: `transform` takes and gives an array of two columns, `inverted()` the other way |
+
+The `...` of the first five are byplot's for any patch: `fill`, `color`, `edgecolor`, `facecolor`,
+`linewidth` and `alpha`, with `"none"` for no edge or no face. `corner` is `"top"`, `"bottom"`,
+`"left"`, `"right"`, or two of them, such as `"top left"`; another name stops the program.
+`frame=True` puts a white box behind. `borderpad` and `pad` are the spaces outside and inside that
+box, in font sizes of 10 points. The beam and the bar keep to their corners when the limits or
+the figure change, and grow and shrink with the image. Both take the size of a pixel at the
+system's reference position, as AstroPy's do, so they are a little wrong on an image whose scale
+changes, and on one with pixels that are not square.
+
+A `SkyCoord` as a `center` is taken as it stands, as AstroPy takes it: give `transform` the frame
+the coordinate is in, or move it there first with `transform_to`.
+
 ## A figure of several plots
 
 A byplot `Figure` holds plain `Axes`. Finish a sky plot and hand it over:
@@ -120,7 +180,11 @@ part of a grid line that the plot shows goes into the file, about 10 kB a line i
 | Minor ticks, `set_ticks(values)` | Not built | |
 | `ax.plot(..., transform=ax.get_transform("fk5"))` | `ax.plot_coord(coordinates)` | A position is a `SkyCoord` in its own frame |
 | `scatter_coord` of one position | A `SkyCoord` of an array of one | |
-| `EllipticalFrame`, `ax.get_coords_overlay`, image cubes, `Quadrangle`, `SphericalCircle`, `add_beam`, `add_scalebar` | Not built | |
+| `Quadrangle((266.0, -28.9) * u.deg, ...)` | `Quadrangle((266.0 * u.deg, -28.9 * u.deg), ...)` | A pair of quantities, each with its unit; `SphericalCircle` too |
+| `SphericalCircle(...)` without `transform`, `vertex_unit=` | `transform` is needed | The shape is made in pixels; angles are in degrees |
+| `ax.get_transform(other_wcs)`, `ax.get_transform("pixel")` | Not built | Draw in pixels with `Circle`, `Rectangle` and the rest of byplot |
+| `add_beam(ax, header=header)` | The same, or `add_beam(ax, header)` | `fontproperties` and `fill_bar` of `add_scalebar` are not built |
+| `EllipticalFrame`, `ax.get_coords_overlay`, image cubes | Not built | |
 | A plain axis beside a sky axis | `ValueError` | |
 | Helioprojective axes in arcseconds from -180 to 180 | In degrees from 0 to 360 | `set_major_formatter("s")` writes arcseconds |
 
@@ -131,4 +195,6 @@ part of a grid line that the plot shows goes into the file, about 10 kB a line i
 from a fifth of an arcsecond of sky to all of it, turned, across the pole and across 0ʰ, in Galactic
 coordinates, with the declination first, and with chosen formats, counts and steps. Every label is
 AstroPy's, on the edge AstroPy puts it when it may choose between these two. Every tick and grid
-line lies within 1e-7 pixels of AstroPy's (1e-8 seen).
+line lies within 1e-7 pixels of AstroPy's (1e-8 seen). `record_shapes.py` recorded the outlines of
+three circles and a field, which agree to 1e-11 pixels, and the boxes of three beams and four scale
+bars, which lie where matplotlib's do within 0.005 points, or 0.33 with a label.

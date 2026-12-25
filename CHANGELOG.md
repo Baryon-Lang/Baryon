@@ -36,6 +36,11 @@ each may carry new features as well as fixes.
   `to_header(key=)`, axis names and titles (`CNAMEi`, `WCSNAME`), `add_stokes_axis_to_wcs`, and what
   each axis is, `w.world_axis_physical_types` and its kin and `wcs_info_str(w)` ([other
   systems](docs/reference/astrobaryon-wcs.md#the-other-systems-of-a-header), roadmap 4.2.18.66).
+- More of `astropy.visualization.wcsaxes`: `SphericalCircle` and `Quadrangle` draw a circle or a
+  box of the sky as it lies on the image, `add_beam` and `add_scalebar` put a telescope's beam and
+  a scale bar in a corner, and `ax.get_transform(frame)`, `WCSPixel2WorldTransform` and
+  `WCSWorld2PixelTransform` turn many positions between sky and pixels
+  ([reference](docs/reference/astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar), roadmap 4.2.10.5).
 
 ### Added
 
