@@ -285,6 +285,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "figure_links",
     "fits",
     "fits_ascii",
+    "fits_ascii_write",
     "fits_card_class",
     "fits_card_format",
     "fits_card_match",

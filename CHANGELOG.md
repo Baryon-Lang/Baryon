@@ -33,6 +33,10 @@ each may carry new features as well as fixes.
   roadmap 4.2.8.4).
 - `default_cosmology.get()` and `default_cosmology.validate("WMAP9")` in `astrobaryon.cosmology`
   ([Cosmology](docs/reference/astrobaryon-cosmology.md#making-a-cosmology), roadmap 4.2.8.5).
+- `fits.TableHDU.from_columns` makes a FITS text table of a list of columns with the formats `"A8"`,
+  `"I6"`, `"F8.3"`, `"E15.7"` and `"D25.17"`, each at a `start` of its own if it says one, or of the
+  columns of a binary table: AstroPy's file byte for byte, in half its time
+  ([Making an ASCII table](docs/reference/fits-tables.md#making-an-ascii-table), roadmap 4.2.5.12).
 
 ### Fixed
 
