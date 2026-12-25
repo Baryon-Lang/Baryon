@@ -336,24 +336,20 @@ error: the compiler cannot handle leaving out an `InOut` argument yet
     );
 }
 
-/// An argument of `print` that names a place lowering cannot reach yet, a part of a tuple at
-/// an index that is not a constant, is reported once: borrowing it does not compute the value
-/// again after the error.
+/// An item of a tuple at a position that is no constant is no place in the tuple: `print` borrows
+/// a temporary that a switch on the checked position fills (roadmap 1.9.2257).
 #[test]
-fn an_argument_lowering_cannot_borrow_is_reported_once() {
+fn a_tuple_item_at_a_variable_position_is_a_switch() {
     let program = "
 def show(k: i64):
     t = (1, 2)
     print(t[k])
 ";
-    assert_eq!(
-        lower(program, "show"),
-        r"error: the compiler cannot handle tuple indices that are not constants yet
- --> main.byn:4:11
-  |
-4 |     print(t[k])
-  |           ^^^^ not built yet
-  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now"
+    let lowered = lower(program, "show");
+    assert_eq!(lowered.matches("switch").count(), 1, "{lowered}");
+    assert!(
+        lowered.contains("_2.0") && lowered.contains("_2.1"),
+        "{lowered}"
     );
 }
 

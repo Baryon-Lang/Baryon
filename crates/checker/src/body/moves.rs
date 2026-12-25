@@ -196,6 +196,7 @@ impl<'db> Body<'db> {
                 // A slice of a list is a new list, and of a `str` or a text array a new one of
                 // those, as in Python; a slice of any other array is a view.
                 from_copies
+                    || self.copied_items.contains(&node)
                     || self.is_view(node)
                         && matches!(
                             ty.kind(self.db),

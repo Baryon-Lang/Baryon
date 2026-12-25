@@ -624,6 +624,7 @@ mod trait_defaults;
 mod traits;
 mod transposes;
 mod try_else;
+mod tuple_items;
 mod union_members;
 mod union_with_none;
 mod unions;

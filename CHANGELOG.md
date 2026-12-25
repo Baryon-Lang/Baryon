@@ -117,6 +117,9 @@ each may carry new features as well as fixes.
   it could lose every one: `hyperu(-33.07, 138.0, 42.2)` was 13 powers of ten too large. Its
   stated range now goes down to an a of −150, from −35
   ([the ranges](docs/reference/special-ranges.md), roadmap 3.18.56).
+- A bytes literal, `b"abc"`, is an error of `baryon check` that says what to write,
+  `"abc".encode()`, where it passed the check and stopped the build. There is no `bytes` type yet
+  ([#3358](https://github.com/Baryon-Lang/Baryon/issues/3358), found by Claude, roadmap 1.9.2257).
 
 ### Python's modules
 
@@ -559,6 +562,11 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/signal-spectra.md#close-to-one-frequency), roadmap 3.36.10).
 - **`path.open(mode)`** on a `Path`, for `open(path, mode)`: `with path.open("w") as out:`
   ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.164).
+- **Any item of a tuple, and slices of one.** `names[i % 3]` reads a tuple of one type at a position
+  that only the running program knows, and `a.shape[1:]`, `t[:-1]` and `t[::-1]` give a new tuple,
+  as in Python. Both passed `baryon check` and then stopped the build
+  ([Positions and slices](docs/reference/collection-types.md#positions-and-slices),
+  [#3357](https://github.com/Baryon-Lang/Baryon/issues/3357), found by Claude, roadmap 1.9.2257).
 
 ## 1.0.0: programs that keep building
 
