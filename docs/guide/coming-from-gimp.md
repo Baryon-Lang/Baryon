@@ -113,7 +113,8 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Transform > Flip, Rotate 90° | `image.transpose(...)` |
 | Transform > Arbitrary Rotation | `image.rotate(angle)` |
 | Transform > Offset | `image.offset(across, down)` |
-| Merge Down, layer modes, opacity | [`with_layer(image, layer, Blend.SCREEN, opacity=0.4)`](../reference/image-filters.md#laying-one-picture-on-another) |
+| Merge Down, Flatten Image | [`editor.merge_down()`, `editor.flatten()`](../reference/image-editing.md#layers) of an `Editor` ≠ |
+| Layer modes, opacity | [`with_layer(image, layer, Blend.SCREEN, opacity=0.4)`](../reference/image-filters.md#laying-one-picture-on-another) |
 | Layer mask | `with_layer(..., selection=mask)`; to paint on one, `editor.add_mask()` of an [`Editor`](../reference/image-editing.md#masks) |
 | Layer groups, several layers | [`merge_layers([Layer(below), Layer(above, opacity=0.5)], size)`](../reference/image-layers.md) |
 | Transparency > Add, Remove Alpha Channel | `image.convert("RGBA")`, `image.convert("RGB")` |

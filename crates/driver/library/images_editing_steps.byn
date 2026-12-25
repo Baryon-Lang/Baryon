@@ -30,6 +30,7 @@ class Change(Enum):
     SIZE = 5  # cut, scaled, turned or mirrored every layer
     MASK = 6  # gave a layer a mask or took it away, and perhaps changed its pixels with it
     PAINT_MASK = 7  # as `PAINT`, but of the mask alone, which `finish` finds out
+    MERGE = 8  # put one layer in place of several that lie on each other
 
 
 class Look(Struct, Copy):
@@ -66,7 +67,9 @@ class Step(Struct):
     parts: list[MaskPart] = []  # for `PAINT`, the same of the layer's mask
     mask: Selection | None = None  # for `MASK`, the mask before
     text: Text | None = None  # for `PAINT` and `MASK`, what the layer said before
-    held: list[Layer] = []  # for `REMOVE`, the layer itself, and for `SIZE` all of them
+    held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` all of them, and for
+    #                        `MERGE` those that lay there before
+    count: int = 1  # for `MERGE`, how many layers took their place
 
 
 def turn_back(
@@ -102,6 +105,15 @@ def turn_back(
         layers.insert(layer, above)
     elif change == Change.SIZE:
         exchange(layers, step.held)
+    elif change == Change.MERGE:
+        count = len(step.held)
+        taken: list[Layer] = []
+        for _ in range(step.count):
+            taken.append(layers.pop(layer))
+        for k in range(count):
+            layers.insert(layer + k, step.held.pop(0))
+        size = layers[0].image.size
+        return (Step(change, layer, look, held=taken, count=count), (0, 0, size[0], size[1]))
     else:
         look = look_of(layers[layer])
         show_as(layers[layer], step.look)
@@ -223,6 +235,26 @@ def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, Val
     made = Layer(image, mask=mask, name=name, composite=composite)
     made.text = text
     show_as(made, look)
+    return made
+
+
+def merged(layers: list[Layer], first: int, last: int) -> Raises[Layer, ValueError]:
+    """The layers from `first` to `last`, each as large as the picture, as one that is called as the
+    lowest of them, mixes with what lies below as that did, and shows in full. Hidden ones are left
+    out."""
+    size = layers[first].image.size
+    parts: list[Layer] = []
+    for k in range(first, last + 1):
+        if layers[k].visible:
+            part = Layer(
+                layers[k].image, mask=copied_mask(layers[k]), composite=layers[k].composite
+            )
+            show_as(part, look_of(layers[k]))
+            parts.append(part)
+    made = Layer(Image.new("RGBA", (1, 1)), layers[first].mode, name=layers[first].name)
+    made.is_older = layers[first].is_older
+    made.composite = layers[first].composite
+    made.image = merge_layers(parts, size)
     return made
 
 

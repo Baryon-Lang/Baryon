@@ -167,6 +167,10 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
         // Delete, and then the stroke's layer below the sky's.
         ("mousemove 204 22 click 1 mousemove 204 97 click 1", sky),
         ("key ctrl+z", stroke),
+        // Merge down leaves one layer, which Delete then leaves too.
+        ("mousemove 204 22 click 1 mousemove 204 289 click 1", stroke),
+        ("mousemove 204 22 click 1 mousemove 204 97 click 1", stroke),
+        ("key ctrl+z", stroke),
         ("mousemove 204 22 click 1 mousemove 204 145 click 1", sky),
     ];
     for (action, expected) in steps {
