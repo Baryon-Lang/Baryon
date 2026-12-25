@@ -47,7 +47,7 @@ its own:
 
 | Method | What it does |
 | --- | --- |
-| `WCSAxes(wcs)` | An empty plot marked in `wcs`, which it takes over. `ValueError` for a system without a longitude and a latitude |
+| `WCSAxes(wcs, frame_class)` | An empty plot marked in `wcs`, which it takes over. `frame_class=EllipticalFrame` puts it in an oval, for [a map of the whole sky](#maps-of-the-whole-sky). `ValueError` for a system without a longitude and a latitude |
 | `ax.imshow(X, cmap, vmin, vmax, aspect, alpha, origin="lower", norm="linear")` | Draws `X` with row 0 at the bottom, so `X[i, j]` lies on the pixel `(j, i)` that `wcs` measures from |
 | `ax.scatter_coord(coordinates, s, color, marker, label)` | Marks the positions of a `SkyCoord` holding many, in whatever frame they are; `edgecolors="r", facecolors="none"` draws a ring round each, as a finder chart has |
 | `ax.plot_coord(coordinates, color, linewidth, linestyle, ...)` | Joins them with lines, straight on the page |
@@ -144,6 +144,49 @@ changes, and on one with pixels that are not square.
 A `SkyCoord` as a `center` is taken as it stands, as AstroPy takes it: give `transform` the frame
 the coordinate is in, or move it there first with `transform_to`.
 
+## Maps of the whole sky
+
+A map of all the sky, drawn as an ellipse by the Mollweide (`MOL`) or Hammer-Aitoff (`AIT`)
+projection, takes an oval frame: `frame_class=EllipticalFrame`, from
+`astrobaryon.visualization.wcsaxes.frame` as in AstroPy.
+
+```python
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.visualization.wcsaxes.frame import EllipticalFrame
+from astrobaryon.wcs import WCS
+from math import exp
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["GLON-MOL", "GLAT-MOL"]
+    wcs.wcs.crpix = Array([180.5, 90.5])
+    wcs.wcs.cdelt = Array([-0.9, 0.9])
+    image: Array[f64, 2] = Array.zeros((180, 360))
+    for i in range(180):
+        for j in range(360):
+            image[i, j] = exp(-abs(float(i) - 89.5) / 12.0)
+    ax = WCSAxes(wcs, frame_class=EllipticalFrame)
+    ax.imshow(image, cmap="Blues")
+    ax.grid(color="gray", linestyle="dotted")
+    ax.coords[0].set_axislabel("Galactic longitude")
+    ax.coords[1].set_axislabel("Galactic latitude")
+    ax.savefig("sky.svg")
+```
+
+The figure is the glow of the Milky Way along the middle of an oval, and the page is white outside
+it. Longitudes 90°, 0° and 270° are written under the line across the middle, and latitudes from
+-60° to 60° around the oval, at the left and at the right. The oval touches the four edges of the
+part of the image that is shown, so an image whose sky ends well inside its edges needs
+`set_xlim` and `set_ylim` to bring the frame to the sky.
+
+The longitude is marked on the line across and the latitude on the oval, whichever of the two comes
+first in the system. A label that would touch one already written is left out, as in AstroPy. The
+labels are black, as every byplot label is, so the ones inside the oval need a color map that is
+light there; AstroPy's `set_ticklabel(color="white")` is not built. The lines, shapes and markers of
+a plot end at the oval; a legend or a colour bar stands where it does on any plot.
+`RectangularFrame` is the frame a plot has without the argument.
+
 ## A figure of several plots
 
 A byplot `Figure` holds plain `Axes`. Finish a sky plot and hand it over:
@@ -184,7 +227,9 @@ part of a grid line that the plot shows goes into the file, about 10 kB a line i
 | `SphericalCircle(...)` without `transform`, `vertex_unit=` | `transform` is needed | The shape is made in pixels; angles are in degrees |
 | `ax.get_transform(other_wcs)`, `ax.get_transform("pixel")` | Not built | Draw in pixels with `Circle`, `Rectangle` and the rest of byplot |
 | `add_beam(ax, header=header)` | The same, or `add_beam(ax, header)` | `fontproperties` and `fill_bar` of `add_scalebar` are not built |
-| `EllipticalFrame`, `ax.get_coords_overlay`, image cubes | Not built | |
+| `EllipticalFrame` with ticks on its upright line, or chosen with `set_ticks_position` | Not built | The longitude is on the line across, the latitude on the oval: AstroPy's own choice |
+| A frame of one's own, from `BaseFrame` | Not built | `frame_class` is `RectangularFrame` or `EllipticalFrame` |
+| `ax.get_coords_overlay`, image cubes | Not built | |
 | A plain axis beside a sky axis | `ValueError` | |
 | Helioprojective axes in arcseconds from -180 to 180 | In degrees from 0 to 360 | `set_major_formatter("s")` writes arcseconds |
 
@@ -197,4 +242,6 @@ coordinates, with the declination first, and with chosen formats, counts and ste
 AstroPy's, on the edge AstroPy puts it when it may choose between these two. Every tick and grid
 line lies within 1e-7 pixels of AstroPy's (1e-8 seen). `record_shapes.py` recorded the outlines of
 three circles and a field, which agree to 1e-11 pixels, and the boxes of three beams and four scale
-bars, which lie where matplotlib's do within 0.005 points, or 0.33 with a label.
+bars, which lie where matplotlib's do within 0.005 points, or 0.33 with a label. `record_ovals.py`
+recorded three maps in an oval frame, one of them off centre: they have AstroPy's ticks, within
+0.01 points, and its labels and no others, within half a point.
