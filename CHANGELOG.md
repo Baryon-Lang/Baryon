@@ -66,6 +66,11 @@ each may carry new features as well as fixes.
 
 - **`float(x)`, `int(x)` and `bool(x)` of a class** call its `__float__`, `__int__` or `__bool__`, as
   in Python ([classes](docs/reference/class-indexing.md), roadmap 3.29.4).
+- **[`json`](docs/reference/json.md)**, with Python's names. `json.loads(text)` gives a value to
+  read as in Python, `float(data["bands"][0]["mag"])`, and `json.loads(text, list[Star])` reads
+  straight into a program's own structs, checked as it reads. `json.dumps` writes any mix of dicts,
+  lists, numbers and structs, byte for byte as Python does. 200,000 records are read in 0.23 s,
+  where Python takes 0.56 (roadmap 3.29.4).
 
 ### Tables
 
@@ -117,6 +122,10 @@ each may carry new features as well as fixes.
   editor and for GIMP, and Open reads such a file. Each layer has an opacity and one of 33 blend
   modes, layers can be deleted, raised and lowered, and every step can be undone and made again
   ([reference](docs/reference/gui.md#a-small-photo-editor), roadmap 4.6.10.5).
+
+### Coming in future releases
+
+- More of the small forms of everyday Python.
 
 ### Added
 

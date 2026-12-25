@@ -460,6 +460,7 @@ impl<'db> Body<'db> {
                 operator,
                 Operator::Is | Operator::IsNot | Operator::In | Operator::NotIn
             );
+            self.json_is_none(comparator, operator, (left_node, left_type), right_type);
             if !unchecked
                 && !identity
                 && let Some(array) =
@@ -476,14 +477,26 @@ impl<'db> Body<'db> {
                 && let Some(sought) = sought
             {
                 self.dict_contains(left_node, sought, right_type);
-                self.array_contains(comparator, sought, right_type);
-                if !unchecked && !self.mixed_membership(comparator, sought, right_type) {
-                    self.never_found(comparator, sought, right_type);
-                }
+                self.contains(comparator, sought, right_type, unchecked);
             }
             left = Some(chained);
             left_node = right_node;
         }
         boolean
+    }
+
+    /// Checks that `collection`, the type on the right of the `in` of the link `link`, may hold a
+    /// value of type `sought`, unless the link is `unchecked` for an operand that may be `None`.
+    fn contains(
+        &mut self,
+        link: NodeId,
+        sought: Type<'db>,
+        collection: Type<'db>,
+        unchecked: bool,
+    ) {
+        self.array_contains(link, sought, collection);
+        if !unchecked && !self.mixed_membership(link, sought, collection) {
+            self.never_found(link, sought, collection);
+        }
     }
 }

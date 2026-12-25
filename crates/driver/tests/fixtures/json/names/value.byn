@@ -1,0 +1,5 @@
+import json
+
+
+class Thing(Struct, json.Record):
+    k: int
