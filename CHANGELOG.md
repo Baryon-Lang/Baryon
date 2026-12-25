@@ -469,6 +469,12 @@ each may carry new features as well as fixes.
 - `z += e` and `z -= e` in a `prange` loop work when `z` is a complex number, on the processor and
   on a GPU, where the build stopped.
 
+### Changed
+
+- `cdist` and `pdist` with weights take about a third of the time on one core, and half on four,
+  for `"euclidean"`, `"sqeuclidean"`, `"cityblock"` and `"chebyshev"`, with the same results
+  (roadmap 3.22.13).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

@@ -39,10 +39,14 @@ def cdist(
     if w is not None:
         kind = _weighable(metric, p)
         check_weights(w, count)
+        turned = _columns(XB)
         table = Array.zeros((XA.shape[0], XB.shape[0]))
-        for i in prange(XA.shape[0]):
-            for j in range(XB.shape[0]):
-                table[i, j] = weighted(kind, p, XA[i, :], XB[j, :], w)
+        if XA.shape[0] * XB.shape[0] * count < _SMALL:
+            for i in range(XA.shape[0]):
+                _fill_weighted(table[i, :], XA[i, :], XB, turned, 0, kind, p, w)
+        else:
+            for i in prange(XA.shape[0]):
+                _fill_weighted(table[i, :], XA[i, :], XB, turned, 0, kind, p, w)
         return table
     variance = Array.zeros(count) if V is None else V.copy()
     if metric == "seuclidean" and V is None:
@@ -91,7 +95,14 @@ def pdist(
     if w is not None:
         kind = _weighable(metric, p)
         check_weights(w, count)
-        return pdist(X, lambda u, v: weighted(kind, p, u, v, w))
+        turned = _columns(X)
+        pairs = Array.zeros(n * (n - 1) // 2)
+        for i in range(n - 1):
+            start = i * (2 * n - i - 1) // 2
+            _fill_weighted(
+                pairs[start : start + n - 1 - i], X[i, :], X, turned, i + 1, kind, p, w
+            )
+        return pairs
     variance = Array.zeros(count) if V is None else V.copy()
     if metric == "seuclidean" and V is None:
         for k in range(count):
@@ -245,6 +256,37 @@ def _fill(
                 apart = abs(place - columns[k, first + j])
                 out[j] = apart if apart > out[j] or apart != apart else out[j]
     if measure.kind == 0:
+        for j in range(len(out)):
+            out[j] = sqrt(out[j])
+
+
+def _fill_weighted(
+    out: InOut[Array[f64, 1]], u: Array[f64, 1], points: Array[f64, 2], columns: Array[f64, 2],
+    first: int, kind: int, p: f64, w: Array[f64, 1],
+):
+    """`_fill` with a weight for each coordinate, by `weighted`, whose sums it takes in the same
+    order: the bits are those of the measure of each pair."""
+    if kind > 3:
+        for j in range(len(out)):
+            out[j] = weighted(kind, p, u, points[first + j, :], w)
+        return
+    out[:] = 0.0
+    for k in range(len(u)):
+        place = u[k]
+        weight = w[k]
+        if kind < 2:
+            for j in range(len(out)):
+                apart = place - columns[k, first + j]
+                out[j] += weight * (apart * apart)
+        elif kind == 2:
+            for j in range(len(out)):
+                out[j] += weight * abs(place - columns[k, first + j])
+        else:
+            counted = 1.0 if weight > 0.0 else 0.0
+            for j in range(len(out)):
+                apart = abs(place - columns[k, first + j]) * counted
+                out[j] = apart if apart > out[j] or apart != apart else out[j]
+    if kind == 0:
         for j in range(len(out)):
             out[j] = sqrt(out[j])
 
