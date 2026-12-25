@@ -31,12 +31,12 @@ What it takes to turn a step back is in the file `images_editing_steps`, what a 
 
 from images import Image, Transpose
 from images.brushes import Brush
-from images.layers import Layer, merge_layers, open_layers, save_layers
+from images.layers import Layer, open_layers, save_layers
 from images.selections import Selection
 from images_editing_moves import Move
 from images_editing_steps import (
     Change, Patch, Step, clear_layer, draw_outline, exchange, is_plain, look_of, plain_layer,
-    show_as, turn_back,
+    put_together, show_as, turn_back, with_image,
 )
 from images_editing_steps import Look as Look
 from images_editing_strokes import cover_line
@@ -226,14 +226,19 @@ class Editor(Struct):
         box = self._reach()
         left, top, right, bottom = box
         chosen = self.chosen
-        now = self.layers[chosen].image.crop(box)
-        made = image.convert("RGBA").crop(box)
+        made = image.crop(box) if image.mode == "RGBA" else image.convert("RGBA").crop(box)
+        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
         if self._selected.size > 0:
+            now = self.layers[chosen].image.crop(box)
             shares = self._selected[top:bottom, left:right].copy()
             made = Selection.from_array(shares).apply(now, made)
-        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
-        self.layers[chosen].image.paste(made, (left, top))
-        self._done[-1].patches.append(Patch(left, top, now))
+            self.layers[chosen].image.paste(made, (left, top))
+            self._done[-1].patches.append(Patch(left, top, now))
+        else:
+            # All of it: the two change places, and no pixel is copied.
+            before = self.layers.pop(chosen)
+            self.layers.insert(chosen, with_image(before, made))
+            self._done[-1].patches.append(Patch(0, 0, before.image))
         return self._refresh(box)
 
     def selection(self) -> Raises[Selection | None, ValueError]:
@@ -496,12 +501,8 @@ class Editor(Struct):
     def _give_images(self: InOut[Self], images: Owned[list[Image]]) -> Raises[None, ValueError]:
         """Gives each layer another image, all of one size, as a step."""
         layers: list[Layer] = []
-        for k in range(len(images)):
-            layer = Layer(
-                images[k], name=self.layers[k].name, composite=self.layers[k].composite
-            )
-            show_as(layer, look_of(self.layers[k]))
-            layers.append(layer)
+        for k in range(len(self.layers)):
+            layers.append(with_image(self.layers[k], images.pop(0)))
         step = Step(Change.SIZE, self.chosen, self.look())
         exchange(self.layers, layers)
         self._fit()
@@ -547,15 +548,7 @@ class Editor(Struct):
         self: InOut[Self], box: tuple[int, int, int, int]
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts the layers together again in the part `box` of the picture, and gives `box`."""
-        left, top, right, bottom = box
-        parts: list[Layer] = []
-        for layer in self.layers:
-            if layer.visible:
-                part = Layer(layer.image.crop(box), composite=layer.composite)
-                show_as(part, look_of(layer))
-                parts.append(part)
-        merged = merge_layers(parts, (right - left, bottom - top)).to_array(u8)
-        self.flat[top:bottom, left:right, :] = merged[:, :, :3]
+        put_together(self.flat, self.layers, box)
         self._outline(box)
         return box
 
@@ -566,7 +559,8 @@ class Editor(Struct):
 
     def _outline(self: InOut[Self], box: tuple[int, int, int, int]) -> None:
         """Copies the part `box` of `flat` to `shown`, with the line around what is selected."""
-        left, top, right, bottom = box
-        self.shown[top:bottom, left:right, :] = self.flat[top:bottom, left:right, :]
+        left, _, right, _ = box
+        for row in prange(box[1], box[3]):
+            self.shown[row, left:right, :] = self.flat[row, left:right, :]
         if self._selected.size > 0:
             draw_outline(self.shown, self._selected, box)

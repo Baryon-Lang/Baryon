@@ -9,6 +9,7 @@ turned. `turn_back` gives another step, the one that makes it again.
 
 from images import Image
 from images.layers import Blend, Layer, merge_layers
+from images_flat import flatten, is_flat
 
 
 class Change(Enum):
@@ -127,6 +128,14 @@ def clear_layer(size: tuple[int, int], name: str) -> Raises[Layer, ValueError]:
     return Layer(Image.fromarray(clear), name=name)
 
 
+def with_image(layer: Layer, image: Owned[Image]) -> Raises[Layer, ValueError]:
+    """A layer that shows as `layer` does, with `image` itself, not a copy, as its pixels."""
+    made = Layer(Image.new("RGBA", (1, 1)), name=layer.name, composite=layer.composite)
+    show_as(made, look_of(layer))
+    made.image = image
+    return made
+
+
 def is_plain(layer: Layer) -> bool:
     """Whether `layer` is one picture without a mask, so that an editor can show all it holds."""
     return not layer.is_group and layer.mask is None
@@ -146,6 +155,25 @@ def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, Val
     made = Layer(image, name=name, composite=composite)
     show_as(made, look)
     return made
+
+
+def put_together(
+    flat: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int]
+) -> Raises[None, ValueError]:
+    """Writes what `layers`, each as large as the picture, make into the part `box` of `flat`."""
+    if all(is_flat(layer) for layer in layers):
+        flatten(flat, layers, box)
+        return
+    # Layers of GIMP 2.8 mix in a way that only `merge_layers` knows.
+    left, top, right, bottom = box
+    parts: list[Layer] = []
+    for layer in layers:
+        if layer.visible:
+            part = Layer(layer.image.crop(box), composite=layer.composite)
+            show_as(part, look_of(layer))
+            parts.append(part)
+    merged = merge_layers(parts, (right - left, bottom - top)).to_array(u8)
+    flat[top:bottom, left:right, :] = merged[:, :, :3]
 
 
 def draw_outline(

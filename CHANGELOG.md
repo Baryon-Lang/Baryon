@@ -39,6 +39,10 @@ each may carry new features as well as fixes.
   13), and all vectors of 1000 rows 15 ms where they took 890 (SciPy 12)
   ([least squares](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
   [three diagonals](docs/reference/banded-matrices.md), roadmap 3.10.24).
+- **Layers of 8 bits**: `merge_layers`, and every change of a picture in an `Editor`, with the same
+  pixels (roadmap 4.8.95). In a photograph of 24 million pixels, on 4 cores, a filter becomes a step
+  in 0.1 seconds instead of 0.7, undo takes 0.1 instead of 0.7, and a new opacity or a layer pulled
+  about 0.2 instead of 0.7.
 
 ### What may need a change in your program
 
