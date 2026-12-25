@@ -23,6 +23,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
+| [`limit_steps(memory)`, `steps_memory`](#steps) | How many bytes the steps may take, and how many they do |
 | [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
 | [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
@@ -557,9 +558,34 @@ each layer of 24 million pixels.
 `undo` takes the last step back and chooses the layer it was on, and `redo` makes it again. A new
 step forgets those that were taken back. Without a step both do nothing.
 
-An editor keeps every step. One that changed pixels holds those pixels as they were, 4 bytes for
-each: a brush stroke little, a filter on a whole picture of 24 million pixels 96 MB. For a long run
-of large changes, save the file and open it again.
+A step that changed pixels holds them as they were, 4 bytes for each, in tiles of 128 by 128 pixels.
+Once the next step begins it keeps only the tiles that it changed, and of tiles of one colour that
+colour. On a picture of 24 million pixels a filter of all of it takes 96 MB, a brush line from
+corner to corner about 3 MB, and a fill of an empty layer nothing to speak of. `crop`, `resize`,
+`transpose` and `remove_layer` hold whole layers.
+
+All steps together take at most 2,000,000,000 bytes; beyond that the oldest are forgotten and can no
+longer be taken back. `steps_memory` says how much they take, and `limit_steps(memory)` sets another
+limit:
+
+```python
+from images import Image
+from images.editing import Editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (1024, 768), "#203040"))
+    editor.limit_steps(500_000_000)
+    editor.fill("#ff8000")
+    print(editor.steps_memory)
+    editor.add_layer("Notes")
+    print(editor.steps_memory)
+```
+
+```text
+3145728
+4
+```
 
 ## Files
 

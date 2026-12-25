@@ -57,6 +57,9 @@ each may carry new features as well as fixes.
   place later ([reference](docs/reference/image-editing.md#texts), roadmap 4.8.88).
   `images.fonts.installed_fonts()` names the fonts of the computer. The tool Write of the example
   photo editor does both.
+- `Editor.limit_steps(memory)` and `steps_memory` of `images.editing` say how much memory the steps
+  for `undo` may take, 2 GB if not set, and how much they do
+  ([reference](docs/reference/image-editing.md#steps), roadmap 4.8.89).
 - Every method of a cosmology that takes a redshift also takes an array of them, `cosmo.H(z)`,
   `cosmo.critical_density(z)` and `cosmo.comoving_volume(z)` among them, as in AstroPy
   ([Many redshifts at once](docs/reference/astrobaryon-cosmology.md#many-redshifts-at-once),
@@ -140,6 +143,9 @@ each may carry new features as well as fixes.
 - Models of `astrobaryon.modeling` at many points, as an image or a long spectrum, use every core: a
   1000 by 1000 `Moffat2D` image takes 3.7 ms on four cores where 1.0.0 took 13. A black body from
   wavelengths takes a quarter less time on one core too.
+- **Undo in less memory**: a step of an `Editor` keeps only the parts of a layer that it changed. On
+  24 million pixels a fill of an empty layer takes 4 bytes in place of 96 MB, and a filter on a
+  small selection what is selected (roadmap 4.8.89).
 
 ### What may need a change in your program
 

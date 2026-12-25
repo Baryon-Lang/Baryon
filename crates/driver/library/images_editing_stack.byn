@@ -11,7 +11,11 @@ from images_editing_masks import copied_mask
 from images_editing_steps import (
     Change, Look, Step, changed_layer, exchange, look_of, put_together, show_as, turn_back,
 )
+from images_editing_tiles import finish, keep_changed, memory_of
 from images_texts import copied_text, moved_text
+
+# How many bytes the steps of an editor may take, if a program does not say.
+_MEMORY: Final = 2_000_000_000
 
 
 class Going(Enum):
@@ -35,8 +39,10 @@ class Stack(Struct):
     _area: Area  # what is selected
     _done: list[Step]  # every step, the oldest first
     _undone: list[Step]  # the steps taken back, the last one to make again first
+    _memory: int  # how many bytes the steps may take
     is_on_mask: bool  # whether changes of pixels go to that layer's mask instead of its image
     _going: Going  # what the next call can go on with
+    _is_finished: bool  # whether the newest step keeps only what turning it back needs
     _is_settled: bool  # whether the next move or change of a look is a step of its own
 
     def of(layers: Owned[list[Layer]], size: tuple[int, int]) -> Stack:
@@ -46,8 +52,8 @@ class Stack(Struct):
         chosen = len(layers) - 1
         return Stack(
             layers, Array.zeros((rows, columns, 3), dtype=u8),
-            Array.zeros((rows, columns, 3), dtype=u8), chosen, Area.everywhere(), [], [], False,
-            Going.NOTHING, True,
+            Array.zeros((rows, columns, 3), dtype=u8), chosen, Area.everywhere(), [], [], _MEMORY,
+            False, Going.NOTHING, True, True,
         )
 
     @property
@@ -145,6 +151,7 @@ class Stack(Struct):
         """
         if len(self.layers) == 1:
             raise ValueError("a picture has at least one layer")
+        self._finish()
         step = Step(Change.REMOVE, self.chosen, self.look())
         step.held.append(self.layers.pop(self.chosen))
         self._record(step)
@@ -236,6 +243,7 @@ class Stack(Struct):
         Without a step it does nothing."""
         if len(self._done) == 0:
             return (0, 0, 0, 0)
+        self._finish()
         step = self._done.pop()
         back, box = self._turn_back(step)
         self._undone.append(back)
@@ -251,6 +259,52 @@ class Stack(Struct):
         self._done.append(back)
         return box
 
+    def limit_steps(self: InOut[Self], memory: int) -> Raises[None, ValueError]:
+        """Lets the steps take at most `memory` bytes, 2,000,000,000 if this is never called, which
+        is 20 filters on a whole picture of 24 million pixels. Beyond that the oldest steps are
+        forgotten and can no longer be taken back. The newest always stays.
+
+        # Errors
+
+        `ValueError` when `memory` is less than 0.
+        """
+        if memory < 0:
+            raise ValueError(f"steps take 0 bytes or more, not {memory}")
+        self._memory = memory
+        self._finish()
+        self._forget()
+
+    @property
+    def steps_memory(self) -> int:
+        """How many bytes the pixels and masks take that the steps keep, those that can be made
+        again too."""
+        return sum(memory_of(step) for step in self._done) + sum(
+            memory_of(step) for step in self._undone
+        )
+
+    def _finish(self: InOut[Self]) -> None:
+        """Makes the newest step small, since nothing goes on with it any more. Call it while
+        the layer is as that step left it."""
+        self._going = Going.NOTHING
+        newest = len(self._done) - 1
+        if newest < 0 or self._is_finished:
+            return
+        self._is_finished = True
+        layer = self._done[newest].layer
+        change = self._done[newest].change
+        if change == Change.PAINT or change == Change.MASK:
+            try:
+                finish(self._done[newest], self.layers[layer])
+            except ValueError:
+                pass  # only a part outside the layer raises, and a step has none
+        self._forget()
+
+    def _forget(self: InOut[Self]) -> None:
+        """Forgets the oldest steps while all of them take more memory than they may."""
+        total = self.steps_memory
+        while total > self._memory and len(self._done) > 1:
+            total -= memory_of(self._done.pop(0))
+
     def _record(self: InOut[Self], step: Owned[Step]) -> None:
         """Adds a step. What was taken back before it cannot be made again. A layer whose pixels
         change is no text any more, unless the caller says so again."""
@@ -258,8 +312,10 @@ class Stack(Struct):
             step.text = copied_text(self.layers[step.layer].text)
             if step.change == Change.PAINT and not self.is_on_mask:
                 self.layers[step.layer].text = None
-        self._done.append(step)
         self._undone = []
+        self._finish()
+        self._done.append(step)
+        self._is_finished = False
         self._going = Going.NOTHING
         self._is_settled = True
 
@@ -291,6 +347,7 @@ class Stack(Struct):
         self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]]
     ) -> Raises[None, ValueError]:
         """Does `change` to each layer and its mask, all to one size, as a step."""
+        self._finish()
         layers: list[Layer] = []
         for layer in self.layers:
             layers.append(changed_layer(layer, change))
@@ -325,13 +382,15 @@ class Stack(Struct):
         self._is_settled = True
         is_resized = step.change == Change.SIZE
         # The mask again when that is what the step changed, but not when the layer moved with it.
-        is_of_mask = step.change == Change.MASK or len(step.parts) > 0 and len(step.patches) == 0
+        is_of_mask = step.change == Change.MASK or step.change == Change.PAINT_MASK
         self.chosen = step.layer
         back, box = turn_back(self.layers, step)
         self.chosen = min(self.chosen, len(self.layers) - 1)
         self.is_on_mask = is_of_mask and self.layers[self.chosen].mask is not None
         if is_resized:
             self._fit()
+        else:
+            keep_changed(back, self.layers[self.chosen])
         if box[0] < box[2]:
             self._refresh(box)
         return (back, box)

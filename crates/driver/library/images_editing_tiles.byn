@@ -1,0 +1,250 @@
+"""Internal file of the image library (roadmap 4.8.89): making a finished step of an `Editor` of
+`images.editing` small. A program cannot import this file.
+
+While a step goes on it keeps all that it covered. Once it is finished, only the tiles that differ
+from what is there now are needed to turn it back, and a tile of one colour needs only that colour.
+So a filter on a selection keeps what is selected, and a fill of an empty layer almost nothing.
+"""
+
+from images import Image
+from images.layers import Layer
+from images.selections import Selection
+from images_editing_masks import MaskPart, part_of, put_shares
+from images_editing_steps import Change, Patch, Step, put_patch
+from images_texts import around
+
+# How many pixels wide and high a tile is.
+_SIDE: Final = 128
+# What `_keys` says of a tile that is as it was, and of one that is kept with all its pixels. Any
+# other number, from 0 up, stands for the one colour, or share of a mask, that it had, which holds in one pixel.
+_SAME: Final = -1
+_MIXED: Final = -2
+
+
+def finish(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
+    """Keeps in `step`, which left `layer` as it is, only what turning it back needs."""
+    if step.change == Change.PAINT and len(step.parts) > 0 and len(step.patches) == 0:
+        step.change = Change.PAINT_MASK
+    if _are_joined(sum(area_of(patch.box()) for patch in step.patches), _around_patches(step)):
+        _join_patches(step, layer.image)
+    if _are_joined(sum(area_of(part.box()) for part in step.parts), _around_parts(step)):
+        _join_parts(step, layer)
+    if len(step.patches) < 2 and len(step.parts) < 2:
+        keep_changed(step, layer)
+
+
+def keep_changed(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
+    """The same for a `step` whose patches and parts lie apart from each other."""
+    patches: list[Patch] = []
+    while len(step.patches) > 0:
+        patch = step.patches.pop()
+        patches.extend(_kept_pixels(patch, layer.image))
+    step.patches = patches
+    parts: list[MaskPart] = []
+    while len(step.parts) > 0:
+        part = step.parts.pop()
+        parts.extend(_kept_shares(part, layer))
+    step.parts = parts
+
+
+def memory_of(step: Step) -> int:
+    """How many bytes the pixels and masks that `step` keeps take."""
+    total = sum(4 * patch.before.width * patch.before.height for patch in step.patches)
+    total += sum(4 * part.before.size for part in step.parts)
+    match step.mask:
+        case Selection() as mask:
+            total += 4 * mask.size[0] * mask.size[1]
+        case None:
+            pass
+    for layer in step.held:
+        pixels = layer.image.width * layer.image.height
+        total += 4 * pixels if layer.mask is None else 8 * pixels
+    return total
+
+
+def area_of(box: tuple[int, int, int, int]) -> int:
+    """How many pixels `box` holds."""
+    return (box[2] - box[0]) * (box[3] - box[1])
+
+
+def _are_joined(pixels: int, box: tuple[int, int, int, int]) -> bool:
+    """Whether the pieces of a step, with so many `pixels` in all, are better kept as one, which
+    `box` holds: not for a thin line across a picture, whose pieces take less."""
+    return pixels > 0 and 4 * pixels > area_of(box)
+
+
+def _around_patches(step: Step) -> tuple[int, int, int, int]:
+    """The smallest box that holds all patches of `step`, four zeros for none."""
+    box = (0, 0, 0, 0)
+    for patch in step.patches:
+        box = around(box, patch.box())
+    return box
+
+
+def _around_parts(step: Step) -> tuple[int, int, int, int]:
+    """The same for the parts of a mask."""
+    box = (0, 0, 0, 0)
+    for part in step.parts:
+        box = around(box, part.box())
+    return box
+
+
+def _join_patches(step: InOut[Step], image: Image) -> Raises[None, ValueError]:
+    """Makes the patches of `step`, which left `image`, into one. The oldest counts where several
+    lie, since it shows what was there before all of the step."""
+    if len(step.patches) == 1:
+        return
+    box = _around_patches(step)
+    before = image.crop(box)
+    while len(step.patches) > 0:
+        put_patch(before, step.patches.pop(), (-box[0], -box[1]))
+    step.patches.append(Patch(box[0], box[1], before))
+
+
+def _join_parts(step: InOut[Step], layer: Layer) -> None:
+    """The same for the parts of a mask."""
+    if len(step.parts) == 1:
+        return
+    box = _around_parts(step)
+    joined = part_of(layer, box)
+    while len(step.parts) > 0:
+        put_shares(joined.before, step.parts.pop(), (-box[0], -box[1]))
+    step.parts.append(joined)
+
+
+def _kept_pixels(patch: Owned[Patch], image: Image) -> Raises[list[Patch], ValueError]:
+    """What of `patch` differs from `image`, in pieces. One of a single colour holds one pixel."""
+    if patch.plain[0] > 0:
+        return [patch]
+    box = patch.box()
+    pieces: list[Patch] = []
+    for area, key in _areas(_keys_of_pixels(patch, image), box):
+        if key == _MIXED and area == box:
+            return [patch]
+        left, top, right, bottom = area
+        dot = (left - box[0], top - box[1], right - box[0], bottom - box[1])
+        if key == _MIXED:
+            pieces.append(Patch(left, top, patch.before.crop(dot)))
+        else:
+            one = patch.before.crop((dot[0], dot[1], dot[0] + 1, dot[1] + 1))
+            pieces.append(Patch(left, top, one, (right - left, bottom - top)))
+    return pieces
+
+
+def _kept_shares(part: Owned[MaskPart], layer: Layer) -> list[MaskPart]:
+    """The same for a part of the mask of `layer`."""
+    if part.plain[0] > 0:
+        return [part]
+    box = part.box()
+    pieces: list[MaskPart] = []
+    for area, key in _areas(_keys_of_shares(part, part_of(layer, box).before), box):
+        if key == _MIXED and area == box:
+            return [part]
+        left, top, right, bottom = area
+        row, column = top - box[1], left - box[0]
+        if key == _MIXED:
+            inside = part.before[row:row + bottom - top, column:column + right - left].copy()
+            pieces.append(MaskPart(left, top, inside))
+        else:
+            one = part.before[row:row + 1, column:column + 1].copy()
+            pieces.append(MaskPart(left, top, one, (right - left, bottom - top)))
+    return pieces
+
+
+def _keys_of_pixels(patch: Patch, image: Image) -> Array[i64, 2]:
+    """What is to be kept of each tile of `patch`, all of whose pixels are there, beside `image`."""
+    rows, columns = patch.before.height, patch.before.width
+    high, wide = _tiles(rows, columns)
+    keys: Array[i64, 2] = Array.zeros((high, wide), dtype=i64)
+    for down in prange(high):
+        for along in range(wide):
+            top, left = down * _SIDE, along * _SIDE
+            bottom, right = min(top + _SIDE, rows), min(left + _SIDE, columns)
+            is_same, is_plain = True, True
+            for row in range(top, bottom):
+                for column in range(left, right):
+                    for channel in range(4):
+                        old = patch.before._bytes[row, column, channel]
+                        now = image._bytes[patch.top + row, patch.left + column, channel]
+                        is_same = is_same and old == now
+                        is_plain = is_plain and old == patch.before._bytes[top, left, channel]
+                if not is_same and not is_plain:
+                    break
+            if is_same:
+                keys[down, along] = _SAME
+            elif not is_plain:
+                keys[down, along] = _MIXED
+            else:
+                for channel in range(4):
+                    sample = int(patch.before._bytes[top, left, channel])
+                    keys[down, along] = keys[down, along] << 8 | sample
+    return keys
+
+
+def _keys_of_shares(part: MaskPart, now: Array[f32, 2]) -> Array[i64, 2]:
+    """The same for a part of a mask, beside what it is `now`. Only a tile that hides or shows all
+    counts as one of a single share."""
+    rows, columns = now.shape
+    high, wide = _tiles(rows, columns)
+    keys: Array[i64, 2] = Array.zeros((high, wide), dtype=i64)
+    for down in prange(high):
+        for along in range(wide):
+            top, left = down * _SIDE, along * _SIDE
+            bottom, right = min(top + _SIDE, rows), min(left + _SIDE, columns)
+            first = part.before[top, left]
+            is_same = True
+            is_plain = first == f32(0.0) or first == f32(1.0)
+            for row in range(top, bottom):
+                for column in range(left, right):
+                    is_same = is_same and part.before[row, column] == now[row, column]
+                    is_plain = is_plain and part.before[row, column] == first
+                if not is_same and not is_plain:
+                    break
+            if is_same:
+                keys[down, along] = _SAME
+            else:
+                keys[down, along] = int(first) if is_plain else _MIXED
+    return keys
+
+
+def _tiles(rows: int, columns: int) -> tuple[int, int]:
+    """How many tiles lie below and beside each other in so many `rows` and `columns`."""
+    return ((rows + _SIDE - 1) // _SIDE, (columns + _SIDE - 1) // _SIDE)
+
+
+def _areas(
+    keys: Array[i64, 2], box: tuple[int, int, int, int]
+) -> list[tuple[tuple[int, int, int, int], int]]:
+    """Tiles with the same of `keys` put together to boxes in the picture, each with its key. Those
+    that are as they were are left out. `box` is what all tiles cover."""
+    rows, columns = keys.shape
+    is_taken: Array[bool, 2] = Array.zeros((rows, columns), dtype=bool)
+    areas: list[tuple[tuple[int, int, int, int], int]] = []
+    for top in range(rows):
+        for left in range(columns):
+            key = keys[top, left]
+            if key == _SAME or is_taken[top, left]:
+                continue
+            right = left + 1
+            while right < columns and keys[top, right] == key and not is_taken[top, right]:
+                right += 1
+            bottom = top + 1
+            while bottom < rows and _is_run(keys, is_taken, bottom, (left, right), key):
+                bottom += 1
+            is_taken[top:bottom, left:right] = True
+            area = (
+                box[0] + left * _SIDE, box[1] + top * _SIDE,
+                min(box[0] + right * _SIDE, box[2]), min(box[1] + bottom * _SIDE, box[3]),
+            )
+            areas.append((area, key))
+    return areas
+
+
+def _is_run(
+    keys: Array[i64, 2], is_taken: Array[bool, 2], row: int, span: tuple[int, int], key: int
+) -> bool:
+    """Whether all tiles of `row` in the columns `span` have `key` and are in no box yet."""
+    for column in range(span[0], span[1]):
+        if keys[row, column] != key or is_taken[row, column]:
+            return False
+    return True

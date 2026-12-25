@@ -26,12 +26,11 @@ pixels says which part it was, so a window can draw just that. The example progr
 `docs/examples/photo_editor` is such a window.
 
 The layers and the steps are a `Stack`, in `images_editing_stack`, and strokes of a brush a
-`Painter`, in `images_editing_painter`. What it takes to turn a step back
-is in the file `images_editing_steps`, what is selected in `images_editing_area`, masks in
-`images_editing_masks`, what a stroke covers in `images_editing_strokes`, pulling a layer about in
-`images_editing_moves`, scaling and turning one in `images_editing_turns`, and what is cut
-or copied in `images_editing_cutouts`.
-"""
+`Painter`, in `images_editing_painter`. What it takes to turn a step back is in the file
+`images_editing_steps`, what a finished one keeps in `images_editing_tiles`, what is selected in
+`images_editing_area`, masks in `images_editing_masks`, what a stroke covers in
+`images_editing_strokes`, pulling a layer about in `images_editing_moves`, scaling and turning one
+in `images_editing_turns`, and what is cut or copied in `images_editing_cutouts`. """
 
 from images import Image
 from images.layers import Layer, open_layers, save_layers
@@ -61,8 +60,8 @@ class Editor(Struct):
     read; its methods change them, so that every change can be undone. A method that changes a part
     of the picture gives that part as its left, top, right and bottom, the last two left out.
 
-    Each step keeps the pixels it changed, 4 bytes for each. A filter on a whole picture of 24
-    million pixels keeps 96 MB until the editor goes."""
+    Each step keeps the tiles it changed, 4 bytes for a pixel: 96 MB for a filter on a whole picture
+    of 24 million pixels. All together take at most what `limit_steps` says."""
 
     _painter: Embed[Painter]  # the layers, the picture, the steps, and strokes of a brush
     _move: Move  # how far the layer lies from its place in `_base`, while it moves
