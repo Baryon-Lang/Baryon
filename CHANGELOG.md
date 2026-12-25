@@ -5,6 +5,16 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- Many signals at once: `lfilter`, `filtfilt`, `sosfilt`, `sosfiltfilt`, `savgol_filter`, `detrend`,
+  `hilbert`, `resample`, `resample_poly`, `decimate`, `welch` and `periodogram` take a matrix, and
+  SciPy's `axis=` says whether a signal is a row or a column. `lfilter` takes a matrix of states as
+  `zi=`, and `resample_poly` takes `cval=`
+  ([reference](docs/reference/signal-filters.md#many-signals-at-once), roadmap 3.36.8).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
@@ -1660,11 +1670,6 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   `stft` and `lombscargle`, `find_peaks`, smoothing with `savgol_filter` and `medfilt`, `resample`,
   `hilbert`, `convolve`, `correlate` and test waves ([reference](docs/reference/signal-spectra.md),
   roadmap 3.36.3).
-- Many signals at once: `lfilter`, `filtfilt`, `sosfilt`, `sosfiltfilt`, `savgol_filter`, `detrend`,
-  `hilbert`, `resample`, `resample_poly`, `decimate`, `welch` and `periodogram` take a matrix, and
-  SciPy's `axis=` says whether a signal is a row or a column. `lfilter` takes a matrix of states as
-  `zi=`, and `resample_poly` takes `cval=`
-  ([reference](docs/reference/signal-filters.md#many-signals-at-once), roadmap 3.36.8).
 - `optimize.minimize` without a method, by BFGS as in SciPy, and by `"CG"` and `"Newton-CG"`, with
   `jac`, `hess` and `hessp`; `root` and `fsolve` for systems of equations; `linear_sum_assignment`;
   and `rosen` with its derivatives ([reference](docs/reference/optimize-methods.md), roadmap 3.20.9
