@@ -238,6 +238,8 @@ def _types() -> tuple[list[str], list[str]]:
     names.append("number density")
     units.append("m:-2 s:-1")
     names.append("particle flux")
+    units.append("redshift:1")
+    names.append("redshift")
     return (units, names)
 
 
