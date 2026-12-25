@@ -549,6 +549,8 @@ each may carry new features as well as fixes.
   `envelope`, `argrelextrema`, `medfilt2d`, `vectorstrength`, `unique_roots`, `max_len_seq` and
   `czt_points`, with SciPy's names and results
   ([reference](docs/reference/signal-spectra.md#close-to-one-frequency), roadmap 3.36.10).
+- **`path.open(mode)`** on a `Path`, for `open(path, mode)`: `with path.open("w") as out:`
+  ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.164).
 
 ## 1.0.0: programs that keep building
 
