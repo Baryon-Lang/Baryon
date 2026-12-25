@@ -190,6 +190,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "coordinates_sphere",
     "coordinates_stokes",
     "cosmology_arrays",
+    "cosmology_arrays_each",
     "cosmology_closed",
     "cosmology_compare",
     "cosmology_constructors",

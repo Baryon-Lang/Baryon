@@ -27,6 +27,10 @@ each may carry new features as well as fixes.
   brush, a fill or a filter change it, and applies or removes it
   ([reference](docs/reference/image-editing.md#masks), roadmap 4.8.83). The example photo editor has
   this in its Layer menu.
+- Every method of a cosmology that takes a redshift also takes an array of them, `cosmo.H(z)`,
+  `cosmo.critical_density(z)` and `cosmo.comoving_volume(z)` among them, as in AstroPy
+  ([Many redshifts at once](docs/reference/astrobaryon-cosmology.md#many-redshifts-at-once),
+  roadmap 4.2.8.4).
 
 ### Fixed
 

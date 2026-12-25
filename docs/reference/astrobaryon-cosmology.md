@@ -131,9 +131,10 @@ FlatwCDM(name="mine", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=0.0 K, Neff=3.04, m_n
 
 ## Many redshifts at once
 
-`comoving_distance`, `comoving_transverse_distance`, `angular_diameter_distance`,
-`luminosity_distance`, `distmod`, `lookback_time` and `age` also take an `Array[f64, 1]` of
-redshifts and give an array, computed in parallel across the cores. Each element has the bits
+Every method that takes a redshift, `luminosity_distance`, `age`, `H`, `Om`, `critical_density`,
+`comoving_volume` and the others, also takes an `Array[f64, 1]` of redshifts and gives an array,
+computed in parallel across the cores: `cosmo.H(Array([0.0, 0.5, 1.0]))`. Only `distances` and
+`angular_diameter_distance_z1z2` take one redshift at a time. Each element has the bits
 of the method at that redshift alone, whatever the number of threads. If `quad` misses its
 tolerance at some element, the method raises that element's error, for the lowest such index.
 
