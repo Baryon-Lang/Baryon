@@ -99,6 +99,8 @@ class Image(Struct):
     up: Array[f64, 1] = Array.zeros(0)  # its row edges in y, one more than `data` has rows
     curve: Array[f64, 1] = Array.zeros(0)  # for `data` that a stretch made: the values that its
     # evenly spaced numbers from `vmin` to `vmax` stand for, rising; else none
+    under: str = ""  # the color of values below the lowest, which a colorbar shows as a point
+    over: str = ""  # and of those above the highest; "" for no point
 
 
 class Colorbar(Struct):

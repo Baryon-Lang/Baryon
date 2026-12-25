@@ -7,7 +7,8 @@ continues [Plotting](plotting.md), which covers the `byplot` module that draws t
 | Method | Does | matplotlib |
 | --- | --- | --- |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws a line wherever `Z` crosses each level | `Axes.contour` |
-| `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels | `Axes.contourf` |
+| `ax.clabel(CS, levels=Array.zeros(0), *, fontsize=10.0, inline=True, inline_spacing=5.0, colors="", fmt="")` | Writes the levels on the lines `CS`, what `contour` returned | `Axes.clabel` |
+| `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither")` | Fills the bands between neighbouring levels, and with `extend` what lies past them | `Axes.contourf` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C` | `Axes.pcolormesh` |
 | `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0)` | Draws an arrow at each point | `Axes.quiver` |
 | `ax.colorbar(label="")` | Shows the colors of the last of them, or of the last image, beside the axes | `Figure.colorbar(cs, ax=ax)` |
@@ -52,6 +53,37 @@ A whole number asks for about that many, `ax.contourf(X, Y, V, 20)`, and an arra
 
 A colorbar after `contourf` shows its bands, with a tick at each level, or at every second, third
 and so on when there are more than ten. Levels that are not evenly apart get bands of one height.
+
+`extend` colors what lies past the levels too: `"min"` what is at or below the first in the
+colormap's first color, `"max"` what is above the last in its last, and `"both"` the two. The
+colorbar then has a pointed end there. `ax.colorbar(extend="max")` gives one to the colors of an
+image whose `vmax` cuts some values off.
+
+## The level on each line
+
+`clabel` writes its value on each contour line, along the line, and breaks the line under it:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 61)
+    X, Y = Array.meshgrid(x, x)
+    ax = plt.axes()
+    ax.contourf(X, Y, X * Y, levels=[-2.0, 0.0, 2.0], extend="both", cmap="RdBu_r", alpha=0.4)
+    lines = ax.contour(X, Y, X * Y, levels=[-4.0, -2.0, 2.0, 4.0], colors="k")
+    ax.clabel(lines, fmt="%.0f m/s", fontsize=9)
+    ax.savefig("flow.svg")
+```
+
+- `levels`, an array or a list, picks some of `lines.levels`; every line is labelled without it.
+- `fmt` is a format of Python's `%`, or a function from the level to its text:
+  `ax.clabel(lines, fmt=percent)`. Without it a label has the decimals that tell the levels apart.
+- A label goes on the straightest stretch of a line, not too near another. A line too short for its
+  label has none.
+- `inline=False` leaves the line whole, and `inline_spacing` is the room on each side of a label,
+  in hundredths of an inch.
 
 ## Cells
 
@@ -133,10 +165,13 @@ and square root among them, draw with
 
 ## What differs from matplotlib
 
-- Nothing is returned: `cs = ax.contourf(...)` then `fig.colorbar(cs, ax=ax)` is `ax.contourf(...)`
-  then `ax.colorbar()`.
+- `contour` returns its lines, for `clabel`; the others return nothing:
+  `cs = ax.contourf(...)` then `fig.colorbar(cs, ax=ax)` is `ax.contourf(...)` then `ax.colorbar()`.
+- `clabel` places its labels when the figure is written, so limits and sizes set after it count too.
+  Its `fmt` is not a dictionary, since a number with a fraction cannot be a key: give a function.
+  Where several stretches of a line are equally straight, it can pick another than matplotlib.
 - `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
 - `norm` is `"linear"` or `"log"`; `SymLogNorm`, `PowerNorm` and `BoundaryNorm` are not built yet.
-- `clabel`, `extend`, `shading="gouraud"`, `streamplot`, `quiverkey`, and `quiver`'s
+- `shading="gouraud"`, `streamplot`, `quiverkey`, and `quiver`'s
   `units` and head sizes are not built yet.

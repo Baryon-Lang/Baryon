@@ -24,6 +24,7 @@ from axis import XAxis, YAxis, is_shown, names_of
 from backend_bases import RendererBase
 from byplot import Axes
 from colorbar import draw_colorbar
+from contour_labels import LevelLabels, draw_broken_lines, draw_level_labels
 from image import draw_image, point_colors
 from insets import zoom_frame
 from legend import draw_legend
@@ -371,6 +372,12 @@ def _draw_one[R: RendererBase](
             if is_shown(tick, y0, y1, view.log_y):
                 at = view.to_y(Array([tick]))[0]
                 _draw_grid_line(renderer, ax.grid_y, Array([left, right]), Array([at, at]))
+    for extra in ax._extras:
+        match extra:
+            case LevelLabels() as labels:
+                draw_broken_lines(labels, view, renderer)
+            case _:
+                pass
     for artist in ax.artists:
         joined = is_line(artist.kind)
         if joined or artist.kind == Kind.ERRORS or artist.kind == Kind.CONTOUR:
@@ -406,6 +413,8 @@ def _draw_one[R: RendererBase](
         match extra:
             case Text() as text:
                 _draw_text(text, view, renderer)
+            case LevelLabels() as labels:
+                draw_level_labels(labels, view, renderer)
             case StyledTicks() as ticks:
                 if not ax._hidden:
                     draw_tick_marks((ticks.x, ticks.y), xaxis, yaxis, view, renderer)
