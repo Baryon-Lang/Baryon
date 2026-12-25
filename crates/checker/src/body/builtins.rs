@@ -76,6 +76,9 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.unit_builtin(name, all, types) {
             return ty;
         }
+        if let Some(ty) = self.class_conversion(node, name, all, types) {
+            return ty;
+        }
         let wrong = self.wrong_builtin_kind(name, all, types);
         if let Some(refused) = wrong.or_else(|| self.unbuilt_builtin(node, name, arguments, types))
         {

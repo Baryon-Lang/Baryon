@@ -39,6 +39,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute if self.is_element_call(node) => self.elementwise(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
             SyntaxKind::Call if self.is_class_length(node) => self.class_length(place, node),
+            SyntaxKind::Call if self.is_class_conversion(node) => self.call(place, node),
             _ if self.is_literal(node) || self.is_array_view(node) => {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
