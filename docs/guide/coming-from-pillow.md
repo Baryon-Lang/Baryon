@@ -206,7 +206,7 @@ The compiler knows Pillow's names. Where one is missing here, its error says wha
 | `image.convert("HSV").split()`, `Image.merge("HSV", bands)` | `decompose(image, Model.HSV)`, `compose(parts, Model.HSV)`, from [`images.filters`](../reference/image-colors.md#colours-taken-apart) |
 | `image.save(buffer)` after `buffer = io.BytesIO()` | `image.save(buffer, format="PNG")`, always with its `format` |
 | `ImageOps.exif_transpose(image)` | Nothing: `Image.open` turns a photo upright |
-| `image.transform(...)` | [`images.transforms`](../reference/image-transforms.md) |
+| `image.transform(size, Image.Transform.AFFINE, data)` | `from images import Transform`, then the same without `Image.`; a list of numbers as `Array(data)` |
 | `image.show()` | `image.save("look.png")`, and open the file |
 
 16-bit and float pictures keep their depth through every step, where Pillow turns 16-bit colour into
