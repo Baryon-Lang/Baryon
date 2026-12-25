@@ -123,6 +123,7 @@ mod function_instances;
 mod function_notes;
 mod generators;
 mod generics;
+mod group_column_agg;
 mod group_functions;
 mod h5by;
 mod h5by_membership;

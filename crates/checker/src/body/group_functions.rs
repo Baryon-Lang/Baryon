@@ -15,9 +15,9 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Key, Mode, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
-    /// The function given to `transform` with `arguments`: a lambda, or the name of a function.
-    /// `None` for anything else, such as the name of a reduction, with nothing checked.
-    fn transforming(&mut self, arguments: &Arguments) -> Option<NodeId> {
+    /// The function given to `transform` or `agg` with `arguments`: a lambda, or the name of a
+    /// function. `None` for anything else, such as the name of a reduction, with nothing checked.
+    pub(super) fn transforming(&mut self, arguments: &Arguments) -> Option<NodeId> {
         let value = match (
             arguments.positional.as_slice(),
             arguments.keywords.as_slice(),
@@ -50,43 +50,9 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
         let value = self.transforming(arguments)?;
-        // A column that may hold `None` is read as pandas's column with NaN.
-        let element = match column.element.kind(self.db) {
-            TypeKind::Optional(_) => self.wide_float(),
-            _ => column.element,
-        };
-        let given = self.line_of(element);
-        let found = if self.tree.kind(value) == SyntaxKind::Lambda {
-            if self.unsaid_spread(value) {
-                return Some(self.lowerer.unknown());
-            }
-            let found = self.lambda_of(value, (&[given], &[Mode::Borrow]), None);
-            self.typed.expressions.insert(Key(value), found);
-            found
-        } else {
-            self.typed.expressions.get(&Key(value)).copied()?
-        };
-        let callable = match found.kind(self.db) {
-            TypeKind::Function { callable, .. } => *callable,
-            _ => found,
-        };
-        let TypeKind::Callable { returns, .. } = callable.kind(self.db) else {
-            return Some(self.lowerer.unknown());
-        };
-        let returns = *returns;
-        let wanted = TypeKind::Callable {
-            parameters: vec![given],
-            modes: vec![Mode::Borrow],
-            returns,
-        };
-        if !relations::compatible(self.db, Type::new(self.db, wanted), found) {
-            let message = format!(
-                "the function of `transform` takes the values of a group, one `{}`, found `{}`",
-                self.show(given),
-                self.show(callable)
-            );
-            let label = "takes something else";
-            return Some(self.lowerer.error(value, &message, label, None));
+        let returns = self.given_for_a_group((value, column), "transform")?;
+        if relations::is_unknown(self.db, returns) {
+            return Some(returns);
         }
         let element = match *returns.kind(self.db) {
             TypeKind::Array { element, rank: 1 } => element,
@@ -119,6 +85,81 @@ impl<'db> Body<'db> {
             return Some(self.lowerer.error(value, &message, label, Some(hint)));
         }
         Some(element)
+    }
+
+    /// The type of the one value that the function in `arguments` of `method`, `agg` or `apply`,
+    /// gives for the values of `column` in each group: a number or a `bool`. The unknown type after
+    /// a report, and `None`, with nothing checked, when they hold no function.
+    pub(super) fn reduced_by(
+        &mut self,
+        column: &Column<'db>,
+        method: &str,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let value = self.transforming(arguments)?;
+        let returns = self.given_for_a_group((value, column), method)?;
+        if relations::is_unknown(self.db, returns)
+            || self.holds_numbers(returns)
+            || matches!(returns.kind(self.db), TypeKind::Primitive(Primitive::Bool))
+        {
+            return Some(returns);
+        }
+        let message = format!(
+            "the function of `{method}` gives one number or one `bool` for a group, found `{}`",
+            self.show(returns)
+        );
+        let hint = "for example `lambda s: s.max() - s.min()`; `transform` takes a function that \
+                    gives a value for each row";
+        let label = "gives something else";
+        Some(self.lowerer.error(value, &message, label, Some(hint)))
+    }
+
+    /// What `value`, a function given to `method`, gives for the values of `column` in one group,
+    /// after checking that it takes them; the unknown type after a report.
+    fn given_for_a_group(
+        &mut self,
+        (value, column): (NodeId, &Column<'db>),
+        method: &str,
+    ) -> Option<Type<'db>> {
+        // A column that may hold `None` is read as pandas's column with NaN.
+        let element = match column.element.kind(self.db) {
+            TypeKind::Optional(_) => self.wide_float(),
+            _ => column.element,
+        };
+        let given = self.line_of(element);
+        let found = if self.tree.kind(value) == SyntaxKind::Lambda {
+            if self.unsaid_spread(value) {
+                return Some(self.lowerer.unknown());
+            }
+            let found = self.lambda_of(value, (&[given], &[Mode::Borrow]), None);
+            self.typed.expressions.insert(Key(value), found);
+            found
+        } else {
+            self.typed.expressions.get(&Key(value)).copied()?
+        };
+        let callable = match found.kind(self.db) {
+            TypeKind::Function { callable, .. } => *callable,
+            _ => found,
+        };
+        let TypeKind::Callable { returns, .. } = callable.kind(self.db) else {
+            return Some(self.lowerer.unknown());
+        };
+        let returns = *returns;
+        let wanted = TypeKind::Callable {
+            parameters: vec![given],
+            modes: vec![Mode::Borrow],
+            returns,
+        };
+        if !relations::compatible(self.db, Type::new(self.db, wanted), found) {
+            let message = format!(
+                "the function of `{method}` takes the values of a group, one `{}`, found `{}`",
+                self.show(given),
+                self.show(callable)
+            );
+            let label = "takes something else";
+            return Some(self.lowerer.error(value, &message, label, None));
+        }
+        Some(returns)
     }
 
     /// Reports the first `std` or `var` in the body of `lambda` of its own array that does not name
