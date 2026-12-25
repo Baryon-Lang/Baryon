@@ -768,3 +768,28 @@ def rows_unpacked():
     for n in range(2):
         kept, _ = Array.zeros((2, n + 1))
     print(kept)
+
+
+# site: values_joined
+# Dicts joined by `|`, `|=` and `**`, and tuples by `+` and `*` (roadmap 1.9.2253), whose values are
+# copied: the sides stay, and a value that another replaces is dropped.
+def values_joined():
+    a = {1: NEW1, 2: NEW2}
+    b = {2: NEW3, 3: NEW1}
+    both = a | b
+    show(both[2])
+    a |= b
+    a |= a
+    show(a[2])
+    all_of = {**both, 1: NEW2, **{4: NEW3}}
+    show(all_of[1])
+    show(b[2])
+    for n in range(2):
+        both = both | {n: NEW1}
+    show(both[0])
+    pair = (NEW1, 1)
+    three = pair + (NEW2,)
+    show(three[2])
+    twice = three * 2
+    show(twice[3])
+    show(pair[0])

@@ -288,6 +288,7 @@ mod isophote;
 mod iterable_lists;
 mod iterable_reductions;
 mod itertools;
+mod joined_values;
 mod joining;
 mod jpeg;
 mod jpl_ephemeris;
