@@ -92,6 +92,10 @@ each may carry new features as well as fixes.
   ([#3198](https://github.com/Baryon-Lang/Baryon/issues/3198), found by Claude, roadmap 1.9.2254).
 - `(2, 3) + (4,)` and `(0,) * 3` passed `baryon check` and stopped the build. They build
   (#3302, found by Claude).
+- `sum_labels` and `center_of_mass` of `ndimage` keep a label of -1 apart from the pixels labelled
+  above 0, which both counted as one, and take labels as large as a survey numbers its sources:
+  they needed memory for every number up to the largest label
+  ([#3316](https://github.com/Baryon-Lang/Baryon/issues/3316)).
 
 ### Python's modules
 
@@ -370,6 +374,11 @@ each may carry new features as well as fixes.
 - Two dicts join as in Python: `a | b`, `a |= b` and `{**a, "k": 1}`, for values that are copied
   unasked, such as numbers and texts
   ([dictionaries](docs/reference/collection-types.md#dictionaries)).
+- `ndimage` measures labelled patches: `mean`, `median`, `variance`, `standard_deviation`, `minimum`,
+  `maximum`, `minimum_position`, `maximum_position` and `extrema`, of the whole image, of one label
+  or of many at once. `white_tophat` and `black_tophat` keep the spots smaller than a box, and
+  `morphological_gradient` and `morphological_laplace` find edges. All have SciPy's names and give
+  its results to the last bit ([reference](docs/reference/ndimage.md), roadmap 3.22.11).
 
 ## 1.0.0: programs that keep building
 
