@@ -134,6 +134,11 @@ each may carry new features as well as fixes.
   neighbours. New are `segment_flux_area` and the covariances of the errors of each kind of
   centroid, in pixels and on the sky
   ([the source catalog](docs/reference/photutils-catalog.md), roadmap 4.7.76).
+- `PSFPhotometry` and `IterativePSFPhotometry` take `wcs=` and then give each star's place on the
+  sky with its errors, as Photutils 3.2.0 does, and `position_err_covariance_xy` joins the errors
+  of x and y. `GriddedPSFModel.make_cutout_model` fits a star in a cutout, and
+  `photutils.utils.pixel_to_sky_covariance` carries any errors to the sky
+  ([stars on the sky](docs/reference/photutils-psf-photometry.md#stars-on-the-sky), roadmap 4.7.77).
 
 ## 1.0.0: programs that keep building
 

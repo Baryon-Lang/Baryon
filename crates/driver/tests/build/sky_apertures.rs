@@ -185,6 +185,34 @@ fn the_utilities_page_s_pixel_area_example_runs() -> io::Result<()> {
     prints("photutils-pixel-area-page", program, shown)
 }
 
+/// The utilities page's example of the errors of a position prints what Photutils 3.2.0 does.
+#[test]
+fn the_utilities_page_s_errors_on_the_sky_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-utils.md");
+    let section = page.split("## Errors of positions on the sky\n").nth(1);
+    let (program, shown) = super::photutils_psf::example_of(section.unwrap_or_default());
+    prints("photutils-sky-covariance-page", program, shown)
+}
+
+/// `pixel_to_sky_covariance` and the places on the sky of the stars that `PSFPhotometry` and
+/// `IterativePSFPhotometry` fit, given `wcs` or an `NDData` with one, are Photutils 3.2.0's through
+/// 20 systems, within the bounds `stars.byn` states, and what they cannot use raises its messages.
+#[test]
+fn sky_places_of_stars_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/stars.byn");
+    let files = ["catalog.txt", "stars.txt", "systems.fits"];
+    assert_eq!(
+        fixture_output("photutils-sky-stars", program, &files)?,
+        "covariance must be symmetric\n\
+         covariance must be positive semidefinite\n\
+         covariance must be broadcastable to the shape of x and y followed by (2, 2)\n\
+         x and y must have the same shape\n\
+         64 stars compared\n\
+         wcs must have exactly one celestial longitude axis and one celestial latitude axis\n"
+    );
+    Ok(())
+}
+
 /// The utilities page's `data_properties` example with a WCS runs and prints what the page
 /// shows, which is what Photutils prints for the same image and system.
 #[test]

@@ -240,6 +240,43 @@ corner 32219.4639, centre 32399.9753
 A gnomonic (`TAN`) projection shrinks the pixels away from its centre, here by half a percent
 at the corner of a 5 degree field.
 
+## Errors of positions on the sky
+
+`pixel_to_sky_covariance(wcs, x, y, covariance)` says how well a position is known on the sky, from
+how well its pixel is known. `covariance` is `[[xx, xy], [xy, yy]]`, square pixels: the squares of
+the errors along `x` and `y`, and how far the two go together. The result has the same form, in
+square arcseconds, along longitude and latitude in the system's frame; both are angles on the sky.
+Give numbers for one position, or arrays for many, with one matrix for all or an array of one each.
+
+```python
+from astrobaryon.wcs import WCS
+from photutils.utils import pixel_to_sky_covariance
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([50.5, 50.5])
+    w.wcs.crval = Array([150.1163, 2.2055])
+    w.wcs.cd = Array([[-0.00002, 0.00003], [0.00003, 0.00002]])
+    # Errors of 0.1 and 0.2 pixels, half going together.
+    pixels = Array([[0.01, 0.01], [0.01, 0.04]])
+    sky = pixel_to_sky_covariance(w, 20.0, 70.0, pixels)
+    lon_err, lat_err = sky[0, 0] ** 0.5, sky[1, 1] ** 0.5
+    print(f"errors {lon_err:.4f} and {lat_err:.4f} arcsec, covariance {sky[0, 1]:.6f}")
+```
+
+It prints, as Photutils 3.2.0 does:
+
+```text
+errors 0.0190 and 0.0219 arcsec, covariance 0.000298
+```
+
+The errors must be small beside the scale on which the distortion changes. A result is NaN where the
+position or matrix is not finite or the system is not defined, and a matrix that no errors can have
+raises `ValueError`. [PSF photometry](photutils-psf-photometry.md#stars-on-the-sky) and
+[the source catalog](photutils-catalog.md#sky-properties) use it for their own errors.
+
 ## For Photutils users
 
 | Photutils | Photutils-Baryon | Differences |
@@ -265,6 +302,7 @@ at the corner of a 5 degree field.
 | `compute_pixel_area_map(wcs, shape, step=s)` with `s` too large | The same, cut to `min(shape) // 8`, with the same warning | None |
 | `compute_pixel_area_map(wcs, shape, interpolate=1)` | A `bool` only | Photutils raises `TypeError`; Baryon's types catch it when the program is built |
 | `compute_pixel_areas(wcs, x, y)` | One number or a 1-D or 2-D array | No other shapes; within 1e-8 of Photutils' areas |
+| `pixel_to_sky_covariance(wcs, x, y, covariance)` | The same, square arcseconds | Plain numbers; one position, or a 1-D array of them |
 | `make_random_cmap(n, rng)` | The colour table | An array of `n` RGBA rows, which `byplot`'s `imshow` takes as `cmap`; other colours for a seed, as `ImageDepth` |
 
 ## Validation
@@ -293,6 +331,10 @@ with every kind of step. Every area is within 1e-8 of itself (8e-10 seen), the b
 designer approved (2026-12-20): the Jacobian's half-pixel differences magnify the systems' last-bit
 differences. Photutils' error messages are checked too, and the page's pixel area example prints
 what Photutils prints.
+
+The same file checks `pixel_to_sky_covariance` at six positions in each system, recorded with
+Photutils 3.2.0, one with errors that go wholly together and one not finite: every entry is within
+1e-8 of the product of its two errors.
 
 ## Coming
 
