@@ -96,10 +96,13 @@ class RendererBase(Protocol):
         color: str,
     ) -> None:
         """Writes `text` in DejaVu Sans with its baseline at `(x, y)`, anchored at `"start"`,
-        `"middle"` or `"end"`, turned to read upwards when `rotate` is true, in `color`."""
+        `"middle"` or `"end"`, turned to read upwards when `rotate` is true, in `color`. A formula
+        within dollar signs is drawn as `mathtext` lays it out."""
         ...
 
-    def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
+    def get_text_width_height_descent(
+        self: InOut[Self], text: str, size: f64
+    ) -> tuple[f64, f64, f64]:
         """How wide `text` is at `size` points, how tall its line box is, and how far the box
         reaches below the baseline, in points."""
         ...

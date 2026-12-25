@@ -1,6 +1,5 @@
 """The `font` library file: DejaVu Sans's outlines and widths, read from `dejavu_sans`, as the
-PNG renderer draws text with them, and the layout of the mathtext labels a logarithmic axis
-writes (decision 0046).
+PNG renderer draws text with them (decision 0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a
 program cannot, so a program's own `font.byn` is never hidden by it.
@@ -15,6 +14,9 @@ point, is preceded by `~`, as TrueType marks it. Units are the font's: 2048 to t
 from math import ceil, isfinite, nan, sqrt
 from dejavu_sans import characters, glyphs, kerning
 from dejavu_sans_latin import characters as latin_characters, glyphs as latin_glyphs
+from dejavu_sans_math import (
+    characters as math_characters, glyphs as math_glyphs, kerning as math_kerning
+)
 
 UNITS: Final = 2048.0  # the font's units to the em: a glyph's size in points is size / UNITS
 _COMMA: Final[u8] = 44  # the byte of `,`, between two outlines
@@ -85,6 +87,26 @@ class Font(Struct):
                 ys[k] = y - ys[k]
         return (xs, ys)
 
+    def letter_outline(
+        self: Self, place: int, size: f64, tall: f64, x: f64, y: f64, rotate: bool
+    ) -> tuple[list[f64], list[f64]]:
+        """The outline of the one character at `place`, as `outline` gives it, `tall` times its own
+        height."""
+        xs: list[f64] = []
+        ys: list[f64] = []
+        _contours(self.glyphs[place], 0.0, size / UNITS, xs, ys)
+        for k in range(len(xs)):
+            along = xs[k]
+            up = tall * ys[k]
+            xs[k] = x - up if rotate else x + along
+            ys[k] = y - along if rotate else y - up
+        return (xs, ys)
+
+
+def empty_font() -> Font:
+    """A font with no outlines, for a renderer that has not read one yet."""
+    return Font([], {}, {})
+
 
 def load() -> Font:
     """DejaVu Sans, decoded from `dejavu_sans`."""
@@ -92,16 +114,17 @@ def load() -> Font:
     font = Font([], {}, {})
     # The empty box comes first, so the characters' places start at 1.
     _add(font, digits, 1, characters(), glyphs())
-    count = 0
-    value = 0
-    for byte in kerning().encode():
-        value = 64 * value + digits[int(byte)]
-        count += 1
-        if count == 6:
-            pair = 1000 * (value // 16777216) + value // 4096 % 4096
-            font.pairs[pair] = float(value % 4096 - 2048)
-            count = 0
-            value = 0
+    _add_pairs(font, digits, kerning())
+    return font
+
+
+def load_math() -> Font:
+    """The outlines of `dejavu_sans_math`, the slanted letters and signs of formulas. It takes
+    about two thirds as long as `load`."""
+    digits = _digits()
+    font = Font([], {}, {})
+    _add(font, digits, 1, math_characters(), math_glyphs())
+    _add_pairs(font, digits, math_kerning())
     return font
 
 
@@ -111,6 +134,20 @@ def load_latin() -> Font:
     font = load()
     _add(font, _digits(), len(font.glyphs), latin_characters(), latin_glyphs())
     return font
+
+
+def _add_pairs(font: InOut[Font], digits: Array[int, 1], pairs: str) -> None:
+    """Adds the kerning written in `pairs` to `font`."""
+    count = 0
+    value = 0
+    for byte in pairs.encode():
+        value = 64 * value + digits[int(byte)]
+        count += 1
+        if count == 6:
+            pair = 1000 * (value // 16777216) + value // 4096 % 4096
+            font.pairs[pair] = float(value % 4096 - 2048)
+            count = 0
+            value = 0
 
 
 def _digits() -> Array[int, 1]:
@@ -184,36 +221,6 @@ def approximate_width(text: str) -> f64:
         else:
             width += 0.6
     return width
-
-
-def is_math_label(text: str) -> bool:
-    """Whether `text` is a mathtext label `math_layout` lays out: `$\\mathdefault{` and `}$`
-    around a body that holds `^{` and ends in `}`. Any other text, `$\\mathdefault{}$` among
-    them, is drawn as it is written; slicing it as a label ran past its end (roadmap 1.9.1088)."""
-    if not (len(text) >= 16 and text.startswith("$\\mathdefault{") and text.endswith("}$")):
-        return False
-    body = text[14 : len(text) - 2]
-    return body.find("^{") >= 0 and body.endswith("}")
-
-
-def math_layout(text: str, size: f64) -> tuple[str, str, f64, f64, f64]:
-    """The pieces of the mathtext label `text`, `$\\mathdefault{c\\times10^{e}}$` or
-    `$\\mathdefault{10^{e}}$`, and where they go at `size` points: the coefficient `c` (`""`
-    for none), the exponent `e` with a minus sign U+2212, how far from the label's left edge
-    the `10` and the exponent start, and the label's width, all as matplotlib's mathtext lays
-    out DejaVu Sans: a medium space either side of the `\u00d7`, a kern of 0.0096 of the size
-    before the exponent, the exponent at 0.7 of the size, and 0.062 of the size after it."""
-    body = text[14 : len(text) - 2]  # within `$\\mathdefault{` and `}$`
-    times = body.find("\\times")
-    coefficient = body[0:times].copy() if times >= 0 else ""
-    power = body.find("^{")
-    exponent = body[power + 2 : len(body) - 1].replace("-", "\u2212")
-    at_ten = 0.0
-    if times >= 0:
-        at_ten = (approximate_width(coefficient) + 0.1948 + 0.838 + 0.1948) * size
-    at_exponent = at_ten + (2.0 * 0.636 + 0.0096) * size
-    width = at_exponent + (0.7 * approximate_width(exponent) + 0.062) * size
-    return (coefficient, exponent, at_ten, at_exponent, width)
 
 
 def curves(glyph: Glyph) -> list[f64]:

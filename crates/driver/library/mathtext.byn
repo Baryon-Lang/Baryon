@@ -1,0 +1,470 @@
+"""The `mathtext` library file: reads the formulas in a plot's labels, `$10^{-17}$` or
+`$\\frac{F_\\nu}{2}$`, as matplotlib's `mathtext` does (decision 0046, roadmap 3.15.23).
+
+It is internal to the standard library: the renderers import it, and a program cannot, so a
+program's own `mathtext.byn` is never hidden by it.
+
+A formula is TeX's: letters are slanted, digits and signs upright, `^` raises and `_` lowers what
+follows, and braces group. `parse` turns a line of text into a `Formula`: each letter's place and
+size and each rule, such as a fraction's line. `mathtext_layout` places them, and
+`mathtext_symbols` knows the signs that commands such as `\\alpha` name.
+"""
+
+from font import UNITS, Font, empty_font, load_math
+from mathtext_layout import (
+    AXIS, DENOMINATOR, DENOMINATOR_LARGE, LETTER, LIMITS, NUMERATOR, NUMERATOR_LARGE, PRIME_DROP,
+    QUAD, RULE, SHRINK, THIN, Box, Formula, bounds, empty_formula, is_latin, kern
+)
+from mathtext_symbols import (
+    accent_mark, is_digit, is_function, is_open, is_relation, is_spaced, letter_style, space_width,
+    symbol
+)
+
+
+class Reader(Struct):
+    """What a renderer keeps to draw formulas: the font of formulas, read when one first has a
+    letter that DejaVu Sans lacks, which takes a millisecond that the powers of ten along a
+    logarithmic axis do not need, and what was wrong with one, for `savefig` to raise."""
+
+    math: Font  # `font.load_math`'s, or no outlines yet
+    problem: str  # the first formula that could not be read and why, or `""`
+
+    def lay_out(self: InOut[Self], text: str, size: f64, font: Font) -> Formula:
+        """The line `text` laid out as `parse` does, or an empty line and a `problem`."""
+        try:
+            line = parse(text, size, font, self.math)
+            if len(self.math.glyphs) == 0 and 0 in line.places:
+                self.math = load_math()
+                line = parse(text, size, font, self.math)
+            return line
+        except ValueError as error:
+            if self.problem == "":
+                self.problem = f"cannot draw the label `{text}`: {error}"
+            return empty_formula()
+
+    def check(self: Self) -> Raises[None, ValueError]:
+        """Raises what is wrong with a formula that was drawn, as matplotlib does when it saves a
+        figure.
+
+        # Errors
+
+        `ValueError` when `problem` holds one.
+        """
+        if self.problem != "":
+            raise ValueError(self.problem.copy())
+
+
+def reader() -> Reader:
+    """A `Reader` that has read no formula yet."""
+    return Reader(empty_font(), "")
+
+
+def line_box(formula: Formula, size: f64) -> tuple[f64, f64, f64]:
+    """How wide the line `formula` is at `size` points, how tall its layout box and how far that
+    reaches below the baseline: at least DejaVu Sans's own ascent and descent, as a plain line."""
+    below = max(formula.depth, 492.0 / 2048.0 * size)
+    return (formula.width, max(formula.height, 1556.0 / 2048.0 * size) + below, below)
+
+
+def is_math(text: str) -> bool:
+    """Whether `text` holds a formula, as matplotlib's `cbook.is_math_text` says: an even number of
+    dollar signs, not counting `\\$`, and at least two."""
+    if text.find("$") < 0:
+        return False
+    count = text.count("$") - text.count("\\$")
+    return count > 0 and count % 2 == 0
+
+
+def parse(text: str, size: f64, font: Font, math: Font) -> Raises[Formula, ValueError]:
+    """The line `text`, `size` points tall, laid out: what is outside dollar signs as a plain line,
+    what is within them as a formula. `font` is DejaVu Sans and `math` the font of formulas,
+    `font.load_math`.
+
+    # Errors
+
+    `ValueError` with what a formula has that is not drawn, or where it breaks off.
+    """
+    parser = Parser("", 0, "normal", False, empty_formula())
+    pen = 0.0
+    height = 0.0
+    depth = 0.0
+    inside = False
+    part = ""
+    pieces: list[str] = []
+    before = ""
+    for letter in text:
+        if letter == "$" and before != "\\":
+            pieces.append(part)
+            part = ""
+        else:
+            part += letter
+        before = letter
+    pieces.append(part)
+    for piece in pieces:
+        if piece != "":
+            if inside:
+                parser.text = piece.copy()
+                parser.at = 0
+                parser.spaced = False
+                box = parser.sequence("", font, math)
+            else:
+                box = parser.layout.words(piece.replace("\\$", "$"), font, math)
+            parser.layout.move(box, 1.0, pen, 0.0)
+            pen += box.advance
+            height = max(height, box.height)
+            depth = max(depth, box.depth)
+        inside = not inside
+    parser.layout.width = pen
+    parser.layout.height = height
+    parser.layout.depth = depth
+    whole = Box(
+        0, len(parser.layout.x), 0, len(parser.layout.rules), pen, pen, height, depth, -1, 0.0, 0.0,
+        LETTER, False, False, False,
+    )
+    parser.layout.move(whole, size, 0.0, 0.0)
+    parser.layout.width *= size
+    parser.layout.height *= size
+    parser.layout.depth *= size
+    return parser.layout.copy()
+
+
+class Parser(Struct):
+    """Where the reading of a formula has got to, and what has been placed so far."""
+
+    text: str  # what is between two dollar signs
+    at: int  # the next letter of it to read
+    style: str  # how letters are drawn: "normal", "rm" for upright or "it" for slanted
+    spaced: bool  # whether a function's name waits for its scripts before the space after it
+    layout: Formula  # the letters and rules placed so far
+
+    def sequence(
+        self: InOut[Self], stop: str, font: Font, math: Font
+    ) -> Raises[Box, ValueError]:
+        """The pieces of the formula up to `stop`, `"}"` or `"\\\\right"`, or its end for `""`, one
+        after another. A style such as `\\rm` lasts to the end of them."""
+        style = self.style.copy()
+        whole = self.layout.empty()
+        last = whole
+        while True:
+            self._skip()
+            if self.at >= len(self.text):
+                if stop != "":
+                    raise ValueError(f"expected `{stop}` before its end")
+                break
+            letter = self.text[self.at].copy()
+            if stop != "" and self._starts(stop):
+                self.at += len(stop)
+                break
+            if letter == "}":
+                raise ValueError("a `}` closes nothing")
+            if letter == "\\":
+                name = self._name()
+                chosen = letter_style(name)
+                if chosen != "":
+                    self.at += 1 + len(name)
+                    self.style = chosen
+                    continue
+            box = self._scripted(font, math)
+            self.layout.join(whole, last, box, kern(last, box, font, math))
+        self.style = style
+        return whole
+
+    def _skip(self: InOut[Self]) -> None:
+        """Passes over spaces, which a formula ignores."""
+        while self.at < len(self.text) and self.text[self.at] == " ":
+            self.at += 1
+
+    def _starts(self: Self, word: str) -> bool:
+        """Whether `word` is next."""
+        end = self.at + len(word)
+        return end <= len(self.text) and self.text[self.at : end] == word
+
+    def _name(self: Self) -> str:
+        """The command that starts at the backslash which is next, without it: the letters after
+        it, or the one sign."""
+        end = self.at + 1
+        while end < len(self.text) and is_latin(self.text[end]):
+            end += 1
+        if end == self.at + 1:
+            end = min(end + 1, len(self.text))
+        return self.text[self.at + 1 : end].copy()
+
+    def _next(self: Self, start: int) -> str:
+        """The first letter from the place `start` on that is not a space, or `""`."""
+        for k in range(start, len(self.text)):
+            if self.text[k] != " ":
+                return self.text[k].copy()
+        return ""
+
+    def _before(self: Self, start: int) -> str:
+        """The last letter before the place `start` that is not a space, or `""`."""
+        for k in range(start - 1, -1, -1):
+            if self.text[k] != " ":
+                return self.text[k].copy()
+        return ""
+
+    def _group(self: InOut[Self], font: Font, math: Font) -> Raises[Box, ValueError]:
+        """What is within the braces that are next."""
+        self._skip()
+        if not self._starts("{"):
+            raise ValueError("expected `{`")
+        self.at += 1
+        return self.sequence("}", font, math)
+
+    def _scripted(self: InOut[Self], font: Font, math: Font) -> Raises[Box, ValueError]:
+        """The next piece with its primes, superscript and subscript."""
+        nucleus = self.layout.empty()
+        if self.text[self.at] != "^" and self.text[self.at] != "_":
+            nucleus = self._piece(font, math)
+        primes = self.layout.empty()
+        below = primes
+        above = primes
+        has_below = False
+        has_above = False
+        while True:
+            self._skip()
+            if self._starts("'"):
+                last = primes
+                prime = self.layout.letter("′", False, font, math)
+                self.layout.move(prime, 1.0, 0.0, -PRIME_DROP)
+                prime.height -= PRIME_DROP
+                if primes.first == primes.end:
+                    primes.first = prime.first
+                if primes.end != prime.first and primes.first != prime.first:
+                    raise ValueError("write a letter's primes together")
+                self.layout.join(primes, last, prime, 0.0)
+                self.at += 1
+            elif self._starts("^"):
+                if has_above:
+                    raise ValueError("two superscripts; put the first in braces with its letter")
+                self.at += 1
+                self._skip()
+                above = self._piece(font, math)
+                has_above = True
+            elif self._starts("_"):
+                if has_below:
+                    raise ValueError("two subscripts; put the first in braces with its letter")
+                self.at += 1
+                self._skip()
+                below = self._piece(font, math)
+                has_below = True
+            else:
+                break
+        if primes.first == primes.end and not has_above and not has_below:
+            return nucleus
+        if nucleus.kind == LIMITS:
+            box = self.layout.limits(nucleus, below, above, has_below, has_above)
+        else:
+            has_above = has_above or primes.first < primes.end
+            box = self.layout.scripts(nucleus, below, above, primes, has_below, has_above)
+        if self.spaced:
+            box.advance += THIN * QUAD
+            box.ink = box.advance
+            self.spaced = False
+        return box
+
+    def _piece(self: InOut[Self], font: Font, math: Font) -> Raises[Box, ValueError]:
+        """One letter, sign, group or command, without scripts."""
+        if self.at >= len(self.text):
+            raise ValueError("nothing follows its last `^` or `_`")
+        letter = self.text[self.at].copy()
+        if letter == "{":
+            return self._group(font, math)
+        if letter == "\\":
+            return self._command(self._name(), font, math)
+        if letter == "#" or letter == "%" or letter == "\"" or letter == "`" or letter == "}":
+            raise ValueError(f"`{letter}` has no place there")
+        self.at += 1
+        if letter == "~":
+            return self.layout.space(0.33333)
+        return self._sign(letter, self.at - 1, font, math)
+
+    def _sign(
+        self: InOut[Self], letter: str, start: int, font: Font, math: Font
+    ) -> Box:
+        """The letter or sign `letter`, which the formula names at `start`, with the space TeX
+        leaves around an operator or a relation and after a comma."""
+        shown = "−" if letter == "-" else letter.copy()
+        box = self.layout.letter(shown, self.style != "rm", font, math)
+        before = self._before(start)
+        if is_spaced(shown):
+            alone = before == "" or before == "{" or is_open(before) or is_relation(before)
+            if self.spaced or (alone and not is_relation(shown)):
+                return box
+            return self.layout.padded(box, 0.2, 0.2)
+        if letter == "," or letter == ";" or letter == "." or letter == "!":
+            after = self._next(self.at)
+            if letter == "," and before == "{" and after == "}":
+                return box
+            if letter == "." and is_digit(before) and is_digit(after):
+                return box
+            return self.layout.padded(box, 0.0, 0.2)
+        return box
+
+    def _command(
+        self: InOut[Self], name: str, font: Font, math: Font
+    ) -> Raises[Box, ValueError]:
+        """What the command `name`, whose backslash is next, stands for."""
+        start = self.at
+        self.at += 1 + len(name)
+        if name == "frac" or name == "dfrac":
+            return self._fraction(name == "dfrac", font, math)
+        if name == "sqrt":
+            return self._root(font, math)
+        if name == "left":
+            return self._between(font, math)
+        if name == "text":
+            return self._text(font, math)
+        quads = space_width(name)
+        if quads != 0.0:
+            return self.layout.space(quads)
+        if name.startswith("math") and letter_style(name[4 : len(name)]) != "":
+            style = self.style.copy()
+            self.style = letter_style(name[4 : len(name)])
+            box = self._group(font, math)
+            self.style = style
+            return box
+        if is_function(name) or name == "operatorname":
+            return self._function(name, font, math)
+        accent = accent_mark(name)
+        if accent != "":
+            return self._accented(accent, font, math)
+        sign = symbol(name)
+        if sign == "":
+            raise ValueError(f"`\\{name}` is not a command Baryon draws")
+        return self._sign(sign, start, font, math)
+
+    def _text(self: InOut[Self], font: Font, math: Font) -> Raises[Box, ValueError]:
+        """`\\text{...}`: upright words with their spaces."""
+        end = self.text.find("}", self.at)
+        if not self._starts("{") or end < 0:
+            raise ValueError("expected `{` and `}` after `\\text`")
+        written = self.text[self.at + 1 : end].copy()
+        box = self.layout.words(written, font, math)
+        self.at = end + 1
+        return box
+
+    def _function(
+        self: InOut[Self], name: str, font: Font, math: Font
+    ) -> Raises[Box, ValueError]:
+        """A function's name, `\\sin` or `\\operatorname{name}`, upright, with a thin space after it
+        unless a bracket or a script follows."""
+        box = self.layout.empty()
+        if name == "operatorname":
+            style = self.style.copy()
+            self.style = "rm"
+            box = self._group(font, math)
+            self.style = style
+        else:
+            box = self.layout.words(name, font, math)
+            if name == "lim" or name == "max" or name == "min" or name == "sup":
+                box.kind = LIMITS
+        after = self._next(self.at)
+        if after == "^" or after == "_":
+            self.spaced = True
+        elif after == "" or "|/.([<)]>".find(after) < 0:
+            box.advance += THIN * QUAD
+            box.ink = box.advance
+        return box
+
+    def _fraction(
+        self: InOut[Self], large: bool, font: Font, math: Font
+    ) -> Raises[Box, ValueError]:
+        """`\\frac{above}{below}`, its parts small, or for `large`, `\\dfrac`, at full size."""
+        above = self._group(font, math)
+        below = self._group(font, math)
+        if len(self.layout.x) == above.first:
+            raise ValueError("a fraction needs something above and below its line")
+        scale = 1.0 if large else SHRINK
+        up = NUMERATOR_LARGE if large else SHRINK * NUMERATOR
+        down = DENOMINATOR_LARGE if large else SHRINK * DENOMINATOR
+        clear = 3.0 * RULE if large else RULE  # the least gap between the line and a part
+        width = scale * max(above.advance, below.advance)
+        over = max(up - scale * above.depth - (AXIS + 0.5 * RULE), clear)
+        under = max(AXIS - 0.5 * RULE - (scale * below.height - down), clear)
+        up = AXIS + 0.5 * RULE + over + scale * above.depth
+        down = scale * below.height + under + 0.5 * RULE - AXIS
+        self.layout.move(above, scale, RULE + 0.5 * (width - scale * above.advance), up)
+        self.layout.move(below, scale, RULE + 0.5 * (width - scale * below.advance), -down)
+        self.layout.rule(RULE, AXIS - 0.5 * RULE, width)
+        return self.layout.box(
+            above, width + 2.0 * RULE, up + scale * above.height, down + scale * below.depth
+        )
+
+    def _root(self: InOut[Self], font: Font, math: Font) -> Raises[Box, ValueError]:
+        """`\\sqrt{body}`, or `\\sqrt[index]{body}`: the sign as tall as the body asks, and a line
+        over the body."""
+        start = self.layout.empty()
+        index = start
+        if self._starts("["):
+            self.at += 1
+            index = self.sequence("]", font, math)
+        body = self._group(font, math)
+        sign = self.layout.stretched("√", body.height + 5.0 * RULE, body.depth, font, math)
+        pen = 0.0
+        if index.first < index.end:
+            self.layout.move(index, SHRINK * SHRINK, 0.0, 0.6 * sign.height)
+            pen = max(0.0, SHRINK * SHRINK * index.advance - 0.5 * sign.advance)
+        self.layout.move(sign, 1.0, pen, 0.0)
+        pen += sign.advance
+        self.layout.move(body, 1.0, pen + 2.0 * RULE, 0.0)
+        width = body.advance + 4.0 * RULE
+        height = sign.height + 0.06
+        self.layout.rule(pen, height - RULE, width)
+        return self.layout.box(start, pen + width, height, max(sign.depth, body.depth))
+
+    def _between(self: InOut[Self], font: Font, math: Font) -> Raises[Box, ValueError]:
+        """`\\left( body \\right)`: the body between brackets as tall as it is. `.` stands for no
+        bracket."""
+        opening = self._bracket()
+        body = self.sequence("\\right", font, math)
+        closing = self._bracket()
+        left = self.layout.empty()
+        if opening != ".":
+            left = self.layout.stretched(opening, body.height, body.depth, font, math)
+        right = self.layout.empty()
+        if closing != ".":
+            right = self.layout.stretched(closing, body.height, body.depth, font, math)
+        self.layout.move(body, 1.0, left.advance, 0.0)
+        self.layout.move(right, 1.0, left.advance + body.advance, 0.0)
+        return self.layout.box(
+            body,
+            left.advance + body.advance + right.advance,
+            max(body.height, max(left.height, right.height)),
+            max(body.depth, max(left.depth, right.depth)),
+        )
+
+    def _bracket(self: InOut[Self]) -> Raises[str, ValueError]:
+        """The bracket after `\\left` or `\\right`."""
+        self._skip()
+        if self.at >= len(self.text):
+            raise ValueError("expected a bracket after `\\left` or `\\right`")
+        letter = self.text[self.at].copy()
+        if letter == "\\":
+            name = self._name()
+            self.at += 1 + len(name)
+            letter = symbol(name)
+        else:
+            self.at += 1
+        if letter == "" or "()[]{}|/.<>⟨⟩⌊⌋⌈⌉‖".find(letter) < 0:
+            raise ValueError("expected a bracket after `\\left` or `\\right`")
+        if letter == "<":
+            return "⟨"
+        if letter == ">":
+            return "⟩"
+        return letter
+
+    def _accented(
+        self: InOut[Self], accent: str, font: Font, math: Font
+    ) -> Raises[Box, ValueError]:
+        """The next piece with `accent` over its middle, a little to the right, as a slanted
+        letter needs."""
+        self._skip()
+        body = self._piece(font, math)
+        mark = self.layout.letter(accent, False, font, math)
+        left, _, _, _ = bounds(math if mark.math else font, mark.letter)
+        across = 0.5 * (body.ink - body.ink / 4.0 - mark.ink) + body.ink / 4.0
+        up = body.height + 2.0 * RULE + mark.depth  # its lowest point, two rules over the body
+        self.layout.move(mark, 1.0, across - left / UNITS, up)
+        height = body.height + 2.0 * RULE + mark.height + mark.depth
+        return self.layout.box(body, body.advance, height, body.depth)

@@ -16,8 +16,10 @@ images together into the file.
 from math import isfinite
 from backend_bases import RendererBase
 from colors import to_rgb
-from font import Font, is_math_label, load, math_layout
+from font import Font, load
 from markers import corners
+from mathtext import Reader, is_math, line_box, reader
+from mathtext_layout import Formula
 from pdf_file import code, number, text_string, write_pdf
 
 KAPPA: Final = 0.5522847498  # a quarter circle's Bezier control distance, as a fraction of r
@@ -41,6 +43,8 @@ class RendererPDF(Struct, RendererBase):
     clip: str  # the operators that set the clip rectangle, `set_clip`'s last
     smooth: list[bool]  # whether each image of `images` is smoothed when it is stretched
     written: list[bool]  # whether each glyph of `font` is in a text of the page
+    formulas: Reader  # what reads the formulas in labels
+    signs: list[bool]  # `written` for the font of formulas
 
     def set_clip(self: InOut[Self], x: f64, y: f64, width: f64, height: f64) -> None:
         """Sets the rectangle that calls with `clip` true are cut off at."""
@@ -163,15 +167,9 @@ class RendererPDF(Struct, RendererBase):
         color: str,
     ) -> None:
         """Writes `text` in `color` as `RendererSVG.draw_text` describes, in the embedded DejaVu
-        Sans with its own advances and kerning; a mathtext label from
-        `LogFormatterSciNotation` is laid out as `font.math_layout` places it."""
-        if is_math_label(text):
-            coefficient, exponent, at_ten, at_exponent, width = math_layout(text, size)
-            left = x - _shift(anchor, width)
-            if coefficient != "":
-                self._text(left, y, coefficient + "×", size, False, color)
-            self._text(left + at_ten, y, "10", size, False, color)
-            self._text(left + at_exponent, y - 0.413 * size, exponent, 0.7 * size, False, color)
+        Sans with its own advances and kerning."""
+        if is_math(text):
+            self._formula(self.formulas.lay_out(text, size, self.font), x, y, anchor, rotate, color)
             return
         shift = _shift(anchor, self.font.width(text) / 2048.0 * size)
         if rotate:
@@ -179,11 +177,13 @@ class RendererPDF(Struct, RendererBase):
         else:
             self._text(x - shift, y, text, size, False, color)
 
-    def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
+    def get_text_width_height_descent(
+        self: InOut[Self], text: str, size: f64
+    ) -> tuple[f64, f64, f64]:
         """How wide `text` is in DejaVu Sans at `size` points, from the font's advances and
         kerning, and the line box `RendererSVG` gives it, as the PNG renderer measures it."""
-        if is_math_label(text):
-            return (math_layout(text, size)[4], 1.1762 * size, 0.3224 * size)
+        if is_math(text):
+            return line_box(self.formulas.lay_out(text, size, self.font), size)
         return (self.font.width(text) / 2048.0 * size, size, 492.0 / 2048.0 * size)
 
     def print_pdf(self: Self) -> Raises[Array[u8, 1], OSError]:
@@ -202,16 +202,10 @@ class RendererPDF(Struct, RendererBase):
             self.smooth,
             self.opacities,
             self.font,
-            self._used(),
+            _places(self.written),
+            self.formulas.math,
+            _places(self.signs),
         )
-
-    def _used(self: Self) -> list[int]:
-        """The places in the font of the characters written, in order."""
-        places: list[int] = []
-        for place in range(len(self.written)):
-            if self.written[place]:
-                places.append(place)
-        return places
 
     def _add(self: InOut[Self], operators: str, clip: bool) -> None:
         """Adds `operators` to the page inside their own graphics state, so their colors,
@@ -270,11 +264,44 @@ class RendererPDF(Struct, RendererBase):
         base = self.height - y
         turn = "0 1 -1 0" if rotate else "1 0 0 1"  # a quarter turn anticlockwise, or none
         matrix = f"{turn} {number(x)} {number(base)}"
-        ink = "0 g"  # black, in one number
-        if color != "#000000":
-            red, green, blue = to_rgb(color)
-            ink = f"{_triple(red, green, blue)} rg"
-        self._add(f"{ink} BT /F1 {number(size)} Tf {matrix} Tm [{''.join(pieces)}] TJ ET", False)
+        self._add(f"{_ink(color)} BT /F1 {number(size)} Tf {matrix} Tm [{''.join(pieces)}] TJ ET", False)
+
+    def _formula(
+        self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, rotate: bool, color: str
+    ) -> None:
+        """Writes the letters of `line`, each at its own place, and fills its rules, with its anchor
+        at `(x, y)`."""
+        shift = _shift(anchor, line.width)
+        while len(self.signs) < len(self.formulas.math.glyphs):
+            self.signs.append(False)
+        parts = [_ink(color), " BT"]
+        for k in range(len(line.x)):
+            place = line.places[k]
+            along = line.x[k] - shift
+            left = x - line.y[k] if rotate else x + along
+            base = self.height - (y - along if rotate else y - line.y[k])
+            tall = number(line.tall[k])
+            turn = f"0 1 -{tall} 0" if rotate else f"1 0 0 {tall}"
+            name = "/F1"
+            if line.math[k]:
+                name = "/F2"
+                self.signs[place] = True
+            else:
+                self.written[place] = True
+            shown = text_string("" if line.math[k] else line.letters[k], code(place))
+            parts.append(f" {name} {number(line.size[k])} Tf {turn} {number(left)} {number(base)} Tm")
+            parts.append(f" ({shown}) Tj")
+        parts.append(" ET")
+        for k in range(0, len(line.rules), 4):
+            along = line.rules[k] - shift
+            up = line.rules[k + 1]
+            wide = line.rules[k + 2]
+            high = line.rules[k + 3]
+            left = x - up - high if rotate else x + along
+            base = self.height - (y - along if rotate else y - up)
+            box = f"{number(high)} {number(wide)}" if rotate else f"{number(wide)} {number(high)}"
+            parts.append(f" {number(left)} {number(base)} {box} re f")
+        self._add("".join(parts), False)
 
 
 def renderer_pdf(width: f64, height: f64) -> RendererPDF:
@@ -282,7 +309,24 @@ def renderer_pdf(width: f64, height: f64) -> RendererPDF:
     figure is 460.8 by 345.6 points, 6.4 by 4.8 inches."""
     font = load()
     written = [False for _ in font.glyphs]
-    return RendererPDF(width, height, [], [], [], font, "", [], written)
+    return RendererPDF(width, height, [], [], [], font, "", [], written, reader(), [])
+
+
+def _places(written: list[bool]) -> list[int]:
+    """The places in a font of the characters written, in order."""
+    places: list[int] = []
+    for place in range(len(written)):
+        if written[place]:
+            places.append(place)
+    return places
+
+
+def _ink(color: str) -> str:
+    """The operator that fills with `color`: for black, one number."""
+    if color == "#000000":
+        return "0 g"
+    red, green, blue = to_rgb(color)
+    return f"{_triple(red, green, blue)} rg"
 
 
 def _triple(red: f64, green: f64, blue: f64) -> str:

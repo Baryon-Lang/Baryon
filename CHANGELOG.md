@@ -5,6 +5,20 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- Formulas in plot labels: `ax.set_ylabel(r"$F_\lambda$ [erg s$^{-1}$]")` draws what stands between
+  dollar signs as matplotlib does, in SVG, PNG and PDF files
+  ([Formulas in labels](docs/reference/plot-formulas.md)).
+
+### What may need a change in your program
+
+- A plot label with two dollar signs, such as `"$5 to $6"`, is now read as a formula, as in
+  matplotlib. Write `r"\$5 to \$6"` for the signs themselves. The powers of ten beside a
+  logarithmic axis move by up to 0.8 points, to where matplotlib draws them.
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

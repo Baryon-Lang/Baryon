@@ -85,14 +85,14 @@ with open("matplotlib_colormaps.txt", "w") as f:
 `polynomials.svg`, `offset.svg`, `shapes.svg`, `markers.svg`, `histogram.svg`, `grid.svg`,
 `saddle.svg`, `auto.svg`, `logaxes.svg`, `lognarrow.svg`, `figures.svg`, `contours.svg`,
 `saddles.svg`, `patches.svg`, `ticks.svg`, `twins.svg`, `annotations.svg`, `touches.svg`,
-`norms.svg` and `logdata.svg` are Baryon's own output, checked by eye against matplotlib's drawing
+`norms.svg`, `logdata.svg` and `formulas.svg` are Baryon's own output, checked by eye against matplotlib's drawing
 of the same data and stored so any change to how a plot is drawn shows up as a difference. When a
 change to drawing is intended, write them again from the programs in `plotting.rs`,
 `plotting_images.rs`, which draws `grid.svg`, `saddle.svg` and `auto.svg`, `plotting_log.rs`, which
 draws `logaxes.svg` and `lognarrow.svg`, `plotting_figures.rs`, which draws `figures.svg` and
 `ticks.svg`, `plotting_contour.rs`, which draws `contours.svg` and `saddles.svg`, and
 `plotting_patches.rs`, which draws `patches.svg`, and from `twins.byn`, `annotations.byn`,
-`touches.byn`, `norms.byn` and `logdata.byn`, which write their SVG file as `plot.svg`, and look at
+`touches.byn`, `norms.byn`, `logdata.byn` and `formulas.byn`, which write their SVG file as `plot.svg`, and look at
 them before committing. `figures.svg` was also compared with matplotlib 3.11.2's SVG of the same
 figure, drawn with `font.family` set to DejaVu Sans: its text is placed within a thousandth of a
 point of matplotlib's, apart from labels whose width is estimated. `contours.svg` and `saddles.svg`
@@ -151,6 +151,41 @@ the same places, with text in DejaVu Sans where matplotlib 3.11 draws its newer 
 tests read both files back and allow a color value to differ by one level, so the last bit of
 `sin` and `cos` may differ between platforms. When a change to drawing is intended, write them
 again from those programs and look at them before committing.
+
+`formulas.png` is `formulas.byn`'s, byte for byte: the figure holds nothing that differs between
+platforms.
+
+## Formulas
+
+`matplotlib_formulas.txt` holds 80 labels of astronomy and physics plots, each on a line of its own
+and followed by its letters, as `letter x y size`, and its rules, as `rule x y width height`, for a
+font size of 100, then an empty line. The build tests in
+[`../../build/plotting_formulas.rs`](../../build/plotting_formulas.rs) compare what Baryon draws
+with them, to half a point. matplotlib 3.11.2 wrote it, with the labels in `formulas.txt`, a line
+each:
+
+```text
+from math import ceil
+
+import matplotlib
+from matplotlib.font_manager import FontProperties
+from matplotlib.mathtext import MathTextParser
+
+matplotlib.rcdefaults()
+parser = MathTextParser("path")
+lines = []
+for label in open("formulas.txt", encoding="utf-8").read().splitlines():
+    _, height, _, letters, rules = parser.parse(label, 72, FontProperties(size=100))
+    lines.append(label)
+    lines += [f"{chr(code)} {x:.2f} {y:.2f} {size:.1f}" for _, size, code, _, x, y in letters]
+    lines += [f"rule {x:.2f} {y:.2f} {w:.2f} {h:.2f}" for x, y, w, h in rules]
+    lines.append("")
+open("matplotlib_formulas.txt", "w", encoding="utf-8").write("\n".join(lines))
+```
+
+Labels with a root or a tall bracket are not in the file: matplotlib draws those from another font.
+`formulas.svg` and `formulas.png` were compared with matplotlib's drawing of the same two plots:
+every text stands within 0.15 points of matplotlib's.
 
 ## PDF pages
 
@@ -235,6 +270,34 @@ data = ",".join(glyph(cmap[ord(c)]) for c in latin)
 ```
 
 `glyphs` holds `data` and `characters` holds `latin`, joined, cut into lines in the same way.
+
+`crates/driver/library/dejavu_sans_math.byn`, which only formulas read, holds the slanted letters,
+the signs that `dejavu_sans.byn` leaves out and four large signs. After the first script, with its
+`two` and with `glyph` taking the font as its first argument, where `plain`, `oblique` and `display`
+are matplotlib's `DejaVuSans.ttf`, `DejaVuSans-Oblique.ttf` and `DejaVuSansDisplay.ttf`:
+
+```text
+from string import ascii_letters
+
+slanted = (
+    sorted(ascii_letters) + [chr(c) for c in range(0x3B1, 0x3CA)] + list("ϕϵϑϖϱÅħℓ")
+)
+upright = (
+    list("Υ⊙⊕⊗⊖⋆∗≃≅≲≳∓÷∘∙⋅⋯∣‖∅∀∃∉⊂⊃⊆⊇∪∩∧∨⇒⇐⇔↦⌊⌋⌈⌉")
+    + [chr(c) for c in (0x300, 0x301, 0x302, 0x303, 0x304, 0x306, 0x307, 0x308, 0x20D7)]
+)
+sources = [(slanted, oblique), (upright, plain), (list("∑∏∫∮"), display)]
+glyphs = [glyph(font, font.getBestCmap()[ord(c)]) for chars, font in sources for c in chars]
+index = {oblique.getBestCmap()[ord(c)]: k + 1 for k, c in enumerate(slanted)}
+kerning = "".join(
+    two(index[a], 0) + two(index[b], 0) + two(v, 2048)
+    for (a, b), v in sorted(oblique["kern"].kernTables[0].kernTable.items())
+    if a in index and b in index
+)
+data = ",".join(["AA"] + glyphs)
+```
+
+The empty outline `AA` comes first, for a character the font lacks.
 
 `matplotlib_arrows.txt` holds the corners of the arrows of four `quiver` calls, a line an arrow: the
 name of the picture, then across and down for each of eight corners, in points from the figure's top

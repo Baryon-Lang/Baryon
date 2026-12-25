@@ -230,7 +230,7 @@ def _draw_top[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> f6
     axis = XAxis(view.x0, view.x1, view.left, view.right, view.top, ticks, view.log_x)
     over, above = axis.draw_top(renderer)
     if twin.xlabel != "":
-        _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
+        _, height, descent = renderer.get_text_width_height_descent(twin.xlabel, FONT_SIZE)
         middle = (view.left + view.right) / 2.0
         baseline = over - LABEL_PAD
         renderer.draw_text(middle, baseline, twin.xlabel, FONT_SIZE, "middle", False, "#000000")
@@ -245,7 +245,7 @@ def _draw_right[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> 
     axis = YAxis(view.y0, view.y1, view.bottom, view.top, view.right, ticks, view.log_y)
     beside = axis.draw_right(renderer, Array.zeros(0), names_of(twin.yticks))
     if twin.ylabel != "":
-        _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
+        _, height, descent = renderer.get_text_width_height_descent(twin.ylabel, FONT_SIZE)
         across = beside + LABEL_PAD + height - descent
         middle = (view.top + view.bottom) / 2.0
         renderer.draw_text(across, middle, twin.ylabel, FONT_SIZE, "middle", True, "#000000")
@@ -410,12 +410,13 @@ def _draw_labelled[R: RendererBase](
         return
     below = xaxis.draw(renderer)
     beside = yaxis.draw(renderer)
-    _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
     if ax.xlabel != "":
+        _, height, descent = renderer.get_text_width_height_descent(ax.xlabel, FONT_SIZE)
         baseline = below + LABEL_PAD + height - descent
         middle = (view.left + view.right) / 2.0
         renderer.draw_text(middle, baseline, ax.xlabel, FONT_SIZE, "middle", False, "#000000")
     if ax.ylabel != "":
+        _, _, descent = renderer.get_text_width_height_descent(ax.ylabel, FONT_SIZE)
         across = beside - LABEL_PAD - descent
         middle = (view.top + view.bottom) / 2.0
         renderer.draw_text(across, middle, ax.ylabel, FONT_SIZE, "middle", True, "#000000")

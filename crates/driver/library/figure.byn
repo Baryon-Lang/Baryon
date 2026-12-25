@@ -12,7 +12,7 @@ from axes_draw import draw_axes, draw_heading
 from backend_agg import renderer_agg
 from backend_bases import RendererBase
 from backend_pdf import renderer_pdf
-from backend_svg import RendererSVG
+from backend_svg import renderer_svg
 from math import inf
 from byplot import Axes, axes
 from figure_links import Apart, Layout, Linked, linked_axes, make_linked
@@ -132,15 +132,18 @@ class Figure(Struct):
         if kind == "png":
             pixels = renderer_agg(width, height, dpi)
             self._draw(pixels, width, height)
+            pixels.formulas.check()
             pixels.print_png().tofile(fname)
             return
         if kind == "pdf":
             page = renderer_pdf(width, height)
             self._draw(page, width, height)
+            page.formulas.check()
             page.print_pdf().tofile(fname)
             return
-        renderer = RendererSVG(width, height, [], 0)
+        renderer = renderer_svg(width, height)
         self._draw(renderer, width, height)
+        renderer.formulas.check()
         with open(fname, "w") as file:
             file.write(renderer.tostring())
 
@@ -164,8 +167,9 @@ class Figure(Struct):
                         _clear(self._cell(k), self.axes[k], renderer)
                     draw_axes(self.axes[k], self._cell(k), renderer)
         if self.title != "":
-            _, line, descent = renderer.get_text_width_height_descent("0", self.title_size)
-            lines = f64(len(self.title.split("\n")) - 1)
+            parts = self.title.split("\n")
+            _, line, descent = renderer.get_text_width_height_descent(parts[0], self.title_size)
+            lines = f64(len(parts) - 1)
             last = 0.02 * height + line - descent + lines * LINE_SPACING * self.title_size
             draw_heading(renderer, self.title, self.title_size, 0.5 * width, last)
 
@@ -288,15 +292,18 @@ def save_axes(ax: Axes, fname: str, dpi: f64) -> Raises[None, OSError | ValueErr
     if kind == "png":
         pixels = renderer_agg(WIDTH, HEIGHT, dpi)
         draw_axes(ax, cell, pixels)
+        pixels.formulas.check()
         pixels.print_png().tofile(fname)
         return
     if kind == "pdf":
         page = renderer_pdf(WIDTH, HEIGHT)
         draw_axes(ax, cell, page)
+        page.formulas.check()
         page.print_pdf().tofile(fname)
         return
-    renderer = RendererSVG(WIDTH, HEIGHT, [], 0)
+    renderer = renderer_svg(WIDTH, HEIGHT)
     draw_axes(ax, cell, renderer)
+    renderer.formulas.check()
     with open(fname, "w") as file:
         file.write(renderer.tostring())
 

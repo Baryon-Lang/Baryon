@@ -1,0 +1,329 @@
+"""The `mathtext_layout` library file: places the letters and rules of a formula as matplotlib's
+`mathtext` does, from boxes with a baseline (decision 0046, roadmap 3.15.23).
+
+It is internal to the standard library: `mathtext` reads a formula and places it with this.
+
+A piece of a formula is a `Box`, a rectangle with a baseline. A box is built at the origin and
+moved, or shrunk and moved, into the box around it, so each letter is written once and only its
+numbers change. Every length is a fraction of the font size, y upwards, until `mathtext.parse`
+scales the whole. The gaps and shifts are those of TeX's rules for formulas with the constants
+matplotlib takes from DejaVu Sans's own mathematical table.
+"""
+
+from math import inf
+from font import UNITS, Font
+
+SHRINK: Final = 0.7  # the size of a superscript, beside what it is raised over
+X_HEIGHT: Final = 1120.0 / 2048.0  # how tall DejaVu Sans's `x` is
+RULE: Final = 0.0625  # how thick a rule is
+AXIS: Final = 0.25  # the height of the middle of a minus sign, where a fraction's line goes
+QUAD: Final = 1995.0 / 2048.0  # the slanted `m`'s advance, which spaces are measured in
+THIN: Final = 0.16667  # the space after `sin`, in quads
+SUP_DROP: Final = 790.527 / 2048.0  # how far below a tall box's top a superscript sits
+SUB_DROP: Final = 102.4 / 2048.0  # how far below a tall box's bottom a subscript sits
+SUP: Final = 845.824 / 2048.0  # how far a superscript is raised
+SUB: Final = 307.199 / 2048.0  # how far a subscript alone is lowered
+SUB_BOTH: Final = 632.832 / 2048.0  # how far a subscript under a superscript is lowered
+NUMERATOR: Final = 868.352 / 2048.0  # how far a numerator is raised, in a small fraction
+DENOMINATOR: Final = 768.0 / 2048.0  # how far a denominator is lowered, in a small fraction
+NUMERATOR_LARGE: Final = 1529.86 / 2048.0  # the same in a `\\dfrac`
+DENOMINATOR_LARGE: Final = 1548.29 / 2048.0
+PRIME_DROP: Final = 0.17  # how far a prime is lowered before it is raised as a superscript
+
+LETTER: Final = 0
+INTEGRAL: Final = 1
+LIMITS: Final = 2
+
+
+class Formula(Struct):
+    """A line of text with formulas, laid out: its letters and rules, with y upwards from the
+    baseline and x from the line's left end, and the size of the box around them. `parse` in
+    `mathtext` makes one;
+    the methods place letters and boxes while it does."""
+
+    letters: list[str]  # each letter
+    math: list[bool]  # whether a letter's outline is in the font of formulas, or DejaVu Sans
+    places: list[int]  # each letter's place in its font
+    x: list[f64]  # where each letter's origin is
+    y: list[f64]
+    size: list[f64]  # each letter's font size
+    tall: list[f64]  # how many times its own height each letter is drawn, 1 for all but brackets
+    rules: list[f64]  # four numbers a rule: its left end, its bottom, its width and its height
+    width: f64
+    height: f64  # how far the box reaches above the baseline
+    depth: f64  # how far it reaches below
+
+    def move(self: InOut[Self], box: Box, scale: f64, x: f64, y: f64) -> None:
+        """Shrinks what is in `box` by `scale` about the origin, then moves it by `(x, y)`."""
+        for k in range(box.first, box.end):
+            self.x[k] = x + scale * self.x[k]
+            self.y[k] = y + scale * self.y[k]
+            self.size[k] *= scale
+        for k in range(box.first_rule, box.end_rule, 4):
+            self.rules[k] = x + scale * self.rules[k]
+            self.rules[k + 1] = y + scale * self.rules[k + 1]
+            self.rules[k + 2] *= scale
+            self.rules[k + 3] *= scale
+
+    def rule(self: InOut[Self], x: f64, y: f64, width: f64) -> None:
+        """Adds a rule from `x` at the height `y`, its bottom edge."""
+        for value in [x, y, width, RULE]:
+            self.rules.append(value)
+
+    def empty(self: Self) -> Box:
+        """A box with nothing in it, at the end of what is placed."""
+        n = len(self.x)
+        r = len(self.rules)
+        return Box(n, n, r, r, 0.0, 0.0, 0.0, 0.0, -1, 0.0, 0.0, LETTER, False, False, False)
+
+    def box(self: Self, start: Box, width: f64, height: f64, depth: f64) -> Box:
+        """A box around everything placed since the box `start` was begun."""
+        n = len(self.x)
+        r = len(self.rules)
+        return Box(
+            start.first, n, start.first_rule, r, width, width, height, depth, -1, height,
+            depth, LETTER, False, False, True,
+        )
+
+    def letter(
+        self: InOut[Self], letter: str, leaning: bool, font: Font, math: Font
+    ) -> Box:
+        """Places one letter or sign at the origin, slanted when it is `leaning` and Unicode
+        calls it a letter, but for a Greek capital."""
+        box = self.empty()
+        slanted = leaning and _leans(letter)
+        large = letter == "∑" or letter == "∏" or letter == "∫" or letter == "∮"
+        place = 0 if slanted or large else font.place(letter)
+        box.math = place == 0
+        if box.math:
+            place = math.place(letter)
+            if place == 0:  # neither has it: DejaVu Sans's empty box
+                box.math = False
+                if len(math.glyphs) > 0:  # else `mathtext.Reader` reads that font for the 0
+                    place = font.place(letter)
+        left, right, low, high = bounds(math if box.math else font, place)
+        self.letters.append(letter.copy())
+        self.math.append(box.math)
+        self.places.append(place)
+        self.x.append(0.0)
+        self.y.append(0.0)
+        self.size.append(1.0)
+        self.tall.append(1.0)
+        box.end += 1
+        box.advance = (math if box.math else font).glyphs[place].advance / UNITS
+        box.ink = box.advance if letter == " " else (right - left) / UNITS
+        box.height = high / UNITS
+        box.depth = -low / UNITS
+        box.letter = place
+        box.slanted = slanted
+        if letter == "∫" or letter == "∮":
+            box.slanted = True
+            box.kind = INTEGRAL
+        elif large:
+            box.kind = LIMITS
+        box.last_height = box.height
+        box.last_depth = box.depth
+        return box
+
+    def join(self: InOut[Self], whole: InOut[Box], last: InOut[Box], box: Box, gap: f64) -> None:
+        """Adds `box` to the right end of `whole`, whose last piece is `last`, `gap` further than
+        the fonts' kerning puts it, and makes it the last."""
+        self.move(box, 1.0, whole.advance + gap, 0.0)
+        whole.end = box.end
+        whole.end_rule = box.end_rule
+        whole.advance += gap + box.advance
+        whole.ink = whole.advance
+        whole.height = max(whole.height, box.height)
+        whole.depth = max(whole.depth, box.depth)
+        whole.slanted = box.slanted
+        whole.last_height = box.last_height
+        whole.last_depth = box.last_depth
+        whole.stacked = whole.stacked or box.stacked
+        last = box
+
+    def words(self: InOut[Self], text: str, font: Font, math: Font) -> Box:
+        """`text` as a plain line, upright, its spaces kept."""
+        whole = self.empty()
+        last = whole
+        for letter in text:
+            box = self.letter(letter, False, font, math)
+            self.join(whole, last, box, kern(last, box, font, math))
+        return whole
+
+    def space(self: Self, quads: f64) -> Box:
+        """A gap `quads` of the font's `m` wide."""
+        box = self.empty()
+        box.advance = quads * QUAD
+        box.ink = box.advance
+        return box
+
+    def padded(self: InOut[Self], box: Box, left: f64, right: f64) -> Box:
+        """`box` with a gap on either side, in quads, so it no longer kerns with its neighbours."""
+        self.move(box, 1.0, left * QUAD, 0.0)
+        wide = (left + right) * QUAD + box.advance
+        padded = self.box(box, wide, max(box.height, 0.0), max(box.depth, 0.0))
+        padded.stacked = False
+        return padded
+
+    def scripts(
+        self: InOut[Self], nucleus: Box, below: Box, above: Box, primes: Box, has_below: bool,
+        has_above: bool,
+    ) -> Box:
+        """`nucleus` with `above` and then `primes` as its superscript and `below` as its
+        subscript."""
+        gap_above = 0.025 * X_HEIGHT
+        gap_below = gap_above
+        integral = nucleus.kind == INTEGRAL
+        if integral:
+            gap_above = (3.0 * 0.025 + 0.1) * nucleus.last_height
+            gap_below = (3.0 * 0.025 - 0.1) * nucleus.last_height
+        elif nucleus.slanted:
+            gap_above += gap_above + 0.2 * (nucleus.last_height - X_HEIGHT * 2.0 / 3.0)
+            gap_below = 0.0
+        up = 0.0
+        down = 0.0
+        if nucleus.stacked:
+            up = nucleus.height - SHRINK * SUP_DROP
+            down = nucleus.depth + SHRINK * SUB_DROP
+        raised = SHRINK * max(above.height, primes.height)  # the superscript's own size
+        hung = SHRINK * max(above.depth, max(primes.depth, 0.0))
+        risen = SHRINK * max(below.height, 0.0)  # and the subscript's
+        sunk = SHRINK * max(below.depth, 0.0)
+        width = 0.0
+        height = nucleus.height
+        depth = nucleus.depth
+        if has_above:
+            if integral:
+                up = nucleus.last_height - SUB_DROP
+            else:
+                up = max(up, max(SUP, hung + X_HEIGHT / 4.0))
+        if has_below:
+            if integral:
+                down = nucleus.last_depth + SUB_DROP
+            elif has_above:
+                down = max(down, SUB_BOTH)
+            else:
+                down = max(down, max(SUB, risen - X_HEIGHT * 4.0 / 5.0))
+        if has_above and has_below:
+            close = 4.0 * RULE - ((up - hung) - (risen - down))
+            if close > 0.0:  # too near each other: the subscript goes down, or both go up
+                down += close
+                close = X_HEIGHT * 4.0 / 5.0 - up + hung
+                if close > 0.0:
+                    up += close
+                    down -= close
+        if has_above:
+            at = nucleus.advance + SHRINK * gap_above
+            self.move(above, SHRINK, at, up)
+            self.move(primes, SHRINK, at + SHRINK * above.advance, up)
+            width = SHRINK * (gap_above + above.advance + primes.advance)
+            height = max(height, raised + up)
+            depth = max(depth, hung - up)
+        if has_below:
+            self.move(below, SHRINK, nucleus.advance + SHRINK * gap_below, -down)
+            width = max(width, SHRINK * (gap_below + below.advance))
+            height = max(height, risen - down)
+            depth = max(depth, sunk + down)
+        if not integral:
+            width += 0.05 * X_HEIGHT
+        box = self.box(nucleus, nucleus.advance + width, max(height, 0.0), max(depth, 0.0))
+        box.stacked = nucleus.stacked or (has_above and has_below)
+        box.last_height = raised + up if has_above else risen - down
+        box.last_depth = sunk + down if has_below else hung - up
+        return box
+
+    def limits(
+        self: InOut[Self], nucleus: Box, below: Box, above: Box, has_below: bool, has_above: bool
+    ) -> Box:
+        """`nucleus`, such as a sum sign, with `above` centered over it and `below` under it."""
+        width = max(nucleus.ink, SHRINK * max(below.ink, above.ink))
+        height = max(nucleus.height, 0.0)
+        depth = max(nucleus.depth, 0.0)
+        self.move(nucleus, 1.0, 0.5 * (width - nucleus.ink), 0.0)
+        if has_above:
+            hung = SHRINK * max(above.depth, 0.0)
+            up = height + 3.0 * RULE + hung
+            self.move(above, SHRINK, 0.5 * (width - SHRINK * above.ink), up)
+            height = up + SHRINK * max(above.height, 0.0)
+        if has_below:
+            down = depth + 3.0 * RULE + SHRINK * max(below.height, 0.0)
+            self.move(below, SHRINK, 0.5 * (width - SHRINK * below.ink), -down)
+            depth = down + SHRINK * max(below.depth, 0.0)
+        return self.box(nucleus, width, height, depth)
+
+    def stretched(
+        self: InOut[Self], letter: str, height: f64, depth: f64, font: Font, math: Font
+    ) -> Box:
+        """`letter` drawn taller, when it is too short, but no wider, to reach `height` above the baseline and
+        `depth` below it."""
+        box = self.letter(letter, False, font, math)
+        tall = box.height + box.depth
+        if tall >= height + depth - 0.2 * X_HEIGHT:
+            return box
+        scale = (height + depth) / tall
+        self.tall[box.first] = scale
+        self.y[box.first] = scale * box.depth - depth
+        return self.box(box, box.advance, height, depth)
+
+
+def empty_formula() -> Formula:
+    """A line with nothing in it."""
+    return Formula([], [], [], [], [], [], [], [], 0.0, 0.0, 0.0)
+
+
+class Box(Struct, Copy):
+    """A piece of a formula: which letters and rules of the `Formula` are in it, and its size."""
+
+    first: int  # the first of its letters, and the place past the last
+    end: int
+    first_rule: int  # the same for the numbers of its rules
+    end_rule: int
+    ink: f64  # how wide it is: from the left to the right edge, for a single letter
+    advance: f64  # how far the pen moves past it
+    height: f64
+    depth: f64
+    letter: int  # its place in its font, for a box that is a single letter, else -1
+    last_height: f64  # the height of its last letter
+    last_depth: f64
+    kind: int  # LETTER, INTEGRAL, or LIMITS for one whose scripts go above and below it
+    math: bool  # which font its letter is in: the font of formulas, or DejaVu Sans
+    slanted: bool  # whether its last letter leans, so a superscript moves right
+    stacked: bool  # whether something in it lies over something else
+
+
+def kern(last: Box, box: Box, font: Font, math: Font) -> f64:
+    """The change DejaVu Sans makes to the gap between two single letters of one font."""
+    if last.letter < 0 or box.letter < 0 or last.math != box.math:
+        return 0.0
+    pair = 1000 * last.letter + box.letter
+    return (math.pairs if box.math else font.pairs).get(pair, 0.0) / UNITS
+
+
+def is_latin(letter: str) -> bool:
+    """Whether `letter` is one of ASCII's."""
+    return ("a" <= letter and letter <= "z") or ("A" <= letter and letter <= "Z")
+
+
+def _leans(letter: str) -> bool:
+    """Whether a formula draws `letter` slanted: Latin letters, small Greek ones, and the letters
+    `Å`, `ħ` and `ℓ`."""
+    if is_latin(letter) or letter == "Å" or letter == "ħ" or letter == "ℓ":
+        return True
+    return ("α" <= letter and letter <= "ω") or "ϕϵϑϖϱ".find(letter) >= 0
+
+
+def bounds(font: Font, place: int) -> tuple[f64, f64, f64, f64]:
+    """The least and greatest x, then y, of the points of the outline at `place`, as FreeType
+    measures a glyph; zeros for an empty one."""
+    left = inf
+    right = -inf
+    low = inf
+    high = -inf
+    for k in range(len(font.glyphs[place].x)):
+        left = min(left, font.glyphs[place].x[k])
+        right = max(right, font.glyphs[place].x[k])
+        low = min(low, font.glyphs[place].y[k])
+        high = max(high, font.glyphs[place].y[k])
+    if left > right:
+        return (0.0, 0.0, 0.0, 0.0)
+    return (left, right, low, high)
