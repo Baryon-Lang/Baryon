@@ -16,6 +16,24 @@ use syntax::{NodeId, Role};
 use types::{Declaration, Item, Mode, Nominal, Signature, Type, TypeDb, TypeKind};
 
 impl<'db> Classes<'db> {
+    /// Whether the compiler writes the methods of the trait `named` for the struct `entry`: the class
+    /// functions of `Fields` (decision 0096) and the two methods of `json.Record` (decision 0110).
+    /// Where it cannot, the field or the type parameter that stops it is reported instead.
+    fn written_by_compiler(
+        &self,
+        entry: &Entry,
+        named: UserTrait,
+        nominal: &Nominal<'db>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> bool {
+        let class = (named.file, named.name);
+        if crate::records::is_record_trait(self.db, class) {
+            self.record_fields(entry.statement, nominal, diagnostics);
+            return true;
+        }
+        crate::fields::is_fields_trait(self.db, class)
+    }
+
     /// Reports each method of each trait the struct names, or a trait one requires, that the
     /// struct does not define, or defines with another signature. Each trait method is checked
     /// once, at the first base that brings it in.
@@ -38,9 +56,7 @@ impl<'db> Classes<'db> {
             let Some(named) = user_trait(self.db, self.package, self.file, base) else {
                 continue;
             };
-            // The compiler writes `Fields`'s class functions; where it cannot, the field or
-            // the type parameter that stops it is reported instead (decision 0096).
-            if crate::fields::is_fields_trait(self.db, (named.file, named.name)) {
+            if self.written_by_compiler(entry, named, nominal, diagnostics) {
                 continue;
             }
             for user in traits::closure(self.db, self.package, [named]) {
