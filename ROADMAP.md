@@ -2950,6 +2950,59 @@ roadmap](docs/design/astrobaryon-roadmap.md); its rows stay here.
 | 4.9.30 | Scripts and projects: a console that runs Baryon code on open images, scripts in menus, projects that save images, history and saved settings, a window for the batch pipeline, and preferences ([PixInsight plan](docs/design/pixinsight-roadmap.md)) | 10 | 4.9.24, 4.9.28 | Planned | — | — |
 | 4.10 | Study of what users complain about in AstroPy, Photutils and GIMP (the chief designer, 2026-12-09): each recurring complaint with its sources, judged solved by Baryon's design, already planned, worth doing with its cost, or not worth doing and why; changes that alter names or behaviour go to the chief designer as questions, not rows ([study](docs/design/user-complaints-study.md)) | 1 | 4.7.1, 4.8.1 | Done | Claude | [#1019](https://github.com/Baryon-Lang/Baryon/pull/1019) |
 
+### The 172 AstroPy names left after 1.0.0
+
+Release 1.0.0 has 389 of the 919 public names that [the coverage pages](docs/reference/astropy-coverage.md)
+list, and 172 say `Coming`. This is what becomes of them, sorted on 2026-12-25, the most used first
+in each part. A name of the last part keeps its `Coming` until the chief designer has agreed to
+leave it out.
+
+| Part | Subpackage | Names | What they are, or why |
+| --- | --- | --- | --- |
+| Built, not merged | `coordinates` | 11: `CartesianRepresentation`, `SphericalRepresentation`, `PhysicsSphericalRepresentation`, `CylindricalRepresentation`, `RadialRepresentation`, `WGS84GeodeticRepresentation`, `GRS80GeodeticRepresentation`, `WGS72GeodeticRepresentation`, `CartesianDifferential`, `RadialDifferential`, `concatenate_representations` | built on a branch, row 4.2.18.71, with open units (3.35.12) |
+| Can be built now | `wcs` | 6: `HighLevelWCSWrapper`, `SlicedLowLevelWCS`, `SlicedFITSWCS`, `sanitize_slices`, `high_level_objects_to_values`, `values_to_high_level_objects` | the shared WCS interface and its slices |
+| Can be built now | `cosmology` | 3: `default_cosmology`, `read_mrt`, `write_mrt` | the default set, and a cosmology in a machine-readable table |
+| Can be built now | `table` | 2: `join_distance`, `join_skycoord` | joining rows whose values or positions are near each other |
+| Can be built now | `io.fits` | 7: `TableHDU`, `GroupsHDU`, `Group`, `GroupData`, `StreamingHDU`, `tabledump`, `tableload` | text tables made in the program, random groups, a file written piece by piece, tables as text |
+| Can be built now | `wcs` | 4: `validate`, `validate_physical_types`, `obsgeo_to_frame`, `DistortionLookupTable` | checking a header, the observer's place, a distortion table made by hand |
+| Can be built now | `wcs` | 5: `Auxprm`, `Celprm`, `Prjprm`, `Tabprm`, `Wtbarr` | the parts of wcslib's structure, to read |
+| Can be built now | `timeseries` | 1: `BinnedTimeSeries` | a light curve in bins |
+| Can be built now | `nddata` | 2: `Covariance`, `FlagCollection` | the covariance of an image's pixels, named flags |
+| Can be built now | `coordinates` | 2: `CustomBarycentricEcliptic`, `uniform_spherical_random_volume` | an ecliptic of a chosen tilt, random points in a ball |
+| Can be built now | `visualization` | 1: `RectangularFrame1D` | the frame of a spectrum's plot |
+| Waits for a decision | `coordinates` | 2: `SpectralCoord`, `SpectralQuantity` | a wavelength, frequency or energy with its Doppler shifts: whether a method may take a unit, as `.to(u.km / u.s)` does |
+| Waits for a decision | `coordinates` | 6: `SphericalDifferential`, `SphericalCosLatDifferential`, `UnitSphericalDifferential`, `UnitSphericalCosLatDifferential`, `PhysicsSphericalDifferential`, `CylindricalDifferential` | changes of angles: whether a class may convert between its open units |
+| Waits for a decision | `units` | 8: `LogQuantity`, `LogUnit`, `Magnitude`, `MagUnit`, `Dex`, `DexUnit`, `Decibel`, `DecibelUnit` | magnitudes and other logarithmic quantities: the five questions of proposed record 0119 |
+| Waits for a decision | `modeling` | 14: `Mapping`, `Identity`, `Rotation2D`, `AffineTransformation2D`, `RotateCelestial2Native`, `RotateNative2Celestial`, `EulerAngleRotation`, `RotationSequence3D`, `SphericalRotationSequence`, `SIP`, `InverseSIP`, `is_separable`, `separability_matrix`, `projcodes` | models that give several values: their form, put off on 2026-12-23 |
+| Waits for a decision | `wcs` | 1: `wcs_to_celestial_frame` | a frame whose class depends on the header: what type it has |
+| Waits for a decision | `table` | 1: `dstack` | table columns with several values in a row |
+| Waits for AstroPy | `modeling` | 1: `Hermite2D` | AstroPy 8.0.3 computes it wrongly, so it waits for AstroPy's fix |
+| Better left out | `wcs` | 11: `WcsError`, `InconsistentAxisTypesError`, `InvalidCoordinateError`, `InvalidPrjParametersError`, `InvalidSubimageSpecificationError`, `InvalidTabularParametersError`, `InvalidTransformError`, `NoSolutionError`, `NoWcsKeywordsFoundError`, `NonseparableSubimageCoordinateSystemError`, `SingularMatrixError` | a function that raises `ValueError` or `KeyError` today cannot raise another error without breaking programs that catch it, which 1.0.0 promises not to do, and Baryon's errors have no base classes |
+| Better left out | `coordinates` | 8: `BoundsError`, `ConvertError`, `IllegalHourError`, `IllegalMinuteError`, `IllegalSecondError`, `NonRotationTransformationError`, `RangeError`, `UnknownSiteException` | as for `wcs` |
+| Better left out | `time` | 2: `OperandTypeError`, `ScaleValueError` | as for `wcs` |
+| Better left out | `nddata` | 2: `IncompatibleUncertaintiesException`, `MissingDataAssociationException` | as for `wcs` |
+| Better left out | `io.fits` | 1: `InvalidHDUException` | as for `wcs` |
+| Better left out | `units` | 10: `CDS`, `Console`, `FITS`, `Generic`, `Latex`, `LatexInline`, `OGIP`, `Unicode`, `VOUnit`, `get_format` | a format is taken by its name, `to_string("latex")`; the class adds nothing |
+| Better left out | `time` | 2: `TimeDatetime64`, `TimePlotDate` | a format is taken by its name; the two formats themselves can be built |
+| Better left out | `modeling` | 10: `Projection`, `Pix2SkyProjection`, `Sky2PixProjection`, `Zenithal`, `Cylindrical`, `PseudoCylindrical`, `Conic`, `PseudoConic`, `QuadCube`, `HEALPix` | base classes, which Baryon does not have |
+| Better left out | `timeseries` | 2: `BaseTimeSeries`, `autocheck_required_columns` | a base class and its inner check |
+| Better left out | `io.fits` | 7: `ExtensionHDU`, `FitsHDU`, `NonstandardExtHDU`, `CompImageHeader`, `Delayed`, `DELAYED`, `Undefined` | base classes and inner parts |
+| Better left out | `nddata` | 1: `NDDataArray` | AstroPy keeps it for old programs; `NDDataRef` and `CCDData` replace it |
+| Better left out | `visualization` | 9: `Spine`, `CoordinateTransform`, `CurvedTransform`, `Pixel2WorldTransform`, `World2PixelTransform`, `auto_assign_coord_positions`, `transform_contour_set_inplace`, `transform_coord_meta_from_wcs`, `custom_ucd_coord_meta_mapping` | inner parts of its Matplotlib plots; the sky axes draw without them |
+| Better left out | `units` | 2: `add_enabled_equivalencies`, `set_enabled_equivalencies` | they change every conversion of a running program; Baryon checks units while it builds, so a call takes its own `equivalencies=` |
+| Better left out | `units` | 2: `StructuredUnit`, `UnitPrefix` | units made while the program runs |
+| Better left out | `wcs` | 4: `custom_ctype_to_ucd_mapping`, `custom_frame_to_wcs_mappings`, `custom_wcs_to_frame_mappings`, `deserialize_class` | tables changed for the whole program, and classes looked up by name |
+| Better left out | `cosmology` | 6: `CosmologyFromFormat`, `CosmologyToFormat`, `convert_registry`, `readwrite_registry`, `mrt_identify`, `io` | the registry where Python programs add formats of their own |
+| Better left out | `io.fits` | 2: `register_hdu`, `unregister_hdu` | as for `cosmology` |
+| Better left out | `coordinates` | 2: `CoordinateMatchResult`, `CoordinateSearchResult` | the results are tuples, which 1.0.0's programs unpack |
+| Better left out | `coordinates` | 2: `RepresentationMapping`, `galactocentric_frame_defaults` | frames of one's own, and a default changed for the whole program |
+| Better left out | `cosmology` | 3: `with_redshift`, `redshift_distance`, `redshift_hubble` | each would build the whole cosmology into every program that converts a unit; `cosmo.H(z)` and `cosmo.z_at_value(...)` do the same |
+| Better left out | `time` | 5: `STANDARD_TIME_SCALES`, `TIME_SCALES`, `TIME_DELTA_SCALES`, `TIME_FORMATS`, `TIME_DELTA_FORMATS` | lists of names, which a module's constant cannot hold; the reference lists them, and a wrong name raises `ValueError` |
+| Better left out | `utils.iers` | 2: `LeapSeconds`, `IERS_LEAP_SECOND_FILE` | the table of leap seconds is built in, so there is no file to choose |
+
+That is 11 built, 33 that can be built, 32 that wait for a decision, 1 that waits for AstroPy and 95
+better left out.
+
 ## Releases
 
 A release is a tag on `main` that people outside the project can try, and
