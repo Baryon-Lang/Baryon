@@ -1,0 +1,520 @@
+"""Editing a picture in layers, with undo and redo: what an image editor does, without its window
+(roadmap 4.8.71).
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+from images.filters import gaussian_blur
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.begin()
+    editor.paint((100.0, 240.0), (540.0, 240.0), Brush(40.0), "#ffd060")
+    editor.select(Selection.ellipse(editor.size, (200, 140, 440, 340)))
+    editor.replace(gaussian_blur(editor.layers[editor.chosen].image, 12.0))
+    editor.undo()
+    editor.redo()
+    editor.save("glow.xcf")
+```
+
+An `Editor` holds the layers, the picture they make, what is selected, and every step so far. After
+a small change it puts only that part of the picture together again, and each method that changes
+pixels says which part it was, so a window can draw just that. The example program
+`docs/examples/photo_editor.byn` is such a window.
+
+The steps themselves are in the file `images_editing_steps`.
+"""
+
+import math
+
+from images import Image
+from images.brushes import Brush, Touch
+from images.layers import Layer, merge_layers, open_layers, save_layers
+from images.selections import Selection
+from images_editing_steps import (
+    Change, Patch, Step, clear_layer, draw_outline, is_plain, look_of, plain_layer, show_as,
+)
+from images_editing_steps import Look as Look
+
+# How far from the upper left corner a brush may be, in pixels, as for `Brush.stroke`.
+_FARTHEST: Final = 1.0e9
+
+
+class Editor(Struct):
+    """A picture in layers, and what it takes to undo and redo.
+
+    `Editor.from_image`, `Editor.from_layers` and `Editor.open` make one. Its fields are there to be
+    read; its methods change them, so that every change can be undone. A method that changes a part
+    of the picture gives that part as its left, top, right and bottom, the last two left out.
+
+    Each step keeps the pixels it changed, 4 bytes for each. A filter on a whole picture of 24
+    million pixels keeps 96 MB until the editor goes."""
+
+    layers: list[Layer]  # the lowest first, each in mode "RGBA" and as large as the picture
+    flat: Array[u8, 3]  # the layers put together: rows, columns, and red, green and blue
+    shown: Array[u8, 3]  # the same with a dashed line around what is selected, for a window
+    chosen: int  # the layer that the methods change, counted from the lowest, 0
+    _base: Image  # a layer as it was before the newest stroke on it
+    _cover: Array[f32, 2]  # how much of each pixel that stroke covers so far, 0 to 1
+    _selected: Array[f32, 2]  # how much of each pixel is selected, no rows when nothing is
+    _done: list[Step]  # every step, the oldest first
+    _undone: list[Step]  # the steps taken back, the last one to make again first
+    is_simplified: bool  # whether the file held more than plain layers with 8 bits for a colour
+    _is_painting: bool  # whether the newest step is a stroke that still goes on
+    _is_settled: bool  # whether the next change of a look is a step of its own
+
+    def __init__(
+        self, layers: Owned[list[Layer]], size: tuple[int, int], is_simplified: bool
+    ) -> Raises[None, ValueError]:
+        """An editor of plain `layers`, at least one. `from_layers` takes any."""
+        columns, rows = size
+        self.layers = layers
+        self.flat = Array.zeros((rows, columns, 3), dtype=u8)
+        self.shown = Array.zeros((rows, columns, 3), dtype=u8)
+        self.chosen = len(self.layers) - 1
+        self.is_simplified = is_simplified
+        self._base = Image.new("RGBA", (1, 1))
+        self._cover = Array.zeros((rows, columns), dtype=f32)
+        self._selected = Array.zeros((0, 0), dtype=f32)
+        self._done = []
+        self._undone = []
+        self._is_painting = False
+        self._is_settled = True
+
+    def from_image(picture: Image) -> Raises[Editor, ValueError]:
+        """An editor of `picture`, with one clear layer above it to paint on, which is chosen."""
+        layers = [
+            Layer(picture.convert("RGBA"), name="Picture"), clear_layer(picture.size, "Paint 1"),
+        ]
+        editor = Editor(layers, picture.size, False)
+        editor._refresh_all()
+        return editor
+
+    def from_layers(
+        layers: Owned[list[Layer]], size: tuple[int, int]
+    ) -> Raises[Editor, ValueError]:
+        """An editor of `layers`, the lowest first, in a picture of `size`, a width and a height.
+
+        Each becomes as large as the picture, with its mask applied and 8 bits for a colour, and a
+        group becomes one layer. `is_simplified` then says whether there was a mask or a group.
+        Without a layer it makes a clear one. The highest is chosen.
+
+        # Errors
+
+        `ValueError` for a size without pixels, and what `merge_layers` says of a wrong layer.
+        """
+        if size[0] < 1 or size[1] < 1:
+            raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
+        is_simplified = False
+        plain: list[Layer] = []
+        while len(layers) > 0:
+            layer = layers.pop(0)
+            is_simplified = is_simplified or not is_plain(layer)
+            plain.append(plain_layer(layer, size))
+        if len(plain) == 0:
+            plain.append(clear_layer(size, "Paint 1"))
+        editor = Editor(plain, size, is_simplified)
+        editor._refresh_all()
+        return editor
+
+    def open(path: str) -> Raises[Editor, OSError | ValueError]:
+        """An editor of the file at `path`: the layers of one whose name ends in `.xcf`, GIMP's own,
+        or any picture that `Image.open` reads, with a clear layer above it.
+
+        `is_simplified` says whether the `.xcf` file holds more than the editor keeps: groups,
+        masks, more than 8 bits for a colour, saved channels, paths or guides. Saving over such a
+        file would lose them.
+
+        # Errors
+
+        `OSError` when the file cannot be read, or is not a picture, as `open_layers` and
+        `Image.open` say.
+        """
+        if not path.lower().endswith(".xcf"):
+            return Editor.from_image(Image.open(path))
+        opened = open_layers(path)
+        extras = len(opened.channels) + len(opened.paths) + len(opened.left_out)
+        is_deeper = ";" in opened.mode  # such as "RGB;16", for more than 8 bits
+        editor = Editor.from_layers(opened.layers, opened.size)
+        editor.is_simplified = editor.is_simplified or extras > 0 or is_deeper
+        return editor
+
+    def save(self, path: str) -> Raises[None, OSError | ValueError]:
+        """Saves the layers when the name ends in `.xcf`, and otherwise `flat`, in the format that
+        the ending names, as `Image.save` does.
+
+        # Errors
+
+        `OSError` when the file cannot be written, and `ValueError` for an ending of no format.
+        """
+        if path.lower().endswith(".xcf"):
+            save_layers(path, self.layers, self.size)
+        else:
+            Image.fromarray(self.flat).save(path)
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """The picture's width and height."""
+        return (self.flat.shape[1], self.flat.shape[0])
+
+    @property
+    def can_undo(self) -> bool:
+        """Whether there is a step to take back."""
+        return len(self._done) > 0
+
+    @property
+    def can_redo(self) -> bool:
+        """Whether there is a step to make again."""
+        return len(self._undone) > 0
+
+    def begin(self: InOut[Self]) -> None:
+        """Begins a stroke on the chosen layer, a new step, which `paint` goes on with."""
+        self._record(Step(Change.PAINT, self.chosen, look_of(self.layers[self.chosen])))
+        self._is_painting = True
+        self._base = self.layers[self.chosen].image.copy()
+        self._cover[:, :] = 0.0
+
+    def paint(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush, color: str
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Goes on with the stroke from `start` to `end`, each a column and a row, and gives the
+        part it changed. A clear `color`, `"#00000000"`, erases.
+
+        Where a stroke crosses itself its soft edge does not add up. Marks that a brush scatters
+        farther than half its `size` are cut off. Without `begin`, or after any other step, it does
+        nothing, and so it does for a place more than 1e9 pixels away.
+
+        # Errors
+
+        `ValueError` for a colour that cannot be read.
+        """
+        columns, rows = self.size
+        radius = 0.5 * brush.size
+        x0, y0 = start
+        x1, y1 = end
+        is_near = abs(x0) <= _FARTHEST and abs(y0) <= _FARTHEST
+        is_near = is_near and abs(x1) <= _FARTHEST and abs(y1) <= _FARTHEST
+        if not self._is_painting or not is_near:
+            return (0, 0, 0, 0)
+        left = max(math.floor(max(min(x0, x1) - radius, -1.0)) - 1, 0)
+        top = max(math.floor(max(min(y0, y1) - radius, -1.0)) - 1, 0)
+        right = math.ceil(min(max(x0, x1) + radius, float(columns))) + 2
+        bottom = math.ceil(min(max(y0, y1) + radius, float(rows))) + 2
+        right, bottom = min(right, columns), min(bottom, rows)
+        if left >= right or top >= bottom:
+            return (0, 0, 0, 0)
+        x, y = float(left), float(top)
+        touches = [Touch(x0 - x, y0 - y), Touch(x1 - x, y1 - y)]
+        marks = brush.stroke((right - left, bottom - top), touches).to_array()
+        for row in range(bottom - top):
+            for column in range(right - left):
+                now = self._cover[top + row, left + column]
+                self._cover[top + row, left + column] = max(now, marks[row, column])
+        return self._lay((left, top, right, bottom), color)
+
+    def fill(self: InOut[Self], color: str) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Lays `color` on what is selected of the chosen layer, or on all of it, as one step. A
+        clear colour, `"#00000000"`, clears it.
+
+        # Errors
+
+        `ValueError` for a colour that cannot be read.
+        """
+        ink = Image.new("RGBA", self.size, color)
+        return self.replace(ink)
+
+    def replace(
+        self: InOut[Self], image: Image
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Puts `image` in place of what is selected of the chosen layer, or of all of it, as one
+        step. This is how a filter becomes a step: give it `layers[chosen].image`, whole, so that a
+        blur sees what lies beyond the selection, and give `replace` what comes out.
+
+        # Errors
+
+        `ValueError` when `image` is not as large as the picture.
+        """
+        if image.size != self.size:
+            raise ValueError("images do not match")
+        box = self._reach()
+        left, top, right, bottom = box
+        chosen = self.chosen
+        now = self.layers[chosen].image.crop(box)
+        made = image.convert("RGBA").crop(box)
+        if self._selected.size > 0:
+            shares = self._selected[top:bottom, left:right].copy()
+            made = Selection.from_array(shares).apply(now, made)
+        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+        self.layers[chosen].image.paste(made, (left, top))
+        self._done[-1].patches.append(Patch(left, top, now))
+        return self._refresh(box)
+
+    def selection(self) -> Raises[Selection | None, ValueError]:
+        """What is selected, or `None` when nothing is and every change goes everywhere."""
+        if self._selected.size == 0:
+            return None
+        return Selection.from_array(self._selected)
+
+    def select(self: InOut[Self], selection: Selection | None) -> Raises[None, ValueError]:
+        """Keeps what follows to `selection`. `None`, or one with no pixel at least half selected,
+        ends that. It is no step: `undo` leaves it as it is.
+
+        # Errors
+
+        `ValueError` when `selection` is not as large as the picture.
+        """
+        match selection:
+            case None:
+                self._selected = Array.zeros((0, 0), dtype=f32)
+            case Selection() as chosen:
+                if chosen.size != self.size:
+                    raise ValueError("images and selection do not match")
+                self._selected = chosen.to_array()
+                if self._selected.max() < 0.5:
+                    self._selected = Array.zeros((0, 0), dtype=f32)
+        columns, rows = self.size
+        self._outline((0, 0, columns, rows))
+
+    def choose(self: InOut[Self], layer: int) -> Raises[None, ValueError]:
+        """Chooses the layer that the other methods change, counted from the lowest, 0. A stroke
+        that goes on stays on its own layer.
+
+        # Errors
+
+        `ValueError` when there is no such layer.
+        """
+        if layer < 0 or layer >= len(self.layers):
+            raise ValueError(f"there is no layer {layer}: there are {len(self.layers)}")
+        if layer != self.chosen:
+            self._is_settled = True
+        self.chosen = layer
+
+    def look(self) -> Look:
+        """How the chosen layer shows."""
+        return look_of(self.layers[self.chosen])
+
+    def change_look(self: InOut[Self], look: Look) -> Raises[None, ValueError]:
+        """Makes the chosen layer show as `look` says. Calls that follow each other are one step,
+        as while a slider is pulled, until `settle` or another step.
+
+        # Errors
+
+        `ValueError` when the opacity is not from 0 to 1.
+        """
+        if not (look.opacity >= 0.0 and look.opacity <= 1.0):
+            raise ValueError(f"opacity is 0 to 1, not {look.opacity}")
+        chosen = self.chosen
+        if self._is_settled:
+            self._record(Step(Change.LOOK, chosen, look_of(self.layers[chosen])))
+            self._is_settled = False
+        show_as(self.layers[chosen], look)
+        self._refresh_all()
+
+    def settle(self: InOut[Self]) -> None:
+        """Makes the next `change_look` a step of its own. A window calls it at each press."""
+        self._is_settled = True
+
+    def add_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
+        """Puts a clear layer above the chosen one, and chooses it."""
+        self._put_in(clear_layer(self.size, name))
+
+    def copy_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
+        """Puts a copy of the chosen layer above it, and chooses the copy."""
+        look = self.look()
+        copied = Layer(
+            self.layers[self.chosen].image, name=name, composite=self.layers[self.chosen].composite
+        )
+        show_as(copied, look)
+        self._put_in(copied)
+
+    def remove_layer(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Takes the chosen layer out, and chooses the one below it.
+
+        # Errors
+
+        `ValueError` when it is the only one.
+        """
+        if len(self.layers) == 1:
+            raise ValueError("a picture has at least one layer")
+        step = Step(Change.REMOVE, self.chosen, self.look())
+        step.held.append(self.layers.pop(self.chosen))
+        self._record(step)
+        self.chosen = max(self.chosen - 1, 0)
+        self._refresh_all()
+
+    def raise_layer(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Swaps the chosen layer with the one above it. It stays the chosen one.
+
+        # Errors
+
+        `ValueError` when it is the highest.
+        """
+        lower = self.chosen
+        if lower + 1 == len(self.layers):
+            raise ValueError("the highest layer has none above it")
+        self._swap(lower)
+        self.chosen = lower + 1
+
+    def lower_layer(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Swaps the chosen layer with the one below it. It stays the chosen one.
+
+        # Errors
+
+        `ValueError` when it is the lowest.
+        """
+        lower = self.chosen - 1
+        if lower < 0:
+            raise ValueError("the lowest layer has none below it")
+        self._swap(lower)
+        self.chosen = lower
+
+    def undo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Takes the last step back, chooses the layer it was on, and gives the part it changed.
+        Without a step it does nothing."""
+        if len(self._done) == 0:
+            return (0, 0, 0, 0)
+        step = self._done.pop()
+        back, box = self._turn_back(step)
+        self._undone.append(back)
+        return box
+
+    def redo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Makes the step again that `undo` took back last, and gives the part it changed. A new
+        step forgets what was taken back."""
+        if len(self._undone) == 0:
+            return (0, 0, 0, 0)
+        step = self._undone.pop()
+        back, box = self._turn_back(step)
+        self._done.append(back)
+        return box
+
+    def _record(self: InOut[Self], step: Owned[Step]) -> None:
+        """Adds a step. What was taken back before it cannot be made again."""
+        self._done.append(step)
+        self._undone = []
+        self._is_painting = False
+        self._is_settled = True
+
+    def _reach(self) -> Raises[tuple[int, int, int, int], ValueError]:
+        """The left, top, right and bottom of what is selected, or of the picture."""
+        if self._selected.size > 0:
+            return Selection.from_array(self._selected).bounds()
+        return (0, 0, self.flat.shape[1], self.flat.shape[0])
+
+    def _lay(
+        self: InOut[Self], box: tuple[int, int, int, int], color: str
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Mixes `color` into the part `box` of the stroke's layer, by what the stroke covers and
+        what is selected. It starts from the layer before the stroke, so that no share counts
+        twice."""
+        left, top, right, bottom = box
+        layer = self._done[-1].layer
+        shares = self._cover[top:bottom, left:right].copy()
+        if self._selected.size > 0:
+            shares = shares * self._selected[top:bottom, left:right]
+        ink = Image.new("RGBA", (right - left, bottom - top), color)
+        now = self.layers[layer].image.crop(box)
+        mixed = Selection.from_array(shares).apply(self._base.crop(box), ink)
+        self.layers[layer].image.paste(mixed, (left, top))
+        self._done[-1].patches.append(Patch(left, top, now))
+        return self._refresh(box)
+
+    def _put_in(self: InOut[Self], layer: Owned[Layer]) -> Raises[None, ValueError]:
+        """Puts `layer` above the chosen one as a step, and chooses it."""
+        self.chosen += 1
+        self._record(Step(Change.ADD, self.chosen, look_of(layer)))
+        self.layers.insert(self.chosen, layer)
+        # Even a clear layer shows when it is the lowest: the next one then has a layer to mix with.
+        self._refresh_all()
+
+    def _swap(self: InOut[Self], lower: int) -> Raises[None, ValueError]:
+        """Swaps the layer `lower` with the one above it as a step."""
+        self._record(Step(Change.RAISE, lower, look_of(self.layers[lower])))
+        above = self.layers.pop(lower + 1)
+        self.layers.insert(lower, above)
+        self._refresh_all()
+
+    def _turn_back(
+        self: InOut[Self], step: Owned[Step]
+    ) -> Raises[tuple[Step, tuple[int, int, int, int]], ValueError]:
+        """Takes `step` back. Gives the step that this was in turn, so that turning that one back
+        makes `step` again, and the part of the picture that changed. Chooses the step's layer."""
+        self._is_painting = False
+        self._is_settled = True
+        layer = step.layer
+        change = step.change
+        if change == Change.PAINT:
+            self.chosen = layer
+            return self._turn_back_pixels(step)
+        look = step.look
+        if change == Change.ADD:
+            change = Change.REMOVE
+            step.held.append(self.layers.pop(layer))
+        elif change == Change.REMOVE:
+            change = Change.ADD
+            self.layers.insert(layer, step.held.pop())
+        elif change == Change.RAISE:
+            above = self.layers.pop(layer + 1)
+            self.layers.insert(layer, above)
+        else:
+            look = look_of(self.layers[layer])
+            show_as(self.layers[layer], step.look)
+        self.chosen = min(layer, len(self.layers) - 1)
+        self._refresh_all()
+        columns, rows = self.size
+        return (Step(change, layer, look, held=step.held), (0, 0, columns, rows))
+
+    def _turn_back_pixels(
+        self: InOut[Self], step: Owned[Step]
+    ) -> Raises[tuple[Step, tuple[int, int, int, int]], ValueError]:
+        """What `_turn_back` does for a step that changed pixels: puts the parts back, the newest
+        first, and keeps what they cover."""
+        layer = step.layer
+        columns, rows = self.size
+        left, top, right, bottom = columns, rows, 0, 0
+        back = Step(Change.PAINT, layer, step.look)
+        while len(step.patches) > 0:
+            patch = step.patches.pop()
+            edges = (
+                patch.left, patch.top,
+                patch.left + patch.before.width, patch.top + patch.before.height,
+            )
+            now = self.layers[layer].image.crop(edges)
+            back.patches.append(Patch(patch.left, patch.top, now))
+            self.layers[layer].image.paste(patch.before, (patch.left, patch.top))
+            left, top = min(left, edges[0]), min(top, edges[1])
+            right, bottom = max(right, edges[2]), max(bottom, edges[3])
+        if left >= right:
+            return (back, (0, 0, 0, 0))
+        return (back, self._refresh((left, top, right, bottom)))
+
+    def _refresh(
+        self: InOut[Self], box: tuple[int, int, int, int]
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Puts the layers together again in the part `box` of the picture, and gives `box`."""
+        left, top, right, bottom = box
+        parts: list[Layer] = []
+        for layer in self.layers:
+            if layer.visible:
+                part = Layer(layer.image.crop(box), composite=layer.composite)
+                show_as(part, look_of(layer))
+                parts.append(part)
+        merged = merge_layers(parts, (right - left, bottom - top)).to_array(u8)
+        self.flat[top:bottom, left:right, :] = merged[:, :, :3]
+        self._outline(box)
+        return box
+
+    def _refresh_all(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Puts the whole picture together again, after more than a few pixels changed."""
+        columns, rows = self.size
+        self._refresh((0, 0, columns, rows))
+
+    def _outline(self: InOut[Self], box: tuple[int, int, int, int]) -> None:
+        """Copies the part `box` of `flat` to `shown`, with the line around what is selected."""
+        left, top, right, bottom = box
+        self.shown[top:bottom, left:right, :] = self.flat[top:bottom, left:right, :]
+        if self._selected.size > 0:
+            draw_outline(self.shown, self._selected, box)

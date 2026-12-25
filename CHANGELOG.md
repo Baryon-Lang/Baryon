@@ -504,6 +504,10 @@ each may carry new features as well as fixes.
 - **Filters in the example photo editor**: eleven of them from a menu, from Blur to Tiles, change the
   chosen layer or what is selected of it, and can be undone. A layer can be copied, and a selection
   turned round or made soft (roadmap 4.6.10.9).
+- **An image editor without its window**: `Editor` of
+  [`images.editing`](docs/reference/image-editing.md) holds a picture in layers, paints, fills and
+  filters it where it is selected, takes every step back and makes it again, and opens and saves
+  GIMP's `.xcf` files. It is a preview, as the image library is (roadmap 4.8.71).
 
 ## 1.0.0: programs that keep building
 
