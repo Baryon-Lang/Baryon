@@ -14,6 +14,57 @@ fn hard_matrices_are_decomposed_to_rounding() -> io::Result<()> {
     prints("linalg-divided", HARD, "0\n")
 }
 
+/// A NaN or an infinite entry anywhere in the lower triangle makes the first eigenvalue NaN, and at
+/// least all others but one, also of a matrix that is large enough to be divided; one above the
+/// diagonal is not read.
+#[test]
+fn entries_that_are_no_numbers_reach_the_eigenvalues() -> io::Result<()> {
+    prints("linalg-divided-nan", NO_NUMBERS, "done\n")
+}
+
+/// Prints the size and the place of each such entry that leaves too many eigenvalues numbers.
+const NO_NUMBERS: &str = r#"
+from linalg import LinAlgError, eigh, eigvalsh
+from math import inf, isfinite, isnan, nan
+
+
+def matrix(n: int) -> Array[f64, 2]:
+    a = Array.zeros((n, n))
+    for i in range(n):
+        a[i, i] = f64(i % 7)
+        if i > 0:
+            a[i, i - 1] = 0.5
+            a[i - 1, i] = 0.5
+    return a
+
+
+def spoiled(w: Array[f64, 1]) -> bool:
+    return isnan(w[0]) and isnan(w).sum() >= len(w) - 1
+
+
+def main() -> Raises[None, LinAlgError]:
+    for n in [96, 97, 150]:
+        for row, column in [(0, 0), (n // 2, 3), (n - 1, n - 2), (n - 1, n - 1)]:
+            for value in [nan, inf]:
+                a = matrix(n)
+                a[row, column] = value
+                w, _ = eigh(a)
+                if not spoiled(w):
+                    print("eigh", n, row, column, value)
+        a = matrix(n)
+        a[0, n - 1] = nan
+        w, v = eigh(a)
+        if not (isfinite(w).all() and isfinite(v).all()):
+            print("eigh reads above the diagonal", n)
+    n = 801
+    for row in [0, n - 1]:
+        a = matrix(n)
+        a[row, row] = nan
+        if not spoiled(eigvalsh(a)):
+            print("eigvalsh", n, row)
+    print("done")
+"#;
+
 /// Decomposes every kind of matrix and prints those that are off, then their number.
 const HARD: &str = r#"
 from linalg import LinAlgError, eigh, eigvalsh, svd, svdvals

@@ -6,7 +6,7 @@ many rows (`linalg_cuppen`). `linalg` re-exports each (decision 0062); a program
 file.
 """
 
-from math import copysign, fabs, hypot
+from math import copysign, fabs, hypot, isfinite
 from linalg_blocks import solve_lower, solve_upper
 from linalg_common import LinAlgError, reflection_power, scaling_power, split_exponent
 from linalg_common import times_power_of_two
@@ -132,7 +132,9 @@ def _eigen[T: Float](
                 v[i, j] = times_power_of_two(v[i, j], -power)
     d = Array.zeros(n, T)
     e = Array.zeros(n, T)
-    if n > (SMALL if vectors else VALUES):
+    # Iteration turns a NaN or an infinite entry into NaN in the first eigenvalue and at least all
+    # others but one. Dividing would leave more of them numbers, which would look right.
+    if n > (SMALL if vectors else VALUES) and isfinite(v).all():
         falling, columns = symmetric_eigen(v, vectors)
         for i in range(n):
             d[i] = times_power_of_two(falling[n - 1 - i], power)
