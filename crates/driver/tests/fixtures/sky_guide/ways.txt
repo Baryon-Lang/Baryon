@@ -1,0 +1,58 @@
+<SkyCoord (Galactic): (l, b) in deg
+    (18.18, 1.21194444)>
+<SkyCoord (Galactic): (l, b) in deg
+    (18.18, 1.21194444)>
+<SkyCoord (Galactic): (l, b) in deg
+    (18.18, 1.21194444)>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (37.95454167, 89.26411111)>
+<SkyCoord (FK5: equinox=J1970.000): (ra, dec) in deg
+    (37.95454167, 89.26411111)>
+<SkyCoord (FK4: equinox=B1975.000, obstime=B1975.000): (ra, dec) in deg
+    (18.18, 1.21194444)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (275.18769317, 17.99996556)>
+<SkyCoord (Supergalactic): (sgl, sgb, distance) in (deg, deg, pc)
+    (12.5, -45., 2.)>
+<SkyCoord (ICRS): (ra, dec, distance) in (deg, deg, pc)
+    (279.23473479, 38.78368894, 7.68)
+ (pm_ra_cosdec, pm_dec, radial_velocity) in (mas / yr, mas / yr, km / s)
+    (200.94, 286.23, -13.5)>
+<SkyCoord (ICRS): (ra, dec, distance) in (deg, deg, pc)
+    (65.497625, 19.53511111, 144.321)
+ (pm_ra_cosdec, pm_dec, radial_velocity) in (mas / yr, mas / yr, km / s)
+    (11., -15., 23.9)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (65.497625, 19.53511111)
+ (radial_velocity) in km / s
+    (3.,)>
+<SkyCoord (FK5: equinox=J1980.000): (ra, dec) in deg
+    (1., 2.)>
+<SkyCoord (FK4: equinox=B1950.000, obstime=J1992.210): (ra, dec) in deg
+    (22.5, -2.)>
+<SkyCoord (FK4NoETerms: equinox=B1960.000, obstime=J1992.210): (ra, dec) in deg
+    (1.5, -2.)>
+<SkyCoord (FK5: equinox=J1980.000): (ra, dec) in deg
+    [( 1., 3.), (20., 4.)]>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [(15., 3.), (30., 4.)]>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [(1., 4.5), (2., 5.2), (3., 6.3)]>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec, distance) in (deg, deg, pc)
+    [(1., 4.5, 1.), (2., 5.2, 2.), (3., 6.3, 3.)]>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (10., 12.)>
+<SkyCoord (FK4: equinox=B1950.000, obstime=J1992.210): (ra, dec) in deg
+    [(18.18, 1.21194444), (18.18, 1.21194444)]>
+<SkyCoord (FK4: equinox=B1950.000, obstime=J1992.210): (ra, dec) in deg
+    [(18.18, 1.21194444), (18.18, 1.21194444)]>
+<SkyCoord (Galactic): (l, b) in deg
+    [( 10., -1.5), (350.,  2. )]>
+<SkyCoord (FK5: equinox=J1980.000): (ra, dec) in deg
+    [(279.23458333, 38.78369444), (297.69583333,  8.86833333)]>
+[279.40247198 297.93663088] [19.12042275 -9.09072835]
+refused
+refused
+refused
+refused
+refused
