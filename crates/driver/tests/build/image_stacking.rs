@@ -59,6 +59,7 @@ no weight: weights must be >= 0, and one of them > 0
 a weight that is no number: weights must be finite
 three scales: scales must have one number for each of the 2 frames
 an infinite offset: offsets must be finite
+a clip that grows: a stack takes no grow: the frames before and after are not near
 (0, 3) (0, 3)
 nan 0 6.0 1
 ";
