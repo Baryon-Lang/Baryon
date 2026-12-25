@@ -301,6 +301,7 @@
 mod accumulate;
 mod array_bytes;
 mod array_contains;
+mod array_conversions;
 mod array_files;
 mod array_joining;
 mod array_math;
@@ -455,6 +456,7 @@ mod range_walks;
 mod reductions;
 mod selection;
 mod sequence_comparisons;
+mod short_sums;
 mod shown_holders;
 mod slice_values;
 mod slices;
