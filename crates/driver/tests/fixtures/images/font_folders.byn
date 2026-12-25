@@ -4,8 +4,8 @@ program makes, and `Font.truetype` with a name that no computer has."""
 import os
 from pathlib import Path
 
-from images.fonts import Font
-from images_fonts_folders import font_folders, found_in, place_of
+from images.fonts import Font, installed_fonts
+from images_fonts_folders import font_folders, found_in, names_in, place_of
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -24,6 +24,11 @@ def main() -> Raises[None, OSError | ValueError]:
     ]:
         found = found_in(folders, name)
         print(f"'{name}'", "nowhere" if found is None else found.copy())
+
+    names = names_in(folders)
+    print(names, all(found_in(folders, name) is not None for name in names))
+    installed = installed_fonts()
+    print(installed == sorted(installed), len(installed) == len(set(installed)))
 
     # Every computer has some folder to look into, and a path with a folder is taken as it is.
     print(len(font_folders()) >= 4, place_of("own/Two.ttf"), place_of("baryon-test.ttf"))

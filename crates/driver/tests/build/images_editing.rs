@@ -2,6 +2,7 @@
 //! of random changes, files, what it refuses, and the reference page's programs.
 
 use super::images::{page_holds, printed};
+use super::images_maths::printed_beside;
 use std::io;
 
 /// Changes of pixels and of layers do what they say, are taken back and made again to the last
@@ -272,3 +273,46 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
         13,
     )
 }
+
+/// A text stays a text through typing, a new font, moves and cuts, each written anew as if it had
+/// been so from the start, and comes back when what ended it is taken back.
+#[test]
+fn an_editor_writes_a_text_anew() -> io::Result<()> {
+    let found = printed_beside(
+        "images-editing-texts",
+        include_str!("../fixtures/images/editing_texts.byn"),
+        &[],
+        &["baryon-test.ttf"],
+    )?;
+    assert_eq!(found, TEXTS);
+    Ok(())
+}
+
+/// What `editing_texts.byn` prints: what the chosen layer says after each step, and whether the
+/// picture is the one that writing it only once gives.
+const TEXTS: &str = "\
+'Tycho' at (20, 30) size 32.0, Tycho True
+'Tych' at (20, 30) size 32.0, Tych True
+'' at (20, 30) size 32.0, Text True
+'Copernicus and\\nKepler' at (20, 30) size 32.0, Copernicus and True
+undo 'Tycho' at (20, 30) size 32.0, Tycho True
+redo 'Copernicus and\\nKepler' at (20, 30) size 32.0, Copernicus and True
+'Viola' at (20, 30) size 32.0, Viola True
+'Viola' at (20, 30) size 60.0, Viola True True True
+undo 'Viola' at (20, 30) size 32.0, Viola True
+move 'Tycho' at (60, 10) size 32.0, Tycho True
+undo 'Tycho' at (20, 30) size 32.0, Tycho True
+mask 'Tycho' at (20, 30) size 32.0, Tycho
+applied no text, Tycho
+undo 'Tycho' at (20, 30) size 32.0, Tycho True
+painted no text, Tycho
+the chosen layer is no text
+undo 'Tycho' at (20, 30) size 32.0, Tycho
+the default font has no 'ő', U+0151: name a font file with Font.truetype
+the font is not there
+kept 'Tycho' at (20, 30) size 32.0, Tycho True
+copy 'Tycho' at (20, 30) size 32.0, Twice
+crop 'Tycho' at (10, 20) size 32.0, Tycho
+mirror no text, Tycho
+undo 2 True
+";

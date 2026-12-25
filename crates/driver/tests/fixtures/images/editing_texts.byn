@@ -1,0 +1,109 @@
+"""Texts in an `Editor` that stay texts: written anew, moved, cut, taken back, painted over, and
+refused (roadmap 4.8.88)."""
+
+from images import Image, Transpose
+from images.brushes import Brush
+from images.editing import Editor, Text
+from images.selections import Selection
+
+
+def said(editor: Editor) -> str:
+    """What the chosen layer says, where, and what the layer is called."""
+    name = editor.layers[editor.chosen].name.copy()
+    text = editor.text()
+    if text is None:
+        return f"no text, {name}"
+    return f"{text.text!r} at {text.at} size {text.size}, {name}"
+
+
+def anew(text: Text) -> Raises[Image, OSError | ValueError]:
+    """The picture with `text` written once, on a new layer."""
+    editor = Editor.from_image(Image.new("RGB", (200, 120), "#203040"))
+    editor.add_text(text)
+    return Image.fromarray(editor.flat)
+
+
+def is_as_new(editor: Editor) -> Raises[bool, OSError | ValueError]:
+    """Whether the picture is the one that writing the chosen text only once would give."""
+    text = editor.text()
+    if text is None:
+        return False
+    return bool((anew(text).to_array(u8) == editor.flat).all())
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (200, 120), "#203040"))
+    empty = editor.flat.copy()
+    editor.add_text(Text("Tycho", 32.0, "#ffd060", at=(20, 30)))
+    first = editor.flat.copy()
+    print(said(editor), is_as_new(editor))
+    # Typing: three changes that are one step, the last beyond the edge of the picture.
+    for word in ["Tych", "", "Copernicus and\nKepler"]:
+        text = editor.text()
+        if text is not None:
+            text.text = word.copy()
+            editor.change_text(text)
+            print(said(editor), is_as_new(editor))
+    editor.undo()
+    print("undo", said(editor), bool((editor.flat == first).all()))
+    editor.redo()
+    print("redo", said(editor), is_as_new(editor))
+    editor.undo()
+    # The size, the font and the colour, each a step. The file has the letters of "Viola".
+    text = editor.text()
+    if text is not None:
+        text.text = "Viola"
+        text.font = "baryon-test.ttf"
+        text.color = "#40c8ff80"
+        editor.change_text(text)
+        print(said(editor), is_as_new(editor))
+        editor.settle()
+        text.size = 60.0
+        changed = editor.change_text(text)
+        print(said(editor), is_as_new(editor), changed[0] < 20, changed[2] > 100)
+    editor.undo()
+    print("undo", said(editor), is_as_new(editor))
+    editor.undo()
+    # Moved in one step, and written anew there.
+    editor.move_layer((30, 0))
+    editor.move_layer((10, -20))
+    print("move", said(editor), is_as_new(editor))
+    editor.undo()
+    print("undo", said(editor), bool((editor.flat == first).all()))
+    editor.add_mask()
+    editor.fill("black", Selection.rectangle(editor.size, (0, 0, 60, 120)))
+    editor.edit_mask(False)
+    print("mask", said(editor))
+    editor.remove_mask(apply=True)
+    print("applied", said(editor))
+    for _ in range(3):
+        editor.undo()
+    print("undo", said(editor), bool((editor.flat == first).all()))
+    editor.begin()
+    editor.paint((10.0, 10.0), (50.0, 40.0), Brush(8.0), "#ff0000")
+    print("painted", said(editor))
+    try:
+        editor.change_text(Text("no"))
+    except ValueError as error:
+        print(error)
+    editor.undo()
+    print("undo", said(editor))
+    for word, font in [("ő", ""), ("Tycho", "no such font.ttf")]:
+        try:
+            editor.change_text(Text(word.copy(), font=font.copy()))
+        except ValueError as error:
+            print(error)
+        except OSError as error:
+            print("the font is not there")
+    print("kept", said(editor), bool((editor.flat == first).all()))
+    editor.copy_layer("Twice")
+    print("copy", said(editor))
+    editor.undo()
+    editor.crop((10, 10, 150, 110))
+    print("crop", said(editor))
+    editor.undo()
+    editor.transpose(Transpose.FLIP_LEFT_RIGHT)
+    print("mirror", said(editor))
+    editor.undo()
+    editor.undo()
+    print("undo", len(editor.layers), bool((editor.flat == empty).all()))

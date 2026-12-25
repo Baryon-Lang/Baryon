@@ -276,6 +276,8 @@ const FOLDERS: &str = "\
 'notes' nowhere
 'e.ttf' nowhere
 '' nowhere
+['One', 'OtherOne', 'Three.TTC', 'Two'] True
+True True
 True own/Two.ttf baryon-test.ttf
 no such font of ours No such file or directory
 nowhere/DejaVuSans.ttf No such file or directory

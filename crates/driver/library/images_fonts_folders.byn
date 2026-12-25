@@ -46,6 +46,23 @@ def font_folders() -> list[str]:
     return folders
 
 
+def names_in(folders: list[str]) -> list[str]:
+    """What `found_in` finds in `folders`, each once and sorted: the names of the font files,
+    without their ending where that finds them too."""
+    files: list[str] = []
+    for folder in folders:
+        _add_files(files, folder, 0)
+    names: set[str] = set()
+    for file in files:
+        name = file.split("/")[-1].copy()
+        for end in [".ttf", ".otf", ".ttc"]:
+            if name.endswith(end):
+                name = name.removesuffix(end)
+                break
+        names.add(name)
+    return sorted(names)
+
+
 def found_in(folders: list[str], name: str) -> str | None:
     """The path of the font file `name` in the first of `folders` that has it, at any depth, or
     `None`. A `name` without an ending stands for a `.ttf`, else an `.otf`, else a `.ttc`."""
