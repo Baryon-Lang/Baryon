@@ -828,7 +828,7 @@ blur 0.51, and 0.82 out of focus
   bytes, which goes past 255 and gives a wrong share, so give it floats to compare.
 - **`adapted_rand_error` and `variation_of_information`** have no `table`.
 - **`hausdorff_distance`** wants two masks of one shape, and **`blur_effect`** takes the worse of the
-  two directions, with no other `reduce_func`, and wants a picture of 4 pixels or more each way.
+  two directions, with no other `reduce_func`, and wants a picture of at least 4 pixels each way.
 - **`local_maxima`, `h_maxima` and their opposites** take no `footprint`, and `local_maxima` no
   `indices`: `nonzero()` of the mask gives the places. `h_maxima` gives a mask, where scikit-image
   gives bytes of 0 and 1.
