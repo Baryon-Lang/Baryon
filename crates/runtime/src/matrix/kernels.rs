@@ -25,27 +25,29 @@ pub(crate) struct Kernel<T> {
     pub(super) lanes: usize,
     /// The registers across a whole tile.
     pub(super) across: usize,
-    /// The function for a tile of each number of registers across, from 1. Numbers past `across`
-    /// are never called.
-    functions: [Function<T>; MOST_ACROSS],
+    /// The function for a packed panel of `left` and a tile of each number of registers across,
+    /// from 1. Numbers past `across` are never called.
+    packed: [Function<T>; MOST_ACROSS],
+    /// The same for rows of `left` read where they lie. They are functions of their own so that
+    /// the distances in a panel are constants: added up at run time they cost up to a tenth.
+    in_place: [Function<T>; MOST_ACROSS],
 }
 
-/// Where a kernel reads the elements of `left` for one tile: the one for its row `r` at step `s`
-/// is `r * row + s * step` elements after `data`.
+/// Where a kernel reads the elements of `left` for one tile.
 #[derive(Clone, Copy)]
-pub(super) struct Left<T> {
-    /// The element for the first row at the first step.
-    pub(super) data: *const T,
-    /// The elements from one row of the tile to the next: 1 in a packed panel.
-    pub(super) row: usize,
-    /// The elements from one step to the next: the rows of a tile in a packed panel, and 1 in a
-    /// matrix read where it lies.
-    pub(super) step: usize,
+pub(super) enum Left<T> {
+    /// A packed panel: the elements for all rows of the tile at the first step, then those at the
+    /// second, and so on.
+    Packed(*const T),
+    /// Rows of a matrix where they lie: the element for the first row at the first step, and the
+    /// elements from one row to the next. Those of one row are contiguous.
+    InPlace(*const T, usize),
 }
 
-/// A kernel's function: where `left` lies, the packed panel of `right`, the tile's first entry, the
-/// elements from one of its rows to the next, and whether the tile starts from zero.
-type Function<T> = unsafe fn(Left<T>, &[T], *mut T, usize, bool);
+/// A kernel's function: the first element of `left`, the elements from one of its rows to the
+/// next, which a function for packed panels ignores, the packed panel of `right`, the tile's first
+/// entry, the elements from one of its rows to the next, and whether the tile starts from zero.
+type Function<T> = unsafe fn(*const T, usize, &[T], *mut T, usize, bool);
 
 impl<T> Kernel<T> {
     /// The columns of a whole tile, and of a panel of `right`.
@@ -73,9 +75,13 @@ impl<T> Kernel<T> {
         stride: usize,
         start: bool,
     ) {
-        // SAFETY: the caller's promise for the tile and `left`; the kernel was chosen for a processor that
-        // has its registers.
-        unsafe { (self.functions[across - 1])(left, right, tile, stride, start) }
+        let (function, data, apart) = match left {
+            Left::Packed(data) => (self.packed[across - 1], data, 1),
+            Left::InPlace(data, apart) => (self.in_place[across - 1], data, apart),
+        };
+        // SAFETY: the caller's promise for the tile and `left`; the kernel was chosen for a
+        // processor that has its registers.
+        unsafe { function(data, apart, right, tile, stride, start) }
     }
 }
 
@@ -88,7 +94,8 @@ pub(crate) trait Element: Copy + Default + Send + Sync {
 
 /// Defines the kernel `$name` for elements `$element` in registers of `$lanes`, with a tile of
 /// `$rows` rows, each numbered after the colon, and `ACROSS` registers across, from the
-/// instructions that load, store, fill, add and multiply one register.
+/// instructions that load, store, fill, add and multiply one register. `PACKED` says whether
+/// `left` is a packed panel or rows that lie `apart` elements from each other.
 macro_rules! kernel {
     (
         $(#[$attribute:meta])*
@@ -104,8 +111,9 @@ macro_rules! kernel {
         #[allow(unsafe_code, reason = "vector loads and stores go through pointers")]
         // On arm64 these registers need no feature, and there these calls are unsafe.
         #[allow(unused_unsafe, reason = "arithmetic is safe where the feature is enabled")]
-        unsafe fn $name<const ACROSS: usize>(
-            left: Left<$element>,
+        unsafe fn $name<const PACKED: bool, const ACROSS: usize>(
+            left: *const $element,
+            apart: usize,
             right: &[$element],
             tile: *mut $element,
             stride: usize,
@@ -123,10 +131,11 @@ macro_rules! kernel {
                     }
                 }
             }
+            let (row, next) = if PACKED { (1, $rows) } else { (apart, 1) };
             let (right, _) = right.as_chunks::<$lanes>();
             let (right, _) = right.as_chunks::<ACROSS>();
             for (step, right) in right.iter().enumerate() {
-                let left_at = left.data.wrapping_add(step * left.step);
+                let left = left.wrapping_add(step * next);
                 let mut line = [zero; ACROSS];
                 for (line, elements) in line.iter_mut().zip(right) {
                     // SAFETY: `elements` are as many as the register holds.
@@ -136,7 +145,7 @@ macro_rules! kernel {
                 // the sums would then go through memory at every step.
                 $(
                     // SAFETY: `left` holds an element for this row at this step.
-                    let element = unsafe { *left_at.wrapping_add($row * left.row) };
+                    let element = unsafe { *left.wrapping_add($row * row) };
                     // SAFETY: as for `zero`.
                     let element = unsafe { $splat(element) };
                     for (sum, line) in sums[$row].iter_mut().zip(line) {
@@ -161,7 +170,7 @@ macro_rules! kernel {
 /// The kernels of x86-64.
 #[cfg(target_arch = "x86_64")]
 mod registers {
-    use super::{Element, Kernel, Left};
+    use super::{Element, Kernel};
     use std::arch::x86_64::{
         _mm_add_pd, _mm_add_ps, _mm_loadu_pd, _mm_loadu_ps, _mm_mul_pd, _mm_mul_ps, _mm_set1_pd,
         _mm_set1_ps, _mm_storeu_pd, _mm_storeu_ps, _mm256_add_pd, _mm256_add_ps, _mm256_loadu_pd,
@@ -208,7 +217,8 @@ mod registers {
                 rows: $rows,
                 lanes: $lanes,
                 across: $across,
-                functions: [$name::<1>, $name::<2>, $name::<3>],
+                packed: [$name::<true, 1>, $name::<true, 2>, $name::<true, 3>],
+                in_place: [$name::<false, 1>, $name::<false, 2>, $name::<false, 3>],
             }
         };
     }
@@ -251,7 +261,7 @@ mod registers {
 /// The kernels of arm64, whose 32 registers of 128 bits every such processor has.
 #[cfg(target_arch = "aarch64")]
 mod registers {
-    use super::{Element, Kernel, Left};
+    use super::{Element, Kernel};
     use std::arch::aarch64::{
         vaddq_f32, vaddq_f64, vdupq_n_f32, vdupq_n_f64, vld1q_f32, vld1q_f64, vmulq_f32, vmulq_f64,
         vst1q_f32, vst1q_f64,
@@ -272,7 +282,8 @@ mod registers {
                 rows: 8,
                 lanes: 2,
                 across: 3,
-                functions: [double::<1>, double::<2>, double::<3>],
+                packed: [double::<true, 1>, double::<true, 2>, double::<true, 3>],
+                in_place: [double::<false, 1>, double::<false, 2>, double::<false, 3>],
             }
         }
     }
@@ -283,7 +294,8 @@ mod registers {
                 rows: 8,
                 lanes: 4,
                 across: 3,
-                functions: [single::<1>, single::<2>, single::<3>],
+                packed: [single::<true, 1>, single::<true, 2>, single::<true, 3>],
+                in_place: [single::<false, 1>, single::<false, 2>, single::<false, 3>],
             }
         }
     }

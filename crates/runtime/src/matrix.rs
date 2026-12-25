@@ -200,11 +200,7 @@ impl<T: Element> Pass<'_, T> {
                 let row = tile * rows;
                 let height = rows.min(count - row);
                 let at = self.result.wrapping_add((top + row) * self.stride + first);
-                let left = Left {
-                    data: left.as_ptr(),
-                    row: 1,
-                    step: rows,
-                };
+                let left = Left::Packed(left.as_ptr());
                 // SAFETY: the tile lies inside the result, in rows and panels of this block, and
                 // `left` holds `rows` elements for each step.
                 unsafe { self.tile(left, right, across, at, [height, width]) };
@@ -233,21 +229,13 @@ impl<T: Element> Pass<'_, T> {
             let at = self.result.wrapping_add((top + first) * self.stride);
             let mut copy = Vec::new();
             let left = if height == rows {
-                Left {
-                    data: self.left.at(top + first, self.inner[0]),
-                    row: stride,
-                    step: 1,
-                }
+                Left::InPlace(self.left.at(top + first, self.inner[0]), stride)
             } else {
                 copy.resize(rows * depth, T::default());
                 let part = [top + first, height];
                 // SAFETY: the caller promised every element of `left`.
                 unsafe { pack(self.left.transposed(), self.inner, part, rows, &mut copy) };
-                Left {
-                    data: copy.as_ptr(),
-                    row: 1,
-                    step: rows,
-                }
+                Left::Packed(copy.as_ptr())
             };
             // SAFETY: the tile lies inside the result, in rows of this block, and `left` holds
             // `rows` elements for each of the `depth` steps.
