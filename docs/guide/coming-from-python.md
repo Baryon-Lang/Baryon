@@ -775,6 +775,7 @@ it is here:
 | `datetime` | [`datetime`](../reference/datetime.md) |
 | `collections`, `itertools`, `functools` | [`Counter`, `defaultdict` and `deque`](../reference/collection-types.md), [`itertools`](../reference/python-modules.md#itertools), [`reduce`](../reference/python-modules.md#functools) |
 | `string`, `textwrap` | [`string`](../reference/python-modules.md#string), [`textwrap`](../reference/python-modules.md#textwrap) |
+| `calendar`, `shlex`, `html`, `colorsys` | [`calendar`](../reference/python-modules.md#calendar), [`shlex`](../reference/python-modules.md#shlex), [`html.escape`](../reference/python-modules.md#html), [`colorsys`](../reference/python-modules.md#colorsys) |
 | `zlib`, `gzip`, `bz2`, `lzma` | [Compression](../reference/compression.md) |
 | `timeit`, `perf_counter` | [`time.perf_counter()`](../reference/time.md), and `baryon run --release` for the speed that counts |
 | `doctest`, `unittest` | functions marked `@test`, run by [`baryon test`](../reference/tests.md) |

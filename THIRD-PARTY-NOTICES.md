@@ -47,6 +47,8 @@ arrays of bytes. The parser of regular expressions comes from Python too, under 
 | [`crates/driver/library/base64.byn`](crates/driver/library/base64.byn) | The base64 decoder of `Modules/binascii.c`, `binascii_a2b_base64_impl`, and its messages |
 | [`crates/driver/library/base64_base32.byn`](crates/driver/library/base64_base32.byn) | `_b32encode` and `_b32decode` of `base64.py`, and its messages |
 | [`crates/driver/library/base64_base85.byn`](crates/driver/library/base64_base85.byn) | `_85encode`, `a85decode` and `b85decode` of `base64.py`, and its messages |
+| `crates/driver/library/calendar.byn` | How `TextCalendar` of `calendar.py` lays out a month and a year, and its messages |
+| `crates/driver/library/colorsys.byn` | The formulas and constants of `colorsys.py` |
 | `crates/driver/library/datetime_calendar.byn` | The day numbers and ISO weeks of `_pydatetime.py`, and its messages |
 | `crates/driver/library/datetime_parsing.byn` | The checks and defaults of `_strptime.py`, and its messages |
 | [`crates/driver/library/math.byn`](crates/driver/library/math.byn) | The partial sums and last rounding of `math_fsum`, and `math_isclose_impl`, from `Modules/mathmodule.c` |

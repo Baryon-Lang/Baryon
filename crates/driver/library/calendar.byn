@@ -1,0 +1,213 @@
+"""The `calendar` module: the days, weeks and months of a year, and a month or a year printed as a
+calendar on the wall, with Python's names and answers.
+
+Weeks start on Monday; `TextCalendar(firstweekday=6)` starts them on Sunday. Years follow today's
+rules for leap years however old they are, as `datetime`'s do.
+"""
+
+from datetime_calendar import check_date, days_before_month, days_before_year, is_leap
+from datetime_calendar import days_in_month
+from datetime_writing import month_names, weekday_names
+
+MONDAY: Final[int] = 0
+TUESDAY: Final[int] = 1
+WEDNESDAY: Final[int] = 2
+THURSDAY: Final[int] = 3
+FRIDAY: Final[int] = 4
+SATURDAY: Final[int] = 5
+SUNDAY: Final[int] = 6
+
+JANUARY: Final[int] = 1
+FEBRUARY: Final[int] = 2
+MARCH: Final[int] = 3
+APRIL: Final[int] = 4
+MAY: Final[int] = 5
+JUNE: Final[int] = 6
+JULY: Final[int] = 7
+AUGUST: Final[int] = 8
+SEPTEMBER: Final[int] = 9
+OCTOBER: Final[int] = 10
+NOVEMBER: Final[int] = 11
+DECEMBER: Final[int] = 12
+
+
+def isleap(year: int) -> bool:
+    """Whether `year` has a February 29."""
+    return is_leap(year)
+
+
+def leapdays(y1: int, y2: int) -> int:
+    """How many leap years there are from `y1` up to, and without, `y2`."""
+    return days_before_year(y2) - days_before_year(y1) - 365 * (y2 - y1)
+
+
+def _first_weekday(year: int, month: int) -> int:
+    """The day of the week of the first of `month`, 0 for Monday. The days of the week come back
+    every 400 years, so any year will do."""
+    return (days_before_year(2000 + year % 400) + days_before_month(year, month)) % 7
+
+
+def weekday(year: int, month: int, day: int) -> Raises[int, ValueError]:
+    """The day of the week, 0 for Monday to 6 for Sunday.
+
+    Raises `ValueError` when there is no such day.
+    """
+    check_date(2000 + year % 400, month, day)
+    return (_first_weekday(year, month) + day - 1) % 7
+
+
+def _check_month(month: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless `month` is from 1 to 12."""
+    if month < 1 or month > 12:
+        raise ValueError(f"bad month number {month}; must be 1-12")
+
+
+def monthrange(year: int, month: int) -> Raises[tuple[int, int], ValueError]:
+    """The day of the week of the first of the month, 0 for Monday, and how many days it has.
+
+    Raises `ValueError` when `month` is not from 1 to 12.
+    """
+    _check_month(month)
+    return (_first_weekday(year, month), days_in_month(year, month))
+
+
+def _weeks(year: int, month: int, first: int) -> list[list[int]]:
+    """The days of the month in weeks of seven that start on the weekday `first`, 0 where a day
+    belongs to another month."""
+    before = (_first_weekday(year, month) - first) % 7
+    count = days_in_month(year, month)
+    return [
+        [day if 1 <= day <= count else 0 for day in range(start, start + 7)]
+        for start in range(1 - before, count + 1, 7)
+    ]
+
+
+def _day_text(day: int) -> str:
+    """A day as two characters, spaces for a day of another month."""
+    return f"{day:2}" if day > 0 else "  "
+
+
+class TextCalendar(Struct):
+    """Calendars as text whose weeks start on `firstweekday`, 0 for Monday to 6 for Sunday."""
+
+    firstweekday: int = 0
+
+    def monthdayscalendar(self, year: int, month: int) -> Raises[list[list[int]], ValueError]:
+        """The days of the month in weeks of seven, 0 where a day belongs to another month.
+
+        Raises `ValueError` when `month` is not from 1 to 12.
+        """
+        _check_month(month)
+        return _weeks(year, month, self.firstweekday)
+
+    def formatweek(self, theweek: list[int], width: int) -> str:
+        """One line with the days `theweek`, each `width` characters wide."""
+        return " ".join([_day_text(day).center(width) for day in theweek])
+
+    def formatweekheader(self, width: int) -> str:
+        """One line with the names of the days, each `width` characters wide; whole names from 9
+        characters on, and otherwise their first three letters or fewer."""
+        names = weekday_names()
+        # No name is longer than 9 characters, nor shorter than 6.
+        if width < 9:
+            names = [name[:min(width, 3)] for name in names]
+        days = [names[(self.firstweekday + i) % 7].center(width) for i in range(7)]
+        return " ".join(days)
+
+    def formatmonthname(
+        self, theyear: int, themonth: int, width: int, withyear: bool = True
+    ) -> Raises[str, ValueError]:
+        """The name of the month in the middle of `width` characters, with the year or without.
+
+        Raises `ValueError` when `themonth` is not from 1 to 12.
+        """
+        _check_month(themonth)
+        name = month_names()[themonth - 1].copy()
+        return f"{name} {theyear}".center(width) if withyear else name.center(width)
+
+    def formatmonth(
+        self, theyear: int, themonth: int, w: int = 0, l: int = 0
+    ) -> Raises[str, ValueError]:
+        """The month as text that ends with a line end: its name, the days of the week and a line
+        for each week. A day takes `w` characters, at least 2, and a week `l` lines.
+
+        Raises `ValueError` when `themonth` is not from 1 to 12.
+        """
+        width = max(2, w)
+        lines = [self.formatmonthname(theyear, themonth, 7 * (width + 1) - 1)]
+        lines.append(self.formatweekheader(width))
+        for week in _weeks(theyear, themonth, self.firstweekday):
+            lines.append(self.formatweek(week, width))
+        end = "\n" * max(1, l)
+        return "".join([line.rstrip() + end for line in lines])
+
+    def formatyear(self, theyear: int, w: int = 2, l: int = 1, c: int = 6, m: int = 3) -> str:
+        """The year as text, `m` months beside each other with `c` spaces between them, at least 2.
+        A day takes `w` characters, at least 2, and a week `l` lines."""
+        width = max(2, w)
+        end = "\n" * max(1, l)
+        gap = " " * max(2, c)
+        column = (width + 1) * 7 - 1
+        names = month_names()
+        header = self.formatweekheader(width)
+        lines = [str(theyear).center(column * m + len(gap) * (m - 1))]
+        for first in range(1, 13, m):
+            months = list(range(first, min(first + m, 13)))
+            weeks = [_weeks(theyear, month, self.firstweekday) for month in months]
+            lines.append("")
+            lines.append(gap.join([names[month - 1].center(column) for month in months]))
+            lines.append(gap.join([header.copy() for _ in months]))
+            for i in range(max([len(month) for month in weeks])):
+                texts = [
+                    self.formatweek(month[i], width) if i < len(month) else " " * column
+                    for month in weeks
+                ]
+                lines.append(gap.join(texts))
+        return "".join([line.rstrip() + end for line in lines])
+
+    def prmonth(
+        self, theyear: int, themonth: int, w: int = 0, l: int = 0
+    ) -> Raises[None, ValueError]:
+        """Prints the month as `formatmonth` writes it.
+
+        Raises `ValueError` when `themonth` is not from 1 to 12.
+        """
+        print(self.formatmonth(theyear, themonth, w, l), end="")
+
+    def pryear(self, theyear: int, w: int = 0, l: int = 0, c: int = 6, m: int = 3) -> None:
+        """Prints the year as `formatyear` writes it."""
+        print(self.formatyear(theyear, w, l, c, m), end="")
+
+
+def monthcalendar(year: int, month: int) -> Raises[list[list[int]], ValueError]:
+    """The days of the month in weeks from Monday to Sunday, 0 where a day belongs to another month.
+
+    Raises `ValueError` when `month` is not from 1 to 12.
+    """
+    return TextCalendar().monthdayscalendar(year, month)
+
+
+def month(theyear: int, themonth: int, w: int = 0, l: int = 0) -> Raises[str, ValueError]:
+    """The month as text, as `TextCalendar.formatmonth` writes it.
+
+    Raises `ValueError` when `themonth` is not from 1 to 12.
+    """
+    return TextCalendar().formatmonth(theyear, themonth, w, l)
+
+
+def prmonth(theyear: int, themonth: int, w: int = 0, l: int = 0) -> Raises[None, ValueError]:
+    """Prints the month.
+
+    Raises `ValueError` when `themonth` is not from 1 to 12.
+    """
+    print(month(theyear, themonth, w, l), end="")
+
+
+def calendar(theyear: int, w: int = 2, l: int = 1, c: int = 6, m: int = 3) -> str:
+    """The year as text, as `TextCalendar.formatyear` writes it."""
+    return TextCalendar().formatyear(theyear, w, l, c, m)
+
+
+def prcal(theyear: int, w: int = 0, l: int = 0, c: int = 6, m: int = 3) -> None:
+    """Prints the year."""
+    print(calendar(theyear, w, l, c, m), end="")

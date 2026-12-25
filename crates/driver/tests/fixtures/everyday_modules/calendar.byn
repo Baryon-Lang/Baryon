@@ -1,0 +1,24 @@
+import calendar
+
+
+def main() -> Raises[None, ValueError]:
+    print(calendar.month(2026, 12), end="")
+    print(calendar.calendar(2024), end="")
+    print(calendar.calendar(2025, 3, 2, 1, 4), end="")
+    sunday = calendar.TextCalendar(calendar.SUNDAY)
+    print(sunday.formatmonth(2026, 2, 10, 2), end="")
+    print(sunday.formatyear(987, m=5), end="")
+    sunday.prmonth(12026, 9, w=5)
+    calendar.TextCalendar(firstweekday=3).pryear(2023, m=2)
+    calendar.prmonth(1900, calendar.FEBRUARY)
+    calendar.prcal(2026, m=12)
+    print(calendar.monthcalendar(2026, 8), sunday.monthdayscalendar(2015, 2))
+    for year in range(-801, 2801, 300):
+        first, days = calendar.monthrange(year, 2)
+        christmas = calendar.weekday(year, 12, 25)
+        print(year, calendar.isleap(year), calendar.leapdays(1890, year), f"{first:d} {days} {christmas:d}")
+    for bad in [0, 13]:
+        try:
+            print(calendar.month(2026, bad))
+        except ValueError as error:
+            print(error)

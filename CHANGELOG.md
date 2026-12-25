@@ -5,6 +5,20 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- **`shlex`, `calendar`, `html` and `colorsys`** (roadmap 1.7.161): a command split into words and
+  quoted as a shell reads it, months and years printed as calendars, `escape` for a page of HTML,
+  and colours between RGB, HSV, HLS and YIQ, with Python's names and answers
+  ([Python's everyday modules](docs/reference/python-modules.md#shlex)).
+
+### What may need a change in your program
+
+- **A file of your own called `shlex.byn`, `calendar.byn`, `html.byn` or `colorsys.byn`** has the
+  name of a standard module now. Rename the file, and the imports of it; the error names the file.
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

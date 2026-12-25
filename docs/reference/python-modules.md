@@ -382,3 +382,112 @@ costs a copy of the bytes, and now and then one of the whole file as it grows, a
 each byte in all.
 
 `getbuffer`, `readline` and `StringIO` are not here yet.
+
+## `shlex`
+
+A command split into words as a shell splits it, and words made safe for a shell (roadmap 1.7.161).
+[`subprocess.run`](subprocess.md) takes such a list:
+
+```python
+import shlex
+
+
+def main() -> Raises[None, ValueError]:
+    words = shlex.split("cp 'my notes.txt' backup")
+    print(words)                                      # ['cp', 'my notes.txt', 'backup']
+    print(shlex.quote("my notes.txt"))                # 'my notes.txt', with its quotes
+    print(shlex.join(["echo", "it's", "$HOME"]))      # echo 'it'"'"'s' '$HOME'
+```
+
+| Function | What it gives |
+| --- | --- |
+| `split(s, comments=False)` | The words of `s`, without their quotes and backslashes. With `comments=True`, a `#` starts a comment to the end of its line. Raises `ValueError` when a quote is not closed or a backslash ends the text |
+| `quote(s)` | `s` as one word: itself when it is plain, otherwise between single quotes |
+| `join(split_command)` | The words quoted where they need it, with spaces between; `split` gives them back |
+
+`posix=False` and the class `shlex.shlex` are not here. Quoting is for the shells of Linux and
+macOS, not for Windows, as in Python.
+
+## `calendar`
+
+The days and weeks of a month, and a month or a year as a calendar to print (roadmap 1.7.161):
+
+```python
+import calendar
+
+
+def main() -> Raises[None, ValueError]:
+    calendar.prmonth(2026, 12)
+    first, days = calendar.monthrange(2026, 2)
+    print(first, days, calendar.isleap(2028))     # 6 28 True
+```
+
+```text
+   December 2026
+Mo Tu We Th Fr Sa Su
+    1  2  3  4  5  6
+ 7  8  9 10 11 12 13
+14 15 16 17 18 19 20
+21 22 23 24 25 26 27
+28 29 30 31
+6 28 True
+```
+
+| Name | What it gives |
+| --- | --- |
+| `isleap(year)`, `leapdays(y1, y2)` | Whether a year has a February 29; how many do from `y1` up to, and without, `y2` |
+| `weekday(year, month, day)` | The day of the week, 0 for Monday |
+| `monthrange(year, month)` | The weekday of the first, and how many days the month has |
+| `monthcalendar(year, month)` | The days in weeks from Monday, 0 where a day belongs to another month |
+| `month(theyear, themonth, w=0, l=0)`, `prmonth(...)` | The month as text, or printed: `w` characters for a day, `l` lines for a week |
+| `calendar(theyear, w=2, l=1, c=6, m=3)`, `prcal(...)` | The year as text, or printed: `m` months beside each other, `c` spaces between them |
+| `TextCalendar(firstweekday=0)` | The same with weeks that start on another day, `TextCalendar(calendar.SUNDAY)`: `formatmonth`, `formatyear`, `prmonth`, `pryear`, `monthdayscalendar`, `formatweek`, `formatweekheader` and `formatmonthname` |
+| `MONDAY` to `SUNDAY`, `JANUARY` to `DECEMBER` | 0 to 6, and 1 to 12 |
+
+A month outside 1 to 12, and a day the month does not have, raise `ValueError`.
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `month_name[3]`, `day_name[0]` | `date(2026, 3, 1).strftime("%B")`, and `"%A"` for the day | A module holds no lists |
+| `setfirstweekday(6)` | `TextCalendar(firstweekday=6)` | A program has no setting that every call shares |
+| `monthrange(2026, 2)` prints `(calendar.SUNDAY, 28)` | It prints `(6, 28)` | The names stand for plain numbers |
+| `HTMLCalendar`, `LocaleTextCalendar`, `itermonthdates`, `timegm` | Not built | Names of days and months are English |
+
+## `html`
+
+`html.escape(s, quote=True)` makes text safe to stand in a page of HTML (roadmap 1.7.161): `&`, `<`
+and `>` become `&amp;`, `&lt;` and `&gt;`, and with `quote`, `"` and `'` become `&quot;` and
+`&#x27;`, for the value of an attribute.
+
+```python
+from html import escape
+
+
+def main():
+    print(f"<td>{escape('R < 5 & V > 3')}</td>")     # <td>R &lt; 5 &amp; V &gt; 3</td>
+```
+
+`unescape` is not here yet.
+
+## `colorsys`
+
+Colours between red, green and blue and three other sets of coordinates (roadmap 1.7.161):
+
+```python
+import colorsys
+
+
+def main():
+    print(colorsys.hsv_to_rgb(2 / 3, 1.0, 0.5))      # (0.0, 0.0, 0.5), a dark blue
+    print(colorsys.rgb_to_hsv(1.0, 0.5, 0.0)[0])     # 0.08333333333333333, orange's hue
+```
+
+| Functions | The other coordinates |
+| --- | --- |
+| `rgb_to_hsv`, `hsv_to_rgb` | Hue, saturation and value |
+| `rgb_to_hls`, `hls_to_rgb` | Hue, lightness and saturation, in that order |
+| `rgb_to_yiq`, `yiq_to_rgb` | Brightness and two numbers of colour, as American television sent them |
+
+Each takes three floats and gives a tuple of three, all from 0 to 1 but for `i` and `q`, which can
+be below 0. A hue is the part of a full turn: 0 is red, 1/3 green and 2/3 blue. The answers are
+Python's, digit for digit. For a whole picture, use the [image library](images.md).

@@ -109,6 +109,7 @@ checks what it prints.
 | [`shutil`](python-modules.md#shutil): `copyfile`, `copy`, `copy2`, `copytree`, `move` and `rmtree`; `os.rmdir` | `disk_usage`, `which`, archives |
 | [`textwrap`](python-modules.md#textwrap): `wrap`, `fill`, `shorten`, `dedent`, `indent` and `TextWrapper` with every option | Nothing |
 | [`glob` and `fnmatch`](python-modules.md#glob-and-fnmatch): `glob`, `iglob`, `escape`, `fnmatch`, `fnmatchcase` and `filter` | `root_dir=`, `translate` |
+| [`shlex`](python-modules.md#shlex): `split`, `quote` and `join`; [`calendar`](python-modules.md#calendar): months and years as text, `monthrange`, `weekday`, `isleap` and more; [`html.escape`](python-modules.md#html); [`colorsys`](python-modules.md#colorsys) | `calendar.month_name`, `HTMLCalendar`, `html.unescape` |
 | [Whole numbers in `math`](array-functions.md#whole-numbers): `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod` | Results past 64 bits |
 | [`heapq`](python-modules.md#heapq): `heappush`, `heappop`, `heapify`, `heappushpop`, `heapreplace`, `nsmallest` and `nlargest`; [`bisect`](python-modules.md#bisect): `bisect`, `bisect_left`, `bisect_right`, `insort`, `insort_left` and `insort_right` | `heapq.merge` |
 | [`io`](python-modules.md#io), roadmap 4.8.61: `BytesIO` with `read`, `write`, `getvalue`, `seek`, `tell` and `truncate`; `Image.open`, `Image.open_all` and `image.save` take one | `getbuffer`, `readline`, `StringIO` |
