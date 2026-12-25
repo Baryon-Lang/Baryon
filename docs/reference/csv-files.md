@@ -59,7 +59,7 @@ def main() -> Raises[None, OSError | ValueError]:
   above, is skipped. When a name is in the header twice, the first column is read.
 - **A field's type says how its cells are read.** The reader has the floats `f64` and `f32`,
   every whole number type from `i8` to `u64`, `bool` and `str`, and each of them with
-  `| None`.
+  `| None`. It also has [`datetime`](dataframes.md#columns-of-dates), without `| None` yet.
 
   | Field | A cell holds |
   | --- | --- |
@@ -69,6 +69,7 @@ def main() -> Raises[None, OSError | ValueError]:
   | `i8`, `i16`, `i32`, `u8`, `u16`, `u32`, `u64` | the same, within the type's range: `-128` to `127` for an `i8`, `0` to `18446744073709551615` for a `u64` |
   | `bool` | `True` or `False`, in that case, all lower case or all upper case |
   | `str` | any text, kept as it is |
+  | `datetime` | a date as `datetime.fromisoformat` reads it, `2026-01-15`, `2026-01-15 14:00:30.25` or `2026-01-15T14:00Z`, with spaces around it allowed |
 
 - **An empty cell is `None`** in a column whose field is a `T | None`, a
   [missing value](missing-values-in-frames.md). In a column of `f64` it is NaN, as pandas
@@ -130,6 +131,10 @@ index column is written.
 The writer has columns of `f64` and `f32`, of every whole number type, of `bool` and of
 `str`, and each of them with `| None`. A column of another type, such as complex numbers, is
 a compile error that names it.
+
+A column of `datetime` is written as `print` shows it: every row as `2026-01-15`, or with the time
+when one of them is not midnight. A column of `timedelta` is not written: divide it by a unit,
+`df.assign(hours=df.gap / timedelta(hours=1))`.
 
 An `f32` is written as NumPy writes one, which is what pandas writes: the fewest digits that
 read back as the same `f32`, in scientific form from a million up, `1.2345675e+06`, where
@@ -353,6 +358,9 @@ took 2.5 s, where pandas took 2.0 s.
   field `str | None` to get `None`, as pandas's missing value is read here.
 - **An `i64` cell is a whole number.** pandas reads `1.0` into an `int64` column; here it is
   an error, as is a `bool` cell written `1`, `0`, `yes` or `no`.
+- **Dates need no `parse_dates=`.** The field's type, `datetime`, says that a column holds them, and
+  the reader takes ISO 8601 dates only. Read any other form, such as `01/15/2026`, as `str` and
+  convert each with [`datetime.strptime`](datetime.md).
 - **A number too large for its column is an error.** Given `dtype="int16"`, pandas reads
   `70000` as 4464, the low 16 bits. Here it is a `ValueError` that names the cell.
 - **The schema chooses the columns.** pandas has `usecols=` for reading some of them. Here a

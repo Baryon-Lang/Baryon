@@ -59,6 +59,8 @@ each may carry new features as well as fixes.
 - `images.stacking.stack` raises `ValueError` for a `SigmaClip` with `grow`, which it ignored
   without a word: the values beside a clipped one are those of other frames there
   ([#3223](https://github.com/Baryon-Lang/Baryon/issues/3223), found by Claude, roadmap 4.9.10.8).
+- `timedelta / timedelta` gives Python's last digit for spans of more than 285 years too
+  ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude).
 
 ### Tables
 
@@ -169,6 +171,10 @@ each may carry new features as well as fixes.
 - **The rest of `math`**: `frexp`, `ldexp`, `modf`, `ulp`, `nextafter`, `remainder`, `dist`,
   `sumprod`, and `hypot` of three or four numbers, with the bits Python gives
   ([parts of a float](docs/reference/array-functions.md#parts-of-a-float), roadmap 1.7.151).
+- **Dates in tables** (roadmap 3.13.60): a struct's field `when: datetime` is a column of a
+  `DataFrame`, and `gap: timedelta` one of spans of time. They print as pandas' do, compare, subtract,
+  sort and filter, and are keys of `groupby` and `merge`; `read_csv` and `to_csv` hold a column of
+  `datetime` ([Columns of dates](docs/reference/dataframes.md#columns-of-dates)).
 
 ## 1.0.0: programs that keep building
 

@@ -29,6 +29,7 @@
 //! header. Only the last call can fail.
 
 use crate::builder::Builder;
+use crate::dates::Dated;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Argument, Callee, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
@@ -167,7 +168,9 @@ impl<'db> Builder<'db> {
             self.assign(Place::from(values), parts, node);
             values
         } else {
-            let Some(function) = reader(self.db, element) else {
+            let dated = self.dated(element) == Some(Dated::Moment);
+            let function = reader(self.db, element).or(dated.then_some("csv_moments"));
+            let Some(function) = function else {
                 self.unsupported(node, "`DataFrame.read_csv` of a column of this type");
                 return None;
             };
@@ -275,6 +278,7 @@ impl<'db> Builder<'db> {
                 (TypeKind::Primitive(Primitive::Float(Float::F32)), true) => {
                     ("csv_optional_single_cells", Vec::new())
                 }
+                (TypeKind::Struct(_), _) => ("csv_moment_cells", Vec::new()),
                 (_, false) => ("csv_plain_cells", vec![element]),
                 (_, true) => ("csv_optional_plain_cells", vec![element]),
             };
