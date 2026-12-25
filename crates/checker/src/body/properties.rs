@@ -71,10 +71,14 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `node` is `value.name` where the name is a property of the struct `value` is, or
-    /// is a `Card`'s `value`, or `real` or `imag` of an array of complex numbers.
+    /// is a `Card`'s `value`, `real` or `imag` of an array of complex numbers, or a part of a
+    /// column of dates, `df.when.dt.month`.
     pub(super) fn is_property_read(&self, node: NodeId) -> bool {
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return false;
+        }
+        if self.follows_dt(node) {
+            return true;
         }
         let Some((ty, wanted)) = self.attribute_read(node) else {
             return false;
@@ -224,6 +228,8 @@ impl<'db> Body<'db> {
                 "an HDU's `data` is read on each use; change a named array, then set `hdu.data` to it"
             } else if read.is_some_and(|(ty, name)| self.is_complex_array_part(ty, name)) {
                 "each read gives a new array; build a complex one: `z = x + 1j * z.imag`"
+            } else if self.follows_dt(node) {
+                "each read gives a new array; build the dates anew and assign the whole column"
             } else {
                 "assign the fields it is computed from; a property has no setter"
             };

@@ -13,6 +13,10 @@ each may carry new features as well as fixes.
   `DataFrame`, and `gap: timedelta` one of spans of time. They print as pandas' do, compare, subtract,
   sort and filter, and are keys of `groupby` and `merge`; `read_csv` and `to_csv` hold a column of
   `datetime` ([Columns of dates](docs/reference/dataframes.md#columns-of-dates)).
+- **The parts of a column of dates** (roadmap 3.13.68): `df.when.dt.month`, `dt.weekday`, `dt.hour`,
+  `dt.is_month_end`, `dt.day_name()`, `dt.strftime("%Y-%m")` and more, and
+  `df.gap.dt.total_seconds()`, with pandas' names and answers
+  ([The parts of a date](docs/reference/dataframes.md#the-parts-of-a-date)).
 
 ### Fixed
 

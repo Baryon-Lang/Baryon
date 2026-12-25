@@ -144,18 +144,71 @@ def main() -> Raises[None, OSError | ValueError]:
 - **`min`, `max` and `argsort`** work on both, and so do `sort_values`, `groupby` and `merge` by such
   a column, `drop_duplicates`, `value_counts`, `unique` and `nunique`. A grouping reduces one with
   `count`, `size`, `first`, `last`, `min`, `max` and `nunique`.
-- **A part of a date**, such as its month, is a list: `[t.month for t in df.when]`. pandas' `.dt` is
-  not built.
+- **A part of each date** is read after `.dt`, as in pandas: `df.when.dt.month`
+  ([The parts of a date](#the-parts-of-a-date)).
 - **Every row prints to one precision**, as in pandas: the day alone when each time is midnight,
   otherwise seconds, or 3, 6 digits after them when a row needs them.
-- **Dates with and without a distance from UTC** may stand in one column, but have no order: sorting
-  or subtracting them stops the program with Python's message, and `==` is `False`. Two dates with
-  different distances compare as the moments they are, and each keeps its own.
+- **Dates with and without a distance from UTC** may stand in one column, but have no order.
+  `sort_values`, `min`, `max`, `groupby`, `merge`, `drop_duplicates`, `nunique` and `-` then stop
+  the program with Python's message, and `==` is `False`. When a file may mix them, check first: with
+  `aware = [t.tzinfo is not None for t in df.when]`, they are of one kind when
+  `any(aware) == all(aware)`. Two dates with different distances compare as the moments they are,
+  and each keeps its own.
 - **Not built:** `datetime | None`, so `merge` with `how="left"` is a compile error when it would leave
   a date missing; `describe`; the mean of dates; `to_parquet` and FITS tables; columns of `date` or
   `time`. [CSV files](csv-files.md) hold dates but not spans.
-- **Cost:** a date takes 96 bytes and a span 24, where pandas takes 8. In a million rows, with `--release`, a filter takes
-  about 0.03 s, `sort_values` 0.1 s and `min` 0.04 s.
+- **Cost:** a date takes 96 bytes and a span 24, where pandas takes 8. In a million rows, with
+  `--release`, a filter takes about 0.03 s, `sort_values` 0.1 s and `min` 0.04 s.
+
+### The parts of a date
+
+`df.when.dt` stands before the name of a part, and gives a new array with that part of each element
+(roadmap 3.13.68). To group by one, make it a column:
+
+```python
+from datetime import datetime
+
+
+class Visit(Struct):
+    who: str
+    when: datetime
+
+
+def main() -> Raises[None, ValueError]:
+    visits: DataFrame[Visit] = DataFrame([
+        Visit("Ada", datetime(2026, 1, 15, 8)), Visit("Max", datetime(2026, 1, 31, 14)),
+        Visit("Ada", datetime(2026, 3, 2, 9, 30)),
+    ])
+    print(visits.when.dt.month, visits.when.dt.day_name())
+    print(visits[visits.when.dt.hour < 12])
+    by_month = visits.assign(month=visits.when.dt.month)
+    print(by_month.groupby("month").agg(visits=("who", "count"), last=("when", "max")))
+```
+
+```text
+[1 1 3] ['Thursday' 'Saturday' 'Monday']
+   who                when
+0  Ada 2026-01-15 08:00:00
+1  Ada 2026-03-02 09:30:00
+   month  visits                last
+0      1       2 2026-01-31 14:00:00
+1      3       1 2026-03-02 09:30:00
+```
+
+| After `.dt` | Gives |
+| --- | --- |
+| `year`, `month`, `day`, `hour`, `minute`, `second`, `microsecond` | That part, an `i64` |
+| `weekday`, `dayofweek`, `day_of_week` | The day of the week, 0 for Monday |
+| `dayofyear`, `day_of_year`; `quarter`; `days_in_month`, `daysinmonth` | The day of the year from 1, the quarter from 1, the length of the month |
+| `is_leap_year`, `is_month_start`, `is_month_end`, `is_quarter_start`, `is_quarter_end`, `is_year_start`, `is_year_end` | A `bool` |
+| `day_name()`, `month_name()` | `"Monday"`, `"January"`, in English |
+| `strftime(date_format)` | Text in the letters of [`datetime.strftime`](datetime.md), such as `"%Y-%m"` for a year and its month |
+| `normalize()` | The same days at midnight, to group by day |
+| `days`, `seconds`, `microseconds`, `total_seconds()` of a column of `timedelta` | Its three parts, and the whole span in seconds |
+
+A date with a distance from UTC gives what its own clock shows. The numbers are `i64`, where pandas
+has `int32`. The rest of pandas' `.dt`, such as `floor`, `to_period` and `isocalendar`, is a compile
+error that says what to write.
 
 ## Building a frame
 
