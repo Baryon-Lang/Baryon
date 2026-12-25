@@ -10,11 +10,11 @@ in `<std>/frame_fits.byn` and `<std>/frame_fits_columns.byn`, read both.
 The columns become those AstroPy 8.0.3 makes of them: `I` up to 4 wide is an `i16`, up to 9 an `i32`
 and wider an `i64`, as is the old `J`; `F`, `E` and `D` are `f64`. A number whose characters are
 blank, or are what `TNULLn` says, is missing: NaN in a float, and in a whole number the least value
-of its type, which `TNULLn` then names. As in AstroPy, a number without a decimal point is read as it
-stands, though the standard lets `F10.5` put a point before its last five digits.
+of its type, which `TNULLn` then names. As in AstroPy, a number without a decimal point is read as
+it stands, though the standard lets `F10.5` put a point before its last five digits.
 
-Cost: the rows are read whole, twice their bytes in memory, and each number that the program asks for is parsed from its text, in
-about 0.1 microseconds.
+Cost: the rows are read whole, twice their bytes in memory, and each number that the program asks
+for is parsed from its text, in about 0.1 microseconds.
 """
 
 import os
