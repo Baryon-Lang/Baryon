@@ -256,6 +256,10 @@ each may carry new features as well as fixes.
   every branch, where all but branch 0 lost digits or gave NaN. The ranges of `binom`, Hurwitz's
   `zeta`, `expn`, `sici`, `spence` and `lambertw` that are checked against mpmath are far wider
   ([the ranges](docs/reference/special-ranges.md), #3333).
+- Faster: `sort_values` and `groupby` by a column of text whose texts begin alike, such as file
+  paths, with the same results: a table of 100,000 paths in ten folders sorts in 18 ms on one
+  core, from 24, and one of 60 texts of 100,000 bytes that differ at their ends in 3.4, from 20
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.70).
 
 ### Added
 
