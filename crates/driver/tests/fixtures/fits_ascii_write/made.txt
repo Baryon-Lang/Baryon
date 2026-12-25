@@ -1,0 +1,35 @@
+ColDefs(
+    name = 'target'; format = 'A8'; start = 1
+    name = 'flux'; format = 'F8.3'; unit = 'Jy'; start = 9
+    name = 'counts'; format = 'I6'; null = -2; disp = 'I6'; start = 17
+)
+     target    flux  counts
+0       M31   1.500       1
+1       M33  -0.250    <NA>
+2  verylong  33.333     333
+['A8', 'F8.3', 'I6'] 9
+     target    flux  counts
+0       M31   1.500       1
+1       M33  -0.250    <NA>
+2  verylong  33.333     333
+ColDefs(
+    name = 'd'; format = 'D25.17'; start = 1
+    name = 'e'; format = 'E15.7'; start = 26
+    name = 'b'; format = 'I10'; start = 41
+    name = 'i'; format = 'I10'; start = 51
+    name = 'u'; format = 'I11'; start = 61
+    name = 'k'; format = 'I21'; start = 72
+    name = 'l'; format = 'A1'; start = 93
+    name = 'v'; format = 'I21'; start = 94
+    name = 's'; format = 'A5'; start = 115
+)
+     d    e    b      i           u                    k  l   s
+0  1.5  0.1    7      7           7                    7  T  xy
+1  2.0  2.0  255 -32768  4294967295 -9223372036854775807  F   z
+               e              d
+0   1.500000e+00   1.500000e+00
+1  -2.500000e-01  -2.500000e-01
+2   1.000000e+10   1.000000e+10
+3            NaN            NaN
+4            inf            inf
+5  1.234568e-120  1.234568e-120

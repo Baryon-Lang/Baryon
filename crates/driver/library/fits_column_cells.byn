@@ -27,6 +27,7 @@ class Shape(Struct):
     zero: str  # the `TZERO`, `""` for none
     shift: int  # what is taken off a whole number before it is stored
     top: bool  # whether that is 2**63, which no `int` holds
+    ascii: str  # the `TFORM` in an ASCII table, `"F8.3"`, or `""` for a binary format
 
 
 def tform(format: str) -> Raises[tuple[str, int, str], VerifyError]:
@@ -59,6 +60,35 @@ def tform(format: str) -> Raises[tuple[str, int, str], VerifyError]:
     )
 
 
+def ascii_tform(format: str) -> tuple[str, str]:
+    """The format `format` as the `TFORM` of an ASCII table, and the letter of the binary column its
+    values fit: `("F8.3", "D")`, and `("", "")` for what is no such format. `"F"` alone is `F16.7`,
+    as in AstroPy. `"A8"` is left out, as it is text in a binary table too, and so are `"f8"` and
+    its kin, NumPy's types."""
+    if format.strip() in ["f4", "f8", "i2", "i4", "i8"]:
+        return ("", "")
+    wanted = format.strip().upper()
+    if wanted == "F":
+        wanted = "F16.7"
+    code = first_letter(wanted)
+    parts = wanted[len(code) :].split(".")
+    for part in parts:
+        if not _digits(part) or len(part) > 4:
+            return ("", "")
+    width = int_of(parts[0])
+    if width < 1:
+        return ("", "")
+    if len(parts) == 1 and (code == "I" or code == "J"):
+        if code == "J" or width > 9:
+            return (wanted, "K")
+        return (wanted, "I" if width <= 4 else "J")
+    if len(parts) == 1 and code == "F":
+        return (wanted, "D")
+    if len(parts) == 2 and code in ["F", "E", "D"] and int_of(parts[1]) < width:
+        return (wanted, "D")
+    return ("", "")
+
+
 def first_letter(text: str) -> str:
     """The first character of `text`, `""` when it has none."""
     return text[:1].copy() if text != "" else ""
@@ -70,11 +100,13 @@ def _refused(why: str) -> VerifyError:
 
 
 def shape_of(
-    name: str, format: str, null: int | None, disp: str, dim: str, bzero: f64
+    name: str, format: str, null: int | None, disp: str, dim: str, bzero: f64, start: int | None
 ) -> Raises[Shape, ValueError | VerifyError]:
     """What the arguments of a `Column` say of its cells. Raises AstroPy's `VerifyError` for one
     that is wrong, and `ValueError` for a `bzero` that is not the shift of a type."""
-    written, count, code = tform(format)
+    ascii, binary = ascii_tform(format)
+    written, count, code = tform(format if ascii == "" else binary)
+    _ascii_checked(ascii, code, null, dim, bzero, start)
     whole = code in ["B", "I", "J", "K"]
     if null is not None and not whole:
         raise _refused(
@@ -104,15 +136,52 @@ def shape_of(
                 + f"'{written}', such as '(3,2)' of '6E'"
             )
     if bzero == 0.0:
-        return Shape(written, count, code, "", 0, False)
+        return Shape(written, count, code, "", 0, False, ascii)
     if bzero == _TOP and code == "K":
-        return Shape(written, count, code, "9223372036854775808", 0, True)
+        return Shape(written, count, code, "9223372036854775808", 0, True, "")
     if not whole or code == "K" or abs(bzero) > 2147483648.0 or float(int(bzero)) != bzero:
         raise ValueError(
             "`bzero` stores unsigned numbers: 32768 in a column of the format 'I', 2147483648 in "
             + "'J', 2.0**63 in 'K', or -128 in 'B' for signed ones"
         )
-    return Shape(written, count, code, f"{int(bzero)}", int(bzero), False)
+    return Shape(written, count, code, f"{int(bzero)}", int(bzero), False, "")
+
+
+def _ascii_checked(
+    ascii: str, code: str, null: int | None, dim: str, bzero: f64, start: int | None
+) -> Raises[None, ValueError | VerifyError]:
+    """Raises AstroPy's `VerifyError` for a `null`, a `dim` or a `start` that a column of the ASCII
+    format `ascii`, `""` for a binary one, cannot have, and `ValueError` for a `bzero`."""
+    if start is not None:
+        if ascii == "" and code != "A":
+            raise _refused(
+                "Column start option (TBCOLn) is not allowed for binary table columns (got "
+                + f"{start}).  The invalid keyword will be ignored for the purpose of formatting "
+                + "the data in this column."
+            )
+        if start < 1:
+            raise _refused(
+                f"Column start option (TBCOLn) must be a positive integer (got {start}).  The "
+                + "invalid value will be ignored for the purpose of formatting the data in this "
+                + "column."
+            )
+    if ascii == "":
+        return
+    if dim != "":
+        raise _refused(
+            f"Column dim option (TDIMn) is not allowed for ASCII table columns (got "
+            + f"{py_repr(dim)}).  The invalid keyword will be ignored for the purpose of "
+            + "formatting this column."
+        )
+    if bzero != 0.0:
+        raise ValueError(
+            "a column of an ASCII table holds its numbers as they are, without `bzero`"
+        )
+    if null is not None and len(f"{null}") > int_of(ascii[1:].split(".")[0]):
+        raise _refused(
+            "ASCII table null option (TNULLn) is longer than the column's character width and will "
+            + f"be truncated (got '{null}')."
+        )
 
 
 def _cell_size(dim: str) -> int:
@@ -186,12 +255,17 @@ def file_width(format: str) -> tuple[int, bool]:
     return (count * stored_width(code), stored_width(code) > 0)
 
 
+def shown(shape: Shape) -> str:
+    """The format of the shape `shape` as the program wrote it, `"F8.3"` or `"3E"`."""
+    return shape.ascii.copy() if shape.ascii != "" else shape.format.copy()
+
+
 def cells_of_numbers(
     name: str, shape: Shape, raw: Array[u8, 1], kind: str, across: int
 ) -> Raises[Array[u8, 1], ValueError]:
     """The cells of numbers of the type `kind`, whose bytes `raw` are in this machine's order,
     `across` of them for each row."""
-    where = f"the column {py_repr(name)} of the format {py_repr(shape.format)}"
+    where = f"the column {py_repr(name)} of the format {py_repr(shown(shape))}"
     if shape.code == "A":
         raise ValueError(f"{where} holds text, not numbers")
     if across != shape.count:
@@ -346,7 +420,7 @@ def cells_of_text(
     the end of a cell mean nothing in FITS and are left out, but for one in a cell of spaces, which
     a cell of 0 bytes is not, as AstroPy does."""
     if shape.code != "A":
-        where = f"the column {py_repr(name)} of the format {py_repr(shape.format)}"
+        where = f"the column {py_repr(name)} of the format {py_repr(shown(shape))}"
         raise ValueError(f"{where} holds {_held(shape.code)}, not text")
     out: Array[u8, 1] = Array.zeros(shape.count * len(texts), u8)
     for row in range(len(texts)):
