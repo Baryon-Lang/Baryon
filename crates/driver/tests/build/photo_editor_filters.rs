@@ -200,14 +200,15 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    let mut expected = String::from("True\n");
+    let mut expected = vec!["True".to_owned()];
     for filter in ["LEVELS", "HUE_AND_SATURATION", "BLUR"] {
         for selected in 0..3 {
-            expected += &format!("{filter} {selected} True True\n");
+            expected.push(format!("{filter} {selected} True True"));
         }
     }
-    expected += "mask True True\n";
-    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    expected.push("mask True True".to_owned());
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(printed.lines().collect::<Vec<_>>(), expected);
     Ok(())
 }
 
