@@ -12,7 +12,7 @@
 
 use crate::system::{self, Found, all, find};
 use runtime::{
-    WindowBytes, WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close,
+    WindowBytes, WindowCopied, WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close,
     baryon_rt_window_copy, baryon_rt_window_next, baryon_rt_window_open, baryon_rt_window_paste,
     baryon_rt_window_scale, baryon_rt_window_set_title, baryon_rt_window_show,
     baryon_rt_window_take,
@@ -339,8 +339,8 @@ fn clipboard(report: &mut Report, window: i64) {
         ("text", 0, "Größe 😀".as_bytes()),
         ("picture", 1, &picture[..]),
     ] {
-        let header = WindowBytes {
-            data: bytes.as_ptr().cast_mut(),
+        let header = WindowCopied {
+            data: bytes.as_ptr(),
             length: i64::try_from(bytes.len()).unwrap_or(0),
             stride: 1,
         };
