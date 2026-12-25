@@ -1,0 +1,193 @@
+"""Internal file of `linalg` (decision 0040): the eigenvalues and eigenvectors of a symmetric
+matrix of more than a few rows, by divide and conquer (roadmap 3.10.22). A program cannot import
+this file.
+
+J. J. M. Cuppen, "A divide and conquer method for the symmetric tridiagonal eigenproblem" (Numer.
+Math. 36, 1981). A tridiagonal matrix is two smaller ones and a matrix of rank one, `s w wᵀ`, where
+`w` has an entry in the last row of the first and in the first row of the second. In terms of the
+halves' eigenvectors that is a diagonal and one row, whose eigenvalues are the roots of a secular
+equation. The reduction to a tridiagonal matrix gathers reflections as `linalg_bidiagonal` does.
+"""
+
+from math import copysign, fabs, sqrt
+from linalg_bidiagonal import TURNED, reflection, stacked
+from linalg_common import LinAlgError, epsilon, split_exponent, times_power_of_two
+from linalg_join import falling, in_order, product, rising, settled
+from linalg_qr import gathered
+from linalg_secular import solved
+from linalg_tridiagonal import diagonalize
+from linalg_vectors import symmetric_times, times_vector, vector_times
+
+# The columns whose reflections are applied to the rest of the matrix together.
+PANEL: Final = 32
+# The rows of the matrix that take a panel's reflections in one product.
+STRIP: Final = 128
+# The most rows of a tridiagonal matrix that is solved by iteration instead of being divided.
+LEAF: Final = 24
+
+
+def symmetric_eigen[T: Float](
+    a: InOut[Array[T, 2]], vectors: bool,
+) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
+    """The eigenvalues of a symmetric matrix, falling, and with `vectors` the eigenvectors in the
+    columns of a matrix. `a` is used up. About 4n³/3 multiply-adds for the eigenvalues and 10n³/3
+    for the vectors, fewer where eigenvalues are close."""
+    n = a.shape[0]
+    d = Array.zeros(n, T)
+    e = Array.zeros(n, T)
+    factors = Array.zeros(n, T)
+    _reduce(a, d, e, factors)
+    values, rows = _divided(d, e, 0, n, vectors)
+    if not vectors:
+        return values, rows
+    columns = rows.T.copy()
+    for first in range((n - 2) // TURNED * TURNED, -1, -TURNED):
+        # Reflection `j` is of the rows from `j + 1` on.
+        v, t = gathered(a[1:, : n - 1], factors, first, min(first + TURNED, n - 1))
+        columns[first + 1 :, :] -= v @ (t @ (v.T @ columns[first + 1 :, :]))
+    return values, columns
+
+
+def _reduce[T: Float](
+    a: InOut[Array[T, 2]], d: InOut[Array[T, 1]], e: InOut[Array[T, 1]],
+    factors: InOut[Array[T, 1]],
+):
+    """Reduces the symmetric matrix `a` to the tridiagonal one with diagonal `d` and the entries
+    `e` beside it. It reads the half above the diagonal; below it `a` gets the vectors of
+    the reflections that do it."""
+    n = len(d)
+    for first in range(0, n - 1, PANEL):
+        stop = min(first + PANEL, n - 1)
+        # The matrix is `a - v.T @ w - w.T @ v` until the panel is done.
+        v = Array.zeros((stop - first, n), T)
+        w = Array.zeros((stop - first, n), T)
+        for c in range(first, stop):
+            j = c - first
+            column = a[c, c:].copy()
+            if j > 0:
+                column -= vector_times(w[:j, c].copy(), v[:j, c:])
+                column -= vector_times(v[:j, c].copy(), w[:j, c:])
+            d[c] = column[0]
+            after = c + 1
+            line = column[1:].copy()
+            e[c], factors[c] = reflection(line)
+            v[j, after:] = line
+            a[after:, c] = line
+            image = symmetric_times(a[after:, after:], line)
+            if j > 0:
+                image -= vector_times(times_vector(w[:j, after:], line), v[:j, after:])
+                image -= vector_times(times_vector(v[:j, after:], line), w[:j, after:])
+            along: T = 0.0
+            for i in range(len(line)):
+                image[i] *= factors[c]
+                along += image[i] * line[i]
+            along *= factors[c] / 2.0
+            for i in range(len(line)):
+                w[j, after + i] = image[i] - along * line[i]
+        # One product of twice the inner length takes less time than two.
+        above = stacked(v, w, stop)
+        beside = stacked(w, v, stop)
+        for top in range(stop, n, STRIP):
+            end = min(top + STRIP, n)
+            a[top:end, top:] -= above[:, top - stop : end - stop].T @ beside[:, top - stop :]
+    d[n - 1] = a[n - 1, n - 1]
+
+
+def _divided[T: Float](
+    d: Array[T, 1], e: Array[T, 1], first: int, stop: int, vectors: bool,
+) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
+    """The eigenvalues, falling, and in rows the eigenvectors of rows `first` to `stop` of the
+    tridiagonal matrix `d`, `e`; without `vectors` only their first and last entries, two columns,
+    which is all that joining needs."""
+    count = stop - first
+    if count <= LEAF:
+        return _leaf(d, e, first, stop, vectors)
+    middle = first + count // 2
+    # The entry that ties the halves is taken off the diagonal on both sides of it.
+    tie = e[middle - 1]
+    upper = d[first:middle].copy()
+    upper[middle - first - 1] -= fabs(tie)
+    lower = d[middle:stop].copy()
+    lower[0] -= fabs(tie)
+    top, top_rows = _divided(upper, e[first:middle].copy(), 0, middle - first, vectors)
+    bottom, bottom_rows = _divided(lower, e[middle:stop].copy(), 0, stop - middle, vectors)
+    return _joined(top, top_rows, bottom, bottom_rows, tie, vectors)
+
+
+def _leaf[T: Float](
+    d: Array[T, 1], e: Array[T, 1], first: int, stop: int, vectors: bool,
+) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
+    """`_divided` of a few rows, by the implicit QL iteration."""
+    count = stop - first
+    values = Array.zeros(count, T)
+    beside = Array.zeros(count, T)
+    v = Array.zeros((count, count), T)
+    for i in range(count):
+        values[i] = d[first + i]
+        v[i, i] = 1.0
+        if i > 0:
+            beside[i] = e[first + i - 1]
+    diagonalize(v, values, beside, True)
+    order = Array.zeros(count, int)
+    for i in range(count):
+        j = i
+        while j > 0 and values[order[j - 1]] < values[i]:
+            order[j] = order[j - 1]
+            j -= 1
+        order[j] = i
+    falling_values = Array.zeros(count, T)
+    rows = Array.zeros((count, count if vectors else 2), T)
+    for i in range(count):
+        falling_values[i] = values[order[i]]
+        if vectors:
+            for j in range(count):
+                rows[i, j] = v[j, order[i]]
+        else:
+            rows[i, 0] = v[0, order[i]]
+            rows[i, 1] = v[count - 1, order[i]]
+    return falling_values, rows
+
+
+def _joined[T: Float](
+    top: Array[T, 1], top_rows: Array[T, 2], bottom: Array[T, 1], bottom_rows: Array[T, 2], tie: T,
+    vectors: bool,
+) -> tuple[Array[T, 1], Array[T, 2]]:
+    """The eigenvalues and eigenvectors of the two halves tied by the entry `tie`."""
+    upper = len(top)
+    count = upper + len(bottom)
+    places = rising(top, bottom)
+    split = upper if vectors else 1
+    skipped = 0 if vectors else 1
+    values = Array.zeros(count, T)
+    row = Array.zeros(count, T)
+    rows = Array.zeros((count, count if vectors else 2), T)
+    for k in range(count):
+        place = places[k]
+        if place < upper:
+            values[k] = top[place]
+            row[k] = top_rows[place, top_rows.shape[1] - 1]
+            rows[k, :split] = top_rows[place, :split]
+        else:
+            place -= upper
+            values[k] = bottom[place]
+            row[k] = copysign(bottom_rows[place, 0], bottom_rows[place, 0] * tie)
+            rows[k, split:] = bottom_rows[place, skipped:]
+    # The equation is solved near 1, where nothing overflows, and with a row that holds the tie.
+    size = max(fabs(values[0]), fabs(values[count - 1]), fabs(tie))
+    if size == 0.0:
+        return values, rows
+    _, power = split_exponent(size)
+    share = sqrt(times_power_of_two(fabs(tie), -power))
+    for k in range(count):
+        values[k] = times_power_of_two(values[k], -power)
+        row[k] *= share
+    tolerance = 16.0 * epsilon(size)
+    nothing = Array.zeros((0, 0), T)
+    kept = settled(values, row, nothing, rows, 0, tolerance)
+    parts = solved(Array([values[k] for k in kept]), Array([row[k] for k in kept]), False)
+    order = falling(values, parts.roots, kept)
+    joined = Array.zeros(count, T)
+    for k in range(count):
+        value = parts.roots[order[k]] if order[k] >= 0 else values[-1 - order[k]]
+        joined[k] = times_power_of_two(value, power)
+    return joined, in_order(order, product(parts.vectors, rows, kept, split), rows)

@@ -1,0 +1,140 @@
+"""Internal file of `linalg` (decision 0040): what divide and conquer does alike for singular
+values and for eigenvalues when it joins two solved halves (roadmap 3.10.22). A program cannot
+import this file.
+
+The halves' vectors lie in the rows of one matrix, in the order of their rising values. Only the
+places of these rows that joining changes go into the matrix product, which is nearly all the work.
+"""
+
+from math import fabs, hypot
+
+
+def rising[T: Float](top: Array[T, 1], bottom: Array[T, 1]) -> Array[int, 1]:
+    """The places of the numbers of `top` and `bottom`, each of which falls, in rising order; those
+    of `bottom` count on from the length of `top`."""
+    count = len(top) + len(bottom)
+    places = Array.zeros(count, int)
+    i = len(top) - 1
+    j = len(bottom) - 1
+    for k in range(count):
+        if j < 0 or (i >= 0 and top[i] <= bottom[j]):
+            places[k] = i
+            i -= 1
+        else:
+            places[k] = len(top) + j
+            j -= 1
+    return places
+
+
+def settled[T: Float](
+    values: Array[T, 1], row: InOut[Array[T, 1]], left: InOut[Array[T, 2]],
+    right: InOut[Array[T, 2]], first: int, tolerance: T,
+) -> list[int]:
+    """Finds the values from place `first` on that joining does not change to within `tolerance`,
+    where the joining `row` has nothing or can be turned to have nothing, and gives the places of
+    the others. Two values as good as equal are one of them, after a turn of their vectors in
+    `left`, unless it is empty, and in `right`."""
+    kept: list[int] = []
+    for k in range(first, len(values)):
+        if fabs(row[k]) <= tolerance:
+            continue
+        if len(kept) == 0 or values[k] - values[kept[-1]] > tolerance:
+            kept.append(k)
+            continue
+        before = kept[-1]
+        length = hypot(row[before], row[k])
+        cosine = row[k] / length
+        sine = row[before] / length
+        turn(right, before, k, cosine, sine)
+        if left.shape[0] > 0:
+            turn(left, before, k, cosine, sine)
+        row[k] = length
+        kept[-1] = k
+    return kept
+
+
+def turn[T: Float](a: InOut[Array[T, 2]], i: int, j: int, cosine: T, sine: T):
+    """Turns rows `i` and `j` of `a` by an angle: `i` loses `sine` times `j`, and `j` gains as
+    much of `i`."""
+    for k in range(a.shape[1]):
+        x = a[i, k]
+        y = a[j, k]
+        a[i, k] = cosine * x - sine * y
+        a[j, k] = sine * x + cosine * y
+
+
+def product[T: Float](
+    turned: Array[T, 2], vectors: Array[T, 2], kept: list[int], split: int,
+) -> Array[T, 2]:
+    """`turned @ vectors[kept, :]`, for `vectors` most of which are 0 before column `split` or
+    from there on: each half multiplies only the rows that have something there."""
+    size = len(kept) if vectors.shape[0] > 0 else 0
+    width = vectors.shape[1]
+    result = Array.zeros((size, width), T)
+    if size == 0:
+        return result
+    for start, stop in [(0, split), (split, width)]:
+        filled = [i for i in range(size) if _filled(vectors, kept[i], start, stop)]
+        rows = Array.zeros((len(filled), stop - start), T)
+        factors = Array.zeros((size, len(filled)), T)
+        for i in range(len(filled)):
+            rows[i, :] = vectors[kept[filled[i]], start:stop]
+        for i in range(size):
+            for j in range(len(filled)):
+                factors[i, j] = turned[i, filled[j]]
+        result[:, start:stop] = factors @ rows
+    return result
+
+
+def _filled[T: Float](a: Array[T, 2], row: int, start: int, stop: int) -> bool:
+    """Whether this `row` of `a` has an entry other than 0 from column `start` to `stop`."""
+    for j in range(start, stop):
+        if a[row, j] != 0.0:
+            return True
+    return False
+
+
+def falling[T: Float](values: Array[T, 1], roots: Array[T, 1], kept: list[int]) -> Array[int, 1]:
+    """The order in which the numbers of the joined matrix fall: `k` for number `k` of `roots`,
+    which rise, and `-1 - k` for number `k` of the `values`, which joining left alone when `k` is
+    not one of those `kept`."""
+    count = len(values)
+    changed = Array.zeros(count, bool)
+    for k in kept:
+        changed[k] = True
+    old = [k for k in range(count) if not changed[k]]
+    order = Array.zeros(count, int)
+    # The old ones rise already but for a rounding error here and there.
+    for i in range(1, len(old)):
+        k = old[i]
+        j = i
+        while j > 0 and values[old[j - 1]] > values[k]:
+            old[j] = old[j - 1]
+            j -= 1
+        old[j] = k
+    i = len(roots) - 1
+    j = len(old) - 1
+    for k in range(count):
+        if j < 0 or (i >= 0 and roots[i] >= values[old[j]]):
+            order[k] = i
+            i -= 1
+        else:
+            order[k] = -1 - old[j]
+            j -= 1
+    return order
+
+
+def in_order[T: Float](
+    order: Array[int, 1], new: Array[T, 2], old: Array[T, 2],
+) -> Array[T, 2]:
+    """The rows of `new` and `old` that `order`, from `falling`, asks for, and then those of `old`
+    after them."""
+    result = Array.zeros(old.shape, T)
+    for k in range(old.shape[0]):
+        if k >= len(order):
+            result[k, :] = old[k, :]
+        elif order[k] >= 0:
+            result[k, :] = new[order[k], :]
+        else:
+            result[k, :] = old[-1 - order[k], :]
+    return result
