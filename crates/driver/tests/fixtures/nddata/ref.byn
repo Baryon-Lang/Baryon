@@ -1,0 +1,104 @@
+"""`NDDataRef`, `UnknownUncertainty` and `represent_as` (roadmap 4.2.15.9), printed as `ref.py`
+prints them with AstroPy."""
+
+from astrobaryon.nddata import CCDData, InverseVariance, NDDataRef, StdDevUncertainty, Uncertainty
+from astrobaryon.nddata import UnknownUncertainty, VarianceUncertainty
+from astrobaryon.wcs import WCS
+import fits
+
+
+def quoted(unit: str | None) -> str:
+    """`unit` in quotation marks, or `None`."""
+    return "None" if unit is None else f"'{unit}'"
+
+
+def shown(name: str, image: NDDataRef):
+    """Prints every part of `image`."""
+    print(name, quoted(image.unit))
+    print(image.data)
+    match image.uncertainty:
+        case None:
+            pass
+        case spread:
+            print(spread.uncertainty_type, quoted(spread.unit))
+            print(spread.array)
+    match image.mask:
+        case None:
+            pass
+        case mask:
+            print(mask)
+    print(len(image.meta.cards), image.wcs is None)
+
+
+def made(
+    data: Array[f64, 2], kind: str, unit: str | None, masked: bool
+) -> Raises[NDDataRef, ValueError]:
+    """The image `data` with a tenth of it as its uncertainty of the kind `kind`."""
+    spread: Uncertainty | None = None
+    if kind == "std":
+        spread = StdDevUncertainty(data * 0.1)
+    elif kind == "var":
+        spread = VarianceUncertainty(data * 0.1)
+    elif kind == "ivar":
+        spread = InverseVariance(data * 0.1)
+    elif kind == "unknown":
+        spread = UnknownUncertainty(data * 0.1)
+    return NDDataRef(data, spread, data > 3.5 if masked else None, unit=unit)
+
+
+def every(first: NDDataRef, second: NDDataRef, name: str) -> Raises[None, ValueError]:
+    """The product, the quotient and, where the units allow them, the sum and difference."""
+    shown(f"{name} multiply", first.multiply(second))
+    shown(f"{name} divide", first.divide(second))
+    try:
+        shown(f"{name} add", first.add(second, uncertainty_correlation=0.25))
+        shown(f"{name} subtract", first.subtract(second, propagate_uncertainties=None))
+    except ValueError:
+        print(name, "no sum")
+
+
+def converted(spread: Uncertainty) -> Raises[None, ValueError]:
+    """`spread` as each of the three kinds."""
+    for other in [
+        spread.represent_as(StdDevUncertainty), spread.represent_as(VarianceUncertainty),
+        spread.represent_as(InverseVariance),
+    ]:
+        print(other.uncertainty_type, quoted(other.unit))
+        print(other.array)
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    a: Array[f64, 2] = Array([[1.5, 2.0, 3.25], [4.0, 5.5, 0.7]])
+    b: Array[f64, 2] = Array([[2.0, 3.0, 0.5], [1.25, 4.0, 9.0]])
+    units: list[str | None] = [None, "", "adu", "s"]
+    for kind in ["none", "std", "var", "ivar"]:
+        for i in range(4):
+            for j in range(4):
+                one = made(a, kind, units[i], i != 1)
+                two = made(b, kind if j != 2 else "none", units[j], j == 3)
+                every(one, two, f"{kind} {i} {j}")
+    plain = NDDataRef(a, StdDevUncertainty(a * 0.1))
+    shown("array", plain.add(b))
+    shown("number", plain.divide(4.0))
+    shown("adu", NDDataRef(a, unit="adu").multiply(2.0).subtract(NDDataRef(b, unit="adu")))
+    cards = fits.Header()
+    cards["EXPTIME"] = 30.0
+    axes = WCS(naxis=2)
+    axes.wcs.crpix = Array([2.0, 1.0])
+    whole = NDDataRef(a, StdDevUncertainty(a), a > 3.0, axes, cards, "adu")
+    part = whole[0:1, 1:]
+    shown("slice", part)
+    match part.wcs:
+        case None:
+            pass
+        case moved:
+            print(moved.wcs.crpix[0], moved.wcs.crpix[1])
+    shown("meta", whole.multiply(whole, handle_meta="first_found"))
+    guess = made(a, "unknown", "adu", False)
+    shown("unknown", guess)
+    shown("kept", guess.multiply(b, propagate_uncertainties=False))
+    for unit in ["adu", "electron / s", "s(1/2)", "erg / (s cm2)"]:
+        converted(StdDevUncertainty(a, unit))
+        converted(VarianceUncertainty(a, unit))
+        converted(InverseVariance(a, unit))
+    converted(StdDevUncertainty(a))
