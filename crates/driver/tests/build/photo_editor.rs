@@ -1,6 +1,6 @@
 //! The example photo editor (`docs/examples/photo_editor.byn`, roadmap 4.6.10.2, 4.6.10.5,
-//! 4.6.10.6, 4.6.10.9, 4.8.75 and 4.8.78), used by mouse and keyboard on a screen of the test's own,
-//! as `window.rs` makes one.
+//! 4.6.10.6, 4.6.10.9, 4.8.75, 4.8.78 and 4.8.79), used by mouse and keyboard on a screen of the
+//! test's own, as `window.rs` makes one.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::window::{Screen, build};
@@ -304,5 +304,44 @@ fn the_example_photo_editor_moves_a_layer() -> io::Result<()> {
     assert_eq!(moved, [yellow; 2]);
     assert_ne!(left[0], yellow);
     assert_eq!(back, painted);
+    Ok(())
+}
+
+/// The example editor writes a text of a chosen size on a layer of its own where the button goes
+/// down, pulls it into place, and takes back first the pull and then the text.
+#[test]
+fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
+    let (directory, program) = build("gui-photo-write", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .env("LC_ALL", "C.UTF-8")
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // In the stem of the first letter, a T, before it is pulled and after.
+    let (first, second) = ((507, 340), (487, 390));
+    let yellow = [255, 208, 96];
+    let empty = screen.colors([first, second])?;
+    // The tool, and a size in place of 48.
+    screen.act("mousemove 100 389 click 1 mousemove 100 94 click 1")?;
+    screen.act("key End key BackSpace key BackSpace type 300")?;
+    screen.act("mousemove 450 200 mousedown 1")?;
+    let written = wait_for(&screen, [first, second], [yellow, empty[1]])?;
+    screen.act("mousemove 430 230 mouseup 1")?;
+    let pulled = wait_for(&screen, [first, second], [empty[0], yellow])?;
+    screen.act("key ctrl+z")?;
+    let back = wait_for(&screen, [first, second], written)?;
+    screen.act("key ctrl+z")?;
+    let gone = wait_for(&screen, [first, second], empty)?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(written, [yellow, empty[1]]);
+    assert_eq!(pulled, [empty[0], yellow]);
+    assert_eq!(back, written);
+    assert_eq!(gone, empty);
     Ok(())
 }
