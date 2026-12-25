@@ -150,10 +150,9 @@ A `prange` loop runs on the GPU when its body uses a device array. It keeps [eve
 3. **It may call functions** that keep the same rules, but not ones that call themselves or that
    can raise, nor a function held in a variable.
 4. **Numbers from before the loop are copied in** when it starts.
-5. **Reductions work**: `+=`, `-=`, `*=`, `min` and `max`, as on the host, where one of complex
-   numbers is not built either: reduce the two parts. `accumulate=` is not built:
-   compute each element's whole sum in its own iteration, as below, reading what it needs from the
-   others.
+5. **Reductions work**: `+=`, `-=`, `*=`, `min` and `max`, and of complex numbers `+=` and `-=`, as
+   on the host. `accumulate=` is not built: compute each element's whole sum in its own iteration,
+   as below, reading what it needs from the others.
 
 ```python
 for i in prange(n):
