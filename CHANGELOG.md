@@ -62,6 +62,11 @@ each may carry new features as well as fixes.
 - `timedelta / timedelta` gives Python's last digit for spans of more than 285 years too
   ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude).
 
+### Python's modules
+
+- **`float(x)`, `int(x)` and `bool(x)` of a class** call its `__float__`, `__int__` or `__bool__`, as
+  in Python ([classes](docs/reference/class-indexing.md), roadmap 3.29.4).
+
 ### Tables
 
 - The groups of a table have pandas's `prod`, `quantile` and `cumprod`:
