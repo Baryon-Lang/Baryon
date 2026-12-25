@@ -3,12 +3,14 @@
 The class is declared here, so a `Path` is stored, moved, copied and dropped as any struct is.
 What a `Path` does, such as `/`, `name` and `exists()`, is built into the compiler and the
 runtime (decision 0036, part 7). The methods written here are made of those and of the functions of
-`os` (roadmap 1.7.132 and 1.7.158).
+`os` (roadmap 1.7.132, 1.7.158 and 1.7.160).
 """
 
 import os
-from os import ErrorKind, walk
+from fnmatch import fnmatchcase
+from os import ErrorKind
 from os.path import expanduser, splitext
+from os_files import walk_paths
 
 
 class Path(Struct):
@@ -21,6 +23,17 @@ class Path(Struct):
 
     _text: str  # the path's text, in the form `pathlib` keeps; the compiler's to read
 
+    def cwd() -> Raises[Path, OSError]:
+        """`Path.cwd()`: the directory the program runs in, as `os.getcwd` gives it."""
+        return Path(os.getcwd())
+
+    def home() -> Path:
+        """`Path.home()`: the user's home directory, which the environment variable `HOME` names.
+        Panics when it is not set, where Python asks the system's list of users first."""
+        home = expanduser("~")
+        assert home != "~", "RuntimeError: Could not determine home directory."
+        return Path(home)
+
     @property
     def parts(self) -> list[str]:
         """The names the path is made of, `["raw", "night1", "m31.fits"]`. A path from the root has
@@ -29,6 +42,8 @@ class Path(Struct):
         if text == ".":
             return []
         names = [name.copy() for name in text.split("/") if name != ""]
+        if text.startswith("//"):
+            return ["//"] + names
         return ["/"] + names if self.is_absolute() else names
 
     @property
@@ -91,6 +106,32 @@ class Path(Struct):
     def joinpath(self, other: str) -> Path:
         """`self / other`."""
         return self / other
+
+    def joinpath(self, other: str, then: str) -> Path:
+        """`self / other / then`."""
+        return self / other / then
+
+    def joinpath(self, other: str, then: str, last: str) -> Path:
+        """`self / other / then / last`."""
+        return self / other / then / last
+
+    def match(self, path_pattern: str) -> Raises[bool, ValueError]:
+        """Whether the path ends as `path_pattern` says, name by name, with the `*`, `?` and `[abc]`
+        of `fnmatch` in each: `Path("raw/m31.fits").match("*.fits")`. A pattern that starts with `/`
+        takes the whole path, and `**` stands for one name, as `*` does. A `ValueError` says when
+        the pattern has no name."""
+        wanted = Path(path_pattern).parts
+        names = self.parts
+        extra = len(names) - len(wanted)
+        if len(wanted) == 0:
+            raise ValueError("empty pattern")
+        if extra < 0 or extra > 0 and wanted[0].startswith("/"):
+            return False
+        for i in range(len(wanted)):
+            name, pattern = names[extra + i].copy(), wanted[i].copy()
+            if name.startswith("/") and name != pattern or not fnmatchcase(name, pattern):
+                return False
+        return True
 
     def is_absolute(self) -> bool:
         """Whether the path starts at the root of the file system, `/`."""
@@ -177,10 +218,10 @@ class Path(Struct):
         self, top_down: bool = True
     ) -> Raises[list[tuple[Path, list[str], list[str]]], OSError]:
         """Every directory from this one down, each with the names of the directories and of the
-        files in it: `for folder, folders, files in Path("raw").walk():`. It gives what `os.walk`
-        does, in the same order, with each directory a `Path`."""
+        files in it: `for folder, folders, files in Path("raw").walk():`. It goes as `os.walk` does,
+        but a link to a directory is among the files, as in Python, so that `unlink` removes it."""
         found: list[tuple[Path, list[str], list[str]]] = []
-        for folder, folders, files in walk(str(self), top_down):
+        for folder, folders, files in walk_paths(str(self), top_down):
             found.append((Path(folder), folders.copy(), files.copy()))
         return found
 

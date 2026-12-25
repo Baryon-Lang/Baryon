@@ -18,7 +18,7 @@ use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 const HAS: &str = "a `Path` has `name`, `stem`, `suffix`, `parent`, `parts`, `parents` and \
                    `suffixes`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, \
                    `rglob`, `walk`, `mkdir`, `rmdir`, `read_text`, `write_text`, `read_bytes`, \
-                   `write_bytes`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, \
+                   `write_bytes`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `match`, \
                    `relative_to`, `is_relative_to`, `is_absolute`, `absolute`, `expanduser`, \
                    `as_posix`, `rename`, `replace`, `unlink`, `touch` and `copy` (decision 0036)";
 
@@ -37,13 +37,14 @@ const METHODS: [&str; 9] = [
 
 /// The methods of a `Path` that the library's `pathlib` file writes in Baryon, from the built-in
 /// ones and the functions of `os`. They are checked and called as any struct's methods are.
-const WRITTEN: [&str; 19] = [
+const WRITTEN: [&str; 20] = [
     "absolute",
     "as_posix",
     "expanduser",
     "is_absolute",
     "is_relative_to",
     "joinpath",
+    "match",
     "read_bytes",
     "relative_to",
     "rename",
@@ -139,19 +140,22 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// `Path(text)`: one path, a `str` or another `Path`.
+    /// `Path(text)`: one path, a `str` or another `Path`; `Path(text, more, ...)`, them joined; and
+    /// `Path()`, the current directory.
     pub(super) fn path_new(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
-        let (&[text], true) = (&arguments.positional[..], arguments.keywords.is_empty()) else {
+        if !arguments.keywords.is_empty() {
             self.untyped(arguments);
             return self.lowerer.error(
                 node,
-                "`Path` takes one path",
+                "`Path` takes paths alone",
                 "wrong arguments",
-                Some("join more with `/`: `Path(\"runs\") / name / \"out.csv\"`"),
+                Some("for example `Path(\"runs\", name, \"out.csv\")`"),
             );
-        };
-        self.path_like(text);
-        self.record_path(node, "pathlib.Path", &[text]);
+        }
+        for &text in &arguments.positional {
+            self.path_like(text);
+        }
+        self.record_path(node, "pathlib.Path", &arguments.positional);
         self.path_type().unwrap_or_else(|| self.lowerer.unknown())
     }
 
