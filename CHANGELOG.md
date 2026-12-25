@@ -78,6 +78,13 @@ each may carry new features as well as fixes.
   parameter, `T.make(6)` (#3253).
 - A `defaultdict` whose values have no copy, such as lists of a struct with `__del__`, is an error
   in the check, with what to write in its place (#2936).
+- A call that gives a unit itself runs: `units.pop()` takes the unit out of the list, where it was
+  named from its type and the list kept it
+  ([#3190](https://github.com/Baryon-Lang/Baryon/issues/3190), found by Claude, roadmap 1.9.2248).
+- Arguments given by keyword to `rolling` and to `between` of an array are computed in the order
+  written ([#3191](https://github.com/Baryon-Lang/Baryon/issues/3191)), and
+  `frames[at()]["v"] = column()` computes the column before `at()`, as Python does
+  ([#3192](https://github.com/Baryon-Lang/Baryon/issues/3192), found by Claude, roadmap 1.9.2248).
 
 ### Python's modules
 
