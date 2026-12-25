@@ -84,7 +84,7 @@ class Parameter(Struct):
             self.max = high
 
 
-def check_held(
+def check_constrained(
     model: str, names: list[str], fixed: dict[str, bool] | None, bounds: Bounds | None,
 ) -> None:
     """Stops the program with `AstroPy`'s message where `fixed` or `bounds` names a parameter that
@@ -105,7 +105,7 @@ def hold_one(
     stays short enough to be built into its callers; a model calls it only when one of the two is
     given (roadmap 4.2.7.11)."""
     names = [first.name.copy()]
-    check_held(model, names, fixed, bounds)
+    check_constrained(model, names, fixed, bounds)
     first._hold(fixed, bounds)
 
 
@@ -115,7 +115,7 @@ def hold_two(
 ) -> None:
     """`hold_one` for a model of two parameters."""
     names = [first.name.copy(), second.name.copy()]
-    check_held(model, names, fixed, bounds)
+    check_constrained(model, names, fixed, bounds)
     first._hold(fixed, bounds)
     second._hold(fixed, bounds)
 
@@ -126,7 +126,7 @@ def hold_three(
 ) -> None:
     """`hold_one` for a model of three parameters."""
     names = [first.name.copy(), second.name.copy(), third.name.copy()]
-    check_held(model, names, fixed, bounds)
+    check_constrained(model, names, fixed, bounds)
     first._hold(fixed, bounds)
     second._hold(fixed, bounds)
     third._hold(fixed, bounds)
@@ -138,7 +138,7 @@ def hold_four(
 ) -> None:
     """`hold_one` for a model of four parameters."""
     names = [first.name.copy(), second.name.copy(), third.name.copy(), fourth.name.copy()]
-    check_held(model, names, fixed, bounds)
+    check_constrained(model, names, fixed, bounds)
     first._hold(fixed, bounds)
     second._hold(fixed, bounds)
     third._hold(fixed, bounds)
@@ -155,7 +155,7 @@ def hold_five(
         first.name.copy(), second.name.copy(), third.name.copy(), fourth.name.copy(),
         fifth.name.copy(),
     ]
-    check_held(model, names, fixed, bounds)
+    check_constrained(model, names, fixed, bounds)
     first._hold(fixed, bounds)
     second._hold(fixed, bounds)
     third._hold(fixed, bounds)
@@ -173,7 +173,7 @@ def hold_six(
         first.name.copy(), second.name.copy(), third.name.copy(), fourth.name.copy(),
         fifth.name.copy(), sixth.name.copy(),
     ]
-    check_held(model, names, fixed, bounds)
+    check_constrained(model, names, fixed, bounds)
     first._hold(fixed, bounds)
     second._hold(fixed, bounds)
     third._hold(fixed, bounds)
@@ -192,7 +192,7 @@ def hold_seven(
         first.name.copy(), second.name.copy(), third.name.copy(), fourth.name.copy(),
         fifth.name.copy(), sixth.name.copy(), seventh.name.copy(),
     ]
-    check_held(model, names, fixed, bounds)
+    check_constrained(model, names, fixed, bounds)
     first._hold(fixed, bounds)
     second._hold(fixed, bounds)
     third._hold(fixed, bounds)
@@ -213,7 +213,7 @@ def hold_eight(
         first.name.copy(), second.name.copy(), third.name.copy(), fourth.name.copy(),
         fifth.name.copy(), sixth.name.copy(), seventh.name.copy(), eighth.name.copy(),
     ]
-    check_held(model, names, fixed, bounds)
+    check_constrained(model, names, fixed, bounds)
     first._hold(fixed, bounds)
     second._hold(fixed, bounds)
     third._hold(fixed, bounds)

@@ -12,7 +12,7 @@ Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-N
 """
 
 from astrobaryon_models_fittable import copied
-from astrobaryon_models_parameter import Bounds, Parameter, check_held
+from astrobaryon_models_parameter import Bounds, Parameter, check_constrained
 
 
 class Terms1D(Struct):
@@ -181,7 +181,7 @@ def hold_coefficients(
 ) -> None:
     """Holds and bounds the coefficients of a new `model` as its `fixed=` and `bounds=` say. Stops
     the program where they name a coefficient the degree does not have."""
-    check_held(model, [parameter.name.copy() for parameter in parameters], fixed, bounds)
+    check_constrained(model, [parameter.name.copy() for parameter in parameters], fixed, bounds)
     for i in range(len(parameters)):
         parameters[i]._hold(fixed, bounds)
 
