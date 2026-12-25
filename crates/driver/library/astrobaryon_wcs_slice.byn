@@ -24,6 +24,11 @@ class Cut(Struct, Copy):
     size: int  # how many are taken, 0 when the axis's size is not known
 
 
+def one(index: int) -> slice:
+    """The slice of the one pixel or plane `index`, counted from the end when negative."""
+    return slice(index, None) if index == -1 else slice(index, index + 1)
+
+
 def cuts(view: list[slice], sizes: list[int], numpy_order: bool) -> Raises[list[Cut], ValueError]:
     """What the slices `view` take along each axis of an image of `sizes`, in the order of the
     FITS axes; `view` is in the opposite order, an array's, with `numpy_order`. An axis without a
