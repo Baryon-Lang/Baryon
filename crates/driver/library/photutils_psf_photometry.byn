@@ -13,6 +13,7 @@ from math import isfinite
 from astrobaryon.modeling.fitting import TRFLSQFitter
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import NonFiniteValueError
+from astrobaryon_wcs_wcs import WCS
 from photutils_local import LocalBackground
 from photutils_nddata import AnyImage, image_parts
 from photutils_psf_engine import FitImage, PSFFitInfo, StarFit, fit_stars
@@ -20,6 +21,7 @@ from photutils_psf_flags import NO_CONVERGENCE
 from photutils_psf_groupers import SourceGrouper
 from photutils_psf_profile import PSFModel
 from photutils_psf_results import FitRecord, free_places, place_of
+from photutils_psf_sky import SkyFits, check_celestial, no_sky, sky_fits
 from photutils_psf_solve import FitPlan, Fitter, clips
 from photutils_psf_start import (
     Finder, Measures, PSFFinder, PSFInitParams, found_by, found_by_own, parameter_places,
@@ -67,6 +69,7 @@ class PSFPhotometry[M: PSFModel](Struct):
     fit_info: list[PSFFitInfo]  # how each star's fit ended, in the table's order
     _fit_record: FitRecord  # what the last call found, which the methods below read
     unit: str  # the unit of the last call's fluxes, that of an `NDData` or `CCDData`, or `""`
+    fitted_sky: Embed[SkyFits]  # the stars' places on the sky, when the last call had a `wcs`
 
     def __init__(
         self, psf_model: M, fit_shape: tuple[int, int], *, finder: Owned[Finder | None] = None,
@@ -119,23 +122,28 @@ class PSFPhotometry[M: PSFModel](Struct):
         self.fit_info = []
         self._fit_record = _empty_record(psf_model)
         self.unit = ""
+        self.fitted_sky = no_sky()
 
     def __call__(
         self: InOut[Self], data: Array[f64, 2], *, mask: Array[bool, 2] | None = None,
         error: Array[f64, 2] | None = None, init_params: PSFInitParams | None = None,
+        wcs: WCS | None = None,
     ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
         """The table of the stars of `data`, or `None` when the finder finds none. `mask` is True
         where a pixel is left out, as every pixel that is not finite is, and `error` holds the
         pixels' 1-sigma errors, which weight the fit. A row's flux starts at the one in
         `init_params`, or at the sum in a circle of `aperture_radius`, less the local
-        background. Raises `ValueError` with Photutils' messages for arrays of another shape, no
-        stars and no finder, no fluxes and no radius, a model with nothing to fit, or errors that
-        are not above 0 where a star is fitted. Gives an `AstropyUserWarning` when a pixel not
-        masked is not finite, a group has more stars than `group_warning_threshold`, or a fit
-        may not have converged.
+        background. With `wcs`, the image's world coordinate system, the stars' places on the sky
+        are in `sky_position`, with their errors in `sky_position_lon_err` and
+        `sky_position_lat_err`. Raises `ValueError` with Photutils' messages for arrays of
+        another shape, no stars and no finder, no fluxes and no radius, a model with nothing to
+        fit, errors that are not above 0 where a star is fitted, or a `wcs` that is not of the
+        sky. Gives an `AstropyUserWarning` when a pixel not masked is not finite, a group has
+        more stars than `group_warning_threshold`, or a fit may not have converged.
 
         Costs, for each group of `n` stars, some ten evaluations of `n` models over the pixels of
         `n` boxes, so a large group is slow. Groups are fitted on every core."""
+        check_celestial(wcs)
         masked = self._begun(data, mask, error)
         given: PSFInitParams | None = None
         if init_params is not None:
@@ -143,28 +151,36 @@ class PSFPhotometry[M: PSFModel](Struct):
         else:
             given = found_by(self.finder, data, masked)
         found = self._fitted(data, masked, error, given)
+        self.fitted_sky = sky_fits(wcs, self._fit_record.rows)
         self._warn_unconverged()
         return found
 
     def __call__[F: PSFFinder](
         self: InOut[Self], data: Array[f64, 2], *, finder: F,
         mask: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
+        wcs: WCS | None = None,
     ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
         """The same, starting at the places that `finder`, a star finder of the program's own,
         finds in `data`."""
+        check_celestial(wcs)
         masked = self._begun(data, mask, error)
         given = found_by_own(finder, data, masked)
         found = self._fitted(data, masked, error, given)
+        self.fitted_sky = sky_fits(wcs, self._fit_record.rows)
         self._warn_unconverged()
         return found
 
     def __call__(
         self: InOut[Self], data: AnyImage, *, init_params: PSFInitParams | None = None
     ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
-        """The table of the stars of an `NDData` or `CCDData`, with its own mask, and its own
-        errors as standard deviations, whichever kind they are. Costs a copy of them more."""
+        """The table of the stars of an `NDData` or `CCDData`, with its own mask and
+        world coordinate system, and its own errors as standard deviations, whichever kind they
+        are. A system that is not of the sky is left aside. Costs a copy of them more."""
         parts = image_parts(data, True)
-        found = self(parts.data, mask=parts.mask, error=parts.error, init_params=init_params)
+        found = self(
+            parts.data, mask=parts.mask, error=parts.error, init_params=init_params,
+            wcs=parts.celestial(),
+        )
         self.unit = parts.unit.copy()
         return found
 
@@ -173,7 +189,9 @@ class PSFPhotometry[M: PSFModel](Struct):
     ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
         """The same, starting where `finder`, a star finder of the program's own, says."""
         parts = image_parts(data, True)
-        found = self(parts.data, finder=finder, mask=parts.mask, error=parts.error)
+        found = self(
+            parts.data, finder=finder, mask=parts.mask, error=parts.error, wcs=parts.celestial(),
+        )
         self.unit = parts.unit.copy()
         return found
 
@@ -190,6 +208,7 @@ class PSFPhotometry[M: PSFModel](Struct):
         self.init_params = None
         self.fit_info = []
         self.unit = ""
+        self.fitted_sky = no_sky()
         return masked
 
     def _fitted(

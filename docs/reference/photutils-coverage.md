@@ -41,7 +41,18 @@ that those were wrong. In these calls it gives what 3.2.0 gives, so 3.1.1 prints
 | The `centroid_quad` of a source whose brightest pixel is at the edge of its box, and Baryon 0.5.0's | That pixel, with errors of NaN | The ordinary centroid and its errors. `centroid_quad_fallback` is true in both (roadmap 4.7.74) |
 | Boxes of `Background2D` that are left out, and `ShepardIDWInterpolator` with more than one neighbour, where known values tie for the last place, and Baryon 0.5.0's | One of those that tie | All of them, so that neither the order of the points nor the machine changes the result (roadmap 4.7.74) |
 
-What else 3.2.0 adds comes with roadmap 4.7.66.
+Of what 3.2.0 adds, beside its renamed arguments, Baryon has:
+
+- isophotes with `sigma_clip`, `max_center_shift`, `measure_isophotes`, `make_model_image`,
+  `from_table` and `to_aperture` ([isophotes](photutils-isophote.md));
+- the source catalog's `centroid=`, `aperture_mask_method=`, `segment_flux_area` and covariances of
+  the centroids' errors ([the source catalog](photutils-catalog.md));
+- PSF photometry's [places on the sky](photutils-psf-photometry.md#stars-on-the-sky) and
+  `position_err_covariance_xy`, and `GriddedPSFModel`'s
+  [`make_cutout_model`](photutils-psf.md#a-grid-of-models-and-a-cutout);
+- `photutils.utils`' [`pixel_to_sky_covariance`](photutils-utils.md#errors-of-positions-on-the-sky).
+
+The rest comes with roadmap 4.7.66.
 
 ## Very faint and very bright images
 

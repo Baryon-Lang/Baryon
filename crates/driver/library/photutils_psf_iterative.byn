@@ -10,6 +10,7 @@ import warnings
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import NonFiniteValueError
+from astrobaryon_wcs_wcs import WCS
 from photutils_exceptions import NoDetectionsWarning
 from photutils_local import LocalBackground
 from photutils_nddata import AnyImage, image_parts
@@ -22,6 +23,7 @@ from photutils_psf_start import (
     Finder, Measures, PSFFinder, PSFInitParams, found_by, found_by_own, parameter_places,
     start_of,
 )
+from photutils_psf_sky import SkyFits, check_celestial, no_sky, sky_fits
 from photutils_psf_table import PSFSource
 from photutils_shown import brief_text
 
@@ -54,6 +56,7 @@ class IterativePSFSource(Struct):
     x_err: f64  # the 1-sigma errors, NaN for a fixed parameter or when none is known
     y_err: f64
     flux_err: f64
+    position_err_covariance_xy: f64  # how far `x_err` and `y_err` go together, square pixels
     n_pixels_fit: int  # the pixels fitted
     qfit: f64  # the sum of the residuals' sizes over the flux: 0 for a perfect fit
     cfit: f64  # the central pixel's residual over the flux: large for a star too sharp
@@ -98,6 +101,7 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
     _fit_record: FitRecord  # the stars of every pass, which the methods below read
     iter_detected: list[int]  # the pass that found each
     unit: str  # the unit of the last call's fluxes, that of an `NDData` or `CCDData`, or `""`
+    fitted_sky: Embed[SkyFits]  # the stars' places on the sky, when the last call had a `wcs`
 
     def __init__(
         self, psf_model: M, fit_shape: tuple[int, int], finder: Owned[Finder | None] = None, *,
@@ -136,30 +140,33 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         self._fit_record = self.photometry._fit_record.emptied()
         self.iter_detected = []
         self.unit = ""
+        self.fitted_sky = no_sky()
 
     def __call__(
         self: InOut[Self], data: Array[f64, 2], *, mask: Array[bool, 2] | None = None,
         error: Array[f64, 2] | None = None, init_params: PSFInitParams | None = None,
+        wcs: WCS | None = None,
     ) -> Raises[
         DataFrame[IterativePSFSource] | None, RuntimeError | ValueError | NonFiniteValueError
     ]:
         """The table of the stars of `data` from every pass, or `None` when the first finds none.
-        The arguments are `PSFPhotometry`'s; `init_params` starts the first pass. Costs a
+        The arguments are `PSFPhotometry`'s, and `wcs` gives the same places on the sky;
+        `init_params` starts the first pass. Costs a
         `PSFPhotometry` call, an image of the stars and a run of the finder for each pass. Gives
         each warning of the passes once, at the end; a later pass that finds no star gives none."""
         none: NoFinder | None = None
-        return self._logged(data, mask, error, init_params, none)
+        return self._logged(data, mask, error, init_params, wcs, none)
 
     def __call__[F: PSFFinder](
         self: InOut[Self], data: Array[f64, 2], *, finder: F,
         mask: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
-        init_params: PSFInitParams | None = None,
+        init_params: PSFInitParams | None = None, wcs: WCS | None = None,
     ) -> Raises[
         DataFrame[IterativePSFSource] | None, RuntimeError | ValueError | NonFiniteValueError
     ]:
         """The same with `finder`, a star finder of the program's own, which looks for stars in
         each pass, but in the first when `init_params` starts it."""
-        return self._logged(data, mask, error, init_params, finder)
+        return self._logged(data, mask, error, init_params, wcs, finder)
 
     def __call__(
         self: InOut[Self], data: AnyImage, *, init_params: PSFInitParams | None = None
@@ -169,7 +176,10 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         """The table of the stars of an `NDData` or `CCDData`, with its own mask and errors, as
         `PSFPhotometry` takes them."""
         parts = image_parts(data, True)
-        found = self(parts.data, mask=parts.mask, error=parts.error, init_params=init_params)
+        found = self(
+            parts.data, mask=parts.mask, error=parts.error, init_params=init_params,
+            wcs=parts.celestial(),
+        )
         self.unit = parts.unit.copy()
         return found
 
@@ -182,21 +192,26 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         """The same with `finder`, a star finder of the program's own."""
         parts = image_parts(data, True)
         found = self(
-            parts.data, finder=finder, mask=parts.mask, error=parts.error, init_params=init_params
+            parts.data, finder=finder, mask=parts.mask, error=parts.error,
+            init_params=init_params, wcs=parts.celestial(),
         )
         self.unit = parts.unit.copy()
         return found
 
     def _logged[F: PSFFinder](
         self: InOut[Self], data: Array[f64, 2], mask: Array[bool, 2] | None,
-        error: Array[f64, 2] | None, init_params: PSFInitParams | None, own: F | None,
+        error: Array[f64, 2] | None, init_params: PSFInitParams | None, wcs: WCS | None,
+        own: F | None,
     ) -> Raises[
         DataFrame[IterativePSFSource] | None, RuntimeError | ValueError | NonFiniteValueError
     ]:
         """Every pass of a call, and then each of their warnings once."""
+        check_celestial(wcs)
+        self.fitted_sky = no_sky()
         with warnings.catch_warnings(record=True) as log:
             warnings.simplefilter("always")
             found = self._passes(data, mask, error, init_params, own)
+        self.fitted_sky = sky_fits(wcs, self._fit_record.rows)
         _shown_once(log.records())
         return found
 
@@ -398,6 +413,7 @@ def _row(star: PSFSource, turn: int) -> IterativePSFSource:
         local_bkg=star.local_bkg, x_init=star.x_init, y_init=star.y_init,
         flux_init=star.flux_init, x_fit=star.x_fit, y_fit=star.y_fit, flux_fit=star.flux_fit,
         x_err=star.x_err, y_err=star.y_err, flux_err=star.flux_err,
+        position_err_covariance_xy=star.position_err_covariance_xy,
         n_pixels_fit=star.n_pixels_fit, qfit=star.qfit, cfit=star.cfit,
         reduced_chi2=star.reduced_chi2, flags=star.flags,
     )

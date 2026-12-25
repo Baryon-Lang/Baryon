@@ -38,6 +38,14 @@ class ImageParts(Struct):
             case wcs:
                 return _wcs_copy(wcs)
 
+    def celestial(self) -> Raises[WCS | None, ValueError]:
+        """A copy of the world coordinate system when it gives places on the sky, or None."""
+        match self.wcs:
+            case None:
+                return None
+            case wcs:
+                return _wcs_copy(wcs) if wcs.has_celestial else None
+
 
 def image_parts(image: AnyImage, every_kind: bool) -> Raises[ImageParts, ValueError]:
     """The parts of `image`. Its errors are those of a `StdDevUncertainty`; those of another kind
