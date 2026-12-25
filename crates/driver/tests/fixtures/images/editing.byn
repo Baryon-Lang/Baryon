@@ -24,8 +24,9 @@ def names(editor: Editor) -> str:
 
 def is_whole(editor: Editor) -> Raises[bool, ValueError]:
     """Whether the picture, put together a part at a time, is what all its layers make."""
-    whole = merge_layers(editor.layers, editor.size).to_array(u8)
-    return bool((whole[:, :, :3] == editor.flat).all())
+    black = Layer(Image.new("RGB", editor.size, "black"))
+    whole = merge_layers([black, Layer(merge_layers(editor.layers, editor.size))], editor.size)
+    return bool((whole.convert("RGB").to_array(u8) == editor.flat).all())
 
 
 def pixels() -> Raises[None, OSError | RuntimeError | ValueError]:
@@ -310,7 +311,7 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
         editor = Editor.from_image(Image.new("RGB", (24, 18), "#406080"))
         first = editor.flat.copy()
         for _ in range(25):
-            deed = draw.randrange(13)
+            deed = draw.randrange(16)
             color = f"#{draw.randrange(1 << 32):08x}"
             x, y = draw.uniform(-5.0, 29.0), draw.uniform(-5.0, 23.0)
             if deed < 3:
@@ -326,7 +327,7 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
             elif deed == 4:
                 editor.fill(color)
             elif deed == 5:
-                before = editor.layers[editor.chosen].image.copy()
+                before = editor.pixels()
                 editor.replace(invert(before))
                 for _ in range(draw.randrange(3)):
                     editor.replace(before.point(lambda v: 255 - v // 2), same_step=True)
@@ -336,6 +337,12 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
                 editor.remove_layer()
             elif deed == 8 and editor.chosen > 0:
                 editor.lower_layer()
+            elif deed == 13:
+                editor.add_mask()
+            elif deed == 14:
+                editor.edit_mask(draw.random() < 0.7)
+            elif deed == 15:
+                editor.remove_mask(apply=draw.random() < 0.5)
             elif deed == 10:
                 editor.transpose(Transpose(draw.randrange(7)))
             elif deed == 11:

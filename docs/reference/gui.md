@@ -260,6 +260,8 @@ is the window around it:
 | Edit: Invert selection, Soften selection | Select all that was not selected, or make the edge of the selection soft, as wide as Soften says |
 | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down, Half size, Double size | Change the whole picture, every layer of it |
 | Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
+| Layer: Add mask, Apply mask, Delete mask, Select by mask | Hide what is not selected of the layer without losing it; clear what the mask hides, or show all of it again; select what the mask shows |
+| Change its mask, for a layer that has one | While it is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer and black hides it |
 | Filter | Twelve filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges and Tiles. Negative and Grey act at once; the others show their settings |
 | A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second |
 | Soften | How wide Soften selection makes the edge, in pixels of the picture |
@@ -269,9 +271,8 @@ Once a part of the picture is selected, a dashed line runs around it, and the br
 Clear and the filters change that part alone. A click with a selecting tool ends the selection. The
 line is not saved, and selecting is not a step that Undo takes back.
 
-An `.xcf` file may hold more than the editor can show. It makes one plain layer of each group,
-applies the masks, has 8 bits for a colour, and leaves out saved channels, paths and guides. It then
-says "Opened as plain layers."; save such a picture under a new name to keep the file as it was.
+An `.xcf` file may hold more than the editor can show. It makes one plain layer of each group, has 8
+bits for a colour, and leaves out saved channels, paths and guides. It then says "Opened as plain layers."; save such a picture under a new name to keep the file as it was.
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).
 

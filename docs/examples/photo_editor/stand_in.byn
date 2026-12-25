@@ -32,13 +32,14 @@ class StandIn(Struct):
 
     editor: Editor  # the layers, each of its pixels standing for `step` by `step` of the picture's
     view: gui.View  # shows it where, and as large as, the picture was
-    before: Image  # the chosen layer before the filter
+    before: Image  # the chosen layer, or its mask, before the filter
     step: int
     seen: tuple[f64, f64, f64, gui.Box]  # the zoom, corner and place it was made for
     is_still: bool  # whether all that is selected lies outside, so that nothing here changes
 
     def of(editor: Editor, view: gui.View, before: Image) -> Raises[StandIn, ValueError]:
-        """What `view` shows of the picture of `editor`, whose chosen layer was `before`."""
+        """What `view` shows of the picture of `editor`, whose chosen layer, or its mask, was
+        `before`."""
         columns, rows = editor.size
         step = max(math.floor(1.0 / view.zoom), 1)
         margin = _MARGIN / view.zoom
@@ -52,9 +53,9 @@ class StandIn(Struct):
         small = before.crop(box).reduce(step)
         layers: list[Layer] = []
         for k, layer in enumerate(editor.layers):
-            if k == editor.chosen:
+            if k == editor.chosen and not editor.is_on_mask:
                 made = Layer(small, composite=layer.composite)
-            elif layer.visible:
+            elif layer.visible or k == editor.chosen:
                 made = Layer(layer.image.crop(box).reduce(step), composite=layer.composite)
             else:
                 made = Layer(Image.new("RGBA", (1, 1)))
@@ -62,9 +63,16 @@ class StandIn(Struct):
             made.mode = layer.mode
             made.is_older = layer.is_older
             made.visible = layer.visible
+            match layer.mask:
+                case Selection() as mask:
+                    if layer.visible or k == editor.chosen:
+                        made.mask = Selection.from_array(_reduced(mask.to_array(), box, step))
+                case None:
+                    pass
             layers.append(made)
         stand = Editor.from_layers(layers, small.size)
         stand.choose(editor.chosen)
+        stand.edit_mask(editor.is_on_mask)
         is_still = False
         match editor.selection():
             case Selection() as chosen:
