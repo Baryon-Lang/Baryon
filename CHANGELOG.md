@@ -498,6 +498,9 @@ each may carry new features as well as fixes.
 - **Spin boxes**: `ui.spin_box("Width", width, 0.0, 100.0, 0.5)` is a number to type, or to change
   in steps with its buttons or the arrow keys; given `int`s it gives an `int`
   ([reference](docs/reference/gui.md#the-controls), roadmap 4.6.10.7).
+- **Menus and drop-down lists**: `ui.menu("File", ["Open", "Save"])` opens rows of things to do, and
+  `ui.drop_down("Mode", names, mode)` is a list in one line
+  ([reference](docs/reference/gui.md#menus), roadmap 4.6.10.8).
 
 ## 1.0.0: programs that keep building
 
