@@ -48,8 +48,8 @@ impl Builder<'_> {
             held = Some(self.whole_held(least, node));
         }
         let least = held.unwrap_or_else(|| {
-            let none = Operand::Constant(Constant::integer(int, 0));
-            self.held(int, none, node)
+            let zero = Operand::Constant(Constant::integer(int, 0));
+            self.held(int, zero, node)
         });
         let kind = Operand::Constant(Constant::integer(int, i128::try_from(kind).ok()?));
         let kind = Place::from(self.held(int, kind, node));
