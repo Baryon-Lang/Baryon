@@ -31,6 +31,9 @@ from fits_dump import tabledump as tabledump
 from fits_dump import tableload as tableload
 from fits_files import delval as delval
 from fits_files import setval as setval
+from fits_groups import Group as Group
+from fits_groups import GroupData as GroupData
+from fits_groups import GroupsHDU as GroupsHDU
 from fits_header_edit import edit_append, edit_find, edit_image, edit_keywords, edit_starts
 from fits_header_edit import edit_remove_card
 from fits_header_moves import Extending, Keywords, move_delete, move_extend

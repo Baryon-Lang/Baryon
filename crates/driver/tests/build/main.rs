@@ -173,6 +173,7 @@ mod fits_diff;
 mod fits_dump;
 mod fits_edges;
 mod fits_files;
+mod fits_groups;
 mod fits_gzip;
 mod fits_header_numbers;
 mod fits_header_place;

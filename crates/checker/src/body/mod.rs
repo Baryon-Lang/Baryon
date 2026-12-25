@@ -86,6 +86,7 @@ mod file_targets;
 mod files;
 mod finally;
 mod fits;
+mod fits_groups;
 mod fits_header;
 mod fits_header_methods;
 mod fits_make;

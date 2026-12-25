@@ -1,0 +1,312 @@
+"""Random groups, AstroPy's `fits.GroupsHDU`, `GroupData` and `Group` (roadmap 4.2.5.14), from
+AstroPy 8.0.3's `astropy/io/fits/hdu/groups.py`. `fits` re-exports the three; a program cannot
+import this file.
+
+Radio interferometers wrote their visibilities this way before binary tables: the primary HDU holds
+`GCOUNT` groups, each of `PCOUNT` numbers, its parameters, followed by a small image, all of the
+type `BITPIX`. `NAXIS1` is 0, and the image's axes are the ones after it.
+
+A `GroupData` keeps the two apart. Its images are an HDU of one image with an axis for the groups,
+so that the compiler reads `groups.data` just as it reads `hdu.data`, typed by the line it is on:
+it relies on `_images` being the first field of `GroupData` and `Group` (the checker's `fits_groups`
+module). `fits.GroupData(image, ...)` becomes `groups_made`, and `hdu.data`, where a `GroupData` is
+needed, `groups_read`.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits import Header
+from fits_header_ops import entry_bool, entry_int, entry_str
+from fits_make import header_put, image_header, int_of, layout_of, stored
+from fits_open import HDU, hdu_made
+from fits_plan import joined
+from fits_tiles_header import damaged, plain, text, value
+
+
+class Group(Struct):
+    """One group of a `GroupData`, `groups[3]`: its parameters, and its image, which `group.data`
+    gives as the type the line needs, `image: Array[f32, 4] = groups[3].data`. It is a copy."""
+
+    _images: HDU  # the group's image
+    parnames: list[str]  # the names of the parameters, as the file has them
+    _values: list[f64]  # the value of each
+
+    def par(self, parname: str) -> Raises[f64, KeyError]:
+        """The parameter called `parname`, in any case; the sum of those of that name, when a file
+        splits one into two for its digits. Raises `KeyError` when there is none."""
+        total = 0.0
+        for index in named(self.parnames, parname):
+            total += self._values[index]
+        return total
+
+    def par(self, parname: int) -> f64:
+        """The parameter at a place, the first being 0. Panics when there is none."""
+        assert parname >= 0 and parname < len(self._values), "the group has no such parameter"
+        return self._values[parname]
+
+
+class GroupData(Struct):
+    """The groups of a `fits.GroupsHDU`. `len(groups)` counts them, `groups[3]` is one `Group`, and
+    `groups.data` holds their images, one after another along its first axis.
+
+    ```
+    import fits
+
+    images: Array[f32, 3] = Array.zeros((10, 2, 5), f32)
+    baseline = Array.linspace(0.0, 90.0, 10)
+    groups = fits.GroupData(images, parnames=["BASELINE"], pardata=[baseline])
+    fits.GroupsHDU(groups).writeto("groups.fits", overwrite=True)
+    with fits.open("groups.fits") as hdul:
+        again: fits.GroupData = hdul[0].data
+        print(again.parnames, again.par("BASELINE")[1], len(again))
+    ```
+    """
+
+    _images: HDU  # the images of the groups, whose last FITS axis counts the groups
+    parnames: list[str]  # the names of the parameters, as the file has them; one may come twice
+    _pars: Array[u8, 1]  # the parameters of each group, one group after another, as a file has them
+    _scales: list[str]  # the `PSCALn` and `PZEROn` of each parameter in turn, `""` for none
+
+    def __len__(self) -> int:
+        """How many groups there are."""
+        return _lengths(self._images)[0]
+
+    def __getitem__(self, index: int) -> Group:
+        """A group, counted from the end below 0. One past the ends panics, as in a list. Costs a
+        copy of its image."""
+        count = len(self)
+        at = index if index >= 0 else count + index
+        assert at >= 0 and at < count, "index is out of bounds for the groups"
+        shape = _lengths(self._images)
+        size = len(self._images._place.held) // count
+        image = self._images._place.held[at * size : (at + 1) * size].copy()
+        values: list[f64] = []
+        for column in range(len(self.parnames)):
+            values.append(self._column(column, at, 1)[0])
+        images = _images(shape[1:], _bitpix(self._images), image, self._images._place.cards)
+        return Group(images, self.parnames.copy(), values)
+
+    def par(self, parname: str) -> Raises[Array[f64, 1], KeyError]:
+        """The parameter called `parname`, in any case, of every group; the sum of those of that
+        name, when a file splits one into two for its digits, as times are. Raises `KeyError` when
+        there is none."""
+        columns = named(self.parnames, parname)
+        total = self._column(columns[0], 0, len(self))
+        for column in columns[1:]:
+            total = total + self._column(column, 0, len(self))
+        return total
+
+    def par(self, parname: int) -> Array[f64, 1]:
+        """The parameter at a place, the first being 0, of every group. Panics when there is
+        none."""
+        assert parname >= 0 and parname < len(self.parnames), "the groups have no such parameter"
+        return self._column(parname, 0, len(self))
+
+    def _column(self, column: int, start: int, count: int) -> Array[f64, 1]:
+        """Parameter `column` of `count` groups from group `start`, scaled as the header says."""
+        bitpix = _bitpix(self._images)
+        width = abs(bitpix) // 8
+        row = width * len(self.parnames)
+        taken: Array[u8, 1] = Array.zeros(count * width, u8)
+        for at in range(count):
+            for byte in range(width):
+                taken[at * width + byte] = self._pars[(start + at) * row + column * width + byte]
+        values = _numbers(taken, bitpix)
+        scale = _float_of(self._scales[2 * column], 1.0)
+        zero = _float_of(self._scales[2 * column + 1], 0.0)
+        return values if scale == 1.0 and zero == 0.0 else values * scale + zero
+
+
+def GroupsHDU(data: GroupData, header: Header | None = None) -> HDU:
+    """The primary HDU of random groups that holds `data`, as AstroPy's `fits.GroupsHDU(data,
+    header)`: its header says `GROUPS = T`, how many groups and parameters there are, and what the
+    parameters are called. Cost: one copy of the data."""
+    count = len(data)
+    shape = _lengths(data._images)
+    bitpix = _bitpix(data._images)
+    axes = [shape[axis] for axis in range(1, len(shape))]
+    axes.append(0)  # `NAXIS1 = 0`, which marks random groups
+    given: list[str] | None = None if header is None else _unscaled(header._cards)
+    cards = image_header(axes, bitpix, "", True, given, ("", []))
+    pars = len(data.parnames)
+    header_put(cards, "GROUPS", entry_bool(True), "has groups", "")
+    header_put(cards, "PCOUNT", entry_int(pars), "number of parameters", "GROUPS")
+    header_put(cards, "GCOUNT", entry_int(count), "number of groups", "PCOUNT")
+    for card in data._images._place.cards:
+        cards.append(card.copy())
+    for index in range(pars):
+        header_put(cards, f"PTYPE{index + 1}", entry_str(data.parnames[index]), None, "")
+        for part, keyword in [(0, "PSCAL"), (1, "PZERO")]:
+            written = data._scales[2 * index + part].copy()
+            if written != "":
+                number = ("float", written.copy(), f"{written:>20}")
+                header_put(cards, f"{keyword}{index + 1}", number, None, "")
+    image = len(data._images._place.held) // max(count, 1)
+    own = len(data._pars) // max(count, 1)
+    held: Array[u8, 1] = Array.zeros(count * (image + own), u8)
+    for at in range(count):
+        start = at * (image + own)
+        held[start : start + own] = data._pars[at * own : (at + 1) * own]
+        held[start + own : start + own + image] = data._images._place.held[
+            at * image : (at + 1) * image
+        ]
+    return hdu_made(cards, held, True, "")
+
+
+def _unscaled(cards: list[str]) -> list[str]:
+    """`cards` without those that name and scale the data, which the data itself brings."""
+    kept: list[str] = []
+    for card in cards:
+        keyword = card[:8].rstrip()
+        if keyword not in ["BSCALE", "BZERO"] and keyword[:5] not in ["PTYPE", "PSCAL", "PZERO"]:
+            kept.append(card.copy())
+    return kept
+
+
+def groups_made(
+    images: HDU, bitpix: int, pardata: list[Array[f64, 1]], parnames: list[str]
+) -> Raises[GroupData, ValueError]:
+    """`fits.GroupData(input, bitpix=bitpix, pardata=pardata, parnames=parnames)`, where the
+    compiler made the image HDU `images` of `input`, whose first axis counts the groups, and
+    `bitpix` is 0 when left out. Raises `ValueError` for names and arrays of parameters that do not
+    match, and for numbers that FITS has no type for, which `bitpix` gives one."""
+    if len(pardata) != len(parnames):
+        message = "The number of parameter data arrays does not match the number of parameters."
+        raise ValueError(message)
+    shape = _lengths(images)
+    if len(shape) == 0:
+        raise ValueError("the groups need an array whose first axis counts them")
+    kind = _bitpix(images)
+    if images._place.zero != "":
+        raise ValueError("FITS groups hold no unsigned whole numbers; convert the array first")
+    wanted = kind if bitpix == 0 else bitpix
+    if wanted not in [8, 16, 32, 64, -32, -64]:
+        raise ValueError(f"bitpix must be 8, 16, 32, 64, -32 or -64, not {bitpix}")
+    held = images._place.held.copy()
+    if wanted != kind:
+        held = _bytes(_numbers(held, kind), wanted)
+    count = shape[0]
+    pars = len(pardata)
+    rows: Array[f64, 1] = Array.zeros(count * pars, f64)
+    scales: list[str] = []
+    for column in range(pars):
+        if len(pardata[column]) != count:
+            message = f"the parameter '{parnames[column]}' has {len(pardata[column])} values, and"
+            raise ValueError(message + f" there are {count} groups")
+        for at in range(count):
+            rows[at * pars + column] = pardata[column][at]
+        scales.append("")
+        scales.append("")
+    hdu = _images(shape, wanted, held, [])
+    return GroupData(hdu, parnames.copy(), _bytes(rows, wanted), scales)
+
+
+def groups_read(hdu: HDU) -> Raises[GroupData, OSError]:
+    """The compiler's call for `hdu.data` where a `GroupData` is needed: the random groups of the
+    HDU. Raises `OSError` when it holds none. Cost: the data is read, and copied once."""
+    path = hdu._place.path.copy()
+    where = path.copy() if path != "" else "the HDU"
+    cards = [card.copy() for card in hdu._place.layout]
+    for card in hdu.header._cards:
+        cards.append(card.copy())
+    axes = int_of(plain(value(cards, "NAXIS")))
+    marked = plain(value(cards, "GROUPS")) == "T" and plain(value(cards, "NAXIS1")) == "0"
+    if not marked or axes < 2:
+        raise damaged(where, "an image or a table is there, not random groups")
+    count = int_of(plain(value(cards, "GCOUNT")))
+    pars = int_of(plain(value(cards, "PCOUNT")))
+    bitpix = int_of(plain(value(cards, "BITPIX")))
+    shape = [count]
+    pixels = 1
+    for axis in range(axes, 1, -1):
+        shape.append(int_of(plain(value(cards, f"NAXIS{axis}"))))
+        pixels *= shape[-1]
+    raw = hdu._place.held.copy()
+    if path != "":
+        raw = Array.fromfile(path, u8, count=hdu._place.size, offset=hdu._place.start)
+    width = abs(bitpix) // 8
+    own = pars * width
+    image = pixels * width
+    if len(raw) < count * (own + image):
+        raise damaged(where, "the file is cut short inside the groups")
+    held: Array[u8, 1] = Array.zeros(count * image, u8)
+    parameters: Array[u8, 1] = Array.zeros(count * own, u8)
+    for at in range(count):
+        start = at * (own + image)
+        parameters[at * own : (at + 1) * own] = raw[start : start + own]
+        held[at * image : (at + 1) * image] = raw[start + own : start + own + image]
+    names: list[str] = []
+    scales: list[str] = []
+    for index in range(1, pars + 1):
+        names.append(text(value(cards, f"PTYPE{index}")))
+        scales.append(plain(value(cards, f"PSCAL{index}")).strip())
+        scales.append(plain(value(cards, f"PZERO{index}")).strip())
+    scaling = [card.copy() for card in cards if card[:8].rstrip() in ["BSCALE", "BZERO"]]
+    return GroupData(_images(shape, bitpix, held, scaling), names, parameters, scales)
+
+
+def named(parnames: list[str], parname: str) -> Raises[list[int], KeyError]:
+    """The places of the parameters called `parname`, in any case. Raises `KeyError` when there is
+    none, as AstroPy does."""
+    found = [at for at in range(len(parnames)) if parnames[at].upper() == parname.upper()]
+    if len(found) == 0:
+        raise KeyError(parname.upper())
+    return found
+
+
+def _images(shape: list[int], bitpix: int, held: Array[u8, 1], scaling: list[str]) -> HDU:
+    """An HDU of one image of `shape`, whose cards `scaling` are the `BSCALE` and `BZERO`."""
+    hdu = hdu_made(image_header(shape, bitpix, "", True, None, ("", [])), held.copy(), True, "")
+    hdu._place.cards = scaling.copy()
+    return hdu
+
+
+def _lengths(images: HDU) -> list[int]:
+    """The shape of the image an HDU holds, the slowest axis first."""
+    layout = images._place.layout.copy()
+    axes = int_of(plain(value(layout, "NAXIS")))
+    return [int_of(plain(value(layout, f"NAXIS{axis}"))) for axis in range(axes, 0, -1)]
+
+
+def _bitpix(images: HDU) -> int:
+    """The `BITPIX` of the image an HDU holds."""
+    return int_of(plain(value(images._place.layout, "BITPIX")))
+
+
+def _float_of(written: str, missing: f64) -> f64:
+    """The number a card holds, `missing` when there is no card or it holds none."""
+    try:
+        return missing if written == "" else float(written.replace("D", "E"))
+    except ValueError:
+        return missing
+
+
+def _numbers(held: Array[u8, 1], bitpix: int) -> Array[f64, 1]:
+    """The numbers that `held` stores as `bitpix`, as `f64`s."""
+    if bitpix == 8:
+        return held.astype(f64)
+    if bitpix == 16:
+        return Array.frombuffer(held, i16, byteorder=">").astype(f64)
+    if bitpix == 32:
+        return Array.frombuffer(held, i32, byteorder=">").astype(f64)
+    if bitpix == 64:
+        return Array.frombuffer(held, i64, byteorder=">").astype(f64)
+    if bitpix == -32:
+        return Array.frombuffer(held, f32, byteorder=">").astype(f64)
+    return Array.frombuffer(held, f64, byteorder=">")
+
+
+def _bytes(values: Array[f64, 1], bitpix: int) -> Array[u8, 1]:
+    """`values` as `bitpix` stores them, cut to whole numbers for a positive one, as NumPy does."""
+    if bitpix == 8:
+        return values.astype(u8)
+    if bitpix == 16:
+        return stored(values.astype(i16).tobytes(), "i16")
+    if bitpix == 32:
+        return stored(values.astype(i32).tobytes(), "i32")
+    if bitpix == 64:
+        return stored(values.astype(i64).tobytes(), "i64")
+    if bitpix == -32:
+        return stored(values.astype(f32).tobytes(), "f32")
+    return stored(values.tobytes(), "f64")

@@ -18,11 +18,11 @@ Each name is one of:
 - **Coming**: planned, in the roadmap row named.
 - **Not provided**: left out, with the reason and what to use instead.
 
-**How much is there.** 403 names are mapped, 64 are coming and 452 are not provided: 86% of the
+**How much is there.** 406 names are mapped, 61 are coming and 452 are not provided: 87% of the
 names meant to be built, the mapped and the coming ones. Release 1.0.0 gave 69%, and most of the
 rise is not new work. On 2026-12-25 the chief designer agreed to leave out 95 of the 172 names that
 were coming then, so fewer names count: that alone took the 389 names of 1.0.0 from 69% to 83%.
-Counted as 1.0.0 counted, 72% are there now, with 14 names built since. Of all 919 names it is 44%.
+Counted as 1.0.0 counted, 72% are there now, with 17 names built since. Of all 919 names it is 44%.
 [The roadmap](../../ROADMAP.md#the-172-astropy-names-left-after-100) sorts the 172, and each name
 left out says below why. One of the 95, `mrt_identify`, came with other work and is mapped.
 
@@ -296,9 +296,9 @@ where.
 | `ExtensionHDU` | Not provided | A base class or a rare kind of HDU: Baryon has no class inheritance; [`fits.open`](fits-tables.md) reads images and tables |
 | `FITSDiff` | Mapped | [`FITSDiff`](fits-compare.md) |
 | `FitsHDU` | Not provided | A base class or a rare kind of HDU: Baryon has no class inheritance; [`fits.open`](fits-tables.md) reads images and tables |
-| `Group` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `GroupData` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `GroupsHDU` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `Group` | Mapped | [`Group`](fits-groups.md) |
+| `GroupData` | Mapped | [`GroupData`](fits-groups.md) |
+| `GroupsHDU` | Mapped | [`GroupsHDU`](fits-groups.md) |
 | `Gzip1` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `Gzip2` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `HCompress1` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
