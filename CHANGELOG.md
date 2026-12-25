@@ -260,6 +260,10 @@ each may carry new features as well as fixes.
   paths, with the same results: a table of 100,000 paths in ten folders sorts in 18 ms on one
   core, from 24, and one of 60 texts of 100,000 bytes that differ at their ends in 3.4, from 20
   ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.70).
+- Faster: `groupby` by two or more keys, one of them floats, in a table whose rows are in the order
+  of the keys already, with the same results: a `mean` of 300,000 rows, 300 names with 500 times
+  each, takes 12 ms on one core, from 28, and 8 on four, from 16
+  ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.72).
 
 ### Added
 
