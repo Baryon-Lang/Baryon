@@ -424,8 +424,10 @@ def main() -> Raises[None, ValueError]:
 | `truncate(pos=None)` | Cuts the text off after `pos` characters, or at the position |
 
 As in Python, a write to `StringIO("text")` begins at the beginning, over what is there: `seek(0, 2)`
-goes to the end first. Writing and reading a million short lines takes as long as in Python. `tell`,
-`seek(offset)` and `truncate` count characters from the beginning, so their time grows with the text.
+goes to the end first. Writing a million short lines at the end and reading them takes as long as in
+Python. `tell`, `seek(offset)` and `truncate` count characters from the beginning, so their time
+grows with the text, and so does that of a write in the middle whose characters take more or fewer
+bytes than those they replace.
 
 Differences from Python: a `seek` from the position or the end by other than 0 raises `ValueError`
 where Python raises `OSError`; `newline=`, a size for `readline` and `print(..., file=memory)` are not
