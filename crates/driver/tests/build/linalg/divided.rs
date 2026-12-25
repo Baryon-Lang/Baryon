@@ -11,7 +11,11 @@ use std::io;
 /// matrix with many more rows than columns, which is not found by way of `qr`.
 #[test]
 fn hard_matrices_are_decomposed_to_rounding() -> io::Result<()> {
-    let program = r#"
+    prints("linalg-divided", HARD, "0\n")
+}
+
+/// Decomposes every kind of matrix and prints those that are off, then their number.
+const HARD: &str = r#"
 from linalg import LinAlgError, eigh, eigvalsh, svd, svdvals
 from random import Philox
 
@@ -127,5 +131,3 @@ def main() -> Raises[None, LinAlgError]:
         wrong += 1
     print(wrong)
 "#;
-    prints("linalg-divided", program, "0\n")
-}
