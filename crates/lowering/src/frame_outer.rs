@@ -1,5 +1,6 @@
 //! The joins that keep rows without a partner (decision 0045, roadmap 3.13.8):
-//! `left.merge(right, on=..., how="left")`, `"right"` and `"outer"`.
+//! `left.merge(right, on=..., how="left")`, `"right"` and `"outer"`, and
+//! those that keep only such rows, `"left_anti"` and `"right_anti"`.
 //!
 //! [`Builder::frame_merge`] lists the pairs of rows with the library's `matched_rows`
 //! (`<std>/frame_lookup.byn`), or for an outer join with its `outer_pairs`
@@ -14,7 +15,7 @@ use crate::frame_joins::text_parts;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use crate::text_arrays::{BYTES, OFFSETS};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
-use syntax::{NodeId, SyntaxKind};
+use syntax::NodeId;
 use types::{Column, Integer, Primitive, Type, TypeKind};
 
 /// The join `how=` names, by the number the library's `matched_rows` knows it by.
@@ -47,19 +48,52 @@ impl<'db> Builder<'db> {
     /// The join the call `node` of `merge` asks for with `how=`, a string literal the checker
     /// has made sure of: the inner join when it is left out.
     pub(crate) fn join_kind(&self, node: NodeId) -> Join {
-        let how = self
-            .written(node)
-            .into_iter()
-            .filter(|&argument| self.tree.kind(argument) == SyntaxKind::Keyword)
-            .find(|&argument| self.keyword_name(argument) == Some("how"))
-            .map(|argument| self.keyword_value(argument));
-        let text = how.map(|how| self.text_of(how)).unwrap_or_default();
-        match text.get(1..text.len().saturating_sub(1)) {
-            Some("left") => Join::Left,
-            Some("right") => Join::Right,
-            Some("outer") => Join::Outer,
+        match self.join_name(node) {
+            "left" | "left_anti" => Join::Left,
+            "right" | "right_anti" => Join::Right,
+            "outer" => Join::Outer,
             _ => Join::Inner,
         }
+    }
+
+    /// The text of the `how=` of the `merge` call `node`, empty when it is left out.
+    fn join_name(&self, node: NodeId) -> &str {
+        let how = self.keyword_of(node, "how");
+        let text = how.map(|how| self.text_of(how)).unwrap_or_default();
+        text.get(1..text.len().saturating_sub(1))
+            .unwrap_or_default()
+    }
+
+    /// The pairs `rows` of the `merge` call `node`, of kind `kind`, that it keeps: all of them, but
+    /// with `how="left_anti"` or `"right_anti"` those without a partner (roadmap 3.13.64). `None`
+    /// after a report.
+    pub(crate) fn kept_pairs(
+        &mut self,
+        rows: [Place; 2],
+        kind: Join,
+        node: NodeId,
+    ) -> Option<[Place; 2]> {
+        if !self.join_name(node).ends_with("_anti") {
+            return Some(rows);
+        }
+        let positions = self.positions_type();
+        let pair = Type::new(self.db, TypeKind::Tuple(vec![positions; 2]));
+        let [left, right] = rows;
+        let turned = kind == Join::Right;
+        let given = if turned {
+            vec![right, left]
+        } else {
+            vec![left, right]
+        };
+        let [kept, partners] = {
+            let kept = self.frame_call("alone_rows", Vec::new(), given, pair, node)?;
+            self.both_rows(kept)
+        };
+        Some(if turned {
+            [partners, kept]
+        } else {
+            [kept, partners]
+        })
     }
 
     /// The type of an array of validity bytes.

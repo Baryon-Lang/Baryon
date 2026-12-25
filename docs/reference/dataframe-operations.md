@@ -370,8 +370,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   its rows until it meets one.
 - **This is the inner join**, which `how="inner"` also names: a row with no partner is
   left out. [The other joins](#left-right-and-outer-joins) keep such rows.
-- **pandas's other arguments**, such as `sort=`, `indicator=` and `validate=`, are not
-  built.
+- **pandas's other arguments**, such as `sort=`, `indicator=` and `validate=`, and `how="cross"`, are
+  not built.
 - **Cost:** for `n` rows in the two frames together and `k` pairs, about `n + k` steps, on every
   core for the lookups, and one copy of each column of the result. One key of numbers is looked
   up as it is, straight by value when the keys are whole numbers in a range not much wider than
@@ -424,6 +424,27 @@ With trades of the symbols 7, 3 and 5 and the listings above, this prints:
   partner and keeps its type, as a missing quantity read from a file is NaN. A column of times or of
   positions has no value for "missing", so a join that would leave gaps in one is a compile error.
 - **Cost:** as the inner join, and one validity bitmap for each column that may hold `None`.
+
+### Rows without a partner
+
+`how="left_anti"` keeps the rows of `left` that have no partner in `right`, and `how="right_anti"` the
+rows of `right` that have none in `left`, as in pandas 3 (roadmap 3.13.64). This gives the trades of a
+symbol that is not listed:
+
+```python
+print(trades.merge(listings[["symbol"]], on="symbol", how="left_anti"))
+```
+
+```text
+   symbol  price
+0       5  12.25
+```
+
+The columns are those of the left and the right join, so every column that comes from the other frame
+is all `None`. Give that frame's keys alone, `listings[["symbol"]]`, to keep only your own columns; this
+also joins frames with columns of times or positions, which cannot hold `None`. A row that repeats stays
+as often as it was: `drop_duplicates` after the join gives the difference of two sets, AstroPy's
+`setdiff`. The rows keep their order.
 
 ## Rows that repeat
 
