@@ -487,7 +487,7 @@ pub(super) fn shown_by<'db>(
 pub(super) fn names<'db>(
     db: &'db dyn TypeDb,
     package: Package,
-) -> impl Fn(&Nominal<'db>) -> llvm_backend::ClassNames {
+) -> impl Fn(&Nominal<'db>) -> llvm_backend::ClassNames<'db> {
     move |nominal| {
         let bare = Nominal {
             arguments: Vec::new(),
@@ -507,6 +507,7 @@ pub(super) fn names<'db>(
                 .to_string(),
             members,
             message: checker::message_of(db, package, nominal),
+            written: checker::written_fields(db, package, nominal),
         }
     }
 }

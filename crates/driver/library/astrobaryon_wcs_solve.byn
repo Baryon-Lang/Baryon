@@ -59,7 +59,7 @@ def failure(found: Solution) -> NoConvergence:
 
 
 def focal(
-    sip: Sip | None, tables: Tables | None, x: f64, y: f64, shift: f64,
+    sip: Sip | None, tables: Tables, x: f64, y: f64, shift: f64,
 ) -> tuple[f64, f64]:
     """The focal-plane point of the pixel `(x, y)` counted so that `shift` turns it 1-based, in the
     same counting, as AstroPy's `WCS.pix2foc` rounds it."""
@@ -68,7 +68,7 @@ def focal(
 
 
 def _step(
-    sip: Sip | None, tables: Tables | None, x: f64, y: f64, start_x: f64, start_y: f64, shift: f64,
+    sip: Sip | None, tables: Tables, x: f64, y: f64, start_x: f64, start_y: f64, shift: f64,
 ) -> tuple[f64, f64, f64]:
     """How far the focal-plane point of the pixel `(x, y)` is from `(start_x, start_y)` along each
     axis, and the square of the distance: what the iteration takes off the pixel next."""
@@ -79,7 +79,7 @@ def _step(
 
 
 def _step_all(
-    sip: Sip | None, tables: Tables | None, x: Array[f64, 1], y: Array[f64, 1],
+    sip: Sip | None, tables: Tables, x: Array[f64, 1], y: Array[f64, 1],
     start_x: Array[f64, 1], start_y: Array[f64, 1], shift: f64, step_x: InOut[Array[f64, 1]],
     step_y: InOut[Array[f64, 1]], dn: InOut[Array[f64, 1]],
 ):
@@ -98,7 +98,7 @@ def _step_all(
 
 def solve(
     sip: Sip | None,
-    tables: Tables | None,
+    tables: Tables,
     start_x: Array[f64, 1],
     start_y: Array[f64, 1],
     world_finite: list[bool],
