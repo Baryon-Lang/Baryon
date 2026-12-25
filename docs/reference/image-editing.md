@@ -22,7 +22,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
-| [`choose(layer)`, `add_layer(name)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
+| [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all |
 
@@ -153,6 +153,39 @@ chosen then. `change_look` changes the opacity, from 0 to 1, the [blend
 mode](image-filters.md#laying-one-picture-on-another) and whether the layer shows. A slider calls it
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
 window calls when the mouse button goes down.
+
+### A picture or a text as a layer
+
+`add_layer("Notes")` makes a clear layer. Given a picture as well, it puts that on the new layer,
+with its upper left corner at a column and a row. This is how a text gets a layer of its own, which
+can then be [moved](#moving-a-layer) without touching what is below:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.fonts import Font
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    label = Image.new("RGBA", (300, 60), "#ffd06000")
+    label.text((0, 0), "Vega", "#ffd060", Font.default(48.0))
+    editor.add_layer("Label", label, (200, 100))
+    print(editor.layers[2].name, editor.chosen)
+    editor.move_layer((0, 250))
+    editor.undo()
+    editor.undo()
+    print(len(editor.layers))
+```
+
+```text
+Label 2
+2
+```
+
+The picture to write on is clear, but of the text's own colour, `"#ffd06000"`: the soft edges of the
+letters mix with it. What lies beyond the edited picture is cut off. The text is pixels then, as a
+brush stroke is; to change its words, undo it and write it again.
 
 ### Moving a layer
 
