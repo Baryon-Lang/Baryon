@@ -42,7 +42,7 @@ def gini(data: Array[f64, 2], mask: Array[bool, 2] | None = None) -> Raises[f64,
 def _without(data: Array[f64, 2], mask: Array[bool, 2]) -> Array[f64, 2]:
     """`data` with NaN in each pixel `mask` marks."""
     shown = data.copy()
-    for i in prange(data.shape[0]):
+    for i in range(data.shape[0]):
         for j in range(data.shape[1]):
             shown[i, j] = nan if mask[i, j] else data[i, j]
     return shown

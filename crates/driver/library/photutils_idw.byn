@@ -15,11 +15,11 @@ Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-claus
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import inf, isfinite, nan
+from math import inf, isfinite, nan, sqrt
 
 from photutils_polygon import numpy_sum
-from spatial_kdtree import KDTree, cKDTree
-from spatial_search import nearest
+from spatial_kdtree import KDTree, SHARED, cKDTree
+from spatial_search import point_distance
 
 CONFUSION_DISTANCE: Final = 1.0e-12  # a neighbour this close takes its value as it is
 
@@ -58,23 +58,26 @@ def _in_order(near: InOut[_Near]) -> None:
         near.indices[at] = index
 
 
-def _with_ties(tree: KDTree, point: Array[f64, 1], last: f64, n_neighbors: int) -> _Near:
-    """The points within the distance `last` of `point`, that distance included, at least
-    `n_neighbors` of them, equal distances in rising index order: twice as many are asked for
-    until one lies further than `last`."""
-    asked = n_neighbors
-    while True:
-        asked *= 2
-        ranks = [k + 1 for k in range(asked)]
-        distances, indices = nearest(tree.tree, point, ranks, 0.0, 2.0, inf)
-        if distances[asked - 1] > last:
-            break
+def _with_ties(tree: KDTree, point: Array[f64, 1], last: f64) -> Raises[_Near, ValueError]:
+    """The points within the distance `last` of `point`, that distance included, equal distances
+    in rising index order: the points within a hair more than `last` are found, and kept where
+    their distance, measured as the query measures it, is no larger. Raises `ValueError` where
+    `query_ball_point` does."""
     near = _Near(distances=[], indices=[])
-    for k in range(asked):
-        if distances[k] <= last:
-            near.distances.append(distances[k])
-            near.indices.append(indices[k])
-    _in_order(near)
+    for index in tree.query_ball_point(point, last * (1.0 + 1.0e-9) + 1.0e-300):
+        distance = sqrt(point_distance(tree.tree, index, point, 2.0, inf))
+        if distance > last:
+            continue
+        # The indices rise, so inserting after every equal distance keeps ties by index.
+        at = len(near.distances)
+        near.distances.append(distance)
+        near.indices.append(index)
+        while at > 0 and near.distances[at - 1] > distance:
+            near.distances[at] = near.distances[at - 1]
+            near.indices[at] = near.indices[at - 1]
+            at -= 1
+        near.distances[at] = distance
+        near.indices[at] = index
     return near
 
 
@@ -105,24 +108,45 @@ def shepard(
     nearest known value as it is where it lies within `conf_dist`, unless `conf_dist` is not above
     0. With `eps` above 0 the neighbours may be up to `1 + eps` times further than the true ones,
     and no other is added. With one neighbour it is the nearest value, the first by index of
-    equally near ones. The positions are shared among the cores."""
+    equally near ones. Many positions are shared among the cores."""
     # One neighbour more than asked for tells whether another is as near as the last.
     asked = n_neighbors + 1 if eps == 0.0 else n_neighbors
     distances, indices = tree.query(positions, k=asked, eps=eps)
     result: Array[f64, 1] = Array.zeros(positions.shape[0])
-    for row in prange(positions.shape[0]):
-        near = _Near(
-            distances=[distances[row, k] for k in range(n_neighbors)],
-            indices=[indices[row, k] for k in range(n_neighbors)],
-        )
-        last = near.distances[n_neighbors - 1]
-        if eps == 0.0 and isfinite(last):
-            if distances[row, n_neighbors] > last:
-                _in_order(near)
-            else:
-                near = _with_ties(tree, positions[row, :].copy(), last, n_neighbors)
-        result[row] = _weighted_mean(near, values, weights, n_neighbors == 1, power, conf_dist)
+    if len(result) < SHARED:
+        for row in range(len(result)):
+            near = _neighbors(tree, positions, distances, indices, row, n_neighbors)
+            result[row] = _weighted_mean(near, values, weights, n_neighbors == 1, power, conf_dist)
+        return result
+    failed = len(result)
+    for row in prange(len(result)):
+        try:
+            near = _neighbors(tree, positions, distances, indices, row, n_neighbors)
+            result[row] = _weighted_mean(near, values, weights, n_neighbors == 1, power, conf_dist)
+        except ValueError:
+            failed = min(failed, row)
+    if failed < len(result):
+        _neighbors(tree, positions, distances, indices, failed, n_neighbors)  # raises its error
     return result
+
+
+def _neighbors(
+    tree: KDTree, positions: Array[f64, 2], distances: Array[f64, 2], indices: Array[int, 2],
+    row: int, n_neighbors: int,
+) -> Raises[_Near, ValueError]:
+    """The neighbours `shepard` weighs at row `row` of `positions`, from what the query found:
+    `n_neighbors`, and, when it asked for one more, those as near as the last of them."""
+    near = _Near(
+        distances=[distances[row, k] for k in range(n_neighbors)],
+        indices=[indices[row, k] for k in range(n_neighbors)],
+    )
+    last = near.distances[n_neighbors - 1]
+    if distances.shape[1] > n_neighbors and isfinite(last):
+        if distances[row, n_neighbors] > last:
+            _in_order(near)
+        else:
+            return _with_ties(tree, positions[row, :].copy(), last)
+    return near
 
 
 def _weighted_mean(
