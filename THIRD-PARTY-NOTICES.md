@@ -1431,6 +1431,7 @@ license quoted in
 | [`crates/driver/library/cosmology_arrays.byn`](crates/driver/library/cosmology_arrays.byn) | The array forms of the distances, under `prange` |
 | [`crates/driver/library/astrobaryon.cosmology.units.byn`](crates/driver/library/astrobaryon.cosmology.units.byn) | The units and equivalencies of `astropy/cosmology/_src/units.py` and `units_equivalencies.py` |
 | [`crates/driver/library/astrobaryon.cosmology.byn`](crates/driver/library/astrobaryon.cosmology.byn) | The public names, parameters and units of `astropy.cosmology` |
+| [`crates/driver/library/cosmology_text.byn`](crates/driver/library/cosmology_text.byn), [`cosmology_files.byn`](crates/driver/library/cosmology_files.byn) | The columns, descriptions and notes of the file `Cosmology.write` writes, and how `Cosmology.read` takes them, of `astropy/cosmology/_src/io/builtin/` |
 | [`crates/driver/library/cosmology_shown.byn`](crates/driver/library/cosmology_shown.byn) | The text of a model |
 
 ## AstroPy's coordinates

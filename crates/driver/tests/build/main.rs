@@ -115,6 +115,7 @@ mod compressed_edges;
 mod constants;
 mod converted_arguments;
 mod cosmology;
+mod cosmology_files;
 mod counter;
 mod csv;
 mod curve_fit;
