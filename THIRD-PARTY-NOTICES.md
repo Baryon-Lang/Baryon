@@ -530,6 +530,8 @@ part of SciPy, under the BSD 3-clause license whose text is given under
 | [`crates/driver/library/signal_lombscargle.byn`](crates/driver/library/signal_lombscargle.byn) | `lombscargle` with weights and a floating mean, from `_spectral_py.py` |
 | [`crates/driver/library/signal_resampling.byn`](crates/driver/library/signal_resampling.byn) | `resample`, `resample_poly`, `decimate` and `hilbert`, from `_signaltools.py` |
 | [`crates/driver/library/signal_systems.byn`](crates/driver/library/signal_systems.byn) | `TransferFunction`, `step`, `impulse` and `lsim`, from `_ltisys.py` and `_lti_conversion.py` |
+| [`crates/driver/library/signal_measures.byn`](crates/driver/library/signal_measures.byn) | `envelope`, `argrelextrema`, `vectorstrength`, `unique_roots` and `max_len_seq` with its table of taps, from `_signaltools.py`, `_peak_finding.py` and `_max_len_seq.py` |
+| [`crates/driver/library/signal_zoom.byn`](crates/driver/library/signal_zoom.byn) | `czt`, `czt_points` and `zoom_fft`, from `_czt.py` |
 | [`crates/driver/library/signal_waves.byn`](crates/driver/library/signal_waves.byn) | The test waves, from `_waveforms.py` |
 
 ## SciPy's integrate (solve_ivp)

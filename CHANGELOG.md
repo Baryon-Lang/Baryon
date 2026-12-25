@@ -539,6 +539,10 @@ each may carry new features as well as fixes.
   `seek`, `tell` and `truncate` with Python's names, and `for line in memory:`. Writing and reading a
   million short lines takes as long as in Python
   ([the `io` module](docs/reference/python-modules.md#io), roadmap 1.7.163).
+- `signal` has `zoom_fft` and `czt`, the spectrum between two frequencies as finely as asked,
+  `envelope`, `argrelextrema`, `medfilt2d`, `vectorstrength`, `unique_roots`, `max_len_seq` and
+  `czt_points`, with SciPy's names and results
+  ([reference](docs/reference/signal-spectra.md#close-to-one-frequency), roadmap 3.36.10).
 
 ## 1.0.0: programs that keep building
 
