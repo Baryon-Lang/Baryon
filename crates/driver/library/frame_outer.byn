@@ -10,6 +10,7 @@ there:
 - `outer_pairs` lists the pairs of an outer join, whose rows follow the sorted keys.
 - `alone_rows` keeps the pairs of a left or right join that have no partner, for `how="left_anti"`
   and `"right_anti"`.
+- `pair_marks` says of each pair which frames have a row, for `indicator=`.
 - `taken_gaps` takes a column's elements at the rows of the pairs, with a filler where the row is
   -1, and `gap_bits` gives the validity bitmap that marks those as `None`. `taken_gap_bits` does so
   for a column that already may hold `None`. A column of text is taken by compiled code at the rows
@@ -103,6 +104,21 @@ def alone_rows(
             kept[at] = pair if len(rows) == 0 else rows[pair]
             at += 1
     return (kept, no_rows(count))
+
+
+def pair_marks(lefts: Array[i64, 1], rights: Array[i64, 1]) -> Array[str, 1]:
+    """The column that `indicator=` of `merge` adds: for each pair of `lefts` and `rights`, the rows
+    of the two frames, `both`, or `left_only` or `right_only` where the other row is -1, no row. An
+    empty array beside one that is not stands for every row in order, as `matched_rows` of
+    `<std>/frame_lookup.byn` gives it. Cost: two passes over the pairs, and the text."""
+    marks = Array.zeros(max(len(lefts), len(rights)), dtype=i64)
+    for pair in range(len(lefts)):
+        if lefts[pair] < 0:
+            marks[pair] = 2
+    for pair in range(len(rights)):
+        if rights[pair] < 0:
+            marks[pair] = 1
+    return Array(["both", "left_only", "right_only"])[marks]
 
 
 def taken_gaps[T: Copy](column: Array[T, 1], rows: Array[i64, 1], filler: T) -> Array[T, 1]:

@@ -172,6 +172,8 @@ def joining(trades: DataFrame[Trade], listings: DataFrame[Listing], name: str):
     d = trades.merge(wide, on="symbol")
     named = listings.copy().rename(columns={"lot": "price_x"})
     e = trades.merge(named, on="symbol")
+    f = trades.merge(listings, on="symbol", indicator=name)
+    g = trades.merge(listings, on="symbol", indicator="lot")
 "#;
     assert_eq!(
         check_one(program),
@@ -207,6 +209,20 @@ error: the joined frame would have two columns named `price_x`
    |
 20 |     e = trades.merge(named, on="symbol")
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ one name for two columns
+   = note: give `merge` two different `suffixes=`, or rename one of them first, with `rename(columns={...})`
+
+error: `indicator` is `True`, `False` or the new column's name, a string literal
+  --> main.byn:21:55
+   |
+21 |     f = trades.merge(listings, on="symbol", indicator=name)
+   |                                                       ^^^^ not known when compiling
+   = note: the joined frame's columns depend on it, so it must be known when compiling
+
+error: the joined frame would have two columns named `lot`
+  --> main.byn:22:9
+   |
+22 |     g = trades.merge(listings, on="symbol", indicator="lot")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ one name for two columns
    = note: give `merge` two different `suffixes=`, or rename one of them first, with `rename(columns={...})`"#
     );
 }
