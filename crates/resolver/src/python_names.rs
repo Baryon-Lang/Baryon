@@ -188,10 +188,6 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
              struct that `read_csv` reads"
         }
         "to_numeric" => "read each text as a number: `Array([float(text) for text in texts])`",
-        "cut" | "qcut" => {
-            "not built yet: write a function that names the bin of one value, then \
-             `Array([bin(x) for x in a])`"
-        }
         "get_dummies" => "write one column for each value: `df.assign(is_x=df[\"b\"] == \"x\")`",
         "frozenset" => {
             "use a `set`: a function that takes one cannot change it, unless its parameter is \
