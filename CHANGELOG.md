@@ -356,6 +356,9 @@ each may carry new features as well as fixes.
   `properties` ([statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.82).
 - [`image.rounded_rectangle`](docs/reference/images.md#drawing), with Pillow's arguments and pixels
   (roadmap 4.8.72).
+- **Selections, an eraser and colours in the example photo editor**: drag a box or an ellipse, and
+  the brush, the eraser, Fill and Clear change only what lies in it. The brush can have a soft
+  edge, and its colour comes from a palette or from the picture (roadmap 4.6.10.6).
 
 ## 1.0.0: programs that keep building
 
