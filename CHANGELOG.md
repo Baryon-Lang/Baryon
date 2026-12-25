@@ -127,6 +127,14 @@ each may carry new features as well as fixes.
 
 - More of the small forms of everyday Python.
 
+### Changed
+
+- Filters, layers and brushes are faster, with the same pixels. On one core and a photograph of 24
+  million 8-bit pixels, `threshold` takes 0.06 s where it took 0.16, `desaturate` 0.10 (0.24),
+  `levels` 0.06 (0.11), `with_layer` 0.39 (0.49), a stroke of a brush 0.24 (0.38), `resample` 2.2
+  (3.1) and `rotate` with `BICUBIC` 1.8 (1.9). `rotate` with `NEAREST`, its default, takes about a
+  tenth longer on one core for a picture in `"RGB"`, and less on four (roadmap 4.8.66).
+
 ### Added
 
 - **`shutil.copytree(..., ignore=...)` and `shutil.rmtree(path, ignore_errors=True)`**, as in
