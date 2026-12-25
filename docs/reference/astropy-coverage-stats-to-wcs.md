@@ -81,12 +81,12 @@ first part says what each status means and how the list is checked.
 | `TimeDatetime64` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeDecimalYear` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDelta` | Mapped | [`TimeDelta`](astrobaryon-time.md) |
-| `TimeDeltaDatetime` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDeltaDatetime` | Not provided | A format class: `TimeDelta` takes a `timedelta`, and `d.datetime` gives one, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDeltaFormat` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeDeltaJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDeltaMissingUnitWarning` | Not provided | A warning class: nothing here gives it |
 | `TimeDeltaNumeric` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
-| `TimeDeltaQuantityString` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDeltaQuantityString` | Not provided | A format class: `TimeDelta` takes the text, `TimeDelta("1d 3hr")`, and `d.quantity_str` gives it, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDeltaSec` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeEpochDate` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeEpochDateString` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
@@ -109,7 +109,7 @@ first part says what each status means and how the list is checked.
 | `TimeUnique` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeUnix` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeUnixTai` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
-| `TimeYMDHMS` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeYMDHMS` | Not provided | A format class: `t.ymdhms` gives the numbers, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeYearDayTime` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimezoneInfo` | Not provided | A fixed distance from UTC is `timezone(timedelta(hours=-7))` of the [`datetime`](datetime.md) module, which `t.to_datetime` takes |
 | `update_leap_seconds` | Not provided | A download: AstroBaryon reads its tables offline, from the bundled files or files the settings name ([Settings](astrobaryon-settings.md)) |

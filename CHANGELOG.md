@@ -106,6 +106,10 @@ each may carry new features as well as fixes.
   cu.littleh`, and `cu.with_H0(H0)` to put a Hubble constant in; `cu.redshift` with
   `redshift_temperature` and `dimensionless_redshift` ([little
   h](docs/reference/astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit), roadmap 4.2.18.68).
+- `TimeDelta("1d 3hr 20min")` reads an interval from text and `d.quantity_str` writes it;
+  `TimeDelta` takes a `timedelta`, `d.datetime` gives one, and `t + timedelta(hours=1)` moves a time
+  or many; `t.ymdhms` gives the calendar and clock as numbers
+  ([Intervals](docs/reference/astrobaryon-time.md#intervals), roadmap 4.2.18.67).
 
 ## 1.0.0: programs that keep building
 
