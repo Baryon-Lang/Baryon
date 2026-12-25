@@ -153,6 +153,8 @@ for a high degree: at degree 11 of 51 samples SciPy keeps 4 decimals, where Bary
   not built.
 - For a band that starts at bin 0, `envelope(x, (0, high), residual="all")` gives what lies above the
   band, as its description in SciPy says; SciPy 1.18.1 itself gives zeros.
+  The same holds for a band from the lowest bin to 0 of an even length, `(None, 0)`: its envelope is
+  the size of the middle bin, where SciPy gives 0.
 - `envelope` always gives both rows; for `residual=None` take the first, `envelope(x)[0]`.
 - `max_len_seq` gives `int`s, and takes `state` and `taps` as lists.
 - Not built: `cspline2d` and its relatives, `find_peaks_cwt` and `order_filter`.
