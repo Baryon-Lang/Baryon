@@ -41,6 +41,11 @@ each may carry new features as well as fixes.
   `fits.tableload` makes a table of them again
   ([A table as text files](docs/reference/fits-tables.md#a-table-as-text-files-to-edit), roadmap
   4.2.5.13).
+- `join_skycoord` and `join_distance`, from `astrobaryon.table`, number the rows of two tables whose
+  positions or numbers are near each other, so that `merge` joins on them: AstroPy's numbers, five to
+  seven times as fast
+  ([Joining on near positions](docs/reference/astrobaryon-table.md#joining-on-near-positions), roadmap
+  4.2.6.27).
 
 ### Fixed
 
