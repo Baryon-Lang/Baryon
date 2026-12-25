@@ -2,10 +2,10 @@
 //! order that gives each row its group's reduction (decision 0045, roadmap 3.13.46).
 //!
 //! The groups are reduced as `agg` reduces them ([`frame_groups`](crate::frame_groups)), without
-//! sorting the rows where the reduction allows it, and the library's `keyed_rows_of` then gives each
-//! row the value of its key's group. Where the rows are sorted, `spread_groups` does it by their
-//! order. Cost: what the same `agg` costs, and one pass over the rows on every core, or on one
-//! after a sort.
+//! sorting the rows where the reduction allows it, and the library's `keyed_rows_of` then gives
+//! each row the value of its key's group. Where the rows are sorted, `spread_groups` does it by
+//! their order. Cost: what the same `agg` costs, and one pass over the rows on every core, or on
+//! one after a sort.
 
 use crate::builder::Builder;
 use crate::frame_groups::REDUCTIONS;
