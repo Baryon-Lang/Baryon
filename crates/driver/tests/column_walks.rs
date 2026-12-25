@@ -327,3 +327,84 @@ error: `Array[f64, 1]` has no method `ewm` taking these arguments
 fn weights_of_a_column_are_typed_and_checked() {
     assert_eq!(check_one(WEIGHTS), WEIGHTS_EXPECTED);
 }
+
+/// The program of `maps_of_a_column_are_typed_and_checked`.
+const MAPS: &str = r#"
+def upper(code: str) -> str:
+    return code.upper()
+
+
+def main() -> None:
+    codes = Array(["a", "b"])
+    a: int = codes.map({"a": 1.5})
+    b = codes.map({1: 2})
+    c = codes.map(upper)
+    d = codes.map()
+    e = codes.map({"a": 1}, na_action="ignore")
+    f = codes.map({"a": [1]})
+    g = Array([1.5]).map({1: 2})
+    h = codes.map(lambda code: code.upper())
+"#;
+
+/// The diagnostics of [`MAPS`].
+const MAPS_EXPECTED: &str = r#"error: expected `i64`, found `Array[f64 | None, 1]`
+ --> main.byn:7:14
+  |
+7 |     a: int = codes.map({"a": 1.5})
+  |              ^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`
+
+error: `map` looks up each `str` of the array, found a dict with keys of type `i64`
+ --> main.byn:8:19
+  |
+8 |     b = codes.map({1: 2})
+  |                   ^^^^^^ keys of another type
+
+error: `map` of an array takes a dict, found `Callable[[str], str]`
+ --> main.byn:9:19
+  |
+9 |     c = codes.map(upper)
+  |                   ^^^^^ no dict
+  = note: call a function for each element: `Array([f(x) for x in a])`
+
+error: `map` of an array takes one dict
+  --> main.byn:10:9
+   |
+10 |     d = codes.map()
+   |         ^^^^^^^^^^^ wrong arguments
+   = note: for example `df["code"].map({"a": 1.0, "b": 2.5})`
+
+error: `map` of an array takes one dict
+  --> main.byn:11:9
+   |
+11 |     e = codes.map({"a": 1}, na_action="ignore")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `df["code"].map({"a": 1.0, "b": 2.5})`
+
+error: `map` gives an array of the dict's values, which cannot hold `list[i64]`
+  --> main.byn:12:19
+   |
+12 |     f = codes.map({"a": [1]})
+   |                   ^^^^^^^^^^ values of another type
+   = note: the values are numbers, `bool` or `str`
+
+error: `Array[f64, 1]` has no method `map` taking these arguments
+  --> main.byn:13:9
+   |
+13 |     g = Array([1.5]).map({1: 2})
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^ not defined
+   = note: call the function on the array, `sqrt(a)`, or on each element: `Array([f(x) for x in a])`; `map` takes a dict for an array of whole numbers, `bool`s or `str`
+
+error: `map` of an array takes a dict, found a `lambda`
+  --> main.byn:14:19
+   |
+14 |     h = codes.map(lambda code: code.upper())
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^ no dict
+   = note: call a function for each element: `Array([f(x) for x in a])`"#;
+
+/// `map` with a dict gives an array of its values that may hold `None`. The mistakes: keys of
+/// another type, a function, no argument, pandas's `na_action=`, values no column holds, an array
+/// of floats, which are no keys, and a lambda.
+#[test]
+fn maps_of_a_column_are_typed_and_checked() {
+    assert_eq!(check_one(MAPS), MAPS_EXPECTED);
+}

@@ -68,6 +68,7 @@ impl<'db> Builder<'db> {
             ("isin", [array, values]) if !fixed => {
                 self.array_isin(place, (*array, *values), node);
             }
+            ("map", [array, changes]) if !fixed => self.array_map(place, (*array, *changes), node),
             ("replace", [array, rest @ ..]) if !fixed => {
                 self.array_replace(place, (*array, rest), node);
             }
