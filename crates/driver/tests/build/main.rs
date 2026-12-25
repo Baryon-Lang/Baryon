@@ -284,6 +284,7 @@ mod itertools;
 mod joining;
 mod jpeg;
 mod jpl_ephemeris;
+mod json;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod kept_memory;
 mod kept_programs;

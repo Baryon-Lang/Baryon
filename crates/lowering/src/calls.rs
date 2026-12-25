@@ -435,6 +435,9 @@ impl<'db> Builder<'db> {
         {
             return list;
         }
+        if let Some(value) = self.json_made(argument, ty) {
+            return value;
+        }
         let from = self.ty(argument);
         if !self.converts(from, ty) {
             return self.borrow(argument);

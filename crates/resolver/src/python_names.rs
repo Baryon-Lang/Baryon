@@ -86,9 +86,6 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
         }
         "abc" => "a class with the base `Protocol` lists the methods other classes must have",
         "copy" => "`.copy()` copies a value and everything in it, as `copy.deepcopy` does",
-        "json" => {
-            "JSON is not built yet (roadmap 3.29); a `DataFrame` reads and writes CSV and Parquet"
-        }
         "logging" => {
             "`warnings.warn` reports a problem and `print(text, file=sys.stderr)` writes a log line"
         }

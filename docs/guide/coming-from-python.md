@@ -779,7 +779,8 @@ it is here:
 | `timeit`, `perf_counter` | [`time.perf_counter()`](../reference/time.md), and `baryon run --release` for the speed that counts |
 | `doctest`, `unittest` | functions marked `@test`, run by [`baryon test`](../reference/tests.md) |
 | `csv`, `xml` | [`csv`](../reference/csv-files.md#rows-as-text-the-csv-module) row by row, [`DataFrame.read_csv`](../reference/csv-files.md) for a whole table, [XML](../reference/xml.md) |
-| `json`, `urllib`, `smtplib`, `sqlite3`, `logging`, `threading` | not here yet; a loop over many cores is [`prange`](../reference/parallel-loops.md) |
+| `json` | [JSON](../reference/json.md): `json.loads(text)` gives a value to read as in Python, `float(data["mag"])`, or a struct of your own |
+| `urllib`, `smtplib`, `sqlite3`, `logging`, `threading` | not here yet; a loop over many cores is [`prange`](../reference/parallel-loops.md) |
 
 ## 9. The ten errors you will meet first
 

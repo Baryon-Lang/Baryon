@@ -27,7 +27,10 @@ impl<'db> Body<'db> {
             }
             SyntaxKind::Name => self.receiver_or_name(node, expected),
             SyntaxKind::Attribute => self.attribute(node, expected),
-            SyntaxKind::Subscript => self.subscript(node, expected),
+            SyntaxKind::Subscript => match self.holder_class_value(node, expected) {
+                Some(ty) => ty,
+                None => self.subscript(node, expected),
+            },
             SyntaxKind::Slice => self.slice_value(node),
             SyntaxKind::Call => {
                 let ty = self.call(node, expected);
@@ -43,6 +46,11 @@ impl<'db> Body<'db> {
                 if self.typed.is_cell_row(node) =>
             {
                 self.cell_row(node)
+            }
+            SyntaxKind::Tuple | SyntaxKind::List | SyntaxKind::Dictionary
+                if self.typed.is_json_display(node) =>
+            {
+                self.json_display(node)
             }
             SyntaxKind::Tuple if self.listed_tuples.contains(&node) => {
                 self.list(node, self.inside_optional(expected))

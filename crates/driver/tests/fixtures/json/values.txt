@@ -1,0 +1,51 @@
+Vega 0.03 4
+3.0 130 True False
+B α Lyr 😀 2 7 4
+V 1.03
+B 1.03
+name bands count parallax period variable note True False True True
+band = V
+mag = 0.03
+['V', '0.03']
+3 None 5 []
+4 none given
+True True True False
+True False True
+True False False False
+[None, True, False, 0, 0, -0.0, 1500.0, inf, -0.0, 12345678901234567, 0.1] | [null, true, false, 0, 0, -0.0, 1500.0, Infinity, -0.0, 12345678901234567, 0.1]
+[9223372036854775807, -9223372036854775808, nan, inf, -inf, 1e+16, 1e+22] | [9223372036854775807, -9223372036854775808, NaN, Infinity, -Infinity, 1e+16, 1e+22]
+text | "text"
+['"\\/\x08\x0c\n\r\té', 'é😀', '', '\x7f'] | ["\"\\/\b\f\n\r\t\u00e9", "\u00e9\ud83d\ude00", "", "\u007f"]
+{'a': 2, 'b': [], '': {'é': [[[]]]}} | {"a": 2, "b": [], "": {"\u00e9": [[[]]]}}
+[{'a': 1, 'b': 2}, {'a': 3, 'b': 4}, {'b': 5, 'a': 6}, {'a': 7}, {'a': 8, 'b': 9, 'c': 0}] | [{"a": 1, "b": 2}, {"a": 3, "b": 4}, {"b": 5, "a": 6}, {"a": 7}, {"a": 8, "b": 9, "c": 0}]
+False False True True False
+'': Expecting value: line 1 column 1 (char 0)
+'  ': Expecting value: line 1 column 3 (char 2)
+'{': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+'[': Expecting value: line 1 column 2 (char 1)
+'[1,': Expecting value: line 1 column 4 (char 3)
+'[1,]': Illegal trailing comma before end of array: line 1 column 3 (char 2)
+'[1 2]': Expecting ',' delimiter: line 1 column 4 (char 3)
+'{"a"': Expecting ':' delimiter: line 1 column 5 (char 4)
+'{"a":': Expecting value: line 1 column 6 (char 5)
+'{"a": 1,}': Illegal trailing comma before end of object: line 1 column 8 (char 7)
+"{'a': 1}": Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+'{"a": 1 "b": 2}': Expecting ',' delimiter: line 1 column 9 (char 8)
+'{1: 2}': Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+'tru': Expecting value: line 1 column 1 (char 0)
+'nul': Expecting value: line 1 column 1 (char 0)
+'+1': Expecting value: line 1 column 1 (char 0)
+'01': Extra data: line 1 column 2 (char 1)
+'1.': Extra data: line 1 column 2 (char 1)
+'.5': Expecting value: line 1 column 1 (char 0)
+'1e': Extra data: line 1 column 2 (char 1)
+'-': Expecting value: line 1 column 1 (char 0)
+'1 2': Extra data: line 1 column 3 (char 2)
+'"a': Unterminated string starting at: line 1 column 1 (char 0)
+'"\\x"': Invalid \escape: line 1 column 2 (char 1)
+'"\\u12"': Invalid \uXXXX escape: line 1 column 3 (char 2)
+'"\\u12g4"': Invalid \uXXXX escape: line 1 column 3 (char 2)
+'"a\nb"': Invalid control character at: line 1 column 3 (char 2)
+'[\n  1,\n  oops\n]': Expecting value: line 3 column 3 (char 9)
+'["é", ?]': Expecting value: line 1 column 7 (char 6)
+'[[[]]': Expecting ',' delimiter: line 1 column 6 (char 5)

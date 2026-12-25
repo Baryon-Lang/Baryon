@@ -189,8 +189,14 @@ impl<'db> Body<'db> {
     pub(super) fn untyped(&mut self, arguments: &Arguments) -> Type<'db> {
         let keywords = arguments.keywords.iter().map(|&(_, value)| value);
         for argument in arguments.positional.iter().copied().chain(keywords) {
+            // `list[Star]` names a type as `Star` does.
+            let named = match self.tree.kind(argument) {
+                SyntaxKind::Subscript => self.tree.child(argument, Role::Value),
+                _ => Some(argument),
+            };
+            let is_type = named.is_some_and(|named| self.names_type(named));
             // A lambda takes its parameters' types from the call, which is the one at fault.
-            if !self.names_type(argument) && self.tree.kind(argument) != SyntaxKind::Lambda {
+            if !is_type && self.tree.kind(argument) != SyntaxKind::Lambda {
                 self.expression(argument, None);
             }
         }
@@ -488,6 +494,9 @@ impl<'db> Body<'db> {
             file.and_then(|file| self.refused_setting(file, &parameter.name, argument))
         {
             return refused;
+        }
+        if self.takes_json(parameter, file) {
+            return self.json_argument(argument, parameter);
         }
         let found = self.expression(argument, Some(parameter.ty));
         if file.is_some_and(|file| self.takes_unit_name(file, parameter, found)) {
