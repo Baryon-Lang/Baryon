@@ -14,13 +14,6 @@ each may carry new features as well as fixes.
   or of many at once. `white_tophat` and `black_tophat` keep the spots smaller than a box, and
   `morphological_gradient` and `morphological_laplace` find edges. All have SciPy's names and give
   its results to the last bit ([reference](docs/reference/ndimage.md), roadmap 3.22.11).
-
-### Fixed
-
-- `sum_labels` and `center_of_mass` of `ndimage` keep a label of -1 apart from the pixels labelled
-  above 0, which both counted as one, and take labels as large as a survey numbers its sources:
-  they needed memory for every number up to the largest label
-  ([#3316](https://github.com/Baryon-Lang/Baryon/issues/3316)).
 - `stats` has 17 more functions of `scipy.stats`, for samples that a mean and a standard deviation
   mislead about: `median_abs_deviation`, `sigmaclip`, `theilslopes`, `siegelslopes`,
   `binned_statistic`, `circmean`, `circstd`, `circvar`, `variation`, `gstd`, `entropy`,
@@ -52,6 +45,13 @@ each may carry new features as well as fixes.
   `envelope`, `argrelextrema`, `medfilt2d`, `vectorstrength`, `unique_roots`, `max_len_seq` and
   `czt_points`, with SciPy's names and results
   ([reference](docs/reference/signal-spectra.md#close-to-one-frequency), roadmap 3.36.10).
+
+### Fixed
+
+- `sum_labels` and `center_of_mass` of `ndimage` keep a label of -1 apart from the pixels labelled
+  above 0, which both counted as one, and take labels as large as a survey numbers its sources:
+  they needed memory for every number up to the largest label
+  ([#3316](https://github.com/Baryon-Lang/Baryon/issues/3316)).
 
 ## 1.0.0: programs that keep building
 

@@ -142,14 +142,6 @@ fn signal_note(member: &str) -> Option<&'static str> {
         "sosfreqz" => "it has a new name: `freqz_sos`",
         "oaconvolve" => "write `fftconvolve(x, h)`",
         "find_peaks_cwt" => "write `find_peaks(x, prominence=1.0)`",
-        "envelope" => {
-            "write `abs(hilbert(x))`, which is SciPy's with `bp_in=(None, None)`; its default \
-             leaves out the mean, as `abs(hilbert(x - x.mean()))`"
-        }
-        "iirnotch" | "iircomb" => {
-            "write `iirfilter(2, Wn=[0.4, 0.6], btype=\"bandstop\", ftype=\"butter\")`"
-        }
-        "iirpeak" => "write `iirfilter(2, Wn=[0.4, 0.6], btype=\"bandpass\", ftype=\"butter\")`",
         "remez" | "firls" => "write `firwin(101, 0.3)`, or `firwin2` for a shape of your own",
         "hann" | "hamming" | "blackman" | "kaiser" | "tukey" | "boxcar" | "bartlett" => {
             "windows are in `signal.windows`: `from signal.windows import hann`"

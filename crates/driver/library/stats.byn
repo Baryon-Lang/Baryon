@@ -54,7 +54,6 @@ from stats_pvalues import false_discovery_control as false_discovery_control
 from stats_ranks import mannwhitneyu as mannwhitneyu, ranksums as ranksums
 from stats_ranks import wilcoxon as wilcoxon
 from stats_powerlaw import powerlaw as powerlaw
-from stats_ranks import mannwhitneyu as mannwhitneyu, wilcoxon as wilcoxon
 from stats_rayleigh import rayleigh as rayleigh
 from stats_resampling import ResamplingResult as ResamplingResult
 from stats_resampling import monte_carlo_test as monte_carlo_test
