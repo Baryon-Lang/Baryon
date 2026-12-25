@@ -58,6 +58,21 @@ def calls() -> Raises[None, OSError | ValueError]:
     print(f"{same} pictures are Pillow's")
 
 
+def turns() -> Raises[None, ValueError]:
+    """Prints the sum of the CRC-32s of a 16-bit grey picture turned by every 5 degrees."""
+    small = pattern(1).to_array(u8)
+    words: Array[u16, 2] = Array.zeros((17, 23), u16)
+    for row in range(17):
+        for column in range(23):
+            words[row, column] = u16(small[row, column, 0]) * u16(251)
+    picture = Image.fromarray(words)
+    total = 0
+    for angle in range(0, 360, 5):
+        turned = picture.rotate(f64(angle), expand=angle % 2 == 0)
+        total += crc32(turned.to_array(u16).tobytes())
+    print(total)
+
+
 def others() -> Raises[None, ValueError]:
     """Tuples of each length, 16 bits, floats and a palette."""
     picture = pattern(3)
@@ -93,6 +108,7 @@ def refused(
 
 def main() -> Raises[None, OSError | ValueError]:
     calls()
+    turns()
     others()
     refused((0, 5), Transform.AFFINE, Array([1e300, 1.0, 0.0, 1.0, 1.0, 0.0]))
     refused((-1, 5), Transform.EXTENT, Array([0.0, 0.0, 5.0, 5.0]))

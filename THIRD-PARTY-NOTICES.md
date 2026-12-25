@@ -2725,7 +2725,8 @@ and its `Paste.c`, `Blend.c`, `Filter.c`, `BoxBlur.c`, `UnsharpMask.c`, `ModeFil
 `Chops.c`, and `ImageFilter.py`, `ImageOps.py` and `ImageEnhance.py`, for the filters and tools of
 its own names (roadmap 4.8.38 and 4.8.39). The steps in which `Image.reduce` and
 `Image.alpha_composite` round are those of its `Reduce.c` and `AlphaComposite.c` (roadmap 4.8.59).
-The places `Image.transform` reads are those of its `Geometry.c` and `Image.py` (roadmap 4.8.69).
+The places `Image.rotate` and `Image.transform` read are those of
+its `Geometry.c` and `Image.py` (roadmap 4.8.69).
 Pillow is under the MIT-CMU license below.
 
 | File | Holds |
@@ -2736,7 +2737,7 @@ Pillow is under the MIT-CMU license below.
 | [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
 | [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |
 | [`crates/driver/library/images_pillow.byn`](crates/driver/library/images_pillow.byn) | The means of `reduce`, and one picture over another by its alpha |
-| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `transform` comes from |
+| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `rotate` and `transform` comes from, and the reading between pixels |
 | [`crates/driver/library/images_box_passes.byn`](crates/driver/library/images_box_passes.byn) | The box blur, and the Gaussian blur of three |
 | [`crates/driver/library/images_windows.byn`](crates/driver/library/images_windows.byn) | What `ModeFilter` counts, in `commonest` |
 | [`crates/driver/library/images.ImageFilter.byn`](crates/driver/library/images.ImageFilter.byn) | What each filter does with its settings |
