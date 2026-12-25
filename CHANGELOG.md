@@ -5,6 +5,19 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- [Star targets](docs/reference/collection-types.md#star-targets), `first, *rest = items`, as in
+  Python: the star's name takes the items the others leave, as a new list. The value is a list, an
+  array of rank 1 or a tuple. A star in a `for` loop or inside other names is not built yet.
+
+### Fixed
+
+- Names in brackets, `[a, b] = pair`, passed `baryon check` and stopped the build. They build in an
+  assignment, a `for` loop, a comprehension and inside other names (#3279, found by Claude).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

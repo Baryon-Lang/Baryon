@@ -528,6 +528,7 @@ mod special_waves;
 mod spectral;
 mod splines;
 mod stack_values;
+mod star_targets;
 mod statements;
 mod states;
 mod statistics;

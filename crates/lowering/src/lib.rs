@@ -456,6 +456,7 @@ mod slices;
 mod sort_in_order;
 mod sort_keys;
 mod spread;
+mod star_targets;
 mod statements;
 mod states;
 mod statistics;
