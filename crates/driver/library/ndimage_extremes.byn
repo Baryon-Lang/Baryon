@@ -1,6 +1,6 @@
 """The lowest, the highest and the middle pixel of the labelled patches of an image (roadmap
-3.22.11): `minimum`, `maximum`, `median`, `minimum_position`, `maximum_position` and `extrema` of the
-`ndimage` module, with SciPy 1.18's results.
+3.22.11): `minimum`, `maximum`, `median`, `minimum_position`, `maximum_position` and `extrema` of
+the `ndimage` module, with SciPy 1.18's results.
 
 Of several equal pixels the first in row-by-row order gives the position. A list of labels takes
 one or two passes over the image, however many labels there are.
