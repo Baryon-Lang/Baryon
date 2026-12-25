@@ -176,11 +176,11 @@ def _gamma_scaled(result: f64, count: int, a: f64) -> tuple[f64, int]:
 
 
 def _down(a: f64, b: f64, x: f64) -> tuple[f64, f64, int]:
-    """U(a) and U(a + 1) for a below 1, and a count of powers of 2⁴⁰⁰ they are under, from U at a₀ = a − ⌊a⌋ + 1 in
-    [1, 2) and a₀ + 1 by quadrature, or by `by_logarithms` below `SMALLEST_X` from b = 1 up, as `hyperu`
-    takes for a from 1 (the quadrature there lost digits from x = 1e-10 and gave NaN from 1e-20,
-    as at `hyperu(0.7, 1.01, 1e-20)`, 44.9, roadmap 1.9.406), down the recurrence
-    U(a − 1) = (2a − b + x) U(a) − a(a − b + 1) U(a + 1) (DLMF 13.3.7)."""
+    """U(a) and U(a + 1) for a below 1, and a count of powers of 2⁴⁰⁰ they are under, from U at a₀
+    = a − ⌊a⌋ + 1 in [1, 2) and a₀ + 1 by quadrature, or by `by_logarithms` below `SMALLEST_X` from
+    b = 1 up, as `hyperu` takes for a from 1 (the quadrature there lost digits from x = 1e-10 and
+    gave NaN from 1e-20, as at `hyperu(0.7, 1.01, 1e-20)`, 44.9, roadmap 1.9.406), down the
+    recurrence U(a − 1) = (2a − b + x) U(a) − a(a − b + 1) U(a + 1) (DLMF 13.3.7)."""
     start = a - floor(a) + 1.0
     if x < SMALLEST_X and b >= 1.0:
         here = by_logarithms(start, b, x)
