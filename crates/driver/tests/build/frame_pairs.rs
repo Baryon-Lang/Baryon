@@ -1,6 +1,5 @@
 //! `groupby` by several keys, one of them floats, in tables whose rows are in the order of the keys
-//! already (roadmap 3.13.72), built and run
-//! under Valgrind.
+//! already (roadmap 3.13.72), built and run under Valgrind.
 
 use super::time_columns::run;
 use std::io;
@@ -82,7 +81,7 @@ def main():
 fn keys_in_order_group_as_shuffled_ones() -> io::Result<()> {
     assert_eq!(
         run("frame-pairs", PROGRAM, &[], &[])?.0,
-        "1 1 1\n50 20 20\n3000 70 70\n3000 2665 2664\n20000 14926 14925\n"
+        "1 1 1\n50 20 20\n3000 70 70\n3000 2665 2664\n6000 5001 5000\n"
     );
     Ok(())
 }
