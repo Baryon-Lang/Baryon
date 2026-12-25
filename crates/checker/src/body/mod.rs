@@ -98,6 +98,7 @@ mod float_bits;
 mod flow;
 mod formatted;
 mod frame_agg_forms;
+mod frame_bins;
 mod frame_building;
 mod frame_csv;
 mod frame_describe;

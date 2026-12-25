@@ -184,6 +184,7 @@ mod forwarded_callables;
 mod frame_anti_joins;
 mod frame_arguments;
 mod frame_benchmark;
+mod frame_bins;
 mod frame_choice;
 mod frame_columns;
 mod frame_csv;
