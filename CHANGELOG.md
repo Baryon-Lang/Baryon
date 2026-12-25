@@ -13,6 +13,11 @@ each may carry new features as well as fixes.
   parameters, when the rest have defaults, as any other function can: `fft`, `ifft`, `trapezoid`,
   `splev`, `interpn` and `subplots`, which programs for 0.5.0 could pass and 1.0.0 refused
   ([Overloads](docs/reference/overloads.md), roadmap 1.7.159).
+- A struct with a quantity among its fields kept no unit when a generic function printed it,
+  `Star(distance=3.0)` for `Star(distance=3.0 pc)`, and a struct that holds structs of its own
+  class, such as a tree, kept none anywhere: both now write the unit
+  ([units](docs/reference/units.md), [#3435](https://github.com/Baryon-Lang/Baryon/issues/3435),
+  roadmap 3.35.13).
 
 ### Speed
 
