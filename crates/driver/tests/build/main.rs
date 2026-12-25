@@ -458,6 +458,7 @@ mod series_tables;
 mod sets;
 mod several_targets;
 mod shapes;
+mod short_sums;
 mod shown;
 mod shown_holders;
 mod signed_literals;
