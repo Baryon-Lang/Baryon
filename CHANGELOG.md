@@ -13,6 +13,10 @@ each may carry new features as well as fixes.
   `rmdir` and `as_posix`**, as in Python's `pathlib`
   ([Paths and directories](docs/reference/files-and-processes.md#paths-and-directories), roadmap
   1.7.158).
+- **`Path.cwd()`, `Path.home()`, `Path.match`, `Path("runs", name, "out.csv")` and
+  `glob.glob(pattern, root_dir=folder)`**, as in Python
+  ([Paths and directories](docs/reference/files-and-processes.md#paths-and-directories), roadmap
+  1.7.160).
 
 ## 1.0.0: programs that keep building
 

@@ -119,13 +119,30 @@ impl<'db> Builder<'db> {
         self.path_text(place, PathMethod::Join, arguments, node);
     }
 
-    /// `Path(text)` into `place`: the text in the form `pathlib` keeps.
+    /// `Path(text, more, ...)` into `place`: the text in the form `pathlib` keeps, with each of the
+    /// others joined to it in turn; `.` for `Path()`.
     pub(crate) fn path_new(&mut self, place: Place, arguments: &[NodeId], node: NodeId) {
-        let [text] = arguments else {
-            return self.unsupported(node, "these arguments of `Path`");
+        let mut texts: Vec<_> = arguments
+            .iter()
+            .map(|&text| self.path_argument(text))
+            .collect();
+        let last = if texts.len() > 1 { texts.pop() } else { None };
+        let mut texts = texts.into_iter();
+        let first = texts.next().unwrap_or_else(|| self.text_constant("."));
+        let Some(last) = last else {
+            return self.path_text(place, PathMethod::New, vec![first], node);
         };
-        let arguments = vec![self.path_argument(*text)];
-        self.path_text(place, PathMethod::New, arguments, node);
+        let str = Type::new(self.db, TypeKind::Str);
+        let mut whole = first;
+        for text in texts {
+            let joined = self.temporary(str, node);
+            let both = vec![whole, text];
+            let place = Place::from(joined);
+            self.raising_call(Builtin::Path(PathMethod::Join), both, place.clone(), node);
+            self.drop_later(joined);
+            whole = Argument::Borrow(place);
+        }
+        self.path_text(place, PathMethod::Join, vec![whole, last], node);
     }
 
     /// `path.method(arguments)` into `place`, where `arguments` starts with the path.
