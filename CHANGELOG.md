@@ -61,6 +61,8 @@ each may carry new features as well as fixes.
   below it, AstroPy's `RectangularFrame1D`, and `ax.coords[0].set_format_unit("Angstrom")` writes
   them in any unit of their kind ([A spectrum](docs/reference/astrobaryon-sky-axes.md#a-spectrum),
   roadmap 4.2.10.8).
+- `t.plot_date` and `Time(20103.5, format="plot_date")`, the days from 1970 at which Matplotlib
+  places dates ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.7).
 
 ### Fixed
 
