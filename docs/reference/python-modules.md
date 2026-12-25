@@ -92,6 +92,7 @@ def main():
 | `quantiles(xs, n=4, method="exclusive")` | The `n - 1` values that cut the data into `n` equal parts |
 | `covariance(x, y)`, `correlation(x, y, *, method="linear")` | How two lists vary together; `method="ranked"` for Spearman's |
 | `linear_regression(x, y, *, proportional=False)` | The `slope` and `intercept` of the line of least squares |
+| `NormalDist(mu=0.0, sigma=1.0)` | [The normal distribution as a value](#normaldist) |
 
 They take a list, or whatever `list` makes one of, such as a `range`, an array or `d.values()`.
 
@@ -104,6 +105,36 @@ nearest one. `a.std()` divides by `n`, as `pstdev` does; `stdev` divides by `n -
 against 0.400 s, `fmean` 0.009 s against 0.014 s, and `median` 0.075 s against 0.052 s, since it
 sorts a list whose order Python's sort takes advantage of.
 
+### `NormalDist`
+
+A quantity with a normal spread, to compute with as with a number (roadmap 1.7.153):
+
+```python
+from statistics import NormalDist
+
+
+def main():
+    seeing = NormalDist(1.8, 0.25)                    # arcseconds: mean and standard deviation
+    print(round(seeing.cdf(1.5), 4))                  # 0.1151, the share of nights below 1.5
+    print(round(seeing.inv_cdf(0.9), 3))              # 2.12, better than this on 9 nights of 10
+    optics = NormalDist(0.3, 0.05)
+    print(round((seeing + optics).stdev, 4))          # 0.255, of the sum of the two
+```
+
+| Form | What it gives |
+| --- | --- |
+| `NormalDist(mu, sigma)`, `NormalDist.from_samples(xs)` | The distribution, or the one with the mean and `stdev` of a list |
+| `d.mean`, `d.median`, `d.mode`, `d.stdev`, `d.variance` | Its numbers |
+| `d.pdf(x)`, `d.cdf(x)`, `d.inv_cdf(p)` | The density at `x`, the share of values up to `x`, and the value that a share `p` lies below |
+| `d.zscore(x)`, `d.quantiles(n=4)`, `d.overlap(other)` | How many `stdev`s `x` lies above the mean; the `n - 1` cuts into equal shares; the area two densities share |
+| `d + 1.0`, `d - 1.0`, `d * 2.0`, `d / 2.0`, `-d` | The distribution moved or scaled |
+| `d1 + d2`, `d1 - d2` | That of the sum or the difference of two independent values |
+| `d.samples(n, seed=42)` | `n` values, the same for the same seed |
+
+`inv_cdf` is within 3 units of the last digit of the true quantile before `mu` and `sigma` are
+applied, so its last digits, and those of `quantiles` and `samples`, can differ from Python's. A
+`sigma` below 0, or a `p` outside 0 to 1, panics with Python's message.
+
 ### Differences from Python
 
 | Python | Baryon | Why |
@@ -114,7 +145,8 @@ sorts a list whose order Python's sort takes advantage of.
 | `mean` of `Fraction`s or `Decimal`s | Numbers only | Baryon has neither type |
 | `geometric_mean([54, 24, 36])` | The last digit may differ, by one | Baryon's `exp` and `log` round correctly, which the C library's do not always |
 | `stdev` of a list with a NaN or an infinity raises `ValueError` | It is NaN | A NaN in the data shows in the result |
-| `NormalDist`, `kde`, `kde_random` | Not built | `special` has the normal distribution's functions |
+| `kde`, `kde_random` | Not built | SciPy's `gaussian_kde` is not here either |
+| `NormalDist(0, 1).samples(n)` without a seed | `samples(n, seed=42)` | A run that can be repeated is the rule here; `random.default_rng()` draws without one |
 
 ## `cmath`
 
