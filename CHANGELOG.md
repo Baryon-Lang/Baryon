@@ -409,6 +409,13 @@ each may carry new features as well as fixes.
   ([Numbers with units](docs/reference/gpu.md#numbers-with-units)).
 - `total += e` in a `prange` or `simd` loop works when `total` has a unit, and so do `-=`, `*=`,
   `min` and `max`. Each was a compile error that said it was not a reduction.
+- Small names of [`os` and `sys`](docs/reference/files-and-processes.md#facts-of-the-system),
+  [`os.path`](docs/reference/files-and-processes.md#ospath) and
+  [`time`](docs/reference/time.md#dates-and-their-text): `os.path.getmtime`, `getatime`, `getctime`,
+  `islink`, `relpath`, `commonpath` and `commonprefix`; `os.cpu_count`, `getpid`, `name`, `sep` and
+  the other separators; `sys.platform`, `maxsize` and `byteorder`; `time.time_ns`,
+  `perf_counter_ns`, `monotonic_ns`, `localtime`, `gmtime`, `mktime`, `strftime`, `ctime` and
+  `asctime`.
 
 ## 1.0.0: programs that keep building
 

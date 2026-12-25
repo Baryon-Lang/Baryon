@@ -489,17 +489,34 @@ pub(crate) fn current_directory() -> Result<String, OsFailure> {
     })
 }
 
-/// `os.path.getsize(path)`: the size in bytes of what `path` names, following symbolic links.
-/// It asks the file system and reads nothing of the file. A directory has a size too, the
-/// one the system keeps for it, as in Python.
+/// What the file system keeps of what `path` names, by the number `what`, following symbolic links:
+/// 0 is its size in bytes, `os.path.getsize`; 1 to 3 are when it was changed, last read, and had
+/// its permissions or contents changed, in nanoseconds since 1970 began in UTC,
+/// `os.path.getmtime`, `getatime` and `getctime`. 4 is 1 when `path` itself is a symbolic link and
+/// 0 otherwise, `os.path.islink`. It reads nothing of the file. A directory has a size too, the one
+/// the system keeps for it, as in Python.
 ///
 /// # Errors
 ///
 /// Fails when `path` names nothing or the operating system refuses.
-pub(crate) fn file_size(path: &str) -> Result<i64, OsFailure> {
-    let metadata = fs::metadata(path).map_err(|error| OsFailure::from_io(&error, path))?;
-    // No file is as large as the greatest `i64`.
-    Ok(i64::try_from(metadata.len()).unwrap_or(i64::MAX))
+pub(crate) fn file_fact(path: &str, what: i64) -> Result<i64, OsFailure> {
+    let metadata = if what == 4 {
+        fs::symlink_metadata(path)
+    } else {
+        fs::metadata(path)
+    };
+    let metadata = metadata.map_err(|error| OsFailure::from_io(&error, path))?;
+    // An `i64` of nanoseconds reaches the year 2262.
+    let moment =
+        |seconds: i64, rest: i64| seconds.saturating_mul(1_000_000_000).saturating_add(rest);
+    Ok(match what {
+        // No file is as large as the greatest `i64`.
+        0 => i64::try_from(metadata.len()).unwrap_or(i64::MAX),
+        1 => moment(metadata.mtime(), metadata.mtime_nsec()),
+        2 => moment(metadata.atime(), metadata.atime_nsec()),
+        3 => moment(metadata.ctime(), metadata.ctime_nsec()),
+        _ => i64::from(metadata.is_symlink()),
+    })
 }
 
 #[cfg(test)]

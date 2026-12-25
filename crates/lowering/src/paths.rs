@@ -215,7 +215,7 @@ impl<'db> Builder<'db> {
             ("_remove_tree", 1) => PathMethod::RemoveTree,
             ("_copy", 3) => PathMethod::Copy,
             ("getcwd", 0) => PathMethod::CurrentDirectory,
-            ("path.getsize", 1) => PathMethod::FileSize,
+            ("path.getsize", 1) | ("_fact", 2) => PathMethod::FileFact,
             _ => return false,
         };
         let passed = match (method, arguments) {
@@ -230,6 +230,16 @@ impl<'db> Builder<'db> {
             (PathMethod::MakeDirectories, [path, exist_ok]) => {
                 let path = self.path_argument(*path);
                 vec![path, Argument::Owned(self.operand(*exist_ok))]
+            }
+            // `os.path.getsize` is the first of the facts.
+            (PathMethod::FileFact, [path, rest @ ..]) => {
+                let path = self.path_argument(*path);
+                let int = self.int_type();
+                let what = match rest.first() {
+                    Some(&what) => self.operand(what),
+                    None => Operand::Constant(Constant::integer(int, 0)),
+                };
+                vec![path, Argument::Owned(what)]
             }
             (PathMethod::Copy, [source, destination, what]) => {
                 let source = self.path_argument(*source);
