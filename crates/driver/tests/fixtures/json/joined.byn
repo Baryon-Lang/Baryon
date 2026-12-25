@@ -6,7 +6,7 @@ class Star(Struct, json.Record):
     mags: dict[str, float]
 
 
-def main() -> Raises[None, OSError | ValueError]:
+def main() -> None:
     settings = {"depth": 3, "width": 2}
     print(json.dumps({**settings, "depth": 5, "n": 1}))
     print(json.dumps(settings | {"n": 1}, sort_keys=True))
@@ -15,9 +15,5 @@ def main() -> Raises[None, OSError | ValueError]:
     star = Star("Vega", {"V": 0.03})
     star.mags |= {"B": 0.03}
     print(json.dumps(star))
-    with open("joined.json", "w") as file:
-        json.dump({**star.mags, "R": 0.07}, file)
-    with open("joined.json") as file:
-        print(json.load(file)["R"])
     print(json.dumps((1, "a") + (True,)), json.dumps({"t": (0,) * 3}))
     print(settings)

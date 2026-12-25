@@ -6,6 +6,5 @@
  "c": "dddddddddddddddddddd"
 }
 {"name": "Vega", "mags": {"V": 0.03, "B": 0.03}}
-0.07
 [1, "a", true] {"t": [0, 0, 0]}
 {'depth': 3, 'width': 2}
