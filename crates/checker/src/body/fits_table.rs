@@ -34,7 +34,7 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         };
         for column in columns {
-            if !self.is_csv_element(column.element) {
+            if !self.is_plain_element(column.element) {
                 let message = format!(
                     "`fits.getdata` cannot read the column `{}` of type `{}` from a table",
                     column.name,
@@ -100,7 +100,7 @@ impl<'db> Body<'db> {
             return false;
         };
         for column in columns {
-            if !self.is_csv_element(column.element) {
+            if !self.is_plain_element(column.element) {
                 let message = format!(
                     "`{callee}` cannot write the column `{}` of type `{}` to a table",
                     column.name,
