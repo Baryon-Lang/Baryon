@@ -124,6 +124,12 @@ each may carry new features as well as fixes.
 - `shift` of a column of text, and `ffill` and `bfill` of one that may hold `None`:
   `df["day"].shift(1)` ([Missing values](docs/reference/column-methods.md#missing-values), roadmap
   3.13.67).
+- `df.groupby("shop")["sold"].transform(lambda s: s - s.mean())`: a function worked out for the values
+  of each group, which gives an array as long or one value. Running windows inside groups are
+  `transform(lambda s: s.rolling(3).mean())`. A million rows in 100,000 groups take 0.13 s, where
+  pandas 3.1.2 takes 28
+  ([A function of each group](docs/reference/column-methods.md#a-function-of-each-group), roadmap
+  3.13.69).
 
 ### Numerics: SciPy's modules
 
