@@ -95,11 +95,22 @@ impl<'db> Builder<'db> {
             return;
         };
         let file = [path.clone(), format, readme];
+        if let Some(written) = self.keyword_of(node, "hdu") {
+            // Only a FITS file has HDUs, so the other formats' reader is not built.
+            if let Some(hdu) = self.table_hdu(&file, written, node) {
+                let from = (path, Some(hdu));
+                self.table_read_fits(place, (checked, columns), from, &fields, node);
+            }
+            return;
+        }
         let into = place.clone();
         self.table_by_format(
             &file,
             node,
-            |builder| builder.table_read_fits(into, (checked, columns), path, &fields, node),
+            |builder| {
+                let from = (path, None);
+                builder.table_read_fits(into, (checked, columns), from, &fields, node);
+            },
             |builder| builder.table_read_ecsv(place, (checked, columns), &file, &fields, node),
         );
     }

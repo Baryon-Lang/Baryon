@@ -29,3 +29,5 @@ These files were written by AstroPy 8.0.3 with NumPy 2 on Linux x86-64, by
   numbers. `positions-far-expected.txt` holds what AstroPy reads from it.
 - `positions-lost.fits`: positions that say more than a `SkyCoord` or the file's reader holds.
 - `image.fits`: an image and no table.
+- `several.fits`: an image named `FLUX` and two tables, `STARS` and `GALAXIES`, whose widths are in
+  different units. `several.fits.gz` is the same file gzipped.
