@@ -2670,7 +2670,8 @@ mechanisms:
 
 `images` follows Pillow 13.0.0's `src/libImaging/Draw.c` step for step to choose the pixels of a
 line, a rectangle and an ellipse (roadmap 4.6.5.4), and of an arc, a chord, a slice of a pie and a
-polygon (roadmap 4.8.62), its `ImageDraw.py` for a rectangle with round corners (roadmap 4.8.72),
+polygon (roadmap 4.8.62), its `ImageDraw.py` for a rectangle with round corners (roadmap 4.8.72)
+and the corners of a regular polygon (roadmap 4.8.77),
 and its `Paste.c`, `Blend.c`, `Filter.c`, `BoxBlur.c`, `UnsharpMask.c`, `ModeFilter.c` and
 `Chops.c`, and `ImageFilter.py`, `ImageOps.py` and `ImageEnhance.py`, for the filters and tools of
 its own names (roadmap 4.8.38 and 4.8.39). The steps in which `Image.reduce` and
@@ -2680,7 +2681,7 @@ Pillow is under the MIT-CMU license below.
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/images_shapes.byn`](crates/driver/library/images_shapes.byn) | The lines, rectangles, ellipses and the polygon behind a wide line |
-| [`crates/driver/library/images_arcs.byn`](crates/driver/library/images_arcs.byn) | The arcs, chords, slices of a pie, the outline of a polygon and the rectangle with round corners |
+| [`crates/driver/library/images_arcs.byn`](crates/driver/library/images_arcs.byn) | The arcs, chords, slices of a pie, the outline of a polygon, the corners of a regular one and the rectangle with round corners |
 | [`crates/driver/library/images_paste.byn`](crates/driver/library/images_paste.byn) | A colour filled in through a mask |
 | [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
 | [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |

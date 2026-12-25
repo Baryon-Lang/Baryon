@@ -32,7 +32,7 @@ from pathlib import Path
 
 from gif_write import GifFrame, gif_file
 from images_arcs import arc_spans, check_angles, check_corners, check_radius, chord_spans
-from images_arcs import outlined_polygon, pie_spans, rounded_spans
+from images_arcs import outlined_polygon, pie_spans, regular_corners, rounded_spans
 from images_counts import box_of, counted
 from images_depth import (
     from_byte,
@@ -1705,6 +1705,90 @@ class Image(Struct):
     ) -> Raises[None, ValueError]:
         """Its outline alone, with red, green, blue and alpha."""
         self._draw_polygon(xy, None, self._ink(outline), width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, fill: str | None = None, outline: str | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Draws the polygon of `n_sides` equal sides whose corners lie on `bounding_circle`: the
+        column and the row of its centre, and its radius. Its lowest side is level, and `rotation`
+        turns it, in degrees counterclockwise. The corners are cut to whole pixels, as Pillow's
+        `ImageDraw` does. `fill`, `outline` and `width` are those of `rectangle`.
+
+        # Errors
+
+        `ValueError` as for `polygon`, for fewer than three sides, a radius that is not above 0, and
+        a rotation that is not finite.
+        """
+        inside: Image | None = None
+        rim: Image | None = None
+        if fill is not None:
+            inside = self._ink(fill)
+        if outline is not None:
+            rim = self._ink(outline)
+        elif fill is None:
+            rim = self._ink("white")
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, inside, rim, width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, fill: int, outline: int | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, self._ink(fill), rim, width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, outline: int, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with the one sample of a grey picture's colour."""
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, None, self._ink(outline), width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, fill: tuple[int, int, int],
+        outline: tuple[int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, self._ink(fill), rim, width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, outline: tuple[int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green and blue, opaque in a mode with alpha."""
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, None, self._ink(outline), width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, fill: tuple[int, int, int, int],
+        outline: tuple[int, int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, self._ink(fill), rim, width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, outline: tuple[int, int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green, blue and alpha."""
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, None, self._ink(outline), width)
 
     def text(
         self: InOut[Self], xy: tuple[int, int], text: str, fill: str | None = None, *,

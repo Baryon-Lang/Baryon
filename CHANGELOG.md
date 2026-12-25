@@ -11,6 +11,8 @@ each may carry new features as well as fixes.
 
 - [`image.rounded_rectangle`](docs/reference/images.md#drawing), with Pillow's arguments and pixels
   (roadmap 4.8.72).
+- [`image.regular_polygon`](docs/reference/images.md#drawing), a triangle, a square, a hexagon or any
+  polygon of equal sides on a circle, with Pillow's pixels (roadmap 4.8.77).
 
 ## 1.0.0: programs that keep building
 

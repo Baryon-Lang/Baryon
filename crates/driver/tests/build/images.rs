@@ -318,6 +318,39 @@ a round corner is part of a circle less than 46340 pixels wide
     Ok(())
 }
 
+/// Polygons of equal sides cover Pillow's pixels, in each kind of colour, and a wrong call leaves the
+/// picture as it was.
+#[test]
+fn regular_polygons_are_pillows() -> io::Result<()> {
+    let found = printed(
+        "images-regular",
+        include_str!("../fixtures/images/regular.byn"),
+        &[(
+            "regular.txt",
+            include_str!("../fixtures/images/regular.txt"),
+        )],
+    )?;
+    let expected = "\
+400 shapes cover Pillow's pixels
+[0] [255] [0]
+[0, 0, 0] [255, 165, 0] [0, 0, 128]
+[0, 0, 0] [4, 5, 6] [1, 2, 3]
+[0, 0, 0] [7, 8, 9] [1, 2, 3]
+[0, 0, 0, 0] [5, 6, 7, 8] [1, 2, 3, 4]
+[0, 0, 0, 0] [9, 9, 9, 9] [1, 2, 3, 4]
+n_sides should be an int > 2
+bounding_circle radius should be > 0
+bounding_circle radius should be > 0
+a place or a width is at most 2147483647
+a place or a width is at most 2147483647
+an angle must be finite
+width must be >= 0
+unknown color specifier: 'nocolor'
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// 617 lines, rectangles and ellipses cover Pillow's pixels, 632 colours give Pillow's samples, and
 /// `offset` brings back on one side what leaves on the other. Wrong colours, boxes and widths raise
 /// an error and draw nothing.
