@@ -7,6 +7,13 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- `cube[0]`, `cube[0, :, :]` and `cube[:, y, x]` of a `WCS` give the system of one plane or of the
+  spectrum at one pixel, for up to four axes
+  ([One plane or one spectrum](docs/reference/astrobaryon-wcs.md#one-plane-or-one-spectrum), roadmap
+  3.32.2).
+
 ### Speed
 
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
