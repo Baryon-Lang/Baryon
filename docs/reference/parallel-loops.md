@@ -99,8 +99,8 @@ variable was assigned before the loop on every path.
    `x` is a plain variable holding a number, with [a unit](units.md) or without: `total += e` on
    a quantity converts `e` to `total`'s unit, as outside a loop. Reducing into text, a whole array
    or a struct field is not built yet: reduce into a local number and assign it after the loop.
-   Neither is a reduction on a complex number: reduce the real and imaginary parts into two
-   floats.
+   A complex number is summed with `+=` and `-=`, which add its two parts apart; `*=` on one is
+   not built.
 
    ```python
    energy = 0.0

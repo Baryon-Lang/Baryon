@@ -2,6 +2,7 @@
 //! thread pool, arrays written at each iteration's own elements, and reductions combined in a
 //! fixed order, so the result is the same on every run.
 
+mod complex_sums;
 mod quantities;
 mod writes;
 
@@ -420,15 +421,15 @@ def main():
     );
 }
 
-/// A reduction on a complex number in a `prange` loop is not built yet, and the error says
-/// so, where it said the backend did not compile `complex128` values at all.
+/// A product of complex numbers in a `prange` loop is not built yet, and the error says so, where
+/// it said the backend did not compile `complex128` values at all. A sum is (`complex_sums`).
 #[test]
 fn a_complex_reduction_names_what_is_not_built() {
     let program = "
 def main():
-    z = complex(0.0, 0.0)
+    z = complex(1.0, 0.0)
     for i in prange(4):
-        z += complex(1.0, 2.0)
+        z *= complex(1.0, 2.0)
     print(z)
 ";
     let directory = package("parallel-complex", &[("main.byn", program)]).unwrap();
@@ -437,11 +438,11 @@ def main():
     assert_eq!(
         stderr(&built),
         "\
-error: the compiler cannot handle a `prange` reduction on `complex128` yet
+error: the compiler cannot handle a `prange` reduction with `*=` on `complex128` yet
  --> main.byn:2:5
   |
 2 | def main():
-  |     ^^^^ the compiler cannot handle a `prange` reduction on `complex128` yet
+  |     ^^^^ the compiler cannot handle a `prange` reduction with `*=` on `complex128` yet
 
 "
     );

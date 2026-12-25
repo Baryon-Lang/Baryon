@@ -466,6 +466,8 @@ each may carry new features as well as fixes.
 - The measures of `spatial.distance`, `cdist` and `pdist` take SciPy's weights `w=`, and
   `correlation` takes `centered=`
   ([reference](docs/reference/spatial-triangles.md#distances), roadmap 3.22.12).
+- `z += e` and `z -= e` in a `prange` loop work when `z` is a complex number, on the processor and
+  on a GPU, where the build stopped.
 
 ## 1.0.0: programs that keep building
 
