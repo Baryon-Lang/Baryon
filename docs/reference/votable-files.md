@@ -259,7 +259,7 @@ reads in 0.52 seconds from text and 0.70 from `BINARY2`, and writes in 0.83 to 0
 | `t.write("shots.vot")` with a `Time` or a `SkyCoord` column | `Table.write(shots, "shots.vot")` | AstroPy raises; the file here has [`TIMESYS` and `COOSYS`](#times-and-positions) |
 | `Time(t["time"], format="jd", scale="tcb")` after reading | `time: Time` in the struct | The file gives the scale and the date the numbers count from |
 | `t.write(path, tabledata_format="binary2")` | Not built | The rows are written as text |
-| `Table.read(path, table_id=1)`, `table_id="far"` | The same | -1 is an error; AstroPy reads the last table |
+| `Table.read(path, table_id=1)`, `table_id="far"` | The same | -1 is an error; AstroPy reads the last table. Of two tables with one name the first is read, AstroPy's the last. The numbers follow the file, where AstroPy counts a `RESOURCE`'s own tables before those of a `RESOURCE` inside it. A space in a name stays a space, which AstroPy makes `_` |
 | `votable.parse(path)`, its resources, groups and links | Not built | `Table.info(path).meta` has the notes above |
 
 ## Validation
