@@ -50,6 +50,11 @@ impl<'db> Builder<'db> {
         };
         match method {
             "between" => return self.between(array, element, node),
+            "shift" | "ffill" | "bfill"
+                if matches!(self.elements_of(array).kind(self.db), TypeKind::Str) =>
+            {
+                return self.text_walked(method, array, node);
+            }
             "mean" => {
                 let source = self.borrow(array);
                 return self.frame_call("share_true", Vec::new(), vec![source], returns, node);
