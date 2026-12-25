@@ -35,6 +35,8 @@ class Kind(Enum):
     COLUMN = 11  # a filled band from `axvspan`, whose y are fractions of the axes' height
     ROW = 12  # a filled band from `axhspan`, whose x are fractions of the axes' width
     POINTS = 14  # the markers of a `scatter` with sizes or edges of their own, from `points`
+    BASED = 15  # bars from bases of their own, from `bar(bottom=)`; `x` and `y` are a corner
+    LEVEL = 16  # the same lying on their side, from `barh`
     STEPS = 13  # the outline of `hist`'s bars together, which hold the range as `BARS` do
 
 
@@ -52,7 +54,8 @@ class Artist(Struct):
     kind: Kind  # what is drawn
     x: Array[f64, 1]  # the x of each point, or the left edge of each bar
     y: Array[f64, 1]  # the y of each point, or the top of each bar, whose base is 0
-    widths: Array[f64, 1]  # each bar's width; a contour's grid box, x0, x1, y0, y1; else empty
+    widths: Array[f64, 1]  # each bar's width, and for `BASED` and `LEVEL` then each one's height; a
+    # contour's grid box, x0, x1, y0, y1; else empty
     color: str  # an SVG color, `#rrggbb`
     linewidth: f64  # a line's or an edge's width in points; 0 for no line
     dashes: list[f64]  # a line's on and off lengths in points; empty for a solid line
@@ -238,9 +241,19 @@ def is_line(kind: Kind) -> bool:
 def takes_label(kind: Kind) -> bool:
     """Whether the legend can show a `kind`: a line, markers, bars or a filled area."""
     return (
-        is_line(kind) or kind == Kind.MARKERS or kind == Kind.BARS or kind == Kind.STEPS
+        is_line(kind) or kind == Kind.MARKERS or is_bars(kind) or kind == Kind.STEPS
         or kind == Kind.POINTS or is_area(kind)
     )
+
+
+def is_based(kind: Kind) -> bool:
+    """Whether `kind` is bars that each have a corner, a width and a height of their own."""
+    return kind == Kind.BASED or kind == Kind.LEVEL
+
+
+def is_bars(kind: Kind) -> bool:
+    """Whether `kind` is bars, from `bar`, `barh` or `hist`."""
+    return kind == Kind.BARS or is_based(kind)
 
 
 def is_area(kind: Kind) -> bool:

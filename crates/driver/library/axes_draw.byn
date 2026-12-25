@@ -14,7 +14,7 @@ make these two, so a program that calls neither does not pay for them.
 
 from annotation import Annotation, draw_annotation
 from artist import (
-    Artist, Image, Kind, Text, Ticks, View, is_area, is_line, pixel_or, place_of, scatter_edge,
+    Artist, Image, Kind, Text, Ticks, View, is_area, is_based, is_line, pixel_or, place_of, scatter_edge,
 )
 from axes_base import GridLines
 from axes_extras import Steps, StyledTicks
@@ -22,6 +22,7 @@ from axes_role import First, Inset, Second
 from aspect import widened
 from axis import XAxis, YAxis, is_shown, names_of
 from backend_bases import RendererBase
+from bars import draw_bars
 from byplot import Axes
 from colorbar import draw_colorbar
 from contour_labels import LevelLabels, draw_broken_lines, draw_level_labels
@@ -338,6 +339,8 @@ def _draw_one[R: RendererBase](
             renderer.draw_markers(
                 px, py, marker, size, artist.color, edge, artist.alpha, True, colors
             )
+        elif is_based(artist.kind):
+            draw_bars(artist, view, renderer)
         elif is_area(artist.kind) or artist.kind == Kind.FILLED:
             renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
         elif artist.kind == Kind.PATCH:

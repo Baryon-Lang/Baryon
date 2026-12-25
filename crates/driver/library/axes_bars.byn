@@ -1,0 +1,303 @@
+"""The `axes_bars` library file: the `Axes` methods that draw bars, upright, level or on top of each
+other, and stems, as matplotlib's `bar`, `barh` and `stem` do (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_bars.byn` is never hidden by it.
+"""
+
+from artist import Artist, Kind, check_alpha, drawn_size, plot_format, uneven
+from axes_marks import AxesMarks, axes_marks
+from colors import to_hex
+
+
+class AxesBars(Struct):
+    """An `AxesMarks` with bars and stems. Make an empty one with `axes_bars()`."""
+
+    base: Embed[AxesMarks]  # the lines, steps, bands, titles, ranges, scales and ticks
+
+    def bar(
+        self: InOut[Self], x: Array[f64, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """Draws a bar from 0 to `height[i]` centred on each `x[i]`, `width` wide, as
+        matplotlib's `bar`, at opacity `alpha`; a negative height hangs below 0. With `edgecolor`
+        each has an edge `linewidth` points wide, which `alpha` leaves opaque. A bar whose
+        place, height or width is NaN or infinite draws nothing, as in matplotlib. Copies its
+        arguments. Panics when `x` and `height` differ in length, `color` is not a color or
+        `alpha` is outside 0 to 1."""
+        assert len(x) == len(height), uneven("bar", "height", len(x), len(height))
+        check_alpha(alpha)
+        hue = self._color(color, False)
+        edge = "none" if edgecolor == "" else to_hex(edgecolor)
+        self.artists.append(
+            Artist(
+                Kind.BARS, x - 0.5 * width, height.copy(), Array.fill(len(x), width),
+                hue, drawn_size(linewidth) if edge != "none" else 0.0, [], "", 0.0, label.copy(),
+                alpha, turn=1, edge=edge,
+            )
+        )
+
+    def bar(
+        self: InOut[Self], x: list[str], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` over named categories, as matplotlib draws them: the first name at 0, the next
+        at 1 and so on, each written under its bar. A name used in an earlier call on these axes
+        keeps its place, so two sets of bars line up."""
+        self.bar(
+            self._places(x, True), height, width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: list[str], height: list[f64], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` of numbers in a list over named categories."""
+        self.bar(
+            x, Array(height), width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: list[str], height: Array[i64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` of whole numbers, such as counts, over named categories."""
+        self.bar(
+            x, height.astype(f64), width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: list[f64], height: list[f64], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` of numbers in lists."""
+        self.bar(
+            Array(x), Array(height), width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: Array[i64, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` over whole numbers."""
+        self.bar(
+            x.astype(f64), height, width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: Array[str, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` over the names in a column of text, as `bar` of a list of names draws them."""
+        self.bar(
+            [name.copy() for name in x], height, width, color, label, alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: Array[f64, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        bottom: Array[f64, 1], edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` from `bottom[i]` up to `bottom[i] + height[i]`: with the heights drawn before as
+        `bottom`, these bars stand on those. Panics when `bottom` is not as long as `x` too."""
+        self._based(
+            Kind.BASED, x - 0.5 * width, bottom, Array.fill(len(x), width), height, color, label,
+            alpha, edgecolor, linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: list[str], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        bottom: Array[f64, 1], edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` from `bottom[i]` up over named categories."""
+        self.bar(
+            self._places(x, True), height, width, color, label, alpha, bottom=bottom,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: list[str], height: list[f64], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        bottom: list[f64], edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` from `bottom[i]` up, of numbers in lists over named categories."""
+        self.bar(
+            x, Array(height), width, color, label, alpha, bottom=Array(bottom),
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: list[f64], height: list[f64], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        bottom: list[f64], edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`bar` from `bottom[i]` up, of numbers in lists."""
+        self.bar(
+            Array(x), Array(height), width, color, label, alpha, bottom=Array(bottom),
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def barh(
+        self: InOut[Self], y: Array[f64, 1], width: Array[f64, 1], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """Draws a level bar from 0 to `width[i]` centred on each `y[i]`, `height` tall, as
+        matplotlib's `barh`, or from `left[i]` to `left[i] + width[i]`. The colors, the edges and
+        what is left out are `bar`'s. Panics when `y`, `width` and a `left` that is given differ in
+        length, `color` is not a color or `alpha` is outside 0 to 1."""
+        self._based(
+            Kind.LEVEL, left if len(left) > 0 else Array.zeros(len(y)), y - 0.5 * height, width,
+            Array.fill(len(y), height), color, label, alpha, edgecolor, linewidth,
+        )
+
+    def barh(
+        self: InOut[Self], y: list[str], width: Array[f64, 1], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`barh` beside named categories, as matplotlib draws them: the first name at 0, the next
+        above it at 1 and so on; `invert_yaxis` puts the first on top. A name used in an earlier
+        call on these axes keeps its place."""
+        self.barh(
+            self._places(y, False), width, height, color, label, alpha, left=left,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def barh(
+        self: InOut[Self], y: list[str], width: list[f64], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`barh` of numbers in lists beside named categories."""
+        self.barh(
+            y, Array(width), height, color, label, alpha, left=Array(left), edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def barh(
+        self: InOut[Self], y: list[str], width: Array[i64, 1], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`barh` of whole numbers, such as counts, beside named categories."""
+        self.barh(
+            y, width.astype(f64), height, color, label, alpha, left=left, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def barh(
+        self: InOut[Self], y: list[f64], width: list[f64], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`barh` of numbers in lists."""
+        self.barh(
+            Array(y), Array(width), height, color, label, alpha, left=Array(left),
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def barh(
+        self: InOut[Self], y: Array[str, 1], width: Array[f64, 1], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> None:
+        """`barh` beside the names in a column of text."""
+        self.barh(
+            [name.copy() for name in y], width, height, color, label, alpha, left=left,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def stem(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], linefmt: str = "C0-", *,
+        markerfmt: str = "o", basefmt: str = "C3-", bottom: f64 = 0.0, label: str = "",
+    ) -> None:
+        """Draws a line from `bottom` to each point `(x[i], y[i])` with a marker at the point, and a
+        base line at `bottom` from the first of them to the last, as matplotlib's `stem`: a
+        spectrum's lines, or a signal known at some times alone. Each format is one of `plot`'s
+        short forms; markers without a color of their own take the lines'. Panics when `x` and `y`
+        differ in length or are empty, and on a format `plot` does not know."""
+        assert len(x) == len(y), uneven("stem", "y", len(x), len(y))
+        assert len(x) > 0, "stem needs at least one point"
+        style, _, hue = plot_format(linefmt)
+        self.vlines(x, Array.fill(len(x), bottom), y, "C0" if hue == "" else hue, style)
+        line, marker, own = plot_format(" " if markerfmt == "" else markerfmt)
+        self.plot(
+            x, y, color=hue if own == "" else own, linestyle=line,
+            marker="o" if marker == "" else marker, label=label,
+        )
+        base, dots, tint = plot_format(basefmt)
+        self.plot(
+            Array([min(x), max(x)]), Array([bottom, bottom]), color=tint, linestyle=base,
+            marker=dots,
+        )
+
+    def stem(
+        self: InOut[Self], x: list[f64], y: list[f64], linefmt: str = "C0-", *,
+        markerfmt: str = "o", basefmt: str = "C3-", bottom: f64 = 0.0, label: str = "",
+    ) -> None:
+        """`stem` of numbers in lists."""
+        self.stem(
+            Array(x), Array(y), linefmt, markerfmt=markerfmt, basefmt=basefmt, bottom=bottom,
+            label=label,
+        )
+
+    def stem(
+        self: InOut[Self], y: Array[f64, 1], linefmt: str = "C0-", *, markerfmt: str = "o",
+        basefmt: str = "C3-", bottom: f64 = 0.0, label: str = "",
+    ) -> None:
+        """`stem` of `y` at 0, 1, 2 and so on."""
+        x = Array([f64(i) for i in range(len(y))])
+        self.stem(
+            x, y, linefmt, markerfmt=markerfmt, basefmt=basefmt, bottom=bottom, label=label
+        )
+
+    def _based(
+        self: InOut[Self], kind: Kind, left: Array[f64, 1], bottom: Array[f64, 1],
+        width: Array[f64, 1], height: Array[f64, 1], color: str, label: str, alpha: f64,
+        edgecolor: str, linewidth: f64,
+    ) -> None:
+        """Adds bars that start anywhere: `width[i]` wide and `height[i]` tall from the corner
+        `(left[i], bottom[i])`, of the kind `Kind.BASED` or `Kind.LEVEL`."""
+        name = "bar" if kind == Kind.BASED else "barh"
+        long = "height" if kind == Kind.BASED else "width"
+        start = "bottom" if kind == Kind.BASED else "left"
+        count = len(left) if kind == Kind.BASED else len(bottom)
+        lengths = len(height) if kind == Kind.BASED else len(width)
+        starts = len(bottom) if kind == Kind.BASED else len(left)
+        assert count == lengths and count == starts, (
+            f"{name} needs as many {long}s and {start}s as bars: {count}, not {lengths} and {starts}"
+        )
+        check_alpha(alpha)
+        hue = self._color(color, False)
+        edge = "none" if edgecolor == "" else to_hex(edgecolor)
+        sizes = Array.zeros(2 * count)
+        for i in range(count):
+            sizes[i] = width[i]
+            sizes[count + i] = height[i]
+        self.artists.append(
+            Artist(
+                kind, left.copy(), bottom.copy(), sizes, hue,
+                drawn_size(linewidth) if edge != "none" else 0.0, [], "", 0.0, label.copy(),
+                alpha, turn=1, edge=edge,
+            )
+        )
+
+
+def axes_bars() -> AxesBars:
+    """An `AxesBars` with nothing drawn."""
+    return AxesBars(axes_marks())

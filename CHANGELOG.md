@@ -24,6 +24,9 @@ each may carry new features as well as fixes.
   ([The level on each line](docs/reference/plot-fields.md#the-level-on-each-line)).
 - `ax.contourf(X, Y, Z, levels, extend="both")` fills what lies past the levels too, and the
   colorbar has a point at that end ([Values over a plane](docs/reference/plot-fields.md)).
+- More kinds of plots: `ax.barh(names, widths)` draws level bars, `ax.bar(x, solar, bottom=wind)`
+  bars on top of others, and `ax.stem(x, y)` the lines of a spectrum or the samples of a signal
+  ([Bars and stems](docs/reference/plot-bars.md)).
 
 ### What may need a change in your program
 

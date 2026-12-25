@@ -85,14 +85,16 @@ with open("matplotlib_colormaps.txt", "w") as f:
 `polynomials.svg`, `offset.svg`, `shapes.svg`, `markers.svg`, `histogram.svg`, `grid.svg`,
 `saddle.svg`, `auto.svg`, `logaxes.svg`, `lognarrow.svg`, `figures.svg`, `contours.svg`,
 `saddles.svg`, `patches.svg`, `ticks.svg`, `twins.svg`, `annotations.svg`, `touches.svg`,
-`norms.svg`, `logdata.svg`, `formulas.svg`, `slanted.svg` and `clabel.svg` are Baryon's own output, checked by eye
+`norms.svg`, `logdata.svg`, `formulas.svg`, `slanted.svg`, `clabel.svg` and
+`bars.svg` are Baryon's own output, checked by eye
 against matplotlib's drawing of the same data and stored so any change to how a plot is drawn shows
 up as a difference. When a change to drawing is intended, write them again from the programs in
 `plotting.rs`, `plotting_images.rs`, which draws `grid.svg`, `saddle.svg` and `auto.svg`,
 `plotting_log.rs`, which draws `logaxes.svg` and `lognarrow.svg`, `plotting_figures.rs`, which
 draws `figures.svg` and `ticks.svg`, `plotting_contour.rs`, which draws `contours.svg` and
 `saddles.svg`, and `plotting_patches.rs`, which draws `patches.svg`, and from `twins.byn`,
-`annotations.byn`, `touches.byn`, `norms.byn`, `logdata.byn`, `formulas.byn`, `slanted.byn` and `clabel.byn`, which
+`annotations.byn`, `touches.byn`, `norms.byn`, `logdata.byn`, `formulas.byn`, `slanted.byn`, `clabel.byn` and
+`bars.byn`, which
 write their SVG file as `plot.svg`, and look at them before committing. `figures.svg` was also
 compared with matplotlib 3.11.2's SVG of the same figure, drawn with `font.family` set to DejaVu
 Sans: its text is placed within a thousandth of a point of matplotlib's, apart from labels whose
