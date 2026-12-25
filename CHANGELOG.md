@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Fixed
 
+- `hyperu` of `special` keeps its digits for an a below 0 that is not whole with b far from 1, where
+  it could lose every one: `hyperu(-33.07, 138.0, 42.2)` was 13 powers of ten too large. Its
+  stated range now goes down to an a of −150, from −35
+  ([the ranges](docs/reference/special-ranges.md), roadmap 3.18.56).
 - **A build in a `TMPDIR` that is open to every user of a computer is safe.** Where the folder
   `TMPDIR` names lets others write and has no sticky bit, another user could rename the folder of a
   build while it ran and put a program of their own in its place. On Linux the build now holds on

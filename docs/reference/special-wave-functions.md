@@ -100,9 +100,8 @@ it is summed from cancel by up to 64 times. Outside the tested ranges these can 
   below −1,000. For b within 0.01 of 0 and x below −30 it can be off by about 1,000 ULP.
 - M for a below 0, x above 0 and b below both a and −x is NaN where its series cancels by
   10¹⁴ or more and the expansion does not hold: the recurrence in b loses every digit there.
-- U loses digits for a below −35, and for a below 0 and not whole with b above a + 1 and
-  within 0.001 of a whole number, where Kummer's two M cancel and the recurrence in a is
-  unstable.
+- U with a below −35 and x below 1, or beside one of its zeros, is off by up to 5e-12 of its
+  value, since Kummer's two M, each a little off, cancel in part.
 - F holds over most of the range to |a|, |b|, |c| of 50, but where all its forms cancel there,
   usually with c − a − b or b − a near a whole number, it can lose its digits or give NaN: 10 of
   1,200 trial cases, half with parameters to 50 and half to 10, did, all with a parameter above

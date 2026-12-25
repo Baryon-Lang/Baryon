@@ -4,6 +4,7 @@
 
 use super::examples::prints;
 use super::special::check;
+use super::special_ranges::corners_hold;
 use super::special_sweep::matches;
 use std::io;
 
@@ -383,4 +384,68 @@ def main():
         (f64::NAN, 0.0),
     ];
     matches("special-hyp2f1-beside-pole", program, &expected)
+}
+
+/// `hyperu` for an a below 0 that is not whole, with b away from 1 (roadmap 3.18.24): the
+/// recurrence in a lost every digit there, inside the stated range too, and x^(1 − b) underflowed
+/// beside a huge M at the third and fourth. The true values are mpmath's at 300 digits and more;
+/// each may be off by what one rounding of a, b and x moves it, and 64 ULP.
+#[test]
+fn hyperu_far_below_with_b_away_from_one() -> io::Result<()> {
+    corners_hold(
+        "special-hyperu-far-below",
+        &[
+            (
+                "hyperu(-58.04433169796295, 120.0, 32.592806346068855)",
+                3.309_628_168_752_149_7e116,
+                3.2e-14,
+            ),
+            (
+                "hyperu(-33.065860050803586, 138.0, 42.183753511347454)",
+                1.277_946_504_137_654_8e70,
+                1.1e-13,
+            ),
+            (
+                "hyperu(-14.379386734214407, 121.93115981895335, 674.9448134996358)",
+                1.845_353_478_299_427_4e39,
+                2.7e-14,
+            ),
+            (
+                "hyperu(-21.538415301154135, 132.15836726695977, 455.9810301856182)",
+                1.914_442_431_183_188_7e53,
+                3.3e-14,
+            ),
+            (
+                "hyperu(-118.58265856236879, 22.0, 3.121970373340972)",
+                -3.458_166_966_874_654e212,
+                1.3e-13,
+            ),
+            (
+                "hyperu(-20.25, 21.0, 5.125)",
+                6.675_997_204_154_124e26,
+                2.9e-14,
+            ),
+            (
+                "hyperu(-117.91, -42.0, 0.25)",
+                -4.248_724_055_221_555_7e159,
+                1.5e-13,
+            ),
+            (
+                "hyperu(-43.1, -8.5, 587.0)",
+                1.510_995_973_771_690_5e118,
+                5e-14,
+            ),
+            (
+                "hyperu(-89.0, 1.5, 456.7)",
+                6.282_243_069_033_478e226,
+                2.8e-14,
+            ),
+            (
+                "hyperu(-80.25, 150.0, 900.0)",
+                1.067_810_557_350_822_7e226,
+                9e-14,
+            ),
+            ("hyperu(-124.4, 135.0, 9.2)", f64::NEG_INFINITY, 0.0),
+        ],
+    )
 }
