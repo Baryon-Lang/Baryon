@@ -1,0 +1,392 @@
+"""The models that a `Transform1` to `Transform4` holds and how they are joined (roadmap
+4.2.7.7): `AstroPy` 8.0's `CompoundModel` for models side by side (`&`), fed into one another
+(`|`) and joined by arithmetic, of up to any number of inputs and outputs.
+
+A `Network` is a list of nodes, each a model or two earlier nodes joined, the last one the whole.
+Like the `Tree` of `CompoundModel1D` it has one type however it was built, so a transform grows
+in a loop. A `Tree` runs on one value at a time; a `Network` passes a list of arrays from node to
+node, one for each input or output.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the transforms.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_compound_leaves import Model1D, copied_leaf
+from astrobaryon_models_compound_leaves_2d import Model2D, copied_leaf_2d
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_several import Several
+from astrobaryon_models_text import leaf_text, model_text, parameter_columns
+from astrobaryon_models_tree import (
+    FIX, LEAF, LEAVE, ONE_INPUT, PIPE, POWER, TWO_INPUTS, HeldInput, Tree, operated,
+)
+from astrobaryon_models_undone import undone
+
+# What a node is, beside `PIPE`, `FIX` and the operators of `astrobaryon_models_tree`.
+LINE: Final = 10  # a model of one input
+IMAGE: Final = 11  # a model of two inputs and one output
+SEVERAL: Final = 12  # a model that rearranges or turns coordinates
+HELD: Final = 13  # an input that `fix_inputs` holds
+BESIDE: Final = 14  # the two sides of `&`, each on its own inputs
+
+
+class Node(Struct, Copy):
+    """A model of a network, or two earlier nodes joined."""
+
+    kind: int  # `LINE`, `IMAGE`, `SEVERAL`, `HELD`, `BESIDE`, `PIPE`, `FIX` or an operator
+    left: int  # the node on the left, or where a model is in the list of its kind
+    right: int  # the node on the right, or a model's number, counted from 0 as written
+    inputs: int  # how many inputs it takes
+    outputs: int  # how many values it gives
+
+
+class Network(Struct):
+    """Models joined by `&`, `|` and arithmetic."""
+
+    lines: list[Model1D]  # the models of one input
+    images: list[Model2D]  # the models of two inputs and one output
+    severals: list[Several]  # the models that rearrange or turn coordinates
+    held: list[HeldInput]  # the inputs `fix_inputs` holds
+    nodes: list[Node]  # the models and how they are joined, the whole last
+
+    def copied(self) -> Network:
+        """A copy."""
+        lines: list[Model1D] = []
+        for line in self.lines:
+            lines.append(copied_leaf(line, _numbers(line.fit_parameters())))
+        images: list[Model2D] = []
+        for image in self.images:
+            images.append(copied_leaf_2d(image, _numbers(image.fit_parameters())))
+        severals = [several.copied() for several in self.severals]
+        return Network(lines, images, severals, self.held.copy(), self.nodes.copy())
+
+    def whole(self) -> Node:
+        """The node of the whole network."""
+        return self.nodes[len(self.nodes) - 1]
+
+    def models(self) -> list[Node]:
+        """The nodes that are models, or inputs held, as written from left to right."""
+        return [node for node in self.nodes if _is_model(node.kind)]
+
+    def names(self) -> list[str]:
+        """The parameters' names, each ending in `_` and its model's number where the network
+        joins several, as `AstroPy` names them."""
+        out: list[str] = []
+        models = self.models()
+        for node in models:
+            end = f"_{node.right}" if len(models) > 1 else ""
+            if node.kind == SEVERAL:
+                for several in self.severals[node.left].parameters:
+                    out.append(several.name + end)
+            else:
+                for parameter in self._parameters(node):
+                    out.append(parameter.name + end)
+        return out
+
+    def values(self) -> Array[f64, 1]:
+        """The parameters' numbers in the order of `names`, a matrix's row after row."""
+        out: list[f64] = []
+        for node in self.models():
+            if node.kind == SEVERAL:
+                for several in self.severals[node.left].parameters:
+                    for value in several.values:
+                        out.append(value)
+            else:
+                for parameter in self._parameters(node):
+                    out.append(parameter.value)
+        return Array(out)
+
+    def _parameters(self, node: Node) -> list[Parameter]:
+        """The parameters of the model `node`, none for an input held."""
+        if node.kind == LINE:
+            return self.lines[node.left].fit_parameters()
+        if node.kind == IMAGE:
+            return self.images[node.left].fit_parameters()
+        return []
+
+    def check_inputs(self, given: int):
+        """Stops the program with `AstroPy`'s message where the network does not take the number
+        of inputs `given`."""
+        expected = self.whole().inputs
+        assert given >= expected, f"Missing input arguments - expected {expected}, got {given}"
+        assert given <= expected, f"Too many input arguments - expected {expected}, got {given}"
+
+    def evaluated(self, inputs: list[Array[f64, 1]]) -> list[Array[f64, 1]]:
+        """The network's outputs at points given by one array for each input."""
+        return self._evaluated(len(self.nodes) - 1, inputs, 0)
+
+    def _evaluated(self, at: int, inputs: list[Array[f64, 1]], start: int) -> list[Array[f64, 1]]:
+        """The outputs of node `at`, whose first input is `inputs[start]`."""
+        node = self.nodes[at]
+        if node.kind == LINE:
+            own = _numbers(self.lines[node.left].fit_parameters())
+            return [self.lines[node.left].fit_evaluate(inputs[start], own)]
+        if node.kind == IMAGE:
+            own = _numbers(self.images[node.left].fit_parameters())
+            return [self.images[node.left].fit_evaluate(inputs[start], inputs[start + 1], own)]
+        if node.kind == SEVERAL:
+            return self.severals[node.left].values(inputs, start)
+        if node.kind == FIX:
+            held = self.held[self.nodes[node.right].left]
+            fixed = Array.fill(len(inputs[start]), held.value)
+            if held.axis == 0:
+                return self._evaluated(node.left, [fixed, inputs[start].copy()], 0)
+            return self._evaluated(node.left, [inputs[start].copy(), fixed], 0)
+        left = self._evaluated(node.left, inputs, start)
+        if node.kind == PIPE:
+            return self._evaluated(node.right, left, 0)
+        if node.kind == BESIDE:
+            left.extend(self._evaluated(node.right, inputs, start + self.nodes[node.left].inputs))
+            return left
+        right = self._evaluated(node.right, inputs, start)
+        return [operated(left[k], right[k], node.kind) for k in range(len(left))]
+
+    def inverse(self) -> Raises[Network, RuntimeError]:
+        """The network that gives the inputs back from the outputs: `|` the other way round, and
+        `&` each side on its own.
+
+        # Errors
+
+        Raises `RuntimeError` with `AstroPy`'s message, where `AstroPy` raises
+        `NotImplementedError`, for a model without an inverse and for arithmetic."""
+        return self._inverse(len(self.nodes) - 1)
+
+    def _inverse(self, at: int) -> Raises[Network, RuntimeError]:
+        """`inverse` of node `at`."""
+        node = self.nodes[at]
+        if node.kind == SEVERAL:
+            return several_network(self.severals[node.left].inverse())
+        if node.kind == LINE:
+            back = undone(self.lines[node.left])
+            if back is not None:
+                return Network([back], [], [], [], [Node(LINE, 0, 0, 1, 1)])
+        if node.kind == PIPE:
+            return joined_network(self._inverse(node.right), self._inverse(node.left), PIPE)
+        if node.kind == BESIDE:
+            return joined_network(self._inverse(node.left), self._inverse(node.right), BESIDE)
+        raise RuntimeError(
+            "No analytical or user-supplied inverse transform has been implemented for this model."
+        )
+
+    def text(self) -> str:
+        """What `print` shows, as `AstroPy`'s `Model.__str__` writes it: a single model as itself,
+        several as their expression, each model, and a table of every parameter."""
+        models = self.models()
+        if len(models) == 1 and models[0].kind == SEVERAL:
+            several = self.severals[models[0].left].copied()
+            columns = [parameter.column(parameter.name) for parameter in several.parameters]
+            inputs = _names_text(several.inputs)
+            return model_text(several.name(), inputs, _names_text(several.outputs), [], columns)
+        shown = [f"    [{node.right}]: {self._model_text(node)}" for node in models]
+        last = len(self.nodes) - 1
+        settings = [
+            f"Expression: {self._expression(last)}", "Components: \n" + "\n\n".join(shown),
+        ]
+        return model_text(
+            "CompoundModel", _names_text(self._labels(last, True)),
+            _names_text(self._labels(last, False)), settings, self._columns(models),
+        )
+
+    def _columns(self, models: list[Node]) -> list[list[str]]:
+        """The table's columns, one for each parameter of the numbered `models`."""
+        out: list[list[str]] = []
+        for node in models:
+            if node.kind == SEVERAL:
+                for parameter in self.severals[node.left].parameters:
+                    out.append(parameter.column(f"{parameter.name}_{node.right}"))
+                continue
+            parameters = self._parameters(node)
+            for k in range(len(parameters)):
+                parameters[k].name += f"_{node.right}"
+            out.extend(parameter_columns(parameters))
+        return out
+
+    def _model_text(self, node: Node) -> str:
+        """The model `node` on one line, or the input it holds."""
+        if node.kind == SEVERAL:
+            return self.severals[node.left].text()
+        if node.kind == HELD:
+            held = self.held[node.left]
+            return f"{{'{"x" if held.axis == 0 else "y"}': {held.value}}}"
+        parameters = self._parameters(node)
+        if node.kind == LINE:
+            return leaf_text(self.lines[node.left].__str__(), parameters)
+        return leaf_text(self.images[node.left].__str__(), parameters)
+
+    def _expression(self, at: int) -> str:
+        """How the models of node `at` are joined, such as `[0] & [1] | [2]`: a side joined by a
+        weaker operator is in parentheses, as in `AstroPy`."""
+        node = self.nodes[at]
+        if _is_model(node.kind):
+            return f"[{node.right}]"
+        left = self._expression(node.left)
+        right = self._expression(node.right)
+        if node.kind == FIX:
+            return f"{left} fix_inputs {right}"
+        strength = _strength(node.kind)
+        if _strength(self.nodes[node.left].kind) < strength:
+            left = f"({left})"
+        if _strength(self.nodes[node.right].kind) < strength:
+            right = f"({right})"
+        return f"{left} {_symbol(node.kind)} {right}"
+
+    def _labels(self, at: int, inputs: bool) -> list[str]:
+        """The names of the inputs, or else the outputs, of node `at`, as `AstroPy` gives them."""
+        node = self.nodes[at]
+        if node.kind == LINE:
+            return ["x"] if inputs else ["y"]
+        if node.kind == IMAGE:
+            return ["x", "y"] if inputs else ["z"]
+        if node.kind == SEVERAL:
+            several = self.severals[node.left].copied()
+            return several.inputs.copy() if inputs else several.outputs.copy()
+        if node.kind == PIPE and not inputs:
+            return self._labels(node.right, False)
+        left = self._labels(node.left, inputs)
+        if node.kind == FIX and inputs:
+            left.pop(self.held[self.nodes[node.right].left].axis)
+        if node.kind != BESIDE:
+            return left
+        right = self._labels(node.right, inputs)
+        shared = any([name in right for name in left])
+        out = [name + "0" if shared else name.copy() for name in left]
+        for name in right:
+            out.append(name + "1" if shared else name.copy())
+        return out
+
+
+def several_network(several: Owned[Several]) -> Network:
+    """The network of one model that rearranges or turns coordinates."""
+    node = Node(SEVERAL, 0, 0, len(several.inputs), len(several.outputs))
+    return Network([], [], [several], [], [node])
+
+
+def tree_network[A: Fittable1DModel, B: Fittable2DModel](tree: Tree[A, B]) -> Network:
+    """The network of a compound of one output, or of one model, from its `tree`. Stops the program
+    where the tree holds a model of the program's own, which a network has no list for."""
+    out = Network([], [], [], [], [])
+    open_nodes: list[int] = []  # the nodes not joined yet
+    entered: list[int] = []  # the part each open `FIX` holds, or -1 for a `PIPE`
+    values = tree.values()
+    for step in tree.steps:
+        if step.kind == PIPE or step.kind == FIX:
+            entered.append(step.part if step.kind == FIX else -1)
+            continue
+        if step.kind == LEAF:
+            own = tree.values_of(step.part, values)
+            at = tree.parts[step.part].at
+            kind = tree.parts[step.part].kind
+            assert kind == ONE_INPUT or kind == TWO_INPUTS, (
+                "& joins the library's models, not a model of the program's own"
+            )
+            if kind == ONE_INPUT:
+                out.nodes.append(Node(LINE, len(out.lines), step.part, 1, 1))
+                out.lines.append(copied_leaf(tree.lines[at], own))
+            else:
+                out.nodes.append(Node(IMAGE, len(out.images), step.part, 2, 1))
+                out.images.append(copied_leaf_2d(tree.images[at], own))
+            open_nodes.append(len(out.nodes) - 1)
+            continue
+        part = entered.pop() if step.kind == LEAVE else -1
+        if part >= 0:
+            out.nodes.append(Node(HELD, len(out.held), part, 0, 0))
+            out.held.append(tree.held[tree.parts[part].at])
+            open_nodes.append(len(out.nodes) - 1)
+        right = open_nodes.pop()
+        left = open_nodes.pop()
+        joined = FIX if part >= 0 else (PIPE if step.kind == LEAVE else step.kind)
+        inputs = 1 if part >= 0 else out.nodes[left].inputs
+        out.nodes.append(Node(joined, left, right, inputs, 1))
+        open_nodes.append(len(out.nodes) - 1)
+    return out
+
+
+def joined_network(left: Network, right: Network, kind: int) -> Network:
+    """The network `left kind right`, `kind` being `PIPE`, `BESIDE` or an operator. Stops the
+    program with `AstroPy`'s message where the numbers of inputs and outputs do not fit."""
+    a = left.whole()
+    b = right.whole()
+    if kind == PIPE:
+        assert a.outputs == b.inputs, (
+            f"Unsupported operands for |: None (n_inputs={a.inputs}, n_outputs={a.outputs}) and "
+            f"None (n_inputs={b.inputs}, n_outputs={b.outputs}); n_outputs for the left-hand "
+            "model must match n_inputs for the right-hand model."
+        )
+    elif kind != BESIDE:
+        assert a.inputs == b.inputs and a.outputs == b.outputs, (
+            "Both operands must match numbers of inputs and outputs"
+        )
+    out = left.copied()
+    before = len(out.nodes)
+    models = len(out.models())
+    for node in right.nodes:
+        if node.kind == LINE:
+            at = len(out.lines)
+        elif node.kind == IMAGE:
+            at = len(out.images)
+        elif node.kind == SEVERAL:
+            at = len(out.severals)
+        elif node.kind == HELD:
+            at = len(out.held)
+        else:
+            at = before
+        number = models if _is_model(node.kind) else before
+        out.nodes.append(
+            Node(node.kind, node.left + at, node.right + number, node.inputs, node.outputs)
+        )
+    for line in right.lines:
+        out.lines.append(copied_leaf(line, _numbers(line.fit_parameters())))
+    for image in right.images:
+        out.images.append(copied_leaf_2d(image, _numbers(image.fit_parameters())))
+    for several in right.severals:
+        out.severals.append(several.copied())
+    out.held.extend(right.held)
+    inputs = a.inputs + b.inputs if kind == BESIDE else a.inputs
+    outputs = a.outputs + b.outputs if kind == BESIDE else b.outputs
+    out.nodes.append(Node(kind, before - 1, len(out.nodes) - 1, inputs, outputs))
+    return out
+
+
+def _is_model(kind: int) -> bool:
+    """Whether a node of this kind is a model or an input held, which has a number."""
+    return kind >= LINE and kind <= HELD
+
+
+def _numbers(parameters: list[Parameter]) -> Array[f64, 1]:
+    """The values of `parameters`."""
+    out: Array[f64, 1] = Array.zeros(len(parameters))
+    for k in range(len(parameters)):
+        out[k] = parameters[k].value
+    return out
+
+
+def _names_text(names: list[str]) -> str:
+    """`names` as Python writes them in a tuple, without its parentheses."""
+    shown = [f"'{name}'" for name in names]
+    return shown[0] + "," if len(shown) == 1 else ", ".join(shown)
+
+
+def _symbol(kind: int) -> str:
+    """How the operator `kind` is written."""
+    if kind == PIPE:
+        return "|"
+    if kind == BESIDE:
+        return "&"
+    return "**" if kind == POWER else "+-*/"[kind : kind + 1]
+
+
+def _strength(kind: int) -> int:
+    """How strongly a node of this kind holds its sides together, from 0 for `fix_inputs` to 6
+    for a single model."""
+    if kind == FIX:
+        return 0
+    if kind == PIPE:
+        return 1
+    if kind == BESIDE:
+        return 2
+    if kind == POWER:
+        return 5
+    if _is_model(kind):
+        return 6
+    return 3 if kind <= 1 else 4

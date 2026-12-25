@@ -8,7 +8,9 @@ other functional models: line profiles, power laws, waves, exponentials, star cl
 boxes, disks, rings, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial series
 in one and two dimensions, the black body, tables of values, [splines](#splines), the [halo of dark
 matter](#halos-of-dark-matter) around a galaxy, and compounds: models joined by arithmetic, fed into
-one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives have
+one another or with an input held ([what it holds](#what-it-holds)). Models side by side, rotations and
+other models that give more than one value have a page of their own, [Models that give several
+values](astrobaryon-transforms.md). Values and derivatives have
 AstroPy 8.0.3's bits, but for the five models [accuracy](#accuracy) lists. The fitters that move the
 parameters to fit data, such as `LevMarLSQFitter` and `TRFLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
@@ -706,5 +708,5 @@ into `pow`, which Baryon rounds [correctly](array-functions.md#correct-rounding)
 | `model[i]` of an input `fix_inputs` holds | `submodel(i)` stops the program | It is not a model |
 | `LinearLSQFitter()(Shift(), x, y)` | Does not compile | `Shift` has a term its parameter does not multiply, which `LinearLSQFitter` does not take yet; `Scale` and `Multiply` are fitted |
 | `MyModel() + Gaussian1D()` | `CompoundModel1D(MyModel(...)) + Gaussian1D()` | A model of your own, or a `BlackBody`, is put into a compound first. A compound holds one type of them; `fix_inputs` takes none, and `\|` feeds an image model into one-input models of the library alone. A `BlackBody` gives its plain number, without its unit, inside a compound ([models of your own](#models-of-your-own-in-a-compound)) |
-| `a & b`, `Mapping`, `Identity` | Not provided yet | Models of several outputs wait for JWST and Roman image coordinates, which need them (roadmap 4.2.7.7; the chief designer, 2026-12-23). Call the two models one after the other: `x2 = a(x)`, `y2 = b(y)` |
+| `a & b`, `Mapping`, `Identity`, `Rotation2D`, `AffineTransformation2D` | The same | [Models that give several values](astrobaryon-transforms.md), which has their differences |
 | The other models of `astropy.modeling` | Coming | Such as the rotations and projections, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |
