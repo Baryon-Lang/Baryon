@@ -243,7 +243,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 away again.
 
 [`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, for
-pictures in layers:
+pictures in layers. What it does to a picture is [`images.editing`](image-editing.md), and the program
+is the window around it:
 
 | Control | What it does |
 | --- | --- |

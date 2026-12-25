@@ -189,6 +189,7 @@ pub const BUILTINS: [&str; 79] = [
 /// `re` is roadmap 3.26's regular expressions, named as Python's `re` is. `images` is roadmap
 /// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
 /// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
+/// `images.editing` is roadmap 4.8.71's editor of a picture in layers, with undo.
 /// `images.selections` is roadmap 4.8.13.2's selections.
 /// `images.transforms` is roadmap 4.8.9's transforms and resampling of pictures and astronomical
 /// frames.
@@ -208,7 +209,7 @@ pub const BUILTINS: [&str; 79] = [
 /// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern. `heapq` and `bisect`, a
 /// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's.
 /// `io` is roadmap 4.8.61's file in memory.
-pub const STANDARD_MODULES: [&str; 115] = [
+pub const STANDARD_MODULES: [&str; 116] = [
     "math",
     "random",
     "sys",
@@ -232,6 +233,7 @@ pub const STANDARD_MODULES: [&str; 115] = [
     "images.ImageStat",
     "images.analysis",
     "images.brushes",
+    "images.editing",
     "images.figures",
     "images.fills",
     "images.filters",
