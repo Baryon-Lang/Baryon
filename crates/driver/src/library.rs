@@ -341,6 +341,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_pairs",
     "frame_keys",
     "frame_sums",
+    "frame_text_order",
     "frame_walks",
     "frame_whole",
     "frame_windows",
