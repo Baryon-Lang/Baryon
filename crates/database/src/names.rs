@@ -211,7 +211,7 @@ pub const BUILTINS: [&str; 79] = [
 /// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern. `heapq` and `bisect`, a
 /// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's.
 /// `io` is roadmap 4.8.61's file in memory.
-pub const STANDARD_MODULES: [&str; 118] = [
+pub const STANDARD_MODULES: [&str; 119] = [
     "math",
     "random",
     "sys",
@@ -301,6 +301,7 @@ pub const STANDARD_MODULES: [&str; 118] = [
     "photutils.detection",
     "photutils.centroids",
     "photutils.segmentation",
+    "photutils.simulation",
     "photutils.morphology",
     "photutils.profiles",
     "photutils.psf",
