@@ -22,6 +22,9 @@ each may carry new features as well as fixes.
 
 - `timedelta / timedelta` gives Python's last digit for spans of more than 285 years too
   ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude).
+- `argmax` and `argmin` of an array of dates or spans build, and its `sum`, `prod` and `dot`, which
+  passed the check and stopped the build, are errors that say what to write
+  ([#3373](https://github.com/Baryon-Lang/Baryon/issues/3373), found by Claude).
 
 ## 1.0.0: programs that keep building
 

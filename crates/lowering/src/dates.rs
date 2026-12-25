@@ -246,20 +246,29 @@ impl<'db> Builder<'db> {
         &mut self,
         place: Place,
         smallest: bool,
-        (source, ty, element): (Place, Type<'db>, Dated),
+        of: (Place, Type<'db>, Dated),
         node: NodeId,
     ) {
+        let source = of.0.clone();
+        if let Some(row) = self.dated_extreme_row(smallest, of, node) {
+            let found = source.project(Projection::Index(vec![row]));
+            self.assign(place, Rvalue::Use(Operand::Copy(found)), node);
+        }
+    }
+
+    /// The position of the element that [`dated_extreme`](Self::dated_extreme) gives, as `argmin`
+    /// and `argmax` do. An empty array panics. `None` after a report.
+    pub(crate) fn dated_extreme_row(
+        &mut self,
+        smallest: bool,
+        (source, ty, element): (Place, Type<'db>, Dated),
+        node: NodeId,
+    ) -> Option<Local> {
         let length = self.length(&source, ty, 0, node);
         self.not_empty(&[length], false, node);
-        let Some(ranks) = self.dated_ranks(source.clone(), element, node) else {
-            return;
-        };
+        let ranks = self.dated_ranks(source, element, node)?;
         let arguments = vec![ranks, Place::from(self.held_flag(!smallest, node))];
         let int = self.int_type();
-        let Some(row) = self.dated_call(("extreme_row", Vec::new()), arguments, int, node) else {
-            return;
-        };
-        let found = source.project(Projection::Index(vec![row]));
-        self.assign(place, Rvalue::Use(Operand::Copy(found)), node);
+        self.dated_call(("extreme_row", Vec::new()), arguments, int, node)
     }
 }
