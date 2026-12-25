@@ -3421,6 +3421,11 @@ documentation 3; tests and tools 11. Found by Neon 13, Claude 172.
 
 ### Known issues
 
+- An array of `f32`s whose smallest value is 0.0001 prints as `[1.e-04]` where NumPy prints
+  `[0.0001]`. The value is right (#3388).
+- Two forms pass `baryon check` and then stop the build: `reversed(v)`, `list(enumerate(v))` or
+  `list(zip(v, v))` of a class whose `__getitem__` can raise, in a function that does not say so
+  (#3389), and a line longer than 65,535 characters, as in 0.5.0 (#3381).
 - Loops on a GPU have been tested on Mesa's software driver only, not yet on a graphics card.
 
 ### Coming in future releases
