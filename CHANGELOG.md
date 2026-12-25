@@ -15,6 +15,13 @@ each may carry new features as well as fixes.
   `morphological_gradient` and `morphological_laplace` find edges. All have SciPy's names and give
   its results to the last bit ([reference](docs/reference/ndimage.md), roadmap 3.22.11).
 
+### Fixed
+
+- `sum_labels` and `center_of_mass` of `ndimage` keep a label of -1 apart from the pixels labelled
+  above 0, which both counted as one, and take labels as large as a survey numbers its sources:
+  they needed memory for every number up to the largest label
+  ([#3316](https://github.com/Baryon-Lang/Baryon/issues/3316)).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

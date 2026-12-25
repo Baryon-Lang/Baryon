@@ -12,8 +12,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isnan, nan
 
-from ndimage_measure import check_shapes, pixels_of
-from ndimage_statistics import label_span
+from ndimage_measure import check_shapes, chosen, label_span, pixels_of, renumbered
 from stats_select import unmoved_median
 
 
@@ -34,20 +33,18 @@ def _beyond(value: f64, other: f64, lowest: bool) -> bool:
 
 
 def _extreme(
-    input: Array[f64, 2], labels: Array[int, 2] | None, wanted: int, lowest: bool,
+    input: Array[f64, 2], labels: Array[int, 2] | None, wanted: int | None, lowest: bool,
 ) -> Raises[_Extreme, ValueError]:
     """The lowest pixel labelled `wanted`, or the highest where not `lowest`; of those labelled
-    above 0 for `wanted` -1, and of all without `labels`. The first NaN where there is one, as
+    above 0 for `wanted` None, and of all without `labels`. The first NaN where there is one, as
     NumPy's `min` gives. Raises `ValueError` where no pixel is chosen."""
     if labels is not None:
         check_shapes(input, labels)
     best = _Extreme(0.0, -1, -1)
     for i in range(input.shape[0]):
         for j in range(input.shape[1]):
-            if labels is not None:
-                own = labels[i, j]
-                if own != wanted and not (wanted == -1 and own > 0):
-                    continue
+            if labels is not None and not chosen(labels[i, j], wanted):
+                continue
             value = input[i, j]
             if isnan(value):
                 return _Extreme(value, i, j)
@@ -65,6 +62,9 @@ def _extremes(
     sorting puts it last, and a label no pixel has gives 0 at (0, 0)."""
     check_shapes(input, labels)
     smallest, span = label_span(labels)
+    if span == 0:
+        numbers, places = renumbered(labels, index)
+        return _extremes(input, numbers, places, lowest)
     values = Array.zeros(span)
     rows = Array.fill(span, -1)
     columns = Array.zeros(span, dtype=int)
@@ -111,6 +111,9 @@ def _middles(
     as the highest value. NaN for a label no pixel has. Sorts each label's pixels once."""
     check_shapes(input, labels)
     smallest, span = label_span(labels)
+    if span == 0:
+        numbers, places = renumbered(labels, index)
+        return _middles(input, numbers, places)
     starts = Array.zeros(span + 1, dtype=int)  # where each label's pixels start in `grouped`
     for i in range(labels.shape[0]):
         for j in range(labels.shape[1]):
@@ -138,12 +141,12 @@ def _middles(
 
 def minimum(input: Array[f64, 2]) -> Raises[f64, ValueError]:
     """The lowest of the pixels of `input`, as SciPy's `minimum(input)`."""
-    return _extreme(input, None, 0, True).value
+    return _extreme(input, None, None, True).value
 
 
 def minimum(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
     """The lowest of the pixels with a label above 0. Raises `ValueError` where there are none."""
-    return _extreme(input, labels, -1, True).value
+    return _extreme(input, labels, None, True).value
 
 
 def minimum(input: Array[f64, 2], labels: Array[int, 2], index: int) -> Raises[f64, ValueError]:
@@ -168,12 +171,12 @@ def minimum(
 
 def maximum(input: Array[f64, 2]) -> Raises[f64, ValueError]:
     """The highest of the pixels of `input`, as SciPy's `maximum(input)`."""
-    return _extreme(input, None, 0, False).value
+    return _extreme(input, None, None, False).value
 
 
 def maximum(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
     """The highest of the pixels with a label above 0. Raises `ValueError` where there are none."""
-    return _extreme(input, labels, -1, False).value
+    return _extreme(input, labels, None, False).value
 
 
 def maximum(input: Array[f64, 2], labels: Array[int, 2], index: int) -> Raises[f64, ValueError]:
@@ -209,7 +212,7 @@ def median(input: Array[f64, 2]) -> f64:
 def median(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
     """The median of the pixels with a label above 0. NaN where there are none."""
     check_shapes(input, labels)
-    return _median_of(pixels_of(input, labels, -1))
+    return _median_of(pixels_of(input, labels, None))
 
 
 def median(input: Array[f64, 2], labels: Array[int, 2], index: int) -> Raises[f64, ValueError]:
@@ -236,7 +239,7 @@ def median(
 def minimum_position(input: Array[f64, 2]) -> Raises[tuple[int, int], ValueError]:
     """The row and column of the lowest of the pixels of `input`, as SciPy's
     `minimum_position(input)`."""
-    found = _extreme(input, None, 0, True)
+    found = _extreme(input, None, None, True)
     return (found.row, found.column)
 
 
@@ -245,7 +248,7 @@ def minimum_position(
 ) -> Raises[tuple[int, int], ValueError]:
     """The row and column of the lowest of the pixels with a label above 0. Raises `ValueError`
     where there are none."""
-    found = _extreme(input, labels, -1, True)
+    found = _extreme(input, labels, None, True)
     return (found.row, found.column)
 
 
@@ -276,7 +279,7 @@ def minimum_position(
 def maximum_position(input: Array[f64, 2]) -> Raises[tuple[int, int], ValueError]:
     """The row and column of the highest of the pixels of `input`, as SciPy's
     `maximum_position(input)`."""
-    found = _extreme(input, None, 0, False)
+    found = _extreme(input, None, None, False)
     return (found.row, found.column)
 
 
@@ -285,7 +288,7 @@ def maximum_position(
 ) -> Raises[tuple[int, int], ValueError]:
     """The row and column of the highest of the pixels with a label above 0. Raises `ValueError`
     where there are none."""
-    found = _extreme(input, labels, -1, False)
+    found = _extreme(input, labels, None, False)
     return (found.row, found.column)
 
 
@@ -318,8 +321,8 @@ def extrema(input: Array[f64, 2]) -> Raises[
 ]:
     """The lowest and the highest of the pixels of `input`, as SciPy's `extrema(input)`. Each value
     comes first, then their positions: `low, high, low_at, high_at = extrema(image)`."""
-    low = _extreme(input, None, 0, True)
-    high = _extreme(input, None, 0, False)
+    low = _extreme(input, None, None, True)
+    high = _extreme(input, None, None, False)
     return (low.value, high.value, (low.row, low.column), (high.row, high.column))
 
 
@@ -328,8 +331,8 @@ def extrema(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[
 ]:
     """The lowest and the highest of the pixels with a label above 0. Raises `ValueError` where
     there are none."""
-    low = _extreme(input, labels, -1, True)
-    high = _extreme(input, labels, -1, False)
+    low = _extreme(input, labels, None, True)
+    high = _extreme(input, labels, None, False)
     return (low.value, high.value, (low.row, low.column), (high.row, high.column))
 
 

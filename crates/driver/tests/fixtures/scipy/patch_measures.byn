@@ -1,8 +1,8 @@
 """The measures of labelled patches and the top hats of `ndimage` (roadmap 3.22.11)."""
 
-from ndimage import black_tophat, extrema, label, maximum, maximum_position, mean, median
-from ndimage import minimum, minimum_position, morphological_gradient, morphological_laplace
-from ndimage import standard_deviation, variance, white_tophat
+from ndimage import black_tophat, center_of_mass, extrema, label, maximum, maximum_position, mean
+from ndimage import median, minimum, minimum_position, morphological_gradient, morphological_laplace
+from ndimage import standard_deviation, sum_labels, variance, white_tophat
 
 
 def picture(rows: int, columns: int, seed: int) -> Array[f64, 2]:
@@ -59,6 +59,29 @@ def measure(image: Array[f64, 2]) -> Raises[None, ValueError | IndexError | Runt
         print(lowest[k], highest[k], low_places[k][0], low_places[k][1], high_places[k][0])
 
 
+def number(image: Array[f64, 2], labels: Array[int, 2], listed: list[int]) -> Raises[
+    None, ValueError
+]:
+    """Prints the measures of the patches that `labels` numbers in any way: of all above 0, of
+    each in `listed` alone, and of all in `listed` at once."""
+    print(sum_labels(image, labels), mean(image, labels), variance(image, labels))
+    print(median(image, labels), extrema(image, labels), center_of_mass(image, labels))
+    for one in listed:
+        print(sum_labels(image, labels, one), mean(image, labels, one), median(image, labels, one))
+        print(variance(image, labels, one), extrema(image, labels, one))
+        print(center_of_mass(image, labels, one), maximum_position(image, labels, one))
+    sums = sum_labels(image, labels, listed)
+    means = mean(image, labels, listed)
+    spreads = standard_deviation(image, labels, listed)
+    middles = median(image, labels, listed)
+    centers = center_of_mass(image, labels, listed)
+    lowest, highest, low_places, high_places = extrema(image, labels, listed)
+    for k in range(len(listed)):
+        print(sums[k], means[k], spreads[k], middles[k], centers[k][0], centers[k][1])
+        print(lowest[k], highest[k], low_places[k][0], low_places[k][1], high_places[k][0])
+    print(sum_labels(image, labels, [listed[0], 5, -7])[1], maximum(image, labels, [5, -7])[1])
+
+
 def shown(image: Array[f64, 2]):
     """Prints each pixel of `image`."""
     for i in range(image.shape[0]):
@@ -71,6 +94,12 @@ def main() -> Raises[None, ValueError | IndexError | RuntimeError]:
     measure(picture(23, 31, 5))
     measure(Array([[3.5, 1.0, 0.0, -2.0]]))
     print(mean(Array([[1.0, 2.0], [4.0, 9.0]]), Array([[-3, -3], [7, 0]]), [-3, 7, 0, 5]))
+    # Labels below 0, among them -1, and labels far apart, as a survey numbers its sources.
+    image = picture(4, 5, 3) + Array.arange(20).reshape((4, 5)) * 0.01
+    below = Array([[-1, -1, 2, 2, 0], [-1, 3, 3, 2, 0], [-2, -2, 3, -1, 1], [1, 1, 0, 0, -1]])
+    number(image, below, [-1, 2, -2, 0, 3, 1])
+    number(image, below * 4000000000, [-4000000000, 8000000000, 0, 12000000000])
+    number(image, below * 2000000000000000000, [2000000000000000000, -4000000000000000000])
     image = picture(7, 9, 11)
     plus = Array([[0, 1, 0], [1, 1, 1], [0, 1, 0]]) != 0
     hill = Array([[0.0, 10.0, 0.0], [10.0, 25.0, 10.0]])

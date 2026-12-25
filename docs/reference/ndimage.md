@@ -299,10 +299,10 @@ and `sum_labels`, and 200 of `spline_filter`, `map_coordinates`, `zoom` and `aff
 of every order. `crates/driver/tests/build/ndimage.rs` runs the same calls and compares every
 value bit for bit, then checks 21 of SciPy's error messages word for word.
 [`record_everyday.py`](../../crates/driver/tests/fixtures/ndimage/record_everyday.py) adds 400 cases,
-20 of each function of roadmap 3.22.4.
-[`patch_measures.byn`](../../crates/driver/tests/fixtures/scipy/patch_measures.byn) runs in both
-languages and compares 3,958 lines of the measures of patches and the top hats, to the last bit. SciPy repeats their dilations with `brute_force=True`, and
+20 of each function of roadmap 3.22.4. SciPy repeats their dilations with `brute_force=True`, and
 filters their lines as images of one row, for the reasons in the table above.
+[`patch_measures.byn`](../../crates/driver/tests/fixtures/scipy/patch_measures.byn) runs in both
+languages and compares 4,027 lines of the measures of patches and the top hats, to the last bit.
 
 The filters and the interpolation are SciPy's C code step for step, in its order, so the sums round
 as SciPy's do on every processor. The Gaussian weights and the spline poles go through `exp`, `pow`

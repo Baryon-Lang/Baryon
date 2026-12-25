@@ -12,19 +12,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import nan, sqrt
 
-from ndimage_measure import check_shapes, pixels_of
-
-
-def label_span(labels: Array[int, 2]) -> tuple[int, int]:
-    """The smallest number in `labels`, or 0 where none is below it, and how many whole numbers
-    there are from it to the largest."""
-    smallest = 0
-    largest = 0
-    for i in range(labels.shape[0]):
-        for j in range(labels.shape[1]):
-            smallest = min(smallest, labels[i, j])
-            largest = max(largest, labels[i, j])
-    return (smallest, largest - smallest + 1)
+from ndimage_measure import check_shapes, label_span, pixels_of, renumbered
 
 
 def _mean_of(values: Array[f64, 1]) -> f64:
@@ -45,6 +33,9 @@ def _moments(
     a label no pixel has."""
     check_shapes(input, labels)
     smallest, span = label_span(labels)
+    if span == 0:
+        numbers, places = renumbered(labels, index)
+        return _moments(input, numbers, places, squared)
     counts = Array.zeros(span)
     means = Array.zeros(span)
     for i in range(labels.shape[0]):
@@ -78,7 +69,7 @@ def mean(input: Array[f64, 2]) -> f64:
 def mean(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
     """The mean of the pixels with a label above 0. NaN where there are none."""
     check_shapes(input, labels)
-    return _mean_of(pixels_of(input, labels, -1))
+    return _mean_of(pixels_of(input, labels, None))
 
 
 def mean(
@@ -113,7 +104,7 @@ def variance(input: Array[f64, 2]) -> f64:
 def variance(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
     """The variance of the pixels with a label above 0. NaN where there are none."""
     check_shapes(input, labels)
-    return _variance_of(pixels_of(input, labels, -1))
+    return _variance_of(pixels_of(input, labels, None))
 
 
 def variance(
@@ -148,7 +139,7 @@ def standard_deviation(input: Array[f64, 2]) -> f64:
 def standard_deviation(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
     """The standard deviation of the pixels with a label above 0. NaN where there are none."""
     check_shapes(input, labels)
-    return sqrt(_variance_of(pixels_of(input, labels, -1)))
+    return sqrt(_variance_of(pixels_of(input, labels, None)))
 
 
 def standard_deviation(
