@@ -11,6 +11,7 @@
 
 use crate::builder::Builder;
 use crate::frames::erase;
+use mir::Argument;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Signature, Type, TypeDb, TypeKind};
 
@@ -153,6 +154,37 @@ impl<'db> Builder<'db> {
                 tree.children_with(bases, Role::Item)
                     .any(|base| tree.text(base, file.source(self.db).text()) == "Protocol")
             })
+    }
+
+    /// Drops the arguments that the call `node` leaves out at the end of `passed`, when `item` is a
+    /// trait's method: which default each takes is known once the type that implements the trait
+    /// is, so they are added there (`monomorphize::extra_defaults`, issue #2729). False, with an
+    /// error, when the call leaves one out before an argument it gives by name,
+    /// `shape.area(unit=2)`: such a call is lowered for each instance instead.
+    pub(crate) fn leave_out_defaults(
+        &mut self,
+        item: Item<'db>,
+        passed: &mut Vec<Option<Argument<'db>>>,
+        node: NodeId,
+    ) -> bool {
+        if !self.is_of_trait(item) {
+            return true;
+        }
+        let last = passed.iter().rposition(Option::is_some);
+        passed.truncate(last.map_or(0, |last| last + 1));
+        let Some(skipped) = passed.iter().position(Option::is_none) else {
+            return true;
+        };
+        if let Declaration::Function(signature) = &self.db.declaration(item).declaration
+            && let Some(parameter) = signature.parameters.get(skipped)
+        {
+            let what = format!(
+                "a call through a trait that leaves out `{}` but gives an argument after it",
+                parameter.name
+            );
+            self.unsupported(node, &what);
+        }
+        false
     }
 
     /// The types of the fields of the struct `item`, in declaration order, as the struct type

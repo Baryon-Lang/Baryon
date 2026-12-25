@@ -479,59 +479,6 @@ error: `run` needs `T` to be a `Sub`, found `A | B`
     );
 }
 
-/// A default of a trait's method is that of the type that implements it: a method without one is
-/// refused where the trait is named, and a call through the trait leaves out no argument before
-/// one it gives.
-#[test]
-fn a_default_of_a_trait_is_the_implementing_types_own() {
-    let program = "
-class Shape(Protocol):
-    def area(self, scale: i64 = 2, *, high: i64 = 1) -> i64: ...
-
-    def make(size: i64 = 1, more: i64 = 2) -> i64: ...
-
-
-class Dot(Struct, Shape):
-    def area(self, scale: i64, *, high: i64 = 1) -> i64:
-        return scale * high
-
-    def make(size: i64 = 1, more: i64 = 2) -> i64:
-        return size + more
-
-
-def through[T: Shape](shape: T) -> i64:
-    return shape.area(high=3) + T.make(more=3) + shape.area(3, high=2) + T.make()
-";
-    assert_eq!(
-        check(&[("main.byn", program)]),
-        "\
-error: `area` is called through a trait without `scale`, but with an argument after it
-  --> main.byn:16:12
-   |
-16 |     return shape.area(high=3) + T.make(more=3) + shape.area(3, high=2) + T.make()
-   |            ^^^^^^^^^^^^^^^^^^ `scale` is left out
-   = note: the default of `scale` is that of the type that implements the trait; give `scale` here too, or leave out every argument after it
-
-error: `make` is called through a trait without `size`, but with an argument after it
-  --> main.byn:16:33
-   |
-16 |     return shape.area(high=3) + T.make(more=3) + shape.area(3, high=2) + T.make()
-   |                                 ^^^^^^^^^^^^^^ `size` is left out
-   = note: the default of `size` is that of the type that implements the trait; give `size` here too, or leave out every argument after it
-
-error: `Dot.area` has no default for `scale`, which `area` in the trait `Shape` has
- --> main.byn:7:19
-  |
-7 | class Dot(Struct, Shape):
-  |                   ^^^^^ the trait is named here
- ::: main.byn:8:9
-  |
-8 |     def area(self, scale: i64, *, high: i64 = 1) -> i64:
-  |         ---- defined here
-  = note: a call through the trait may leave `scale` out and takes the default of `Dot.area`: give it one"
-    );
-}
-
 /// A value called through its trait's `__call__` is changed by it when the receiver is `InOut`,
 /// so a read-only parameter is refused and so is a loop whose iterations all change it
 /// (issue #2903).

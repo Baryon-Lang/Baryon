@@ -495,42 +495,7 @@ impl<'db> Body<'db> {
         if let Some(call) = self.typed.calls.get_mut(&Key(node)) {
             call.type_arguments = vec![base];
         }
-        self.skipped_default(node, callee, &signature);
         returns
-    }
-
-    /// Reports a default that the call `node` of a trait's method leaves out before an argument it
-    /// gives by name, `shape.area(unit=2)`. The type that implements the trait has the default,
-    /// and only those at the end can be added once it is known.
-    pub(super) fn skipped_default(
-        &mut self,
-        node: NodeId,
-        callee: &str,
-        signature: &Signature<'db>,
-    ) {
-        let Some(call) = self.typed.calls.get(&Key(node)) else {
-            return;
-        };
-        let given = &call.arguments;
-        let last = given.iter().rposition(Option::is_some).unwrap_or(0);
-        let skipped = given[..last].iter().position(Option::is_none);
-        let Some(parameter) = skipped.and_then(|skipped| signature.parameters.get(skipped)) else {
-            return;
-        };
-        let name = &parameter.name;
-        let message = format!(
-            "`{callee}` is called through a trait without `{name}`, but with an argument after it"
-        );
-        let hint = format!(
-            "the default of `{name}` is that of the type that implements the trait; give `{name}` \
-             here too, or leave out every argument after it"
-        );
-        self.lowerer.error(
-            node,
-            &message,
-            &format!("`{name}` is left out"),
-            Some(&hint),
-        );
     }
 
     /// Checks the arguments of the call of `name` on `base`, a type with no methods, then

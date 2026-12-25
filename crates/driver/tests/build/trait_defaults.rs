@@ -4,6 +4,7 @@
 //! (issue #2903). The checker's messages are tested in `tests/traits.rs`.
 
 use super::collections::prints_soundly;
+use super::{baryon_build, package, stderr};
 use std::io;
 
 /// Defaults that differ between the trait and the types that implement it: numbers, text, a
@@ -18,6 +19,98 @@ fn a_method_called_through_a_trait_takes_its_own_defaults() -> io::Result<()> {
         include_str!("../fixtures/traits/defaults.txt"),
     )
 }
+
+/// An argument given by name after some that are left out: each default left out is still that of
+/// the type that implements the trait, and what an unused default would own is never made.
+#[test]
+fn an_argument_by_name_follows_defaults_left_out() -> io::Result<()> {
+    let printed = "sq\ndrop sq\ngiven\ndrop given\n".to_owned() + &"sq\ndrop sq\n".repeat(6);
+    prints_soundly("trait-defaults-named", NAMED, &(printed + "551\n"))
+}
+
+/// The program of [`an_argument_by_name_follows_defaults_left_out`].
+const NAMED: &str = "\
+class Noisy(Struct):
+    name: str
+
+    def __del__(self: InOut[Self]):
+        print(\"drop\", self.name)
+
+
+class Shape(Protocol):
+    def area(self, scale: int = 2, *, high: int = 1, what: Owned[Noisy] = Noisy(\"t\"), k: int = 0) -> int: ...
+
+
+class Sq(Struct, Shape):
+    n: int
+
+    def area(self, scale: int = 5, *, high: int = 10, what: Owned[Noisy] = Noisy(\"sq\"), k: int = 7) -> int:
+        print(what.name)
+        return self.n * scale * high + k
+
+
+def use[T: Shape](shape: T, xs: list[T]) -> int:
+    total = shape.area(high=3) + shape.area(what=Noisy(\"given\")) + shape.area(k=1) + shape.area()
+    for x in xs:
+        total += x.area(k=x.area(2))
+    return total
+
+
+def main():
+    print(use(Sq(1), [Sq(2), Sq(3)]))
+";
+
+/// A type whose method has no default where the trait's has one is a mistake only where a call
+/// through the trait leaves that argument out: the build says so there, and a program without such
+/// a call builds.
+#[test]
+fn a_default_the_implementing_type_lacks_is_reported_where_it_is_left_out() -> io::Result<()> {
+    prints_soundly("trait-defaults-given", &lacking("4, 1"), "4\n")?;
+    let directory = package("trait-defaults-lacking", &[("main.byn", &lacking(""))])?;
+    let (output, _) = baryon_build(&directory)?;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stderr(&output), LACKING);
+    Ok(())
+}
+
+/// A program that calls `area` through the trait with `arguments`, where `Dot.area` has no default
+/// for `scale`.
+fn lacking(arguments: &str) -> String {
+    format!(
+        "\
+class Shape(Protocol):
+    def area(self, scale: int = 2, high: int = 1) -> int: ...
+
+
+class Dot(Struct, Shape):
+    def area(self, scale: int, high: int = 1) -> int:
+        return scale * high
+
+
+def through[T: Shape](shape: T) -> int:
+    return shape.area({arguments})
+
+
+def main():
+    print(through(Dot()))
+"
+    )
+}
+
+/// What the build prints for `lacking("")`.
+const LACKING: &str = "\
+error: this call leaves out `scale`, which has no default in `Dot`
+  --> main.byn:11:12
+   |
+11 |     return shape.area()
+   |            ^^^^^^^^^^^^ `scale` is left out
+  ::: main.byn:6:9
+   |
+ 6 |     def area(self, scale: int, high: int = 1) -> int:
+   |         ---- defined here
+   = note: a call through a trait takes the defaults of the type that implements it: give `scale` a default there, or give the argument here
+
+";
 
 /// A value called by position, by name and with a whole number for its float, in a parallel loop
 /// that only reads it, from a list and once `None` is ruled out; and one that its call changes,
