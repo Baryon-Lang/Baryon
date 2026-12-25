@@ -468,6 +468,12 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/spatial-triangles.md#distances), roadmap 3.22.12).
 - `z += e` and `z -= e` in a `prange` loop work when `z` is a complex number, on the processor and
   on a GPU, where the build stopped.
+- **Twelve more of scikit-image's functions** in
+  [`images.analysis`](docs/reference/image-analysis.md), with its results: `radon` and `iradon`
+  make a CT scanner's projections and the picture back from them, `richardson_lucy` takes out a
+  known blur, `profile_line` reads the brightness along a line, `perimeter`, `perimeter_crofton`
+  and `euler_number` measure a whole mask, and `centroid`, `moments`, `moments_central`,
+  `moments_normalized` and `moments_hu` say where a shape is and how it spreads (roadmap 4.8.67).
 
 ## 1.0.0: programs that keep building
 

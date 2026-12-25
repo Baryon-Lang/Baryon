@@ -1,0 +1,104 @@
+"""What the functions for moments, outlines, lines, projections and deconvolution refuse, and
+settings at the ends of their range."""
+
+from math import inf, nan
+
+from images.analysis import (
+    centroid, euler_number, iradon, moments, moments_central, moments_hu, moments_normalized,
+    perimeter, perimeter_crofton, profile_line, radon, richardson_lucy,
+)
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, RuntimeError | ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    mask = image > 0.0
+    empty: Array[f64, 2] = Array.zeros((0, 3))
+    match case:
+        case 0:
+            moments(empty)
+        case 1:
+            moments(image, -1)
+        case 2:
+            moments(image, 1001)
+        case 3:
+            moments_central(image, spacing=(1.0, nan))
+        case 4:
+            moments_normalized(moments(image, 2), 3)
+        case 5:
+            moments_hu(moments(image, 2))
+        case 6:
+            perimeter(mask, 6)
+        case 7:
+            perimeter_crofton(mask, 3)
+        case 8:
+            euler_number(mask, 3)
+        case 9:
+            profile_line(empty, (0.0, 0.0), (1.0, 1.0))
+        case 10:
+            profile_line(image, (0.0, nan), (1.0, 1.0))
+        case 11:
+            profile_line(image, (0.0, 0.0), (1.0, 1.0), linewidth=0)
+        case 12:
+            profile_line(image, (0.0, 0.0), (9.0e8, 1.0), linewidth=1000)
+        case 13:
+            profile_line(image, (0.0, 0.0), (1.0, 1.0), order=6)
+        case 14:
+            profile_line(image, (0.0, 0.0), (1.0, 1.0), mode="round")
+        case 15:
+            radon(empty)
+        case 16:
+            radon(image, Array([0.0, inf]))
+        case 17:
+            radon(image, Array.zeros(0))
+        case 18:
+            iradon(empty)
+        case 19:
+            iradon(image, Array([0.0, 1.0]))
+        case 20:
+            iradon(image, filter_name="box")
+        case 21:
+            iradon(image, interpolation="square")
+        case 22:
+            iradon(image, output_size=0)
+        case 23:
+            iradon(image, output_size=9000000000000000000)
+        case 24:
+            iradon(Array.ones((2, 3)), interpolation="cubic", circle=False, output_size=3)
+        case 25:
+            richardson_lucy(image, empty)
+        case 26:
+            richardson_lucy(empty, image)
+        case _:
+            richardson_lucy(image, image, -1)
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((9, 12))
+    image[4, 5] = 2.0
+    for case in range(28):
+        try:
+            refused(case, image)
+            print(case, "passed")
+        except ValueError as error:
+            print(case, error)
+        except RuntimeError as error:
+            print(case, error)
+
+    # An empty mask has no outline, dark ground no middle, and one pixel is a picture.
+    nothing = image > 9.0
+    print(perimeter(nothing), perimeter_crofton(nothing), euler_number(nothing))
+    print(centroid(nothing), moments(image, 0), moments_central(image, order=0))
+    one: Array[f64, 2] = Array.ones((1, 1))
+    print(perimeter(one > 0.0), euler_number(one > 0.0), profile_line(one, (0.0, 0.0), (0.0, 3.0)))
+    print(radon(one, Array([30.0])), radon(one, Array([30.0]), False).shape)
+    print(iradon(one).shape, iradon(one, circle=False, output_size=2).shape)
+    print((richardson_lucy(image, one, 0) == 0.5).all(), richardson_lucy(image, one, 3)[4, 5])
+    print(richardson_lucy(image, one, 3, clip=False)[4, 5])
+
+    # A projection that holds NaN or infinity reaches the pixels in its range, by every way between.
+    for value in [nan, inf]:
+        damaged: Array[f64, 2] = Array.ones((8, 4))
+        damaged[2, 1] = value
+        for way in ["linear", "cubic"]:
+            back = iradon(damaged, interpolation=way)
+            print(way, (back != back).sum(), back[0, 0])

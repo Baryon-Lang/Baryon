@@ -1,0 +1,56 @@
+"""Blur taken out of pictures for the `images.analysis` module (roadmap 4.8.67): scikit-image
+0.26.0's `richardson_lucy` (Richardson, "Bayesian-based iterative method of image restoration",
+Journal of the Optical Society of America 62, 1972; Lucy, "An iterative technique for the
+rectification of observed distributions", Astronomical Journal 79, 1974).
+
+Internal to the standard library: `images.analysis` re-exports the public name. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from images_analysis_levels import checked_pixels
+from signal_convolution import convolve
+
+
+def richardson_lucy(
+    image: Array[f64, 2], psf: Array[f64, 2], num_iter: int = 50, clip: bool = True,
+    filter_epsilon: f64 | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` as it was before each point of it was spread to the shape `psf`, a small picture
+    whose numbers add up to 1, such as a star seen through the same telescope. Every one of
+    `num_iter` rounds makes it sharper, and noise stronger too: 10 to 50 suit most pictures.
+
+    With `clip` the result is held within -1 and 1; without it any range of brightness will do,
+    such as counts of photons. Where the blurred estimate is below `filter_epsilon` the picture is
+    taken as 0, which keeps dark ground from growing noise. Bytes are given as
+    `img_as_float(image)`.
+
+    Raises `ValueError` for a picture or a `psf` without a pixel and a `num_iter` below 0. Cost:
+    two convolutions for each round, by Fourier transforms for a `psf` of more than 64 pixels."""
+    checked_pixels(image.shape[0], image.shape[1])
+    checked_pixels(psf.shape[0], psf.shape[1])
+    if num_iter < 0:
+        raise ValueError(f"num_iter must be 0 or more, not {num_iter}")
+    rows, columns = image.shape
+    turned = psf.copy()
+    for i in range(psf.shape[0]):
+        for j in range(psf.shape[1]):
+            turned[i, j] = psf[psf.shape[0] - 1 - i, psf.shape[1] - 1 - j]
+    least = 0.0 if filter_epsilon is None else filter_epsilon
+    result: Array[f64, 2] = Array.fill((rows, columns), 0.5)
+    for _ in range(num_iter):
+        share = convolve(result, psf, "same")
+        for i in range(rows):
+            for j in range(columns):
+                blurred = share[i, j] + 1.0e-12  # so that nothing is divided by 0
+                dark = least != 0.0 and blurred < least
+                share[i, j] = 0.0 if dark else image[i, j] / blurred
+        result *= convolve(share, turned, "same")
+    if clip:
+        for i in range(rows):
+            for j in range(columns):
+                if result[i, j] > 1.0:
+                    result[i, j] = 1.0
+                if result[i, j] < -1.0:
+                    result[i, j] = -1.0
+    return result
