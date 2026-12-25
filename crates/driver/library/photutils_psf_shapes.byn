@@ -9,7 +9,7 @@ is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, exp, hypot, isinf, isnan, log, pi, pow, sin, sqrt
 
-from astrobaryon_models_radial import AIRY_ZERO_OVER_PI
+from astrobaryon_models_airy import AIRY_ZERO_OVER_PI
 from photutils_psf_profile import DEGREE, GAUSSIAN_FWHM_TO_SIGMA, PointProfile
 from special_bessel_jy import j0, j1
 
