@@ -5,7 +5,8 @@ It is internal to the standard library: `byplot` and the files under it import i
 cannot, so a program's own `axes_fields.byn` is never hidden by it.
 
 `byplot`'s `Axes` embeds an `AxesFields`, which embeds the `AxesContours` of contour
-lines, which embeds the `AxesMarks` of lines, titles, ranges and ticks.
+lines, which embeds the `AxesBars` of bars, which embeds the `AxesMarks` of lines, titles, ranges
+and ticks.
 """
 
 from artist import Artist, Colorbar, Image, Kind, check_alpha
