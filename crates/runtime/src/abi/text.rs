@@ -396,7 +396,7 @@ pub unsafe extern "C" fn baryon_rt_text_finish(builder: *mut TextBuilder) -> Own
 
 /// The owned `str` of `text`, in the memory it was built in, cut to its length, so no byte is
 /// copied, except of a text short enough for a [`SMALLEST_BLOCK`] built in a larger one. One built
-/// in the smallest block keeps it whole. Rust's strings and [`memory`](crate::memory) share the
+/// in the smallest block keeps it whole. Rust's strings and [`memory`] share the
 /// system allocator, so a drop frees either's.
 pub(super) fn handed_over(text: String) -> OwnedText {
     handed_over_bytes(text.into_bytes())
