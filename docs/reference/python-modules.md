@@ -245,7 +245,7 @@ refuses, with the `kind` that says why.
 | `copytree` goes on past a file it cannot copy, then raises an error listing all | It stops at the first | One error, raised where it happened |
 | `copytree(symlinks=True)` and `move` to another disk keep when a link was made | The new link has the time it was made | Few programs read it |
 | `copyfile(a, a)` raises `SameFileError` | It raises `OSError`; the file stays as it was | `OSError` is the one error of files |
-| `rmtree("link/")`, with a `/` after a link, empties the folder the link names, then raises | It raises and removes nothing | What a link names may be anywhere |
+| `rmtree("link/")` and `rmtree("link/.")` empty the folder the link names, then raise, and `rmtree(".")` empties the folder the program runs in | It raises and removes nothing | What a link names may be anywhere |
 | `move` of a file to another disk, onto a link to a file, writes to what the link names | It replaces the link | So does a move on one disk, in Python too |
 | `rmtree(path, ignore_errors=True)` goes on past what it cannot remove | It ends there, and raises nothing | |
 | `ignore_patterns("*.tmp")` | Not built | It gives a function that holds data; write the `lambda` above |

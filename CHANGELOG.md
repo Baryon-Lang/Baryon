@@ -15,6 +15,10 @@ each may carry new features as well as fixes.
 
 ### Fixed
 
+- **`shutil.rmtree` of a path that ends in `.` or `..` removes nothing.** `rmtree("link/.")` emptied
+  the folder that the link names, and `rmtree(".")` the one the program runs in, before they
+  raised, as in Python. Found by Claude in a review
+  ([#3270](https://github.com/Baryon-Lang/Baryon/issues/3270)).
 - **`shutil.rmtree("link/")` removes nothing.** With a `/` after a symbolic link it emptied the
   folder that the link names, as Python does. `shutil.move` to another disk no longer writes a file
   through a link at its destination, and refuses to move a folder into itself; `copy` of a named
