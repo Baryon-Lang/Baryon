@@ -154,7 +154,8 @@ pub const BUILTINS: [&str; 79] = [
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
 /// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, with
-/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes, named as
+/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes and
+/// `astrobaryon.visualization.wcsaxes.frame` the shapes of their frame, named as
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
 /// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
 /// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
@@ -208,7 +209,7 @@ pub const BUILTINS: [&str; 79] = [
 /// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern. `heapq` and `bisect`, a
 /// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's.
 /// `io` is roadmap 4.8.61's file in memory.
-pub const STANDARD_MODULES: [&str; 115] = [
+pub const STANDARD_MODULES: [&str; 116] = [
     "math",
     "random",
     "sys",
@@ -287,6 +288,7 @@ pub const STANDARD_MODULES: [&str; 115] = [
     "astrobaryon.wcs.utils",
     "astrobaryon.visualization",
     "astrobaryon.visualization.wcsaxes",
+    "astrobaryon.visualization.wcsaxes.frame",
     "astrobaryon.nddata",
     "astrobaryon.timeseries",
     "photutils.datasets",

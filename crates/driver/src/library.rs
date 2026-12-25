@@ -709,6 +709,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "os",
     "os.path",
     "os_files",
+    "oval",
     "parquet_lz4",
     "parquet_snappy",
     "patches",

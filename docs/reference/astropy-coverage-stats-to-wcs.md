@@ -280,7 +280,7 @@ first part says what each status means and how the list is checked.
 | `CoordinateHelper` | Mapped | [`CoordinateHelper`](astrobaryon-sky-axes.md#the-two-coordinates), an element of `ax.coords` |
 | `CoordinateTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `CurvedTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `EllipticalFrame` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `EllipticalFrame` | Mapped | [`EllipticalFrame`](astrobaryon-sky-axes.md#maps-of-the-whole-sky) |
 | `HistEqStretch` | Mapped | [`HistEqStretch`](astrobaryon-visualization.md) |
 | `ImageNormalize` | Mapped | [`ImageNormalize`](astrobaryon-visualization.md) |
 | `LinearMapping` | Mapped | [`LinearMapping`](astrobaryon-visualization.md#colour-images) |
@@ -297,7 +297,7 @@ first part says what each status means and how the list is checked.
 | `PowerDistStretch` | Mapped | [`PowerDistStretch`](astrobaryon-visualization.md) |
 | `PowerStretch` | Mapped | [`PowerStretch`](astrobaryon-visualization.md) |
 | `Quadrangle` | Mapped | [`Quadrangle`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
-| `RectangularFrame` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `RectangularFrame` | Mapped | [`RectangularFrame`](astrobaryon-sky-axes.md#maps-of-the-whole-sky) |
 | `RectangularFrame1D` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `SimpleNorm` | Mapped | [`SimpleNorm`](astrobaryon-visualization.md) |
 | `SinhStretch` | Mapped | [`SinhStretch`](astrobaryon-visualization.md) |
