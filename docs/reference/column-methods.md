@@ -209,11 +209,12 @@ For a column of `n` rows, `shift`, `diff`, `pct_change`, `ffill`, `between`, the
 and `ewm` are one pass. A window's sum, extreme, spread or count takes two to four passes whatever
 its length, and a window's median a search in the sorted window for each row. `rank` sorts the
 column. Inside groups the rows are first put in the order of their groups, on every core, and the
-result is put back.
+result is put back. `transform` by one key, or by several that it numbers first, needs no such
+order: it reduces the groups and then gives each row the value of its group, one pass each.
 
 On a million rows and four cores, in release builds, against pandas 3.1.2: `rank` takes 25 ms and
 pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `ewm(span=20).mean()` 8 and 14,
-`interpolate` 2.2 and 23.5, and `transform("mean")` 16 and 16. pandas is faster at `shift` (0.8 ms,
+`interpolate` 2.2 and 23.5, and `transform("mean")` 4.8 and 18. pandas is faster at `shift` (0.8 ms,
 1.3 here), at `diff` (1.1 and 2.2), and at `ffill` and `cumsum` inside groups (9 and 14 ms, 21 and
 22 here), where it needs no order of the rows.
 
