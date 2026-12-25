@@ -35,6 +35,12 @@ each may carry new features as well as fixes.
   before. On one core a picture of 24 million pixels takes 0.7 s in `motion_blur` with a length of
   20 where it took 18, and 1.4 s in `lens_blur` with a radius of 8 where it took 19, with a small
   part of the memory ([Cost](docs/reference/image-blurs.md#cost), roadmap 4.8.104).
+- **Saving PNG files, and `zlib.compress`**, with the same bytes as before. On one core a photograph
+  of 24 million pixels is saved as PNG in 2.6 s where it took 13, and as TIFF in 3.6 s where it took
+  4.8. `zlib.compress` takes 47 ms for 1.3 MB of text where it took 72, and so gain `gzip` and the
+  FITS, HDF5 and NetCDF files that are compressed with it. A debug build saves PNG files 3 times as
+  fast, but compresses text up to a sixth slower ([Cost](docs/reference/images.md#cost), roadmap
+  4.8.107).
 
 ### What may need a change in your program
 

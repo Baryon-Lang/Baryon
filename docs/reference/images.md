@@ -910,9 +910,9 @@ once, so `max_pixels` counts the pixels of all together.
 A picture takes its samples and nothing more: 72 MB for 24 million 8-bit RGB pixels, twice that in
 16 bits and four times in float. `to_array`, `fromarray` and `convert` make a copy, in one pass.
 
-A photograph of that size takes about 0.9 seconds to open and 5 to save on 4 cores, where Pillow
-takes 0.6 and 9 ([the benchmark](../../bench/images/README.md)). Saving uses every core: on one it
-takes about 21 seconds. `compress_level=1` is faster and gives a larger file.
+A photograph of that size takes about 0.6 seconds to open and 1 to save as PNG on 4 cores, where
+Pillow takes 0.4 and 8 ([the benchmark](../../bench/images/README.md)). Saving uses every core: on
+one it takes about 2.7 seconds. `compress_level=1` is faster and gives a larger file.
 
 Shrinking it to 1500 by 1000 takes 0.12 seconds with `BICUBIC` and 0.17 with `LANCZOS` on 4 cores,
 and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with `BICUBIC`.

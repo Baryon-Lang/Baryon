@@ -72,9 +72,10 @@ A `level` outside -1 to 9, or a `wbits` outside the forms above, raises `OSError
 `INVALID_DATA` and Python's message, `Bad compression level`.
 
 **Cost.** One pass over `data`, with a search at each position that grows with the level: at
-most 4 earlier positions at level 1, 128 at level 6 and 4096 at level 9. Level 6 takes about 2.2
-times as long as C zlib; making it faster is a later roadmap step. Memory is the output plus
-256 KiB of tables.
+most 4 earlier positions at level 1, 128 at level 6 and 4096 at level 9. Where those searches turn
+out long, positions that share only three bytes are passed over, with the same result. In a release
+build level 6 took 1.2 to 1.3 times as long as C zlib on 1.3 MB of text and 6 MB of pixels. Memory
+is the output, a copy of `data` and up to 512 KiB of tables.
 
 ### `zlib.decompress`
 

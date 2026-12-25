@@ -1,0 +1,234 @@
+"""Internal file of `zlib` (decision 0049): finds the matches of its DEFLATE encoder, the longest
+earlier runs of the same bytes, with hash chains. A program cannot import this file.
+"""
+
+_SHORT: Final = 8  # up to so many positions, a chain of three bytes is walked as zlib does
+
+
+class Chains(Struct):
+    """The earlier positions that a match may start at, newest first, in chains by zlib's hash of
+    three bytes, and once those prove long, also in chains by a hash of `wide` bytes.
+
+    zlib walks its chains for a fixed number of steps. In a photograph most of those lead to
+    positions that share three bytes and no more. The wide chains leave such positions out, and
+    the ranks tell how many steps zlib would have taken to a position, so that the same matches
+    are found sooner. For data whose chains are short, as noise and long runs have them, the wide
+    ones would cost more than they save, so `longest` counts the steps and `widen` adds them.
+
+    `steps`, `ranks` and `wide_steps` hold one entry for each of the last `mask` + 1 positions."""
+
+    heads: Array[i32, 1]  # the newest position of each hash of three bytes plus one, or 0
+    mask: int  # 32767, or less for short data: one less than a power of 2
+    steps: Array[u16, 1]  # how far back the next older position is, 0 for none in reach
+    walked: int  # the steps that `longest` took so far without wide chains
+    wide: int  # 4 or 6
+    widened: bool  # whether the arrays below are in use
+    ranks: Array[i32, 1]  # how many positions of its chain came before, of those in reach
+    wide_heads: Array[i32, 1]  # as `heads`, by the hash of `wide` bytes
+    wide_steps: Array[u16, 1]  # as `steps`
+
+
+def chains_of(size: int, wide: int) -> Chains:
+    """Chains without positions, for data of `size` bytes, whose second sort is by `wide` bytes,
+    4 or 6."""
+    room = 256
+    while room < min(size, 32768):
+        room *= 2
+    return Chains(
+        Array.zeros(32768, i32),
+        room - 1,
+        Array.zeros(room, u16),
+        0,
+        wide,
+        False,
+        Array.zeros(0, i32),
+        Array.zeros(0, i32),
+        Array.zeros(0, u16),
+    )
+
+
+def insert(chains: InOut[Chains], data: Array[u8, 1], position: int) -> int:
+    """Enters `position` into its chains, and gives how far back the next older position with its
+    hash of three bytes is, or 0 for none in reach. There must be three bytes from it on."""
+    with unsafe:
+        # zlib's hash, 15 bits.
+        hash = (
+            (int(data.unchecked[position]) << 10)
+            ^ (int(data.unchecked[position + 1]) << 5)
+            ^ int(data.unchecked[position + 2])
+        ) & 32767
+        step = position + 1 - int(chains.heads.unchecked[hash])
+        chains.heads.unchecked[hash] = i32(position + 1)
+        if step > position or step > 32767:
+            step = 0
+        chains.steps.unchecked[position & chains.mask] = u16(step)
+    if chains.widened:
+        _insert_wide(chains, data, position)
+    return step
+
+
+def _insert_wide(chains: InOut[Chains], data: Array[u8, 1], position: int) -> None:
+    """Gives `position`, which is in its chain of three bytes, its rank, and enters it into its
+    wide chain."""
+    mask = chains.mask
+    at = position & mask
+    with unsafe:
+        step = int(chains.steps.unchecked[at])
+        rank = chains.ranks.unchecked[(position - step) & mask] + i32(1)
+        chains.ranks.unchecked[at] = rank if step > 0 else i32(0)
+        if position + chains.wide <= len(data):
+            # Products of 32 and 29 bits, whose middle bits depend on every byte.
+            product = int(_four(data, position)) * 506832829
+            if chains.wide > 4:
+                product += int(_four(data, position + 2)) * 374761393
+            hash = (product >> 24) & mask
+            step = position + 1 - int(chains.wide_heads.unchecked[hash])
+            chains.wide_heads.unchecked[hash] = i32(position + 1)
+            if step > position or step > 32767:
+                step = 0
+            chains.wide_steps.unchecked[at] = u16(step)
+
+
+def widen(chains: InOut[Chains], data: Array[u8, 1], position: int) -> None:
+    """Adds the wide chains, for the positions up to `position`, the last one that is in
+    `chains`. Costs about as much as entering 32768 positions."""
+    chains.ranks = Array.zeros(chains.mask + 1, i32)
+    chains.wide_heads = Array.zeros(chains.mask + 1, i32)
+    chains.wide_steps = Array.zeros(chains.mask + 1, u16)
+    chains.widened = True
+    # A rank counts from the oldest position here or before it: only differences are used.
+    for older in range(max(position - chains.mask, 0), position + 1):
+        _insert_wide(chains, data, older)
+
+
+def _four(data: Array[u8, 1], at: int) -> u32:
+    """The four bytes from `at` on as one number, which the compiler reads in one load. They must
+    all be inside `data`."""
+    with unsafe:
+        return (
+            u32(data.unchecked[at])
+            | (u32(data.unchecked[at + 1]) << 8)
+            | (u32(data.unchecked[at + 2]) << 16)
+            | (u32(data.unchecked[at + 3]) << 24)
+        )
+
+
+def _alike(data: Array[u8, 1], first: int, second: int, stop: int) -> int:
+    """How many bytes from `first` and from `second` on are the same, at most `stop`. Both runs
+    must be inside `data`."""
+    length = 0
+    while length + 4 <= stop and _four(data, first + length) == _four(data, second + length):
+        length += 4
+    with unsafe:
+        while length < stop and (
+            data.unchecked[first + length] == data.unchecked[second + length]
+        ):
+            length += 1
+    return length
+
+
+def longest(
+    data: Array[u8, 1],
+    position: int,
+    previous: int,
+    tries: int,
+    nice: int,
+    chains: InOut[Chains],
+    reach: int,
+) -> tuple[int, int]:
+    """The longest match, at most 258 bytes, for the bytes at `position`, which is in `chains`,
+    among the first `tries` earlier positions on its chain of three bytes, stopping at one of
+    `nice` bytes and looking at most `reach` bytes back, as zlib's `longest_match` does; of
+    several, the nearest. Gives the length and distance; a match must be longer than `previous`,
+    at least 2, and with none the length is `previous` and the distance 0.
+
+    With wide chains of six bytes shorter matches may be left out."""
+    best = previous
+    distance = 0
+    stop = min(len(data) - position, 258)
+    if best >= stop:
+        return (best, distance)
+    limit = max(position - reach, -1)
+    enough = min(nice, stop)
+    if chains.widened:
+        with unsafe:
+            rank = int(chains.ranks.unchecked[position & chains.mask])
+        if chains.wide > 4 or rank > _SHORT:
+            if stop >= chains.wide:
+                found = _by_wide(data, position, best, rank - tries, enough, chains, limit)
+                best = found[0]
+                distance = found[1]
+            if best > 2 or chains.wide > 4:
+                return (best, distance)
+            # Nothing shares four bytes, so the nearest that shares three is the longest.
+            enough = 3
+    # zlib's own walk: a candidate's bytes are compared from the start only where the last two of a
+    # longer match agree, so most of a chain costs two reads each.
+    last = data[position + best]
+    before = data[position + best - 1]
+    start = position
+    walked = 0
+    with unsafe:
+        for _ in range(tries):
+            step = int(chains.steps.unchecked[start & chains.mask])
+            start -= step
+            walked += 1
+            if step == 0 or start <= limit:
+                break
+            if data.unchecked[start + best] != last or data.unchecked[start + best - 1] != before:
+                continue
+            length = _alike(data, start, position, stop)
+            if length > best:
+                best = length
+                distance = position - start
+                if length >= enough:
+                    break
+                last = data[position + best]
+                before = data[position + best - 1]
+    chains.walked += walked
+    return (best, distance)
+
+
+def _by_wide(
+    data: Array[u8, 1],
+    position: int,
+    previous: int,
+    lowest: int,
+    enough: int,
+    chains: Chains,
+    limit: int,
+) -> tuple[int, int]:
+    """What `longest` gives, of the matches that share `chains.wide` bytes, which `data` must have
+    from `position` on: those after `limit` with a rank of `lowest` or more, up to the first of
+    `enough` bytes."""
+    best = previous
+    distance = 0
+    stop = min(len(data) - position, 258)
+    end = chains.wide - 4
+    first = _four(data, position)
+    second = _four(data, position + end)
+    # The last four bytes of a match longer than the best one.
+    tail = max(best - 3, 0)
+    wanted = _four(data, position + tail)
+    start = position
+    while True:
+        with unsafe:
+            step = int(chains.wide_steps.unchecked[start & chains.mask])
+        start -= step
+        if step == 0 or start <= limit:
+            return (best, distance)
+        if _four(data, start) != first or _four(data, start + end) != second:
+            continue
+        with unsafe:
+            if int(chains.ranks.unchecked[start & chains.mask]) < lowest:
+                return (best, distance)
+        if _four(data, start + tail) != wanted:
+            continue
+        length = _alike(data, start, position, stop)
+        if length > best:
+            best = length
+            distance = position - start
+            if length >= enough:
+                return (best, distance)
+            tail = best - 3
+            wanted = _four(data, position + tail)

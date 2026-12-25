@@ -16,6 +16,15 @@ class Writer(Struct):
     count: int  # how many bits `buffer` holds, less than 8 between calls
 
 
+class Symbols(Struct):
+    """The symbols of match lengths and distances (RFC 1951, section 3.2.5), looked up in place of
+    being worked out."""
+
+    lengths: Array[u8, 1]  # the symbol of a length, 257 to 285, less 257, by the length less 3
+    near: Array[u8, 1]  # the code of a distance, 0 to 29, by the distance less 1, below 256
+    far: Array[u8, 1]  # the same by the distance less 1 over 128, from 256 on
+
+
 class Block(Struct):
     """The symbols of the block being gathered: a literal byte has distance 0, a match its
     length (3 to 258) and distance (1 to 32768). Frequencies are counted as symbols arrive."""
@@ -26,6 +35,31 @@ class Block(Struct):
     start: int  # the input position of the block's first byte
     literal_counts: Array[int, 1]  # frequency of each literal/length symbol, 286 of them
     distance_counts: Array[int, 1]  # frequency of each distance code, 30 of them
+
+
+def symbols(size: int) -> Symbols:
+    """The tables of `Symbols`, filled in as far as data of `size` bytes needs them. All distances
+    that share an entry of `far` have one code, since from 257 on a code stands for 128 distances
+    or more; its first two entries are not used."""
+    result = Symbols(Array.zeros(256, u8), Array.zeros(256, u8), Array.zeros(256, u8))
+    for i in range(min(size, 255)):
+        if i < 8:
+            result.lengths[i] = u8(i)
+        else:
+            # Four symbols for each doubling of the length: two more bits after the highest.
+            half = int(result.lengths[i >> 1])
+            result.lengths[i] = u8(half + 4 if i >= 16 else 8 + (i - 8) // 2)
+    result.lengths[255] = u8(28)
+    for i in range(min(size, 256)):
+        if i < 4:
+            result.near[i] = u8(i)
+        else:
+            # Two codes for each doubling of the distance.
+            result.near[i] = u8(int(result.near[i >> 1]) + 2)
+    for i in range(min((size >> 7) + 1, 256)):
+        if i > 1:
+            result.far[i] = u8(int(result.far[i >> 1]) + 2 if i > 3 else 14 + i)
+    return result
 
 
 def put(writer: InOut[Writer], value: int, n: int):
@@ -44,35 +78,21 @@ def put(writer: InOut[Writer], value: int, n: int):
         writer.count -= 8
 
 
+def append(writer: InOut[Writer], data: Array[u8, 1], start: int, count: int):
+    """Writes the `count` bytes of `data` from `start` on. No bits may be waiting in `writer`."""
+    if writer.length + count > len(writer.data):
+        grown = Array.zeros(2 * len(writer.data) + count, u8)
+        for i in range(writer.length):
+            grown[i] = writer.data[i]
+        writer.data = grown
+    writer.data[writer.length : writer.length + count] = data[start : start + count]
+    writer.length += count
+
+
 def align(writer: InOut[Writer]):
     """Pads the stream with zero bits to the next byte boundary."""
     if writer.count > 0:
         put(writer, 0, 8 - writer.count)
-
-
-def length_symbol(length: int) -> int:
-    """The literal/length symbol, 257 to 285, of a match length from 3 to 258."""
-    if length == 258:
-        return 285
-    if length < 11:
-        return 254 + length
-    extra = 1
-    while (8 << extra) + 3 <= length:
-        extra += 1
-    # Each extra-bit group of four symbols starts at length 3 + 4 * 2 ** extra.
-    group_start = (4 << extra) + 3
-    return 261 + 4 * extra + (length - group_start) // (1 << extra)
-
-
-def distance_code(distance: int) -> int:
-    """The distance code, 0 to 29, of a distance from 1 to 32768."""
-    if distance <= 4:
-        return distance - 1
-    extra = 1
-    while (4 << extra) < distance:
-        extra += 1
-    group_start = (2 << extra) + 1
-    return 2 + 2 * extra + (distance - group_start) // (1 << extra)
 
 
 def limited_lengths(counts: Array[int, 1], size: int, limit: int) -> Array[i32, 1]:
