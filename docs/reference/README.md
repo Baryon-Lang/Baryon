@@ -133,6 +133,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | --- | --- |
 | [Physical constants and units](constants.md) | `constants`: the speed of light, the Planck constant, the electron's mass, prefixes and the size of everyday units as plain numbers, with SciPy's names |
 | [Banded matrices and vibrations](banded-matrices.md) | `linalg.solve_banded`, `linalg.eigh_tridiagonal` and `linalg.eigh(a, b)`, for equations on a grid and the frequencies of masses and springs, with SciPy's names |
+| [Triangles, Cholesky factors, null spaces and patterned matrices](matrix-factors.md) | `linalg.solve_triangular`, `cho_factor`, `cho_solve`, `lu`, `null_space`, `orth`, `polar`, `toeplitz`, `block_diag` and more, with SciPy's names |
 | [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
 | [Cosine transforms, lengths and shifts](fourier-transforms.md) | `dct`, `dst` and their inverses, `norm=` and `n=` of a transform, `fftshift` and `next_fast_len`, with the names of `scipy.fft` |
 | [Probability distributions](probability-distributions.md) | `norm`, `t`, `chi2`, `f`, `gamma`, `beta`, `binom`, `poisson` and six more of the `stats` module, with SciPy's names: densities, probabilities, their inverses and random values |

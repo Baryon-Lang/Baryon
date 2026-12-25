@@ -43,6 +43,11 @@ each may carry new features as well as fixes.
   `maxwell`, `halfnorm`, `pareto`, `powerlaw`, `triang` and `loguniform`, with the methods the
   others have and SciPy's results to 12 digits
   ([reference](docs/reference/probability-distributions.md), roadmap 3.23.10).
+- `linalg` has fourteen more functions of `scipy.linalg`: `solve_triangular`, `cho_factor` and
+  `cho_solve`, which factor a covariance matrix once and solve with it many times, `lu`,
+  `null_space`, `orth`, `polar`, and the matrices `block_diag`, `toeplitz`, `hankel`, `circulant`,
+  `companion`, `hilbert` and `hadamard` ([reference](docs/reference/matrix-factors.md), roadmap
+  3.10.26).
 
 ## 1.0.0: programs that keep building
 

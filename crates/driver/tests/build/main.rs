@@ -294,6 +294,7 @@ mod library_warnings;
 mod library_wrong_results;
 mod light_curves;
 mod linalg;
+mod linalg_factors;
 mod list_choosers;
 mod list_deletes;
 mod list_literals;
