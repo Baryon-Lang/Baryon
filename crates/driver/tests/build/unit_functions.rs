@@ -186,3 +186,17 @@ fn a_list_given_a_unit_runs_its_calls_once() -> io::Result<()> {
     let expected = include_str!("../fixtures/unit_functions/list_calls.txt");
     prints("unit-list-calls", program, expected)
 }
+
+/// A list whose item raises, given to `Quantity` or to `unit.to`, leaves no memory behind and
+/// changes nothing when no item raises, also where the error is forwarded out of a function
+/// (roadmap 3.35.14).
+#[test]
+fn a_list_whose_item_raises_frees_what_it_built() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/list_raises.byn");
+    let expected = include_str!("../fixtures/unit_functions/list_raises.txt");
+    assert_eq!(
+        super::unwind_leaks::memchecked("unit-list-raises", program)?,
+        expected
+    );
+    Ok(())
+}

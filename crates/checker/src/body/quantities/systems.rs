@@ -174,27 +174,38 @@ pub(super) fn decomposed_into(
     bases: &[Unit],
 ) -> Result<(Unit, f64), Option<BaseUnit>> {
     let dimension = unit.decomposed().dimension();
-    (BaseUnit::ALL.into_iter())
-        .filter(|&base| dimension.exponent(base) != Exponent::ZERO)
-        .try_fold(
-            (Unit::number(), unit.decomposed().scale()),
-            |(product, factor), base| {
-                let kind = Dimension::base(base);
-                let named = (bases.iter())
-                    .find(|named| named.decomposed().dimension() == kind)
-                    .ok_or(Some(base))?;
-                let power = dimension.exponent(base);
-                let raised = named.power(power).ok_or(None)?;
-                let step = 1.0 / named.decomposed().scale();
-                let step = Decomposed::new(step, Dimension::DIMENSIONLESS)
-                    .and_then(|step| step.power(power))
-                    .ok_or(None)?;
-                Ok((
-                    product.multiply(&raised).ok_or(None)?,
-                    factor * step.scale(),
-                ))
-            },
-        )
+    let mut product = Unit::number();
+    let (mut above, mut below) = (1.0, 1.0);
+    for base in BaseUnit::ALL {
+        let power = dimension.exponent(base);
+        if power == Exponent::ZERO {
+            continue;
+        }
+        let named = (bases.iter())
+            .find(|named| named.decomposed().dimension() == Dimension::base(base))
+            .ok_or(Some(base))?;
+        let raised = named.power(power).ok_or(None)?;
+        product = product.multiply(&raised).ok_or(None)?;
+        // Each base's factor is raised as a number of at least one, often a whole number, so
+        // joules in `km`, `kg` and `h` are 12960000 / 1000000 and not 12.959999999999999.
+        let scale = named.decomposed().scale();
+        let size = Decomposed::new(scale.max(1.0 / scale), Dimension::DIMENSIONLESS)
+            .and_then(|size| {
+                size.power(if power.is_positive() {
+                    power
+                } else {
+                    power.negated()
+                })
+            })
+            .ok_or(None)?
+            .scale();
+        if power.is_positive() == (scale < 1.0) {
+            above *= size;
+        } else {
+            below *= size;
+        }
+    }
+    Ok((product, unit.decomposed().scale() * above / below))
 }
 
 /// How many levels of units the search takes off a unit before it leaves the rest in base

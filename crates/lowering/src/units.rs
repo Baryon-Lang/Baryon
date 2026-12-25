@@ -290,8 +290,16 @@ impl<'db> Builder<'db> {
         let evaluated = self.unit_argument_calls(node, source);
         let tree = if let Some(list) = self.read_list(step) {
             let array = self.temporary(self.ty(node), node);
+            // Marked first when an item can raise, so the error drops what was built, as
+            // `build_temporary` does.
+            let raises = self.raises_while_built(list);
+            if raises {
+                self.drop_later(array);
+            }
             self.quantity_from_list(&Place::from(array), list, node);
-            self.drop_later(array);
+            if !raises {
+                self.drop_later(array);
+            }
             Some(Elementwise::Leaf(Operand::Copy(Place::from(array))))
         } else {
             self.unit_source(source, node, |builder| builder.tree_of(source, element))

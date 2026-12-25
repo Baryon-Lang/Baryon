@@ -23,6 +23,7 @@ def main():
     print(u.deg.to(u.arcmin, [[0.5, 1.0], [2, 3]]) + 1.0)
     print(u.Quantity([1, 2], u.m)[1], u.Quantity([3, 4], u.m).unit)
     print(u.Ry.decompose(bases=[u.cm, u.g, u.s]))
+    print((1.0 * u.J).decompose(bases=[u.km, u.kg, u.h]))
     print((5.0 * u.N).decompose(bases=u.cgs.bases))
     print((5.0 * u.km / u.s).decompose(bases=[u.s, u.pc]))
     print((Array([1.0, 2.0]) * u.J).decompose(bases=u.si.bases))
