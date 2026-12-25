@@ -48,6 +48,7 @@ def show_envelopes(x: Array[f64, 1]):
                 show("envelope", envelope(piece)[row, :])
         for row in range(2):
             show("whole", envelope(piece, (None, None), squared=True)[row, :])
+            show("lowest", envelope(piece, (0, 1))[row, :] if n > 1 else piece)
     for n_out in [300, 150, 151, 64]:
         for residual in ["lowpass", "all"]:
             for row in range(2):

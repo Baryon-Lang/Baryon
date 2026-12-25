@@ -77,8 +77,9 @@ def envelope(
         inside = bin >= start and bin < stop
         if inside or residual == "lowpass" and (bin >= stop or stop <= 0):
             spectrum[bin] = complex(0.0, 0.0)
-    # The middle bin of an even length is both the highest and the lowest one.
-    if n % 2 == 0 and start == -half:
+    # The middle bin of an even length is both the highest and the lowest one. Nothing lies below a
+    # band from 0 on, so there SciPy leaves it out of "lowpass".
+    if n % 2 == 0 and (start == -half or start == 0 and residual == "lowpass"):
         spectrum[half] = complex(0.0, 0.0)
     shorter = min(n, count)
     if count != n and shorter % 2 == 0:
