@@ -131,6 +131,10 @@ each may carry new features as well as fixes.
 - **`merge` with `how="left_anti"` or `"right_anti"`**, from pandas 3, keeps the rows of one frame that
   have no partner in the other ([Rows without a
   partner](docs/reference/dataframe-operations.md#rows-without-a-partner), roadmap 3.13.64).
+  `indicator=True` adds a column that says which frame each row came from (roadmap 3.13.66).
+  `how="cross"` pairs every row of one with every row of the other (roadmap 3.13.73).
+  `validate="one_to_one"` and its sisters raise `ValueError` for a key that repeats (roadmap
+  3.13.74).
 - `df["sex"].map({"male": 0, "female": 1})`: what a dict holds for each element of a column of
   text, whole numbers or `bool`s. An element that is no key gives `None`, as a left join does, where
   pandas gives NaN ([Each value by a dict](docs/reference/column-methods.md#each-value-by-a-dict),
