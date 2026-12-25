@@ -47,7 +47,8 @@ def without_frames(text: str) -> str:
         if cutting and line.startswith("  "):
             continue
         kept.append(line)
-        cutting = line == BACKTRACE
+        # A question at the keyboard has no newline, so the header may follow it on its line.
+        cutting = line.endswith(BACKTRACE)
         if cutting:
             kept.append("  ...\n")
     return "".join(kept)

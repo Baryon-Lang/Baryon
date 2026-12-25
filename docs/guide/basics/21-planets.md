@@ -57,9 +57,11 @@ File `planets/gravity.byn`:
 ```python
 """Bodies that attract each other, moved step by step."""
 
+from math import pi
+
 from vector import Vector
 
-GRAVITY: Final = 39.47841760435743  # 4 * pi * pi
+GRAVITY: Final = 4.0 * pi * pi
 
 
 class Body(Struct):
@@ -355,7 +357,9 @@ Some next steps:
 
 - Change this program. Add Saturn, with a mass of 2.86e-4, a distance of 9.02 and a speed of 2.147.
   Make Jupiter as heavy as a star, and see what becomes of the Earth.
-- The [guide](../README.md) goes deeper into arrays, plots, special functions and astronomy.
+- The [guide](../README.md) goes deeper into arrays, plots, special functions and astronomy. If you
+  also know Python, or plan to learn it, [Coming from Python](../coming-from-python.md) sets the two
+  side by side.
 - The [language reference](../../reference/README.md) is the place to look things up.
 - The [example programs](../../examples/README.md) solve real problems in a page or two each. Read
   one a week.
