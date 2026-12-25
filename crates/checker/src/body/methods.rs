@@ -336,6 +336,9 @@ impl<'db> Body<'db> {
             Some(Definition::Builtin("DataFrame")) if !subscript => {
                 Some(self.frame_function(node, callee, arguments, expected))
             }
+            Some(Definition::Builtin("str")) if !subscript && callee == "maketrans" => {
+                Some(self.maketrans(node, arguments))
+            }
             Some(&Definition::Builtin(owner))
                 if matches!(owner, "Array" | "Fixed" | "list" | "dict" | "tuple" | "str")
                     || Primitive::from_name(owner).is_some() =>
