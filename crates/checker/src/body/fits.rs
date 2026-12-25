@@ -53,6 +53,18 @@ impl<'db> Body<'db> {
             "append" => self.fits_append(node, arguments),
             "update" => self.fits_update(node, arguments),
             "BinTableHDU" | "table_to_hdu" => self.fits_table_hdu(node, member, arguments),
+            "TableHDU" => {
+                self.untyped(arguments);
+                self.lowerer.error(
+                    node,
+                    "`fits.TableHDU` is made of columns",
+                    "not made this way",
+                    Some(
+                        "write `fits.TableHDU.from_columns(columns)`, of a list of `fits.Column`s \
+                         or of `hdu.columns`",
+                    ),
+                )
+            }
             _ => {
                 self.untyped(arguments);
                 let message = format!("the `fits` module has no function `{member}` yet");
