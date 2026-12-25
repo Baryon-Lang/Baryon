@@ -129,6 +129,9 @@ each may carry new features as well as fixes.
   1.9.2258).
 - `json.dumps` of a set is an error that names `sorted(names)`, where it wrote names that hold
   `[null]` ([#3374](https://github.com/Baryon-Lang/Baryon/issues/3374), found by Claude, roadmap 1.9.2258).
+- `argmax` and `argmin` of an array of dates or spans build, and its `sum`, `prod` and `dot`, which
+  passed the check and stopped the build, are errors that say what to write
+  ([#3373](https://github.com/Baryon-Lang/Baryon/issues/3373), found by Claude).
 
 ### Python's modules
 
