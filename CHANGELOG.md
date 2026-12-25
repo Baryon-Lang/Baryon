@@ -39,6 +39,10 @@ each may carry new features as well as fixes.
   differences and check one written by hand, and `isotonic_regression`, the closest values that
   never go down. The names and results are SciPy's, to the last bit
   ([reference](docs/reference/optimize-tools.md), roadmap 3.20.21).
+- `stats` has eleven more distributions: `cauchy`, `laplace`, `logistic`, `gumbel_r`, `rayleigh`,
+  `maxwell`, `halfnorm`, `pareto`, `powerlaw`, `triang` and `loguniform`, with the methods the
+  others have and SciPy's results to 12 digits
+  ([reference](docs/reference/probability-distributions.md), roadmap 3.23.10).
 
 ## 1.0.0: programs that keep building
 
