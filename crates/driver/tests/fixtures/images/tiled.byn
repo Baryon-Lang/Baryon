@@ -1,0 +1,61 @@
+"""White Balance and Stretch Contrast look the samples of a large picture up in a table (roadmap
+4.8.108). A large picture of equal tiles has the same share of each sample as one tile, so each of
+its tiles must become what the tile alone becomes, which is worked out pixel by pixel.
+"""
+
+from images import Image
+from images.filters import stretch_contrast, white_balance
+
+
+def main() -> Raises[None, ValueError]:
+    # 8 bits look up from 1,024 pixels on, and in light always; 16 bits from 500,000 on.
+    for mode in ["RGB", "RGBA", "L", "LA"]:
+        compare(mode, 30, 2)
+    for mode in ["RGB;16", "RGBA;16", "I;16"]:
+        compare(mode, 60, 13)
+
+
+def compare(mode: str, side: int, times: int) -> Raises[None, ValueError]:
+    """Prints how many samples differ, for each filter, in a picture of `times` by `times` tiles,
+    and how many samples of the tile the filter changed."""
+    pixels = Array.zeros((side, side, 4), u16)
+    state = 1
+    for row in range(side):
+        for column in range(side):
+            for channel in range(4):
+                state = (state * 1103515245 + 12345) % 2147483648
+                pixels[row, column, channel] = u16(9000 + 3000 * channel + (state >> 12) % 30000)
+    deep = Image.fromarray(pixels)
+    tile = deep.convert(mode) if mode.endswith(";16") else deep.convert("RGBA").convert(mode)
+    whole = Image.new(tile.mode, (times * side, times * side))
+    for row in range(times):
+        for column in range(times):
+            whole.paste(tile, (column * side, row * side))
+    line = mode.copy()
+    for case in range(5):
+        small, large = numbers(changed(case, tile)), numbers(changed(case, whole))
+        before = numbers(tile)
+        wrong, moved = 0, 0
+        for row in range(times * side):
+            for column in range(times * side):
+                for channel in range(small.shape[2]):
+                    alone = small[row % side, column % side, channel]
+                    wrong += int(large[row, column, channel] != alone)
+        for row in range(side):
+            for column in range(side):
+                for channel in range(small.shape[2]):
+                    moved += int(small[row, column, channel] != before[row, column, channel])
+        line += f" {wrong}/{moved}"
+    print(line)
+
+
+def changed(case: int, image: Image) -> Raises[Image, ValueError]:
+    """`image` after the filter numbered `case`."""
+    if case == 0:
+        return white_balance(image)
+    return stretch_contrast(image, keep_colors=case % 2 == 0, perceptual=case > 2)
+
+
+def numbers(image: Image) -> Array[f32, 3]:
+    """The samples of `image`, 0 to 1."""
+    return image.to_array(f32)

@@ -327,16 +327,16 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `hue_saturation`, `rotate_colors`, `color_balance`, `gradient_map`, `palette_map`, `hue_chroma` | 0.1 |
 | `color_to_alpha` | 1.8 |
 | `decompose` and `compose` with `Model.LAB` | 2.7 and 2.3 |
-| `white_balance`, `equalize` | 1.3 |
+| `white_balance`, `stretch_contrast`, `equalize` | 0.1 |
 | `match_colors` | 2 |
-| `stretch_contrast`, `stretch_contrast_hsv`, `color_enhance` | 2.3 to 2.7 |
+| `stretch_contrast_hsv`, `color_enhance` | 2.3 to 2.7 |
 | `local_threshold` | 3.9 |
 
-The last four lines work in 64-bit floats and take up to 3.8 GB of memory for such a picture. The
+The last three lines work in 64-bit floats and take up to 3.8 GB of memory for such a picture. The
 rest take one more copy of the picture, but for `decompose`, `compose` and `color_to_alpha`, which
 hold it in 32-bit floats.
 
-The six filters of the second line give a colour the same answer wherever it stands. In an 8-bit
+The six filters of the third line give a colour the same answer wherever it stands. In an 8-bit
 colour picture of 3 million pixels or more (1 million for `hue_chroma`) they work out each colour
 once and look the pixels up, which takes up to 80 MB more memory. A picture that hardly repeats a
 colour, such as one of pure noise, and pictures of 16 bits, floats or greys are worked out pixel by
@@ -345,3 +345,8 @@ pixel. For 24 million pixels that takes 0.2 to 0.3 seconds in `hue_saturation`, 
 in noise that was made larger with `NEAREST`, so that each colour stands a few times: there looking
 the colours up can take a little longer than working out every pixel. The samples are the same either
 way.
+
+`white_balance` and `stretch_contrast` change each channel by itself, so they count its samples,
+work out what each of the 256 becomes and look the pixels up. In 16 bits they do that from 500,000
+pixels on. Smaller ones of 16 bits, and floats, are worked out pixel by pixel in 64-bit floats, at
+some 60 to 90 nanoseconds a pixel on one core.

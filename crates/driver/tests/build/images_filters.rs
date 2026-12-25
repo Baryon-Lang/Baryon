@@ -231,6 +231,31 @@ fn whole_picture_filters_agree_at_every_depth() -> io::Result<()> {
     Ok(())
 }
 
+/// White Balance and Stretch Contrast look up the samples of a large picture, and give each the
+/// sample that they work out pixel by pixel in a small one.
+#[test]
+fn large_pictures_stretch_as_small_ones_do() -> io::Result<()> {
+    let found = printed(
+        "images-tiled",
+        include_str!("../fixtures/images/tiled.byn"),
+        &[],
+    )?;
+    assert_eq!(found, TILED);
+    Ok(())
+}
+
+/// What `tiled.byn` prints: for each filter the samples that differ, and those of a tile that the
+/// filter changed.
+const TILED: &str = "\
+RGB 0/2694 0/2694 0/2688 0/2681 0/2669
+RGBA 0/2694 0/2694 0/2688 0/2681 0/2669
+L 0/900 0/900 0/900 0/884 0/884
+LA 0/900 0/900 0/900 0/884 0/884
+RGB;16 0/10800 0/10800 0/10800 0/10799 0/10800
+RGBA;16 0/10800 0/10800 0/10800 0/10799 0/10800
+I;16 0/3600 0/3600 0/3600 0/3600 0/3600
+";
+
 /// What `balance.byn` prints.
 const BALANCE: &str = "\
 stretch_contrast RGBA [  0  52  98 128] [255 236 198 128]

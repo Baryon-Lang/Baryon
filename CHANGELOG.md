@@ -41,6 +41,10 @@ each may carry new features as well as fixes.
   FITS, HDF5 and NetCDF files that are compressed with it. A debug build saves PNG files 3 times as
   fast, but compresses text up to a sixth slower ([Cost](docs/reference/images.md#cost), roadmap
   4.8.107).
+- **`white_balance` and `stretch_contrast`** of pictures of 8 bits, and of 16 where they are large,
+  with the same samples as before. On one core a picture of 24 million pixels takes 0.13 s where
+  they took 1.3 and 1.4, with no more memory than one more copy of it
+  ([Cost](docs/reference/image-colors.md#cost), roadmap 4.8.108).
 
 ### What may need a change in your program
 
