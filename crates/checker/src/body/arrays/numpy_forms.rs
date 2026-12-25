@@ -46,7 +46,10 @@ impl<'db> Body<'db> {
         let shape = match rank {
             1 => "",
             2 => "_matrix",
-            3 if matches!(name, "diff" | "roll") => "_stack",
+            3 if name == "roll" => "_stack",
+            // Of more dimensions than there are forms: the last form's error names what it takes.
+            _ if name == "diff" => "_stack",
+            _ if name == "pad" => "_matrix",
             _ => return None,
         };
         let second = arguments.positional.get(1).copied();
