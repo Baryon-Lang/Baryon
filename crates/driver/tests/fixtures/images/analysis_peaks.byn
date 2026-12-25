@@ -1,0 +1,45 @@
+"""Peaks and hollows of a picture, its integral image, and its blocks made one pixel each. The
+expected text is scikit-image 0.26.0's, written by `record_analysis_peaks.py`."""
+
+from images.analysis import (
+    downscale_local_mean, h_maxima, h_minima, integral_image, local_maxima, local_minima,
+)
+
+
+def rows(name: str, mask: Array[bool, 2]) -> None:
+    """Prints a mask as rows of dots and hashes."""
+    print(name)
+    for i in range(mask.shape[0]):
+        print("".join(["#" if mask[i, j] else "." for j in range(mask.shape[1])]))
+
+
+def main() -> Raises[None, ValueError]:
+    # Three hills, one with a level top and one at the edge, with small bumps all over.
+    picture: Array[u8, 2] = Array.zeros((14, 34), u8)
+    for i in range(14):
+        for j in range(34):
+            level = 40 + (i * 7 + j * 13 + i * j) % 5
+            level += max(0, 90 - 6 * (i - 6) ** 2 - 4 * (j - 8) ** 2)
+            level += max(0, 60 - 8 * abs(i - 1) - 9 * abs(j - 32))
+            if 7 <= i < 11 and 18 <= j < 24:
+                level = 110
+            picture[i, j] = u8(level)
+    floats = picture.astype(f64) / 255.0
+
+    rows("maxima", local_maxima(picture))
+    print("others", local_maxima(floats, connectivity=1).sum(),
+          local_maxima(picture, connectivity=1, allow_borders=False).sum())
+    rows("minima", local_minima(floats, allow_borders=False))
+    print("others", local_minima(picture).sum(), local_minima(floats, connectivity=1).sum())
+    rows("high", h_maxima(picture, 10.0))
+    print("others", h_maxima(picture, 2.0).sum(), h_maxima(picture, 2.5).sum(),
+          h_maxima(floats, 0.01).sum(), h_maxima(floats, 2.0).sum())
+    print("deep", h_minima(picture, 3.0).sum(), h_minima(floats, 0.01).sum())
+
+    sums = integral_image(picture)
+    print("sums", sums[-1, -1], sums[9, 20], sums[9, 20] - sums[3, 20] - sums[9, 4] + sums[3, 4])
+    print(f"{integral_image(floats)[-1, -1]:.10g}")
+    small = downscale_local_mean(picture, (4, 7))
+    for i in range(small.shape[0]):
+        print(" ".join([f"{small[i, j]:.8g}" for j in range(small.shape[1])]))
+    print(f"filled {downscale_local_mean(floats, (5, 9), 1.0).sum():.10g}")

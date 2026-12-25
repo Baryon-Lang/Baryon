@@ -486,6 +486,9 @@ each may carry new features as well as fixes.
   `intersection_coeff` for two stains, `hausdorff_distance`, `adapted_rand_error` and
   `variation_of_information` for masks and segmentations, `normalized_mutual_information`,
   `shannon_entropy` and `blur_effect` (roadmap 4.8.73).
+- **Six more of scikit-image's functions**, in the same module and with its results:
+  `local_maxima`, `local_minima`, `h_maxima` and `h_minima` for the peaks and hollows of a picture,
+  `integral_image` for fast sums over rectangles, and `downscale_local_mean` (roadmap 4.8.74).
 
 ## 1.0.0: programs that keep building
 
