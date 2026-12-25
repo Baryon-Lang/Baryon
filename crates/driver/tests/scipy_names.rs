@@ -44,12 +44,12 @@ fn a_name_that_is_not_here_says_which_to_write() {
         "print(fmin(bowl, start))",
         "box = Bounds(start, start)",
         "print(integrate.simps(start))",
-        "print(interpolate.pchip_interpolate(start, start, start))",
+        "print(interpolate.lagrange(start, start))",
         "print(signal.oaconvolve(start, start))",
         "print(signal.StateSpace(start, start, start, start))",
         "print(spatial.distance_matrix(start, start))",
-        "print(stats.percentileofscore(start, 1.0))",
-        "print(ndimage.white_tophat(start))",
+        "print(stats.scoreatpercentile(start, 30.0))",
+        "print(ndimage.fourier_uniform(start))",
     ];
     assert_eq!(
         notes(imports, &body),
@@ -57,12 +57,12 @@ fn a_name_that_is_not_here_says_which_to_write() {
             "bounds are a tuple of the lowest and the highest values: `bounds=(Array([0.0, -0.5]), Array([1.0, 2.0]))`",
             "write `minimize(f, x0, method=\"Nelder-Mead\").x`",
             "it has a longer name: `simpson`",
-            "write `PchipInterpolator(x, y)(xi)`",
+            "write `BarycentricInterpolator(x, y)`, which keeps more digits",
             "write `fftconvolve(x, h)`",
             "a system is `TransferFunction(num, den)`; `num, den = zpk2tf(z, p, k)` makes the two from zeros and poles",
             "write `cdist(a, b)`, from `spatial.distance`",
-            "count them: `100.0 * (x <= score).sum() / len(x)`",
-            "write `a - grey_opening(a, size=3)`",
+            "write `quantile(x, 0.3)`, a part of 1 and not of 100",
+            "write `uniform_filter(a, size=3)`",
         ]
     );
 }

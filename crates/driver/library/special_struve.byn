@@ -11,7 +11,8 @@ L far out is I₋ᵥ(x) plus its asymptotic series (DLMF 11.6.2), which is far b
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, inf, isinf, isnan, log, log1p, nan, pi, pow, sqrt
+from math import atan2, cos, exp, expm1, hypot, inf, isinf, isnan, log, log1p, nan, pi, pow, sin
+from math import sqrt
 from special_bessel_real import iv, yv
 from special_common import is_integer, is_odd
 from special_gamma import gammaln, gammasgn, psi, rgamma, stirling
@@ -19,6 +20,7 @@ from special_gamma import gammaln, gammasgn, psi, rgamma, stirling
 _EPSILON: Final = 1.0e-17  # where a series or a quadrature stops
 _STEP: Final = 0.0625  # the step of the double-exponential quadrature
 _CANCEL: Final = 8.0  # the most a series may lose to cancellation: its terms' sum over its own
+_BELOW: Final = -10.0  # from this order down, L comes from its integral where its series cancels
 _FAR: Final = 40.0  # from here the series of H is not tried, and L takes its asymptotic series
 _ROOT_PI: Final = 1.7724538509055159  # √π
 _LOW: Final = -620.0  # a first term of the series of L below e⁻⁶²⁰, 1e-269, may have lost digits
@@ -56,11 +58,12 @@ def _power(base: f64, nu: f64, extra: f64, a: f64, shift: f64) -> f64:
         return 0.0
     # 1/Γ is subnormal from an argument of about 171.6 and 0 from 178, while the power beside
     # it can bring the product back: then only the logarithms below keep the value (roadmap
-    # 1.9.343). A subnormal factor has lost digits, so it goes there too.
+    # 1.9.343). A subnormal factor has lost digits, so it goes there too, and a subnormal power
+    # to the two halves (roadmap 1.9.2242).
     lost = abs(first) < _NORMAL or abs(second) < _NORMAL
     small = pow(base, extra)
     whole = pow(base, nu)
-    if lost:
+    if lost or whole < _NORMAL:
         whole = 0.0
     if whole != 0.0 and not isinf(whole) and not isinf(first) and not isinf(second):
         direct = whole * small * first * second
@@ -241,6 +244,35 @@ def _laplace(nu: f64, x: f64) -> f64:
     return total * _STEP * _power(x / 2.0, nu, -1.0, 1.0, 0.5) / _ROOT_PI
 
 
+def _modified_below(nu: f64, x: f64) -> f64:
+    """Lᵥ(x) for an order of `_BELOW` or less and x up to its size, where the power series
+    cancels: Lᵥ is I₋ᵥ less 2(x/2)ᵛ/(√π Γ(ν + ½)) ∫₀^∞ sin(xt) (1 + t²)^{ν−½} dt (DLMF 11.5.7), the
+    integral being the imaginary part of the one with e^{ixt}. That one is taken on a path that
+    leaves t = 0 along the imaginary axis, where the integrand falls without a turn, and bends to
+    run level at the saddle point i h, h = x/(a + √(a² + x²)) with a = ½ − ν, across which it falls
+    as e^{−r²/2w²}: t = i h (1 − e^{−p}) + w (p − 1 + e^{−p}). The rule in p is that of `_laplace`
+    (roadmap 1.9.2242)."""
+    a = 0.5 - nu
+    height = x / (a + hypot(a, x))
+    square = height * height
+    width = (1.0 - square) / sqrt(2.0 * a * (1.0 + square))
+    total = 0.0
+    for step in range(-96, 96):
+        s = _STEP * step
+        fall = exp(-s)
+        p = exp(s - fall)
+        bend = -expm1(-p)
+        up = height * bend
+        along = width * (p - bend)
+        real = 1.0 + (along - up) * (along + up)
+        imaginary = 2.0 * along * up
+        size = exp(-x * up - a * log(hypot(real, imaginary))) * p * (1.0 + fall)
+        angle = x * along - a * atan2(imaginary, real)
+        total += size * (width * bend * sin(angle) + height * exp(-p) * cos(angle))
+    # The factor is `_far_series`'s first term times x.
+    return iv(-nu, x) - total * _STEP * x * _power(x / 2.0, nu, -1.0, 1.0, 0.5) / _ROOT_PI
+
+
 def _far_series(nu: f64, x: f64, sign: f64) -> tuple[f64, bool]:
     """(1/π) Σ sᵏ⁺¹ Γ(k + ½) (x/2)^{ν−2k−1}/Γ(ν + ½ − k) with s = `sign`, summed while its terms
     fall, and whether they fell to 1e-17 of the sum, or the first is 0 or ∞. With `sign` −1 it is
@@ -326,6 +358,9 @@ def _struve(nu: f64, x: f64, modified: bool) -> f64:
         if nu >= 100.0 and _power_exponent(x / 2.0, nu, 1.0, 1.5) < _LOW:
             return _modified_far_order(nu, x)
         total, size = _series(nu, x, 1.0)
+        # Where x² is below |ν| the terms fall from the first, and its overflow is L's.
+        if nu <= _BELOW and x * x > -nu and (isinf(size) or size > _CANCEL * abs(total)):
+            return _modified_below(nu, x)
         return total
     if x < 1.0e-150 or (x < nu and nu > 1.0e300):
         # The series' first term alone, or 0: Miller's recurrence divides by x, and its start
@@ -340,7 +375,10 @@ def _struve(nu: f64, x: f64, modified: bool) -> f64:
     second = yv(nu, x)
     if x < _FAR or x < abs(nu):
         total, size = _series(nu, x, -1.0)
-        if size <= _CANCEL * abs(total) or size <= abs(second):
+        # A first term out of range, 0 or ∞, says nothing of the sum where Y is finite: at an order
+        # below −2,000 it can be 0 for an H of 1e23 (roadmap 1.9.2242).
+        ranged = size > 0.0 and not isinf(size)
+        if isinf(second) or (ranged and (size <= _CANCEL * abs(total) or size <= abs(second))):
             return total
     return second + _laplace(nu, x)
 

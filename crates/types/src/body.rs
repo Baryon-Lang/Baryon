@@ -93,6 +93,11 @@ pub struct TypedBody<'db> {
     /// while its items keep their own types: each is only read, and lowering puts its text in the
     /// row, with `None` as an empty cell (roadmap 1.7.110).
     pub cell_rows: BTreeSet<Key>,
+    /// Each list, tuple or dict display written in what `json.dumps` or `json.dump` writes,
+    /// `json.dumps({"name": name, "mag": 1.5})`. Its type is `json.Value` while its items keep
+    /// their own types: each is only read, and lowering makes the value from them (decision
+    /// 0110).
+    pub json_displays: BTreeSet<Key>,
     /// The errors and warnings found in the body, in source order.
     pub diagnostics: Vec<Diagnostic>,
     /// Whether the function takes its caller's place in the source as a hidden argument after
@@ -164,6 +169,13 @@ impl<'db> TypedBody<'db> {
     #[must_use]
     pub fn is_cell_row(&self, node: NodeId) -> bool {
         self.cell_rows.contains(&Key(node))
+    }
+
+    /// Whether `node` is a display that is a `json.Value` (see
+    /// [`json_displays`](Self::json_displays)).
+    #[must_use]
+    pub fn is_json_display(&self, node: NodeId) -> bool {
+        self.json_displays.contains(&Key(node))
     }
 }
 

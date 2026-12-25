@@ -1,0 +1,164 @@
+"""The sources and images of `photutils.simulation` against those that Photutils 3.2.0 gave, in
+`images.txt` (see `record.py`): each line has a name and the numbers. Prints how far the farthest
+number of each line is, as a share of the line's largest, where that is above its bound."""
+
+from astrobaryon.modeling.models import Gaussian2D, Moffat2D
+from photutils.psf import CircularGaussianPRF, GaussianPRF, ImagePSF
+from photutils.simulation import (
+    LogNormal, Normal, PowerLaw, SersicSource, Uniform, make_galaxy_image, make_galaxy_sources,
+    make_image, make_random_image, make_source_models, make_sources,
+)
+
+EXACT: Final = 1e-15  # for sources: the last digit
+CLOSE: Final = 1e-13  # for images with a galaxy or a blur
+
+Table = dict[str, Array[f64, 1]]
+
+
+class Checks(Struct):
+    """The lines of `images.txt`, compared one after another."""
+
+    lines: list[str]
+    at: int
+    good: int
+
+    def compare(self: InOut[Self], name: str, got: Array[f64, 1], bound: f64) -> Raises[
+        None, ValueError
+    ]:
+        """Compares `got` with the next line, which must be named `name`."""
+        words = self.lines[self.at].split(" ")
+        self.at += 1
+        if words[0] != name or len(words) != len(got) + 1:
+            print(f"{name}: {len(got)} numbers, but the line is {words[0]} with {len(words) - 1}")
+            return
+        want = Array([float(word) for word in words[1:]])
+        largest = abs(want).max() if len(want) > 0 else 1.0
+        farthest = abs(got - want).max() / largest if len(want) > 0 else 0.0
+        if farthest <= bound:
+            self.good += 1
+        else:
+            print(f"{name}: {farthest}")
+
+    def table(self: InOut[Self], name: str, sources: Table) -> Raises[None, ValueError]:
+        """Compares each column."""
+        for column, values in sources.items():
+            self.compare(f"{name}.{column}", values, EXACT)
+
+    def image(self: InOut[Self], name: str, got: Array[f64, 2], bound: f64) -> Raises[
+        None, ValueError
+    ]:
+        """Compares the pixels."""
+        self.compare(name, got.copy().reshape(got.size), bound)
+
+
+def _slope(rows: int, columns: int) -> Array[f64, 2]:
+    """A density that rises to one corner, with an empty column."""
+    density: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            density[i, j] = 0.0 if j == 5 else f64(i * j)
+    return density
+
+
+def _sources(checks: InOut[Checks]) -> Raises[None, ValueError]:
+    """Tables of sources."""
+    checks.table("none", make_sources(0, shape=(20, 30), params={"flux": Uniform(0.0, 1.0)}))
+    checks.table("alone", make_sources(5, params={"flux": Uniform(0.0, 1.0)}, rng=3))
+    checks.table("even", make_sources(40, shape=(200, 300), rng=3, params={
+        "flux": PowerLaw(100.0, 1e5, index=-2.0), "width": LogNormal(3.0, 0.1),
+        "level": Normal(5.0, 1.0),
+    }))
+    checks.table("edges", make_sources(40, shape=(200, 300), rng=3, border=(20, 50)))
+    checks.table("one_edge", make_sources(40, shape=(200, 300), rng=3, border=(20, 20)))
+    checks.table("apart", make_sources(150, shape=(200, 300), rng=3, min_separation=12.0))
+    checks.table("tight", make_sources(230, shape=(200, 200), rng=3, min_separation=10.0))
+    slope = _slope(40, 60)
+    checks.table("dense", make_sources(60, shape=(40, 60), rng=3, density=slope))
+    checks.table("both", make_sources(
+        60, shape=(40, 60), rng=3, density=slope, border=(3, 4), min_separation=2.0,
+    ))
+    checks.table("galaxies", make_galaxy_sources(31, shape=(200, 300), rng=3))
+    checks.table("few", make_galaxy_sources(4, flux=Uniform(1.0, 2.0), rng=3))
+
+
+def _table(names: list[str], rows: list[list[f64]]) -> Table:
+    """A table of the columns `names`."""
+    table: Table = {}
+    for k in range(len(names)):
+        table[names[k].copy()] = Array([row[k] for row in rows])
+    return table
+
+
+def _images(checks: InOut[Checks]) -> Raises[None, ValueError]:
+    """Images of stars and galaxies, near and across the edges."""
+    stars = _table(["x", "y", "flux"], [
+        [10.2, 8.9, 50.0], [-1.0, 3.0, 20.0], [29.4, 24.5, 80.0], [60.0, 5.0, 10.0],
+    ])
+    star = CircularGaussianPRF(fwhm=2.5)
+    checks.image("stars", make_image((25, 30), star, stars), EXACT)
+    checks.image("boxed", make_image((25, 30), star, stars, model_shape=(5, 8)), EXACT)
+    humps = _table(["x", "y", "amplitude"], [[10.2, 8.9, 50.0], [20.0, 15.0, 9.0]])
+    hump = Gaussian2D(x_stddev=1.5, y_stddev=3.0)
+    checks.image("humps", make_image((25, 30), hump, humps), EXACT)
+    checks.image("finer", make_image((25, 30), hump, humps, oversample=3), CLOSE)
+    halo = Moffat2D(gamma=2.0, alpha=2.5)
+    checks.image(
+        "halos", make_image((25, 30), halo, humps, model_shape=(11, 11), oversample=4), CLOSE,
+    )
+    galaxies = _table(["x", "y", "flux", "r_eff", "n", "ellip", "theta"], [
+        [10.2, 8.9, 50.0, 1.2, 1.0, 0.3, 20.0], [19.5, 15.0, 90.0, 2.0, 4.0, 0.6, 130.0],
+        [-3.0, 20.0, 30.0, 1.0, 4.0, 0.0, 0.0], [29.51, 1.0, 30.0, 0.7, 1.0, 0.1, 90.0],
+        [90.0, 90.0, 30.0, 0.7, 1.0, 0.1, 90.0],
+    ])
+    checks.image("galaxy", make_image((25, 30), SersicSource(), galaxies), CLOSE)
+    checks.image("coarse", make_image((25, 30), SersicSource(), galaxies, oversample=1), CLOSE)
+    blur = GaussianPRF(x_fwhm=2.0, y_fwhm=3.0, theta=25.0, flux=7.0, x_0=3.0)
+    checks.image("blurred", make_image((25, 30), SersicSource(), galaxies, psf_model=blur), CLOSE)
+    checks.image("blurred_less", make_image(
+        (25, 30), SersicSource(), galaxies, psf_model=blur, model_shape=(9, 12), oversample=2,
+    ), CLOSE)
+    # Wide enough to be blurred by Fourier transforms.
+    wide = CircularGaussianPRF(fwhm=14.0)
+    checks.image("wide", make_image((25, 30), SersicSource(), galaxies, psf_model=wide), CLOSE)
+    shape: Array[f64, 2] = Array.zeros((9, 9))
+    for i in range(9):
+        for j in range(9):
+            shape[i, j] = f64(9 - abs(i - 4) - abs(j - 4)) / 100.0
+    checks.image("by_an_image", make_image(
+        (25, 30), SersicSource(), galaxies, psf_model=ImagePSF(shape, oversampling=1),
+    ), CLOSE)
+
+
+def _random(checks: InOut[Checks]) -> Raises[None, ValueError]:
+    """Images of random sources."""
+    image, sources = make_random_image(
+        (40, 50), CircularGaussianPRF(), 12, min_separation=3.0, rng=5,
+        params={"flux": PowerLaw(100.0, 1e4, index=-2.0), "fwhm": Uniform(2.0, 3.0)},
+    )
+    checks.image("random", image, CLOSE)
+    checks.table("random", sources)
+    image, sources = make_random_image(
+        (40, 50), CircularGaussianPRF(fwhm=2.5), 12, model_shape=(7, 9), rng=5,
+    )
+    checks.image("random_boxed", image, EXACT)
+    checks.table("random_boxed", sources)
+    image, sources = make_galaxy_image((40, 50), CircularGaussianPRF(fwhm=2.5), 12, rng=5)
+    checks.image("random_galaxies", image, CLOSE)
+    checks.table("random_galaxies", sources)
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    """Compares every line."""
+    with open("images.txt") as file:
+        lines = file.read().splitlines()
+    checks = Checks(lines.copy(), 0, 0)
+    _sources(checks)
+    _images(checks)
+    _random(checks)
+    print(f"{checks.good} of {len(lines)}")
+    models = make_source_models(
+        CircularGaussianPRF(fwhm=2.5), {"x": Array([5.0, 9.0]), "y_0": Array([4.0, 2.0]),
+        "bright": Array([10.0, 20.0]), "other": Array([0.0, 0.0])}, column_map={"flux": "bright"},
+    )
+    for model in models:
+        print(f"{model!r}")

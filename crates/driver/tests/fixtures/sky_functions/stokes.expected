@@ -1,0 +1,11 @@
+StokesCoord('I') 1 I StokesCoord('RL') StokesCoord('?')
+StokesCoord(['I', 'Q', 'U', 'V']) [1 2 3 4] ['I', 'Q', 'U', 'V'] 4
+[False  True False False] [ True False False False] [False False False False] [ True False  True  True]
+StokesCoord('Q') StokesCoord('V') StokesCoord(['Q', 'U']) StokesCoord(['Q'])
+True False True True
+True [ True False  True  True]
+StokesCoord(['I', 'Q', '?', 'YX'])
+[[4 5]]
+total StokesSymbol(symbol='', description='')
+Unknown stokes symbols present in the input array: ['b' 'zz']
+Unknown stokes symbols present in the input array: ['i']

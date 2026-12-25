@@ -19,6 +19,7 @@ uncertainty is worked out on every core.
 from astrobaryon_nddata_data import Uncertainty
 from astrobaryon_units_text import unit_product
 from math import inf, sqrt
+import fits
 
 # The kinds of uncertainty as numbers, which a loop over pixels compares faster than names.
 _STD: Final = 0  # a standard deviation, `"std"`
@@ -113,9 +114,17 @@ def _multiplied(
     return out
 
 
+def _unknown(uncertainty: Uncertainty | None) -> bool:
+    """Whether `uncertainty` is of a kind that nothing can be worked out from."""
+    return uncertainty is not None and uncertainty.uncertainty_type == "unknown"
+
+
 def _kind(first: Uncertainty | None, second: Uncertainty | None) -> Raises[str, ValueError]:
     """The kind both uncertainties have, or the one there is, and `""` for neither. Raises
-    `ValueError` for two kinds, where AstroPy raises `IncompatibleUncertaintiesException`."""
+    `ValueError` for two kinds, or for one of an unknown kind,
+    where AstroPy raises `IncompatibleUncertaintiesException`."""
+    if _unknown(first) or _unknown(second):
+        raise ValueError("Uncertainties of unknown type cannot be propagated.")
     if first is None:
         if second is None:
             return ""
@@ -207,6 +216,34 @@ def result_mask(
     if second is None:
         return first | (Array.zeros((shape[0], shape[1])) != 0.0)
     return first | second
+
+
+def kept_uncertainty(
+    operation: str, data: Array[f64, 2], first: Uncertainty | None, other: Array[f64, 2],
+    second: Uncertainty | None, propagate: bool | None, correlation: float, shape: tuple[int, int],
+) -> Raises[Uncertainty | None, ValueError]:
+    """The uncertainty of `operation` that `propagate_uncertainties` asks for: carried when
+    `propagate` is true, the first one found when false, and none for None. The rest is
+    `result_uncertainty`'s."""
+    if propagate is None:
+        return None
+    if propagate:
+        return result_uncertainty(operation, data, first, other, second, correlation, shape)
+    if first is not None:
+        return uncertainty_copy(first)
+    return uncertainty_copy(second)
+
+
+def kept_meta(
+    handle_meta: str | None, first: fits.Header, second: fits.Header
+) -> Raises[fits.Header, ValueError]:
+    """The cards of a result that `handle_meta` asks for: none for None, and for `"first_found"`
+    those of `first`, or of `second` when it has none. Raises `ValueError` for other text."""
+    if handle_meta is None:
+        return fits.Header()
+    if handle_meta != "first_found" and handle_meta != "ff":
+        raise ValueError(f"handle_meta must be 'first_found' or None, not '{handle_meta}'")
+    return fits.Header(first.cards if len(first.cards) > 0 else second.cards)
 
 
 def uncertainty_copy(uncertainty: Uncertainty | None) -> Uncertainty | None:

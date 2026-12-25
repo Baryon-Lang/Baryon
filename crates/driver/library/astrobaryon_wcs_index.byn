@@ -1,0 +1,74 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.70): what kind each axis is, the order
+`WCS.reorient_celestial_first` puts them in, and array indices from places in pixels, for
+`WCS.world_to_array_index` and its kin. Internal to `astrobaryon.wcs`.
+
+An array's indices are whole numbers from 0, the row first; a pixel's place is a number whose whole
+values are the middles of the pixels, the column first.
+"""
+
+from astrobaryon_wcs_prm import Wcsprm, sky_axes
+from astrobaryon_wcs_types import is_spectral
+from math import floor
+
+LOWEST: Final = -9223372036854775807 - 1  # what stands for no index: the lowest `int`
+LIMIT: Final = 9.2e18  # places from here on have no `int`
+
+
+def is_temporal(ctype: str) -> bool:
+    """Whether an axis of the type `ctype` is one of time: `TIME`, or one of the time scales of
+    WCS paper VII. wcslib's names, so `UT(NIST)` is none."""
+    return ctype in [
+        "TIME", "TAI", "TT", "TDT", "ET", "IAT", "UT1", "UTC", "GMT", "GPS", "TCG", "TCB", "TDB",
+        "LOCAL",
+    ]
+
+
+def type_names(prm: Wcsprm) -> list[str]:
+    """The name of each axis of `prm`, or for one without the part of its type before the first
+    `-`."""
+    names: list[str] = []
+    for i in range(prm.naxis):
+        if prm.cname[i] != "":
+            names.append(prm.cname[i].copy())
+        else:
+            names.append(prm.ctype[i].split("-")[0].copy())
+    return names
+
+
+def celestial_first(prm: Wcsprm) -> Raises[list[int], ValueError]:
+    """The axes of `prm`, counted from 1: the sky's two in the order they have, then the
+    spectrum's, Stokes's and time's. Raises `ValueError` when there are none of these."""
+    lng, lat = sky_axes(prm)
+    axes: list[int] = []
+    if lng >= 0:
+        axes = [min(lng, lat) + 1, max(lng, lat) + 1]
+    axes += [i + 1 for i in range(prm.naxis) if is_spectral(prm.ctype[i])]
+    axes += [i + 1 for i in range(prm.naxis) if prm.ctype[i] == "STOKES"]
+    axes += [i + 1 for i in range(prm.naxis) if is_temporal(prm.ctype[i])]
+    if len(axes) == 0:
+        raise ValueError("no axis is of the sky, a spectrum, Stokes's parameters or time")
+    return axes
+
+
+def array_index(place: f64) -> int:
+    """The index of the pixel that holds the place `place` along one axis, `LOWEST` for NaN and
+    for a place too far away for an `int`, as NumPy converts them."""
+    if not abs(place) < LIMIT:
+        return LOWEST
+    return floor(place + 0.5)
+
+
+def array_indices(places: Array[f64, 1]) -> Array[i64, 1]:
+    """`array_index` of each of `places`."""
+    found: Array[i64, 1] = Array.zeros(places.shape[0])
+    for k in range(places.shape[0]):
+        found[k] = array_index(places[k])
+    return found
+
+
+def pixel_places(indices: Array[i64, 1]) -> Array[f64, 1]:
+    """The places in pixels of the elements `indices` along one axis: their middles."""
+    places: Array[f64, 1] = Array.zeros(indices.shape[0])
+    for k in range(indices.shape[0]):
+        places[k] = f64(indices[k])
+    return places

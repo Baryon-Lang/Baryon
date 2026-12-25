@@ -1,15 +1,17 @@
 # Plotting values over a plane
 
-Contours, colored cells and arrows: how to draw a potential, a spectrogram or a flow. This page
+Contours, colored cells, arrows and streamlines: how to draw a potential, a spectrogram or a flow. This page
 continues [Plotting](plotting.md), which covers the `byplot` module that draws the plots
 ([decision 0046](../decisions/0046-plotting.md)). Names, defaults and results are matplotlib's.
 
 | Method | Does | matplotlib |
 | --- | --- | --- |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws a line wherever `Z` crosses each level | `Axes.contour` |
-| `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels | `Axes.contourf` |
+| `ax.clabel(CS, levels=Array.zeros(0), *, fontsize=10.0, inline=True, inline_spacing=5.0, colors="", fmt="")` | Writes the levels on the lines `CS`, what `contour` returned | `Axes.clabel` |
+| `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither")` | Fills the bands between neighbouring levels, and with `extend` what lies past them | `Axes.contourf` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C` | `Axes.pcolormesh` |
 | `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0)` | Draws an arrow at each point | `Axes.quiver` |
+| `ax.streamplot(x, y, u, v, density=1.0, linewidth=1.5, color="", cmap="viridis", *, arrowsize=1.0, arrowstyle="-\|>", minlength=0.1, start_points=Array.zeros((0, 2)), maxlength=4.0, integration_direction="both", broken_streamlines=True, num_arrows=1)` | Draws the lines a flow follows | `Axes.streamplot` |
 | `ax.colorbar(label="")` | Shows the colors of the last of them, or of the last image, beside the axes | `Figure.colorbar(cs, ax=ax)` |
 
 A field and its potential, side by side:
@@ -52,6 +54,39 @@ A whole number asks for about that many, `ax.contourf(X, Y, V, 20)`, and an arra
 
 A colorbar after `contourf` shows its bands, with a tick at each level, or at every second, third
 and so on when there are more than ten. Levels that are not evenly apart get bands of one height.
+
+`extend` colors what lies past the levels too: `"min"` what is at or below the first in the
+colormap's first color, `"max"` what is above the last in its last, and `"both"` the two. The
+colorbar then has a pointed end there. `ax.colorbar(extend="max")` gives one to the colors of an
+image whose `vmax` cuts some values off.
+
+## The level on each line
+
+`clabel` writes its value on each contour line, along the line, and breaks the line under it:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 61)
+    X, Y = Array.meshgrid(x, x)
+    ax = plt.axes()
+    ax.contourf(X, Y, X * Y, levels=[-2.0, 0.0, 2.0], extend="both", cmap="RdBu_r", alpha=0.4)
+    lines = ax.contour(X, Y, X * Y, levels=[-4.0, -2.0, 2.0, 4.0], colors="k")
+    ax.clabel(lines, fmt="%.0f m/s", fontsize=9)
+    ax.savefig("flow.svg")
+```
+
+- `levels`, an array or a list, picks some of `lines.levels`; every line is labelled without it.
+- `fmt` is a format of Python's `%`, or a function from the level to its text:
+  `ax.clabel(lines, fmt=percent)`. Without it a label has the decimals that tell the levels apart.
+- A line takes its labels from one call: a second `clabel` on the same line writes over it without a
+  break. Name other `levels` in each call.
+- A label goes on the straightest stretch of a line, not too near another. A line too short for its
+  label has none.
+- `inline=False` leaves the line whole, and `inline_spacing` is the room on each side of a label,
+  in hundredths of an inch.
 
 ## Cells
 
@@ -105,6 +140,44 @@ def main() -> Raises[None, OSError | ValueError]:
 - An arrow with a NaN part is left out. The range shown holds the points, not the tips, as
   matplotlib's does; `set_xlim` makes room.
 
+## Streamlines
+
+`streamplot` draws the lines that something carried by the flow would follow, evenly spread over the
+plot, each with an arrow for the way it goes. Arrows show how fast a flow is at each point; lines
+show where it leads, so they suit magnetic fields, winds and orbits in phase space:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 100)
+    X, Y = Array.meshgrid(x, x)
+    U = -1.0 - X * X + Y
+    V = 1.0 + X - Y * Y
+    speed = (U * U + V * V) ** 0.5
+    fig = plt.subplots(1, 2, figsize=(11.0, 4.5))
+    fig.axes[0].streamplot(X, Y, U, V, density=(0.5, 1.0))
+    fig.axes[1].streamplot(X, Y, U, V, color=speed, linewidth=3.0 * speed / speed.max())
+    fig.axes[1].colorbar(label="speed")
+    fig.savefig("streams.png")
+```
+
+- `x` and `y` are where the columns and rows of `u` and `v` are, as arrays of one dimension or as
+  `Array.meshgrid` makes them. Both rise in equal steps, or the call panics.
+- `density` is how close the lines come: 1 for about 30 across and 30 up, more for more lines, or a
+  pair, `density=(0.5, 1.0)`, for each direction. The time to draw grows with its square.
+- `linewidth` and `color` are one for all lines, or an array like `u` that changes along them. The
+  values of `color` go through `cmap`, from their least to their largest, and `ax.colorbar()` shows
+  them. A file then holds each piece of a line on its own, about 100 bytes a piece.
+- `start_points=Array([[0.0, 1.0], [2.0, 0.5]])` draws only the lines through these points.
+- `integration_direction` is `"both"`, `"forward"` or `"backward"` from where a line starts;
+  `maxlength` is the longest a line gets and `minlength` the shortest kept, in widths of the axes.
+- Lines end where they would run into each other; `broken_streamlines=False` lets them go on.
+- `arrowstyle` is one of [an annotation's](plot-annotations.md), `arrowsize` a factor on its
+  size, and `num_arrows` how many a line gets, 0 for none.
+- A line ends where the velocity is NaN, infinite or 0.
+
 ## Logarithmic colors
 
 Counts in an image of the sky run from a few to many thousands, and evenly spread colors show only
@@ -133,10 +206,16 @@ and square root among them, draw with
 
 ## What differs from matplotlib
 
-- Nothing is returned: `cs = ax.contourf(...)` then `fig.colorbar(cs, ax=ax)` is `ax.contourf(...)`
-  then `ax.colorbar()`.
+- `contour` returns its lines, for `clabel`; the others return nothing:
+  `cs = ax.contourf(...)` then `fig.colorbar(cs, ax=ax)` is `ax.contourf(...)` then `ax.colorbar()`.
+- `clabel` places its labels when the figure is written, so limits and sizes set after it count too.
+  Its `fmt` is not a dictionary, since a number with a fraction cannot be a key: give a function.
+  Where several stretches of a line are equally straight, it can pick another than matplotlib.
 - `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
 - `norm` is `"linear"` or `"log"`; `SymLogNorm`, `PowerNorm` and `BoundaryNorm` are not built yet.
-- `clabel`, `extend`, `shading="gouraud"`, `streamplot`, `quiverkey`, and `quiver`'s
-  `units` and head sizes are not built yet.
+- `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
+  `transform`, `zorder` and the two `integration_max_..._scale` are not built. The range shown
+  holds the lines and not the heads of the arrows, which matters on a grid far narrower than 1, and
+  `legend(loc="best")` does not steer clear of the lines.
+- `shading="gouraud"`, `quiverkey`, and `quiver`'s `units` and head sizes are not built yet.

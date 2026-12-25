@@ -1,0 +1,212 @@
+0xff 0b1010 0o10 0x0 -0xff -0b1 -0o100
+0x7fffffffffffffff -0x8000000000000000
+0xc8 0b11001000 0o310 0x8000000000000000 -0b10000000 0xbee
+['e', 'f', '10', '11'] 3 0XFF
+255 255 -5 511 35
+48879 -1000 511
+'ff' 16 255
+'ff' 2 ValueError: invalid literal for int() with base 2: 'ff'
+'ff' 0 ValueError: invalid literal for int() with base 0: 'ff'
+'ff' 36 555
+'ff' 10 ValueError: invalid literal for int() with base 10: 'ff'
+'ff' 8 ValueError: invalid literal for int() with base 8: 'ff'
+' FF ' 16 255
+' FF ' 2 ValueError: invalid literal for int() with base 2: ' FF '
+' FF ' 0 ValueError: invalid literal for int() with base 0: ' FF '
+' FF ' 36 555
+' FF ' 10 ValueError: invalid literal for int() with base 10: ' FF '
+' FF ' 8 ValueError: invalid literal for int() with base 8: ' FF '
+'0xFf' 16 255
+'0xFf' 2 ValueError: invalid literal for int() with base 2: '0xFf'
+'0xFf' 0 255
+'0xFf' 36 43323
+'0xFf' 10 ValueError: invalid literal for int() with base 10: '0xFf'
+'0xFf' 8 ValueError: invalid literal for int() with base 8: '0xFf'
+'+1f' 16 31
+'+1f' 2 ValueError: invalid literal for int() with base 2: '+1f'
+'+1f' 0 ValueError: invalid literal for int() with base 0: '+1f'
+'+1f' 36 51
+'+1f' 10 ValueError: invalid literal for int() with base 10: '+1f'
+'+1f' 8 ValueError: invalid literal for int() with base 8: '+1f'
+'-0x1F' 16 -31
+'-0x1F' 2 ValueError: invalid literal for int() with base 2: '-0x1F'
+'-0x1F' 0 -31
+'-0x1F' 36 -42819
+'-0x1F' 10 ValueError: invalid literal for int() with base 10: '-0x1F'
+'-0x1F' 8 ValueError: invalid literal for int() with base 8: '-0x1F'
+'0x_1f' 16 31
+'0x_1f' 2 ValueError: invalid literal for int() with base 2: '0x_1f'
+'0x_1f' 0 31
+'0x_1f' 36 42819
+'0x_1f' 10 ValueError: invalid literal for int() with base 10: '0x_1f'
+'0x_1f' 8 ValueError: invalid literal for int() with base 8: '0x_1f'
+'1_f' 16 31
+'1_f' 2 ValueError: invalid literal for int() with base 2: '1_f'
+'1_f' 0 ValueError: invalid literal for int() with base 0: '1_f'
+'1_f' 36 51
+'1_f' 10 ValueError: invalid literal for int() with base 10: '1_f'
+'1_f' 8 ValueError: invalid literal for int() with base 8: '1_f'
+'1__f' 16 ValueError: invalid literal for int() with base 16: '1__f'
+'1__f' 2 ValueError: invalid literal for int() with base 2: '1__f'
+'1__f' 0 ValueError: invalid literal for int() with base 0: '1__f'
+'1__f' 36 ValueError: invalid literal for int() with base 36: '1__f'
+'1__f' 10 ValueError: invalid literal for int() with base 10: '1__f'
+'1__f' 8 ValueError: invalid literal for int() with base 8: '1__f'
+'_1f' 16 ValueError: invalid literal for int() with base 16: '_1f'
+'_1f' 2 ValueError: invalid literal for int() with base 2: '_1f'
+'_1f' 0 ValueError: invalid literal for int() with base 0: '_1f'
+'_1f' 36 ValueError: invalid literal for int() with base 36: '_1f'
+'_1f' 10 ValueError: invalid literal for int() with base 10: '_1f'
+'_1f' 8 ValueError: invalid literal for int() with base 8: '_1f'
+'1f_' 16 ValueError: invalid literal for int() with base 16: '1f_'
+'1f_' 2 ValueError: invalid literal for int() with base 2: '1f_'
+'1f_' 0 ValueError: invalid literal for int() with base 0: '1f_'
+'1f_' 36 ValueError: invalid literal for int() with base 36: '1f_'
+'1f_' 10 ValueError: invalid literal for int() with base 10: '1f_'
+'1f_' 8 ValueError: invalid literal for int() with base 8: '1f_'
+'' 16 ValueError: invalid literal for int() with base 16: ''
+'' 2 ValueError: invalid literal for int() with base 2: ''
+'' 0 ValueError: invalid literal for int() with base 0: ''
+'' 36 ValueError: invalid literal for int() with base 36: ''
+'' 10 ValueError: invalid literal for int() with base 10: ''
+'' 8 ValueError: invalid literal for int() with base 8: ''
+' ' 16 ValueError: invalid literal for int() with base 16: ' '
+' ' 2 ValueError: invalid literal for int() with base 2: ' '
+' ' 0 ValueError: invalid literal for int() with base 0: ' '
+' ' 36 ValueError: invalid literal for int() with base 36: ' '
+' ' 10 ValueError: invalid literal for int() with base 10: ' '
+' ' 8 ValueError: invalid literal for int() with base 8: ' '
+'-' 16 ValueError: invalid literal for int() with base 16: '-'
+'-' 2 ValueError: invalid literal for int() with base 2: '-'
+'-' 0 ValueError: invalid literal for int() with base 0: '-'
+'-' 36 ValueError: invalid literal for int() with base 36: '-'
+'-' 10 ValueError: invalid literal for int() with base 10: '-'
+'-' 8 ValueError: invalid literal for int() with base 8: '-'
+'0x' 16 ValueError: invalid literal for int() with base 16: '0x'
+'0x' 2 ValueError: invalid literal for int() with base 2: '0x'
+'0x' 0 ValueError: invalid literal for int() with base 0: '0x'
+'0x' 36 33
+'0x' 10 ValueError: invalid literal for int() with base 10: '0x'
+'0x' 8 ValueError: invalid literal for int() with base 8: '0x'
+'g' 16 ValueError: invalid literal for int() with base 16: 'g'
+'g' 2 ValueError: invalid literal for int() with base 2: 'g'
+'g' 0 ValueError: invalid literal for int() with base 0: 'g'
+'g' 36 16
+'g' 10 ValueError: invalid literal for int() with base 10: 'g'
+'g' 8 ValueError: invalid literal for int() with base 8: 'g'
+'0b11' 16 2833
+'0b11' 2 3
+'0b11' 0 3
+'0b11' 36 14293
+'0b11' 10 ValueError: invalid literal for int() with base 10: '0b11'
+'0b11' 8 ValueError: invalid literal for int() with base 8: '0b11'
+'0B1_0' 16 2832
+'0B1_0' 2 2
+'0B1_0' 0 2
+'0B1_0' 36 14292
+'0B1_0' 10 ValueError: invalid literal for int() with base 10: '0B1_0'
+'0B1_0' 8 ValueError: invalid literal for int() with base 8: '0B1_0'
+'0o17' 16 ValueError: invalid literal for int() with base 16: '0o17'
+'0o17' 2 ValueError: invalid literal for int() with base 2: '0o17'
+'0o17' 0 15
+'0o17' 36 31147
+'0o17' 10 ValueError: invalid literal for int() with base 10: '0o17'
+'0o17' 8 15
+'12' 16 18
+'12' 2 ValueError: invalid literal for int() with base 2: '12'
+'12' 0 12
+'12' 36 38
+'12' 10 12
+'12' 8 10
+'012' 16 18
+'012' 2 ValueError: invalid literal for int() with base 2: '012'
+'012' 0 ValueError: invalid literal for int() with base 0: '012'
+'012' 36 38
+'012' 10 12
+'012' 8 10
+'00' 16 0
+'00' 2 0
+'00' 0 0
+'00' 36 0
+'00' 10 0
+'00' 8 0
+'0_0' 16 0
+'0_0' 2 0
+'0_0' 0 0
+'0_0' 36 0
+'0_0' 10 0
+'0_0' 8 0
+'7fffffffffffffff' 16 9223372036854775807
+'7fffffffffffffff' 2 ValueError: invalid literal for int() with base 2: '7fffffffffffffff'
+'7fffffffffffffff' 0 ValueError: invalid literal for int() with base 0: '7fffffffffffffff'
+'7fffffffffffffff' 36 ValueError: int() result out of range: '7fffffffffffffff'
+'7fffffffffffffff' 10 ValueError: invalid literal for int() with base 10: '7fffffffffffffff'
+'7fffffffffffffff' 8 ValueError: invalid literal for int() with base 8: '7fffffffffffffff'
+'8000000000000000' 16 ValueError: int() result out of range: '8000000000000000'
+'8000000000000000' 2 ValueError: invalid literal for int() with base 2: '8000000000000000'
+'8000000000000000' 0 8000000000000000
+'8000000000000000' 36 ValueError: int() result out of range: '8000000000000000'
+'8000000000000000' 10 8000000000000000
+'8000000000000000' 8 ValueError: invalid literal for int() with base 8: '8000000000000000'
+'-8000000000000000' 16 -9223372036854775808
+'-8000000000000000' 2 ValueError: invalid literal for int() with base 2: '-8000000000000000'
+'-8000000000000000' 0 -8000000000000000
+'-8000000000000000' 36 ValueError: int() result out of range: '-8000000000000000'
+'-8000000000000000' 10 -8000000000000000
+'-8000000000000000' 8 ValueError: invalid literal for int() with base 8: '-8000000000000000'
+'-8000000000000001' 16 ValueError: int() result out of range: '-8000000000000001'
+'-8000000000000001' 2 ValueError: invalid literal for int() with base 2: '-8000000000000001'
+'-8000000000000001' 0 -8000000000000001
+'-8000000000000001' 36 ValueError: int() result out of range: '-8000000000000001'
+'-8000000000000001' 10 -8000000000000001
+'-8000000000000001' 8 ValueError: invalid literal for int() with base 8: '-8000000000000001'
+'é' 16 ValueError: invalid literal for int() with base 16: 'é'
+'é' 2 ValueError: invalid literal for int() with base 2: 'é'
+'é' 0 ValueError: invalid literal for int() with base 0: 'é'
+'é' 36 ValueError: invalid literal for int() with base 36: 'é'
+'é' 10 ValueError: invalid literal for int() with base 10: 'é'
+'é' 8 ValueError: invalid literal for int() with base 8: 'é'
+'1 2' 16 ValueError: invalid literal for int() with base 16: '1 2'
+'1 2' 2 ValueError: invalid literal for int() with base 2: '1 2'
+'1 2' 0 ValueError: invalid literal for int() with base 0: '1 2'
+'1 2' 36 ValueError: invalid literal for int() with base 36: '1 2'
+'1 2' 10 ValueError: invalid literal for int() with base 10: '1 2'
+'1 2' 8 ValueError: invalid literal for int() with base 8: '1 2'
+'--1' 16 ValueError: invalid literal for int() with base 16: '--1'
+'--1' 2 ValueError: invalid literal for int() with base 2: '--1'
+'--1' 0 ValueError: invalid literal for int() with base 0: '--1'
+'--1' 36 ValueError: invalid literal for int() with base 36: '--1'
+'--1' 10 ValueError: invalid literal for int() with base 10: '--1'
+'--1' 8 ValueError: invalid literal for int() with base 8: '--1'
+'0x-1' 16 ValueError: invalid literal for int() with base 16: '0x-1'
+'0x-1' 2 ValueError: invalid literal for int() with base 2: '0x-1'
+'0x-1' 0 ValueError: invalid literal for int() with base 0: '0x-1'
+'0x-1' 36 ValueError: invalid literal for int() with base 36: '0x-1'
+'0x-1' 10 ValueError: invalid literal for int() with base 10: '0x-1'
+'0x-1' 8 ValueError: invalid literal for int() with base 8: '0x-1'
+'0x0x1' 16 ValueError: invalid literal for int() with base 16: '0x0x1'
+'0x0x1' 2 ValueError: invalid literal for int() with base 2: '0x0x1'
+'0x0x1' 0 ValueError: invalid literal for int() with base 0: '0x0x1'
+'0x0x1' 36 1540837
+'0x0x1' 10 ValueError: invalid literal for int() with base 10: '0x0x1'
+'0x0x1' 8 ValueError: invalid literal for int() with base 8: '0x0x1'
+'-0' 16 0
+'-0' 2 0
+'-0' 0 0
+'-0' 36 0
+'-0' 10 0
+'-0' 8 0
+'x' 16 ValueError: invalid literal for int() with base 16: 'x'
+'x' 2 ValueError: invalid literal for int() with base 2: 'x'
+'x' 0 ValueError: invalid literal for int() with base 0: 'x'
+'x' 36 33
+'x' 10 ValueError: invalid literal for int() with base 10: 'x'
+'x' 8 ValueError: invalid literal for int() with base 8: 'x'
+'0b' 16 11
+'0b' 2 ValueError: invalid literal for int() with base 2: '0b'
+'0b' 0 ValueError: invalid literal for int() with base 0: '0b'
+'0b' 36 11
+'0b' 10 ValueError: invalid literal for int() with base 10: '0b'
+'0b' 8 ValueError: invalid literal for int() with base 8: '0b'
+ValueError: int() base must be >= 2 and <= 36, or 0 ValueError: int() base must be >= 2 and <= 36, or 0 ValueError: int() base must be >= 2 and <= 36, or 0 ValueError: int() result out of range: '9223372036854775808'
+9223372036854775807 -9223372036854775808 ValueError: int() result out of range: '1y2p0ij32e8e8'

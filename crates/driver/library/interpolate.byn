@@ -20,7 +20,9 @@ spline and evaluate it as a tuple of knots, coefficients and degree, and the cla
 grid (roadmap 3.21.7), `RBFInterpolator` through scattered points (roadmap 3.21.8), and
 `griddata` and its relatives over the triangles between them (roadmap 3.21.13), and a smooth
 curve through points with `splprep`, the zeros of a spline, and `make_splrep` (roadmap 3.21.10),
-and a smooth surface through scattered points with `bisplrep` (roadmap 3.21.11).
+and a smooth surface through scattered points with `bisplrep` (roadmap 3.21.11), and
+`CubicHermiteSpline` for known slopes and the one polynomial through every point, with
+`KroghInterpolator` and `BarycentricInterpolator` (roadmap 3.21.14).
 NumPy's linear interpolation is `Array.interp` (roadmap 3.21.1).
 """
 
@@ -28,6 +30,12 @@ from interpolate_ppoly import PPoly as PPoly
 from interpolate_cubic import CubicSpline as CubicSpline
 from interpolate_hermite import Akima1DInterpolator as Akima1DInterpolator
 from interpolate_hermite import PchipInterpolator as PchipInterpolator
+from interpolate_hermite import pchip_interpolate as pchip_interpolate
+from interpolate_through import BarycentricInterpolator as BarycentricInterpolator
+from interpolate_through import CubicHermiteSpline as CubicHermiteSpline
+from interpolate_through import KroghInterpolator as KroghInterpolator
+from interpolate_through import barycentric_interpolate as barycentric_interpolate
+from interpolate_through import krogh_interpolate as krogh_interpolate
 from interpolate_bspline import BSpline as BSpline
 from interpolate_grid import RegularGridInterpolator as RegularGridInterpolator
 from interpolate_grid import interpn as interpn

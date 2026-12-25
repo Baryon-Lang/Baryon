@@ -3,7 +3,8 @@
 //! the `number_builtins` module's. `_carrying_product`, which only the library can name, is the
 //! `random` module's. `chr(code)` and `ord(character)` are [`TextMethod::FromCode`] and
 //! [`TextMethod::CodeOf`] calls, which panic for a number that is no character and for text that is
-//! not one character. `len` of a tuple is a constant (roadmap 1.7.121.4).
+//! not one character. `hex`, `bin` and `oct` are the `formatted` module's. `len` of a tuple is a
+//! constant (roadmap 1.7.121.4).
 
 use crate::builder::Builder;
 use mir::{Argument, Builtin, Constant, Operand, Place, Rvalue, TextMethod};
@@ -28,12 +29,20 @@ impl Builder<'_> {
                 self.next_or_default(place, (iterator, default), node);
                 return true;
             }
+            ("cut" | "qcut", _) => {
+                self.frame_bins(place.clone(), name, node);
+                return true;
+            }
             ("divmod", &[left, right]) => {
                 self.quotient_and_remainder(place.clone(), (left, right), node);
                 return true;
             }
             ("pow", &[base, exponent]) => {
                 self.power_call(place.clone(), (base, exponent), node);
+                return true;
+            }
+            ("hex" | "bin" | "oct", &[value]) => {
+                self.digits_of_value(place.clone(), name, value, node);
                 return true;
             }
             ("_carrying_product", &[a, b, carry]) => {

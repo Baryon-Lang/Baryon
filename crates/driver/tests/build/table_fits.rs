@@ -263,3 +263,136 @@ fn nothing_a_fits_file_says_is_lost_in_silence() -> io::Result<()> {
     assert_eq!(printed, LOST_PRINTED);
     Ok(())
 }
+
+/// Reads each table of a file of several, by number, from the end and by name.
+const SEVERAL: &str = r#"
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Source(Struct):
+    id: int
+    wide: Quantity[u.arcmin]
+
+
+def shown(path: str) -> Raises[None, OSError | ValueError]:
+    first: DataFrame[Source] = Table.read(path)
+    stars: DataFrame[Source] = Table.read(path, hdu=2)
+    last: DataFrame[Source] = Table.read(path, hdu=-1)
+    named: DataFrame[Source] = Table.read(path, hdu=" galaxies")
+    print(first.id, stars.wide, last.id, last.wide, named.wide)
+    wanted = "stars"
+    for name in [wanted, "Galaxies"]:
+        rows: DataFrame[Source] = Table.read(path, columns={"wide": "wide"}, hdu=name)
+        print(name, len(rows), Table.info(path, hdu=name).units)
+    print(Table.info(path).rows, Table.info(path, hdu=3).rows, Table.info(path, hdu=-2).rows)
+
+
+def refused(path: str, name: str, number: int) -> Raises[None, OSError]:
+    try:
+        rows: DataFrame[Source] = Table.read(path, hdu=name)
+        print(len(rows))
+    except ValueError as error:
+        print(error.message)
+    try:
+        rows: DataFrame[Source] = Table.read(path, hdu=number)
+        print(len(rows))
+    except ValueError as error:
+        print(error.message)
+    except OSError as error:
+        print(error)
+    try:
+        print(Table.info(path, hdu=name))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for path in ["several.fits", "several.fits.gz"]:
+        shown(path)
+        refused(path, "moons", 4)
+        refused(path, "flux", 1)
+        refused(path, "PRIMARY", -5)
+    refused("image.fits", "stars", 0)
+    refused("stars.ecsv", "stars", 1)
+    with open("text.fits", "w") as file:
+        file.write("hello")
+    for path in ["text.fits", "long.fits"]:
+        try:
+            rows: DataFrame[Source] = Table.read(path, hdu="stars")
+            print(len(rows))
+        except OSError as error:
+            print(error)
+        with open("long.fits", "w") as file:
+            file.write("hello " * 1000)
+    try:
+        rows: DataFrame[Source] = Table.read("several.fits", format="votable", hdu=1)
+        print(len(rows))
+    except ValueError as error:
+        print(error.message)
+"#;
+
+/// What [`SEVERAL`] prints for each of the two files, whose path stands for `PATH`. `AstroPy`
+/// 8.0.3 reads the same numbers.
+const SEVERAL_PRINTED: &str = "\
+[0 1 2] [1. 2. 3.] arcmin [10 11] [30. 15.] arcmin [30. 15.] arcmin
+stars 3 ['', 'arcmin']
+Galaxies 2 ['', 'deg']
+3 2 3
+PATH: no HDU is named 'moons'; it has 'FLUX', 'STARS', 'GALAXIES'
+PATH: no HDU 4
+PATH: no HDU is named 'moons'; it has 'FLUX', 'STARS', 'GALAXIES'
+PATH: HDU 1 is an image, not a binary table
+PATH: HDU 1 is an image, not a binary table
+PATH: HDU 1 is an image, not a binary table
+PATH: HDU 0 is the primary HDU, an image, not a binary table
+PATH: no HDU -5
+PATH: HDU 0 is the primary HDU, an image, not a binary table
+";
+
+/// What [`SEVERAL`] prints for a file with no table, and for files that are not read as FITS.
+const NO_TABLE_PRINTED: &str = "\
+image.fits: no HDU is named 'stars'; its HDUs have no names
+image.fits: HDU 0 is the primary HDU, an image, not a binary table
+image.fits: no HDU is named 'stars'; its HDUs have no names
+stars.ecsv: `hdu=` chooses a table of a FITS file
+stars.ecsv: `hdu=` chooses a table of a FITS file
+stars.ecsv: `hdu=` chooses a table of a FITS file
+text.fits: the file is too short to be FITS
+long.fits: the file is cut short inside a header
+several.fits: `hdu=` chooses a table of a FITS file, and the format given is 'votable'
+";
+
+/// `hdu=` chooses a table as in `AstroPy`, in a gzipped file too, and one that names no table is
+/// an error (roadmap 4.2.6.23).
+#[test]
+fn a_table_is_chosen_by_its_hdu() -> io::Result<()> {
+    let files = [
+        "fits_units/several.fits",
+        "fits_units/several.fits.gz",
+        "fits_units/image.fits",
+    ];
+    let (printed, _) = run("fits-several", SEVERAL, &files, &[])?;
+    let of_file = |path: &str, missing: [&str; 2]| {
+        SEVERAL_PRINTED
+            .replace("PATH: no HDU -5", &format!("{path}: {}", missing[1]))
+            .replace("PATH: no HDU 4", &format!("{path}: {}", missing[0]))
+            .replace("PATH", path)
+    };
+    let expected = [
+        of_file(
+            "several.fits",
+            ["the file has no HDU 4", "the file has no HDU -5"],
+        ),
+        of_file(
+            "several.fits.gz",
+            [
+                "there is no HDU 4; the file has 4",
+                "there is no HDU -5; the file has 4",
+            ],
+        ),
+        NO_TABLE_PRINTED.to_owned(),
+    ];
+    assert_eq!(printed, expected.concat());
+    Ok(())
+}

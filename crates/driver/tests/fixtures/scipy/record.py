@@ -56,7 +56,11 @@ def draw_by_inverse():
     def rvs(self, *shapes, size=None, random_state=None):
         return self._ppf(random_state.random(size), *shapes)
 
-    for name in ("t", "chi2", "gamma", "beta", "f", "weibull_min", "binom", "hypergeom"):
+    names = (
+        "t", "chi2", "gamma", "beta", "f", "weibull_min", "binom", "hypergeom", "laplace",
+        "logistic", "rayleigh", "maxwell", "triang",
+    )
+    for name in names:
         type(getattr(stats, name))._rvs = rvs
 
 
@@ -201,7 +205,7 @@ def take_arrays_in_math():
     """Lets `math`'s functions take an array, as Baryon's do."""
 
     def either(single, whole):
-        return lambda x: whole(x) if isinstance(x, np.ndarray) else single(x)
+        return lambda x, *base: whole(x) if isinstance(x, np.ndarray) else single(x, *base)
 
     for name in ("sin", "cos", "tan", "exp", "log", "log10", "sqrt"):
         setattr(math, name, either(getattr(math, name), getattr(np, name)))
@@ -229,6 +233,7 @@ PREPARE = {
     "histograms": take_numpys_histogram,
     "distributions": draw_by_inverse,
     "more_functions": draw_by_inverse,
+    "more_distributions": draw_by_inverse,
     "constraints": take_options_as_keywords,
     "gradients": take_options_as_keywords,
     "programs": take_bounds_as_a_pair,

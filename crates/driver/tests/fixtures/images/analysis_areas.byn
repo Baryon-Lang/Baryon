@@ -1,0 +1,72 @@
+"""Areas filled from a point, labels put in order and laid over each other, patches of like colour
+and an outline that moves. The expected text is scikit-image 0.26.0's, written by
+`record_analysis_areas.py`."""
+
+from images.analysis import (
+    chan_vese, felzenszwalb, flood, flood_fill, join_segmentations, relabel_sequential,
+)
+
+
+def rows(name: str, mask: Array[bool, 2]) -> None:
+    """Prints a mask as rows of dots and hashes."""
+    print(name)
+    for i in range(mask.shape[0]):
+        print("".join(["#" if mask[i, j] else "." for j in range(mask.shape[1])]))
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    # Two overlapping squares and a slanted bar on ground that brightens to the right.
+    picture: Array[u8, 2] = Array.zeros((24, 36), u8)
+    colors: Array[u8, 3] = Array.zeros((24, 36, 3), u8)
+    labels: Array[int, 2] = Array.zeros((24, 36), dtype=int)
+    for i in range(24):
+        for j in range(36):
+            part = 0
+            if 3 <= i < 14 and 4 <= j < 15:
+                part = 40
+            if 9 <= i < 20 and 11 <= j < 22:
+                part = 7
+            if 10 <= i + j // 2 < 14 and j >= 24:
+                part = 19
+            labels[i, j] = part
+            picture[i, j] = u8(20 + j + 4 * part + (i * 7 + j * 13 + i * j) % 5)
+            colors[i, j, 0] = picture[i, j]
+            colors[i, j, 1] = u8(200 - 3 * part + (i * 5 + j * 3) % 7)
+            colors[i, j, 2] = u8(30 + 2 * i + (i * i + j * 11) % 6)
+    floats = picture.astype(f64) / 255.0
+
+    rows("flood", flood(labels, (0, 0), connectivity=1))
+    print("corners", flood(labels, (-1, -1)).sum(), flood(labels > 0, (5, 5), connectivity=1).sum())
+    print("within", flood(picture, (0, 0), tolerance=6.0).sum(), flood(picture, (4, 5)).sum())
+    print("floats", flood(floats, (12, 12), tolerance=-0.05, connectivity=1).sum())
+    print("fill", flood_fill(picture, (4, 5), u8(9), tolerance=9.0).astype(int).sum())
+    print("fill", flood_fill(labels, (-4, 12), 3)[12, 8:14].copy())
+    print("fill", f"{flood_fill(floats, (0, 0), 1.0, tolerance=0.1).sum():.6f}")
+
+    fresh, forward, backward = relabel_sequential(labels, 5)
+    print("relabelled", fresh[12, 2:26].copy())
+    for old in [0, 7, 19, 40]:
+        print(old, forward[old], backward[forward[old]])
+    halves = labels.copy()
+    for i in range(24):
+        for j in range(36):
+            halves[i, j] = 6 if i < 12 else 2
+    print("joined", join_segmentations(labels, halves)[10:14, 12].copy())
+    print(join_segmentations(labels, halves)[12, :].copy())
+
+    # Steps of the same size may be taken in any order, so make no two alike.
+    uneven = floats.copy()
+    for i in range(24):
+        for j in range(36):
+            uneven[i, j] += f64((i * i * 17 + j * j * 29 + i * j * 7) % 97) * 1e-4
+    for scale, sigma, least in [(1.0, 0.8, 20), (50.0, 0.5, 10), (400.0, 1.5, 1)]:
+        parts = felzenszwalb(colors, scale, sigma, least)
+        print("patches", parts.max() + 1, parts[12, :].copy())
+        parts = felzenszwalb(uneven, scale, sigma, least)
+        print("  grey", parts.max() + 1, parts[:, 12].copy())
+
+    rows("outline", chan_vese(picture, mu=0.1))
+    for start in ["checkerboard", "disk", "small disk"]:
+        mask = chan_vese(floats, 0.3, 1.0, 2.0, 1e-4, 60, 0.4, start)
+        print(start, mask.sum(), mask[12, 12], mask[0, 0])
+    print("own", chan_vese(floats, max_num_iter=5, init_level_set=floats - 0.4).sum())
