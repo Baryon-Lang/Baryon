@@ -73,7 +73,7 @@ case          Photutils    Baryon    1 core   faster  checksum
 background        2.163     0.909     1.798      2.4  agree
 star_finder       2.328     0.627     1.101      3.7  agree
 detect            0.199     0.174     0.197      1.1  agree
-deblend           0.158     0.118     0.228      1.3  agree
+deblend           0.154     0.061     0.167      2.5  agree
 catalog           0.404     0.286     0.675      1.4  agree
 catalog_all       0.770     0.317     0.868      2.4  agree
 apertures         0.336     0.064     0.222      5.3  agree
@@ -90,6 +90,8 @@ were timed the night before with the clipping of 4.7.60. Before it `polygons` to
 before 4.7.50 `rectangles` took 1.8 and 0.55. On 2 and
 3 cores Baryon takes 0.523 and 0.356 s for `catalog`, 0.564 and 0.454 s for `catalog_all`;
 Photutils runs on one core.
+`deblend` was timed on 2026-12-25 with roadmap 4.7.85, beside Photutils 3.2.0; Baryon 1.0.0 took 0.204
+s on one core in the same minutes and 0.104 on four.
 
 What they say:
 
@@ -99,8 +101,8 @@ What they say:
   one core too.
 - **Apertures are 5 times faster** on 4 cores and circles 1.5 times on one, where Photutils'
   compiled code does the same work one edge pixel at a time.
-- **Detecting and deblending are level.** Photutils does these in compiled code too. On one core
-  `deblend` is 1.4 times slower.
+- **Detecting and deblending are level on one core**, where `deblend` takes a tenth longer.
+  Photutils does these in compiled code too. On four cores `deblend` is 2.5 times faster.
 - **`catalog` is slower on one core and faster on four**, for about 18,000 sources. Photutils
   measures a source's property when it is first read; Baryon measures them all when the catalog is
   made, on every core. So on one core Baryon takes 1.7 times as long for three properties and 1.1

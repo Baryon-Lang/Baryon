@@ -174,6 +174,36 @@ def apply_numbers(
                 data[i, j] = table[value] if dense else new_labels[index_of(labels, value)]
 
 
+def numbered(
+    data: Array[int, 2], labels: Array[int, 1], new_labels: Array[int, 1],
+) -> Array[int, 2]:
+    """A copy of `data` in which each pixel of label `labels[k]` has the label `new_labels[k]`, the
+    background 0, and a label that the sorted `labels` lack 0 too; no label is below 0. Cost: one
+    pass on every core, a table lookup for each pixel, where a copy and then `apply_numbers` go
+    over the image twice."""
+    n = len(labels)
+    rows = data.shape[0]
+    columns = data.shape[1]
+    found: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    largest = labels[n - 1] if n > 0 else 0
+    if largest > rows * columns:
+        for i in prange(rows):
+            for j in range(columns):
+                k = index_of(labels, data[i, j])
+                if k < n and labels[k] == data[i, j]:
+                    found[i, j] = new_labels[k]
+        return found
+    table: Array[int, 1] = Array.zeros(largest + 1, dtype=int)
+    for k in range(n):
+        table[labels[k]] = new_labels[k]
+    for i in prange(rows):
+        for j in range(columns):
+            value = data[i, j]
+            if value != 0 and value <= largest:
+                found[i, j] = table[value]
+    return found
+
+
 def labels_where(data: Array[int, 2], mask: Array[bool, 2], inside: bool) -> list[int]:
     """The distinct nonzero labels of the pixels where `mask` equals `inside`, in increasing
     order: Photutils' `_get_labels(data[mask])` or `_get_labels(data[~mask])`."""
