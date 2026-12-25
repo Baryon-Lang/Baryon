@@ -121,7 +121,8 @@ impl<'db> Body<'db> {
 
     /// `fits.BinTableHDU.from_columns(columns, header=None, name=None, *, ver=None)`, `AstroPy`'s
     /// class method (roadmap 4.2.19.7): a call of `from_columns` in
-    /// `<std>/fits_columns_table.byn`. `None` when `function` names something else.
+    /// `<std>/fits_columns_table.byn`. `fits.TableHDU.from_columns`, of an ASCII table, is one of
+    /// `ascii_from_columns` in `<std>/fits_ascii_write.byn` (roadmap 4.2.5.12). `None` when `function` names something else.
     pub(super) fn fits_from_columns(
         &mut self,
         node: NodeId,
@@ -138,12 +139,22 @@ impl<'db> Body<'db> {
             Some(Definition::Standard {
                 module: "fits",
                 member: Some(member),
-            }) if member == "BinTableHDU" => {}
-            _ => return None,
+            }) if member == "BinTableHDU" => {
+                let (file, name) = self.library_function("fits_columns_table", "from_columns")?;
+                let callee = "fits.BinTableHDU.from_columns";
+                Some(self.call_item(node, callee, file, name, arguments))
+            }
+            Some(Definition::Standard {
+                module: "fits",
+                member: Some(member),
+            }) if member == "TableHDU" => {
+                let (file, name) =
+                    self.library_function("fits_ascii_write", "ascii_from_columns")?;
+                let callee = "fits.TableHDU.from_columns";
+                Some(self.call_item(node, callee, file, name, arguments))
+            }
+            _ => None,
         }
-        let (file, name) = self.library_function("fits_columns_table", "from_columns")?;
-        let callee = "fits.BinTableHDU.from_columns";
-        Some(self.call_item(node, callee, file, name, arguments))
     }
 
     /// Types the arguments `given` of an HDU, its data, header, name and version, in the order

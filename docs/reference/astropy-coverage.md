@@ -310,7 +310,7 @@ where.
 | `Section` | Mapped | [`hdu.section`](data-files.md#reading-a-part-of-an-image) |
 | `StreamingHDU` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `TableDataDiff` | Not provided | Holds pairs of values of types known only when the program runs; `fits.HDUDiff`'s [report](fits-compare.md#differences-from-astropy) shows them |
-| `TableHDU` | Coming | Roadmap 4.2.5: made in the program; [a file's are read](fits-tables.md#ascii-tables) |
+| `TableHDU` | Mapped | [`TableHDU.from_columns`](fits-tables.md#making-an-ascii-table); [a file's are read](fits-tables.md#ascii-tables) |
 | `Undefined` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `_CompBinTableHDU` | Not provided | Private: the name starts with `_` |
 | `_bintable_header_to_image_header` | Not provided | Private: the name starts with `_` |
