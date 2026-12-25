@@ -1,0 +1,187 @@
+"""Retouches a layer of an `Editor` a piece of a stroke at a time: what each tool leaves is what the
+library's own function makes of the whole stroke at once, only where it is selected, on a mask too,
+and taken back (roadmap 4.8.85)."""
+
+import math
+
+from images import Image
+from images.brushes import Brush, Touch
+from images.editing import Editor
+from images.filters import gaussian_blur, unsharp_mask
+from images.retouch import Tones, clone, dodge, heal
+from images.selections import Selection
+
+
+class Tool(Enum):
+    """What the stroke does."""
+
+    CLONE = 0
+    HEAL = 1
+    DODGE = 2
+    BURN = 3
+    BLUR = 4
+    SHARPEN = 5
+    SMUDGE = 6
+
+
+def farthest(one: Image, other: Image) -> int:
+    """How far apart the two are where they differ most."""
+    a, b = one.to_array(u8), other.to_array(u8)
+    most = 0
+    for row in range(a.shape[0]):
+        for column in range(a.shape[1]):
+            for channel in range(a.shape[2]):
+                most = max(most, abs(int(a[row, column, channel]) - int(b[row, column, channel])))
+    return most
+
+
+def scene() -> Raises[Image, ValueError]:
+    """Waves of three colours, 160 by 120, in mode "RGBA"."""
+    pixels: Array[u8, 3] = Array.fill((120, 160, 4), u8(255))
+    for row in range(120):
+        for column in range(160):
+            x, y = float(column), float(row)
+            pixels[row, column, 0] = u8(128.0 + 90.0 * math.sin(0.11 * x + 0.05 * y))
+            pixels[row, column, 1] = u8(120.0 + 80.0 * math.sin(0.07 * y - 0.13 * x))
+            pixels[row, column, 2] = u8(100.0 + 60.0 * math.cos(0.17 * y))
+    return Image.fromarray(pixels)
+
+
+def places() -> list[tuple[f64, f64]]:
+    """Where the mouse was, one place after another."""
+    return [(30.0 + 9.0 * float(k), 40.0 + 25.0 * math.sin(0.5 * float(k))) for k in range(11)]
+
+
+def stroke(
+    editor: InOut[Editor], tool: Tool, brush: Brush
+) -> Raises[tuple[int, int, int, int], ValueError]:
+    """Draws the whole stroke, a piece at a time, and gives the part that changed."""
+    editor.begin()
+    spots = places()
+    box = (1000, 1000, 0, 0)
+    for k in range(len(spots) - 1):
+        part = (0, 0, 0, 0)
+        match tool:
+            case Tool.CLONE:
+                part = editor.clone(spots[k], spots[k + 1], brush, (12.0, 45.5))
+            case Tool.HEAL:
+                part = editor.heal(spots[k], spots[k + 1], brush, (12.0, 45.5))
+            case Tool.DODGE:
+                part = editor.dodge(spots[k], spots[k + 1], brush, 0.7, Tones.SHADOWS)
+            case Tool.BURN:
+                part = editor.dodge(spots[k], spots[k + 1], brush, -0.7)
+            case Tool.BLUR:
+                part = editor.blur(spots[k], spots[k + 1], brush, 3.0)
+            case Tool.SHARPEN:
+                part = editor.sharpen(spots[k], spots[k + 1], brush, 3.0, 2.0)
+            case Tool.SMUDGE:
+                part = editor.smudge(spots[k], spots[k + 1], brush, 0.8)
+        if part[0] < part[2]:
+            box = (
+                min(box[0], part[0]), min(box[1], part[1]), max(box[2], part[2]),
+                max(box[3], part[3]),
+            )
+    return box
+
+
+def at_once(image: Image, tool: Tool, brush: Brush) -> Raises[Image, ValueError]:
+    """What the library makes of `image` with the whole stroke."""
+    touches = [Touch(x, y) for x, y in places()]
+    covered = brush.stroke(image.size, touches)
+    match tool:
+        case Tool.CLONE:
+            return clone(image, covered, (12.0, 45.5), (0.0, 0.0))
+        case Tool.HEAL:
+            return heal(image, covered, (12.0, 45.5), (0.0, 0.0))
+        case Tool.DODGE:
+            return dodge(image, covered, 0.7, Tones.SHADOWS)
+        case Tool.BURN:
+            return dodge(image, covered, -0.7)
+        case Tool.BLUR:
+            return covered.apply(image, gaussian_blur(image, 3.0))
+        case Tool.SHARPEN:
+            return covered.apply(image, unsharp_mask(image, 3.0, 2.0))
+        case Tool.SMUDGE:
+            return brush.smudge(image, touches, 0.8)
+
+
+def changed(before: Image, after: Image, box: tuple[int, int, int, int]) -> bool:
+    """Whether a pixel outside `box` differs."""
+    a, b = before.to_array(u8), after.to_array(u8)
+    for row in range(a.shape[0]):
+        for column in range(a.shape[1]):
+            if box[0] <= column < box[2] and box[1] <= row < box[3]:
+                continue
+            for channel in range(4):
+                if a[row, column, channel] != b[row, column, channel]:
+                    return True
+    return False
+
+
+def main() -> Raises[None, ValueError]:
+    start = scene()
+    brush = Brush(14.0, hardness=0.5)
+    for k in range(7):
+        tool = Tool(k)
+        editor = Editor.from_image(start)
+        editor.choose(0)
+        box = stroke(editor, tool, brush)
+        after = editor.layers[0].image.copy()
+        whole = at_once(start, tool, brush)
+        # Pieces place the brush's marks a little otherwise than one long line, which shows most in
+        # a copy of something else and in what is dragged.
+        near = 14 if tool == Tool.SMUDGE else 10 if tool == Tool.CLONE else 4
+        print(tool.name, farthest(after, whole) <= near, farthest(after, start) > 4, end=" ")
+        editor.undo()
+        back = farthest(editor.layers[0].image, start)
+        editor.redo()
+        print(back, farthest(editor.layers[0].image, after), changed(start, after, box), end=" ")
+        # Only the left half.
+        editor.undo()
+        editor.select(Selection.rectangle(editor.size, (0, 0, 80, 120)))
+        stroke(editor, tool, brush)
+        half = editor.layers[0].image.copy()
+        left = farthest(half.crop((0, 0, 60, 120)), after.crop((0, 0, 60, 120)))
+        other = (80, 0, 160, 120)
+        print(left <= 1, farthest(half.crop(other), start.crop(other)), end=" ")
+        # On a mask with a soft edge: the layer stays as it is, and the rest of the mask too.
+        editor.undo()
+        editor.select(Selection.ellipse(editor.size, (40, 0, 120, 90)).feather(12.0))
+        editor.add_mask()
+        editor.select(None)
+        before = editor.pixels()
+        shares = shares_in(editor)
+        stroke(editor, tool, brush)
+        most = farthest(editor.pixels(), at_once(before, tool, brush))
+        same = farthest(editor.layers[0].image, start)
+        print(most <= near, same, farthest(editor.pixels(), before) > 2)
+        editor.undo()
+        print("  mask:", (shares_in(editor) == shares).all())
+
+    editor = Editor.from_image(start)
+    editor.choose(0)
+    none = editor.dodge((1.0, 1.0), (9.0, 9.0), brush)
+    print(none, editor.can_undo)
+    editor.begin()
+    print(editor.clone((-90.0, 5.0), (-80.0, 5.0), brush, (4.0, 4.0)))
+    short = editor.smudge((50.0, 50.0), (50.2, 50.0), brush)
+    print(short, farthest(editor.pixels(), start))
+    print(editor.clone((50.0, 50.0), (50.0, 50.0), brush, (900.0, 0.0)), end=" ")
+    print(farthest(editor.pixels(), start))
+    try:
+        editor.dodge((50.0, 50.0), (60.0, 50.0), brush, 21.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        editor.smudge((50.0, 50.0), (60.0, 50.0), brush, 1.5)
+    except ValueError as error:
+        print(error.message)
+
+
+def shares_in(editor: Editor) -> Raises[Array[f32, 2], ValueError]:
+    """The numbers of the mask of the chosen layer."""
+    match editor.mask():
+        case Selection() as mask:
+            return mask.to_array()
+        case None:
+            return Array.zeros((0, 0), dtype=f32)

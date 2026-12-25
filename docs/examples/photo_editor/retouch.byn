@@ -1,0 +1,110 @@
+"""The tool Retouch of the photo editor: brushes that change what is on the layer in place of laying
+a colour, and the controls that choose one.
+
+Clone and Heal copy from another place, which a person sets by a click with Control held down. Heal
+fits what it lays to all of its rim, which takes longer the longer the stroke is, so while the mouse
+pulls, the plain copy shows, and it is fitted once, when the button goes up.
+"""
+
+import gui
+from images.brushes import Brush
+from images.editing import Editor
+
+# Half the width of the cross where Clone and Heal copy from, in units of the desktop.
+_HALF: Final = 8.0
+
+
+class Kind(Enum):
+    """What the brush does, in the order of the list."""
+
+    CLONE = 0  # copy from another place
+    HEAL = 1  # the same, in the light and the colours of where it goes
+    SMUDGE = 2  # drag the colours along
+    LIGHTER = 3
+    DARKER = 4
+    BLUR = 5
+    SHARPEN = 6
+
+
+class Retouch(Struct):
+    """What the brush does, how strongly, and where it copies from."""
+
+    kind: Kind
+    strength: f64  # in percent
+    source: tuple[f64, f64] | None  # where Clone and Heal begin to copy, in the picture
+    began: tuple[f64, f64]  # where the stroke began
+
+    def first() -> Retouch:
+        """Clone, at full strength, without a place to copy from yet."""
+        return Retouch(Kind.CLONE, 100.0, None, (0.0, 0.0))
+
+    def copies(self) -> bool:
+        """Whether the brush needs a place to copy from."""
+        return self.kind == Kind.CLONE or self.kind == Kind.HEAL
+
+    def panel(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
+        """Shows which kind it is, and how strong."""
+        kinds = [Kind(k).name.capitalize() for k in range(7)]
+        kind = Kind(max(ui.drop_down("Brush does", kinds, self.kind.value), 0))
+        if kind != self.kind:
+            self.kind = kind
+            self.strength = 100.0 if self.copies() else 50.0
+        self.strength = ui.slider("Strength", self.strength, 0.0, 100.0)
+
+    def begin(
+        self: InOut[Self], editor: InOut[Editor], place: tuple[f64, f64], sets: bool
+    ) -> str:
+        """Begins a stroke at `place`, or, when it `sets` that, copies from there from now on. Gives
+        what a person has to know, or an empty text once the stroke has begun."""
+        if sets and self.copies():
+            self.source = place
+            return "Copies from the cross now."
+        if self.copies() and self.source is None:
+            return "Click with Control where to copy from."
+        if not editor.is_on_mask and editor.layers[editor.chosen].image.getbbox() is None:
+            return "There is nothing on the layer here."
+        self.began = place
+        editor.begin()
+        return ""
+
+    def pull(
+        self, editor: InOut[Editor], start: tuple[f64, f64], end: tuple[f64, f64],
+        brush: Owned[Brush], is_last: bool,
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Goes on with the stroke, and gives the part of the picture that changed. `is_last` when
+        the button went up."""
+        share = 0.01 * self.strength
+        match self.kind:
+            case Kind.CLONE | Kind.HEAL:
+                brush.opacity = share
+                offset = self._offset()
+                if self.kind == Kind.HEAL and is_last:
+                    return editor.heal(start, end, brush, offset)
+                return editor.clone(start, end, brush, offset)
+            case Kind.SMUDGE:
+                return editor.smudge(start, end, brush, share)
+            case Kind.LIGHTER:
+                return editor.dodge(start, end, brush, share)
+            case Kind.DARKER:
+                return editor.dodge(start, end, brush, -share)
+            case Kind.BLUR:
+                return editor.blur(start, end, brush, 12.0 * share)
+            case Kind.SHARPEN:
+                return editor.sharpen(start, end, brush, 2.0, 3.0 * share)
+
+    def _offset(self) -> tuple[f64, f64]:
+        """How far from the brush it copies."""
+        source = self.source
+        if source is None:
+            return (0.0, 0.0)
+        return (source[0] - self.began[0], source[1] - self.began[1])
+
+    def lines(self, unit: f64) -> list[tuple[f64, f64, f64, f64]]:
+        """A cross where Clone and Heal copy from, for `gui.View.lines`. `unit` is how many pixels
+        of the picture a unit of the desktop is."""
+        source = self.source
+        if source is None or not self.copies():
+            return []
+        x, y = source
+        half = _HALF * unit
+        return [(x - half, y, x + half, y), (x, y - half, x, y + half)]

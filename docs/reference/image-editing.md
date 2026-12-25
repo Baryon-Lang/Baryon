@@ -17,6 +17,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf` with its layers, any other as one picture |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time |
+| [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
 | [`fill(color)`](#a-first-edit) | One colour over the layer |
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
@@ -71,6 +72,60 @@ Methods that change pixels give the part of the picture they changed, as its lef
 bottom, the last two left out, or `(0, 0, 0, 0)` for none. A window that draws only that part again
 stays quick on a large photograph: one touch of a brush on 24 million pixels takes less than 3
 thousandths of a second in a `--release` build.
+
+## Retouching
+
+After `begin()`, a stroke can change what is on the layer in place of laying a colour. This takes a
+speck out and makes a line lighter:
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#806040"))
+    editor.choose(0)
+    editor.select(Selection.rectangle(editor.size, (300, 200, 304, 204)))
+    editor.fill("black")  # a speck of dust
+    editor.select(None)
+    brush = Brush(24.0, hardness=0.5)
+    editor.begin()
+    editor.heal((300.0, 200.0), (304.0, 204.0), brush, offset=(80.0, 0.0))
+    print(editor.flat[202, 302, :])
+    editor.begin()
+    editor.dodge((100.0, 100.0), (200.0, 100.0), brush, 1.0)
+    print(editor.flat[100, 150, :], editor.flat[100, 250, :])
+```
+
+```text
+[128  96  64]
+[176 133  90] [128  96  64]
+```
+
+Each takes the piece of the stroke from `start` to `end` and the brush first, as `paint` does, and
+gives the part that changed:
+
+| Call | What it does |
+| --- | --- |
+| `clone(start, end, brush, offset)` | Lays what the layer has `offset` away, columns to the right and rows down |
+| `heal(start, end, brush, offset)` | The same in the light and the colours round the stroke, so that no seam shows |
+| `dodge(start, end, brush, stops=0.5, tones=Tones.ALL)` | Makes it lighter by `stops`, 1 for twice the light, or darker below 0. `Tones` of [`images.retouch`](image-retouch.md#dodge-and-burn) keeps to dark, middle or light parts |
+| `smudge(start, end, brush, rate=0.5)` | Drags the colours along, as a finger in wet paint. `rate` is how much goes along |
+| `blur(start, end, brush, radius=4.0)` | Makes it softer |
+| `sharpen(start, end, brush, radius=2.0, amount=1.0)` | Makes it crisper |
+
+Keep to one of them for a stroke. All but `smudge` start from the layer as it was before the stroke,
+so going twice over a place does no more than going once, and a copy never copies itself. They keep
+to what is selected, and change the [mask](#masks) while `is_on_mask`, as `paint` does. The
+functions of [`images.retouch`](image-retouch.md) do the same to a picture without an editor.
+
+On 4 cores a piece 20 pixels long of a brush 80 pixels wide takes 1 to 5 thousandths of a second, in
+a picture of any size. `heal` fits the whole stroke again each time: up to a second for one 1,300
+pixels long. A window can draw with `clone` while the mouse pulls, and call `heal` for the last
+piece alone, which heals all of the stroke; the example editor does.
 
 ## A part of the picture
 
