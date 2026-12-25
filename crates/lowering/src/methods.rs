@@ -71,6 +71,9 @@ impl<'db> Builder<'db> {
             ("replace", [array, rest @ ..]) if !fixed => {
                 self.array_replace(place, (*array, rest), node);
             }
+            (method, [array]) if method.starts_with("weighted_") => {
+                self.column_weighted(place, method, *array, node);
+            }
             (method, [array]) if method.starts_with("walk_") || method.starts_with("window_") => {
                 self.column_walk(place, method, *array, node);
             }

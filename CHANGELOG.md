@@ -35,6 +35,10 @@ each may carry new features as well as fixes.
   of a million rows in 1,000 groups takes 9 ms on four cores, where pandas 3.1.2 takes 76
   ([Reductions as methods](docs/reference/dataframe-operations.md#reductions-as-methods), roadmap
   3.13.61).
+- `a.ewm(span=10).mean()`, and `sum`, `var` and `std`: pandas's reductions with weights that fall
+  from row to row, by `span`, `com`, `halflife` or `alpha`, with `adjust`, `ignore_na`,
+  `min_periods` and `bias`, and pandas's digits. A million rows take 8 ms, where pandas 3.1.2 takes 14
+  ([Weights that fall](docs/reference/column-methods.md#weights-that-fall), roadmap 3.13.62).
 
 ### AstroBaryon
 
