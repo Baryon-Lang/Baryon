@@ -7,6 +7,12 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- [`image.transform(size, method, data, resample, fillcolor)`](docs/reference/images.md#turning) with
+  Pillow's `Transform.AFFINE`, `EXTENT`, `PERSPECTIVE` and `QUAD`, and exactly its pixels in 8 bits
+  (roadmap 4.8.69).
+
 ### Changed
 
 - Filters, layers and brushes are faster, with the same pixels. On one core and a photograph of 24

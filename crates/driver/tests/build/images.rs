@@ -246,6 +246,40 @@ fn sizes_turns_crops_and_pastes_are_pillows() -> io::Result<()> {
     Ok(())
 }
 
+/// `Image.transform` gives Pillow's pixels by every method, filter and 8-bit mode; the other depths
+/// and a palette keep theirs, and a wrong call says what is wrong.
+#[test]
+fn transformed_pictures_are_pillows() -> io::Result<()> {
+    let found = printed(
+        "images-places",
+        include_str!("../fixtures/images/places.byn"),
+        &[("places.txt", include_str!("../fixtures/images/places.txt"))],
+    )?;
+    let expected = "\
+411 pictures are Pillow's
+True
+True
+True
+I;16 (9, 2) 0.489265
+L;F (9, 2) 0.489261
+RGBA;16 (9, 2) 0.55465
+RGBA;F (9, 2) 0.554657
+P
+RGB
+RGB
+made (0, 5)
+Width and height must be >= 0
+this transform takes 4 numbers, not 3
+this transform takes 6 numbers, not 4
+this transform takes 8 numbers, not 6
+the numbers of a transform must be finite
+transform takes Resampling.NEAREST, BILINEAR or BICUBIC
+unknown color specifier: 'nocolor'
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// Arcs, chords, slices of a pie and polygons cover Pillow's pixels, in each kind of colour, and a
 /// wrong call says what is wrong and leaves the picture as it was.
 #[test]
