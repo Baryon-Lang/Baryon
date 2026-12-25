@@ -52,7 +52,11 @@ def load(fp: InOut[File]) -> Raises[Value, OSError | ValueError]:
 
 def load[S: Record](fp: InOut[File], kind: type[S]) -> Raises[S, OSError | ValueError]:
     """The record that the rest of the open file `fp` holds."""
-    return loads(fp.read(), S)
+    # The steps of `loads`: a call cannot pass on the type `S` by itself yet.
+    reader = Reader(fp.read().encode(), 0, 0, [], [])
+    built = S.from_json(reader)
+    reader.finish()
+    return built
 
 
 def load[S: Record](fp: InOut[File], kind: type[list[S]]) -> Raises[list[S], OSError | ValueError]:
