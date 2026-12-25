@@ -433,6 +433,7 @@ mod reference_edges;
 mod regular_expressions;
 mod root_scalar;
 mod scipy;
+mod scipy_distributions;
 mod scipy_guide;
 mod scipy_hard_inputs;
 mod scipy_refused_values;
