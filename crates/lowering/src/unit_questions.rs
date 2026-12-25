@@ -3,8 +3,9 @@
 //! a specification, `f"{distance:latex}"` (roadmap 3.35.1).
 //!
 //! The checker recorded each as a built-in named `Unit.` and the question, whose arguments are
-//! read for their types alone. A `bool` and a unit's text are constants; a physical type's name
-//! and the LaTeX of a number are the library's `astrobaryon_units_shown.byn`'s.
+//! read for their types alone. A `bool` and a unit's text are constants; a physical type's name,
+//! the LaTeX of a number and a unit as a FITS file writes it are the library's
+//! `astrobaryon_units_shown.byn`'s.
 
 use crate::builder::Builder;
 use crate::unit_equivalencies::irreducible;
@@ -13,7 +14,7 @@ use mir::{Callee, Constant, ConstantValue, Operand, Piece, Place, Rvalue};
 use syntax::NodeId;
 use types::{FormatClass, FormatSpec, Type, TypeKind, Unit};
 
-/// The library file whose `physical_kind` and `in_latex` the questions are lowered to.
+/// The library file whose `physical_kind`, `in_latex` and `unit_in_header` the questions are lowered to.
 const LIBRARY_FILE: &str = "astrobaryon_units_shown";
 
 impl<'db> Builder<'db> {
@@ -57,6 +58,11 @@ impl<'db> Builder<'db> {
             (question, [unit]) => {
                 let mut parts = question.split('/').skip(1);
                 let (format, fraction) = (parts.next(), parts.next());
+                if format == Some("fits") {
+                    let shown = written(unit, "", "").unwrap_or_default();
+                    let shown = self.borrowed_text(&shown, node);
+                    return self.shown_by_library(place, "unit_in_header", vec![shown], node);
+                }
                 let text = written(unit, format.unwrap_or(""), fraction.unwrap_or(""));
                 let (Some(text), &[Some(value)]) = (text, arguments) else {
                     return self.unsupported(node, "this format of a unit");

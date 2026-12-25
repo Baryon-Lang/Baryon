@@ -12,8 +12,10 @@ from byplot import Axes
 from math import cos, nan, pi, sin
 from patches import SEGMENTS, outline_patch
 from photutils_photometry import (
-    CIRCLE, CIRCULAR_ANNULUS, ELLIPSE, ELLIPTICAL_ANNULUS, POLYGON, RECTANGLE, Shape,
+    CIRCLE, CIRCULAR_ANNULUS, ELLIPSE, ELLIPTICAL_ANNULUS, PILL, PILL_ANNULUS, POLYGON, RECTANGLE,
+    Shape,
 )
+from photutils_pill import COS_THETA, HALF_STRAIGHT, INNER, OUTER, SIN_THETA
 from photutils_rectangle import BLOCK, CORNER_X, CORNER_Y
 
 
@@ -54,6 +56,10 @@ def _outline(xs: InOut[list[f64]], ys: InOut[list[f64]], shape: Shape, cx: f64, 
     elif code == POLYGON:
         count = int(p[0])
         _corner_loop(xs, ys, cx, cy, p, 1, 1 + count, count, False)
+    elif code == PILL or code == PILL_ANNULUS:
+        _pill_loop(xs, ys, cx, cy, p, OUTER, False)
+        if code == PILL_ANNULUS:
+            _pill_loop(xs, ys, cx, cy, p, INNER, True)
     else:
         _corner_loop(xs, ys, cx, cy, p, 2 + CORNER_X, 2 + CORNER_Y, 4, False)
         at = 2 + BLOCK
@@ -76,6 +82,32 @@ def _ellipse_loop(
         up = b * sin(along)
         xs.append(cx + across * cos_theta - up * sin_theta)
         ys.append(cy + across * sin_theta + up * cos_theta)
+    xs.append(nan)
+    ys.append(nan)
+
+
+def _pill_loop(
+    xs: InOut[list[f64]], ys: InOut[list[f64]], cx: f64, cy: f64, p: Array[f64, 1], at: int,
+    backwards: bool,
+):
+    """Appends the closed loop of the pill of parameters `p` whose radius is `p[at]`, about
+    (`cx`, `cy`): half a circle of `SEGMENTS / 2` sides at each end, joined by the straight sides,
+    counterclockwise or `backwards`, then a NaN point."""
+    half = SEGMENTS // 2
+    count = 2 * (half + 1)
+    for k in range(count + 1):
+        point = k % count
+        if backwards:
+            point = (count - k) % count
+        end = 1.0
+        turn = pi * float(point) / float(half) - 0.5 * pi
+        if point > half:
+            end = -1.0
+            turn = pi * float(point - half - 1) / float(half) + 0.5 * pi
+        across = p[at] * cos(turn) + end * p[HALF_STRAIGHT]
+        up = p[at] * sin(turn)
+        xs.append(cx + across * p[COS_THETA] - up * p[SIN_THETA])
+        ys.append(cy + across * p[SIN_THETA] + up * p[COS_THETA])
     xs.append(nan)
     ys.append(nan)
 

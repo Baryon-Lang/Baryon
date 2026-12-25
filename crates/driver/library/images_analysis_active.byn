@@ -1,0 +1,146 @@
+"""Outlines that move until they fit, for the `images.analysis` module (roadmap 4.8.68):
+scikit-image 0.26.0's `chan_vese` (Chan and Vese, "Active contours without edges", IEEE
+Transactions on Image Processing 10, 2001; Getreuer, "Chan-Vese segmentation", Image Processing On
+Line 2, 2012).
+
+Internal to the standard library: `images.analysis` re-exports the public name. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import pi, sin, sqrt
+
+from images_analysis_levels import checked_pixels
+from ndimage_distance import distance_transform_edt
+
+
+def _start(rows: int, columns: int, name: str) -> Raises[Array[f64, 2], ValueError]:
+    """The first surface for the preset `name`: above 0 inside the outline."""
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    if name == "checkerboard":
+        for i in range(rows):
+            for j in range(columns):
+                result[i, j] = sin(f64(i) * (pi / 5.0)) * sin(f64(j) * (pi / 5.0))
+        return result
+    if name != "disk" and name != "small disk":
+        raise ValueError("Incorrect name for starting level set preset.")
+    middle, center = (rows - 1) // 2, (columns - 1) // 2
+    result[middle, center] = 1.0
+    apart = distance_transform_edt(result == 0.0)
+    radius = f64(min(middle, center))
+    if name == "disk":
+        return (radius - apart) / radius
+    return (radius / 2.0 - apart) / (radius / 2.0 * 3.0)
+
+
+def _means(image: Array[f64, 2], surface: Array[f64, 2]) -> tuple[f64, f64]:
+    """The mean brightness inside the outline and outside it, 0 for a side without a pixel."""
+    inside, outside = 0.0, 0.0
+    count = 0
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            if surface[i, j] > 0.0:
+                inside += image[i, j]
+                count += 1
+            else:
+                outside += image[i, j]
+    rest = image.shape[0] * image.shape[1] - count
+    return inside / f64(max(count, 1)), outside / f64(max(rest, 1))
+
+
+def _moved(
+    image: Array[f64, 2], surface: Array[f64, 2], mu: f64, lambda1: f64, lambda2: f64, dt: f64,
+) -> Array[f64, 2]:
+    """The surface one step on (Getreuer, equation 22), all pixels from the surface before."""
+    rows, columns = image.shape
+    inside, outside = _means(image, surface)
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
+        above, below = max(i - 1, 0), min(i + 1, rows - 1)
+        for j in range(columns):
+            here = surface[i, j]
+            left, right = surface[i, max(j - 1, 0)], surface[i, min(j + 1, columns - 1)]
+            up, down = surface[above, j], surface[below, j]
+            across, along = (right - left) / 2.0, (down - up) / 2.0
+            a = 1.0 / sqrt(1.0e-16 + (right - here) ** 2.0 + along * along)
+            b = 1.0 / sqrt(1.0e-16 + (here - left) ** 2.0 + along * along)
+            c = 1.0 / sqrt(1.0e-16 + across * across + (down - here) ** 2.0)
+            d = 1.0 / sqrt(1.0e-16 + across * across + (here - up) ** 2.0)
+            bend = right * a + left * b + down * c + up * d
+            fit = lambda2 * (image[i, j] - outside) ** 2.0 - lambda1 * (image[i, j] - inside) ** 2.0
+            pull = dt * (1.0 / (1.0 + here * here))
+            result[i, j] = (here + pull * (mu * bend + fit)) / (1.0 + mu * pull * (a + b + c + d))
+    return result
+
+
+def _fitted(
+    image: Array[f64, 2], start: Array[f64, 2], mu: f64, lambda1: f64, lambda2: f64, tol: f64,
+    max_num_iter: int, dt: f64,
+) -> Array[bool, 2]:
+    """`chan_vese` from the surface `start`."""
+    light = image - image.min()
+    if light.max() != 0.0:
+        light = light / light.max()
+    surface = start.copy()
+    for _ in range(max_num_iter):
+        moved = _moved(light, surface, mu, lambda1, lambda2, dt)
+        apart = moved - surface
+        surface = moved
+        if not sqrt((apart * apart).mean()) > tol:
+            break
+    return surface > 0.0
+
+
+def chan_vese(
+    image: Array[f64, 2], mu: f64 = 0.25, lambda1: f64 = 1.0, lambda2: f64 = 1.0, tol: f64 = 1e-3,
+    max_num_iter: int = 500, dt: f64 = 0.5, init_level_set: str = "checkerboard",
+) -> Raises[Array[bool, 2], ValueError]:
+    """A mask that parts a grey picture in two: an outline moves until the brightness on each side
+    of it is as even as it gets, so it finds objects whose edges are blurred or broken. Which side
+    is True depends on the start.
+
+    A larger `mu`, from 0 to 1, makes the outline rounder and passes over small objects. `lambda1`
+    and `lambda2` weigh how even the True and the False side must be. It stops when a step of `dt`
+    changes the surface by less than `tol`, or after `max_num_iter` steps. The start is
+    `"checkerboard"`, `"disk"` or `"small disk"`, or a surface of your own as `init_level_set`,
+    above 0 inside the first outline. The brightness is stretched to 0 to 1 first.
+
+    Raises `ValueError` for a picture without a pixel and another start. Cost: about 40 steps for
+    each pixel and round, the rows shared among the cores."""
+    checked_pixels(image.shape[0], image.shape[1])
+    start = _start(image.shape[0], image.shape[1], init_level_set)
+    return _fitted(image, start, mu, lambda1, lambda2, tol, max_num_iter, dt)
+
+
+def chan_vese(
+    image: Array[f64, 2], mu: f64 = 0.25, lambda1: f64 = 1.0, lambda2: f64 = 1.0, tol: f64 = 1e-3,
+    max_num_iter: int = 500, dt: f64 = 0.5, *, init_level_set: Array[f64, 2],
+) -> Raises[Array[bool, 2], ValueError]:
+    """The same from a surface of the program's own, in the shape of the picture."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if image.shape[0] != init_level_set.shape[0] or image.shape[1] != init_level_set.shape[1]:
+        raise ValueError(
+            "The dimensions of initial level set do not match the dimensions of image."
+        )
+    return _fitted(image, init_level_set, mu, lambda1, lambda2, tol, max_num_iter, dt)
+
+
+def chan_vese(
+    image: Array[u8, 2], mu: f64 = 0.25, lambda1: f64 = 1.0, lambda2: f64 = 1.0, tol: f64 = 1e-3,
+    max_num_iter: int = 500, dt: f64 = 0.5, init_level_set: str = "checkerboard",
+) -> Raises[Array[bool, 2], ValueError]:
+    """The same for a picture of bytes."""
+    return chan_vese(
+        image.astype(f64), mu, lambda1, lambda2, tol, max_num_iter, dt, init_level_set,
+    )
+
+
+def chan_vese(
+    image: Array[u8, 2], mu: f64 = 0.25, lambda1: f64 = 1.0, lambda2: f64 = 1.0, tol: f64 = 1e-3,
+    max_num_iter: int = 500, dt: f64 = 0.5, *, init_level_set: Array[f64, 2],
+) -> Raises[Array[bool, 2], ValueError]:
+    """The same for a picture of bytes from a surface of the program's own."""
+    return chan_vese(
+        image.astype(f64), mu, lambda1, lambda2, tol, max_num_iter, dt,
+        init_level_set=init_level_set,
+    )

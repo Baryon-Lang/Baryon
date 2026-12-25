@@ -1,0 +1,245 @@
+"""How well two segmentations agree, and how much a picture tells, for the `images.analysis` module
+(roadmap 4.8.73): scikit-image 0.26.0's `adapted_rand_error`, `variation_of_information`,
+`normalized_mutual_information`, `shannon_entropy` and `blur_effect`.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, log, log2, nan
+
+from images_analysis_edges import sobel
+from images_analysis_flood import relabel_sequential
+from images_analysis_levels import checked_pixels, flat, img_as_float, rgb2gray
+from ndimage_filters import uniform_filter1d
+
+
+def _table(
+    image_true: Array[int, 2], image_test: Array[int, 2], ignored: list[int],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], dict[tuple[int, int], int]], ValueError]:
+    """How many pixels have each label of the first picture, each one of the second and each pair of
+    both, with the labels numbered from 0 on. Pixels with an `ignored` label in the first do not
+    count. Raises `ValueError` for shapes that differ, no pixel and a label below 0."""
+    if image_true.shape[0] != image_test.shape[0] or image_true.shape[1] != image_test.shape[1]:
+        raise ValueError("Input images must have the same dimensions.")
+    first, _, names = relabel_sequential(image_true)
+    second, _, _ = relabel_sequential(image_test)
+    left_out: Array[bool, 1] = Array.zeros(first.max() + 1) != 0.0
+    for number, name in names.items():
+        left_out[number] = name in ignored
+    down: Array[f64, 1] = Array.zeros(first.max() + 1)
+    across: Array[f64, 1] = Array.zeros(second.max() + 1)
+    pairs: dict[tuple[int, int], int] = {}
+    for i in range(first.shape[0]):
+        for j in range(first.shape[1]):
+            one, other = first[i, j], second[i, j]
+            if left_out[one]:
+                continue
+            down[one] += 1.0
+            across[other] += 1.0
+            pairs[(one, other)] = pairs.get((one, other), 0) + 1
+    return down, across, pairs
+
+
+def adapted_rand_error(
+    image_true: Array[int, 2], image_test: Array[int, 2], *,
+    ignore_labels: list[int] | None = None, alpha: f64 = 0.5,
+) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """How far a segmentation `image_test` is from the true one, 0 for the same objects, whatever
+    their numbers, and up to 1, by the measure of the SNEMI3D contest. Then its precision, the share
+    of the pairs of pixels in one true object that are in one object of the test too, and its
+    recall, the share of the pairs in one of the test that are in one true one. `alpha` weighs the
+    two, 1 for the precision alone and 0 for the recall.
+
+    Pixels whose true label is in `ignore_labels` do not count: those of the ground, 0, unless
+    given. NaN where there is no pair. Raises `ValueError` for shapes that differ, pictures without
+    a pixel, a label below 0 and an `alpha` outside 0 to 1. Cost: one look in a dictionary for each
+    pixel."""
+    ground: list[int] = [0]
+    if ignore_labels is not None:
+        ground = ignore_labels.copy()
+    down, across, pairs = _table(image_true, image_test, ground)
+    if not (alpha >= 0.0 and alpha <= 1.0):
+        raise ValueError("alpha must be between 0 and 1")
+    both = 0.0
+    for count in pairs.values():
+        both += f64(count) * f64(count - 1)
+    first = (down * down).sum() - down.sum()
+    second = (across * across).sum() - across.sum()
+    weighed = alpha * first + (1.0 - alpha) * second
+    return (
+        1.0 - both / weighed if weighed != 0.0 else nan,
+        both / first if first != 0.0 else nan,
+        both / second if second != 0.0 else nan,
+    )
+
+
+def variation_of_information(
+    image0: Array[int, 2], image1: Array[int, 2], *, ignore_labels: list[int] | None = None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """How much two segmentations tell that the other does not, in bits: first what `image1` adds to
+    `image0`, large where it cuts one object into many, and then what `image0` adds to `image1`,
+    large where that joins several. Both are 0 for the same objects. `ignore_labels`, by default
+    none, are labels of `image0` whose pixels do not count; both are NaN if none does. Errors and
+    cost are those of `adapted_rand_error`."""
+    ground: list[int] = []
+    if ignore_labels is not None:
+        ground = ignore_labels.copy()
+    down, across, pairs = _table(image0, image1, ground)
+    total = down.sum()
+    if total == 0.0:
+        return Array([nan, nan])
+    split, merged = 0.0, 0.0
+    for pair, count in pairs.items():
+        split -= f64(count) / total * log2(f64(count) / down[pair[0]])
+        merged -= f64(count) / total * log2(f64(count) / across[pair[1]])
+    return Array([split, merged])
+
+
+def _spread(counts: Array[f64, 1]) -> f64:
+    """The entropy of the shares that `counts` are of their sum, in natural units."""
+    total = counts.sum()
+    result = 0.0
+    for count in counts:
+        if count > 0.0:
+            result -= count / total * log(count / total)
+    return result
+
+
+def _bins(values: Array[f64, 1], bins: int) -> Raises[Array[int, 1], ValueError]:
+    """In which of `bins` equal steps from the least to the largest value each value lies, the last
+    of which holds its upper end too, as `numpy.histogram2d` counts them."""
+    low, high = values.min(), values.max()
+    if not (low > -inf and high < inf):
+        raise ValueError("the image must hold finite numbers only")
+    if low == high:
+        low, high = low - 0.5, high + 0.5
+    edges = Array.linspace(low, high, bins + 1)
+    result: Array[int, 1] = Array.zeros(len(values), dtype=int)
+    for k in range(len(values)):
+        place = min(int((values[k] - low) / (high - low) * f64(bins)), bins - 1)
+        while place > 0 and values[k] < edges[place]:
+            place -= 1
+        while place < bins - 1 and values[k] >= edges[place + 1]:
+            place += 1
+        result[k] = place
+    return result
+
+
+def _widened(image: Array[f64, 2], rows: int, columns: int) -> Array[f64, 2]:
+    """The picture with zeros below it and to its right up to that size."""
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    result[:image.shape[0], :image.shape[1]] = image
+    return result
+
+
+def normalized_mutual_information(
+    image0: Array[f64, 2], image1: Array[f64, 2], *, bins: int = 100,
+) -> Raises[f64, ValueError]:
+    """How well each of two pictures foretells the other, from 1 for not at all to 2 for fully. It
+    tells when two pictures of one thing lie right over each other even if they show it in other
+    shades, as a CT and an MR scan do. The levels of each are counted in `bins` equal steps. The
+    smaller picture is filled up with 0. NaN for two even pictures. Raises `ValueError` for one
+    without a pixel, for NaN and infinity, and for `bins` below 1. Cost: one pass over the pictures,
+    and `bins * bins` numbers."""
+    checked_pixels(image0.shape[0], image0.shape[1])
+    checked_pixels(image1.shape[0], image1.shape[1])
+    if bins < 1:
+        raise ValueError("there must be at least one bin")
+    rows = max(image0.shape[0], image1.shape[0])
+    columns = max(image0.shape[1], image1.shape[1])
+    first = _bins(flat(_widened(image0, rows, columns)), bins)
+    second = _bins(flat(_widened(image1, rows, columns)), bins)
+    counts: Array[f64, 1] = Array.zeros(bins * bins)
+    down: Array[f64, 1] = Array.zeros(bins)
+    across: Array[f64, 1] = Array.zeros(bins)
+    for k in range(len(first)):
+        counts[first[k] * bins + second[k]] += 1.0
+        down[first[k]] += 1.0
+        across[second[k]] += 1.0
+    both = _spread(counts)
+    return (_spread(across) + _spread(down)) / both if both != 0.0 else nan
+
+
+def normalized_mutual_information(
+    image0: Array[u8, 2], image1: Array[u8, 2], *, bins: int = 100,
+) -> Raises[f64, ValueError]:
+    """The same for two pictures of bytes."""
+    return normalized_mutual_information(image0.astype(f64), image1.astype(f64), bins=bins)
+
+
+def _checked_base(base: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` for the base of a logarithm that is not above 0 or is 1."""
+    if not base > 0.0 or base == 1.0:
+        raise ValueError("the base must be above 0 and not 1")
+
+
+def shannon_entropy(image: Array[f64, 2], base: f64 = 2.0) -> Raises[f64, ValueError]:
+    """How much a pixel of a picture tells on average, by how often each level occurs: 0 for an even
+    picture, and 8 bits at most for one of bytes. `base` 2 counts bits and `base=e` natural units.
+    Raises `ValueError` for a picture without a pixel and a `base` that is not above 0 or is 1.
+    Cost: a sort of the pixels, on one core."""
+    checked_pixels(image.shape[0], image.shape[1])
+    _checked_base(base)
+    values = flat(image)
+    order = values.argsort()
+    counts: list[f64] = []
+    for k in range(len(order)):
+        if k > 0 and values[order[k]] == values[order[k - 1]]:
+            counts[-1] += 1.0
+        else:
+            counts.append(1.0)
+    return _spread(Array(counts)) / log(base)
+
+
+def shannon_entropy(image: Array[u8, 2], base: f64 = 2.0) -> Raises[f64, ValueError]:
+    """The same for a picture of bytes, whose 256 levels it counts without a sort."""
+    checked_pixels(image.shape[0], image.shape[1])
+    _checked_base(base)
+    counts: Array[f64, 1] = Array.zeros(256)
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            counts[image[i, j]] += 1.0
+    return _spread(counts) / log(base)
+
+
+def blur_effect(
+    image: Array[f64, 2], h_size: int = 11,
+) -> Raises[f64, RuntimeError | ValueError]:
+    """How blurred a picture is, from 0 for sharp to 1 (Crete and others, "The blur effect:
+    perception and estimation with a new no-reference perceptual blur metric", SPIE 6492, 2007). It
+    blurs the picture again over `h_size` pixels: a sharp one loses much of its edges and a blurred
+    one little. It takes the worse of down and across. Raises `ValueError` for a picture smaller
+    than 4 pixels either way. Cost: two blurs and four passes for edges."""
+    rows, columns = image.shape
+    if rows < 4 or columns < 4:
+        raise ValueError("the picture must be at least 4 pixels high and wide")
+    least = 2.220446049250313e-16
+    worst = 0.0
+    for axis in [0, 1]:
+        sharp = sobel(image, axis)
+        blurred = sobel(uniform_filter1d(image, h_size, axis), axis)
+        total, lost = 0.0, 0.0
+        for i in range(2, rows - 1):
+            for j in range(2, columns - 1):
+                edge = max(abs(sharp[i, j]), least)
+                total += edge
+                lost += max(edge - max(abs(blurred[i, j]), least), 0.0)
+        worst = max(worst, abs(total - lost) / total)
+    return worst
+
+
+def blur_effect(image: Array[u8, 2], h_size: int = 11) -> Raises[f64, RuntimeError | ValueError]:
+    """The same for a picture of bytes."""
+    return blur_effect(img_as_float(image), h_size)
+
+
+def blur_effect(image: Array[f64, 3], h_size: int = 11) -> Raises[f64, RuntimeError | ValueError]:
+    """The same for a colour picture, by its brightness."""
+    return blur_effect(rgb2gray(image), h_size)
+
+
+def blur_effect(image: Array[u8, 3], h_size: int = 11) -> Raises[f64, RuntimeError | ValueError]:
+    """The same for a colour picture of bytes."""
+    return blur_effect(rgb2gray(image), h_size)

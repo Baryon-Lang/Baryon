@@ -1,0 +1,48 @@
+"""Maps of the whole sky in an oval frame (roadmap 4.2.10.6), written as `galactic.svg`, `radec.svg`
+and `half.svg`; `record_ovals.py` writes the ticks and labels AstroPy 8.0.3 gives the same maps to
+`ovals.txt`."""
+
+from astrobaryon import units as u
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.visualization.wcsaxes.frame import EllipticalFrame, RectangularFrame
+from astrobaryon.wcs import WCS
+
+
+def sky(kinds: tuple[str, str], columns: int, rows: int, step: f64) -> WCS:
+    """The system of a map of `columns` by `rows` pixels, `step` degrees each in its middle."""
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = [kinds[0].copy(), kinds[1].copy()]
+    wcs.wcs.crpix = Array([0.5 * (columns + 1.0), 0.5 * (rows + 1.0)])
+    wcs.wcs.cdelt = Array([-step, step])
+    wcs.wcs.cunit = ["deg", "deg"]
+    return wcs
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Draws the three maps, the first one twice, since writing a plot leaves it as it was."""
+    ax = WCSAxes(sky(("GLON-MOL", "GLAT-MOL"), 360, 180, 0.9), frame_class=EllipticalFrame)
+    ax.imshow(Array.zeros((180, 360)))
+    ax.grid(color="white")
+    ax.savefig("first.svg")
+    ax.savefig("galactic.svg")
+    turned = sky(("RA---AIT", "DEC--AIT"), 360, 180, 0.9)
+    turned.wcs.crval = Array([180.0, 0.0])
+    ax = WCSAxes(turned, frame_class=EllipticalFrame)
+    ax.imshow(Array.zeros((180, 360)))
+    ax.coords[0].set_ticks(spacing=45.0 * u.deg)
+    ax.coords[1].set_ticks(spacing=20.0 * u.deg)
+    ax.coords[0].set_axislabel("Right ascension")
+    ax.coords[1].set_axislabel("Declination")
+    ax.set_title("Survey")
+    ax.savefig("radec.svg")
+    half = sky(("GLON-ZEA", "GLAT-ZEA"), 200, 200, 0.8)
+    half.wcs.crval = Array([30.0, 40.0])
+    ax = WCSAxes(half, frame_class=EllipticalFrame)
+    ax.imshow(Array.zeros((200, 200)))
+    ax.savefig("half.svg")
+    plain = WCSAxes(sky(("GLON-CAR", "GLAT-CAR"), 100, 50, 1.0), RectangularFrame)
+    plain.imshow(Array.zeros((50, 100)))
+    plain.savefig("rectangle.svg")
+    usual = WCSAxes(sky(("GLON-CAR", "GLAT-CAR"), 100, 50, 1.0))
+    usual.imshow(Array.zeros((50, 100)))
+    usual.savefig("usual.svg")

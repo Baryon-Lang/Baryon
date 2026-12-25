@@ -1,6 +1,6 @@
 # 0067. Library functions may share a name, chosen by argument type
 
-Status: Accepted, amended 2026-12-05
+Status: Accepted, amended 2026-12-05; point 6 amended by [decision 0110](0110-what-json-loads-gives.md)
 Date: 2026-11-21
 Roadmap: 1.7.16
 

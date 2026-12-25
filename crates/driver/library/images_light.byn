@@ -45,10 +45,10 @@ def image_of(light: Array[f32, 3], mode: str) -> Raises[Image, ValueError]:
     `ValueError` when there is no such mode."""
     depth, channels = depth_in(mode), channels_in(mode)
     if channels == light.shape[2] and depth == 8:
-        return Image.fromarray(_numbered(light, 255.0, byte_tables(), to_byte, store_byte))
+        return Image._of(_numbered(light, 255.0, byte_tables(), to_byte, store_byte))
     if channels == light.shape[2] and depth == 16:
-        return Image.fromarray(_numbered(light, 65535.0, word_tables(), to_word, store_word))
-    fine = Image.fromarray(_numbered(light, 1.0, no_tables(), to_float, store_float))
+        return Image._of(_numbered(light, 65535.0, word_tables(), to_word, store_word))
+    fine = Image._of(_numbered(light, 1.0, no_tables(), to_float, store_float))
     return fine.convert(mode)
 
 

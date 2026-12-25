@@ -22,6 +22,7 @@ from astrobaryon.utils.iers import (
     IERS_A, IERSRangeError, earth_orientation_table as _default_table,
 )
 from astrobaryon_time_arithmetic import day_frac as _day_frac, day_frac_over as _day_frac_over
+from astrobaryon_time_calendar import YMDHMS as _YMDHMS, to_ymdhms as _to_ymdhms
 from astrobaryon_time_choices import (
     number_form as _number_form, read_number as _read_number, read_text as _read_text,
 )
@@ -63,13 +64,14 @@ from astrobaryon_time_rules import (
 from astrobaryon_time_shown import time_text as _time_text, times_text as _times_text
 from astrobaryon_time_sidereal import Place as _Place, degrees_of as _degrees_of
 from astrobaryon_time_sidereal import rotation_turn, sidereal_turn, turned, turned_many
+from astrobaryon_time_spans import from_span as _from_span
 from astrobaryon_time_strings import read_as, written_as
 from coordinates_angle import Longitude
 from coordinates_earth import EarthLocation
 from coordinates_light_time import seconds_at_times, seconds_through, seconds_toward
 from coordinates_light_time import seconds_toward_many
 from coordinates_sky import SkyCoord
-from datetime import datetime as _Moment, timezone as _Zone
+from datetime import datetime as _Moment, timedelta as _Span, timezone as _Zone
 from time import time as _clock
 from astrobaryon_time_texts import (
     AstropyDatetimeLeapSecondWarning as AstropyDatetimeLeapSecondWarning,
@@ -101,6 +103,12 @@ def _made(jd1: f64, jd2: f64, scale: int, format: int, precision: int) -> Time[f
 def _seconds_delta(seconds: f64) -> TimeDelta[f64]:
     """The interval of `seconds`, of no scale, that a length of time added to a `Time` is."""
     d1, d2 = _from_sec(seconds, 0.0)
+    return _delta(d1, d2, _NO_SCALE, _JD)
+
+
+def _span_delta(span: _Span) -> TimeDelta[f64]:
+    """The interval of `span`, of no scale."""
+    d1, d2 = _from_span(span)
     return _delta(d1, d2, _NO_SCALE, _JD)
 
 
@@ -370,6 +378,13 @@ class Time[V](Struct, Copy):
         return _to_fits(self.jd1, self.jd2, self.scale, self.precision)
 
     @property
+    def ymdhms(self: Time[f64]) -> _YMDHMS:
+        """The calendar and clock of the time in its own scale, as numbers: `t.ymdhms.year`,
+        `month`, `day`, `hour`, `minute` and `second`, the last with its fraction to the
+        nanosecond. Panics before the year -4799, which `erfa` has no calendar for."""
+        return _to_ymdhms(self.jd1, self.jd2, self.scale)
+
+    @property
     def datetime(self: Time[f64]) -> Raises[_Moment, ValueError]:
         """The time as a `datetime` of the `datetime` module, rounded to the microsecond, on a
         clock in the time's own scale: `t.datetime.year`. Raises `ValueError` with AstroPy's
@@ -632,6 +647,14 @@ class Time[V](Struct, Copy):
     def __add__(self: Time[f64], other: Quantity[_second]) -> Time[f64]:
         """`t + 5.0 * u.min`: as `t + TimeDelta(other)`, an interval of no scale."""
         return self._shifted(_seconds_delta(other.value), 1.0)
+
+    def __add__(self: Time[f64], other: _Span) -> Time[f64]:
+        """`t + timedelta(hours=1)`: as `t + TimeDelta(other)`."""
+        return self._shifted(_span_delta(other), 1.0)
+
+    def __sub__(self: Time[f64], other: _Span) -> Time[f64]:
+        """`t - timedelta(hours=1)`: as `t - TimeDelta(other)`."""
+        return self._shifted(_span_delta(other), -1.0)
 
     def __radd__(self: Time[f64], other: Quantity[_second]) -> Time[f64]:
         """`5.0 * u.min + t`: the same as `t + 5.0 * u.min`."""
@@ -1197,6 +1220,14 @@ class Time[V](Struct, Copy):
     def __radd__(self: Time[Array[f64, 1]], other: TimeDelta) -> Time[Array[f64, 1]]:
         """`dt + ts`: the same as `ts + dt`."""
         return self._shifted_all(other, 1.0)
+
+    def __add__(self: Time[Array[f64, 1]], other: _Span) -> Time[Array[f64, 1]]:
+        """`ts + timedelta(hours=1)`: each time as `t + TimeDelta(other)`."""
+        return self._shifted_all(_span_delta(other), 1.0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: _Span) -> Time[Array[f64, 1]]:
+        """`ts - timedelta(hours=1)`: each time as `t - TimeDelta(other)`."""
+        return self._shifted_all(_span_delta(other), -1.0)
 
     def __radd__(self: Time[Array[f64, 1]], other: Quantity[_second]) -> Time[Array[f64, 1]]:
         """`5.0 * u.min + ts`: the same as `ts + 5.0 * u.min`."""

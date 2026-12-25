@@ -197,7 +197,7 @@ import time
 def main():
     print(time.perf_counter(1))
     time.sleep()
-    time.monotonic_ns()
+    time.process_time()
 ";
     let directory = package("clock_errors", &[("main.byn", program)]).unwrap();
     let (output, _) = baryon_build(&directory).unwrap();
@@ -210,8 +210,8 @@ def main():
          error: `time.sleep` takes a number of seconds\n --> main.byn:6:5\n  |\n\
          6 |     time.sleep()\n  |     ^^^^^^^^^^^^ wrong arguments\n\
          \x20 = note: for example `time.sleep(0.5)`\n\n\
-         error: `time.monotonic_ns` is not in Baryon yet\n --> main.byn:7:5\n  |\n\
-         7 |     time.monotonic_ns()\n  |     ^^^^^^^^^^^^^^^^^^^ not built\n\
+         error: `time.process_time` is not in Baryon yet\n --> main.byn:7:5\n  |\n\
+         7 |     time.process_time()\n  |     ^^^^^^^^^^^^^^^^^^^ not built\n\
          \x20 = note: the language reference lists what `time` has; the roadmap's Ideas table \
          is the place to ask for more\n\n"
     );

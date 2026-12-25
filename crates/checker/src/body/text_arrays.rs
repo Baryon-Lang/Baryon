@@ -57,12 +57,12 @@ impl<'db> Body<'db> {
             }
             // pandas's `dates.dt.month`.
             "`dt`" => {
-                "dates are not built yet: take a part of each text, such as the month of an ISO \
-                 date, `Array([day[5:7] for day in days])`"
+                "this is text: read the column as dates, with `when: datetime` in the frame's \
+                 struct, or make it so, `Array([datetime.fromisoformat(day) for day in days])`"
             }
-            "the method `map`" | "the method `apply`" => {
-                "go through the elements: `Array([codes[name] for name in names])` for a dict of \
-                 numbers, and `Array([full[name].copy() for name in names])` for one of text"
+            "the method `apply`" => {
+                "call the function for each element, `Array([f(name) for name in names])`; for what a \
+                 dict holds for each, write `names.map(codes)`"
             }
             "the method `value_counts`" => "count a frame's column: `df.value_counts(\"name\")`",
             _ => BUILT,

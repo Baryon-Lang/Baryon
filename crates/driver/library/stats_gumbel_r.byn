@@ -1,0 +1,276 @@
+"""The right-skewed Gumbel distribution, `scipy.stats.gumbel_r` (roadmap 3.23.10).
+
+The functions above the class are the standard distribution, with `loc` 0 and `scale` 1; the
+class shifts and scales them. An internal file: a program imports `gumbel_r` from `stats`.
+"""
+
+from math import exp, expm1, inf, log, log1p, nan, pi, sqrt
+from random import Generator
+
+from stats_densities import log_of, positive, squared_scale
+from stats_draws import open_uniforms
+
+_EULER: Final = 0.5772156649015329  # Euler's constant, the mean of the standard distribution
+
+
+@elementwise
+def _logpdf(z: f64) -> f64:
+    """The logarithm of the standard density, finite where that is 0."""
+    return -inf if z == -inf else -z - exp(-z)
+
+
+@elementwise
+def _pdf(z: f64) -> f64:
+    """The standard density, `exp(-z - exp(-z))`."""
+    return exp(_logpdf(z))
+
+
+@elementwise
+def _cdf(z: f64) -> f64:
+    """The probability of a standard value of at most `z`."""
+    return exp(-exp(-z))
+
+
+@elementwise
+def _sf(z: f64) -> f64:
+    """The probability of a standard value above `z`."""
+    return -expm1(-exp(-z))
+
+
+@elementwise
+def _logcdf(z: f64) -> f64:
+    """The logarithm of `_cdf`, finite where that is 0."""
+    return -exp(-z)
+
+
+@elementwise
+def _logsf(z: f64) -> f64:
+    """The logarithm of `_sf`, finite where that is 0."""
+    return -z if z > 40.0 else log_of(_sf(z), _cdf(z))
+
+
+@elementwise
+def _ppf(q: f64) -> f64:
+    """The standard value whose `_cdf` is `q`."""
+    if not (q >= 0.0 and q <= 1.0):
+        return nan
+
+    if q == 0.0 or q == 1.0:
+        return -inf if q == 0.0 else inf
+    return -log(-log(q))
+
+
+@elementwise
+def _isf(q: f64) -> f64:
+    """The standard value whose `_sf` is `q`."""
+    if not (q >= 0.0 and q <= 1.0):
+        return nan
+
+    if q == 0.0 or q == 1.0:
+        return inf if q == 0.0 else -inf
+    return -log(-log1p(-q))
+
+
+class gumbel_r(Struct, Copy):
+    """The right-skewed Gumbel distribution, of the largest of many values, such as the highest
+    flood of a year.
+
+    `gumbel_r(loc, scale)` fixes the parameters, and its methods take what is left, `gumbel_r(loc,
+    scale).cdf(x)`. Each method can also be called on the class with the parameters after its own
+    argument, as in SciPy: `gumbel_r.cdf(x, loc, scale)`. A number gives a number and an array gives
+    an array, element by element. A parameter outside its range gives NaN.
+    """
+
+    loc: f64 = 0.0
+    """Where the peak is."""
+    scale: f64 = 1.0
+    """What each value is multiplied by, above 0."""
+
+    def pdf(self, x: f64) -> f64:
+        """The density at `x`, as `scipy.stats.gumbel_r.pdf`."""
+        return _pdf((x - self.loc) / positive(self.scale)) / self.scale
+
+    def pdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`pdf` of each element of `x`."""
+        return _pdf((x - self.loc) / positive(self.scale)) / self.scale
+
+    def pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`pdf` with the parameters given in the call: `gumbel_r.pdf(x, loc, scale)`."""
+        return _pdf((x - loc) / positive(scale)) / scale
+
+    def pdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`pdf` of each element of `x`, with the parameters given in the call."""
+        return _pdf((x - loc) / positive(scale)) / scale
+
+    def logpdf(self, x: f64) -> f64:
+        """The natural logarithm of the density at `x`, as `scipy.stats.gumbel_r.logpdf`."""
+        return _logpdf((x - self.loc) / positive(self.scale)) - log(self.scale)
+
+    def logpdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`."""
+        return _logpdf((x - self.loc) / positive(self.scale)) - log(self.scale)
+
+    def logpdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logpdf` with the parameters given in the call: `gumbel_r.logpdf(x, loc, scale)`."""
+        return _logpdf((x - loc) / positive(scale)) - log(scale)
+
+    def logpdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`, with the parameters given in the call."""
+        return _logpdf((x - loc) / positive(scale)) - log(scale)
+
+    def cdf(self, x: f64) -> f64:
+        """The probability of a value of at most `x`, as `scipy.stats.gumbel_r.cdf`."""
+        return _cdf((x - self.loc) / positive(self.scale))
+
+    def cdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`cdf` of each element of `x`."""
+        return _cdf((x - self.loc) / positive(self.scale))
+
+    def cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`cdf` with the parameters given in the call: `gumbel_r.cdf(x, loc, scale)`."""
+        return _cdf((x - loc) / positive(scale))
+
+    def cdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`cdf` of each element of `x`, with the parameters given in the call."""
+        return _cdf((x - loc) / positive(scale))
+
+    def logcdf(self, x: f64) -> f64:
+        """The logarithm of `cdf(x)`, as `scipy.stats.gumbel_r.logcdf`."""
+        return _logcdf((x - self.loc) / positive(self.scale))
+
+    def logcdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`."""
+        return _logcdf((x - self.loc) / positive(self.scale))
+
+    def logcdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logcdf` with the parameters given in the call: `gumbel_r.logcdf(x, loc, scale)`."""
+        return _logcdf((x - loc) / positive(scale))
+
+    def logcdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`, with the parameters given in the call."""
+        return _logcdf((x - loc) / positive(scale))
+
+    def sf(self, x: f64) -> f64:
+        """The probability of a value above `x`, exact where `1 - cdf(x)` has no digits left, as
+        `scipy.stats.gumbel_r.sf`."""
+        return _sf((x - self.loc) / positive(self.scale))
+
+    def sf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`sf` of each element of `x`."""
+        return _sf((x - self.loc) / positive(self.scale))
+
+    def sf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`sf` with the parameters given in the call: `gumbel_r.sf(x, loc, scale)`."""
+        return _sf((x - loc) / positive(scale))
+
+    def sf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`sf` of each element of `x`, with the parameters given in the call."""
+        return _sf((x - loc) / positive(scale))
+
+    def logsf(self, x: f64) -> f64:
+        """The logarithm of `sf(x)`, as `scipy.stats.gumbel_r.logsf`."""
+        return _logsf((x - self.loc) / positive(self.scale))
+
+    def logsf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logsf` of each element of `x`."""
+        return _logsf((x - self.loc) / positive(self.scale))
+
+    def logsf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logsf` with the parameters given in the call: `gumbel_r.logsf(x, loc, scale)`."""
+        return _logsf((x - loc) / positive(scale))
+
+    def logsf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logsf` of each element of `x`, with the parameters given in the call."""
+        return _logsf((x - loc) / positive(scale))
+
+    def ppf(self, q: f64) -> f64:
+        """The value whose `cdf` is `q`, as `scipy.stats.gumbel_r.ppf`."""
+        return self.loc + positive(self.scale) * _ppf(q)
+
+    def ppf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`ppf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _ppf(q)
+
+    def ppf(q: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`ppf` with the parameters given in the call: `gumbel_r.ppf(q, loc, scale)`."""
+        return loc + positive(scale) * _ppf(q)
+
+    def ppf(q: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`ppf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _ppf(q)
+
+    def isf(self, q: f64) -> f64:
+        """The value whose `sf` is `q`, as `scipy.stats.gumbel_r.isf`."""
+        return self.loc + positive(self.scale) * _isf(q)
+
+    def isf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`isf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _isf(q)
+
+    def isf(q: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`isf` with the parameters given in the call: `gumbel_r.isf(q, loc, scale)`."""
+        return loc + positive(scale) * _isf(q)
+
+    def isf(q: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`isf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _isf(q)
+
+    def mean(self) -> f64:
+        """The mean, as `scipy.stats.gumbel_r.mean`."""
+        return self.loc + _EULER * positive(self.scale)
+
+    def mean(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The mean with the parameters given in the call."""
+        return gumbel_r(loc, scale).mean()
+
+    def var(self) -> f64:
+        """The variance, as `scipy.stats.gumbel_r.var`."""
+        return pi * pi / 6.0 * squared_scale(self.loc, self.scale)
+
+    def var(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The variance with the parameters given in the call."""
+        return gumbel_r(loc, scale).var()
+
+    def std(self) -> f64:
+        """The standard deviation, as `scipy.stats.gumbel_r.std`."""
+        return sqrt(self.var())
+
+    def std(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The standard deviation with the parameters given in the call."""
+        return gumbel_r(loc, scale).std()
+
+    def median(self) -> f64:
+        """The median, as `scipy.stats.gumbel_r.median`."""
+        return self.ppf(0.5)
+
+    def median(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The median with the parameters given in the call."""
+        return gumbel_r(loc, scale).median()
+
+    def stats(self) -> tuple[f64, f64]:
+        """The mean and the variance, as `scipy.stats.gumbel_r.stats` gives by default."""
+        return (self.mean(), self.var())
+
+    def stats(loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """The mean and the variance with the parameters given in the call."""
+        return gumbel_r(loc, scale).stats()
+
+    def interval(self, confidence: f64) -> tuple[f64, f64]:
+        """The two ends of the range about the median that holds a value with probability
+        `confidence`, with the same chance on each side."""
+        return (self.ppf((1.0 - confidence) / 2.0), self.ppf((1.0 + confidence) / 2.0))
+
+    def interval(confidence: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """`interval` with the parameters given in the call."""
+        return gumbel_r(loc, scale).interval(confidence)
+
+    def rvs(self, size: int, random_state: InOut[Generator]) -> Array[f64, 1]:
+        """`size` values drawn at random: `ppf` of each number the generator `random_state` draws,
+        as SciPy draws them."""
+        return self.ppf(open_uniforms(size, random_state))
+
+    def rvs(
+        loc: f64 = 0.0, scale: f64 = 1.0, *, size: int, random_state: InOut[Generator]
+    ) -> Array[f64, 1]:
+        """`rvs` with the parameters given in the call."""
+        return gumbel_r(loc, scale).rvs(size, random_state)

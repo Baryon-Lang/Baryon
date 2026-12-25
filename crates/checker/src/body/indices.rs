@@ -66,13 +66,18 @@ impl<'db> Body<'db> {
         unknown
     }
 
-    /// The item of a tuple of `items` that the constant `index` names, counting from the end
+    /// The item `node` of a tuple of `items` that the constant `index` names, counting from the end
     /// when it is negative, as in Python (roadmap 1.9.442); an error when the constant is past
-    /// either end, and the unknown type when `index` is no constant, which lowering reports. A
+    /// either end. An `index` that is no constant is the `items_of_tuples` module's. A
     /// negative index on a tuple with an unpacked part, `tuple[f64, *Ts]`, is an error too.
-    pub(super) fn item_at(&mut self, items: &[Type<'db>], index: NodeId) -> Type<'db> {
+    pub(super) fn item_at(
+        &mut self,
+        node: NodeId,
+        items: &[Type<'db>],
+        index: NodeId,
+    ) -> Type<'db> {
         let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index) else {
-            return self.lowerer.unknown();
+            return self.tuple_item_at_run_time(node, items, index);
         };
         let mut packs = items
             .iter()

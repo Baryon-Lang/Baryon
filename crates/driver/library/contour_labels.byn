@@ -1,0 +1,249 @@
+"""The `contour_labels` library file: the levels written on contour lines, as matplotlib's `clabel`
+places them (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `contour_labels.byn` is never hidden by it.
+
+A label goes where the line is straightest. The points of each line are cut into blocks of as many
+points as the label is wide in dots, 100 to the inch, and the block whose points lie closest to the
+straight line between its ends is taken, unless another label is near. The label is centred on the
+middle point of the block and turned along the line from half its width before that point to half
+its width after it, and the line is left out under it. matplotlib works all this out when `clabel`
+is called and `byplot` when the figure is written, so limits set after `clabel` count too.
+"""
+
+from arrays_formats import format_number
+from artist import Artist, Text, View
+from backend_bases import RendererBase
+from math import atan2, ceil, degrees, floor, hypot, inf, isfinite, isnan, nan
+from text_box import draw_lines, text_box
+from ticker import ScalarFormatter
+
+DOT: Final = 0.72  # a dot of matplotlib's 100 to the inch, in points
+
+
+class LevelLabels(Struct):
+    """The lines one call of `clabel` labels and what is written on them."""
+
+    lines: list[Artist]  # the lines of each level, NaN between them
+    texts: list[str]  # what is written on each line of a level that is long enough
+    size: f64  # the size of the letters in points
+    color: str  # their color, `#rrggbb`, or "" for that of the line
+    spacing: f64  # the dots the line is left out for on each side, or `-inf` to break no line
+
+
+class _Placed(Struct):
+    """The lines of one level as they are drawn, and where its labels go, in points on the page."""
+
+    across: list[f64]  # the points of the lines, NaN between them
+    down: list[f64]
+    labels: list[tuple[f64, f64, f64]]  # the middle of each label, and its angle in degrees
+
+
+def format_levels(levels: Array[f64, 1]) -> list[str]:
+    """The text of each level that `clabel` writes without `fmt`: with the decimals that tell the
+    levels apart, as matplotlib's `ScalarFormatter(useOffset=False)` writes them."""
+    return ScalarFormatter(0.0, 1.0, False).format_ticks([level for level in levels])
+
+
+def percent_levels(format: str, levels: Array[f64, 1]) -> list[str]:
+    """Each level written as Python's `format % level`. Panics on text that is no such format."""
+    names: list[str] = []
+    for level in levels:
+        try:
+            names.append(format_number(format, level))
+        except ValueError as error:
+            assert False, f"clabel's fmt: {error}"
+    return names
+
+
+def draw_broken_lines[R: RendererBase](
+    labels: LevelLabels, view: View, renderer: InOut[R]
+) -> None:
+    """Draws the lines of `labels`, broken where a label goes."""
+    middles: list[tuple[f64, f64]] = []
+    for k in range(len(labels.lines)):
+        placed = _place(labels, k, middles, view, renderer)
+        line = labels.lines[k].copy()
+        if line.linewidth > 0.0:
+            renderer.draw_path(
+                Array(placed.across), Array(placed.down), line.color, line.linewidth, line.dashes,
+                "butt", line.alpha, True,
+            )
+
+
+def draw_level_labels[R: RendererBase](
+    labels: LevelLabels, view: View, renderer: InOut[R]
+) -> None:
+    """Writes the text of `labels` on each of its lines, in the breaks `draw_broken_lines` left."""
+    middles: list[tuple[f64, f64]] = []
+    for k in range(len(labels.lines)):
+        for x, y, angle in _place(labels, k, middles, view, renderer).labels:
+            if view.left <= x <= view.right and view.top <= y <= view.bottom:
+                color = labels.lines[k].color.copy() if labels.color == "" else labels.color.copy()
+                name = labels.texts[k].copy()
+                text = Text(x, y, name, labels.size, "center", "center", color, angle)
+                draw_lines(text, text_box(text, x, y, renderer), renderer)
+
+
+def _place[R: RendererBase](
+    labels: LevelLabels, k: int, middles: InOut[list[tuple[f64, f64]]], view: View,
+    renderer: InOut[R],
+) -> _Placed:
+    """Where the labels of level `k` go and what is left of its lines, as matplotlib's `labels`.
+    `middles` has where the labels of the levels before it are, in dots, and gets these too."""
+    text = Text(0.0, 0.0, labels.texts[k].copy(), labels.size, "left", "baseline", "", 0.0)
+    width = text_box(text, 0.0, 0.0, renderer).wide / DOT
+    px, py = view.points(labels.lines[k])
+    placed = _Placed([], [], [])
+    x: list[f64] = []
+    y: list[f64] = []
+    for i in range(len(px)):
+        if not isnan(px[i]):
+            x.append(px[i] / DOT)
+            y.append(py[i] / DOT)
+            continue
+        if _is_long(x, y, width):
+            at = _straightest(x, y, width, middles)
+            middles.append((x[at], y[at]))
+            _break(x, y, at, width, labels.spacing, placed)
+        else:
+            _append(placed, x, y)
+        x = []
+        y = []
+    return placed
+
+
+def _append(placed: InOut[_Placed], x: list[f64], y: list[f64]) -> None:
+    """Adds the line through `x` and `y`, in dots, to `placed`."""
+    for i in range(len(x)):
+        placed.across.append(x[i] * DOT)
+        placed.down.append(y[i] * DOT)
+    placed.across.append(nan)
+    placed.down.append(nan)
+
+
+def _is_long(x: list[f64], y: list[f64], width: f64) -> bool:
+    """Whether a line has room for a label `width` wide, as matplotlib's `print_label` judges: more
+    than ten points a dot of it, or a reach of 1.2 widths across or down."""
+    if len(x) == 0:
+        return False
+    if f64(len(x)) > 10.0 * width:
+        return True
+    return max(max(x) - min(x), max(y) - min(y)) > 1.2 * width
+
+
+def _straightest(
+    x: list[f64], y: list[f64], width: f64, middles: list[tuple[f64, f64]]
+) -> int:
+    """The point of the line a label is centred on, as matplotlib's `locate_label` finds it: the
+    middle of the block of points nearest to a straight line, with none of `middles` within 1.2
+    widths, or of the nearest of all when every block has one."""
+    count = len(x)
+    blocks = ceil(f64(count) / width) if width > 1.0 else 1
+    size = count if blocks == 1 else int(width)
+    best = -1
+    least = inf
+    nearest = 0
+    straightest = inf
+    for block in range(blocks):
+        start = block * size
+        first = start % count
+        last = (start + size - 1) % count
+        wide = x[last] - x[first]
+        tall = y[last] - y[first]
+        length = hypot(wide, tall)
+        apart = 0.0
+        for i in range(start, start + size):
+            k = i % count
+            apart += abs((y[first] - y[k]) * wide - (x[first] - x[k]) * tall) / length
+        if isnan(apart):
+            continue  # a block that ends where it starts has no straight line
+        if apart < straightest:
+            straightest = apart
+            nearest = block
+        middle = (start + size // 2) % count
+        free = True
+        for other in middles:
+            free = free and hypot(x[middle] - other[0], y[middle] - other[1]) >= 1.2 * width
+        if free and apart < least:
+            least = apart
+            best = block
+    if best < 0:
+        best = nearest
+    return (best * size + size // 2) % count
+
+
+def _break(
+    x: list[f64], y: list[f64], at: int, width: f64, spacing: f64, placed: InOut[_Placed]
+) -> None:
+    """Adds to `placed` a label `width` wide at point `at` of the line, turned along it, and the
+    line, less the label's width and `spacing` on each side when that is finite, as matplotlib's
+    `_split_path_and_get_label_rotation` breaks it."""
+    count = len(x)
+    closed = x[0] == x[count - 1] and y[0] == y[count - 1] and count > 1
+    turned_x: list[f64] = []  # the line, from the label round to it again when it is closed
+    turned_y: list[f64] = []
+    begin = at if closed else 0
+    for k in range(count):
+        i = begin + k
+        if i >= count:
+            i -= count - 1  # the first point is the last one too
+        turned_x.append(x[i])
+        turned_y.append(y[i])
+    lengths: list[f64] = [0.0]  # how far along the line each point is
+    for k in range(1, count):
+        step = hypot(turned_x[k] - turned_x[k - 1], turned_y[k] - turned_y[k - 1])
+        lengths.append(lengths[k - 1] + step)
+    whole = lengths[count - 1]
+    center = 0.0 if closed else lengths[at]
+    before = center - 0.5 * width + (whole if closed else 0.0)
+    after = center + 0.5 * width
+    x0, y0 = _along(turned_x, turned_y, lengths, before)
+    x1, y1 = _along(turned_x, turned_y, lengths, after)
+    angle = degrees(atan2(y0 - y1, x1 - x0))  # y runs down the page
+    angle -= 180.0 * floor((angle + 90.0) / 180.0)  # never upside down
+    placed.labels.append((x[at] * DOT, y[at] * DOT, angle))
+    if not isfinite(spacing):
+        _append(placed, x, y)
+        return
+    before -= spacing
+    after += spacing
+    if closed:
+        if after < before:
+            _append_part(placed, turned_x, turned_y, lengths, after, before)
+        return
+    if before > 0.0:
+        _append_part(placed, turned_x, turned_y, lengths, 0.0, before)
+    if after < whole:
+        _append_part(placed, turned_x, turned_y, lengths, after, whole)
+
+
+def _append_part(
+    placed: InOut[_Placed], x: list[f64], y: list[f64], lengths: list[f64], start: f64, stop: f64
+) -> None:
+    """Adds to `placed` the part of a line from `start` to `stop` along it."""
+    part_x: list[f64] = []
+    part_y: list[f64] = []
+    for end in [start, stop]:
+        across, down = _along(x, y, lengths, end)
+        if end == stop:
+            for k in range(len(x)):
+                if start < lengths[k] < stop:
+                    part_x.append(x[k])
+                    part_y.append(y[k])
+        part_x.append(across)
+        part_y.append(down)
+    _append(placed, part_x, part_y)
+
+
+def _along(x: list[f64], y: list[f64], lengths: list[f64], at: f64) -> tuple[f64, f64]:
+    """The place `at` along a line whose points are `lengths` along it, or its nearer end."""
+    count = len(x)
+    if at <= lengths[0]:
+        return (x[0], y[0])
+    for k in range(1, count):
+        if at <= lengths[k]:
+            part = (at - lengths[k - 1]) / (lengths[k] - lengths[k - 1])
+            return (x[k - 1] + part * (x[k] - x[k - 1]), y[k - 1] + part * (y[k] - y[k - 1]))
+    return (x[count - 1], y[count - 1])

@@ -1,0 +1,21 @@
+0 seed_point (9, 0) is outside an image of 9 rows and 12 columns
+1 seed_point (0, -13) is outside an image of 9 rows and 12 columns
+2 seed_point (0, 0) is outside an image of 0 rows and 3 columns
+3 connectivity must be 1 or 2, not 3
+4 seed_point (0, 12) is outside an image of 9 rows and 12 columns
+5 Offset must be strictly positive.
+6 Cannot relabel array that contains negative values.
+7 the image has no pixels
+8 Cannot join segmentations of different shape. s1.shape: (9, 12), s2.shape: (8, 12)
+9 the image has no pixels
+10 scale and sigma must be 0 or more and finite, not -1.0 and 0.8
+11 scale and sigma must be 0 or more and finite, not 1.0 and nan
+12 scale and sigma must be 0 or more and finite, not inf and 0.8
+13 the image has no pixels
+14 Incorrect name for starting level set preset.
+15 The dimensions of initial level set do not match the dimensions of image.
+1 108
+0 107
+[[0]] [[False]] [[3.]]
+45 45
+[1 1 1 1 1 2 1 1 1 1 1 1]

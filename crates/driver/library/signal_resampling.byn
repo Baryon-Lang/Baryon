@@ -8,12 +8,16 @@ from fft import fft, ifft, irfft, rfft
 from signal_filtering import sosfilt, sosfiltfilt
 from signal_fir import firwin
 from signal_iir import cheby1
+from signal_lines import along_rows, check_axis, each_line
 from signal_windows import get_window
 
 
-def hilbert(x: Array[f64, 1], N: int | None = None) -> Array[complex128, 1]:
+def hilbert(
+    x: Array[f64, 1], N: int | None = None, axis: int = -1
+) -> Array[complex128, 1]:
     """The analytic signal of `x`, as `scipy.signal.hilbert`: its real part is `x`, its size is the
     envelope and its angle the phase of the wave. `N` is the length of the transform."""
+    check_axis(axis)
     size = len(x)
     if N is not None:
         size = N
@@ -29,6 +33,24 @@ def hilbert(x: Array[f64, 1], N: int | None = None) -> Array[complex128, 1]:
         elif 2 * k > size:
             spectrum[k] = complex(0.0, 0.0)
     return ifft(spectrum)
+
+
+def hilbert(
+    x: Array[f64, 2], N: int | None = None, axis: int = -1
+) -> Array[complex128, 2]:
+    """`hilbert` of each row of `x`, or with `axis=0` of each column."""
+    rows = along_rows(axis)
+    count = x.shape[0] if rows else x.shape[1]
+    size = x.shape[1] if rows else x.shape[0]
+    if N is not None:
+        size = N
+    result = Array.fill((count, size) if rows else (size, count), complex(0.0, 0.0))
+    for i in range(count):
+        if rows:
+            result[i, :] = hilbert(x[i, :].copy(), size)
+        else:
+            result[:, i] = hilbert(x[:, i].copy(), size)
+    return result
 
 
 def _resampled(x: Array[f64, 1], num: int, window: Array[f64, 1] | None) -> Array[f64, 1]:
@@ -54,20 +76,27 @@ def _resampled(x: Array[f64, 1], num: int, window: Array[f64, 1] | None) -> Arra
     return irfft(result, num) * (f64(num) / f64(n))
 
 
-def resample(x: Array[f64, 1], num: int) -> Array[f64, 1]:
+def resample(x: Array[f64, 1], num: int, *, axis: int = 0) -> Array[f64, 1]:
     """`x` at `num` samples over the same time, as `scipy.signal.resample`: the wave with the same
     Fourier series, so `x` is taken to repeat. `window` weighs the frequencies, to calm the ringing
     of a jump. For a signal that does not repeat, take `resample_poly`."""
+    check_axis(axis)
     return _resampled(x, num, None)
 
 
-def resample(x: Array[f64, 1], num: int, *, window: str) -> Array[f64, 1]:
+def resample(
+    x: Array[f64, 1], num: int, *, axis: int = 0, window: str
+) -> Array[f64, 1]:
     """`resample` with the frequencies weighed by the window called `window`."""
+    check_axis(axis)
     return _resampled(x, num, get_window(window, len(x)))
 
 
-def resample(x: Array[f64, 1], num: int, *, window: tuple[str, f64]) -> Array[f64, 1]:
+def resample(
+    x: Array[f64, 1], num: int, *, axis: int = 0, window: tuple[str, f64]
+) -> Array[f64, 1]:
     """`resample` with the frequencies weighed by a window that has a parameter."""
+    check_axis(axis)
     return _resampled(x, num, get_window(window, len(x)))
 
 
@@ -77,6 +106,18 @@ def resample(
     """`resample` and the times of the new samples, for `x` taken at the evenly spaced `t`."""
     step = (t[1] - t[0]) * f64(len(x)) / f64(num)
     return _resampled(x, num, None), Array([t[0] + step * f64(k) for k in range(num)])
+
+
+def resample(x: Array[f64, 2], num: int, *, axis: int = 0) -> Array[f64, 2]:
+    """`resample` of each column of `x`, or with `axis=1` of each row."""
+    return each_line(x, axis, lambda line: _resampled(line, num, None))
+
+
+def resample(
+    x: Array[f64, 2], num: int, *, axis: int = 0, window: str
+) -> Array[f64, 2]:
+    """`resample` of each column or row, with the frequencies weighed by the window `window`."""
+    return each_line(x, axis, lambda line: resample(line, num, window=window))
 
 
 def upfirdn(h: Array[f64, 1], x: Array[f64, 1], up: int = 1, down: int = 1) -> Array[f64, 1]:
@@ -121,13 +162,17 @@ def resample_poly(
     x: Array[f64, 1],
     up: int,
     down: int,
-    *,
+    axis: int = 0,
     window: tuple[str, f64] = ("kaiser", 5.0),
     padtype: str = "constant",
+    cval: f64 | None = None,
 ) -> Array[f64, 1]:
     """`x` at `up / down` times its rate, as `scipy.signal.resample_poly`: a filter without feedback
-    that takes away what the new rate cannot hold. The signal is taken as 0 past its ends, or
-    with `padtype` as its "mean", "minimum" or "maximum", which leaves no step there."""
+    that takes away what the new rate cannot hold. The signal is taken as `cval` past its ends,
+    0 unless given, or with `padtype` as its "mean", "minimum" or "maximum", which leaves no step
+    there."""
+    check_axis(axis)
+    assert cval is None or padtype == "constant", "cval has no effect when padtype is " + padtype
     assert up >= 1 and down >= 1, "up and down must be >= 1"
     common = _common(up, down)
     more = up // common
@@ -136,6 +181,14 @@ def resample_poly(
         return x.copy()
     half = 10 * max(more, fewer)
     taps = firwin(2 * half + 1, 1.0 / f64(max(more, fewer)), window=window)
+    if cval is not None and cval != 0.0:
+        # As many samples of `cval` at each end as the filter reads, a whole number of new ones.
+        edge = fewer * (half // (more * fewer) + 1)
+        longer = Array.fill(len(x) + 2 * edge, cval)
+        longer[edge : edge + len(x)] = x
+        start = edge // fewer * more
+        count = (len(x) * more + fewer - 1) // fewer
+        return _by_filter(longer, more, fewer, taps)[start : start + count].copy()
     level = 0.0
     if padtype == "mean":
         level = x.mean()
@@ -149,9 +202,25 @@ def resample_poly(
 
 
 def resample_poly(
-    x: Array[f64, 1], up: int, down: int, *, window: Array[f64, 1]
+    x: Array[f64, 2],
+    up: int,
+    down: int,
+    axis: int = 0,
+    window: tuple[str, f64] = ("kaiser", 5.0),
+    padtype: str = "constant",
+    cval: f64 | None = None,
+) -> Array[f64, 2]:
+    """`resample_poly` of each column of `x`, or with `axis=1` of each row."""
+    return each_line(
+        x, axis, lambda line: resample_poly(line, up, down, 0, window, padtype, cval)
+    )
+
+
+def resample_poly(
+    x: Array[f64, 1], up: int, down: int, axis: int = 0, *, window: Array[f64, 1]
 ) -> Array[f64, 1]:
     """`resample_poly` with the filter's coefficients as an array."""
+    check_axis(axis)
     assert up >= 1 and down >= 1, "up and down must be >= 1"
     common = _common(up, down)
     if up == down:
@@ -164,13 +233,14 @@ def decimate(
     q: int,
     n: int | None = None,
     ftype: str = "iir",
-    *,
+    axis: int = -1,
     zero_phase: bool = True,
 ) -> Array[f64, 1]:
     """One sample in `q` of `x`, after a filter that takes away what they cannot hold, as
     `scipy.signal.decimate`. `ftype` "iir" is a Chebyshev filter of order `n`, 8 unless given, and
     "fir" one without feedback of `n + 1` coefficients, 20 `q` unless given. `zero_phase` moves
     nothing in time. For `q` above 13 decimate twice."""
+    check_axis(axis)
     assert q >= 1, "q must be a positive integer"
     if ftype == "fir":
         order = 20 * q
@@ -187,3 +257,15 @@ def decimate(
     sos = cheby1(order, 0.05, 0.8 / f64(q), output="sos")
     y = sosfiltfilt(sos, x) if zero_phase else sosfilt(sos, x)
     return y[::q].copy()
+
+
+def decimate(
+    x: Array[f64, 2],
+    q: int,
+    n: int | None = None,
+    ftype: str = "iir",
+    axis: int = -1,
+    zero_phase: bool = True,
+) -> Array[f64, 2]:
+    """`decimate` of each row of `x`, or with `axis=0` of each column."""
+    return each_line(x, axis, lambda line: decimate(line, q, n, ftype, -1, zero_phase))

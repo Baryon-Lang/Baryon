@@ -70,7 +70,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
 | [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
-| [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, `statistics`, the averages and spread of a list, `string`, named sets of characters, `functools.reduce`, `textwrap`, paragraphs broken into lines, `shutil`, files and folders copied, moved and removed, `glob` and `fnmatch`, files found by a pattern, and `heapq` and `bisect`, lists kept in order, with Python's names and answers; `io.BytesIO`: a file in memory |
+| [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, `statistics`, the averages and spread of a list, `cmath`, maths of complex numbers, `string`, named sets of characters, `functools.reduce`, `textwrap`, paragraphs broken into lines, `shutil`, files and folders copied, moved and removed, `tempfile`, folders for a while, `glob` and `fnmatch`, files found by a pattern, `heapq` and `bisect`, lists kept in order, `shlex`, commands split into words, `calendar`, months and years as text, `html.escape`, `colorsys`, and `urllib.parse`, text in web addresses, with Python's names and answers; `io.BytesIO` and `io.StringIO`: files in memory |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
 ### Arrays
@@ -133,10 +133,12 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | --- | --- |
 | [Physical constants and units](constants.md) | `constants`: the speed of light, the Planck constant, the electron's mass, prefixes and the size of everyday units as plain numbers, with SciPy's names |
 | [Banded matrices and vibrations](banded-matrices.md) | `linalg.solve_banded`, `linalg.eigh_tridiagonal` and `linalg.eigh(a, b)`, for equations on a grid and the frequencies of masses and springs, with SciPy's names |
+| [Triangles, Cholesky factors, null spaces and patterned matrices](matrix-factors.md) | `linalg.solve_triangular`, `cho_factor`, `cho_solve`, `lu`, `null_space`, `orth`, `polar`, `toeplitz`, `block_diag` and more, with SciPy's names |
 | [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
 | [Cosine transforms, lengths and shifts](fourier-transforms.md) | `dct`, `dst` and their inverses, `norm=` and `n=` of a transform, `fftshift` and `next_fast_len`, with the names of `scipy.fft` |
 | [Probability distributions](probability-distributions.md) | `norm`, `t`, `chi2`, `f`, `gamma`, `beta`, `binom`, `poisson` and six more of the `stats` module, with SciPy's names: densities, probabilities, their inverses and random values |
 | [Statistical tests](statistical-tests.md) | `ttest_ind`, `linregress`, `pearsonr`, `f_oneway`, `mannwhitneyu`, `ks_2samp`, `shapiro`, `chi2_contingency`, `describe` and the rest of the `stats` module's tests, with SciPy's names |
+| [Outliers, bins, directions and shares](sample-measures.md) | `median_abs_deviation`, `sigmaclip`, `theilslopes`, `binned_statistic`, `circmean`, `entropy`, `binomtest`, `false_discovery_control` and eight more of the `stats` module, with SciPy's names |
 | [Resampling and densities](statistical-resampling.md) | `bootstrap`, `permutation_test`, `monte_carlo_test`, `gaussian_kde` and `odds_ratio` of `stats`, with SciPy's names and samples |
 | [Filters](signal-filters.md) | `butter`, `iirdesign`, `firwin`, `sosfiltfilt`, `lfilter`, `freqz` and the rest of the filters of the `signal` module, with SciPy's names, and its windows |
 | [Linear systems](linear-systems.md) | `TransferFunction`, `step`, `impulse`, `lsim` and `bode` of `signal`: how an oscillator, a circuit or a control loop answers |
@@ -153,6 +155,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [`odeint`](odeint.md) | SciPy's older solver, LSODA: its arguments, stiff equations and Jacobians with a band |
 | [Interpolation](interpolation.md) | The `interpolate` module: SciPy's `CubicSpline` with its four `bc_type` names, `PchipInterpolator`, `Akima1DInterpolator` and `PPoly`, with their derivatives, antiderivatives and integrals, with SciPy's bits |
 | [FITPACK splines](fitpack-splines.md) | `splrep`, `splev`, `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: FITPACK's smoothing splines with SciPy's bits, their methods, the errors and the differences from SciPy |
+| [Known slopes, and one polynomial through every point](interpolation-polynomials.md) | `CubicHermiteSpline`, `BarycentricInterpolator` and `KroghInterpolator` of the `interpolate` module: when to use which, how a polynomial goes wrong, and the differences from SciPy |
 | [Grid interpolation](grid-interpolation.md) | `RegularGridInterpolator` and `interpn`: data on a 2-D grid interpolated linearly or by the nearest point, with SciPy's bits, the errors and the differences from SciPy |
 | [Smooth curves](spline-curves.md) | `splprep`, a smooth curve through points of a plane or of space; `roots` and `solve`, where a spline takes a value; `splint`, `sproot` and `spalde`; `make_splrep` and `generate_knots` |
 | [Smooth surfaces](smooth-surfaces.md) | `bisplrep` and `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline`: a smooth surface near readings at scattered points |
@@ -191,11 +194,13 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Reducing camera frames](ccdproc.md) | `ccdproc`: overscan, trimming, bias, dark, flat, gain and uncertainty, many frames combined to one, cosmic rays and bad pixels, with ccdproc's names and numbers, and what differs |
 | [Photutils' aperture photometry](photutils-aperture.md) | `photutils.aperture` of Photutils-Baryon: circular, elliptical and rectangular apertures and annuli, their masks and bounding boxes, and `aperture_photometry` with errors and masks, Photutils' pixel conventions, and what differs from Photutils |
 | [Photutils' aperture statistics](photutils-aperture-stats.md) | `ApertureStats` of Photutils-Baryon: the sum, value statistics, centroid, moments and shape of the pixels in each aperture, sigma clipped and with a local background, its quality flags, and what is not built yet |
+| [Photutils' pill apertures](photutils-pill-apertures.md) | `PillAperture` and `PillAnnulus` of Photutils-Baryon, in pixels and on the sky: rectangles with round ends, for the trails of satellites, asteroids and badly tracked stars |
 | [Photutils' polygon apertures](photutils-polygon-apertures.md) | `PolygonAperture` of Photutils-Baryon: apertures given by their corners, their area and perimeter, and how their pixels are weighed |
 | [Photutils' sky apertures](photutils-sky-apertures.md) | Sky apertures of Photutils-Baryon: the seven shapes placed at `SkyCoord` positions and sized in angles, `to_pixel` and `to_sky` through a `WCS`, and what differs from Photutils |
 | [Region files](regions.md) | `regions`: DS9's region files read into apertures and written, what a file may hold, what is left out and how that is told, and what differs from AstroPy's `regions` |
 | [Photutils' background estimation](photutils-background.md) | `photutils.background` of Photutils-Baryon: `Background2D` and its background and RMS estimators, how a background map is made, its cost, and what differs from Photutils |
 | [Photutils' example images and noise](photutils-datasets.md) | `photutils.datasets` of Photutils-Baryon: the 4- and 100-Gaussian images Photutils' documentation uses, normal and Poisson noise, images simulated from tables of model parameters, and what differs from Photutils |
+| [Photutils' simulated images](photutils-simulation.md) | `photutils.simulation`: random stars and galaxies drawn from distributions, `SersicSource`, blurring by a star's image, noise and a coordinate system, with Photutils 3.2.0's numbers for a seed, and what differs from it |
 | [Photutils' isophotes](photutils-isophote.md) | `photutils.isophote`: `Ellipse.fit_image`, `Isophote`, `IsophoteList` and `build_ellipse_model`, with `EllipseGeometry`, `EllipseSample` and the harmonic fits they are built from, Photutils' results and errors, and what differs from Photutils |
 | [Photutils' source catalog](photutils-catalog.md) | `SourceCatalog` of Photutils-Baryon: each source's centroids, shape, fluxes, Kron and flux radii, local background and quality flags, how they are measured, their cost, and what differs from Photutils |
 | [Photutils' morphology and utilities](photutils-utils.md) | `photutils.morphology` and `photutils.utils`: `gini`, `data_properties`, `calc_total_error`, `circular_footprint`, `CutoutImage`, `ShepardIDWInterpolator`, `ImageDepth` and `make_random_cmap`, with Photutils' results and errors, and what differs from Photutils |
@@ -214,6 +219,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Gradients, equations and assignment](optimize-methods.md) | `minimize` by BFGS, conjugate gradients, Newton-CG and, with constraints, SLSQP, `nnls`, `root` and `fsolve` for systems of equations, and `linear_sum_assignment` |
 | [Linear programs](optimize-programs.md) | `linprog` and `milp`: the least cost under limits that are sums, with whole numbers where you ask for them, their speed, and what differs from SciPy |
 | [Searches of a whole box](optimize-global.md) | `differential_evolution`, `dual_annealing`, `basinhopping` and `brute` for a function with many valleys: which to use, their settings, and what differs from SciPy |
+| [Fixed points, slopes by differences and rising fits](optimize-tools.md) | `fixed_point`, `approx_fprime`, `check_grad` and `isotonic_regression` of the `optimize` module, with SciPy's bits |
 | [Differences from `scipy.optimize`](optimize-differences.md) | Every signature, error-handling, and measured numerical accuracy difference between `optimize` and SciPy 1.18.1 |
 
 ### Files, data and plots
@@ -251,14 +257,17 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Stacking frames](image-stacking.md) | The `images.stacking` module: one deep frame of many, without the satellites and cosmic rays, and how to throw them out with few frames or many |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
 | [Laying plots out](plot-layout.md) | Axes that share a range, a plot over its residuals, units of one length, steps, bands and lines, and legends with a title and columns |
-| [Plotting values over a plane](plot-fields.md) | Contours at levels you choose, colored cells with `pcolormesh` and arrows with `quiver`, over 1-D axes or a grid, and their colorbars |
+| [Plotting values over a plane](plot-fields.md) | Contours at levels you choose, colored cells with `pcolormesh`, arrows with `quiver` and the lines of a flow with `streamplot`, over 1-D axes or a grid, and their colorbars |
 | [Second axes](plot-second-axes.md) | A second x or y axis on a plot with `ax.twiny(top)` and `ax.twinx(right)`, what the two axes share, and how they differ from matplotlib's |
 | [Text with an arrow or a box](plot-annotations.md) | `ax.annotate` and `bbox=`: arrow and box styles, places in data, in the axes or beside a point, and how they differ from matplotlib's |
+| [Formulas in labels](plot-formulas.md) | What a label may hold between dollar signs: powers, fractions, roots, Greek letters, signs and brackets, and how they differ from matplotlib's |
+| [Bars and stems](plot-bars.md) | Level bars with `barh`, bars on top of others with `bottom`, and stem plots |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |
 | [The files under `byplot`](plotting-internals.md) | For those working on the library: the internal files that draw a plot, and what each function does |
 | [Compression](compression.md) | `zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`, with Python's names, on byte arrays |
 | [`lzma`](lzma.md) | xz and `.lzma` files: `lzma.decompress`, `lzma.compress` and `lzma.open` |
+| [JSON](json.md) | The `json` module: `loads` and `load` into a value like Python's or straight into a program's own structs, `dumps` and `dump` with Python's bytes, and what each costs |
 | [Base64](base64.md) | The `base64` module: `b64encode` and `b64decode` with `altchars` and `validate`, the URL-safe and standard pairs, base32, base32hex, base16, Ascii85, base85 and Z85, on byte arrays, with Python's bytes and messages |
 | [Regular expressions](regular-expressions.md) | The `re` module: finding, replacing and splitting text by patterns, with Python's names, syntax and matches, the few differences from Python, and what a search costs |
 | [Digests](hashlib.md) | The `hashlib` module: `md5`, `sha1`, `sha256` and `sha512`, with `update`, `digest`, `hexdigest` and `copy`, on byte arrays, with Python's digests |

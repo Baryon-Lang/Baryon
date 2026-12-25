@@ -4,6 +4,7 @@
 # value of it. See crates/driver/tests/build/ownership.rs.
 
 import gpu
+import json
 from gpu import DeviceArray, DeviceError
 
 
@@ -78,6 +79,14 @@ def on_device(k: int) -> DeviceArray[f64, 1]:
         print(error.message)
     assert made is not None, "this machine has no GPU"
     return made
+
+
+# An object that owns a list, a text and a name too long to be kept beside others.
+def from_json(k: int) -> json.Value:
+    try:
+        return json.loads(f'{{"name": ["t{k}", {k}], "{"n" * 300}": "long"}}')
+    except ValueError:
+        return from_json(k + 1)
 
 
 def flag(k: int) -> bool:

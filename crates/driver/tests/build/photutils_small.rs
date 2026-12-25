@@ -155,3 +155,25 @@ fn nothing_is_measured_without_a_good_pixel() -> io::Result<()> {
         include_str!("../fixtures/photutils_later/hard.txt"),
     )
 }
+
+/// The bits of the flags of apertures, sources and stars as numbers, of one value, a list and an
+/// array, and `ApertureStats.copy` and `properties`, print what Photutils 3.2.0 prints.
+#[test]
+fn flag_bits_match_photutils() -> io::Result<()> {
+    prints(
+        "photutils-flag-bits",
+        include_str!("../fixtures/photutils/flag_bits.byn"),
+        include_str!("../fixtures/photutils/flag_bits.txt"),
+    )
+}
+
+/// `find_peaks` with a border of its own for rows and columns, with each kind of box and
+/// threshold, and `SourceCatalog.copy` and `properties`, print what Photutils 3.2.0 prints.
+#[test]
+fn border_pairs_and_catalog_copies_match_photutils() -> io::Result<()> {
+    prints(
+        "photutils-peaks-and-catalogs",
+        include_str!("../fixtures/photutils/peaks_and_catalogs.byn"),
+        include_str!("../fixtures/photutils/peaks_and_catalogs.txt"),
+    )
+}

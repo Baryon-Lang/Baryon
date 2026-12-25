@@ -1,20 +1,34 @@
 //! Reducing every column of a frame (decision 0045, roadmap 3.13.35): `df.mean()` and the like,
 //! a new frame of one row.
 //!
-//! The whole frame is one group of every row. A column of numbers with no `None` goes to the
-//! library's `whole_floats` or `whole_integers`, which read it as it lies, and one of numbers that
-//! may hold `None` to `whole_gap_floats` or `whole_gap_integers`, which read its validity bitmap
-//! beside it (roadmap 3.13.53). A column of text goes the way a grouping's does
-//! ([`Builder::group_text`] and [`Builder::group_optional`]), and so does every column for
-//! `nunique` ([`Builder::group_distinct`]). Cost: a pass or two over each column, and a sort of
-//! it for `nunique`.
+//! The whole frame is one group of every row. A column of numbers with no `None` is read in its own
+//! type, by the library's `whole_sums` and its neighbours or by the loops of `a.sum()` and the like
+//! ([`Builder::plain_whole`], roadmap 3.13.54). One of numbers that may hold `None` goes to
+//! `whole_gap_floats` or `whole_gap_integers`, which read its validity bitmap beside it (roadmap
+//! 3.13.53). A column of text goes the way a grouping's does ([`Builder::group_text`] and
+//! [`Builder::group_optional`]), and so does every column for `nunique`
+//! ([`Builder::group_distinct`]). Cost: a pass or two over each column, and a sort of it for
+//! `nunique`.
 
 use crate::builder::Builder;
 use crate::frame_groups::{Groups, REDUCTIONS};
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, Local, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
-use types::{Column, Float, Primitive, Type, TypeKind};
+use types::{Column, Primitive, Type, TypeKind};
+
+/// The places in [`REDUCTIONS`] of the reductions told apart here.
+const SUM: i128 = 0;
+/// `min`, see [`SUM`].
+const MIN: i128 = 1;
+/// `max`, see [`SUM`].
+const MAX: i128 = 2;
+/// `count`, see [`SUM`].
+const COUNT: i128 = 5;
+/// `mean`, see [`SUM`].
+const MEAN: i128 = 6;
+/// `median`, see [`SUM`].
+const MEDIAN: i128 = 9;
 
 impl<'db> Builder<'db> {
     /// The call `node` of the reduction `method` on every column of `frame`, into `place`.
@@ -61,7 +75,7 @@ impl<'db> Builder<'db> {
             let read = (values, column);
             let plain = matches!(column.element.kind(self.db), TypeKind::Primitive(_));
             let reduced = if plain && method != "nunique" {
-                self.whole_column(read, code, new, node)
+                self.whole_column(read, (code, how), new, node)
             } else if let Some(element) = self.optional_number(column, method) {
                 self.whole_gaps((read.0, element), (how, code, count), new, node)
             } else {
@@ -79,6 +93,7 @@ impl<'db> Builder<'db> {
                         gaps: false,
                         key: None,
                         firsts: false,
+                        share: None,
                     };
                     match column.element.kind(self.db) {
                         _ if method == "nunique" => self.group_distinct(&groups, read, node),
@@ -136,24 +151,29 @@ impl<'db> Builder<'db> {
         let values = stored.clone().project(Projection::Field(VALUES));
         let bits = stored.project(Projection::Field(VALIDITY));
         let floats = is_float(element) || is_float(given);
-        let through = if floats {
-            self.float_type()
-        } else {
-            self.int_type()
+        let through = match (floats, how) {
+            (true, _) => self.float_type(),
+            (false, 5) => self.int_type(),
+            (false, _) => self.whole_through(element),
         };
-        let (function, arguments) = if how == 5 && !floats {
-            ("whole_gap_count", vec![bits.clone(), Place::from(count)])
+        let (function, arguments, types) = if how == 5 && !floats {
+            let arguments = vec![bits.clone(), Place::from(count)];
+            ("whole_gap_count", arguments, Vec::new())
         } else {
-            let function = if floats {
-                "whole_gap_floats"
+            let (function, types) = if floats {
+                ("whole_gap_floats", Vec::new())
             } else {
-                "whole_gap_integers"
+                ("whole_gap_integers", vec![through])
             };
             let values = self.converted(values, element, through, node);
-            (function, vec![values, bits.clone(), Place::from(code)])
+            (
+                function,
+                vec![values, bits.clone(), Place::from(code)],
+                types,
+            )
         };
         let array = self.array_of(through);
-        let mut reduced = self.frame_call(function, Vec::new(), arguments, array, node)?;
+        let mut reduced = self.frame_call(function, types, arguments, array, node)?;
         if through != given {
             self.drop_later(reduced);
             reduced = self.converted_new(&Place::from(reduced), given, node);
@@ -171,33 +191,134 @@ impl<'db> Builder<'db> {
     }
 
     /// The place of a new array of one value: the numbers or `bool`s of `read`, a column's
-    /// place and its column, reduced the way the local `how` numbers, as the column `new` of
-    /// the result. Whole numbers are reduced as `i64` where the result is whole, and otherwise
-    /// as `f64`, as [`Builder::frame_agg`] reduces them.
+    /// place and its column, reduced the way `how` numbers, in the local that holds it and as
+    /// the number itself, as the column `new` of the result.
+    ///
+    /// The column is read in its own type, so none is copied (roadmap 3.13.54): integers and
+    /// `bool`s by [`plain_whole`](Self::plain_whole), floats by the library, which leaves out
+    /// each NaN. Only a median goes through a copy, which it puts partly in order.
     fn whole_column(
         &mut self,
         (values, column): (Place, &Column<'db>),
-        how: Local,
+        (code, how): (Local, i128),
         new: &Column<'db>,
         node: NodeId,
     ) -> Option<Place> {
-        let is_float =
-            |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)));
-        let (function, through) = if is_float(column.element) || is_float(new.element) {
-            let float = TypeKind::Primitive(Primitive::Float(Float::F64));
-            ("whole_floats", Type::new(self.db, float))
-        } else {
-            ("whole_integers", self.int_type())
+        let (element, float) = (column.element, self.float_type());
+        let is_float = self.is_float(element);
+        let (function, types, arguments, returns) = match how {
+            MEDIAN => {
+                let values = self.converted(values, element, float, node);
+                ("whole_median", Vec::new(), vec![values], float)
+            }
+            MIN | MAX if is_float || element == self.int_type() => {
+                let smallest = self.held_flag(how == MIN, node);
+                let arguments = vec![values, Place::from(smallest)];
+                if is_float {
+                    ("whole_extreme", vec![element], arguments, element)
+                } else {
+                    ("whole_integer_extreme", Vec::new(), arguments, element)
+                }
+            }
+            _ if !is_float => return self.plain_whole((values, element), how, new.element, node),
+            COUNT => ("whole_count", vec![element], vec![values], self.int_type()),
+            _ => {
+                let short = element != float;
+                let function = if short {
+                    "whole_short_sums"
+                } else {
+                    "whole_sums"
+                };
+                let arguments = vec![values, Place::from(code)];
+                (function, Vec::new(), arguments, float)
+            }
         };
-        let values = self.converted(values, column.element, through, node);
-        let array = self.array_of(through);
-        let arguments = vec![values, Place::from(how)];
-        let reduced = self.frame_call(function, Vec::new(), arguments, array, node)?;
-        if through == new.element {
+        let array = self.array_of(returns);
+        let reduced = self.frame_call(function, types, arguments, array, node)?;
+        if returns == new.element {
             return Some(Place::from(reduced));
         }
         self.drop_later(reduced);
         let result = self.converted_new(&Place::from(reduced), new.element, node);
         Some(Place::from(result))
+    }
+
+    /// [`whole_column`](Self::whole_column) of the integers or `bool`s at `values`, of type
+    /// `element`, as an array of one `to`: every reduction but the median.
+    ///
+    /// The sum, `min` and `max` are those of `a.sum()`, `a.min()` and `a.max()`, and the count is
+    /// the length. The mean, `var` and `std` add 64-bit floats in the pairwise tree, as pandas
+    /// does, each element converted as it is added, or give the same bits by a sum of whole
+    /// numbers ([`is_short`](Self::is_short)). Cost: a pass over the column, and a second
+    /// for `var` and `std`.
+    fn plain_whole(
+        &mut self,
+        (values, element): (Place, Type<'db>),
+        how: i128,
+        to: Type<'db>,
+        node: NodeId,
+    ) -> Option<Place> {
+        let (int, float, ty) = (self.int_type(), self.float_type(), self.array_of(element));
+        let count = self.temporary(int, node);
+        self.assign(Place::from(count), Rvalue::Length(values.clone(), 0), node);
+        let reduced = match how {
+            SUM => {
+                let total = self.temporary(to, node);
+                self.sum_of(Place::from(total), (&values, ty, to), node);
+                total
+            }
+            MIN | MAX if element == self.boolean_type() => {
+                // The smallest of some `bool`s is `True` when all are, the largest when any is.
+                let found = self.temporary(element, node);
+                self.truth_of(Place::from(found), how == MIN, (&values, ty), node);
+                found
+            }
+            MIN | MAX => {
+                let best = self.temporary(element, node);
+                self.extreme_in(Place::from(best), how == MIN, (values, ty), node);
+                best
+            }
+            COUNT => count,
+            _ => {
+                let total = self.temporary(float, node);
+                let result = self.array_of(float);
+                if self.is_short(element) {
+                    // The floats would add up without rounding: 2³⁷ such numbers, 256 GiB, give at
+                    // most 2⁵³, up to which every whole number is an `f64`.
+                    self.sum_of(Place::from(total), (&values, ty, float), node);
+                } else {
+                    let floats = self.as_floats(&values, element, float)?;
+                    self.expression_total(total, (floats, result), node);
+                }
+                let known = vec![Place::from(total), Place::from(count)];
+                let mean = self.frame_call("whole_mean", Vec::new(), known, result, node)?;
+                if how == MEAN {
+                    return Some(Place::from(mean));
+                }
+                self.drop_later(mean);
+                let first = self.zero_index(node);
+                let first = Place::from(mean).project(Projection::Index(vec![first]));
+                let mean = self.held(float, Operand::Copy(first), node);
+                self.sum_of_squares(total, (&values, result), mean, node);
+                let how = Operand::Constant(Constant::integer(int, how));
+                let how = self.held(int, how, node);
+                let known = vec![Place::from(total), Place::from(count), Place::from(how)];
+                let spread = self.frame_call("whole_spread", Vec::new(), known, result, node)?;
+                return Some(Place::from(spread));
+            }
+        };
+        let new = self.temporary(self.array_of(to), node);
+        let one = Operand::Constant(Constant::integer(int, 1));
+        self.assign(
+            Place::from(new),
+            Rvalue::NewArray(self.array_of(to), vec![one]),
+            node,
+        );
+        let first = self.zero_index(node);
+        let first = Place::from(new).project(Projection::Index(vec![first]));
+        let from = self.local_type(reduced);
+        let value = self.coerce(Operand::Copy(Place::from(reduced)), from, to);
+        self.assign(first, value, node);
+        Some(Place::from(new))
     }
 }
