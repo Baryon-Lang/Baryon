@@ -62,6 +62,7 @@ a turn that computes for a second leaves the buttons dead for a second.
 | `ui.button(label)` | `True` in the turn in which it was pressed |
 | `ui.check_box(label, on)` | Whether it is on now |
 | `ui.slider(label, value, low, high)` | The number it has now, always from `low` to `high` |
+| `ui.spin_box(label, value, low, high, step=1.0)` | The number it has now, typed or changed in steps, always from `low` to `high`. For an `int`, give it `int`s and it gives an `int` |
 | `ui.text_field(label, value)` | The text it holds now |
 | `ui.list_box(label, rows, chosen)` | The place of the chosen row now, -1 for none; `rows` is a `list[str]` |
 | `ui.picture(label, picture)` | The `Box` it was drawn in; `picture` is an `Array[u8, 3]`, and `label` says what it shows for a person who cannot see it |
@@ -85,7 +86,9 @@ can slide off it.
 
 Tab goes to the next control and Shift+Tab to the one before; a blue line shows which one has the
 keyboard. Space or Enter presses a button or turns a check box. The arrow keys move a slider by a
-hundredth of its range, Home and End to its ends. In a text field, the arrow keys, Home, End,
+hundredth of its range, Home and End to its ends. In a spin box, up and down go a step, and what is
+typed counts at once: a number outside the range as the nearest one inside, and a text that is no
+number, such as `-`, not at all. In a text field, the arrow keys, Home, End,
 Backspace and Delete do what they do elsewhere. In a list, the arrow keys, Home and End choose a
 row.
 
@@ -249,7 +252,7 @@ says "Opened as plain layers."; save such a picture under a new name to keep the
   other character, such as Cyrillic or Chinese, shows as an empty box, though a text field holds it
   correctly.
 - A text field has no selection, copying or pasting yet.
-- No menus, spin boxes, colours of the program's own or controls that scroll apart from lists and
+- No menus, colours of the program's own or controls that scroll apart from lists and
   canvases yet.
 - A screen reader is not told about the controls yet. What it needs, each control's role, label,
   value, place and whether it has the keyboard, is in `ui.controls` after the controls were named.

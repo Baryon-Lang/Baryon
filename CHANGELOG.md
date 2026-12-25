@@ -2666,6 +2666,9 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 - **Selections, an eraser and colours in the example photo editor**: drag a box or an ellipse, and
   the brush, the eraser, Fill and Clear change only what lies in it. The brush can have a soft
   edge, and its colour comes from a palette or from the picture (roadmap 4.6.10.6).
+- **Spin boxes**: `ui.spin_box("Width", width, 0.0, 100.0, 0.5)` is a number to type, or to change
+  in steps with its buttons or the arrow keys; given `int`s it gives an `int`
+  ([reference](docs/reference/gui.md#the-controls), roadmap 4.6.10.7).
 
 ### Faster loops
 

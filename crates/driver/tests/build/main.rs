@@ -231,6 +231,7 @@ mod gpu;
 mod grid;
 mod growing_types;
 mod gui;
+mod gui_spin_box;
 mod guide;
 mod gzip_open;
 mod h5by;
