@@ -5,6 +5,16 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- `linalg` has fourteen more functions of `scipy.linalg`: `solve_triangular`, `cho_factor` and
+  `cho_solve`, which factor a covariance matrix once and solve with it many times, `lu`,
+  `null_space`, `orth`, `polar`, and the matrices `block_diag`, `toeplitz`, `hankel`, `circulant`,
+  `companion`, `hilbert` and `hadamard` ([reference](docs/reference/matrix-factors.md), roadmap
+  3.10.26).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

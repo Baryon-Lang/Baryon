@@ -15,8 +15,8 @@ cores and every run.
 NumPy calls LAPACK, which adds in its own order, so the last bits of a result can differ from
 NumPy's; the tests compare to 12 significant digits.
 
-Every `linalg` function takes `f64` matrices, and all but `lstsq`, `pinv`, `matrix_rank` and `expm`
-take `f32` ones too and compute in that type: an `f32` matrix gives an `f32` result, at half the
+Every `linalg` function takes `f64` matrices, and all but `lstsq`, `pinv`, `matrix_rank`, `expm` and
+[those with SciPy's names alone](matrix-factors.md) take `f32` ones too and compute in that type: an `f32` matrix gives an `f32` result, at half the
 memory and with about seven significant digits, as NumPy's `float32` does, and `eig` of an `f32`
 matrix gives `complex64`. Most functions are [generic](generics.md#generics) over `T: Float`; the
 rest have one overload for each type ([decision 0067](../decisions/0067-library-overloading.md)).
@@ -30,7 +30,9 @@ and `eigvals` do not take complex matrices yet, and no function takes `complex64
 I.78).
 
 Matrices of a few diagonals, and the frequencies of masses joined by springs, have
-[a page of their own](banded-matrices.md).
+[a page of their own](banded-matrices.md). So have SciPy's `solve_triangular`, `cho_factor`,
+`cho_solve`, `lu`, `null_space`, `orth`, `polar` and the matrices that a few numbers spell out, such
+as `toeplitz`: [Triangles, Cholesky factors, null spaces and patterned matrices](matrix-factors.md).
 
 The matrix product is the operator [`@`](array-methods.md#the-matrix-product), not a function.
 
@@ -553,6 +555,9 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_lstsq` | `lstsq`, `pinv` and `matrix_rank`, by singular values |
 | `linalg_expm` | `expm` |
 | `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
+| `linalg_patterns` | `block_diag`, `toeplitz`, `hankel`, `circulant`, `companion`, `hilbert` and `hadamard` |
+| `linalg_spaces` | `orth`, `null_space` and `polar`, by singular values |
+| `linalg_triangular` | `solve_triangular`, `cho_factor`, `cho_solve` and `lu` |
 | `linalg_schur` | The shifted double QR iteration and back-substitution that `eig` ends with |
 
 ## `fft`
