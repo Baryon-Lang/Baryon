@@ -17,26 +17,34 @@ _PIECE: Final = 65519  # the most bytes of a profile that one segment of a JPEG 
 _LARGEST: Final = 16777216  # the longest profile that is taken out of a compressed chunk
 
 
-def profile_of(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
-    """The bytes of the colour profile in `data`, a whole file; empty without one, when it cannot be
-    put together, and for a format that has none. A TIFF file gives that of its first page.
+def profile_of(data: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of the colour profile in `data`, a whole file; empty without one, and for a format
+    that has none. A TIFF file gives that of its first page.
 
     # Errors
 
-    `OSError` for a TIFF or an XCF file that is damaged.
+    `ValueError` when there is one that is damaged, or when the file is so before it.
     """
-    if is_png(data):
-        return _in_png(data)
-    if is_jpeg(data):
-        return _in_jpeg(data)
-    if is_tiff(data):
-        return profile_in_tiff(data, tiff_pages(data)[0])
-    if is_xcf(data):
-        return profile_in_xcf(data)
+    try:
+        if is_png(data):
+            return _in_png(data)
+        if is_jpeg(data):
+            return _in_jpeg(data)
+        if is_tiff(data):
+            return profile_in_tiff(data, tiff_pages(data)[0])
+        if is_xcf(data):
+            return profile_in_xcf(data)
+    except OSError as error:
+        raise _damaged()
     return Array.zeros(0, u8)
 
 
-def _in_png(data: Array[u8, 1]) -> Array[u8, 1]:
+def _damaged() -> ValueError:
+    """The error for a profile that cannot be put together."""
+    return ValueError("the colour profile in the file is damaged")
+
+
+def _in_png(data: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
     """The profile of a PNG file: the chunk `iCCP` holds a name, a 0, the method 0, and the profile
     as `zlib` packs it."""
     none: Array[u8, 1] = Array.zeros(0, u8)
@@ -50,27 +58,27 @@ def _in_png(data: Array[u8, 1]) -> Array[u8, 1]:
             end = 0
             while end < len(body) and body[end] != 0:
                 end += 1
-            if end + 2 > len(body) or crc32(data[at + 4 : at + 8 + size]) != word32(
-                data, at + 8 + size
-            ):
-                return none
+            is_sound = crc32(data[at + 4 : at + 8 + size]) == word32(data, at + 8 + size)
+            if end + 2 > len(body) or not is_sound:
+                raise _damaged()
             # The profile says itself how long it is.
             head, _ = first_bytes(body[end + 2 :], 4)
             if len(head) < 4 or word32(head, 0) > _LARGEST:
-                return none
+                raise _damaged()
             found, _ = first_bytes(body[end + 2 :], word32(head, 0))
+            if len(found) == 0:
+                raise _damaged()
             return found
         at += 12 + size
     return none
 
 
-def _in_jpeg(data: Array[u8, 1]) -> Array[u8, 1]:
+def _in_jpeg(data: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
     """The profile of a JPEG file, put together from its segments, each with its number, from 1, and
     their count."""
-    none: Array[u8, 1] = Array.zeros(0, u8)
     pieces = pieces_in(data)
     if len(pieces) > 255:  # more than the number of one can say
-        return none
+        raise _damaged()
     size = 0
     for start, end in pieces:
         size += end - start - 14
@@ -81,12 +89,12 @@ def _in_jpeg(data: Array[u8, 1]) -> Array[u8, 1]:
         for start, end in pieces:
             if int(data[start + 12]) == number and not is_there:
                 if int(data[start + 13]) != len(pieces):
-                    return none
+                    raise _damaged()
                 joined[at : at + end - start - 14] = data[start + 14 : end]
                 at += end - start - 14
                 is_there = True
         if not is_there:
-            return none
+            raise _damaged()
     return joined
 
 

@@ -78,6 +78,10 @@ without: True 0
 none
 a colour profile for another kind of colour than red, green and blue
 True True 0
+png True True (60, 40)
+tif True True (60, 40)
+xcf True True (60, 40)
+jpg True True (60, 40)
 ";
 
 /// The reference page's programs print what the page shows.

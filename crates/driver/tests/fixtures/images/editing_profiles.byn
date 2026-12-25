@@ -5,7 +5,7 @@ from random import default_rng
 
 from images import Image
 from images.editing import Editor
-from images.layers import open_layers, save_layers
+from images.layers import Layer, save_layers
 from images.profiles import Profile, profile_in
 from images.selections import Selection
 
@@ -70,3 +70,29 @@ def main() -> Raises[None, OSError | ValueError]:
         print(error)
     odd = Editor.open("odd.png")
     print(odd.is_simplified, odd.profile is None, farthest(odd.shown, samples))
+
+    # A damaged one costs the profile, not the photograph: bytes that are none, one whose place
+    # lies outside a TIFF file, one that is longer than its property in an XCF file, and one that
+    # lacks its first piece in a JPEG file.
+    photo.save("odd.png", icc_profile="no profile, but text".encode())
+    for ending in ["tif", "xcf", "jpg"]:
+        if ending == "xcf":
+            save_layers("odd.xcf", [Layer(photo)], photo.size, icc_profile=wide.data)
+        else:
+            photo.save(f"odd.{ending}", icc_profile=wide.data)
+        file = Array.fromfile(f"odd.{ending}", u8)
+        # The tag 34675 with 520 bytes, the end of the name and the size, and the first number.
+        marks = [
+            [0x73, 0x87, 7, 0, 8, 2, 0, 0], [0x69, 0x6C, 0x65, 0, 0, 0, 0, 3],
+            [0x49, 0x4C, 0x45, 0],
+        ]
+        mark = marks[0 if ending == "tif" else 1 if ending == "xcf" else 2].copy()
+        for at in range(len(file) - 12):
+            if all(int(file[at + k]) == mark[k] for k in range(len(mark))):
+                for k in range(len(mark), len(mark) + (1 if ending == "jpg" else 3)):
+                    file[at + k] = 0x7F
+                break
+        file.tofile(f"odd.{ending}")
+    for ending in ["png", "tif", "xcf", "jpg"]:
+        odd = Editor.open(f"odd.{ending}")
+        print(ending, odd.is_simplified, odd.profile is None, odd.size)

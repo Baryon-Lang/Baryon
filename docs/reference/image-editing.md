@@ -650,8 +650,8 @@ for any other the colours are turned into sRGB. The steps are not saved.
 
 The editor keeps plain layers, with a mask or without, and 8 bits for a colour. From a file or a
 list of layers that holds more it makes that: a group becomes one layer, and saved channels, paths
-and guides are left out. `is_simplified` is `True` then, and for a colour profile that is not read,
-so a program can say so before it saves over such a file.
+and guides are left out. `is_simplified` is `True` then, and for a colour profile that is damaged or
+not read, so a program can say so before it saves over such a file.
 
 ## Errors
 
