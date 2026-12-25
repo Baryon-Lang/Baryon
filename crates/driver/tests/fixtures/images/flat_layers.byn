@@ -24,9 +24,8 @@ def picture(numbers: InOut[random.Random], width: int, height: int) -> Raises[Im
 def agree(layers: InOut[list[Layer]], size: tuple[int, int]) -> Raises[bool, ValueError]:
     """Whether `layers` make the same picture both ways."""
     short = merge_layers(layers, size)
-    # A hidden layer with a mask changes nothing, but such a stack takes the long way.
-    mask = Selection.from_array(Array.zeros((1, 1), f32))
-    layers.append(Layer(Image.new("RGB", (1, 1)), mask=mask, visible=False))
+    # A hidden group changes nothing, but such a stack takes the long way.
+    layers.append(Layer.group([], visible=False))
     long = merge_layers(layers, size)
     return short.mode == long.mode and bool((short.to_array(u8) == long.to_array(u8)).all())
 
@@ -48,6 +47,12 @@ def main() -> Raises[None, ValueError]:
                 layer.opacity = 0.1 * f64(numbers.randint(0, 10))
             if numbers.randint(0, 2) == 0:
                 layer.composite = composites[numbers.randint(0, 3)]
+            if numbers.randint(0, 2) == 0:
+                shares: Array[f32, 2] = Array.zeros((layer.image.height, layer.image.width), f32)
+                for row in range(layer.image.height):
+                    for column in range(layer.image.width):
+                        shares[row, column] = f32(0.25 * f64(numbers.randint(0, 4)))
+                layer.mask = Selection.from_array(shares)
             layer.visible = numbers.randint(0, 5) != 0
             layers.append(layer)
         right += int(agree(layers, (numbers.randint(1, 12), numbers.randint(1, 12))))

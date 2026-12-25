@@ -112,12 +112,58 @@ missing file
 wrong: 0
 ";
 
+/// A layer's mask is made from a selection, painted, filtered, moved, turned, applied, taken away
+/// and saved, and every step of it is taken back. A half clear lowest layer shows black (#3429).
+#[test]
+fn an_editor_changes_masks() -> io::Result<()> {
+    let found = printed(
+        "images-editing-masks",
+        include_str!("../fixtures/images/editing_masks.byn"),
+        &[],
+    )?;
+    assert_eq!(found, MASKS);
+    Ok(())
+}
+
+/// What `editing_masks.byn` prints: the red of four places in a row, and whether the picture is
+/// what its layers make.
+const MASKS: &str = "\
+no mask: False 255 255 255 255 True
+still none: False 255 255 255 255 True
+from a selection: True 255 255 0 0 True
+painted: 0 255 0 255 True
+negative: 255 0 255 0 True [255, 255, 255, 255]
+half: 188 188 188 188 True [255, 0, 0, 255]
+hidden: 0 0 0 0 True
+back: True 255 255 0 0 True
+no mask: False True 255 255 255 255 True
+again: True 0 0 0 0 True
+applied: True (2, 0, 6, 6) 0 255 255 0 True
+taken away: (0, 0, 8, 6) 255 255 255 255 True
+selected: (2, 0, 6, 6)
+the mask copied: (4, 6) [255, 255, 255, 255]
+moved: 0 255 255 0 True
+and back over the edge: 255 255 0 0 True
+one back: False 0 255 255 0 True
+two back: 255 255 0 0 True
+copied: True 255 255 0 0 True
+mirrored: 0 0 255 255 True
+cut: 0 255 255 0 True
+larger: (16, 12) 0 0 250 255 True
+all back: (8, 6) 2 0 0 0 0 True
+half of the lowest: 188 188 188 188 True
+none of it on the left: 0 0 188 188 True
+opened: False True 0 255 0 0 True
+from its file: False True 0 255 0 0 True
+a group: True True 255 255 0 0 True
+";
+
 /// Each program of the page on editing prints what the page says.
 #[test]
 fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        9,
+        10,
     )
 }
