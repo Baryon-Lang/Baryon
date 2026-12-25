@@ -13,7 +13,7 @@ from math import exp, log, pow
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
-from astrobaryon_models_parameter import Bounds, Parameter, check_held
+from astrobaryon_models_parameter import Bounds, Parameter, hold_four
 from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
@@ -47,14 +47,10 @@ class ExponentialCutoffPowerLaw1D(Struct, Fittable1DModel):
         self.alpha = Parameter("alpha", alpha)
         self.x_cutoff = Parameter("x_cutoff", x_cutoff)
         if fixed is not None or bounds is not None:
-            check_held(
-                "ExponentialCutoffPowerLaw1D", ["amplitude", "x_0", "alpha", "x_cutoff"],
-                fixed, bounds,
+            hold_four(
+                "ExponentialCutoffPowerLaw1D", fixed, bounds, self.amplitude, self.x_0, self.alpha,
+                self.x_cutoff,
             )
-            self.amplitude._hold(fixed, bounds)
-            self.x_0._hold(fixed, bounds)
-            self.alpha._hold(fixed, bounds)
-            self.x_cutoff._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -194,11 +190,9 @@ class LogParabola1D(Struct, Fittable1DModel):
         self.alpha = Parameter("alpha", alpha)
         self.beta = Parameter("beta", beta)
         if fixed is not None or bounds is not None:
-            check_held("LogParabola1D", ["amplitude", "x_0", "alpha", "beta"], fixed, bounds)
-            self.amplitude._hold(fixed, bounds)
-            self.x_0._hold(fixed, bounds)
-            self.alpha._hold(fixed, bounds)
-            self.beta._hold(fixed, bounds)
+            hold_four(
+                "LogParabola1D", fixed, bounds, self.amplitude, self.x_0, self.alpha, self.beta,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

@@ -14,7 +14,7 @@ from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable2DModel, copied, holding
-from astrobaryon_models_parameter import Bounds, Parameter, check_held
+from astrobaryon_models_parameter import Bounds, Parameter, hold_five, hold_four
 from astrobaryon_models_points import at_grid_2d, at_points_2d
 from astrobaryon_models_text import text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
@@ -47,11 +47,7 @@ class Disk2D(Struct, Fittable2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.R_0 = Parameter("R_0", R_0)
         if fixed is not None or bounds is not None:
-            check_held("Disk2D", ["amplitude", "x_0", "y_0", "R_0"], fixed, bounds)
-            self.amplitude._hold(fixed, bounds)
-            self.x_0._hold(fixed, bounds)
-            self.y_0._hold(fixed, bounds)
-            self.R_0._hold(fixed, bounds)
+            hold_four("Disk2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.R_0)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -191,12 +187,9 @@ class Ring2D(Struct, Fittable2DModel):
         self.r_in = Parameter("r_in", inner)
         self.width = Parameter("width", across)
         if fixed is not None or bounds is not None:
-            check_held("Ring2D", ["amplitude", "x_0", "y_0", "r_in", "width"], fixed, bounds)
-            self.amplitude._hold(fixed, bounds)
-            self.x_0._hold(fixed, bounds)
-            self.y_0._hold(fixed, bounds)
-            self.r_in._hold(fixed, bounds)
-            self.width._hold(fixed, bounds)
+            hold_five(
+                "Ring2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.r_in, self.width,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -334,15 +327,10 @@ class TrapezoidDisk2D(Struct, Fittable2DModel):
         self.R_0 = Parameter("R_0", R_0)
         self.slope = Parameter("slope", slope)
         if fixed is not None or bounds is not None:
-            check_held(
-                "TrapezoidDisk2D", ["amplitude", "x_0", "y_0", "R_0", "slope"],
-                fixed, bounds,
+            hold_five(
+                "TrapezoidDisk2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.R_0,
+                self.slope,
             )
-            self.amplitude._hold(fixed, bounds)
-            self.x_0._hold(fixed, bounds)
-            self.y_0._hold(fixed, bounds)
-            self.R_0._hold(fixed, bounds)
-            self.slope._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

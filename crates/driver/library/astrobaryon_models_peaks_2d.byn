@@ -13,7 +13,7 @@ from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable2DModel, copied, holding
-from astrobaryon_models_parameter import Bounds, Parameter, check_held
+from astrobaryon_models_parameter import Bounds, Parameter, hold_four
 from astrobaryon_models_points import at_grid_2d, at_points_2d
 from astrobaryon_models_text import text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
@@ -46,11 +46,7 @@ class Lorentz2D(Struct, Fittable2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.fwhm = Parameter("fwhm", fwhm)
         if fixed is not None or bounds is not None:
-            check_held("Lorentz2D", ["amplitude", "x_0", "y_0", "fwhm"], fixed, bounds)
-            self.amplitude._hold(fixed, bounds)
-            self.x_0._hold(fixed, bounds)
-            self.y_0._hold(fixed, bounds)
-            self.fwhm._hold(fixed, bounds)
+            hold_four("Lorentz2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.fwhm)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -193,11 +189,9 @@ class RickerWavelet2D(Struct, Fittable2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.sigma = Parameter("sigma", sigma)
         if fixed is not None or bounds is not None:
-            check_held("RickerWavelet2D", ["amplitude", "x_0", "y_0", "sigma"], fixed, bounds)
-            self.amplitude._hold(fixed, bounds)
-            self.x_0._hold(fixed, bounds)
-            self.y_0._hold(fixed, bounds)
-            self.sigma._hold(fixed, bounds)
+            hold_four(
+                "RickerWavelet2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.sigma,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

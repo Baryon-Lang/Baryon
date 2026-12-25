@@ -16,7 +16,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable1DModel, Scaled2DModel, copied, holding
 from astrobaryon_models_parameter import (
-    FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Bounds, Parameter, check_held,
+    FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Bounds, Parameter, hold_six, hold_three,
 )
 from astrobaryon_models_points import at_grid, at_grid_2d, at_points, at_points_2d
 from astrobaryon_models_text import text_1d, text_2d
@@ -51,10 +51,7 @@ class Gaussian1D(Struct, Fittable1DModel):
         self.mean = Parameter("mean", mean)
         self.stddev = Parameter("stddev", stddev, min=FLOAT_EPSILON)
         if fixed is not None or bounds is not None:
-            check_held("Gaussian1D", ["amplitude", "mean", "stddev"], fixed, bounds)
-            self.amplitude._hold(fixed, bounds)
-            self.mean._hold(fixed, bounds)
-            self.stddev._hold(fixed, bounds)
+            hold_three("Gaussian1D", fixed, bounds, self.amplitude, self.mean, self.stddev)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -205,16 +202,10 @@ class Gaussian2D(Struct, Scaled2DModel):
         self.y_stddev = Parameter("y_stddev", y_stddev, min=FLOAT_EPSILON)
         self.theta = Parameter("theta", theta)
         if fixed is not None or bounds is not None:
-            check_held(
-                "Gaussian2D", ["amplitude", "x_mean", "y_mean", "x_stddev", "y_stddev", "theta"],
-                fixed, bounds,
+            hold_six(
+                "Gaussian2D", fixed, bounds, self.amplitude, self.x_mean, self.y_mean,
+                self.x_stddev, self.y_stddev, self.theta,
             )
-            self.amplitude._hold(fixed, bounds)
-            self.x_mean._hold(fixed, bounds)
-            self.y_mean._hold(fixed, bounds)
-            self.x_stddev._hold(fixed, bounds)
-            self.y_stddev._hold(fixed, bounds)
-            self.theta._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
