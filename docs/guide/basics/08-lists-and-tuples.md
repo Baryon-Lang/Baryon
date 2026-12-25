@@ -167,7 +167,9 @@ Ann is served
 
 `insert` puts an item in front of the one with that index, `extend` appends a whole list, `remove`
 takes out the first item that is equal to what you name, and `pop(0)` takes the first item instead
-of the last. At the front of a long list these are slow, because every item behind has to move.
+of the last. `remove` and `index` panic when the item is not in the list, so if you are not sure,
+ask first with `in`. Adding or taking out at the front of a long list is slow, because every item
+behind has to move.
 
 ## An index that is not there
 
@@ -482,7 +484,8 @@ capitals. Items with equal keys keep the order they had, so `iron` stays in fron
 
 > **In Python**
 >
-> `sorted`, `key` and `lambda` are the same.
+> `sorted` and `key` are the same. Python also lets you give a `lambda` a name. In Baryon it is only
+> written inside a call, and a function with a name is made with `def`.
 
 ## How do I remove items from a list?
 
