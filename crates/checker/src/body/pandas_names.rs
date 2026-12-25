@@ -240,7 +240,6 @@ const GROUPS: &Notes = &[
     ),
     (
         &[
-            "quantile",
             "rolling",
             "expanding",
             "ewm",
@@ -288,12 +287,11 @@ pub(super) fn read_csv_note(name: &str) -> Option<&'static str> {
 }
 
 /// The names in [`GROUPS`], for [`Body::group_unbuilt`].
-const GROUP_NAMES: [&str; 12] = [
+const GROUP_NAMES: [&str; 11] = [
     "apply",
     "pipe",
     "filter",
     "describe",
-    "quantile",
     "rolling",
     "expanding",
     "ewm",

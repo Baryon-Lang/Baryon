@@ -1587,6 +1587,12 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   orders of eight columns are read in 0.040 s on 4 cores where they took 0.110. It needs room for
   one more column on each core besides the frame, where it needed one in all
   ([Cost](docs/reference/parquet-files.md#cost), roadmap 3.14.10).
+- The groups of a table have pandas's `prod`, `quantile` and `cumprod`:
+  `df.groupby("key")["a"].quantile(0.9)`, `df.groupby("key").prod()`, also as `"prod"` in `agg` and
+  `transform`, and `df.groupby("key")["a"].cumprod()`, a column for `df.assign`. The 0.9 quantile
+  of a million rows in 1,000 groups takes 9 ms on four cores, where pandas 3.1.2 takes 76
+  ([Reductions as methods](docs/reference/dataframe-operations.md#reductions-as-methods), roadmap
+  3.13.61).
 - An array of rank 2 or more unpacks into its rows, `first, second = grid`, and into its columns
   with `x, y = grid.T`. Each name gets a copy ([Arrays](docs/reference/arrays.md)). So `t, v =
   Array.loadtxt(path, unpack=True)` gives each name a column of the file, as in NumPy (roadmap
