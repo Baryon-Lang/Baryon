@@ -14,6 +14,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -91,14 +92,13 @@ class SmoothlyBrokenPowerLaw1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The power law at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _smoothly_broken(
-                    x[i, j], self.amplitude.value, self.x_break.value, self.alpha_1.value,
-                    self.alpha_2.value, self.delta.value,
-                )
-        return out
+        return at_grid(
+            x, _smoothly_broken,
+            (
+                self.amplitude.value, self.x_break.value, self.alpha_1.value, self.alpha_2.value,
+                self.delta.value,
+            ),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], amplitude: f64, x_break: f64, alpha_1: f64, alpha_2: f64,
@@ -106,10 +106,7 @@ class SmoothlyBrokenPowerLaw1D(Struct, Fittable1DModel):
     ) -> Array[f64, 1]:
         """The power law of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _smoothly_broken(x[k], amplitude, x_break, alpha_1, alpha_2, delta)
-        return out
+        return at_points(x, _smoothly_broken, (amplitude, x_break, alpha_1, alpha_2, delta))
 
     def fit_deriv(
         self, x: Array[f64, 1], amplitude: f64, x_break: f64, alpha_1: f64, alpha_2: f64,
@@ -247,21 +244,12 @@ class Schechter1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The luminosity function at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _schechter1d(
-                    x[i, j], self.phi_star.value, self.m_star.value, self.alpha.value,
-                )
-        return out
+        return at_grid(x, _schechter1d, (self.phi_star.value, self.m_star.value, self.alpha.value))
 
     def evaluate(self, x: Array[f64, 1], phi_star: f64, m_star: f64, alpha: f64) -> Array[f64, 1]:
         """The luminosity function of the parameters given, not the model's, at each point of `x`,
         as `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _schechter1d(x[k], phi_star, m_star, alpha)
-        return out
+        return at_points(x, _schechter1d, (phi_star, m_star, alpha))
 
     def fit_deriv(self, x: Array[f64, 1], phi_star: f64, m_star: f64, alpha: f64) -> Array[f64, 2]:
         """The derivatives of the luminosity function of the parameters given with respect to each

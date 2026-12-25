@@ -1,0 +1,146 @@
+"""Masks in an editor (roadmap 4.8.83): made from a selection, painted on, filtered, moved, turned,
+copied, applied, taken away, saved and opened, and every step of it taken back."""
+
+from images import Image, Transpose
+from images.brushes import Brush
+from images.editing import Editor
+from images.filters import invert
+from images.layers import Layer, merge_layers
+from images.selections import Selection
+
+
+def shows(editor: Editor) -> Raises[str, ValueError]:
+    """The red of four places along a row, and whether the picture is what all its layers make."""
+    black = Layer(Image.new("RGB", editor.size, "black"))
+    whole = merge_layers([black, Layer(merge_layers(editor.layers, editor.size))], editor.size)
+    is_whole = bool((whole.convert("RGB").to_array(u8) == editor.flat).all())
+    reds = [str(int(editor.flat[2, column, 0])) for column in range(0, 8, 2)]
+    return f"{' '.join(reds)} {is_whole}"
+
+
+def made() -> Raises[Editor, ValueError]:
+    """A black picture with a red layer above it, which is chosen."""
+    editor = Editor.from_image(Image.new("RGB", (8, 6), "black"))
+    editor.fill("#ff0000")
+    return editor
+
+
+def painting() -> Raises[None, ValueError]:
+    """A mask from a selection, and strokes, colours and filters on it."""
+    editor = made()
+    print("no mask:", editor.is_on_mask, shows(editor))
+    editor.edit_mask()
+    editor.remove_mask()
+    print("still none:", editor.is_on_mask, shows(editor))
+    editor.select(Selection.rectangle(editor.size, (0, 0, 4, 6)))
+    editor.add_mask()
+    print("from a selection:", editor.is_on_mask, shows(editor))
+    editor.select(None)
+    editor.begin()
+    editor.paint((6.5, 2.5), (6.5, 2.5), Brush(2.0), "white")
+    editor.paint((0.5, 2.5), (0.5, 2.5), Brush(2.0), "black")
+    print("painted:", shows(editor))
+    editor.replace(invert(editor.pixels()))
+    print("negative:", shows(editor), editor.pixels().getpixel((0, 2)))
+    editor.fill("#808080")
+    print("half:", shows(editor), editor.layers[1].image.getpixel((0, 2)))
+    editor.replace(Image.new("RGB", editor.size, "white"), same_step=True)
+    editor.replace(Image.new("RGBA", editor.size, "#00000000"), same_step=True)
+    print("hidden:", shows(editor))
+    for _ in range(3):
+        editor.undo()
+    print("back:", editor.is_on_mask, shows(editor))
+    editor.undo()
+    print("no mask:", editor.is_on_mask, editor.layers[1].mask is None, shows(editor))
+    for _ in range(4):
+        editor.redo()
+    print("again:", editor.is_on_mask, shows(editor))
+
+
+def taking_away() -> Raises[None, ValueError]:
+    """A mask applied, taken away, and used as a selection."""
+    editor = made()
+    editor.select(Selection.rectangle(editor.size, (2, 0, 6, 6)))
+    editor.add_mask()
+    editor.select(None)
+    editor.remove_mask(apply=True)
+    left = editor.layers[1].image.getbbox()
+    print("applied:", editor.layers[1].mask is None, left, shows(editor))
+    editor.undo()
+    editor.remove_mask()
+    print("taken away:", editor.layers[1].image.getbbox(), shows(editor))
+    editor.undo()
+    editor.select(editor.mask())
+    match editor.selection():
+        case Selection() as chosen:
+            print("selected:", chosen.bounds())
+        case None:
+            print("nothing selected")
+    cutout = editor.copied()
+    print("the mask copied:", cutout.image.size, cutout.image.getpixel((0, 0)))
+
+
+def places() -> Raises[None, ValueError]:
+    """A mask moves, turns, is cut and copied with its layer."""
+    editor = made()
+    editor.select(Selection.rectangle(editor.size, (0, 0, 4, 6)))
+    editor.add_mask()
+    editor.select(None)
+    editor.move_layer((1, 0))
+    editor.move_layer((1, 0))
+    print("moved:", shows(editor))
+    editor.settle()
+    editor.move_layer((-3, 0))
+    print("and back over the edge:", shows(editor))
+    editor.undo()
+    print("one back:", editor.is_on_mask, shows(editor))
+    editor.undo()
+    print("two back:", shows(editor))
+    editor.edit_mask(False)
+    editor.copy_layer("Twin")
+    print("copied:", editor.layers[2].mask is not None, shows(editor))
+    editor.transpose(Transpose.FLIP_LEFT_RIGHT)
+    print("mirrored:", shows(editor))
+    editor.crop((2, 0, 10, 6))
+    print("cut:", shows(editor))
+    editor.resize((16, 12))
+    print("larger:", editor.size, shows(editor))
+    while editor.can_undo:
+        editor.undo()
+    print("all back:", editor.size, len(editor.layers), shows(editor))
+
+
+def lowest() -> Raises[None, ValueError]:
+    """The lowest layer half hidden: black shows through, mixed as light."""
+    editor = Editor.from_image(Image.new("RGB", (8, 6), "white"))
+    editor.choose(0)
+    editor.add_mask()
+    editor.fill("#808080")
+    print("half of the lowest:", shows(editor))
+    editor.select(Selection.rectangle(editor.size, (0, 0, 4, 6)))
+    editor.fill("black")
+    print("none of it on the left:", shows(editor))
+
+
+def files() -> Raises[None, OSError | ValueError]:
+    """A layer smaller than the picture with a mask, and its file."""
+    mask = Selection.rectangle((4, 4), (0, 0, 2, 4))
+    small = Layer(Image.new("RGB", (4, 4), "red"), at=(2, 1), mask=mask, name="Small")
+    ground = Layer(Image.new("RGB", (8, 6), "black"), name="Ground")
+    editor = Editor.from_layers([ground, small], (8, 6))
+    print("opened:", editor.is_simplified, editor.layers[1].mask is not None, shows(editor))
+    editor.save("masked.xcf")
+    again = Editor.open("masked.xcf")
+    print("from its file:", again.is_simplified, again.layers[1].mask is not None, shows(again))
+    group = Layer.group([Layer(Image.new("RGB", (8, 6), "red"))])
+    group.mask = Selection.rectangle((8, 6), (0, 0, 4, 6))
+    grouped = Editor.from_layers([Layer(Image.new("RGB", (8, 6), "black")), group], (8, 6))
+    print("a group:", grouped.is_simplified, grouped.layers[1].mask is not None, shows(grouped))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    painting()
+    taking_away()
+    places()
+    lowest()
+    files()

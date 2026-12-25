@@ -22,7 +22,7 @@ def world_to_pixels(
 
 def solved_pixels(
     sip: Sip | None,
-    tables: Tables | None,
+    tables: Tables,
     x: Array[f64, 1],
     y: Array[f64, 1],
     first: Array[f64, 1],
@@ -45,7 +45,7 @@ def solved_pixels(
 
 
 def distorted_to_world(
-    ready: Setup, sip: Sip | None, tables: Tables | None, x: Array[f64, 1], y: Array[f64, 1],
+    ready: Setup, sip: Sip | None, tables: Tables, x: Array[f64, 1], y: Array[f64, 1],
     origin: int,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
     """The world coordinates of each pixel `(x[k], y[k])` counted from `origin`, moved first

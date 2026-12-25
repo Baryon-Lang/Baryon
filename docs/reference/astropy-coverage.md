@@ -240,15 +240,15 @@ where.
 | `available` | Not provided | The list and module of built-in sets: each set is a function of `astrobaryon.cosmology`, `Planck18()` |
 | `convert_registry` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
 | `cosmology_equal` | Mapped | [`cosmology_equal`](astrobaryon-cosmology.md#comparing-two-cosmologies) |
-| `default_cosmology` | Coming | Roadmap 4.2.8; name the set, `Planck18()`, meanwhile |
+| `default_cosmology` | Mapped | [`default_cosmology`](astrobaryon-cosmology.md#making-a-cosmology) |
 | `dimensionless_redshift` | Mapped | [`dimensionless_redshift`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
 | `ellipkinc` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
 | `hyp2f1` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
 | `io` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
 | `littleh` | Mapped | [`littleh`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
-| `mrt_identify` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
+| `mrt_identify` | Mapped | A path that ends in `.mrt` needs no `format=` ([Cosmologies in files](astrobaryon-cosmology.md#cosmologies-in-files)) |
 | `quad` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
-| `read_mrt` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
+| `read_mrt` | Mapped | [`Cosmology.read("lcdm.mrt")`](astrobaryon-cosmology.md#cosmologies-in-files) |
 | `readwrite_registry` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
 | `realizations` | Not provided | The list and module of built-in sets: each set is a function of `astrobaryon.cosmology`, `Planck18()` |
 | `redshift` | Mapped | [`redshift`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
@@ -267,7 +267,7 @@ where.
 | `with_H0` | Mapped | [`with_H0`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
 | `with_redshift` | Coming | Roadmap 4.2.3: equivalencies |
 | `wpwaCDM` | Mapped | [`wpwaCDM`](astrobaryon-cosmology.md) |
-| `write_mrt` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
+| `write_mrt` | Mapped | [`cosmo.write("lcdm.mrt")`](astrobaryon-cosmology.md#cosmologies-in-files) |
 | `z_at_value` | Not provided | A function taking a bound method: Baryon cannot pass one yet, so it is a method, `cosmo.z_at_value("age", 2.0 * u.Gyr)` ([For AstroPy users](astrobaryon-cosmology.md#for-astropy-users)) |
 
 ## `astropy.io.fits`
@@ -310,7 +310,7 @@ where.
 | `Section` | Mapped | [`hdu.section`](data-files.md#reading-a-part-of-an-image) |
 | `StreamingHDU` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `TableDataDiff` | Not provided | Holds pairs of values of types known only when the program runs; `fits.HDUDiff`'s [report](fits-compare.md#differences-from-astropy) shows them |
-| `TableHDU` | Coming | Roadmap 4.2.5: made in the program; [a file's are read](fits-tables.md#ascii-tables) |
+| `TableHDU` | Mapped | [`TableHDU.from_columns`](fits-tables.md#making-an-ascii-table); [a file's are read](fits-tables.md#ascii-tables) |
 | `Undefined` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `_CompBinTableHDU` | Not provided | Private: the name starts with `_` |
 | `_bintable_header_to_image_header` | Not provided | Private: the name starts with `_` |
@@ -329,8 +329,8 @@ where.
 | `register_hdu` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `setval` | Mapped | [`setval`](data-files.md#changing-and-listing-a-file) |
 | `table_to_hdu` | Mapped | [`fits.table_to_hdu`](data-files.md#writing-a-file-of-several-hdus) |
-| `tabledump` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `tableload` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `tabledump` | Mapped | [`tabledump`](fits-tables.md#a-table-as-text-files-to-edit) |
+| `tableload` | Mapped | [`tableload`](fits-tables.md#a-table-as-text-files-to-edit) |
 | `unregister_hdu` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `update` | Mapped | [`fits.update`](data-files.md#changing-the-hdus-of-a-file) |
 | `writeto` | Mapped | [`writeto`](data-files.md#fits-files) |
