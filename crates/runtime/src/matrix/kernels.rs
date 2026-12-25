@@ -49,7 +49,7 @@ pub(super) enum Left<T> {
 /// entry, the elements from one of its rows to the next, and whether the tile starts from zero.
 type Function<T> = unsafe fn(*const T, usize, &[T], *mut T, usize, bool);
 
-impl<T> Kernel<T> {
+impl<T: Copy> Kernel<T> {
     /// The columns of a whole tile, and of a panel of `right`.
     pub(super) fn columns(&self) -> usize {
         self.lanes * self.across

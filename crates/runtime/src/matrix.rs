@@ -250,7 +250,13 @@ impl<T: Element> Pass<'_, T> {
     ///
     /// The tile's entries are this thread's to read and write, and `left` holds an element for
     /// each row of a whole tile at each step of `right`.
-    #[allow(unsafe_code, reason = "writes a matrix compiled code points to")]
+    #[allow(
+        unsafe_code,
+        clippy::inline_always,
+        reason = "writes a matrix compiled code points to; as a call it costs a product of two 32 \
+                  by 32 matrices 6% of its time"
+    )]
+    #[inline(always)]
     unsafe fn tile(
         &self,
         left: Left<T>,
