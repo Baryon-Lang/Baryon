@@ -9,6 +9,7 @@
 //! [`column_transform`](crate::column_transform).
 
 use crate::builder::Builder;
+use crate::group_functions::Parted;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -341,7 +342,12 @@ impl<'db> Builder<'db> {
 
     /// The array [`Builder::walk_groups`] stores. `None` when the library is missing.
     fn group_walked(&mut self, method: &str, frame: NodeId, node: NodeId) -> Option<Local> {
-        if method == "transform" {
+        // `transform` takes a reduction by name, or a function of the program.
+        let transforming = (method == "transform")
+            .then(|| self.walk_given(node, 0, "func"))
+            .flatten()
+            .and_then(|how| Some((how, self.transforming(how)?)));
+        if method == "transform" && transforming.is_none() {
             return self.group_transformed(frame, node);
         }
         let columns = self.frame_columns(frame)?;
@@ -363,7 +369,7 @@ impl<'db> Builder<'db> {
             self.drop_later(made);
             return self.put_back((Place::from(made), int), &rows, given, node);
         }
-        let (position, column) = self.grouped_column(columns, node)?;
+        let (position, column) = self.walked_choice(columns, node)?;
         let stored = source.project(Projection::Field(position));
         let float = self.float_type();
         // A column that may hold `None` is read as pandas's column with NaN.
@@ -371,6 +377,14 @@ impl<'db> Builder<'db> {
             TypeKind::Optional(element) => (self.nan_for_gaps(&stored, element, node)?, float),
             _ => (stored, column.element),
         };
+        if let Some(function) = transforming {
+            let rows = Parted {
+                order: rows.order,
+                starts: rows.starts,
+                count,
+            };
+            return self.transformed_by((values, element), function, &rows, node);
+        }
         let whole = matches!(
             element.kind(self.db),
             TypeKind::Primitive(Primitive::Integer(_))
@@ -479,13 +493,18 @@ impl<'db> Builder<'db> {
     }
 
     /// A place that holds what a row of no group is given in a column of `element`s: NaN for
-    /// floats. A column of whole numbers has no such row, so its 0 is never read.
+    /// floats. A column of whole numbers or `bool`s has no such row, so its 0 is never read.
     pub(crate) fn missing_value(&mut self, element: Type<'db>, node: NodeId) -> Place {
         let float = matches!(
             element.kind(self.db),
             TypeKind::Primitive(Primitive::Float(_))
         );
-        let value = if float {
+        let value = if matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool)) {
+            Constant {
+                ty: element,
+                value: ConstantValue::Bool(false),
+            }
+        } else if float {
             Constant {
                 ty: element,
                 value: ConstantValue::Float(f64::NAN.to_bits()),
