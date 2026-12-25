@@ -5,7 +5,8 @@
 //! columns to sort by are string literals, checked against the frame's columns when
 //! compiling, and `ascending` is one `bool` for every column or a list with one for each.
 //! `na_position` is `"first"` or `"last"`, written out (roadmap 3.13.16): where the rows with
-//! a missing value in a column sorted by go.
+//! a missing value in a column sorted by go. pandas's `ignore_index=` and `kind=` are taken too and
+//! change nothing (roadmap 3.13.76): a frame has no labels for its rows, and the sort is stable.
 
 use super::calls::Arguments;
 use super::{Body, relations};
@@ -29,6 +30,7 @@ impl<'db> Body<'db> {
             return None;
         }
         let (mut by, mut ascending, mut missing) = (None, None, None);
+        let (mut relabel, mut kind) = (None, None);
         let mut wrong = match arguments.positional.as_slice() {
             [] => false,
             &[first] => {
@@ -42,6 +44,8 @@ impl<'db> Body<'db> {
                 "by" => &mut by,
                 "ascending" => &mut ascending,
                 "na_position" => &mut missing,
+                "ignore_index" => &mut relabel,
+                "kind" => &mut kind,
                 _ => {
                     wrong = true;
                     continue;
@@ -96,11 +100,37 @@ impl<'db> Body<'db> {
             );
             complete = false;
         }
+        if let Some(relabel) = relabel {
+            complete &= self.written_flag("ignore_index", relabel).is_some();
+        }
+        if let Some(kind) = kind {
+            complete &= self.sort_kind(kind);
+        }
         Some(if complete {
             base
         } else {
             self.lowerer.unknown()
         })
+    }
+
+    /// Whether `kind`, the `kind=` of a `sort_values`, is one of the four that pandas names. Any of
+    /// them gives the stable sort, the one order that all of them allow. Anything else is reported.
+    fn sort_kind(&mut self, kind: NodeId) -> bool {
+        if matches!(
+            self.literal_text(kind),
+            Some("quicksort" | "mergesort" | "heapsort" | "stable")
+        ) {
+            return true;
+        }
+        self.expression(kind, None);
+        self.lowerer.error(
+            kind,
+            "`kind` is `\"stable\"`, `\"mergesort\"`, `\"quicksort\"` or `\"heapsort\"`, \
+             written out",
+            "not a kind of sort",
+            Some("the sort is always stable, so `kind=` may be left out"),
+        );
+        false
     }
 
     /// Whether every column of `keys`, columns of the frame of type `base`, has an order: a complex
