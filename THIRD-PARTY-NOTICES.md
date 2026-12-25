@@ -1421,6 +1421,7 @@ license quoted in
 | [`crates/driver/library/cosmology_compare.byn`](crates/driver/library/cosmology_compare.byn) | `cosmology_equal`, of the comparisons of `astropy/cosmology/_src/core.py` |
 | [`crates/driver/library/cosmology_realizations.byn`](crates/driver/library/cosmology_realizations.byn) | The parameter sets `WMAP1` to `Planck18` |
 | [`crates/driver/library/cosmology_arrays.byn`](crates/driver/library/cosmology_arrays.byn) | The array forms of the distances, under `prange` |
+| [`crates/driver/library/astrobaryon.cosmology.units.byn`](crates/driver/library/astrobaryon.cosmology.units.byn) | The units and equivalencies of `astropy/cosmology/_src/units.py` and `units_equivalencies.py` |
 | [`crates/driver/library/astrobaryon.cosmology.byn`](crates/driver/library/astrobaryon.cosmology.byn) | The public names, parameters and units of `astropy.cosmology` |
 | [`crates/driver/library/cosmology_shown.byn`](crates/driver/library/cosmology_shown.byn) | The text of a model |
 

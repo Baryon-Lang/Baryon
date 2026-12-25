@@ -9,6 +9,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon.coordinates",
     "astrobaryon.coordinates.erfa_astrom",
     "astrobaryon.cosmology",
+    "astrobaryon.cosmology.units",
     "astrobaryon.modeling",
     "astrobaryon.modeling.fitting",
     "astrobaryon.modeling.models",

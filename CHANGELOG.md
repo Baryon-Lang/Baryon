@@ -1897,6 +1897,10 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 
 ### AstroBaryon
 
+- `astrobaryon.cosmology.units`: distances, masses and spectra in units of little h, `u.Mpc /
+  cu.littleh`, and `cu.with_H0(H0)` to put a Hubble constant in; `cu.redshift` with
+  `redshift_temperature` and `dimensionless_redshift` ([little
+  h](docs/reference/astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit), roadmap 4.2.18.68).
 - `LinearLSQFitter` fits a surface or a line to 1,000 points or more in about half the time: a
   `Polynomial2D(2)` at a million points takes 0.21 s, where it took 0.37. **The last digits of such
   a fit change once**, for closer ones: against exact solutions the typical error is a third of what

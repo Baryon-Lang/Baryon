@@ -145,7 +145,8 @@ pub const BUILTINS: [&str; 79] = [
 /// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
 /// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
 /// `astropy.units` and `astropy.constants` are; `astrobaryon.units.imperial` is its imperial units,
-/// `astropy.units.imperial` (roadmap 3.35.3). `astrobaryon.stats` is roadmap 4.2.9.1's sigma
+/// `astropy.units.imperial` (roadmap 3.35.3), and `astrobaryon.cosmology.units` those of cosmology,
+/// `astropy.cosmology.units` (roadmap 4.2.18.68). `astrobaryon.stats` is roadmap 4.2.9.1's sigma
 /// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
 /// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
@@ -208,7 +209,7 @@ pub const BUILTINS: [&str; 79] = [
 /// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern. `heapq` and `bisect`, a
 /// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's.
 /// `io` is roadmap 4.8.61's file in memory.
-pub const STANDARD_MODULES: [&str; 115] = [
+pub const STANDARD_MODULES: [&str; 116] = [
     "math",
     "random",
     "sys",
@@ -273,6 +274,7 @@ pub const STANDARD_MODULES: [&str; 115] = [
     "astrobaryon.coordinates",
     "astrobaryon.coordinates.erfa_astrom",
     "astrobaryon.cosmology",
+    "astrobaryon.cosmology.units",
     "astrobaryon.time",
     "astrobaryon.units",
     "astrobaryon.units.imperial",
