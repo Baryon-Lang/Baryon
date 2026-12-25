@@ -123,7 +123,8 @@ shorter, on both sides of it. `eigvalsh_tridiagonal(d, e)` gives `w` alone, with
   vectors of an oscillator on a grid take 0.5 seconds on one core, where SciPy takes 0.3. The
   method is the divide and conquer of [`eigh`](linear-algebra.md#linalgeigh-and-linalgeigvalsh).
 - Past 64 rows, at most one in eight of the vectors, and past 128 rows one in 32, are found by
-  bisection and inverse iteration, LAPACK's `stebz` and `stein`. The two ways agree to within rounding, not to the last bit.
+  bisection and inverse iteration, LAPACK's `stebz` and `stein`. The two ways agree to within
+  rounding, not to the last bit.
 - A vector's sign is not part of the answer, and it can differ from SciPy's.
 - Raises `LinAlgError("Eigenvalues did not converge")` as `eigh` does. Panics when `e` is not one
   shorter than `d`, and when the places are not in order or not in the matrix.

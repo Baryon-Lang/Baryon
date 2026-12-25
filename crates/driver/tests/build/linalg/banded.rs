@@ -92,6 +92,7 @@ def main() -> Raises[None, LinAlgError]:
 fn three_diagonals_and_two_matrices_give_eigenvectors() -> io::Result<()> {
     let program = r#"
 from linalg import LinAlgError, eigh, eigh_tridiagonal, eigvalsh, eigvalsh_tridiagonal
+from math import isnan, nan
 from random import Philox
 
 
@@ -187,6 +188,16 @@ def main() -> Raises[None, LinAlgError]:
     check("nearly equal", d, e)
     check("large", d * 1e200, e * 1e200)
     check("small", d * 1e-250, e * 1e-250)
+
+    # A NaN shows in the first eigenvalue also where the matrix is large enough to be divided.
+    for n in [128, 129, 200]:
+        for place in [0, n - 1]:
+            d = Array.zeros(n) + 1.0
+            d[place] = nan
+            e = Array.zeros(n - 1) + 0.5
+            w, _ = eigh_tridiagonal(d, e)
+            if not isnan(w).all() or not isnan(eigvalsh_tridiagonal(d, e)).all():
+                print("NaN", n, place)
 
     a = Array([[2.0, 1.0], [1.0, 2.0]])
     print(eigvalsh(a.astype(f32), unit(2).astype(f32)))

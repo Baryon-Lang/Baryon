@@ -2,21 +2,21 @@
 symmetric matrix of three diagonals (roadmaps 3.10.20 and 3.10.24).
 
 All vectors at once come from the last step of `eigh`: `diagonalize` for a small matrix, and divide
-and conquer, LAPACK's `stedc`, for the others. A few of a large matrix come
-in two steps whose time rises with the matrix's length only. Bisection, LAPACK's `stebz`, finds an
-eigenvalue by counting how many lie below a number. Inverse iteration, LAPACK's `stein`, solves with
-the matrix less that eigenvalue, which makes a vector grow along the eigenvalue's own vector.
+and conquer, LAPACK's `stedc`, for the others. A few of a large matrix come in two steps whose time
+rises with the matrix's length only. Bisection, LAPACK's `stebz`, finds an eigenvalue by counting
+how many lie below a number. Inverse iteration, LAPACK's `stein`, solves with the matrix less that
+eigenvalue, which makes a vector grow along the eigenvalue's own vector.
 """
 
-from math import fabs, floor, sqrt
+from math import fabs, floor, isfinite, sqrt
 from linalg_common import LinAlgError, epsilon, scaling_power, times_power_of_two
 from linalg_cuppen import divided
 from linalg_symmetric import sort_ascending
 from linalg_tridiagonal import diagonalize
 
 # The most rows of a matrix that is solved by iteration instead of being divided. With the vectors
-# dividing takes less time from about 64 rows, but the eigenvalues alone take less by iteration up to
-# about here, and both must give the same bits.
+# dividing takes less time from about 64 rows, but the eigenvalues alone take less by iteration up
+# to about here, and both must give the same bits.
 ITERATED: Final = 128
 # The most rows of a matrix whose vectors are always all computed.
 SMALL: Final = 64
@@ -56,8 +56,8 @@ def eigh_tridiagonal(
 
     Past 64 rows, at most one in eight of the vectors are found one by one, one in 32 past 128 rows,
     about `100 * n` operations each and `8 * n` for every pair of them; otherwise all are computed.
-    The two ways agree to within rounding, not to the last bit. Panics when the places are not in order or not in
-    the matrix.
+    The two ways agree to within rounding, not to the last bit. Panics when the places are not in
+    order or not in the matrix.
     """
     first, last = select_range
     assert 0 <= first and first <= last and last < len(d), (
@@ -87,8 +87,8 @@ def eigvalsh_tridiagonal[T: Float](
     d: Array[T, 1], e: Array[T, 1],
 ) -> Raises[Array[T, 1], LinAlgError]:
     """The eigenvalues of `eigh_tridiagonal(d, e)` in ascending order, without the vectors, as
-    `scipy.linalg.eigvalsh_tridiagonal(d, e)`: at most about 25n² operations. The bits are those of
-    `eigh_tridiagonal`.
+    `scipy.linalg.eigvalsh_tridiagonal(d, e)`: at most about 25n² operations.
+    The bits are those of `eigh_tridiagonal`.
     """
     w, _ = _eigen(d, e, False)
     return w
@@ -109,7 +109,8 @@ def _eigen[T: Float](
         w[i] = times_power_of_two(d[i], -power)
         if i + 1 < n:
             beside[i] = times_power_of_two(e[i], -power)
-    if n > ITERATED:
+    # A matrix with a NaN or an infinite entry is iterated, as in `eigh`.
+    if n > ITERATED and isfinite(w).all() and isfinite(beside).all():
         falling, rows = divided(w, beside, 0, n, vectors)
         for i in range(n):
             w[i] = times_power_of_two(falling[n - 1 - i], power)
