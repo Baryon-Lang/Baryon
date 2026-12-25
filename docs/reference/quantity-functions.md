@@ -97,10 +97,15 @@ Besides [those that keep the unit](units.md#members-of-a-quantity):
 | `q.si`, `u.Jy.si` | In SI units, as few as describe it: `(3.0 * u.J / u.mol / u.K).si` stays so, and an erg is in `J` |
 | `q.cgs`, `u.Pa.cgs` | In CGS units |
 | `q.decompose()`, `u.Ry.decompose()` | In base units: `m`, `s`, `kg`, `A`, `K`, `mol`, `cd`, `rad` |
-| `u.pc.to(u.m)`, `u.h.to(u.s, 2.0)` | The number a unit is worth in another, times a value or an array |
+| `q.decompose(bases=[u.cm, u.g, u.s])`, `u.Pa.decompose(bases=u.cgs.bases)` | In the base units named |
+| `u.pc.to(u.m)`, `u.h.to(u.s, 2.0)`, `u.h.to(u.s, [1, 2])` | The number a unit is worth in another, times a value, an array or a list, which gives an array |
 | `u.m.is_equivalent(u.pc)` | Whether the two are of one kind |
 | `u.J == u.N * u.m`, `q.unit != u.m` | Whether one of each is the same amount, as AstroPy compares units |
 | `u.m.physical_type` | The [kind](#the-kind-of-a-unit) of thing it measures: `length` |
+
+Each of `bases` is a unit of one base kind, such as `u.cm` or `u.pc`, and `u.si.bases` and
+`u.cgs.bases` are those of the two systems. A quantity with a base unit that none of them measures
+is a compile error, and so is a unit made of several, `u.N`, which AstroPy can sometimes use.
 
 An electric unit has no CGS form, since AstroPy keeps three CGS systems for charge; asking for one
 is a compile error.
@@ -182,7 +187,7 @@ This text is made when the program runs, in about a microsecond.
 - `prod`: its unit depends on how many elements the array holds when the program runs.
 - `find_equivalent_units`, `compose`, `to_system`, `get_converter`, `get_physical_type`, arithmetic
   on a `physical_type`, and `<` between two units.
-- `decompose(bases=...)`, `represents`, and `repr(q)` in AstroPy's form.
+- `represents`, and `repr(q)` in AstroPy's form.
 - `q << u.km`, and comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity
   and NaN alone: write `q > 0.0 * u.km`, or `q.value > 0`.
 - The formats `vounit`, `cds` and `ogip` of `to_string`, `precision=` without a format, and

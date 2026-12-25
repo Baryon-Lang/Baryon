@@ -1,0 +1,164 @@
+"""Internal file of `linalg` (decision 0040): a matrix times a vector, from either side, as fast as
+memory allows (roadmap 3.10.22). A program cannot import this file.
+
+Every reduction of a matrix to a simpler one spends half its work here. Four rows are read
+together, so a number of the vector or of the result is fetched once for four products. Each sum
+adds its products in the order of `@`, and has its bits; the cores share a large matrix, by rows or
+by strips of columns, without a change to them.
+"""
+
+# The entries of a matrix from which the cores share a product.
+SHARED: Final = 131072
+# The columns that a core takes together.
+STRIP: Final = 256
+# The rows of a symmetric matrix that a core takes together.
+ROWS: Final = 64
+
+
+def times_vector[T: Float](a: Array[T, 2], x: Array[T, 1]) -> Array[T, 1]:
+    """`a @ x`."""
+    rows = a.shape[0]
+    result = Array.zeros(rows, T)
+    fours = rows // 4
+    if rows * len(x) < SHARED:
+        for four in range(fours):
+            s0, s1, s2, s3 = _four_sums(a, x, 4 * four)
+            result[4 * four] = s0
+            result[4 * four + 1] = s1
+            result[4 * four + 2] = s2
+            result[4 * four + 3] = s3
+    else:
+        sums = Array.zeros((fours, 4), T)
+        for four in prange(fours):
+            s0, s1, s2, s3 = _four_sums(a, x, 4 * four)
+            sums[four, 0] = s0
+            sums[four, 1] = s1
+            sums[four, 2] = s2
+            sums[four, 3] = s3
+        for i in range(4 * fours):
+            result[i] = sums[i // 4, i % 4]
+    for i in range(4 * fours, rows):
+        total: T = 0.0
+        for j in range(len(x)):
+            total += a[i, j] * x[j]
+        result[i] = total
+    return result
+
+
+def vector_times[T: Float](x: Array[T, 1], a: Array[T, 2]) -> Array[T, 1]:
+    """`x @ a`."""
+    columns = a.shape[1]
+    result = Array.zeros(columns, T)
+    if columns * len(x) < SHARED:
+        _add_rows(x, a, result)
+        return result
+    strips = Array.zeros(((columns + STRIP - 1) // STRIP, STRIP), T)
+    for strip in prange(strips.shape[0]):
+        first = strip * STRIP
+        stop = min(first + STRIP, columns)
+        sums = Array.zeros(stop - first, T)
+        _add_rows(x, a[:, first:stop], sums)
+        strips[strip, : stop - first] = sums
+    for j in range(columns):
+        result[j] = strips[j // STRIP, j % STRIP]
+    return result
+
+
+def symmetric_times[T: Float](a: Array[T, 2], x: Array[T, 1]) -> Array[T, 1]:
+    """`a @ x` for a symmetric matrix, of which it reads the half above the diagonal: from memory
+    comes half as much as for any other matrix, and each entry is used twice."""
+    size = len(x)
+    if size * size < SHARED:
+        result = Array.zeros(size, T)
+        _add_symmetric(a, x, result, 0, size)
+        return result
+    # The rows get fewer entries from top to bottom, so a core that is done takes the next strip.
+    parts = Array.zeros(((size + ROWS - 1) // ROWS, size), T)
+    for strip in prange(parts.shape[0]):
+        first = strip * ROWS
+        _add_symmetric(a, x, parts[strip, :], first, min(first + ROWS, size))
+    result = parts[0, :].copy()
+    for strip in range(1, parts.shape[0]):
+        for j in range(strip * ROWS, size):
+            result[j] += parts[strip, j]
+    return result
+
+
+def _add_symmetric[T: Float](
+    a: Array[T, 2], x: Array[T, 1], sums: InOut[Array[T, 1]], first: int, stop: int,
+):
+    """Adds to `sums` what the rows `first` to `stop` of the half above the diagonal give to
+    `symmetric_times`, four rows together."""
+    size = len(x)
+    fours = first + (stop - first) // 4 * 4
+    for i in range(first, fours, 4):
+        after = i + 4
+        for j in range(i, after):
+            sums[j] += a[j, j] * x[j]
+            for k in range(j + 1, after):
+                sums[j] += a[j, k] * x[k]
+                sums[k] += a[j, k] * x[j]
+        x0 = x[i]
+        x1 = x[i + 1]
+        x2 = x[i + 2]
+        x3 = x[i + 3]
+        s0: T = 0.0
+        s1: T = 0.0
+        s2: T = 0.0
+        s3: T = 0.0
+        for k in range(after, size):
+            value = x[k]
+            a0 = a[i, k]
+            a1 = a[i + 1, k]
+            a2 = a[i + 2, k]
+            a3 = a[i + 3, k]
+            s0 += a0 * value
+            s1 += a1 * value
+            s2 += a2 * value
+            s3 += a3 * value
+            sums[k] = sums[k] + a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3
+        sums[i] += s0
+        sums[i + 1] += s1
+        sums[i + 2] += s2
+        sums[i + 3] += s3
+    for j in range(fours, stop):
+        total = sums[j] + a[j, j] * x[j]
+        for k in range(j + 1, size):
+            total += a[j, k] * x[k]
+            sums[k] += a[j, k] * x[j]
+        sums[j] = total
+
+
+def _four_sums[T: Float](a: Array[T, 2], x: Array[T, 1], first: int) -> tuple[T, T, T, T]:
+    """The entries of `a @ x` for the four rows from `first` on."""
+    s0: T = 0.0
+    s1: T = 0.0
+    s2: T = 0.0
+    s3: T = 0.0
+    for j in range(len(x)):
+        value = x[j]
+        s0 += a[first, j] * value
+        s1 += a[first + 1, j] * value
+        s2 += a[first + 2, j] * value
+        s3 += a[first + 3, j] * value
+    return s0, s1, s2, s3
+
+
+def _add_rows[T: Float](x: Array[T, 1], a: Array[T, 2], sums: InOut[Array[T, 1]]):
+    """Adds `x @ a` to `sums`."""
+    rows = len(x)
+    fours = rows // 4 * 4
+    for i in range(0, fours, 4):
+        x0 = x[i]
+        x1 = x[i + 1]
+        x2 = x[i + 2]
+        x3 = x[i + 3]
+        for j in range(len(sums)):
+            total = sums[j] + x0 * a[i, j]
+            total += x1 * a[i + 1, j]
+            total += x2 * a[i + 2, j]
+            sums[j] = total + x3 * a[i + 3, j]
+    for i in range(fours, rows):
+        value = x[i]
+        for j in range(len(sums)):
+            sums[j] += value * a[i, j]
