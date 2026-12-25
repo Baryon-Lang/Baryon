@@ -328,9 +328,19 @@ class Editor(Struct):
         press."""
         self._is_settled = True
 
-    def add_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
-        """Puts a clear layer above the chosen one, and chooses it."""
-        self._put_in(clear_layer(self.size, name))
+    def add_layer(
+        self: InOut[Self], name: str, image: Image | None = None, at: tuple[int, int] = (0, 0)
+    ) -> Raises[None, ValueError]:
+        """Puts a layer above the chosen one, and chooses it: a clear one, or one with `image` on
+        it, whose upper left corner lies `at` a column and a row. What of `image` lies outside the
+        picture is cut off."""
+        layer = clear_layer(self.size, name)
+        match image:
+            case Image() as given:
+                layer.image.paste(given.convert("RGBA"), at)
+            case None:
+                pass
+        self._put_in(layer)
 
     def copy_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
         """Puts a copy of the chosen layer above it, and chooses the copy."""
