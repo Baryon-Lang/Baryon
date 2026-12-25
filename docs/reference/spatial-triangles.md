@@ -114,6 +114,28 @@ into a table and back. `directed_hausdorff(u, v)` gives how far the row of `u` f
 | `"hamming"` | The part of the coordinates that differ |
 | `"jensenshannon"` | How far apart two lists of chances are, NaN where one sums to 0. `scipy.spatial.distance.cdist` and `pdist` give infinity there, its own `jensenshannon` NaN |
 
+`w=`, a weight for each coordinate, says how many times it counts, and 0 leaves it out. Every
+measure takes it but `"seuclidean"`, `"mahalanobis"` and `"jensenshannon"`. `correlation(u, v,
+centered=False)` leaves the means where they are, which is `cosine`.
+
+```python
+from spatial.distance import cdist, euclidean
+
+
+def main():
+    here = Array([0.0, 0.0, 9.0])
+    there = Array([3.0, 4.0, 0.0])
+    print(euclidean(here, there, w=Array([1.0, 1.0, 0.0])))
+    places = Array([[0.0, 0.0], [1.0, 2.0]])
+    print(cdist(places, places, "cityblock", w=Array([1.0, 10.0])))
+```
+
+```text
+5.0
+[[ 0. 21.]
+ [21.  0.]]
+```
+
 `metric` can be a function of your own of two `Array[f64, 1]`. An array of booleans or whole
 numbers goes in as `f64`: `1.0 * a`.
 
@@ -138,8 +160,7 @@ cloud far from 0, and the measures to 12 decimals. For a million random points o
 - `Voronoi.regions` has a cell for each point and no empty one. A point with the place of another
   has `point_region` -1.
 - A mistake SciPy calls `QhullError` is a `ValueError`: fewer than three points, or all on one line.
-- `vertex_neighbor_vertices` is a call, `mahalanobis` needs `VI=`, and distances take no weights
-  `w=`.
+- `vertex_neighbor_vertices` is a call, and `mahalanobis` needs `VI=`.
 - Not built: `add_points`, `furthest_site`, `qhull_options`, `HalfspaceIntersection`,
   `SphericalVoronoi`, `geometric_slerp`, `spatial.transform`, the plots such as `voronoi_plot_2d`,
   and the measures of booleans, such as `"jaccard"`.

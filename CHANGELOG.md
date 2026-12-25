@@ -1723,6 +1723,9 @@ documentation 3; tests and tools 10. Found by Neon 12, Claude 139.
 - `spatial.Delaunay`, `ConvexHull` and `Voronoi` for points in the plane, and `spatial.distance`
   with `cdist`, `pdist`, `squareform` and 13 measures. A million points take 0.9 s to triangulate,
   where SciPy takes 8.4 s ([reference](docs/reference/spatial-triangles.md), roadmap 3.22.9).
+- The measures of `spatial.distance`, `cdist` and `pdist` take SciPy's weights `w=`, and
+  `correlation` takes `centered=`
+  ([reference](docs/reference/spatial-triangles.md#distances), roadmap 3.22.12).
 - `interpolate.griddata`, `LinearNDInterpolator`, `CloughTocher2DInterpolator` and
   `NearestNDInterpolator`, for values at points that lie anywhere. A picture of 1,000 by 1,000 from
   100,000 points takes 0.16 s, where SciPy takes 1.5 s

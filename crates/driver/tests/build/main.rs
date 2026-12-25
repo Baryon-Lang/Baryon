@@ -125,6 +125,7 @@ mod destructors;
 mod detection;
 mod dicts;
 mod dispatched_methods;
+mod distance_weights;
 mod drop_order;
 mod ds9_regions;
 mod edge_inputs;
