@@ -61,10 +61,12 @@ def pinv(a: Array[f64, 2], rtol: f64 | None = None) -> Raises[Array[f64, 2], Lin
     below `rtol` times the largest count as 0, by default as in `lstsq`.
 
     To solve for one `b`, call `lstsq`: it does less and rounds less. Costs an `svd`; raises
-    `LinAlgError` as that does.
+    `LinAlgError` as that does. Panics for a negative `rtol`.
     """
+    share = _share(a, rtol)
+    assert not share < 0.0, "atol and rtol values must be positive."
     u, s, vh = svd(a, full_matrices=False)
-    rank = _above(s, _share(a, rtol))
+    rank = _above(s, share)
     for i in range(len(s)):
         for j in range(vh.shape[1]):
             vh[i, j] = vh[i, j] / s[i] if i < rank else 0.0

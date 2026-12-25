@@ -1,0 +1,75 @@
+"""Internal file (decision 0062): whole numbers read from text in any base, for `int(text, base)`
+(roadmap 1.7.154). A program cannot import this file; the compiler calls the function here.
+"""
+
+
+def _digit(byte: u8) -> int:
+    """What the digit `byte`, a character's code, is worth: 0 to 9, then 10 for `a` or `A` up to 35
+    for `z` or `Z`. 36 for any other, which no base has."""
+    code = int(byte)
+    if 48 <= code <= 57:
+        return code - 48
+    if 97 <= code <= 122:
+        return code - 87
+    if 65 <= code <= 90:
+        return code - 55
+    return 36
+
+
+def _named_base(digits: Array[u8, 1], start: int) -> int:
+    """The base that `0x`, `0o` or `0b` at `start` names, in either case, or 0."""
+    if len(digits) < start + 2 or digits[start] != 48:
+        return 0
+    letter = _digit(digits[start + 1])
+    return 16 if letter == 33 else 8 if letter == 24 else 2 if letter == 11 else 0
+
+
+def _wrong(text: str, base: int) -> str:
+    """Python's words for text that is no number in `base`."""
+    return f"invalid literal for int() with base {base}: {text!r}"
+
+
+def integer_in_base(text: str, /, base: int) -> Raises[int, ValueError]:
+    """The whole number that `text` writes in `base`, from 2 to 36, as Python reads it: spaces
+    around it, a sign, the prefix of base 16, 8 or 2, and single underscores between digits. Base
+    0 reads a number as a program writes it, `0x1f` or `31`."""
+    if base != 0 and not 2 <= base <= 36:
+        raise ValueError("int() base must be >= 2 and <= 36, or 0")
+    digits = text.strip().encode()
+    count = len(digits)
+    negative = count > 0 and digits[0] == 45
+    start = 1 if negative or (count > 0 and digits[0] == 43) else 0
+    named = _named_base(digits, start)
+    used = base if base != 0 else 10
+    # An underscore may stand between a prefix and the digits, but not before the first digit.
+    after_digit = False
+    if named != 0 and (base == 0 or base == named):
+        used = named
+        start += 2
+        after_digit = True
+    only_zeros = base == 0 and named == 0 and start < count and digits[start] == 48
+    # The number is built below zero, where an `int` holds one more than above.
+    limit = -9223372036854775807 - 1
+    lowest = (limit + used - 1) // used
+    number = 0
+    fits = True
+    ended = False  # whether the last character was a digit, as it must be
+    for i in range(start, count):
+        if digits[i] == 95 and after_digit:
+            after_digit = False
+            ended = False
+            continue
+        digit = _digit(digits[i])
+        # With base 0, as in a program, only zero starts with a zero.
+        if digit >= used or (only_zeros and digit != 0):
+            raise ValueError(_wrong(text, base))
+        after_digit = True
+        ended = True
+        fits = fits and number >= lowest and number * used >= limit + digit
+        if fits:
+            number = number * used - digit
+    if not ended:
+        raise ValueError(_wrong(text, base))
+    if not fits or (not negative and number == limit):
+        raise ValueError(f"int() result out of range: {text!r}")
+    return number if negative else -number

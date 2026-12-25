@@ -138,8 +138,8 @@ impl<'db> Body<'db> {
 
     /// Why a value of type `ty` cannot be on a GPU, as the end of a sentence, or `None` when it
     /// can: numbers and quantities, `bool`, `Fixed` arrays, enums, device arrays, and tuples and
-    /// structs of those. A type parameter's value and an unknown one pass: the backend sees the type that
-    /// takes its place.
+    /// structs of those. A type parameter's value and an unknown one pass: the backend sees the
+    /// type that takes its place.
     pub(super) fn not_on_device(&self, ty: Type<'db>) -> Option<&'static str> {
         Some(match ty.kind(self.db) {
             TypeKind::Primitive(_)

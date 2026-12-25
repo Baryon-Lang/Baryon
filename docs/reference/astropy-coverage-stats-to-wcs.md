@@ -81,12 +81,12 @@ first part says what each status means and how the list is checked.
 | `TimeDatetime64` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeDecimalYear` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDelta` | Mapped | [`TimeDelta`](astrobaryon-time.md) |
-| `TimeDeltaDatetime` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDeltaDatetime` | Not provided | A format class: `TimeDelta` takes a `timedelta`, and `d.datetime` gives one, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDeltaFormat` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeDeltaJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDeltaMissingUnitWarning` | Not provided | A warning class: nothing here gives it |
 | `TimeDeltaNumeric` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
-| `TimeDeltaQuantityString` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDeltaQuantityString` | Not provided | A format class: `TimeDelta` takes the text, `TimeDelta("1d 3hr")`, and `d.quantity_str` gives it, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDeltaSec` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeEpochDate` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeEpochDateString` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
@@ -109,7 +109,7 @@ first part says what each status means and how the list is checked.
 | `TimeUnique` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeUnix` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeUnixTai` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
-| `TimeYMDHMS` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeYMDHMS` | Not provided | A format class: `t.ymdhms` gives the numbers, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeYearDayTime` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimezoneInfo` | Not provided | A fixed distance from UTC is `timezone(timedelta(hours=-7))` of the [`datetime`](datetime.md) module, which `t.to_datetime` takes |
 | `update_leap_seconds` | Not provided | A download: AstroBaryon reads its tables offline, from the bundled files or files the settings name ([Settings](astrobaryon-settings.md)) |
@@ -175,7 +175,7 @@ first part says what each status means and how the list is checked.
 | `UFUNC_HELPERS` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `UNSUPPORTED_UFUNCS` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `Unicode` | Coming | Roadmap 4.2.3: unit text formats |
-| `Unit` | Coming | Roadmap 4.2.3: units parsed from text or made at run time |
+| `Unit` | Mapped | [`u.Unit("km / s")`](units.md#units-written-as-text), for text written in the program; text the running program finds is roadmap 4.2.3 |
 | `UnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `UnitConversionError` | Mapped | [`UnitConversionError`](astrobaryon-units.md#equivalencies), raised by a conversion with `equivalencies=`; elsewhere a mismatched unit is a compile error |
 | `UnitLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
@@ -249,9 +249,9 @@ first part says what each status means and how the list is checked.
 | `IERS_A_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `IERS_A_URL_MIRROR` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `IERS_Auto` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
-| `IERS_B` | Coming | Roadmap 4.2.2 |
-| `IERS_B_FILE` | Coming | Roadmap 4.2.2 |
-| `IERS_B_README` | Coming | Roadmap 4.2.2 |
+| `IERS_B` | Mapped | [`IERS_B`](earth-orientation.md#dates-before-1973-and-final-values) |
+| `IERS_B_FILE` | Not provided | The bundled file's name: the release carries no such file, and `IERS_B.read(path)` takes a downloaded one |
+| `IERS_B_README` | Not provided | The bundled file's name: the release carries no such file, and `IERS_B.read(path)` takes a downloaded one |
 | `IERS_B_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `IERS_LEAP_SECOND_FILE` | Coming | Roadmap 4.2.2 |
 | `IERS_LEAP_SECOND_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
@@ -280,7 +280,7 @@ first part says what each status means and how the list is checked.
 | `CoordinateHelper` | Mapped | [`CoordinateHelper`](astrobaryon-sky-axes.md#the-two-coordinates), an element of `ax.coords` |
 | `CoordinateTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `CurvedTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `EllipticalFrame` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `EllipticalFrame` | Mapped | [`EllipticalFrame`](astrobaryon-sky-axes.md#maps-of-the-whole-sky) |
 | `HistEqStretch` | Mapped | [`HistEqStretch`](astrobaryon-visualization.md) |
 | `ImageNormalize` | Mapped | [`ImageNormalize`](astrobaryon-visualization.md) |
 | `LinearMapping` | Mapped | [`LinearMapping`](astrobaryon-visualization.md#colour-images) |
@@ -296,24 +296,24 @@ first part says what each status means and how the list is checked.
 | `Pixel2WorldTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `PowerDistStretch` | Mapped | [`PowerDistStretch`](astrobaryon-visualization.md) |
 | `PowerStretch` | Mapped | [`PowerStretch`](astrobaryon-visualization.md) |
-| `Quadrangle` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `RectangularFrame` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `Quadrangle` | Mapped | [`Quadrangle`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
+| `RectangularFrame` | Mapped | [`RectangularFrame`](astrobaryon-sky-axes.md#maps-of-the-whole-sky) |
 | `RectangularFrame1D` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `SimpleNorm` | Mapped | [`SimpleNorm`](astrobaryon-visualization.md) |
 | `SinhStretch` | Mapped | [`SinhStretch`](astrobaryon-visualization.md) |
-| `SphericalCircle` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `SphericalCircle` | Mapped | [`SphericalCircle`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
 | `Spine` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `SqrtStretch` | Mapped | [`SqrtStretch`](astrobaryon-visualization.md) |
 | `SquaredStretch` | Mapped | [`SquaredStretch`](astrobaryon-visualization.md) |
 | `SymmetricInterval` | Mapped | [`SymmetricInterval`](astrobaryon-visualization.md) |
 | `WCSAxes` | Mapped | [`WCSAxes`](astrobaryon-sky-axes.md), of `astrobaryon.visualization.wcsaxes` |
 | `WCSAxesSubplot` | Not provided | AstroPy's older name for `WCSAxes`; [`WCSAxes`](astrobaryon-sky-axes.md) is the one here |
-| `WCSPixel2WorldTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `WCSWorld2PixelTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `WCSPixel2WorldTransform` | Mapped | [`WCSPixel2WorldTransform`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
+| `WCSWorld2PixelTransform` | Mapped | [`WCSWorld2PixelTransform`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
 | `World2PixelTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `ZScaleInterval` | Mapped | [`ZScaleInterval`](astrobaryon-visualization.md) |
-| `add_beam` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `add_scalebar` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `add_beam` | Mapped | [`add_beam`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
+| `add_scalebar` | Mapped | [`add_scalebar`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
 | `astropy_mpl_style` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `astropy_mpl_style_1` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `auto_assign_coord_positions` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
@@ -326,9 +326,9 @@ first part says what each status means and how the list is checked.
 | `make_lupton_rgb` | Mapped | [`make_lupton_rgb`](astrobaryon-visualization.md#colour-images) |
 | `make_rgb` | Mapped | [`make_rgb`](astrobaryon-visualization.md#colour-images) |
 | `quantity_support` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
-| `select_step_degree` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `select_step_hour` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `select_step_scalar` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `select_step_degree` | Mapped | [`select_step_degree`](astrobaryon-sky-axes.md#for-astropy-users), of `astrobaryon.visualization.wcsaxes.utils` |
+| `select_step_hour` | Mapped | [`select_step_hour`](astrobaryon-sky-axes.md#for-astropy-users), of `astrobaryon.visualization.wcsaxes.utils` |
+| `select_step_scalar` | Mapped | [`select_step_scalar`](astrobaryon-sky-axes.md#for-astropy-users), of `astrobaryon.visualization.wcsaxes.utils` |
 | `simple_norm` | Mapped | [`simple_norm`](astrobaryon-visualization.md) |
 | `time_support` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `transform_contour_set_inplace` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
@@ -432,13 +432,13 @@ first part says what each status means and how the list is checked.
 | `WcsError` | Coming | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
 | `Wcsprm` | Mapped | [`Wcsprm`](astrobaryon-wcs.md) |
 | `Wtbarr` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
-| `add_stokes_axis_to_wcs` | Coming | Roadmap 3.32 |
+| `add_stokes_axis_to_wcs` | Mapped | [`add_stokes_axis_to_wcs`](astrobaryon-wcs.md#the-other-systems-of-a-header) |
 | `celestial_frame_to_wcs` | Mapped | [`celestial_frame_to_wcs`](astrobaryon-wcs.md#one-image-over-another) |
 | `custom_ctype_to_ucd_mapping` | Coming | Roadmap 3.32 |
 | `custom_frame_to_wcs_mappings` | Coming | Roadmap 3.32 |
 | `custom_wcs_to_frame_mappings` | Coming | Roadmap 3.32 |
 | `deserialize_class` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
-| `find_all_wcs` | Coming | Roadmap 3.32 |
+| `find_all_wcs` | Mapped | [`find_all_wcs`](astrobaryon-wcs.md#the-other-systems-of-a-header) |
 | `fit_wcs_from_points` | Mapped | [`fit_wcs_from_points`](astrobaryon-wcs.md#fitting-a-system-to-stars) |
 | `high_level_objects_to_values` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `is_proj_plane_distorted` | Mapped | [`is_proj_plane_distorted`](astrobaryon-wcs.md#positions-on-the-sky) |
@@ -454,5 +454,5 @@ first part says what each status means and how the list is checked.
 | `validate` | Coming | Roadmap 3.32 |
 | `validate_physical_types` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `values_to_high_level_objects` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
-| `wcs_info_str` | Coming | Roadmap 3.32 |
+| `wcs_info_str` | Mapped | [`wcs_info_str`](astrobaryon-wcs.md#the-other-systems-of-a-header) |
 | `wcs_to_celestial_frame` | Coming | Roadmap 3.32: the class of the frame would depend on the header; `w.pixel_to_world` gives positions in it |

@@ -1,0 +1,36 @@
+"""Models of each class written to files, which are what `files.py` has AstroPy 8.0.3 write in
+`files.txt`, and read back equal; and AstroPy's own file of `Planck18`, `planck18.ecsv`, read
+(roadmap 4.2.8.3)."""
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import Cosmology, FLRW, FlatLambdaCDM, Flatw0waCDM, Flatw0wzCDM
+from astrobaryon.cosmology import FlatwCDM, FlatwpwaCDM, LambdaCDM, Planck18, cosmology_equal
+from astrobaryon.cosmology import w0waCDM, w0wzCDM, wCDM, wpwaCDM
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    masses = Array([0.0, 0.05, 0.1]) * u.eV
+    shown(FlatLambdaCDM(70.0, 0.3), "")
+    shown(LambdaCDM(67.4, 0.315, 0.7, Tcmb0=2.7255 * u.K, Neff=3.046, m_nu=masses), "mine")
+    shown(FlatwCDM(70.0, 0.3, w0=-0.9), "two words")
+    shown(wCDM(1.0e20, 0.3, 0.7, w0=1.0e-5), "\"quoted\", #1")
+    shown(Flatw0waCDM(70.0, 0.3, Tcmb0=2.7 * u.K, Ob0=0.05, w0=-0.9, wa=0.1), "nine")
+    shown(w0waCDM(70.0, 0.3, 0.6, Tcmb0=2.7 * u.K, Neff=1.5, w0=-1.1, wa=-0.2), "a,b")
+    shown(FlatwpwaCDM(70.0, 0.3, wp=-0.9, wa=0.2, zp=0.4), "")
+    shown(wpwaCDM(70.0, 0.3, 0.7, Tcmb0=2.7 * u.K, m_nu=masses, wp=-0.9, zp=0.5), "x")
+    shown(Flatw0wzCDM(70.0, 0.3, Tcmb0=2.7 * u.K, Neff=0.5, w0=-0.9, wz=0.1), "x")
+    shown(w0wzCDM(70.0, 0.3, 0.7, wz=0.1), "x")
+    planck = Cosmology.read("planck18.ecsv")
+    print(planck)
+    print(cosmology_equal(planck, Planck18()))
+
+
+def shown(given: FLRW, name: str) -> Raises[None, OSError | ValueError]:
+    """Prints the file of the model `given` named `name`, and whether it reads back as it was."""
+    cosmo = given.copy()
+    cosmo.name = name.copy()
+    cosmo.write("model.ecsv", overwrite=True)
+    with open("model.ecsv") as file:
+        print(file.read())
+    again = Cosmology.read("model.ecsv")
+    print(cosmology_equal(cosmo, again), again)

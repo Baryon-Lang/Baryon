@@ -12,6 +12,7 @@ compiler leaves an arm out of a program that never makes its struct, and only `t
 make these two, so a program that calls neither does not pay for them.
 """
 
+from anchored import Anchored, draw_anchored
 from annotation import Annotation, draw_annotation
 from artist import (
     Artist, Image, Kind, Text, Ticks, View, is_area, is_line, pixel_or, place_of, scatter_edge,
@@ -28,6 +29,7 @@ from image import draw_image, point_colors
 from legend import draw_legend
 from math import isfinite, log10
 from mesh import draw_mesh, draw_warped
+from oval import Oval, draw_oval
 from points import Points, draw_points
 from quiver import Arrows, draw_arrows
 from steps import draw_steps
@@ -368,6 +370,10 @@ def _draw_one[R: RendererBase](
                     draw_tick_marks((ticks.x, ticks.y), xaxis, yaxis, view, renderer)
             case Annotation() as note:
                 draw_annotation(note, view, renderer)
+            case Anchored() as held:
+                draw_anchored(held, view, renderer)
+            case Oval() as oval:
+                draw_oval(oval, view, renderer)
             case _:
                 pass
     if ax._legend.loc != "":

@@ -494,3 +494,24 @@ def main():
     let printed: String = (0..200).map(|i| i.to_string()).collect();
     assert_eq!(digits(stderr(&run)), digits(printed));
 }
+
+/// The first long array of zeros may be made inside a loop, by several threads at once. The
+/// nightly race check runs this too, and must find no race in it (issue #3198).
+#[test]
+fn a_loop_may_make_the_first_long_array_of_zeros() {
+    let program = "\
+def main():
+    out: Array[f64, 1] = Array.zeros(8)
+    for k in prange(8):
+        long: Array[f64, 1] = Array.zeros(600007)
+        long[k] = 1.0
+        out[k] = long[k]
+    print(out.sum())
+";
+    let directory = package("prange_zeros", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = program_command(&program).output().unwrap();
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "8.0\n");
+}

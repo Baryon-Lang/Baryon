@@ -36,6 +36,7 @@ mod editor;
 mod fields;
 mod library;
 mod lowered;
+mod records;
 
 pub use editor::{Completion, CompletionKind, Hover, InlayHint, TestLens};
 
@@ -134,7 +135,8 @@ impl Session {
     /// differs. Gives whether the list of files changed, so that the package's must be set.
     /// Only the file at `index` is read, so adding a package's files costs one look at each.
     fn regenerate(&mut self, index: usize) -> bool {
-        let written = fields::generated(&self.database, self.files[index]);
+        let mut written = fields::generated(&self.database, self.files[index]);
+        written.extend(records::generated(&self.database, self.files[index]));
         let mut kept = Vec::with_capacity(written.len());
         for (name, text) in written {
             let found = self.generated[index]
@@ -250,8 +252,12 @@ impl Session {
         let modules = database::modules(&self.database, self.package);
         let mut found = modules.diagnostics().to_vec();
         found.extend(self.problems_in(&self.files));
-        // Those written for the program's structs hold its own types and defaults.
-        for files in &self.generated {
+        // Those written for the program's structs hold its own types and defaults, so an error in
+        // the program would show there again, in a file its author never sees.
+        let has_errors = found
+            .iter()
+            .any(|problem| problem.severity() == diagnostics::Severity::Error);
+        for files in self.generated.iter().filter(|_| !has_errors) {
             found.extend(self.problems_in(files));
         }
         found

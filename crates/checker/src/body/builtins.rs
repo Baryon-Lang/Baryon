@@ -17,6 +17,14 @@ impl<'db> Body<'db> {
         if name == "concat" {
             return self.frame_concat(node, arguments);
         }
+        if name == "int"
+            && let Some(ty) = self.integer_in_base(node, arguments)
+        {
+            return ty;
+        }
+        if matches!(name, "cut" | "qcut") {
+            return self.frame_bins(node, name, arguments);
+        }
         if let Some(ty) = self.keyword_builtin(node, name, arguments) {
             return ty;
         }
@@ -79,6 +87,9 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.unit_builtin(name, all, types) {
             return ty;
         }
+        if let Some(ty) = self.class_conversion(node, name, all, types) {
+            return ty;
+        }
         let wrong = self.wrong_builtin_kind(name, all, types);
         if let Some(refused) = wrong.or_else(|| self.unbuilt_builtin(node, name, arguments, types))
         {
@@ -107,6 +118,7 @@ impl<'db> Body<'db> {
         );
         match (name, types) {
             ("str" | "repr", [value]) => self.text_of(all[0], *value),
+            ("hex" | "bin" | "oct", _) => self.digits_of(node, name, (all, types)),
             ("print", _) => {
                 for (&argument, &ty) in all.iter().zip(types) {
                     self.shown(argument, ty);

@@ -1,0 +1,115 @@
+"""The `colorsys` module: colours between red, green and blue and three other sets of coordinates,
+with Python's names and, digit for digit, its answers.
+
+Every number is from 0 to 1, but for the `i` and `q` of YIQ, which can be below 0. A hue is the part
+of a full turn: 0 is red, 1/3 green and 2/3 blue. For a whole picture, the image library works on
+its arrays.
+"""
+
+_THIRD: Final[float] = 1.0 / 3.0
+_SIXTH: Final[float] = 1.0 / 6.0
+_TWO_THIRDS: Final[float] = 2.0 / 3.0
+
+
+def _between(value: float) -> float:
+    """`value`, or the nearer of 0 and 1 when it is outside them."""
+    if value < 0.0:
+        return 0.0
+    return 1.0 if value > 1.0 else value
+
+
+def _hue(r: float, g: float, b: float, largest: float, spread: float) -> float:
+    """The hue of a colour whose largest part is `largest`, `spread` above its smallest."""
+    from_red = (largest - r) / spread
+    from_green = (largest - g) / spread
+    from_blue = (largest - b) / spread
+    if r == largest:
+        sixths = from_blue - from_green
+    elif g == largest:
+        sixths = 2.0 + from_red - from_blue
+    else:
+        sixths = 4.0 + from_green - from_red
+    return (sixths / 6.0) % 1.0
+
+
+def rgb_to_yiq(r: float, g: float, b: float) -> tuple[float, float, float]:
+    """The colour as YIQ, of American television: `y` is how bright it is."""
+    y = 0.30 * r + 0.59 * g + 0.11 * b
+    return (y, 0.74 * (r - y) - 0.27 * (b - y), 0.48 * (r - y) + 0.41 * (b - y))
+
+
+def yiq_to_rgb(y: float, i: float, q: float) -> tuple[float, float, float]:
+    """The red, green and blue of a YIQ colour, each held between 0 and 1."""
+    r = y + 0.9468822170900693 * i + 0.6235565819861433 * q
+    g = y - 0.27478764629897834 * i - 0.6356910791873801 * q
+    b = y - 1.1085450346420322 * i + 1.7090069284064666 * q
+    return (_between(r), _between(g), _between(b))
+
+
+def rgb_to_hls(r: float, g: float, b: float) -> tuple[float, float, float]:
+    """The hue, the lightness and the saturation, in that order. A grey has the hue 0."""
+    largest = max(r, g, b)
+    smallest = min(r, g, b)
+    total = largest + smallest
+    spread = largest - smallest
+    lightness = total / 2.0
+    if smallest == largest:
+        return (0.0, lightness, 0.0)
+    saturation = spread / total if lightness <= 0.5 else spread / (2.0 - largest - smallest)
+    return (_hue(r, g, b, largest, spread), lightness, saturation)
+
+
+def _part(low: float, high: float, hue: float) -> float:
+    """The red, green or blue that stands `hue` of a turn past where it begins to rise."""
+    turned = hue % 1.0
+    if turned < _SIXTH:
+        return low + (high - low) * turned * 6.0
+    if turned < 0.5:
+        return high
+    if turned < _TWO_THIRDS:
+        return low + (high - low) * (_TWO_THIRDS - turned) * 6.0
+    return low
+
+
+def hls_to_rgb(h: float, l: float, s: float) -> tuple[float, float, float]:
+    """The red, green and blue of a hue, a lightness and a saturation."""
+    if s == 0.0:
+        return (l, l, l)
+    high = l * (1.0 + s) if l <= 0.5 else l + s - (l * s)
+    low = 2.0 * l - high
+    return (_part(low, high, h + _THIRD), _part(low, high, h), _part(low, high, h - _THIRD))
+
+
+def rgb_to_hsv(r: float, g: float, b: float) -> tuple[float, float, float]:
+    """The hue, the saturation and the value, which is the largest of the three. A grey has the
+    hue 0."""
+    largest = max(r, g, b)
+    smallest = min(r, g, b)
+    if smallest == largest:
+        return (0.0, 0.0, largest)
+    spread = largest - smallest
+    return (_hue(r, g, b, largest, spread), spread / largest, largest)
+
+
+def hsv_to_rgb(h: float, s: float, v: float) -> tuple[float, float, float]:
+    """The red, green and blue of a hue, a saturation and a value."""
+    if s == 0.0:
+        return (v, v, v)
+    sixth = int(h * 6.0)
+    past = h * 6.0 - sixth
+    low = v * (1.0 - s)
+    falling = v * (1.0 - s * past)
+    rising = v * (1.0 - s * (1.0 - past))
+    match sixth % 6:
+        case 0:
+            return (v, rising, low)
+        case 1:
+            return (falling, v, low)
+        case 2:
+            return (low, v, rising)
+        case 3:
+            return (low, falling, v)
+        case 4:
+            return (rising, low, v)
+        case _:
+            return (v, low, falling)

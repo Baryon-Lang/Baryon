@@ -17,6 +17,8 @@ from signal_fir import kaiser_beta as kaiser_beta, kaiserord as kaiserord
 from signal_iir import butter as butter, cheby1 as cheby1, cheby2 as cheby2, ellip as ellip
 from signal_iirfilter import iirfilter as iirfilter
 from signal_lombscargle import lombscargle as lombscargle
+from signal_notch import group_delay as group_delay, iircomb as iircomb
+from signal_notch import iirnotch as iirnotch, iirpeak as iirpeak
 from signal_orders import buttord as buttord, cheb1ord as cheb1ord, cheb2ord as cheb2ord
 from signal_orders import ellipord as ellipord, iirdesign as iirdesign
 from signal_peaks import argrelmax as argrelmax, argrelmin as argrelmin, find_peaks as find_peaks

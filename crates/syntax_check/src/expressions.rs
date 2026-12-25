@@ -211,15 +211,8 @@ impl Checker<'_> {
     fn starred(&mut self, id: NodeId, parent_kind: SyntaxKind, context: Context) {
         let span = self.tree.span(id);
         if context.in_target {
-            self.error(
-                "star targets are not supported",
-                span,
-                "",
-                &[
-                    "unpack a fixed number of names, `a, b = pair`, or index and slice the \
-                   sequence: `first = items[0]`",
-                ],
-            );
+            // `first, *rest = items`: how many stars there are and what the value is are the type
+            // checker's to judge.
         } else if parent_kind == SyntaxKind::Arguments || context.in_index {
             // `fun(t, *args)` and `tuple[*Ts]` (the decision 0026 amendment): whether the star
             // is allowed depends on types, so the type checker decides.

@@ -1,0 +1,267 @@
+"""`NFW` for `astrobaryon.modeling.models` (roadmap 4.2.7.9): the density of a dark matter halo as
+Navarro, Frenk and White (1996) found it, from AstroPy 8.0.3's `physical_models.py`.
+
+A halo of mass `M` inside the radius where its mean density is `delta` has the scale radius
+`r_s = (3 M / (4 pi delta))**(1/3) / c` for the concentration `c`, and the density
+`rho_s / (r / r_s (1 + r / r_s)**2)` with `rho_s = M / (4 pi r_s**3 A(c))` and
+`A(y) = ln(1 + y) - y / (1 + y)`. Lengths are in kpc and masses in solar masses, AstroPy's
+defaults, so the values agree with AstroPy's to a few last bits and not to the last one.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import log, pi, sqrt
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import FLRW, Planck18
+from astrobaryon_models_fittable import Fittable1DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+
+# A density of 1 g / cm3 in solar masses per cubic kiloparsec.
+TO_MSUN_KPC3: Final = 3.0856775814913674e21 ** 3.0 / 1.988409870698051e33
+# The gravitational constant in kpc km2 / (s2 solMass), from AstroPy's `G`, `M_sun` and `kpc`.
+G_KPC: Final = 6.6743e-11 * 1.988409870698051e30 / 3.0856775814913674e19 / 1.0e6
+
+
+class NFW(Struct, Fittable1DModel):
+    """The density of a dark matter halo at a radius, as AstroPy's `NFW`, with the radii and
+    speeds that go with it. It is called on a radius, a quantity, or a plain number in kpc, or
+    an array of either, and gives solar masses per cubic kiloparsec.
+
+    ```
+    from astrobaryon import units as u
+    from astrobaryon.modeling.models import NFW
+
+    def main() -> Raises[None, ValueError]:
+        halo = NFW(mass=1.0e12 * u.M_sun, concentration=10.0, massfactor="200c")
+        print(f"{halo.r_virial:.1f} {halo.v_max:.1f}")
+        print(halo(8.0 * u.kpc))
+    ```
+    """
+
+    mass: Parameter  # the mass inside the radius `massfactor` names, in solar masses, at least 1
+    concentration: Parameter  # that radius over the scale radius, at least 1
+    redshift: Parameter  # the halo's redshift, at least 0
+    density_delta: Quantity[u.g / u.cm ** 3]  # the mean density inside that radius
+
+    def __init__(
+        self, mass: Quantity[u.M_sun] = 1.0 * u.M_sun, concentration: f64 = 1.0,
+        redshift: f64 = 0.0, massfactor: tuple[str, f64] = ("critical", 200.0),
+        cosmo: FLRW | None = None,
+    ) -> Raises[None, ValueError]:
+        """The halo of `mass` and `concentration` at `redshift` in the cosmology `cosmo`,
+        `Planck18()` unless given. `massfactor` says what `mass` is inside of: the radius where
+        the mean density is 200 times the critical density, `("critical", 200.0)`, or so many
+        times the mean density of matter, `("mean", 200.0)`. Raises `ValueError` with AstroPy's
+        message for another word."""
+        kind = massfactor[0].lower()
+        if kind not in ["critical", "mean", "virial"]:
+            raise ValueError(
+                f"Massfactor '{massfactor[0]}' not one of 'critical', 'mean', or 'virial'"
+            )
+        self.density_delta = _density(kind, massfactor[1], redshift, cosmo)
+        self.mass = Parameter("mass", mass.value, min=1.0)
+        self.concentration = Parameter("concentration", concentration, min=1.0)
+        self.redshift = Parameter("redshift", redshift, min=0.0)
+
+    def __init__(
+        self, mass: Quantity[u.M_sun] = 1.0 * u.M_sun, concentration: f64 = 1.0,
+        redshift: f64 = 0.0, *, massfactor: str, cosmo: FLRW | None = None,
+    ) -> Raises[None, ValueError]:
+        """The halo with `massfactor` in short: `"200c"`, `"200m"`, any other number with one of
+        the two letters, or `"virial"` for the virial radius of Bryan and Norman (1998)."""
+        self.density_delta = _short_density(massfactor, redshift, cosmo)
+        self.mass = Parameter("mass", mass.value, min=1.0)
+        self.concentration = Parameter("concentration", concentration, min=1.0)
+        self.redshift = Parameter("redshift", redshift, min=0.0)
+
+    def __init__(
+        self, mass: Owned[Parameter], concentration: Owned[Parameter],
+        redshift: Owned[Parameter], *, density_delta: Quantity[u.g / u.cm ** 3],
+    ):
+        """The halo with these parameters and mean density, for `with_parameters`."""
+        self.density_delta = density_delta
+        self.mass = mass
+        self.concentration = concentration
+        self.redshift = redshift
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in AstroPy's order."""
+        return ["mass", "concentration", "redshift"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.mass.value, self.concentration.value, self.redshift.value])
+
+    @property
+    def rho_scale(self) -> Quantity[u.M_sun / u.kpc ** 3]:
+        """The scale density, `rho_s`: four times the density at the scale radius."""
+        radius = self._scale(self.mass.value, self.concentration.value)
+        return _scale_density(self.mass.value, self.concentration.value, radius) * (
+            u.M_sun / u.kpc ** 3
+        )
+
+    @property
+    def r_s(self) -> Quantity[u.kpc]:
+        """The scale radius, where the density falls as the square of the radius."""
+        return self._scale(self.mass.value, self.concentration.value) * u.kpc
+
+    @property
+    def r_virial(self) -> Quantity[u.kpc]:
+        """The radius `massfactor` names, which holds `mass`: R200c for `"200c"`."""
+        return self.r_s * self.concentration.value
+
+    @property
+    def r_max(self) -> Quantity[u.kpc]:
+        """The radius where circular orbits are fastest."""
+        return self.r_s * 2.16258
+
+    @property
+    def v_max(self) -> Quantity[u.km / u.s]:
+        """The fastest speed of a circular orbit."""
+        return self.circular_velocity(self.r_max)
+
+    def circular_velocity(self, r: Quantity[u.kpc]) -> Quantity[u.km / u.s]:
+        """The speed of a circular orbit at the radius `r`."""
+        return self._speed(r.value) * (u.km / u.s)
+
+    def circular_velocity(self, r: f64) -> Quantity[u.km / u.s]:
+        """The speed of a circular orbit at `r` kpc."""
+        return self._speed(r) * (u.km / u.s)
+
+    def circular_velocity(
+        self, r: Quantity[Array[f64, 1], u.kpc],
+    ) -> Quantity[Array[f64, 1], u.km / u.s]:
+        """The speed of a circular orbit at each radius of `r`: a rotation curve."""
+        speeds: Array[f64, 1] = Array.zeros(len(r))
+        for k in range(len(r)):
+            speeds[k] = self._speed(r.value[k])
+        return speeds * (u.km / u.s)
+
+    def __call__(self, x: f64) -> Quantity[u.M_sun / u.kpc ** 3]:
+        """The density at the radius `x` in kpc."""
+        return self._line(Array([x]))[0]
+
+    def __call__(self, x: Quantity[u.kpc]) -> Quantity[u.M_sun / u.kpc ** 3]:
+        """The density at the radius `x`."""
+        return self._line(Array([x.value]))[0]
+
+    def __call__(self, x: Array[f64, 1]) -> Quantity[Array[f64, 1], u.M_sun / u.kpc ** 3]:
+        """The density at each radius of `x` in kpc."""
+        return self._line(x)
+
+    def __call__(
+        self, x: Quantity[Array[f64, 1], u.kpc],
+    ) -> Quantity[Array[f64, 1], u.M_sun / u.kpc ** 3]:
+        """The density at each radius of `x`."""
+        return self._line(x.value)
+
+    def _line(self, x: Array[f64, 1]) -> Quantity[Array[f64, 1], u.M_sun / u.kpc ** 3]:
+        """The density at each radius of `x` in kpc."""
+        found = self.evaluate(
+            x, self.mass.value, self.concentration.value, self.redshift.value,
+        )
+        return found * (u.M_sun / u.kpc ** 3)
+
+    def _scale(self, mass: f64, concentration: f64) -> f64:
+        """The scale radius of a halo of `mass` and `concentration`, in kpc."""
+        density = self.density_delta.value * TO_MSUN_KPC3
+        return ((3.0 * mass) / (4.0 * pi * density)) ** (1.0 / 3.0) / concentration
+
+    def _speed(self, r: f64) -> f64:
+        """The speed of a circular orbit at `r` kpc, in km/s."""
+        mass = self.mass.value
+        concentration = self.concentration.value
+        whole = self._scale(mass, concentration) * concentration
+        reduced = r / whole
+        inside = _volume(concentration * reduced)
+        return sqrt(mass * G_KPC / whole * inside / (reduced * _volume(concentration)))
+
+    def evaluate(
+        self, x: Array[f64, 1], mass: f64, concentration: f64, redshift: f64,
+    ) -> Array[f64, 1]:
+        """The density of the parameters given, not the model's, at each radius of `x` in kpc, in
+        solar masses per cubic kiloparsec as plain numbers. As in AstroPy `redshift` is not
+        used: the mean density is that of the redshift the model was made with."""
+        radius = self._scale(mass, concentration)
+        density = _scale_density(mass, concentration, radius)
+        out: Array[f64, 1] = Array.zeros(len(x))
+        for k in range(len(x)):
+            reduced = x[k] / radius
+            out[k] = density / (reduced * (1.0 + reduced) * (1.0 + reduced))
+        return out
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.mass), copied(self.concentration), copied(self.redshift)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> NFW:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        return NFW(
+            holding(self.mass, values[0]), holding(self.concentration, values[1]),
+            holding(self.redshift, values[2]), density_delta=self.density_delta,
+        )
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in AstroPy, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+def _volume(y: f64) -> f64:
+    """AstroPy's `A_NFW`: the mass inside `y` scale radii, over `4 pi rho_s r_s**3`."""
+    return log(1.0 + y) - y / (1.0 + y)
+
+
+def _scale_density(mass: f64, concentration: f64, radius: f64) -> f64:
+    """The scale density of a halo with the scale radius `radius`."""
+    return mass / (4.0 * pi * radius ** 3.0 * _volume(concentration))
+
+
+def _density(
+    kind: str, times: f64, redshift: f64, cosmo: FLRW | None,
+) -> Quantity[u.g / u.cm ** 3]:
+    """The mean density inside the radius that holds the mass, for a word of `massfactor`."""
+    if cosmo is None:
+        return _density_in(kind, times, redshift, Planck18())
+    return _density_in(kind, times, redshift, cosmo)
+
+
+def _density_in(
+    kind: str, times: f64, redshift: f64, cosmo: FLRW,
+) -> Quantity[u.g / u.cm ** 3]:
+    """`_density` in the cosmology `cosmo`."""
+    critical = cosmo.critical_density(redshift)
+    if kind == "critical":
+        return times * critical
+    if kind == "mean":
+        return times * critical * cosmo.Om(redshift)
+    less = cosmo.Om(redshift) - 1.0
+    return (18.0 * pi ** 2.0 + 82.0 * less - 39.0 * less ** 2.0) * critical
+
+
+def _short_density(
+    massfactor: str, redshift: f64, cosmo: FLRW | None,
+) -> Raises[Quantity[u.g / u.cm ** 3], ValueError]:
+    """`_density` for a `massfactor` such as `"200c"`. Raises `ValueError` with AstroPy's message
+    for a text that is none, and `float`'s for a number that is none."""
+    text = massfactor.lower()
+    if text == "virial":
+        return _density("virial", 0.0, redshift, cosmo)
+    if not (text.endswith("c") or text.endswith("m")):
+        raise ValueError(
+            f"Massfactor {massfactor} string not of the form '#m', '#c', or 'virial'"
+        )
+    kind = "critical" if text.endswith("c") else "mean"
+    return _density(kind, float(text[: len(text) - 1]), redshift, cosmo)

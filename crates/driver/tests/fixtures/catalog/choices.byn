@@ -1,0 +1,129 @@
+"""What Photutils 3.2.0 added to `SourceCatalog` against the values recorded in `choices.txt`
+(see `choices.py`): `segment_flux_area`, the covariances of the centroids' errors, and circular
+and Kron photometry about each kind of centroid with each way of treating other sources, each
+within the relative bound in `tolerance.txt`, and 1e-13 where a quadratic centroid is used, whose
+fit goes through a singular value decomposition when its box has a masked pixel. Prints how many fluxes were compared and the errors
+of bad names, or each quantity that differs."""
+
+from math import isfinite
+
+from photutils.aperture import CircularAperture
+from photutils.segmentation import SourceCatalog
+
+from cases import LINES, agree, floats, read_catalog
+
+RECORDED: Final = 42  # the lines of one case in `choices.txt`
+QUADRATIC: Final = 1e-13  # the relative bound of what comes from a quadratic centroid
+
+
+def _matrices(values: Array[f64, 3]) -> list[f64]:
+    """The entries of the matrices, one after another."""
+    found: list[f64] = []
+    for k in range(values.shape[0]):
+        for i in range(2):
+            for j in range(2):
+                found.append(values[k, i, j])
+    return found
+
+
+def _listed(values: Array[f64, 1]) -> list[f64]:
+    """The values as a list."""
+    return [value for value in values]
+
+
+def _circles(apertures: list[CircularAperture | None]) -> list[list[f64]]:
+    """Each circle's numbers."""
+    found: list[list[f64]] = []
+    for one in apertures:
+        if one is None:
+            found.append([])
+        else:
+            found.append([one.positions[0, 0], one.positions[0, 1], one.r])
+    return found
+
+
+def _photometry(
+    catalog: SourceCatalog, radius: f64, centroid: str, method: str,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The circular photometry, by the catalog's own method for `method` `"own"`."""
+    if method == "own":
+        return catalog.circular_photometry(radius, centroid=centroid)
+    return catalog.circular_photometry(radius, centroid=centroid, aperture_mask_method=method)
+
+
+def _kron(
+    catalog: SourceCatalog, params: Array[f64, 1], method: str,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The Kron photometry, by the catalog's own method for `method` `"own"`."""
+    if method == "own":
+        return catalog.kron_photometry(params)
+    return catalog.kron_photometry(params, aperture_mask_method=method)
+
+
+def _quantities(catalog: SourceCatalog) -> list[list[f64]]:
+    """The properties, one list for each of the first seven lines of a case."""
+    return [
+        _listed(catalog.segment_flux_area),
+        _matrices(catalog.centroid_err_covariance), _listed(catalog.centroid_err_covariance_xy),
+        _matrices(catalog.centroid_win_err_covariance),
+        _listed(catalog.centroid_win_err_covariance_xy),
+        _matrices(catalog.centroid_quad_err_covariance),
+        _listed(catalog.centroid_quad_err_covariance_xy),
+    ]
+
+
+def _bad_names(catalog: SourceCatalog) -> None:
+    """Prints the errors of an unknown centroid and an unknown method."""
+    try:
+        catalog.circular_photometry(3.0, centroid="middle")
+    except ValueError as error:
+        print(error.message)
+    try:
+        catalog.circular_photometry(3.0, aperture_mask_method="source_only")
+    except ValueError as error:
+        print(error.message)
+    try:
+        catalog.kron_photometry(Array([2.5, 1.4]), aperture_mask_method="source_only")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = float(open("tolerance.txt").read().strip())
+    lines = open("apertures.txt").read().strip().split("\n")
+    recorded = open("choices.txt").read().strip().split("\n")
+    methods = ["correct", "mask", "none", "own"]
+    compared = 0
+    for case in range(len(lines) // LINES):
+        at = LINES * case
+        catalog = read_catalog(lines, at, with_errors=True)
+        radius = float(lines[at].split(" ")[3])
+        line = RECORDED * case
+        for one in _quantities(catalog):
+            near = max(bound, QUADRATIC) if line % RECORDED >= 5 else bound
+            if not agree([one.copy()], recorded[line], near):
+                print(f"case {case}: line {line % RECORDED} differs")
+            line += 1
+        for centroid in ["isophotal", "windowed", "quadratic"]:
+            near = max(bound, QUADRATIC) if centroid == "quadratic" else bound
+            circles = catalog.make_circular_apertures(radius, centroid=centroid)
+            if not agree(_circles(circles), recorded[line], near):
+                print(f"case {case}: the circles about the {centroid} centroids differ")
+            line += 1
+            for method in methods:
+                flux, flux_err = _photometry(catalog, radius, centroid, method)
+                same = agree([_listed(flux)], recorded[line], near)
+                if not same or not agree([_listed(flux_err)], recorded[line + 1], near):
+                    print(f"case {case}: {centroid} photometry, {method}, differs")
+                compared += len([value for value in flux if isfinite(value)])
+                line += 2
+        params = floats(lines[at + 2])
+        for method in methods:
+            flux, flux_err = _kron(catalog, params, method)
+            same = agree([_listed(flux)], recorded[line], bound)
+            if not same or not agree([_listed(flux_err)], recorded[line + 1], bound):
+                print(f"case {case}: Kron photometry, {method}, differs")
+            compared += len([value for value in flux if isfinite(value)])
+            line += 2
+    print(f"{compared} fluxes compared")
+    _bad_names(read_catalog(lines, 0))

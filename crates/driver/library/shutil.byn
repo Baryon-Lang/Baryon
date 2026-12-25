@@ -15,6 +15,8 @@ _PERMISSIONS: Final[int] = 2
 _TIMES: Final[int] = 4
 # A symbolic link itself, alone: `os._copy` makes one that names the same.
 _LINK: Final[int] = 8
+# Nothing, alone: `os._copy` makes sure that a move to another disk may copy.
+_MOVING: Final[int] = 16
 
 # The operating system's number for a rename to another disk (`EXDEV`), on Linux and macOS alike.
 _ANOTHER_DISK: Final[i32] = 18
@@ -106,24 +108,36 @@ def copy2(src: str, dst: Path) -> Raises[str, OSError]:
     return copy2(src, str(dst))
 
 
+def _nothing(folder: str, names: list[str]) -> set[str]:
+    """Leaves nothing out: `copytree` without an `ignore`."""
+    return set()
+
+
 def copytree(
-    src: str, dst: str, *, symlinks: bool = False, dirs_exist_ok: bool = False
+    src: str, dst: str, symlinks: bool = False,
+    ignore: Callable[[str, list[str]], set[str]] = _nothing, *, dirs_exist_ok: bool = False
 ) -> Raises[str, OSError]:
     """Copies the folder `src` with everything in it to the folder `dst`, which it makes, with the
     folders on the way to it. A symbolic link gives a copy of what it names, or with `symlinks` a
     link that names the same.
 
+    `ignore` is called with each folder and the names in it, and gives those to leave out, such as
+    `lambda folder, names: set(filter(names, "*.tmp"))` with `filter` of `fnmatch`.
+
     It fails when `dst` exists, unless `dirs_exist_ok`, which adds to it. It stops at the first file
     it cannot copy, where Python goes on and then raises an error that lists them all.
     """
     names = os.listdir(src)
+    ignored = ignore(src, names)
     os.makedirs(dst, exist_ok=dirs_exist_ok)
     for name in names:
+        if name in ignored:
+            continue
         one = join(src, name)
         if symlinks and _linked(one, join(dst, name)):
             continue
         if isdir(one):
-            copytree(one, join(dst, name), symlinks=symlinks, dirs_exist_ok=dirs_exist_ok)
+            copytree(one, join(dst, name), symlinks, ignore, dirs_exist_ok=dirs_exist_ok)
         else:
             copy2(one, join(dst, name))
     os._copy(src, dst, _PERMISSIONS + _TIMES)
@@ -131,41 +145,50 @@ def copytree(
 
 
 def copytree(
-    src: Path, dst: Path, *, symlinks: bool = False, dirs_exist_ok: bool = False
+    src: Path, dst: Path, symlinks: bool = False,
+    ignore: Callable[[str, list[str]], set[str]] = _nothing, *, dirs_exist_ok: bool = False
 ) -> Raises[str, OSError]:
     """The same for two `Path`s."""
-    return copytree(str(src), str(dst), symlinks=symlinks, dirs_exist_ok=dirs_exist_ok)
+    return copytree(str(src), str(dst), symlinks, ignore, dirs_exist_ok=dirs_exist_ok)
 
 
 def copytree(
-    src: Path, dst: str, *, symlinks: bool = False, dirs_exist_ok: bool = False
+    src: Path, dst: str, symlinks: bool = False,
+    ignore: Callable[[str, list[str]], set[str]] = _nothing, *, dirs_exist_ok: bool = False
 ) -> Raises[str, OSError]:
     """The same for a `Path` and a `str`."""
-    return copytree(str(src), dst, symlinks=symlinks, dirs_exist_ok=dirs_exist_ok)
+    return copytree(str(src), dst, symlinks, ignore, dirs_exist_ok=dirs_exist_ok)
 
 
 def copytree(
-    src: str, dst: Path, *, symlinks: bool = False, dirs_exist_ok: bool = False
+    src: str, dst: Path, symlinks: bool = False,
+    ignore: Callable[[str, list[str]], set[str]] = _nothing, *, dirs_exist_ok: bool = False
 ) -> Raises[str, OSError]:
     """The same for a `str` and a `Path`."""
-    return copytree(src, str(dst), symlinks=symlinks, dirs_exist_ok=dirs_exist_ok)
+    return copytree(src, str(dst), symlinks, ignore, dirs_exist_ok=dirs_exist_ok)
 
 
-def rmtree(path: str) -> Raises[None, OSError]:
+def rmtree(path: str, ignore_errors: bool = False) -> Raises[None, OSError]:
     """Removes the folder `path` and everything in it, for good. Of a symbolic link inside, only
-    the link goes. It fails when `path` is a file, or itself a link."""
-    os._remove_tree(path)
+    the link goes. It fails when `path` is a file, or itself a link, with or without a `/` after it.
+    With `ignore_errors` it raises nothing, and ends at the first error."""
+    try:
+        os._remove_tree(path)
+    except OSError as error:
+        if not ignore_errors:
+            raise error
 
 
-def rmtree(path: Path) -> Raises[None, OSError]:
+def rmtree(path: Path, ignore_errors: bool = False) -> Raises[None, OSError]:
     """Removes the folder `path` and everything in it, for good, as for a `str`."""
-    os._remove_tree(path)
+    rmtree(str(path), ignore_errors)
 
 
 def move(src: str, dst: str) -> Raises[str, OSError]:
     """Moves the file or folder `src` to `dst`, or into it when that is a folder. A file at `dst`
-    itself is replaced; one of the same name inside the folder is an error. To another disk, it is
-    copied, a symbolic link as a link, and then removed."""
+    itself is replaced, and so is a link to a file, which is not followed; a file of the same name
+    inside the folder is an error. To another disk, it is copied, a symbolic link as a link, and
+    then removed."""
     target = _inside(src, dst)
     if target != dst and exists(target):
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), "destination already exists", target.copy())
@@ -174,14 +197,17 @@ def move(src: str, dst: str) -> Raises[str, OSError]:
     except OSError as error:
         if error.errno != _ANOTHER_DISK:
             raise error
-        if _linked(src, target):
-            os.remove(src)
-        elif isdir(src):
-            copytree(src, target, symlinks=True)
-            rmtree(src)
+        # With a `/` after it, a link would be followed.
+        source = src.rstrip("/")
+        os._copy(source, target, _MOVING)
+        if _linked(source, target):
+            os.remove(source)
+        elif isdir(source):
+            copytree(source, target, symlinks=True)
+            rmtree(source)
         else:
-            copy2(src, target)
-            os.remove(src)
+            copy2(source, target)
+            os.remove(source)
     return target
 
 

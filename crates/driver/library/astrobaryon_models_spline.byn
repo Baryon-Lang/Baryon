@@ -1,0 +1,359 @@
+"""`Spline1D` for `astrobaryon.modeling.models` and its four fitters for
+`astrobaryon.modeling.fitting` (roadmap 4.2.7.9), as AstroPy 8.0.3's `astropy/modeling/spline.py`
+has them: a spline as a model, fitted by what SciPy's `InterpolatedUnivariateSpline`,
+`UnivariateSpline`, `LSQUnivariateSpline` and `splrep` do, which `interpolate` holds, so knots,
+coefficients and values have SciPy's bits.
+
+A spline is no member of the union a compound model is made of, and no other fitter takes one:
+its parameters, the knots and the coefficients, are as many as the fit finds.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for the two modules, which re-export its names (decision 0062); a
+program cannot import it.
+"""
+
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from interpolate_bspline import BSpline
+from interpolate_splrep import splrep_parts
+from interpolate_univariate import (
+    InterpolatedUnivariateSpline, LSQUnivariateSpline, UnivariateSpline,
+)
+
+
+class Spline1D(Struct):
+    """A spline of one input as a model, as AstroPy's `Spline1D`: a fitter below finds its knots
+    and coefficients from data.
+
+    ```
+    from astrobaryon.modeling.fitting import SplineSmoothingFitter
+    from astrobaryon.modeling.models import Spline1D
+
+
+    def main() -> Raises[None, ValueError]:
+        x = Array.linspace(-3.0, 3.0, 50)
+        y = Array.exp(-x * x)
+        fitter = SplineSmoothingFitter()
+        spline = fitter(Spline1D(), x, y, s=0.01)
+        print(spline(0.5), spline(0.5, nu=1), len(spline.t_interior))
+    ```
+    """
+
+    bspline: BSpline  # the spline as `interpolate` has it
+    user_knots: bool  # whether the program gave its knots, which `SplineExactKnotsFitter` keeps
+
+    def __init__(self, *, degree: int = 3):
+        """A spline of `degree`, 1 to 5, to be fitted: 0 everywhere until then, with knots at 0
+        and 1 alone. Panics on another degree when it is fitted, as SciPy raises."""
+        self.bspline = _flat(degree)
+        self.user_knots = False
+
+    def __init__(
+        self, knots: Array[f64, 1], coeffs: Array[f64, 1] | None = None, degree: int = 3,
+        bounds: tuple[f64, f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The spline of `degree` on `knots`, all of them, or the interior ones when `bounds`
+        gives the two ends, with the coefficients `coeffs`, 0 unless given. Raises `ValueError`
+        with AstroPy's message for fewer than `2 * (degree + 1)` knots without `bounds`. Panics
+        with SciPy's message for knots that go down and for too few coefficients, where AstroPy
+        raises `ValueError`."""
+        whole = knots.copy()
+        if bounds is not None:
+            low, high = bounds
+            whole = Array.concatenate([
+                Array.fill(degree + 1, low), whole, Array.fill(degree + 1, high),
+            ])
+        elif len(knots) < 2 * (degree + 1):
+            raise ValueError(f"Must have at least {2 * (degree + 1)} knots.")
+        if coeffs is None:
+            self.bspline = BSpline(whole, Array.zeros(len(whole)), degree)
+        else:
+            self.bspline = BSpline(whole, coeffs, degree)
+        self.user_knots = True
+
+    def __init__(
+        self, knots: list[f64], coeffs: Array[f64, 1] | None = None, degree: int = 3,
+        bounds: tuple[f64, f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The spline on a list of `knots`."""
+        given = Spline1D(Array(knots), coeffs, degree, bounds)
+        self.bspline = given.bspline
+        self.user_knots = True
+
+    @property
+    def degree(self) -> int:
+        """The degree of the polynomials between the knots."""
+        return self.bspline.k
+
+    @property
+    def t(self) -> Array[f64, 1]:
+        """A copy of the knots, those at the ends `degree + 1` times."""
+        return self.bspline.t.copy()
+
+    @property
+    def c(self) -> Array[f64, 1]:
+        """A copy of the coefficients, as many as knots, the last `degree + 1` not used."""
+        return self.bspline.c.copy()
+
+    @property
+    def t_interior(self) -> Array[f64, 1]:
+        """A copy of the knots between the ends."""
+        ends = self.degree + 1
+        return self.bspline.t[ends : len(self.bspline.t) - ends].copy()
+
+    @property
+    def tck(self) -> tuple[Array[f64, 1], Array[f64, 1], int]:
+        """The knots, the coefficients and the degree, as `interpolate.splev` takes them."""
+        return (self.t, self.c, self.degree)
+
+    def __call__(self, x: f64, nu: int = 0) -> f64:
+        """The value of the spline's `nu`-th derivative at `x`; past the ends the outermost
+        pieces go on. Panics with AstroPy's message for `nu` above `degree + 1`."""
+        _check_order(nu, self.degree)
+        return self.bspline(x, nu)
+
+    def __call__(self, x: Array[f64, 1], nu: int = 0) -> Array[f64, 1]:
+        """The values of the spline's `nu`-th derivative at each of `x`."""
+        _check_order(nu, self.degree)
+        return self.bspline(x, nu)
+
+    def derivative(self, nu: int = 1) -> Raises[Spline1D, ValueError]:
+        """The spline's `nu`-th derivative as a spline. Raises `ValueError` with AstroPy's
+        message for `nu` above the degree."""
+        if nu > self.degree:
+            raise ValueError(f"Must have nu <= {self.degree}")
+        made = Spline1D()
+        made.bspline = self.bspline.derivative(nu)
+        return made
+
+    def antiderivative(self, nu: int = 1) -> Raises[Spline1D, ValueError]:
+        """The spline's `nu`-th antiderivative as a spline, 0 at the first knot. Raises
+        `ValueError` with AstroPy's message when its degree would be above 5."""
+        if nu + self.degree > 5:
+            raise ValueError(
+                "Supported splines can have max degree 5, "
+                f"antiderivative degree will be {nu + self.degree}"
+            )
+        made = Spline1D()
+        made.bspline = self.bspline.antiderivative(nu)
+        return made
+
+
+class SplineFitInfo(Struct, Copy):
+    """What a spline fitter found besides the spline."""
+
+    resid: f64  # the weighted sum of squared residuals
+
+
+class SplineInterpolateFitter(Struct):
+    """Fits a `Spline1D` that goes through every point, as AstroPy's `SplineInterpolateFitter`:
+    SciPy's `InterpolatedUnivariateSpline`."""
+
+    fit_info: SplineFitInfo | None  # what the last fit found, or None before the first
+
+    def __init__(self):
+        """A fitter that has not fitted yet."""
+        self.fit_info = None
+
+    def __call__(
+        self: InOut[Self], model: Spline1D, x: Array[f64, 1], y: Array[f64, 1],
+        *, weights: Array[f64, 1] | None = None, bbox: list[f64] = [],
+    ) -> Spline1D:
+        """The spline of `model`'s degree through the points `(x[i], y[i])`, `x` rising. `bbox`
+        is the two ends of the spline, the first and last of `x` when empty. `model`'s own knots
+        are not used, with AstroPy's warning when the program gave them. Panics with SciPy's
+        messages where AstroPy raises `ValueError`."""
+        _ignored(model, "interpolating")
+        fitted = InterpolatedUnivariateSpline(x, y, weights, bbox, model.degree)
+        self.fit_info = SplineFitInfo(fitted.get_residual())
+        return _made(fitted.spline.t, fitted.spline.c, model.degree, False)
+
+
+class SplineSmoothingFitter(Struct):
+    """Fits a `Spline1D` with as few knots as a smoothing factor allows, as AstroPy's
+    `SplineSmoothingFitter`: SciPy's `UnivariateSpline`."""
+
+    fit_info: SplineFitInfo | None  # what the last fit found, or None before the first
+
+    def __init__(self):
+        """A fitter that has not fitted yet."""
+        self.fit_info = None
+
+    def __call__(
+        self: InOut[Self], model: Spline1D, x: Array[f64, 1], y: Array[f64, 1],
+        *, s: f64 | None = None, weights: Array[f64, 1] | None = None, bbox: list[f64] = [],
+    ) -> Spline1D:
+        """The spline of `model`'s degree with the fewest knots whose weighted sum of squared
+        residuals is at most `s`, the number of points unless given, which suits weights of one
+        over each error; 0 goes through every point. The rest is `SplineInterpolateFitter`'s."""
+        _ignored(model, "smoothing")
+        fitted = UnivariateSpline(x, y, weights, bbox, model.degree, s)
+        self.fit_info = SplineFitInfo(fitted.get_residual())
+        return _made(fitted.spline.t, fitted.spline.c, model.degree, False)
+
+
+class SplineExactKnotsFitter(Struct):
+    """Fits a `Spline1D` by least squares on knots the program chooses, as AstroPy's
+    `SplineExactKnotsFitter`: SciPy's `LSQUnivariateSpline`."""
+
+    fit_info: SplineFitInfo | None  # what the last fit found, or None before the first
+
+    def __init__(self):
+        """A fitter that has not fitted yet."""
+        self.fit_info = None
+
+    def __call__(
+        self: InOut[Self], model: Spline1D, x: Array[f64, 1], y: Array[f64, 1],
+        *, t: Array[f64, 1] | None = None, weights: Array[f64, 1] | None = None,
+        bbox: list[f64] = [],
+    ) -> Raises[Spline1D, RuntimeError]:
+        """The least-squares spline of `model`'s degree on the interior knots `t`, or `model`'s
+        own when the program gave them and `t` is left out. Raises `RuntimeError` with AstroPy's
+        message without either, and warns as AstroPy does with both. The rest is
+        `SplineInterpolateFitter`'s."""
+        if t is None:
+            if not model.user_knots:
+                raise RuntimeError("No knots have been provided")
+            fitted = LSQUnivariateSpline(x, y, model.t_interior, weights, bbox, model.degree)
+        else:
+            _overwritten(model)
+            fitted = LSQUnivariateSpline(x, y, t, weights, bbox, model.degree)
+        self.fit_info = SplineFitInfo(fitted.get_residual())
+        return _made(fitted.spline.t, fitted.spline.c, model.degree, model.user_knots)
+
+    def __call__(
+        self: InOut[Self], model: Spline1D, x: Array[f64, 1], y: Array[f64, 1], *,
+        t: list[f64], weights: Array[f64, 1] | None = None, bbox: list[f64] = [],
+    ) -> Raises[Spline1D, RuntimeError]:
+        """The least-squares spline on a list `t` of interior knots."""
+        return self(model, x, y, t=Array(t), weights=weights, bbox=bbox)
+
+
+class SplrepFitInfo(Struct):
+    """What `SplineSplrepFitter` found besides the spline, with the names of AstroPy's
+    dictionary."""
+
+    fp: f64  # the weighted sum of squared residuals
+    ier: int  # FITPACK's flag: 0 or below for a fit as asked, 1 to 3 for one that is not
+    msg: str  # what `ier` means, in SciPy's words
+
+
+class SplineSplrepFitter(Struct):
+    """Fits a `Spline1D` as SciPy's `splrep` does, as AstroPy's `SplineSplrepFitter`: through
+    every point, smoothed with `s`, or on given knots."""
+
+    fit_info: SplrepFitInfo | None  # what the last fit found, or None before the first
+
+    def __init__(self):
+        """A fitter that has not fitted yet."""
+        self.fit_info = None
+
+    def __call__(
+        self: InOut[Self], model: Spline1D, x: Array[f64, 1], y: Array[f64, 1],
+        *, t: Array[f64, 1] | None = None, s: f64 | None = None, task: int = 0,
+        weights: Array[f64, 1] | None = None, bbox: list[f64] = [],
+    ) -> Spline1D:
+        """The spline of `model`'s degree that `splrep` finds with the smoothing factor `s`, by
+        least squares on the interior knots `t` when they are given or `model` has its own. `s`
+        is 0 without `weights`, and `m - sqrt(2 m)` for `m` points with them. `task` is
+        `splrep`'s, 0 or -1. Panics with SciPy's messages where AstroPy raises."""
+        assert len(bbox) == 0 or len(bbox) == 2, "bbox shape should be (2,)"
+        low: f64 | None = None
+        high: f64 | None = None
+        if len(bbox) == 2:
+            low = bbox[0]
+            high = bbox[1]
+        inner: Array[f64, 1] | None = None
+        if t is not None:
+            _overwritten(model)
+            inner = t.copy()
+        elif model.user_knots:
+            inner = model.t_interior
+        knots, coeffs, fp, ier = splrep_parts(
+            x, y, weights, low, high, model.degree, task, s, inner,
+        )
+        self.fit_info = SplrepFitInfo(fp, ier, _meaning(ier))
+        return _made(knots, coeffs, model.degree, model.user_knots)
+
+    def __call__(
+        self: InOut[Self], model: Spline1D, x: Array[f64, 1], y: Array[f64, 1], *,
+        t: list[f64], s: f64 | None = None, task: int = 0, weights: Array[f64, 1] | None = None,
+        bbox: list[f64] = [],
+    ) -> Spline1D:
+        """The spline on a list `t` of interior knots."""
+        return self(
+            model, x, y, t=Array(t), s=s, task=task, weights=weights, bbox=bbox,
+        )
+
+
+def _flat(degree: int) -> BSpline:
+    """The spline of `degree` that is 0, between knots at 0 and 1."""
+    ends = max(degree, 0) + 1
+    knots = Array.concatenate([Array.zeros(ends), Array.ones(ends)])
+    return BSpline(knots, Array.zeros(2 * ends), degree)
+
+
+def _made(
+    knots: Array[f64, 1], coeffs: Array[f64, 1], degree: int, user_knots: bool,
+) -> Spline1D:
+    """The fitted spline."""
+    made = Spline1D()
+    made.bspline = BSpline(knots, coeffs, degree)
+    made.user_knots = user_knots
+    return made
+
+
+def _check_order(nu: int, degree: int) -> None:
+    """Panics when a spline of `degree` has no `nu`-th derivative to evaluate."""
+    assert nu <= degree + 1, f"Cannot evaluate a derivative of order higher than {degree + 1}"
+
+
+def _ignored(model: Spline1D, data: str) -> None:
+    """Warns, as AstroPy, that a fit finds knots of its own when `model` came with some."""
+    if model.user_knots:
+        warnings.warn(
+            f"The user-specified knots from the input model will be ignored for {data} data.",
+            AstropyUserWarning,
+        )
+
+
+def _overwritten(model: Spline1D) -> None:
+    """Warns, as AstroPy, that the knots given to a fit replace those `model` came with."""
+    if model.user_knots:
+        warnings.warn(
+            "The user-specified knots from the input model will be overwritten by knots passed "
+            "into this function",
+            AstropyUserWarning,
+        )
+
+
+def _meaning(ier: int) -> str:
+    """What FITPACK's flag says of a fit, in SciPy's words."""
+    if ier == 0:
+        return "The spline has a residual sum of squares fp such that abs(fp-s)/s<=0.001"
+    if ier == -1:
+        return "The spline is an interpolating spline (fp=0)"
+    if ier == -2:
+        return (
+            "The spline is weighted least-squares polynomial of degree k.\n"
+            "fp gives the upper bound fp0 for the smoothing factor s"
+        )
+    if ier == 1:
+        return (
+            "The required storage space exceeds the available storage space.\n"
+            "Probable causes: data (x,y) size is too small or smoothing parameter\n"
+            "s is too small (fp>s)."
+        )
+    if ier == 2:
+        return (
+            "A theoretically impossible result when finding a smoothing spline\n"
+            "with fp = s. Probable cause: s too small. (abs(fp-s)/s>0.001)"
+        )
+    return (
+        "The maximal number of iterations (20) allowed for finding smoothing\n"
+        "spline with fp=s has been reached. Probable cause: s too small.\n"
+        "(abs(fp-s)/s>0.001)"
+    )

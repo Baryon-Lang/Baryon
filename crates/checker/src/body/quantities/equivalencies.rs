@@ -24,7 +24,8 @@ impl<'db> Body<'db> {
     /// The type of the call `node`, `value.to(...)` or `value.to_value(...)` as `name` says, when
     /// `value` is a quantity of type `base`: a conversion through equivalencies when the call
     /// passes `equivalencies=`, by name or second, else a conversion checked here (decision 0078).
-    /// `None` for any other method or receiver, which the caller types.
+    /// `None` for any other method or receiver, which the caller types, and for an array on a GPU,
+    /// which is not converted as a whole.
     pub(in super::super) fn quantity_to(
         &mut self,
         node: NodeId,
@@ -32,7 +33,8 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
-        if self.quantity_parts(value.1).is_none() || !matches!(name, "to" | "to_value") {
+        let converts = matches!(name, "to" | "to_value") && !self.is_device_array(value.1);
+        if self.quantity_parts(value.1).is_none() || !converts {
             return None;
         }
         let through = match (

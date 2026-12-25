@@ -516,45 +516,9 @@ impl<'db> Body<'db> {
                     }
                 }
             }
-            SyntaxKind::Tuple | SyntaxKind::List => {
-                let targets: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
-                let items = match ty.kind(self.db) {
-                    TypeKind::Tuple(items) if items.len() == targets.len() => items.clone(),
-                    TypeKind::Fixed { element, shape }
-                        if shape.rank() == 1
-                            && usize::try_from(shape.elements()) == Ok(targets.len()) =>
-                    {
-                        vec![*element; targets.len()]
-                    }
-                    // The number of elements is checked at run time.
-                    TypeKind::List(element) => vec![*element; targets.len()],
-                    TypeKind::Array { .. }
-                        if let Some(part) = self.unpacked_array(ty, value.is_some()) =>
-                    {
-                        vec![part; targets.len()]
-                    }
-                    TypeKind::Unknown => vec![ty; targets.len()],
-                    // A number type parameter's value holds no parts (roadmap 1.9.430).
-                    _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {
-                        vec![self.lowerer.unknown(); targets.len()]
-                    }
-                    _ => {
-                        let message = format!(
-                            "a value of type `{}` cannot be unpacked into {} names",
-                            self.show(ty),
-                            targets.len()
-                        );
-                        let hint = self.unpacking_hint(ty);
-                        self.lowerer
-                            .error(target, &message, "does not match the value", hint);
-                        vec![self.lowerer.unknown(); targets.len()]
-                    }
-                };
-                for (target, item) in targets.into_iter().zip(items) {
-                    self.bind(target, item, None);
-                }
-            }
+            SyntaxKind::Tuple | SyntaxKind::List => self.bind_apart(target, ty, value.is_some()),
             SyntaxKind::Attribute | SyntaxKind::Subscript => self.bind_part(target, ty, value),
+            SyntaxKind::Starred => self.lone_star(target),
             _ => {}
         }
     }

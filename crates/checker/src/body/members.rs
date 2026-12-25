@@ -5,6 +5,7 @@
 use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
+use super::paths::is_path_property;
 use crate::embed::{self, Lookup, Own};
 use crate::outline::{Base, Kind, outline};
 use crate::properties::is_property;
@@ -39,6 +40,7 @@ impl<'db> Body<'db> {
     /// member of a module. Of a module it is unknown and not an error: name resolution has said
     /// that the module has no such name.
     pub(super) fn before_dot(&mut self, value: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+        self.note_accessor(value);
         match self.lowerer.definition(value) {
             Some(Definition::Module(_) | Definition::Standard { member: None, .. }) => {
                 self.lowerer.unknown()
@@ -72,6 +74,12 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let name = self.tree.text(attribute, self.text);
+        if let Some(ty) = self
+            .date_accessor(node, base, name)
+            .or_else(|| self.date_part(node, value, name))
+        {
+            return ty;
+        }
         if let Some(ty) = self.fits_attribute(node, (value, base), name, expected) {
             return ty;
         }
@@ -109,7 +117,7 @@ impl<'db> Body<'db> {
             return ty;
         }
         let name = name.as_str();
-        if self.is_path(base) {
+        if self.is_path(base) && !is_path_property(name) {
             return self.path_attribute(node, name);
         }
         if let Some(ty) = self.netcdf_attribute(node, base, name) {
@@ -123,13 +131,7 @@ impl<'db> Body<'db> {
                 return self.union_attribute(node, base, name);
             }
             if matches!(base.kind(self.db), TypeKind::Parameter { .. }) {
-                let message = format!("`{}` has no attribute `{name}`", self.show(base));
-                return self.lowerer.error(
-                    node,
-                    &message,
-                    "not known for a type parameter",
-                    Some("a type parameter has only what its bound allows, and a trait has methods only: call a method such as `body.mass()`"),
-                );
+                return self.parameter_attribute(node, base, name);
             }
             return self.lowerer.unknown();
         };
@@ -149,6 +151,19 @@ impl<'db> Body<'db> {
             Some(Member::Method { .. } | Member::Copy) => self.method_value(node, name),
             None => self.lowerer.unknown(),
         }
+    }
+
+    /// Reports the attribute `name` of `base`, a type parameter, and returns the unknown type.
+    fn parameter_attribute(&mut self, node: NodeId, base: Type<'db>, name: &str) -> Type<'db> {
+        self.lowerer.error(
+            node,
+            &format!("`{}` has no attribute `{name}`", self.show(base)),
+            "not known for a type parameter",
+            Some(
+                "a type parameter has only what its bound allows, and a trait has methods only: \
+                 call a method such as `body.mass()`",
+            ),
+        )
     }
 
     /// Reports the attribute `name` of `base`, an array of text or of optional elements, which

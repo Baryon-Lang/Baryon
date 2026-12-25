@@ -140,6 +140,7 @@ library modules that keep a Python module's name.
 
 | Python | Here | Why |
 | --- | --- | --- |
+| `json.loads(text)` gives a `dict`, a `list`, a `str`, a number, a `bool` or `None`, and a missing key raises `KeyError` | It gives a `json.Value` that holds one of them: `float(data["mag"])` takes a number out, `v.is_null()` asks for `null`, and every wrong expectation raises `ValueError`; `json.loads(text, Star)` reads into a struct | The type of every value is known when a program is compiled, and what a text holds is not. [JSON](json.md#differences-from-python) |
 | `df.price.std()` and `df.price.var()` divide by one less than the count in pandas and by the count in AstroPy's tables | A column's `std` and `var` need `ddof=1` or `ddof=0`: leaving it out is a compile error | A column is an array, whose default is NumPy's `ddof=0`, so a program moved from pandas would give another number with nothing to show it. [Columns](dataframes.md#columns) |
 | `first, second = grid` gives each name a view of a row of a NumPy array | Each name gets a copy of its row | A name cannot hold a view of an array it does not own. [Arrays](arrays.md) |
 | `numpy.loadtxt` gives a rank-1 array for a file of one row or column and a table otherwise | `Array.loadtxt` gives a table, `Array[f64, 2]`, unless the context asks for `Array[f64, 1]` or `usecols` names one column; a rank-1 result from a table raises `ValueError` | The rank is part of an array's type, so it is known before the file is read. [Text tables](data-files.md#text-tables) |
@@ -152,7 +153,7 @@ library modules that keep a Python module's name.
 Nested functions, a `lambda` kept in a variable rather than [given to a
 call](function-types.md#a-lambda), generators and `yield`, `async`, `global` and `nonlocal`, `del`
 other than `del d[k]`, `del xs[i]` and `del xs[i:j]`, `*args` in a definition, `*` on anything but
-a tuple in a call, `**kwargs`, star assignment, `:=`, generator expressions but in [the calls that
+a tuple in a call, `**kwargs`, `:=`, generator expressions but in [the calls that
 go over one once](built-in-functions.md#generators), `raise ... from`, `with` other than
 `with unsafe:`, files and [context managers](syntax.md#with-and-context-managers), decorators other
 than `@test`, `@bench`, `@layout("C")`, [`@deprecated`](warnings.md#deprecations) and

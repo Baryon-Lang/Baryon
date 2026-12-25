@@ -8,6 +8,11 @@ hold -1 for the frame that has no row for it, and the columns taken from that fr
 there:
 
 - `outer_pairs` lists the pairs of an outer join, whose rows follow the sorted keys.
+- `alone_rows` keeps the pairs of a left or right join that have no partner, for `how="left_anti"`
+  and `"right_anti"`.
+- `valid_keys` and `valid_ids` raise for a key that repeats where `validate=` says that none does.
+- `every_pair` lists the pairs of `how="cross"`, which holds no -1.
+- `pair_marks` says of each pair which frames have a row, for `indicator=`.
 - `taken_gaps` takes a column's elements at the rows of the pairs, with a filler where the row is
   -1, and `gap_bits` gives the validity bitmap that marks those as `None`. `taken_gap_bits` does so
   for a column that already may hold `None`. A column of text is taken by compiled code at the rows
@@ -17,6 +22,7 @@ there:
   gives the rows by which compiled code takes a key of text.
 """
 
+from frame_distinct import first_integers
 from frame_lookup import SHORT
 
 
@@ -81,6 +87,73 @@ def outer_pairs(
                 rights[at] = right_rows[other]
                 at += 1
     return (lefts, rights)
+
+
+def alone_rows(
+    rows: Array[i64, 1], partners: Array[i64, 1]
+) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """The pairs of a left join whose row of the left frame has no partner, `rows` being those rows
+    and `partners` the right frame's, -1 where there is none; the other way round for a right join.
+    An empty `rows` beside `partners` stands for every row in order, as `matched_rows` of
+    `<std>/frame_lookup.byn` gives it. Cost: two passes over the pairs."""
+    count = 0
+    for partner in partners:
+        if partner < 0:
+            count += 1
+    kept = Array.zeros(count, dtype=i64)
+    at = 0
+    for pair in range(len(partners)):
+        if partners[pair] < 0:
+            kept[at] = pair if len(rows) == 0 else rows[pair]
+            at += 1
+    return (kept, no_rows(count))
+
+
+def valid_keys(
+    lefts: Array[i64, 1], rights: Array[i64, 1], rule: int
+) -> Raises[None, ValueError]:
+    """Raises `ValueError`, with pandas's words, when a key repeats where `validate=` of `merge`
+    says that none does: in `lefts`, the keys of the left frame, for a `rule` of 1 or 3, and in `rights`
+    for one of 2 or 3. Cost: the different keys of each are found once."""
+    left = rule != 2 and len(first_integers(lefts)) < len(lefts)
+    right = rule != 1 and len(first_integers(rights)) < len(rights)
+    if not left and not right:
+        return
+    side = "either left or right" if left and right else "left" if left else "right"
+    form = "one-to-many" if rule == 1 else "many-to-one" if rule == 2 else "one-to-one"
+    raise ValueError(f"Merge keys are not unique in {side} dataset; not a {form} merge")
+
+
+def valid_ids(ids: Array[i64, 1], left_count: int, rule: int) -> Raises[None, ValueError]:
+    """`valid_keys` for a key given as one column, the left frame's `left_count` rows first."""
+    valid_keys(ids[:left_count], ids[left_count:], rule)
+
+
+def every_pair(lefts: int, rights: int) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """Every pair of one of `lefts` rows and one of `rights`: for each row of the left frame in
+    order, all those of the right one. Cost: one pass over the pairs."""
+    left_rows = Array.zeros((lefts * rights,), i64)
+    right_rows = Array.zeros((lefts * rights,), i64)
+    for left in range(lefts):
+        for right in range(rights):
+            left_rows[left * rights + right] = left
+            right_rows[left * rights + right] = right
+    return (left_rows, right_rows)
+
+
+def pair_marks(lefts: Array[i64, 1], rights: Array[i64, 1]) -> Array[str, 1]:
+    """The column that `indicator=` of `merge` adds: for each pair of `lefts` and `rights`, the rows
+    of the two frames, `both`, or `left_only` or `right_only` where the other row is -1, no row. An
+    empty array beside one that is not stands for every row in order, as `matched_rows` of
+    `<std>/frame_lookup.byn` gives it. Cost: two passes over the pairs, and the text."""
+    marks = Array.zeros(max(len(lefts), len(rights)), dtype=i64)
+    for pair in range(len(lefts)):
+        if lefts[pair] < 0:
+            marks[pair] = 2
+    for pair in range(len(rights)):
+        if rights[pair] < 0:
+            marks[pair] = 1
+    return Array(["both", "left_only", "right_only"])[marks]
 
 
 def taken_gaps[T: Copy](column: Array[T, 1], rows: Array[i64, 1], filler: T) -> Array[T, 1]:

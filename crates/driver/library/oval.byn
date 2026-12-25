@@ -1,0 +1,188 @@
+"""The `oval` library file: the frame of a map of the whole sky, an ellipse as wide and as high as
+the axes, as AstroPy's `EllipticalFrame` draws it (decision 0046). AstroBaryon's `WCSAxes` makes it.
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot,
+so a program's own `oval.byn` is never hidden by it.
+
+What lies outside the ellipse is covered with the page's white rather than clipped, which looks
+the same and asks nothing of the renderers. A tick follows the line on which its coordinate stays
+the same, and that direction and the labels' places depend on the scale of the page, so they are
+worked out when the figure is drawn, by the steps of AstroPy's `TickLabels`.
+"""
+
+from artist import Text, View
+from axis import FONT_SIZE, TICK_LENGTH, TICK_PAD
+from backend_bases import RendererBase
+from math import cos, hypot, isfinite, nan, pi, sin
+from text_box import TextBox, draw_lines, text_box
+
+SIDES: Final = 1000  # the straight sides the ellipse is drawn as
+LINE_WIDTH: Final = 0.8  # of the ellipse and the ticks, in points
+NAME_GAP: Final = 2.5  # from the frame to a coordinate's name, in font sizes
+
+
+class OvalTick(Struct):
+    """A tick on the ellipse or on the line across its middle, in data units."""
+
+    x: f64  # where it is
+    y: f64  # where it is
+    along_x: f64  # the way the ellipse or the line runs there, counterclockwise or rightwards
+    along_y: f64  # the same upwards
+    slope_x: f64  # how fast the tick's coordinate changes to the right
+    slope_y: f64  # how fast it changes upwards
+    text: str  # its label
+
+
+class Oval(Struct):
+    """The frame of a map of the whole sky: its ticks, those whose labels go first first, and the
+    names of its coordinates."""
+
+    ticks: list[OvalTick]  # the ticks
+    beside: str  # the name written left of the ellipse, reading upwards; "" for none
+    across: str  # the name written under the line across the middle; "" for none
+
+
+def draw_oval[R: RendererBase](oval: Oval, view: View, renderer: InOut[R]) -> None:
+    """Covers what `view` shows outside the ellipse and draws the ellipse, its ticks, their labels
+    and the names. A label that would touch one before it is left out, as AstroPy leaves it."""
+    x, y = _outline(view)
+    outside_x = Array([view.left - 1.0, view.right + 1.0, view.right + 1.0, view.left - 1.0])
+    outside_y = Array([view.top - 1.0, view.top - 1.0, view.bottom + 1.0, view.bottom + 1.0])
+    hole_x = _joined(outside_x, x)
+    hole_y = _joined(outside_y, y)
+    renderer.draw_polygon(hole_x, hole_y, "#ffffff", 1.0, False)
+    renderer.draw_path(x, y, "#000000", LINE_WIDTH, [], "butt", 1.0, False)
+    ways: list[tuple[f64, f64]] = []
+    for tick in oval.ticks:
+        ways.append(_draw_tick(tick, view, renderer))
+    boxes: list[TextBox] = []
+    for k in range(len(oval.ticks)):
+        _draw_label(oval.ticks[k], ways[k], view, boxes, renderer)
+    middle = 0.5 * (view.left + view.right)
+    level = 0.5 * (view.top + view.bottom)
+    gap = NAME_GAP * FONT_SIZE
+    _draw_name(oval.across, middle, level + gap, False, renderer)
+    _draw_name(oval.beside, view.left - gap, level, True, renderer)
+
+
+def _outline(view: View) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The points of the ellipse on the page, counterclockwise and back to the first."""
+    wide = 0.5 * (view.right - view.left)
+    high = 0.5 * (view.bottom - view.top)
+    x: Array[f64, 1] = Array.zeros(SIDES + 1)
+    y: Array[f64, 1] = Array.zeros(SIDES + 1)
+    for k in range(SIDES + 1):
+        turn = 2.0 * pi * float(k % SIDES) / float(SIDES)
+        x[k] = view.left + wide + wide * cos(turn)
+        y[k] = view.top + high - high * sin(turn)
+    return (x, y)
+
+
+def _joined(corners: Array[f64, 1], loop: Array[f64, 1]) -> Array[f64, 1]:
+    """The four `corners`, back to the first, then a NaN and the `loop`: an outline of two parts."""
+    out: Array[f64, 1] = Array.zeros(len(loop) + 6)
+    for k in range(5):
+        out[k] = corners[k % 4]
+    out[5] = nan
+    for k in range(len(loop)):
+        out[k + 6] = loop[k]
+    return out
+
+
+def _draw_tick[R: RendererBase](
+    tick: OvalTick, view: View, renderer: InOut[R]
+) -> tuple[f64, f64]:
+    """Draws `tick`, outwards, and returns the way it points, a step of length 1 with y upwards."""
+    out_x, out_y = _outwards(tick, view)
+    # Along the line on which the coordinate stays the same, on the page.
+    way_x = -tick.slope_y / _per_unit_y(view)
+    way_y = tick.slope_x / _per_unit_x(view)
+    length = hypot(way_x, way_y)
+    if isfinite(length) and length > 0.0:
+        way_x /= length
+        way_y /= length
+        if way_x * out_x + way_y * out_y < 0.0:
+            way_x = -way_x
+            way_y = -way_y
+    else:
+        way_x = out_x
+        way_y = out_y
+    x, y = _place(tick, view)
+    renderer.draw_path(
+        Array([x, x + TICK_LENGTH * way_x]), Array([y, y - TICK_LENGTH * way_y]), "#000000",
+        LINE_WIDTH, [], "butt", 1.0, False,
+    )
+    return (way_x, way_y)
+
+
+def _per_unit_x(view: View) -> f64:
+    """How many points to the right a data unit of x is, less than 0 for a turned axis."""
+    return (view.right - view.left) / (view.x1 - view.x0)
+
+
+def _per_unit_y(view: View) -> f64:
+    """How many points upwards a data unit of y is."""
+    return (view.bottom - view.top) / (view.y1 - view.y0)
+
+
+def _place(tick: OvalTick, view: View) -> tuple[f64, f64]:
+    """Where `tick` is on the page."""
+    return (
+        view.left + (tick.x - view.x0) * _per_unit_x(view),
+        view.bottom - (tick.y - view.y0) * _per_unit_y(view),
+    )
+
+
+def _outwards(tick: OvalTick, view: View) -> tuple[f64, f64]:
+    """The way out of the frame at `tick`, square to it, a step of length 1 with y upwards; from
+    the line across the middle that is down."""
+    along_x = tick.along_x * _per_unit_x(view)
+    along_y = tick.along_y * _per_unit_y(view)
+    length = hypot(along_x, along_y)
+    return (along_y / length, -along_x / length)
+
+
+def _draw_label[R: RendererBase](
+    tick: OvalTick, way: tuple[f64, f64], view: View, boxes: InOut[list[TextBox]],
+    renderer: InOut[R],
+) -> None:
+    """Writes the label of `tick`, which points along `way`, unless it would touch one of `boxes`,
+    and adds its box to them. The place is that of AstroPy's `TickLabels._set_xy_alignments`."""
+    if tick.text == "":
+        return
+    out_x, out_y = _outwards(tick, view)
+    way_x, way_y = way
+    x, y = _place(tick, view)
+    label = Text(0.0, 0.0, tick.text.copy(), FONT_SIZE, "center", "center", "#000000", False)
+    size = text_box(label, 0.0, 0.0, renderer)
+    width = size.right - size.left
+    height = size.bottom - size.top
+    # How far the label's middle is from the edge of its box along the way out.
+    if abs(out_y) * width < height * abs(out_x):
+        middle_x = 0.5 * width * (1.0 if out_x > 0.0 else -1.0)
+        middle_y = 0.5 * width * out_y / abs(out_x)
+    else:
+        middle_x = 0.5 * height * out_x / abs(out_y)
+        middle_y = 0.5 * height * (1.0 if out_y > 0.0 else -1.0)
+    # The part of the tick's direction that is square to the way out, at most 60 degrees from it.
+    both = way_x * out_x + way_y * out_y
+    pad = TICK_LENGTH + TICK_PAD
+    least = max(both, 0.5)
+    middle_x += pad * (out_x + (way_x - out_x * both) / least)
+    middle_y += pad * (out_y + (way_y - out_y * both) / least)
+    box = text_box(label, x + middle_x, y - middle_y, renderer)
+    for other in boxes:
+        if (box.left <= other.right and other.left <= box.right
+                and box.top <= other.bottom and other.top <= box.bottom):
+            return
+    draw_lines(label, box, renderer)
+    boxes.append(box)
+
+
+def _draw_name[R: RendererBase](
+    name: str, x: f64, y: f64, upright: bool, renderer: InOut[R]
+) -> None:
+    """Writes `name` about the point `(x, y)` of the page."""
+    if name != "":
+        text = Text(0.0, 0.0, name.copy(), FONT_SIZE, "center", "center", "#000000", upright)
+        draw_lines(text, text_box(text, x, y, renderer), renderer)

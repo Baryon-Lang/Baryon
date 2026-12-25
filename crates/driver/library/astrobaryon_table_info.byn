@@ -12,8 +12,10 @@ from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
 from astrobaryon_table_fits import fits_table_info, table_is_fits
 from astrobaryon_table_stored import read_position
 from astrobaryon_table_text import table_is_text, text_info
-from astrobaryon_table_votable import table_is_votable, votable_info
+from astrobaryon_table_votable import table_is_votable, votable_chosen, votable_info
+from astrobaryon_table_votable_choice import VotableChoice
 from astrobaryon_units_text import unit_source
+from frame_fits import fits_first_table
 from yaml_nodes import MAPPING, SCALAR, YamlNode
 
 # Names that a field cannot have: Python's words, and the names a struct of columns uses.
@@ -230,22 +232,33 @@ def _ecsv_info(
 
 
 def table_info(
-    path: str, format: str, readme: str
+    path: str, format: str, readme: str, hdu: int | None
 ) -> Raises[TableInfo, OSError | ValueError]:
     """What is in the file `path`, in any format `Table.read` reads. `format` and `readme`
-    are as for `Table.read`. Raises `OSError` when the file cannot be read, and `ValueError`, naming
-    it, when it is not a table or a row of an ECSV file has another number of fields than the table
-    has columns."""
-    if table_is_fits(path, format, readme):
-        columns, rows, missing = fits_table_info(path)
+    are as for `Table.read`, and `hdu` is the number of the HDU to look into, in a FITS file. Raises
+    `OSError` when the file cannot be read, and `ValueError`, naming it, when it is not a table or a
+    row of an ECSV file has another number of fields than the table has columns."""
+    if hdu is not None or table_is_fits(path, format, readme):
+        table = fits_first_table(path) if hdu is None else hdu
+        columns, rows, missing = fits_table_info(path, table)
         return _listed(path, format, columns, rows, missing)
     if table_is_votable(path, format):
-        columns, rows, missing = votable_info(path)
+        columns, rows, missing = votable_info(path, VotableChoice("", -1))
         return _listed(path, format, columns, rows, missing)
     if table_is_text(format):
         columns, rows, missing = text_info(path, format, readme)
         return _listed(path, format, columns, rows, missing)
     columns, rows, missing = _ecsv_info(path, format)
+    return _listed(path, format, columns, rows, missing)
+
+
+def votable_table_info(
+    path: str, format: str, readme: str, id: str, number: int
+) -> Raises[TableInfo, OSError | ValueError]:
+    """`table_info` of one table of a VOTable: the one of the `ID` `id`, or of the number `number`
+    when `id` is empty. Raises what `votable_chosen` and `votable_info` raise."""
+    choice = votable_chosen(path, format, readme, id, number)
+    columns, rows, missing = votable_info(path, choice)
     return _listed(path, format, columns, rows, missing)
 
 

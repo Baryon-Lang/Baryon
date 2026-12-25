@@ -92,6 +92,7 @@ mod runner;
 mod scratch;
 mod timings;
 mod usage;
+mod users;
 mod watch;
 
 use arguments::{take_build_errors, take_filter, take_flag, take_program_arguments, take_warnings};
@@ -310,19 +311,17 @@ fn test(
 ) -> Result<ExitCode, String> {
     let profile = options.profile;
     let scratch = scratch::create("test")?;
-    let program = scratch.join("tests");
+    let program = scratch.path().join("tests");
     let built = compile(root, &program, options, |session, directory| {
         session.compile_tests_parts(directory, profile, parts(profile))
     });
-    let ran = built.and_then(|built| match built {
+    built.and_then(|built| match built {
         Ok((_, tests)) => {
             let out = &mut io::stdout().lock();
             runner::run(&program, &tests, (filter, warnings), out)
         }
         Err(code) => Ok(code),
-    });
-    let _ = fs::remove_dir_all(&scratch);
-    ran
+    })
 }
 
 /// Compiles the package rooted at `root` with `program`, one of [`Session::compile_parts`] and

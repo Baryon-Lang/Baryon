@@ -7,8 +7,10 @@ Each kind is a struct of its own, and not a member of `artist`'s `Kind`, for the
 that do not draw it: the compiler leaves out the arm of a `match` for a struct that nothing makes,
 and all it calls. """
 
+from anchored import Anchored
 from annotation import Annotation
 from artist import Text
+from oval import Oval
 from points import Points
 from quiver import Arrows
 from tick_marks import TickStyle
@@ -31,4 +33,4 @@ class Steps(Struct):
     which: int  # how many `Kind.STEPS` come before it in the axes' artists
 
 
-Extra = Nothing | Arrows | Text | Annotation | StyledTicks | Steps | Points
+Extra = Nothing | Arrows | Text | Annotation | StyledTicks | Steps | Points | Anchored | Oval

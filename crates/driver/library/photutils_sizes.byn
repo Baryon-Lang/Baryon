@@ -101,6 +101,15 @@ def outer_size(
     return outer
 
 
+def narrow_size(
+    width: f64, length: f64, width_name: str, length_name: str,
+) -> Raises[f64, ValueError]:
+    """`width`, or `ValueError` naming them when it is above `length`, which it may equal."""
+    if not length >= width:
+        raise ValueError(f"'{length_name}' must be greater than or equal to '{width_name}'")
+    return width
+
+
 def inner_size(
     scaled: f64, given: f64 | None, outer: f64, inner_name: str, outer_name: str,
 ) -> Raises[f64, ValueError]:
