@@ -488,14 +488,14 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `NDData` | Mapped | [`NDData`](astrobaryon-nddata.md#nddata-and-ccddata) |
 | `NDDataArray` | Coming | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `NDDataBase` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
-| `NDDataRef` | Coming | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
+| `NDDataRef` | Mapped | [`NDDataRef`](astrobaryon-nddata.md#images-without-a-unit) |
 | `NDIOMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
 | `NDSlicingMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
 | `NDUncertainty` | Not provided | A base class: Baryon has no class inheritance, so [`Uncertainty`](astrobaryon-nddata.md#uncertainties) is one struct for every kind |
 | `NoOverlapError` | Mapped | [`NoOverlapError`](astrobaryon-nddata.md#cutout2d) |
 | `PartialOverlapError` | Mapped | [`PartialOverlapError`](astrobaryon-nddata.md#cutout2d) |
 | `StdDevUncertainty` | Mapped | [`StdDevUncertainty`](astrobaryon-nddata.md#nddata-and-ccddata) |
-| `UnknownUncertainty` | Coming | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
+| `UnknownUncertainty` | Mapped | [`UnknownUncertainty`](astrobaryon-nddata.md#uncertainties) |
 | `VarianceUncertainty` | Mapped | [`VarianceUncertainty`](astrobaryon-nddata.md#nddata-and-ccddata) |
 | `add_array` | Mapped | [`add_array`](astrobaryon-nddata.md#blocks-and-flags) |
 | `bitfield_to_boolean_mask` | Mapped | [`bitfield_to_boolean_mask`](astrobaryon-nddata.md#blocks-and-flags) |
