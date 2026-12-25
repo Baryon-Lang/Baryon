@@ -1,5 +1,5 @@
-"""One coordinate of an AstroBaryon `WCSAxes`: AstroPy's `CoordinateHelper`, how a right ascension, a
-declination or a spectrum's wavelength is ticked, labelled and gridded (roadmap 4.2.10.3 and
+"""One coordinate of an AstroBaryon `WCSAxes`: AstroPy's `CoordinateHelper`, how a right ascension,
+a declination or a spectrum's wavelength is ticked, labelled and gridded (roadmap 4.2.10.3 and
 4.2.10.8). Internal to `astrobaryon.visualization.wcsaxes`, which re-exports the class.
 """
 

@@ -65,7 +65,8 @@ def shown_in(plain: Owned[PlainAxis], unit: str) -> Raises[PlainAxis, ValueError
 
 
 def in_format(plain: Owned[PlainAxis], format: str) -> Raises[PlainAxis, ValueError]:
-    """`plain` with labels of as many digits after the point as `format`, `"x.xx"` or `"x"`, has. Raises `ValueError` for any other."""
+    """`plain` with labels of as many digits after the point as `format`, `"x.xx"` or `"x"`, has.
+    Raises `ValueError` for any other."""
     parts = format.split(".")
     good = len(parts) <= 2 and parts[0] == "x"
     digits = 0

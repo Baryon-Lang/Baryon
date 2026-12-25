@@ -73,9 +73,9 @@ fn same_ticks(name: &str, program: &str, recorded: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// A plot over one axis is the same plot after it is written; digits after the point are those of the
-/// unit asked for; energies in joules, far below 1, have ticks; and a unit, a format or a frame that
-/// does not fit raises `ValueError`.
+/// A plot over one axis is the same plot after it is written; digits after the point are those of
+/// the unit asked for; energies in joules, far below 1, have ticks; and a unit, a format or a frame
+/// that does not fit raises `ValueError`.
 #[test]
 fn spectra_keep_and_raise() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_sky_axes/spectra_behaviour.byn");
