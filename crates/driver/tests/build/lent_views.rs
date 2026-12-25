@@ -18,6 +18,20 @@ fn every_kind_of_view_is_changed_in_place() {
     .unwrap();
 }
 
+/// A function that raises after changing part of its view leaves what it had written, lent or
+/// copied, as it does with a whole array: in ranges, rows, blocks, columns and reshapes, through a
+/// second function, and in the iterations of a `prange` loop. The lines are those printed when
+/// every view was copied.
+#[test]
+fn an_error_keeps_what_was_written() {
+    prints(
+        "lent-views-raises",
+        include_str!("../fixtures/lent_views/raises.byn"),
+        include_str!("../fixtures/lent_views/raises.expected"),
+    )
+    .unwrap();
+}
+
 /// A function that may give its parameter a new array, itself or two calls further on, frees the
 /// array it had. It must be a copy then, never part of the caller's array: Valgrind reports a free
 /// of an address inside a block.
