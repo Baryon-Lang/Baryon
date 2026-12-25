@@ -24,7 +24,7 @@ fn overlaps_and_label_mappings_match_photutils() -> io::Result<()> {
 
 /// Sigma-clipped statistics, the Gini coefficient, the detection threshold and the total error of
 /// an image of 310,000 pixels, which every core works on, and `ShepardIDWInterpolator` among
-/// points that tie and points that do not, give AstroPy's and Photutils' values (roadmap 4.7.86).
+/// points that tie and points that do not, give `AstroPy`'s and Photutils' values (roadmap 4.7.86).
 #[test]
 fn measures_of_a_large_image_match_photutils() -> io::Result<()> {
     prints(
