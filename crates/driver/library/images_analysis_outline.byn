@@ -1,0 +1,187 @@
+"""Outlines, holes and brightness along a line for the `images.analysis` module (roadmap 4.8.67):
+scikit-image 0.26.0's `perimeter`, `perimeter_crofton`, `euler_number` and `profile_line`.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, ceil, cos, floor, hypot, pi, sin, sqrt
+
+from images_analysis_levels import check_room, checked_pixels
+from ndimage_interpolation import map_coordinates
+
+
+def _is_inner(image: Array[bool, 2], i: int, j: int, corners: bool) -> bool:
+    """Whether the pixels about the one at row `i` and column `j` are all in the picture and True:
+    the four beyond its edges, and with `corners` the four beyond its corners too."""
+    if i == 0 or j == 0 or i == image.shape[0] - 1 or j == image.shape[1] - 1:
+        return False
+    beside = image[i - 1, j] and image[i + 1, j] and image[i, j - 1] and image[i, j + 1]
+    if not (beside and corners):
+        return beside
+    above = image[i - 1, j - 1] and image[i - 1, j + 1]
+    return above and image[i + 1, j - 1] and image[i + 1, j + 1]
+
+
+def outline_length(image: Array[bool, 2], corners: bool) -> f64:
+    """The length of the outline of the True pixels: each border pixel adds a length by how many
+    border pixels touch it along an edge and at a corner. With `corners` a pixel is on the border
+    too when it touches the ground at a corner only."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    border: Array[int, 2] = Array.zeros((rows + 2, columns + 2), dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            if image[i, j] and not _is_inner(image, i, j, corners):
+                border[i + 1, j + 1] = 1
+    straight = 0
+    slanted = 0
+    mixed = 0
+    for i in range(1, rows + 1):
+        for j in range(1, columns + 1):
+            if border[i, j] == 0:
+                continue
+            edges = border[i - 1, j] + border[i + 1, j] + border[i, j - 1] + border[i, j + 1]
+            diagonal = border[i - 1, j - 1] + border[i - 1, j + 1]
+            diagonal += border[i + 1, j - 1] + border[i + 1, j + 1]
+            if (edges == 2 or edges == 3) and diagonal <= 2:
+                straight += 1
+            elif (edges == 0 and diagonal == 2) or (edges == 1 and diagonal == 3):
+                slanted += 1
+            elif edges == 1 and (diagonal == 1 or diagonal == 2):
+                mixed += 1
+    root = sqrt(2.0)
+    return f64(straight) + f64(slanted) * root + f64(mixed) * (1.0 + root) / 2.0
+
+
+def perimeter(image: Array[bool, 2], neighborhood: int = 4) -> Raises[f64, ValueError]:
+    """The length of the outline of all the objects of a mask, holes included: that of a line
+    through the middles of their border pixels, a step along an edge counting 1 and one across a
+    corner the square root of 2 (Benkrid and Crookes, 2000). A border pixel has ground among its 4
+    neighbours, or its 8 for a `neighborhood` of 8. Raises `ValueError` for another number."""
+    if neighborhood != 4 and neighborhood != 8:
+        raise ValueError(f"neighborhood must be 4 or 8, not {neighborhood}")
+    return outline_length(image, neighborhood == 8)
+
+
+def _squares(image: Array[bool, 2]) -> Array[int, 1]:
+    """How many squares of 2 by 2 pixels there are of each of the 16 kinds, the picture taken with
+    ground around it. The kind counts 1 for the pixel below on the right, 2 for the one above it, 4
+    for the one on its left and 8 for the one across."""
+    rows, columns = image.shape
+    counts: Array[int, 1] = Array.zeros(16, dtype=int)
+    for i in range(rows + 1):
+        for j in range(columns + 1):
+            kind = 1 if i < rows and j < columns and image[i, j] else 0
+            kind += 2 if i > 0 and j < columns and image[i - 1, j] else 0
+            kind += 4 if i < rows and j > 0 and image[i, j - 1] else 0
+            kind += 8 if i > 0 and j > 0 and image[i - 1, j - 1] else 0
+            counts[kind] += 1
+    return counts
+
+
+def perimeter_crofton(image: Array[bool, 2], directions: int = 4) -> Raises[f64, ValueError]:
+    """The length of the outline of all the objects of a mask, holes included, by Crofton's
+    formula: from how often lines in 4 `directions`, or in 2, cross it. It is nearer to that of
+    the shape a mask was drawn from than `perimeter`, about 1 in 100 for a disc. Raises
+    `ValueError` for another number of directions."""
+    if directions != 2 and directions != 4:
+        raise ValueError(f"directions must be 2 or 4, not {directions}")
+    counts = _squares(image)
+    if directions == 2:
+        once = counts[1] + counts[5] + counts[8] + counts[12]
+        return f64(once) * pi / 2.0 + f64(counts[9] + counts[13]) * pi
+    root = sqrt(2.0)
+    total = f64(counts[1] + counts[5]) * (pi / 4.0 * (1.0 + 1.0 / root))
+    total += f64(counts[2] + counts[7] + counts[10] + counts[11]) * (pi / (4.0 * root))
+    total += f64(counts[3]) * (pi / (2.0 * root))
+    total += f64(counts[8] + counts[12]) * (pi / 4.0)
+    return total + f64(counts[9] + counts[13]) * (pi / 2.0)
+
+
+def euler_number(image: Array[bool, 2], connectivity: int = 2) -> Raises[int, ValueError]:
+    """The number of objects of a mask less the number of their holes. Pixels that touch at a
+    corner are one object for a `connectivity` of 2 and two for 1. Raises `ValueError` for another
+    `connectivity`."""
+    if connectivity != 1 and connectivity != 2:
+        raise ValueError(f"connectivity must be 1 or 2, not {connectivity}")
+    counts = _squares(image)
+    if connectivity == 1:
+        return counts[1] + counts[9] - counts[7]
+    return counts[8] - counts[6] - counts[14]
+
+
+def _line_places(
+    src: tuple[f64, f64], dst: tuple[f64, f64], linewidth: int,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The rows and the columns of the points of a line `linewidth` wide: a row for each step along
+    it and a column for each step across."""
+    if linewidth < 1:
+        raise ValueError(f"linewidth must be 1 or more, not {linewidth}")
+    down, along = dst[0] - src[0], dst[1] - src[1]
+    if not (abs(src[0]) + abs(src[1]) + abs(dst[0]) + abs(dst[1]) < 1.0e9):
+        raise ValueError("the ends of the line must be within a billion pixels")
+    length = int(ceil(hypot(down, along) + 1.0))
+    check_room(2 * length, linewidth, f"a line of {length} by {linewidth} points")
+    angle = atan2(down, along)
+    wide = f64(linewidth - 1) / 2.0
+    places: Array[f64, 3] = Array.zeros((2, length, linewidth))
+    for i in range(length):
+        part = f64(i) / f64(length - 1) if length > 1 else 0.0
+        last = i > 0 and i == length - 1
+        row = dst[0] if last else src[0] + part * down
+        column = dst[1] if last else src[1] + part * along
+        for k in range(linewidth):
+            aside = 2.0 * f64(k) / f64(linewidth - 1) - 1.0 if linewidth > 1 else 0.0
+            places[0, i, k] = row + aside * wide * cos(angle)
+            places[1, i, k] = column - aside * wide * sin(angle)
+    return places
+
+
+def _edges(mode: str) -> str:
+    """The name `ndimage` has for what scikit-image does past the edges for `mode`."""
+    return f"grid-{mode}" if mode == "constant" or mode == "wrap" else mode.copy()
+
+
+def _means(values: Array[f64, 2]) -> Array[f64, 1]:
+    """The mean of each row."""
+    result: Array[f64, 1] = Array.zeros(values.shape[0])
+    for i in range(len(result)):
+        result[i] = values[i, :].sum() / f64(values.shape[1])
+    return result
+
+
+def profile_line(
+    image: Array[f64, 2], src: tuple[f64, f64], dst: tuple[f64, f64], linewidth: int = 1,
+    order: int = 1, mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """The brightness along the straight line from `src` to `dst`, each a row and a column, at
+    steps of about a pixel with both ends in it. With a `linewidth` each number is the mean of that
+    many points across the line. Between pixels the brightness is that of the spline of `order`, 0
+    to 5; past the edges the picture goes on by `mode`, `"constant"` for `cval`,
+    `"nearest"`, `"reflect"`, `"mirror"` or `"wrap"`, as `ndimage` does it.
+    Raises `ValueError` for a picture without a pixel, a `linewidth` below 1 and a line that is too
+    long, and `RuntimeError` for another `order` or `mode`."""
+    checked_pixels(image.shape[0], image.shape[1])
+    places = _line_places(src, dst, linewidth)
+    return _means(map_coordinates(
+        image, places, order=order, mode=_edges(mode), cval=cval, prefilter=order > 1,
+    ))
+
+
+def profile_line(
+    image: Array[u8, 2], src: tuple[f64, f64], dst: tuple[f64, f64], linewidth: int = 1,
+    order: int = 1, mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """The same for a picture of bytes, from 0 to 255. As in scikit-image each point is rounded to
+    a whole number before the mean is taken; give the picture as floats to keep the fractions."""
+    checked_pixels(image.shape[0], image.shape[1])
+    places = _line_places(src, dst, linewidth)
+    values = map_coordinates(
+        image.astype(f64), places, order=order, mode=_edges(mode), cval=cval, prefilter=order > 1,
+    )
+    for i in range(values.shape[0]):
+        for k in range(values.shape[1]):
+            values[i, k] = min(max(floor(values[i, k] + 0.5), 0.0), 255.0)
+    return _means(values)

@@ -1,4 +1,4 @@
-//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.47).
+//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.67).
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -67,6 +67,22 @@ fn laying_shapes_gives_scikit_images_results() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, include_str!("../fixtures/images/analysis_fits.txt"));
+    Ok(())
+}
+
+/// So do moments, outlines, brightness along a line, projections and deconvolution, as
+/// `record_analysis_measure.py` recorded it.
+#[test]
+fn measuring_and_projecting_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-measure",
+        include_str!("../fixtures/images/analysis_measure.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_measure.txt")
+    );
     Ok(())
 }
 
@@ -264,12 +280,27 @@ fn mistakes_in_finding_spots_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the functions for moments, outlines, lines, projections and deconvolution.
+#[test]
+fn mistakes_in_measuring_and_projecting_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-measure-errors",
+        include_str!("../fixtures/images/analysis_measure_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_measure_errors.txt")
+    );
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        8,
+        9,
     )
 }
