@@ -1,6 +1,6 @@
-//! The functions of `docs/reference/numpy-functions.md` (roadmap 1.14.47, 1.14.63 and 1.14.64),
-//! `Array.eye`, `Array.roll`, `Array.gradient` and the others: each prints what `NumPy` 2.5.5
-//! prints for the same arguments, the page's examples run, and arguments that cannot be are panics
+//! The functions of `docs/reference/numpy-functions.md` (roadmap 1.14.47 and 1.14.63 to
+//! 1.14.65), `Array.eye`, `Array.roll`, `Array.gradient` and the others: each prints what `NumPy`
+//! 2.5.5 prints for the same arguments, the page's examples run, and arguments that cannot be are panics
 //! with `NumPy`'s messages.
 
 use super::examples::prints;
@@ -71,7 +71,7 @@ fn the_examples_of_the_page_run() -> io::Result<()> {
             .collect()
     };
     let (programs, outputs) = (blocks("```python\n"), blocks("```text\n"));
-    assert_eq!((programs.len(), outputs.len()), (4, 4));
+    assert_eq!((programs.len(), outputs.len()), (5, 5));
     for (index, (program, output)) in programs.iter().zip(outputs).enumerate() {
         prints(&format!("numpy-functions-example-{index}"), program, output)?;
     }
@@ -81,7 +81,7 @@ fn the_examples_of_the_page_run() -> io::Result<()> {
 /// What `NumPy` raises an error for is a panic with its message.
 #[test]
 fn arguments_that_cannot_be_panic_as_numpy_raises() -> io::Result<()> {
-    for (name, call, message) in [
+    panics_with(&[
         (
             "gradient-short",
             "Array.gradient(a[:1])",
@@ -158,7 +158,40 @@ fn arguments_that_cannot_be_panic_as_numpy_raises() -> io::Result<()> {
             "Array.isclose(a, a[1:])",
             "isclose needs two arrays of the same shape",
         ),
-    ] {
+    ])
+}
+
+/// The same of the functions that add and leave out elements, `cross` and `geomspace`.
+#[test]
+fn elements_that_are_not_there_panic_as_numpy_raises() -> io::Result<()> {
+    panics_with(&[
+        (
+            "insert-place",
+            "Array.insert(a, 4, 1.0)",
+            "index 4 is out of bounds for axis 0 with size 3",
+        ),
+        (
+            "delete-place",
+            "Array.delete(Array.eye(2), 2, axis=1)",
+            "index 2 is out of bounds for axis 1 with size 2",
+        ),
+        (
+            "cross-length",
+            "Array.cross(a[:2], a)",
+            "3-dimensional vectors, but they are 2 and 3 dimensional instead.",
+        ),
+        (
+            "geomspace-zero",
+            "Array.geomspace(0.0, 1.0)",
+            "Geometric sequence cannot include zero",
+        ),
+    ])
+}
+
+/// Checks that a program with each `call`, of the array `a` of three numbers, panics with
+/// `message`; `name` is its package's.
+fn panics_with(cases: &[(&str, &str, &str)]) -> io::Result<()> {
+    for (name, call, message) in cases {
         let program =
             format!("def main() -> None:\n    a = Array([1.0, 2.0, 3.0])\n    print({call})\n");
         let directory = package(name, &[("main.byn", &program)])?;
