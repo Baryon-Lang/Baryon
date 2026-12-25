@@ -34,7 +34,7 @@ def uses(other: Array[str, 1], counts: Array[i64, 1]):
     names = Array(["a", "b"])
     grid: Array[str, 2] = Array(["a"])
     wrong: Array[str, 1] = Array([1.0])
-    names[0] = "q"
+    names[0] += "q"
     kept = names[0]
     part = names[Array([1.5])]
     both = names[0, 1]
@@ -42,7 +42,7 @@ def uses(other: Array[str, 1], counts: Array[i64, 1]):
     same = names == counts
     found = 5 in names
     total = names.sum()
-    shape = names.shape
+    turned = names.T
     least = min(names)
     print([names.copy()])
     text = f"{[names.copy()]}"
@@ -94,19 +94,19 @@ error: list items must share one type, found `str` and `f64`
 9 |     wrong: Array[str, 1] = Array([1.0])
   |                                   ^^^ a different type
 
-error: an element of an array of `str` cannot be assigned
+error: elements of an array of `str` can only be set by a plain `=`
   --> main.byn:10:5
    |
-10 |     names[0] = "q"
-   |     ^^^^^^^^ assigned here
-   = note: the elements are stored end to end, so changing one would move all that follow; set all that a mask chooses at once, `names[names == "old"] = "new"`, or build a new array from a list, `Array(words)`
+10 |     names[0] += "q"
+   |     ^^^^^^^^ changed here
+   = note: give each its whole text in a statement of its own, `names[0] = names[0] + "!"` or `names[mask] = "x"`
 
-error: a value cannot be moved out of an element
+error: `names[0]` belongs to `names`, so it cannot be moved out
   --> main.byn:11:12
    |
 11 |     kept = names[0]
    |            ^^^^^^^^ moved out of an element
-   = note: move a copy instead: `names[0].copy()`
+   = note: move a copy instead: `kept = names[0].copy()`
 
 error: `Array[str, 1]` cannot be indexed by `Array[f64, 1]`
   --> main.byn:12:12
@@ -127,7 +127,7 @@ error: `+` is not built for an array of `str` yet
    |
 14 |     joined = names + other
    |              ^^^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: `==` cannot compare `Array[str, 1]` and `Array[i64, 1]`
   --> main.byn:15:17
@@ -148,21 +148,21 @@ error: the method `sum` is not built for an array of `str` yet
    |
 17 |     total = names.sum()
    |             ^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
-error: `shape` is not built for an array of `str` yet
-  --> main.byn:18:13
+error: `T` is not built for an array of `str` yet
+  --> main.byn:18:14
    |
-18 |     shape = names.shape
-   |             ^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+18 |     turned = names.T
+   |              ^^^^^^^ an array of `str`
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: `min` is not built for an array of `str` yet
   --> main.byn:19:17
    |
 19 |     least = min(names)
    |                 ^^^^^ an array of `str`
-   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: a value that holds an array of `str` cannot be shown yet
   --> main.byn:20:11
@@ -206,7 +206,7 @@ error: `names` was moved
    |
 25 |     moved = names
    |             ----- `names` moved here
-   = note: to keep both, move a copy: `names.copy()`"#;
+   = note: a value has one owner, so once it is moved `names` no longer holds it; to keep both, move a copy: `moved = names.copy()`"#;
 
 /// A text array is built from a list of `str`, counted, indexed, looped over, copied,
 /// sliced and chosen from by a mask or by positions, the new arrays kept, without a
@@ -242,25 +242,25 @@ fn an_element_cannot_be_changed_in_place() {
     assert_eq!(
         check_one(program),
         "\
-error: an element of an array of `str` cannot be assigned
+error: elements of an array of `str` can only be set by a plain `=`
  --> main.byn:3:5
   |
 3 |     words[0] += \"!\"
-  |     ^^^^^^^^ assigned here
-  = note: the elements are stored end to end, so changing one would move all that follow; set all that a mask chooses at once, `names[names == \"old\"] = \"new\"`, or build a new array from a list, `Array(words)`
+  |     ^^^^^^^^ changed here
+  = note: give each its whole text in a statement of its own, `names[0] = names[0] + \"!\"` or `names[mask] = \"x\"`
 
-error: an element of an array of `str` cannot be assigned
+error: elements of an array of `str` can only be set by a plain `=`
  --> main.byn:5:5
   |
 5 |     gaps[0] += \"b\"
-  |     ^^^^^^^ assigned here
-  = note: the elements are stored end to end, so changing one would move all that follow; set all that a mask chooses at once, `names[names == \"old\"] = \"new\"`, or build a new array from a list, `Array(words)`
+  |     ^^^^^^^ changed here
+  = note: give each its whole text in a statement of its own, `names[0] = names[0] + \"!\"` or `names[mask] = \"x\"`
 
-error: elements of an array of `str` cannot be changed in place
+error: elements of an array of `str` can only be set by a plain `=`
  --> main.byn:6:5
   |
 6 |     words[words == \"world\"] += \"!\"
-  |     ^^^^^^^^^^^^^^^^^^^^^^^ assigned here
-  = note: give the elements a mask chooses one new text, `names[mask] = \"x\"`, or build a new array from a list, `Array(words)`"
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ changed here
+  = note: give each its whole text in a statement of its own, `names[0] = names[0] + \"!\"` or `names[mask] = \"x\"`"
     );
 }

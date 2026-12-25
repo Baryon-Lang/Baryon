@@ -24,6 +24,7 @@
 //! yet, and reported where it is written: a unit divided by a number or a quantity.
 
 use super::operator_methods::Operand;
+use super::quantities::equivalencies::measures_light;
 use super::{Body, numbers};
 use crate::units::holds_floats;
 use syntax::{NodeId, Operator};
@@ -347,13 +348,45 @@ impl<'db> Body<'db> {
     /// Reports two units of different kinds at `node`, naming both kinds.
     pub(super) fn different_kinds(&mut self, node: NodeId, unit: &Unit, target: &Unit) {
         let message = format!("`{unit}` and `{target}` are different kinds of unit");
-        let hint = format!(
-            "`{unit}` reduces to `{}` and `{target}` to `{}`",
-            unit.decomposed(),
-            target.decomposed()
-        );
+        let hint = if measures_light(unit) && measures_light(target) {
+            let name = target.to_string();
+            let name = Some(name.as_str()).filter(|name| name.chars().all(char::is_alphabetic));
+            format!(
+                "a wavelength, a frequency and an energy of light convert with \
+                 `.to(u.{}, equivalencies=u.spectral())`",
+                name.unwrap_or("nm")
+            )
+        } else {
+            format!(
+                "`{unit}` reduces to `{}` and `{target}` to `{}`",
+                unit.decomposed(),
+                target.decomposed()
+            )
+        };
         self.lowerer
             .error(node, &message, "cannot be converted", Some(&hint));
+    }
+
+    /// The type of the comparison `node` of two units with `==` or `!=`, a `bool` that lowering
+    /// writes from their types: whether one of either is one of the other, as `AstroPy` compares
+    /// them, so `u.J == u.N * u.m`. `None` for any other operator or operands.
+    pub(super) fn units_equal(
+        &mut self,
+        node: NodeId,
+        operator: Operator,
+        left: Operand<'db>,
+        right: Operand<'db>,
+    ) -> Option<Type<'db>> {
+        let question = match operator {
+            Operator::Equal => "Unit.equals",
+            Operator::NotEqual => "Unit.differs",
+            _ => return None,
+        };
+        let (Side::Unit(_), Side::Unit(_)) = (self.side(left.1), self.side(right.1)) else {
+            return None;
+        };
+        let answer = TypeKind::Primitive(Primitive::Bool);
+        Some(self.unit_answer(node, question, &[left.0, right.0], answer))
     }
 
     /// Checks the units of the comparison link `link` when either side is a quantity or a
@@ -403,7 +436,7 @@ impl<'db> Body<'db> {
                     link,
                     &message,
                     "not two quantities",
-                    Some("two quantities of one kind compare; a unit's own value does not"),
+                    Some("two quantities of one kind compare, and two units with `==` or `!=`"),
                 );
                 Some((unknown, unknown, unknown))
             }

@@ -36,16 +36,18 @@ def decode_stream(data: Array[u8, 1], wbits: int, output: InOut[_Output]) -> int
     return _zlib_stream(data, window, output)
 
 
-def first_bytes(data: Array[u8, 1], size: int) -> tuple[Array[u8, 1], int]:
-    """The first `size` bytes that the zlib stream at the start of `data` holds, fewer when it is
-    shorter, and an error code for `message`, 0 for none. What follows them is not decoded, so its
-    checksum is not checked either.
+def first_bytes(
+    data: Array[u8, 1], size: int, gzip: bool = False
+) -> tuple[Array[u8, 1], int]:
+    """The first `size` bytes that the zlib stream, or for `gzip` the gzip member, at the start of
+    `data` holds, fewer when it is shorter, and an error code for `message`, 0 for none. What
+    follows them is not decoded, so its checksum is not checked either.
 
     For a file that says how much its stream holds: a small stream can hold 1,032 times its own
     size, and `decompress` gives all of it. Never reserves more than `size` bytes, nor much more
     than twice what it decodes."""
     output = _Output(Array.zeros(min(size, 4 * len(data) + 64), u8), 0, size)
-    error = _zlib_stream(data, 0, output)
+    error = _gzip_member(data, output) if gzip else _zlib_stream(data, 0, output)
     if error == _FULL:
         error = 0
     if output.length == len(output.data):

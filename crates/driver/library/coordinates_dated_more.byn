@@ -51,16 +51,17 @@ from astrobaryon_frames_dated import aticq, plus, scaled
 from coordinates_apparent import apparent_from_icrs, apparent_to_icrs, is_apparent
 from coordinates_apparent import move_apparent
 from coordinates_dated import DatedFrame, gcrs_at_time_of, gcrs_frame_in, same_frame
+from coordinates_dated import seen_from
 from coordinates_dated_paths import Held, between, cirs_at_time, distance_in_au, from_icrs
 from coordinates_dated_paths import held_angles, held_at_vector, held_radians, in_unit_of
 from coordinates_dated_paths import is_direction, position_vector, to_icrs
 from coordinates_frames import GALACTOCENTRIC_FRAME, GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME
 from coordinates_frames import HCRS_FRAME, ITRS_FRAME
-from coordinates_frames import HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, PRECESSED_FRAME
-from coordinates_frames import is_geocentric, is_heliocentric
-from coordinates_frames_more import icrs_to_true_ecliptic
+from coordinates_frames import HELIO_IAU76_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME
+from coordinates_frames import PRECESSED_FRAME, is_geocentric, is_heliocentric
+from coordinates_frames_more import icrs_to_iau76_ecliptic, icrs_to_true_ecliptic
 from coordinates_lengths import LENGTH_AU, LENGTH_KM, LENGTH_KPC, length_factor
-from erfa import ErfaError, Mat3, Vec3, fw2m, ir, pfw06, rxp, s2p, tr, trxp
+from erfa import ErfaError, Mat3, PV, Vec3, fw2m, ir, pfw06, rxp, s2p, tr, trxp
 from math import isnan, nan
 
 
@@ -70,8 +71,9 @@ def is_dated_more(code: int) -> bool:
 
 
 def has_frame_equinox(code: int) -> bool:
-    """Whether the frame numbered `code`, one of this module's, has an equinox: all but HCRS."""
-    return is_dated_more(code) and code != HCRS_FRAME
+    """Whether the frame numbered `code`, one of this module's, has an equinox: all but HCRS and
+    `HeliocentricEclipticIAU76`."""
+    return is_dated_more(code) and code != HCRS_FRAME and code != HELIO_IAU76_FRAME
 
 
 def default_obstime() -> Time[f64]:
@@ -82,7 +84,7 @@ def default_obstime() -> Time[f64]:
     except ValueError as error:
         assert False, error.message
     assert time is not None
-    time.format_code = JYEAR_STR
+    time._format_code = JYEAR_STR
     return time
 
 
@@ -101,12 +103,15 @@ def made_frame(
 def _rotation(code: int, equinox1: f64, equinox2: f64) -> Mat3:
     """The turn from the ICRS or GCRS axes to the axes of the frame numbered `code` at the
     equinox `equinox1 + equinox2` (TT): ERFA's `ecm06` for a mean ecliptic, AstroPy's
-    `_true_ecliptic_rotation_matrix` for a true one, and `fw2m` of `pfw06`, AstroPy's
+    `_true_ecliptic_rotation_matrix` for a true one, the obliquity alone for
+    `HeliocentricEclipticIAU76`, and `fw2m` of `pfw06`, AstroPy's
     `gcrs_precession_mat`, for `PrecessedGeocentric`; none for HCRS."""
     if code == HELIO_MEAN_FRAME or code == GEO_MEAN_FRAME:
         return icrs_to_mean_ecliptic(equinox1, equinox2)
     if code == HELIO_TRUE_FRAME or code == GEO_TRUE_FRAME:
         return icrs_to_true_ecliptic(equinox1, equinox2)
+    if code == HELIO_IAU76_FRAME:
+        return icrs_to_iau76_ecliptic()
     if code == PRECESSED_FRAME:
         gamb, phib, psib, epsa = pfw06(equinox1, equinox2)
         return fw2m(gamb, phib, psib, epsa)
@@ -137,8 +142,8 @@ def more_frame_in(
     out.code = code
     out.turn = _rotation(code, equinox[0], equinox[1])
     if has_frame_equinox(code):
-        out.equinox1 = equinox[0]
-        out.equinox2 = equinox[1]
+        out._equinox1 = equinox[0]
+        out._equinox2 = equinox[1]
     if is_heliocentric(code):
         tdb = obstime.tdb
         try:
@@ -149,13 +154,20 @@ def more_frame_in(
     return out
 
 
+def observed_from(frame: DatedFrame, observer: PV) -> DatedFrame:
+    """`frame`, one of this module's, seen from `observer`, a coordinate's from
+    `get_body`, when it is `PrecessedGeocentric`, the one of them with an `obsgeoloc`."""
+    return seen_from(frame, observer) if frame.code == PRECESSED_FRAME else frame
+
+
 def gcrs_part(frame: DatedFrame) -> DatedFrame:
-    """The GCRS at the time of `frame`, one of this module's, at the Earth's centre."""
+    """The GCRS at the time of `frame`, one of this module's: seen from the Earth's centre, or
+    for `PrecessedGeocentric` from its observer (`seen_from`)."""
     out = frame
     out.code = GCRS_FRAME
     out.turn = ir()
-    out.equinox1 = 0.0
-    out.equinox2 = 0.0
+    out._equinox1 = 0.0
+    out._equinox2 = 0.0
     out.offset = Vec3.zeros()
     out.offset_unit = LENGTH_AU
     return out
@@ -165,7 +177,7 @@ def same_moment(a: DatedFrame, b: DatedFrame) -> bool:
     """Whether two frames are at one time, in one scale."""
     return (
         a.obstime.jd1 == b.obstime.jd1 and a.obstime.jd2 == b.obstime.jd2
-        and a.obstime.scale_code == b.obstime.scale_code
+        and a.obstime._scale_code == b.obstime._scale_code
     )
 
 

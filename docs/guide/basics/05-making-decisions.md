@@ -168,7 +168,7 @@ error: `or` needs `bool` operands, found `str`
   |
 3 |     if color == "red" or "blue":
   |                          ^^^^^^ not a `bool`
-  = note: compare explicitly, such as `n != 0` or `x is not None`
+  = note: write the whole question again: `color == "blue"`
 
 checked 1 file(s): 1 error(s)
 ```
@@ -245,7 +245,7 @@ value before the `if`.
 
 ## Choosing from a list of cases
 
-When one number decides between many possibilities, `match` is easier to read than a tall stack of
+When one value decides between many possibilities, `match` is easier to read than a tall stack of
 `elif`:
 
 File `days/main.byn`:
@@ -273,9 +273,9 @@ the compiler insists that every possible value is covered, one way or another.
 
 > **In Python**
 >
-> Python has had `match` since version 3.10, written the same way. There it also works on text,
-> which Baryon does not build yet. Python does not check that the cases cover everything. A value
-> that no case mentions passes through in silence.
+> Python has had `match` since version 3.10, written the same way.
+> Python does not check that the cases cover everything. A value that no case mentions passes
+> through in silence.
 
 ## Choosing a value
 
@@ -307,46 +307,54 @@ anything longer, use a full `if`.
 File `close/main.byn`:
 
 ```python
+from math import isclose
+
+
 def main():
     total = 0.1 + 0.2
     print(total == 0.3)
-    print(abs(total - 0.3) < 0.000001)
+    print(isclose(total, 0.3))
+    print(isclose(149.6, 150.0, abs_tol=0.5))
 ```
 
 ```text
 $ baryon run close
 False
 True
+True
 ```
 
-**Discussion.** `abs(total - 0.3)` is the distance between the two numbers, without its sign. You
-choose the limit, and it depends on what you measure. For lengths in meters, a millionth is thinner
-than a hair. For distances between stars in kilometers, a million would be close.
+**Discussion.** `isclose` forgives a difference in the tenth digit or later, which is all that
+rounding does in a short calculation. Measurements need more room. With `abs_tol` you choose the
+largest difference that still counts as close, and it depends on what you measure. For lengths in
+meters, a millionth is thinner than a hair. For distances between stars in kilometers, a million
+would be close. When you compare with 0, always give `abs_tol`, because no other number shares any
+digits with 0.
 
 > **In Python**
 >
-> Python has a ready-made function for this, `math.isclose`. The line with `abs` works there too.
+> `math.isclose` is the same function, with the same limits.
 
 ## How do I check what a person typed?
 
 **Problem.** The program offers a few choices, and people type all sorts of things.
 
-**Solution.** Clean the answer, then ask whether it is `in` a list of the answers you accept. Let
-the last `else` catch everything you did not expect:
+**Solution.** Clean the answer, then `match` it. Let `case _` catch everything you did not expect:
 
 File `menu/main.byn`:
 
 ```python
 def main() -> Raises[None, EOFError]:
     answer = input("Save, load or quit? ").strip().lower()
-    if answer in ["save", "s"]:
-        print("Saving.")
-    elif answer in ["load", "l"]:
-        print("Loading.")
-    elif answer in ["quit", "q"]:
-        print("Goodbye.")
-    else:
-        print(f"I do not know how to '{answer}'.")
+    match answer:
+        case "save" | "s":
+            print("Saving.")
+        case "load" | "l":
+            print("Loading.")
+        case "quit" | "q":
+            print("Goodbye.")
+        case _:
+            print(f"I do not know how to '{answer}'.")
 ```
 
 Type `S` when the program asks:
@@ -365,8 +373,8 @@ Save, load or quit? dance
 I do not know how to 'dance'.
 ```
 
-**Discussion.** `answer in ["save", "s"]` is a shorter way to write
-`answer == "save" or answer == "s"`. Square brackets make a list, the subject of chapter 8.
+**Discussion.** To ask about one pair of answers only, `answer in ["save", "s"]` is a shorter way to
+write `answer == "save" or answer == "s"`. Square brackets make a list, the subject of chapter 8.
 Repeating what was typed, in quotes, helps the reader see their own slip. When the answer should be
 a number, turning it into one can fail, and chapter 12 shows how to catch that and ask again.
 

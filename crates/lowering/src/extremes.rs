@@ -1,6 +1,6 @@
 //! The smallest and largest element of an array or a list of numbers: `a.min()`, `a.max()`,
 //! `min(a)` and `max(a)` (language reference, "Methods" in the arrays chapter). Along one axis
-//! they are in the `axes` module, which shares [`Builder::keep_extreme`].
+//! they are in the `axis_extremes` module, which shares the scan of a row.
 //!
 //! The scan keeps the best element so far. For floats, one that decides at each element whether
 //! to replace it cannot take several elements at a time: a NaN and the sign of a zero make the
@@ -14,6 +14,8 @@
 //! 3. Where the order matters, after a NaN or when the answer is a zero, the elements are scanned
 //!    one by one, so the result has the bits of the plain scan.
 //!
+//! After a NaN the rest of the row is not read, since the answer is NaN whatever it holds.
+//!
 //! A row shorter than a stretch starts at step 2, and one shorter than [`SHORT`], or a `Fixed`
 //! array, is only scanned.
 //!
@@ -26,7 +28,7 @@ use mir::{
     Place, Projection, Rvalue, TerminatorKind,
 };
 use syntax::NodeId;
-use types::{Primitive, TypeKind};
+use types::{Primitive, Type, TypeKind};
 
 /// How many elements of a row are asked about at once. Measured from 64 to 1,024: an array of a
 /// few hundred elements gains most from short stretches, since fewer of its elements are searched,
@@ -41,7 +43,7 @@ const SHORT: i128 = 8;
 
 /// A scan in progress: the array, the best element so far, the comparison that replaces it with
 /// whether the elements are floats, and the locals [`Builder::keep_extreme`] works in.
-type Scan<'a, 'db> = (
+pub(crate) type Scan<'a, 'db> = (
     &'a Place,
     Local,
     (BinaryOperator, bool),
@@ -68,10 +70,28 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self.ty(array);
+        let source = self.borrow(array);
+        self.extreme_in(place, smallest, (source, ty), node);
+    }
+
+    /// [`array_extreme`](Self::array_extreme) of the array or list at `source`, of type `ty`.
+    pub(crate) fn extreme_in(
+        &mut self,
+        place: Place,
+        smallest: bool,
+        (source, ty): (Place, Type<'db>),
+        node: NodeId,
+    ) {
         let (element, rank, list) = match ty.kind(self.db) {
             TypeKind::List(element) => (*element, 1, true),
             _ => (self.element(ty), self.rank(ty), false),
         };
+        if let Some(dated) = self.dated(element)
+            && rank == 1
+            && !list
+        {
+            return self.dated_extreme(place, smallest, (source, ty, dated), node);
+        }
         let float = self.is_float(element) || self.is_float_parameter(element);
         if !float && !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
             let name = if smallest { "min" } else { "max" };
@@ -81,7 +101,6 @@ impl<'db> Builder<'db> {
                 &format!("`{name}` of {sequence} whose elements are not numbers"),
             );
         }
-        let source = self.borrow(array);
         let number = matches!(
             element.kind(self.db),
             TypeKind::Primitive(Primitive::Float(_) | Primitive::Integer(_))
@@ -110,13 +129,7 @@ impl<'db> Builder<'db> {
             self.temporary(self.boolean_type(), node),
         );
         let scan = (&source, best, (test, float), scratch);
-        let wide = matches!(
-            element.kind(self.db),
-            TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() == 64
-        );
-        let fixed = matches!(ty.kind(self.db), TypeKind::Fixed { .. });
-        // A row whose element type is a type parameter is scanned one by one.
-        let stretches = (self.is_float(element) || wide) && !fixed;
+        let stretches = self.has_stretches(ty, element);
         match lengths.split_last() {
             Some((row, outer)) if stretches => {
                 self.loop_nest(outer, &mut Vec::new(), node, &mut |builder, indices| {
@@ -131,6 +144,19 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Use(Operand::Copy(Place::from(best))), node);
     }
 
+    /// Whether a row of an array of type `ty`, with elements of type `element`, is scanned a
+    /// stretch at a time: one of floats, a type parameter that stands for a float type among
+    /// them, or of 64-bit integers, unless the array is `Fixed`.
+    pub(crate) fn has_stretches(&self, ty: Type<'db>, element: Type<'db>) -> bool {
+        let wide = matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() == 64
+        );
+        let fixed = matches!(ty.kind(self.db), TypeKind::Fixed { .. });
+        let float = self.is_float(element) || self.is_float_parameter(element);
+        (float || wide) && !fixed
+    }
+
     /// The `smallest` or largest element of a whole-array expression that has just been computed
     /// into the temporary `source`, with elements of type `element`, into `place`: a call of
     /// [`Builtin::Min`] or [`Builtin::Max`] and a drop of `source` right after it, the shape array
@@ -139,7 +165,7 @@ impl<'db> Builder<'db> {
     fn expression_extreme(
         &mut self,
         place: Place,
-        (source, element, smallest): (&Place, types::Type<'db>, bool),
+        (source, element, smallest): (&Place, Type<'db>, bool),
         node: NodeId,
     ) {
         let best = self.temporary(element, node);
@@ -209,7 +235,7 @@ impl<'db> Builder<'db> {
 
     /// Takes the row of `length` elements at the `outer` indices into the best element of `scan`,
     /// a stretch at a time (the module documentation).
-    fn extreme_of_row(
+    pub(crate) fn extreme_of_row(
         &mut self,
         (source, best, (test, float), scratch): Scan<'_, 'db>,
         outer: &[Local],
@@ -279,7 +305,15 @@ impl<'db> Builder<'db> {
         self.start(search);
         let row = (&element as &dyn Fn(Local) -> Place, best, (test, float));
         self.search_stretch(row, scratch, (first, stop), node);
-        self.terminate(TerminatorKind::Goto(next), node);
+        if float {
+            // Nothing replaces a NaN but another, so the rest of the row changes nothing.
+            let missing = self.temporary(self.boolean_type(), node);
+            let unequal = Rvalue::Binary(BinaryOperator::NotEqual, copy(best), copy(best));
+            self.assign(Place::from(missing), unequal, node);
+            self.branch(copy(missing), (end, next), node);
+        } else {
+            self.terminate(TerminatorKind::Goto(next), node);
+        }
 
         self.start(next);
         self.assign(Place::from(first), Rvalue::Use(copy(stop)), node);
@@ -426,7 +460,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Runs `each` with an index that counts from `first` up to `stop`, not included, by `stride`.
-    fn stretch_loop(
+    pub(crate) fn stretch_loop(
         &mut self,
         (first, stop, stride): (Local, Local, i128),
         node: NodeId,
@@ -455,7 +489,7 @@ impl<'db> Builder<'db> {
 
     /// Ends the block with a branch to the first of `targets` when `left test right` holds, else
     /// to the second.
-    fn branch_if(
+    pub(crate) fn branch_if(
         &mut self,
         (test, left, right): (BinaryOperator, Operand<'db>, &Operand<'db>),
         targets: (BlockId, BlockId),

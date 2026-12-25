@@ -104,7 +104,13 @@ def main():
 - `resized(image=row, width=2)` is an error, "`image` of `resized` is passed by position only", so
   the name can change later without breaking a program that calls the function.
 - `resized(row, 2, True)` is an error, "`smooth` of `resized` is passed by name only", so a call
-  shows what the `True` is for. A parameter after `*` needs no default.
+  shows what the `True` is for. A parameter after `*` needs no default. The error shows the call
+  with the name put in: write `resized(row, 2, smooth=True)`.
+- A library function that leaves out an argument of the Python function it follows takes the ones
+  after it by name only, so a call copied from Python never means something else. In SciPy's
+  `cumulative_trapezoid(y, x, 1.0, 0)` the 0 is the axis, and here it is an error that shows
+  `cumulative_trapezoid(y, x, 1.0, initial=0)`
+  ([decision 0123](../decisions/0123-arguments-after-a-left-out-one.md)).
 - Methods follow the same rule. A method that implements a trait's must take every call the
   trait's takes, so one with a parameter after `*` needs the `*` in the trait too.
 - A call of a [function kept as a value](#functions-as-arguments) passes every argument by position.
@@ -202,13 +208,23 @@ def main() -> Raises[None, ValueError | IntegrationError]:
   `lambda w: w.copy()`.
 - **An error** the expression raises goes through the call when the `Callable` declares it,
   `Raises[f64, ValueError]`, as a named function's does.
+- **Overloads** that take different functions are told apart by what the lambda gives, as
+  [Overloaded functions and methods](overloads.md) says.
 - **Cost:** what a named function costs there. The call is direct, and the compiler writes a small
   lambda into the loop that calls it. A lambda that reads variables is passed them by reference; one
   that reads none is passed nothing.
 
+A lambda may read a variable that holds a function, so a function turns the one it was given into
+the shape another call wants. The call of `model` below is as direct as the rest:
+
+```python
+def misfit(model: Callable[[f64, f64], f64], xs: list[f64], ys: list[f64], slope: f64) -> f64:
+    return total(xs, ys, lambda x, y: (model(x, slope) - y) ** 2)
+```
+
 Not built yet, each an error that says so: a lambda inside a `prange` or `simd` loop, one that reads
-a variable holding a function or the struct an `__init__` is building, one that is itself given a
-function, and one in the default of a parameter or a field.
+the struct an `__init__` is building or a tuple of functions, one that is itself given a function,
+and one in the default of a parameter or a field.
 
 ### A function with defaulted extra parameters
 
@@ -237,6 +253,8 @@ with such a `Callable`, the call `f(a)` is `com(a)`.
 
 A function that can raise fits a `Callable` that raises the same, `Callable[[f64], Raises[f64,
 ValueError]]`, and an error in one of the defaults reaches the caller as the function's own do.
+It does not fit a `Callable` that says nothing of errors, `Callable[[f64], T]` with a type
+parameter `T` included: `T` stands for the value alone.
 
 The parameters left out must not be `InOut`, since the caller could never see the change, and a
 generic function passed with its type arguments written (decision 0092) must take exactly the

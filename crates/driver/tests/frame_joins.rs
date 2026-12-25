@@ -70,19 +70,20 @@ error: expected `i64`, found `DataFrame[symbol: i64, lot: i32, price_x: f64, pri
 
 /// `merge` without the other frame or without `on=`, with an argument it does not have, with
 /// something that is no frame, and with a `how` that names no join or is not a string
-/// literal are each reported, and an outer join's columns that are no keys may hold `None`.
+/// literal are each reported, the note naming the columns that could be keys (`day` has another
+/// type in each frame), and an outer join's columns that are no keys may hold `None`.
 #[test]
 fn merge_arguments_in_another_form_are_reported() {
     let program = r#"
 class Trade(Struct):
     symbol: i64
     price: f64
-    volume: i64
+    day: i64
 
 
 class Listing(Struct):
     symbol: i64
-    lot: i32
+    day: i32
     price: f64
 
 
@@ -124,21 +125,21 @@ error: `merge` joins two `DataFrame`s, found `Array[f64, 1]`
 17 |     d = trades.merge(trades.price, on="symbol")
    |                      ^^^^^^^^^^^^ not a `DataFrame`
 
-error: `how` is `"inner"`, `"left"`, `"right"` or `"outer"`, written as a string literal
+error: `how` is `"inner"`, `"left"`, `"right"`, `"outer"`, `"left_anti"`, `"right_anti"` or `"cross"`, written as a string literal
   --> main.byn:18:49
    |
 18 |     e = trades.merge(listings, on="symbol", how="sideways")
    |                                                 ^^^^^^^^^^ not a join
    = note: the result's type depends on it, so it must be known when compiling
 
-error: `how` is `"inner"`, `"left"`, `"right"` or `"outer"`, written as a string literal
+error: `how` is `"inner"`, `"left"`, `"right"`, `"outer"`, `"left_anti"`, `"right_anti"` or `"cross"`, written as a string literal
   --> main.byn:19:49
    |
 19 |     f = trades.merge(listings, on="symbol", how=name)
    |                                                 ^^^^ not a join
    = note: the result's type depends on it, so it must be known when compiling
 
-error: expected `i64`, found `DataFrame[symbol: i64, price_x: f64 | None, volume: i64 | None, lot: i32 | None, price_y: f64 | None]`
+error: expected `i64`, found `DataFrame[symbol: i64, price_x: f64 | None, day_x: i64 | None, day_y: i32 | None, price_y: f64 | None]`
   --> main.byn:20:14
    |
 20 |     g: int = trades.merge(listings, on="symbol", how="outer")
@@ -171,6 +172,12 @@ def joining(trades: DataFrame[Trade], listings: DataFrame[Listing], name: str):
     d = trades.merge(wide, on="symbol")
     named = listings.copy().rename(columns={"lot": "price_x"})
     e = trades.merge(named, on="symbol")
+    f = trades.merge(listings, on="symbol", indicator=name)
+    g = trades.merge(listings, on="symbol", indicator="lot")
+    h = trades.merge(listings, on="symbol", how="cross")
+    i = trades.merge(listings, on="symbol", validate="1-1")
+    j = trades.merge(listings, how="cross", validate="1:1")
+    k = trades.merge(listings, on="symbol", validate="1:1")
 "#;
     assert_eq!(
         check_one(program),
@@ -206,6 +213,47 @@ error: the joined frame would have two columns named `price_x`
    |
 20 |     e = trades.merge(named, on="symbol")
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ one name for two columns
-   = note: give `merge` two different `suffixes=`, or rename one of them first, with `rename(columns={...})`"#
+   = note: give `merge` two different `suffixes=`, or rename one of them first, with `rename(columns={...})`
+
+error: `indicator` is `True`, `False` or the new column's name, a string literal
+  --> main.byn:21:55
+   |
+21 |     f = trades.merge(listings, on="symbol", indicator=name)
+   |                                                       ^^^^ not known when compiling
+   = note: the joined frame's columns depend on it, so it must be known when compiling
+
+error: the joined frame would have two columns named `lot`
+  --> main.byn:22:9
+   |
+22 |     g = trades.merge(listings, on="symbol", indicator="lot")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ one name for two columns
+   = note: give `merge` two different `suffixes=`, or rename one of them first, with `rename(columns={...})`
+
+error: `how="cross"` pairs every row with every row, so it takes no key
+  --> main.byn:23:35
+   |
+23 |     h = trades.merge(listings, on="symbol", how="cross")
+   |                                   ^^^^^^^^ a key
+   = note: leave the key out, or join on it with another `how`
+
+error: `validate` is `"one_to_one"`, `"one_to_many"`, `"many_to_one"` or `"many_to_many"`, written as a string literal
+  --> main.byn:24:54
+   |
+24 |     i = trades.merge(listings, on="symbol", validate="1-1")
+   |                                                      ^^^^^ not a rule for the keys
+   = note: or in short `"1:1"`, `"1:m"`, `"m:1"` or `"m:m"`
+
+error: `validate` is about the keys, and `how="cross"` has none
+  --> main.byn:25:54
+   |
+25 |     j = trades.merge(listings, how="cross", validate="1:1")
+   |                                                      ^^^^^ no keys
+
+error: `trades.merge` can fail with `ValueError`, which is not handled here
+  --> main.byn:26:9
+   |
+26 |     k = trades.merge(listings, on="symbol", validate="1:1")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"#
     );
 }

@@ -7,8 +7,9 @@ and of sky positions (roadmap 4.2.6.7, 4.2.6.11 and 4.2.6.14): `Table.read("star
 rules of [`Table.read`](astrobaryon-table.md#tableread) hold: the struct chooses the columns by name and
 the file's unit is converted to the field's.
 
-- **The table read is the file's first**, as in AstroPy. An ASCII table and a compressed file, `.gz`,
-  are not read yet.
+- **The table read is the file's first**, as in AstroPy, unless [`hdu=`](#files-of-several-tables)
+  chooses another. It may be an [ASCII table](fits-tables.md#ascii-tables).
+  A gzipped file, `.fits.gz`, [is](data-files.md#gzipped-files), and is not written yet.
 - **A column's unit is its `TUNITn` card**, `erg s-1 cm-2`. A blank card is no unit, and a field
   `Quantity[u.dimensionless_unscaled]` reads a column without one, since FITS cannot say that a
   number has none.
@@ -25,6 +26,36 @@ the file's unit is converted to the field's.
   `10**5 Pa`, `micron` as `um`. A unit it cannot write is a `ValueError`: `u.electron`, which has no
   name there, or a week, 7 days, since a FITS unit's number is a power of 10. AstroPy warns of the
   first and leaves the unit out.
+
+## Files of several tables
+
+Archives put several tables in one file, each in an HDU of its own. `hdu=` of `Table.read` and
+`Table.info` chooses one, as in AstroPy (roadmap 4.2.6.23): by its number, the file's first HDU being 0,
+or by its name, the card `EXTNAME`, in small letters or capitals. A number below 0 counts from the
+file's end, -1 being the last, as in [`fits.getdata`](fits-tables.md), which AstroPy's `Table.read` does not take. The number or the
+name may be one that the program works out. `fits.info(path)` lists them.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    id: int
+    width: Quantity[u.arcsec]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    print(Table.info("survey.fits", hdu="STARS"))
+    stars: DataFrame[Star] = Table.read("survey.fits", hdu="STARS")
+    last: DataFrame[Star] = Table.read("survey.fits", hdu=-1)
+    print(len(stars), len(last))
+```
+
+An HDU that is not a binary table, or that the file does not have, is an error: `ValueError`, or
+`OSError` for a number past the file's end. So is `hdu=` for a file that is not FITS. When a file has only one
+table, AstroPy 8.0.3 reads that one whatever `hdu=` says, with a warning that this will be an error in a
+later version.
 
 ## Times in FITS files
 
@@ -47,36 +78,57 @@ Files that other programs wrote are read by the same rules as AstroPy's:
 - **`TRPOSn`, the place the times are for**, such as `BARYCENTER`, is not kept by a `Time`. `Table.info`
   lists it with the file's notes.
 
-These columns are read as numbers with their unit, not as a `Time`, and `Table.info` lists their
-`TCTYPn` with the notes:
+### Times that count from a date
 
-- Times counted from a date in the header, a `MJDREF` other than 0, `MJDREFI` or `DATEREF`, as X-ray
-  telescopes write them. The program below makes times of them. AstroPy adds a `MJDREF` and overlooks a
-  `MJDREFI`, which gives wrong dates.
-- Times in another unit than days, and in the scale `GPS`.
-- Times at a place on Earth, `TOPOCENTER` with the place in `OBSGEO-X`, which a column does not hold.
-  Two numbers in each row are an error then.
-
-This makes times of seconds that count from the Modified Julian date 50814:
+X-ray and gamma-ray telescopes write the seconds since a date that the header gives. A field that is a
+`Time` reads them as times (roadmap 4.2.6.25), and a `Quantity` reads the same column as seconds:
 
 ```python
-from astrobaryon import units as u
 from astrobaryon.table import Table
 from astrobaryon.time import Time
 
 
 class Event(Struct):
-    time: Quantity[u.s]
+    time: Time
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    events: DataFrame[Event] = Table.read("events.fits")
-    days = events.time.to(u.day).value
-    start = Array.fill((len(days),), 50814.0)
-    print(Time(start, days, format="mjd", scale="tt").iso)
+    events: DataFrame[Event] = Table.read("events.fits", columns={"time": "TIME"})
+    print(events.time.iso[0], events.time.scale)
 ```
 
-A missing time is an error that names its row, since a `Time` cannot be missing.
+- **The date** is `MJDREF`, or the sum of `MJDREFI` and `MJDREFF`; without those `JDREF`, `JDREFI` and
+  `JDREFF`; without those the text in `DATEREF`. This is the order of the FITS standard.
+- **The unit** is the column's `TCUNIn` or `TUNITn`, or else the table's `TIMEUNIT`: `s`, `min`, `h` or `d`.
+  Numbers without any of these stay numbers: AstroPy would count days, and the standard seconds.
+- **The scale** is the column's `TCTYPn`, or else the table's `TIMESYS`, or UTC when it has neither, as the
+  standard says. In UTC a day with a leap second is a second longer.
+- **`TIMEOFFS`**, or in a file without it `TIMEZERO`, or `TIMEZERI` and `TIMEZERF`, is added to every
+  time, in the unit `TIMEUNIT`, or seconds.
+- **Any column that counts in a unit of time** can be read so, such as `START` and `STOP` of a table of good
+  time intervals. The header does not say which columns are dates and which are lengths of time, like an
+  exposure, so the field's type decides.
+
+Each time is the date plus an interval, with the bits of AstroPy's `Time(...) + TimeDelta(...)`. AstroPy's
+own `Table.read(path, astropy_native=True)` adds a `MJDREF`, and overlooks `MJDREFI`, `TIMEOFFS` and
+`TIMEZERO`, which gives wrong dates without an error.
+
+### Columns that stay numbers
+
+These columns are read as numbers with their unit, not as a `Time`, and `Table.info` lists their
+`TCTYPn` with the notes:
+
+- Times that count in another unit than those above or in none, or in the scale `GPS`.
+- Seconds in a table whose header gives no date.
+- A column with a scale of its own, a `TSCALn`, a `TZEROn`, a `TCRVLn` other than 0 or a `TCDLTn` other
+  than 1.
+- Times at a place on Earth, `TOPOCENTER` with the place in `OBSGEO-X`, which a column does not hold.
+  Two numbers in each row are an error then.
+
+A missing time is an error that names its row, since a `Time` cannot be missing. So is a time that
+counts to a day no date can name, before 4800 BC or more than 2.7 million years from now, as a
+damaged row of 1e17 seconds does. AstroPy's `Time` holds such a day in TT and raises when its date is asked for;
+in UTC it raises at once.
 
 ## Positions in FITS files
 

@@ -7,7 +7,7 @@ use crate::Session;
 use database::{File, Package};
 use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, TypeDb, TypeKind};
+use types::{Declaration, Item, Type, TypeDb, TypeKind};
 
 /// One function to compile: the item, its symbol and the span of its name.
 #[derive(Clone, Debug, PartialEq, Eq, salsa::SalsaValue)]
@@ -200,6 +200,17 @@ fn defaulted(tree: &SyntaxTree, function: NodeId) -> impl Iterator<Item = NodeId
         .filter_map(|parameter| tree.child(parameter, Role::Name))
 }
 
+/// Whether a program or a test can start at a function with `signature`: it takes nothing and gives
+/// `None`, or `None` or an error.
+pub(super) fn can_start<'db>(database: &'db dyn TypeDb, signature: &types::Signature<'db>) -> bool {
+    let returns_none = match signature.returns.kind(database) {
+        TypeKind::None => true,
+        TypeKind::Fallible { value, .. } => matches!(value.kind(database), TypeKind::None),
+        _ => false,
+    };
+    signature.parameters.is_empty() && returns_none
+}
+
 /// Whether the function `item`, whose signature is `signature`, is compiled once per call's
 /// arguments, from the calls that reach it, rather than once on its own: it has type
 /// parameters, it is a method of a class that has them (roadmap 1.9.18), or it has a
@@ -228,6 +239,24 @@ pub(super) fn around_lambda<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Option
     let (function, _) = lowering::enclosing_function(tree, item.name(db))?;
     let name = tree.child(function, Role::Name)?;
     Some(Item::new(db, item.package(db), file, name))
+}
+
+/// The types of the `Callable` parameters that the lambda `item` of `function` reads, in order: the
+/// implicit type parameters of the lambda, after those of the function (decision 0026).
+pub(super) fn callables_read<'db>(
+    db: &'db dyn TypeDb,
+    function: Item<'db>,
+    item: Item<'db>,
+) -> Vec<Type<'db>> {
+    let lambda = db.body(function).expression(item.name(db));
+    match lambda.map(|ty| ty.kind(db)) {
+        Some(TypeKind::Function { captures, .. }) => captures
+            .iter()
+            .copied()
+            .filter(|ty| matches!(ty.kind(db), TypeKind::Callable { .. }))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// The position of the lambda `item` among those of the function around it, from 1, which its

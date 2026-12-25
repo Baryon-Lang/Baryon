@@ -36,7 +36,7 @@ def _pair(width: int | None) -> tuple[int, int] | None:
 def find_peaks(
     data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None,
 ) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
     """The local peaks of `data` above `threshold`, as Photutils' `find_peaks`: each pixel that
@@ -44,7 +44,7 @@ def find_peaks(
     `footprint` about it, and is above `threshold`. Past the image counts as 0.
 
     `mask` marks pixels to leave out, True where left out; they and NaN pixels are set to the
-    smallest other pixel first, so they neither are peaks nor hide one. `border_width` leaves
+    smallest other pixel first, so they neither are peaks nor hide one. `border` leaves
     out that many rows and columns at each edge. `n_peaks` keeps only that many, the largest.
     With `min_separation`, the neighbourhood is instead the circle of that radius, and of equal
     peaks within it only one is kept, so every two peaks are further apart than
@@ -53,12 +53,12 @@ def find_peaks(
     Returns a frame of `id`, `x_peak`, `y_peak` and `peak_value`, the peaks in row order, or
     largest first with `n_peaks`; `None` when nothing is found or every pixel is equal. Raises
     `ValueError` for empty `data`, a mask or threshold of another shape, a negative
-    `border_width` or `min_separation`, or `n_peaks` below 1.
+    `border` or `min_separation`, or `n_peaks` below 1.
 
     Cost: one maximum filter of the image, about three comparisons per pixel per axis for a box,
     one per footprint pixel per pixel for a footprint."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return find(data, threshold, None, footprint, mask, search)
@@ -67,12 +67,12 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: f64, *, box_size: tuple[int, int],
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None,
 ) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
     """The local peaks with a box of `box_size`, `(rows, columns)`."""
     search = Search(
-        box_size=box_size, border_width=_pair(border_width),
+        box_size=box_size, border=_pair(border),
         n_peaks=n_peaks, min_separation=min_separation,
     )
     return find(data, threshold, None, footprint, mask, search)
@@ -81,12 +81,12 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None,
 ) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
     """The local peaks above a threshold for each pixel, an image of `data`'s shape."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return find(data, 0.0, threshold, footprint, mask, search)
@@ -95,12 +95,12 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: tuple[int, int],
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None,
 ) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
     """The local peaks above a threshold image, with a box of `box_size`."""
     search = Search(
-        box_size=box_size, border_width=_pair(border_width),
+        box_size=box_size, border=_pair(border),
         n_peaks=n_peaks, min_separation=min_separation,
     )
     return find(data, 0.0, threshold, footprint, mask, search)
@@ -109,7 +109,58 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: tuple[int, int], n_peaks: int | None = None, min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks with `border`, `(rows, columns)`, left out: that many rows at the top and at
+    the bottom, and that many columns at each side."""
+    search = Search(
+        box_size=(box_size, box_size), border=border, n_peaks=n_peaks,
+        min_separation=min_separation,
+    )
+    return find(data, threshold, None, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: f64, *, box_size: tuple[int, int],
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border: tuple[int, int], n_peaks: int | None = None, min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks with a box and a border of `(rows, columns)`."""
+    search = Search(
+        box_size=box_size, border=border, n_peaks=n_peaks, min_separation=min_separation,
+    )
+    return find(data, threshold, None, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border: tuple[int, int], n_peaks: int | None = None, min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks above a threshold image, with a border of `(rows, columns)`."""
+    search = Search(
+        box_size=(box_size, box_size), border=border, n_peaks=n_peaks,
+        min_separation=min_separation,
+    )
+    return find(data, 0.0, threshold, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: tuple[int, int],
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border: tuple[int, int], n_peaks: int | None = None, min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks above a threshold image, with a box and a border of `(rows, columns)`."""
+    search = Search(
+        box_size=box_size, border=border, n_peaks=n_peaks, min_separation=min_separation,
+    )
+    return find(data, 0.0, threshold, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None,
     centroid_func: Callable[
         [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
@@ -134,7 +185,7 @@ def find_peaks(
     Raises also `ValueError` for an even `box_size` without a `footprint`, and for a peak whose
     whole `footprint` is masked. Cost: the search, then `centroid_func` once per peak."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return centroided(
@@ -145,7 +196,7 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None,
     centroid_func: Callable[
         [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
@@ -157,7 +208,7 @@ def find_peaks(
     `centroid_func` with its part of `data`. Raises also `ValueError` for an `error` not of
     `data`'s shape."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return centroided_with_error(
@@ -168,7 +219,7 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None,
     centroid_func: Callable[
         [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
@@ -176,7 +227,7 @@ def find_peaks(
 ) -> Raises[DataFrame[CentroidedPeak] | None, RuntimeError | ValueError]:
     """The local peaks above a threshold image, with a centroid beside each."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return centroided(
@@ -187,7 +238,7 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None,
     centroid_func: Callable[
         [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
@@ -196,7 +247,7 @@ def find_peaks(
 ) -> Raises[DataFrame[CentroidedPeak] | None, RuntimeError | ValueError]:
     """The local peaks above a threshold image, with a centroid that takes the errors."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return centroided_with_error(
@@ -207,7 +258,7 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None, wcs: WCS,
 ) -> Raises[DataFrame[SkyPeak] | None, RuntimeError | ValueError]:
     """The local peaks with each one's position on the sky: the same peaks, in a frame that also
@@ -224,7 +275,7 @@ def find_peaks(
     A peak outside the projection has the position NaN. Cost: the search, then one conversion per
     peak."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return on_the_sky(data, threshold, None, footprint, mask, search, wcs)
@@ -233,12 +284,12 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: f64, *, box_size: tuple[int, int],
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None, wcs: WCS,
 ) -> Raises[DataFrame[SkyPeak] | None, RuntimeError | ValueError]:
     """The local peaks with their positions and a box of `box_size`, `(rows, columns)`."""
     search = Search(
-        box_size=box_size, border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=box_size, border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return on_the_sky(data, threshold, None, footprint, mask, search, wcs)
@@ -247,12 +298,12 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None, wcs: WCS,
 ) -> Raises[DataFrame[SkyPeak] | None, RuntimeError | ValueError]:
     """The local peaks above a threshold image, with their positions."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return on_the_sky(data, 0.0, threshold, footprint, mask, search, wcs)
@@ -261,12 +312,12 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: tuple[int, int],
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None, wcs: WCS,
 ) -> Raises[DataFrame[SkyPeak] | None, RuntimeError | ValueError]:
     """The local peaks above a threshold image, with their positions and a box of `box_size`."""
     search = Search(
-        box_size=box_size, border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=box_size, border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return on_the_sky(data, 0.0, threshold, footprint, mask, search, wcs)
@@ -275,7 +326,7 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None, wcs: WCS,
     centroid_func: Callable[
         [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
@@ -284,7 +335,7 @@ def find_peaks(
     """The local peaks with a centroid beside each and the position of both: the columns
     `skycoord_peak` and `skycoord_centroid`, which is NaN where the centroid is."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return centroided_on_the_sky(
@@ -295,7 +346,7 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None, wcs: WCS,
     centroid_func: Callable[
         [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
@@ -304,7 +355,7 @@ def find_peaks(
 ) -> Raises[DataFrame[CentroidedSkyPeak] | None, RuntimeError | ValueError]:
     """The local peaks with a centroid that takes the errors, and the position of both."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return centroided_with_error_on_the_sky(
@@ -315,7 +366,7 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None, wcs: WCS,
     centroid_func: Callable[
         [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
@@ -323,7 +374,7 @@ def find_peaks(
 ) -> Raises[DataFrame[CentroidedSkyPeak] | None, RuntimeError | ValueError]:
     """The local peaks above a threshold image, with a centroid and the position of both."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return centroided_on_the_sky(
@@ -334,7 +385,7 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
-    border_width: int | None = None, n_peaks: int | None = None,
+    border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None, wcs: WCS,
     centroid_func: Callable[
         [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
@@ -344,7 +395,7 @@ def find_peaks(
     """The local peaks above a threshold image, with a centroid that takes the errors and the
     position of both."""
     search = Search(
-        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        box_size=(box_size, box_size), border=_pair(border), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return centroided_with_error_on_the_sky(

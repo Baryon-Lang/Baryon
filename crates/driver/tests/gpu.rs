@@ -185,6 +185,46 @@ error: `a` is an array of the host, and this loop runs on a GPU
     );
 }
 
+/// An array with a unit stays on the host as a plain one does, and the errors say to copy its
+/// numbers and give them the unit in the loop.
+#[test]
+fn an_array_with_a_unit_is_copied_as_its_numbers() {
+    let program = "\
+import gpu
+from astrobaryon import units as u
+from gpu import DeviceArray, DeviceError
+
+
+def f(d: InOut[DeviceArray[f64, 1]], a: Quantity[Array[f64, 1], u.km]) -> Raises[None, DeviceError]:
+    for i in prange(len(d)):
+        d[i] = a[i].value
+    b = gpu.to_device(a)
+";
+    assert_eq!(
+        rendered(program),
+        "\
+error: `a` is an array of the host, and this loop runs on a GPU
+ --> main.byn:8:16
+  |
+8 |         d[i] = a[i].value
+  |                ^ not on the GPU
+ ::: main.byn:8:9
+  |
+8 |         d[i] = a[i].value
+  |         - `d` is on a GPU, so the loop runs there
+  = note: copy its numbers before the loop with `gpu.to_device(a.value)`, and give each \
+         one its unit here, `d[i] * u.km`
+
+error: `gpu.to_device` takes an `Array`, found `Quantity[Array[f64, 1], km]`
+ --> main.byn:9:23
+  |
+9 |     b = gpu.to_device(a)
+  |                       ^ not an `Array`
+  = note: copy its numbers, `gpu.to_device(a.value)`, and give each one \
+         its unit in the loop, `d[i] * u.km`"
+    );
+}
+
 /// A loop over device arrays can raise `DeviceError`, so its function says so or catches it.
 #[test]
 fn a_device_loop_can_raise() {
@@ -227,8 +267,8 @@ fn the_calls_check_their_arguments() {
             "`gpu.to_device` takes an `Array`, found `list[str]`",
         ),
         (
-            "x = gpu.zeros(3, dtype=complex128)",
-            "a `DeviceArray` cannot hold `complex128`: complex numbers on a GPU are not built yet",
+            "x = gpu.zeros(3, dtype=str)",
+            "a `DeviceArray` cannot hold `str`: text stays on the host",
         ),
         (
             "x = gpu.zeros()",
@@ -275,4 +315,38 @@ name: str = gpu.device().name",
             "expected `DeviceArray[f32, 1]`, found `DeviceArray[f64, 1]`",
         ),
     ]);
+}
+
+/// `d[i]` of a table on a GPU is no view of its row, as it is on the host (decision 0074): a loop
+/// there takes no slice, so every index is written (roadmap 1.14.39).
+#[test]
+fn a_device_array_needs_every_index() {
+    let program = "\
+from gpu import DeviceArray, DeviceError
+
+
+def clear(d: InOut[DeviceArray[f64, 2]]) -> Raises[None, DeviceError]:
+    for i in prange(d.shape[0]):
+        d[i] = 0.0
+";
+    assert_eq!(
+        rendered(program),
+        "error: `DeviceArray[f64, 2]` takes 2 indices, found 1
+ --> main.byn:6:9
+  |
+6 |         d[i] = 0.0
+  |         ^^^^ one index per dimension
+  = note: a loop on a GPU reads and writes one element at a time: write all 2 indices"
+    );
+}
+
+/// The library's own operations on the bits of a float stay out of a program's reach, as decision
+/// 0103 promises, and so does the file that uses them.
+#[test]
+fn a_program_cannot_use_the_internal_maths_operations() {
+    let text = rendered(
+        "from gpu_math import exp\n\n\ndef main() -> None:\n    x = 1.0\n    print(x._bits())\n",
+    );
+    assert!(text.contains("no module named `gpu_math`"), "{text}");
+    assert!(text.contains("`f64` has no method `_bits`"), "{text}");
 }

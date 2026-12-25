@@ -37,6 +37,9 @@ A list of numbers times or divided by a unit makes an array too, as in AstroPy
 ([decision 0112](../decisions/0112-a-list-beside-a-unit.md)):
 
 ```python
+from astrobaryon import units as u
+
+
 def main():
     print([1, 2.5] * u.km)              # [1.  2.5] km
     print([[1, 2], [3, 4]] / u.s)       # an array of two rows, in 1 / s
@@ -133,14 +136,40 @@ the same unit spelled another way, such as `u.N * u.m` for `u.J`, needs no conve
 | `q.to(unit)` | The quantity in another unit of the same kind |
 | `q.to_value(unit)` | Its number in that unit, without a unit |
 | `q.to(unit, equivalencies=e)`, `q.to_value(unit, equivalencies=e)` | The quantity, or its number, in a unit of any kind, through AstroPy's equivalencies, checked when the program runs ([decision 0094](../decisions/0094-unit-equivalencies.md), [Equivalencies](astrobaryon-units.md#equivalencies)) |
-| `q.value` | Its number in its own unit. For an array, a copy of the numbers |
-| `q.unit` | Its unit, which prints as its name: `km / s` |
+| `q.value` | Its number in its own unit. For an array, a copy of the numbers: `q.value[0] = 9.0` is a compile error, as the change would be lost ([Changing an element](#changing-an-element)) |
+| `q.unit` | Its unit, which prints as its name: `km / s`. A call in `q` still runs: `items.pop().unit` takes the last item |
 
 A quantity that stores an array also has the array's indexing and slices, `len`, a `for` loop
 over its elements, `shape`, `size`, and the methods whose result is in the array's unit: `sum`,
 `mean`, `min`, `max`, `std`, `cumsum`, `copy`, `reshape`, `transpose`, `flatten`, `round`, `clip`,
 `unique` and `fill`. `argmin`, `argmax`, `argsort` and `nunique` give plain integers. `value` and
 `unit` cannot be assigned.
+
+### Changing an element
+
+An element or a slice of an array quantity is changed through the quantity itself, with a value
+that has a unit:
+
+```python
+import astrobaryon.units as u
+
+
+def main():
+    q = Array([1.0, 2.0]) * u.m
+    q[0] = 9.0 * u.m
+    q[1] = 3.0 * u.km
+    print(q)
+```
+
+```text
+[   9. 3000.] m
+```
+
+`q.value[0] = 9.0` does not do this. In AstroPy `q.value` of an array shares its numbers with `q`,
+so that line changes `q`. In Baryon `q.value` is a new array of numbers, so the change would be lost,
+and the line is a compile error. So are `q.to_value(u.m)[0] = 9.0`, `q.value.fill(0.0)`, lending
+`q.value` to a function that changes it, and changing what `to_value` of an `Angle` gives. A copy
+that has a name is an array like any other: `numbers = q.value`, then `numbers[0] = 9.0`.
 
 What `math`, `min`, `round`, `%`, `var` and `dot` give, `q.si`, `q.cgs` and `q.decompose()`, and a
 unit as LaTeX are in [Functions of quantities](quantity-functions.md).
@@ -152,9 +181,53 @@ so is any specification on a quantity that stores an array, as on an array. A
 `Quantity[u.pc] | None` prints the same way when it holds a quantity, `1.5 pc`, and `None` when it
 holds none.
 
+### Making one with `Quantity`
+
+`Quantity(value, unit)`, AstroPy's `u.Quantity(value, unit)`, is another way to write
+`value * unit`, and a way to convert:
+
+```python
+print(u.Quantity(5.0, u.km))                    # 5.0 km, as 5.0 * u.km
+print(u.Quantity(Array([1, 2]), unit=u.m))      # [1. 2.] m: whole numbers become floats
+print(u.Quantity(3.0 * u.km, u.m))              # 3000.0 m, as (3.0 * u.km).to(u.m)
+```
+
+An array is copied. With no unit, a number has the unit one, and a quantity keeps its own. A list
+is a compile error: make it an `Array`.
+
+### Units written as text
+
+A unit may be written as text, as in AstroPy, wherever the text is in the program itself:
+
+```python
+v = 5.0 * u.km / u.s
+print(v.to("m / s"), v.to_value("cm/s"))        # 5000.0 m / s 500000.0
+print(5 * u.Unit("erg / (s cm2)"))              # 5.0 erg / (s cm2)
+print(u.Quantity("3 km / s", "m / s"))          # 3000.0 m / s
+print(2.0 * u.Unit("1e-17 erg / (s cm2 AA)"))   # 2.0 1e-17 erg / (Angstrom s cm2)
+```
+
+The text is read while the program is compiled, so `u.Unit("km / s")` is `u.km / u.s`: the same
+type, checked the same way, at no cost when the program runs. A name that is no unit's, or a unit
+of another kind, is a compile error at the text. The same text works in a type,
+`Quantity[u.Unit("km / s")]`, and in a constant, `REST: Final = u.Quantity("21.1 cm")`.
+
+| Written | Means |
+| --- | --- |
+| `"kg m"`, `"kg*m"`, `"kg.m"` | A product |
+| `"J / kg K"` | `u.J / (u.kg * u.K)`: `/` divides by the whole product after it |
+| `"m2"`, `"s-1"`, `"m**2"`, `"m^2"`, `"Hz(1/2)"`, `"Hz(0.5)"` | A power |
+| `"erg / (s cm2)"` | Parentheses hold a product, with no `/` inside |
+| `"1000 m"`, `"1e-17 erg"`, `"10**-17 erg"` | A scaled unit, which only text and `def_unit` write |
+
+The names are those of [`astrobaryon.units`](astrobaryon-units.md), and AstroPy's `%`, `µm`, `Å` and
+`kΩ`. Text that only the running program knows, `v.to(name)`, is a compile error, since a unit is
+part of the type (roadmap 4.2.3). Also not built: `format=`, functions such as `mag(AB)`, and a
+name defined with `def_unit`, which the text cannot see.
+
 ## Defining units
 
-A unit is a module-level constant made by `def_unit`:
+A unit is made by `def_unit`, most often as a module-level constant:
 
 ```python
 m: Final = def_unit("m")                        # a base unit: the name alone
@@ -167,6 +240,20 @@ knot: Final = def_unit("knot", 1852.0 * m / h)
 The base units are the ones AstroPy treats as irreducible: the SI base units `m`, `s`, `kg`,
 `A`, `K`, `mol` and `cd`, the radian `rad`, and its counting and detector units. A number may
 scale a unit only inside `def_unit`; anywhere else a number times a unit is a quantity.
+
+A function may define units for itself, one from another:
+
+```python
+from astrobaryon import units as u
+
+
+def main():
+    kmph = def_unit("kmph", u.km / u.h)
+    print((10.0 * u.m / u.s).to(kmph))          # 36.0 kmph
+```
+
+The unit is still known when the program is compiled, so its scale is made of numbers and
+constants, never of a variable that holds a number.
 
 ## Constants with units
 
@@ -193,18 +280,18 @@ units as u`. A program defines its own units only for what the table does not ho
 constants, `G`, `c`, `M_sun` and the 34 others, are the module `astrobaryon.constants`
 ([AstroPy's constants](astrobaryon-constants.md)): `from astrobaryon import constants as const`.
 
-`Quantity` and `def_unit` are provisional names the compiler provides. AstroPy spells them
-`u.Quantity` and `u.def_unit`; the library will export both names once a library module can
-re-export a name the compiler provides.
+The compiler provides `Quantity` and `def_unit`, so they need no import. `u.Quantity` and
+`u.def_unit`, as AstroPy spells them, are the same two names, and so are
+`from astrobaryon.units import Quantity` and `def_unit`.
 
-## Not built yet
+## Coming
 
 Each of these is a compile error that says so, never a number without its unit
-(roadmap 3.35.3):
+(roadmap 3.35.7):
 
 - a unit of a new kind, `def_unit("smoot")` with no definition;
 - the array method `prod`, whose unit depends on how many elements there are, and what
-  [Functions of quantities](quantity-functions.md#not-built-yet) lists;
+  [Functions of quantities](quantity-functions.md#coming) lists;
 - a tuple beside a unit, `(1, 2) * u.m`, a list beside a quantity, `[1, 2] * (3.0 * u.m)`, and a unit
   divided by a list: write `Array([1, 2])`;
 - an array quantity borrowed from the caller, returned where another unit is named: write
@@ -212,8 +299,17 @@ Each of these is a compile error that says so, never a number without its unit
 - a quantity of `f32` numbers, `Quantity[f32, u.km]`: `f32(1.5) * u.km` is "`*` cannot mix
   `f32` and `f64`".
 
-A list or a tuple of quantities prints its numbers without their unit, and so does a field of a
-generic struct whose type is the struct's type parameter.
+A quantity keeps its unit inside a list, a tuple, a dictionary or a struct:
+`print([3.0 * u.km])` writes `[3.0 km]`, and a struct writes `Star(name='Vega', away=7.68 pc)`.
+AstroPy writes `[<Quantity 3. km>]`; Baryon writes the same text inside a list as outside it.
+Two places write the numbers alone: a struct that holds structs of its own class, such as a tree,
+and a list, tuple or dictionary of `T` inside a generic function, `print(values)` with
+`values: list[T]`.
+
+An array with a unit is written in a parallel loop as a plain array is, `total[i] = apart[i]` in
+`for i in prange(n)`, converted to the array's unit ([rules](parallel-loops.md)). A quantity is a
+reduction there as a number is, `total += mass * g * height`, and a loop [on a
+GPU](gpu.md#numbers-with-units) computes with units too.
 
 A quantity given for a type parameter prints with its unit: `print(x)` and `f"{x}"` with `x: T`
 in a generic function write `2.0 km` when the call gives a `Quantity[u.km]`. Each unit makes an

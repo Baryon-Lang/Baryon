@@ -11,6 +11,8 @@
 //! | [`Exit`](mir::Builtin::Exit) | `baryon_rt_exit(status, location)`, which never returns |
 //! | [`MonotonicClock`](mir::Builtin::MonotonicClock) | `baryon_rt_monotonic_clock()`, an `f64` |
 //! | [`WallClock`](mir::Builtin::WallClock) | `baryon_rt_wall_clock()`, an `f64` |
+//! | [`LocalOffset`](mir::Builtin::LocalOffset) | `baryon_rt_local_offset(seconds)`, an `i64` |
+//! | [`SystemNumber`](mir::Builtin::SystemNumber) | `baryon_rt_system_number(what)`, an `i64` |
 //! | [`Sleep`](mir::Builtin::Sleep) | `baryon_rt_sleep(seconds, location)` |
 
 use crate::Unsupported;
@@ -62,6 +64,28 @@ impl<'db> Function<'_, '_, 'db> {
         self.line(&format!(
             "call void @baryon_rt_sleep(double {seconds}, ptr {location})"
         ));
+        self.line(&format!("br label %{}", block_label(target)));
+        Ok(())
+    }
+
+    /// Writes what the runtime's function `name` gives for one `i64` into `destination` and goes to
+    /// `target`: the seconds the computer's own clock is ahead of UTC at a moment, or a number the
+    /// operating system knows.
+    pub(crate) fn number_of_number(
+        &mut self,
+        name: &str,
+        arguments: &[Argument<'db>],
+        destination: &Place,
+        target: BlockId,
+    ) -> Result<(), Unsupported> {
+        let [Argument::Owned(given)] = arguments else {
+            return Err(Unsupported::new("a system call with these arguments"));
+        };
+        let (given, _) = self.value(given)?;
+        self.declare(name, &format!("declare i64 @{name}(i64) nounwind"));
+        let result = self.emit(&format!("call i64 @{name}(i64 {given})"));
+        let (address, _) = self.place(destination)?;
+        self.line(&format!("store i64 {result}, ptr {address}"));
         self.line(&format!("br label %{}", block_label(target)));
         Ok(())
     }

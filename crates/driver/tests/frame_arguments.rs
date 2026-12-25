@@ -25,8 +25,9 @@ fn check_one(text: &str) -> String {
 /// Mistakes in the arguments: a `keep` that is none of the three, an argument twice or one
 /// the method does not take, a flag that is not `True` or `False` written out, a column
 /// named `proportion` counted with `normalize=True`, percentiles outside 0 to 1, listed
-/// twice or not a list of numbers, and an `na_position` that is neither place or is not
-/// written out.
+/// twice or not a list of numbers, an `na_position` that is neither place or is not
+/// written out, a `kind` of sort that pandas has not, and an `ignore_index` worked out or given to
+/// `duplicated`.
 const MISTAKES: &str = r#"
 def main():
     flag = True
@@ -48,7 +49,10 @@ def main():
     print(df.sort_values("symbol", na_position="middle"))
     print(df.sort_values("symbol", na_position=where))
     print(df.sort_values("symbol", by="symbol"))
-    print(df.sort_values("symbol", kind="stable"))
+    print(df.sort_values("symbol", key="stable"))
+    print(df.sort_values("symbol", kind="bubble"))
+    print(df.sort_values("symbol", ignore_index=flag))
+    print(df.duplicated("symbol", ignore_index=True))
 "#;
 
 /// What the checker reports for [`MISTAKES`].
@@ -173,9 +177,30 @@ error: `sort_values` takes the columns to sort by, then `ascending=` and `na_pos
 error: `sort_values` takes the columns to sort by, then `ascending=` and `na_position=`
   --> main.byn:21:11
    |
-21 |     print(df.sort_values("symbol", kind="stable"))
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `df.sort_values("price")` or `df.sort_values(["symbol", "price"], ascending=[True, False])`; the sort is always stable, and missing values come last unless `na_position="first"`"#;
+21 |     print(df.sort_values("symbol", key="stable"))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `df.sort_values("price")` or `df.sort_values(["symbol", "price"], ascending=[True, False])`; the sort is always stable, and missing values come last unless `na_position="first"`
+
+error: `kind` is `"stable"`, `"mergesort"`, `"quicksort"` or `"heapsort"`, written out
+  --> main.byn:22:41
+   |
+22 |     print(df.sort_values("symbol", kind="bubble"))
+   |                                         ^^^^^^^^ not a kind of sort
+   = note: the sort is always stable, so `kind=` may be left out
+
+error: `ignore_index` is `True` or `False`, written out
+  --> main.byn:23:49
+   |
+23 |     print(df.sort_values("symbol", ignore_index=flag))
+   |                                                 ^^^^ not `True` or `False`
+   = note: what the compiler builds depends on it, so it must be known when compiling
+
+error: `duplicated` takes `subset=`, the columns to compare, and `keep=`
+  --> main.byn:24:11
+   |
+24 |     print(df.duplicated("symbol", ignore_index=True))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `df.duplicated()`, or `df.duplicated("symbol")` to compare one column: `True` for each row that repeats one before it"#;
 
 #[test]
 fn mistakes_in_the_arguments_are_reported() {

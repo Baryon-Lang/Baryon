@@ -1,7 +1,9 @@
 //! Errors and panics in built programs: errors raised, passed on and caught, an error that ends
 //! `main`, and the backtrace a panic prints.
 
-use super::{BACKTRACE, BARYON, baryon_build, build_runtime, package, panic_report, stderr};
+use super::{
+    BACKTRACE, BARYON, baryon_build, build_runtime, error_report, package, panic_report, stderr,
+};
 use std::process::Command;
 
 /// Errors end to end (decision 0005): functions that raise, a call whose error passes on to its
@@ -138,7 +140,10 @@ def main() -> Raises[None, ConfigError | LimitError]:
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&program).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "loaded 3.0\n");
-    assert_eq!(stderr(&ran), "error: LimitError(code=12, limit=10.0)\n");
+    assert_eq!(
+        error_report(&ran),
+        "error: LimitError(code=12, limit=10.0)\n"
+    );
     assert_eq!(ran.status.code(), Some(1));
 }
 
@@ -171,7 +176,7 @@ def main() -> Raises[None, Oops]:
     }
     let ran = command.output().unwrap();
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "1\n");
-    assert_eq!(stderr(&ran), "error: Oops(what='bad 3 of 30')\n");
+    assert_eq!(error_report(&ran), "error: Oops(what='bad 3 of 30')\n");
     assert_eq!(ran.status.code(), Some(1));
 }
 
@@ -426,6 +431,7 @@ def main():
         let (_, backtrace) = report
             .split_once(BACKTRACE)
             .expect("the panic has a backtrace");
+        let (backtrace, _) = backtrace.split_once("note: ").expect("the note comes last");
         let frames: Vec<&str> = backtrace.lines().map(str::trim).collect();
         assert!(frames[0].starts_with("main.main at "), "{report}");
         let last = frames.last().unwrap();
@@ -467,6 +473,7 @@ def main():
         let (_, backtrace) = report
             .split_once(BACKTRACE)
             .expect("the panic has a backtrace");
+        let (backtrace, _) = backtrace.split_once("note: ").expect("the note comes last");
         let last = backtrace.lines().last().unwrap().trim();
         assert!(last.starts_with("main.many.body0 at "), "{report}");
         assert!(last.ends_with("main.byn:7:27"), "{report}");
@@ -507,7 +514,8 @@ def main():
              {BACKTRACE}  \
              main.main at {file}:11:11\n  \
              main.total at {file}:7:12\n  \
-             main.pick at {file}:2:19\n"
+             main.pick at {file}:2:19\n\
+             note: the indices go from 0 to 3\n"
         )
     );
 }

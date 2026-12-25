@@ -26,7 +26,7 @@ const TOLERANCE: &str = "0";
 fn catalogs_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/catalog/catalog.byn");
     assert_eq!(
-        checked("photutils-catalog", program, "catalog.txt")?,
+        checked("photutils-catalog", program, &["catalog.txt"])?,
         "done\n"
     );
     Ok(())
@@ -41,7 +41,7 @@ fn catalogs_match_photutils() -> io::Result<()> {
 fn the_sources_apertures_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/catalog/apertures.byn");
     assert_eq!(
-        checked("photutils-catalog-apertures", program, "apertures.txt")?,
+        checked("photutils-catalog-apertures", program, &["apertures.txt"])?,
         "181 Kron apertures compared\n\
          16 apertures drawn alike: True\n\
          radius must be > 0\n\
@@ -51,20 +51,41 @@ fn the_sources_apertures_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
-/// Builds `program` as the package `name`, runs it beside the recorded file `recorded` and
-/// [`TOLERANCE`] in `tolerance.txt`, and returns what it printed.
+/// What Photutils 3.2.0 added gives its values in the same 24 catalogs, measured with errors:
+/// `segment_flux_area`, the covariances of the centroids' errors, and circular and Kron
+/// photometry about each kind of centroid with each way of treating other sources. An unknown
+/// centroid or method raises its error.
+#[test]
+fn chosen_centroids_and_mask_methods_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/catalog/choices.byn");
+    let recorded = ["apertures.txt", "choices.txt"];
+    assert_eq!(
+        checked("photutils-catalog-choices", program, &recorded)?,
+        "2704 fluxes compared\n\
+         centroid must be 'isophotal', 'windowed', or 'quadratic', got 'middle'\n\
+         Invalid aperture_mask_method value\n\
+         Invalid aperture_mask_method value\n"
+    );
+    Ok(())
+}
+
+/// Builds `program` as the package `name`, with the reader `cases.byn` beside it, runs it beside
+/// the recorded files `recorded` and [`TOLERANCE`] in `tolerance.txt`, and returns what it printed.
 ///
 /// # Errors
 ///
-/// When writing the package, copying the file, or starting `baryon` or the program fails.
+/// When writing the package, copying a file, or starting `baryon` or the program fails.
 ///
 /// # Panics
 ///
 /// When the program does not build or does not exit with status 0.
-fn checked(name: &str, program: &str, recorded: &str) -> io::Result<String> {
-    let directory = package(name, &[("main.byn", program)])?;
+fn checked(name: &str, program: &str, recorded: &[&str]) -> io::Result<String> {
+    let cases = include_str!("../fixtures/catalog/cases.byn");
+    let directory = package(name, &[("main.byn", program), ("cases.byn", cases)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/catalog");
-    fs::copy(fixtures.join(recorded), directory.join(recorded))?;
+    for file in recorded {
+        fs::copy(fixtures.join(file), directory.join(file))?;
+    }
     fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -180,4 +201,35 @@ fn the_reference_s_apertures_example_runs() -> io::Result<()> {
     let shown = section.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-catalog-apertures-page", program, shown)
+}
+
+/// The page's photometry of a faint star beside a bright one prints what Photutils 3.2.0 does.
+#[test]
+fn the_page_s_other_centroids_run() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-catalog.md");
+    let section = page
+        .split("### Photometry about another centroid\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-catalog-centroids-page", program, shown)
+}
+
+/// The orientations of a catalog and of `ApertureStats` go into an aperture's `theta` as they are,
+/// and the flux is Photutils' (roadmap 4.7.69). They were plain degrees, which it read as radians.
+#[test]
+fn an_orientation_turns_an_aperture_as_in_photutils() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-catalog.md");
+    let section = page
+        .split("### An aperture of a source's shape\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-catalog-orientation-page", program, shown)
 }

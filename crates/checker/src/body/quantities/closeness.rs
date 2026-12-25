@@ -27,7 +27,8 @@ const PARAMETERS: [&str; 4] = ["a", "b", "rtol", "atol"];
 
 impl<'db> Body<'db> {
     /// The type of the call `node`, written as `callee`, of the item `name` of `file`, its
-    /// quantities made numbers in one unit first when the item is `allclose` or `isclose`.
+    /// quantities made numbers in one unit first when the item is `allclose` or `isclose`, and in
+    /// their own when it is `integrate.trapezoid` (`integrals.rs`).
     pub(in super::super) fn call_in_one_unit(
         &mut self,
         node: NodeId,
@@ -35,6 +36,9 @@ impl<'db> Body<'db> {
         (file, name): (File, NodeId),
         arguments: &Arguments,
     ) -> Type<'db> {
+        if let Some(ty) = self.quantity_integral(node, callee, (file, name), arguments) {
+            return ty;
+        }
         let numbers = match self.close_arguments((file, name), arguments) {
             Ok(numbers) => numbers,
             Err(error) => return error,

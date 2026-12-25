@@ -1,4 +1,4 @@
-"""Photutils-Baryon's `IsophoteList` (roadmap 4.7.13), as Photutils 3.1.1's `IsophoteList` in
+"""Photutils-Baryon's `IsophoteList` (roadmap 4.7.13), as Photutils 3.2.0's `IsophoteList` in
 `isophote/isophote.py`: the isophotes `Ellipse.fit_image` fits, sorted by semimajor axis, with
 each measured quantity gathered into an array. Internal to the standard library:
 `photutils.isophote` re-exports it.
@@ -7,25 +7,88 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import isnan, nan
+from math import isfinite, isinf, isnan, nan
 
+from astrobaryon.units import deg as _deg
+from photutils_isogeometry import EllipseGeometry
+from photutils_isomodel import build_ellipse_model
 from photutils_isoresult import Isophote, IsophoteRow, table_row
-from photutils_isosample import copied
+from photutils_isosample import copied, sampling
+from photutils_isotext import isophote_brief, six_digits
 from photutils_places import chosen_places
 
 
 class IsophoteList(Struct):
     """Isophotes, as Photutils' `IsophoteList`: `isophotes` holds them, and each property
-    gathers one quantity from all of them into an array of floats, NaN where an isophote's
-    value is None and 1 or 0 for `valid`.
+    gathers one quantity from all of them into an array: of floats, but of whole numbers for
+    `n_data`, `n_discarded`, `n_iter` and `stop_code`, and of booleans for `valid`.
 
     ```
     isolist = ellipse.fit_image()
-    print(len(isolist), isolist[0].intens, isolist.sma[0])
+    print(len(isolist), isolist[0].intensity, isolist.sma[0])
     ```
     """
 
     isophotes: list[Isophote]  # the isophotes, by semimajor axis once sorted
+
+    def __init__(self, iso_list: Owned[list[Isophote]]):
+        """A list of the isophotes in `iso_list`."""
+        self.isophotes = iso_list
+
+    def from_table(
+        table: DataFrame[IsophoteRow], *, step: f64 = 0.1, linear_growth: bool = False,
+    ) -> Raises[IsophoteList, ValueError]:
+        """The isophotes of a table that `to_table` made, a row each and in its order, as
+        Photutils' `from_table`: read back from a file, they draw a model with `make_model_image`
+        or lead `Ellipse.measure_isophotes` along an image. What the table does not hold is NaN,
+        `valid` is True, and there are no samples. `step` and `linear_growth` set the ring that
+        `measure_isophotes` reads.
+
+        `ValueError`, naming the column and the first bad row, for a `sma` that is negative, an
+        `ellipticity` outside 0 to 1, 1 left out, a place or an angle that is not finite, or an
+        infinite error of an angle; and for a `step` that is not finite and above 0.
+
+        ```
+        table: DataFrame[IsophoteRow] = DataFrame.read_csv("isophotes.csv")
+        isolist = IsophoteList.from_table(table)
+        ```
+        """
+        if not (step > 0.0 and isfinite(step)):
+            raise ValueError(f"step must be a positive finite number, got {step}")
+        found: list[Isophote] = []
+        for k in range(len(table)):
+            row = table[k]
+            _check_row(row, k)
+            found.append(_isophote_of(row, step, linear_growth))
+        return IsophoteList(found)
+
+    def __repr__(self) -> str:
+        """How many isophotes there are and from which semimajor axis to which, as Photutils
+        3.2.0 writes it."""
+        words = [("n_isophotes", f"{len(self.isophotes)}")]
+        if len(self.isophotes) > 0:
+            axes = self.sma
+            words.append(("min_sma", six_digits(axes.min())))
+            words.append(("max_sma", six_digits(axes.max())))
+        return isophote_brief("IsophoteList", words)
+
+    def __str__(self) -> str:
+        """What `print` shows: its table, as in Photutils."""
+        return f"{self.to_table()}"
+
+    def make_model_image(
+        self, shape: tuple[int, int], *, fill_value: f64 = 0.0, high_harmonics: bool = False,
+        sma_interval: f64 = 0.1,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """A model image of `shape` rows and columns drawn from these isophotes, as Photutils
+        3.2.0's `make_model_image`: `build_ellipse_model`, which that version deprecates, with
+        `fill_value` for its `fill`. The same errors.
+
+        ```
+        residual = image - isolist.make_model_image(image.shape)
+        ```
+        """
+        return build_ellipse_model(shape, self, fill_value, high_harmonics, sma_interval)
 
     def __len__(self) -> int:
         """How many isophotes there are."""
@@ -98,22 +161,39 @@ class IsophoteList(Struct):
 
     def to_table(self) -> DataFrame[IsophoteRow]:
         """A table of Photutils' main columns, one row per isophote, as `to_table()`: `sma`,
-        `intens`, `intens_err`, `ellipticity`, `ellipticity_err`, `pa` and `pa_err` in degrees,
-        `grad`, `gradient_err`, `gradient_rel_err`, `x0`, `x0_err`, `y0`, `y0_err`, `n_data`,
-        `n_flag`, `n_iter` and `stop_code`."""
+        `intensity`, `intensity_err`, `ellipticity`, `ellipticity_err`, `orientation` and
+        `orientation_err` in degrees, `gradient`, `gradient_err`, `gradient_rel_err`, `x_center`,
+        `x_center_err`, `y_center`, `y_center_err`, `n_data`, `n_discarded`, `n_iter` and
+        `stop_code`."""
         rows: list[IsophoteRow] = []
         for k in range(len(self.isophotes)):
             rows.append(table_row(self.isophotes[k]))
         return DataFrame(rows)
 
     def get_names(self) -> list[str]:
-        """The names of the properties, as Photutils' `get_names`: each is one quantity gathered
-        from every isophote, such as `sma` or `intens`, in the order this struct defines them."""
+        """`properties`, by the name it had before Photutils 3.2.0."""
+        return self.properties
+
+    @property
+    def default_columns(self) -> list[str]:
+        """The names of the columns of `to_table`."""
         return [
-            "sma", "intens", "int_err", "eps", "ellip_err", "pa", "pa_err", "x0", "x0_err", "y0",
-            "y0_err", "rms", "pix_stddev", "grad", "gradient_err", "gradient_rel_err", "sarea",
-            "n_data", "n_flag", "n_iter", "valid", "stop_code", "tflux_e", "tflux_c", "npix_e",
-            "npix_c", "a3", "b3", "a4", "b4", "a3_err", "b3_err", "a4_err", "b4_err",
+            "sma", "intensity", "intensity_err", "ellipticity", "ellipticity_err", "orientation",
+            "orientation_err", "x_center", "x_center_err", "y_center", "y_center_err", "gradient",
+            "gradient_err", "gradient_rel_err", "n_data", "n_discarded", "n_iter", "stop_code",
+        ]
+
+    @property
+    def properties(self) -> list[str]:
+        """The names of the properties, as Photutils' `properties`: each is one quantity gathered
+        from every isophote, such as `sma` or `intensity`, in the order this struct defines them."""
+        return [
+            "sma", "intensity", "intensity_err", "ellipticity", "ellipticity_err", "orientation",
+            "orientation_err", "x_center", "x_center_err", "y_center", "y_center_err", "rms",
+            "pixel_stddev", "gradient", "gradient_err", "gradient_rel_err", "sector_area", "n_data",
+            "n_discarded", "n_iter", "valid", "stop_code", "total_flux_ellipse",
+            "total_flux_circle", "n_pixels_ellipse", "n_pixels_circle", "a3", "b3", "a4", "b4",
+            "a3_err", "b3_err", "a4_err", "b4_err",
         ]
 
     def get_closest(self, sma: f64) -> Raises[Isophote, ValueError]:
@@ -140,52 +220,52 @@ class IsophoteList(Struct):
         return _gather(self, 0)
 
     @property
-    def intens(self) -> Array[f64, 1]:
+    def intensity(self) -> Array[f64, 1]:
         """Each mean intensity."""
         return _gather(self, 1)
 
     @property
-    def int_err(self) -> Array[f64, 1]:
+    def intensity_err(self) -> Array[f64, 1]:
         """Each mean intensity's error."""
         return _gather(self, 2)
 
     @property
-    def eps(self) -> Array[f64, 1]:
+    def ellipticity(self) -> Array[f64, 1]:
         """Each ellipticity."""
         return _gather(self, 3)
 
     @property
-    def ellip_err(self) -> Array[f64, 1]:
+    def ellipticity_err(self) -> Array[f64, 1]:
         """Each ellipticity's error."""
         return _gather(self, 4)
 
     @property
-    def pa(self) -> Array[f64, 1]:
-        """Each position angle, radians."""
-        return _gather(self, 5)
+    def orientation(self) -> Quantity[Array[f64, 1], _deg]:
+        """Each major axis's angle counterclockwise from the x axis, in degrees."""
+        return _gather(self, 5) * _deg
 
     @property
-    def pa_err(self) -> Array[f64, 1]:
-        """Each position angle's error, radians."""
-        return _gather(self, 6)
+    def orientation_err(self) -> Quantity[Array[f64, 1], _deg]:
+        """Each orientation's error, in degrees."""
+        return _gather(self, 6) * _deg
 
     @property
-    def x0(self) -> Array[f64, 1]:
+    def x_center(self) -> Array[f64, 1]:
         """Each centre's x, pixels."""
         return _gather(self, 7)
 
     @property
-    def x0_err(self) -> Array[f64, 1]:
+    def x_center_err(self) -> Array[f64, 1]:
         """Each centre's x error, pixels."""
         return _gather(self, 8)
 
     @property
-    def y0(self) -> Array[f64, 1]:
+    def y_center(self) -> Array[f64, 1]:
         """Each centre's y, pixels."""
         return _gather(self, 9)
 
     @property
-    def y0_err(self) -> Array[f64, 1]:
+    def y_center_err(self) -> Array[f64, 1]:
         """Each centre's y error, pixels."""
         return _gather(self, 10)
 
@@ -195,12 +275,12 @@ class IsophoteList(Struct):
         return _gather(self, 11)
 
     @property
-    def pix_stddev(self) -> Array[f64, 1]:
+    def pixel_stddev(self) -> Array[f64, 1]:
         """Each sample scatter times the root of the sector area."""
         return _gather(self, 12)
 
     @property
-    def grad(self) -> Array[f64, 1]:
+    def gradient(self) -> Array[f64, 1]:
         """Each gradient, intensity per pixel of semimajor axis."""
         return _gather(self, 13)
 
@@ -215,150 +295,203 @@ class IsophoteList(Struct):
         return _gather(self, 15)
 
     @property
-    def sarea(self) -> Array[f64, 1]:
+    def sector_area(self) -> Array[f64, 1]:
         """Each mean sector area, square pixels."""
         return _gather(self, 16)
 
     @property
-    def n_data(self) -> Array[f64, 1]:
+    def n_data(self) -> Array[int, 1]:
         """Each count of samples kept."""
+        return _counted(self, 0)
+
+    @property
+    def n_discarded(self) -> Array[int, 1]:
+        """Each count of samples left out."""
+        return _counted(self, 1)
+
+    @property
+    def n_iter(self) -> Array[int, 1]:
+        """Each fit's iterations."""
+        return _counted(self, 2)
+
+    @property
+    def valid(self) -> Array[bool, 1]:
+        """Whether each isophote is usable."""
+        count = len(self.isophotes)
+        out: Array[bool, 1] = Array.zeros(count, bool)
+        for k in range(count):
+            out[k] = self.isophotes[k].valid
+        return out
+
+    @property
+    def stop_code(self) -> Array[int, 1]:
+        """Each stop code."""
+        return _counted(self, 3)
+
+    @property
+    def total_flux_ellipse(self) -> Array[f64, 1]:
+        """Each flux inside the ellipse."""
         return _gather(self, 17)
 
     @property
-    def n_flag(self) -> Array[f64, 1]:
-        """Each count of samples left out."""
+    def total_flux_circle(self) -> Array[f64, 1]:
+        """Each flux inside the circle of radius `sma`."""
         return _gather(self, 18)
 
     @property
-    def n_iter(self) -> Array[f64, 1]:
-        """Each fit's iterations."""
+    def n_pixels_ellipse(self) -> Array[f64, 1]:
+        """Each count of unmasked pixels inside the ellipse."""
         return _gather(self, 19)
 
     @property
-    def valid(self) -> Array[f64, 1]:
-        """1 for each valid isophote, else 0."""
-        return _gather(self, 20)
-
-    @property
-    def stop_code(self) -> Array[f64, 1]:
-        """Each stop code."""
-        return _gather(self, 21)
-
-    @property
-    def tflux_e(self) -> Array[f64, 1]:
-        """Each flux inside the ellipse."""
-        return _gather(self, 22)
-
-    @property
-    def tflux_c(self) -> Array[f64, 1]:
-        """Each flux inside the circle of radius `sma`."""
-        return _gather(self, 23)
-
-    @property
-    def npix_e(self) -> Array[f64, 1]:
-        """Each count of unmasked pixels inside the ellipse."""
-        return _gather(self, 24)
-
-    @property
-    def npix_c(self) -> Array[f64, 1]:
+    def n_pixels_circle(self) -> Array[f64, 1]:
         """Each count of unmasked pixels inside the circle."""
-        return _gather(self, 25)
+        return _gather(self, 20)
 
     @property
     def a3(self) -> Array[f64, 1]:
         """Each third harmonic's sine deviation."""
-        return _gather(self, 26)
+        return _gather(self, 21)
 
     @property
     def b3(self) -> Array[f64, 1]:
         """Each third harmonic's cosine deviation."""
-        return _gather(self, 27)
+        return _gather(self, 22)
 
     @property
     def a4(self) -> Array[f64, 1]:
         """Each fourth harmonic's sine deviation."""
-        return _gather(self, 28)
+        return _gather(self, 23)
 
     @property
     def b4(self) -> Array[f64, 1]:
         """Each fourth harmonic's cosine deviation."""
-        return _gather(self, 29)
+        return _gather(self, 24)
 
     @property
     def a3_err(self) -> Array[f64, 1]:
         """Each `a3` error."""
-        return _gather(self, 30)
+        return _gather(self, 25)
 
     @property
     def b3_err(self) -> Array[f64, 1]:
         """Each `b3` error."""
-        return _gather(self, 31)
+        return _gather(self, 26)
 
     @property
     def a4_err(self) -> Array[f64, 1]:
         """Each `a4` error."""
-        return _gather(self, 32)
+        return _gather(self, 27)
 
     @property
     def b4_err(self) -> Array[f64, 1]:
         """Each `b4` error."""
-        return _gather(self, 33)
+        return _gather(self, 28)
+
+
+def _check_row(row: IsophoteRow, index: int) -> Raises[None, ValueError]:
+    """`ValueError` for a row of a table that is no ellipse, with Photutils' messages."""
+    _require(
+        isfinite(row.sma) and row.sma >= 0.0, "sma", "finite, nonnegative values", index, row.sma,
+    )
+    _require(
+        row.ellipticity >= 0.0 and row.ellipticity < 1.0, "ellipticity",
+        "finite values that are at least 0 and less than 1", index, row.ellipticity,
+    )
+    _require(isfinite(row.orientation), "orientation", "finite values", index, row.orientation)
+    _require(
+        not isinf(row.orientation_err), "orientation_err", "finite or NaN values", index,
+        row.orientation_err,
+    )
+    _require(isfinite(row.x_center), "x_center", "finite values", index, row.x_center)
+    _require(isfinite(row.y_center), "y_center", "finite values", index, row.y_center)
+
+
+def _require(
+    holds: bool, name: str, wanted: str, index: int, value: f64,
+) -> Raises[None, ValueError]:
+    """`ValueError` unless `value`, column `name` of row `index`, is as `wanted`."""
+    if not holds:
+        raise ValueError(
+            f"The '{name}' column must contain {wanted}. The value in row {index} is {value}."
+        )
+
+
+def _isophote_of(row: IsophoteRow, step: f64, linear_growth: bool) -> Isophote:
+    """The isophote of a checked row, without samples."""
+    geometry = EllipseGeometry(
+        row.x_center, row.y_center, row.sma, row.ellipticity, row.orientation * _deg, step=step,
+        linear_growth=linear_growth,
+    )
+    return Isophote(
+        state=sampling(geometry, None, "bilinear"), rms=nan, pixel_stddev=nan,
+        gradient_err=row.gradient_err, gradient_rel_err=row.gradient_rel_err, sector_area=nan,
+        total_flux_ellipse=nan, total_flux_circle=nan, n_pixels_ellipse=nan, n_pixels_circle=nan,
+        a3=nan, b3=nan, a4=nan, b4=nan, a3_err=nan, b3_err=nan, a4_err=nan, b4_err=nan,
+        intensity=row.intensity, intensity_err=row.intensity_err, gradient=row.gradient,
+        x_center_err=row.x_center_err, y_center_err=row.y_center_err,
+        orientation_err=row.orientation_err * _deg, ellipticity_err=row.ellipticity_err,
+        n_iter=row.n_iter, stop_code=row.stop_code, n_data=row.n_data, n_discarded=row.n_discarded,
+        valid=True, central=row.sma == 0.0,
+    )
 
 
 def _gather(isolist: IsophoteList, field: int) -> Array[f64, 1]:
-    """Quantity number `field`, in the properties' order, of every isophote."""
+    """Quantity number `field`, in the order of the properties of floats, of every isophote."""
     count = len(isolist.isophotes)
     out: Array[f64, 1] = Array.zeros(count)
     for k in range(count):
-        out[k] = quantity(isolist.isophotes[k], field)
+        out[k] = _quantity(isolist.isophotes[k], field)
     return out
 
 
-def quantity(iso: Isophote, field: int) -> f64:
-    """Quantity number `field` of `iso`, in `IsophoteList`'s property order, as a float:
-    NaN for None."""
+def _counted(isolist: IsophoteList, field: int) -> Array[int, 1]:
+    """Whole number `field` of every isophote: 0 for `n_data`, 1 for `n_discarded`, 2 for
+    `n_iter` and 3 for `stop_code`."""
+    count = len(isolist.isophotes)
+    out: Array[int, 1] = Array.zeros(count, int)
+    for k in range(count):
+        out[k] = _count(isolist.isophotes[k], field)
+    return out
+
+
+def _count(iso: Isophote, field: int) -> int:
+    """Whole number `field` of `iso`, numbered as in `_counted`."""
+    if field == 0:
+        return iso.n_data
+    if field == 1:
+        return iso.n_discarded
+    if field == 2:
+        return iso.n_iter
+    return iso.stop_code
+
+
+def _quantity(iso: Isophote, field: int) -> f64:
+    """Quantity number `field` of `iso`, in the order of `IsophoteList`'s properties of
+    floats."""
     values = [
-        iso.sma, iso.intens, iso.int_err, iso.eps, iso.ellip_err, iso.pa, iso.pa_err, iso.x0,
-        iso.x0_err, iso.y0, iso.y0_err, _number(iso.rms), _number(iso.pix_stddev), iso.grad,
-        _number(iso.gradient_err), _number(iso.gradient_rel_err), _number(iso.sarea),
-        f64(iso.n_data), f64(iso.n_flag), f64(iso.n_iter), _flag(iso.valid),
-        f64(iso.stop_code), _number(iso.tflux_e), _number(iso.tflux_c), _count(iso.npix_e),
-        _count(iso.npix_c), _number(iso.a3), _number(iso.b3), _number(iso.a4), _number(iso.b4),
-        _number(iso.a3_err), _number(iso.b3_err), _number(iso.a4_err), _number(iso.b4_err),
+        iso.sma, iso.intensity, iso.intensity_err, iso.ellipticity, iso.ellipticity_err,
+        iso.orientation.value, iso.orientation_err.value, iso.x_center, iso.x_center_err,
+        iso.y_center, iso.y_center_err, iso.rms, iso.pixel_stddev, iso.gradient, iso.gradient_err,
+        iso.gradient_rel_err, iso.sector_area, iso.total_flux_ellipse, iso.total_flux_circle,
+        iso.n_pixels_ellipse, iso.n_pixels_circle, iso.a3, iso.b3, iso.a4, iso.b4, iso.a3_err,
+        iso.b3_err, iso.a4_err, iso.b4_err,
     ]
     return values[field]
-
-
-def _number(value: f64 | None) -> f64:
-    """`value`, or NaN for None."""
-    if value is None:
-        return nan
-    return value
-
-
-def _count(value: int | None) -> f64:
-    """`value` as a float, or NaN for None."""
-    if value is None:
-        return nan
-    return f64(value)
-
-
-def _flag(value: bool) -> f64:
-    """1 for True, 0 for False."""
-    if value:
-        return 1.0
-    return 0.0
 
 
 def isophote_copy(iso: Isophote) -> Isophote:
     """A copy of `iso`, its samples included."""
     return Isophote(
-        state=copied(iso.state), rms=iso.rms, pix_stddev=iso.pix_stddev,
-        gradient_err=iso.gradient_err, gradient_rel_err=iso.gradient_rel_err, sarea=iso.sarea,
-        tflux_e=iso.tflux_e, tflux_c=iso.tflux_c, npix_e=iso.npix_e, npix_c=iso.npix_c,
-        a3=iso.a3, b3=iso.b3, a4=iso.a4, b4=iso.b4, a3_err=iso.a3_err, b3_err=iso.b3_err,
-        a4_err=iso.a4_err, b4_err=iso.b4_err, intens=iso.intens, int_err=iso.int_err,
-        grad=iso.grad, x0_err=iso.x0_err, y0_err=iso.y0_err, pa_err=iso.pa_err,
-        ellip_err=iso.ellip_err, n_iter=iso.n_iter, stop_code=iso.stop_code,
-        n_data=iso.n_data, n_flag=iso.n_flag, valid=iso.valid, central=iso.central,
+        state=copied(iso.state), rms=iso.rms, pixel_stddev=iso.pixel_stddev,
+        gradient_err=iso.gradient_err, gradient_rel_err=iso.gradient_rel_err,
+        sector_area=iso.sector_area, total_flux_ellipse=iso.total_flux_ellipse,
+        total_flux_circle=iso.total_flux_circle, n_pixels_ellipse=iso.n_pixels_ellipse,
+        n_pixels_circle=iso.n_pixels_circle, a3=iso.a3, b3=iso.b3, a4=iso.a4, b4=iso.b4,
+        a3_err=iso.a3_err, b3_err=iso.b3_err, a4_err=iso.a4_err, b4_err=iso.b4_err,
+        intensity=iso.intensity, intensity_err=iso.intensity_err, gradient=iso.gradient,
+        x_center_err=iso.x_center_err, y_center_err=iso.y_center_err,
+        orientation_err=iso.orientation_err, ellipticity_err=iso.ellipticity_err, n_iter=iso.n_iter,
+        stop_code=iso.stop_code, n_data=iso.n_data, n_discarded=iso.n_discarded, valid=iso.valid,
+        central=iso.central,
     )

@@ -14,6 +14,7 @@
 //! `a.round()` copies an `Array` and rounds each element in place; on a `Fixed` array it builds
 //! the new value from each element rounded, with one call per element, since a `Fixed` array is
 //! small and its length is known when compiling. `a.fill(value)` writes every element.
+//! `a.astype(dtype)` is in the `array_conversions` module.
 
 use crate::builder::Builder;
 use mir::{
@@ -42,6 +43,11 @@ impl<'db> Builder<'db> {
             .is_some_and(|&array| matches!(self.ty(array).kind(self.db), TypeKind::Fixed { .. }));
         match (method, arguments) {
             ("copy", [array]) if !fixed => self.array_copy(place, *array, node),
+            // A `Fixed` array is a copy type, so its copy is the value itself.
+            ("copy", [array]) => {
+                let source = self.borrow(*array);
+                self.assign(place, Rvalue::Use(Operand::Copy(source)), node);
+            }
             ("sum" | "prod", [array]) => self.array_fold(place, method, *array, node),
             ("any" | "all", [array]) => {
                 let (source, ty) = (self.borrow(*array), self.ty(*array));
@@ -50,7 +56,7 @@ impl<'db> Builder<'db> {
             ("min" | "max", [array]) if !self.is_text_array(*array) => {
                 self.array_extreme(place, method == "min", *array, node);
             }
-            ("sum" | "prod" | "min" | "max", [array, axis]) => {
+            ("sum" | "prod" | "min" | "max" | "any" | "all", [array, axis]) => {
                 self.axis_reduction(place, method, (*array, *axis), node);
             }
             ("mean" | "var" | "std", _) => {
@@ -63,8 +69,15 @@ impl<'db> Builder<'db> {
             ("isin", [array, values]) if !fixed => {
                 self.array_isin(place, (*array, *values), node);
             }
+            ("map", [array, changes]) if !fixed => self.array_map(place, (*array, *changes), node),
             ("replace", [array, rest @ ..]) if !fixed => {
                 self.array_replace(place, (*array, rest), node);
+            }
+            (method, [array]) if method.starts_with("weighted_") => {
+                self.column_weighted(place, method, *array, node);
+            }
+            (method, [array]) if method.starts_with("walk_") || method.starts_with("window_") => {
+                self.column_walk(place, method, *array, node);
             }
             (method, [array, rest @ ..]) if method.starts_with("str_") => {
                 self.text_column(place, &method["str_".len()..], (*array, rest), node);
@@ -82,7 +95,7 @@ impl<'db> Builder<'db> {
             ("fill", [array, value]) => self.array_fill(place, (*array, *value), node),
             ("tofile", [array, path]) if !fixed => self.array_tofile(place, *array, *path, node),
             ("tobytes", [array]) if !fixed => self.array_tobytes(place, *array, node),
-            ("concatenate" | "stack" | "vstack" | "hstack", [_, ..]) => {
+            ("concatenate" | "stack" | "vstack" | "hstack" | "column_stack", [_, ..]) => {
                 self.array_joined(place, method, arguments, node);
             }
             ("astype", [array, ..]) if !fixed => self.array_astype(place, *array, node),
@@ -283,35 +296,6 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Use(moved), node);
     }
 
-    /// `a.astype(dtype)` on an `Array`, into `place`: a new array of `a`'s lengths, then a loop
-    /// nest that converts each element as the call `dtype(x)` does (decision 0014), so a value
-    /// the new type cannot hold panics. The same type is a copy, as `NumPy` copies.
-    pub(crate) fn array_astype(&mut self, place: Place, array: NodeId, node: NodeId) {
-        let (from, to) = (self.ty(array), self.ty(node));
-        let target = self.element(to);
-        if self.element(from) == target {
-            return self.array_copy(place, array, node);
-        }
-        let source = self.borrow(array);
-        let lengths: Vec<Operand<'db>> = (0..self.rank(from))
-            .map(|dimension| self.length(&source, from, dimension, node))
-            .collect();
-        let result = self.temporary(to, node);
-        self.assign(
-            Place::from(result),
-            Rvalue::NewArray(to, lengths.clone()),
-            node,
-        );
-        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
-            let index = Projection::Index(indices.to_vec());
-            let value = Operand::Copy(source.clone().project(index.clone()));
-            let converted = Rvalue::Convert(value, target);
-            builder.assign(Place::from(result).project(index), converted, node);
-        });
-        let moved = self.take(Place::from(result), to);
-        self.assign(place, Rvalue::Use(moved), node);
-    }
-
     /// `a.flatten()` on an `Array` of any rank or a view of one, into `place`: a new rank-1 array
     /// of its elements in row-major order (roadmap 1.14.30). Cost: one allocation and one pass.
     fn array_flatten(&mut self, place: Place, array: NodeId, node: NodeId) {
@@ -351,15 +335,36 @@ impl<'db> Builder<'db> {
     /// `a.argmax()`, `a.argmin()`, `a.cumsum()` or `a.cumprod()`, the method `method`, on a
     /// rank-1 `Array` of numbers or `bool`s, into `place` (roadmap 1.14.9): a call of the
     /// function of that name in `<std>/arrays.byn`, generic over the element type. `bool`s go as
-    /// `i64`s in a new array dropped when the statement ends, so their running sums count.
+    /// `i64`s in a new array dropped when the statement ends, so their running sums count, and
+    /// integers narrower than 64 bits go to `cumsum_wide` and `cumprod_wide`, which add in the type
+    /// `a.sum()` adds them in.
     pub(crate) fn array_walk(&mut self, place: Place, method: &str, array: NodeId, node: NodeId) {
         let (source, returns) = (self.borrow(array), self.ty(node));
         let element = self.element(self.ty(array));
         let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
-        let walked = if flag { self.int_type() } else { element };
-        let source = self.converted(source, element, walked, node);
-        let Some(result) = self.frame_call(method, vec![walked], vec![source], returns, node)
-        else {
+        let walked = if flag || matches!(method, "cumsum" | "cumprod") {
+            self.summand(element)
+        } else {
+            element
+        };
+        let narrow = !flag && walked != element;
+        let result = if narrow {
+            let zero = Operand::Constant(self.number_constant(walked, 0));
+            let held = Place::from(self.temporary(walked, node));
+            self.assign(held.clone(), Rvalue::Use(zero), node);
+            let arguments = vec![source, held];
+            self.frame_call(
+                &format!("{method}_wide"),
+                vec![element, walked],
+                arguments,
+                returns,
+                node,
+            )
+        } else {
+            let source = self.converted(source, element, walked, node);
+            self.frame_call(method, vec![walked], vec![source], returns, node)
+        };
+        let Some(result) = result else {
             return;
         };
         let moved = self.take(Place::from(result), returns);

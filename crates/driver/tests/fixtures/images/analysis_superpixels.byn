@@ -1,0 +1,70 @@
+"""Superpixels and L*a*b* colours of `images.analysis` (roadmap 4.8.50) on a drawn picture, one line
+each: the name and a sum of the result's numbers, each weighted by its place.
+`record_analysis_superpixels.py` prints the same lines with scikit-image."""
+
+from images.analysis import img_as_float, lab2rgb, rgb2lab, slic
+
+
+def out(name: str, a: Array[f64, 2]):
+    """The line of a result with two axes."""
+    total = 0.0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            total += a[i, j] * f64((i * a.shape[1] + j) % 97 + 1)
+    print(f"{name} {a.shape[0]} {a.shape[1]} {total:.8e}")
+
+
+def parts(name: str, labels: Array[int, 2]):
+    """The line of a labelled picture."""
+    out(name, labels.astype(f64))
+
+
+def layers(name: str, a: Array[f64, 3]):
+    """The lines of a colour picture, one for each channel."""
+    for channel in range(3):
+        out(f"{name}{channel}", a[:, :, channel].copy())
+
+
+def coins(rows: int, columns: int) -> Array[u8, 2]:
+    """Bright discs, some touching and some cut by the edge, on ground that brightens downward,
+    with a pattern of noise over both."""
+    places = [
+        (20, 22, 14), (24, 52, 12), (22, 90, 16), (58, 18, 10), (60, 44, 13), (66, 66, 12),
+        (56, 100, 15), (94, 30, 12), (88, 120, 9), (84, 84, 3), (40, 70, 2),
+    ]
+    picture: Array[u8, 2] = Array.zeros((rows, columns), dtype=u8)
+    for i in range(rows):
+        for j in range(columns):
+            level = 30 + i // 3 + (i * 73 + j * 151 + i * j * 7) % 23
+            for row, column, radius in places:
+                if (i - row) ** 2 + (j - column) ** 2 <= radius ** 2:
+                    level = 150 + column // 2 + (i * 31 + j * 17) % 29
+            picture[i, j] = u8(level)
+    return picture
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    grey = coins(96, 128)
+    rgb: Array[u8, 3] = Array.zeros((61, 83, 3), dtype=u8)
+    rgb[:, :, 0] = grey[:61, :83]
+    rgb[:, :, 1] = grey[20:81, 30:113]
+    rgb[:, :, 2] = grey[35:, 45:]
+    colors = img_as_float(rgb)
+    lab = rgb2lab(rgb)
+    layers("lab", lab)
+    layers("lab_f", rgb2lab(colors * 1.2 - 0.1))
+    layers("back", lab2rgb(lab))
+    layers("beyond", lab2rgb(lab * 1.5))
+
+    parts("slic", slic(rgb))
+    parts("few", slic(rgb, 5))
+    parts("strict", slic(colors, 40, 50.0, sigma=1.0, start_label=0))
+    parts("loose", slic(rgb, 60, 5.0, enforce_connectivity=False))
+    parts("plain", slic(rgb, 60, 0.1, convert2lab=False))
+    parts("zero", slic(rgb, 60, slic_zero=True))
+    parts("sizes", slic(rgb, 30, 1.0, 3, min_size_factor=0.1, max_size_factor=1.2))
+    parts("grey", slic(grey, 80, 0.1))
+    parts("grey_f", slic(img_as_float(grey), 80, 0.02, sigma=0.8))
+    parts("grey_zero", slic(grey, 33, 0.1, slic_zero=True))
+    parts("wide", slic(grey[:4, :].copy(), 9, 0.1))
+    parts("pixels", slic(grey[:4, :5].copy(), 100, 0.1))

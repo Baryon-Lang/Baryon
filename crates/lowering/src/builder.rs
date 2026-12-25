@@ -8,7 +8,8 @@ use diagnostics::Diagnostic;
 use mir::{
     BlockId, Body, Local, LocalKind, Place, Statement, StatementKind, Terminator, TerminatorKind,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Integer, Item, Mode, Primitive, Signature, Type, TypeDb, TypeKind, TypedBody};
 
@@ -82,6 +83,9 @@ pub(crate) struct Builder<'db> {
     /// its loop variables borrows, by binding, with the element's type: the element itself,
     /// which a read of the variable reads in place (the `loops` module). Empty elsewhere.
     pub(crate) aliases: BTreeMap<NodeId, (Place, Type<'db>)>,
+    /// While a loop over a `str` runs, the locals that hold its characters, each a piece of the
+    /// text: a value kept from one is a copy (roadmap 1.7.120). Empty elsewhere.
+    pub(crate) characters: BTreeSet<Local>,
     /// Inside `__init__`, its `self` and the local of each field (the `initializers` module).
     pub(crate) initializer: Option<crate::initializers::Initializer>,
     /// A call being built as if it had another type, and that type: a reduction with
@@ -99,6 +103,8 @@ pub(crate) struct Builder<'db> {
     /// The hidden last parameter that holds the caller's place in the source, as an `i64`,
     /// in a function that warns with `stacklevel=2` (decision 0082, rule 2); `None` elsewhere.
     pub(crate) caller: Option<Local>,
+    /// Whether a value of each type asked about so far is copied (the `facts` module).
+    pub(crate) copies: RefCell<HashMap<Type<'db>, bool>>,
 }
 
 /// One `try` statement whose body is being lowered.
@@ -231,11 +237,13 @@ impl<'db> Builder<'db> {
             counted: None,
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
+            characters: BTreeSet::new(),
             initializer: None,
             retyped: None,
             converting: None,
             substituted: None,
             evaluated: BTreeMap::new(),
+            copies: RefCell::default(),
         };
         if let (true, Some(class), Some(receiver)) = (
             initializer,
@@ -338,11 +346,13 @@ impl<'db> Builder<'db> {
             counted: None,
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
+            characters: BTreeSet::new(),
             initializer: None,
             retyped: None,
             converting: None,
             substituted: None,
             evaluated: BTreeMap::new(),
+            copies: RefCell::default(),
             caller: None,
         }
     }
@@ -382,12 +392,13 @@ impl<'db> Builder<'db> {
         // either; the note says so, since the same form may build with a concrete type.
         let explanation = if self.holds_type_parameter(node) {
             "a type parameter's value reaches this form, which is not built for every type a \
-             call gives it (roadmap item 1.9.3); give the value a concrete type for now"
+             call gives it; give the value a concrete type for now"
         } else {
-            "the compiler lowers more of the language as roadmap item 1.9.3 continues"
+            "this is a gap in the compiler, not a mistake in the program: write this part another \
+             way for now"
         };
-        let diagnostic = Diagnostic::error(format!("lowering does not handle {what} yet"))
-            .with_primary(self.tree.span(node), "not lowered yet")
+        let diagnostic = Diagnostic::error(format!("the compiler cannot handle {what} yet"))
+            .with_primary(self.tree.span(node), "not built yet")
             .with_note(explanation);
         self.diagnostics.push(diagnostic);
     }

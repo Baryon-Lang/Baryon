@@ -78,7 +78,7 @@ and the Ricker wavelet keeps its height, 1/√(2π) for width 1, since a wavelet
 | Name | What it does |
 | --- | --- |
 | `convolve(array, kernel, boundary="fill", fill_value=0.0, nan_treatment="interpolate", normalize_kernel=True, mask=None, preserve_nan=False, normalization_zero_tol=1e-8)` | `array`, a line or an image, convolved with `kernel`: an array of the same rank with an odd size along each axis, or a `Kernel1D` or `Kernel2D` |
-| `convolve_fft(array, kernel, boundary="fill", fill_value=0.0, nan_treatment="interpolate", normalize_kernel=True, normalization_zero_tol=1e-8, preserve_nan=False, mask=None, crop=True, fft_pad=None, psf_pad=None, min_wt=0.0, allow_huge=False, dealias=False)` | The same convolution by fast Fourier transforms, with a kernel of any size, odd or even ([by transforms](#convolution-by-transforms)) |
+| `convolve_fft(array, kernel, boundary="fill", fill_value=0.0, nan_treatment="interpolate", normalize_kernel=True, normalization_zero_tol=1e-8, preserve_nan=False, mask=None, crop=True, *, fft_pad=None, psf_pad=None, min_wt=0.0, allow_huge=False, dealias=False)` | The same convolution by fast Fourier transforms, with a kernel of any size, odd or even ([by transforms](#convolution-by-transforms)) |
 | `interpolate_replace_nans(array, kernel, boundary="fill", fill_value=0.0, fft=False)` | A copy of `array` with each NaN replaced by the kernel-weighted mean of the values around it, by `convolve`, or by `convolve_fft` with `fft=True` |
 | `Gaussian1DKernel(stddev, x_size=None, mode="center", factor=10)` | A Gaussian of standard deviation `stddev` pixels, 8 standard deviations wide by default, rounded up to odd |
 | `Gaussian2DKernel(x_stddev, y_stddev=None, theta=0.0, x_size=None, y_size=None, mode="center", factor=10)` | A two-dimensional Gaussian, `theta` radians counterclockwise; round when `y_stddev` is not given |
@@ -186,16 +186,17 @@ Xeon, beside AstroPy, which uses one core:
 | `convolve(data, kernel, boundary="extend", nan_treatment="fill", mask=m, preserve_nan=True)` | The same | None, to the last bit |
 | `isinstance(k, Gaussian2DKernel)`, `k.model` | Not provided | `Gaussian2DKernel` is a function that returns a `Kernel2D`, since Baryon has no inheritance; the model is not kept |
 | `Gaussian2DKernel(2.0, mode="integrate")` | The same | None, to the last bit; a ring, disk or trapezoid disk, whose edge crosses pixels, takes a fraction of a second, where AstroPy takes minutes |
-| `convolve(array, kernel)` with a 3-dimensional array, or a `Quantity` | Not yet | Lines and images of plain numbers |
-| `normalize_kernel=my_function` | Not yet | True or False |
+| `convolve(array, kernel)` with a 3-dimensional array, or a `Quantity` | Coming | Lines and images of plain numbers |
+| `normalize_kernel=my_function` | Coming | True or False |
 | `kernel1 + kernel2`, `kernel1 - kernel2`, `2 * kernel` | The same | `2 * kernel` leaves `kernel` as it was, where AstroPy scales the original's weights too |
 | `kernel1 * kernel2` | Does not compile | AstroPy raises `KernelArithmeticError` |
 | `Model1DKernel(Gaussian1D(1, 0, 2), x_size=9)`, `Model2DKernel(model, x_size=9)` | `Model1DKernel(Gaussian1D(1.0, 0.0, 2.0), 9)` | None, to the last bit where the model's values are AstroPy's; `x_size` must be given, where AstroPy raises `AttributeError` without it; a polynomial makes a kernel, where AstroPy raises `TypeError` since its polynomials are not `Fittable1DModel`s |
 | `discretize_model(model, (-2, 3), (-4, 5))` | `discretize_model(model, (-2, 3), y_range=(-4, 5))` | `y_range` is given by name; the model is a fittable model, not a plain function. The same values to the last bit |
 | `kernel_arithmetics(kernel, 2.0, "mul")` | The same | `kernel` stays as it was, as with `*`; two kernels with an unknown operation raise `KernelArithmeticError`, where AstroPy raises `UnboundLocalError` |
-| `convolve(kernel1, kernel2)` | Not yet | Convolve their `array`s |
+| `convolve(kernel1, kernel2)` | Coming | Convolve their `array`s |
 | `convolve_fft(data, kernel, ...)` | The same | Within about 1e-15 of the largest value, not to the bit; an unknown boundary raises `ValueError`, where AstroPy runs it without padding; `"extend"` raises `ValueError`, not `NotImplementedError` |
-| `convolve_fft(..., return_fft=True)`, `fftn=`, `ifftn=`, `complex_dtype=`, `normalize_kernel=my_function` | Not yet | The result in real space only |
+| `convolve_fft(data, kernel, ..., crop, return_fft, fft_pad)`, without names | `fft_pad=` and the settings after it are given by name | `return_fft` stands before them in AstroPy, so a value by place would set another one |
+| `convolve_fft(..., return_fft=True)`, `fftn=`, `ifftn=`, `complex_dtype=`, `normalize_kernel=my_function` | Coming | The result in real space only |
 | `interpolate_replace_nans(data, kernel, convolve=convolve_fft)` | `interpolate_replace_nans(data, kernel, fft=True)` | A switch, not a function |
 | `Gaussian2DKernel(0.0)`, or any kernel of width, standard deviation or radius 0 | Raises `ValueError` | `AstroPy` divides by the width and raises `ZeroDivisionError`, which Baryon does not have |
 | `Box1DKernel(3, mode="center")` | `Box1DKernel(3.0)` | AstroPy ignores `mode` for box kernels; AstroBaryon does not take it |

@@ -1,7 +1,8 @@
-"""AstroPy's frames at the local standard of rest (roadmap 4.2.18.15): `LSRK()`, `LSRD()` and
-`LSR()`, where the stars near the Sun are at rest on average.
+"""AstroPy's frames at the local standard of rest (roadmap 4.2.18.15): `LSRK()`, `LSRD()`,
+`LSR()` and `GalacticLSR()`, where the stars near the Sun are at rest on average.
 
-Their axes and their origin are those of ICRS, so a position is the same in all four. Only a
+The axes and the origin of the first three are those of ICRS, so a position is the same in all four;
+`GalacticLSR` has those of `Galactic`, and the velocity of `LSR` (roadmap 4.2.18.46). Only a
 velocity changes, by the Sun's motion among the stars near it, for which each frame has its own
 value: 20 km/s toward right ascension 18h and declination 30° of 1900 for `LSRK`, the kinematic
 standard of radio astronomy (Gordon 1975); (9, 12, 7) km/s in Galactic axes for `LSRD` (Delhaye
@@ -9,12 +10,16 @@ standard of radio astronomy (Gordon 1975); (9, 12, 7) km/s in Galactic axes for 
 """
 
 from erfa import Vec3
-from coordinates_frames import LSRD_FRAME, LSRK_FRAME
+from coordinates_frames import GALACTIC_LSR_FRAME, LSRD_FRAME, LSRK_FRAME
+from coordinates_frames_shown import bary_velocity_text, frame_alone
 
 
 def solar_velocity(code: int) -> Vec3:
-    """The Sun's velocity in the frame numbered `code`, one of the three, in km/s along the axes of
-    ICRS: what a transform from ICRS adds to a velocity. The numbers are AstroPy 8.0.3's."""
+    """The Sun's velocity in the frame numbered `code`, one of the four, in km/s along the axes of
+    ICRS, or of Galactic for `GalacticLSR`: what a transform from there adds to a velocity.
+    The numbers are AstroPy 8.0.3's."""
+    if code == GALACTIC_LSR_FRAME:
+        return Vec3(11.1, 12.24, 7.25)
     if code == LSRK_FRAME:
         return Vec3(0.28999706839034606, -17.317264789717928, 10.00141199546947)
     if code == LSRD_FRAME:
@@ -31,6 +36,10 @@ class LSRK(Struct, Copy):
         """The frame's name, `"lsrk"`."""
         return "lsrk"
 
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("LSRK", [])
+
 
 class LSRD(Struct, Copy):
     """AstroPy's `LSRD` frame, the dynamical local standard of rest of 1965, for
@@ -41,6 +50,10 @@ class LSRD(Struct, Copy):
         """The frame's name, `"lsrd"`."""
         return "lsrd"
 
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("LSRD", [])
+
 
 class LSR(Struct, Copy):
     """AstroPy's `LSR` frame at its default velocity of the Sun, for
@@ -50,3 +63,22 @@ class LSR(Struct, Copy):
     def name(self) -> str:
         """The frame's name, `"lsr"`."""
         return "lsr"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("LSR", [bary_velocity_text()])
+
+
+class GalacticLSR(Struct, Copy):
+    """AstroPy's `GalacticLSR` frame, `Galactic` at the local standard of rest, at its default
+    velocity of the Sun, for `coordinate.transform_to(GalacticLSR())`. AstroPy's `v_bary=`, another
+    velocity, is not built."""
+
+    @property
+    def name(self) -> str:
+        """The frame's name, `"galacticlsr"`."""
+        return "galacticlsr"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("GalacticLSR", [bary_velocity_text()])

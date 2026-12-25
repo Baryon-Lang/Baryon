@@ -20,8 +20,8 @@ fn check_one(text: &str) -> String {
         .join("\n\n")
 }
 
-/// Each result has the type `NumPy` gives, but that a running sum keeps its element type and
-/// one of `bool`s is of `i64`.
+/// Each result has the type `NumPy` gives: a running sum or product of integers narrower than 64
+/// bits, or of `bool`s, is of `i64` (decision 0122).
 #[test]
 fn positions_and_running_totals_check() {
     let program = r"
@@ -30,17 +30,17 @@ def main() -> None:
     small: Array[i16, 1] = Array.zeros(3)
     where: int = a.argmax() + a.argmin()
     sums: Array[f64, 1] = a.cumsum()
-    kept: Array[i16, 1] = small.cumprod()
+    wide: Array[i64, 1] = small.cumprod()
     counted: Array[i64, 1] = (a > 2.0).cumsum()
     steps: Array[i16, 1] = Array.diff(small)
     turned: Array[complex128, 1] = a.astype(complex128).cumsum()
-    print(where + len(sums) + len(kept) + len(counted) + len(steps) + len(turned))
+    print(where + len(sums) + len(wide) + len(counted) + len(steps) + len(turned))
 ";
     assert_eq!(check_one(program), "");
 }
 
-/// Complex numbers have no largest element, a struct has no sum, `cumsum` of a matrix is not
-/// built, an axis is one the array has, and `Array.diff` takes one rank-1 array of numbers.
+/// Complex numbers have no largest element, a struct has no sum, an axis is one the array has, and
+/// `Array.diff` takes numbers, of at most three dimensions, and how many times as a whole number.
 #[test]
 fn what_they_do_not_take_is_an_error() {
     let program = r"
@@ -51,13 +51,12 @@ class Point(Struct, Copy):
 def main() -> None:
     a = Array([1.5, 2.5])
     z = a.astype(complex128)
-    g = Array.zeros((2, 2))
+    g = Array.zeros((2, 2, 2, 2))
     print(z.argmax())
     print(Array.zeros(2, Point).cumsum())
-    print(g.cumsum())
     print(a.argmax(axis=1))
     print(Array.diff(g))
-    print(Array.diff(a, 2))
+    print(Array.diff(a, 2.5))
     print(Array.diff(a > 2.0))
 ";
     assert_eq!(
@@ -75,36 +74,30 @@ error: `cumsum` needs numbers, found `Array[Point, 1]`
 10 |     print(Array.zeros(2, Point).cumsum())
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
 
-error: `Array[f64, 2]` has no method `cumsum` taking these arguments
-  --> main.byn:11:11
-   |
-11 |     print(g.cumsum())
-   |           ^^^^^^^^^^ not defined
-   = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `transpose`, `flatten`, `fill`, `argmax`, `argmin`, `nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `cumsum`, `cumprod` and `sort`
-
 error: axis 1 is out of range for `Array[f64, 1]`, which has 1 axis
-  --> main.byn:12:25
+  --> main.byn:11:25
    |
-12 |     print(a.argmax(axis=1))
+11 |     print(a.argmax(axis=1))
    |                         ^ no such axis
    = note: an array of rank 1 has axes 0 to 0, or -1 to -1 counted from the last
 
-error: `a` has type `Array[f64, 1]` here, found `Array[f64, 2]`
-  --> main.byn:13:22
+error: `a` has type `Array[f64, 3]` here, found `Array[f64, 4]`
+  --> main.byn:12:22
    |
-13 |     print(Array.diff(g))
-   |                      ^ type `Array[f64, 2]`
+12 |     print(Array.diff(g))
+   |                      ^ type `Array[f64, 4]`
 
-error: `Array.diff` takes 1 argument, found 2
-  --> main.byn:14:11
+error: `n` has type `i64` here, found `f64`
+  --> main.byn:13:25
    |
-14 |     print(Array.diff(a, 2))
-   |           ^^^^^^^^^^^^^^^^ too many arguments
+13 |     print(Array.diff(a, 2.5))
+   |                         ^^^ type `f64`
+   = note: say how it becomes whole: `int(2.5)` drops the fraction, `round(2.5)` rounds
 
 error: `Array.diff` needs `T` to be a `Number`, found `bool`
-  --> main.byn:15:11
+  --> main.byn:14:11
    |
-15 |     print(Array.diff(a > 2.0))
+14 |     print(Array.diff(a > 2.0))
    |           ^^^^^^^^^^^^^^^^^^^ bound not satisfied"
     );
 }

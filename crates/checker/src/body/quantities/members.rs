@@ -13,6 +13,9 @@ use super::systems::{self, System};
 use syntax::NodeId;
 use types::{Call, Callee, Key, Primitive, Type, TypeKind, Unit};
 
+/// The library file that defines `PhysicalType`, what `unit.physical_type` gives.
+const KIND_FILE: &str = "astrobaryon_units_shown";
+
 impl<'db> Body<'db> {
     /// The type of `value.si`, `value.cgs` or `value.physical_type` at `node`, on a quantity or a
     /// unit; `None` for any other name or value.
@@ -27,8 +30,12 @@ impl<'db> Body<'db> {
             Side::Number | Side::Other => return None,
         };
         let Some(system) = systems::system(name) else {
-            return (name == "physical_type" && matches!(self.side(value.1), Side::Unit(_)))
-                .then(|| self.unit_answer(node, "Unit.physical_type", &[value.0], TypeKind::Str));
+            if name != "physical_type" || !matches!(self.side(value.1), Side::Unit(_)) {
+                return None;
+            }
+            let kind = self.library_class_in(KIND_FILE, "PhysicalType")?;
+            let kind = kind.kind(self.db).clone();
+            return Some(self.unit_answer(node, "Unit.physical_type", &[value.0], kind));
         };
         let target = System::simplest(system, &unit);
         if let Some(target) = target {
@@ -42,6 +49,13 @@ impl<'db> Body<'db> {
         Some(
             self.lowerer
                 .error(node, &message, "no such unit in the system", None),
+        )
+    }
+
+    /// Whether `node` is `unit.physical_type`, a text made where it is read.
+    pub(in super::super) fn is_physical_type(&self, node: NodeId) -> bool {
+        self.typed.calls.get(&Key(node)).is_some_and(
+            |call| matches!(&call.callee, Callee::Builtin(name) if name == "Unit.physical_type"),
         )
     }
 
@@ -70,17 +84,23 @@ impl<'db> Body<'db> {
                 })
             }
             ("to", &[target]) if alone && plain => {
-                let target = self.unit_argument(target, "to")?;
+                let Some(target) = self.unit_argument(target, "to") else {
+                    return Some(self.lowerer.unknown());
+                };
                 Some(self.number_in(node, value.0, &unit, &target, None))
             }
             ("to", &[target, number]) if alone && plain => {
-                let target = self.unit_argument(target, "to")?;
+                let Some(target) = self.unit_argument(target, "to") else {
+                    return Some(self.lowerer.unknown());
+                };
                 let float = self.unit_number();
                 let found = self.expression(number, Some(float));
                 Some(self.number_in(node, number, &unit, &target, Some(found)))
             }
             ("is_equivalent", &[target]) if plain => {
-                self.unit_argument(target, "is_equivalent")?;
+                if self.unit_argument(target, "is_equivalent").is_none() {
+                    return Some(self.lowerer.unknown());
+                }
                 let answer = TypeKind::Primitive(Primitive::Bool);
                 Some(self.unit_answer(node, "Unit.is_equivalent", &[value.0, target], answer))
             }
@@ -91,7 +111,7 @@ impl<'db> Body<'db> {
 
     /// The type of `node`, which is `value` in `target`, a unit of the kind of `unit`, its own:
     /// the quantity converted, or for a unit alone `target` with the scale it has, `1000 m / s`.
-    fn in_unit(
+    pub(super) fn in_unit(
         &mut self,
         node: NodeId,
         value: Operand<'db>,
@@ -111,7 +131,7 @@ impl<'db> Body<'db> {
     /// The type of `unit.to(target, number)`, the call `node`: the number, or the array of
     /// them, at `inner`, times the factor between the units. With no number it is one, which is
     /// what a unit is as a value, so `inner` is the unit.
-    fn number_in(
+    pub(super) fn number_in(
         &mut self,
         node: NodeId,
         inner: NodeId,
@@ -164,14 +184,17 @@ impl<'db> Body<'db> {
 
     /// The unit the argument `node` of the method `name` is; `None` after reporting any other
     /// value.
-    fn unit_argument(&mut self, node: NodeId, name: &str) -> Option<Unit> {
-        let found = self.expression(node, None);
+    pub(super) fn unit_argument(&mut self, node: NodeId, name: &str) -> Option<Unit> {
+        let found = self.unit_or_text(node);
         match self.side(found) {
             Side::Unit(unit) => Some(unit),
             _ if matches!(found.kind(self.db), TypeKind::Unknown) => None,
             _ => {
                 let message = format!("`{name}` takes a unit, found `{}`", self.show(found));
-                let hint = format!("for example `u.km.{name}(u.m)`");
+                let hint = match name {
+                    "Quantity" => "for example `Quantity(5.0, u.km)`".to_owned(),
+                    _ => format!("for example `u.km.{name}(u.m)`"),
+                };
                 self.lowerer
                     .error(node, &message, "not a unit", Some(&hint));
                 None
@@ -181,7 +204,7 @@ impl<'db> Body<'db> {
 
     /// Records `node` as the built-in `name` of `arguments`, which lowering answers from their
     /// types alone, and returns its type, of kind `kind`.
-    pub(super) fn unit_answer(
+    pub(in super::super) fn unit_answer(
         &mut self,
         node: NodeId,
         name: &str,

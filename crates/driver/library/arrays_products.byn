@@ -1,0 +1,124 @@
+"""The product of a matrix and a vector, `m @ v` and `v @ m`, four rows of the matrix together, and
+on every core for a large one (roadmap 3.10.19 and 3.10.23).
+
+The compiler calls this module; a program cannot import it. It writes the loops of a very small
+product where the product stands, and calls `matrix_vector` or `vector_matrix` for the others.
+
+Of four rows read together, each number of the vector is fetched once for four products, and four
+sums go on at the same time where one would wait for its own last addition. Every entry still adds
+its products one at a time from the first, as the compiler's own loops do, so the result has the
+same bits, on any number of cores.
+"""
+
+# The products of `m @ v` from which the rows are shared among the cores: about 50 microseconds of
+# work on one, where starting the threads takes 15.
+SHARED: Final = 200000
+# The products of `v @ m` from which the columns are: 45 microseconds for `f32`, 130 for `f64`.
+SHARED_COLUMNS: Final = 500000
+# The rows and the columns from which a core takes four rows of a large matrix. With fewer rows not
+# every core would get four, and with fewer columns the result of four rows takes as long to pass on
+# as to work out.
+LEAST: Final = 16
+# The fewest columns of `v @ m` that a core takes together. Narrower strips leave more of each row
+# to be fetched from memory again.
+STRIP: Final = 256
+
+
+def matrix_vector[T: Float](
+    matrix: Array[T, 2], vector: Array[T, 1], result: InOut[Array[T, 1]],
+) -> None:
+    """Sets each entry of `result` to the sum of the products of a row of `matrix` with `vector`,
+    whose lengths the caller has compared."""
+    rows = len(result)
+    fours = rows // 4
+    if rows * len(vector) < SHARED:
+        for four in range(fours):
+            first, second, third, fourth = _four_sums(matrix, vector, 4 * four)
+            result[4 * four] = first
+            result[4 * four + 1] = second
+            result[4 * four + 2] = third
+            result[4 * four + 3] = fourth
+    elif rows < LEAST or len(vector) < LEAST:
+        for row in prange(rows):
+            total = T(0.0)
+            for column in range(len(vector)):
+                total += matrix[row, column] * vector[column]
+            result[row] = total
+        return
+    else:
+        sums = Array.zeros((fours, 4), T)
+        for four in prange(fours):
+            first, second, third, fourth = _four_sums(matrix, vector, 4 * four)
+            sums[four, 0] = first
+            sums[four, 1] = second
+            sums[four, 2] = third
+            sums[four, 3] = fourth
+        for four in range(fours):
+            for i in range(4):
+                result[4 * four + i] = sums[four, i]
+    for row in range(4 * fours, rows):
+        total = T(0.0)
+        for column in range(len(vector)):
+            total += matrix[row, column] * vector[column]
+        result[row] = total
+
+
+def vector_matrix[T: Float](
+    vector: Array[T, 1], matrix: Array[T, 2], result: InOut[Array[T, 1]],
+) -> None:
+    """Sets each entry of `result` to the sum of the products of `vector` with a column of `matrix`,
+    whose lengths the caller has compared."""
+    columns = len(result)
+    if columns * len(vector) < SHARED_COLUMNS or columns <= STRIP or len(vector) < LEAST:
+        for column in range(columns):
+            result[column] = T(0.0)
+        _add_rows(vector, matrix, result)
+        return
+    # Eight strips or fewer: more would read less of a row at a time than memory gives.
+    width = max(STRIP, (columns + 7) // 8)
+    strips = Array.zeros(((columns + width - 1) // width, width), T)
+    for strip in prange(strips.shape[0]):
+        start = strip * width
+        stop = min(start + width, columns)
+        sums = Array.zeros(stop - start, T)
+        _add_rows(vector, matrix[:, start:stop], sums)
+        strips[strip, : stop - start] = sums
+    for column in range(columns):
+        result[column] = strips[column // width, column % width]
+
+
+def _four_sums[T: Float](
+    matrix: Array[T, 2], vector: Array[T, 1], row: int,
+) -> tuple[T, T, T, T]:
+    """The entries of `matrix @ vector` for the four rows from `row` on."""
+    first = T(0.0)
+    second = T(0.0)
+    third = T(0.0)
+    fourth = T(0.0)
+    for column in range(len(vector)):
+        value = vector[column]
+        first += matrix[row, column] * value
+        second += matrix[row + 1, column] * value
+        third += matrix[row + 2, column] * value
+        fourth += matrix[row + 3, column] * value
+    return first, second, third, fourth
+
+
+def _add_rows[T: Float](vector: Array[T, 1], matrix: Array[T, 2], sums: InOut[Array[T, 1]]) -> None:
+    """Adds `vector @ matrix` to `sums`."""
+    rows = len(vector)
+    fours = rows // 4 * 4
+    for row in range(0, fours, 4):
+        first = vector[row]
+        second = vector[row + 1]
+        third = vector[row + 2]
+        fourth = vector[row + 3]
+        for column in range(len(sums)):
+            total = sums[column] + first * matrix[row, column]
+            total += second * matrix[row + 1, column]
+            total += third * matrix[row + 2, column]
+            sums[column] = total + fourth * matrix[row + 3, column]
+    for row in range(fours, rows):
+        value = vector[row]
+        for column in range(len(sums)):
+            sums[column] += value * matrix[row, column]

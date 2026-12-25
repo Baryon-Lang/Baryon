@@ -2,13 +2,17 @@
 //! `docs/guide/beginner-guides.md` (roadmap 0.8.26): the programs in
 //! `tests/fixtures/beginner_guides/` hold every line of the page's middle column, and print what
 //! `NumPy` 2.5.5 prints for the same lines, the random numbers aside, and the values pandas 3.1.2
-//! does.
+//! does. `docs/guide/pandas-tutorials.md` does the same for pandas's ten "Getting started
+//! tutorials" (roadmap 3.13.39).
 
 use super::{baryon_build, package, program_command, stderr};
 use std::io;
 
 /// The page itself.
 const PAGE: &str = include_str!("../../../../docs/guide/beginner-guides.md");
+
+/// The page for pandas's tutorials.
+const TUTORIALS: &str = include_str!("../../../../docs/guide/pandas-tutorials.md");
 
 /// The heading that parts the two guides.
 const PANDAS: &str = "## 10 minutes to pandas";
@@ -55,4 +59,12 @@ fn the_pandas_tables_run_as_written() -> io::Result<()> {
     let program = include_str!("../fixtures/beginner_guides/pandas.byn");
     let expected = include_str!("../fixtures/beginner_guides/pandas.txt");
     holds("beginner-guides-pandas", page, program, expected)
+}
+
+/// The lines beside pandas's "Getting started tutorials".
+#[test]
+fn the_tutorials_tables_run_as_written() -> io::Result<()> {
+    let program = include_str!("../fixtures/beginner_guides/tutorials.byn");
+    let expected = include_str!("../fixtures/beginner_guides/tutorials.txt");
+    holds("beginner-guides-tutorials", TUTORIALS, program, expected)
 }

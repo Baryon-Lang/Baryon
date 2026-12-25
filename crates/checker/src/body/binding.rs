@@ -4,7 +4,7 @@
 use super::{Body, relations};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Type, TypeKind};
+use types::{Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `a = b = value`.
@@ -67,31 +67,43 @@ impl<'db> Body<'db> {
             if self.netcdf_store(target, value) || self.h5by_store(target, value) {
                 return;
             }
+            // The value is left unchecked: a lookup among them takes its type from the target.
+            if self.file_item_assigned(target) {
+                return;
+            }
             if self.class_store(target, value) {
                 return;
             }
             let reported = self.lowerer.diagnostics.len();
             let held = self.expression(target, None);
             self.advise_new_column(target, reported);
+            self.advise_new_field(target, reported);
             if self.property_changed(target) {
                 self.expression(value, None);
                 return;
             }
-            self.change(target);
-            if (!self.is_chosen_text(target) && self.array_element_unassignable(target))
-                || self.frame_attribute_assigned(target)
-                || self.device_slice_assigned(target, held)
-            {
+            if self.unchanging_assigned(target) || self.unit_part_changed(target, held) {
                 self.expression(value, None);
                 return;
             }
-            if self.path_part_changed(target) || self.unit_part_changed(target, held) {
+            self.change(target);
+            if self.frame_attribute_assigned(target) || self.device_slice_assigned(target, held) {
+                self.expression(value, None);
+                return;
+            }
+            if self.path_part_changed(target) {
                 self.expression(value, None);
                 return;
             }
             self.assigned_complex_part(target);
             self.assigned_state_element(target);
             self.assigned_module_member(target);
+            if self.is_text_array_target(target) && !self.is_chosen_text(target) {
+                // The array takes a copy of the text, so a variable given stays usable.
+                let ty = self.expression(value, Some(held));
+                self.expect(value, held, ty, "the elements hold");
+                return;
+            }
             // A slice takes a number for every element, `a[1:n] = 0.0` (reference, "Slices").
             // So do the elements an array chooses, `a[a < 0.0] = 0.0` (roadmap 3.13.1).
             let chosen = self.is_selection(target) || self.is_chosen_text(target);
@@ -292,7 +304,10 @@ impl<'db> Body<'db> {
         ) else {
             return;
         };
-        if self.path_part_changed(target) || self.property_changed(target) {
+        if self.path_part_changed(target)
+            || self.file_item_assigned(target)
+            || self.property_changed(target)
+        {
             self.expression(value, None);
             return;
         }
@@ -300,19 +315,22 @@ impl<'db> Body<'db> {
         if self.is_class_item(target) || self.is_class_element(target) {
             return self.class_item_augmented(statement, (target, current), value);
         }
-        if self.property_changed(target) {
+        // `q.value += 5.0` changes a quantity's part as `q.value = ...` does (roadmap
+        // 1.9.1008, Neon's issue #1379).
+        if self.property_changed(target)
+            || self.unchanging_assigned(target)
+            || self.unit_part_changed(target, current)
+        {
             self.expression(value, None);
             return;
         }
         self.change(target);
-        // `q.value += 5.0` changes a quantity's part as `q.value = ...` does (roadmap
-        // 1.9.1008, Neon's issue #1379).
-        if self.path_part_changed(target) || self.unit_part_changed(target, current) {
+        if self.path_part_changed(target) {
             self.expression(value, None);
             return;
         }
-        // `words[0] += "!"` writes an element as `words[0] = ...` does, which an array of text
-        // cannot hold yet (roadmap 1.9.892, Neon's issue #1350).
+        // `words[0] += "!"` on an array of text is not built (roadmap 1.9.892, Neon's issue
+        // #1350).
         if self.array_element_unassignable(target) {
             self.expression(value, None);
             return;
@@ -394,11 +412,19 @@ impl<'db> Body<'db> {
                 self.show(result),
                 self.show(current)
             );
+            let fraction = matches!(
+                result.kind(self.db),
+                TypeKind::Primitive(Primitive::Float(_))
+            );
+            let start = self.starts_whole(target).filter(|_| fraction);
+            let hint = start.as_deref().unwrap_or(
+                "a variable keeps one type for its whole scope; convert the value, or use a new name",
+            );
             self.lowerer.error(
                 statement,
                 &message,
                 "would change the target's type",
-                Some("a variable keeps one type for its whole scope; convert the value, or use a new name"),
+                Some(hint),
             );
         }
     }
@@ -486,43 +512,9 @@ impl<'db> Body<'db> {
                     }
                 }
             }
-            SyntaxKind::Tuple | SyntaxKind::List => {
-                let targets: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
-                let items = match ty.kind(self.db) {
-                    TypeKind::Tuple(items) if items.len() == targets.len() => items.clone(),
-                    TypeKind::Fixed { element, shape }
-                        if shape.rank() == 1
-                            && usize::try_from(shape.elements()) == Ok(targets.len()) =>
-                    {
-                        vec![*element; targets.len()]
-                    }
-                    // The number of elements is checked at run time.
-                    TypeKind::List(element) => vec![*element; targets.len()],
-                    TypeKind::Array { element, .. } if self.unpacked_array(ty).is_some() => {
-                        vec![*element; targets.len()]
-                    }
-                    TypeKind::Unknown => vec![ty; targets.len()],
-                    // A number type parameter's value holds no parts (roadmap 1.9.430).
-                    _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {
-                        vec![self.lowerer.unknown(); targets.len()]
-                    }
-                    _ => {
-                        let message = format!(
-                            "a value of type `{}` cannot be unpacked into {} names",
-                            self.show(ty),
-                            targets.len()
-                        );
-                        let hint = self.unpacking_hint(ty);
-                        self.lowerer
-                            .error(target, &message, "does not match the value", hint);
-                        vec![self.lowerer.unknown(); targets.len()]
-                    }
-                };
-                for (target, item) in targets.into_iter().zip(items) {
-                    self.bind(target, item, None);
-                }
-            }
+            SyntaxKind::Tuple | SyntaxKind::List => self.bind_apart(target, ty, value.is_some()),
             SyntaxKind::Attribute | SyntaxKind::Subscript => self.bind_part(target, ty, value),
+            SyntaxKind::Starred => self.lone_star(target),
             _ => {}
         }
     }
@@ -531,6 +523,9 @@ impl<'db> Body<'db> {
     /// tuple of targets or a loop. Typed first, so `change` can tell a frame's column from an
     /// index (roadmap 1.9.109). Refuses the targets an assignment does (roadmap 1.9.882).
     fn bind_part(&mut self, target: NodeId, ty: Type<'db>, value: Option<NodeId>) {
+        if self.file_item_assigned(target) {
+            return;
+        }
         let held = self.expression(target, None);
         if self.is_class_item(target) || self.is_class_element(target) {
             let message = "storing an item of a class this way is not built yet";
@@ -542,6 +537,7 @@ impl<'db> Body<'db> {
         if self.property_changed(target)
             || self.unit_part_changed(target, held)
             || self.shared_part_target(target)
+            || self.unchanging_assigned(target)
         {
             return;
         }

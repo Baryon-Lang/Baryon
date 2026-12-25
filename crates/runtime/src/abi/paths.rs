@@ -155,6 +155,33 @@ pub unsafe extern "C" fn baryon_rt_path_list(
     unsafe { finish(paths::list_directory(path, joined), write, error) }
 }
 
+/// `os._entries(path)`: writes a new `list[str]` to `*out`, the names `os.listdir` gives with `/`
+/// after that of a directory and `//` after that of a symbolic link to one. Returns `true`, with
+/// the error at `error`, when the directory cannot be read or holds a name that is not UTF-8.
+///
+/// # Safety
+///
+/// `path` points to `length` readable bytes of UTF-8, `out` to a writable [`OwnedList`] and
+/// `error` to a writable [`RaisedError`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_path_entries(
+    path: *const u8,
+    length: usize,
+    out: *mut OwnedList,
+    error: *mut RaisedError,
+) -> bool {
+    // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
+    let path = unsafe { text(path, length) };
+    let write = |names: Vec<String>| {
+        let pieces: Vec<&str> = names.iter().map(String::as_str).collect();
+        // SAFETY: the caller guarantees `out` is writable.
+        unsafe { write_list(&pieces, out) };
+    };
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(paths::marked_entries(path), write, error) }
+}
+
 /// `path.glob(pattern)`: writes a new `list[str]` to `*out`, the path of everything below the
 /// directory at `path` that matches the pattern at `pattern`, sorted part by part as
 /// `sorted(paths)` sorts. Returns `true`, with the error at `error`, when a path that matches is
@@ -271,6 +298,60 @@ pub unsafe extern "C" fn baryon_rt_path_make_directory(
     unsafe { finish(result, |()| {}, error) }
 }
 
+/// `os.rmdir(path)`, or `shutil.rmtree(path)` when `tree`: removes the empty directory at `path`,
+/// or a directory with everything in it. Returns `true`, with the error at `error`, when it is
+/// no directory, holds something without `tree`, or the operating system refuses.
+///
+/// # Safety
+///
+/// `path` points to `length` readable bytes of UTF-8 and `error` to a writable [`RaisedError`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_path_remove_directory(
+    path: *const u8,
+    length: usize,
+    tree: bool,
+    error: *mut RaisedError,
+) -> bool {
+    // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
+    let path = unsafe { text(path, length) };
+    let result = if tree {
+        paths::remove_tree(path)
+    } else {
+        paths::remove_directory(path)
+    };
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(result, |()| {}, error) }
+}
+
+/// `shutil.copyfile(source, destination)`, `copy` and `copy2`: copies what `what` adds up, 1 for
+/// the bytes, 2 for the permissions, 4 for the times. 8 alone copies a symbolic link itself, and 16
+/// alone makes sure that `shutil.move` may copy to another disk. 32 alone makes the new directory
+/// `destination`, which its owner alone may enter, for `tempfile.mkdtemp`. Returns `true`, with the
+/// error at `error`, when it fails.
+///
+/// # Safety
+///
+/// `source` points to `length` readable bytes of UTF-8 and `destination` to
+/// `destination_length`, and `error` points to a writable [`RaisedError`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_path_copy(
+    source: *const u8,
+    length: usize,
+    destination: *const u8,
+    destination_length: usize,
+    what: i64,
+    error: *mut RaisedError,
+) -> bool {
+    // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `source`.
+    let source = unsafe { text(source, length) };
+    // SAFETY: as for `source`.
+    let destination = unsafe { text(destination, destination_length) };
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(paths::copy(source, destination, what), |()| {}, error) }
+}
+
 /// `os.getcwd()`: writes the directory the program runs in to `*out` as a new owned `str`.
 /// Returns `true`, with the error at `error`, when the directory is gone or its path is not
 /// UTF-8.
@@ -290,9 +371,9 @@ pub unsafe extern "C" fn baryon_rt_current_directory(
     unsafe { finish(paths::current_directory(), write, error) }
 }
 
-/// `os.path.getsize(path)`: writes the size in bytes of what `path` names to `*out`. Returns
-/// `true`, with the error at `error`, when the path names nothing or the operating system
-/// refuses.
+/// `os.path.getsize(path)` and the other facts of a file: writes the one that `what` numbers, 0 for
+/// the size in bytes, 1 to 3 for a time and 4 for whether it is a symbolic link, to `*out`. Returns
+/// `true`, with the error at `error`, when the path names nothing or the operating system refuses.
 ///
 /// # Safety
 ///
@@ -300,18 +381,19 @@ pub unsafe extern "C" fn baryon_rt_current_directory(
 /// a writable [`RaisedError`].
 #[allow(unsafe_code, reason = "exported to compiled code")]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn baryon_rt_path_size(
+pub unsafe extern "C" fn baryon_rt_path_fact(
     path: *const u8,
     length: usize,
+    what: i64,
     out: *mut i64,
     error: *mut RaisedError,
 ) -> bool {
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
     let path = unsafe { text(path, length) };
     // SAFETY: the caller guarantees `out` is writable.
-    let write = |size: i64| unsafe { out.write(size) };
+    let write = |fact: i64| unsafe { out.write(fact) };
     // SAFETY: the caller guarantees `error` is writable.
-    unsafe { finish(paths::file_size(path), write, error) }
+    unsafe { finish(paths::file_fact(path, what), write, error) }
 }
 
 #[cfg(test)]

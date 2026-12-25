@@ -10,6 +10,7 @@ from math import atan2, cos, hypot, inf, pi, sin, sqrt
 from random import Philox
 
 from images_brushes_dabs import Dab, Tip
+from images_checks import check_seed
 
 # The least distance between two marks, in pixels, which a brush that shrinks to nothing gets.
 _LEAST_STEP: Final = 0.25
@@ -92,10 +93,12 @@ def dabs_along(
     brush: Bristles, touches: list[Touch], seed: int
 ) -> Raises[list[Dab], ValueError]:
     """The marks of `brush` along the straight lines between `touches`, in order. The first is at
-    the first touch. `ValueError` when there would be more than a million."""
+    the first touch. `ValueError` when there would be more than a million, or for a `seed` below
+    0."""
     dabs: list[Dab] = []
     if len(touches) == 0:
         return dabs
+    check_seed(seed)
     draws = Philox(seed)
     speeds = _speeds(touches)
     dab, step = _mark(brush, touches[0], _way(touches, 0), speeds[0], 0.0, draws)

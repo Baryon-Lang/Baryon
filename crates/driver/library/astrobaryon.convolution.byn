@@ -190,9 +190,9 @@ def convolve_fft(
     array: Array[f64, 1], kernel: Array[f64, 1], boundary: str | None = "fill",
     fill_value: f64 = 0.0, nan_treatment: str = "interpolate", normalize_kernel: bool = True,
     normalization_zero_tol: f64 = 1e-8, preserve_nan: bool = False,
-    mask: Array[bool, 1] | None = None, crop: bool = True, fft_pad: bool | None = None,
-    psf_pad: bool | None = None, min_wt: f64 = 0.0, allow_huge: bool = False,
-    dealias: bool = False,
+    mask: Array[bool, 1] | None = None, crop: bool = True, *,
+    fft_pad: bool | None = None, psf_pad: bool | None = None, min_wt: f64 = 0.0,
+    allow_huge: bool = False, dealias: bool = False,
 ) -> Raises[Array[f64, 1], ValueError | IndexError]:
     """`array` convolved with `kernel` by fast Fourier transforms, as `AstroPy`'s
     `convolve_fft`, whose cost grows with the padded length rather than with the kernel's, so
@@ -226,9 +226,9 @@ def convolve_fft(
     array: Array[f64, 1], kernel: Kernel1D, boundary: str | None = "fill",
     fill_value: f64 = 0.0, nan_treatment: str = "interpolate", normalize_kernel: bool = True,
     normalization_zero_tol: f64 = 1e-8, preserve_nan: bool = False,
-    mask: Array[bool, 1] | None = None, crop: bool = True, fft_pad: bool | None = None,
-    psf_pad: bool | None = None, min_wt: f64 = 0.0, allow_huge: bool = False,
-    dealias: bool = False,
+    mask: Array[bool, 1] | None = None, crop: bool = True, *,
+    fft_pad: bool | None = None, psf_pad: bool | None = None, min_wt: f64 = 0.0,
+    allow_huge: bool = False, dealias: bool = False,
 ) -> Raises[Array[f64, 1], ValueError | IndexError]:
     """`array` convolved with the weights of a `Kernel1D` by fast Fourier transforms."""
     settings = fft_settings(
@@ -242,9 +242,9 @@ def convolve_fft(
     array: Array[f64, 2], kernel: Array[f64, 2], boundary: str | None = "fill",
     fill_value: f64 = 0.0, nan_treatment: str = "interpolate", normalize_kernel: bool = True,
     normalization_zero_tol: f64 = 1e-8, preserve_nan: bool = False,
-    mask: Array[bool, 2] | None = None, crop: bool = True, fft_pad: bool | None = None,
-    psf_pad: bool | None = None, min_wt: f64 = 0.0, allow_huge: bool = False,
-    dealias: bool = False,
+    mask: Array[bool, 2] | None = None, crop: bool = True, *,
+    fft_pad: bool | None = None, psf_pad: bool | None = None, min_wt: f64 = 0.0,
+    allow_huge: bool = False, dealias: bool = False,
 ) -> Raises[Array[f64, 2], ValueError | IndexError]:
     """An image convolved with an image of weights by fast Fourier transforms, as
     `AstroPy`'s `convolve_fft`, with the same options and errors as for a line."""
@@ -259,9 +259,9 @@ def convolve_fft(
     array: Array[f64, 2], kernel: Kernel2D, boundary: str | None = "fill",
     fill_value: f64 = 0.0, nan_treatment: str = "interpolate", normalize_kernel: bool = True,
     normalization_zero_tol: f64 = 1e-8, preserve_nan: bool = False,
-    mask: Array[bool, 2] | None = None, crop: bool = True, fft_pad: bool | None = None,
-    psf_pad: bool | None = None, min_wt: f64 = 0.0, allow_huge: bool = False,
-    dealias: bool = False,
+    mask: Array[bool, 2] | None = None, crop: bool = True, *,
+    fft_pad: bool | None = None, psf_pad: bool | None = None, min_wt: f64 = 0.0,
+    allow_huge: bool = False, dealias: bool = False,
 ) -> Raises[Array[f64, 2], ValueError | IndexError]:
     """An image convolved with the weights of a `Kernel2D` by fast Fourier transforms."""
     settings = fft_settings(

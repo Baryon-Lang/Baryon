@@ -4,12 +4,14 @@
 use crate::Unsupported;
 use crate::constant_lists;
 use crate::constants::Constants;
-use crate::debug::UNWIND_TABLE;
+use crate::debug::FRAME;
 use crate::eight_lanes::Lanes;
 use crate::independent::Independent;
+use crate::large_fixed::LargeLoad;
 use crate::late_checks::LateChecks;
 use crate::literal::wrap;
 use crate::tested_sums;
+use crate::trail::Trail;
 use crate::ty::{Repr, Types};
 use mir::{BlockId, Body, LocalKind, Statement, StatementKind, Terminator, TerminatorKind};
 use source::Span;
@@ -89,6 +91,10 @@ pub(crate) struct Function<'f, 'a, 'db> {
     pub(crate) late: LateChecks<'db>,
     /// The loops whose iterations touch no element another one changes.
     independent: Independent,
+    /// The last load of a large value.
+    pub(crate) large_load: Option<LargeLoad>,
+    /// What to note of the errors that pass through.
+    pub(crate) trail: Trail,
 }
 
 impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
@@ -100,6 +106,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         body: &'f Body<'db>,
         errors: &'f [Type<'db>],
     ) -> Self {
+        let trail = Trail::new(constants.traces, body);
         Self {
             types,
             symbol,
@@ -127,6 +134,8 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             lanes: Lanes::new(types, body),
             late: LateChecks::default(),
             independent: Independent::new(types.db, body),
+            large_load: None,
+            trail,
         }
     }
 
@@ -201,7 +210,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             signature = signature.replacen("define ", "define internal ", 1);
         }
         if let Some(scope) = &self.scope {
-            let _ = write!(signature, " {UNWIND_TABLE} !dbg {scope}");
+            let _ = write!(signature, " {FRAME} !dbg {scope}");
         }
         // Each jump to an earlier block, with where its line ends in the text, where a loop's
         // metadata goes once every block is written.
@@ -214,6 +223,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             let _ = writeln!(self.code, "{label}:");
             let marker = self.ssa.start_block(index, &label);
             self.code.push_str(&marker);
+            self.note_edge(id);
             for statement in &block.statements {
                 self.span = statement.span;
                 self.statement(statement)?;
@@ -233,6 +243,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         // The failure blocks pass values to the panic they report, so they are rewritten too.
         self.code.push_str(&self.failures);
         let code = self.ssa.finish(&self.code);
+        self.slots.push_str(&self.trail.prologue());
         let mut text = format!("{signature} {{\nstart:\n{}{entry}{code}}}\n", self.slots);
         for helper in &self.helpers {
             text.push('\n');
@@ -254,6 +265,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 Ok(())
             }
             StatementKind::Assign(place, rvalue) => {
+                self.note_move(place, rvalue);
                 let (address, ty) = self.place(place)?;
                 // A union is written in parts: its tag, then its member in the payload.
                 if let (mir::Rvalue::Aggregate(_, operands), TypeKind::Union(_)) =
@@ -273,8 +285,10 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                     return Ok(());
                 }
                 if let Some(value) = self.rvalue(rvalue, ty)? {
-                    let group = self.group(place);
-                    self.line(&format!("store {llvm} {value}, ptr {address}{group}"));
+                    if !self.store_large(&address, ty, &value)? {
+                        let group = self.group(place);
+                        self.line(&format!("store {llvm} {value}, ptr {address}{group}"));
+                    }
                     self.zero_padding(&address, ty)?;
                 }
                 Ok(())
@@ -343,7 +357,10 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 destination,
                 target,
                 error,
-            } => self.call(callee, arguments, destination, *target, error.as_ref())?,
+            } => {
+                self.note_result(destination);
+                self.call(callee, arguments, destination, *target, error.as_ref())?;
+            }
             TerminatorKind::Assert {
                 condition,
                 check,

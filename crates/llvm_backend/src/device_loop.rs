@@ -12,8 +12,10 @@
 //!
 //! A loop with no iterations runs nothing and touches no device.
 
+use crate::complex::{Parts, part_llvm};
 use crate::function::{Function, block_label};
 use crate::panic::Failure;
+use crate::parallel::Reduced;
 use crate::{Module, Unsupported};
 use mir::{Argument, BlockId, Body, Check, ErrorEdge, Operand, Reduction, ReductionOperator};
 use source::Span;
@@ -29,8 +31,10 @@ pub struct DeviceKernel<'db> {
     /// Where each argument of the loop starts in the block of arguments, in bytes; `None` for
     /// an argument that holds nothing.
     pub arguments: Vec<Option<u64>>,
-    /// The size of the block of arguments in bytes, a multiple of 8.
+    /// The size of the block of arguments in bytes, a multiple of 8, with the tables at its end.
     pub size: u64,
+    /// The constants the kernel looks up, which fill the last words of the block.
+    pub tables: Vec<u64>,
     /// What can fail in the body, each at the position the kernel reports it by.
     pub checks: Vec<DeviceCheck<'db>>,
 }
@@ -156,12 +160,15 @@ impl<'db> Function<'_, '_, 'db> {
             block_label(target)
         ));
         self.line_label(&start);
-        let constant = self.kernel_constant(&kernel, reductions.len());
+        // A kernel reduces a complex number as two numbers, its parts.
+        let numbers = reduced.iter().map(Reduced::numbers).sum();
+        let constant = self.kernel_constant(&kernel, numbers);
         let words = kernel.size / 8;
         let block = self.slot(&format!("[{words} x i64]"));
         let handles = self.store_block(&block, &kernel, arguments)?;
+        self.store_tables(&block, &kernel);
         let (handles, handle_count) = self.store_handles(&handles)?;
-        let results = self.slot(&format!("[{} x i64]", reductions.len()));
+        let results = self.slot(&format!("[{numbers} x i64]"));
         let failed = self.slot(FAILED);
         let (raised, _) = self.place(&edge.error.into())?;
         self.declare("baryon_rt_gpu_run", RUN);
@@ -178,14 +185,35 @@ impl<'db> Function<'_, '_, 'db> {
         self.line_label(&panicked);
         self.device_panic(&failed, &kernel.checks)?;
         self.line_label(&finished);
-        for (position, reduction) in reduced.iter().enumerate() {
-            let result = self.emit(&format!(
-                "getelementptr inbounds i64, ptr {results}, i64 {position}"
-            ));
+        let mut position = 0;
+        for reduction in &reduced {
+            let result = self.device_result(reduction, &results, position);
             self.combine_result(reduction, &result)?;
+            position += reduction.numbers();
         }
         self.line(&format!("br label %{}", block_label(target)));
         Ok(())
+    }
+
+    /// The value a kernel gave for `reduction`, whose first number is at `position` of `results`.
+    fn device_result(
+        &mut self,
+        reduction: &Reduced<'db>,
+        results: &str,
+        position: usize,
+    ) -> String {
+        let load = |function: &mut Self, position: usize, llvm: &str| {
+            let address = function.emit(&format!(
+                "getelementptr inbounds i64, ptr {results}, i64 {position}"
+            ));
+            function.emit(&format!("load {llvm}, ptr {address}"))
+        };
+        let Some(part) = reduction.part else {
+            return load(self, position, &reduction.llvm);
+        };
+        let [real, imaginary] =
+            [position, position + 1].map(|position| load(self, position, part_llvm(part)));
+        self.complex_value(part, &Parts { real, imaginary })
     }
 
     /// The constant the runtime takes a kernel by: `{ ptr words, i64 length, i32 group,
@@ -226,19 +254,37 @@ impl<'db> Function<'_, '_, 'db> {
             };
             let layout = types::layout(self.types.db, ty, self.types.declared)
                 .map_err(|_| self.types.unsupported(ty))?;
-            self.declare(
-                "llvm.memcpy.p0.p0.i64",
-                "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
-            );
-            let align = layout.align();
-            self.line(&format!(
-                "call void @llvm.memcpy.p0.p0.i64(ptr align {align} {slot}, \
-                 ptr align {align} {address}, i64 {}, i1 false)",
-                layout.size()
-            ));
+            self.copy_memory(&slot, &address, (layout.size(), layout.align()));
             self.handles(&address, ty, &mut handles)?;
         }
         Ok(handles)
+    }
+
+    /// Copies the kernel's tables of constants to the end of `block`.
+    fn store_tables(&mut self, block: &str, kernel: &DeviceKernel<'db>) {
+        if kernel.tables.is_empty() {
+            return;
+        }
+        let bytes = kernel.tables.len() as u64 * 8;
+        let words: Vec<String> = kernel.tables.iter().map(u64::to_string).collect();
+        let table = self.constants.table("i64", &words);
+        let start = kernel.size - bytes;
+        let end = self.emit(&format!(
+            "getelementptr inbounds i8, ptr {block}, i64 {start}"
+        ));
+        self.copy_memory(&end, &table, (bytes, 8));
+    }
+
+    /// Copies `size` bytes from the address `from` to `to`, both aligned to `align`.
+    fn copy_memory(&mut self, to: &str, from: &str, (size, align): (u64, u64)) {
+        self.declare(
+            "llvm.memcpy.p0.p0.i64",
+            "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
+        );
+        self.line(&format!(
+            "call void @llvm.memcpy.p0.p0.i64(ptr align {align} {to}, ptr align {align} {from}, \
+             i64 {size}, i1 false)"
+        ));
     }
 
     /// Adds to `handles` the handle of each device array in the value of type `ty` at `address`.

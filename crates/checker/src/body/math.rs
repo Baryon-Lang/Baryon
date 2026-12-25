@@ -19,8 +19,10 @@
 //! The constants `pi`, `e`, `tau`, `inf` and `nan` are `f64`s with Python's values.
 //!
 //! `fsum`, the exactly rounded sum of a sequence, is the `exact_sums` module's, and `isclose` the
-//! `nearness` module's. The functions of integers alone, such as `gcd`, and `prod` are not checked
-//! yet; a call of one stays unchecked.
+//! `nearness` module's. The functions of integers alone, such as `gcd`, and `prod` are functions of
+//! the library's `<std>/math_integers.byn` (roadmap 1.7.122), called as any function is. So are those
+//! that take a float apart, such as `frexp`, and the distances of points, `dist` and `hypot` of three
+//! or four numbers, in `<std>/math_parts.byn` (roadmap 1.7.151).
 
 use super::Body;
 use super::calls::Arguments;
@@ -28,6 +30,24 @@ use super::numbers;
 use crate::traits::Trait;
 use syntax::NodeId;
 use types::{Float, Integer, Primitive, Type, TypeKind};
+
+/// The functions written in the library's `<std>/math_integers.byn`.
+const INTEGERS: [&str; 7] = ["gcd", "lcm", "factorial", "comb", "perm", "isqrt", "prod"];
+
+/// The library file of the functions of [`PARTS`], and of `hypot` of three or four numbers.
+const PARTS_FILE: &str = "math_parts";
+
+/// The functions written in [`PARTS_FILE`]: the parts of a float, and the distances of points.
+const PARTS: [&str; 8] = [
+    "frexp",
+    "ldexp",
+    "modf",
+    "ulp",
+    "nextafter",
+    "remainder",
+    "dist",
+    "sumprod",
+];
 
 impl<'db> Body<'db> {
     /// A call of `math.<member>`, or of `member` imported from `math`. `None` when the member is
@@ -41,6 +61,16 @@ impl<'db> Body<'db> {
         match member {
             "fsum" => return Some(self.fsum(node, arguments)),
             "isclose" => return Some(self.isclose(node, arguments)),
+            name if INTEGERS.contains(&name) => {
+                let (file, function) = self.library_function("math_integers", name)?;
+                return Some(self.call_item(node, name, file, function, arguments));
+            }
+            name if PARTS.contains(&name)
+                || name == "hypot" && matches!(arguments.positional.len(), 3 | 4) =>
+            {
+                let (file, function) = self.library_function(PARTS_FILE, name)?;
+                return Some(self.call_item(node, name, file, function, arguments));
+            }
             _ => {}
         }
         let (arities, result) = signature(member)?;
@@ -72,6 +102,7 @@ impl<'db> Body<'db> {
             let message = match arities {
                 [1] => format!("`{member}` takes one number"),
                 [1, 2] => format!("`{member}` takes one or two numbers"),
+                [2] if member == "hypot" => "`hypot` takes two to four numbers".to_owned(),
                 [2] => format!("`{member}` takes two numbers"),
                 _ => format!("`{member}` takes three numbers"),
             };
@@ -84,6 +115,11 @@ impl<'db> Body<'db> {
         let positional = &arguments.positional;
         if let [argument] = *positional.as_slice()
             && let Some(ty) = self.angle_in((node, member), argument, types[0])
+        {
+            return Some(ty);
+        }
+        if let [argument] = *positional.as_slice()
+            && let Some(ty) = self.sine_of_angle((node, member), (argument, types[0]))
         {
             return Some(ty);
         }
@@ -183,11 +219,22 @@ impl<'db> Body<'db> {
                         "`{member}` takes a real number, not `{}`",
                         ty.display(self.db)
                     );
+                    let hint = match ty.kind(self.db) {
+                        &TypeKind::OptionalArray(element) => {
+                            Some(self.filling_note(argument, element))
+                        }
+                        TypeKind::Primitive(Primitive::Complex(_)) if member == "exp" => Some(
+                            "with `z` complex, write `exp(z.real) * (cos(z.imag) + sin(z.imag) * \
+                             1j)`"
+                                .to_owned(),
+                        ),
+                        _ => None,
+                    };
                     return self.lowerer.error(
                         argument,
                         &message,
                         "not an integer or a float",
-                        None,
+                        hint.as_deref(),
                     );
                 }
             };

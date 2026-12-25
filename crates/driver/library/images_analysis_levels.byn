@@ -20,6 +20,9 @@ _RED: Final = 0.2125
 _GREEN: Final = 0.7154
 _BLUE: Final = 0.0721
 
+# How many numbers of 8 bytes take 8 GB.
+_MOST_NUMBERS: Final = 1000000000
+
 
 def flat(image: Array[f64, 2]) -> Array[f64, 1]:
     """The pixels of `image` in row-by-row order, as a new array."""
@@ -34,6 +37,14 @@ def checked_pixels(rows: int, columns: int) -> Raises[None, ValueError]:
     """Raises `ValueError` for a picture without a pixel, which has no smallest or largest one."""
     if rows == 0 or columns == 0:
         raise ValueError("the image has no pixels")
+
+
+def check_room(count: int, size: int, what: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` when `count` arrays of `size` numbers of 8 bytes would take more than 8
+    GB, which stops most computers; `what` names them in the message. Either may be so large that
+    their product is no `int`."""
+    if size > 0 and count > _MOST_NUMBERS // size:
+        raise ValueError(f"{what} would take more than 8 GB; ask for fewer or shrink the picture")
 
 
 def histogram(

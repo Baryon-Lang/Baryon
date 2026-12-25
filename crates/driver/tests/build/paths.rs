@@ -5,6 +5,7 @@
 use super::examples::prints;
 use super::{baryon_build, package};
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::process::Command;
 
 /// The parts of a path, `/`, `==`, `str` and f-strings never touch the file system and give
@@ -187,6 +188,73 @@ fn folders_are_searched_and_made() {
         "folders",
         include_str!("../fixtures/paths/folders.byn"),
         include_str!("../fixtures/paths/folders.txt"),
+    )
+    .unwrap();
+}
+
+/// `with_name`, `with_stem` and `with_suffix` give the paths, and the `ValueError`s, that Python's
+/// `pathlib` gives, for odd names and odd replacements too (roadmap 1.7.128).
+#[test]
+fn a_part_of_a_path_is_replaced() {
+    prints(
+        "renamed",
+        include_str!("../fixtures/paths/renamed.byn"),
+        include_str!("../fixtures/paths/renamed.txt"),
+    )
+    .unwrap();
+}
+
+/// `parts`, `parents`, `suffixes`, `walk` and the other everyday methods give what Python 3.14's
+/// `pathlib` gives, for odd paths too, but that `walk` goes in alphabetical order (roadmap
+/// 1.7.158).
+#[test]
+fn paths_have_the_everyday_methods_of_pathlib() {
+    let program = include_str!("../fixtures/paths/everyday.byn");
+    let directory = package("everyday-paths", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable)
+        .env("HOME", "/home/x")
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        include_str!("../fixtures/paths/everyday.txt")
+    );
+}
+
+/// `Path` of several names, `cwd`, `home`, `match` and `glob.glob` with `root_dir=` give what Python
+/// 3.14 gives, and `walk` has a link to a folder among the files (roadmap 1.7.160).
+#[test]
+fn paths_are_joined_matched_and_found_in_a_folder() {
+    let program = include_str!("../fixtures/paths/joined.byn");
+    let directory = package("joined-paths", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    fs::create_dir_all(directory.join("linked/folder")).unwrap();
+    symlink("folder", directory.join("linked/link")).unwrap();
+    let run = Command::new(&executable)
+        .env("HOME", "/home/x")
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        include_str!("../fixtures/paths/joined.txt")
+    );
+}
+
+/// `path.open(...)` is `open(path, ...)` in every mode, in a `with`, a comprehension and a loop, on a
+/// path that is a variable or worked out there (roadmap 1.7.164).
+#[test]
+fn a_path_opens_its_file() {
+    prints(
+        "opened-paths",
+        include_str!("../fixtures/paths/opened.byn"),
+        include_str!("../fixtures/paths/opened.txt"),
     )
     .unwrap();
 }

@@ -1,0 +1,154 @@
+"""`match_template` for the `images.analysis` module (roadmap 4.8.56), with scikit-image 0.26.0's
+results: the normalized cross-correlation of Lewis, "Fast Normalized Cross-Correlation", Industrial
+Light and Magic, 1995.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import sqrt
+
+from fft import irfft2, rfft2
+from images_analysis_levels import checked_pixels
+from images_analysis_sampling import checked_edges, continued
+
+# A window whose levels spread less than this share of their squares is even ground.
+_EVEN: Final = 1.0e-13
+
+# The brightest a pixel may be, so that sums of squares are still numbers.
+_BRIGHTEST: Final = 1.0e100
+
+
+def match_template(
+    image: Array[f64, 2], template: Array[f64, 2], pad_input: bool = False,
+    mode: str = "constant", constant_values: f64 = 0.0,
+) -> Raises[Array[f64, 2], ValueError]:
+    """How well a small picture fits at each place of a larger one: 1 where `image` holds
+    `template`, whatever its brightness and contrast, 0 where they have nothing in common, and -1
+    for its negative. A pixel of the result is the upper left corner of the place; with `pad_input`
+    it is the middle, the result is as large as `image`, and what lies past the edges is
+    `constant_values`, or for another `mode` made up as `warp` does. `peak_local_max` finds all good
+    places. Even ground, where no brightness fits, is 0. Cost: three Fourier transforms.
+
+    Raises `ValueError` for a `template` larger than the picture, either without a pixel or with one
+    that is NaN or over 1e100, and another `mode`."""
+    high, wide = template.shape
+    checked_pixels(high, wide)
+    if image.shape[0] < high or image.shape[1] < wide:
+        raise ValueError("Image must be larger than template.")
+    checked_edges(1, mode)
+    _checked_levels(image)
+    _checked_levels(template)
+    if not abs(constant_values) <= _BRIGHTEST:
+        raise ValueError(f"constant_values must be at most 1e100, not {constant_values}")
+    if not pad_input:
+        return _fits(image, template)
+    around = continued(
+        image, (high // 2, wide // 2), ((high - 1) // 2, (wide - 1) // 2), mode, constant_values,
+    )
+    return _fits(around, template)
+
+
+def match_template(
+    image: Array[u8, 2], template: Array[u8, 2], pad_input: bool = False,
+    mode: str = "constant", constant_values: f64 = 0.0,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for pictures of bytes."""
+    return match_template(
+        image.astype(f64), template.astype(f64), pad_input, mode, constant_values,
+    )
+
+
+def _checked_levels(image: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a pixel that is no number or too large to square."""
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            if not abs(image[i, j]) <= _BRIGHTEST:
+                raise ValueError(f"pixels must be at most 1e100, not {image[i, j]}")
+
+
+def _fits(image: Array[f64, 2], template: Array[f64, 2]) -> Array[f64, 2]:
+    """The correlation at each place where the whole template lies in the picture. Both are taken
+    less their means, which leaves the result as it is and keeps the sums small."""
+    high, wide = template.shape
+    rows, columns = image.shape[0] - high + 1, image.shape[1] - wide + 1
+    light = image - image.mean()
+    shape = template - template.mean()
+    strength = (shape * shape).sum()
+    result = _correlated(light, shape)
+    sums = _window_sums(light, high, wide)
+    squares = _window_sums(light * light, high, wide)
+    size = f64(high * wide)
+    for i in prange(rows):
+        for j in range(columns):
+            spread = squares[i, j] - sums[i, j] * sums[i, j] / size
+            if strength == 0.0 or spread <= _EVEN * squares[i, j]:
+                result[i, j] = 0.0
+            else:
+                result[i, j] = result[i, j] / (sqrt(spread) * sqrt(strength))
+    return result
+
+
+def _correlated(image: Array[f64, 2], template: Array[f64, 2]) -> Array[f64, 2]:
+    """The sum of the products of the template with the pixels under it at each place, by Fourier
+    transforms. The sums that go round the edges are not among those places."""
+    size = (_quick_length(image.shape[0]), _quick_length(image.shape[1]))
+    framed: Array[f64, 2] = Array.zeros(size)
+    framed[:image.shape[0], :image.shape[1]] = image
+    spectrum = rfft2(framed)
+    framed.fill(0.0)
+    framed[:template.shape[0], :template.shape[1]] = template
+    other = rfft2(framed)
+    for i in prange(spectrum.shape[0]):
+        for j in range(other.shape[1]):
+            spectrum[i, j] = spectrum[i, j] * other[i, j].conjugate()
+    whole = irfft2(spectrum, size)
+    return whole[
+        :image.shape[0] - template.shape[0] + 1, :image.shape[1] - template.shape[1] + 1
+    ].copy()
+
+
+def _quick_length(count: int) -> int:
+    """The next number from `count` up without a prime factor over 5: a transform of that length is
+    up to five times as quick as one of a prime length."""
+    length = count
+    while True:
+        rest = length
+        for factor in [2, 3, 5]:
+            while rest % factor == 0:
+                rest //= factor
+        if rest == 1:
+            return length
+        length += 1
+
+
+def _window_sums(image: Array[f64, 2], high: int, wide: int) -> Array[f64, 2]:
+    """The sum of the pixels in each window of `high` rows and `wide` columns."""
+    across: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1] - wide + 1))
+    for i in prange(image.shape[0]):
+        across[i, :] = _run_sums(image[i, :], wide)
+    turned = across.T.copy()
+    down: Array[f64, 2] = Array.zeros((turned.shape[0], turned.shape[1] - high + 1))
+    for j in prange(turned.shape[0]):
+        down[j, :] = _run_sums(turned[j, :], high)
+    return down.T.copy()
+
+
+def _run_sums(values: Array[f64, 1], size: int) -> Array[f64, 1]:
+    """The sum of each `size` numbers in a row. Each is what is left of one block of `size` numbers
+    and the start of the next (van Herk, "A fast algorithm for local minimum and maximum filters",
+    Pattern Recognition Letters 13, 1992), so that nothing is subtracted and no error builds up."""
+    count = len(values)
+    left = values.copy()
+    right = values.copy()
+    for k in range(1, count):
+        if k % size != 0:
+            left[k] += left[k - 1]
+    for k in range(count - 2, -1, -1):
+        if (k + 1) % size != 0:
+            right[k] += right[k + 1]
+    result: Array[f64, 1] = Array.zeros(count - size + 1)
+    for k in range(len(result)):
+        result[k] = right[k] if k % size == 0 else right[k] + left[k + size - 1]
+    return result

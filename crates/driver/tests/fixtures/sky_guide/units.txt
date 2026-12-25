@@ -1,5 +1,7 @@
 1d00m00s 1h30m00s 0.5 rad 2h00m00s
 1 rad 3d00m00s 10d41m05s 5h00m00s
+1h02m03s 1h02m03s 1h02m03s
+[1h02m03s 4h00m00s] [1d00m00s 2d00m00s]
 350d00m00s 10d20m00s
 [1h00m00s 2h00m00s] [359d00m00s 1d00m00s]
 <SkyCoord (ICRS): (ra, dec) in deg

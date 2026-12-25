@@ -1,6 +1,7 @@
 """AstroBaryon's world coordinate systems (roadmap 3.32.1): `WCS`, AstroPy's class of the same
-name for a two-axis celestial or linear system, mapping pixels to world coordinates and back on
-arrays. Internal to `astrobaryon.wcs`, which re-exports it.
+name, mapping pixels to world coordinates and back for an image, a spectrum or a cube, and taking
+the axes of the sky or the spectrum out of a cube's. Internal to `astrobaryon.wcs`, which
+re-exports it.
 
 AstroPy computes through wcslib; AstroBaryon's steps are written from FITS WCS papers I and II
 (Greisen and Calabretta 2002, Calabretta and Greisen 2002), and agree with AstroPy 8.0.3 to
@@ -8,22 +9,40 @@ within a few rounding errors (see `docs/reference/astrobaryon-wcs.md`).
 """
 
 import fits
+from astrobaryon import units as u
 from coordinates_sky import SkyCoord
-from math import isfinite
 
-from astrobaryon_wcs_header import header_wcsprm
-from astrobaryon_wcs_prm import Setup, Wcsprm, has_scamp, is_celestial, linear_matrix, setup
-from astrobaryon_wcs_prm import to_offsets, to_world
-from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
+from astrobaryon_wcs_axes import Axes, axes_of, columns, points_to_world, world_to_points
+from astrobaryon_wcs_header import header_system
+from astrobaryon_wcs_index import array_index, array_indices, celestial_first, is_temporal
+from astrobaryon_wcs_index import pixel_places, type_names
+from astrobaryon_wcs_info import axis_unit, correlation, info_text, physical_type
+from astrobaryon_wcs_letters import header_with_key
+from astrobaryon_wcs_map import distorted_to_world, solved_pixels, world_to_pixels
+from astrobaryon_wcs_prm import Wcsprm, copied, in_standard_units, linear_matrix
+from astrobaryon_wcs_prm import is_celestial as sky_pair
+from astrobaryon_wcs_prm import setup, sky_axes
+from astrobaryon_wcs_scales import proj_plane_pixel_area, proj_plane_pixel_scales
+from astrobaryon_wcs_shown import keywords_text
+from astrobaryon_wcs_sip import Sip, inverse_pixels, moved_sip, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
 from astrobaryon_wcs_sky import sky_position, sky_positions
-from astrobaryon_wcs_solve import MANY, NoConvergence, Solution, failure, focal, solve
+from astrobaryon_wcs_slice import cut_keywords, cut_sip, cut_tables, cuts
+from astrobaryon_wcs_solve import MANY, NoConvergence, failure, focal
+from astrobaryon_wcs_steps import to_offsets, to_world
+from astrobaryon_wcs_sub import sub_keywords
+from astrobaryon_wcs_tables import Tables, header_tables, moved_tables, refuse_tables
+from astrobaryon_wcs_types import is_spectral as spectrum_type
 from astrobaryon_wcs_write import wcs_header
+
+# `slice` under another name, since inside `WCS` that one is its method.
+Span = slice
 
 
 class WCS(Struct):
-    """A world coordinate system of two axes, as AstroPy's `WCS`: made from a FITS header or
-    empty and filled in through `wcs`.
+    """A world coordinate system, as AstroPy's `WCS`: made from a FITS header or empty and filled
+    in through `wcs`. Two axes take `(x, y)`, a cube `(x, y, z)` or an array with a row for each
+    point; `celestial`, `spectral` and `sub` take axes out of a cube's.
 
     ```
     from astrobaryon.wcs import WCS
@@ -39,29 +58,58 @@ class WCS(Struct):
     """
 
     wcs: Wcsprm  # the keywords, set as `w.wcs.crval = Array([...])`
-    pixel_shape: tuple[int, int] | None  # `(NAXIS1, NAXIS2)` from the header, None without
+    pixel_shape: tuple[int, int] | None  # `(NAXIS1, NAXIS2)`, None without or for a cube
+    _sizes: list[int]  # each `NAXISi` of the header, 0 without
     sip: Sip | None  # the SIP distortion, None without one
+    _tables: Tables | None  # the lookup tables, None without one
 
-    def __init__(self, header: fits.Header) -> Raises[None, KeyError | ValueError]:
-        """The system the cards of `header` describe; `pixel_shape` from `NAXIS1` and
-        `NAXIS2`. Raises `KeyError` for a card of the wrong type and `ValueError` for anything
-        but two axes."""
-        self.wcs = header_wcsprm(header)
-        self.sip = header_sip(header, self.wcs)
-        named = self.wcs.ctype[0].endswith("-SIP") and self.wcs.ctype[1].endswith("-SIP")
-        if self.sip is not None and named and has_scamp(self.wcs):
-            # SIP is SCAMP's distortion written again: AstroPy keeps SIP alone.
-            self.wcs.pv = []
-        self.pixel_shape = None
-        if "NAXIS1" in header and "NAXIS2" in header:
-            self.pixel_shape = (header["NAXIS1"], header["NAXIS2"])
+    def __init__(
+        self, header: fits.Header, *, naxis: int | None = None, key: str = " ",
+    ) -> Raises[None, KeyError | ValueError]:
+        """The system the cards of `header` describe; `pixel_shape` from `NAXIS1` and `NAXIS2`.
+        With `naxis`, that of its first `naxis` axes, as `sub(naxis)` gives it: 2 for a radio image
+        whose frequency and Stokes axes come after. With `key`, a letter, the system whose cards
+        end in it, `CTYPE1A` for `key="A"`. Raises `KeyError` for a card of the wrong type and a
+        `key` the header does not have, and `ValueError` for a `key` that is not a letter from `A`
+        to `Z` or a number of axes below 1 or above 99, and as `sub`."""
+        refuse_tables(header)
+        prm, sip, sizes = header_system(header, naxis, key)
+        self.wcs = prm
+        self.sip = sip
+        self._tables = None
+        self.pixel_shape = _two(sizes)
+        self._sizes = sizes
+
+    def __init__(
+        self, header: fits.Header, fobj: fits.HDUList, *, minerr: f64 = 0.0,
+        naxis: int | None = None, key: str = " ",
+    ) -> Raises[None, KeyError | OSError | ValueError]:
+        """The system the cards of `header` describe with the lookup tables they name, `CPDISi`
+        and `D2IMDISi`, read from the file's HDUs: `WCS(hdul["SCI"].header, hdul)` of an image of
+        Hubble's cameras. A table that moves no pixel by `minerr` is left out. Raises `KeyError`
+        also for a table that is not in the file, and `OSError` for a file that cannot be read."""
+        prm, sip, sizes = header_system(header, naxis, key)
+        self._tables = header_tables(header, fobj, prm.naxis, minerr)
+        self.wcs = prm
+        self.sip = sip
+        self.pixel_shape = _two(sizes)
+        self._sizes = sizes
 
     def __init__(self, *, naxis: int = 2):
         """An empty system of `naxis` axes, linear and the identity until its keywords are
         set."""
         self.wcs = Wcsprm(naxis)
         self.sip = None
+        self._tables = None
         self.pixel_shape = None
+        self._sizes = [0] * naxis
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's list of the keywords: the number of axes, `CTYPE`,
+        `CUNIT`, `CRVAL`, `CRPIX`, the matrix as `PC` and `CDELT` or as `CD`, and the size of the
+        image, `NAXIS`, 0 when it is not known (roadmap 4.2.18.41)."""
+        shape = self.pixel_shape
+        return keywords_text(self.wcs, self._sizes if shape is None else [shape[0], shape[1]])
 
     @property
     def naxis(self) -> int:
@@ -69,15 +117,82 @@ class WCS(Struct):
         return self.wcs.naxis
 
     @property
+    def pixel_n_dim(self) -> int:
+        """The number of pixel axes, by the name AstroPy's shared interface gives it."""
+        return self.wcs.naxis
+
+    @property
+    def world_n_dim(self) -> int:
+        """The number of world axes, the same as `pixel_n_dim`."""
+        return self.wcs.naxis
+
+    @property
+    def world_axis_names(self) -> list[str]:
+        """The name of each world axis, its `CNAMEi`, `""` for one without."""
+        return self.wcs.cname.copy()
+
+    @property
+    def world_axis_units(self) -> list[str]:
+        """The unit of each world axis in the IVOA's spelling, `"deg"` or `"m.s**-1"`, `""` for one
+        without: that of the values the transformations give."""
+        standard = copied(self.wcs)
+        in_standard_units(standard)
+        return [axis_unit(unit) for unit in standard.cunit]
+
+    @property
+    def world_axis_physical_types(self) -> list[str | None]:
+        """What each world axis measures, in the IVOA's words, `"pos.eq.ra"` for a right ascension
+        and `"em.freq"` for a frequency, or AstroPy's own, which start with `custom:`; `None` for
+        a type neither names."""
+        return [physical_type(ctype) for ctype in self.wcs.ctype]
+
+    @property
+    def axis_correlation_matrix(self) -> Array[bool, 2]:
+        """Which pixel axes, the columns, each world axis, a row, depends on: the two on the sky on
+        each other's too, and all on all with a distortion."""
+        return correlation(self.wcs, self.has_distortion)
+
+    @property
     def has_celestial(self) -> bool:
         """Whether the axes are a celestial longitude and latitude, whether or not the matrix has
         an inverse."""
-        return is_celestial(self.wcs)
+        return sky_pair(self.wcs)
+
+    @property
+    def is_celestial(self) -> bool:
+        """Whether the system is an image's of the sky: two axes, both celestial."""
+        return self.naxis == 2 and self.has_celestial
+
+    @property
+    def has_spectral(self) -> bool:
+        """Whether an axis is a spectrum's: a frequency, a wavelength, a velocity and the like."""
+        return any([spectrum_type(ctype) for ctype in self.wcs.ctype])
+
+    @property
+    def is_spectral(self) -> bool:
+        """Whether the system is a spectrum's: one axis, a spectral one."""
+        return self.naxis == 1 and self.has_spectral
+
+    @property
+    def has_temporal(self) -> bool:
+        """Whether an axis is one of time: `TIME`, or a time scale such as `UTC`."""
+        return any([is_temporal(ctype) for ctype in self.wcs.ctype])
+
+    @property
+    def is_temporal(self) -> bool:
+        """Whether the system is that of a series in time: one axis, of time."""
+        return self.naxis == 1 and self.has_temporal
+
+    @property
+    def axis_type_names(self) -> list[str]:
+        """A short name for each axis, for labels: its `CNAMEi`, or without one its `CTYPEi` up to
+        the first `-`, `["RA", "DEC"]`."""
+        return type_names(self.wcs)
 
     @property
     def has_distortion(self) -> bool:
-        """Whether a distortion is present: the SIP polynomials, the one kind built."""
-        return self.sip is not None
+        """Whether a distortion is present: the SIP polynomials or a lookup table."""
+        return self.sip is not None or self._tables is not None
 
     @property
     def array_shape(self) -> tuple[int, int] | None:
@@ -90,15 +205,163 @@ class WCS(Struct):
     @property
     def pixel_scale_matrix(self) -> Array[f64, 2]:
         """The matrix from pixel offsets to intermediate world coordinates, degrees per pixel:
-        `cd`, or `pc` with each row scaled by `cdelt`."""
-        return linear_matrix(self.wcs)
+        `cd`, or `pc` with each row scaled by `cdelt`. Degrees whatever angle `cunit` names, as
+        AstroPy gives it; an axis off the sky keeps the standard's unit, such as Hz."""
+        standard = copied(self.wcs)
+        in_standard_units(standard)
+        return linear_matrix(standard)
 
-    def to_header(self, relax: bool = False) -> Raises[fits.Header, ValueError]:
+    def proj_plane_pixel_scales(self) -> Raises[Quantity[Array[f64, 1], u.deg], ValueError]:
+        """The length of a pixel's side along each pixel axis on the projection plane, as AstroPy's
+        method gives it: `w.proj_plane_pixel_scales()[0].to(u.arcsec)` is the pixel's width on the
+        sky near the reference pixel. Raises `ValueError` for a system without celestial axes,
+        whose scales `astrobaryon.wcs.utils.non_celestial_pixel_scales` gives, and for a cube,
+        whose axes have no unit in common: take its `celestial`."""
+        if not self.has_celestial:
+            raise ValueError("proj_plane_pixel_scales needs celestial axes")
+        if self.naxis != 2:
+            raise ValueError("the axes of a cube have units of their own: take `celestial` first")
+        return proj_plane_pixel_scales(self) * u.deg
+
+    def proj_plane_pixel_area(self) -> Raises[Quantity[u.deg ** 2], ValueError]:
+        """A pixel's area on the projection plane, a cube's in the plane of the sky, as AstroPy's
+        method gives it. Raises `ValueError` for a system without celestial axes."""
+        return proj_plane_pixel_area(self) * u.deg ** 2
+
+    @property
+    def celestial(self) -> Raises[WCS, ValueError]:
+        """The system of the two axes on the sky, in the order the header has them, as AstroPy's
+        `celestial`: the image's of a spectral cube. Raises `ValueError` as `sub`, and for a system
+        without them, where AstroPy gives one of no axes."""
+        lng, lat = sky_axes(self.wcs)
+        if lng < 0:
+            raise ValueError("a system without a longitude and a latitude has no celestial part")
+        return self.sub([min(lng, lat) + 1, max(lng, lat) + 1])
+
+    @property
+    def spectral(self) -> Raises[WCS, ValueError]:
+        """The system of the spectrum's axis, `FREQ`, `WAVE`, `VRAD` and the like, as AstroPy's
+        `spectral`. Raises `ValueError` as `sub`, and for a system without one, where AstroPy gives
+        one of no axes."""
+        axes = [i + 1 for i in range(self.naxis) if spectrum_type(self.wcs.ctype[i])]
+        if len(axes) == 0:
+            raise ValueError("a system without a frequency, wavelength or velocity has no spectrum")
+        return self.sub(axes)
+
+    def slice(self, view: Span, numpy_order: bool = True) -> Raises[WCS, ValueError]:
+        """The system of the part of the image one slice takes, the rows, as the other form."""
+        return self._part([view], numpy_order)
+
+    def slice(
+        self, view: tuple[Span, Span], numpy_order: bool = True,
+    ) -> Raises[WCS, ValueError]:
+        """The system of the part of the image that `view` takes, as AstroPy's `slice`: the pixels
+        keep their places in the world, and `pixel_shape` becomes the part's. The slices are in
+        the order of an array, the rows first, or with `numpy_order` false in that of the FITS
+        axes. With a step, one pixel stands for as many of the first. Raises `ValueError` for more
+        slices than axes, for a step below 1, where AstroPy raises `NotImplementedError` for one
+        below 0, and for a start counted from the end when the image's size is not known."""
+        return self._part([view[0], view[1]], numpy_order)
+
+    def slice(
+        self, view: tuple[Span, Span, Span], numpy_order: bool = True,
+    ) -> Raises[WCS, ValueError]:
+        """The system of a part of a cube, as the other form."""
+        return self._part([view[0], view[1], view[2]], numpy_order)
+
+    def __getitem__(self, view: Span) -> Raises[WCS, ValueError]:
+        """The system of the rows that `w[10:50]` names, as `slice` gives it."""
+        return self._part([view], True)
+
+    def __getitem__(self, view: tuple[Span, Span]) -> Raises[WCS, ValueError]:
+        """The system of the part `image[10:50, 20:80]` of the image, `w[10:50, 20:80]`, as `slice`
+        gives it."""
+        return self._part([view[0], view[1]], True)
+
+    def __getitem__(self, view: tuple[Span, Span, Span]) -> Raises[WCS, ValueError]:
+        """The system of the part `cube[5:9, 10:50, 20:80]` of a cube, as `slice` gives it."""
+        return self._part([view[0], view[1], view[2]], True)
+
+    def _part(self, view: list[Span], numpy_order: bool) -> Raises[WCS, ValueError]:
+        """The system of the part `view` takes, in the order `numpy_order` says."""
+        shape = self.pixel_shape
+        sizes = self._sizes.copy() if self.naxis != 2 else [0, 0]
+        if shape is not None:
+            sizes = [shape[0], shape[1]]
+        taken = cuts(view, sizes, numpy_order)
+        made = WCS(naxis=self.naxis)
+        made.wcs = cut_keywords(self.wcs, taken)
+        made.sip = cut_sip(self.sip, taken)
+        made._tables = cut_tables(self._tables, taken)
+        made._sizes = [cut.size for cut in taken]
+        # A part may be empty one way, as an array's may; without a size both ways are 0.
+        if self.naxis == 2 and max(made._sizes) > 0:
+            made.pixel_shape = (taken[0].size, taken[1].size)
+        return made
+
+    def sub(self, axes: int) -> Raises[WCS, ValueError]:
+        """The system of the first `axes` axes."""
+        return self.sub([i + 1 for i in range(axes)])
+
+    def sub(self, axes: list[int]) -> Raises[WCS, ValueError]:
+        """The system of the axes `axes`, counted from 1 as in FITS, in that order, as AstroPy's
+        `sub`: `w.sub([1, 2])`. Raises `ValueError` for an axis there is not, for a matrix that
+        joins one to an axis left out, for one of the two axes on the sky without the other, and
+        for any axes but `[1, 2]` of a system with a distortion. An axis 0 is a new one, linear and
+        joined to none (see `astrobaryon.wcs.utils.add_stokes_axis_to_wcs`)."""
+        if self.has_distortion and axes != [1, 2]:
+            raise ValueError("a distortion is of the axes 1 and 2, in that order")
+        made = WCS(naxis=len(axes))
+        made.wcs = sub_keywords(self.wcs, axes)
+        made.sip = moved_sip(self.sip, 0.0, 0.0)
+        made._tables = moved_tables(self._tables, 0.0, 0.0)
+        shape = self.pixel_shape
+        sizes = self._sizes.copy() if shape is None else [shape[0], shape[1]]
+        made._sizes = [0 if axis == 0 else sizes[axis - 1] for axis in axes]
+        made.pixel_shape = _two(made._sizes)
+        return made
+
+    def dropaxis(self, dropax: int) -> Raises[WCS, ValueError]:
+        """The system without the axis `dropax`, counted from 0 in the order of FITS, as AstroPy's
+        `dropaxis`; -1 is the last. Raises `ValueError` as `sub`, for the only axis of a system,
+        and for an axis there is not, where AstroPy raises `IndexError`."""
+        dropped = self._axis(dropax)
+        if self.naxis == 1:
+            raise ValueError("the only axis of a system cannot be dropped")
+        return self.sub([i + 1 for i in range(self.naxis) if i != dropped])
+
+    def swapaxes(self, ax0: int, ax1: int) -> Raises[WCS, ValueError]:
+        """The system with the axes `ax0` and `ax1`, counted from 0 in the order of FITS, in each
+        other's place, as AstroPy's `swapaxes`: that of the transposed image. Raises `ValueError`
+        as `dropaxis`, and for an image with a distortion."""
+        first, second = self._axis(ax0), self._axis(ax1)
+        axes = [i + 1 for i in range(self.naxis)]
+        axes[first], axes[second] = second + 1, first + 1
+        return self.sub(axes)
+
+    def reorient_celestial_first(self) -> Raises[WCS, ValueError]:
+        """The system with the axes of the sky first, then the spectrum's, Stokes's and time's, as
+        AstroPy's `reorient_celestial_first`. Axes of any other type are left out. Raises
+        `ValueError` as `sub`, and when no axis is one of these."""
+        return self.sub(celestial_first(self.wcs))
+
+    def _axis(self, axis: int) -> Raises[int, ValueError]:
+        """The axis `axis`, counted from 0, or from the end when negative."""
+        count = self.naxis
+        if axis < -count or axis >= count:
+            raise ValueError(f"axis {axis} is out of range for a system of {count} axes")
+        return axis + count if axis < 0 else axis
+
+    def to_header(
+        self, relax: bool = False, key: str | None = None,
+    ) -> Raises[fits.Header, ValueError]:
         """The system's FITS header cards, as AstroPy's `to_header(relax)` writes them, with
-        `relax` the SIP distortion's too. The values are written whole and the comments are
+        `relax` the SIP distortion's too. The keywords end in the letter `key`, or in the system's
+        own, `wcs.alt`; `key=" "` leaves it out. The values are written whole and the comments are
         Baryon's own (card 203); see `astrobaryon_wcs_write`. Raises `ValueError` for a system
-        that cannot be set up."""
-        return wcs_header(self.wcs, self.sip, relax)
+        that cannot be set up and a letter that is not from `A` to `Z`."""
+        letter = self.wcs.alt.copy() if key is None else key.copy()
+        return header_with_key(wcs_header(self.wcs, self.sip, relax), letter)
 
     def calc_footprint(
         self,
@@ -146,7 +409,24 @@ class WCS(Struct):
         """The world coordinates of the pixels `(x, y)`, counted from `origin`: 0 as in arrays,
         1 as in FITS. NaN for a pixel outside the projection's domain. Raises `ValueError` for
         a system that cannot transform (see `Wcsprm`). Cost: one pass over the points."""
-        return _pixel_to_world(setup(self.wcs), x, y, origin)
+        return distorted_to_world(setup(self.wcs), None, None, x, y, origin)
+
+    def wcs_pix2world(
+        self, x: f64, y: f64, origin: int,
+    ) -> Raises[tuple[f64, f64], ValueError]:
+        """The world coordinates of the one pixel `(x, y)`, counted from `origin`."""
+        ones, others = self.wcs_pix2world(Array([x]), Array([y]), origin)
+        return (ones[0], others[0])
+
+    def wcs_pix2world(
+        self, points: Array[f64, 2], origin: int,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The world coordinates of the pixels in the rows of `points`, one column for each axis,
+        of any number of them."""
+        if self.naxis == 2 and points.shape[1] == 2:
+            first, second = self.wcs_pix2world(points[:, 0].copy(), points[:, 1].copy(), origin)
+            return columns(first, second)
+        return points_to_world(self._axes(), points, origin)
 
     def wcs_world2pix(
         self, first: Array[f64, 1], second: Array[f64, 1], origin: int,
@@ -154,14 +434,46 @@ class WCS(Struct):
         """The pixels, counted from `origin`, of the world coordinates `(first, second)` in
         axis order; NaN where the projection has no point. Raises `ValueError` for a system
         that cannot transform."""
-        return _world_to_pixel(setup(self.wcs), first, second, origin)
+        return world_to_pixels(setup(self.wcs), first, second, origin)
+
+    def wcs_world2pix(
+        self, first: f64, second: f64, origin: int,
+    ) -> Raises[tuple[f64, f64], ValueError]:
+        """The one pixel, counted from `origin`, of the world coordinates `(first, second)`."""
+        ones, others = self.wcs_world2pix(Array([first]), Array([second]), origin)
+        return (ones[0], others[0])
+
+    def wcs_world2pix(
+        self, points: Array[f64, 2], origin: int,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The pixels of the world coordinates in the rows of `points`, one column for each axis."""
+        if self.naxis == 2 and points.shape[1] == 2:
+            first, second = self.wcs_world2pix(points[:, 0].copy(), points[:, 1].copy(), origin)
+            return columns(first, second)
+        return world_to_points(self._axes(), points, origin)
 
     def all_pix2world(
         self, x: Array[f64, 1], y: Array[f64, 1], origin: int,
     ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
         """`wcs_pix2world` after the SIP distortion, as AstroPy's `all_pix2world`: the pixels
         moved to the focal plane, then mapped to the sky."""
-        return _distorted_to_world(setup(self.wcs), self.sip, x, y, origin)
+        return distorted_to_world(setup(self.wcs), self.sip, self._tables, x, y, origin)
+
+    def all_pix2world(
+        self, x: f64, y: f64, origin: int,
+    ) -> Raises[tuple[f64, f64], ValueError]:
+        """The world coordinates of the one pixel `(x, y)`, through the distortion."""
+        ones, others = self.all_pix2world(Array([x]), Array([y]), origin)
+        return (ones[0], others[0])
+
+    def all_pix2world(
+        self, points: Array[f64, 2], origin: int,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """`wcs_pix2world` of the rows of `points`, through the SIP distortion of an image."""
+        if self.naxis == 2 and points.shape[1] == 2:
+            first, second = self.all_pix2world(points[:, 0].copy(), points[:, 1].copy(), origin)
+            return columns(first, second)
+        return points_to_world(self._axes(), points, origin)
 
     def all_world2pix(
         self,
@@ -180,16 +492,32 @@ class WCS(Struct):
         until each step is below `tolerance` pixels. Raises `NoConvergence` for points that
         diverge or are still converging after `maxiter` iterations, unless `quiet`, which
         returns the best pixels found. Cost: up to `maxiter` polynomials per point."""
-        x, y = _world_to_pixel(setup(self.wcs), first, second, origin)
-        if self.sip is None:
+        x, y = world_to_pixels(setup(self.wcs), first, second, origin)
+        if not self.has_distortion:
             return (x, y)
-        found = _solved(
-            self.sip, x, y, first, second, origin, tolerance, maxiter, adaptive,
+        found = solved_pixels(
+            self.sip, self._tables, x, y, first, second, origin, tolerance, maxiter, adaptive,
             detect_divergence,
         )
         if not quiet and found.message != "":
             raise failure(found)
         return (found.x.copy(), found.y.copy())
+
+    def all_world2pix(
+        self, first: f64, second: f64, origin: int,
+    ) -> Raises[tuple[f64, f64], ValueError | NoConvergence]:
+        """The one pixel of the world coordinates `(first, second)`, through the distortion."""
+        ones, others = self.all_world2pix(Array([first]), Array([second]), origin)
+        return (ones[0], others[0])
+
+    def all_world2pix(
+        self, points: Array[f64, 2], origin: int,
+    ) -> Raises[Array[f64, 2], ValueError | NoConvergence]:
+        """`wcs_world2pix` of the rows of `points`, through the SIP distortion of an image."""
+        if self.naxis == 2 and points.shape[1] == 2:
+            first, second = self.all_world2pix(points[:, 0].copy(), points[:, 1].copy(), origin)
+            return columns(first, second)
+        return world_to_points(self._axes(), points, origin)
 
     def pix2foc(
         self, x: Array[f64, 1], y: Array[f64, 1], origin: int,
@@ -201,10 +529,10 @@ class WCS(Struct):
         v: Array[f64, 1] = Array.zeros(x.shape[0])
         if x.shape[0] < MANY:
             for k in range(x.shape[0]):
-                u[k], v[k] = focal(self.sip, x[k], y[k], shift)
+                u[k], v[k] = focal(self.sip, self._tables, x[k], y[k], shift)
         else:
             for k in prange(x.shape[0]):
-                u[k], v[k] = focal(self.sip, x[k], y[k], shift)
+                u[k], v[k] = focal(self.sip, self._tables, x[k], y[k], shift)
         return (u, v)
 
     def sip_pix2foc(
@@ -226,12 +554,37 @@ class WCS(Struct):
     ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
         """The world coordinates of the 0-based pixels `(x, y)`, as AstroPy's shared
         interface gives them: through `all_pix2world`, so with the distortion."""
-        return _distorted_to_world(setup(self.wcs), self.sip, x, y, 0)
+        return distorted_to_world(setup(self.wcs), self.sip, self._tables, x, y, 0)
 
     def pixel_to_world_values(self, x: f64, y: f64) -> Raises[tuple[f64, f64], ValueError]:
         """The world coordinates of the one 0-based pixel `(x, y)`."""
-        first, second = _distorted_to_world(setup(self.wcs), self.sip, Array([x]), Array([y]), 0)
+        ready = setup(self.wcs)
+        if not self.has_distortion:  # without arrays of one, which take as long as the point
+            return to_world(ready, x + 1.0 - ready.crpix[0], y + 1.0 - ready.crpix[1])
+        first, second = self.pixel_to_world_values(Array([x]), Array([y]))
         return (first[0], second[0])
+
+    def pixel_to_world_values(self, x: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+        """The world coordinates of the 0-based pixels `x` of one axis, a spectrum's."""
+        return points_to_world(self._axes(), columns(x), 0)[:, 0].copy()
+
+    def pixel_to_world_values(self, x: f64) -> Raises[f64, ValueError]:
+        """The world coordinates of the 0-based pixel `x` of one axis, as an array's."""
+        return points_to_world(self._axes(), Array([[x]]), 0)[0, 0]
+
+    def pixel_to_world_values(
+        self, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The world coordinates of the 0-based pixels `(x, y, z)` of a cube's three axes."""
+        found = points_to_world(self._axes(), columns(x, y, z), 0)
+        return (found[:, 0].copy(), found[:, 1].copy(), found[:, 2].copy())
+
+    def pixel_to_world_values(
+        self, x: f64, y: f64, z: f64,
+    ) -> Raises[tuple[f64, f64, f64], ValueError]:
+        """The same for one point of a cube."""
+        found = points_to_world(self._axes(), Array([[x, y, z]]), 0)
+        return (found[0, 0], found[0, 1], found[0, 2])
 
     def world_to_pixel_values(
         self, first: Array[f64, 1], second: Array[f64, 1],
@@ -245,8 +598,34 @@ class WCS(Struct):
         self, first: f64, second: f64,
     ) -> Raises[tuple[f64, f64], ValueError]:
         """The 0-based pixel of the one world coordinate `(first, second)`."""
+        if not self.has_distortion:
+            ready = setup(self.wcs)
+            u, v = to_offsets(ready, first, second)
+            return (u + ready.crpix[0] - 1.0, v + ready.crpix[1] - 1.0)
         x, y = self._quiet_pixels(Array([first]), Array([second]))
         return (x[0], y[0])
+
+    def world_to_pixel_values(self, x: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+        """The 0-based pixels of the world coordinates `x` of one axis, a spectrum's."""
+        return world_to_points(self._axes(), columns(x), 0)[:, 0].copy()
+
+    def world_to_pixel_values(self, x: f64) -> Raises[f64, ValueError]:
+        """The 0-based pixels of the world coordinate `x` of one axis, as an array's."""
+        return world_to_points(self._axes(), Array([[x]]), 0)[0, 0]
+
+    def world_to_pixel_values(
+        self, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The 0-based pixels of the world coordinates `(x, y, z)` of a cube's three axes."""
+        found = world_to_points(self._axes(), columns(x, y, z), 0)
+        return (found[:, 0].copy(), found[:, 1].copy(), found[:, 2].copy())
+
+    def world_to_pixel_values(
+        self, x: f64, y: f64, z: f64,
+    ) -> Raises[tuple[f64, f64, f64], ValueError]:
+        """The same for one point of a cube."""
+        found = world_to_points(self._axes(), Array([[x, y, z]]), 0)
+        return (found[0, 0], found[0, 1], found[0, 2])
 
     def pixel_to_world(self, x: f64, y: f64) -> Raises[SkyCoord, ValueError]:
         """The position on the sky of the 0-based pixel `(x, y)`, through the distortion, a
@@ -308,105 +687,154 @@ class WCS(Struct):
         first, second = framed_many(celestial_frame(self.wcs), setup(self.wcs), coordinates)
         return self.world_to_pixel_values(first, second)
 
+    def array_index_to_world_values(self, i: int, j: int) -> Raises[tuple[f64, f64], ValueError]:
+        """The world coordinates of the element `image[i, j]`, row and then column, in axis
+        order, as AstroPy's shared interface gives them: `pixel_to_world_values(j, i)`."""
+        return self.pixel_to_world_values(f64(j), f64(i))
+
+    def array_index_to_world_values(
+        self, i: Array[i64, 1], j: Array[i64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The world coordinates of the elements in the rows `i` and the columns `j`."""
+        return self.pixel_to_world_values(pixel_places(j), pixel_places(i))
+
+    def array_index_to_world_values(self, i: int) -> Raises[f64, ValueError]:
+        """The world coordinate of the element `i` of a spectrum."""
+        return self.pixel_to_world_values(f64(i))
+
+    def array_index_to_world_values(
+        self, i: int, j: int, k: int,
+    ) -> Raises[tuple[f64, f64, f64], ValueError]:
+        """The world coordinates of the element `cube[i, j, k]`."""
+        return self.pixel_to_world_values(f64(k), f64(j), f64(i))
+
+    def array_index_to_world(self, i: int, j: int) -> Raises[SkyCoord, ValueError]:
+        """The position on the sky of the element `image[i, j]`, row and then column, as
+        `pixel_to_world(j, i)` gives it."""
+        return self.pixel_to_world(f64(j), f64(i))
+
+    def array_index_to_world(
+        self, i: Array[i64, 1], j: Array[i64, 1],
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions of the elements in the rows `i` and the columns `j`, in one `SkyCoord`."""
+        return self.pixel_to_world(pixel_places(j), pixel_places(i))
+
+    def world_to_array_index_values(
+        self, first: f64, second: f64,
+    ) -> Raises[tuple[int, int], ValueError]:
+        """The row and the column of the pixel that holds the world coordinates `(first, second)`,
+        which are in axis order, as AstroPy's shared interface gives them. The pixel may be off
+        the image: compare it with `array_shape`. Raises `ValueError` as `world_to_pixel_values`.
+        A place no pixel shows gives the lowest `int`, which is no index, as in AstroPy."""
+        x, y = self.world_to_pixel_values(first, second)
+        return (array_index(y), array_index(x))
+
+    def world_to_array_index_values(
+        self, first: Array[f64, 1], second: Array[f64, 1],
+    ) -> Raises[tuple[Array[i64, 1], Array[i64, 1]], ValueError]:
+        """The rows and the columns of the pixels that hold the world coordinates, as the other
+        form gives one."""
+        x, y = self.world_to_pixel_values(first, second)
+        return (array_indices(y), array_indices(x))
+
+    def world_to_array_index_values(self, first: f64) -> Raises[int, ValueError]:
+        """The element of a spectrum that holds the world coordinate `first`."""
+        return array_index(self.world_to_pixel_values(first))
+
+    def world_to_array_index_values(
+        self, first: f64, second: f64, third: f64,
+    ) -> Raises[tuple[int, int, int], ValueError]:
+        """The indices `(i, j, k)` of the element of a cube that holds the world coordinates."""
+        x, y, z = self.world_to_pixel_values(first, second, third)
+        return (array_index(z), array_index(y), array_index(x))
+
+    def world_to_array_index(self, coordinate: SkyCoord) -> Raises[tuple[int, int], ValueError]:
+        """The row and the column of the pixel that holds `coordinate`, a position in any frame:
+        `row, column = w.world_to_array_index(star)`, then `image[row, column]`. As
+        `world_to_pixel` finds it, rounded; see `world_to_array_index_values`."""
+        x, y = self.world_to_pixel(coordinate)
+        return (array_index(y), array_index(x))
+
+    def world_to_array_index(
+        self, coordinates: SkyCoord[Array[f64, 1]],
+    ) -> Raises[tuple[Array[i64, 1], Array[i64, 1]], ValueError]:
+        """The rows and the columns of the pixels that hold the positions of `coordinates`."""
+        x, y = self.world_to_pixel(coordinates)
+        return (array_indices(y), array_indices(x))
+
+    def footprint_contains(self, coord: SkyCoord) -> bool:
+        """Whether `coord` falls on the image, whose size is `pixel_shape`, as AstroPy's
+        `footprint_contains`: false on its edge, for a position no pixel shows, and for a system
+        without a size. A cube's image is its `celestial`'s, where AstroPy raises."""
+        try:
+            if self.naxis != 2:
+                return self.celestial.footprint_contains(coord)
+            lon, lat = framed_degrees(celestial_frame(self.wcs), coord)
+            first, second = axis_order(setup(self.wcs), lon, lat)
+            return self._shows(Array([first]), Array([second]))[0]
+        except ValueError:
+            return False
+
+    def footprint_contains(self, coord: SkyCoord[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether each position of `coord` falls on the image, as `footprint_contains` of one
+        tells. False for all of them where AstroPy's is: when the iteration that undoes a
+        distortion does not converge for one."""
+        try:
+            if self.naxis != 2:
+                return self.celestial.footprint_contains(coord)
+            first, second = framed_many(celestial_frame(self.wcs), setup(self.wcs), coord)
+            return self._shows(first, second)
+        except ValueError:
+            return Array.fill(len(coord), False)
+
+    def _shows(
+        self, first: Array[f64, 1], second: Array[f64, 1],
+    ) -> Raises[Array[bool, 1], ValueError]:
+        """Whether the pixel of each point of the world is inside the image of `pixel_shape`."""
+        size = self.pixel_shape
+        if size is None:
+            return Array.fill(len(first), False)
+        try:
+            x, y = self.all_world2pix(first, second, 0)
+        except NoConvergence:
+            return Array.fill(len(first), False)
+        return (x < f64(size[0])) & (x > 0.0) & (y < f64(size[1])) & (y > 0.0)
+
+    def _axes(self) -> Raises[Axes, ValueError]:
+        """The system made ready for points of any number of axes. Raises `ValueError` as `axes_of`,
+        and as AstroPy for a distortion, which is of two."""
+        if self.has_distortion:
+            raise ValueError("a distortion works in two axes: take `celestial` or naxis=2")
+        return axes_of(self.wcs)
+
     def _quiet_pixels(
         self, first: Array[f64, 1], second: Array[f64, 1],
     ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
         """`all_world2pix` with origin 0 that returns its best pixels instead of raising
         `NoConvergence`."""
-        x, y = _world_to_pixel(setup(self.wcs), first, second, 0)
-        if self.sip is None:
+        x, y = world_to_pixels(setup(self.wcs), first, second, 0)
+        if not self.has_distortion:
             return (x, y)
-        found = _solved(self.sip, x, y, first, second, 0, 1.0e-4, 20, False, True)
+        found = solved_pixels(
+            self.sip, self._tables, x, y, first, second, 0, 1.0e-4, 20, False, True,
+        )
         return (found.x.copy(), found.y.copy())
 
 
-def _world_of(ready: Setup, x: f64, y: f64) -> tuple[f64, f64]:
-    """The world coordinates of the 1-based pixel `(x, y)`."""
-    return to_world(ready, x - ready.crpix[0], y - ready.crpix[1])
+def _two(sizes: list[int]) -> tuple[int, int] | None:
+    """`pixel_shape` of an image of `sizes` along its axes: None unless there are two, both
+    known."""
+    if len(sizes) != 2 or min(sizes) == 0:
+        return None
+    return (sizes[0], sizes[1])
 
 
-def _pixel_of(ready: Setup, first: f64, second: f64, shift: f64) -> tuple[f64, f64]:
-    """The pixel of a point of the world, counted so that `shift` turns it 1-based."""
-    u, v = to_offsets(ready, first, second)
-    return (u + ready.crpix[0] - shift, v + ready.crpix[1] - shift)
-
-
-def _pixel_to_world(
-    ready: Setup, x: Array[f64, 1], y: Array[f64, 1], origin: int,
-) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
-    """The world coordinates of each pixel `(x[k], y[k])` counted from `origin`."""
-    if x.shape[0] != y.shape[0]:
-        raise ValueError("Coordinate arrays are not broadcastable to each other")
-    first: Array[f64, 1] = Array.zeros(x.shape[0])
-    second: Array[f64, 1] = Array.zeros(x.shape[0])
-    shift = 1.0 - float(origin)
-    if x.shape[0] < MANY:
-        for k in range(x.shape[0]):
-            first[k], second[k] = _world_of(ready, x[k] + shift, y[k] + shift)
-    else:
-        for k in prange(x.shape[0]):
-            first[k], second[k] = _world_of(ready, x[k] + shift, y[k] + shift)
-    return (first, second)
-
-
-def _world_to_pixel(
-    ready: Setup, first: Array[f64, 1], second: Array[f64, 1], origin: int,
-) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
-    """The pixels, counted from `origin`, of each world coordinate `(first[k], second[k])`."""
-    if first.shape[0] != second.shape[0]:
-        raise ValueError("Coordinate arrays are not broadcastable to each other")
-    x: Array[f64, 1] = Array.zeros(first.shape[0])
-    y: Array[f64, 1] = Array.zeros(first.shape[0])
-    shift = 1.0 - float(origin)
-    if first.shape[0] < MANY:
-        for k in range(first.shape[0]):
-            x[k], y[k] = _pixel_of(ready, first[k], second[k], shift)
-    else:
-        for k in prange(first.shape[0]):
-            x[k], y[k] = _pixel_of(ready, first[k], second[k], shift)
-    return (x, y)
-
-
-def _solved(
-    sip: Sip | None,
-    x: Array[f64, 1],
-    y: Array[f64, 1],
-    first: Array[f64, 1],
-    second: Array[f64, 1],
-    origin: int,
-    tolerance: f64,
-    maxiter: int,
-    adaptive: bool,
-    detect_divergence: bool,
-) -> Solution:
-    """The pixels through `sip` whose focal-plane points are `(x, y)`, the world coordinates
-    `(first, second)` mapped back without the distortion, by AstroPy's iteration."""
-    finite: list[bool] = []
-    for k in range(first.shape[0]):
-        finite.append(isfinite(first[k]) and isfinite(second[k]))
-    return solve(
-        sip, x, y, finite, 1.0 - float(origin), tolerance, maxiter, adaptive, detect_divergence,
+def wcs_info_str(wcs: WCS) -> str:
+    """AstroPy's table of `wcs`: the size of the image, the name, the physical type and the unit of
+    each axis, and which pixel axes each depends on. `print(wcs)` lists the keywords instead."""
+    shape = wcs.pixel_shape
+    sizes = wcs._sizes.copy() if shape is None else [shape[0], shape[1]]
+    return info_text(
+        wcs.world_axis_names, wcs.world_axis_units, wcs.world_axis_physical_types,
+        wcs.axis_correlation_matrix, sizes,
     )
-
-
-def _distorted_to_world(
-    ready: Setup, sip: Sip | None, x: Array[f64, 1], y: Array[f64, 1], origin: int,
-) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
-    """The world coordinates of each pixel `(x[k], y[k])` counted from `origin`, moved first
-    by the SIP distortion `sip` when there is one."""
-    if sip is None:
-        return _pixel_to_world(ready, x, y, origin)
-    if x.shape[0] != y.shape[0]:
-        raise ValueError("Coordinate arrays are not broadcastable to each other")
-    first: Array[f64, 1] = Array.zeros(x.shape[0])
-    second: Array[f64, 1] = Array.zeros(x.shape[0])
-    shift = 1.0 - float(origin)
-    if x.shape[0] < MANY:
-        for k in range(x.shape[0]):
-            u, v = distorted(sip, x[k] + shift, y[k] + shift)
-            first[k], second[k] = _world_of(ready, u, v)
-    else:
-        for k in prange(x.shape[0]):
-            u, v = distorted(sip, x[k] + shift, y[k] + shift)
-            first[k], second[k] = _world_of(ready, u, v)
-    return (first, second)

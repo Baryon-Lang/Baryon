@@ -23,6 +23,9 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let sides = ((left, left_type), (right, right_type));
+        if let Some(dated) = self.dated_binary(node, operator, left_type, right_type) {
+            return dated;
+        }
         if let Some(result) = self.struct_binary(node, operator, sides.0, sides.1) {
             return result;
         }
@@ -85,6 +88,15 @@ impl<'db> Body<'db> {
         }
         if let Some(result) = self.joined_or_repeated(operator, left, right) {
             return result;
+        }
+        if let Some(result) = self.tuples_joined(node, operator, left, right) {
+            return result;
+        }
+        if self.adds_generic_arrays(operator, left, right) {
+            return left;
+        }
+        if operator == Operator::MatrixMultiply && self.float_arrays(left, right) {
+            return self.matrix_product(node, left, right);
         }
         let unknown = self.lowerer.unknown();
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
@@ -232,6 +244,9 @@ impl<'db> Body<'db> {
                 None,
             );
         }
+        if operator == Operator::Negate && self.is_generic_number_array(operand) {
+            return operand;
+        }
         if relations::is_open(self.db, operand) && !self.outer_kind(operand) {
             return self.lowerer.unknown();
         }
@@ -292,9 +307,13 @@ impl<'db> Body<'db> {
                 operator.symbol(),
                 self.show(operand)
             );
+            let advice = (operator == Operator::Not)
+                .then(|| self.tree.child(node, Role::Value))
+                .flatten()
+                .and_then(|value| self.negation_note(value, operand));
             return self
                 .lowerer
-                .error(node, &message, "no such operation", None);
+                .error(node, &message, "no such operation", advice.as_deref());
         }
         if self.is_scalar(operand) {
             operand
@@ -310,7 +329,7 @@ impl<'db> Body<'db> {
         let and = self.tree.node(node).operator() == Operator::And;
         let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         let entry = self.state.narrowed.clone();
-        for item in items {
+        for &item in &items {
             let found = self.expression(item, Some(boolean));
             // `x is not None and x > 0`: each operand runs only when those before it allow.
             let (yes, no) = self.facts(item);
@@ -320,12 +339,11 @@ impl<'db> Body<'db> {
                     "`{symbol}` needs `bool` operands, found `{}`",
                     self.show(found)
                 );
-                self.lowerer.error(
-                    item,
-                    &message,
-                    "not a `bool`",
-                    Some("compare explicitly, such as `n != 0` or `x is not None`"),
-                );
+                let advice = self
+                    .repeated_question(&items, item, and)
+                    .unwrap_or_else(|| self.operand_note(item, found, !and));
+                self.lowerer
+                    .error(item, &message, "not a `bool`", Some(&advice));
             }
         }
         self.state.narrowed = entry;
@@ -342,6 +360,27 @@ impl<'db> Body<'db> {
                 "more than one comparison",
                 Some("compare in pairs and combine them: `(a < b) & (b < c)`"),
             );
+        }
+    }
+
+    /// The types of the operands of one link of a comparison: `left_node`, whose type `left` is
+    /// known after the first link, and `right_node`, read in the context the left one gives.
+    fn linked_operands(
+        &mut self,
+        operator: Operator,
+        (left_node, left): (NodeId, Option<Type<'db>>),
+        right_node: NodeId,
+    ) -> (Type<'db>, Type<'db>) {
+        match left {
+            Some(left_type) => {
+                let context = self.compared_context(right_node, left_type);
+                let right = self.expression(right_node, context);
+                (left_type, right)
+            }
+            None if matches!(operator, Operator::In | Operator::NotIn) => {
+                self.membership_operands(left_node, right_node)
+            }
+            None => self.compared_operands(left_node, right_node),
         }
     }
 
@@ -373,17 +412,13 @@ impl<'db> Body<'db> {
                 left_node = right_node;
                 continue;
             }
-            let (left_type, right_type) = match left {
-                Some(left_type) => {
-                    let context = self.compared_context(right_node, left_type);
-                    let right = self.expression(right_node, context);
-                    (left_type, right)
-                }
-                None if matches!(operator, Operator::In | Operator::NotIn) => {
-                    self.membership_operands(left_node, right_node)
-                }
-                None => self.compared_operands(left_node, right_node),
-            };
+            let (left_type, right_type) =
+                self.linked_operands(operator, (left_node, left), right_node);
+            if let Some(dated) = self.dated_comparison(comparator, operator, left_type, right_type)
+            {
+                self.array_chain(node, count);
+                return dated;
+            }
             let sides = ((left_node, left_type), (right_node, right_type));
             if let Some(given) =
                 self.struct_comparison((node, comparator), operator, sides.0, sides.1)
@@ -393,6 +428,11 @@ impl<'db> Body<'db> {
                 }
                 (left, left_node) = (Some(right_type), right_node);
                 continue;
+            }
+            if count == 1
+                && let Some(answer) = self.units_equal(node, operator, sides.0, sides.1)
+            {
+                return answer;
             }
             // Two quantities compare as their numbers, once the right one is in the left
             // one's unit; the next link of a chain sees the right one as that quantity.
@@ -423,6 +463,7 @@ impl<'db> Body<'db> {
                 operator,
                 Operator::Is | Operator::IsNot | Operator::In | Operator::NotIn
             );
+            self.json_is_none(comparator, operator, (left_node, left_type), right_type);
             if !unchecked
                 && !identity
                 && let Some(array) =
@@ -439,14 +480,26 @@ impl<'db> Body<'db> {
                 && let Some(sought) = sought
             {
                 self.dict_contains(left_node, sought, right_type);
-                self.array_contains(comparator, sought, right_type);
-                if !unchecked && !self.mixed_membership(comparator, sought, right_type) {
-                    self.never_found(comparator, sought, right_type);
-                }
+                self.contains(comparator, sought, right_type, unchecked);
             }
             left = Some(chained);
             left_node = right_node;
         }
         boolean
+    }
+
+    /// Checks that `collection`, the type on the right of the `in` of the link `link`, may hold a
+    /// value of type `sought`, unless the link is `unchecked` for an operand that may be `None`.
+    fn contains(
+        &mut self,
+        link: NodeId,
+        sought: Type<'db>,
+        collection: Type<'db>,
+        unchecked: bool,
+    ) {
+        self.array_contains(link, sought, collection);
+        if !unchecked && !self.mixed_membership(link, sought, collection) {
+            self.never_found(link, sought, collection);
+        }
     }
 }

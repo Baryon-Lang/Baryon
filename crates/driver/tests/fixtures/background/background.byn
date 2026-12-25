@@ -1,17 +1,13 @@
-"""`Background2D` against the 120 cases Photutils 3.1.1 recorded in `background.txt` (see
+"""`Background2D` against the 120 cases Photutils 3.2.0 recorded in `background.txt` (see
 `record.py`): random images with gradients, stars, NaN and infinite pixels, masks and coverage
 masks, every estimator, clipper and filter setting, and the errors Photutils raises. Every mesh
 value, count, median and sampled map value must have Photutils' bits, NaN matching NaN, to the
 relative bound in `tolerance.txt`, 0.
 
-Boxes `Background2D` fills break ties between equally near known boxes by index, where
-Photutils follows SciPy's tree (the chief designer, 2026-12-14), so the header's `ties` says
-how far a case is checked. `ties=0`: no distance ties, every bit as above. `ties=1`: ties only
-change the order a filled box's weights are summed in, so values may stray by 1e-14 of
-themselves. `ties=2`: a filled box may take another equally near neighbour, which the filter
-and the spline carry across the map, so the counts must match and every other value must be
-NaN where Photutils' is and otherwise lie inside the range of Photutils' mesh of its kind,
-widened by a tenth of its span. Prints `done`, or each value that differs."""
+Known boxes often lie equally near a box that `Background2D` fills. Their weights are summed in the
+order of their indices, where Photutils follows SciPy's tree (the chief designer, 2026-12-14), so a
+case whose header says `ties=1` may stray by 1e-14 of each value. Prints `done`, or each value that
+differs."""
 
 from math import copysign, isnan
 
@@ -82,12 +78,14 @@ def _background(text: str) -> Raises[BackgroundEstimator, ValueError]:
     if parts[0] == "median":
         return MedianBackground(None)
     if parts[0] == "mode":
-        return ModeEstimatorBackground(None, float(parts[1]), float(parts[2]))
+        return ModeEstimatorBackground(
+            sigma_clip=None, median_factor=float(parts[1]), mean_factor=float(parts[2]),
+        )
     if parts[0] == "mmm":
         return MMMBackground(None)
     if parts[0] == "sextractor":
         return SExtractorBackground(None)
-    return BiweightLocationBackground(None, float(parts[1]), _centre(parts[2]))
+    return BiweightLocationBackground(sigma_clip=None, c=float(parts[1]), M=_centre(parts[2]))
 
 
 def _rms(text: str) -> Raises[RMSEstimator, ValueError]:
@@ -97,7 +95,7 @@ def _rms(text: str) -> Raises[RMSEstimator, ValueError]:
         return StdBackgroundRMS(None)
     if parts[0] == "mad_std":
         return MADStdBackgroundRMS(None)
-    return BiweightScaleBackgroundRMS(None, float(parts[1]), _centre(parts[2]))
+    return BiweightScaleBackgroundRMS(sigma_clip=None, c=float(parts[1]), M=_centre(parts[2]))
 
 
 def _clip(text: str) -> Raises[SigmaClip | None, ValueError]:
@@ -185,7 +183,7 @@ def _counts(grid: Array[int, 2]) -> Array[f64, 1]:
 
 
 def _sampled(
-    case: int, what: str, image: Array[f64, 2], line: str, check: Check, rms: bool,
+    case: int, what: str, image: Array[f64, 2], line: str, bound: f64,
 ) -> Raises[int, ValueError]:
     """How many of the `row,column,value` samples on `line` differ from `image`."""
     wrong = 0
@@ -193,62 +191,8 @@ def _sampled(
         parts = field.split(",")
         got = image[int(parts[0]), int(parts[1])]
         want = float(parts[2])
-        if not _fits(got, want, check, rms):
+        if not _same(got, want, bound):
             print(f"case {case} {what} at {parts[0]},{parts[1]}: {got}, want {want}")
-            wrong += 1
-    return wrong
-
-
-class Check(Struct, Copy):
-    """How closely one case's values are compared: within `bound` of Photutils', or, with
-    `ranged`, inside `low` to `high` of the background or `rms_low` to `rms_high` of the RMS."""
-
-    bound: f64  # the relative bound
-    ranged: bool  # whether values are checked against a range instead
-    low: f64  # the background range's bottom
-    high: f64  # the background range's top
-    rms_low: f64  # the RMS range's bottom
-    rms_high: f64  # the RMS range's top
-
-
-def _span(values: Array[f64, 1]) -> tuple[f64, f64]:
-    """The range of the numbers in `values`, widened by a tenth of its span on each side."""
-    low = 0.0
-    high = 0.0
-    seen = False
-    for value in values:
-        if not isnan(value):
-            if not seen or value < low:
-                low = value
-            if not seen or value > high:
-                high = value
-            seen = True
-    margin = (high - low) / 10.0
-    return (low - margin, high + margin)
-
-
-def _fits(got: f64, want: f64, check: Check, rms: bool) -> bool:
-    """Whether `got` passes `check` against Photutils' `want`."""
-    if not check.ranged or _same(got, want, 0.0):
-        return _same(got, want, check.bound)
-    if isnan(want) or isnan(got):
-        return isnan(want) and isnan(got)
-    if rms:
-        return check.rms_low <= got and got <= check.rms_high
-    return check.low <= got and got <= check.high
-
-
-def _checked(
-    case: int, what: str, got: Array[f64, 1], want: Array[f64, 1], check: Check, rms: bool,
-) -> int:
-    """How many of `got` fail `check` against `want`, printing each."""
-    if len(got) != len(want):
-        print(f"case {case} {what}: {len(got)} values, want {len(want)}")
-        return 1
-    wrong = 0
-    for i in range(len(want)):
-        if not _fits(got[i], want[i], check, rms):
-            print(f"case {case} {what} {i}: {got[i]}, want {want[i]}")
             wrong += 1
     return wrong
 
@@ -286,30 +230,19 @@ def main() -> Raises[None, ValueError | OSError]:
             continue
         meshes = _floats(expected)
         rms_meshes = _floats(lines[start + 5])
-        check = Check(
-            bound=bound, ranged=False, low=0.0, high=0.0, rms_low=0.0, rms_high=0.0,
-        )
-        ties = _key(header, "ties")
-        if ties == "1":
-            check.bound = max(bound, 1.0e-14)
-        elif ties == "2":
-            check.ranged = True
-            levels = _span(meshes)
-            noises = _span(rms_meshes)
-            check.low = levels[0]
-            check.high = levels[1]
-            check.rms_low = noises[0]
-            check.rms_high = noises[1]
-        wrong += _checked(case, "mesh", _flat(bkg.background_mesh), meshes, check, False)
-        wrong += _checked(case, "rms mesh", _flat(bkg.background_rms_mesh), rms_meshes, check, True)
+        near = bound
+        if _key(header, "ties") == "1":
+            near = max(bound, 1.0e-14)
+        wrong += _compare(case, "mesh", _flat(bkg.background_mesh), meshes, near)
+        wrong += _compare(case, "rms mesh", _flat(bkg.background_rms_mesh), rms_meshes, near)
         counts = _counts(bkg.n_pixels_mesh)
         wrong += _compare(case, "counts", counts, _floats(lines[start + 6]), 0.0)
         want = _floats(lines[start + 7])
         level = Array([bkg.background_median])
         noise = Array([bkg.background_rms_median])
-        wrong += _checked(case, "median", level, Array([want[0]]), check, False)
-        wrong += _checked(case, "rms median", noise, Array([want[1]]), check, True)
-        wrong += _sampled(case, "background", bkg.background, lines[start + 8], check, False)
-        wrong += _sampled(case, "rms", bkg.background_rms, lines[start + 9], check, True)
+        wrong += _compare(case, "median", level, Array([want[0]]), near)
+        wrong += _compare(case, "rms median", noise, Array([want[1]]), near)
+        wrong += _sampled(case, "background", bkg.background, lines[start + 8], near)
+        wrong += _sampled(case, "rms", bkg.background_rms, lines[start + 9], near)
     if wrong == 0:
         print("done")

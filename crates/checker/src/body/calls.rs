@@ -24,6 +24,10 @@ impl<'db> Body<'db> {
     /// The type of a call, after checking its arguments. `expected` is the type the context
     /// needs, which gives `Array.zeros(n)` its element type.
     pub(super) fn call(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+        let listed = self.listed.contains(&node);
+        if let Some(list) = listed.then(|| self.walked_call(node)).flatten() {
+            return list;
+        }
         let arguments = self.arguments(node);
         let Some(function) = self.tree.child(node, Role::Function) else {
             return self.untyped(&arguments);
@@ -63,6 +67,9 @@ impl<'db> Body<'db> {
                 ty
             }
             Some(Definition::Builtin("set")) => self.set_call(node, &arguments, expected),
+            Some(Definition::Builtin("Quantity")) => self.quantity_call(node, &arguments),
+            Some(Definition::Builtin("def_unit")) => self.unit_defined_here(node, &arguments),
+            Some(Definition::Builtin("Unit")) => self.unit_called(node, &arguments),
             Some(Definition::Builtin("next")) => self.next_call(node, &arguments),
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
             Some(Definition::Standard {
@@ -156,7 +163,8 @@ impl<'db> Body<'db> {
     /// The type of a call of the item `name` of `file`, written as `callee`, checked as the
     /// library function its arguments route it to: the events form of `solve_ivp`
     /// (decision 0065). The quantities of `u.allclose` and `u.isclose` become numbers in one
-    /// unit first (`closeness.rs`). One that cannot be routed is reported, and is unknown.
+    /// unit first (`closeness.rs`). One that cannot be routed is reported, and is unknown, as is a
+    /// frame class given a position (`held_frames.rs`).
     fn routed_call(
         &mut self,
         node: NodeId,
@@ -164,6 +172,10 @@ impl<'db> Body<'db> {
         (file, name): (File, NodeId),
         arguments: &Arguments,
     ) -> Type<'db> {
+        if let Some(error) = self.frame_given_position(node, callee, (file, name), arguments) {
+            return error;
+        }
+        let (file, name) = self.sized_choices((file, name), arguments);
         match self.ode_method(file, name, arguments) {
             Ok(item) => self.call_in_one_unit(node, callee, item, arguments),
             Err(error) => error,
@@ -177,8 +189,14 @@ impl<'db> Body<'db> {
     pub(super) fn untyped(&mut self, arguments: &Arguments) -> Type<'db> {
         let keywords = arguments.keywords.iter().map(|&(_, value)| value);
         for argument in arguments.positional.iter().copied().chain(keywords) {
+            // `list[Star]` names a type as `Star` does.
+            let named = match self.tree.kind(argument) {
+                SyntaxKind::Subscript => self.tree.child(argument, Role::Value),
+                _ => Some(argument),
+            };
+            let is_type = named.is_some_and(|named| self.names_type(named));
             // A lambda takes its parameters' types from the call, which is the one at fault.
-            if !self.names_type(argument) && self.tree.kind(argument) != SyntaxKind::Lambda {
+            if !is_type && self.tree.kind(argument) != SyntaxKind::Lambda {
                 self.expression(argument, None);
             }
         }
@@ -194,6 +212,7 @@ impl<'db> Body<'db> {
         name: NodeId,
         arguments: &Arguments,
     ) -> Type<'db> {
+        self.take_iterables((file, name), arguments);
         let overloads = self.overloads(file, name);
         let name = if overloads.is_empty() {
             if library_module(file.source(self.db).name()).is_some()
@@ -227,7 +246,7 @@ impl<'db> Body<'db> {
             (Kind::Function, Declaration::Function(signature)) => {
                 let (function, before) = (Callee::Function(item), self.lowerer.diagnostics.len());
                 let returns = self.check_call(node, callee, &signature, None, function, arguments);
-                self.unfixed_type_argument((node, before), callee, &signature)
+                self.unfixed_type_argument((node, before), callee, &signature, arguments)
                     .unwrap_or(returns)
             }
             (Kind::Class(class), Declaration::Struct { fields, .. })
@@ -268,7 +287,7 @@ impl<'db> Body<'db> {
                 };
                 let (built, before) = (Callee::Constructor(item), self.lowerer.diagnostics.len());
                 let returns = self.check_call(node, callee, &constructor, None, built, arguments);
-                self.unfixed_type_argument((node, before), callee, &constructor)
+                self.unfixed_type_argument((node, before), callee, &constructor, arguments)
                     .unwrap_or(returns)
             }
             (Kind::Class(_), Declaration::Enum { .. }) => {
@@ -350,8 +369,9 @@ impl<'db> Body<'db> {
                 "`{callee}` is missing the argument{plural} {}",
                 missing.join(", ")
             );
+            let hint = self.missing_hint(callee, parameters);
             self.lowerer
-                .error(node, &message, "missing arguments", None);
+                .error(node, &message, "missing arguments", hint);
         }
     }
 
@@ -376,16 +396,7 @@ impl<'db> Body<'db> {
         let skip = usize::from(receiver.is_some());
         let parameters = signature.parameters.get(skip..).unwrap_or_default();
         if arguments.positional.len() > parameters.len() {
-            let message = format!(
-                "`{callee}` takes {} argument{}, found {}",
-                parameters.len(),
-                if parameters.len() == 1 { "" } else { "s" },
-                arguments.positional.len() + arguments.keywords.len()
-            );
-            self.untyped(arguments);
-            return self
-                .lowerer
-                .error(node, &message, "too many arguments", None);
+            return self.too_many_arguments(node, callee, &target, parameters.len(), arguments);
         }
         let mut pairs: Vec<(NodeId, usize)> =
             arguments.positional.iter().copied().zip(0..).collect();
@@ -410,20 +421,23 @@ impl<'db> Body<'db> {
                 None => {
                     self.expression(value, None);
                     let message = format!("`{callee}` has no parameter `{written}`");
-                    let pillow = self.pillow_parameter_note(&target, callee, written);
+                    let advice = self.unknown_parameter_note(&target, callee, written, parameters);
                     self.lowerer
-                        .error(name, &message, "unknown parameter", pillow);
+                        .error(name, &message, "unknown parameter", advice.as_deref());
                 }
             }
         }
-        self.passed_the_wrong_way(callee, &target, parameters, arguments);
+        self.passed_the_wrong_way(node, callee, &target, parameters, arguments);
         self.missing(node, callee, parameters, &given);
         let (returns, found, type_arguments) = if signature.type_parameters.is_empty() {
-            let each = self.is_elementwise(&target);
+            let (each, rows) = (self.is_elementwise(&target), self.takes_rows(&target));
             let file = self.callee_file(&target);
             let found: Vec<Type<'db>> = pairs
                 .iter()
-                .map(|&(argument, index)| self.argument(argument, &parameters[index], each, file))
+                .map(|&(argument, index)| match &parameters[index] {
+                    parameter if rows => self.row_argument(argument, parameter),
+                    parameter => self.argument(argument, parameter, each, file),
+                })
                 .collect();
             let returns = self.applied(node, callee, signature.returns, &found, each);
             (returns, found, Vec::new())
@@ -476,6 +490,14 @@ impl<'db> Body<'db> {
         each: bool,
         file: Option<File>,
     ) -> Type<'db> {
+        if let Some(refused) =
+            file.and_then(|file| self.refused_setting(file, &parameter.name, argument))
+        {
+            return refused;
+        }
+        if self.takes_json(parameter, file) {
+            return self.json_argument(argument, parameter);
+        }
         let found = self.expression(argument, Some(parameter.ty));
         if file.is_some_and(|file| self.takes_unit_name(file, parameter, found)) {
             return found;
@@ -497,7 +519,12 @@ impl<'db> Body<'db> {
                 .callable_struct_note(parameter.ty, found)
                 .map(str::to_owned)
                 .or_else(|| self.conversion_note(argument, parameter.ty, found))
-                .or_else(|| self.function_note(parameter.ty, found));
+                .or_else(|| self.function_note(parameter.ty, found))
+                .or_else(|| self.one_number_note(file, parameter.ty, found))
+                .or_else(|| {
+                    let note = self.colorbar_note(file, parameter, found);
+                    note.map(str::to_owned)
+                });
             self.lowerer
                 .error(argument, &message, &label, note.as_deref());
         } else if parameter.mode == Mode::InOut {

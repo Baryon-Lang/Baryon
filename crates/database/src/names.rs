@@ -26,7 +26,7 @@ use syntax::{NodeId, SyntaxTree};
 /// decision 0072 gives the standard library's declarations of functions the runtime implements.
 /// `next` takes one value from an iterator, as decision 0053's loops do (roadmap 1.7.93).
 /// `Hashable` bounds a type parameter that is the key of a `dict` (roadmap 1.7.94).
-pub const BUILTINS: [&str; 78] = [
+pub const BUILTINS: [&str; 84] = [
     "f64",
     "f32",
     "i64",
@@ -74,6 +74,9 @@ pub const BUILTINS: [&str; 78] = [
     "pow",
     "chr",
     "ord",
+    "hex",
+    "bin",
+    "oct",
     "enumerate",
     "zip",
     "sorted",
@@ -84,6 +87,7 @@ pub const BUILTINS: [&str; 78] = [
     "complex",
     "bool",
     "str",
+    "repr",
     "list",
     "dict",
     "set",
@@ -103,6 +107,8 @@ pub const BUILTINS: [&str; 78] = [
     "Dyn",
     "DataFrame",
     "concat",
+    "cut",
+    "qcut",
     "Quantity",
     "def_unit",
 ];
@@ -130,7 +136,8 @@ pub const BUILTINS: [&str; 78] = [
 /// Python's `lzma` is. `integrate` is roadmap 3.19's numerical integration, named as `SciPy`'s
 /// `scipy.integrate` is (decision 0054), and `interpolate` roadmap 3.21's interpolation, named
 /// as `scipy.interpolate` is (decision 0069). `ndimage` is roadmap 3.22.1's image processing and
-/// `spatial` roadmap 3.22.2's k-d tree, named as `scipy.ndimage` and `scipy.spatial` are.
+/// `spatial` roadmap 3.22.2's k-d tree and 3.22.9's triangles, with `spatial.distance` its
+/// distances, named as `scipy.ndimage` and `scipy.spatial` are.
 /// `time` is roadmap 1.13.19's clocks, named as Python's `time` is. `optimize` is roadmap
 /// 3.20's root finding and optimization, named as `scipy.optimize` is (decision 0071).
 /// `base64` is roadmap 3.29.1's base64 text, named as Python's `base64` is. `erfa` is roadmap
@@ -142,16 +149,20 @@ pub const BUILTINS: [&str; 78] = [
 /// and `TimeDelta`,
 /// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
 /// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
-/// `astropy.units` and `astropy.constants` are. `astrobaryon.stats` is roadmap 4.2.9.1's sigma
+/// `astropy.units` and `astropy.constants` are; `astrobaryon.units.imperial` is its imperial units,
+/// `astropy.units.imperial` (roadmap 3.35.3), and `astrobaryon.cosmology.units` those of cosmology,
+/// `astropy.cosmology.units` (roadmap 4.2.18.68). `astrobaryon.stats` is roadmap 4.2.9.1's sigma
 /// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
 /// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
 /// data, named as `astropy.modeling.models` and `astropy.modeling.fitting` are, with
-/// `astrobaryon.modeling` for what `astropy.modeling` itself holds, and
+/// `astrobaryon.modeling` for what `astropy.modeling` itself holds and `astrobaryon.modeling.utils`
+/// for its helpers, and
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
 /// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, with
-/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes, named as
+/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes, `frame` the shapes of their
+/// frame and `utils` their helpers, named as
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
 /// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
 /// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
@@ -186,19 +197,32 @@ pub const BUILTINS: [&str; 78] = [
 /// `re` is roadmap 3.26's regular expressions, named as Python's `re` is. `images` is roadmap
 /// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
 /// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
+/// `images.editing` is roadmap 4.8.71's editor of a picture in layers, with undo.
 /// `images.selections` is roadmap 4.8.13.2's selections.
 /// `images.transforms` is roadmap 4.8.9's transforms and resampling of pictures and astronomical
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
-/// `images.ImageChops`, `images.ImageEnhance`, `images.ImageFilter` and `images.ImageOps` are
-/// roadmap 4.8.39's modules of Pillow's names, and `images.analysis` roadmap 4.8.42's functions of
-/// scikit-image's names (decision 0109).
+/// `images.ImageChops`, `images.ImageEnhance`, `images.ImageFilter`, `images.ImageOps` and
+/// `images.ImageStat` are the modules of Pillow's names (roadmap 4.8.39 and 4.8.59), and
+/// `images.analysis` roadmap 4.8.42's functions of scikit-image's names (decision 0109).
 /// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
 /// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
-pub const STANDARD_MODULES: [&str; 96] = [
+/// `signal` is roadmap 3.36's signal processing and `signal.windows` its windows, named as
+/// `scipy.signal` and `scipy.signal.windows` are (decision 0115).
+/// `itertools` is roadmap 1.7.111's loops over products and combinations, and `statistics`,
+/// `string`, `textwrap`, `functools`, `shutil` and `datetime` are the other modules that short
+/// Python programs use most (roadmap 1.7.112 to 1.7.118), with Python's names and answers. `glob`
+/// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern. `heapq` and `bisect`, a
+/// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's, and `json` is
+/// roadmap 3.29.4's. `io` is roadmap 4.8.61's file in memory. `cmath` is roadmap 1.7.152's maths
+/// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
+/// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
+/// addresses.
+pub const STANDARD_MODULES: [&str; 129] = [
     "math",
+    "cmath",
     "random",
     "sys",
     "os",
@@ -209,6 +233,7 @@ pub const STANDARD_MODULES: [&str; 96] = [
     "fft",
     "stats",
     "special",
+    "constants",
     "integrate",
     "interpolate",
     "ndimage",
@@ -217,8 +242,10 @@ pub const STANDARD_MODULES: [&str; 96] = [
     "images.ImageEnhance",
     "images.ImageFilter",
     "images.ImageOps",
+    "images.ImageStat",
     "images.analysis",
     "images.brushes",
+    "images.editing",
     "images.figures",
     "images.fills",
     "images.filters",
@@ -235,6 +262,9 @@ pub const STANDARD_MODULES: [&str; 96] = [
     "images.transforms",
     "images.vectors",
     "spatial",
+    "spatial.distance",
+    "signal",
+    "signal.windows",
     "optimize",
     "fits",
     "netCDF4",
@@ -257,8 +287,10 @@ pub const STANDARD_MODULES: [&str; 96] = [
     "astrobaryon.coordinates",
     "astrobaryon.coordinates.erfa_astrom",
     "astrobaryon.cosmology",
+    "astrobaryon.cosmology.units",
     "astrobaryon.time",
     "astrobaryon.units",
+    "astrobaryon.units.imperial",
     "astrobaryon.constants",
     "astrobaryon.stats",
     "astrobaryon.table",
@@ -266,10 +298,13 @@ pub const STANDARD_MODULES: [&str; 96] = [
     "astrobaryon.modeling",
     "astrobaryon.modeling.models",
     "astrobaryon.modeling.fitting",
+    "astrobaryon.modeling.utils",
     "astrobaryon.wcs",
     "astrobaryon.wcs.utils",
     "astrobaryon.visualization",
     "astrobaryon.visualization.wcsaxes",
+    "astrobaryon.visualization.wcsaxes.frame",
+    "astrobaryon.visualization.wcsaxes.utils",
     "astrobaryon.nddata",
     "astrobaryon.timeseries",
     "photutils.datasets",
@@ -278,17 +313,38 @@ pub const STANDARD_MODULES: [&str; 96] = [
     "photutils.detection",
     "photutils.centroids",
     "photutils.segmentation",
+    "photutils.simulation",
     "photutils.morphology",
     "photutils.profiles",
     "photutils.psf",
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "ccdproc",
     "regions",
     "argparse",
     "enum",
     "collections",
     "csv",
+    "io",
+    "itertools",
+    "json",
+    "heapq",
+    "bisect",
+    "statistics",
+    "string",
+    "textwrap",
+    "functools",
+    "shutil",
+    "tempfile",
+    "datetime",
+    "glob",
+    "fnmatch",
+    "shlex",
+    "calendar",
+    "html",
+    "colorsys",
+    "urllib.parse",
     "warnings",
     "bytest",
     "gpu",

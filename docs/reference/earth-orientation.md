@@ -37,9 +37,9 @@ def main() -> Raises[None, IERSRangeError]:
     # 2017-01-01 06:00 UTC as a two-part Julian date, six hours after a leap second.
     jd1 = 2457755.0
     jd2 = -0.25
-    print(f"UT1-UTC: {table.ut1_utc(jd1, jd2):.7f} s")
+    print(f"UT1-UTC: {table.ut1_utc(jd1, jd2):.7f}")
     x, y = table.pm_xy(jd1, jd2)
-    print(f"pole: x = {x:.6f} arcsec, y = {y:.6f} arcsec")
+    print(f"pole: x = {x:.6f}, y = {y:.6f}")
 ```
 
 It prints `UT1-UTC: 0.5910268 s` and `pole: x = 0.080406 arcsec, y = 0.263204 arcsec`. The same
@@ -56,7 +56,8 @@ print(f"pole: x = {x.value:.6f} arcsec, y = {y.value:.6f} arcsec")
 
 `iers.bundled_date()` gives the date the release's copy was taken from USNO's file, and
 `table.last_date()` the last day it covers, about a year later. The release's table holds about
-20,000 days; `IERS_A.open()` reads it in a few milliseconds and keeps about 700 KiB.
+20,000 days; `IERS_A.open()` reads it in about 0.5 ms and keeps about 700 KiB. A file read with
+`IERS_A.read(path)` takes some milliseconds.
 
 ## Reading a newer file
 
@@ -76,6 +77,27 @@ Any file in the `finals2000A` format works: `finals2000A.all`, `finals2000A.data
 line that is not in the format, a day or a measurement that is not finite or is a billion or
 more, a file with no days, or days that skip one, with a message that names the file and what is
 wrong.
+
+## Dates before 1973, and final values
+
+`IERS_B.read(path)` reads the other table of the IERS, `eopc04.1962-now`, the C04 series of the Paris
+Observatory, from <https://hpiers.obspm.fr/iers/eop/eopc04/eopc04.1962-now>. It begins in 1962, where
+`finals2000A` begins in 1973, and holds final values only: no predictions, so it ends about a month
+before the day it was downloaded.
+
+```python
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_B, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    table = IERS_B.read("eopc04.1962-now")
+    print(Time("1965-03-04 05:06:07").to_scale("ut1", table).iso)
+```
+
+`read` gives an `IERS_A`, the one type of table here, so whatever takes the release's table takes
+this one; every value's source is `FROM_IERS_B`. It raises as `IERS_A.read` does. The file in the
+older format, `eopc04_IAU2000.62-now`, is not read and raises `ValueError`.
 
 ## The table a program uses by default
 
@@ -102,7 +124,8 @@ file.
 
 The table holds one value a day, at 0h UTC. For a time between two days,
 `table.ut1_utc(jd1, jd2)` and `table.pm_xy(jd1, jd2)` take the straight line between them, as
-AstroPy does:
+AstroPy does, and give quantities in seconds and in arcseconds. `.value` is the number alone, as
+the functions of [`erfa`](erfa.md) take it:
 
 - **The time is UTC**, as a two-part Julian date `jd1 + jd2`. The two parts keep the precision
   one `f64` would lose: a Julian date of today in one `f64` is good to about 40 microseconds.
@@ -148,10 +171,11 @@ A program that accepts reduced accuracy sets the table's `iers_degraded_accuracy
 AstroPy's setting of the same name:
 
 ```python
+from astrobaryon import units as u
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
-def far_future_ut1_utc(jd1: f64, jd2: f64) -> Raises[f64, IERSRangeError]:
+def far_future_ut1_utc(jd1: f64, jd2: f64) -> Raises[Quantity[u.s], IERSRangeError]:
     table = IERS_A.open()
     table.iers_degraded_accuracy = "ignore"
     return table.ut1_utc(jd1, jd2)
@@ -172,17 +196,18 @@ few tenths of an arcsecond. `"warn"` gives the same values, with an
 | `iers.earth_orientation_table.get()` | `earth_orientation_table()` | Reads the settings file on each call; AstroPy keeps one table for the session |
 | `iers.IERS_A.open()` | `IERS_A.open()` | The release's table; AstroPy's default table also substitutes the IERS EOP C04 values for past days |
 | `iers.IERS_A.open(path)` | `IERS_A.read(path)` | `read` as in AstroPy; Baryon reads the file every call, where AstroPy's `open` keeps the first table it read |
-| `table.ut1_utc(jd1, jd2)` | `table.ut1_utc(jd1, jd2)` | An `f64` of seconds, not a `Quantity`, until units are built (roadmap 4.2.3.1); one time a call |
-| `table.pm_xy(jd1, jd2)` | `table.pm_xy(jd1, jd2)` | A tuple of two `f64` of arcseconds |
+| `iers.IERS_B.read(path)`, `iers.IERS_B.open(path)` | The same | Gives an `IERS_A`. The path is needed: the release carries no copy of this file |
+| `table.ut1_utc(jd1, jd2)` | `table.ut1_utc(jd1, jd2)` | A quantity in seconds, as in AstroPy; one time a call |
+| `table.pm_xy(jd1, jd2)` | `table.pm_xy(jd1, jd2)` | A tuple of two quantities in arcseconds, as in AstroPy |
 | `table.ut1_utc(jd1, jd2, return_status=True)` | The same | The status is an `int` of the same codes |
 | `table.meta["predictive_mjd"]` | `table.predictive_mjd()` | |
 | `iers.conf.iers_degraded_accuracy = "warn"` | `table.iers_degraded_accuracy = "warn"` | A field of the table, not a global setting, or the same key in the settings file |
 | `IERSRangeError` | `IERSRangeError` | Baryon's message names the table's dates and the file to read |
 
-## What is not built yet
+## Coming
 
 Arrays of times in one call;
-`IERS_B` and the EOP C04 file; `IERS_Auto` and downloading, which wait for networking (roadmap
+`IERS_Auto` and downloading, which wait for networking (roadmap
 3.30); the nutation corrections `dX` and `dY`, which AstroPy's transforms do not use either; the
 leap-second table, which comes with ERFA (roadmap 3.31.1); and AstroPy's other settings in
 `[utils.iers.iers]`, such as `auto_download`, which have nothing to set while Baryon does not

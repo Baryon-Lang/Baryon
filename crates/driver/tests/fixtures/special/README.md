@@ -3374,6 +3374,11 @@ functions of `special_gamma_fitted.byn` are fitted there too, with `stirling` an
 are `_bessel_j_below_5` and the four `_hankel_` functions in `special_bessel_jy.byn`, and
 `_erf_small`, `_erfc_middle` and `_erfcx_reciprocal` in `special_error.byn`.
 
+The fits of roadmap 3.18.47 follow: `_dawson_below` and `_dawson_above` in `special_error.byn`; the
+`_k0_` and `_k1_` functions in `special_bessel_ik.byn`; all of `special_integrals_fitted.byn`;
+`log1pmx` in `special_incomplete_gamma.byn`; and `_zetac_near` in `special_zeta.byn`. Each runs from
+low to high in the order the library holds them.
+
 ```python
 
 import mpmath as mp
@@ -3620,4 +3625,196 @@ show("_erfcx_reciprocal to 4", *ratio(lambda u: reciprocal(u + 0.5) - 2 * (u + 0
 show("_erfcx_reciprocal from 4", *ratio(
     lambda z: 2 - reciprocal(1 / mp.sqrt(z)) * mp.sqrt(z) if z else 2 - mp.sqrt(mp.pi),
     lambda z: 1, 0, mp.mpf(1) / 16, 5))
+
+
+TINY = mp.mpf(10) ** -20
+mp.mp.dps = 45
+dawson = lambda x: mp.sqrt(mp.pi) / 2 * mp.exp(-x * x) * mp.erfi(x)
+over_x = lambda w: dawson(mp.sqrt(w)) / mp.sqrt(w) if w else mp.mpf(1)
+def beyond(z):
+    """(2x F(x) − 1) x² at z = 1/x², F being Dawson's integral."""
+    return (2 * dawson(1 / mp.sqrt(z)) / mp.sqrt(z) - 1) / z if z else mp.mpf(1) / 2
+start = mp.mpf(0.0275)
+show("_dawson_below", *ratio(over_x, lambda w: 1 / over_x(w), 0, mp.mpf(3.25) ** 2, 9, 10))
+show("_dawson_above, from z = 0.0275", *ratio(lambda u: beyond(u + start), lambda u: u + start, 0,
+                                              mp.mpf(3.25) ** -2 - start, 9))
+show("_dawson_above, to z = 0.0275", polynomial(beyond, 0, start, 10, 0))
+SMALL = mp.mpf(10) ** -25
+def regular(order, w):
+    """I₀(x) or I₁(x)/x at w = x²."""
+    if w <= SMALL:
+        return mp.mpf(1) / (order + 1)
+    return mp.besseli(order, mp.sqrt(w)) / mp.sqrt(w) ** order
+def rest(order, w):
+    """K₀(x) + log(x/2) I₀(x), or (K₁(x) − 1/x − log(x/2) I₁(x)) / x, at w = x²."""
+    if w <= (SMALL if order == 0 else TINY):
+        return -mp.euler if order == 0 else (2 * mp.euler - 1) / 4
+    x = mp.sqrt(w)
+    if order == 0:
+        return mp.besselk(0, x) + mp.log(x / 2) * regular(0, w)
+    return (mp.besselk(1, x) - 1 / x - mp.log(x / 2) * x * regular(1, w)) / x
+def scaled(order, v):
+    """√x eˣ Kₙ(x) − 1.25 at v = 1/x."""
+    if v > 1e-3:
+        return mp.besselk(order, 1 / v) * mp.exp(1 / v) / mp.sqrt(v) - mp.mpf(1.25)
+    half = mp.mpf(1) / 2
+    series = mp.hyp2f0(half + order, half - order, -v / 2) if v else 1
+    return mp.sqrt(mp.pi / 2) * series - mp.mpf(1.25)
+for order in (0, 1):
+    show(f"_k{order}_small", polynomial(lambda w: regular(order, w), 0, 1, 7, 0),
+         polynomial(lambda w: rest(order, w), 0, 1, 7, 0))
+    show(f"_k{order}_scaled", *ratio(lambda v: scaled(order, v), lambda v: 1, 0, 1, 8))
+
+
+mp.mp.dps = 80
+root_of = lambda w: mp.sqrt(w)
+sine = lambda w: mp.si(root_of(w)) / root_of(w) if w else mp.mpf(1)
+sine_rest = lambda w: (sine(w) - 1) / w if w > TINY else -mp.mpf(1) / 18
+cosine_rest = lambda w: ((mp.euler + mp.log(w) / 2 - mp.ci(root_of(w))) / w if w > TINY
+                         else mp.mpf(1) / 4)
+show("sine_rest", *ratio(sine_rest, lambda w: max(w, 1e-3) / sine(w), 0, 4, 4))
+show("cosine_rest", *ratio(cosine_rest, lambda w: 1 / cosine_rest(w), 0, 4, 5))
+def auxiliary(which, z):
+    """(x f(x) − 1) x² or (x² g(x) − 1) x² at z = 1/x², for f and g of DLMF 6.2.17."""
+    if z <= 1e-12:
+        return mp.mpf(-2 if which == 0 else -6)
+    x = 1 / mp.sqrt(z)
+    c, s = mp.ci(x), mp.pi / 2 - mp.si(x)
+    if which == 0:
+        return ((c * mp.sin(x) + s * mp.cos(x)) * x - 1) / z
+    return ((-c * mp.cos(x) + s * mp.sin(x)) * x**2 - 1) / z
+for which, name in enumerate(("first_auxiliary", "second_auxiliary")):
+    for low, high, degree in ((0, 1 / 40, 8), (1 / 40, 1 / 4, 9)):
+        show(f"{name} from z = {low}", *ratio(lambda u: auxiliary(which, u + low),
+                                              lambda u: max(u + low, 1e-5), 0,
+                                              mp.mpf(high) - low, degree))
+grown_sine = lambda w: ((mp.shi(root_of(w)) / root_of(w) - 1) / w if w > SMALL
+                        else mp.mpf(1) / 18)
+grown_cosine = lambda w: ((mp.chi(root_of(w)) - mp.euler - mp.log(w) / 2) / w if w > SMALL
+                          else mp.mpf(1) / 4)
+show("hyperbolic_sine_rest", *ratio(grown_sine, lambda w: max(w, 1e-3) / (1 + w * grown_sine(w)),
+                                    0, 16, 5))
+show("hyperbolic_cosine_rest", *ratio(grown_cosine, lambda w: 1 / grown_cosine(w), 0, 16, 5))
+for function, name in ((mp.shi, "hyperbolic_sine_scaled"), (mp.chi, "hyperbolic_cosine_scaled")):
+    for low, high, degree in ((4, 8, 8), (8, 20, 9)):
+        start = mp.mpf(1) / high
+        show(f"{name} from x = {low}", *ratio(
+            lambda u: (function(1 / (u + start)) * 2 * mp.exp(-1 / (u + start)) / (u + start) - 1)
+            / (u + start), lambda u: u + start, 0, mp.mpf(1) / low - start, degree))
+
+
+mp.mp.dps = 90
+quarter = lambda q: mp.root(q, 4)
+over_cube = lambda q: mp.fresnels(quarter(q)) / quarter(q) ** 3 if q > TINY else mp.pi / 6
+over_one = lambda q: mp.fresnelc(quarter(q)) / quarter(q) if q > TINY else mp.mpf(1)
+show("fresnel_sine_rest", *ratio(over_cube, lambda q: 1 / over_cube(q), 0, mp.mpf(1.5**4), 5))
+show("fresnel_cosine_rest", *ratio(over_one, lambda q: 1 / over_one(q), 0, mp.mpf(1.5**4), 5))
+def fresnel_auxiliary(which, z):
+    """(πx f(x) − 1) x⁴ or (π²x³ g(x) − 1) x⁴ at z = 1/x⁴, for f and g of DLMF 7.2.10 and 7.2.11."""
+    if z <= 1e-10:
+        return mp.mpf(-3 if which == 0 else -15) / mp.pi**2
+    x = 1 / quarter(z)
+    s, c, a = mp.mpf(1) / 2 - mp.fresnels(x), mp.mpf(1) / 2 - mp.fresnelc(x), mp.pi * x * x / 2
+    if which == 0:
+        return ((s * mp.cos(a) - c * mp.sin(a)) * mp.pi * x - 1) / z
+    return ((c * mp.cos(a) + s * mp.sin(a)) * mp.pi**2 * x**3 - 1) / z
+for which, name in enumerate(("fresnel_first_auxiliary", "fresnel_second_auxiliary")):
+    for low, high in ((0, 2.25**-4), (2.25**-4, 1.5**-4)):
+        show(f"{name} from z = {low}", *ratio(lambda u: fresnel_auxiliary(which, u + low),
+                                              lambda u: max(u + low, 1e-5), 0,
+                                              mp.mpf(high) - low, 7))
+
+
+mp.mp.dps = 60
+def atanh_rest(w):
+    """2 (artanh s − s) / s³ at w = s²."""
+    s = mp.sqrt(w)
+    return (mp.atanh(s) - s) / s**3 * 2 if w > TINY else mp.mpf(2) / 3
+show("log1pmx", polynomial(atanh_rest, 0, mp.mpf(1) / 9, 9, 0))
+lifted = lambda x: mp.root((mp.zeta(x) - 1) * (x - 1), 4)
+show("_zetac_near", polynomial(lifted, 2, 5, 12), polynomial(lifted, 5, 12, 16))
+```
+
+## Series for large shapes
+
+`beta_both_large` in `special_beta_large.byn` and `_temme_coefficients` in
+`special_incomplete_gamma.byn` hold the coefficients of one series, which this script works out in
+fractions and prints as the library holds them, rounded once. It needs nothing but Python.
+
+**The series.** With N = a + b, p = a/N, q = b/N, m = ab/N and t = p + pq τ, the density
+tᵃ (1 − t)ᵇ/(t (1 − t)) of a beta variable is, but for a constant, e^(−m v²/2) dt/(t (1 − t)), where
+½ v² = −(ln(1 + qτ)/q + ln(1 − pτ)/p) and v has the sign of τ. From v dv = τ dτ/((1 + qτ)(1 − pτ)),
+which is τ dt/(t (1 − t)), what is left to integrate is e^(−m v²/2) g(v) dv with g = v/τ, and g
+solves
+
+v g′ = g − g³ − d v g² + pq v² g, with d = q − p and pq = (1 − d²)/4.
+
+So its coefficients gₙ are polynomials in d with rational coefficients: even powers for an even n,
+odd ones for an odd n, and the library holds them as polynomials in s = d². Integrating by parts
+turns vⁿ into −vⁿ⁻¹/m plus (n − 1)/m of the integral of vⁿ⁻², which gives the sums in `_slopes`, and
+the even ones that reach v⁰ add to the constant 1 + g₂/m + 3 g₄/m² + ⋯.
+
+The change of variable and the integration by parts are Temme's (N. M. Temme, *Special Functions*,
+1996; DLMF 8.12 and 8.18(ii)). As b grows without end, d becomes 1 and the variable a gamma
+variable, so the same numbers at d = 1 are the coefficients of c₀ and c₁ in DLMF 8.12.8.
+DiDonato and Morris published those to 15 digits (Algorithm 654), and these agree with theirs to
+their last digit or so. The library held theirs until 1.0.0, one of them with a wrong sign, too
+small to change a result.
+
+```python
+from fractions import Fraction
+
+
+def product(first, second):
+    """The product of two polynomials, lowest power first."""
+    result = [Fraction(0)] * (len(first) + len(second) - 1)
+    for i, one in enumerate(first):
+        for j, other in enumerate(second):
+            result[i + j] += one * other
+    return result
+
+
+def total(*parts):
+    """The sum of polynomials."""
+    size = max(map(len, parts))
+    return [sum((part[i] for part in parts if i < len(part)), Fraction(0)) for i in range(size)]
+
+
+def times(first, second, n):
+    """The coefficient of v^n in the product of two series whose coefficients are polynomials."""
+    return total([Fraction(0)], *(product(first[i], second[n - i]) for i in range(n + 1)))
+
+
+def ratio_series(terms):
+    """g₀ to g_terms of v/τ, each a polynomial in d, lowest power first."""
+    g = [[Fraction(1)]]
+    for n in range(1, terms + 1):
+        g.append([Fraction(0)])
+        square = [times(g, g, m) for m in range(n + 1)]
+        right = [-value for value in times(g, square, n)]
+        right = total(right, product([0, Fraction(-1)], square[n - 1]))
+        if n > 1:
+            right = total(right, product([Fraction(1, 4), 0, Fraction(-1, 4)], g[n - 2]))
+        g[n] = [value / (n + 2) for value in right][: n + 1]
+    return g
+
+
+def horner(name, variable, numbers):
+    """Prints the lines that sum `numbers`, lowest power first, by Horner's rule."""
+    value = float(numbers[-1])
+    print(f"    {name} = {value!r}")
+    for number in reversed(numbers[:-1]):
+        value = float(number)
+        print(f"    {name} = {name} * {variable} {'-' if value < 0 else '+'} {abs(value)!r}")
+
+
+g = ratio_series(15)
+for n in range(1, 13):
+    horner(f"g{n}", "s", g[n][n % 2 :: 2])
+
+# d = 1 is the incomplete gamma function's.
+at_one = [sum(polynomial) for polynomial in g]
+horner("c0", "eta", at_one[1:15])
+second = [(i + 2) * at_one[i + 3] - at_one[2] * at_one[i + 1] for i in range(13)]
+horner("c1", "eta", second)
 ```

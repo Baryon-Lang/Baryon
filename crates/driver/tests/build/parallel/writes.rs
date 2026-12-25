@@ -231,3 +231,49 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(printed, "10 11 13 20 23 [0.  0.5 1. ]\n");
 }
+
+/// The body of a `prange` loop runs a whole chunk (roadmap 2.20), but for one with a loop in a
+/// loop, such as a stencil's: that runs one iteration (roadmap 2.39), and the chunk function calls
+/// it itself, with no function between them that keeps the shared arrays' addresses for the whole
+/// chunk, since the body has other uses for the registers (roadmap 2.35).
+#[test]
+fn a_stencil_is_called_from_the_chunk_function() {
+    let stencil = include_str!("../../../../../docs/examples/heat_equation.byn");
+    let mut session = driver::Session::new();
+    session.add_file("main.byn", stencil).unwrap();
+    let module = session.compile(None, driver::Profile::Release).unwrap();
+    let chunk = module
+        .split("\ndefine ")
+        .find(|function| function.contains("@main.step.chunk0("))
+        .unwrap();
+    let call = "call void @main.step.body0(i64 %iteration, ";
+    assert_eq!(chunk.matches(call).count(), 1, "{chunk}");
+    assert!(!module.contains("@main.step.loop0"), "{module}");
+}
+
+/// A `prange` body whose loops have a few steps each, such as those over the three coordinates of a
+/// particle, runs a whole chunk, since the chunk's loop then saves a fifth of the time (roadmap
+/// 2.39).
+#[test]
+fn a_body_of_short_loops_runs_a_whole_chunk() {
+    let program = "\
+def turned(r: Array[f64, 2], x: Array[f64, 2], y: InOut[Array[f64, 2]]) -> None:
+    for i in prange(x.shape[0]):
+        for j in range(3):
+            for k in range(j, 3):
+                y[i, j] += r[j, k] * x[i, k]
+
+
+def main() -> None:
+    y = Array.zeros((2, 3))
+    turned(Array.ones((3, 3)), Array.ones((2, 3)), y)
+    print(y)
+";
+    let mut session = driver::Session::new();
+    session.add_file("main.byn", program).unwrap();
+    let module = session.compile(None, driver::Profile::Release).unwrap();
+    assert!(
+        module.contains("call void @main.turned.body0(i64 %first, "),
+        "{module}"
+    );
+}

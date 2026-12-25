@@ -55,6 +55,11 @@ A `with` block closes the file when it ends, so `with f as g:` on a file opened 
   `Array[f64, 2]`. Every integer and float type HDF5 stores is read, in either byte order; a
   float array reads any of them, an integer array those it can hold. Another rank, or values
   the type cannot hold, raise `OSError` with the kind `INVALID_DATA`.
+- **A damaged file raises `OSError`** with the kind `INVALID_DATA`: a shape that needs more bytes
+  than the file holds, a chunk where the dataset has none, a structure whose checksum is wrong. So
+  does a subscript that picks more values than memory holds, whether the file is damaged or that
+  large. Bytes altered inside the values themselves are read as they are, unless the dataset has
+  the fletcher32 filter.
 - **An attribute's type comes from where it goes**: `units: str = dset.attrs["units"]`,
   `version: int = f.attrs["version"]`. A `float` reads an integer attribute too, and an
   `Array[f64, 1]` an attribute of several numbers. Where nothing gives a type, the checker asks
@@ -67,6 +72,8 @@ A `with` block closes the file when it ends, so `with f as g:` on a file opened 
   (0-1)`, and a step that is not positive `ValueError`, `Step must be >= 1 (got -1)`, since
   h5py takes no negative steps. So a subscripted read can fail with
   `OSError | IndexError | ValueError`; `dset[...]` only with `OSError`.
+- **A small file cannot fill the memory.** A deflated chunk is inflated no further than the size
+  its shape gives, and one that holds more raises `OSError`.
 - **Every layout and filter h5py writes is read.** Contiguous, compact and chunked datasets,
   every chunk index of HDF5 1.8 to 2.0, and the deflate, shuffle and fletcher32 filters, in
   both the default layout and `libver="latest"`. A chunk passed through deflate is inflated by
@@ -116,6 +123,10 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
 - **The file is complete after every change.** It is kept open in memory, and each change
   writes only what it touched: the new object, the group that gains it, and the file's first
   block. A program that ends without closing the file loses nothing.
+- **A dataset is made by `create_dataset`, not by assignment.** `f["temp"] = values`, which h5py
+  takes, is a compile error that shows the call, and so is changing a dataset that is made,
+  `f["temp"][...] = values`, which is not built yet. An attribute is set by a plain `=`: write
+  `f.attrs["n"] = n + 1`, not `f.attrs["n"] += 1`.
 - **The file reads as it is written.** `f.keys()`, `f[path]`, `name in f` and `attrs` see every
   change at once.
 - **Any name or text is kept whole.** A group, dataset or attribute name, or a `str`
@@ -184,7 +195,7 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
 - **Groups nest up to 512 deep.** A file that nests them deeper raises `OSError`, where HDF5 sets
   no limit.
 
-## Not built yet
+## Coming
 
 The mode `"a"`, which decision 0052 does not offer yet, comes later. The files external links name
 come later too, as [the differences from h5py](#differences-from-h5py) say. Datasets of strings,

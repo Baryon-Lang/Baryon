@@ -60,10 +60,10 @@ const COMPILE_CASES: &[(&str, &str, &str)] = &[
         "not one of the listed values",
     ),
     (
-        "compile.minimize_bfgs",
+        "compile.minimize_powell",
         "from optimize import minimize\n\
          def f(p: Array[f64, 1]) -> f64:\n    return p[0] * p[0]\n\
-         def main():\n    print(minimize(f, Array([1.0]), method=\"BFGS\").fun)\n",
+         def main():\n    print(minimize(f, Array([1.0]), method=\"Powell\").fun)\n",
         "not one of the listed values",
     ),
     (

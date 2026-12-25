@@ -19,12 +19,12 @@ def main():
 
 ```text
 $ baryon check takeout
-error: a value cannot be moved out of an element
+error: `names[1]` belongs to `names`, so it cannot be moved out
  --> main.byn:3:16
   |
 3 |     favorite = names[1]
   |                ^^^^^^^^ moved out of an element
-  = note: move a copy instead: `names[1].copy()`
+  = note: move a copy instead: `favorite = names[1].copy()`
 
 checked 1 file(s): 1 error(s)
 ```
@@ -47,7 +47,8 @@ Sirius ['Vega', 'Sirius', 'Rigel']
 
 **Discussion.** The list owns its items. If you could move one out, there would be a hole in the
 list. You need the copy only to *keep* the item. `print(names[1])` reads it in place and needs none,
-and neither does a list of numbers, since numbers are copied anyway.
+and neither does a list of numbers, since numbers are copied anyway. `.copy()` works on your own
+types from chapter 10 as well, and copies every field.
 
 > **In Rust**
 >
@@ -302,7 +303,7 @@ These are the messages of this chapter, with what they mean:
 | The message says | What happened | What to do |
 | --- | --- | --- |
 | `a` was moved | You used a value after giving it away | Use it before, or give away `a.copy()` |
-| cannot be moved out of an element | You tried to take an item out of a list | `items[i].copy()` |
+| `a[0]` belongs to `a` | You tried to take an item out of a list | `a[0].copy()` |
 | is a read-only parameter | A function changes what it borrowed | Declare `InOut[...]`, or change a copy |
 | is borrowed from the caller | A function gives away what it borrowed | Return a copy, or take it `Owned[...]` |
 | changed while a loop goes over it | A loop changes its own list | Build a new list |

@@ -86,7 +86,7 @@ impl<'a, 'db> Made<'a, 'db> {
                         {
                             self.structs.insert(*ty);
                         }
-                        Rvalue::NewArray(ty, _) => self.hold(*ty),
+                        Rvalue::NewArray(ty, _) | Rvalue::Reshaped(ty, _) => self.hold(*ty),
                         _ => {}
                     }
                 }
@@ -388,7 +388,7 @@ impl<'db> Places<'_, 'db> {
                 (Projection::Index(_), TypeKind::Dict { key, value }) => {
                     Type::new(self.db, TypeKind::Tuple(vec![*key, *value]))
                 }
-                (Projection::Slice(_) | Projection::Transpose | Projection::Reshape(_), _) => ty,
+                (Projection::Slice(_) | Projection::Transpose(_) | Projection::Reshape(_), _) => ty,
                 (Projection::Value, TypeKind::Optional(value)) => *value,
                 (Projection::Error(position), TypeKind::Fallible { errors, .. }) => {
                     *errors.get(*position as usize)?

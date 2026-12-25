@@ -15,7 +15,7 @@ the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import hypot, isfinite, sqrt
 
-from photutils_clipping import FEW, corners_from, corners_pixel_overlap, polygon_pixel_overlap
+from photutils_clipping import polygon_pixel_overlap
 
 
 def numpy_sum(values: list[f64]) -> f64:
@@ -221,8 +221,7 @@ def polygon_pixel_frac(
 ) -> f64:
     """The fraction of the pixel inside the polygon that `polygon_shape` of
     `photutils_photometry` stored in `p`, as Photutils' `_polygon_pixel_frac`: the convex fast
-    path first, when the polygon is convex, then clipping or sampling. A polygon of at most `FEW`
-    corners is clipped without asking for memory."""
+    path first, when the polygon is convex, then clipping or sampling."""
     count = int(p[0])
     pxmax = pxmin + dx
     pymax = pymin + dy
@@ -236,16 +235,16 @@ def polygon_pixel_frac(
             return 1.0
         if position < 0:
             return 0.0
-    if use_exact and count <= FEW:
-        corners = corners_from(p, 1, count)
-        return corners_pixel_overlap(pxmin, pymin, pxmax, pymax, corners) / (dx * dy)
+    if use_exact:
+        area = polygon_pixel_overlap(
+            pxmin, pymin, pxmax, pymax, p[1:1 + count], p[1 + count:1 + 2 * count],
+        )
+        return area / (dx * dy)
     xs: list[f64] = []
     ys: list[f64] = []
     for k in range(count):
         xs.append(p[1 + k])
         ys.append(p[1 + count + k])
-    if use_exact:
-        return polygon_pixel_overlap(pxmin, pymin, pxmax, pymax, xs, ys) / (dx * dy)
     return polygon_overlap_subpixel(pxmin, pymin, pxmax, pymax, xs, ys, subpixels)
 
 

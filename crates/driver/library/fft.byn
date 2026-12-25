@@ -5,21 +5,56 @@ inverse divides by n.
 Every transform fixes its order of operations, so a result has the same bits on every machine.
 
 `fftn` and `ifftn` live in `fft_axes.byn`, the transform itself in `fft_engine.byn` and, for a long
-vector, `fft_long.byn`, and that of a matrix's rows and columns in `fft_lines.byn`; this file
-re-exports the first two (decision 0062).
+vector, `fft_long.byn`, and that of a matrix's rows and columns in `fft_lines.byn`; the cosine and
+sine transforms are in `fft_cosine.byn` and the shifts and fast lengths in `fft_shift.byn`. This
+file re-exports the public names (decision 0062).
 """
 
 from fft_long import scaled, transform
 from fft_axes import fftn as fftn, ifftn as ifftn
+from fft_cosine import dct as dct, dctn as dctn, dst as dst, dstn as dstn
+from fft_cosine import idct as idct, idctn as idctn, idst as idst, idstn as idstn
 from fft_lines import (
     LINES, grouped_rows, transform_2d, transform_columns, transform_real_rows, transform_rows,
 )
-from fft_real import real_parts, whole_spectrum, widened
+from fft_matrix import (
+    check_axis, resized, turned_over, transformed_2d, transformed_lines,
+)
+from fft_real import real_parts, scale_of, whole_spectrum, widened
+from fft_shift import fftshift as fftshift, ifftshift as ifftshift
+from fft_shift import next_fast_len as next_fast_len, prev_fast_len as prev_fast_len
 
 
-def fft(x: Array[complex128, 1]) -> Array[complex128, 1]:
+def _resized(x: Array[complex128, 1], n: int) -> Array[complex128, 1]:
+    """`x` cut to `n` values, or made that long with zeros."""
+    result = Array.zeros(n, complex128)
+    for j in range(min(n, len(x))):
+        result[j] = x[j]
+    return result
+
+
+def _transformed(
+    x: Array[complex128, 1], n: int | None, norm: str | None, inverse: bool
+) -> Array[complex128, 1]:
+    """`fft` or `ifft` with a length and a scale."""
+    length = len(x) if n is None else n
+    sign = 1.0 if inverse else -1.0
+    scale = scale_of(norm, length, inverse)
+    if length == len(x):
+        found = transform(x, sign)
+        if scale == 1.0 and not inverse:
+            return found
+        return scaled(found, scale)
+    return scaled(transform(_resized(x, length), sign), scale)
+
+
+def fft(
+    x: Array[complex128, 1], n: int | None = None, axis: int = -1,
+    norm: str | None = None,
+) -> Array[complex128, 1]:
     """The discrete Fourier transform of `x`, as `numpy.fft.fft(x)`: entry `k` is the sum over
-    `j` of `x[j] * exp(-2πi jk / n)`.
+    `j` of `x[j] * exp(-2πi jk / n)`. `n` cuts `x` or adds zeros at its end. `norm="ortho"` divides
+    by the square root of n, and `"forward"` by n, which `ifft` with the same `norm` undoes.
 
     Any length, at O(n log n): a radix-2 transform when n is a power of two; a mixed-radix
     transform, at most about twice the cost of a power of two near n, when every prime factor of
@@ -27,47 +62,124 @@ def fft(x: Array[complex128, 1]) -> Array[complex128, 1]:
     otherwise.
     Panics when `x` is empty, where NumPy raises `ValueError`.
     """
-    return transform(x, -1.0)
+    check_axis(axis)
+    return _transformed(x, n, norm, False)
 
 
-def ifft(x: Array[complex128, 1]) -> Array[complex128, 1]:
+def fft(
+    x: Array[f64, 1], n: int | None = None, axis: int = -1,
+    norm: str | None = None,
+) -> Array[complex128, 1]:
+    """`fft` of a real signal, every frequency of it. The second half repeats the first, which
+    `rfft` gives alone."""
+    check_axis(axis)
+    return _transformed(widened(x), n, norm, False)
+
+
+def fft(
+    x: Array[complex128, 2], n: int | None = None, axis: int = -1,
+    norm: str | None = None,
+) -> Array[complex128, 2]:
+    """`fft` of every row of a matrix, or of every column with `axis=0`, as `numpy.fft.fft`
+    does: 32 lines at a time on every core, 1.5 times as fast as a call for each when large.
+
+    # Examples
+
+    ```python
+    from fft import fft
+
+
+    def main():
+        a = Array([[1.0, 2.0], [3.0, 5.0]])
+        assert fft(a)[1, 0] == 8.0 + 0.0j
+        assert fft(a, axis=0)[1, 0] == -2.0 + 0.0j
+    ```
+    """
+    return transformed_lines(x, n, axis, norm, False)
+
+
+def fft(
+    x: Array[f64, 2], n: int | None = None, axis: int = -1,
+    norm: str | None = None,
+) -> Array[complex128, 2]:
+    """`fft` of every row or column of a real matrix."""
+    return transformed_lines(x.astype(complex128), n, axis, norm, False)
+
+
+def ifft(
+    x: Array[complex128, 1], n: int | None = None, axis: int = -1,
+    norm: str | None = None,
+) -> Array[complex128, 1]:
     """The inverse discrete Fourier transform of `x`, as `numpy.fft.ifft(x)`: entry `k` is the sum
     over `j` of `x[j] * exp(2πi jk / n)`, divided by n, so `ifft(fft(x))` is `x` up to rounding.
-    Costs what `fft` costs; panics when `x` is empty.
+    `n` and `norm` are those of `fft`. Costs what `fft` costs; panics when `x` is empty.
     """
-    return scaled(transform(x, 1.0), 1.0 / len(x))
+    check_axis(axis)
+    return _transformed(x, n, norm, True)
 
 
-def rfft(x: Array[f64, 1]) -> Array[complex128, 1]:
+def ifft(
+    x: Array[f64, 1], n: int | None = None, axis: int = -1,
+    norm: str | None = None,
+) -> Array[complex128, 1]:
+    """`ifft` of real numbers."""
+    check_axis(axis)
+    return _transformed(widened(x), n, norm, True)
+
+
+def ifft(
+    x: Array[complex128, 2], n: int | None = None, axis: int = -1,
+    norm: str | None = None,
+) -> Array[complex128, 2]:
+    """`ifft` of every row of a matrix, or of every column with `axis=0`."""
+    return transformed_lines(x, n, axis, norm, True)
+
+
+def ifft(
+    x: Array[f64, 2], n: int | None = None, axis: int = -1,
+    norm: str | None = None,
+) -> Array[complex128, 2]:
+    """`ifft` of every row or column of a real matrix."""
+    return transformed_lines(x.astype(complex128), n, axis, norm, True)
+
+
+def rfft(
+    x: Array[f64, 1], n: int | None = None, *, norm: str | None = None
+) -> Array[complex128, 1]:
     """The discrete Fourier transform of real `x`, as `numpy.fft.rfft(x)`: the first n // 2 + 1
     entries of `fft`, since the rest are their complex conjugates, with the imaginary part of the
-    first entry, and of the last for an even length, exactly zero. Costs what `fft` of n complex
-    numbers costs. Panics when `x` is empty.
+    first entry, and of the last for an even length, exactly zero. `n` and `norm` are those of
+    `fft`. Costs what `fft` of n complex numbers costs. Panics when `x` is empty.
     """
-    n = len(x)
-    transformed = transform(widened(x), -1.0)
-    half = transformed[: n // 2 + 1].copy()
+    length = len(x) if n is None else n
+    transformed = _transformed(widened(x), n, norm, False)
+    half = transformed[: length // 2 + 1].copy()
     # The sums for the first entry, and the middle one of an even length, are real; rounding in
     # the mixed-radix and Bluestein transforms can leave a tiny imaginary part, which NumPy never
     # shows.
     half[0] = complex(half[0].real, 0.0)
-    if n % 2 == 0:
-        half[n // 2] = complex(half[n // 2].real, 0.0)
+    if length % 2 == 0:
+        half[length // 2] = complex(half[length // 2].real, 0.0)
     return half
 
 
-def irfft(x: Array[complex128, 1], n: int | None = None) -> Array[f64, 1]:
+def irfft(
+    x: Array[complex128, 1], n: int | None = None, *, norm: str | None = None
+) -> Array[f64, 1]:
     """The real signal of length `n` whose `rfft` is `x`, as `numpy.fft.irfft(x, n)`. `n` defaults
     to 2 * (len(x) - 1), so `irfft(rfft(signal))` is `signal` for an even length; give `n` for an
     odd one. Entries of `x` past n // 2 are ignored and missing ones count as zero, and the
     imaginary parts of the first entry, and of the last for an even `n`, are ignored, as in NumPy.
-    Panics when the length is less than 1.
+    `norm` is that of `fft`. Panics when the length is less than 1.
     """
     length = 2 * (len(x) - 1)
     if n is not None:
         length = n
     assert length >= 1, "irfft needs an output length of at least 1"
-    return real_parts(transform(whole_spectrum(x, length), 1.0), length)
+    result = real_parts(transform(whole_spectrum(x, length), 1.0), length)
+    if norm is not None and norm != "backward":
+        result *= scale_of(norm, length, True) * length
+    return result
 
 
 def fftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]:
@@ -102,19 +214,47 @@ def rfftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]:
     return result
 
 
-def fft2(x: Array[complex128, 2]) -> Array[complex128, 2]:
+def fft2(
+    x: Array[complex128, 2], s: tuple[int, int] | None = None, axes: tuple[int, int] = (-2, -1),
+    norm: str | None = None,
+) -> Array[complex128, 2]:
     """The two-dimensional discrete Fourier transform of `x`, as `numpy.fft.fft2(x)`: `fft` of
     each row, then of each column of the result. Costs m n (log m + log n) operations for an
     m × n array, with the factor of `fft` for a side that is not a power of two. Panics
     when `x` has no entries.
+
+    `s` is the shape to cut `x` to or fill with zeros, and `norm` that of `fft`. `axes=(1, 0)`
+    gives the two lengths of `s` in the other order.
     """
+    if s is not None or norm is not None or axes != (-2, -1):
+        return transformed_2d(x, s, axes, norm, False)
     return transform_2d(x, -1.0)
 
 
-def ifft2(x: Array[complex128, 2]) -> Array[complex128, 2]:
+def fft2(
+    x: Array[f64, 2], s: tuple[int, int] | None = None, axes: tuple[int, int] = (-2, -1),
+    norm: str | None = None,
+) -> Array[complex128, 2]:
+    """`fft2` of a real matrix or picture. `rfft2` gives the half of it that is not repeated."""
+    if s is not None or norm is not None or axes != (-2, -1):
+        return transformed_2d(x.astype(complex128), s, axes, norm, False)
+    full = Array.zeros(x.shape, complex128)
+    for i in range(x.shape[0]):
+        for j in range(x.shape[1]):
+            full[i, j] = complex(x[i, j], 0.0)
+    return transform_2d(full, -1.0)
+
+
+def ifft2(
+    x: Array[complex128, 2], s: tuple[int, int] | None = None, axes: tuple[int, int] = (-2, -1),
+    norm: str | None = None,
+) -> Array[complex128, 2]:
     """The inverse of `fft2`, as `numpy.fft.ifft2(x)`: `ifft` of each row, then of each column,
     so the result is divided by m n and `ifft2(fft2(x))` is `x` up to rounding.
+    The other arguments are those of `fft2`.
     """
+    if s is not None or norm is not None or axes != (-2, -1):
+        return transformed_2d(x, s, axes, norm, True)
     result = transform_2d(x, 1.0)
     rows = x.shape[0]
     columns = x.shape[1]
@@ -126,10 +266,26 @@ def ifft2(x: Array[complex128, 2]) -> Array[complex128, 2]:
     return result
 
 
-def rfft2(x: Array[f64, 2]) -> Array[complex128, 2]:
+def ifft2(
+    x: Array[f64, 2], s: tuple[int, int] | None = None, axes: tuple[int, int] = (-2, -1),
+    norm: str | None = None,
+) -> Array[complex128, 2]:
+    """`ifft2` of a real matrix."""
+    return ifft2(x.astype(complex128), s, axes, norm)
+
+
+def rfft2(
+    x: Array[f64, 2], s: tuple[int, int] | None = None, axes: tuple[int, int] = (-2, -1),
+    norm: str | None = None,
+) -> Array[complex128, 2]:
     """The two-dimensional transform of real `x`, as `numpy.fft.rfft2(x)`: `rfft` of each row,
     keeping n // 2 + 1 columns, then `fft` of each column. About half the work of `fft2`.
+    `s` and `norm` are those of `fft2`; with `axes=(1, 0)` the rows are halved, not the columns.
     """
+    if turned_over(axes):
+        return rfft2(x.T.copy(), s, (0, 1), norm).T.copy()
+    if s is not None and s != x.shape:
+        return rfft2(resized(x, s), None, (0, 1), norm)
     rows = x.shape[0]
     columns = x.shape[1]
     lines = transform_real_rows(x, -1.0)
@@ -147,16 +303,23 @@ def rfft2(x: Array[f64, 2]) -> Array[complex128, 2]:
             for k in [0, columns // 2]:
                 if k == 0 or columns % 2 == 0:
                     half[i, k] = complex(half[i, k].real, 0.0)
+    if norm is not None and norm != "backward":
+        half *= complex(scale_of(norm, rows * columns, False), 0.0)
     return half
 
 
-def irfft2(x: Array[complex128, 2], s: tuple[int, int] | None = None) -> Array[f64, 2]:
+def irfft2(
+    x: Array[complex128, 2], s: tuple[int, int] | None = None, axes: tuple[int, int] = (-2, -1),
+    norm: str | None = None,
+) -> Array[f64, 2]:
     """The real m × n array whose `rfft2` is `x`, as `numpy.fft.irfft2(x, s)`: `ifft` of each
     column, then `irfft` of each row. `s` is the shape `(m, n)`; it defaults to `x`'s number of
     rows and 2 * (columns - 1), as for `irfft`, so give it for an odd number of columns. Rows of
     `x` past m are ignored and missing ones count as zero, as in NumPy. Panics when m is less
-    than 1 or n is less than 1.
+    than 1 or n is less than 1. `axes` and `norm` are those the `rfft2` was given.
     """
+    if turned_over(axes):
+        return irfft2(x.T.copy(), s, (0, 1), norm).T.copy()
     rows = x.shape[0]
     length = 2 * (x.shape[1] - 1)
     if s is not None:
@@ -184,4 +347,6 @@ def irfft2(x: Array[complex128, 2], s: tuple[int, int] | None = None) -> Array[f
     for i in prange(rows):
         for j in range(length):
             result[i, j] = samples[i // LINES, j, i % LINES].real / length
+    if norm is not None and norm != "backward":
+        result *= scale_of(norm, rows * length, True) * rows * length
     return result

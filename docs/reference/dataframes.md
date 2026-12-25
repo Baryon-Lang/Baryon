@@ -65,13 +65,17 @@ a frame of numbers: that page lists what.
 Any of those columns may also hold `None`: a field `bid: f64 | None` is a column read as
 an `Array[f64 | None, 1]`, and a field `name: str | None` is text with gaps.
 [Missing values](missing-values.md#in-a-dataframe) says
-what such a frame does today, and how `dropna` and `fillna` give a frame with no gaps.
+what such a frame does today, and how `dropna` and `fillna` give a frame with no gaps. A NaN in a
+column of floats counts as missing to them, as in pandas.
 
 A column of floats may have a [unit](units.md): a field `distance: Quantity[u.pc]` is a column
 read as a `Quantity[Array[f64, 1], u.pc]`. [Tables with units](astrobaryon-table.md) says what each
 operation does to the unit, and reads and writes such frames. A field `seen: Time` is a
 [column of times](astrobaryon-table.md#columns-of-times), read as one `Time` of many, and a field
 `place: SkyCoord` is a [column of positions](astrobaryon-table.md#columns-of-positions).
+
+A field `when: datetime` is a [column of dates](#columns-of-dates), and `gap: timedelta` a column of
+the spans between them.
 
 Two frame types are the same when their columns have the same names and types in the same
 order. The struct only names them: a frame built from the columns `price: f64` and
@@ -85,6 +89,127 @@ container for a simulation: one array per field.
 
 A frame can be a variable, a parameter, a return value, and an item of a list, tuple or
 `T | None`. It cannot be a struct field yet.
+
+## Columns of dates
+
+A field `when: datetime` of the [`datetime` module](datetime.md) is a column of calendar dates and
+times, and `gap: timedelta` one of the spans between them (roadmap 3.13.60). They print, compare and
+sort as pandas' `datetime64` and `timedelta64` columns do:
+
+```python
+from datetime import datetime, timedelta
+
+
+class Visit(Struct):
+    who: str
+    when: datetime
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("visits.csv", "w") as file:
+        file.write("who,when\nAda,2026-03-01 09:30\nMax,2026-01-15 14:00\nAda,2026-01-15 08:00\n")
+    visits: DataFrame[Visit] = DataFrame.read_csv("visits.csv")
+    print(visits.sort_values("when"))
+    print(visits[visits.when >= datetime(2026, 2, 1)])
+    print(visits.when.min(), visits.when.max() - visits.when.min())
+    print(visits.groupby("who").agg(first=("when", "min"), n=("when", "count")))
+    since = visits.assign(gap=visits.when - visits.when.min())
+    print(since[since.gap < timedelta(days=1)])
+    print(since.gap / timedelta(hours=1))
+```
+
+```text
+   who                when
+0  Ada 2026-01-15 08:00:00
+1  Max 2026-01-15 14:00:00
+2  Ada 2026-03-01 09:30:00
+   who                when
+0  Ada 2026-03-01 09:30:00
+2026-01-15 08:00:00 45 days, 1:30:00
+   who               first  n
+0  Ada 2026-01-15 08:00:00  2
+1  Max 2026-01-15 14:00:00  1
+   who                when             gap
+0  Max 2026-01-15 14:00:00 0 days 06:00:00
+1  Ada 2026-01-15 08:00:00 0 days 00:00:00
+[1081.5    6.     0. ]
+```
+
+- **A column is an array.** `df.when` is an `Array[datetime, 1]`, so `df.when[0].year` reads one
+  date and `for when in df.when:` walks them. A frame is built from a list of dates,
+  `DataFrame({"when": [first, second]})`, or one date for every row.
+- **Arithmetic** is between a column and one value or two columns of one length: dates minus dates
+  give spans, dates plus or minus spans give dates, spans add and subtract, and a span over a span is
+  a number, `df.gap / timedelta(hours=1)`. The six comparisons give an array of `bool`s.
+- **`min`, `max`, `argmin`, `argmax` and `argsort`** work on both, and so do `sort_values`,
+  `groupby` and `merge` by such a column, `drop_duplicates`, `value_counts`, `unique` and
+  `nunique`. A grouping reduces one with `count`, `size`, `first`, `last`, `min`, `max` and
+  `nunique`.
+- **A part of each date** is read after `.dt`, as in pandas: `df.when.dt.month`
+  ([The parts of a date](#the-parts-of-a-date)).
+- **Every row prints to one precision**, as in pandas: the day alone when each time is midnight,
+  otherwise seconds, or 3, 6 digits after them when a row needs them.
+- **Dates with and without a distance from UTC** may stand in one column, but have no order.
+  `sort_values`, `min`, `max`, `groupby`, `merge`, `drop_duplicates`, `nunique` and `-` then stop
+  the program with Python's message, and `==` is `False`. When a file may mix them, check first: with
+  `aware = [t.tzinfo is not None for t in df.when]`, they are of one kind when
+  `any(aware) == all(aware)`. Two dates with different distances compare as the moments they are,
+  and each keeps its own.
+- **Not built:** `datetime | None`, so `merge` with `how="left"` is a compile error when it would leave
+  a date missing; `describe`; the mean of dates; `to_parquet` and FITS tables; columns of `date` or
+  `time`. [CSV files](csv-files.md) hold dates but not spans.
+- **Cost:** a date takes 96 bytes and a span 24, where pandas takes 8. In a million rows, with
+  `--release`, a filter takes about 0.03 s, `sort_values` 0.1 s and `min` 0.04 s.
+
+### The parts of a date
+
+`df.when.dt` stands before the name of a part, and gives a new array with that part of each element
+(roadmap 3.13.68). To group by one, make it a column:
+
+```python
+from datetime import datetime
+
+
+class Visit(Struct):
+    who: str
+    when: datetime
+
+
+def main() -> Raises[None, ValueError]:
+    visits: DataFrame[Visit] = DataFrame([
+        Visit("Ada", datetime(2026, 1, 15, 8)), Visit("Max", datetime(2026, 1, 31, 14)),
+        Visit("Ada", datetime(2026, 3, 2, 9, 30)),
+    ])
+    print(visits.when.dt.month, visits.when.dt.day_name())
+    print(visits[visits.when.dt.hour < 12])
+    by_month = visits.assign(month=visits.when.dt.month)
+    print(by_month.groupby("month").agg(visits=("who", "count"), last=("when", "max")))
+```
+
+```text
+[1 1 3] ['Thursday' 'Saturday' 'Monday']
+   who                when
+0  Ada 2026-01-15 08:00:00
+1  Ada 2026-03-02 09:30:00
+   month  visits                last
+0      1       2 2026-01-31 14:00:00
+1      3       1 2026-03-02 09:30:00
+```
+
+| After `.dt` | Gives |
+| --- | --- |
+| `year`, `month`, `day`, `hour`, `minute`, `second`, `microsecond` | That part, an `i64` |
+| `weekday`, `dayofweek`, `day_of_week` | The day of the week, 0 for Monday |
+| `dayofyear`, `day_of_year`; `quarter`; `days_in_month`, `daysinmonth` | The day of the year from 1, the quarter from 1, the length of the month |
+| `is_leap_year`, `is_month_start`, `is_month_end`, `is_quarter_start`, `is_quarter_end`, `is_year_start`, `is_year_end` | A `bool` |
+| `day_name()`, `month_name()` | `"Monday"`, `"January"`, in English |
+| `strftime(date_format)` | Text in the letters of [`datetime.strftime`](datetime.md), such as `"%Y-%m"` for a year and its month |
+| `normalize()` | The same days at midnight, to group by day |
+| `days`, `seconds`, `microseconds`, `total_seconds()` of a column of `timedelta` | Its three parts, and the whole span in seconds |
+
+A date with a distance from UTC gives what its own clock shows. The numbers are `i64`, where pandas
+has `int32`. The rest of pandas' `.dt`, such as `floor`, `to_period` and `isocalendar`, is a compile
+error that says what to write.
 
 ## Building a frame
 
@@ -154,13 +279,71 @@ for price in trades.price:
     print(price)
 ```
 
-**`var()` and `std()` of a column divide by the count.** A column is an array, so
-`trades.price.std()` is the [array method](array-methods.md#means-and-variances), whose `ddof` is 0
-when left out, as NumPy's is ([decision 0042](../decisions/0042-statistics.md)). pandas's
-`Series.std()` divides by one less than the count: write `trades.price.std(ddof=1)` for the
-number pandas prints. The `"var"` and `"std"` of [`agg`](dataframe-operations.md#grouping) and
-the `std` row of [`describe`](dataframe-operations.md#describing-columns) divide by one less
-than the count, as pandas does.
+**`std()` and `var()` of a column say which kind they are.** pandas divides the squares by one less
+than the count, `ddof=1`; NumPy and AstroPy's tables divide by the count, `ddof=0`. On a few values
+the two are far apart, so a call that names neither is a compile error
+([decision 0042](../decisions/0042-statistics.md), point 6):
+
+```python
+spread = trades.price.std(ddof=1)   # what pandas prints
+spread = trades.price.std(ddof=0)   # what NumPy and AstroPy print
+```
+
+```text
+error: `std` of a table's column needs `ddof=0` or `ddof=1`
+ --> main.byn:3:11
+  |
+3 |     print(df.price.std())
+  |           ^^^^^^^^^^^^^^ divided by n, or by n - 1?
+  = note: pandas divides by n - 1: `df.price.std(ddof=1)`; NumPy and AstroPy divide by n: `df.price.std(ddof=0)`
+```
+
+The same holds for some of a column's values or a copy of them, `df.price[mask].std()` and
+`df.price.dropna().std()`. An array computed from a column, `(df.high - df.low).std()`, or kept
+under a name of its own first is an array like any other: its `ddof` is 0 when left out, as
+[NumPy's is](array-methods.md#means-and-variances). What pandas computes for a whole frame or for
+groups, `df.std()`, `df.groupby("symbol").price.std()`, the `"std"` of
+[`agg`](dataframe-operations.md#grouping) and the `std` row of
+[`describe`](dataframe-operations.md#describing-columns), divides by one less than the count, as
+in pandas.
+
+**A reduction of a column of plain numbers does not skip NaN.** Such a column is an array, so
+`trades.price.mean()`, `sum()`, `min()`, `max()`, `var()` and `std()` give NaN when the column
+holds one, as NumPy's do, where a pandas `Series` skips it. To leave the NaNs out, reduce the
+frame or drop them first:
+
+```python
+from math import nan
+
+
+class Star(Struct):
+    name: str
+    color: f64
+
+
+def main():
+    stars: DataFrame[Star] = DataFrame({
+        "name": Array(["a", "b", "c"]),
+        "color": Array([0.5, nan, 0.75]),
+    })
+    print(stars.color.mean())                         # nan
+    print(stars.color.dropna().mean())                # 0.625
+    print(stars[["color"]].mean())                    # skips it, as pandas does
+```
+
+This prints:
+
+```text
+nan
+0.625
+   color
+0  0.625
+```
+
+A reduction of a frame, `describe` and the reductions of a
+[`groupby`](dataframe-operations.md#grouping) skip NaN, as pandas's do. The reductions of a
+column whose field is `f64 | None` skip its `None`s and its NaNs
+([missing values](missing-values.md#reductions-skip-none)).
 
 A name the frame does not have is a compile error that lists the names it has:
 
@@ -402,7 +585,9 @@ print(value)
   A frame borrowed from a caller cannot be taken, so a function that changes the columns of
   its parameter copies it, or takes it as `Owned[DataFrame[Trade]]`.
 - **`df[["a", "b"]]` reads the frame and copies** the columns it names, at the cost of one
-  pass over each, so the frame stays as it was.
+  pass over each, so the frame stays as it was. After a call or another choice nothing is copied
+  twice: `trades[trades.volume > 0][["symbol", "price"]]` and
+  `trades.sort_values("price")[["symbol", "price"]]` copy the rows of those two columns alone.
 - **Column names are string literals**, checked when compiling: a name the frame does not
   have is a compile error in all four, also in `rename`, where pandas ignores it. Naming one
   column twice, leaving no columns, and giving two columns one name are compile errors too.
@@ -445,11 +630,53 @@ have their own page:
 `shape` and `columns` are the frame's own attributes. A column with one of those names is still
 reached as `df["shape"]`, as in pandas.
 
+## `info`
+
+`df.info()` prints what a frame holds, as pandas does: how many rows, and for each column its name,
+how many values are there and its type. Look at it first after reading a file:
+
+```python
+class Passenger(Struct):
+    name: str
+    age: f64 | None
+    cabin: str | None
+    fare: f64
+
+def main():
+    passengers: DataFrame[Passenger] = DataFrame({
+        "name": ["Braund", "Cumings", "Heikkinen"],
+        "age": [22.0, 38.0, None],
+        "cabin": [None, "C85", None],
+        "fare": [7.25, 71.2833, 7.925],
+    })
+    passengers.info()
+```
+
+```text
+DataFrame: 3 rows
+Data columns (total 4 columns):
+ #   Column  Non-Null Count  Dtype
+---  ------  --------------  -----
+ 0   name    3 non-null      str
+ 1   age     2 non-null      f64 | None
+ 2   cabin   1 non-null      str | None
+ 3   fare    3 non-null      f64
+dtypes: f64(1), f64 | None(1), str(1), str | None(1)
+```
+
+- **The types are Baryon's**, as the struct writes them, where pandas has `float64` and `object`.
+- **`None` and NaN are both missing**, as in pandas, so a column's count leaves out both.
+- **It takes no arguments** and returns nothing. pandas's lines for the index and for the memory
+  are left out: a frame has no index, and a column of numbers takes the size of its type for each
+  row.
+- **Cost:** one pass over each column that may hold `None` or NaN.
+
 ## `copy`
 
 `df.copy()` is a new frame with a copy of every column. It costs one pass over the frame's
-memory. Assigning a frame, `other = trades`, moves it instead and copies nothing; `trades` is
-then no longer usable.
+memory. After a call or a choice of rows, `trades[trades.volume > 0].copy()`, it costs nothing more,
+since nothing else holds that frame. Assigning a frame, `other = trades`, moves it instead and copies
+nothing; `trades` is then no longer usable.
 
 ## `round` and `equals`
 
@@ -500,6 +727,9 @@ options:
   1,000,000 and the column would be over 12 characters wide. A `NaN` prints as `NaN`.
 - **Missing values.** A `None` in a column that may hold one prints as `<NA>`, and that
   column's floats each have their own decimals: [missing values](missing-values.md#printing).
+- **Text.** A tab or a line end inside a text or a column's name prints as `\t`, `\n` or `\r`, so
+  every row stays on one line. A text of more than 49 characters, counted after that, prints
+  its first 46 and `...`.
 - **Long frames.** A frame of more than 60 rows prints its first 5 and last 5 rows, with a row
   of dots between them.
 - **Wide frames.** Columns that do not fit in 80 characters are left out of the middle, with

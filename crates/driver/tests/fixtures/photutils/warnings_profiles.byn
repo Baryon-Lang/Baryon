@@ -4,6 +4,7 @@ Written by `record_warnings.py`, whose Photutils 3.1.1 gives `warnings_profiles.
 import warnings
 from astrobaryon.modeling.fitting import NonFiniteValueError
 from math import exp, nan, sin
+from astrobaryon import units as u
 from photutils.isophote import Ellipse, EllipseGeometry
 from photutils.profiles import CurveOfGrowth, RadialProfile
 from photutils.psf_matching import SplitCosineBellWindow
@@ -117,9 +118,9 @@ def case_isophote_fixed() -> Raises[None, IndexError | RuntimeError | ValueError
     """The case `isophote_fixed`."""
     with warnings.catch_warnings(record=True) as log:
         warnings.simplefilter("always")
-        geometry = EllipseGeometry(20.0, 20.0, 5.0, 0.2, 0.5)
+        geometry = EllipseGeometry(20.0, 20.0, 5.0, 0.2, 0.5 * u.rad)
         ellipse = Ellipse(stars([(20.0, 20.0)], (41, 41)), geometry=geometry)
-        ellipse.fit_image(fix_center=True, fix_pa=True, fix_eps=True)
+        ellipse.fit_image(fix_center=True, fix_orientation=True, fix_ellipticity=True)
     show("isophote_fixed", log.records())
 
 
@@ -127,7 +128,7 @@ def case_isophote_far_off() -> Raises[None, IndexError | RuntimeError | ValueErr
     """The case `isophote_far_off`."""
     with warnings.catch_warnings(record=True) as log:
         warnings.simplefilter("always")
-        geometry = EllipseGeometry(30.0, 30.0, 4.0, 0.2, 0.5)
+        geometry = EllipseGeometry(30.0, 30.0, 4.0, 0.2, 0.5 * u.rad)
         Ellipse(numbered((61, 61)), geometry=geometry).fit_image()
     show("isophote_far_off", log.records())
 

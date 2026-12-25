@@ -10,6 +10,7 @@ import warnings
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import NonFiniteValueError
+from astrobaryon_wcs_wcs import WCS
 from photutils_exceptions import NoDetectionsWarning
 from photutils_local import LocalBackground
 from photutils_nddata import AnyImage, image_parts
@@ -22,7 +23,9 @@ from photutils_psf_start import (
     Finder, Measures, PSFFinder, PSFInitParams, found_by, found_by_own, parameter_places,
     start_of,
 )
+from photutils_psf_sky import SkyFits, check_celestial, no_sky, sky_fits
 from photutils_psf_table import PSFSource
+from photutils_shown import brief_text
 
 
 class NoFinder(Struct, PSFFinder):
@@ -53,6 +56,7 @@ class IterativePSFSource(Struct):
     x_err: f64  # the 1-sigma errors, NaN for a fixed parameter or when none is known
     y_err: f64
     flux_err: f64
+    position_err_covariance_xy: f64  # how far `x_err` and `y_err` go together, square pixels
     n_pixels_fit: int  # the pixels fitted
     qfit: f64  # the sum of the residuals' sizes over the flux: 0 for a perfect fit
     cfit: f64  # the central pixel's residual over the flux: large for a star too sharp
@@ -94,9 +98,10 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
     maxiters: int  # the most passes made
     mode: str  # `"new"` or `"all"`
     sub_shape: tuple[int, int] | None  # the box each star is subtracted over
-    fit_record: FitRecord  # the stars of every pass, which the methods below read
+    _fit_record: FitRecord  # the stars of every pass, which the methods below read
     iter_detected: list[int]  # the pass that found each
     unit: str  # the unit of the last call's fluxes, that of an `NDData` or `CCDData`, or `""`
+    fitted_sky: Embed[SkyFits]  # the stars' places on the sky, when the last call had a `wcs`
 
     def __init__(
         self, psf_model: M, fit_shape: tuple[int, int], finder: Owned[Finder | None] = None, *,
@@ -132,33 +137,36 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         self.maxiters = maxiters
         self.mode = mode.copy()
         self.sub_shape = sub_shape
-        self.fit_record = self.photometry.fit_record.emptied()
+        self._fit_record = self.photometry._fit_record.emptied()
         self.iter_detected = []
         self.unit = ""
+        self.fitted_sky = no_sky()
 
     def __call__(
         self: InOut[Self], data: Array[f64, 2], *, mask: Array[bool, 2] | None = None,
         error: Array[f64, 2] | None = None, init_params: PSFInitParams | None = None,
+        wcs: WCS | None = None,
     ) -> Raises[
         DataFrame[IterativePSFSource] | None, RuntimeError | ValueError | NonFiniteValueError
     ]:
         """The table of the stars of `data` from every pass, or `None` when the first finds none.
-        The arguments are `PSFPhotometry`'s; `init_params` starts the first pass. Costs a
+        The arguments are `PSFPhotometry`'s, and `wcs` gives the same places on the sky;
+        `init_params` starts the first pass. Costs a
         `PSFPhotometry` call, an image of the stars and a run of the finder for each pass. Gives
         each warning of the passes once, at the end; a later pass that finds no star gives none."""
         none: NoFinder | None = None
-        return self._logged(data, mask, error, init_params, none)
+        return self._logged(data, mask, error, init_params, wcs, none)
 
     def __call__[F: PSFFinder](
         self: InOut[Self], data: Array[f64, 2], *, finder: F,
         mask: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
-        init_params: PSFInitParams | None = None,
+        init_params: PSFInitParams | None = None, wcs: WCS | None = None,
     ) -> Raises[
         DataFrame[IterativePSFSource] | None, RuntimeError | ValueError | NonFiniteValueError
     ]:
         """The same with `finder`, a star finder of the program's own, which looks for stars in
         each pass, but in the first when `init_params` starts it."""
-        return self._logged(data, mask, error, init_params, finder)
+        return self._logged(data, mask, error, init_params, wcs, finder)
 
     def __call__(
         self: InOut[Self], data: AnyImage, *, init_params: PSFInitParams | None = None
@@ -168,7 +176,10 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         """The table of the stars of an `NDData` or `CCDData`, with its own mask and errors, as
         `PSFPhotometry` takes them."""
         parts = image_parts(data, True)
-        found = self(parts.data, mask=parts.mask, error=parts.error, init_params=init_params)
+        found = self(
+            parts.data, mask=parts.mask, error=parts.error, init_params=init_params,
+            wcs=parts.celestial(),
+        )
         self.unit = parts.unit.copy()
         return found
 
@@ -181,21 +192,26 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         """The same with `finder`, a star finder of the program's own."""
         parts = image_parts(data, True)
         found = self(
-            parts.data, finder=finder, mask=parts.mask, error=parts.error, init_params=init_params
+            parts.data, finder=finder, mask=parts.mask, error=parts.error,
+            init_params=init_params, wcs=parts.celestial(),
         )
         self.unit = parts.unit.copy()
         return found
 
     def _logged[F: PSFFinder](
         self: InOut[Self], data: Array[f64, 2], mask: Array[bool, 2] | None,
-        error: Array[f64, 2] | None, init_params: PSFInitParams | None, own: F | None,
+        error: Array[f64, 2] | None, init_params: PSFInitParams | None, wcs: WCS | None,
+        own: F | None,
     ) -> Raises[
         DataFrame[IterativePSFSource] | None, RuntimeError | ValueError | NonFiniteValueError
     ]:
         """Every pass of a call, and then each of their warnings once."""
+        check_celestial(wcs)
+        self.fitted_sky = no_sky()
         with warnings.catch_warnings(record=True) as log:
             warnings.simplefilter("always")
             found = self._passes(data, mask, error, init_params, own)
+        self.fitted_sky = sky_fits(wcs, self._fit_record.rows)
         _shown_once(log.records())
         return found
 
@@ -207,7 +223,7 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
     ]:
         """Every pass of a call, with the warnings of each. `own` finds the stars where it is
         given, and otherwise the photometry's finder."""
-        self.fit_record = self.fit_record.emptied()
+        self._fit_record = self._fit_record.emptied()
         self.iter_detected = []
         self.unit = ""
         first: PSFInitParams | None = None
@@ -220,8 +236,8 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         table = self.photometry(data, mask=mask, error=error, init_params=first)
         if table is None:
             return None
-        self.fit_record.extend(self.photometry.fit_record)
-        self.iter_detected = [1 for _ in self.fit_record.rows]
+        self._fit_record.extend(self.photometry._fit_record)
+        self.iter_detected = [1 for _ in self._fit_record.rows]
         left = data.copy()
         for turn in range(2, self.maxiters + 1):
             left = self.photometry.make_residual_image(left, psf_shape=self.sub_shape)
@@ -236,8 +252,8 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
                 again = self.photometry(data, mask=mask, error=error, init_params=start)
                 if again is None:
                     break
-                self.fit_record = self.fit_record.emptied()
-                self.fit_record.extend(self.photometry.fit_record)
+                self._fit_record = self._fit_record.emptied()
+                self._fit_record.extend(self.photometry._fit_record)
                 left = data.copy()
             else:
                 more = self.photometry(left, mask=mask, error=error, init_params=found)
@@ -260,28 +276,28 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
     def results(self) -> DataFrame[IterativePSFSource] | None:
         """The last call's table, or `None` when it found no star or nothing has been fitted. Each
         read makes the table anew."""
-        if len(self.fit_record.rows) == 0:
+        if len(self._fit_record.rows) == 0:
             return None
         turns = self.iter_detected.copy()
-        return DataFrame([_row(self.fit_record.rows[k], turns[k]) for k in range(len(turns))])
+        return DataFrame([_row(self._fit_record.rows[k], turns[k]) for k in range(len(turns))])
 
     def param_init(self, name: str) -> Raises[Array[f64, 1], ValueError]:
         """The first value of the model's parameter `name` for each star, the column
         `<name>_init` of Photutils' table."""
-        self.fit_record.check("IterativePSFPhotometry")
-        return self.fit_record.starts[:, place_of(self.photometry.psf_model, name)].copy()
+        self._fit_record.check("IterativePSFPhotometry")
+        return self._fit_record.starts[:, place_of(self.photometry.psf_model, name)].copy()
 
     def param_fit(self, name: str) -> Raises[Array[f64, 1], ValueError]:
         """The fitted value of the model's parameter `name` for each star, the column
         `<name>_fit` of Photutils' table."""
-        self.fit_record.check("IterativePSFPhotometry")
-        return self.fit_record.values[:, place_of(self.photometry.psf_model, name)].copy()
+        self._fit_record.check("IterativePSFPhotometry")
+        return self._fit_record.values[:, place_of(self.photometry.psf_model, name)].copy()
 
     def param_err(self, name: str) -> Raises[Array[f64, 1], ValueError]:
         """The error of the model's parameter `name` for each star, the column `<name>_err` of
         Photutils' table, NaN for a fixed parameter."""
-        self.fit_record.check("IterativePSFPhotometry")
-        return self.fit_record.errors_of(self.photometry.psf_model, name)
+        self._fit_record.check("IterativePSFPhotometry")
+        return self._fit_record.errors_of(self.photometry.psf_model, name)
 
     def results_to_init_params(
         self, *, remove_invalid: bool = True, reset_ids: bool = True
@@ -290,7 +306,7 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         `None` before a run or when no star is left. Stars without a finite fit are left out and
         the rest numbered from 1; with `reset_ids=False` the rest keep their numbers, and with
         `remove_invalid=False` every star is kept, with its number."""
-        return self.fit_record.init_params(self.photometry.psf_model, remove_invalid, reset_ids)
+        return self._fit_record.init_params(self.photometry.psf_model, remove_invalid, reset_ids)
 
     def results_to_model_params(
         self, *, remove_invalid: bool = True
@@ -299,20 +315,20 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         entry per star in the order of `results`, as `photutils.datasets.make_model_image` takes
         them, or `None` before a run or when no star is left. Stars without a finite fit are left
         out unless `remove_invalid=False`."""
-        return self.fit_record.model_params(self.photometry.psf_model, remove_invalid)
+        return self._fit_record.model_params(self.photometry.psf_model, remove_invalid)
 
     def decode_flags(self) -> Raises[dict[int, list[str]], ValueError]:
         """The names of each star's quality flags, by its `id`."""
-        self.fit_record.check("IterativePSFPhotometry")
-        return self.fit_record.flags()
+        self._fit_record.check("IterativePSFPhotometry")
+        return self._fit_record.flags()
 
     def make_model_image(
         self, shape: tuple[int, int], *, psf_shape: tuple[int, int] | None = None,
         include_local_bkg: bool = False,
     ) -> Raises[Array[f64, 2], ValueError]:
         """An image of the stars of every pass, as `PSFPhotometry.make_model_image`."""
-        self.fit_record.check("IterativePSFPhotometry")
-        return self.fit_record.image(
+        self._fit_record.check("IterativePSFPhotometry")
+        return self._fit_record.image(
             self.photometry.psf_model, shape, psf_shape, include_local_bkg
         )
 
@@ -328,13 +344,13 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
 
     def _add_new(self: InOut[Self]):
         """Adds the stars of a pass over new ones alone, numbered on from those before."""
-        last_id = max([row.id for row in self.fit_record.rows])
-        last_group = max([row.group_id for row in self.fit_record.rows])
-        before = len(self.fit_record.rows)
-        self.fit_record.extend(self.photometry.fit_record)
-        for k in range(before, len(self.fit_record.rows)):
-            self.fit_record.rows[k].id += last_id
-            self.fit_record.rows[k].group_id += last_group
+        last_id = max([row.id for row in self._fit_record.rows])
+        last_group = max([row.group_id for row in self._fit_record.rows])
+        before = len(self._fit_record.rows)
+        self._fit_record.extend(self.photometry._fit_record)
+        for k in range(before, len(self._fit_record.rows)):
+            self._fit_record.rows[k].id += last_id
+            self._fit_record.rows[k].group_id += last_group
 
     def _joined(
         self: InOut[Self], left: Array[f64, 2], mask: Array[bool, 2] | None, found: PSFInitParams
@@ -348,15 +364,33 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
             self.photometry.psf_model, found, left, mask, measures,
             self.photometry.local_bkg_estimator, None,
         )
-        kept = self.fit_record.finite()
-        values = stacked(chosen(self.fit_record.values, kept), new.values)
+        kept = self._fit_record.finite()
+        values = stacked(chosen(self._fit_record.values, kept), new.values)
         start = init_from(self.photometry.psf_model, values)
-        levels = [self.fit_record.rows[k].local_bkg for k in kept]
+        levels = [self._fit_record.rows[k].local_bkg for k in kept]
         for level in new.local_bkg:
             levels.append(level)
         start.local_bkg = Array(levels)
         self.iter_detected = [self.iter_detected[k] for k in kept]
         return start
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("psf_model", f"{self.photometry.psf_model!r}"),
+            ("fit_shape", f"{self.photometry.fit_shape!r}"),
+            ("finder", f"{self.photometry.finder!r}"),
+            ("grouper", f"{self.photometry.grouper!r}"),
+            ("fitter_maxiters", f"{self.photometry.fitter_maxiters!r}"),
+            ("xy_bounds", f"{self.photometry.xy_bounds!r}"),
+            ("maxiters", f"{self.maxiters!r}"),
+            ("mode", f"{self.mode!r}"),
+            ("local_bkg_estimator", f"{self.photometry.local_bkg_estimator!r}"),
+            ("aperture_radius", f"{self.photometry.aperture_radius!r}"),
+            ("group_warning_threshold", f"{self.photometry.group_warning_threshold!r}"),
+            ("sub_shape", f"{self.sub_shape!r}"),
+        ]
+        return brief_text("IterativePSFPhotometry", words)
 
 
 def _shown_once(log: list[warnings.WarningMessage]) -> None:
@@ -379,6 +413,7 @@ def _row(star: PSFSource, turn: int) -> IterativePSFSource:
         local_bkg=star.local_bkg, x_init=star.x_init, y_init=star.y_init,
         flux_init=star.flux_init, x_fit=star.x_fit, y_fit=star.y_fit, flux_fit=star.flux_fit,
         x_err=star.x_err, y_err=star.y_err, flux_err=star.flux_err,
+        position_err_covariance_xy=star.position_err_covariance_xy,
         n_pixels_fit=star.n_pixels_fit, qfit=star.qfit, cfit=star.cfit,
         reduced_chi2=star.reduced_chi2, flags=star.flags,
     )

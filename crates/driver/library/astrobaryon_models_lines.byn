@@ -169,6 +169,13 @@ class Linear1D(Struct, Linear1DModel):
         """The parameters' values, in the order of `param_names`."""
         return Array([self.slope.value, self.intercept.value])
 
+    @property
+    def inverse(self) -> Linear1D:
+        """The line that gives `x` back from the value, of slope `1 / slope` and intercept
+        `-intercept / slope`, as `AstroPy`'s `inverse`. A flat line gives infinities, as there,
+        without NumPy's warning."""
+        return Linear1D(1.0 / self.slope.value, -self.intercept.value / self.slope.value)
+
     def __call__(self, x: f64) -> f64:
         """The line at `x`."""
         return _linear1d(x, self.slope.value, self.intercept.value)

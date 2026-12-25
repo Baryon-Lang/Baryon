@@ -101,7 +101,7 @@ columns.
 | `arr1 = a[3:8]` | `arr1 = a[3:].copy()` | A slice you keep is a copy |
 | `np.vstack((a1, a2))`, `np.hstack((a1, a2))` | `Array.vstack((a1, a2))`, `Array.hstack((a1, a2))` | |
 | `np.hsplit(x, 3)` | `x[:, :4]`, `x[:, 4:8]`, `x[:, 8:]` | Write each part as a slice |
-| `b1 = a[0, :]`, then `b1[0] = 99` | `m[0, :][0] = 99` | Both change the array |
+| `b1 = a[0, :]`, then `b1[0] = 99` | `m[0][0] = 99` | Both change the array |
 | `b2 = a.copy()` | `b2 = m.copy()` | |
 
 ### Arithmetic, broadcasting and totals
@@ -112,7 +112,7 @@ columns.
 | `data * 1.6` | `data * 1.6` | |
 | `a.sum()`, `b.sum(axis=0)`, `b.sum(axis=1)` | `a1.sum()`, `a1.sum(axis=0)`, `a1.sum(axis=1)` | |
 | `a.max()`, `a.min()`, `a.min(axis=0)` | `m.max()`, `m.min()`, `m.min(axis=0)` | |
-| `data[1:3]` on a matrix | `m[1:3, :]` | One place for each dimension |
+| `data[1:3]` on a matrix | `m[1:3]` | |
 | `data[0:2, 0]` | `m[0:2, 0]` | |
 | `np.ones((4, 3, 2))` | `Array.ones((4, 3, 2))` | |
 
@@ -120,8 +120,8 @@ columns.
 
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
-| `rng = np.random.default_rng()` | `rng = Philox(1)` | From `random`, and always given a seed, so a run can be repeated |
-| `rng.random(3)` | `Array([rng.uniform() for _ in range(3)])` | Not the same numbers as NumPy's |
+| `rng = np.random.default_rng()` | `rng = default_rng(1)` | From `random`, and always given a seed, so a run can be repeated |
+| `rng.random(3)` | `rng.random(3)` | The same numbers as NumPy's for the same seed |
 | `np.unique(a)` | `Array.unique(d)` | |
 | `np.unique(a, return_index=True)` | `Array.unique(d, return_index=True)` | `True` is written out, not held in a variable |
 | `np.unique(a, return_counts=True)` | `Array.unique(d, return_counts=True)` | |
@@ -130,7 +130,7 @@ columns.
 
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
-| `arr.T`, `arr.transpose()` | `m.T`, `m.transpose()` | |
+| `arr.T`, `arr.transpose()` | `m.T`, `m.transpose()` | An array of three dimensions takes an order too, `c.transpose(1, 2, 0)` |
 | `np.flip(arr)`, `np.flip(arr, axis=0)` | `Array.flip(d)`, `Array.flip(m, axis=0)` | |
 | `arr_2d[1] = np.flip(arr_2d[1])` | `m[1, :] = m[1, ::-1]` | |
 | `x.flatten()` | `m.flatten()` | |
@@ -162,7 +162,7 @@ The frame in the middle column is `df`, with two columns of floats, `A` and `B`,
 | --- | --- | --- |
 | `s = pd.Series([1, 3, 5, np.nan, 6, 8])` | `s = Array([1.0, 3.0, 5.0, nan, 6.0, 8.0])` | A column is an array. `nan` comes from `math` |
 | `pd.DataFrame({"A": 1.0, "D": np.array([3] * 4), "F": "foo"})` | `DataFrame({"A": 1.0, "D": Array([3] * 4), "F": "foo"})` | |
-| `pd.date_range("20130101", periods=6)` | | Dates in frames are not built yet |
+| `pd.date_range("20130101", periods=6)` | | Coming: dates in frames |
 | `df.head()`, `df.tail(3)`, `df.columns` | `df.head()`, `df.tail(3)`, `df.columns` | |
 | `df.index` | | A frame has no index; rows are numbered from 0 |
 | `df.to_numpy()` | `Array.stack([df["A"], df["B"]], axis=1)` | You name the columns, which must have one type |
@@ -223,8 +223,8 @@ The frame in the middle column is `df`, with two columns of floats, `A` and `B`,
 | `df.groupby(["A", "B"]).sum()` | `df.groupby(["E", "A"]).sum()` | |
 | `df.stack()` | `df.melt(id_vars="E", value_vars=["A", "B"])` | A row for each value, with the column's name in a column |
 | `pd.pivot_table(...)` | `df.groupby(["E", "A"])["B"].mean()` | The same numbers, a row for each pair |
-| `ts.resample("5Min").sum()`, `ts.tz_localize("UTC")` | | Not built yet. For light curves, [`aggregate_downsample`](../reference/astrobaryon-timeseries.md) gathers samples into bins of time |
-| `df["grade"].astype("category")` | | Not built yet. A column of `str` groups and sorts as it is |
+| `ts.resample("5Min").sum()`, `ts.tz_localize("UTC")` | | Coming. For light curves, [`aggregate_downsample`](../reference/astrobaryon-timeseries.md) gathers samples into bins of time |
+| `df["grade"].astype("category")` | | Coming. A column of `str` groups and sorts as it is |
 
 ### Files, plots and a common mistake
 
@@ -234,12 +234,12 @@ The frame in the middle column is `df`, with two columns of floats, `A` and `B`,
 | `pd.read_csv("foo.csv")` | `back: DataFrame[Row] = DataFrame.read_csv("foo.csv")` | `Row` is a struct that names each column and its type |
 | `df.to_parquet("foo.parquet")` | `df.to_parquet("foo.parquet")` | |
 | `pd.read_parquet("foo.parquet")` | `again: DataFrame[Row] = DataFrame.read_parquet("foo.parquet")` | |
-| `df.to_excel("foo.xlsx")` | | Not built yet; Excel opens a CSV file |
+| `df.to_excel("foo.xlsx")` | | Coming; Excel opens a CSV file |
 | `df.plot()` | | Draw the columns with [`byplot`](../reference/plotting.md): `ax.plot(x, df["A"])` |
 | `if pd.Series([False, True, False]):` | `if (s > 7.0).any():` | Both refuse an array as a condition, here when you compile |
 
 If you type the name on the left by habit, the error usually says what to write instead: see
-[Not built yet](numpy.md#5-not-built-yet).
+[Coming](numpy.md#5-coming).
 
 ## Where to go next
 

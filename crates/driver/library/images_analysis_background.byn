@@ -1,0 +1,151 @@
+"""The background of a picture for the `images.analysis` module (roadmap 4.8.56): scikit-image
+0.26.0's `rolling_ball`, `ball_kernel` and `ellipsoid_kernel`, after Sternberg, "Biomedical Image
+Processing", IEEE Computer 16, 1983.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, inf, sqrt
+
+from images_analysis_levels import check_room, checked_pixels
+
+# The widest ball or ellipsoid, in pixels from the middle: a wider one takes hours.
+_WIDEST: Final = 10000
+
+
+def ball_kernel(radius: f64, ndim: int = 2) -> Raises[Array[f64, 2], ValueError]:
+    """The height of the upper half of a ball of `radius` pixels above each pixel under it, infinity
+    beside it, for `rolling_ball`. Raises `ValueError` for a `radius` that is not from 0 to 10,000,
+    and for an `ndim` other than 2."""
+    if not 0.0 <= radius <= f64(_WIDEST):
+        raise ValueError(f"radius must be from 0 to {_WIDEST}, not {radius}")
+    if ndim != 2:
+        raise ValueError(f"ndim must be 2, not {ndim}: only pictures are supported")
+    reach = int(ceil(radius))
+    kernel: Array[f64, 2] = Array.fill((2 * reach + 1, 2 * reach + 1), inf)
+    for i in range(2 * reach + 1):
+        for j in range(2 * reach + 1):
+            square = f64((i - reach) * (i - reach) + (j - reach) * (j - reach))
+            if sqrt(square) <= radius:
+                kernel[i, j] = sqrt(max(radius * radius - square, 0.0))
+    return kernel
+
+
+def ellipsoid_kernel(
+    shape: tuple[f64, f64], intensity: f64,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The height of the upper half of an ellipsoid as wide and high as `shape`, in pixels, and
+    `intensity` levels tall, for `rolling_ball`: a ball for a picture whose levels do not count in
+    pixels, such as one from 0 to 1. Raises `ValueError` for a `shape` that is not from 0 to 20,000
+    and for an `intensity` that is not finite."""
+    high, wide = shape
+    if not (0.0 <= high <= f64(2 * _WIDEST) and 0.0 <= wide <= f64(2 * _WIDEST)):
+        raise ValueError(f"shape must be from 0 to {2 * _WIDEST}, not ({high}, {wide})")
+    if not abs(intensity) < inf:
+        raise ValueError(f"intensity must be finite, not {intensity}")
+    down, across = max(int(high / 2.0), 1), max(int(wide / 2.0), 1)
+    kernel: Array[f64, 2] = Array.fill((2 * down + 1, 2 * across + 1), inf)
+    for i in range(2 * down + 1):
+        for j in range(2 * across + 1):
+            y, x = f64(i - down) / f64(down), f64(j - across) / f64(across)
+            left = 1.0 - (y * y + x * x)
+            if left >= 0.0:
+                kernel[i, j] = intensity * sqrt(left)
+    return kernel
+
+
+def rolling_ball(
+    image: Array[f64, 2], *, radius: f64 = 100.0, kernel: Array[f64, 2] | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The background of a picture of bright things on uneven ground: the levels seen as a
+    landscape, and a ball of `radius` pixels rolled along beneath it. The result is the height that
+    the top of the ball reaches at each pixel, so that `image - rolling_ball(image)` is the picture
+    on even ground. Take a `radius` larger than the things. The ball counts a level like a pixel; a
+    picture whose levels run from 0 to 1 needs a `kernel` of its own, such as
+    `ellipsoid_kernel((200, 200), 0.5)`. Dark things on bright ground need the picture inverted,
+    before and after.
+
+    Cost: at most the pixels under the ball for each pixel, 31,000 for a `radius` of 100, and much
+    less on smooth ground. NaN counts as no pixel.
+
+    Raises `ValueError` for a `radius` that is not from 0 to 10,000, a `kernel` without a number or
+    with an infinite or NaN middle, and a picture without a pixel."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if kernel is None:
+        return _rolled(image, ball_kernel(radius))
+    return _rolled(image, kernel)
+
+
+def rolling_ball(
+    image: Array[u8, 2], *, radius: f64 = 100.0, kernel: Array[f64, 2] | None = None,
+) -> Raises[Array[u8, 2], ValueError]:
+    """The same for a picture of bytes, rounded down to bytes."""
+    result = rolling_ball(image.astype(f64), radius=radius, kernel=kernel)
+    levels: Array[u8, 2] = Array.zeros(result.shape, u8)
+    for i in prange(result.shape[0]):
+        for j in range(result.shape[1]):
+            levels[i, j] = u8(max(min(result[i, j], 255.0), 0.0))
+    return levels
+
+
+def _rolled(image: Array[f64, 2], kernel: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+    """The background for a kernel of heights."""
+    rows, columns = image.shape
+    if kernel.shape[0] < 1 or kernel.shape[1] < 1:
+        raise ValueError("the kernel has no numbers")
+    top = kernel[kernel.shape[0] // 2, kernel.shape[1] // 2]
+    if not abs(top) < inf:
+        raise ValueError(f"the middle of the kernel must be finite, not {top}")
+    drops = top - kernel
+    for i in range(drops.shape[0]):
+        for j in range(drops.shape[1]):
+            if kernel[i, j] == inf:
+                drops[i, j] = inf
+    least: Array[f64, 1] = Array.zeros(rows)
+    for i in prange(rows):
+        least[i] = _least(image[i, :])
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
+        result[i, :] = _row(image, drops, least, i)
+    return result
+
+
+def _least(values: Array[f64, 1]) -> f64:
+    """The smallest of some numbers, infinity when all are NaN."""
+    result = inf
+    for value in values:
+        if value < result:
+            result = value
+    return result
+
+
+def _row(image: Array[f64, 2], drops: Array[f64, 2], least: Array[f64, 1], i: int) -> Array[f64, 1]:
+    """Row `i` of the background. The rows of the kernel go from the middle outward, and a part of
+    the ball that lies too far below its top to touch anything is left out: where the darkest pixel
+    of a row, raised by the drop, is no lower than any result so far."""
+    columns = image.shape[1]
+    result: Array[f64, 1] = Array.fill(columns, inf)
+    middle, centre = drops.shape[0] // 2, drops.shape[1] // 2
+    for step in range(2 * drops.shape[0]):
+        away = (step + 1) // 2 if step % 2 == 1 else -(step // 2)
+        row = i + away
+        if middle + away < 0 or middle + away >= drops.shape[0] or row < 0 or row >= len(least):
+            continue
+        highest = result.max()
+        for k in range(drops.shape[1]):
+            drop = drops[middle + away, k]
+            if not least[row] + drop < highest:
+                continue
+            _touch(result, image[row, :], k - centre, drop)
+    return result
+
+
+def _touch(result: InOut[Array[f64, 1]], line: Array[f64, 1], away: int, drop: f64) -> None:
+    """Lowers each result to the pixel of `line` that is `away` columns on, raised by `drop`."""
+    columns = len(line)
+    for j in range(max(0, -away), min(columns, columns - away)):
+        height = line[j + away] + drop
+        if height < result[j]:
+            result[j] = height

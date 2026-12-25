@@ -14,7 +14,12 @@ import warnings
 
 import numpy as np
 from astropy.table import QTable
-from photutils.aperture import AperturePhotometry, CircularAperture, RectangularAperture
+from photutils.aperture import (
+    AperturePhotometry,
+    CircularAperture,
+    PolygonAperture,
+    RectangularAperture,
+)
 from photutils.background import Background2D
 from photutils.detection import DAOStarFinder
 from photutils.psf import CircularGaussianPRF, PSFPhotometry, SourceGrouper
@@ -70,15 +75,18 @@ def segments(image, case):
     return time.perf_counter() - start, total
 
 
-def apertures(image, count, circles):
+def apertures(image, count, case):
     """`count` circles of 4 pixels across the field, or rectangles 9 by 5 pixels turned half a
-    radian, with exact overlap."""
+    radian, or regular polygons of 16 corners 4 pixels from the centre, with exact overlap."""
     k = np.arange(count)
     side = image.shape[0]
     places = np.transpose((side * (k + 0.5) / count, side * ((k * 7919) % count + 0.5) / count))
     start = time.perf_counter()
-    if circles:
+    if case == "apertures":
         flux = AperturePhotometry(image, CircularAperture(places, 4.0)).flux
+    elif case == "polygons":
+        shape = PolygonAperture.from_regular_polygon(places, 16, 4.0)
+        flux = AperturePhotometry(image, shape).flux
     else:
         flux = AperturePhotometry(image, RectangularAperture(places, 9.0, 5.0, theta=0.5)).flux
     return time.perf_counter() - start, flux.sum()
@@ -105,8 +113,8 @@ def main():
         seconds, checksum = background(field)
     elif case == "star_finder":
         seconds, checksum = star_finder(image)
-    elif case in ("apertures", "rectangles"):
-        seconds, checksum = apertures(image, 100_000, case == "apertures")
+    elif case in ("apertures", "rectangles", "polygons"):
+        seconds, checksum = apertures(image, 100_000, case)
     elif case in ("psf_alone", "psf_groups"):
         x, y = np.load(directory / "x.npy"), np.load(directory / "y.npy")
         seconds, checksum = psf(image, x, y, case == "psf_groups")

@@ -19,6 +19,7 @@ needs no `exif_transpose`, because `Image.open` turns it upright.
 
 from images import Image, Resampling, Transpose
 from images_each_sample import looked_up_each
+from images_shapes import check_place
 
 
 def contain(
@@ -95,7 +96,8 @@ def expand(
     image: Image, border: int = 0, fill: str | None = None
 ) -> Raises[Image, ValueError]:
     """The picture with a border of `border` pixels in the colour `fill`, black or clear without
-    one. `ValueError` for a colour that cannot be read or a border that leaves no picture."""
+    one. `ValueError` for a colour that cannot be read a border that leaves no picture, or one over
+    2147483647."""
     return expand(image, (border, border, border, border), fill)
 
 
@@ -111,13 +113,15 @@ def expand(
 ) -> Raises[Image, ValueError]:
     """The same with borders for the left, top, right and bottom."""
     left, top, right, bottom = border
+    check_place(left, top, 0)
+    check_place(right, bottom, 0)
     size = (left + image.width + right, top + image.height + bottom)
     return _framed(image, size, (left, top), fill)
 
 
 def crop(image: Image, border: int = 0) -> Raises[Image, ValueError]:
     """The picture without the outer `border` pixels of each side. `ValueError` when more than all
-    of it would go."""
+    of it would go, or for a border over 2147483647."""
     return crop(image, (border, border, border, border))
 
 
@@ -129,6 +133,8 @@ def crop(image: Image, border: tuple[int, int]) -> Raises[Image, ValueError]:
 def crop(image: Image, border: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
     """The same with borders for the left, top, right and bottom."""
     left, top, right, bottom = border
+    check_place(left, top, 0)
+    check_place(right, bottom, 0)
     return image.crop((left, top, image.width - right, image.height - bottom))
 
 
@@ -278,6 +284,7 @@ def _kept(
     ratio, wanted = f64(image.width) / f64(image.height), f64(width) / f64(height)
     if ratio == wanted:
         return size
+    check_place(width, height, 0)
     if (ratio > wanted) == is_inside:
         return (width, round(f64(image.height) / f64(image.width) * f64(width)))
     return (round(f64(image.width) / f64(image.height) * f64(height)), height)

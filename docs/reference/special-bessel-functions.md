@@ -14,6 +14,8 @@ and complex argument, and the Airy, Kelvin and Struve functions.
 | `i0e(x)`, `i1e(x)` | Iₙ(x) e^−\|x\|, finite where Iₙ overflows | `scipy.special.i0e`, `i1e` |
 | `k0(x)`, `k1(x)`, `kn(n, x)` | Modified Bessel functions of the second kind, Kₙ(x), for x > 0 | `scipy.special.k0`, `k1`, `kn` |
 | `k0e(x)`, `k1e(x)` | Kₙ(x) eˣ, finite where Kₙ underflows | `scipy.special.k0e`, `k1e` |
+| `jn_zeros(n, nt)`, `yn_zeros(n, nt)` | The first `nt` zeros above 0 of Jₙ and Yₙ, an array | `scipy.special.jn_zeros`, `yn_zeros` |
+| `jnp_zeros(n, nt)`, `ynp_zeros(n, nt)` | The same of their derivatives | `scipy.special.jnp_zeros`, `ynp_zeros` |
 
 The order `n` of `jn`, `yn` and `kn` is an `int`. The Bessel functions of any real order,
 `jv`, `yv`, `iv` and `kv`, are in [the next section](#bessel-functions-of-real-order).
@@ -24,7 +26,7 @@ from special import j0, jn
 
 def main():
     # The first zero of J₀, rounded to f64: the true value there is -6.1e-17.
-    print(j0(2.404825557695773))    # 0.0, within a ULP of the envelope
+    print(j0(2.404825557695773))    # -4.163336342344337e-17
     print(jn(5, 2.0))               # 0.007039629755871685
 ```
 
@@ -42,10 +44,12 @@ How each is computed:
   is stable for Y and K at every order.
 - **I₀ and I₁** sum their power series, all of whose terms are positive, below 20, and their
   asymptotic series above; `i0` and `i1` are the scaled functions times e^|x|.
-- **K₀ and K₁** use their logarithmic series up to 0.5. From 0.5 to 20 they are integrals,
-  Kₙ(x) eˣ = ∫₀^∞ exp(−2x sinh²(t/2)) cosh(nt) dt, by the trapezoid rule with steps of 0.1:
-  the integrand is analytic and falls faster than exponentially, so the rule's error is about
-  exp(−π²/0.1), far below a ULP, in 18 to 80 points. Above 20, the asymptotic series.
+- **K₀ and K₁** up to 1 are their logarithm times I₀ or I₁ plus a rest, each a fitted polynomial
+  in x². Above 1, √x eˣ Kₙ(x) is 1.25 plus a fitted ratio of polynomials in 1/x, small because the
+  limit far out is √(π/2) = 1.2533 (roadmap 3.18.47).
+
+- **The zeros** are found one after another: a walk in steps of 1, which no two of them fit into,
+  and then Newton's method. A thousand zeros take about 7 ms (roadmap 3.23.4).
 
 ### Accuracy near zeros
 
@@ -85,15 +89,16 @@ from special import jv, kv, spherical_jn
 def main():
     print(jv(2.5, 3.0))             # 0.41271003220971597
     print(kv(0.5, 2.0))             # 0.11993777196806145, which is √(π/4) e⁻²
-    print(spherical_jn(0, 1.0))     # 0.8414709848078964, within a ULP of sin(1)
+    print(spherical_jn(0, 1.0))     # 0.8414709848078965, which is sin(1)
 ```
 
-**How they work.** For an order of 0 or more, by the method of Temme and Steed (as Numerical
-Recipes §6.7 sets it out): a continued fraction gives Jᵥ′/Jᵥ, the recurrence carries it down
-to an order μ within ½ of 0, Temme's series (below x = 2) or Steed's complex continued fraction
-(above) gives Y there, the Wronskian fixes the scale, and the recurrence carries Y back up.
-K alone needs neither the continued fraction of I nor the Wronskian, so `kv` and `kve` start from
-Temme's series or Steed's fraction at once (roadmap 3.18.40).
+**How they work.** For an order of 0 or more, by the methods of Temme and of Steed, ported from
+Boost.Math's `bessel_jy.hpp` and `bessel_ik.hpp`
+([its license](../../THIRD-PARTY-NOTICES.md#boostmaths-bessel-functions)). At an order μ within ½
+of 0, Temme's series (below x = 2) or a continued fraction (above) gives Y or K, and the recurrence
+carries it up to v. A second continued fraction gives Jᵥ₊₁/Jᵥ or Iᵥ₊₁/Iᵥ, and the Wronskian then
+gives J or I. From x = 2 the fraction for Y needs Jμ₊₁/Jμ too, which the recurrence carries down
+from v. K alone needs neither the second fraction nor the Wronskian (roadmap 3.18.40).
 Three other methods take over where they are more accurate:
 
 - Below x² = 6(v + 1) for J, and 100(v + 1) for I, the power series, which keeps each value's
@@ -125,16 +130,18 @@ about 1e258), the result is ±∞ or NaN, as in SciPy. A term of `jvp` or `ivp` 
 v − n + 2k is below 0 is reflected with the sine and cosine of vπ itself, since the
 subtraction rounds away a v next to a whole number and Y and K are up to 1e30 times J and I
 there; SciPy gives NaN for a v within 1e-9 of 0 at n = 20. The spherical functions are
-√(π/(2x)) times J, Y, I or K of order n + ½.
+√(π/(2x)) times J, Y, I or K of order n + ½, except that up to n = 50,
+yₙ, and jₙ where x is above n, climb from orders 0 and 1, which are sines and cosines over x
+(roadmap 3.18.47).
 
 **Accuracy.** J and Y oscillate past the turning point x = |v|, so there they are tested
 against the modulus √(J² + Y²), the envelope they oscillate under, and elsewhere against
-themselves. The worst errors, about 100 ULP, come at orders above 200, where the recurrences
-of Steed's method run for v steps; up to order 60 these are within about 60 ULP, and often
-closer to the true value than SciPy: `jv(2.5, 3.0)` is correctly rounded here and 2 ULP off in
-SciPy, and `spherical_jn(2, 1.5)` 1 ULP here and 9 there. Each factor of those recurrences is
-formed afresh rather than carried down by steps of 1/x, and 1/Γ(v + 1) is taken as
-(1/Γ(v))/v, since v + 1 can round and Γ is steep enough there to turn that into v ψ(v) ULP.
+themselves. The worst errors, about 100 ULP, come at orders above 200, where the recurrences run
+for v steps; up to order 60 these are within about 60 ULP, and often closer to the true value than
+SciPy: `jv(2.5, 3.0)` is correctly rounded here and 2 ULP off in SciPy, and `spherical_jn(2, 1.5)` 1
+ULP here and 9 there. Each factor of those recurrences is formed afresh rather than carried down by
+steps of 1/x, and 1/Γ(v + 1) is taken as (1/Γ(v))/v, since v + 1 can round and Γ is steep enough
+there to turn that into v ψ(v) ULP.
 
 The orders recorded in the tests reach 250, and the arguments 1e8. A larger order works, at a
 cost of about v + x steps; above about 170 the power series gives way to the recurrence.
@@ -191,16 +198,18 @@ def main():
     z = complex(3.0, 1.0)
     print(jv(2.5, z))           # (0.5034283583875775+0.16193901353757242j)
     print(kv(0.0, complex(0.0, 2.0)))   # (-0.8016962318836947-0.3516868134783002j)
-    print(hankel1(0.5, 3.0))    # (0.06500818287737567+0.4560488207946332j)
+    print(hankel1(0.5, 3.0))    # (0.06500818287737586+0.45604882079463316j)
 ```
 
 **How they work.** As Amos's algorithms, which SciPy uses, work: everything comes from
 Iᵥ(w) e^−w and Kᵥ(w) eʷ at a w in the right half plane, by the method of the real functions
-carried over to complex w. A continued fraction gives Iᵥ′/Iᵥ, the recurrence carries it down to
-an order within ½ of 0, Temme's series (below |w| = 2) or Steed's continued fraction (above)
-gives K there, and the Wronskian fixes the scale of I. Below |w|² = 6(v + 1) the power series
-gives I, and from |w| = 30 and above v², Hankel's expansions give both, I with the second
-exponential that matters near the imaginary axis. The rest of the plane is reached by rotation:
+carried over to complex w. Temme's series (below |w| = 2) or a continued fraction (above) gives K
+at an order within ½ of 0, the recurrence carries it up to v, and the Wronskian with a second
+continued fraction, for Iᵥ₊₁/Iᵥ, gives I. Below |w|² = 6(v + 1) the power series gives I
+instead, and from |w| = 30 and above v², Hankel's expansions give both, I with the second
+exponential that matters near the imaginary axis. From |w| = 100,000 and above 2v, where the
+continued fraction would take about |w| steps, two terms of Debye's expansions (DLMF 10.41.3 and
+10.41.4) give both. The rest of the plane is reached by rotation:
 
 - I and K of a z in the left half plane by I(w e^(±iπ)) = e^(±ivπ) I(w) and
   K(w e^(±iπ)) = e^(∓ivπ) K(w) ∓ iπ I(w), with w = −z;
@@ -212,8 +221,9 @@ exponential that matters near the imaginary axis. The rest of the plane is reach
 
 On the real axis J and Y come from the real functions' own method, and on either axis I and K of
 a real argument too, so a part that is 0, such as the imaginary part of `jv(1.0, complex(-17.0,
-0.0))`, is exactly 0. Each value is carried as a factor and an exponent and the two joined last,
-after a scaled form's factor comes off, so a scaled form stays finite wherever its value is. A
+0.0))`, is exactly 0. Each value is carried as a factor, a power of 2 and an exponent, joined
+last, after a scaled form's factor comes off, so a value is right wherever it fits an `f64`, though
+Iᵥ(w) e^−w or Kᵥ(w) eʷ does not: `iv(2000.0, complex(1500.0, 0.0))` is 2.4867603215546e129. A
 negative order uses the reflection formulas of the real functions, with
 H⁽¹⁾₋ᵥ = e^(ivπ) H⁽¹⁾ᵥ and H⁽²⁾₋ᵥ = e^(−ivπ) H⁽²⁾ᵥ.
 
@@ -221,7 +231,10 @@ H⁽¹⁾₋ᵥ = e^(ivπ) H⁽¹⁾ᵥ and H⁽²⁾₋ᵥ = e^(−ivπ) H⁽²
 that rounding the argument alone makes, at 2,376 values: 96 arguments from 10⁻³ to 300 in every
 direction, on all four half axes, at orders from −20 to 100. The worst is 4 ULP, where SciPy's is
 21. A further 6,200 values outside the tests, at 240 random arguments up to 3,000 in size and
-orders up to ±120, gave at most 4 ULP too.
+orders up to ±120, gave at most 4 ULP too. At larger orders the error grows with the phase, about
+v²/(2|z|) for a z far above v, whose rounding no method avoids: it stays below 1e-13 up to an order
+of about 1,500 and below 1e-11 at 30,000. From an order of 1.2e7 only a z of more than twice the
+order has a value, with ever fewer digits, 2e-5 off at order 1e12 and |z| = 1e13; nearer z is NaN.
 
 ### At the ends
 
@@ -254,14 +267,15 @@ def main():
 Elsewhere they are Bessel functions of order ⅓ and ⅔ at ζ = ⅔|x|^{3/2} (DLMF 9.6): Kᵥ and Iᵥ,
 scaled, above 0, where every term has one sign, and Jᵥ and Yᵥ below it, from the methods of the
 [Bessel functions of real order](#bessel-functions-of-real-order). ζ is formed as two `f64`s
-and the part rounding would drop is put back by a first-order step, so the phase of the
-oscillation below 0 and the exponent above it are as exact as x itself. Rounding ζ to one `f64`
-would lose up to ζ ULP: 1,900 at x = −200.
+and the part rounding would drop is put back, so the phase of the oscillation below 0 and the
+exponent above it are as exact as x itself. Rounding ζ to one `f64` would lose up to ζ ULP: 1,900 at
+x = −200.
 
 **Accuracy.** Below 0 each value is tested against its envelope, √(Ai² + Bi²) for Ai and Bi and
 √(Ai′² + Bi′²) for the derivatives, since it crosses zero; above 0 against itself. The worst
-is 36 ULP, from x = −8 to −12, where Steed's method passes the turning point; SciPy loses up to
-394,000 ULP far below 0.
+is 18 ULP; SciPy loses up to 394,000 ULP far below 0. Below x = −1e11 two `f64`s no longer hold the
+whole phase: the error is 1e-11 of the envelope at −1e14 and 1 part in 100 near −1e20, from where
+every value is NaN (roadmap 1.9.2206).
 
 ### At the ends
 
@@ -274,7 +288,7 @@ Where SciPy gives NaN, these give the limits and the true values:
 - At x = ∞, `airy` is (0, 0, ∞, ∞) and `airye` (0, −∞, 0, ∞); at x = −∞, Ai and Bi are 0 and
   Ai′ and Bi′, which oscillate without bound, NaN. SciPy gives NaN at both.
 - Past |x| = 1.5e205, where ζ overflows, `airye` above 0 is the first term of each asymptotic
-  expansion, which is exact there, and below 0 every value is NaN, since the phase is lost.
+  expansion, which is exact there.
 
 ## Kelvin functions
 
@@ -299,7 +313,7 @@ def main():
 ```
 
 **How they work.** They are modified Bessel functions of order 0 on the ray at 45°: up to
-x = 2 their power series give I₀, I₁, K₀ and K₁ there, and above it Steed's continued fraction
+x = 2 their power series give I₀, I₁, K₀ and K₁ there, and above it a continued fraction
 gives K₀ eᶻ and K₁ eᶻ, a second continued fraction gives I₁/I₀, and the Wronskian gives I₀ e⁻ᶻ,
 all in complex arithmetic. The factor e^{±z} is applied last: its size in two halves, so a value
 overflows only when it is too large itself, and its phase x/√2 carried as two `f64`s. The
@@ -352,6 +366,10 @@ is small. Elsewhere:
   (DLMF 11.5.2), whose integrand is smooth and of one sign, by double-exponential quadrature.
 - L from x = 40 and above its order is I₋ᵥ(x) plus its asymptotic series (DLMF 11.6.2). Below
   its order, where the first term of the power series underflows, it is Iᵥ(x) plus that series.
+- L at an order of −10 or less with x below its size, where the power series cancels, is
+  I₋ᵥ(x) − 2(x/2)ᵛ/(√π Γ(v + ½)) ∫₀^∞ sin(xt) (1 + t²)^{v−½} dt (DLMF 11.5.7). The integral is
+  taken along a path through the saddle point of e^{ixt} (1 + t²)^{v−½}, where it does not
+  oscillate, by the same quadrature.
 
 1/Γ(v + 3/2) and the other gamma functions of a shifted order are taken at the exact sum, with
 the rounding of v + 3/2 put back by a step of ψ: Γ is so steep that this rounding alone would

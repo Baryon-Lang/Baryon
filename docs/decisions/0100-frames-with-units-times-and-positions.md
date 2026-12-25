@@ -47,7 +47,10 @@ near = stars[stars.parallax > 10.0 * u.mas]
 4. **Files.** `Table.read` and `Table.write` do ECSV first, then FITS, with units from `TUNITn`,
    then VOTable, chosen by the file's ending or `format=`. `fits.getdata`, `read_csv`, `to_csv` and
    Parquet keep to plain columns; a unit, time or position column there is a compile error that
-   names `Table`.
+   names `Table`. `Table` also takes a plain CSV file, by the ending `.csv` or `format="csv"`, for
+   columns without units: a field with a unit, a time or a position is a `ValueError` that names the
+   column, in both directions, and an ECSV file named `.csv` is one that names `format="ecsv"`
+   (card 301, approved 2026-12-24).
 5. **Names.** `columns={"b_v": "B-V"}` on `Table.read` and `Table.write` ties a field to a column
    whose name is not a Baryon name. The column's name may be any text, including one the program
    gets from its user. A field whose column the file lacks is a `ValueError` that lists the columns
@@ -62,7 +65,8 @@ near = stars[stars.parallax > 10.0 * u.mas]
 8. **Missing values.** A missing number in a `Quantity` column reads as NaN. A missing time or
    position is a `ValueError` naming the row, except that `TimeSeries.read` drops rows with no time.
    `Quantity[u.mas] | None` and the joins that would make one (left, right and outer) are compile
-   errors at first, and can be allowed later without breaking a program.
+   errors at first, and can be allowed later without breaking a program. Since roadmap 4.2.6.20 the
+   three joins are allowed and leave NaN in the `Quantity` column.
 9. **Printing.** `print` shows a second heading line with the units when a column has one. Frames
    without units print as before. `describe` is a compile error on a frame with such a column: its
    result puts a count, a mean and a minimum in one column, and a count has no unit.

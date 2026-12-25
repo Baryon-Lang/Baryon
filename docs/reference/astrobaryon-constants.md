@@ -93,6 +93,9 @@ last bit.
 A constant costs nothing when the program runs: the compiler computes it, and the compiled
 program holds one `f64` for it ([Constants with units](units.md#constants-with-units)).
 
+Plain numbers without units, with the names of `scipy.constants`, are the module
+[`constants`](constants.md).
+
 ## For AstroPy users
 
 | AstroPy | Baryon |
@@ -100,8 +103,8 @@ program holds one `f64` for it ([Constants with units](units.md#constants-with-u
 | `from astropy import constants as const` | `from astrobaryon import constants as const` |
 | `const.G`, `const.c.to(u.km / u.s)`, `const.c.value`, `const.c.unit` | The same |
 | `print(const.G)`, the constant's name, value, uncertainty, unit and reference on five lines | One line, as AstroPy prints `u.Quantity(const.G)`: `6.6743e-11 m3 / (kg s2)`; the table above gives each name and source |
-| `const.G.uncertainty`, `const.G.name`, `const.G.reference` | Not yet: a constant is a quantity, with no fields of its own |
+| `const.G.uncertainty`, `const.G.name`, `const.G.reference` | Coming: a constant is a quantity, with no fields of its own |
 | `const.e.si`, `const.e.esu`, `const.e.gauss` | `const.e`, in coulombs; the CGS charges are not yet in the module |
 | `const.G.cgs`, `const.G.si` | The same |
 | `const.alpha` | The same, a plain number |
-| `astropy.constants.codata2018`, `iau2012` and the other versions, and the `astropy.physical_constants` setting | Not yet: the module holds AstroPy 8.0.2's defaults only |
+| `astropy.constants.codata2018`, `iau2012` and the other versions, and the `astropy.physical_constants` setting | Coming: the module holds AstroPy 8.0.2's defaults only |

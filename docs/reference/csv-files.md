@@ -59,7 +59,7 @@ def main() -> Raises[None, OSError | ValueError]:
   above, is skipped. When a name is in the header twice, the first column is read.
 - **A field's type says how its cells are read.** The reader has the floats `f64` and `f32`,
   every whole number type from `i8` to `u64`, `bool` and `str`, and each of them with
-  `| None`.
+  `| None`. It also has [`datetime`](dataframes.md#columns-of-dates), without `| None` yet.
 
   | Field | A cell holds |
   | --- | --- |
@@ -69,6 +69,7 @@ def main() -> Raises[None, OSError | ValueError]:
   | `i8`, `i16`, `i32`, `u8`, `u16`, `u32`, `u64` | the same, within the type's range: `-128` to `127` for an `i8`, `0` to `18446744073709551615` for a `u64` |
   | `bool` | `True` or `False`, in that case, all lower case or all upper case |
   | `str` | any text, kept as it is |
+  | `datetime` | a date as `datetime.fromisoformat` reads it, `2026-01-15`, `2026-01-15 14:00:30.25` or `2026-01-15T14:00Z`, with spaces around it allowed |
 
 - **An empty cell is `None`** in a column whose field is a `T | None`, a
   [missing value](missing-values-in-frames.md). In a column of `f64` it is NaN, as pandas
@@ -131,6 +132,10 @@ The writer has columns of `f64` and `f32`, of every whole number type, of `bool`
 `str`, and each of them with `| None`. A column of another type, such as complex numbers, is
 a compile error that names it.
 
+A column of `datetime` is written as `print` shows it: every row as `2026-01-15`, or with the time
+when one of them is not midnight. A column of `timedelta` is not written: divide it by a unit,
+`df.assign(hours=df.gap / timedelta(hours=1))`.
+
 An `f32` is written as NumPy writes one, which is what pandas writes: the fewest digits that
 read back as the same `f32`, in scientific form from a million up, `1.2345675e+06`, where
 `print` keeps `1234567.5`.
@@ -149,10 +154,14 @@ Both functions take the path first. These keywords are built so far:
 | `na_values=` | `read_csv` | More cells to read as missing: a `str` or a `list[str]` | none |
 | `skiprows=` | `read_csv` | How many lines to pass over before the header: an `int` | `0` |
 | `nrows=` | `read_csv` | How many rows to read at most: an `int` | every row |
+| `comment=` | `read_csv` | The character that starts a comment, which runs to the end of its line | none |
+| `thousands=` | `read_csv` | The character between the thousands of a number, as in `1,234` | none |
+| `decimal=` | `read_csv` | The decimal mark of a number | `"."` |
 | `columns=` | `read_csv` | The file's name for a field: a dict, `{"date": "date.utc"}` | each field's own name |
 | `na_rep=` | `to_csv` | The text written for a missing value: a `str` | `""` |
 | `header=` | `to_csv` | Whether the header row is written: a `bool` | `True` |
 | `columns=` | `to_csv` | The columns to write, in this order: a list of names, written out | every column |
+| `index=False` | `to_csv` | Nothing: a frame has no index to write. `index=True` is a compile error | `False` |
 
 ```python
 def main() -> Raises[None, OSError | ValueError]:
@@ -231,6 +240,59 @@ Any other keyword is a compile error that names it, never ignored. `usecols=`, `
 and `header=` and `names=` of `read_csv` are among them, by the chief designer's choice:
 the schema chooses the columns read, and a frame has no index to write.
 
+### Comments and the marks of numbers
+
+Instruments write notes into their files, and much of the world writes 18437.5 as `18.437,50`.
+With `sales.csv` holding
+
+```text
+# exported 2026-12-01
+shop;units;income
+Köln;1.250;18.437,50
+Jena;980;12.004,25  # estimated
+Ulm;1.004;
+```
+
+three keywords say what the file's characters mean:
+
+```python
+class Sale(Struct):
+    shop: str
+    units: i64
+    income: f64 | None
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    sales: DataFrame[Sale] = DataFrame.read_csv(
+        "sales.csv", sep=";", comment="#", thousands=".", decimal=","
+    )
+    print(sales)
+    print(sales.income.sum())
+```
+
+```text
+   shop  units    income
+0  Köln   1250   18437.5
+1  Jena    980  12004.25
+2   Ulm   1004      <NA>
+30441.75
+```
+
+- **`comment` ends a line.** Everything from the character to the end of its line is left out. A
+  line that holds nothing else is skipped as a blank one is, before the header too. The character
+  is text inside a cell in quotes, and right after a closing quote, `"a"#b`, as in pandas.
+  `skiprows` counts lines before any comment is taken out.
+- **`thousands` and `decimal` are for columns of numbers.** A column of `str` keeps its cells as
+  the file has them.
+- **A separator stands between two digits, before the decimal mark.** `1,,2`, `1,234,` and
+  `0.123,4` with `thousands=","` raise `ValueError` with the cell as the file has it, and so does
+  `1.5` with `decimal=","` alone. How many digits stand between two separators is not checked, as
+  in pandas: `1,2,3` is 123.
+- **Each is one mark of punctuation, written out**, or a space for `thousands`. A quote, a
+  backslash, a sign, a letter and a digit are compile errors. So are two of the three that are the
+  same character, and a `comment` that is also the `sep`. A file that writes `1.234` for a
+  thousand therefore needs `decimal=","` beside `thousands="."`.
+
 ## Errors
 
 `DataFrame.read_csv` can fail in two ways, and the function that calls it handles both or
@@ -243,8 +305,9 @@ alone, when the file cannot be made or written.
 
   | The file | `message` |
   | --- | --- |
-  | has no column a field names | `trades.csv: the header has no column 'volume'` |
+  | has no column a field names | `trades.csv: the header has no column 'volume'; it has symbol, price` |
   | holds a cell that is not a value of its field's type | `column 'volume', row 2: could not read '1e3' as i64` |
+  | holds a word that pandas reads as missing, such as `NA` or `null` | ``column 'volume', row 2: could not read 'NA' as i64; `na_values=["NA"]` reads it as missing`` |
   | holds a number outside the range of its field's type | `column 'lots', row 2: could not read '70000' as i16` |
   | has an empty cell where the field has no `None` | `column 'volume', row 2: the cell is empty, and the column's type has no None` |
   | has a row with more cells than the header | `trades.csv: expected 4 fields in row 2, saw 5` |
@@ -256,22 +319,31 @@ alone, when the file cannot be made or written.
 ## Cost
 
 The whole file is held in memory while its columns are built, with 16 bytes more for each
-cell of a column the schema names, and all of that is freed before `read_csv` returns. The
+cell of a column the schema names and 24 for one of `f64`, and all of that is freed before
+`read_csv` returns. The
 columns it gives are as large as the same columns built any other way. A column of `f32` or
 of a whole number type narrower than `i64` is read as `f64` or `i64` first, 8 bytes for each
 cell, and narrowed.
 
-A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs,
-and gives the same frame or the same error, naming the same row, as one read in order. Ten
-million rows of an `i64` and two `f64`, 424 MB, take 0.59 s on a machine with 4 cores and 1.8 s
-on one of them, where pandas 3.1.2 takes 0.20 s and 0.72 s. Three things keep part of the work
-on one core:
+A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs, and
+gives the same frame or the same error, naming the same row, as one read in order. Ten million rows
+of an `i64` and two `f64`, 424 MB, take 0.42 s on a machine with 4 cores and 1.3 s on one of them,
+where pandas 3.1.2 takes 0.28 s and 1.1 s. The cells of a column of `f64` or `i64` become numbers
+as they are found, so the file's bytes are passed over once for all such columns. The columns of
+other types, and a file read with `nrows=`, `na_values=`, `thousands=` or `decimal=`, are read after
+the cells are found, one column at a time. A million orders of eight columns, three of them of
+`str`, 60 MB, take 0.12 s and 0.37 s, where pandas takes 0.07 s and 0.19 s. Two things keep part of
+the work on one core:
 
-- the bytes of a column of `str` are put together there;
 - a file with a double quote written twice inside a quoted field, `"a ""b"" c"`, or with many
   quotes inside unquoted ones, `24" monitor`, has its rows found there, and so has one read with
   `nrows=`;
 - a file that is not all ASCII is checked to be UTF-8 there.
+
+`comment=` costs one more pass over the file, on one core. `thousands=` and `decimal=` copy the
+cells of each column of numbers, on every core. A file of a million rows with all three takes
+0.12 s on the same 4 cores and 0.24 s on one of them, where pandas takes 0.16 s. A file read
+without them costs what it did before they were there.
 
 `to_csv` builds the text of every cell before it writes the first, and frees it all before
 it returns. Writing the same million rows
@@ -290,20 +362,27 @@ took 2.5 s, where pandas took 2.0 s.
   field `str | None` to get `None`, as pandas's missing value is read here.
 - **An `i64` cell is a whole number.** pandas reads `1.0` into an `int64` column; here it is
   an error, as is a `bool` cell written `1`, `0`, `yes` or `no`.
+- **Dates need no `parse_dates=`.** The field's type, `datetime`, says that a column holds them, and
+  the reader takes ISO 8601 dates only. Read any other form, such as `01/15/2026`, as `str` and
+  convert each with [`datetime.strptime`](datetime.md).
 - **A number too large for its column is an error.** Given `dtype="int16"`, pandas reads
   `70000` as 4464, the low 16 bits. Here it is a `ValueError` that names the cell.
 - **The schema chooses the columns.** pandas has `usecols=` for reading some of them. Here a
   column the schema does not name is skipped, and one it names that the file lacks is an
   error.
+- **A comment may have spaces before it.** A line such as `  # note` is skipped with
+  `comment="#"`. pandas makes a row of it, whose first cell is the spaces.
+- **A thousands separator has a digit on each side.** pandas reads `1,,2` and `1,234,` into a
+  column of whole numbers as 12 and 1234. Here both are errors.
 - **Some keywords only**, listed under [Keywords](#keywords). `header=` and `names=` of
   `read_csv`, `usecols=` and the rest are compile errors that name the keyword, never
-  ignored. The same holds for `to_csv`: `index=`, `float_format=` and the rest.
+  ignored. The same holds for `to_csv`: `float_format=` and the rest.
 - **`to_csv` writes no index column.** pandas writes its row index as a first column unless
   `index=False` is given. A frame has no index here, so the file is the one pandas writes
-  with `index=False`.
+  with `index=False`, which may be written here too.
 - **`to_csv` needs a path.** In pandas, `df.to_csv()` with no path gives the text back.
 
-## Not built yet
+## Coming
 
 - The keywords of `pandas.read_csv` and of `to_csv` other than those under
   [Keywords](#keywords) (roadmap 3.14.4.2).
@@ -311,8 +390,8 @@ took 2.5 s, where pandas took 2.0 s.
 
 ## Rows as text: the `csv` module
 
-`import csv` gives the reading half of Python's module of the same name (roadmap 1.7.93), for a
-program that wants the cells as they stand, or a file whose rows have no fixed columns. Where the
+`import csv` gives the readers and writers of Python's module of the same name (roadmap 1.7.93), for
+a program that wants the cells as they stand, or a file whose rows have no fixed columns. Where the
 columns have types, `DataFrame.read_csv` is shorter and far faster.
 
 ```python
@@ -344,9 +423,13 @@ def main() -> Raises[None, OSError | ValueError | StopIteration]:
   `delimiter=" ", skipinitialspace=True`.
 - Quotes are read as Python reads them. A cell in quotes may hold the delimiter, a line end, and a
   quote written twice; a quote inside a bare cell is a character like any other.
-- A reader is an [iterator](syntax.md#iterators): a `for` loop, a comprehension such as
-  `rows = [row for row in csv.reader(f)]`, and `next(rows)` take its rows. `reader.line_num` counts
-  the lines read so far, and `DictReader(f).fieldnames` holds the names.
+- Line ends are read as `"\n"`, inside quotes too. To keep those of a quoted cell as they are, open
+  the file with `newline=""`, as Python programs do.
+- `csv.reader` gives a `csv.Reader`, and `csv.writer` below a `csv.Writer`. A function that reads
+  or writes with one takes it as `rows: InOut[csv.Reader]`, since each row moves it on. A reader is
+  an [iterator](syntax.md#iterators): a `for` loop, a comprehension such
+  as `rows = [row for row in csv.reader(f)]`, and `next(rows)` take its rows. `reader.line_num`
+  counts the lines read so far, and `DictReader(f).fieldnames` holds the names.
 
 **Cost.** The rest of the file is read into memory when the reader is made. Then each row costs one
 `split` of its line, or a few when it has quotes. A file of a million rows and 44 MB takes about as
@@ -354,13 +437,81 @@ long as Python's reader takes, half a second.
 
 **Differences from Python.**
 
-- `open` has no `newline=`: leave it out. Every line end is read as `"\n"`, inside quotes too.
 - The file is read when the reader is made, not row by row, so `f` is at its end afterwards and the
   reader may be used after the `with` block. An error in reading is an `OSError` of the call.
 - A `DictReader` row with fewer cells than names has no entry for the names left over, where Python
   stores `None`: `row.get(name)` is `None` in both, and `row[name]` panics here. The cells after the
   last name are left out, where Python keeps them under the key `None`.
 - `DictReader` of an empty file has no names, `[]`, where Python has `None`.
-- `csv.writer` and `csv.DictWriter` are not built: a struct cannot hold a file it does not own.
-  Write each row with `f.write(",".join(cells) + "\n")`, or a table with `df.to_csv(path)`, which
-  puts quotes around the cells that need them. Dialects are not built either.
+- Dialects are not built, for the readers or the [writers](#writing-rows).
+
+### Writing rows
+
+`csv.writer` writes rows to a file, and `csv.DictWriter` writes dicts whose keys name the columns
+(roadmap 1.7.110). The bytes are the ones Python's module writes. For a table with typed columns,
+`df.to_csv(path)` is shorter.
+
+```python
+import csv
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    names = ["Vega", "Alpha Centauri, A"]
+    masses = [2.1, 1.1]
+    with open("stars.csv", "w", newline="") as f:
+        rows = csv.writer(f)
+        rows.writerow(["name", "mass"])
+        for name, mass in zip(names, masses):
+            rows.writerow([name, mass])
+        rows.writerows([("Sun", 1), ("Sirius", None)])
+
+    with open("notes.csv", "w", newline="") as f:
+        notes = csv.DictWriter(f, fieldnames=["name", "mass", "note"], restval="-")
+        notes.writeheader()
+        notes.writerow({"name": "Vega", "mass": 2.1})
+```
+
+```text
+name,mass
+Vega,2.1
+"Alpha Centauri, A",1.1
+Sun,1
+Sirius,
+```
+
+```text
+name,mass,note
+Vega,2.1,-
+```
+
+| Call | Writes |
+| --- | --- |
+| `writer.writerow(row)` | One line; it gives the number of characters written |
+| `writer.writerows(rows)` | One line for each row |
+| `dict_writer.writeheader()` | The names |
+| `dict_writer.writerow(row)` | The row's cells in the order of the names, and `restval`, `""` unless given, for a name the row lacks. A key that is not a name raises `ValueError` |
+| `dict_writer.writerows(rows)` | One line for each `dict` |
+
+- **A row may mix types.** A list, a tuple or a dict written in the call takes text, numbers, `bool`
+  and `None`, an empty cell, though a list anywhere else has one type of item. A cell is written as
+  `str` writes the value. The variables in a row are only read, so they stay usable.
+- **Other rows** are a list, a tuple or an array of one dimension that holds such cells, or what
+  `zip`, `range` or a `dict`'s `keys()`, `values()` or `items()` gives. `writerows` takes a list,
+  a tuple or a comprehension of rows, and the same calls. `DictWriter` takes a `dict[str, str]`
+  when the row is not written in the call.
+- **Text is quoted only where it must be**: a cell that holds the delimiter, a quote or a line end,
+  and a row of one empty cell. `quoting=csv.QUOTE_ALL` puts quotes around every cell.
+- The keywords are `delimiter=","` and `quotechar='"'`, one character each,
+  `lineterminator="\r\n"` and `quoting=csv.QUOTE_MINIMAL`.
+- **The file stays the program's.** It may write to the file between two rows, and closes it. A row
+  written after that raises `OSError`. `csv.writer(sys.stdout)` prints rows.
+- Python programs open the file with `newline=""`, and may do so here. It changes nothing in
+  [writing](files-and-processes.md#text-files), where a line end is always written as it is.
+
+**Cost.** Each row is put together as one text, then goes into the file's buffer. A million rows of
+two numbers and a word take 0.5 s in a release build, where Python 3.13 takes 0.7 s. `writerows`
+makes the text of every row that is not a `list[str]` before it writes the first, so for rows
+that nearly fill the memory, call `writerow` in a loop.
+
+**Not built:** dialects, `escapechar=`, `doublequote=`, `extrasaction=` and the other values of
+`quoting=`; the error names the keyword.

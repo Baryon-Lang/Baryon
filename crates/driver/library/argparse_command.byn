@@ -28,12 +28,15 @@ def fail(arguments: list[Argument], message: str):
     sys.exit(2)
 
 
-def command_line(description: str, arguments: list[Argument]) -> dict[str, list[str]]:
+def command_line(
+    description: str, arguments: list[Argument], args: list[str] | None = None
+) -> dict[str, list[str]]:
     """The texts the program's command line gives each of `arguments`, by field name, read
-    from `sys.argv`. `--help` prints the help, with `description` below the usage line, and
-    exits; an error is reported by `fail`. Arguments left out have no key."""
+    from `args`, or from `sys.argv` without them. `--help` prints the help, with `description`
+    below the usage line, and exits; an error is reported by `fail`. Arguments left out have no
+    key."""
     try:
-        parsed = parse(arguments, sys.argv[1:])
+        parsed = parse(arguments, sys.argv[1:] if args is None else args.copy())
         if parsed.help:
             print(format_help(program_name(), description, arguments, width()), end="")
             sys.exit(0)

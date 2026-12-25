@@ -1,16 +1,22 @@
 """Grids of coordinates and interpolation between points: `Array.indices`, `Array.meshgrid` and
-`Array.interp`, NumPy's functions of the same names (roadmap 4.7.52, decision 0069).
+`Array.interp`, NumPy's functions of the same names (roadmap 4.7.52, decision 0069), and
+`Array.geomspace` (roadmap 1.14.65).
 
 Programs call them through `Array`, and none can import this file. The checker sends each call
 to the function here that fits, as for those of `arrays`.
 """
 
+from arrays import logspace
+from math import log10
 
-def indices[T: Number](shape: tuple[int, int], dtype: type[T]) -> tuple[Array[T, 2], Array[T, 2]]:
+
+def indices[T: Number](
+    dimensions: tuple[int, int], dtype: type[T],
+) -> tuple[Array[T, 2], Array[T, 2]]:
     """`Array.indices((rows, columns), dtype)`: the row and the column of each element of an array
     of that shape, two arrays of `dtype`, as `numpy.indices` gives. The columns are an image's
     `x` and the rows its `y`. Cost: two new arrays of the shape."""
-    rows, columns = shape
+    rows, columns = dimensions
     i_of: Array[T, 2] = Array.zeros((rows, columns), T)
     j_of: Array[T, 2] = Array.zeros((rows, columns), T)
     for i in range(rows):
@@ -20,9 +26,9 @@ def indices[T: Number](shape: tuple[int, int], dtype: type[T]) -> tuple[Array[T,
     return i_of, j_of
 
 
-def indices(shape: tuple[int, int]) -> tuple[Array[int, 2], Array[int, 2]]:
+def indices(dimensions: tuple[int, int]) -> tuple[Array[int, 2], Array[int, 2]]:
     """`Array.indices((rows, columns))`: whole numbers, as NumPy gives without a `dtype`."""
-    return indices(shape, int)
+    return indices(dimensions, int)
 
 
 def meshgrid[T: Number](
@@ -157,3 +163,46 @@ def interp(
 ) -> f64:
     """`Array.interp(x, xp, fp)` at one number, as `numpy.interp` gives a number for a number."""
     return interp(Array([x]), xp, fp, left, right, period)[0]
+
+
+def geomspace(
+    start: f64, stop: f64, num: int = 50, endpoint: bool = True
+) -> Array[f64, 1]:
+    """`Array.geomspace(start, stop, num)`: `num` numbers from `start` to `stop`, each the same
+    multiple of the one before, as `numpy.geomspace`. `Array.logspace` takes the powers of ten, and
+    this the ends themselves, which come out exactly. Both ends lie on one side of 0; panics
+    otherwise."""
+    assert start != 0.0 and stop != 0.0, "Geometric sequence cannot include zero"
+    assert (start > 0.0) == (stop > 0.0), (
+        f"Geometric sequence cannot go from {start} to {stop}, past zero"
+    )
+    sign = 1.0 if start > 0.0 else -1.0
+    result = logspace(log10(abs(start)), log10(abs(stop)), num, endpoint)
+    for i in range(num):
+        result[i] = sign * result[i]
+    if num > 0:
+        result[0] = start
+    if num > 1 and endpoint:
+        result[num - 1] = stop
+    return result
+
+
+def geomspace(
+    start: int, stop: int, num: int = 50, endpoint: bool = True
+) -> Array[f64, 1]:
+    """`Array.geomspace` between two whole numbers."""
+    return geomspace(f64(start), f64(stop), num, endpoint)
+
+
+def geomspace(
+    start: int, stop: f64, num: int = 50, endpoint: bool = True
+) -> Array[f64, 1]:
+    """`Array.geomspace` from a whole number to a float."""
+    return geomspace(f64(start), stop, num, endpoint)
+
+
+def geomspace(
+    start: f64, stop: int, num: int = 50, endpoint: bool = True
+) -> Array[f64, 1]:
+    """`Array.geomspace` from a float to a whole number."""
+    return geomspace(start, f64(stop), num, endpoint)

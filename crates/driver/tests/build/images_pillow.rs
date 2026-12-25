@@ -1,5 +1,6 @@
-//! `images.ImageFilter`, `images.ImageOps`, `images.ImageEnhance` and `images.ImageChops` (roadmap
-//! 4.8.39), and the methods of `Image` that go with them (4.8.38).
+//! `images.ImageFilter`, `images.ImageOps`, `images.ImageEnhance`, `images.ImageChops` and
+//! `images.ImageStat` (roadmap 4.8.39 and 4.8.59), and the methods of `Image` that go with them
+//! (4.8.38 and 4.8.59).
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -17,6 +18,33 @@ fn filters_and_tools_are_pillows() -> io::Result<()> {
     Ok(())
 }
 
+/// The methods that everyday scripts use, `ImageStat` and shapes in colours of numbers give Pillow's
+/// results on pictures of noise.
+#[test]
+fn everyday_methods_are_pillows() -> io::Result<()> {
+    let found = printed(
+        "images-pillow-methods",
+        include_str!("../fixtures/images/pillow_methods.byn"),
+        &[],
+    )?;
+    let expected = include_str!("../fixtures/images/pillow_methods.txt");
+    assert_eq!(found, expected);
+    Ok(())
+}
+
+/// The same methods work on 16 bits, floats and palettes, and refuse what makes no sense.
+#[test]
+fn everyday_methods_take_every_depth_and_refuse_mistakes() -> io::Result<()> {
+    let found = printed(
+        "images-pillow-methods-deep",
+        include_str!("../fixtures/images/pillow_methods_deep.byn"),
+        &[],
+    )?;
+    let expected = include_str!("../fixtures/images/pillow_methods_deep.txt");
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// 16 bits and floats give what 8 bits give, to the rounding, every error is raised, and a filter
 /// of the program's own works.
 #[test]
@@ -30,15 +58,36 @@ fn every_depth_agrees_and_mistakes_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// A picture is opened and saved by a `Path` as by text, with the same errors (roadmap 4.8.57).
+#[test]
+fn a_path_names_a_file() -> io::Result<()> {
+    let found = printed(
+        "images-path-names",
+        include_str!("../fixtures/images/path_names.byn"),
+        &[],
+    )?;
+    assert_eq!(found, PATH_NAMES);
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_pillow_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-pillow",
         include_str!("../../../../docs/reference/image-pillow.md"),
-        3,
+        4,
     )
 }
+
+/// What `path_names.byn` prints.
+const PATH_NAMES: &str = "\
+(8, 6) RGB PNG
+JPEG
+2
+shots/none.png
+unknown file extension: .what
+";
 
 /// What `pillow_deep.byn` prints: how far 16 bits and floats are from 8 bits, in steps of 8 bits,
 /// then the errors.

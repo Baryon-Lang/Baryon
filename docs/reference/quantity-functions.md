@@ -86,6 +86,8 @@ Besides [those that keep the unit](units.md#members-of-a-quantity):
 | `q.clip(low, high)` | The same unit; the bounds are quantities and convert |
 | `q.round(digits)`, `q.unique()` | The same unit |
 | `q.fill(value)` | Sets every element to a quantity, which converts |
+| `q.dropna()`, `q.fillna(value)` | The same unit, without the elements that are NaN or with a quantity, which converts, in their place |
+| `q.isna()`, `q.notna()` | `bool`s: which elements are NaN, and which are not |
 | `q.argsort()`, `q.nunique()` | Plain integers |
 
 ## SI, CGS and base units
@@ -97,22 +99,68 @@ Besides [those that keep the unit](units.md#members-of-a-quantity):
 | `q.decompose()`, `u.Ry.decompose()` | In base units: `m`, `s`, `kg`, `A`, `K`, `mol`, `cd`, `rad` |
 | `u.pc.to(u.m)`, `u.h.to(u.s, 2.0)` | The number a unit is worth in another, times a value or an array |
 | `u.m.is_equivalent(u.pc)` | Whether the two are of one kind |
-| `u.m.physical_type` | The kind by name, `"length"`, or `"unknown"` |
+| `u.J == u.N * u.m`, `q.unit != u.m` | Whether one of each is the same amount, as AstroPy compares units |
+| `u.m.physical_type` | The [kind](#the-kind-of-a-unit) of thing it measures: `length` |
 
 An electric unit has no CGS form, since AstroPy keeps three CGS systems for charge; asking for one
 is a compile error.
+
+### The kind of a unit
+
+`unit.physical_type` is AstroPy's `PhysicalType`. A kind may have several names, and equals each:
+
+```python
+energy = u.J.physical_type
+print(energy)                                       # energy/torque/work
+print(energy == "energy", energy == "work")         # True True
+print("torque" in energy, len(energy))              # True 3
+print(energy == (u.N * u.m).physical_type)          # True
+```
+
+A `for` loop over it gives each name. A kind AstroPy has no name for is `unknown`, and two of
+those are equal when their units are of one kind. `str(energy)`, or an f-string, makes it a
+`str`. `u.get_physical_type(unit)` is not built: write `unit.physical_type`, or
+`q.unit.physical_type` for a quantity.
 
 ## Units and quantities as text
 
 | Form | Example |
 | --- | --- |
 | `unit.to_string(format)` | `"generic"`, `"console"`, `"unicode"`, `"latex"` or `"latex_inline"`, with `fraction=False`, `"inline"` or `"multiline"` |
+| `unit.to_string("fits")` | `erg s-1 cm-2`, as a FITS header holds it. `ValueError` for a unit FITS cannot write |
 | `q.to_string(format="latex", precision=4)` | `$1.248 \times 10^{12} \; \mathrm{\frac{pc}{Myr}}$` |
 | `f"{unit:unicode}"`, `f"{q:latex}"` | The same formats in an f-string; a quantity takes `latex` and `latex_inline` |
 | `f"{q:.2f}"` | The number so, then the unit: `2.35 km` |
 | `f"{q:>20s}"`, `f"{unit:>20}"` | The whole text padded |
 
 The text of a unit is made when compiling, so writing one costs nothing but the copy.
+
+The FITS standard has its own list of units and lets a header hold no number but a power of ten,
+so `to_string("fits")` turns a bar into `10**5 Pa` and raises `ValueError` for a week, which is 7
+days. Its text is what the `BUNIT` card of an image wants:
+
+```python
+from astrobaryon import units as u
+import fits
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    flux = 2.5 * u.mJy
+    header = fits.Header()
+    header["BUNIT"] = flux.unit.to_string("fits")
+    unit: str = header["BUNIT"]
+    print(unit)
+    print((u.erg / u.s / u.cm**2).to_string("fits"))
+    print(u.bar.to_string("fits"))
+```
+
+```text
+mJy
+erg s-1 cm-2
+10**5 Pa
+```
+
+This text is made when the program runs, in about a microsecond.
 
 ## Where the answers differ from AstroPy's
 
@@ -129,14 +177,15 @@ The text of a unit is made when compiling, so writing one costs nothing but the 
   one run to the next.
 - **`numbers.dot(q)`**, a plain array times a quantity, keeps the unit, which AstroPy drops.
 
-## Not built yet
+## Coming
 
 - `prod`: its unit depends on how many elements the array holds when the program runs.
-- `decompose(bases=...)`, `represents`, `u.Quantity(...)`, `repr(q)` in AstroPy's form,
-  `u.Unit("km / s")` in a program, `u.imperial`, and `def_unit` inside a function.
+- `find_equivalent_units`, `compose`, `to_system`, `get_converter`, `get_physical_type`, arithmetic
+  on a `physical_type`, and `<` between two units.
+- `decompose(bases=...)`, `represents`, and `repr(q)` in AstroPy's form.
 - `q << u.km`, and comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity
   and NaN alone: write `q > 0.0 * u.km`, or `q.value > 0`.
-- The formats `fits`, `vounit`, `cds` and `ogip` of `to_string`, `precision=` without a format, and
+- The formats `vounit`, `cds` and `ogip` of `to_string`, `precision=` without a format, and
   an array as LaTeX.
 
 The tests run the program above and 150 more lines, whose results AstroPy 8.0.3 gave, and compare

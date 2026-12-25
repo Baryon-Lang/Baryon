@@ -9,11 +9,14 @@ use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
 impl Builder<'_> {
-    /// The call `node` of `Array.concatenate`, `Array.stack`, `Array.vstack` or `Array.hstack`,
-    /// the function `function`, into `place`. `arguments` are the list or tuple of the arrays
+    /// The call `node` of `Array.concatenate`, `Array.stack`, `Array.vstack`, `Array.hstack` or
+    /// `Array.column_stack`, or of `Array` itself on arrays written out, which is `stack`: the
+    /// function `function`, into `place`. `arguments` are the list or tuple of the arrays
     /// written out, and then the constant axis argument, if one is given; the axis is 0 when none
     /// is. `vstack` stacks rank-1 arrays as the rows of a matrix and joins others along axis 0,
     /// and `hstack` joins rank-1 arrays along axis 0 and others along axis 1 (roadmap 1.14.30).
+    /// `column_stack` stacks rank-1 arrays as the columns of a matrix and joins others along
+    /// axis 1 (roadmap 1.14.32).
     ///
     /// `concatenate` allocates an array whose length along the axis is the sum of the arrays'
     /// and copies each array after the one before along it. `stack` allocates an array with a
@@ -36,13 +39,13 @@ impl Builder<'_> {
         let row = items
             .first()
             .is_some_and(|&item| self.rank(self.ty(item)) == 1);
-        let stack = function == "stack" || (function == "vstack" && row);
+        let stack = function == "stack" || (matches!(function, "vstack" | "column_stack") && row);
         let axis = match arguments.get(1) {
             Some(&axis) => match self.axis_position(axis, self.rank(ty)) {
                 Some(axis) => axis as usize,
                 None => return,
             },
-            None => usize::from(function == "hstack" && !row),
+            None => usize::from(function == "column_stack" || (function == "hstack" && !row)),
         };
         let sources: Vec<Place> = items.iter().map(|&item| self.borrow(item)).collect();
         let lengths: Vec<Vec<Local>> = items

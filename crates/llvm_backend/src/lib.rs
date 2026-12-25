@@ -21,7 +21,8 @@
 //!   else refers to it during the call, which is what lets LLVM vectorize without overlap tests.
 //!   Both pointers are also `dereferenceable` for the value's size, at its alignment, so LLVM
 //!   reads an array's element pointer and strides once before a loop rather than on every
-//!   element (roadmap 3.3.3).
+//!   element (roadmap 3.3.3), and `nocapture`, so it does the same in a function that calls
+//!   itself (roadmap 2.34).
 //! - **Checks panic through the runtime.** A failed [`Assert`](mir::TerminatorKind::Assert), or
 //!   a conversion that loses its value (language reference, "Conversions"), branches to a block
 //!   of its own that calls the runtime's panic function (decision 0021) with the message and the
@@ -184,10 +185,12 @@ mod function;
 mod functions_of_eight;
 mod helpers;
 mod independent;
+mod large_fixed;
 mod late_checks;
 mod late_loops;
 mod late_narrowing;
 mod late_replay;
+mod library_parts;
 mod linkage;
 mod list;
 mod literal;
@@ -209,6 +212,7 @@ mod process;
 mod random;
 mod rounded;
 mod rvalue;
+mod second_calls;
 mod shown;
 mod sort;
 mod split;
@@ -222,6 +226,7 @@ mod tested_memory;
 mod tested_sums;
 mod text;
 mod text_arrays;
+mod trail;
 mod ty;
 mod unchanging;
 mod unions;
@@ -324,11 +329,7 @@ impl fmt::Display for Unsupported {
         if self.whole {
             return formatter.write_str(&self.what);
         }
-        write!(
-            formatter,
-            "the LLVM backend does not compile {} yet",
-            self.what
-        )
+        write!(formatter, "the compiler cannot handle {} yet", self.what)
     }
 }
 

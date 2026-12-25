@@ -1,6 +1,6 @@
 """Records what Photutils' `PSFPhotometry` gives, for the Baryon test to check against.
 
-Run with Python 3.13, NumPy 2, SciPy 1.18, AstroPy 8.0.3 and Photutils 3.1.1:
+Run with Python 3.13, NumPy 2, SciPy 1.18, AstroPy 8.0.3 and Photutils 3.2.0:
 `python record.py > photometry.txt`. Each case is ten lines: its name, model and options; the
 model's parameters; the parameters that are free; the image; the mask; the errors; the starting
 table, a column after another; the results, likewise; the other free parameters' values and
@@ -36,8 +36,8 @@ from photutils.psf import _components, functional_models
 SEED = 4713
 COLUMNS = (
     "id", "group_id", "group_size", "local_bkg", "x_init", "y_init", "flux_init", "x_fit", "y_fit",
-    "flux_fit", "x_err", "y_err", "flux_err", "n_pixels_fit", "qfit", "cfit", "reduced_chi2",
-    "flags",
+    "flux_fit", "x_err", "y_err", "flux_err", "position_err_covariance_xy", "n_pixels_fit", "qfit",
+    "cfit", "reduced_chi2", "flags",
 )
 STARTS = ("x", "y", "flux", "id", "group_id", "local_bkg", "fwhm")
 OPTIONS = {
@@ -84,7 +84,8 @@ def baryon_erf():
     names = {"_erf_small", "_erfc_middle", "erf"}
     parsed = ast.parse(path.read_text(encoding="utf-8"))
     parsed.body = [item for item in parsed.body if getattr(item, "name", None) in names]
-    scope = {"isnan": math.isnan, "nan": math.nan, "f64": float}
+    scope = {"isnan": math.isnan, "nan": math.nan, "f64": float,
+             "elementwise": lambda function: function}
     exec(compile(parsed, str(path), "exec"), scope)
     return np.vectorize(scope["erf"], otypes=[float])
 

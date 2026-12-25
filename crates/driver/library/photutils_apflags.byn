@@ -7,7 +7,9 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 
-def decode_aperture_flags(flags: int) -> Raises[list[str], ValueError]:
+def decode_aperture_flags(
+    flags: int, *, return_bit_values: Literal[False] = False
+) -> Raises[list[str], ValueError]:
     """The names of the flag bits set in `flags`, lowest bit first, as Photutils'
     `decode_aperture_flags`; `ValueError` for a negative value."""
     if flags < 0:
@@ -15,12 +17,50 @@ def decode_aperture_flags(flags: int) -> Raises[list[str], ValueError]:
     return flag_names(flags)
 
 
-def decode_aperture_flags(flags: Array[int, 1]) -> Raises[list[list[str]], ValueError]:
+def decode_aperture_flags(
+    flags: Array[int, 1], *, return_bit_values: Literal[False] = False
+) -> Raises[list[list[str]], ValueError]:
     """The names of the flag bits set in each of `flags`."""
     decoded: list[list[str]] = []
     for k in range(flags.shape[0]):
         decoded.append(decode_aperture_flags(flags[k]))
     return decoded
+
+
+def decode_aperture_flags(
+    flags: list[int], *, return_bit_values: Literal[False] = False
+) -> Raises[list[list[str]], ValueError]:
+    """The same for a list."""
+    return decode_aperture_flags(Array(flags))
+
+
+def decode_aperture_flags(
+    flags: int, *, return_bit_values: Literal[True]
+) -> Raises[list[int], ValueError]:
+    """The bits set in `flags`, lowest first, as powers of 2; `ValueError` for a negative value."""
+    return bits_of(flags)
+
+
+def decode_aperture_flags(
+    flags: Array[int, 1], *, return_bit_values: Literal[True]
+) -> Raises[list[list[int]], ValueError]:
+    """The bits set in each of `flags`."""
+    return [bits_of(flag) for flag in flags]
+
+
+def decode_aperture_flags(
+    flags: list[int], *, return_bit_values: Literal[True]
+) -> Raises[list[list[int]], ValueError]:
+    """The same for a list."""
+    return [bits_of(flag) for flag in flags]
+
+
+def bits_of(flags: int, count: int = 15) -> Raises[list[int], ValueError]:
+    """The bits set in `flags`, lowest first, of the `count` lowest there are, those of an aperture
+    unless given; `ValueError` for a negative value."""
+    if flags < 0:
+        raise ValueError("Flag value must be a nonnegative integer")
+    return [1 << k for k in range(count) if (flags >> k) & 1 != 0]
 
 
 def flag_names(flags: int) -> list[str]:

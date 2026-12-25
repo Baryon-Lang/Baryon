@@ -1,0 +1,75 @@
+"""What `estimate_sigma`, `denoise_wavelet` and `denoise_nl_means` of `images.analysis` (roadmap
+4.8.51) do with pictures without a pixel, NaN, infinity and settings that make no sense, one line
+each."""
+
+from math import inf, nan
+
+from images.analysis import denoise_nl_means, denoise_wavelet, estimate_sigma
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    empty: Array[f64, 2] = Array.zeros((0, 5))
+    pair: Array[f64, 3] = Array.ones((4, 5, 2))
+    bare: Array[f64, 3] = Array.zeros((4, 5, 0))
+    match case:
+        case 0:
+            estimate_sigma(empty)
+        case 1:
+            estimate_sigma(image * nan)
+        case 2:
+            denoise_wavelet(empty)
+        case 3:
+            denoise_wavelet(image / 0.0)
+        case 4:
+            denoise_wavelet(image, nan)
+        case 5:
+            denoise_wavelet(image, -1.0)
+        case 6:
+            denoise_wavelet(image, wavelet="sym9")
+        case 7:
+            denoise_wavelet(image, mode="medium")
+        case 8:
+            denoise_wavelet(image, method="Shrink")
+        case 9:
+            denoise_wavelet(image, wavelet_levels=-1)
+        case 10:
+            denoise_wavelet(pair, convert2ycbcr=True)
+        case 11:
+            denoise_nl_means(empty)
+        case 12:
+            denoise_nl_means(bare)
+        case 13:
+            denoise_nl_means(image * inf)
+        case 14:
+            denoise_nl_means(image, 1)
+        case 15:
+            denoise_nl_means(image, patch_distance=-1)
+        case 16:
+            denoise_nl_means(image, h=0.0)
+        case _:
+            denoise_nl_means(image, sigma=nan)
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((6, 7))
+    for i in range(6):
+        for j in range(7):
+            image[i, j] = f64((i * j) % 5) / 5.0
+    for case in range(18):
+        try:
+            refused(case, image)
+            print(case, "gave a result")
+        except ValueError as error:
+            print(case, error.message)
+
+    # What has a result all the same. Even ground stays as it is, where
+    # `denoise_wavelet` of scikit-image gives NaN.
+    even = image * 0.0 + 0.5
+    print(estimate_sigma(even) < 1.0e-15, abs(denoise_wavelet(even) - even).max() < 1.0e-15)
+    print(abs(denoise_wavelet(image, wavelet_levels=0) - image).max())
+    print(abs(denoise_wavelet(image, 0.0, wavelet_levels=62) - image).max() < 1.0e-12)
+    print(abs(denoise_wavelet(image, 1.0e149, mode="hard")).max() < 1.0)
+    print(abs(denoise_nl_means(image, patch_distance=0) - image).max() < 1.0e-15)
+    print(abs(denoise_nl_means(image, h=1.0e-100) - image).max() < 1.0e-15)
+    print(denoise_nl_means(image, 9, 20, 1.0e100, fast_mode=False).shape)

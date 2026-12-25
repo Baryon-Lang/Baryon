@@ -84,7 +84,7 @@ class EPSFBuilder(Struct):
     alias_passband: str | None  # `"auto"`, or None to keep every frequency
     passband: f64 | None  # the highest frequency kept, in place of the automatic one
     sigma_clip: SigmaClip | None  # what drops outliers, or None to drop none
-    centering: Centering  # how the model is centred
+    _centering: Centering  # how the model is centred
     center_accuracy: f64  # the shift of a star, in pixels, below which it has settled
     converged_fraction: f64  # the share of stars that must have settled
     fit_shape: str | None  # `"auto"`, or None to fit whole cutouts
@@ -123,8 +123,8 @@ class EPSFBuilder(Struct):
         if recentering_func not in centroids:
             raise ValueError(f"unknown recentering_func '{recentering_func}'")
         box = checked_box("recentering_boxsize", recentering_boxsize)
-        self.centering = Centering(recentering_func.copy(), box, recentering_maxiters)
-        warn_small_box(self.centering, self.oversampling)
+        self._centering = Centering(recentering_func.copy(), box, recentering_maxiters)
+        warn_small_box(self._centering, self.oversampling)
         checked_limits(passband, center_accuracy, converged_fraction, maxiters)
         self.smoothing_kernel = checked_name(
             smoothing_kernel, ["auto", "quartic", "quadratic"],
@@ -267,7 +267,7 @@ class EPSFBuilder(Struct):
                 alias_band(self.oversampling[1], self.passband, refine),
             ]
             image = without_aliases(image, self.oversampling, bands)
-        moved, _ = centered(image, self.oversampling, self.centering)
+        moved, _ = centered(image, self.oversampling, self._centering)
         return normalized(moved, self.oversampling)
 
     def _chosen(self, image: Array[f64, 2], limit: int) -> Raises[tuple[_Auto, bool], ValueError]:
@@ -333,7 +333,7 @@ class EPSFBuilder(Struct):
             fit_shape=run.state.auto.fit_shape,
             iteration_epsfs=[image.copy() for image in run.images],
             initial_epsf=None if from_nothing else initial.copy(),
-            iterations_made=[copied_iteration(row) for row in run.made],
+            _iterations_made=[copied_iteration(row) for row in run.made],
             center_asymmetry=asymmetry, nonuniform_phases=uneven,
         )
 

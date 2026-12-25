@@ -5,12 +5,15 @@ overflow nor lose digits to cancellation.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import copysign, exp, f64x2, fabs, floor, fmod, inf, isinf, isnan, log, log1p, nan
-from math import pi, pow
+from math import copysign, exp, f64x2, fabs, floor, fma, fmod, inf, isinf, isnan, log
+from math import log1p, nan, pi, pow, sqrt
 from special_common import HALF_LOG_TWO_PI, LARGEST_GAMMA, TWO_TO_600, TWO_TO_MINUS_600, is_integer
-from special_common import is_odd, sinpi, times_power_of_two
+from special_common import SQRT_TWO_PI, is_odd, sinpi, times_power_of_two
 from special_gamma import stirling, gamma, gammasgn, rgamma, gammaln, psi
 
+_WELL_INSIDE: Final = 100.0  # to this size of its argument Γ is within 1e156 and 1e-158
+_SMALLEST_BETA: Final = 1.0e-290  # from here to `_LARGEST_BETA` B(p, q) and its powers are normal
+_LARGEST_BETA: Final = 1.0e290
 _SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
 
 
@@ -80,6 +83,83 @@ def _beta_negative_integer(a: f64, b: f64) -> f64:
     return inf
 
 
+def _corrected_power(top: f64, total: f64, lost: f64, exponent: f64) -> f64:
+    """(`top` / (`total` + `lost`)) to the power `exponent`, for a quotient whose rounding the
+    exponent would magnify: the power of the rounded quotient x, times e^(ε `exponent`) with
+    x (1 + ε) the exact one, ε found by `fma`."""
+    ratio = top / total
+    off = (fma(-ratio, total, top) - ratio * lost) / top
+    return pow(ratio, exponent) * exp(off * exponent)
+
+
+def _positive_beta(a: f64, b: f64) -> f64:
+    """B(a, b) for `a` and `b` above 0. While Γ(a + b) is finite it is the product of the
+    gammas. Above, with p ≤ q the arguments and c = p + q, Stirling's formula leaves powers of
+    numbers below 1: √(2π c/(pq)) (p/c)^p (q/c)^q e^(S(p) + S(q) − S(c)) from p = 10 up, and
+    Γ(p) (q/c)^(q − ½) c^(−p) e^(p + S(q) − S(c)) below. Each power is corrected for the
+    rounding of its base, so the value is good to a few ULP at any size, where the exponential
+    of the logarithm costs an ULP for each unit of it."""
+    small = min(a, b)
+    large = max(a, b)
+    total = small + large
+    if total <= LARGEST_GAMMA:
+        return gamma(small) * (gamma(large) * _rgamma_of_sum(small, large))
+    if isinf(total):
+        # The value is below the smallest `f64` unless `small` is below 2.
+        return exp(betaln(small, large))
+    lost = rounding(small, large, total)
+    if small >= 10.0:
+        scale = SQRT_TWO_PI * sqrt(total / large / small)
+        rest = stirling(small) + stirling(large) - stirling(total)
+        first = _corrected_power(small, total, lost, small)
+        return first * _corrected_power(large, total, lost, large) * scale * exp(rest)
+    spread = _corrected_power(large, total, lost, large - 0.5)
+    power = pow(total, -small) * (1.0 - small * (lost / total))
+    return gamma(small) * power * spread * exp(small + (stirling(large) - stirling(total)))
+
+
+def _beta_slope(a: f64, a_lost: f64, b: f64, b_lost: f64) -> f64:
+    """The relative change in B(a, b) when `a` and `b`, above 0, gain what rounding lost."""
+    if a_lost == 0.0 and b_lost == 0.0:
+        return 0.0
+    middle = psi(a + b)
+    return (psi(a) - middle) * a_lost + (psi(b) - middle) * b_lost
+
+
+def _far_from_ends(value: f64) -> bool:
+    """Whether `value` is so far from 0 and from the largest `f64` that a product with one more
+    such number neither overflows nor loses digits to the subnormal numbers."""
+    return abs(value) >= 1.0e-150 and abs(value) <= 1.0e150
+
+
+def _reflected_beta(a: f64, b: f64) -> tuple[f64, f64, f64, f64]:
+    """B(a, b) where `a` or `b` is below 0 and none of them and a + b is a whole number of at
+    most 0, as (factor, p, q, sign): factor · B(p, q)^sign with p and q above 0, by
+    Γ(z) Γ(1 − z) = π/sin πz for each argument below 0. The sines are of exact arguments, so
+    they keep their digits next to a pole."""
+    low = min(a, b)
+    high = max(a, b)
+    total = low + high
+    lost = rounding(low, high, total)
+    if total > 0.0:
+        # π / (sin πa · b B(1 − a, a + b))
+        p = 1.0 - low
+        slope = _beta_slope(p, rounding(1.0, -low, p), total, lost)
+        return pi / sinpi(low) / high * (1.0 - slope), p, total, -1.0
+    q = 1.0 - total
+    q_lost = rounding(1.0, -total, q) - lost
+    if high > 0.0:
+        # sin π(a + b) / sin πa · B(b, 1 − a − b)
+        slope = _beta_slope(high, 0.0, q, q_lost)
+        return sinpi_of_sum(low, high) / sinpi(low) * (1.0 + slope), high, q, 1.0
+    # π sin π(a + b) / (sin πa sin πb (1 − a − b) B(1 − a, 1 − b))
+    p = 1.0 - low
+    r = 1.0 - high
+    slope = _beta_slope(p, rounding(1.0, -low, p), r, rounding(1.0, -high, r)) + q_lost / q
+    turn = pi * sinpi_of_sum(low, high) / sinpi(low) / sinpi(high)
+    return turn / q * (1.0 - slope), p, r, -1.0
+
+
 def _log_beta_large(a: f64, b: f64) -> f64:
     """log B(a, b) for `a` and `b` from 10 up, from Stirling's series for each gamma function,
     arranged so that no two large terms cancel: −(a − ½) log1p(b/a) − (b − ½) log1p(a/b)
@@ -96,6 +176,7 @@ def _log_beta_large(a: f64, b: f64) -> f64:
     )
 
 
+@elementwise
 def beta(a: f64, b: f64) -> f64:
     """The beta function B(a, b) = Γ(a) Γ(b) / Γ(a + b), as `scipy.special.beta`.
 
@@ -124,28 +205,29 @@ def beta(a: f64, b: f64) -> f64:
         if small + large <= LARGEST_GAMMA:
             return gamma(small) * (gamma(large) * _rgamma_of_sum(small, large))
         return exp(betaln(small, large))
-    small = min(a, b)
-    large = max(a, b)
-    if large >= 10.0 and small + large >= 10.0:
-        # One negative argument and one large: Γ(large)/Γ(large + small) from Stirling's
-        # series, since the gamma functions overflow and their logarithms cancel (roadmap
-        # 1.9.228).
-        value = gamma(small) * exp(log_gamma_ratio(small, large))
+    total = a + b
+    if total <= 0.0 and is_integer(total) and rounding(a, b, total) == 0.0:
+        # 1/Γ(a + b) is 0: 0 with the sign of the numerator, as SciPy gives (roadmap 1.9.1322).
+        return copysign(0.0, gammasgn(a) * gammasgn(b))
+    inside = min(total, min(a, b)) > -_WELL_INSIDE and max(a, b) < _WELL_INSIDE
+    if inside and (total > 0.0 or rounding(a, b, total) == 0.0):
+        value = gamma(a) * gamma(b) * _rgamma_of_sum(a, b)
         if value != 0.0 and not isinf(value) and not isnan(value):
             return value
-    value = gamma(a) * gamma(b) * _rgamma_of_sum(a, b)
-    if value != 0.0 and not isinf(value) and not isnan(value):
-        return value
-    if a + b <= 0.0 and is_integer(a + b):
-        # 1/Γ(a + b) is 0 there, and `gammasgn` NaN: 0 with the sign of the numerator, as SciPy
-        # gives (roadmap 1.9.1322).
-        return copysign(0.0, gammasgn(a) * gammasgn(b))
-    # A negative argument whose Γ underflows or overflows while the other's does the
-    # opposite: the product lost what the ratio keeps (roadmap 1.9.179).
-    sign = gammasgn(a) * gammasgn(b) * gammasgn(a + b)
-    return sign * exp(betaln(a, b))
+    factor, p, q, sign = _reflected_beta(a, b)
+    if _far_from_ends(factor):
+        value = _positive_beta(p, q)
+        if value >= _SMALLEST_BETA and value <= _LARGEST_BETA:
+            return factor * value if sign > 0.0 else factor / value
+        # B(p, q) near an end of the `f64` range or past it, where the result need not be: from
+        # its logarithm, applied in two halves, at an ULP for each unit of it.
+        half = exp(0.5 * sign * betaln(p, q))
+        return factor * half * half
+    # An argument next to 0 or huge, with a factor near an end of the range (roadmap 1.9.179).
+    return gammasgn(a) * gammasgn(b) * gammasgn(total) * exp(betaln(a, b))
 
 
+@elementwise
 def betaln(a: f64, b: f64) -> f64:
     """The logarithm of the absolute value of the beta function, log|B(a, b)|, as
     `scipy.special.betaln`.
@@ -175,11 +257,16 @@ def betaln(a: f64, b: f64) -> f64:
         if large >= 10.0:
             return gammaln(small) + log_gamma_ratio(small, large)
         return gammaln(small) + gammaln(large) - _gammaln_of_sum(small, large)
+    total = a + b
+    if total <= 0.0 and is_integer(total) and rounding(a, b, total) == 0.0:
+        return -inf
+    factor, p, q, sign = _reflected_beta(a, b)
+    if _far_from_ends(factor):
+        return log(abs(factor)) + sign * betaln(p, q)
     small = min(a, b)
     large = max(a, b)
     if large >= 10.0 and small + large >= 10.0:
-        # As in `beta`: subtracting the two large log-gammas lost a digit for every factor of
-        # 1,000 in the large argument (roadmap 1.9.228).
+        # As in `log_gamma_ratio`: two large log-gammas would cancel (roadmap 1.9.228).
         return gammaln(small) + log_gamma_ratio(small, large)
     return gammaln(a) + gammaln(b) - _gammaln_of_sum(a, b)
 
@@ -196,9 +283,9 @@ def _gammaln_of_sum(a: f64, b: f64) -> f64:
 
 def _whole_steps(z: f64, m: f64) -> f64:
     """(z)ₘ for z and z + m from 10 up and |m| from 1 to 1,000: (z)_f, f the fraction of m,
-    times the |w| factors z + f + k, w its whole part, multiplied (or divided, for m below 0)
-    in double-double under a power of 2. Stirling's series alone costs ULP in proportion to
-    |m log(1 + m/z)|, 101 ULP at `poch(12.0, 85.0)` (roadmap 1.9.365)."""
+    times the |w| factors z + f + k, w its whole part, or divided by them for m below 0. Their
+    product is formed in double-double under a power of 2. Stirling's series alone costs ULP in
+    proportion to |m log(1 + m/z)|, 101 ULP at `poch(12.0, 85.0)` (roadmap 1.9.365)."""
     whole = m - fmod(m, 1.0)
     part = m - whole
     start = f64x2.of(z).add(f64x2.of(part))
@@ -208,19 +295,19 @@ def _whole_steps(z: f64, m: f64) -> f64:
         if whole > 0.0:
             product = product.mul(start.add(f64x2.of(float(k))))
         else:
-            product = product.div(start.sub(f64x2.of(float(k + 1))))
+            product = product.mul(start.sub(f64x2.of(float(k + 1))))
         if fabs(product.hi) > TWO_TO_600:
             product = product.mul(f64x2.of(TWO_TO_MINUS_600))
             power += 600
-        elif fabs(product.hi) < TWO_TO_MINUS_600:
-            product = product.mul(f64x2.of(TWO_TO_600))
-            power -= 600
     first = 1.0
     if part != 0.0:
         first = poch(z, part)
+    if whole < 0.0:
+        return times_power_of_two(first / product.hi, -power)
     return times_power_of_two(product.hi * first, power)
 
 
+@elementwise
 def poch(z: f64, m: f64) -> f64:
     """The Pochhammer symbol, the rising factorial (z)ₘ = Γ(z + m) / Γ(z), as
     `scipy.special.poch`: z (z + 1) ⋯ (z + m − 1) for a whole number `m`.
@@ -300,6 +387,21 @@ def poch(z: f64, m: f64) -> f64:
             return -value
         return value
     total = z + m
+    if z < 0.0 and total < 0.0 and min(z, total) < 1.0 - LARGEST_GAMMA:
+        # sin πz / sin π(z + m) · Γ(1 − z)/Γ(1 − z − m) by reflection, where a gamma leaves the
+        # `f64` range: their logarithms, a million at z = −1e5, cancelled and took six digits
+        # with them (roadmap 3.18.22). The ratio is (q)ₘ with q = 1 − z − m, corrected to first
+        # order for the rounding of q.
+        turn = sinpi_of_sum(z, m)
+        if turn == 0.0:
+            return inf
+        q = 1.0 - total
+        q_lost = rounding(1.0, -total, q) - rounding(z, m, total)
+        value = sinpi(z) / turn * poch(q, m)
+        if q_lost == 0.0 or value == 0.0 or isinf(value):
+            return value
+        # ψ(1 − z) − ψ(q), to within the 1 or less by which ψ differs from the logarithm.
+        return value * (1.0 + log1p(m / q) * q_lost)
     if total <= 0.0 and is_integer(total) and not (z <= 0.0 and is_integer(z)):
         # z + m at a pole of Γ and z not: ∞, as SciPy gives, where the logarithms' signs
         # below were NaN (roadmap 1.9.242).

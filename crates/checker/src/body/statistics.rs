@@ -3,11 +3,12 @@
 //! `NumPy`'s names and results.
 //!
 //! `a.mean()` takes real numbers, as `numpy.mean` does: the mean of floats keeps their type, and
-//! the mean of integers is an `f64`. `a.var()` and `a.std()` take floats; `ddof`, the "delta
-//! degrees of freedom" subtracted from the count, is an `int` keyword argument, so
-//! `a.var(ddof=1)` is the sample variance. An axis, written as for `a.sum(axis=k)`, positional
-//! or `axis=`, reduces along that axis only and takes floats; the result's type is
-//! `a.sum(axis=k)`'s. `keepdims=True` keeps each reduced axis with length 1, as for `a.sum`. Any
+//! the mean of integers is an `f64`, as is that of `bool`s, the part of them that is `True`.
+//! `a.var()` and `a.std()` take floats; `ddof`, the "delta degrees of freedom" subtracted from the
+//! count, is an `int` keyword argument, so `a.var(ddof=1)` is the sample variance. An axis,
+//! written as for `a.sum(axis=k)`, positional or `axis=`, reduces along that axis only and takes
+//! floats; the result's type is `a.sum(axis=k)`'s. `keepdims=True` keeps each reduced axis with
+//! length 1, as for `a.sum`. Any
 //! other argument is an error.
 
 use super::Body;
@@ -31,10 +32,9 @@ impl<'db> Body<'db> {
         );
         let float = match element.kind(self.db) {
             TypeKind::Primitive(Primitive::Float(_)) => Some(element),
-            TypeKind::Primitive(Primitive::Integer(_)) if name == "mean" => Some(Type::new(
-                self.db,
-                TypeKind::Primitive(Primitive::Float(Float::F64)),
-            )),
+            TypeKind::Primitive(Primitive::Integer(_) | Primitive::Bool) if name == "mean" => Some(
+                Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64))),
+            ),
             _ => None,
         };
         let Some(whole) = float else {
@@ -81,7 +81,10 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not floats",
-                    Some("along an axis, `mean` takes an array of floats"),
+                    Some(
+                        "along an axis it takes an array of floats: \
+                         `a.astype(f64).mean(axis=1)`",
+                    ),
                 );
             }
             Some(_) => self.axis_reduction(node, (base, element), name, axis, arguments),

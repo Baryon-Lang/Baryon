@@ -9,13 +9,13 @@ The maths is in `images_range`, `images_stress` and `images_dither`, which name 
 from math import hypot
 
 from images import Image
-from images_checks import check_count, check_radius, check_share, check_signed
+from images_checks import check_count, check_radius, check_seed, check_share, check_signed
 from images_dither import bayer_matrix, blue_noise, diffused, ordered, random_limits
 from images_modes import depth_in
 from images_range import adapted, without_shade
 from images_solid import solid_mode
 from images_stress import greyed, stressed
-from images_whole import closed, opened
+from images_whole import closed, is_empty, opened
 
 
 class Dots(Enum):
@@ -61,6 +61,8 @@ def tone_map(
             raise ValueError(f"contrast is above 0 and at most 1, not {power}")
     check_share("chromatic", chromatic)
     check_share("local", local)
+    if is_empty(image):
+        return image.convert(solid_mode(image))
     return closed(
         image, adapted(opened(image, True, 3), brightness, power, chromatic, local), True
     )
@@ -85,10 +87,11 @@ def stress(
 
     # Errors
 
-    `ValueError` when `radius` is below 0, between 0 and 1 or not finite, or `samples` or `rounds`
-    is not from 1 to 1000.
+    `ValueError` when `radius` is below 0, between 0 and 1 or not finite, `samples` or `rounds` is
+    not from 1 to 1000, or `seed` is below 0.
     """
     _check_spray(radius, samples, rounds)
+    check_seed(seed)
     numbers = opened(image, False, 3)
     return closed(image, stressed(numbers, _reach(image, radius), samples, rounds, seed), False)
 
@@ -112,6 +115,7 @@ def color_to_grey(
     `ValueError` as for `stress`.
     """
     _check_spray(radius, samples, rounds)
+    check_seed(seed)
     light = opened(image, True, 3)
     return closed(image, greyed(light, _reach(image, radius), samples, rounds, seed), True)
 
@@ -145,6 +149,8 @@ def retinex(
             raise ValueError("a scale is above 0, not 0.0")
     if not (cut >= 0.0 and cut < 0.5):
         raise ValueError(f"cut is at least 0 and below 0.5, not {cut}")
+    if is_empty(image):
+        return image.convert(solid_mode(image))
     return closed(image, without_shade(opened(image, False, 3), scales, cut), False)
 
 
@@ -168,10 +174,11 @@ def dither(
 
     # Errors
 
-    `ValueError` when one of `levels` is not from 2 to 256.
+    `ValueError` when one of `levels` is not from 2 to 256 or `seed` is below 0.
     """
     for count in [levels[0], levels[1], levels[2]]:
         check_count("levels", count, 2, 256)
+    check_seed(seed)
     used = levels if solid_mode(image).startswith("RGB") else (levels[0], levels[0], levels[0])
     light = opened(image, True, 3)
     if dots == Dots.FLOYD_STEINBERG:

@@ -52,6 +52,23 @@ The type checker reads `syntax` trees; it does not know which parser built them.
 parser, write a new implementation crate that produces `syntax` trees and point the driver at it.
 Nothing else changes.
 
+## How an error remembers its calls
+
+An error is a value that a function returns ([0005](decisions/0005-error-handling.md)), so when one
+reaches the end of `main` the calls it came through are over. A debug build therefore notes them as
+they end, and prints them before the error ([`main`](reference/errors.md#main)):
+
+- The driver asks for it with `Module::trace_errors` in debug builds only. A release build's code is
+  the same, byte for byte, as if this did not exist.
+- `llvm_backend`'s `trail` module writes a call to the runtime at each `raise`, and at each place an
+  error comes back from a call. The mid-level IR knows nothing of it. An error that its function
+  puts aside first, for an `except` of its own or while a `finally` runs, gets its place then.
+- The runtime's `trail` module keeps the last 256 steps of each thread in a ring: which place, and
+  which step came before. Nothing is allocated, so there is nothing to free when an error is caught.
+- Beside an error that a function may raise again, its code keeps where the error's trail ends and
+  where it began, so the first `raise` is known even after the ring has moved on.
+- Names, files and lines are constants in the program. They are read only when the trail is printed.
+
 ## Rules every stage follows
 
 - **Inputs in, outputs out.** A stage returns its results and its diagnostics. It does not print,
@@ -80,9 +97,9 @@ Nothing else changes.
 | [`drop_elaboration`](../crates/drop_elaboration) | `implementation` | Drop elaboration: makes every drop in a `mir` body unconditional, removing drops of moved values, guarding partly moved ones with flags and dropping the remaining fields of a struct a field was moved out of; and, last of all passes, joins the exits of a function that end with the same drops, so their code is written once ([0018](decisions/0018-mid-level-ir.md)) |
 | [`array_fusion`](../crates/array_fusion) | `implementation` | Array fusion: moves a whole-array temporary of floats or complex numbers, read once later in the same block, into the expression that reads it, so array expansion builds one loop and no array for it; results and panics stay as written ([0018](decisions/0018-mid-level-ir.md)) |
 | [`array_expansion`](../crates/array_expansion) | `implementation` | Array expansion: turns each whole-array expression in a `mir` body into a loop nest that broadcasts and checks lengths, allocates the result and fills it element by element, or sums it without storing it ([0018](decisions/0018-mid-level-ir.md), [0041](decisions/0041-one-pass-reductions.md)) |
-| [`bounds_hoisting`](../crates/bounds_hoisting) | `implementation` | Bounds-check hoisting: makes the index checks of a `for i in range(...)` loop once before it, and runs a copy of the loop without them when they all pass; results and panics stay as written ([0010](decisions/0010-bounds-checks.md)) |
+| [`bounds_hoisting`](../crates/bounds_hoisting) | `implementation` | Bounds-check hoisting: makes the index checks of a `for i in range(...)` loop once before it, and runs a copy of the loop without them when they all pass; results and panics stay as written ([0010](decisions/0010-bounds-checks.md)). In a debug build the library's functions for tables have no copies for strides of 1, so that they compile faster |
 | [`llvm_backend`](../crates/llvm_backend) | `implementation` | The LLVM backend: writes each ready `mir` body as a function in LLVM's textual IR, which `clang` optimizes, compiles and links ([0020](decisions/0020-llvm-backend-emits-text.md)) |
-| [`spirv_backend`](../crates/spirv_backend) | `implementation` | The GPU code writer: compiles the body of a `prange` loop over device arrays, and the functions it calls, from `mir` to a SPIR-V module, the binary form Vulkan drivers take. The driver hands the module to the LLVM backend, which stores it in the program ([0093](decisions/0093-gpu-backends-and-device-arrays.md), [0099](decisions/0099-parallel-loops-on-a-gpu.md)) |
+| [`spirv_backend`](../crates/spirv_backend) | `implementation` | The GPU code writer: compiles the body of a `prange` loop over device arrays, and the functions it calls, from `mir` to a SPIR-V module, the binary form Vulkan drivers take. Functions such as `math.sin`, which each driver may round its own way, are compiled from the library's `gpu_math.byn` ([0103](decisions/0103-maths-functions-for-gpu-loops.md)). The driver hands the module to the LLVM backend, which stores it in the program ([0093](decisions/0093-gpu-backends-and-device-arrays.md), [0099](decisions/0099-parallel-loops-on-a-gpu.md)) |
 | [`documentation`](../crates/documentation) | `implementation` | The documentation generator: reads each module's documentation strings and public signatures from its `syntax` tree and writes them as Markdown pages, for `baryon doc` |
 | [`syntax_check`](../crates/syntax_check) | `implementation` | Reports each Python construct in a `syntax` tree that the language does not support, following the language reference |
 | [`front_end_tests`](../crates/front_end_tests) | `application` | Tests only: runs the parser, then the syntax check, over a corpus and the example programs. Tests that need two implementations live in an application crate, since an implementation may not depend on another |

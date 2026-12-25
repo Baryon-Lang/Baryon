@@ -47,7 +47,7 @@ def main() -> None:
     k = df.groupby("k").size(numeric_only=True)
     l = df.groupby("k")["s"].min(numeric_only=True)
     m = DataFrame({"size": Array([1])}).groupby("size").size()
-    n = df.groupby("k").cumsum()
+    n = df.groupby("k").sem()
 "#;
 
 /// The diagnostics of [`PROGRAM`].
@@ -140,7 +140,7 @@ error: the result would have two columns named `size`
 error: `groupby` is followed by a reduction, which says what to work out for each group
   --> main.byn:22:9
    |
-22 |     n = df.groupby("k").cumsum()
+22 |     n = df.groupby("k").sem()
    |         ^^^^^^^^^^^^^^^ groups with nothing worked out
    = note: for example `df.groupby("symbol").sum()` or `df.groupby("symbol").agg(total=("volume", "sum"))`"#;
 
@@ -309,7 +309,7 @@ error: a reduction of `agg` is written as a string literal
    |
 12 |     g = df.groupby("k").agg({"v": how})
    |                                   ^^^ not a string literal
-   = note: one of `sum`, `min`, `max`, `first`, `last`, `count`, `mean`, `var`, `std`, `median`, `size`, `nunique`
+   = note: one of `sum`, `min`, `max`, `first`, `last`, `count`, `mean`, `var`, `std`, `median`, `size`, `nunique`, `prod`
 
 error: `mean` cannot reduce `s`, a column of `str`
   --> main.byn:13:30
@@ -323,7 +323,7 @@ error: `agg` has no reduction `total`
    |
 14 |     i = df.groupby("k").agg("total")
    |                             ^^^^^^^ not a reduction
-   = note: it has `sum`, `min`, `max`, `first`, `last`, `count`, `mean`, `var`, `std`, `median`, `size`, `nunique`
+   = note: it has `sum`, `min`, `max`, `first`, `last`, `count`, `mean`, `var`, `std`, `median`, `size`, `nunique`, `prod`
 
 error: `agg` takes new columns by name, a dict of reductions, or one reduction's name
   --> main.byn:15:9
@@ -346,4 +346,74 @@ error: `agg` takes new columns by name, a dict of reductions, or one reduction's
 #[test]
 fn the_other_forms_of_agg_are_typed_and_checked() {
     assert_eq!(check_one(FORMS), FORMS_EXPECTED);
+}
+
+/// The program of `products_and_quantiles_of_groups_are_checked`.
+const SHARES: &str = r#"
+from astrobaryon import units as u
+
+
+def main() -> None:
+    df = DataFrame({"k": Array([2, 1]), "b": Array([True, False]), "v": Array([1, 2])})
+    kept: int = df.groupby("k").prod()
+    a: int = df.groupby("k")["v"].quantile(q=0.9, numeric_only=True)
+    b = df.groupby("k")["b"].quantile(0.5)
+    c = df.groupby("k")["v"].quantile([0.1, 0.5])
+    d = df.groupby("k")["v"].quantile(0.5, interpolation="lower")
+    e = df.groupby("k").agg("quantile")
+    f = df.assign(u=df["v"] * u.m).groupby("k")["u"].prod()
+"#;
+
+/// The diagnostics of [`SHARES`].
+const SHARES_EXPECTED: &str = r#"error: expected `i64`, found `DataFrame[k: i64, b: i64, v: i64]`
+ --> main.byn:6:17
+  |
+6 |     kept: int = df.groupby("k").prod()
+  |                 ^^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`
+
+error: expected `i64`, found `DataFrame[k: i64, v: f64]`
+ --> main.byn:7:14
+  |
+7 |     a: int = df.groupby("k")["v"].quantile(q=0.9, numeric_only=True)
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`
+
+error: `quantile` cannot reduce `b`, a column of `bool`
+ --> main.byn:8:25
+  |
+8 |     b = df.groupby("k")["b"].quantile(0.5)
+  |                         ^^^ a column of `bool`
+  = note: the share of `True` is its mean: `df.groupby("key")["a"].mean()`
+
+error: `q` of `quantile` is a number
+ --> main.byn:9:39
+  |
+9 |     c = df.groupby("k")["v"].quantile([0.1, 0.5])
+  |                                       ^^^^^^^^^^ of another kind
+
+error: `quantile` takes `q` alone
+  --> main.byn:10:9
+   |
+10 |     d = df.groupby("k")["v"].quantile(0.5, interpolation="lower")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+
+error: `agg` has no reduction `quantile`
+  --> main.byn:11:29
+   |
+11 |     e = df.groupby("k").agg("quantile")
+   |                             ^^^^^^^^^^ not a reduction
+   = note: it has `sum`, `min`, `max`, `first`, `last`, `count`, `mean`, `var`, `std`, `median`, `size`, `nunique`, `prod`
+
+error: `prod` cannot reduce `u`, which has a unit
+  --> main.byn:12:49
+   |
+12 |     f = df.assign(u=df["v"] * u.m).groupby("k")["u"].prod()
+   |                                                 ^^^ has a unit
+   = note: the product's unit would depend on how many rows a group has"#;
+
+/// `prod` has the types of `sum`, and `quantile` gives `f64`s. The mistakes: a quantile of
+/// `bool`s, which pandas refuses too, several fractions at once, pandas's `interpolation=`, which is
+/// not built, `quantile` as a name for `agg`, and a product of numbers with a unit.
+#[test]
+fn products_and_quantiles_of_groups_are_checked() {
+    assert_eq!(check_one(SHARES), SHARES_EXPECTED);
 }

@@ -1,5 +1,5 @@
 //! Photutils-Baryon's models of a star's image and PSF photometry, `photutils.psf` (roadmap
-//! 4.7.11), against the results Photutils 3.1.1 recorded in `tests/fixtures/psf_models/`,
+//! 4.7.11), against the results Photutils recorded in `tests/fixtures/psf_models/`,
 //! `tests/fixtures/psf_images/` and `tests/fixtures/psf_photometry/`, and their errors.
 
 use super::examples::prints;
@@ -124,6 +124,95 @@ fn psf_photometry_matches_photutils() -> io::Result<()> {
     )
 }
 
+/// A fit finds the same place and the same share of the flux in every unit, from 1e-30 to 1e30,
+/// from starts 0.1 and 0.3 pixels off, with and without the pixels' errors, and gives the same errors. Near
+/// 1e-17 Photutils gives back the start without errors, and errors of 0 with them.
+#[test]
+fn psf_fits_do_not_depend_on_the_image_s_unit() -> io::Result<()> {
+    let program = "\
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from photutils.psf import CircularGaussianPRF, PSFInitParams, PSFPhotometry
+
+
+def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    star = CircularGaussianPRF(flux=20.0, x_0=9.3, y_0=8.8, fwhm=2.7)
+    image: Array[f64, 2] = Array.zeros((18, 19))
+    for i in range(18):
+        for j in range(19):
+            image[i, j] = star(f64(j), f64(i))
+    image[9, 10] += 0.05
+    for unit in [1.0, 1.0e-30, 3.3e-28, 1.0e-24, 1.0e-17, 1.0e-9, 1.0e17, 1.0e22, 1.0e30]:
+        for (given, x) in [(True, 9.0), (False, 9.0), (False, 9.2)]:
+            start = PSFInitParams(Array([x]), Array([9.0]), flux=Array([23.0]) * unit)
+            photometry = PSFPhotometry(CircularGaussianPRF(fwhm=2.7), (5, 5), aperture_radius=4.0)
+            errors: Array[f64, 2] | None = None
+            if given:
+                errors = image * 0.0 + 0.02 * unit
+            found = photometry(image * unit, error=errors, init_params=start)
+            if found is not None:
+                place = f\"{found.x_fit[0]:.6f} {found.y_fit[0]:.6f} {found.flux_fit[0] / unit:.6f}\"
+                sure = f\"{found.x_err[0]:.6f} {found.y_err[0]:.6f} {found.flux_err[0] / unit:.6f}\"
+                print(place, sure, found.flags[0])
+";
+    let lines = "\
+9.306009 8.801657 20.083734 0.007104 0.007083 0.084062 0
+9.306009 8.801657 20.083734 0.003214 0.003204 0.038024 0
+9.306009 8.801657 20.083734 0.003214 0.003204 0.038024 0
+";
+    prints("photutils-psf-unit", program, &lines.repeat(9))
+}
+
+/// `GriddedPSFModel.make_cutout_model` moves the grid, the star and its bounds together, so that
+/// the cutout's model has the bits of the whole image's, for an origin as a pair or as a
+/// `CutoutImage` has it, and says what is wrong with an origin in Photutils 3.2.0's words.
+#[test]
+fn a_cutout_s_model_is_the_whole_image_s() -> io::Result<()> {
+    let program = "\
+from math import nan
+
+from photutils.psf import CircularGaussianPRF, GriddedPSFModel
+
+
+def main() -> Raises[None, ValueError]:
+    places = Array([[0.0, 0.0], [100.0, 0.0], [0.0, 100.0], [100.0, 100.0]])
+    images: Array[f64, 3] = Array.zeros((4, 9, 9))
+    for k in range(4):
+        shape = CircularGaussianPRF(flux=1.0, x_0=4.0, y_0=4.0, fwhm=3.0 + f64(k))
+        for i in range(9):
+            for j in range(9):
+                images[k, i, j] = shape(f64(j), f64(i))
+    grid = GriddedPSFModel(images, places, oversampling=1, flux=9.0, x_0=70.25, y_0=40.5)
+    grid.x_0.min = 60.0
+    grid.y_0.max = 45.0
+    grid.y_0.fixed = True
+    small = grid.make_cutout_model((60.0, 30.0))
+    print(small.grid_xypos)
+    print(small.x_0.value, small.x_0.bounds, small.y_0.value, small.y_0.bounds, small.y_0.fixed)
+    print(grid.x_0.value, grid.grid_xypos[3, 0])
+    again = grid.make_cutout_model(Array([60, 30]))
+    same = True
+    for i in range(36, 46):
+        for j in range(65, 76):
+            whole = grid(f64(j), f64(i))
+            same = same and small(f64(j - 60), f64(i - 30)) == whole
+            same = same and again(f64(j - 60), f64(i - 30)) == whole
+    print(same)
+    try:
+        grid.make_cutout_model((nan, 1.0))
+    except ValueError as error:
+        print(error.message)
+";
+    prints(
+        "photutils-psf-cutout",
+        program,
+        "[[-60. -30.]\n [ 40. -30.]\n [-60.  70.]\n [ 40.  70.]]\n\
+         10.25 (0.0, None) 10.5 (None, 15.0) True\n\
+         70.25 100.0\n\
+         True\n\
+         xyorigin must contain only finite values, got (nan, 1.0)\n",
+    )
+}
+
 /// Arguments PSF photometry cannot use raise Photutils' messages, and `SourceGroups` and
 /// `decode_psf_flags` give Photutils' groups and names.
 #[test]
@@ -149,6 +238,10 @@ pub(super) fn example_of(page: &str) -> (&str, &str) {
 fn the_reference_s_psf_examples_run() -> io::Result<()> {
     let (program, shown) = example_of(include_str!("../../../../docs/reference/photutils-psf.md"));
     prints("photutils-psf-page", program, shown)?;
+    let page = include_str!("../../../../docs/reference/photutils-psf.md");
+    let cutout = page.split("### A grid of models and a cutout\n").nth(1);
+    let (program, shown) = example_of(cutout.unwrap_or_default());
+    prints("photutils-psf-cutout-page", program, shown)?;
     let (program, shown) = example_of(include_str!(
         "../../../../docs/reference/photutils-psf-photometry.md"
     ));
@@ -158,5 +251,8 @@ fn the_reference_s_psf_examples_run() -> io::Result<()> {
         .split("## A fitter or a finder of your own choice")
         .nth(1);
     let (program, shown) = example_of(own.unwrap_or_default());
-    prints("photutils-psf-photometry-own-page", program, shown)
+    prints("photutils-psf-photometry-own-page", program, shown)?;
+    let sky = page.split("## Stars on the sky\n").nth(1);
+    let (program, shown) = example_of(sky.unwrap_or_default());
+    prints("photutils-psf-photometry-sky-page", program, shown)
 }

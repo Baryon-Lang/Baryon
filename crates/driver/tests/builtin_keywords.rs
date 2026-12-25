@@ -219,7 +219,7 @@ def main():
     print([i for i in range(stop=3)])
     for a, b in zip([1], [2], foo=1):
         print(a, b)
-    for a, b in zip([1, 2], [3], strict=True):
+    for a, b in zip([1, 2], [3], strict=1 < 2):
         print(a, b)
     for i in zip():
         print(1)
@@ -261,12 +261,12 @@ error: `zip` takes no keyword arguments
 9 |     for a, b in zip([1], [2], foo=1):
   |                               ^^^ a keyword argument
 
-error: `zip` with `strict=` is not built yet
-  --> main.byn:11:34
+error: `strict=` of `zip` is written `True` or `False`
+  --> main.byn:11:41
    |
-11 |     for a, b in zip([1, 2], [3], strict=True):
-   |                                  ^^^^^^ not built yet
-   = note: `zip` stops at the end of the shortest; compare the lengths with `len` first
+11 |     for a, b in zip([1, 2], [3], strict=1 < 2):
+   |                                         ^^^^^ not `True` or `False`
+   = note: the loop is compiled with the comparison of the lengths or without it
 
 error: `zip` takes at least one sequence
   --> main.byn:13:14
@@ -440,7 +440,7 @@ def main():
     print(max(named, key=size).name)
     print(max([1, 2], reverse=True), min(3, default=0), max(1, 2, key=abs))
     print(min([1.5], default="none"), max([1j, 2j]), max(named))
-    print(min(["a"], key=named), max([1j, 2j], key=abs), min({"a": 1}, default=None))
+    print(min(["a"], key=named), max([1j, 2j], key=abs))
     print(min(["a"], default=0) + "b")
     print(max([1, 2], default=0.5))
 "#;
@@ -496,15 +496,9 @@ error: `max` of a `list[Named]` is not built yet
 error: `named` cannot be the `key=` of `min`
   --> main.byn:15:26
    |
-15 |     print(min(["a"], key=named), max([1j, 2j], key=abs), min({"a": 1}, default=None))
+15 |     print(min(["a"], key=named), max([1j, 2j], key=abs))
    |                          ^^^^^ not a function that can be a key
    = note: `key=` takes a function you define, `len`, `abs`, `str.lower` or `str.upper`; write `def` for any other
-
-error: `min` with `default=` takes a list, found `dict[str, i64]`
-  --> main.byn:15:62
-   |
-15 |     print(min(["a"], key=named), max([1j, 2j], key=abs), min({"a": 1}, default=None))
-   |                                                              ^^^^^^^^ not a list
 
 error: `default=` of `min` is a `str` or `None` here, found `i64`
   --> main.byn:16:30

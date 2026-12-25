@@ -1,0 +1,29 @@
+"""The equinox and time that FK4 positions print, and a position made of another (roadmap
+4.2.18.31)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import FK4, FK5, FK4NoETerms, SkyCoord
+from astrobaryon.time import Time
+
+
+def main() -> Raises[None, ValueError]:
+    x = 11.5 * u.deg
+    y = -4.25 * u.deg
+    print(SkyCoord(x, y, frame="fk4", equinox="B1960"))
+    print(SkyCoord(x, y, frame="fk4noeterms"))
+    print(SkyCoord(x, y, frame="fk4noeterms", equinox="B1960"))
+    print(SkyCoord(x, y, frame="fk5", equinox="J1960").fk4)
+    print(SkyCoord(x, y).fk4noeterms)
+    print(SkyCoord(x, y).transform_to(FK4(equinox="B1960")))
+    print(SkyCoord(x, y).transform_to(FK4NoETerms(equinox="B1960")))
+    print(SkyCoord([1, 2] * u.deg, [1, 2] * u.deg, frame="fk4", equinox="B1960"))
+    print(SkyCoord(x, y, frame="fk4", equinox="B1960").icrs.fk4)
+    print(SkyCoord(x, y, frame="fk4", equinox="B1960").fk4noeterms)
+    print(SkyCoord(x, y, frame="fk4", equinox="B1960").fk4)
+    print(SkyCoord([1, 2] * u.deg, [1, 2] * u.deg, frame="fk4", equinox="B1960").fk4)
+    stars = SkyCoord([1, 2] * u.deg, [1, 2] * u.deg, frame="fk4noeterms", equinox="B1960")
+    print(stars.fk4noeterms)
+    print(SkyCoord(x, y, frame="fk4noeterms", equinox="B1960").fk4noeterms)
+    print(SkyCoord(x, y, frame="fk5", equinox="J1960").fk5)
+    print(SkyCoord([1, 2] * u.deg, [1, 2] * u.deg, frame="fk5", equinox="J1960").fk5)
+    print(SkyCoord(SkyCoord(x, y, frame="fk5", equinox="J1960")))

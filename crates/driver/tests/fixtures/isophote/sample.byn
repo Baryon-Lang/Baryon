@@ -1,4 +1,4 @@
-"""`EllipseSample` and the harmonic fits against the 60 cases Photutils 3.1.1 recorded in
+"""`EllipseSample` and the harmonic fits against the 60 cases Photutils 3.2.0 recorded in
 `sample.txt` (see `record.py`): every sample, mean and gradient within the first bound in
 `tolerance.txt`, relative, and every harmonic fit within the second, scaled as `_fit_matches` says;
 both 0, the last bit; NaN meeting NaN and None meeting None. Prints `done`, or each case that
@@ -6,6 +6,7 @@ differs."""
 
 from math import isnan, sqrt
 
+from astrobaryon import units as u
 from photutils.isophote import EllipseSample, HarmonicFit
 from photutils.isophote import fit_first_and_second_harmonics, fit_upper_harmonic
 
@@ -20,9 +21,10 @@ def _same(got: f64, want: str, bound: f64) -> Raises[bool, ValueError]:
 
 
 def _optional(got: f64 | None, want: str, bound: f64) -> Raises[bool, ValueError]:
-    """Whether `got` is the recorded float within `bound` or, for `None`, missing."""
+    """Whether `got` is the recorded float within `bound`, or both are missing: None here, and
+    None or NaN in Photutils, which gives NaN for most missing numbers since 3.2.0."""
     if got is None:
-        return want == "None"
+        return want == "None" or want == "nan"
     if want == "None":
         return False
     return _same(got, want, bound)
@@ -58,9 +60,9 @@ def _sample(lines: list[str], at: int) -> Raises[EllipseSample, ValueError]:
         mask = marked
     s = lines[at + 3].split(" ")
     sample = EllipseSample(
-        image, float(s[0]), x0=float(s[1]), y0=float(s[2]), astep=float(s[3]), eps=float(s[4]),
-        position_angle=float(s[5]), sclip=float(s[6]), n_clip=int(s[7]),
-        linear_growth=s[8] == "1", integrmode=s[9], mask=mask,
+        image, float(s[0]), x_center=float(s[1]), y_center=float(s[2]), step=float(s[3]),
+        ellipticity=float(s[4]), orientation=float(s[5]) * u.rad, sclip=float(s[6]),
+        n_clip=int(s[7]), linear_growth=s[8] == "1", integration_mode=s[9], mask=mask,
     )
     sample.update()
     return sample
@@ -164,8 +166,8 @@ def _case(case: int, lines: list[str], bounds: list[f64]) -> Raises[int, ValueEr
     at = 7 * case
     sample = _sample(lines, at)
     want = lines[at + 4].split(" ")
-    right = sample.total_points == int(want[0]) and sample.actual_points == int(want[1])
-    right = right and _same(sample.mean, want[2], bound)
+    right = sample.n_total == int(want[0]) and sample.n_valid == int(want[1])
+    right = right and _same(sample.intensity, want[2], bound)
     right = right and _optional(sample.gradient, want[3], bound)
     right = right and _optional(sample.gradient_err, want[4], bound)
     right = right and _optional(sample.gradient_rel_err, want[5], bound)
@@ -173,7 +175,7 @@ def _case(case: int, lines: list[str], bounds: list[f64]) -> Raises[int, ValueEr
     wrong = 0
     if not right:
         print(
-            f"case {case}: got {sample.total_points} {sample.actual_points} {sample.mean} "
+            f"case {case}: got {sample.n_total} {sample.n_valid} {sample.intensity} "
             + f"{sample.gradient} {sample.gradient_err} {sample.gradient_rel_err} "
             + f"{sample.sector_area}, want {lines[at + 4]}"
         )

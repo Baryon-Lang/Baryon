@@ -166,7 +166,10 @@ impl<'db> Builder<'db> {
         let values: Vec<(Option<Argument<'db>>, Option<Argument<'db>>)> = values
             .iter()
             .map(|&argument| match self.unit_text(argument) {
-                Some((name, true)) => (None, Some(self.text(&name))),
+                Some((name, true)) => {
+                    self.unit_calls(argument);
+                    (None, Some(self.text(&name)))
+                }
                 Some((suffix, false)) => {
                     let value = self.print_argument(argument);
                     (Some(value), Some(self.text(&suffix)))
@@ -221,6 +224,14 @@ impl<'db> Builder<'db> {
         self.print_to(&target, flush, passed, place, node);
     }
 
+    /// Writes `message`, the `str` given to the call of `sys.exit` at `node`, to standard error
+    /// as one line, as Python does before it ends the program.
+    pub(crate) fn exit_message(&mut self, message: NodeId, node: NodeId) {
+        let passed = vec![self.print_argument(message), self.text("\n")];
+        let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
+        self.call_builtin(Builtin::PrintError, passed, Place::from(nothing), node);
+    }
+
     /// One value `print` writes: a literal as its constant, anything else borrowed.
     fn print_argument(&mut self, argument: NodeId) -> Argument<'db> {
         if self.is_literal(argument) {
@@ -229,7 +240,7 @@ impl<'db> Builder<'db> {
             // A `Path` prints as its text, as Python's `print(path)` does.
             let ty = self.ty(argument);
             let place = self.borrow(argument);
-            Argument::Borrow(self.shown_place(argument, place, ty))
+            Argument::Borrow(self.shown_place(argument, place, ty, false))
         }
     }
 

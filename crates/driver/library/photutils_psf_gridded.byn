@@ -10,10 +10,11 @@ from byplot import Axes
 from math import isfinite
 
 from astrobaryon_models_fittable import copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_parameter import Parameter, over_pixels
 from photutils_psf_plots import plot_grid
 from photutils_psf_profile import BoundingRectangle, PSFModel, at_point, on_grid
 from photutils_psf_spline import SplineStack, cubic_basis, spline_stack
+from photutils_shown import model_brief
 
 
 class GriddedPSFModel(Struct, PSFModel):
@@ -219,10 +220,39 @@ class GriddedPSFModel(Struct, PSFModel):
         as a fitter gives it. Costs a copy of every image."""
         return GriddedPSFModel(self, values)
 
+    def make_cutout_model(self, xyorigin: tuple[f64, f64]) -> Raises[GriddedPSFModel, ValueError]:
+        """The model for a cutout of the image whose first pixel is at `xyorigin`, `(x, y)` on the
+        detector, as Photutils 3.2.0's: `(x0, y0)` for `data[y0:y1, x0:x1]`. The shape of a star
+        depends on its place on the detector, which a cutout's own pixels do not say, so the
+        copy's `grid_xypos`, `x_0`, `y_0` and their bounds are all counted from that pixel; a
+        parameter's `tied` stays as it is. Raises Photutils' `ValueError` for a place that is not
+        finite. Costs a copy of every image."""
+        if not (isfinite(xyorigin[0]) and isfinite(xyorigin[1])):
+            raise ValueError(
+                f"xyorigin must contain only finite values, got {xyorigin!r}"
+            )
+        model = GriddedPSFModel(self, self.parameters)
+        places = self._grid.places.copy()
+        for k in range(places.shape[0]):
+            places[k, 0] -= xyorigin[0]
+            places[k, 1] -= xyorigin[1]
+        model._grid = _Grid(
+            places, _sorted_unique(places[:, 0].copy()), _sorted_unique(places[:, 1].copy()),
+        )
+        model.x_0 = _moved(self.x_0, xyorigin[0])
+        model.y_0 = _moved(self.y_0, xyorigin[1])
+        return model
+
+    def make_cutout_model(self, xyorigin: Array[int, 1]) -> Raises[GriddedPSFModel, ValueError]:
+        """The same for the `xyorigin` of a `CutoutImage`."""
+        if len(xyorigin) != 2:
+            raise ValueError(f"xyorigin must contain exactly two values, got {xyorigin!r}")
+        return self.make_cutout_model((float(xyorigin[0]), float(xyorigin[1])))
+
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [copied(self.flux), copied(self.x_0), copied(self.y_0)]
+        return over_pixels([copied(self.flux), copied(self.x_0), copied(self.y_0)])
 
     def fit_evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
@@ -280,6 +310,24 @@ class GriddedPSFModel(Struct, PSFModel):
                     x_rate * y_share, x_share * y_rate,
                 ))
         return corners
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        rows, columns = self._factors
+        others = [
+            ("oversampling", f"[{rows}, {columns}]"), ("fill_value", f"{self.fill_value}"),
+        ]
+        return model_brief("GriddedPSFModel", self.param_names, self.parameters, others)
+
+
+def _moved(place: Parameter, by: f64) -> Parameter:
+    """A copy of `place`, a coordinate, and its bounds, counted from `by`."""
+    low = place.min
+    high = place.max
+    return Parameter(
+        place.name, place.value - by, place.fixed, None if low is None else low - by,
+        None if high is None else high - by, place.tied,
+    )
 
 
 class _Grid(Struct):

@@ -27,7 +27,8 @@ use types::{FormatSpec, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The display `{k: v, ...}` into `place`: the empty `dict`, then each entry set in order,
-    /// so a key written twice keeps its first place and its last value, as in Python.
+    /// so a key written twice keeps its first place and its last value, as in Python. `**other`
+    /// sets a copy of each entry of `other`.
     pub(crate) fn dict_display(&mut self, place: &Place, node: NodeId) {
         let ty = self.ty(node);
         self.assign(place.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
@@ -37,9 +38,17 @@ impl<'db> Builder<'db> {
                 self.tree.child(entry, Role::Key),
                 self.tree.child(entry, Role::Value),
             ) else {
-                self.unsupported(entry, "`**` in a dict display");
+                if let Some(other) = self.tree.child(entry, Role::Value) {
+                    let source = self.borrow(other);
+                    self.add_entries(place, &source, ty, entry);
+                }
                 continue;
             };
+            if self.typed.is_cell_row(node) {
+                let (name, cell) = (self.cell(key), self.cell(value));
+                self.set_entry(place, name, Operand::Move(Place::from(cell)), entry);
+                continue;
+            }
             let key = self.owned_key(ty, key);
             self.dict_set(place, key, value, entry);
         }
@@ -139,6 +148,35 @@ impl<'db> Builder<'db> {
         };
         let key = self.stored_key(self.ty(node), key);
         self.dict_set(place, key, value, node);
+    }
+
+    /// Sets the entry of `pair`, an owned key and value of the tuple type `ty`, in the `dict` at
+    /// `dict`.
+    pub(crate) fn set_pair(
+        &mut self,
+        dict: &Place,
+        (pair, ty): (Operand<'db>, Type<'db>),
+        node: NodeId,
+    ) {
+        let TypeKind::Tuple(parts) = ty.kind(self.db) else {
+            return self.unsupported(node, "a `dict` of values that are not pairs");
+        };
+        let held = self.temporary(ty, node);
+        self.assign(Place::from(held), Rvalue::Use(pair), node);
+        let mut locals = Vec::with_capacity(parts.len());
+        for (field, &part) in (0u32..).zip(parts) {
+            let local = self.temporary(part, node);
+            let from = Place::from(held).project(Projection::Field(field));
+            let value = self.take(from, part);
+            self.assign(Place::from(local), Rvalue::Use(value), node);
+            self.drop_later(local);
+            locals.push((local, part));
+        }
+        let [(key, _), (value, held)] = locals[..] else {
+            return self.unsupported(node, "a `dict` of values that are not pairs");
+        };
+        let value = self.take(Place::from(value), held);
+        self.set_entry(dict, key, value, node);
     }
 
     /// `del d[k]`: removes `k`'s entry, after the check that panics when it is missing, and
@@ -436,7 +474,7 @@ impl<'db> Builder<'db> {
 
     /// As [`Self::copied`], for an entry of any type with a copy: a list, a struct or another
     /// value that owns memory is copied whole, as `d.copy()` copies it.
-    fn entry_copy(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Place {
+    pub(crate) fn entry_copy(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Place {
         if self.is_copy(ty) || matches!(ty.kind(self.db), TypeKind::Str) {
             return self.copied(source, ty, node);
         }

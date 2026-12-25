@@ -48,7 +48,7 @@ error: `+` cannot combine `str` and `i64`
   |
 2 |     print("7" + 1)
   |           ^^^^^^^ no such operation
-  = note: write the number inside an f-string: `f"n = {n}"`
+  = note: write the number inside an f-string, `f"n = {n}"`, or turn text that holds a number into one: `int(text)`
 
 checked 1 file(s): 1 error(s)
 ```
@@ -70,15 +70,18 @@ def main():
     last = "Lovelace"
     print(first + last)
     print(first + " " + last)
+    print("-" * 12)
 ```
 
 ```text
 $ baryon run joining
 AdaLovelace
 Ada Lovelace
+------------
 ```
 
-Nothing is added between the parts, so you supply the space yourself.
+Nothing is added between the parts, so you supply the space yourself. `*` repeats a string, which is
+handy for drawing a line.
 
 ## Filling in blanks: f-strings
 
@@ -191,8 +194,12 @@ Type `quite old` when the program asks:
 ```text
 $ baryon run dogyears
 How old is your dog? quite old
+backtrace, most recent call last:
+  ...
 error: ValueError: could not convert string to float: 'quite old'
 ```
+
+The dots stand for the lines of the program that the failure came through, with their numbers.
 
 > **In Python**
 >
@@ -247,6 +254,7 @@ panic: index 20 is out of range for dimension 0 of length 8
   --> main.byn:4:16
 backtrace, most recent call last:
   ...
+note: the indices go from 0 to 7
 ```
 
 > **In Python**
@@ -281,10 +289,11 @@ def main():
     title = "  The Origin of Species "
     print(title.strip())
     print(title.strip().upper())
-    print(title.strip().lower())
+    print(title.strip().title())
     print(title.replace("Species", "Stars"))
     print("Origin" in title)
     print(title.find("Origin"))
+    print(title.count("i"))
     print(title.strip().startswith("The"))
 ```
 
@@ -292,25 +301,26 @@ def main():
 $ baryon run methods
 The Origin of Species
 THE ORIGIN OF SPECIES
-the origin of species
+The Origin Of Species
   The Origin of Stars 
 True
 6
+3
 True
 ```
 
 `strip` removes spaces from both ends, which you will want whenever a person has typed something. As
 the second line shows, methods can follow one another: strip first, then change to capitals. `in`
 asks whether one string is part of another, and `find` says at which position it starts, or -1 when
-it is not there.
+it is not there. `count` says how many times it occurs.
 
 None of these changes `title`. Each gives you a new string and leaves the old one as it was. To keep
 the result, give it a name: `clean = title.strip()`.
 
 > **In Python**
 >
-> These methods have the same names and results. Python has more of them, such as `count` and
-> `title`. If you try one that Baryon does not have, the compiler lists those it does.
+> These methods have the same names and results. If you try one that Baryon does not have, the
+> compiler lists those it does.
 
 ## How do I compare text without minding capitals?
 
@@ -387,8 +397,7 @@ iron/nickel/cobalt
 ```
 
 **Discussion.** The two together replace one separator with another: split at spaces, join with
-commas. `join` wants text, so a number has to become a string first. An f-string with
-nothing but the blank does that: `f"{7.5}"`.
+commas. `join` wants text, so a number has to become a string first. `str` does that: `str(7.5)`.
 
 ## What you learned
 

@@ -1,0 +1,221 @@
+# Plotting values over a plane
+
+Contours, colored cells, arrows and streamlines: how to draw a potential, a spectrogram or a flow. This page
+continues [Plotting](plotting.md), which covers the `byplot` module that draws the plots
+([decision 0046](../decisions/0046-plotting.md)). Names, defaults and results are matplotlib's.
+
+| Method | Does | matplotlib |
+| --- | --- | --- |
+| `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws a line wherever `Z` crosses each level | `Axes.contour` |
+| `ax.clabel(CS, levels=Array.zeros(0), *, fontsize=10.0, inline=True, inline_spacing=5.0, colors="", fmt="")` | Writes the levels on the lines `CS`, what `contour` returned | `Axes.clabel` |
+| `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither")` | Fills the bands between neighbouring levels, and with `extend` what lies past them | `Axes.contourf` |
+| `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C` | `Axes.pcolormesh` |
+| `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0)` | Draws an arrow at each point | `Axes.quiver` |
+| `ax.streamplot(x, y, u, v, density=1.0, linewidth=1.5, color="", cmap="viridis", *, arrowsize=1.0, arrowstyle="-\|>", minlength=0.1, start_points=Array.zeros((0, 2)), maxlength=4.0, integration_direction="both", broken_streamlines=True, num_arrows=1)` | Draws the lines a flow follows | `Axes.streamplot` |
+| `ax.colorbar(label="")` | Shows the colors of the last of them, or of the last image, beside the axes | `Figure.colorbar(cs, ax=ax)` |
+
+A field and its potential, side by side:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-2.0, 2.0, 40)
+    y = Array.linspace(-1.5, 1.5, 30)
+    X, Y = Array.meshgrid(x, y)
+    V = X * X - Y * Y
+    fig = plt.subplots(1, 2, figsize=(11.0, 4.5))
+    fig.axes[0].contourf(X, Y, V, 20, cmap="RdBu_r")
+    fig.axes[0].contour(X, Y, V, colors="k", linewidths=0.5)
+    fig.axes[0].colorbar(label="V")
+    ex = -2.0 * X
+    ey = 2.0 * Y
+    fig.axes[1].quiver(X[::3, ::3], Y[::3, ::3], ex[::3, ::3], ey[::3, ::3])
+    fig.savefig("field.png")
+```
+
+## Where the values are
+
+`Z[i, j]` is the value in row `i` and column `j`: rows go up the plot and columns across it. Say
+where they are in one of three ways:
+
+- `x` and `y` with one dimension: column `j` is at `x[j]` and row `i` at `y[i]`.
+- `X` and `Y` with two, as `Array.meshgrid(x, y)` makes them: the value is at `(X[i, j], Y[i, j])`.
+  `contour`, `contourf` and `quiver` take any grid here, such as one in polar coordinates,
+  `R * cos(T)` and `R * sin(T)`.
+- `Z` alone: column `j` is at `j` and row `i` at `i`.
+
+## Levels
+
+With no `levels`, `contour` and `contourf` pick about seven at round values, as matplotlib does.
+A whole number asks for about that many, `ax.contourf(X, Y, V, 20)`, and an array gives them,
+`levels=Array.linspace(-1.0, 1.0, 21)` or a list, `levels=[0.1, 0.5, 0.9]`; they must rise.
+
+A colorbar after `contourf` shows its bands, with a tick at each level, or at every second, third
+and so on when there are more than ten. Levels that are not evenly apart get bands of one height.
+
+`extend` colors what lies past the levels too: `"min"` what is at or below the first in the
+colormap's first color, `"max"` what is above the last in its last, and `"both"` the two. The
+colorbar then has a pointed end there. `ax.colorbar(extend="max")` gives one to the colors of an
+image whose `vmax` cuts some values off.
+
+## The level on each line
+
+`clabel` writes its value on each contour line, along the line, and breaks the line under it:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 61)
+    X, Y = Array.meshgrid(x, x)
+    ax = plt.axes()
+    ax.contourf(X, Y, X * Y, levels=[-2.0, 0.0, 2.0], extend="both", cmap="RdBu_r", alpha=0.4)
+    lines = ax.contour(X, Y, X * Y, levels=[-4.0, -2.0, 2.0, 4.0], colors="k")
+    ax.clabel(lines, fmt="%.0f m/s", fontsize=9)
+    ax.savefig("flow.svg")
+```
+
+- `levels`, an array or a list, picks some of `lines.levels`; every line is labelled without it.
+- `fmt` is a format of Python's `%`, or a function from the level to its text:
+  `ax.clabel(lines, fmt=percent)`. Without it a label has the decimals that tell the levels apart.
+- A line takes its labels from one call: a second `clabel` on the same line writes over it without a
+  break. Name other `levels` in each call.
+- A label goes on the straightest stretch of a line, not too near another. A line too short for its
+  label has none.
+- `inline=False` leaves the line whole, and `inline_spacing` is the room on each side of a label,
+  in hundredths of an inch.
+
+## Cells
+
+`pcolormesh` is for cells that are not all of one size, or whose middles are known; `imshow` is for a
+picture. `X` and `Y` are the edges of the cells, one more than there are columns and rows, or their
+middles, as many, and then an edge is halfway between two middles. A NaN cell is left clear.
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    hours = Array([0.0, 1.0, 3.0, 7.0])  # the edges of three columns
+    depth = Array([0.0, 10.0, 50.0])  # the edges of two rows
+    temperature = Array([[14.0, 15.5, 17.0], [9.0, 9.2, 9.1]])
+    ax = plt.axes()
+    ax.pcolormesh(hours, depth, temperature, cmap="plasma")
+    ax.colorbar(label="temperature (C)")
+    ax.savefig("depth.svg")
+```
+
+The cells are drawn as an image with sharp edges, so a mesh takes little of a file. Cells that come
+out unequal on the page, because they are or because an axis is logarithmic, are laid out on 1,200
+places across or up, finer than the pixels of a default figure.
+
+## Arrows
+
+An arrow starts at `(X, Y)` and points along `(U, V)` **on the page**: `U == V` is 45 degrees
+whatever the axes show. Its length is measured against the longest arrows, so they do not run into
+each other. For vectors in the units of the axes, from `(x, y)` to `(x + u, y + v)`, say so:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.quiver(0.0, 0.0, 3.0, 1.0, angles="xy", scale_units="xy", scale=1.0, color="C0")
+    ax.quiver(0.0, 0.0, 1.0, 2.0, angles="xy", scale_units="xy", scale=1.0, color="C1")
+    ax.set_xlim(0.0, 4.0)
+    ax.set_ylim(0.0, 3.0)
+    ax.savefig("vectors.svg")
+```
+
+- `scale` is how much of `U` and `V` one unit of length holds, so a **larger** one makes **shorter**
+  arrows. The unit is the width of the axes, or `scale_units`: `"height"`, `"inches"`, `"dots"`,
+  `"x"`, `"y"` or `"xy"`.
+- `width` is the shaft's, as a part of the axes' width, about 0.003.
+- `pivot` is the part of the arrow at its point: `"tail"`, `"middle"` or `"tip"`.
+- `C`, a value for each arrow, colors them through `cmap`: `ax.quiver(X, Y, U, V, hypot(U, V))`.
+- An arrow with a NaN part is left out. The range shown holds the points, not the tips, as
+  matplotlib's does; `set_xlim` makes room.
+
+## Streamlines
+
+`streamplot` draws the lines that something carried by the flow would follow, evenly spread over the
+plot, each with an arrow for the way it goes. Arrows show how fast a flow is at each point; lines
+show where it leads, so they suit magnetic fields, winds and orbits in phase space:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 100)
+    X, Y = Array.meshgrid(x, x)
+    U = -1.0 - X * X + Y
+    V = 1.0 + X - Y * Y
+    speed = (U * U + V * V) ** 0.5
+    fig = plt.subplots(1, 2, figsize=(11.0, 4.5))
+    fig.axes[0].streamplot(X, Y, U, V, density=(0.5, 1.0))
+    fig.axes[1].streamplot(X, Y, U, V, color=speed, linewidth=3.0 * speed / speed.max())
+    fig.axes[1].colorbar(label="speed")
+    fig.savefig("streams.png")
+```
+
+- `x` and `y` are where the columns and rows of `u` and `v` are, as arrays of one dimension or as
+  `Array.meshgrid` makes them. Both rise in equal steps, or the call panics.
+- `density` is how close the lines come: 1 for about 30 across and 30 up, more for more lines, or a
+  pair, `density=(0.5, 1.0)`, for each direction. The time to draw grows with its square.
+- `linewidth` and `color` are one for all lines, or an array like `u` that changes along them. The
+  values of `color` go through `cmap`, from their least to their largest, and `ax.colorbar()` shows
+  them. A file then holds each piece of a line on its own, about 100 bytes a piece.
+- `start_points=Array([[0.0, 1.0], [2.0, 0.5]])` draws only the lines through these points.
+- `integration_direction` is `"both"`, `"forward"` or `"backward"` from where a line starts;
+  `maxlength` is the longest a line gets and `minlength` the shortest kept, in widths of the axes.
+- Lines end where they would run into each other; `broken_streamlines=False` lets them go on.
+- `arrowstyle` is one of [an annotation's](plot-annotations.md), `arrowsize` a factor on its
+  size, and `num_arrows` how many a line gets, 0 for none.
+- A line ends where the velocity is NaN, infinite or 0.
+
+## Logarithmic colors
+
+Counts in an image of the sky run from a few to many thousands, and evenly spread colors show only
+the brightest. `norm="log"` spreads the colors over the logarithms, as matplotlib's `LogNorm` does, in
+`imshow`, `pcolormesh`, `hist2d` and `scatter` with `c`. The colorbar shows the values themselves,
+with a tick at each power of ten:
+
+```python
+import byplot as plt
+from math import exp
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 61)
+    counts = Array([[5.0 + 2000.0 * exp(-3.0 * (a * a + b * b) ** 0.5) for a in x] for b in x])
+    ax = plt.axes()
+    ax.imshow(counts, norm="log", vmin=5, vmax=2000, origin="lower", cmap="inferno")
+    ax.colorbar(label="counts")
+    ax.savefig("galaxy.png")
+```
+
+`vmin` and `vmax` are values, not logarithms, and default to the smallest and largest above 0. A
+value at or below 0 has no logarithm and is left clear. For the stretches astronomers use, `asinh`
+and square root among them, draw with
+[`imshow_norm`](astrobaryon-visualization.md#normalizing-and-drawing), whose colorbar shows the values too.
+
+## What differs from matplotlib
+
+- `contour` returns its lines, for `clabel`; the others return nothing:
+  `cs = ax.contourf(...)` then `fig.colorbar(cs, ax=ax)` is `ax.contourf(...)` then `ax.colorbar()`.
+- `clabel` places its labels when the figure is written, so limits and sizes set after it count too.
+  Its `fmt` is not a dictionary, since a number with a fraction cannot be a key: give a function.
+  Where several stretches of a line are equally straight, it can pick another than matplotlib.
+- `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
+- `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
+- `norm` is `"linear"` or `"log"`; `SymLogNorm`, `PowerNorm` and `BoundaryNorm` are not built yet.
+- `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
+  `transform`, `zorder` and the two `integration_max_..._scale` are not built. The range shown
+  holds the lines and not the heads of the arrows, which matters on a grid far narrower than 1, and
+  `legend(loc="best")` does not steer clear of the lines.
+- `shading="gouraud"`, `quiverkey`, and `quiver`'s `units` and head sizes are not built yet.

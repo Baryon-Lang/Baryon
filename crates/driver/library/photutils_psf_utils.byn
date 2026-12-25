@@ -69,6 +69,32 @@ def fit_2dgaussian(
     return fit
 
 
+def fit_2dgaussian(
+    data: Array[f64, 2], *, xypos: Array[f64, 2] | None = None, fwhm: f64 | None = None,
+    fix_fwhm: bool = True, fit_shape: int, mask: Array[bool, 2] | None = None,
+    error: Array[f64, 2] | None = None,
+) -> Raises[
+    PSFPhotometry[CircularGaussianPRF], RuntimeError | ValueError | NonFiniteValueError
+]:
+    """The same in a square box of `fit_shape` by `fit_shape` pixels."""
+    fit = _fitted(data, xypos, fwhm, fix_fwhm, (fit_shape, fit_shape), mask, error)
+    fit._warn_unconverged()
+    return fit
+
+
+def fit_2dgaussian(
+    data: Array[f64, 2], *, xypos: list[tuple[f64, f64]], fwhm: f64 | None = None,
+    fix_fwhm: bool = True, fit_shape: int, mask: Array[bool, 2] | None = None,
+    error: Array[f64, 2] | None = None,
+) -> Raises[
+    PSFPhotometry[CircularGaussianPRF], RuntimeError | ValueError | NonFiniteValueError
+]:
+    """The same in a square box, with the stars' places as a list of pairs `(x, y)`."""
+    fit = _fitted(data, _rows(xypos), fwhm, fix_fwhm, (fit_shape, fit_shape), mask, error)
+    fit._warn_unconverged()
+    return fit
+
+
 def _rows(xypos: list[tuple[f64, f64]]) -> Array[f64, 2]:
     """The pairs `(x, y)` as the rows of an array."""
     rows: Array[f64, 2] = Array.zeros((len(xypos), 2))
@@ -164,6 +190,22 @@ def fit_fwhm(
 ) -> Raises[Array[f64, 1], RuntimeError | ValueError | NonFiniteValueError]:
     """The same with the stars' places as a list of pairs `(x, y)`."""
     return _widths(_fitted(data, _rows(xypos), fwhm, False, fit_shape, mask, error))
+
+
+def fit_fwhm(
+    data: Array[f64, 2], *, xypos: Array[f64, 2] | None = None, fwhm: f64 | None = None,
+    fit_shape: int, mask: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError | NonFiniteValueError]:
+    """The same in a square box of `fit_shape` by `fit_shape` pixels."""
+    return _widths(_fitted(data, xypos, fwhm, False, (fit_shape, fit_shape), mask, error))
+
+
+def fit_fwhm(
+    data: Array[f64, 2], *, xypos: list[tuple[f64, f64]], fwhm: f64 | None = None,
+    fit_shape: int, mask: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError | NonFiniteValueError]:
+    """The same in a square box, with the stars' places as a list of pairs `(x, y)`."""
+    return _widths(_fitted(data, _rows(xypos), fwhm, False, (fit_shape, fit_shape), mask, error))
 
 
 def _widths(

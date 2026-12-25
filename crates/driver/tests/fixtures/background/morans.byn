@@ -1,0 +1,210 @@
+"""`make_morans_i_map` and `make_morans_i_mask` on images both languages make from the same seeds.
+Photutils 3.2.0 printed `morans.txt` with `record_morans.py`, the same program in Python. Each case
+prints how many pixels have a statistic, a number made of every bit of the map, how many pixels
+the mask flags and a number made of all of them, so one bit or pixel that differs shows."""
+
+import warnings
+from math import inf, nan
+
+from astrobaryon.nddata import NDData
+from photutils.background import make_morans_i_map, make_morans_i_mask
+from random import default_rng
+
+PRIME: Final = 1000000007  # the numbers made of a map or mask are remainders of this
+
+
+def image(rows: int, columns: int, stars: int, seed: int) -> Raises[Array[f64, 2], ValueError]:
+    """Noise on a sloping sky, with `stars` round stars of random brightness and size."""
+    rng = default_rng(seed)
+    data = rng.normal(100.0, 5.0, (rows, columns))
+    places = rng.uniform(0.0, 1.0, (stars, 4))
+    for k in range(stars):
+        x = places[k, 0] * f64(columns)
+        y = places[k, 1] * f64(rows)
+        width = 1.0 + 3.0 * places[k, 2]
+        for i in range(max(0, int(y) - 40), min(rows, int(y) + 41)):
+            for j in range(max(0, int(x) - 40), min(columns, int(x) + 41)):
+                r2 = ((f64(j) - x) * (f64(j) - x) + (f64(i) - y) * (f64(i) - y)) / (width * width)
+                data[i, j] += 300.0 * places[k, 3] / ((1.0 + r2) * (1.0 + r2) * (1.0 + r2))
+    for i in range(rows):
+        for j in range(columns):
+            data[i, j] += 0.01 * f64(i + j)
+    return data
+
+
+def chosen(rows: int, columns: int, seed: int, part: f64) -> Raises[Array[bool, 2], ValueError]:
+    """A random `part` of the pixels."""
+    numbers = default_rng(seed).uniform(0.0, 1.0, (rows, columns))
+    return numbers < part
+
+
+def map_line(map: Array[f32, 2]) -> str:
+    """How many values the map has, and the number made of their bits."""
+    count = 0
+    number = 0
+    for i in range(map.shape[0]):
+        for j in range(map.shape[1]):
+            value = f64(map[i, j])
+            if value == value:
+                count += 1
+                number = (number * 31 + int(value * 281474976710656.0)) % PRIME
+            else:
+                number = (number * 31 + 7) % PRIME
+    return f"{count} {number}"
+
+
+def mask_line(mask: Array[bool, 2]) -> str:
+    """How many pixels the mask flags, and the number made of all."""
+    count = 0
+    number = 0
+    for i in range(mask.shape[0]):
+        for j in range(mask.shape[1]):
+            count += 1 if mask[i, j] else 0
+            number = (number * 31 + (1 if mask[i, j] else 0)) % PRIME
+    return f"{count} {number}"
+
+
+def show(
+    name: str, data: Array[f64, 2], size: int, mask: Array[bool, 2] | None = None,
+    weights: Array[f64, 2] | None = None, n_sigma: f64 = 3.0, percent: f64 | None = None,
+    opening: int | None = None,
+) -> Raises[None, ValueError | RuntimeError]:
+    """Prints a case's map and source mask, and the warnings they gave."""
+    map = make_morans_i_map(data, patch_size=size, mask=mask, weights=weights)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        sources = make_morans_i_mask(
+            data, patch_size=size, n_sigma=n_sigma, percent=percent, mask=mask, weights=weights,
+            opening_iterations=opening,
+        )
+        print(name, map_line(map), mask_line(sources))
+        for warning in caught:
+            print("  " + str(warning.message))
+
+
+def settings() -> Raises[None, ValueError | RuntimeError]:
+    """Sizes of image and patch, thresholds and openings."""
+    show("narrow", image(120, 90, 8, 1), 21)
+    show("wide", image(150, 300, 12, 2), 21)
+    show("patch 5", image(70, 256, 6, 3), 5)
+    show("patch 41", image(200, 255, 9, 4), 41)
+    show("sigma", image(120, 130, 8, 5), 11, n_sigma=1.5)
+    show("percent", image(120, 130, 8, 6), 11, percent=17.3)
+    show("percent low", image(61, 47, 3, 7), 9, percent=0.02)
+    show("percent high", image(61, 47, 3, 8), 9, percent=99.9)
+    show("no opening", image(120, 130, 8, 9), 11, opening=0)
+    show("wide opening", image(120, 130, 8, 10), 11, opening=7)
+    show("crowded", image(100, 280, 160, 11), 21)
+    show("noise", image(130, 140, 0, 12), 21)
+    show("smaller than the patch", image(3, 40, 1, 13), 21)
+    show("a few rows", image(9, 300, 2, 14), 15)
+    show("one column", image(50, 1, 1, 15), 5)
+
+
+def inputs() -> Raises[None, ValueError | RuntimeError]:
+    """Pixels left out, extreme and equal values, and weights."""
+    holes = image(110, 270, 9, 21)
+    some = chosen(110, 270, 22, 0.1)
+    for i in range(110):
+        for j in range(270):
+            if some[i, j]:
+                holes[i, j] = nan if (i + j) % 2 == 0 else inf
+    show("nan and inf", holes, 15)
+    show("masked", image(110, 120, 9, 23), 15, chosen(110, 120, 24, 0.5))
+    blocked = image(110, 120, 9, 25)
+    block = blocked > 1e30
+    block[30:70, 20:90] = True
+    show("masked block", blocked, 15, block)
+    hot = image(110, 120, 9, 26)
+    hot[40, 50] = 1e30
+    hot[80, 20] = -1e9
+    show("hot pixels", hot, 15)
+    blank = image(150, 160, 9, 27)
+    blank[:40, :] = 0.0
+    blank[:, 130:] = 0.0
+    show("blank edges", blank, 15)
+    framed = image(150, 160, 2, 28)
+    framed[:12, :] = 0.0
+    framed[138:, :] = 0.0
+    framed[:, :12] = 0.0
+    framed[:, 148:] = 0.0
+    show("blank frame", framed, 21)
+    show("constant", framed * 0.0 + 3.7, 9)
+    show("all masked", image(40, 50, 2, 29), 9, chosen(40, 50, 30, 2.0))
+    uneven = default_rng(31).uniform(0.5, 2.0, (110, 270))
+    show("weights", image(110, 270, 9, 32), 15, weights=uneven)
+    uneven[10, 20] = nan
+    uneven[50, 60] = -1.0
+    uneven[70, 90] = 0.0
+    uneven[90, 100] = 1e12
+    uneven[30, 200] = 1e-12
+    extreme = image(110, 270, 9, 33)
+    extreme[50, 100] = 1e7
+    extreme[90, 101] = -1e5
+    show("extreme weights", extreme, 15, chosen(110, 270, 34, 0.05), uneven)
+
+
+def carried() -> Raises[None, ValueError | RuntimeError]:
+    """An `NDData`, whose own mask counts beside the one given."""
+    data = image(90, 100, 6, 35)
+    own = chosen(90, 100, 36, 0.1)
+    given = chosen(90, 100, 37, 0.1)
+    held = NDData(data.copy(), mask=own.copy())
+    print("NDData", map_line(make_morans_i_map(held, patch_size=9)))
+    print("NDData", mask_line(make_morans_i_mask(held, patch_size=9, mask=given)))
+    show("both masks", data, 9, own | given)
+
+
+def large() -> Raises[None, ValueError | RuntimeError]:
+    """More than a million pixels: two strips of rows, and statistics from a sample."""
+    big = image(1100, 1000, 200, 41)
+    show("large", big, 21)
+    show("large percent", big, 21, percent=20.0)
+    odd = big > 1e30
+    for i in range(1100):
+        for j in range(1000):
+            odd[i, j] = i % 2 == 0 or i > 60
+    show("off the grid", big, 5, odd)
+
+
+def refused() -> Raises[None, RuntimeError]:
+    """What Photutils refuses, with its messages."""
+    data = Array.zeros((10, 10))
+    for size in [0, 3, 6]:
+        try:
+            make_morans_i_map(data, patch_size=size)
+        except ValueError as error:
+            print(error)
+    try:
+        make_morans_i_mask(data, n_sigma=0.0)
+    except ValueError as error:
+        print(error)
+    try:
+        make_morans_i_mask(data, n_sigma=inf)
+    except ValueError as error:
+        print(error)
+    for percent in [0.0, 100.0, nan]:
+        try:
+            make_morans_i_mask(data, percent=percent)
+        except ValueError as error:
+            print(error)
+    try:
+        make_morans_i_mask(data, opening_iterations=-1)
+    except ValueError as error:
+        print(error)
+    try:
+        make_morans_i_map(data, mask=Array.zeros((10, 9)) != 0.0)
+    except ValueError as error:
+        print(error)
+    try:
+        make_morans_i_map(data, weights=Array.zeros((9, 10)))
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    settings()
+    inputs()
+    carried()
+    large()
+    refused()

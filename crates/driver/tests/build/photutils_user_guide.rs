@@ -1,5 +1,6 @@
-//! Calls written as Photutils' user guide writes them (roadmap 4.7.57), against what Photutils
-//! 3.1.1 printed in `tests/fixtures/photutils_user_guide/`.
+//! Calls written as Photutils' user guide (roadmap 4.7.57) and the examples in its functions' own
+//! descriptions (4.7.61) write them, against what Photutils 3.1.1 printed in
+//! `tests/fixtures/photutils_user_guide/` and `photutils_descriptions/`.
 
 use super::examples::prints;
 use std::io;
@@ -13,5 +14,16 @@ fn calls_of_the_user_guide_match_photutils() -> io::Result<()> {
         "photutils-user-guide",
         include_str!("../fixtures/photutils_user_guide/calls.byn"),
         include_str!("../fixtures/photutils_user_guide/calls.txt"),
+    )
+}
+
+/// The flags of a list, a border and square boxes given as one number, `CentroidQuadratic` as the
+/// centroid of many sources, and values known along a line, all as in Photutils.
+#[test]
+fn calls_of_the_descriptions_match_photutils() -> io::Result<()> {
+    prints(
+        "photutils-descriptions",
+        include_str!("../fixtures/photutils_descriptions/calls.byn"),
+        include_str!("../fixtures/photutils_descriptions/calls.txt"),
     )
 }

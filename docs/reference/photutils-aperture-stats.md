@@ -19,7 +19,7 @@ def main() -> Raises[None, ValueError]:
     x = stats.x_centroid
     y = stats.y_centroid
     fwhm = stats.fwhm
-    angle = stats.orientation
+    angle = stats.orientation.value
     flags = stats.flags
     for k in range(4):
         print(f"{sums[k]:10.3f} ({x[k]:6.2f}, {y[k]:5.2f}) "
@@ -41,7 +41,7 @@ flags of each of the four sources of Photutils' example image, as Photutils does
 `ApertureStats(data, aperture, error=None, mask=None, sigma_clip=None, sum_method="exact",
 subpixels=5, ddof=0, local_bkg=None, wcs=None, segmentation_image=None, labels=None,
 mask_method="none")` measures `data`, an `Array[f64, 2]`, inside
-each position of `aperture`, any of the seven aperture shapes or a
+each position of `aperture`, any of the nine aperture shapes or a
 [sky aperture](photutils-sky-apertures.md) with `wcs=`. It measures when it is made;
 each statistic is then a property holding one value per position, in the order of the
 positions.
@@ -169,20 +169,21 @@ cutouts are made each time they are read, so keep one you read in a loop.
 | `.mean_err`, `.median_err` | The standard error of the mean, the sample standard deviation over `sqrt(N)`, and `sqrt(pi / 2)` times it |
 | `.biweight_location`, `.biweight_midvariance` | Tukey's biweight, tuning constants 6 and 9 |
 | `.gini` | The Gini coefficient of the absolute values |
-| `.moments`, `.moments_central` | The raw and central image moments to third order, `[k, i, j]` the sum of `y**i * value * x**j`, an `N` by 4 by 4 array |
+| `.moments`, `.moments_central` | The raw and central image moments to third order, `[k, i, j]` the sum of `y**i * value * x**j`, an `N` by 4 by 4 array; NaN for an aperture with no pixel left, [as in Photutils 3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320) |
 | `.cutout_centroid`, `.centroid`, `.x_centroid`, `.y_centroid` | The centroid of the values, from the bounding box's first pixel on the image or in the image's pixels |
 | `.covariance`, `.covariance_xx`, `.covariance_xy`, `.covariance_yy` | The covariance of the pixel positions weighted by value, each eigenvalue raised to at least 1/12 of a square pixel, the variance of a uniform pixel |
 | `.covariance_eigvals` | Its eigenvalues, largest first |
 | `.semimajor_axis`, `.semiminor_axis` | Their square roots, in pixels |
 | `.fwhm` | `2 * sqrt(ln 2 * (a**2 + b**2))` for semiaxes `a` and `b` |
-| `.orientation` | The angle of the major axis from `x`, counterclockwise, in degrees |
+| `.orientation` | The angle of the major axis from `x`, counterclockwise, with the unit `deg`: `stats.orientation[0]` goes into an aperture's `theta` as it is |
 | `.sky_centroid`, `.sky_centroid_icrs` | The centroid's position on the sky, one `SkyCoord` of every aperture, in the frame of `wcs` or in ICRS; `None` without `wcs` |
-| `.sky_orientation` | The position angle of the major axis on the sky, degrees from north toward east, -90 to 90, from the covariance carried by `wcs`'s Jacobian at the centroid; `None` without `wcs` |
+| `.sky_orientation` | The position angle of the major axis on the sky, with the unit `deg`, from north toward east, -90 to 90, from the covariance carried by `wcs`'s Jacobian at the centroid; `None` without `wcs` |
 | `.eccentricity`, `.elongation`, `.ellipticity` | `sqrt(1 - b**2 / a**2)`, `a / b` and `1 - b / a` |
 | `.ellipse_cxx`, `.ellipse_cxy`, `.ellipse_cyy` | The coefficients of the light's ellipse `cxx x**2 + cxy x y + cyy y**2 = R**2` |
 | `.bbox_xmin`, `.bbox_xmax`, `.bbox_ymin`, `.bbox_ymax` | Each bounding box's first and last pixels, possibly off the image |
 | `.id`, `.n_positions` | 1, 2, 3, ... and the count |
 | `.flags`, `.decode_flags()` | The quality flags, and their names by `id` |
+| `.properties` | The names of these and of the cutouts, in the order of the alphabet, as Photutils lists them |
 
 The flags hold the bits of [`AperturePhotometry`'s table](photutils-aperture.md) for the centre
 pixels and for the pixels of the sums, `no_overlap` only when both have it, and these:
@@ -203,11 +204,12 @@ pixels and for the pixels of the sums, `no_overlap` only when both have it, and 
 | `ApertureStats(data, aperture, error=error, mask=mask, sigma_clip=SigmaClip())` | The same, with AstroBaryon's `SigmaClip` | `SigmaClip` takes `cenfunc` `"median"` or `"mean"` and `stdfunc` `"std"` or `"mad_std"`; functions of your own are not taken |
 | `stats.mean` for an aperture of one position | `stats.mean[0]` | Always an array; Photutils gives a number for a single position |
 | `local_bkg=0.25` | `local_bkg=Array([0.25])` | An array of one value or one per aperture |
-| `stats.sum_aper_area`, `stats.covariance`, `stats.fwhm`, `stats.orientation` | The same | Numbers in square pixels, pixels or degrees, not `Quantity` values |
+| `stats.sum_aper_area`, `stats.covariance`, `stats.fwhm` | The same | Numbers in square pixels or pixels, not `Quantity` values |
+| `stats.orientation` | The same, a `Quantity` in `deg` | `.value` gives the numbers. The column `orientation` of `to_table()` is a plain number of degrees: `theta=table.orientation[0] * u.deg` |
 | `stats.bbox` | The same | A list, also for one position |
 | `stats.data_cutout`, `data_sum_cutout`, `error_sum_cutout` | The same, with `cutout_mask` and `sum_cutout_mask` | A list of arrays that hold 0 where masked and a list of masks, not masked arrays; an aperture off the image gives an array of shape `(1, 1)`, not `(1,)` |
 | `stats.inertia_tensor` | `stats.moments_central` | Deprecated in Photutils 3.1, so not ported |
-| `ApertureStats(data, sky_aperture, wcs=w)`, `stats.sky_centroid`, `sky_centroid_icrs`, `sky_orientation` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | `wcs` is needed with a [sky aperture](photutils-sky-apertures.md), a compile error without it where Photutils raises `ValueError`; without `wcs` the sky properties are `None`, not arrays of `None`; centroids are lists of `SkyCoord`; `sky_orientation` is a number of degrees within 1e-6 degrees of Photutils' |
+| `ApertureStats(data, sky_aperture, wcs=w)`, `stats.sky_centroid`, `sky_centroid_icrs`, `sky_orientation` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | `wcs` is needed with a [sky aperture](photutils-sky-apertures.md), a compile error without it where Photutils raises `ValueError`; without `wcs` the sky properties are `None`, not arrays of `None`; centroids are lists of `SkyCoord`; `sky_orientation` is within 1e-6 degrees of Photutils' |
 | `segmentation_image=`, `labels=`, `mask_method=` | The same | None |
 | `n_threads=4` | Left out | Every core is used, with the same bits |
 | `stats.select_id(2)`, `stats.select_ids([3, 1])` | The same | They work on one position too, where Photutils raises `TypeError` |
@@ -216,8 +218,9 @@ pixels and for the pixels of the sums, `no_overlap` only when both have it, and 
 | `stats.to_table(columns=[...])` | `DataFrame({"id": stats.id, "sum": stats.sum})` | [The columns are named with their values](photutils-catalog.md#choosing-the-tables-columns), with a unit where one has it |
 | `stats[0]`, `stats[1:3]`, `stats[mask]`, `len(stats)`, `for one in stats` | The same | One aperture's statistics are arrays of one value and can be indexed, where Photutils raises `TypeError`; a place past the ends panics |
 | `stats.ids`, `stats.n_apertures` | `stats.id`, `stats.n_positions` | Deprecated in Photutils 3.1, so not ported |
-| `properties`, `copy()`, `isscalar` | Not yet built | Read the properties |
-| `decode_flags(return_bit_values=True)` | Not yet built | Test the bits with `&` |
+| `copy()`, `properties` | The same | None |
+| `stats.isscalar` | Left out | An aperture of one position gives arrays of one value, so there is nothing to tell apart: `stats.n_positions` counts them |
+| `stats.decode_flags(return_bit_values=True)` | `decode_aperture_flags(stats.flags, return_bit_values=True)` | A list for each aperture, in the order of `stats.id`, not a `dict` |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.

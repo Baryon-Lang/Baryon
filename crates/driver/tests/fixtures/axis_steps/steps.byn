@@ -1,0 +1,15 @@
+"""The steps between ticks of roadmap 4.2.10.7, printed as `steps.py` prints them with AstroPy."""
+
+from astrobaryon import units as u
+from astrobaryon.visualization.wcsaxes.utils import select_step_degree, select_step_hour
+from astrobaryon.visualization.wcsaxes.utils import select_step_scalar
+
+
+def main():
+    for k in range(400):
+        wanted = 10.0 ** (-7.0 + 0.0243 * k)
+        print(f"{select_step_scalar(wanted):.10e}", end=" ")
+        print(f"{select_step_degree(wanted * u.deg).to(u.deg).value:.10e}", end=" ")
+        print(f"{select_step_hour(wanted / 20.0 * u.hourangle).to(u.hourangle).value:.10e}")
+    print(f"{select_step_degree(17.0 * u.arcmin).to(u.arcmin).value:.6f}")
+    print(f"{select_step_hour(17.0 * u.deg).to(u.hourangle).value:.6f}")

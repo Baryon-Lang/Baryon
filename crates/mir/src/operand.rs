@@ -127,6 +127,11 @@ pub enum Rvalue<'db> {
     CheckedBinary(BinaryOperator, Operand<'db>, Operand<'db>),
     /// A number converted to another number type, as `f64(n)` writes it (decision 0014).
     Convert(Operand<'db>, Type<'db>),
+    /// The bits of an integer or a float read as another number type of the same width, such as
+    /// an `f64` as the `u64` that holds its bits. No bit changes, so a NaN keeps its payload and
+    /// it cannot fail. Only the standard library's own files can ask for it, for the maths
+    /// functions of loops on a GPU (decision 0103).
+    Reinterpret(Operand<'db>, Type<'db>),
     /// A value built from its parts: a struct's fields or a tuple's items in order, a `Fixed`
     /// array's elements in row-major order, the one value of a present `T | None`, the one
     /// value of a union, whose type names the member it holds (decision 0032), or a new
@@ -149,6 +154,16 @@ pub enum Rvalue<'db> {
     /// pages of zeros and each core that writes a part first touches that part, where a loop that
     /// stores the zeros runs on one core and touches all of it.
     ZeroedArray(Type<'db>, Vec<Operand<'db>>),
+    /// An owned `Array` read in a new shape, as an array of the given type: the array itself, which
+    /// is moved, then one `i64` length per dimension of the new shape, outermost first. The result
+    /// holds the array's memory, so nothing is allocated or copied, and the place it is assigned to
+    /// drops it (decision 0074, amended 2026-12-24).
+    ///
+    /// The array is one that owns its elements, which lie in row-major order from the start of its
+    /// memory, never a view. The lengths hold as many elements as it has; the writer checks that
+    /// with a [`ReshapeSize`](crate::Check::ReshapeSize) check first. Reading an array that keeps
+    /// its owner in a new shape is a [`Reshape`](crate::Projection::Reshape) step instead.
+    Reshaped(Type<'db>, Vec<Operand<'db>>),
     /// The length of one dimension of the array at the place, as an `i64`; dimension 0 is the
     /// outermost. For a list, dimension 0 is its number of elements, and for a `dict` its number
     /// of keys.

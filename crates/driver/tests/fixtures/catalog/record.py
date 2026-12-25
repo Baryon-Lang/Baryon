@@ -1,8 +1,8 @@
-"""Record Photutils 3.1.1's source catalogs for the tests of `SourceCatalog` (roadmap 4.7.10).
+"""Record Photutils 3.2.0's source catalogs for the tests of `SourceCatalog` (roadmap 4.7.10).
 
 Usage: NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" python3 -I record.py
 
-Run it with Photutils 3.1.1, AstroPy 8.0.3 and NumPy 2.5.5 installed. The variable turns off
+Run it with Photutils 3.2.0, AstroPy 8.0.3 and NumPy 2.5.5 installed. The variable turns off
 NumPy's AVX-512 code, whose `exp` can round the last bit differently from the C library's, so
 the images are the same on any processor; the script checks that it is off. It writes
 `catalog.txt` beside itself: 60 cases on random images, 8 to 40 pixels a side, of two to eight
@@ -275,7 +275,7 @@ def partial_boxes(catalog):
 def main():
     """Writes `catalog.txt`."""
     assert os.environ.get("NPY_DISABLE_CPU_FEATURES"), "turn off AVX-512 (see the docstring)"
-    assert photutils.__version__ == "3.1.1", photutils.__version__
+    assert photutils.__version__ == "3.2.0", photutils.__version__
     warnings.simplefilter("ignore")
     rng = np.random.default_rng(20261226)
     extra = np.random.default_rng(20261227)

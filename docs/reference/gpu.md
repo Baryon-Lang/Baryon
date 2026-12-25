@@ -31,6 +31,7 @@ def main() -> Raises[None, DeviceError]:
     host[500_000] = 1.0
     old = gpu.to_device(host)
     new = old.copy()
+    change = 0.0
     for step in range(100):
         change = smooth(old, new)
         old, new = new, old
@@ -57,6 +58,8 @@ says what it is called, and you ask for it by that name.
 
 ```text
 $ baryon run simulation
+backtrace, most recent call last:
+  ...
 error: DeviceError(kind=DeviceErrorKind.NO_DEVICE, message='this machine has no GPU; to compute on
 the processor with the driver `llvmpipe (LLVM 20.1.2, 256 bits)`, which is slow, give that name to
 `gpu.device` or set the environment variable BARYON_GPU to it')
@@ -125,7 +128,7 @@ card is told where each one goes, which takes 24 bytes for each: copy many colum
 rather than one at a time. A slice cannot be passed as `InOut`, be assigned to, since a copy can
 fail and an assignment does not say so, or be taken inside a `prange` loop.
 
-**Elements** are the number types but for complex numbers, `bool`, `Fixed` arrays, enums, and
+**Elements** are the number types, complex numbers included, `bool`, `Fixed` arrays, enums, and
 `Copy` structs of those.
 
 **One element at a time stays on the device.** `d[i]` outside a `prange` loop is a compile error,
@@ -140,15 +143,16 @@ A `prange` loop runs on the GPU when its body uses a device array. It keeps [eve
 1. **Every array in the body is a device array.** An `Array` there is a compile error that
    suggests `gpu.to_device`. All of them must be on one device; two devices in one loop raise
    `DeviceError` with kind `NOT_SUPPORTED`.
-2. **The body computes.** It holds numbers, `bool`, `Fixed` arrays, enums, and tuples and structs
-   of those, and it reads device arrays that are fields of a struct. Text, lists, dicts, making an
-   array, `print`, files and `try` are compile errors.
+2. **The body computes.** It holds numbers, [with units](#numbers-with-units) or without, `bool`,
+   `Fixed` arrays, enums, and tuples and structs of those, and it reads device arrays that are
+   fields of a struct. Text, lists, dicts, making an array, `print`, files and `try` are compile
+   errors.
 3. **It may call functions** that keep the same rules, but not ones that call themselves or that
    can raise, nor a function held in a variable.
 4. **Numbers from before the loop are copied in** when it starts.
-5. **Reductions work**: `+=`, `-=`, `*=`, `min` and `max`, as on the host. `accumulate=` is not
-   built: compute each element's whole sum in its own iteration, as below, reading what it needs
-   from the others.
+5. **Reductions work**: `+=`, `-=`, `*=`, `min` and `max`, and of complex numbers `+=` and `-=`, as
+   on the host. `accumulate=` is not built: compute each element's whole sum in its own iteration,
+   as below, reading what it needs from the others.
 
 ```python
 for i in prange(n):
@@ -158,6 +162,66 @@ for i in prange(n):
             total += mass[j] / distance(position[i], position[j])
     potential[i] = total
 ```
+
+[Complex numbers](types.md#complex-numbers) work there as on the host, but for `**` and `abs(z)`,
+which are not built: compare `z.real * z.real + z.imag * z.imag` with the square of a size
+instead. A picture of the Mandelbrot set counts how long each point stays near zero:
+
+```python
+import gpu
+from gpu import DeviceError
+
+
+def main() -> Raises[None, DeviceError]:
+    width, height = 60, 40
+    steps: gpu.DeviceArray[i64, 2] = gpu.zeros((height, width))
+    for i in prange(height):
+        for j in range(width):
+            c = complex(-2.0 + 0.05 * j, -1.0 + 0.05 * i)
+            z = c
+            while steps[i, j] < 100 and z.real * z.real + z.imag * z.imag <= 4.0:
+                z = z * z + c
+                steps[i, j] += 1
+    print(steps.to_host()[20, ::10])
+```
+
+### Numbers with units
+
+A [quantity](units.md) is its number once the program is built, so a loop on the GPU computes with
+units as one on the host does: at the cost of plain numbers, and as [exactly](#exactness). A
+quantity can be a variable, an argument, a field of a struct that a device array holds, or a
+reduction:
+
+```python
+import gpu
+from astrobaryon import units as u
+from gpu import DeviceArray, DeviceError
+
+
+class Body(Struct, Copy):
+    height: Quantity[u.km]
+    mass: Quantity[u.kg]
+
+
+def energy(bodies: DeviceArray[Body, 1]) -> Raises[Quantity[u.MJ], DeviceError]:
+    g = 9.81 * u.m / u.s**2
+    total = 0.0 * u.MJ
+    for i in prange(len(bodies)):
+        total += bodies[i].mass * g * bodies[i].height
+    return total
+
+
+def main() -> Raises[None, DeviceError]:
+    bodies = Array.zeros(3, dtype=Body)
+    for i in range(3):
+        bodies[i] = Body(100.0 * u.m, f64(i + 1) * u.kg)
+    print(energy(gpu.to_device(bodies)))    # 0.005886000000000001 MJ
+```
+
+The elements of an array are plain numbers, on the GPU as on the host. For an array with a unit,
+`Quantity[Array[f64, 1], u.km]`, copy its numbers with `gpu.to_device(a.value)` and give each one
+its unit in the loop, `d[i] * u.km`. To store a quantity, say which unit the numbers are in:
+`d[i] = distance.to_value(u.km)`.
 
 A loop on the GPU can fail with the device, so it can raise `DeviceError`, as a call can. The
 function around it declares `Raises[..., DeviceError]` or puts the loop in a `try`.
@@ -189,7 +253,9 @@ except DeviceError as error:
 
 `f64` is never computed in `f32` or emulated: on a GPU without it, making the array or running the
 loop is `NOT_SUPPORTED`. Almost every NVIDIA and AMD card has `f64`, at a fraction of its `f32`
-speed on cards made for games; many Intel GPUs have none.
+speed on cards made for games; many Intel GPUs have none. A comparison of an `i32`, `i64`, `u32` or
+`u64` with an `f32` is worked out in `f64` ([Number mixing](types.md#number-mixing)), so it needs such
+a GPU too; `f32(n) < x` does not.
 
 ### Long loops
 
@@ -220,7 +286,30 @@ things:
 - **The sign of a NaN**, which only `math.copysign` shows: `math.copysign(1.0, x // x)` for an
   `x` of 0.
 
-Division, `//`, `%`, `math.fmod` and `math.sqrt` give the host's result on every card. Vulkan
-lets a card be off in the last bits of these, so Baryon computes them itself, which costs more than
-the card's own: where a loop divides many times by one number, multiply by `1.0 / x` instead if the
-last bit does not matter.
+Division, of complex numbers too, `//`, `%`, `math.fmod` and `math.sqrt` give the host's result on
+every card. Vulkan lets a card be off in the last bits of these, so Baryon computes them itself,
+which costs more than the card's own: where a loop divides many times by one number, multiply by
+`1.0 / x` instead if the last bit does not matter.
+
+`math.exp` and `math.sin` of an `f64` give the host's result on every card too, from code of
+Baryon's own ([decision 0103](../decisions/0103-maths-functions-for-gpu-loops.md)). The other
+functions of `math` that a card may round its own way, such as `math.log`, and `**` of floats are
+not built yet: the build stops at the call.
+
+```python
+import gpu
+import math
+from gpu import DeviceError
+
+
+def main() -> Raises[None, DeviceError]:
+    time = gpu.to_device(Array([0.0, 0.5, 1.0, 1.5]))
+    signal = gpu.zeros_like(time)
+    for i in prange(len(time)):
+        signal[i] = math.exp(-time[i]) * math.sin(6.0 * time[i])
+    print(signal.to_host())
+```
+
+**A `Fixed` array of constants is a table.** When a loop, or a function it calls, holds 16 or more
+constants in a `Fixed` array and only reads single elements of it, they are stored once on the
+card, so a look-up costs one read of memory however long the array is.

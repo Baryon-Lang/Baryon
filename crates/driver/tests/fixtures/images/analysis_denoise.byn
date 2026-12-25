@@ -1,0 +1,70 @@
+"""Noise measured and taken out by `images.analysis` (roadmap 4.8.51) on a drawn picture, one line
+each: the name and a sum of the result's numbers, each weighted by its place.
+`record_analysis_denoise.py` prints the same lines with scikit-image."""
+
+from images.analysis import denoise_nl_means, denoise_wavelet, estimate_sigma, img_as_float
+
+
+def out(name: str, a: Array[f64, 2]):
+    """The line of a result with two axes."""
+    total = 0.0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            total += a[i, j] * f64((i * a.shape[1] + j) % 97 + 1)
+    print(f"{name} {a.shape[0]} {a.shape[1]} {total:.8e}")
+
+
+def layers(name: str, a: Array[f64, 3]):
+    """The lines of a colour picture, one for each channel."""
+    for channel in range(3):
+        out(f"{name}{channel}", a[:, :, channel].copy())
+
+
+def coins(rows: int, columns: int) -> Array[u8, 2]:
+    """Bright discs, some touching and some cut by the edge, on ground that brightens downward,
+    with a pattern of noise over both."""
+    places = [
+        (20, 22, 14), (24, 52, 12), (22, 90, 16), (58, 18, 10), (60, 44, 13), (66, 66, 12),
+        (56, 100, 15), (94, 30, 12), (88, 120, 9), (84, 84, 3), (40, 70, 2),
+    ]
+    picture: Array[u8, 2] = Array.zeros((rows, columns), dtype=u8)
+    for i in range(rows):
+        for j in range(columns):
+            level = 30 + i // 3 + (i * 73 + j * 151 + i * j * 7) % 23
+            for row, column, radius in places:
+                if (i - row) ** 2 + (j - column) ** 2 <= radius ** 2:
+                    level = 150 + column // 2 + (i * 31 + j * 17) % 29
+            picture[i, j] = u8(level)
+    return picture
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    grey = coins(96, 128)
+    rgb: Array[u8, 3] = Array.zeros((61, 83, 3), dtype=u8)
+    rgb[:, :, 0] = grey[:61, :83]
+    rgb[:, :, 1] = grey[20:81, 30:113]
+    rgb[:, :, 2] = grey[35:, 45:]
+    colors = img_as_float(rgb)
+    single = colors[:, :, 1].copy()
+
+    print(f"sigma {estimate_sigma(grey):.8e} {estimate_sigma(single):.8e}")
+    each = estimate_sigma(rgb)
+    print(f"sigmas {each[0]:.8e} {each[1]:.8e} {each[2]:.8e}")
+
+    out("wavelet", denoise_wavelet(grey))
+    out("wavelet_db2", denoise_wavelet(single, wavelet="db2"))
+    out("wavelet_hard", denoise_wavelet(single, 0.04, mode="hard", wavelet_levels=4))
+    out("wavelet_visu", denoise_wavelet(grey, 9.0, "db2", method="VisuShrink"))
+    out("wavelet_raw", denoise_wavelet(grey, 0.05, rescale_sigma=False))
+    out("wavelet_line", denoise_wavelet(single[:1, :].copy(), 0.05, "db2"))
+    layers("wavelet_rgb", denoise_wavelet(rgb))
+    layers("wavelet_ycc", denoise_wavelet(rgb, 9.0, convert2ycbcr=True))
+    layers("wavelet_yccf", denoise_wavelet(colors, wavelet="db2", convert2ycbcr=True))
+
+    out("patches", denoise_nl_means(grey))
+    out("patches_sigma", denoise_nl_means(single, 5, 6, 0.08, sigma=0.04))
+    out("patches_even", denoise_nl_means(single, 4, 3, 0.2))
+    out("patches_slow", denoise_nl_means(single, 5, 4, 0.1, fast_mode=False))
+    out("patches_slow_sigma", denoise_nl_means(single, 3, 5, 0.05, False, 0.04))
+    layers("patches_rgb", denoise_nl_means(rgb, 5, 6))
+    layers("patches_rgb_slow", denoise_nl_means(colors, 3, 3, fast_mode=False))

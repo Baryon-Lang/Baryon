@@ -2,11 +2,12 @@
 
 `astrobaryon.modeling.models` is AstroPy's models with AstroPy's names: a line profile, a star's
 image or a flat sky written as a value that holds its parameters, called on points to give the model
-there (roadmap 4.2.7.1, 4.2.7.3 to 4.2.7.6, 4.2.7.8 and 4.2.19.12). It holds the models Photutils fits to stars,
+there (roadmap 4.2.7.1, 4.2.7.3 to 4.2.7.6, 4.2.7.8, 4.2.7.9 and 4.2.19.12). It holds the models Photutils fits to stars,
 `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line
 profiles, power laws, waves, exponentials, star cluster profiles, boxes, disks, rings, planes, the
 Airy disk, the Sersic profiles of galaxies, the polynomial series in one and two dimensions, the
-black body, tables of values, and compounds: models joined by arithmetic, fed into one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives
+black body, tables of values, [splines](#splines), the [halo of dark matter](#halos-of-dark-matter)
+around a galaxy, and compounds: models joined by arithmetic, fed into one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives
 have AstroPy 8.0.3's bits, but for the five models [accuracy](#accuracy) lists. The fitters that
 move the parameters to fit data, such as `LevMarLSQFitter` and `TRFLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
@@ -68,12 +69,12 @@ It prints:
 ```text
 -1.0 ['c0', 'c1', 'c2']
 1.5
-0.7754209256686398
-0.4686357893873312
+0.77542092566864
+0.46863578938733097
 ```
 
-AstroPy 8.0.3 prints 0.7754209256686395 for the Voigt profile and 0.46863578938733097 for the
-Sersic profile: both sit within the bounds of [accuracy](#accuracy).
+AstroPy 8.0.3 prints the same number for the Sersic profile and 0.7754209256686395 for the Voigt
+profile, which is within the bounds of [accuracy](#accuracy).
 
 ## What it holds
 
@@ -87,7 +88,7 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Moffat1D` | `amplitude=1.0`, `x_0=0.0`, `gamma=1.0`, `alpha=1.0` | `amplitude * (1 + ((x - x_0) / gamma)**2)**(-alpha)`; `fwhm` as `Moffat2D`'s |
 | `Voigt1D` | `x_0=0.0`, `amplitude_L=1.0`, `fwhm_L=2/π`, `fwhm_G=ln 2` | A Lorentzian of height `amplitude_L` and width `fwhm_L` smoothed by a Gaussian of width `fwhm_G`, by the Faddeeva function `special.wofz` |
 | `Const1D` | `amplitude=1.0` | `amplitude` everywhere |
-| `Linear1D` | `slope=1.0`, `intercept=0.0` | `slope * x + intercept` |
+| `Linear1D` | `slope=1.0`, `intercept=0.0` | `slope * x + intercept`; `inverse` is the line that gives `x` back |
 | `PowerLaw1D` | `amplitude=1.0`, `x_0=1.0`, `alpha=1.0` | `amplitude * (x / x_0)**(-alpha)` |
 | `BrokenPowerLaw1D` | `amplitude=1.0`, `x_break=1.0`, `alpha_1=1.0`, `alpha_2=1.0` | `amplitude * (x / x_break)**(-alpha_1)` below the break, `alpha_2` above |
 | `ExponentialCutoffPowerLaw1D` | `amplitude=1.0`, `x_0=1.0`, `alpha=1.0`, `x_cutoff=1.0` | `amplitude * (x / x_0)**(-alpha) * exp(-x / x_cutoff)` |
@@ -123,6 +124,8 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Shift` | `offset=0.0` | `x + offset`, a coordinate moved; `inverse` moves it back |
 | `Scale`, `Multiply` | `factor=1.0` | `factor * x`; `inverse` divides. AstroPy's two differ for units alone |
 | `Tabular1D`, `Tabular2D` | `points=None`, `lookup_table`, `method="linear"`, `bounds_error=True`, `fill_value=nan` | A table of values read between its points ([tables as models](#tables-as-models)); no parameters |
+| `Spline1D` | `knots`, `coeffs=None`, `degree=3`, `bounds=None` | Polynomials that join smoothly at the knots, found by the [spline fitters](#splines); no parameters |
+| `NFW` | `mass=1 solMass`, `concentration=1.0`, `redshift=0.0`, `massfactor=("critical", 200.0)`, `cosmo=None` | The density of a [halo of dark matter](#halos-of-dark-matter) at a radius |
 | `CompoundModel1D`, `CompoundModel2D` | Built by `+`, `-`, `*`, `/`, `**` and `\|`, by `fix_inputs`, or from a model of your own | Models of one input, or of two, joined as AstroPy's `CompoundModel` joins them ([compound models](#compound-models)) |
 | `Model1D`, `Model2D`, `Operand1D`, `Operand2D`, `Submodel` | — | The unions of the models a compound joins ([compound models](#compound-models)) |
 | `Bounded2DModel`, `Scaled2DModel` | — | The traits of a model with a bounding box, and of one whose box takes a factor, which Photutils' [`make_model_image`](photutils-datasets.md#the-box-of-each-source) draws each source in ([a model with a bounding box](astrobaryon-fitting.md#a-model-with-a-bounding-box)) |
@@ -236,6 +239,96 @@ One of the requested xi is out of bounds in dimension 0
 - **A table joins no compound and no fit.** It has no parameters to fit, and a compound's call does not
   raise. Multiply the values instead: `transmission(x) * line(x)`.
 
+## Splines
+
+A spline is a smooth curve made of polynomials joined at points called knots. It suits data whose
+formula is not known, such as the continuum of a spectrum. `Spline1D` holds one, and four fitters of
+`astrobaryon.modeling.fitting` find it:
+
+```python
+from math import sin
+
+from astrobaryon.modeling.fitting import SplineExactKnotsFitter, SplineSmoothingFitter
+from astrobaryon.modeling.models import Spline1D
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    x = Array.linspace(0.0, 6.0, 40)
+    y: Array[f64, 1] = Array.zeros(40)
+    for k in range(40):
+        y[k] = sin(x[k]) + 0.05 * sin(37.0 * x[k])
+    smooth = SplineSmoothingFitter()(Spline1D(), x, y, s=0.1)
+    print(len(smooth.t_interior), f"{smooth(1.5):.4f} {smooth(1.5, nu=1):.4f}")
+    chosen = SplineExactKnotsFitter()(Spline1D(degree=2), x, y, t=[2.0, 4.0])
+    print(chosen.t, f"{chosen(1.5):.4f}")
+    print(f"{smooth.antiderivative()(3.0):.4f}")
+```
+
+```text
+3 0.9943 -0.0313
+[0. 0. 0. 2. 4. 6. 6. 6.] 1.0084
+1.9602
+```
+
+| Fitter | Finds | SciPy's name |
+| --- | --- | --- |
+| `SplineInterpolateFitter()(model, x, y)` | The spline through every point | `InterpolatedUnivariateSpline` |
+| `SplineSmoothingFitter()(model, x, y, s=...)` | The one with the fewest knots whose sum of squared residuals is at most `s` | `UnivariateSpline` |
+| `SplineExactKnotsFitter()(model, x, y, t=...)` | The least-squares one on the interior knots `t`, or on those of a model made with knots | `LSQUnivariateSpline` |
+| `SplineSplrepFitter()(model, x, y, s=..., t=..., task=...)` | The one FITPACK's `splrep` finds | `splrep` |
+
+- The model given says the `degree`, 1 to 5, and may bring knots: `Spline1D(knots=[1.0, 2.0],
+  bounds=(0.0, 3.0))`. Everything after `y` is passed by name. Every fitter takes `weights`, one
+  over each point's error, and `bbox`, the two ends of the spline.
+- `spline(x)` gives the values, `spline(x, nu=1)` those of the first derivative, and
+  `spline.derivative()` and `spline.antiderivative()` new splines. `t`, `c`, `t_interior` and `tck`
+  are its knots and coefficients.
+- `fit_info` is None before the first fit; then `resid` is the weighted sum of squared residuals.
+  `SplineSplrepFitter`'s has `fp`, `ier` and `msg`, FITPACK's.
+- Knots, coefficients and values have AstroPy 8.0.3's bits in every recorded fit.
+
+## Halos of dark matter
+
+`NFW` is the profile of Navarro, Frenk and White (1996), the density of the dark matter around a
+galaxy or in a cluster at a distance from its middle. A halo is given by its mass and by its
+concentration, how much the matter crowds towards the middle:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.modeling.models import NFW
+
+
+def main() -> Raises[None, ValueError]:
+    halo = NFW(mass=1.0e12 * u.M_sun, concentration=10.0, massfactor="200c")
+    print(f"{halo.r_virial:.1f} {halo.r_s:.1f} {halo.v_max:.1f}")
+    print(f"{halo.circular_velocity(8.0 * u.kpc):.1f}")
+    print(f"{halo(8.0 * u.kpc):.0f}")
+```
+
+```text
+211.0 kpc 21.1 kpc 172.1 km / s
+129.6 km / s
+7889555 solMass / kpc3
+```
+
+- **`massfactor`** says which sphere holds `mass`: one 200 times as dense as the critical density of
+  the universe, `"200c"` or `("critical", 200.0)`, 200 times as its mean density of matter,
+  `"200m"` or `("mean", 200.0)`, or `"virial"`, the density of Bryan and Norman (1998). The densities
+  are those at `redshift` in `cosmo`, [`Planck18()`](astrobaryon-cosmology.md) unless given.
+- `r_virial` is that sphere's radius, `r_s` the scale radius, `rho_scale` the scale density,
+  `r_max` and `v_max` where and how fast circular orbits are fastest.
+- Radii are lengths in any unit, or plain numbers in kiloparsecs; densities are in solar masses per
+  cubic kiloparsec. In a fit the parameters are plain numbers, `mass` in solar masses.
+- The numbers agree with AstroPy 8.0.3's within 2e-14, and speeds far inside the scale radius within
+  1e-12, where the formula subtracts two nearly equal numbers. AstroPy turns units with a cube root
+  that is rounded; on the scale radius of the halo above Baryon's last digit is the exact one's.
+
+## Two helpers
+
+`astrobaryon.modeling.utils` has two of AstroPy's helpers. `ellipse_extent(a, b, theta)` is half the
+width and half the height of the box around a turned ellipse, to size the image of an `Ellipse2D`.
+`poly_map_domain(x, domain, window)` shifts and scales `x` as `Chebyshev1D` and `Legendre1D` do.
+
 ## Black bodies
 
 `BlackBody(temperature, scale)` is AstroPy's black body: the Planck function of a temperature in
@@ -272,8 +365,8 @@ It prints what AstroPy 8.0.3 prints, to the last digit:
 
 - The temperature is a quantity in kelvins: another unit of temperature, such as `u.deg_C`, does
   not compile. Its parameter holds the number of kelvins, `sun.temperature.value`, with a lower
-  bound of 0, as does `scale`. `BlackBody` raises `ValueError` with AstroPy's message for a
-  temperature below zero; `BlackBodyNu(...)` and `BlackBodyLambda(...)` build without the
+  bound of 0, as does `scale`; `print(sun.temperature)` shows it without the unit AstroPy adds.
+  `BlackBody` raises `ValueError` with AstroPy's message for a temperature below zero; `BlackBodyNu(...)` and `BlackBodyLambda(...)` build without the
   check and stop the program with that message when called. A NaN temperature gives NaN.
 - A frequency or wavelength that is negative or not finite gives an `AstropyUserWarning`, as in
   AstroPy, and a frequency of 0 does too.
@@ -559,22 +652,26 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `Tabular1D(...) * Const1D(2.0)`, `Tabular1D(...) + Gaussian1D()` | `table(x) * 2.0`, `table(x) + line(x)` | A table joins no compound ([tables as models](#tables-as-models)) |
 | `Tabular1D(points, table)` with a fault in it | The same | Raises `ValueError` when made, where AstroPy raises it on the first call; `t.inverse` raises `RuntimeError` for `NotImplementedError`; the spline methods, such as `method="cubic"`, are not built yet and stop the program |
 | `print(Tabular1D(...))` | The same | The points as `([0. 1. 2.],)`, where AstroPy writes `(array([0., 1., 2.]),)` |
+| `Spline1D(knots=5)`, `spline(x)` after `evaluate(nu=1)` | `Spline1D(degree=3)`, `spline(x, nu=1)` | A number of knots spread evenly is not taken: give a list, or let a fitter find them; `x` past the ends goes on with the outermost pieces, as in AstroPy |
+| `SplineSmoothingFitter()(spline, x, y, s=0.5)` | The same | The options are passed by name; data SciPy refuses, such as `x` that falls, stop the program |
+| `NFW(mass=..., massfactor=("critical", 200))` | `NFW(mass=..., massfactor=("critical", 200.0))` | The number is a float; `mass` has a unit; `A_NFW` is not public |
 | `tabular_model(2)`, `points` with units | `Tabular2D`; plain numbers | The two classes are there from the start, for one and two axes; no table of three |
 | `print(g.amplitude)` | The same | `Parameter('amplitude', value=1.0)`, with the constraints that are set; `tied=True` for a tied one, which AstroPy shows as its function, and no unit for a black body's temperature |
 | `Polynomial1D(2, c0=1.0, c1=-2.0)`, `p.c1` | `Polynomial1D(2, coefficients=[1.0, -2.0, 0.0])`, `p.coefficients[1]` | A list of coefficients, not one attribute per coefficient ([polynomials](#polynomials)) |
 | `Polynomial1D(-1)` | The same | Stops the program with AstroPy's message, rather than raising |
 | `Exponential1D(tau=0.0)`, `Logarithmic1D(tau=0.0)`, `Drude1D(x_0=0.0)`, `Ring2D(r_in=3.0, r_out=1.0)`, `SmoothlyBrokenPowerLaw1D(delta=0.0)` | The same | Stops the program and names the fault, rather than raising; setting a parameter's `value` afterwards is not checked |
 | `Sine1D().inverse(1.0)` | `back = Sine1D().inverse`, then `back(1.0)` | A property's value is called from a variable |
-| `Hermite2D` | Not yet | AstroPy 8.0.3 gives wrong values from a `y_degree` of 2: `Hermite2D(1, 3, c0_2=1.0)(0.3, 0.5)` is -5.0 where `H2(0.5)` is -1. It waits for AstroPy's fix |
+| `Hermite2D` | Coming | AstroPy 8.0.3 gives wrong values from a `y_degree` of 2: `Hermite2D(1, 3, c0_2=1.0)(0.3, 0.5)` is -5.0 where `H2(0.5)` is -1. It waits for AstroPy's fix |
 | `AiryDisk2D(radius=0.0)` | The same | Its limit, a point: `amplitude` at the centre and 0 elsewhere, where AstroPy gives NaN off the centre, since Baryon's `j1` is 0 at infinity and SciPy's NaN ([Bessel functions](special-bessel-functions.md#at-the-ends)) |
 | `Voigt1D(method="humlicek2")` | `Voigt1D()` | One method, Baryon's `wofz`; AstroPy's other method, `humlicek2`, is deprecated |
 | `BlackBody(temperature=5000 * u.K, scale=...)` | `BlackBody(temperature=5000.0 * u.K, scale=...)` | A function that builds a `BlackBodyNu` or a `BlackBodyLambda`; the temperature is in kelvins only; a `scale` in another unit of surface brightness, such as `u.Jy / u.sr`, does not compile; a negative temperature raises when the model is built rather than when it is called ([black bodies](#black-bodies)) |
 | `g.amplitude.tied = function` | `g.amplitude.tied = True`, and the function passed to the fitter as `tied=` | The function goes to the fitter, not the parameter ([tied parameters](astrobaryon-fitting.md#tied-parameters)) |
-| `Gaussian2D(cov_matrix=...)`, parameters with units | Not yet | `cov_matrix` is not provided; parameters with units on any model are idea I.91, after the run-time unit of roadmap 4.2.3 |
+| `Gaussian2D(cov_matrix=...)` | Not provided | Give `x_stddev`, `y_stddev` and `theta` |
+| Parameters with units | Coming | On any model: idea I.91, after the run-time unit of roadmap 4.2.3 |
 | `g = Gaussian1D() + Const1D()`, `g.amplitude_0`, `g[1]` | `g = Gaussian1D() + Const1D()`, `g.parameter("amplitude_0")`, `g.submodel(1)` | A parameter is read by name and set with `set_parameter`; a leaf is a copy, its parameters not shared with the compound; a union on the left of an operator takes the operator's method, `left.__add__(right)`, for now ([compound models](#compound-models)) |
 | `fix_inputs(g, {"y": 1.0})`, `fix_inputs(g, {1: 1.0})` | `fix_inputs(g, {"y": 1.0})` | The input by name only, and exactly one, a number; every two-input model takes it, where AstroPy's two-input polynomials refuse it; and the compounds made with it can be fitted, where AstroPy 8.0.3 raises `AttributeError` |
 | `model[i]` of an input `fix_inputs` holds | `submodel(i)` stops the program | It is not a model |
 | `LinearLSQFitter()(Shift(), x, y)` | Does not compile | `Shift` has a term its parameter does not multiply, which `LinearLSQFitter` does not take yet; `Scale` and `Multiply` are fitted |
 | `MyModel() + Gaussian1D()` | `CompoundModel1D(MyModel(...)) + Gaussian1D()` | A model of your own, or a `BlackBody`, is put into a compound first. A compound holds one type of them; `fix_inputs` takes none, and `\|` feeds an image model into one-input models of the library alone. A `BlackBody` gives its plain number, without its unit, inside a compound ([models of your own](#models-of-your-own-in-a-compound)) |
 | `a & b`, `Mapping`, `Identity` | Not provided yet | Models of several outputs wait for JWST and Roman image coordinates, which need them (roadmap 4.2.7.7; the chief designer, 2026-12-23). Call the two models one after the other: `x2 = a(x)`, `y2 = b(y)` |
-| The other models of `astropy.modeling` | Not yet | Such as the rotations, projections and spline models, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |
+| The other models of `astropy.modeling` | Coming | Such as the rotations and projections, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |

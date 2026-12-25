@@ -1,0 +1,112 @@
+"""Filters run along signals, their responses, and filters without feedback, by `signal` (roadmap
+3.36.2). `record.py` records SciPy's lines."""
+
+from math import cos, pi, sin
+from signal import butter, cheby1, ellip, filtfilt, firwin, firwin2, freqs, freqz, freqz_sos
+from signal import iirfilter, kaiser_atten, kaiser_beta, kaiserord, lfilter, lfilter_zi, lfiltic
+from signal import sosfilt, sosfilt_zi, sosfiltfilt
+
+
+def show(name: str, values: Array[f64, 1]):
+    """Values to 11 decimals, as the first and last of a response are zero but for rounding."""
+    print(name, " ".join([f"{value + 10.0:.11f}" for value in values]))
+
+
+def show_response(name: str, w: Array[f64, 1], h: Array[complex128, 1]):
+    """A response, one frequency a line."""
+    for k in range(0, len(w), max(len(w) // 40, 1)):
+        print(name, f"{w[k] + 10.0:.11f} {h[k].real + 10.0:.11f} {h[k].imag + 10.0:.11f}")
+
+
+def show_running(x: Array[f64, 1]):
+    """The ways to run a filter."""
+    b, a = butter(4, 0.2)
+    show("lfilter", lfilter(b, a, x))
+    show("lfilter", lfilter(b * 3.0, a * 3.0, x))
+    show("lfilter", lfilter(Array([0.5, 0.25]), 2.0, x))
+    show("lfilter", lfilter(Array([1.0, 0.0, 0.0, -1.0]), Array([1.0, -0.5]), x))
+    show("lfilter", lfilter(Array([1.0]), Array([1.0, -0.5, 0.2]), x))
+    start = lfilter_zi(b, a)
+    show("zi", start)
+    y, end = lfilter(b, a, x, zi=start * x[0])
+    show("from", y)
+    show("end", end)
+    show("lfiltic", lfiltic(b, a, y[::-1][0:4], x[::-1][0:4]))
+    show("lfiltic", lfiltic(b, a, Array([2.0])))
+    show("filtfilt", filtfilt(b, a, x))
+    show("filtfilt", filtfilt(b, a, x, padtype="even", padlen=20))
+    show("filtfilt", filtfilt(b, a, x, padtype="constant"))
+    show("filtfilt", filtfilt(b, a, x, padlen=0))
+    show("filtfilt", filtfilt(firwin(9, 0.3), 1.0, x))
+    for order in [1, 2, 5, 8]:
+        sos = butter(order, 0.125, output="sos")
+        show("sosfilt", sosfilt(sos, x))
+        begin = sosfilt_zi(sos)
+        for k in range(begin.shape[0]):
+            show("zi", begin[k, :])
+        y, _ = sosfilt(sos, x, zi=begin)
+        show("sosfilt", y)
+        if order < 8:
+            show("sosfiltfilt", sosfiltfilt(sos, x))
+        show("sosfiltfilt", sosfiltfilt(sos, x, padtype="even", padlen=10))
+
+
+def show_responses():
+    """What filters do to each frequency."""
+    b, a = ellip(4, 5.0, 60.0, 0.2)
+    w, h = freqz(b, a)
+    show_response("ellip", w, h)
+    w, h = freqz(b, a, 40, whole=True, fs=1000.0)
+    show_response("whole", w, h)
+    w, h = freqz(b, a, 40, fs=1000.0, include_nyquist=True)
+    show_response("nyquist", w, h)
+    w, h = freqz(b, a, Array([10.0, 20.0, 250.0]), fs=1000.0)
+    show_response("chosen", w, h)
+    taps = firwin(80, 0.5, window=("kaiser", 8.0))
+    w, h = freqz(taps)
+    show_response("taps", w, h)
+    w, h = freqz(taps, 1.0, 101, whole=True)
+    show_response("taps", w, h)
+    w, h = freqz(taps, 1.0, 60)
+    show_response("taps", w, h)
+    w, h = freqz(taps, 1.0, 20)
+    show_response("taps", w, h)
+    w, h = freqz_sos(ellip(9, 0.1, 80.0, 0.35, output="sos"), 100)
+    show_response("sections", w, h)
+    b, a = iirfilter(4, [10.0, 40.0], 1.0, 60.0, analog=True, ftype="cheby1")
+    w, h = freqs(b, a)
+    show_response("analog", w, h)
+    b, a = cheby1(3, 1.0, 7.0, analog=True)
+    w, h = freqs(b, a, Array([1.0, 7.0, 20.0]))
+    show_response("analog", w, h)
+
+
+def show_designs():
+    """Filters without feedback."""
+    show("firwin", firwin(40, 0.5))
+    show("firwin", firwin(41, 0.5, pass_zero=False))
+    show("firwin", firwin(41, 0.5, pass_zero="highpass", window="hann"))
+    show("firwin", firwin(41, [0.3, 0.8]))
+    show("firwin", firwin(41, [0.3, 0.8], pass_zero="bandpass", scale=False))
+    show("firwin", firwin(41, [30.0, 80.0], pass_zero="bandstop", fs=200.0))
+    show("firwin", firwin(41, [0.1, 0.2, 0.7], window=("kaiser", 5.0)))
+    show("firwin", firwin(64, 15.0, width=4.0, fs=100.0))
+    corners = Array([0.0, 0.3, 0.6, 1.0])
+    show("firwin2", firwin2(150, corners, Array([1.0, 2.0, 0.5, 0.0])))
+    jump = Array([0.0, 25.0, 25.0, 50.0])
+    show("firwin2", firwin2(31, jump, Array([1.0, 1.0, 0.0, 0.0]), fs=100.0))
+    show("firwin2", firwin2(31, corners, Array([0.0, 0.3, 0.6, 0.0]), antisymmetric=True))
+    slope = Array([0.0, 0.3, 0.6, 1.0])
+    show("firwin2", firwin2(30, corners, slope, window=None, antisymmetric=True))
+    show("firwin2", firwin2(31, corners, Array([1.0, 1.0, 0.0, 0.0]), nfreqs=65, window="hann"))
+    for fall in [15.0, 30.0, 65.0]:
+        count, beta = kaiserord(fall, 0.1)
+        print("kaiserord", count, beta, kaiser_beta(fall), kaiser_atten(count, 0.1))
+
+
+def main():
+    t = [2.0 * pi * f64(n) for n in range(60)]
+    x = Array([sin(0.01 * turn) + 0.5 * cos(0.23 * turn) for turn in t])
+    show_running(x)
+    show_responses()
+    show_designs()

@@ -88,7 +88,7 @@ takes them after `x` and `y`.
 
 ## Models from images
 
-`ImagePSF(data, flux=1.0, x_0=0.0, y_0=0.0, origin=None, oversampling=1, fill_value=0.0)` takes
+`ImagePSF(data, *, flux=1.0, x_0=0.0, y_0=0.0, origin=None, oversampling=1, fill_value=0.0)` takes
 its shape from an image. A bicubic spline through the pixels gives the values between them.
 `origin`, the image's middle unless given, is the point that lies at `(x_0, y_0)`.
 `oversampling` says how many of the image's pixels make one of the detector's, as one number or
@@ -96,7 +96,7 @@ as `(y, x)`. Points outside the image have `fill_value`, or with `None` the valu
 edge. For `flux` to be the total light, `data` should sum to the product of its two oversampling
 factors.
 
-`GriddedPSFModel(data, grid_xypos, oversampling=..., flux=1.0, x_0=0.0, y_0=0.0,
+`GriddedPSFModel(data, grid_xypos, *, oversampling=..., flux=1.0, x_0=0.0, y_0=0.0,
 fill_value=0.0)` takes one image for each of a grid of places on the detector, since a star's
 image changes across a wide field. `grid_xypos` has a row `(x, y)` for each image, in any order;
 the places must be every crossing of two or more `x` and two or more `y`, or one place alone.
@@ -106,6 +106,9 @@ shift.
 
 `PSFModel` is the trait all eleven models share, for a function that takes any of them:
 `def draw[M: PSFModel](star: M)`.
+Seven of them are averaged over the pixel already: those whose names end in `PRF`, `ImagePSF` and
+`GriddedPSFModel`. `photutils.simulation` blurs galaxies with
+[these alone](photutils-simulation.md#how-a-pixel-is-worked-out).
 
 ### A star of your own
 
@@ -169,6 +172,49 @@ class DoubleGaussianPSF(Struct, PSFModel):
 
 `PSFPhotometry(DoubleGaussianPSF(1.0, 0.0, 0.0, 1.2, 3.5, 0.1), (9, 9), aperture_radius=4.0)` then
 measures stars with it. Give the derivatives, one row for each parameter, for a faster fit.
+
+### A grid of models and a cutout
+
+A `GriddedPSFModel` takes a star's shape from its place on the detector, and a cutout of the image
+counts its pixels from its own corner. `grid.make_cutout_model(xyorigin)` gives the model for the
+cutout whose first pixel is at `xyorigin`, `(x, y)` on the detector: `(x0, y0)` for
+`image[y0:y1, x0:x1]`, or the `xyorigin` of a [`CutoutImage`](photutils-utils.md#cutoutimage). Its
+grid, its star and any bounds on the star's place are moved together.
+
+```python
+from photutils.psf import CircularGaussianPRF, GriddedPSFModel
+
+
+def main() -> Raises[None, ValueError]:
+    # Stars are wider toward the right and the top of the detector.
+    places = Array([[0.0, 0.0], [100.0, 0.0], [0.0, 100.0], [100.0, 100.0]])
+    images: Array[f64, 3] = Array.zeros((4, 25, 25))
+    for k in range(4):
+        shape = CircularGaussianPRF(flux=1.0, x_0=12.0, y_0=12.0, fwhm=3.0 + f64(k))
+        for i in range(25):
+            for j in range(25):
+                images[k, i, j] = shape(f64(j), f64(i))
+    grid = GriddedPSFModel(images, places, oversampling=1, flux=100.0, x_0=70.0, y_0=40.0)
+
+    # The model for the cutout `image[30:51, 60:81]`.
+    small = grid.make_cutout_model((60.0, 30.0))
+    print(f"the star is at ({small.x_0.value}, {small.y_0.value})")
+    print(f"whole image {grid(71.0, 40.0):.4f}, cutout {small(11.0, 10.0):.4f}")
+
+    wrong = GriddedPSFModel(images, places, oversampling=1, flux=100.0, x_0=10.0, y_0=10.0)
+    print(f"without it {wrong(11.0, 10.0):.4f}")
+```
+
+It prints, as Photutils 3.2.0 does:
+
+```text
+the star is at (10.0, 10.0)
+whole image 4.1554, cutout 4.1554
+without it 6.3439
+```
+
+Without it the fit of a cutout uses the shape of a star near the detector's corner, here one a
+quarter narrower, and so gives a wrong flux.
 
 ## Reading Hubble and Webb models
 
@@ -236,6 +282,7 @@ the start and end of each fit.
 | `flux` or `x_0` as a `Quantity` | Plain numbers | Not built |
 | `CircularGaussianPRF.n_nodes = 7` after making it | `n_nodes` when making it | Fixed at construction; below 1 it stops the program, where Photutils raises `ValueError` |
 | `GriddedPSFModel(NDData(data, meta=meta))` | `GriddedPSFModel(data, places, oversampling=4)` | Baryon's `NDData` holds one image, so the images and places are arguments |
+| `grid.make_cutout_model((60, 30))` | `grid.make_cutout_model((60.0, 30.0))` | New in 3.2.0; a copy of the images, which Photutils shares |
 | `grid.data` | The same | Read back from the splines, to about 1e-16 of the largest pixel; `grid.psf_shape` costs nothing |
 | `ImagePSF.data` | The same | Read back from the spline, to about 1e-16 of the largest pixel |
 | `image.origin = (3, 4)` | `ImagePSF(data, origin=(3.0, 4.0))` | `origin` and `oversampling` are fixed at construction |

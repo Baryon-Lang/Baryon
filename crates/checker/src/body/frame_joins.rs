@@ -3,15 +3,19 @@
 //! The result has one row for each pair of a row of `left` and a row of `right` whose key
 //! columns hold the same values: an inner join. `how="left"`, `"right"` and `"outer"` also
 //! keep the rows of one frame or both that have no partner, and the other frame's columns
-//! then may hold `None`. Its columns are those of `left`, then those
-//! of `right` that are not keys; two columns left with one name are told apart as pandas
-//! tells them, with `_x` for the left one and `_y` for the right one, or with the two
-//! `suffixes=`. The keys are string literals, checked against both frames when compiling,
-//! and a key must have one type in both. `left_on=` and `right_on=` name a key that has two
-//! names ([`frame_join_keys`](super::frame_join_keys)); both of its columns are kept.
+//! then may hold `None`. `"left_anti"` and `"right_anti"` keep only such rows of one frame, and
+//! their columns are those of `"left"` and `"right"` (roadmap 3.13.64). `"cross"` pairs every row
+//! of one with every row of the other and takes no key (roadmap 3.13.73). The result's columns are
+//! those of `left`, then those of `right` that are not keys; two columns left with one name are
+//! told apart as pandas tells them, with `_x` for the left one and `_y` for the right one, or
+//! with the two `suffixes=`. The keys are string literals, checked against both frames when
+//! compiling, and a key must have one type in both. `left_on=` and `right_on=` name a key that has two
+//! names ([`frame_join_keys`](super::frame_join_keys)); both of its columns are kept. `validate=`
+//! makes a key that repeats a `ValueError` (roadmap 3.13.74).
 
 use super::Body;
 use super::calls::Arguments;
+use super::relations;
 use crate::frames::ColumnClass;
 use syntax::NodeId;
 use types::{Column, Primitive, Type, TypeKind};
@@ -50,21 +54,36 @@ impl<'db> Body<'db> {
                 .map(|&(_, value)| value)
         };
         let how = named(self, "how");
-        let written = ["on", "left_on", "right_on", "suffixes"].map(|name| named(self, name));
-        let [on, left_on, right_on, suffixes] = written;
+        let written = [
+            "on",
+            "left_on",
+            "right_on",
+            "suffixes",
+            "indicator",
+            "validate",
+        ]
+        .map(|name| named(self, name));
+        let [on, left_on, right_on, suffixes, indicator, validate] = written;
         let known = written.iter().flatten().count() + usize::from(how.is_some());
         // The keys are `on=`, or `left_on=` and `right_on=` together, never both forms.
+        let cross = how.is_some_and(|how| self.literal_text(how) == Some("cross"));
         let keyed = match (on, left_on, right_on) {
-            (Some(on), None, None) => Some((on, on)),
-            (None, Some(left_on), Some(right_on)) => Some((left_on, right_on)),
+            (None, None, None) if cross => Some(None),
+            (Some(on), None, None) if !cross => Some(Some((on, on))),
+            (None, Some(left_on), Some(right_on)) if !cross => Some(Some((left_on, right_on))),
             _ => None,
         };
-        let (&[other], Some((left_on, right_on)), true) = (
+        let (&[other], Some(keyed), true) = (
             arguments.positional.as_slice(),
             keyed,
             known == arguments.keywords.len(),
         ) else {
             self.untyped(arguments);
+            if cross && let Some(key) = on.or(left_on).or(right_on) {
+                let message = "`how=\"cross\"` pairs every row with every row, so it takes no key";
+                let hint = "leave the key out, or join on it with another `how`";
+                return Some(self.lowerer.error(key, message, "a key", Some(hint)));
+            }
             let hint = self.key_hint(base, arguments).unwrap_or_else(|| {
                 "for example `trades.merge(names, on=\"symbol\")` or `on=[\"symbol\", \"day\"]`; a \
                  key with two names is `left_on=` and `right_on=` together, in place of `on=`"
@@ -91,20 +110,33 @@ impl<'db> Body<'db> {
         };
         let kind = self.join_kind(how);
         let ends = self.join_suffixes(suffixes);
-        let keys = self.join_keys([left_on, right_on], [base, right]);
-        let (Some(kind), Some(ends), Some(keys)) = (kind, ends, keys) else {
+        let marks = self.join_indicator(indicator);
+        let checked = self.join_validate(validate, keyed.is_some());
+        let keys = match keyed {
+            Some((left_on, right_on)) => self.join_keys([left_on, right_on], [base, right]),
+            None => Some(Vec::new()),
+        };
+        let (Some(kind), Some(ends), Some(marks), Some(checked), Some(keys)) =
+            (kind, ends, marks, checked, keys)
+        else {
             return Some(self.lowerer.unknown());
         };
         let mut complete = true;
         for (name, other) in &keys {
-            if let Some(key) = left.iter().find(|column| column.name == *name) {
+            if let Some((_, right_on)) = keyed
+                && let Some(key) = left.iter().find(|column| column.name == *name)
+            {
                 complete &= self.joins(right_on, key, other, right);
             }
         }
         if !complete {
             return Some(self.lowerer.unknown());
         }
-        Some(self.joined_columns(node, [left, found], &keys, kind, &ends))
+        let joined = self.joined_columns(node, [left, found], &keys, kind, (&ends, marks));
+        if checked && !relations::is_unknown(self.db, joined) {
+            return Some(self.raises_library_error(node, joined, "ValueError"));
+        }
+        Some(joined)
     }
 
     /// The type of the frame a join of kind `kind` of frames with the columns `left` and
@@ -118,14 +150,15 @@ impl<'db> Body<'db> {
     /// (decision 0045), or NaN when it has a unit: the right frame's in a left join, the left
     /// frame's in a right join, and both in an outer join. A key with one name is the
     /// exception, since it is read from whichever frame has the row; a key with two names is two
-    /// columns like any other.
+    /// columns like any other. `marks` names a last column, the one `indicator=` asks for, and is
+    /// empty for none.
     fn joined_columns(
         &mut self,
         node: NodeId,
         [left, right]: [&[Column<'db>]; 2],
         keys: &[(String, String)],
         kind: Join,
-        ends: &[String; 2],
+        (ends, marks): (&[String; 2], String),
     ) -> Type<'db> {
         let one = |name: &String| {
             keys.iter()
@@ -191,6 +224,13 @@ impl<'db> Body<'db> {
                 element: gaps(Join::Left, column),
             });
         }
+        // Which frame each row came from, a column of text (roadmap 3.13.66).
+        if !marks.is_empty() {
+            columns.push(Column {
+                name: marks,
+                element: Type::new(self.db, TypeKind::Str),
+            });
+        }
         for (position, column) in columns.iter().enumerate() {
             if columns[..position]
                 .iter()
@@ -216,7 +256,8 @@ impl<'db> Body<'db> {
 
     /// What to write for a `merge` of a frame of type `base` whose `arguments`, already checked,
     /// are the other frame alone: the `on=` that pandas would work out, of the columns with one
-    /// name in both frames. `None` for other arguments, and for frames with no such column.
+    /// name and one type in both frames. `None` for other arguments, and for frames with no such
+    /// column.
     fn key_hint(&self, base: Type<'db>, arguments: &Arguments) -> Option<String> {
         let (&[other], []) = (
             arguments.positional.as_slice(),
@@ -232,7 +273,10 @@ impl<'db> Body<'db> {
         };
         let shared: Vec<String> = left
             .iter()
-            .filter(|column| right.iter().any(|other| other.name == column.name))
+            .filter(|column| {
+                let mut others = right.iter();
+                others.any(|other| other.name == column.name && other.element == column.element)
+            })
             .map(|column| format!("\"{}\"", column.name))
             .collect();
         match shared.as_slice() {
@@ -258,24 +302,26 @@ impl<'db> Body<'db> {
     }
 
     /// The join `how`, the `how=` of a `merge`, asks for: the inner join when it is left
-    /// out. `None` after a report when it is not one of the four names, written as a string
+    /// out. `None` after a report when it is not one of the seven names, written as a string
     /// literal, since the result's type depends on it.
     fn join_kind(&mut self, how: Option<NodeId>) -> Option<Join> {
         let Some(how) = how else {
             return Some(Join::Inner);
         };
         match self.literal_text(how) {
-            Some("inner") => return Some(Join::Inner),
-            Some("left") => return Some(Join::Left),
-            Some("right") => return Some(Join::Right),
+            // A cross join has every pair, so no row is without a partner.
+            Some("inner" | "cross") => return Some(Join::Inner),
+            // A row of an anti join has no partner, as some rows of a left or right join have none.
+            Some("left" | "left_anti") => return Some(Join::Left),
+            Some("right" | "right_anti") => return Some(Join::Right),
             Some("outer") => return Some(Join::Outer),
             _ => {}
         }
         self.expression(how, None);
         self.lowerer.error(
             how,
-            "`how` is `\"inner\"`, `\"left\"`, `\"right\"` or `\"outer\"`, written as a string \
-             literal",
+            "`how` is `\"inner\"`, `\"left\"`, `\"right\"`, `\"outer\"`, `\"left_anti\"`, \
+             `\"right_anti\"` or `\"cross\"`, written as a string literal",
             "not a join",
             Some("the result's type depends on it, so it must be known when compiling"),
         );
@@ -321,6 +367,7 @@ impl<'db> Body<'db> {
         let label = match key.element.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(_)) => Some(("complex numbers", None)),
             _ => ColumnClass::of(self.db, key.element)
+                .filter(|class| !class.is_plain())
                 .map(|class| (class.values(), Some(class.as_numbers()))),
         };
         if let Some((label, hint)) = label {

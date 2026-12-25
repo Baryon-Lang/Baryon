@@ -228,7 +228,7 @@ def main():
    |
 18 |     print(Place(1.0, 2.0).lon)
    |           ^^^^^^^^^^^^^^^ no overload fits
-   = note: the overloads are `def __init__(self, *, ra: f64 | None = None, l: f64 | None = None)`, `def __init__(self, first: f64 | None)`"
+   = note: `ra` and `l` stand after `*` in the definition: if you mean them, write `Place(ra=1.0, l=2.0)`"
     );
 }
 
@@ -351,7 +351,7 @@ error: no overload of `show` takes these arguments
    |
 16 |     reader.show(\"a\", whole)
    |     ^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-   = note: {overloads}"
+   = note: `low` takes `u8 | None` or `f64 | None`, found `i64`; convert it: `f64(whole)`"
         )
     );
 }

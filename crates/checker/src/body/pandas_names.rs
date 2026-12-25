@@ -5,6 +5,7 @@
 //! [`numpy_names`](super::numpy_names), a name is listed only while it is missing.
 
 use super::Body;
+use super::calls::Arguments;
 use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
@@ -36,7 +37,8 @@ const READ_CSV: &Notes = &[
     ),
     (
         &["parse_dates", "date_format", "dayfirst"],
-        "dates are not built yet: read the column as `str`, whose ISO dates sort by time",
+        "the frame's struct says which columns hold dates, `when: datetime`, in ISO 8601; read \
+         others as `str` and convert each with `datetime.strptime`",
     ),
     (
         &["delimiter"],
@@ -81,36 +83,44 @@ const ATTRIBUTES: &Notes = &[
 /// `df.name(...)`.
 const METHODS: &Notes = &[
     (&["to_numpy", "transpose"], MATRIX),
-    (
-        &["set_index", "reset_index", "sort_index", "reindex"],
-        NO_INDEX,
-    ),
+    (&["set_index", "sort_index", "reindex"], NO_INDEX),
     (
         &["isna", "isnull", "notna"],
-        "ask one column: `isnan(df[\"a\"])`, after `from math import isnan`, for floats, or \
-         `df[\"a\"].isna()` for a column that may hold `None`",
+        "`df.count()` gives how many values each column has; to ask one column, write \
+         `df[\"a\"].isna()`: one of floats, or one that may hold `None`",
     ),
     (
-        &["info"],
-        "print what you need: `df.shape`, `df.columns`, `df.head()` and `df.describe()`",
-    ),
-    (
-        &["nlargest"],
-        "sort and take the first rows: `df.sort_values(\"a\", ascending=False).head(3)`",
-    ),
-    (
-        &["nsmallest"],
-        "sort and take the first rows: `df.sort_values(\"a\").head(3)`",
+        &["memory_usage"],
+        "a column of numbers takes the size of its type for each row, 8 bytes for an `f64`",
     ),
     (&["plot", "hist"], PLOT),
+    (
+        &["agg", "aggregate"],
+        "reduce one column, `df[\"a\"].min()`, every column, `df.min()`, or every column in \
+         eight ways, `df.describe()`; `agg` is for groups: `df.groupby(\"key\").agg(...)`",
+    ),
     (
         &["query", "where"],
         "choose rows with a mask: `df[df[\"a\"] > 1.0]`",
     ),
     (
-        &["resample", "rolling"],
-        "dates are not built yet: group by a column that holds the day or the month, as in \
-         `df.groupby(\"month\")[\"a\"].max()`",
+        &[
+            "rolling",
+            "expanding",
+            "shift",
+            "diff",
+            "pct_change",
+            "rank",
+            "ffill",
+            "bfill",
+        ],
+        "choose a column, and give the result a name: `df.assign(b=df[\"a\"].shift(1))` or \
+         `df.assign(b=df[\"a\"].rolling(7).mean())`",
+    ),
+    (
+        &["resample"],
+        "group by a column that holds the day or the month, as in \
+         `df.assign(month=df.when.dt.month).groupby(\"month\")[\"a\"].max()`",
     ),
     (
         &["stack", "wide_to_long"],
@@ -126,11 +136,6 @@ const METHODS: &Notes = &[
         "work on a column and put the result in a new frame: `df.assign(b=sqrt(df[\"a\"]))`",
     ),
     (
-        &["shift"],
-        "shift one column: `Array.concatenate([Array([nan]), df[\"a\"][:-1]])`, with \
-         `from math import nan`",
-    ),
-    (
         &["to_excel", "to_json"],
         "write a CSV file: `df.to_csv(path)`",
     ),
@@ -144,9 +149,24 @@ const METHODS: &Notes = &[
         &["astype"],
         "convert one column: `df.assign(a=df[\"a\"].astype(f64))`",
     ),
+    (&["corr"], "take two columns: `df[\"a\"].corr(df[\"b\"])`"),
     (
-        &["corr"],
-        "take two columns: `corrcoef(df[\"a\"], df[\"b\"])`, after `from stats import corrcoef`",
+        &["cov"],
+        "take two columns: `cov(df[\"a\"], df[\"b\"])`, after `from stats import cov`",
+    ),
+    (
+        &["insert"],
+        "a new column makes a new frame: `df.assign(c=df[\"a\"] * 2.0)`, whose columns \
+         `df[[\"c\", \"a\", \"b\"]]` puts in another order",
+    ),
+    (
+        &["sample"],
+        "take rows by their numbers, drawn with `random`: `df.take([4, 0, 2])`",
+    ),
+    (
+        &["to_dict"],
+        "read a column, `df[\"a\"]`, or loop over the rows, `for row in df.itertuples():`, whose \
+         fields are the columns",
     ),
 ];
 
@@ -174,6 +194,63 @@ const FUNCTIONS: &Notes = &[
     ),
 ];
 
+/// `DataFrame.name(...)` again, and `name(...)` with no prefix: pandas's functions that make or
+/// convert a column.
+const CONVERTERS: &Notes = &[
+    (
+        &["to_datetime", "date_range", "Timestamp"],
+        "a date is a `datetime` of the module `datetime`: \
+         `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct \
+         that `read_csv` reads",
+    ),
+    (
+        &["to_numeric"],
+        "read each text as a number: `Array([float(text) for text in texts])`; `read_csv` does it \
+         for a field of a number type",
+    ),
+    (
+        &["cut", "qcut"],
+        "it is built in, with no prefix: `cut(df[\"age\"], [0, 18, 120], labels=False)`",
+    ),
+    (
+        &["get_dummies"],
+        "write one column for each value: `df.assign(is_x=df[\"b\"] == \"x\")`",
+    ),
+    (
+        &["crosstab"],
+        "count the rows of each pair: `df.groupby([\"a\", \"b\"]).size()`",
+    ),
+];
+
+/// `df.groupby(...).name(...)`, what a grouping does not have.
+const GROUPS: &Notes = &[
+    (
+        &["apply", "pipe"],
+        "loop over the groups, `for key, rows in df.groupby(\"b\"):`, with `rows` a frame of one \
+         group; a sum or a mean of a column needs no loop: `df.groupby(\"b\")[\"a\"].sum()`",
+    ),
+    (
+        &["filter"],
+        "keep the rows by a value of their group: \
+         `df[df.groupby(\"b\")[\"a\"].transform(\"count\") > 1]`",
+    ),
+    (
+        &["describe"],
+        "name each column of the result: \
+         `df.groupby(\"b\").agg(low=(\"a\", \"min\"), high=(\"a\", \"max\"))`",
+    ),
+    (
+        &["rolling", "expanding", "ewm", "interpolate"],
+        "work on the values of each group by a function: \
+         `df.groupby(\"b\")[\"a\"].transform(lambda s: s.rolling(3).mean())`",
+    ),
+    (
+        &["nlargest", "nsmallest", "resample"],
+        "not built for groups yet: loop over them, `for key, rows in df.groupby(\"b\"):`, and \
+         work on a column of each, `rows[\"a\"].quantile(0.9)`",
+    ),
+];
+
 /// The note of `name` in `notes`.
 fn listed(notes: &Notes, name: &str) -> Option<&'static str> {
     let (_, note) = notes.iter().find(|(names, _)| names.contains(&name))?;
@@ -194,7 +271,12 @@ pub(super) fn method_note(name: &str) -> Option<&'static str> {
 
 /// The note for `DataFrame.name(...)`, which `DataFrame` does not have.
 pub(super) fn function_note(name: &str) -> Option<&'static str> {
-    listed(FUNCTIONS, name)
+    listed(FUNCTIONS, name).or_else(|| converter_note(name))
+}
+
+/// The note for `name(...)` or `Array.name(...)`, one of pandas's functions that make a column.
+pub(super) fn converter_note(name: &str) -> Option<&'static str> {
+    listed(CONVERTERS, name)
 }
 
 /// The note for `DataFrame.read_csv(..., name=...)`, a keyword it does not take.
@@ -202,7 +284,46 @@ pub(super) fn read_csv_note(name: &str) -> Option<&'static str> {
     listed(READ_CSV, name)
 }
 
+/// The names in [`GROUPS`], for [`Body::group_unbuilt`].
+const GROUP_NAMES: [&str; 11] = [
+    "apply",
+    "pipe",
+    "filter",
+    "describe",
+    "rolling",
+    "expanding",
+    "ewm",
+    "interpolate",
+    "nlargest",
+    "nsmallest",
+    "resample",
+];
+
 impl<'db> Body<'db> {
+    /// Reports the call of `function` with `arguments` when it is one of pandas's methods of a
+    /// grouping that is not built, `df.groupby("k").apply(...)`, with what to write instead.
+    /// `None` for any other call, one on another type's own `groupby` included.
+    pub(super) fn group_unbuilt(
+        &mut self,
+        function: NodeId,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let (frame, ..) = self.grouped_method(function, &GROUP_NAMES)?;
+        let base = self.check_early(frame, None);
+        if !matches!(base.kind(self.db), TypeKind::DataFrame { .. }) {
+            return None;
+        }
+        let method = self.tree.child(function, Role::Attribute)?;
+        let name = self.tree.text(method, self.text);
+        let message = format!("`{name}` of the groups of a `DataFrame` is not built yet");
+        let hint = listed(GROUPS, name);
+        self.untyped(arguments);
+        Some(
+            self.lowerer
+                .error(method, &message, "not a reduction", hint),
+        )
+    }
+
     /// Reports `left symbol right` at `node` when either side is a `DataFrame`, such as
     /// `df * 2.0` or `df > 0.0`, which pandas works out for every column: a frame's columns have
     /// their own types, so it has no operators (roadmap 1.7.99). `None` for other values.
@@ -266,7 +387,7 @@ mod tests {
     /// name has none.
     #[test]
     fn a_name_has_one_note() {
-        for notes in [ATTRIBUTES, METHODS, FUNCTIONS, READ_CSV] {
+        for notes in [ATTRIBUTES, METHODS, FUNCTIONS, READ_CSV, CONVERTERS, GROUPS] {
             let mut names: Vec<&str> = notes
                 .iter()
                 .flat_map(|(names, _)| *names)
@@ -278,5 +399,16 @@ mod tests {
             assert_eq!(names.len(), count);
         }
         assert_eq!(method_note("velocity"), None);
+    }
+
+    /// Every method of a grouping with a note is one the checker looks for, and the reverse.
+    #[test]
+    fn a_grouping_has_a_note_for_each_name() {
+        let names: Vec<&str> = GROUPS
+            .iter()
+            .flat_map(|(names, _)| *names)
+            .copied()
+            .collect();
+        assert_eq!(names, GROUP_NAMES);
     }
 }

@@ -5,7 +5,13 @@ The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy'
 `newton`, `root_scalar` and `minimize_scalar` (roadmap 3.20.1), `curve_fit` and
 `least_squares` by Trust Region Reflective with bounds (roadmap 3.20.6) and Levenberg-Marquardt
 (roadmap 3.20.2), and `minimize` by Nelder-Mead (roadmap 3.20.3) and L-BFGS-B with box bounds on
-both (roadmap 3.20.7) are built. SLSQP comes next.
+both (roadmap 3.20.7) are here. `minimize` by BFGS, conjugate gradients and Newton-CG, `root` for
+systems of equations and `linear_sum_assignment` are on
+[Gradients, equations and assignment](optimize-methods.md), `linprog` and `milp` on
+[Linear programs](optimize-programs.md), and `differential_evolution` and its like on
+[Searches of a whole box](optimize-global.md). `fixed_point`, `approx_fprime`, `check_grad`
+and `isotonic_regression` are on
+[Fixed points, slopes by differences and rising fits](optimize-tools.md).
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -82,34 +88,55 @@ SciPy's message, where SciPy raises `ValueError`
 
 ## Fitting curves
 
-`curve_fit(f, xdata, ydata, p0)` finds the parameters `popt` that make `f(xdata, popt)` closest
+`curve_fit(f, xdata, ydata, p0)` finds the parameters `popt` that make the model `f` closest
 to `ydata` in the least-squares sense, starting from the guess `p0`, and gives them with their
 estimated covariance `pcov`. The parameters' standard errors are the square roots of `pcov`'s
 diagonal. The fit is MINPACK's `lmdif`, the Levenberg-Marquardt method with a forward-difference
 Jacobian, step for step as SciPy 1.18 runs it, so `popt` has SciPy's bits.
 
-The model takes the points and the parameters as arrays and gives one value for each point
-([decision 0071](../decisions/0071-optimize-api.md) point 2). Where SciPy writes
-`def f(x, a, b)`, Baryon writes `p[0]` for `a` and `p[1]` for `b`:
+The model takes the points as an array, then each parameter as an `f64`, and gives one value for
+each point, as in SciPy:
 
 ```python
 from optimize import curve_fit
 
 
-def line(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
-    return p[0] * x + p[1]
+def line(x: Array[f64, 1], slope: f64, height: f64) -> Array[f64, 1]:
+    return slope * x + height
 
 
 def main() -> Raises[None, RuntimeError]:
     x = Array([0.0, 1.0, 2.0, 3.0, 4.0])
     y = Array([1.1, 2.9, 5.2, 7.1, 8.8])
-    popt, pcov = curve_fit(line, x, y, Array([1.0, 1.0]))
-    print(popt[0], popt[1])  # 1.9600000000000002 1.0999999999999994
+    popt, pcov = curve_fit(line, x, y)
+    slope, height = popt
+    print(slope, height)  # 1.9600000000000002 1.0999999999999994
     print(pcov[0, 0] ** 0.5)  # 0.05537749248375412, the standard error of the slope
+```
+
+The search starts from 1 for each parameter unless `p0` gives a first guess, which a model with
+exponentials or sines usually needs: `p0=[2.5, 1]`, a list as in SciPy, or an array. A list that a
+variable holds must be of floats. A model may be a `lambda`,
+`curve_fit(lambda x, a, b: a * x + b, x, y, p0=[2.5, 1])`. For a model of a single parameter `p0` is
+a number, as SciPy allows, `curve_fit(lambda x, a: a * x, x, y, p0=2.0)`; an array there says that
+the model takes an array.
+
+This form is for one to six parameters. A model with more, or one whose number of parameters is
+not fixed, takes them all as one array, and then `p0` must be given, since it says how many there
+are ([decision 0071](../decisions/0071-optimize-api.md) point 2). Both forms take the same steps to
+the same numbers:
+
+```python
+def line(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
+    return p[0] * x + p[1]
+
+
+popt, pcov = curve_fit(line, x, y, Array([1.0, 1.0]))
 ```
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
+| `p0` | The first guess, one value for each parameter, a list or an array; needed, as an array, when the model takes one | 1 for each |
 | `sigma` | The uncertainty of each `ydata` value: each residual is divided by it | `None` |
 | `absolute_sigma` | `True` leaves `pcov` as it comes from `sigma`; `False` scales it by the reduced chi-square, the sum of squared residuals over `len(ydata) - len(p0)` | `False` |
 | `method` | Only `"lm"` is built | `"lm"` |
@@ -128,6 +155,39 @@ or infinite `xdata` or `ydata` panics with SciPy's message, so leave such points
 Intel or AMD processor: SciPy inverts the factor and multiplies it by its transpose in OpenBLAS,
 and Baryon takes the same fused multiply-adds in the same order. OpenBLAS's older Haswell kernel
 can give a different last bit.
+
+### With bounds
+
+`curve_fit(f, xdata, ydata, bounds=(lower, upper))` keeps each parameter between two values (roadmap
+3.20.17). An array of one element is a bound for every parameter, `inf` is none, and for a
+model of a single parameter the two are numbers, `bounds=(0.0, 5.0)`. The first
+guess `p0` can be left out where one of the bounds has an element for each parameter: the search
+then starts in the middle of the bounds, or 1 inside a single one, as in SciPy. A model
+with a number for each parameter also says how many there are, so it needs neither.
+
+```python
+from math import exp, inf
+from optimize import curve_fit
+
+
+def decay(t: Array[f64, 1], height: f64, time: f64, floor: f64) -> Array[f64, 1]:
+    return height * exp(-t / time) + floor
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    t = Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+    seen = Array([3.1, 2.0, 1.5, 1.2, 0.8, 0.9])
+    lower, upper = Array([0.0, 0.1, 0.0]), Array([inf, 10.0, 0.5])
+    popt, pcov = curve_fit(decay, t, seen, bounds=(lower, upper))
+    print(popt.round(4))  # [2.5523 2.1444 0.5   ]
+```
+
+The steps are those of `least_squares` with `method="trf"`, and take its `ftol`, `xtol`, `gtol`
+(1e-8 each), `x_scale`, `loss`, `f_scale` and `max_nfev`. The covariance is SciPy's, from the
+singular values of the Jacobian; where a parameter ends on a bound, as `floor` does here, `pcov` does
+not know of the bound, so its error there means little. Running out of calls raises
+`RuntimeError`, a model that is not finite at the start `ValueError`, and bounds that are not in
+order or leave out `p0` panic, with SciPy's messages.
 
 ## Least squares
 
@@ -237,7 +297,7 @@ estimate. `tol <= 0`, `maxiter < 1` and an `x1` equal to `x0` panic with SciPy's
 
 ## One entry for every method
 
-`root_scalar(f, args=(), method=...)` reaches each root finder above through one name, as SciPy's
+`root_scalar(f, args=(), *, method=...)` reaches each root finder above through one name, as SciPy's
 `scipy.optimize.root_scalar` does, and always gives a `RootResults`. The method is written as a
 literal, and it decides which other arguments the call takes; each method's options are keyword
 arguments with that method's defaults ([decision 0071](../decisions/0071-optimize-api.md),
@@ -328,11 +388,12 @@ search that never ran, or `inf`, as a success (roadmap 1.9.1080). A negative tol
 
 ## Minimizing a function of several variables
 
-`minimize` minimizes a scalar function `fun(x, *args)` where `x` is an `Array[f64, 1]`. Because
-SciPy's default BFGS and most other methods are not built yet, `method` must be passed by
-keyword as a string literal: `"Nelder-Mead"` (or `"nelder-mead"`) or `"L-BFGS-B"` (or
-`"l-bfgs-b"`). Options are keyword arguments with SciPy's names and defaults, where SciPy takes
-`options={...}` ([decision 0071](../decisions/0071-optimize-api.md), amendment for card 87).
+`minimize` minimizes a scalar function `fun(x, *args)` where `x` is an `Array[f64, 1]`. Without
+`method` it uses BFGS, which with the other methods for a smooth function is on [Gradients,
+equations and assignment](optimize-methods.md). This section has the two that take bounds,
+`method="Nelder-Mead"` and `method="L-BFGS-B"`. Options are keyword arguments with SciPy's names and
+defaults, where SciPy takes `options={...}` ([decision 0071](../decisions/0071-optimize-api.md),
+amendment for card 87).
 
 Both methods accept `bounds` as `None` or a `(lb, ub)` pair of `Array[f64, 1]` bounds with
 `-inf` and `inf` for unbounded coordinates (matching `least_squares` and SciPy's `Bounds`).

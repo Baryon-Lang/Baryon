@@ -1,0 +1,34 @@
+<SkyCoord (FK4: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    (11.5, -4.25)>
+<SkyCoord (FK4NoETerms: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (11.5, -4.25)>
+<SkyCoord (FK4NoETerms: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    (11.5, -4.25)>
+<SkyCoord (FK4: equinox=J1960.000, obstime=B1950.000): (ra, dec) in deg
+    (11.49979549, -4.25004031)>
+<SkyCoord (FK4NoETerms: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (10.8634785, -4.52311948)>
+<SkyCoord (FK4: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    (10.99069823, -4.46845974)>
+<SkyCoord (FK4NoETerms: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    (10.9906987, -4.46844433)>
+<SkyCoord (FK4: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    [(1., 1.), (2., 2.)]>
+<SkyCoord (FK4: equinox=B1960.000, obstime=B1950.000): (ra, dec) in deg
+    (11.50000679, -4.25001186)>
+<SkyCoord (FK4NoETerms: equinox=B1960.000, obstime=B1950.000): (ra, dec) in deg
+    (11.49999961, -4.24998495)>
+<SkyCoord (FK4: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    (11.5, -4.25)>
+<SkyCoord (FK4: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    [(1., 1.), (2., 2.)]>
+<SkyCoord (FK4NoETerms: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    [(1., 1.), (2., 2.)]>
+<SkyCoord (FK4NoETerms: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    (11.5, -4.25)>
+<SkyCoord (FK5: equinox=J1960.000): (ra, dec) in deg
+    (11.5, -4.25)>
+<SkyCoord (FK5: equinox=J1960.000): (ra, dec) in deg
+    [(1., 1.), (2., 2.)]>
+<SkyCoord (FK5: equinox=J1960.000): (ra, dec) in deg
+    (11.5, -4.25)>

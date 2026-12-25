@@ -13,8 +13,8 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub enum FileMethod {
     /// `open(path, mode)`: two arguments, the path, a `str`, and the mode, an `i64` constant
-    /// passed `Owned`: 0 for `"r"`, 1 for `"w"`, 2 for `"a"`, 3 for `"x"`. The destination is
-    /// a new `File`.
+    /// passed `Owned`: 0 for `"r"`, 1 for `"w"`, 2 for `"a"`, 3 for `"x"`, 4 for `"r"` with
+    /// `newline=""`, which leaves line ends as they are. The destination is a new `File`.
     Open,
     /// `f.read()`: one argument, the file; the destination is a new `str`, the rest of the file.
     Read,
@@ -29,6 +29,10 @@ pub enum FileMethod {
     Write,
     /// `f.flush()`: one argument, the file; the destination has type `None`.
     Flush,
+    /// A second handle on a file open for writing, for a library value that writes to a file the
+    /// program goes on using, such as a `csv.writer`: one argument, the file; the destination is
+    /// a new `File`, whose writes go into the first one's buffer and fail once that is closed.
+    Share,
     /// `print(..., file=f)`: the file, then the values [`Builtin::Print`](crate::Builtin::Print)
     /// takes, passed as it takes them, the separators and the line end among them; the
     /// destination has type `None`. The values are written as `print` writes them, and reach
@@ -56,6 +60,7 @@ impl FileMethod {
             Self::ReadLines => "File.readlines",
             Self::Write => "File.write",
             Self::Flush => "File.flush",
+            Self::Share => "File._share",
             Self::Print => "print to a File",
             Self::Close => "File.close",
         }

@@ -44,23 +44,23 @@ the calls side by side.
 | `classic` | Not provided | As `JSViewer` |
 | `conf` | Not provided | As `Conf` |
 | `connect` | Not provided | A piece of AstroPy's own machinery: the module that ties file formats to `Table` |
-| `dstack` | Not yet built | Roadmap 4.2.6: columns with several values in a row |
+| `dstack` | Coming | Roadmap 4.2.6: columns with several values in a row |
 | `from_df` | Not provided | As `from_pandas` |
 | `from_pandas` | Not provided | Python's data frame libraries: exchange a file, such as [Parquet](parquet-files.md) |
 | `get_header_from_yaml` | Not provided | A piece of AstroPy's own machinery: the ECSV header, which [`Table.read`](astrobaryon-table.md#tableread) and `Table.write` handle |
 | `get_mixin_handler` | Not provided | As `MixinRegistryError` |
 | `get_yaml_from_header` | Not provided | As `get_header_from_yaml` |
 | `get_yaml_from_table` | Not provided | As `get_header_from_yaml` |
-| `hstack` | Not yet built | Roadmap 4.2.6: tables side by side; `merge` joins them on a column meanwhile |
+| `hstack` | Not provided | [`concat([first, second], axis=1)`](dataframe-operations.md#stacking-frames-with-other-columns), pandas's name |
 | `ipydatagrid` | Not provided | As `JSViewer` |
 | `join` | Not provided | [`stars.merge(other, on="name")`](dataframe-operations.md#joining), pandas's name, since a table is a frame |
-| `join_distance` | Not yet built | Roadmap 4.2.6: joining on values that are near each other |
-| `join_skycoord` | Not yet built | Roadmap 4.2.6: joining on positions; [`match_to_catalog_sky`](sky-matching.md) gives the matching rows meanwhile |
+| `join_distance` | Coming | Roadmap 4.2.6: joining on values that are near each other |
+| `join_skycoord` | Coming | Roadmap 4.2.6: joining on positions; [`match_to_catalog_sky`](sky-matching.md) gives the matching rows meanwhile |
 | `register_mixin_handler` | Not provided | As `MixinRegistryError` |
 | `registry` | Not provided | A piece of AstroPy's own machinery: the list of file formats, which a program cannot add to |
 | `represent_mixins_as_columns` | Not provided | As `MixinRegistryError` |
 | `serialize_method_as` | Not provided | As `MixinRegistryError` |
-| `setdiff` | Not yet built | Roadmap 4.2.6: the rows of one table that another lacks |
+| `setdiff` | Not provided | [`first.merge(second[["name"]], on="name", how="left_anti")`](dataframe-operations.md#rows-without-a-partner), pandas's name |
 | `table_info` | Not provided | [`Table.info(path)`](astrobaryon-table.md#tableinfo), of a file before it is read |
 | `to_df` | Not provided | As `from_pandas` |
 | `to_pandas` | Not provided | As `from_pandas` |

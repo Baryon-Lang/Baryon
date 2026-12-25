@@ -10,12 +10,13 @@ from math import pi
 
 from astrobaryon.units import deg as _deg
 from astrobaryon_models_fittable import copied, holding
-from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter, over_pixels
 from photutils_psf_normal import PixelGaussianProfile, RoundPixelProfile
 from photutils_psf_profile import (
     DEGREE, GAUSSIAN_FWHM_TO_SIGMA, BoundingRectangle, PSFModel, at_point, on_grid,
     point_slopes, point_values, square, turned_rectangle,
 )
+from photutils_shown import model_brief
 
 
 class GaussianPRF(Struct, PSFModel):
@@ -133,10 +134,10 @@ class GaussianPRF(Struct, PSFModel):
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [
+        return over_pixels([
             copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.x_fwhm),
             copied(self.y_fwhm), copied(self.theta),
-        ]
+        ])
 
     def with_parameters(self, values: Array[f64, 1]) -> GaussianPRF:
         """A copy holding `values`, in the order of `param_names`, with the same constraints,
@@ -171,6 +172,10 @@ class GaussianPRF(Struct, PSFModel):
             values[1], values[2], self.bbox_factor * (values[3] * GAUSSIAN_FWHM_TO_SIGMA),
             self.bbox_factor * (values[4] * GAUSSIAN_FWHM_TO_SIGMA), values[5] * DEGREE,
         )
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("GaussianPRF", self.param_names, self.parameters)
 
 
 class CircularGaussianPRF(Struct, PSFModel):
@@ -265,7 +270,9 @@ class CircularGaussianPRF(Struct, PSFModel):
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.fwhm)]
+        return over_pixels(
+            [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.fwhm)]
+        )
 
     def with_parameters(self, values: Array[f64, 1]) -> CircularGaussianPRF:
         """A copy holding `values`, in the order of `param_names`, with the same constraints,
@@ -294,6 +301,10 @@ class CircularGaussianPRF(Struct, PSFModel):
         `PSFModel`."""
         sigma = values[3] * GAUSSIAN_FWHM_TO_SIGMA
         return square(values[1], values[2], self.bbox_factor * sigma)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("CircularGaussianPRF", self.param_names, self.parameters)
 
 
 class CircularGaussianSigmaPRF(Struct, PSFModel):
@@ -381,7 +392,9 @@ class CircularGaussianSigmaPRF(Struct, PSFModel):
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.sigma)]
+        return over_pixels(
+            [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.sigma)]
+        )
 
     def with_parameters(self, values: Array[f64, 1]) -> CircularGaussianSigmaPRF:
         """A copy holding `values`, in the order of `param_names`, with the same constraints,
@@ -409,3 +422,7 @@ class CircularGaussianSigmaPRF(Struct, PSFModel):
         """`bounding_box` of the model of the parameter `values`, for a function that draws any
         `PSFModel`."""
         return square(values[1], values[2], self.bbox_factor * values[3])
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("CircularGaussianSigmaPRF", self.param_names, self.parameters)

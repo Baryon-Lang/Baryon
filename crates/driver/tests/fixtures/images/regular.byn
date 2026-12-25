@@ -1,0 +1,84 @@
+"""Draws every shape of `regular.txt`, which `record_regular.py` made with Pillow's
+`ImageDraw.regular_polygon`, and compares the pixels; then the colours and the errors.
+"""
+
+from math import inf, nan
+from zlib import crc32
+
+from images import Image
+
+
+def shapes() -> Raises[None, OSError | ValueError]:
+    """Checks every shape of the list."""
+    same = 0
+    with open("regular.txt") as file:
+        for line in file:
+            words = line.split()
+            circle = (float(words[0]), float(words[1]), float(words[2]))
+            sides, rotation, width = int(words[3]), float(words[4]), int(words[5])
+            image = Image.new("L", (61, 47))
+            if words[6] == "-":
+                image.regular_polygon(
+                    circle, sides, rotation, outline=int(words[7]), width=width
+                )
+            elif words[7] == "-":
+                image.regular_polygon(circle, sides, rotation, fill=int(words[6]), width=width)
+            else:
+                image.regular_polygon(
+                    circle, sides, rotation, fill=int(words[6]), outline=int(words[7]), width=width
+                )
+            if crc32(image.to_array(u8).tobytes()) == int(words[len(words) - 1]):
+                same += 1
+            else:
+                print("differs:", line.strip())
+    print(f"{same} shapes cover Pillow's pixels")
+
+
+def shown(image: Image) -> Raises[None, ValueError]:
+    """Prints a corner, the lowest row and the middle of a picture 13 pixels wide and high."""
+    print(image.getpixel((0, 0)), image.getpixel((6, 10)), image.getpixel((6, 6)))
+
+
+def colors() -> Raises[None, ValueError]:
+    """Each kind of colour, filled with an outline and as an outline alone."""
+    grey = Image.new("L", (13, 13))
+    grey.regular_polygon((6, 6, 6), 4)
+    shown(grey)
+    color = Image.new("RGB", (13, 13))
+    color.regular_polygon((6, 6, 6), 4, 0, "navy", "orange")
+    shown(color)
+    color.regular_polygon((6, 6, 6), 4, fill=(1, 2, 3), outline=(4, 5, 6))
+    shown(color)
+    color.regular_polygon((6, 6, 6), 4, outline=(7, 8, 9))
+    shown(color)
+    clear = Image.new("RGBA", (13, 13))
+    clear.regular_polygon((6, 6, 6), 4, fill=(1, 2, 3, 4), outline=(5, 6, 7, 8))
+    shown(clear)
+    clear.regular_polygon((6, 6, 6), 4, outline=(9, 9, 9, 9))
+    shown(clear)
+
+
+def refused(
+    circle: tuple[f64, f64, f64], sides: int, rotation: f64, fill: str, width: int
+) -> Raises[None, ValueError]:
+    """Prints the error of a call that cannot be made."""
+    image = Image.new("L", (9, 9))
+    try:
+        image.regular_polygon(circle, sides, rotation, fill, width=width)
+    except ValueError as error:
+        print(error)
+    if image.getbbox() is not None:
+        print("the picture has changed")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    shapes()
+    colors()
+    refused((4.0, 4.0, 3.0), 2, 0.0, "red", 1)
+    refused((4.0, 4.0, 0.0), 3, 0.0, "red", 1)
+    refused((4.0, 4.0, nan), 3, 0.0, "red", 1)
+    refused((4.0, nan, 3.0), 3, 0.0, "red", 1)
+    refused((4.0, 4.0, inf), 3, 0.0, "red", 1)
+    refused((4.0, 4.0, 3.0), 3, inf, "red", 1)
+    refused((4.0, 4.0, 3.0), 3, 0.0, "red", -1)
+    refused((4.0, 4.0, 3.0), 3, 0.0, "nocolor", 1)

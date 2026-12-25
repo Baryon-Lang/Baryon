@@ -226,7 +226,7 @@ const GENERIC: &str = r#"error: `x` was moved
    |
 12 |     y = x
    |         - `x` moved here
-   = note: to keep both, move a copy: `x.copy()`
+   = note: a value has one owner, so once it is moved `x` no longer holds it; to keep both, move a copy: `y = x.copy()`
 
 error: `s` was moved
   --> main.byn:22:11
@@ -237,7 +237,7 @@ error: `s` was moved
    |
 21 |     t = s
    |         - `s` moved here
-   = note: to keep both, move a copy: `s.copy()`
+   = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `t = s.copy()`
 
 error: an array's elements must be a copy type, found `Slot[str]`
   --> main.byn:24:19

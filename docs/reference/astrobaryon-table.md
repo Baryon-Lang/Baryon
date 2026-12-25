@@ -76,7 +76,8 @@ costs what they cost.
 | Operation | What happens to the unit |
 | --- | --- |
 | `stars[mask]`, a slice, `head`, `itertuples`, `df[["a", "b"]]`, `drop`, `rename` | Kept |
-| `sort_values`, `take`, `round`, `drop_duplicates`, `dropna`, a loop over groups | Kept |
+| `sort_values`, `take`, `round`, `drop_duplicates`, a loop over groups | Kept |
+| `dropna`, `fillna` | Kept. A NaN is a missing quantity: `dropna` drops its row, and `fillna({"parallax": 0.0 * u.mas})` fills it with a quantity, which converts |
 | `concat`, `merge` | Kept; a column that both frames have must have the same unit in both. A left, right or outer join and `concat(..., join="outer")` leave NaN where a row has no value |
 | `groupby(...).agg(...)` with `sum`, `mean`, `min`, `max`, `first`, `last`, `median`, `std` | Kept |
 | `agg` with `var` | Squared |
@@ -90,7 +91,8 @@ These are compile errors:
 
 - **`describe` of a frame with such a column.** Its result puts a count, a mean and a minimum in
   one column, and a count has no unit. Choose the plain columns first.
-- **A field `Quantity[u.mas] | None`.** A missing quantity is NaN.
+- **A field `Quantity[u.mas] | None`.** A missing quantity is NaN, which `isna`, `dropna` and
+  `fillna` take as missing.
 - **`read_csv`, `to_csv`, `read_parquet`, `to_parquet`, `fits.getdata` and `fits.writeto`** of a
   frame with such a column. Those files hold plain numbers, and the unit would be lost. The error
   names `Table`.
@@ -269,7 +271,7 @@ whatever AstroPy or Baryon wrote there. The column is named `place`, also in `co
 
 ## `Table.read`
 
-`Table.read(path, format=, columns=, readme=)` gives the frame its context names. It raises `OSError` when
+`Table.read(path, format=, columns=, readme=, hdu=, table_id=)` gives the frame its context names. It raises `OSError` when
 the file cannot be read, and `ValueError` when it does not fit the struct.
 
 - **The struct chooses the columns, by name.** A column of the file that no field names is skipped.
@@ -279,12 +281,18 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
   written out and its keys are fields. A column's name may be any text, such as one the program's
   user typed.
 - **The file's unit is converted to the field's**, by the number AstroPy's `to` multiplies by.
-- **`format=`** is `"ascii.ecsv"` or `"ecsv"`, `"fits"`, `"votable"`, or one of the
-  formats of text at fixed places: [`"ascii.ipac"` and its sisters](fixed-width-tables.md), and
-  [`"ascii.cds"` and `"ascii.mrt"`](machine-readable-tables.md). It may be left out when the path ends
-  in `.ecsv`, in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small letters or capitals.
+- **`format=`** is `"ascii.ecsv"` or `"ecsv"`, `"csv"` or `"ascii.csv"`, `"fits"`, `"votable"`, or
+  one of the formats of text at fixed places: [`"ascii.ipac"` and its
+  sisters](fixed-width-tables.md), and [`"ascii.cds"` and
+  `"ascii.mrt"`](machine-readable-tables.md). It may be left out when the path ends in `.ecsv`, in
+  [`.csv`](#plain-csv-files), in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small
+  letters or capitals.
 - **`readme=`** names the file that describes the table of a catalog of the CDS
   ([A catalog with a ReadMe](machine-readable-tables.md#a-catalog-with-a-readme)).
+- **`hdu=`** is the number or the name of a table in a FITS file that has several
+  ([Files of several tables](astrobaryon-table-fits.md#files-of-several-tables)).
+- **`table_id=`** is the number or the `ID` of a table in a VOTable file that has several
+  ([Files of several tables](votable-files.md#files-of-several-tables)).
 
 | Field | The file's column |
 | --- | --- |
@@ -334,6 +342,44 @@ A file that is not ECSV, a header that cannot be read, a row with too few or too
 quote that is never closed are `ValueError`s that name the file; a cell that is not a value of its
 field's type is one that names the column and the row.
 
+## Plain CSV files
+
+`Table.read("survey.csv")` and `Table.write(stars, "out.csv")` take a plain CSV file, as AstroPy's do:
+a line of names, then rows of fields split by commas.
+
+```python
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    name: str
+    mag: f64
+    visits: i64 | None
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = Table.read("survey.csv")
+    Table.write(stars[stars.mag < 15.0], "bright.csv", overwrite=True)
+```
+
+- **A CSV file says nothing of units, times or positions**, so a field that has one is a
+  `ValueError` that names the column, when the file is read and when it is written. AstroPy writes
+  such a column and drops its unit without a word. To add units to the columns of a CSV file, read
+  them as numbers and use [`assign`](#columns-with-units).
+- **The file names no types**, so each cell is checked against its field's type, and one that is no
+  value of it is a `ValueError` that names the column and the row.
+- **An empty field is `None`** in a column that may hold it. In a `str` column it is the empty text,
+  and in a plain column of numbers an error.
+- **`Table.info("survey.csv")`** gives each column the narrowest type that reads all its cells:
+  `bool` for `True` and `False`, `int64`, `float64` or `string`. A cell such as `12_3` is text, as
+  in AstroPy. Its [`struct("Star")`](#tableinfo) writes the class to paste.
+- **An ECSV file named `.csv`** is a `ValueError` that names `format="ecsv"`, which reads it with its
+  units.
+- **Text comes back as it was**, but for `None` and the empty text, which are one empty field, and a
+  carriage return beside a line end. Spaces at the ends of a text are kept, in quotes.
+
+[`DataFrame.read_csv`](csv-files.md) reads the same files, larger ones faster, on every core.
+
 ## `Table.write`
 
 `Table.write(frame, path, format=, overwrite=, columns=)` writes every column with its type and
@@ -376,7 +422,7 @@ journals, and `"ascii.mrt"` writes them (roadmap 4.2.6.16).
 
 ## `Table.info`
 
-`Table.info(path, format=, readme=)` says what is in a file whose columns are not known, and
+`Table.info(path, format=, readme=, hdu=, table_id=)` says what is in a file whose columns are not known, and
 `info.struct("Star")` writes the struct that reads it (roadmap 4.2.6.8). For the file above:
 
 ```python
@@ -450,14 +496,12 @@ Built with `--release` on a four-core Linux x86-64 container, a table of 500,000
 and three `f64` columns with units, 31 MB of text, reads in 0.21 to 0.33 seconds and writes in 0.42
 to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 seconds.
 
-## Not built yet
+## Coming
 
 - Columns of times or positions in tables of text at fixed places. Each is an error that says so.
 - In a table of the CDS, columns whose unit is a logarithm, such as `[cm/s2]`.
-- Times in a FITS file that count from a date in its header.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
-- Choosing a table of a FITS file that has several, AstroPy's `hdu=`; `Table.read` reads the first.
 - Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.
 - Columns with several values in a row, and complex columns.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
@@ -478,7 +522,7 @@ section. In short:
 | `t["seen"] = Time(...)`, `t[t["seen"] > t0]` | `seen: Time` in the struct, `t[t.seen > t0]` | The same |
 | `t["place"] = SkyCoord(...)`, `t["place"].galactic` | `place: SkyCoord` in the struct, `t.place.galactic` | The same |
 | `t[t["place"].separation(c) < r]` | `t[t.place.separation(c).degree < 1.0]` | An `Angle` is compared by its number of degrees |
-| `t["parallax"].mask` | `isnan(stars.parallax.value)` | A missing quantity is NaN |
+| `t["parallax"].mask` | `stars.parallax.isna()` | A missing quantity is NaN |
 | `t.group_by("kind").groups.aggregate(np.mean)` | `stars.groupby("kind").mean()` | [pandas's names](dataframe-operations.md) |
 | `vstack([a, b])` | `concat([a, b], join="outer")` | `concat([a, b])` alone is for tables with the same columns, and finds a misspelled one. AstroPy's `join_type="inner"` is `join="inner"` |
 | `hstack([a, b])` | `concat([a, b], axis=1)` | Columns with one name are renamed first, where AstroPy adds `_1` and `_2` |

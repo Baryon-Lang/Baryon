@@ -103,6 +103,8 @@ test heat.test_advance ... FAILED
 failures:
 
 ---- heat.test_advance ----
+backtrace, most recent call last:
+  ...
 error: Unstable(step=4)
 
 test result: FAILED. 1 passed; 1 failed

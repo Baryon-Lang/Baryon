@@ -11,8 +11,9 @@ use crate::standard_types::named_standard;
 use crate::written_bounds::Bounds;
 use database::{Definition, File, Package, Resolution};
 use diagnostics::Diagnostic;
+use std::collections::HashMap;
 use syntax::{Flags, NodeId, Operator, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, Mode, Nominal, Primitive, Type, TypeDb, TypeKind};
+use types::{Declaration, Item, Mode, Nominal, Primitive, Type, TypeDb, TypeKind, Unit};
 
 mod scope;
 
@@ -45,6 +46,9 @@ pub(crate) struct Lowerer<'db> {
     /// The type each type parameter stands for, by its `Name` node, where one instance of a
     /// generic function is checked (the `fixed_parameters` module). Empty elsewhere.
     pub(crate) fixed: Vec<(NodeId, Type<'db>)>,
+    /// The unit each variable that holds one stands for, by its binding, for the `def_unit` calls
+    /// of a function's body (roadmap 3.35.3). Empty elsewhere.
+    pub(crate) local_units: HashMap<NodeId, Unit>,
 }
 
 /// The builtin types that take arguments, each with an example of how to write it.
@@ -125,6 +129,7 @@ impl<'db> Lowerer<'db> {
             bounds: Bounds::Unchecked,
             defaulting: Vec::new(),
             fixed: Vec::new(),
+            local_units: HashMap::new(),
         }
     }
 
@@ -217,6 +222,7 @@ impl<'db> Lowerer<'db> {
         let written = self.tree.text(name, self.text);
         match self.resolution.definition(name) {
             None => self.unknown(),
+            Some(_) if self.refused_import(name) => self.unknown(),
             Some(Definition::Standard { module, member }) => {
                 self.standard_type(node, module, member.as_deref(), subscript)
             }
@@ -289,7 +295,10 @@ impl<'db> Lowerer<'db> {
         else {
             let message = format!("`{name}` is not a type");
             let hint = match name {
-                "Final" => "`Final` marks a module-level constant: `N: Final = 64`",
+                "Final" => {
+                    "`Final` marks a constant at the top level of a module, outside every class \
+                     and function: `N: Final = 64`"
+                }
                 "Number" | "Float" | "VectorSpace" | "Copy" | "Hashable" => {
                     "a trait bounds a type parameter: `def f[T: Number](x: T)`"
                 }
@@ -323,7 +332,11 @@ impl<'db> Lowerer<'db> {
             ("Array", &[element, rank]) => self.array(element, rank),
             ("Fixed", &[element, shape]) => self.fixed(element, shape),
             ("Callable", &[parameters, returns]) => self.callable(parameters, returns),
-            ("Raises", &[value, errors]) => self.raises(value, errors),
+            ("Raises", &[value, errors]) => self.raises(value, &[errors]),
+            ("Raises", &[value, ref errors @ ..]) if !errors.is_empty() => {
+                self.separate_errors(node, value, errors);
+                self.raises(value, errors)
+            }
             ("Literal", values) => self.literal(node, values),
             ("InOut" | "Owned" | "Borrow", &[inner]) => {
                 self.misplaced(node, name);

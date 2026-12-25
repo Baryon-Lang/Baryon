@@ -32,7 +32,10 @@ How each is computed:
   relative precision near its zeros at 1 and 2. From there to 160 it is x − 2 or x times a
   number near the middle of the range plus such a ratio, in three pieces, and beyond, Stirling's
   formula, whose remainder is a polynomial of 6 terms in 1/x².
-- **Below 0**, the reflection formula Γ(x) Γ(−x) = −π / (x sin(πx)). The sine is taken of x
+- **From −24 to 0**, 1/Γ(x) is the product x (x + 1) ⋯ z / Γ(1 + z), with z the distance from the
+  nearest whole number. No factor is rounded, so nothing is lost next to a pole, and there is no
+  sine to compute.
+- **Below −24**, the reflection formula Γ(x) Γ(−x) = −π / (x sin(πx)). The sine is taken of x
   reduced modulo 2 first, so it is exact at whole and half numbers and keeps its precision far
   from 0, where `sin(pi * x)` loses every digit.
 - **`psi`** from 1 to 3 is the distance from its zero at 1.4616, carried as two `f64`s, times a
@@ -72,6 +75,10 @@ How each is computed:
   left of Re z = 0.1, plus the multiple of 2πi that keeps the branch; and the recurrence
   elsewhere. On the real axis it is `gammaln`, with −π⌈−x⌉ i on the cut from above and its
   negative from below, by the sign of the zero, as SciPy gives.
+- **`beta`, `betaln` and `poch` below 0** use the reflection formula on the whole quotient of
+  gammas, not on each: what is left is `beta` or `poch` at arguments above 0 times sines of exact
+  arguments. The logarithms of Γ, a million each at −1e5, would cancel and take the digits with
+  them: SciPy's `beta(-5000.5, 5002.25)` is 7e-12 off.
 - **`betaln` and `poch` with large arguments** take the difference of two log-gamma values
   from Stirling's series directly, as a `log1p`, so `betaln(1.0, 1e300)` and `poch(1e10, 0.5)`
   keep their digits instead of subtracting two numbers near 700.
@@ -128,7 +135,7 @@ from special import erfc, ndtr, ndtri
 
 
 def main():
-    print(erfc(10.0))       # 2.088487583762545e-45, where 1 - erf(10.0) is 0
+    print(erfc(10.0))       # 2.0884875837625452e-45, where 1 - erf(10.0) is 0
     print(ndtr(1.96))       # 0.9750021048517795
     print(ndtri(0.975))     # 1.9599639845400538
 ```
@@ -147,25 +154,25 @@ How each is computed:
   Below 0 both `erf` and `erfc` use their symmetry.
 - **`ndtr`** is erfc(−x/√2) / 2 with −x/√2 carried as two `f64`s in the same way, so the lower
   tail keeps its digits down to the underflow near −38.5.
-- **`erfinv`** refines a first guess by Halley's method. Above |y| = 0.5 it is
-  `erfcinv(1 − |y|)`, where the subtraction is exact. **`erfcinv`** below 0.5 solves
-  −x² + log erfcx(x) = log q by Newton's method, which stays finite for the smallest `q`.
 - **`ndtri`** is one of three rational functions fitted with mpmath, each a correction to a term
   that is exact or nearly so, which keeps the result within 3 ULP without a refining step
   (roadmap 3.18.38). For q = p − ½ up to 0.45 in size it is 2q plus q times a function of q².
   Beyond, with p taken as 1 − p above ½, it is r = √(−2 log p) less a function of r, in two
   pieces split at r = 8, and what rounding lost in r is found with `fma` and put back.
+- **`erfinv` and `erfcinv`** are `ndtri` over √2 by the same three functions, with p − ½ taken as
+  y/2 and 1 − p as (1 − |y|)/2, or log p as log q − log 2, so that values near 0, near ±1 and for
+  the smallest `q` keep their digits (roadmap 3.18.47).
 - **`log_ndtr`** is log1p(−Φ(−x)) above 0, log Φ(x) down to −20, and log(erfcx(u) / 2) − u²
   with u = −x/√2 below, so it is finite where Φ underflows.
-- **`dawsn`** below 8 is the continued fraction x / (1 + 2x² / (3 − 4x² / (5 + ⋯))), from a
-  depth of 24 levels plus 12 for each unit of |x|, and from 8 out its asymptotic series
-  (1/(2x)) Σ (2k − 1)!! / (2x²)ᵏ.
+- **`dawsn`** is x times a fitted function of x² up to 3.25, and 1/(2x) and a small fitted
+  correction in 1/x² beyond (roadmap 3.18.47).
 - **`wofz`** in the upper half plane uses one of three methods, each where it is accurate: from
-  |z| = 8 out, Laplace's continued fraction, 80 levels deep; below Im z = 0.8, the Taylor
-  series in iy about the real point x, from w(x) = exp(−x²) + (2i/√π) `dawsn(x)`, 60 terms,
-  which keeps Re w's relative accuracy in the wings; elsewhere Weideman's rational
-  approximation of 32 terms. Below the real axis it is 2 exp(−z²) − w(−z). It is Baryon's own,
-  not a port of SciPy's Faddeeva package, so the two differ in their last bits.
+  |z| = 8 out, and from 6 where Im z is 1 or more, Laplace's continued fraction, 23 levels deep at
+  |z| = 6 and fewer farther out; below Im z = 1, the Taylor series in iy about the real point x,
+  from w(x) = exp(−x²) + (2i/√π) `dawsn(x)`, which stops at the term that changes nothing and
+  keeps Re w's relative accuracy in the wings; elsewhere Weideman's rational approximation of 32 terms.
+  Below the real axis it is 2 exp(−z²) − w(−z). It is Baryon's own, not a port of SciPy's Faddeeva
+  package, so the two differ in their last bits.
 
 At the ends of their ranges they give what SciPy gives: `erf(±inf)` is ±1, `erfc(inf)` 0,
 `erfcx(-inf)` ∞, `erfinv(±1.0)` ±∞, `erfcinv(0.0)` ∞ and `erfcinv(2.0)` −∞, `ndtri(0.0)` −∞
@@ -192,10 +199,10 @@ from special import betainc, gammainc, gammaincc, gammaincinv
 
 
 def main():
-    print(gammainc(2.0, 1.0))           # 0.2642411176571153, which is 1 − 2/e
-    print(gammaincc(100.0, 200.0))      # 1.8438936497115686e-15, where 1 − P would be 0
-    print(gammaincinv(2.0, 0.5))        # 1.6783469900166605, the median
-    print(betainc(2.0, 3.0, 0.4))       # 0.5247999999999999
+    print(gammainc(2.0, 1.0))           # 0.26424111765711533, which is 1 − 2/e
+    print(gammaincc(100.0, 200.0))      # 1.843893649711569e-15, where 1 − P would be 0
+    print(gammaincinv(2.0, 0.5))        # 1.6783469900166608, the median
+    print(betainc(2.0, 3.0, 0.4))       # 0.5248000000000004
 ```
 
 How each is computed:
@@ -220,9 +227,9 @@ How each is computed:
   below, a series in `1 − x` whose terms are all positive gives the complement. The fractions
   cancel there: `betainc(1.0, 1e16, 2e-16)` was 1.6e-2 off before.
 - With both shapes from 100 up and `x` within 0.03 of the smaller shape from the mean,
-  measured as a − (a + b) x, the smaller of Iₓ and its complement is DiDonato and Morris's
-  asymptotic expansion (Algorithm 708, BASYM): a series in 1/√(smaller shape) whose leading
-  term is ½ erfc of the root of the exponent the prefix would have. The distance from the
+  measured as a − (a + b) x, the smaller of Iₓ and its complement is an expansion by Temme's
+  method (DLMF 8.18(ii)): ½ erfc of the root of the exponent the prefix would have, less a
+  series in 1/√(smaller shape) that corrects the normal distribution's shape. The distance from the
   mean is found exactly, with `fma`, where the prefix's logarithms each lose about 1e-16
   times a shape: `betainc(2.1e12, 1e15, x)` 0.7 deviations above the mean was 3.7e-8 off.
 - For shapes from 10 up, the prefixes are formed from log r − (r − 1) with r the ratio of `x`
@@ -230,9 +237,11 @@ How each is computed:
   difference, x b − a (1 − x), formed with `fma`, since r rounded near 1 and multiplied by a
   shape of 1e15 would leave the exponent 0.1 off.
 - **The inverses** start from Wilson and Hilferty's normal approximation or from the
-  leading power of the series, and refine by Newton's method on the logarithm of the smaller
-  of the value and its complement, so a target of 1e-300 is reached as surely as 0.5.
-  `betaincinv` keeps a bracket and bisects whenever a Newton step leaves it.
+  leading power of the series, and refine by Halley's method on the logarithm of the smaller
+  of the value and its complement, so a target of 1e-300 is reached as surely as 0.5. They stop at
+  the step whose own error is below an ULP, after two or three values of P or Iₓ for most
+  arguments (roadmap 3.18.48 and 3.18.52). `betaincinv` keeps a bracket and bisects whenever a step
+  leaves it.
 
 ### Accuracy in the tails
 
@@ -282,9 +291,9 @@ from special import bdtr, chdtri, stdtrit
 
 
 def main():
-    print(bdtr(3, 10, 0.5))     # 0.171875, the chance of at most 3 heads in 10 tosses
-    print(chdtri(3.0, 0.05))    # 7.814727903251179, the 5% critical value with 3 degrees
-    print(stdtrit(3.0, 0.975))  # 3.182446305283708, the two-sided 95% t value
+    print(bdtr(3, 10, 0.5))     # 0.17187500000000003, the chance of at most 3 heads in 10 tosses
+    print(chdtri(3.0, 0.05))    # 7.814727903251178, the 5% critical value with 3 degrees
+    print(stdtrit(3.0, 0.975))  # 3.1824463052837078, the two-sided 95% t value
 ```
 
 Each complement is computed from its own side, never as 1 minus the function, so a p-value of

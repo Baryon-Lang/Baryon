@@ -1,0 +1,28 @@
+"""The angles of a transformed position are in degrees: their number, unit and text, for one
+position and many, in fixed frames and in frames of a time."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, EarthLocation, Galactic, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    c = SkyCoord(
+        [1.0, 12.1, 200.0, 300.0] * u.deg, [2.0, -5.0, 60.0, 7.0] * u.deg,
+        distance=[1.0, 2.0, 3.0, 4.0] * u.pc,
+    )
+    galactic = c.transform_to(Galactic())
+    print(galactic.l)
+    print(galactic.l[:3], galactic.b[:2])
+    print(galactic.l[1], galactic.b[1], galactic[1].l)
+    print(f"{galactic.l!r} {galactic.l[1]!r} {galactic[1].b!r}")
+    print(galactic.l.unit, galactic[1].l.unit, galactic[1].l.value, galactic[1].b.value)
+    print(galactic[2].l.radian, galactic.b.radian)
+    print(c.fk5.ra, c[3].fk5.dec, c.barycentricmeanecliptic.lat, c.distance[:3])
+
+    star = SkyCoord(10.68470833 * u.deg, 41.26875 * u.deg)
+    print(star.galactic.l.value, star.galactic.b.value, star.galactic.fk5.ra.value)
+    place = EarthLocation.from_geodetic(-70.4 * u.deg, -24.6 * u.deg, 2635.0 * u.m)
+    seen = star.transform_to(AltAz(obstime=Time("2024-10-01T04:00:00"), location=place))
+    print(f"{seen.az.value:.8f} {seen.alt.value:.8f}", seen.az.unit, seen.alt.unit)

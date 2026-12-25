@@ -12,17 +12,94 @@ from artist import Colorbar, Image
 from axis import YAxis
 from backend_bases import RendererBase
 from image import colormap_strip
+from ticker import MaxNLocator, ScalarFormatter
 
 FONT_SIZE: Final = 10.0  # the label, in points
 LABEL_PAD: Final = 4.0  # the gap between the tick labels and the label, in points
+POINT: Final = 0.05  # how long a point past an end is, of the bar's length between the points
 
 
-def make_colorbar(label: str, ticks: Array[f64, 1], ticklabels: list[str]) -> Colorbar:
-    """The `Colorbar` `byplot`'s `Axes.colorbar` records. Panics when `ticklabels` is neither
-    empty nor one per tick, where matplotlib's `set_yticklabels` raises `ValueError`."""
+def make_colorbar(
+    label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
+) -> Colorbar:
+    """The `Colorbar` `byplot`'s `Axes.colorbar` records, for the image at `place` in the axes'
+    images. Panics when `ticklabels` is neither empty nor one per tick, where matplotlib's
+    `set_yticklabels` raises `ValueError`."""
     matched = len(ticklabels) == 0 or len(ticklabels) == len(ticks)
     assert matched, f"colorbar has {len(ticks)} ticks but {len(ticklabels)} ticklabels"
-    return Colorbar(label.copy(), ticks.copy(), ticklabels.copy())
+    return Colorbar(label.copy(), ticks.copy(), ticklabels.copy(), place)
+
+
+def band_colorbar(
+    image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
+) -> Colorbar:
+    """`make_colorbar` of the bands of `contourf` that `image` holds: with ticks at the levels, or
+    at every second, third and so on when there are more than ten, as matplotlib's colorbar has
+    them, where `ticks` is empty."""
+    levels = image.levels.copy()
+    chosen = ticks.copy()
+    if len(ticks) == 0:
+        step = max((len(levels) + 9) // 10, 1)
+        first = 0
+        for start in range(step):
+            if _nearest_zero(levels, start, step) < _nearest_zero(levels, first, step):
+                first = start
+        chosen = levels[first::step].copy()
+    names = ticklabels.copy()
+    if image.vmin == levels[0] and image.vmax == levels[len(levels) - 1]:
+        return make_colorbar(label, chosen, names, place)
+    places = Array.zeros(len(chosen))
+    for k in range(len(chosen)):
+        band = 0
+        while band < len(levels) - 2 and chosen[k] > levels[band + 1]:
+            band += 1
+        part = (chosen[k] - levels[band]) / (levels[band + 1] - levels[band])
+        places[k] = f64(band) + part
+    if len(names) == 0:
+        shown = ScalarFormatter(levels[0], levels[len(levels) - 1])
+        names = shown.format_ticks([tick for tick in chosen])
+    return make_colorbar(label, places, names, place)
+
+
+def curve_colorbar(
+    curve: Array[f64, 1], label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
+) -> Colorbar:
+    """`make_colorbar` of an image that a stretch made, whose bar's evenly spaced places from the
+    bottom, 0, to the top, 1, stand for the values `curve`: its ticks at the values `ticks`, or,
+    where that is empty, at those `ticker` chooses, as matplotlib's colorbar of an image drawn
+    through a norm with an `inverse` has them. A tick past an end is left out."""
+    last = len(curve) - 1
+    wanted = [tick for tick in ticks]
+    if len(ticks) == 0:
+        wanted = MaxNLocator(9, [1.0, 2.0, 2.5, 5.0, 10.0]).tick_values(curve[0], curve[last])
+    shown = ScalarFormatter(curve[0], curve[last])
+    whole = shown.get_offset(wanted) == ""
+    written = shown.format_ticks(wanted)
+    places: list[f64] = []
+    names: list[str] = []
+    for k in range(len(wanted)):
+        value = wanted[k]
+        if not (curve[0] <= value and value <= curve[last]):
+            continue
+        after = 1
+        while after < last and curve[after] < value:
+            after += 1
+        width = curve[after] - curve[after - 1]
+        part = (value - curve[after - 1]) / width if width > 0.0 else 0.0
+        places.append((f64(after - 1) + part) / f64(last))
+        if len(ticklabels) > 0:
+            names.append(ticklabels[k].copy())
+        else:
+            names.append(written[k].copy() if whole else f"{value:g}")
+    return make_colorbar(label, Array(places), names, place)
+
+
+def _nearest_zero(levels: Array[f64, 1], start: int, step: int) -> f64:
+    """How far from 0 the nearest of every `step`th of `levels` from `start` is."""
+    least = abs(levels[start])
+    for k in range(start, len(levels), step):
+        least = min(least, abs(levels[k]))
+    return least
 
 
 def draw_colorbar[R: RendererBase](
@@ -38,16 +115,38 @@ def draw_colorbar[R: RendererBase](
     `width` by `height` points: the colormap's colors from `vmin` at the bottom to `vmax` at
     the top, a black outline, ticks and their labels on the right, those `colorbar` names or
     else placed and written as `ticker` places and writes them, and its label beside them,
-    reading upwards.
+    reading upwards. An end past which there are values, `image.under` or `image.over`, has a point
+    in their color, and the bar is that much shorter.
     """
-    strip = colormap_strip(image.cmap, image.alpha)
-    renderer.draw_image(left, top, width, height, strip, False, False)
-    renderer.draw_rectangle(left, top, width, height, "none", 1.0, "#000000", 0.8, False)
     right = left + width
-    axis = YAxis(image.vmin, image.vmax, top + height, top, right, False, None)
+    middle = left + 0.5 * width
+    lower = POINT if image.under != "" else 0.0
+    upper = POINT if image.over != "" else 0.0
+    inside = height / (1.0 + lower + upper)
+    first = top + upper * inside  # the top of the bar between the points
+    bottom = first + inside
+    lap = 1.0 if image.alpha == 1.0 else 0.0  # points reach under the bar, so no seam shows
+    base = Array([left, left, middle, right, right])
+    if lower > 0.0:
+        tip = Array([bottom - lap, bottom, top + height, bottom, bottom - lap])
+        renderer.draw_polygon(base, tip, image.under, image.alpha, False)
+    if upper > 0.0:
+        tip = Array([first + lap, first, top, first, first + lap])
+        renderer.draw_polygon(base, tip, image.over, image.alpha, False)
+    strip = colormap_strip(image.cmap, image.alpha)
+    renderer.draw_image(left, first, width, inside, strip, False, False)
+    if lower == 0.0 and upper == 0.0:
+        renderer.draw_rectangle(left, top, width, height, "none", 1.0, "#000000", 0.8, False)
+    else:
+        around = Array([left, middle, right, right, middle, left, left])
+        along = Array([bottom, top + height, bottom, first, top, first, bottom])
+        renderer.draw_path(around, along, "#000000", 0.8, [], "projecting", 1.0, False)
+    low = 10.0 ** image.vmin if image.log else image.vmin
+    high = 10.0 ** image.vmax if image.log else image.vmax
+    axis = YAxis(low, high, bottom, first, right, None, image.log)
     beyond = axis.draw_right(renderer, colorbar.ticks, colorbar.ticklabels)
     if colorbar.label != "":
-        _, line, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
+        _, line, descent = renderer.get_text_width_height_descent(colorbar.label, FONT_SIZE)
         across = beyond + LABEL_PAD + line - descent
-        middle = top + 0.5 * height
-        renderer.draw_text(across, middle, colorbar.label, FONT_SIZE, "middle", True, "#000000")
+        center = first + 0.5 * inside
+        renderer.draw_text(across, center, colorbar.label, FONT_SIZE, "middle", 90.0, "#000000")

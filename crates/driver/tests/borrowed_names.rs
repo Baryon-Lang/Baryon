@@ -29,7 +29,7 @@ fn numpy_functions_say_where_they_are() {
 def main() -> None:
     a = Array([1.0, 2.0])
     print(Array.sum(a), Array.exp(a), Array.square(a), Array.median(a))
-    print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+    print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
 ";
     assert_eq!(
         check_one(program),
@@ -64,23 +64,43 @@ error: `Array` has no function `median`
 error: `Array` has no function `empty`
  --> main.byn:4:11
   |
-4 |     print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+4 |     print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
   |           ^^^^^^^^^^^^^^ not defined
   = note: every new array is filled: `Array.zeros(3)`, or `Array.zeros(a.shape)` for one of another's shape
 
-error: `Array` has no function `hsplit`
+error: `Array` has no function `flipud`
  --> main.byn:4:27
   |
-4 |     print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+4 |     print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
   |                           ^^^^^^^^^^^^^^^^^^ not defined
-  = note: take each part with a slice: `m[:, :2]` for columns and `m[:2, :]` for rows
+  = note: write `m[::-1, :]`
 
 error: `Array` has no function `velocity`
  --> main.byn:4:47
   |
-4 |     print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+4 |     print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
   |                                               ^^^^^^^^^^^^^^^^^ not defined
   = note: arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"
+    );
+}
+
+/// `Array.append` lengthens a line; `NumPy` makes a line of two matrices unless `axis` is given, so
+/// for a matrix the note shows how to join them.
+#[test]
+fn a_matrix_is_joined_and_not_appended_to() {
+    let program = r"
+def main() -> None:
+    m = Array.zeros((2, 2))
+    print(Array.append(m, m))
+";
+    assert_eq!(
+        check_one(program),
+        r"error: `Array.append` takes a line, found `Array[f64, 2]`
+ --> main.byn:3:11
+  |
+3 |     print(Array.append(m, m))
+  |           ^^^^^^^^^^^^^^^^^^ more than one dimension
+  = note: join matrices with `Array.concatenate([a, b])`, or with `axis=1` side by side"
     );
 }
 
@@ -90,42 +110,42 @@ fn array_attributes_and_methods_say_what_to_write() {
     let program = r"
 def main() -> None:
     a = Array([1.0, 2.0])
-    print(a.dtype, a.ravel(), a.tolist(), a.median())
+    print(a.dtype, a.ravel(), a.cov(a), a.size())
 ";
     assert_eq!(
         check_one(program),
         r"error: `Array[f64, 1]` has no attribute `dtype`
  --> main.byn:3:11
   |
-3 |     print(a.dtype, a.ravel(), a.tolist(), a.median())
+3 |     print(a.dtype, a.ravel(), a.cov(a), a.size())
   |           ^^^^^^^ not defined
   = note: the element type is part of the array's type, which the compiler knows: it is in the name `Array[f64, 1]`; `a.astype(f32)` converts
 
 error: `Array[f64, 1]` has no method `ravel` taking these arguments
  --> main.byn:3:20
   |
-3 |     print(a.dtype, a.ravel(), a.tolist(), a.median())
+3 |     print(a.dtype, a.ravel(), a.cov(a), a.size())
   |                    ^^^^^^^^^ not defined
-  = note: write `a.reshape(a.size)`, a view of `a` as one row of numbers
+  = note: write `a.flatten()`, a copy of `a` as one row of numbers
 
-error: `Array[f64, 1]` has no method `tolist` taking these arguments
+error: `Array[f64, 1]` has no method `cov` taking these arguments
  --> main.byn:3:31
   |
-3 |     print(a.dtype, a.ravel(), a.tolist(), a.median())
-  |                               ^^^^^^^^^^ not defined
-  = note: write `[x for x in a]`
+3 |     print(a.dtype, a.ravel(), a.cov(a), a.size())
+  |                               ^^^^^^^^ not defined
+  = note: it is in `stats`: `from stats import cov`, then `cov(a, b)`
 
-error: `Array[f64, 1]` has no method `median` taking these arguments
- --> main.byn:3:43
+error: `Array[f64, 1]` has no method `size` taking these arguments
+ --> main.byn:3:41
   |
-3 |     print(a.dtype, a.ravel(), a.tolist(), a.median())
-  |                                           ^^^^^^^^^^ not defined
-  = note: it is in `stats`: `from stats import median, quantile`, then `median(a)`"
+3 |     print(a.dtype, a.ravel(), a.cov(a), a.size())
+  |                                         ^^^^^^^^ not defined
+  = note: it is a value, not a method: `a.size`"
     );
 }
 
-/// The rank by `len(a.shape)`, the elements at the positions `nonzero` gives, and whole numbers
-/// saved as text.
+/// The elements at the positions `nonzero` gives, and whole numbers saved as text. The rank by
+/// `len(a.shape)` is no error (roadmap 1.7.121.4).
 #[test]
 fn numpy_habits_get_their_own_notes() {
     let program = r#"
@@ -137,14 +157,7 @@ def main() -> None:
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `len` of `tuple[i64, i64]` is not built yet
- --> main.byn:3:15
-  |
-3 |     print(len(m.shape))
-  |               ^^^^^^^ not built yet
-  = note: a tuple's length is part of its type, so write the number; an array's number of dimensions is `a.ndim`
-
-error: an index must be an integer, found `tuple[Array[i64, 1], Array[i64, 1]]`
+        r#"error: an index must be an integer, found `tuple[Array[i64, 1], Array[i64, 1]]`
  --> main.byn:4:13
   |
 4 |     print(m[m.nonzero(), :])
@@ -168,7 +181,7 @@ fn pandas_names_say_what_to_write() {
 def main() -> None:
     df = DataFrame({"a": Array([1.0, 2.0]), "b": Array(["x", "y"])})
     print(df.loc[df["a"] > 1.0], df.iloc[0], df.index, df.dtypes)
-    print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
+    print(df.to_dict(), df["b"].str.extract("x"), DataFrame.merge(df, df))
 "#;
     assert_eq!(
         check_one(program),
@@ -200,25 +213,25 @@ error: `DataFrame[a: f64, b: str]` has no column `dtypes`
   |                                                        ^^^^^^^^^ not a column
   = note: each column's type is part of the frame's, which the compiler knows; `df.columns` lists the names
 
-error: a `DataFrame` has no method `nlargest` yet
+error: a `DataFrame` has no method `to_dict` yet
  --> main.byn:4:11
   |
-4 |     print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
-  |           ^^^^^^^^^^^^^^^^^^^ not defined yet
-  = note: sort and take the first rows: `df.sort_values("a", ascending=False).head(3)`
+4 |     print(df.to_dict(), df["b"].str.extract("x"), DataFrame.merge(df, df))
+  |           ^^^^^^^^^^^^ not defined yet
+  = note: read a column, `df["a"]`, or loop over the rows, `for row in df.itertuples():`, whose fields are the columns
 
 error: `str.extract` of an array of text is not built yet
- --> main.byn:4:32
+ --> main.byn:4:25
   |
-4 |     print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
-  |                                ^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+4 |     print(df.to_dict(), df["b"].str.extract("x"), DataFrame.merge(df, df))
+  |                         ^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
   = note: there are `lower`, `upper`, `title`, `capitalize`, `strip`, `lstrip`, `rstrip`, `replace`, `contains`, `startswith`, `endswith`, `len`, `count`, `find`, `get` and `split(...).str.get(i)`; for any other work, go through the elements: `Array([name[:3] for name in names])`
 
 error: `DataFrame` has no function `merge`
- --> main.byn:4:58
+ --> main.byn:4:51
   |
-4 |     print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
-  |                                                          ^^^^^^^^^^^^^^^^^^^^^^^ not defined
+4 |     print(df.to_dict(), df["b"].str.extract("x"), DataFrame.merge(df, df))
+  |                                                   ^^^^^^^^^^^^^^^^^^^^^^^ not defined
   = note: it is a method: `left.merge(right, on="key")`"#
     );
 }
@@ -281,7 +294,7 @@ def main() -> None:
   |
 2 |     print(np.zeros(3), pd.read_csv("x.csv"), plt.axes())
   |           ^^ not defined in this scope
-  = note: arrays are built in, with no prefix: `Array.zeros(3)` for `np.zeros(3)`, and `sin` and the like come from `math` (guide, "Coming from NumPy")
+  = note: arrays are built in, so `Array.` stands for `np.`: write `Array.zeros`, and the compiler says so if Baryon does that another way (guide, "Coming from NumPy")
 
 error: undefined name `pd`
  --> main.byn:2:24
@@ -310,5 +323,161 @@ error: undefined name `read_csv`
 3 |     print(Series([1.0]), read_csv("x.csv"))
   |                          ^^^^^^^^ not defined in this scope
   = note: write `DataFrame.read_csv(path)`"#
+    );
+}
+
+/// What a pandas program does to a column first: dates, bins, the angle of two columns, a column
+/// of floats mapped through a dict, and masks joined with `and`.
+#[test]
+fn pandas_columns_get_their_own_notes() {
+    let program = r#"
+def main() -> None:
+    df = DataFrame({"a": Array([1.0, 2.0]), "b": Array(["x", "y"]), "n": Array([1, 2])})
+    a = df["a"].copy()
+    df["d"] = to_datetime(df["b"])
+    print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+    print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: undefined name `to_datetime`
+ --> main.byn:4:15
+  |
+4 |     df["d"] = to_datetime(df["b"])
+  |               ^^^^^^^^^^^ not defined in this scope
+  = note: a date is a `datetime` of the module `datetime`: `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct that `read_csv` reads
+
+error: `DataFrame[a: f64, b: str, n: i64]` has no column `d`
+ --> main.byn:4:8
+  |
+4 |     df["d"] = to_datetime(df["b"])
+  |        ^^^ not a column
+  = note: its columns are `a`, `b`, `n`
+  = note: a new column makes a new frame: `with_d = df.assign(d=...)`
+
+error: `cut` without `labels=False` is not built yet
+ --> main.byn:5:11
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |           ^^^^^^^^^^^^^^^^^^ its intervals have no names
+  = note: `labels=False` gives the number of each value's interval, and `map` names them: `cut(df["age"], [0, 18, 120], labels=False).map({0: "child", 1: "adult"})`
+
+error: `Array` has no function `arctan2`
+ --> main.byn:5:31
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |                               ^^^^^^^^^^^^^^^^^^^ not defined
+  = note: it is `atan2` of `math`: `from math import atan2`, then `atan2(y, x)`
+
+error: `Array[f64, 1]` has no method `cov` taking these arguments
+ --> main.byn:5:52
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |                                                    ^^^^^^^^ not defined
+  = note: it is in `stats`: `from stats import cov`, then `cov(a, b)`
+
+error: `Array[f64, 1]` has no method `where` taking these arguments
+ --> main.byn:5:62
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |                                                              ^^^^^^^^^^^^^^^^^^^^^ not defined
+  = note: write `Array.where(a > 1.0, a, 0.0)`: `a` where the mask is true, `0.0` elsewhere
+
+error: `Array[f64, 1]` has no method `map` taking these arguments
+ --> main.byn:6:11
+  |
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |           ^^^^^^^^^^^^^^^^^^^^^ not defined
+  = note: call the function on the array, `sqrt(a)`, or on each element: `Array([f(x) for x in a])`; `map` takes a dict for an array of whole numbers, `bool`s or `str`
+
+error: `and` needs `bool` operands, found `Array[bool, 1]`
+ --> main.byn:6:37
+  |
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                     ^^^^^^^^^^ not a `bool`
+  = note: join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`
+
+error: `and` needs `bool` operands, found `Array[bool, 1]`
+ --> main.byn:6:52
+  |
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                                    ^^^^^^^^ not a `bool`
+  = note: join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`
+
+error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `bool`
+ --> main.byn:6:37
+  |
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                     ^^^^^^^^^^^^^^^^^^^^^^^ does not choose a column or rows
+  = note: write a column's name as a string literal, `df["price"]`, a row's number, `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a slice, `df[1:3]`
+
+error: `or` needs `bool` operands, found `Array[bool, 1]`
+ --> main.byn:6:66
+  |
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                                                  ^^^^^^^^^^ not a `bool`
+  = note: join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`
+
+error: `or` needs `bool` operands, found `Array[bool, 1]`
+ --> main.byn:6:80
+  |
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                                                                ^^^^^^^^ not a `bool`
+  = note: join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`
+
+error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `bool`
+ --> main.byn:6:66
+  |
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                                                  ^^^^^^^^^^^^^^^^^^^^^^ does not choose a column or rows
+  = note: write a column's name as a string literal, `df["price"]`, a row's number, `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a slice, `df[1:3]`"#
+    );
+}
+
+/// The methods of a grouping and of a whole frame that are not built.
+#[test]
+fn pandas_groups_get_their_own_notes() {
+    let program = r#"
+def main() -> None:
+    df = DataFrame({"a": Array([1.0, 2.0]), "b": Array(["x", "y"]), "n": Array([1, 2])})
+    print(df.groupby("b").apply(len), df.groupby("b")["a"].rolling(3).mean())
+    print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `apply` of the groups of a `DataFrame` is not built yet
+ --> main.byn:3:27
+  |
+3 |     print(df.groupby("b").apply(len), df.groupby("b")["a"].rolling(3).mean())
+  |                           ^^^^^ not a reduction
+  = note: loop over the groups, `for key, rows in df.groupby("b"):`, with `rows` a frame of one group; a sum or a mean of a column needs no loop: `df.groupby("b")["a"].sum()`
+
+error: `rolling` of the groups of a `DataFrame` is not built yet
+ --> main.byn:3:60
+  |
+3 |     print(df.groupby("b").apply(len), df.groupby("b")["a"].rolling(3).mean())
+  |                                                            ^^^^^^^ not a reduction
+  = note: work on the values of each group by a function: `df.groupby("b")["a"].transform(lambda s: s.rolling(3).mean())`
+
+error: a reduction of `agg` is written as a string literal
+ --> main.byn:4:37
+  |
+4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
+  |                                     ^^^^^^^^^^^^^^^ not a string literal
+  = note: for several, name each column of the result: `df.groupby("b").agg(low=("a", "min"), high=("a", "max"))`
+
+error: a `DataFrame` has no method `isna` yet
+ --> main.byn:4:56
+  |
+4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
+  |                                                        ^^^^^^^^^ not defined yet
+  = note: `df.count()` gives how many values each column has; to ask one column, write `df["a"].isna()`: one of floats, or one that may hold `None`
+
+error: a `DataFrame` has no method `sample` yet
+ --> main.byn:4:67
+  |
+4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
+  |                                                                   ^^^^^^^^^^^^ not defined yet
+  = note: take rows by their numbers, drawn with `random`: `df.take([4, 0, 2])`"#
     );
 }

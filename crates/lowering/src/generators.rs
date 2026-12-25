@@ -101,7 +101,12 @@ impl<'db> Builder<'db> {
         values: NodeId,
         node: NodeId,
     ) {
-        let ty = self.ty(values);
+        if self.tuple_truth(&place, all, values, node) {
+            return;
+        }
+        let ty = self
+            .listed_keys((values, node))
+            .unwrap_or_else(|| self.ty(values));
         if self.is_array(ty) {
             let source = self.borrow(values);
             return self.truth_of(place, all, (&source, ty), node);
@@ -123,7 +128,7 @@ impl<'db> Builder<'db> {
                 builder.assign(Place::from(settled.found), Rvalue::Use(read), value);
             });
         } else {
-            let list = self.borrow(values);
+            let list = self.reduced_sequence(values, node).place;
             let length = self.length(&list, ty, 0, node);
             let limit = self.temporary(self.int_type(), node);
             self.assign(Place::from(limit), Rvalue::Use(length), node);

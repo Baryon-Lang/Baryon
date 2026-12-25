@@ -15,9 +15,10 @@ from coordinates_sky_many import many_latitudes, many_longitudes
 from optimize import least_squares
 
 from astrobaryon_wcs_made import wcs_of_code
-from astrobaryon_wcs_prm import Setup, Wcsprm, copied, setup, to_offsets, to_world
+from astrobaryon_wcs_prm import Wcsprm, copied, setup
 from astrobaryon_wcs_sip import Sip
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees
+from astrobaryon_wcs_steps import Setup, to_offsets, to_world
 from astrobaryon_wcs_wcs import WCS
 
 _LARGEST_PIXEL: Final = 9007199254740992.0  # 2⁵³, past which an `f64` skips whole pixels
@@ -117,8 +118,8 @@ def _fitted(
             f"{len(world_coords)} positions"
         )
     _check_pixels(xp, yp)
-    lon = many_longitudes(world_coords.position).degree
-    lat = many_latitudes(world_coords.position).degree
+    lon = many_longitudes(world_coords._position).degree
+    lat = many_latitudes(world_coords._position).degree
     fitted = start
     fitted.wcs.cdelt = Array([1.0, 1.0])
     if not fitted.wcs.has_cd():
@@ -148,7 +149,7 @@ def _empty(world_coords: SkyCoord[Array[f64, 1]], projection: str) -> Raises[WCS
             "Must specify valid projection code from list of supported types: " + _PROJECTIONS
         )
     return wcs_of_code(
-        world_coords.frame_code, world_coords.equinox1, world_coords.equinox2, projection,
+        world_coords._frame_code, world_coords._equinox1, world_coords._equinox2, projection,
     )
 
 
@@ -194,7 +195,7 @@ def _in_frame_of(
 ) -> Raises[tuple[f64, f64], ValueError]:
     """The longitude and latitude, degrees, of `point` in the positions' frame."""
     named = wcs_of_code(
-        world_coords.frame_code, world_coords.equinox1, world_coords.equinox2, "TAN",
+        world_coords._frame_code, world_coords._equinox1, world_coords._equinox2, "TAN",
     )
     return framed_degrees(celestial_frame(named.wcs), point)
 

@@ -42,7 +42,7 @@ The extension is not on the Visual Studio Marketplace. Each release carries it a
 `baryon-<version>.vsix`.
 
 1. Open the [releases page](https://github.com/Baryon-Lang/Baryon/releases) and download
-   `baryon-0.5.0.vsix` from the release's **Assets** list.
+   `baryon-1.0.0.vsix` from the release's **Assets** list.
 2. In VS Code, open the Extensions view: the icon of four squares in the bar on the left.
 3. Click the `...` at the top right of that view and choose **Install from VSIX...**.
 4. Pick the file you downloaded. A notification says the extension is installed.
@@ -219,8 +219,8 @@ $ baryon run pendulum
 1.5 m: simulated 2.458 s, formula 2.457 s
 ```
 
-`baryon run` compiled the package to machine code with `clang`, ran it, and removed the
-executable. For a 0.1 radian swing, the simulation and the formula agree to a millisecond.
+`baryon run` compiled the package to machine code with `clang` and ran it. For a 0.1 radian swing,
+the simulation and the formula agree to a millisecond.
 
 After each edit, save and run `baryon run .` again; the up arrow in the terminal brings the
 command back. To skip even that, leave `baryon watch --run . ./program` running in the
@@ -364,7 +364,7 @@ line is but not where each variable lives. Print a value with `print` while that
 | You changed **Baryon: Path** and nothing happened | The server starts once per window; run **Developer: Reload Window** from the Command Palette |
 | `baryon run` says `` `clang` was not found `` or `` `clang` is version 14 `` | Install `clang` 15 or newer: step 2 of [Install Baryon](install.md) |
 | `baryon run` says the runtime library `libruntime.a` is missing | `baryon` was moved or copied away from `libruntime.a`. [Install Baryon](install.md#troubleshooting) says how to put them together again |
-| `baryon run` reports an error that ends in `not lowered yet` or names the backend | The program is valid Baryon that the prototype compiler cannot build yet. [What works and what is coming](../reference/status.md) lists what does |
+| `baryon run` reports an error that says `the compiler cannot handle ... yet` | The program is valid Baryon that the prototype compiler cannot build yet. [What works and what is coming](../reference/status.md) lists what does |
 | `.byn` files show a blank page or another icon, not the Baryon logo | A file icon theme draws its own icons and does not know `.byn`. Pick **Seti** or **None** with **File > Preferences > Theme > File Icon Theme**; the [extension's README](../../editors/vscode/README.md#icons) explains |
 
 ## Where to go next

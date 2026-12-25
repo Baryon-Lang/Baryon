@@ -1,0 +1,53 @@
+"""Lines longer than a stretch filtered by `correlate1d`, against the loop of SciPy's
+`NI_Correlate1D` written out one value at a time."""
+
+from ndimage import correlate1d
+from random import Philox
+
+
+def by_hand(x: Array[f64, 1], weights: Array[f64, 1], symmetry: int, i: int) -> f64:
+    """The value at `i`: the terms in SciPy's order, `x` counting as 0 past its ends."""
+    size = len(weights)
+    first = i - size // 2
+    window: Array[f64, 1] = Array.zeros(size)
+    for k in range(size):
+        if 0 <= first + k < len(x):
+            window[k] = x[first + k]
+    if symmetry == 0:
+        plain = weights[size - 1] * window[size - 1]
+        for k in range(size - 1):
+            plain += weights[k] * window[k]
+        return plain
+    total = weights[size // 2] * window[size // 2]
+    for k in range(size // 2):
+        total += (window[k] + f64(symmetry) * window[size - 1 - k]) * weights[k]
+    return total
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    rng = Philox(21)
+    compared = 0
+    differ = 0
+    for length in [1, 7, 4095, 4096, 4097, 8192, 12345]:
+        x: Array[f64, 1] = Array.zeros(length)
+        for i in range(length):
+            x[i] = rng.uniform() * 10.0 ** (rng.uniform() * 6.0)
+        for size in range(1, 13):
+            for symmetry in [0, 1, -1]:
+                if symmetry != 0 and size % 2 == 0:
+                    continue
+                weights: Array[f64, 1] = Array.zeros(size)
+                for k in range(size):
+                    weights[k] = rng.uniform() + 0.1
+                if symmetry != 0:
+                    for k in range(size // 2):
+                        weights[size - 1 - k] = f64(symmetry) * weights[k]
+                if symmetry == -1:
+                    weights[size // 2] = 0.0
+                kind = symmetry if size > 1 else 1
+                y = correlate1d(x, weights, mode="constant")
+                for i in range(length):
+                    compared += 1
+                    if y[i] != by_hand(x, weights, kind, i):
+                        differ += 1
+    print(f"{differ} of {compared} values differ")

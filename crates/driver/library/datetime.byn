@@ -1,0 +1,380 @@
+"""The `datetime` module: calendar dates, times of day, moments, and the spans between them, with
+Python's names and results.
+
+`date(2026, 12, 25) - date.today()` counts days, `datetime.now()` reads the clock, and `strptime`
+and `strftime` read and write text in any form. A `datetime` without a `tzinfo` is what a clock on
+the wall shows. Every one of these is a few numbers, copied like a number.
+
+For astronomy use `astrobaryon.time`: it knows leap seconds, sidereal time and the scales UTC, TAI
+and TT, and keeps times to well under a nanosecond, where this module's steps are microseconds and
+every day has 86,400 seconds.
+"""
+
+from datetime_calendar import (
+    Fields as _Fields, after as _after, check_date as _check_date, check_time as _check_time,
+    clock_seconds as _clock_seconds, iso_calendar as _iso_calendar, to_ordinal as _to_ordinal,
+)
+from datetime_clock import (
+    check_timestamp as _check_timestamp, epoch as _epoch, instant as _instant, now as _now,
+    second_showing as _second_showing, shown_at as _shown_at,
+)
+# `datetime` has methods called `date` and `time`, so inside it the classes go by other names.
+from datetime_days import date as date, date as _Date, time as time, time as _Time
+from datetime_iso import read_moment as _read_moment
+from datetime_parsing import strptime as _strptime
+from datetime_spans import timedelta as timedelta
+from datetime_writing import (
+    ctime as _ctime, iso_date as _iso_date, iso_time as _iso_time, strftime as _strftime,
+    zone_name as _zone_name,
+)
+
+MINYEAR: Final[int] = 1
+MAXYEAR: Final[int] = 9999
+
+
+class timezone(Struct, Copy):
+    """A clock's fixed distance from UTC: `timezone.utc`, or `timezone(timedelta(hours=2))`. It has
+    no summer time; the zones of places, `zoneinfo.ZoneInfo`, are not in Baryon yet."""
+
+    _ahead: timedelta
+
+    def __init__(self, offset: timedelta) -> Raises[None, ValueError]:
+        """The clock `offset` ahead of UTC, less than a day either way. Raises `ValueError` for any
+        other."""
+        if abs(offset) >= timedelta(days=1):
+            raise ValueError(
+                "offset must be a timedelta strictly between -timedelta(hours=24) and "
+                + f"timedelta(hours=24), not {offset!r}"
+            )
+        self._ahead = offset
+
+    def utc() -> timezone:
+        """UTC itself."""
+        return _zone(0)
+
+    def utcoffset(self, dt: datetime | None) -> timedelta:
+        """How far the clock is ahead of UTC, the same at any moment `dt`."""
+        return self._ahead
+
+    def tzname(self, dt: datetime | None) -> str:
+        """The clock's name, `UTC` or `UTC+02:00`."""
+        return str(self)
+
+    def __eq__(self, other: timezone) -> bool:
+        """Whether the two clocks show the same time."""
+        return self._ahead == other._ahead
+
+    def __str__(self) -> str:
+        """The clock's name, `UTC` or `UTC+02:00`."""
+        return _zone_name(_Fields(1, 1, 1, 0, 0, 0, 0, _microseconds(self), True))
+
+    def __repr__(self) -> str:
+        """The zone as Python code."""
+        if self._ahead == timedelta(0):
+            return "datetime.timezone.utc"
+        return f"datetime.timezone({self._ahead!r})"
+
+
+def _zone(microseconds: int) -> timezone:
+    """The clock `microseconds` ahead of UTC, known to be less than a day."""
+    try:
+        return timezone(timedelta(microseconds=microseconds))
+    except ValueError as error:
+        assert False, error.message
+        return _zone(0)
+
+
+def _microseconds(zone: timezone) -> int:
+    """How many microseconds `zone` is ahead of UTC."""
+    return zone._ahead // timedelta(microseconds=1)
+
+
+class datetime(Struct, Copy):
+    """A moment: a day and a time of day, `datetime(2026, 12, 24, 18, 30)`.
+
+    Without a `tzinfo` it is naive: what a clock on some wall shows. With one, it is aware, and is
+    compared with other aware moments by the instant it names. Comparing or subtracting a naive and
+    an aware one panics, where Python raises `TypeError`; `==` between them is false."""
+
+    year: int  # 1 to 9999
+    month: int  # 1 to 12
+    day: int  # 1 to 31
+    hour: int  # 0 to 23
+    minute: int  # 0 to 59
+    second: int  # 0 to 59
+    microsecond: int  # 0 to 999,999
+    tzinfo: timezone | None  # the clock's distance from UTC, when it is known
+    fold: int  # 1 for the second time a clock put back shows this, else 0
+
+    def __init__(
+        self, year: int, month: int, day: int, hour: int = 0, minute: int = 0, second: int = 0,
+        microsecond: int = 0, tzinfo: timezone | None = None, *, fold: int = 0,
+    ) -> Raises[None, ValueError]:
+        """That moment. Raises `ValueError` when there is no such day or time."""
+        _check_date(year, month, day)
+        _check_time(hour, minute, second, microsecond)
+        if fold != 0 and fold != 1:
+            raise ValueError(f"fold must be either 0 or 1, not {fold}")
+        self.year = year
+        self.month = month
+        self.day = day
+        self.hour = hour
+        self.minute = minute
+        self.second = second
+        self.microsecond = microsecond
+        self.tzinfo = tzinfo
+        self.fold = fold
+
+    def __init__(self, fields: _Fields):
+        """The moment of `fields`, for this module's own use."""
+        self.year = fields.year
+        self.month = fields.month
+        self.day = fields.day
+        self.hour = fields.hour
+        self.minute = fields.minute
+        self.second = fields.second
+        self.microsecond = fields.microsecond
+        self.tzinfo = _zone(fields.offset) if fields.aware else None
+        self.fold = 0
+
+    def min() -> datetime:
+        """The first moment, the start of year 1."""
+        return datetime(_Fields(1, 1, 1, 0, 0, 0, 0, 0, False))
+
+    def max() -> datetime:
+        """The last moment, a microsecond before year 10000."""
+        return datetime(_Fields(9999, 12, 31, 23, 59, 59, 999999, 0, False))
+
+    def now(tz: timezone | None = None) -> datetime:
+        """This moment: what the computer's own clock shows, naive, or with `tz` the time there,
+        `datetime.now(timezone.utc)`. To time a computation use `time.perf_counter()`."""
+        return _at(_now(), tz)
+
+    def today() -> datetime:
+        """This moment on the computer's own clock."""
+        return _at(_now(), None)
+
+    def fromtimestamp(timestamp: f64, tz: timezone | None = None) -> Raises[datetime, ValueError]:
+        """The moment `timestamp` seconds after 1970 began in UTC, on the computer's own clock or on
+        that of `tz`. Raises `ValueError` outside the years 1 to 9999."""
+        _check_timestamp(timestamp)
+        return _at(timestamp, tz)
+
+    def fromordinal(ordinal: int) -> Raises[datetime, ValueError]:
+        """Midnight of the day numbered `ordinal`, 1 for January 1 of year 1."""
+        return datetime(_Date.fromordinal(ordinal)._fields())
+
+    def fromisoformat(date_string: str) -> Raises[datetime, ValueError]:
+        """The moment of `2026-12-24 05:06:07`, or of any other ISO 8601 form Python reads, with a
+        distance from UTC or not, `20261224T0506Z`. Raises `ValueError` for any other text."""
+        found = _read_moment(date_string)
+        if found is None:
+            raise ValueError(f"Invalid isoformat string: {date_string!r}")
+        return _checked(found)
+
+    def fromisocalendar(year: int, week: int, day: int) -> Raises[datetime, ValueError]:
+        """Midnight of the day of an ISO year, its week and the weekday, 1 for Monday."""
+        return datetime(_Date.fromisocalendar(year, week, day)._fields())
+
+    def strptime(date_string: str, format: str) -> Raises[datetime, ValueError]:
+        """The moment of text in the form `format`, `datetime.strptime("24/12/26", "%d/%m/%y")`.
+        Raises `ValueError` for text in another form."""
+        return _checked(_strptime(date_string, format))
+
+    def combine(date: _Date, time: _Time, tzinfo: timezone | None = None) -> datetime:
+        """The moment of that day and that time of day."""
+        fields = date._fields()
+        fields.hour = time.hour
+        fields.minute = time.minute
+        fields.second = time.second
+        fields.microsecond = time.microsecond
+        return _with_zone(fields, tzinfo)
+
+    def _fields(self) -> _Fields:
+        """The moment as numbers."""
+        zone = self.tzinfo
+        return _Fields(
+            self.year, self.month, self.day, self.hour, self.minute, self.second,
+            self.microsecond, 0 if zone is None else _microseconds(zone), zone is not None,
+        )
+
+    def date(self) -> _Date:
+        """The day."""
+        return _Date(self._fields())
+
+    def time(self) -> _Time:
+        """The time of day, without the zone."""
+        return _Time(self._fields())
+
+    def toordinal(self) -> int:
+        """The number of the day, 1 for January 1 of year 1."""
+        return _to_ordinal(self.year, self.month, self.day)
+
+    def weekday(self) -> int:
+        """The day of the week, 0 for Monday to 6 for Sunday."""
+        return (self.toordinal() + 6) % 7
+
+    def isoweekday(self) -> int:
+        """The day of the week, 1 for Monday to 7 for Sunday."""
+        return self.weekday() + 1
+
+    def isocalendar(self) -> tuple[int, int, int]:
+        """The ISO year, the week in it and the weekday, 1 for Monday."""
+        return _iso_calendar(self.year, self.month, self.day)
+
+    def replace(
+        self, year: int | None = None, month: int | None = None, day: int | None = None,
+        hour: int | None = None, minute: int | None = None, second: int | None = None,
+        microsecond: int | None = None, *, fold: int | None = None,
+    ) -> Raises[datetime, ValueError]:
+        """The moment with the parts given changed, on the same clock. Raises `ValueError` when
+        there is no such moment."""
+        return datetime(
+            self.year if year is None else year, self.month if month is None else month,
+            self.day if day is None else day, self.hour if hour is None else hour,
+            self.minute if minute is None else minute, self.second if second is None else second,
+            self.microsecond if microsecond is None else microsecond, self.tzinfo,
+            fold=self.fold if fold is None else fold,
+        )
+
+    def replace(self, *, tzinfo: timezone | None) -> datetime:
+        """The same day and time of day on another clock, or on none. `astimezone` keeps the
+        instant instead."""
+        moment = _with_zone(self._fields(), tzinfo)
+        moment.fold = self.fold
+        return moment
+
+    def utcoffset(self) -> timedelta | None:
+        """How far the clock is ahead of UTC, or `None` for a naive moment."""
+        zone = self.tzinfo
+        return None if zone is None else zone.utcoffset(None)
+
+    def tzname(self) -> str | None:
+        """The clock's name, or `None` for a naive moment."""
+        zone = self.tzinfo
+        return None if zone is None else str(zone)
+
+    def astimezone(self, tz: timezone) -> datetime:
+        """The same instant on the clock `tz`. A naive moment is taken as the computer's own
+        clock's. Panics outside the years 1 to 9999."""
+        fields = self._fields()
+        ahead = _microseconds(tz)
+        if fields.aware:
+            return _with_zone(_after(fields, ahead - fields.offset), tz)
+        return _with_zone(_after(_epoch(self.microsecond), ahead, 0, _instant(fields, self.fold)), tz)
+
+    def timestamp(self) -> f64:
+        """The seconds since 1970 began in UTC. A naive moment is taken as the computer's own
+        clock's: the earlier of two when the clocks were put back, or the later where `fold` is
+        1."""
+        fields = self._fields()
+        if fields.aware:
+            return self._since(_with_zone(_epoch(0), timezone.utc)).total_seconds()
+        seconds = _instant(fields, self.fold)
+        return timedelta(seconds=seconds, microseconds=self.microsecond).total_seconds()
+
+    def isoformat(self, sep: str = "T", timespec: str = "auto") -> Raises[str, ValueError]:
+        """The moment as `2026-12-24T05:06:07`, with `sep` between the day and the time, down to
+        `"hours"`, `"minutes"`, `"seconds"`, `"milliseconds"` or `"microseconds"`, or as far as it
+        has anything. Raises `ValueError` for another word."""
+        fields = self._fields()
+        return _iso_date(fields) + sep + _iso_time(fields, timespec)
+
+    def strftime(self, format: str) -> str:
+        """The moment in the form `format`, `t.strftime("%A, %d %B %Y at %H:%M")`."""
+        return _strftime(self._fields(), format)
+
+    def ctime(self) -> str:
+        """The moment as `Thu Dec 24 05:06:07 2026`."""
+        return _ctime(self._fields())
+
+    def _since(self, other: datetime) -> timedelta:
+        """The span from `other` to this moment; both must be naive, or both aware."""
+        one, two = self._fields(), other._fields()
+        assert one.aware == two.aware, (
+            "TypeError: can't compare or subtract offset-naive and offset-aware datetimes"
+        )
+        return timedelta(
+            seconds=_clock_seconds(one) - _clock_seconds(two),
+            microseconds=one.microsecond - two.microsecond - one.offset + two.offset,
+        )
+
+    def __add__(self, span: timedelta) -> datetime:
+        """The moment `span` later on the same clock. Panics outside the years 1 to 9999."""
+        return datetime(_after(self._fields(), span.microseconds, span.days, span.seconds))
+
+    def __sub__(self, span: timedelta) -> datetime:
+        """The moment `span` earlier on the same clock. Panics outside the years 1 to 9999."""
+        return datetime(_after(self._fields(), -span.microseconds, -span.days, -span.seconds))
+
+    def __sub__(self, other: datetime) -> timedelta:
+        """The span from `other` to this moment. Panics when one is naive and one aware."""
+        return self._since(other)
+
+    def __eq__(self, other: datetime) -> bool:
+        """Whether the two are one moment. A naive and an aware one never are."""
+        if (self.tzinfo is None) != (other.tzinfo is None):
+            return False
+        return self._since(other) == timedelta(0)
+
+    def __lt__(self, other: datetime) -> bool:
+        """Whether this moment comes before `other`. Panics when one is naive and one aware."""
+        return self._since(other).days < 0
+
+    def __le__(self, other: datetime) -> bool:
+        """Whether this moment is no later than `other`. Panics when one is naive and one aware."""
+        return other._since(self).days >= 0
+
+    def __str__(self) -> str:
+        """The moment as `2026-12-24 05:06:07`, with its distance from UTC when it has one."""
+        return self.strftime(
+            "%F %T%:z" if self.microsecond == 0 else "%F %T.%f%:z"
+        )
+
+    def __repr__(self) -> str:
+        """The moment as Python code, `datetime.datetime(2026, 12, 24, 5, 6, 7)`."""
+        text = f"datetime.datetime({self.year}, {self.month}, {self.day}, {self.hour}"
+        text += f", {self.minute}"
+        if self.second != 0 or self.microsecond != 0:
+            text += f", {self.second}"
+        if self.microsecond != 0:
+            text += f", {self.microsecond}"
+        zone = self.tzinfo
+        if zone is not None:
+            text += f", tzinfo={zone!r}"
+        if self.fold != 0:
+            text += ", fold=1"
+        return text + ")"
+
+    def __format__(self, format: str) -> str:
+        """The moment in the form `format`, as `f"{t:%H:%M}"` writes it."""
+        return str(self) if format == "" else self.strftime(format)
+
+
+def _with_zone(fields: _Fields, zone: timezone | None) -> datetime:
+    """The day and time of `fields` on the clock `zone`, or on none."""
+    changed = fields
+    changed.aware = zone is not None
+    changed.offset = 0 if zone is None else _microseconds(zone)
+    return datetime(changed)
+
+
+def _checked(fields: _Fields) -> Raises[datetime, ValueError]:
+    """The moment of `fields` read from text. Raises `ValueError` when there is no such moment."""
+    zone: timezone | None = None
+    if fields.aware:
+        zone = timezone(timedelta(microseconds=fields.offset))
+    return datetime(
+        fields.year, fields.month, fields.day, fields.hour, fields.minute, fields.second,
+        fields.microsecond, zone,
+    )
+
+
+def _at(timestamp: f64, zone: timezone | None) -> datetime:
+    """The moment `timestamp` seconds after 1970 began in UTC on the clock `zone`, or on the
+    computer's own."""
+    ahead: int | None = None if zone is None else _microseconds(zone)
+    moment = _with_zone(_shown_at(timestamp, ahead), zone)
+    if zone is None and _second_showing(timestamp):
+        moment.fold = 1
+    return moment

@@ -9,12 +9,13 @@ is in `THIRD-PARTY-NOTICES.md`.
 from math import pow, sqrt
 
 from astrobaryon_models_fittable import copied, holding
-from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter, over_pixels
 from photutils_psf_profile import (
-    BoundingRectangle, PixelNodes, PSFModel, at_point, on_grid, pixel_nodes, pixel_slopes,
-    pixel_values, point_slopes, point_values, square,
+    BoundingRectangle, PixelNodes, PSFModel, at_point, on_grid, pixel_nodes,
+    pixel_slopes, pixel_values, point_slopes, point_values, square,
 )
 from photutils_psf_shapes import JUST_ABOVE_ONE, MoffatProfile
+from photutils_shown import model_brief
 
 
 class MoffatPSF(Struct, PSFModel):
@@ -141,6 +142,10 @@ class MoffatPSF(Struct, PSFModel):
         width = _fwhm(values[3], values[4])
         return square(values[1], values[2], self.bbox_factor * width)
 
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("MoffatPSF", self.param_names, self.parameters)
+
 
 class MoffatPRF(Struct, PSFModel):
     """`MoffatPSF` averaged over each pixel, as Photutils' `MoffatPRF`: the flux that falls in the
@@ -238,10 +243,10 @@ class MoffatPRF(Struct, PSFModel):
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [
+        return over_pixels([
             copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.alpha),
             copied(self.beta),
-        ]
+        ])
 
     def with_parameters(self, values: Array[f64, 1]) -> MoffatPRF:
         """A copy holding `values`, in the order of `param_names`, with the same constraints,
@@ -271,6 +276,10 @@ class MoffatPRF(Struct, PSFModel):
         `PSFModel`."""
         width = _fwhm(values[3], values[4])
         return square(values[1], values[2], self.bbox_factor * width)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("MoffatPRF", self.param_names, self.parameters)
 
 
 def _fwhm(alpha: f64, beta: f64) -> f64:

@@ -1,0 +1,27 @@
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, Latitude, Longitude, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    for unit in ["arcmin", "arcsec", "mas", "uas", "arcminute", "arcsecond", "rad", "hourangle"]:
+        a = Angle(7.3, unit)
+        print(a, repr(a), a.degree, a.hour, a.radian, a.arcmin, a.arcsec)
+        print(a.to_string(unit="deg"), a.to_string(sep=":"), a.to_string(precision=3))
+        print(a.to_string(decimal=True), a.to_string(alwayssign=True), a.to_string(unit="arcsec"))
+        print(a + Angle(1.0, "deg"), a - 3.0 * u.arcsec, 2.0 * a, -a, f"{a:.2f}")
+        print(Angle("1d30m", unit), Angle("-7.5", unit), Angle(["1d", "2d"], unit))
+        print(Longitude(-7.3, unit), Latitude(-1.25, unit), Longitude([-7.3, 9.0], unit))
+        print(Angle([1.5, 2.5], unit), repr(Angle([1.5, 2.5], unit)), a.hms.s, a.dms.m)
+        print(a.wrap_at(Angle(1.0, "deg")), a < 1.0 * u.deg, a == Angle(7.3, unit))
+    for text in ["5m", "5s", "30 arcmin", "2.5arcsec", "7 mas", "3uas", "-5'", "1d30m"]:
+        print(Angle(text), repr(Angle(text)))
+    print(Angle(30.0 * u.arcmin), Angle(30.0 * u.arcsec), Angle(30.0 * u.mas), Angle(3.0 * u.uas))
+    print(Angle(Array([30.0, 1.0]) * u.arcmin), Angle(Array([30.0, 1.0]) * u.mas))
+    print(Angle(30.0, u.arcmin), Longitude(-30.0 * u.arcmin), Longitude(-1.0 * u.rad))
+    print(Longitude(Array([-30.0, 5.0]) * u.arcsec))
+    print(Angle(90.0, "arcmin").to_string(unit=u.deg), Angle(1.5, "deg").to_string(unit=u.arcmin))
+    c = SkyCoord(600.0, 1200.0, unit="arcmin")
+    print(c.ra.deg, c.dec.deg)
+    c = SkyCoord(10.0, 7200.0, unit="hourangle, arcsec")
+    print(c.ra.deg, c.dec.deg)
+    print(SkyCoord(600.0, 1200.0, unit=u.arcmin).dec.deg)

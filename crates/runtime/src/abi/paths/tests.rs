@@ -201,9 +201,10 @@ fn writes_the_size_of_a_file() {
     let mut error = MaybeUninit::<RaisedError>::uninit();
     // SAFETY: the pointer and length are the string's, and `size` and `error` are locals.
     let failed = unsafe {
-        baryon_rt_path_size(
+        baryon_rt_path_fact(
             full.as_ptr(),
             full.len(),
+            0,
             size.as_mut_ptr(),
             error.as_mut_ptr(),
         )
@@ -213,9 +214,10 @@ fn writes_the_size_of_a_file() {
     assert_eq!(unsafe { size.assume_init() }, 9);
     // SAFETY: as above.
     let failed = unsafe {
-        baryon_rt_path_size(
+        baryon_rt_path_fact(
             none.as_ptr(),
             none.len(),
+            0,
             size.as_mut_ptr(),
             error.as_mut_ptr(),
         )

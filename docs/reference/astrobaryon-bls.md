@@ -96,9 +96,10 @@ for each phase of each duration of each period.
 `"fast"` is faster than AstroPy's C with the same answers to the bit. AstroPy bins one period at a
 time, and each point waits for the sum of the point before it in its bin. AstroBaryon bins eight
 periods at a time, which fills that wait, and works out the bins of 128 points at once with the
-processor's vector instructions. It takes 128 bytes on each core for each bin of the longest period,
-where AstroPy takes 16. On one star's light curve from TESS (16,556 points every 2 minutes, 33,301
-periods from 0.5 to 13 days, 7 durations), one core of a 2.1 GHz Xeon, release build, best of four:
+processor's vector instructions. It takes 128 bytes on each core for each bin of the longest of
+those eight periods, where AstroPy takes 16 for each bin of the longest period of the search. On one
+star's light curve from TESS (16,556 points every 2 minutes, 33,301 periods from 0.5 to 13 days, 7
+durations), one core of a 2.1 GHz Xeon, release build, best of four:
 
 | Objective | AstroBaryon | AstroPy 8.0.3 |
 | --- | --- | --- |
@@ -130,6 +131,7 @@ x86-64 processor has would speed up the divisions alone.
 | `t`, `y` and `dy` broadcast together | `y` and `dy` have one value per time, or one for all; another length raises `ValueError` with AstroBaryon's message |
 | A period with no box that has points both in and out of transit | `power` minus infinity and NaN for the rest; AstroPy's `"fast"` leaves those entries unset and `"slow"` raises `TypeError` |
 | `oversample` as a float | An `int` |
+| Errors `dy` above some 1e7, whose weights `dy**-2` sum to less than 2.2e-16 | `power` minus infinity, as in AstroPy, which takes a box of so little weight for an empty one; give `y` and `dy` in a larger unit |
 | `power` with a NaN or infinite time | `ValueError` with AstroBaryon's message; AstroPy's `"fast"` crashes Python and `"slow"` raises `TypeError` |
 | Times more than 2**52 periods apart | Folded into one period and searched; AstroPy's C may leave entries unset |
 | `compute_stats` with a transit number past the largest `int` | `ValueError` with AstroBaryon's message |

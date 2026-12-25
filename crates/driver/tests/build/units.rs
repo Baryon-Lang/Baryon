@@ -6,6 +6,7 @@
 //! Units leave nothing in the compiled program but the multiply of a conversion, so the
 //! programs also show that a quantity's array is owned, borrowed and dropped as the array is.
 
+use super::examples::prints;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -44,6 +45,21 @@ fn run(name: &str, program: &str) -> io::Result<String> {
     let ran = command.output()?;
     assert_eq!(stderr(&ran), "");
     assert_eq!(ran.status.code(), Some(0));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// Builds `program` as the package `name` and runs it without Valgrind, as a program with a
+/// parallel loop needs. Returns what it printed.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon` or the program fails.
+fn run_on_threads(name: &str, program: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
     Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
@@ -187,12 +203,30 @@ fn quantities_convert_once_in_a_parallel_loop() -> io::Result<()> {
         def main():\n    totals = Array.zeros(2)\n    for name in [\"a\"]:\n        \
         for i in prange(2):\n            totals[i] = degrees(60.0 * u.arcmin)\n    \
         print(totals)\n";
-    let directory = package("units-in-prange", &[("main.byn", program)])?;
-    let (output, executable) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).output()?;
-    assert!(ran.status.success(), "{}", stderr(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "[1. 1.]\n");
+    assert_eq!(run_on_threads("units-in-prange", program)?, "[1. 1.]\n");
+    Ok(())
+}
+
+/// Each iteration of a parallel loop writes its own element of an array with a unit, converted
+/// to the array's unit, as it does for a plain array (roadmap 3.35.5).
+#[test]
+fn a_parallel_loop_writes_an_array_with_a_unit() -> io::Result<()> {
+    let program = "\
+from astrobaryon import units as u
+
+
+def main():
+    apart = Array.arange(5.0) * u.km
+    total = Array.zeros(5) * u.m
+    for i in prange(5):
+        total[i] = apart[i]
+        total[i] += 0.5 * u.m
+    print(total)
+";
+    assert_eq!(
+        run_on_threads("quantities-parallel-writes", program)?,
+        "[5.0000e-01 1.0005e+03 2.0005e+03 3.0005e+03 4.0005e+03] m\n"
+    );
     Ok(())
 }
 
@@ -435,4 +469,33 @@ def main():
             "7000.0 m 7.0 km\n",
         )
     );
+}
+
+/// The physical type of a quantity read from an array that a call returns, from a field and in a
+/// list: each is a value of its own, so it can be kept (issue #3197).
+#[test]
+fn a_physical_type_read_from_a_value_is_kept() -> io::Result<()> {
+    prints(
+        "kept-physical-types",
+        r"
+from astrobaryon import units as u
+
+
+class Star(Struct):
+    distance: Quantity[u.pc]
+
+
+def lengths() -> Quantity[Array[f64, 1], u.km]:
+    return Array([1.0, 2.0]) * u.km
+
+
+def main():
+    kept = lengths()[1].unit.physical_type
+    star = Star(2.0 * u.pc)
+    of_field = star.distance.unit.physical_type
+    both = [lengths()[0].unit.physical_type, (3.0 * u.s).unit.physical_type]
+    print(kept, of_field, both, kept == of_field)
+",
+        "length length [PhysicalType('length'), PhysicalType('time')] True\n",
+    )
 }

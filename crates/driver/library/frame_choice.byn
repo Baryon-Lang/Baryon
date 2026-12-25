@@ -12,8 +12,11 @@ one core, and the rows and their order are the same on any number of cores.
 
 A validity bitmap has eight elements to a byte, so two blocks can meet inside a byte. It is
 read into one `bool` for each element by `missing` of `<std>/frame_missing.byn`, chosen as a
-column is, and put back in bits by `packed_bits`.
+column is, and put back in bits by `packed_bits`. The reductions of a column need no new
+bitmap, so `gap_starts` and `present_block` gather its elements from the bitmap itself.
 """
+
+from frame_missing import present_count
 
 
 def chosen_starts(mask: Array[bool, 1]) -> Array[i64, 1]:
@@ -73,6 +76,44 @@ def choose_block[T: Copy](
         for at in range(block * 65536, end):
             result.unchecked[to] = column.unchecked[at]
             to += int(mask.unchecked[at])
+
+
+def gap_starts(bits: Array[u8, 1], count: int) -> Array[i64, 1]:
+    """Where the elements that are there of each block of 65,536 start among all that are, for
+    the `count` elements whose validity bitmap is `bits`, and after them how many are there:
+    `chosen_starts` for a bitmap. Cost: one pass over `bits`."""
+    blocks = (count + 65535) // 65536
+    starts = Array.zeros(blocks + 1, dtype=i64)
+    for block in prange(blocks):
+        first = block * 65536
+        starts[block] = present_count(bits[first // 8 :], min(65536, count - first))
+    total = 0
+    for block in range(blocks + 1):
+        kept = starts[block]
+        starts[block] = total
+        total += kept
+    return starts
+
+
+def present_block[T: Copy](
+    result: InOut[Array[T, 1]],
+    values: Array[T, 1],
+    bits: Array[u8, 1],
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """Copies the elements of `values` in block `block` that are there to their place in
+    `result`, which `starts` of `gap_starts` gives. It writes no other element of `result`, so
+    the blocks can be copied at once, as `present` copies a whole array."""
+    to = starts[block]
+    end = starts[block + 1]
+    at = block * 65536
+    # SAFETY: `starts` counts the elements there, so `to` reaches `end` inside the block.
+    with unsafe:
+        while to < end:
+            result.unchecked[to] = values.unchecked[at]
+            to += (int(bits.unchecked[at >> 3]) >> (at & 7)) & 1
+            at += 1
 
 
 def packed_bits(there: Array[bool, 1]) -> Array[u8, 1]:

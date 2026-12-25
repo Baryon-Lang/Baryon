@@ -18,17 +18,22 @@ class ElementTree(Struct):
 
     root: Element  # the outermost element; Python's `getroot()`
 
+    def __init__(self, element: Owned[Element]):
+        """The document whose outermost element is `element`."""
+        self.root = element
+
     def write(
-        self, path: str, xml_declaration: bool = False, default_namespace: str = ""
+        self, file_or_filename: str, *, xml_declaration: bool = False,
+        default_namespace: str = "",
     ) -> Raises[None, ValueError | OSError]:
-        """Writes the document to the file at `path` in UTF-8, first an `xml_declaration` when
-        that is `True`. `default_namespace` is as in `tostring`.
+        """Writes the document to the file at `file_or_filename` in UTF-8, first an
+        `xml_declaration` when that is `True`. `default_namespace` is as in `tostring`.
 
         Raises `ValueError` as `tostring` does, before the file is touched, and `OSError` when
         the file cannot be written.
         """
         text = tostring(self.root, default_namespace)
-        with open(path, "w") as file:
+        with open(file_or_filename, "w") as file:
             if xml_declaration:
                 file.write("<?xml version='1.0' encoding='UTF-8'?>\n")
             file.write(text)
@@ -45,29 +50,29 @@ def fromstring(text: str) -> Raises[Element, ValueError]:
     return _tree_of_bytes(text.encode(), True)
 
 
-def fromstring(data: Array[u8, 1]) -> Raises[Element, ValueError]:
+def fromstring(text: Array[u8, 1]) -> Raises[Element, ValueError]:
     """The root element of a document's bytes, which are UTF-8 or ASCII."""
-    return _tree_of_bytes(data, False)
+    return _tree_of_bytes(text, False)
 
 
-def parse(path: str) -> Raises[ElementTree, ValueError | OSError]:
-    """The document in the file at `path`, whose bytes are UTF-8 or ASCII, read in parts of
+def parse(source: str) -> Raises[ElementTree, ValueError | OSError]:
+    """The document in the file at `source`, whose bytes are UTF-8 or ASCII, read in parts of
     1 MiB.
 
     Raises `ValueError` as `fromstring` does, and `OSError` when the file cannot be read.
     """
-    return ElementTree(_tree_of_file(path))
+    return ElementTree(_tree_of_file(source))
 
 
-def iterparse(path: str, tag: str) -> Raises[_ElementsOfFile, OSError]:
-    """The elements named `tag` in the file at `path`, one after another, each with all that is in
+def iterparse(source: str, tag: str) -> Raises[_ElementsOfFile, OSError]:
+    """The elements named `tag` in the file at `source`, one after another, each with all that is in
     it. Only one is in memory at a time, so the file can be larger than memory.
 
     An element inside another of the same name comes as part of that one. The loop raises
     `ValueError` as `fromstring` does and `OSError` when the file cannot be read, after the
     elements before the fault have been given.
     """
-    return _elements_of_file(path, tag)
+    return _elements_of_file(source, tag)
 
 
 def tostring(element: Element, default_namespace: str = "") -> Raises[str, ValueError]:

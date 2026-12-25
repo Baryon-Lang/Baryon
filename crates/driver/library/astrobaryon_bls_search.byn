@@ -29,9 +29,9 @@ arithmetic in an order the processor runs faster, without changing a bit of any 
 - It works out C's objective only for the boxes that may hold a new best, and rules out the
   rest without a division (`astrobaryon_bls_boxes.byn`).
 
-Cost: `fast` takes n additions to bin each period, then `period / bin` steps per duration, on
-every core, and holds 128 bytes on each core for each bin of the longest period; `slow` takes n
-operations for each phase of each duration of each period.
+Cost: `fast` takes n additions to bin each period, then `period / bin` steps per duration, on every
+core, and holds 128 bytes on each core for each bin of the longest of the eight periods it is
+trying; `slow` takes n operations for each phase of each duration of each period.
 """
 
 from math import inf, nan, sqrt
@@ -263,13 +263,13 @@ def bls_fast(
     bins = Array.zeros(len(duration), dtype=int)
     for k in range(len(duration)):
         bins[k] = _rounded(duration[k] / bin_duration)
-    max_bins = _ceiling(period.max() / bin_duration) + oversample
     none = _Box(-inf, nan, nan, nan, nan, nan, nan)
     # Each group of periods has bins and sums of its own, so the groups run on every core.
     boxes = Array.fill(((len(period) + _TOGETHER - 1) // _TOGETHER, _TOGETHER), none)
     for row in prange(boxes.shape[0]):
         group = row * _TOGETHER
         lanes = min(_TOGETHER, len(period) - group)
+        max_bins = _ceiling(period[group:group + lanes].max() / bin_duration) + oversample
         folded = Array.fill((max_bins + 1) * _TOGETHER, Sums(0.0, 0.0))
         mean_y = Array.zeros(max_bins + 1)
         mean_ivar = Array.zeros(max_bins + 1)

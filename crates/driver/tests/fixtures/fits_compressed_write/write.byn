@@ -249,8 +249,8 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
                 good = same(read("ours.fits", 1, rank), read("images.fits", ext, rank))
             else:
                 if check == "seed":
-                    header = fits.getheader("ours.fits", 1)
-                    dither: int = header["ZDITHER0"]
+                    stored = fits.open("ours.fits", disable_image_compression=True)
+                    dither: int = stored[1].header["ZDITHER0"]
                     good = dither == int(parts[10])
                 written = read("ours.fits", 1, rank)
                 good = good and same(written, read("readback.fits", ext, rank))

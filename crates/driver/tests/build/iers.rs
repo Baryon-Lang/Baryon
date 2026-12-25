@@ -84,7 +84,7 @@ def main() -> Raises[None, IERSRangeError | OSError | ValueError]:
             jd1 = float(fields[0])
             jd2 = float(fields[1])
             x, y = table.pm_xy(jd1, jd2)
-            print(table.ut1_utc(jd1, jd2), x, y)
+            print(table.ut1_utc(jd1, jd2).value, x.value, y.value)
 "##;
     let cases = fs::read_to_string(fixtures("astropy").join("iers.txt")).unwrap();
     let printed = run("iers-bundled", program, &[("cases.txt", cases.clone())]).unwrap();
@@ -111,7 +111,7 @@ fn a_finals_file_reads_as_astropy_reads_it() {
 def show(table: IERS_A, jd1: f64, jd2: f64):
     try:
         x, y = table.pm_xy(jd1, jd2)
-        print(table.ut1_utc(jd1, jd2), x, y)
+        print(table.ut1_utc(jd1, jd2).value, x.value, y.value)
     except IERSRangeError as error:
         print(error.message)
 
@@ -176,7 +176,7 @@ def main() -> Raises[None, OSError | ValueError]:
         mjd = 61359.75 + quarter * 0.25
         ut1, status = table.ut1_utc(2400000.5, mjd, return_status=True)
         x, y, pole = table.pm_xy(2400000.5, mjd, return_status=True)
-        print(mjd, ut1, status, x, y, pole)
+        print(mjd, ut1.value, status, x.value, y.value, pole)
     _, status = IERS_A.open().ut1_utc(2400000.5, 45000.25, return_status=True)
     print(status == FROM_IERS_B)
 "#;
@@ -227,9 +227,9 @@ def main() -> Raises[None, IERSRangeError]:
     # 2017-01-01 06:00 UTC as a two-part Julian date, six hours after a leap second.
     jd1 = 2457755.0
     jd2 = -0.25
-    print(f"UT1-UTC: {table.ut1_utc(jd1, jd2):.7f} s")
+    print(f"UT1-UTC: {table.ut1_utc(jd1, jd2):.7f}")
     x, y = table.pm_xy(jd1, jd2)
-    print(f"pole: x = {x:.6f} arcsec, y = {y:.6f} arcsec")
+    print(f"pole: x = {x:.6f}, y = {y:.6f}")
 "#;
     let printed = run("iers-reference-example", program, &[]).unwrap();
     assert_eq!(
@@ -293,5 +293,67 @@ def main() -> Raises[None, OSError]:
          nan-day.all: `nan` is not a day or a measurement\n\
          huge-ut1.all: `1e300` is not a day or a measurement\n\
          nan-pole.all: `nan` is not a day or a measurement\n"
+    );
+}
+
+/// `IERS_B` reads an `eopc04` file as `AstroPy` does, over a leap second and past both ends, and
+/// refuses a file of another format, one that skips a day and one without days (roadmap 4.2.2.6).
+#[test]
+fn a_file_of_final_values_reads_as_astropy_reads_it() {
+    let program = r#"from astrobaryon.utils.iers import IERS_B
+
+
+def refused(path: str) -> Raises[None, OSError]:
+    try:
+        _ = IERS_B.read(path)
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    table = IERS_B.open("made.txt")
+    times = [
+        (2457198.5, 0.0), (2457200.0, 0.1), (2457203.5, 0.999), (2457204.5, 0.25),
+        (2457209.0, 0.25), (2457209.5, 0.5), (2457198.0, 0.25),
+    ]
+    for jd1, jd2 in times:
+        ut1, source = table.ut1_utc(jd1, jd2, return_status=True)
+        x, y, pole = table.pm_xy(jd1, jd2, return_status=True)
+        print(ut1.value, x.value, y.value, source, pole)
+    refused("finals.all")
+    refused("gap.txt")
+    refused("heading.txt")
+"#;
+    let read = |name: &str| fs::read_to_string(fixtures("iers").join(name)).unwrap();
+    let made = read("eopc04-made.txt");
+    let keep = |wanted: fn(usize) -> bool| -> String {
+        made.split_inclusive('\n')
+            .enumerate()
+            .filter(|(index, _)| wanted(*index))
+            .map(|(_, line)| line)
+            .collect()
+    };
+    let printed = run(
+        "iers-final",
+        program,
+        &[
+            ("made.txt", made.clone()),
+            ("finals.all", read("finals2000A-slice.all")),
+            ("gap.txt", keep(|index| index != 8)),
+            ("heading.txt", keep(|index| index < 6)),
+        ],
+    )
+    .unwrap();
+    let (values, errors) = printed.split_at(read("eopc04-made.expected").len());
+    assert_eq!(values, read("eopc04-made.expected"));
+    let errors: Vec<&str> = errors.lines().collect();
+    assert_eq!(errors.len(), 3, "{errors:?}");
+    assert!(errors[0].contains("could not convert") || errors[0].starts_with("finals.all"));
+    assert_eq!(
+        errors[1..],
+        [
+            "gap.txt: the day after MJD 57199.0 is MJD 57201.0",
+            "heading.txt holds no Earth orientation data",
+        ]
     );
 }

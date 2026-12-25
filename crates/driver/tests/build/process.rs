@@ -2,7 +2,7 @@
 //! environment, and ends with the status `sys.exit` gives, after writing out what `print` held.
 //! Also the clocks of `time` (roadmap 1.13.19).
 
-use super::{baryon_build, package, panic_report};
+use super::{baryon_build, error_report, package, panic_report};
 use std::process::Command;
 
 /// The program reads its arguments and two variables, one set and one not, and exits with 3;
@@ -114,7 +114,7 @@ def main() -> Raises[None, OSError]:
     assert_eq!(run.status.code(), Some(1));
     assert_eq!(String::from_utf8_lossy(&run.stdout), "True 13 data.txt\n");
     assert_eq!(
-        String::from_utf8_lossy(&run.stderr),
+        error_report(&run),
         "error: OSError: [Errno 13] Permission denied: 'data.txt'\n"
     );
 }
@@ -197,7 +197,7 @@ import time
 def main():
     print(time.perf_counter(1))
     time.sleep()
-    time.monotonic_ns()
+    time.process_time()
 ";
     let directory = package("clock_errors", &[("main.byn", program)]).unwrap();
     let (output, _) = baryon_build(&directory).unwrap();
@@ -210,8 +210,8 @@ def main():
          error: `time.sleep` takes a number of seconds\n --> main.byn:6:5\n  |\n\
          6 |     time.sleep()\n  |     ^^^^^^^^^^^^ wrong arguments\n\
          \x20 = note: for example `time.sleep(0.5)`\n\n\
-         error: `time.monotonic_ns` is not in Baryon yet\n --> main.byn:7:5\n  |\n\
-         7 |     time.monotonic_ns()\n  |     ^^^^^^^^^^^^^^^^^^^ not built\n\
+         error: `time.process_time` is not in Baryon yet\n --> main.byn:7:5\n  |\n\
+         7 |     time.process_time()\n  |     ^^^^^^^^^^^^^^^^^^^ not built\n\
          \x20 = note: the language reference lists what `time` has; the roadmap's Ideas table \
          is the place to ask for more\n\n"
     );
@@ -237,4 +237,117 @@ fn the_reference_s_clock_example_runs() {
         seconds.parse::<f64>().is_ok_and(|seconds| seconds >= 0.0),
         "{stdout}"
     );
+}
+
+/// A program whose every path that ends in `sys.exit` leaves the ones that go on with what they
+/// have: a name found, a value not `None`, a result, a variable not moved (roadmap 1.7.135).
+const EXITS: &str = r#"import sys
+
+
+class Named(Struct):
+    name: str
+
+    def __init__(self, name: str):
+        if name == "":
+            sys.exit("no name")
+        self.name = name.copy()
+
+
+def find(xs: list[str], wanted: str) -> int | None:
+    for i, x in enumerate(xs):
+        if x == wanted:
+            return i
+    return None
+
+
+def place(xs: list[str], wanted: str) -> int:
+    i = find(xs, wanted)
+    if i is None:
+        print("missing", wanted)
+        sys.exit(1)
+    return i + 1
+
+
+def pick(n: int) -> str:
+    if n > 0:
+        return f"a{n}"
+    sys.exit(3)
+
+
+def opened(path: str) -> str:
+    try:
+        with open(path) as f:
+            text = f.read()
+    except OSError:
+        sys.exit(f"no such file: {path}")
+    return text
+
+
+def kept(words: Owned[list[str]], n: int) -> list[str]:
+    for i in range(n):
+        if i == 5:
+            gone = words
+            sys.exit(f"{len(gone)} words lost")
+    return words
+
+
+def guarded(n: int) -> int:
+    try:
+        if n > 3:
+            sys.exit(4)
+        value = n
+    finally:
+        print("finally", n)
+    return value
+
+
+def main():
+    words = ["ab", "cd"]
+    print(place(words, "cd"), pick(1), guarded(2), Named("x").name)
+    if len(words) > 0:
+        first = words[0].upper()
+    else:
+        sys.exit("no words")
+    print(first)
+    kind = sys.argv[1].copy()
+    match kind:
+        case "file":
+            print(opened("/none/such"))
+        case "find":
+            print(place(words, "zz"))
+        case "pick":
+            print(pick(0))
+        case "kept":
+            print(kept(words, 9))
+        case "guarded":
+            print(guarded(9))
+        case "init":
+            print(Named("").name)
+        case _:
+            sys.exit()
+    print("never")
+"#;
+
+/// `sys.exit` ends its path as `return` does, in a branch, a handler, a loop, a `match`,
+/// `__init__` and a `try` with `finally`; a message goes to standard error, with status 1.
+#[test]
+fn sys_exit_ends_its_path_and_takes_a_message() {
+    let directory = package("exit_paths", &[("main.byn", EXITS)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    for (kind, status, printed, message) in [
+        ("file", 1, "", "no such file: /none/such\n"),
+        ("find", 1, "missing zz\n", ""),
+        ("pick", 3, "", ""),
+        ("kept", 1, "", "2 words lost\n"),
+        ("guarded", 4, "", ""),
+        ("init", 1, "", "no name\n"),
+        ("other", 0, "", ""),
+    ] {
+        let run = Command::new(&executable).arg(kind).output().unwrap();
+        assert_eq!(run.status.code(), Some(status), "{kind}");
+        let expected = format!("finally 2\n2 a1 2 x\nAB\n{printed}");
+        assert_eq!(String::from_utf8_lossy(&run.stdout), expected, "{kind}");
+        assert_eq!(String::from_utf8_lossy(&run.stderr), message, "{kind}");
+    }
 }

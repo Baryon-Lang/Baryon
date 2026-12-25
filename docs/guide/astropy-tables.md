@@ -140,6 +140,7 @@ True
 | `hstack([a, b])` | `concat([a, b], axis=1)`, with columns of one name renamed first |
 | `join(a, b, keys="name", join_type="left")` | `a.merge(b, on="name", how="left")` |
 | `join(a, b, keys_left="id", keys_right="key")` | `a.merge(b, left_on="id", right_on="key")` |
+| `setdiff(a, b, keys="name")` | `a.merge(b[["name"]], on="name", how="left_anti")`, in the order of `a`, and then `.drop_duplicates(subset="name")` when a name repeats |
 | `unique(t, keys="name")` | `t.drop_duplicates(subset="name")` |
 
 ## Missing values
@@ -150,7 +151,7 @@ so a program never meets a mask it did not expect. A quantity that is missing is
 | AstroPy | Baryon |
 | --- | --- |
 | `Table(..., masked=True)`, `MaskedColumn(a, mask=...)` | `Array([1, None, 3])` for a column of its own type |
-| `t["a"].mask` | `t.a.isna()`, or `isnan(t.d.value)` with `from math import isnan` for a quantity |
+| `t["a"].mask` | `t.a.isna()`, for a quantity too |
 | `t["a"].mask[0] = True` | `t.a[0] = None` |
 | `t["a"].filled(99)`, `t.filled(99)` | `t.a.fillna(99)`, `t.fillna({"a": 99})` |
 | Dropping the rows with a masked value | `t.dropna()` |
@@ -182,6 +183,5 @@ in AstroPy ([times](../reference/astrobaryon-table.md#columns-of-times),
 - **Subclasses of `Table`**, copies by reference and `masked=` tables: a struct names the columns, and
   a table owns them.
 
-From AstroPy's guide to units, `u.Quantity(...)`, `u.imperial` and `def_unit` inside a function are
-planned (roadmap 3.35.3), and a list, tuple or dictionary of quantities prints without its units for
-now (roadmap 3.35.4). [Units](../reference/astrobaryon-units.md) says what works.
+From AstroPy's guide to units, `u.Quantity(value, unit)`, `u.imperial` and `def_unit` inside a
+function are written the same. [Units](../reference/astrobaryon-units.md) says what works.

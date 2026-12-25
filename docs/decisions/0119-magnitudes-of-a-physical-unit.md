@@ -1,6 +1,6 @@
 # 0119. A magnitude carries the unit its flux is in, `mag(AB)` or `mag(ct / s)`
 
-Status: Proposed
+Status: Accepted (the chief designer, 2026-12-25)
 Date: 2026-12-24
 Roadmap: 4.2.3.5
 
@@ -41,7 +41,7 @@ that builds means. Every form below is a compile error in 1.0.0.
 
 ## Options
 
-### Option 1: the reference is part of the unit, as in AstroPy (recommended)
+### Option 1: the reference is part of the unit, as in AstroPy (chosen)
 
 `u.mag(unit)`, `u.dex(unit)` and `u.dB(unit)` are units, and so are `u.ABmag`, `u.STmag`,
 `u.M_bol` and `u.m_bol`. A value of one is a `Quantity` like any other, checked by the compiler
@@ -73,7 +73,7 @@ work, and `20.0 * u.ABmag` cannot be written.
 `u.Magnitude` stays out, and the library gains functions such as `ab_magnitude(flux)`. This is a
 day of work. Ported code changes everywhere, and an AB magnitude still mixes with an ST one.
 
-## Proposed decision
+## Decision
 
 **Option 1**, with these rules. Those marked "as AstroPy" were run for the table above.
 
@@ -133,17 +133,20 @@ About three weeks as the roadmap counts them (estimate), in four pull requests:
    fluxes they stand on, `u.AB`, `u.ST`, `u.Bol` and `u.bol`, are in the table already.
 4. Text and tables, rule 9, which lets `[cm/s2]` and `mag(AB)` columns be read with their unit.
 
-## Questions for the chief designer
+## The chief designer's answers
 
-1. **Where does the reference live?** Recommended: in the unit (option 1).
-2. **May a magnitude become a flux on its own** where a function asks for one? Recommended: no,
-   only by `.to()` (rule 6). The other answer saves a call and hides a logarithm.
-3. **Is a color the same type as a plain magnitude?** Recommended: yes (rule 3). The other answer
-   copies AstroPy's two kinds, which print alike and behave differently.
-4. **May `==` compare two kinds?** Recommended: no, a compile error (rule 5), as for all
-   quantities today.
-5. **Is a magnitude times a number allowed?** Recommended: as AstroPy, for numbers the compiler
-   knows (rule 4). The stricter answer refuses it, and `(a + b) / 2` with it.
+On 2026-12-25 the chief designer accepted the record as written, all five points:
+
+1. The reference lives in the unit (option 1).
+2. A magnitude becomes a flux only by `.to()` (rule 6). Doing it unasked would save a call and hide
+   a logarithm.
+3. A color has the type of a plain magnitude (rule 3), not a second kind that prints alike and
+   behaves differently.
+4. `==` between two kinds is a compile error (rule 5), as for all quantities.
+5. A magnitude may be multiplied by a number the compiler knows (rule 4), as in AstroPy.
+
+It is built after the rule that a class may leave its unit open, since both change the units of
+the type system.
 
 ## Consequences
 

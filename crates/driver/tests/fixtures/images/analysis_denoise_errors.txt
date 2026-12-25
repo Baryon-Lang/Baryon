@@ -1,0 +1,25 @@
+0 the image has no pixels
+1 the image must hold finite numbers
+2 the image has no pixels
+3 the image must hold finite numbers
+4 sigma must be 0 or more, not nan
+5 sigma must be 0 or more, not -1.0
+6 wavelet must be 'db1', 'haar' or 'db2', not 'sym9'
+7 mode must be 'soft' or 'hard', not 'medium'
+8 Invalid method: Shrink. The currently supported methods are "BayesShrink" and "VisuShrink".
+9 wavelet_levels must be from 0 to 62, not -1
+10 the image must have 3 channels, not 2
+11 the image has no pixels
+12 the image has no channels
+13 the image must hold finite numbers
+14 patch_size must be from 2 to 1000, and patch_distance from 0 to 1000
+15 patch_size must be from 2 to 1000, and patch_distance from 0 to 1000
+16 h must be a number above 0, not 0.0
+17 sigma must be 0 or more, not nan
+True True
+0.0
+True
+True
+True
+True
+(6, 7)

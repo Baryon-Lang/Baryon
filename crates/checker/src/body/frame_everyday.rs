@@ -30,8 +30,8 @@ impl<'db> Body<'db> {
             "equals" => ("other", "write `df.equals(other)`"),
             "to_string" => (
                 "",
-                "write `df.to_string()`, the text of every row; `df.head(10).to_string()` is that of \
-                 the first ten",
+                "write `df.to_string()`, the text of every row; `df.head(10).to_string()` is that \
+                 of the first ten",
             ),
             _ => return None,
         };

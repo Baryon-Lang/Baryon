@@ -477,3 +477,12 @@ caught value -1.0
 ";
     prints("view_store_order", VIEWS, expected).unwrap();
 }
+
+/// The keyword arguments of `rolling` and of an array's `between` run in the order written (issue
+/// #3191), and the value of a frame's column runs before a call that finds the frame (issue #3192).
+#[test]
+fn keywords_and_column_stores_run_in_order() {
+    let program = include_str!("../fixtures/evaluation_order/keywords_and_columns.byn");
+    let expected = include_str!("../fixtures/evaluation_order/keywords_and_columns.txt");
+    prints("keyword_and_column_order", program, expected).unwrap();
+}

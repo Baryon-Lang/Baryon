@@ -2,8 +2,15 @@
 
 The class is declared here, so a `Path` is stored, moved, copied and dropped as any struct is.
 What a `Path` does, such as `/`, `name` and `exists()`, is built into the compiler and the
-runtime (decision 0036, part 7).
+runtime (decision 0036, part 7). The methods written here are made of those and of the functions of
+`os` (roadmap 1.7.132, 1.7.158 and 1.7.160).
 """
+
+import os
+from fnmatch import fnmatchcase
+from os import ErrorKind
+from os.path import expanduser, splitext
+from os_files import walk_paths
 
 
 class Path(Struct):
@@ -15,3 +22,227 @@ class Path(Struct):
     """
 
     _text: str  # the path's text, in the form `pathlib` keeps; the compiler's to read
+
+    def cwd() -> Raises[Path, OSError]:
+        """`Path.cwd()`: the directory the program runs in, as `os.getcwd` gives it."""
+        return Path(os.getcwd())
+
+    def home() -> Path:
+        """`Path.home()`: the user's home directory, which the environment variable `HOME` names.
+        Panics when it is not set, where Python asks the system's list of users first."""
+        home = expanduser("~")
+        assert home != "~", "RuntimeError: Could not determine home directory."
+        return Path(home)
+
+    @property
+    def parts(self) -> list[str]:
+        """The names the path is made of, `["raw", "night1", "m31.fits"]`. A path from the root has
+        `"/"` first, and `Path(".")` has none."""
+        text = str(self)
+        if text == ".":
+            return []
+        names = [name.copy() for name in text.split("/") if name != ""]
+        if text.startswith("//"):
+            return ["//"] + names
+        return ["/"] + names if self.is_absolute() else names
+
+    @property
+    def parents(self) -> list[Path]:
+        """The directories the path is in, the nearest first: `raw/night1`, `raw` and `.` for
+        `raw/night1/m31.fits`. The last is `/` for a path from the root."""
+        found: list[Path] = []
+        here = self.copy()
+        while here.name != "":
+            above = here.parent
+            found.append(above.copy())
+            here = above
+        return found
+
+    @property
+    def suffixes(self) -> list[str]:
+        """Every suffix of the name, `[".fits", ".gz"]` for `m31.fits.gz`."""
+        found: list[str] = []
+        stem, suffix = splitext(self.name)
+        while suffix != "":
+            found.insert(0, suffix.copy())
+            shorter, before = splitext(stem)
+            stem = shorter
+            suffix = before
+        return found
+
+    def with_name(self, name: str) -> Raises[Path, ValueError]:
+        """This path with `name` in place of its last part: `Path("raw/m31.fits")` with the name
+        `"m42.fits"` is `raw/m42.fits`. The file system is not touched. A `ValueError` says when
+        `name` is empty, is `.` or holds a `/`, and when this path has no name to replace.
+        """
+        if name == "" or name == "." or "/" in name:
+            raise ValueError(f"Invalid name {name!r}")
+        if self.name == "":
+            raise ValueError(f"PosixPath({str(self)!r}) has an empty name")
+        return self.parent / name
+
+    def with_stem(self, stem: str) -> Raises[Path, ValueError]:
+        """This path with `stem` as its name before the suffix, which is kept: `raw/m31.fits`
+        with the stem `"m31_flat"` is `raw/m31_flat.fits`. A `ValueError` says when `stem` is
+        empty and the path has a suffix, and when `with_name` refuses the new name.
+        """
+        if stem == "" and self.suffix != "":
+            raise ValueError(f"PosixPath({str(self)!r}) has a non-empty suffix")
+        return self.with_name(stem + self.suffix)
+
+    def with_suffix(self, suffix: str) -> Raises[Path, ValueError]:
+        """This path with `suffix` in place of its own, or added when it has none:
+        `Path("m31.fits").with_suffix(".png")` is `m31.png`, and `""` removes the suffix. Only the
+        last one changes, so `m31.tar.gz` gives `m31.tar.png`. A `ValueError` says when `suffix`
+        is not empty and does not start with `.`, or is a `.` alone, and when `with_name` refuses
+        the new name.
+        """
+        if self.name == "":
+            raise ValueError(f"PosixPath({str(self)!r}) has an empty name")
+        if suffix != "" and (not suffix.startswith(".") or suffix == "."):
+            raise ValueError(f"Invalid suffix {suffix!r}")
+        return self.with_name(self.stem + suffix)
+
+    def joinpath(self, other: str) -> Path:
+        """`self / other`."""
+        return self / other
+
+    def joinpath(self, other: str, then: str) -> Path:
+        """`self / other / then`."""
+        return self / other / then
+
+    def joinpath(self, other: str, then: str, last: str) -> Path:
+        """`self / other / then / last`."""
+        return self / other / then / last
+
+    def match(self, path_pattern: str) -> Raises[bool, ValueError]:
+        """Whether the path ends as `path_pattern` says, name by name, with the `*`, `?` and `[abc]`
+        of `fnmatch` in each: `Path("raw/m31.fits").match("*.fits")`. A pattern that starts with `/`
+        takes the whole path, and `**` stands for one name, as `*` does. A `ValueError` says when
+        the pattern has no name."""
+        wanted = Path(path_pattern).parts
+        names = self.parts
+        extra = len(names) - len(wanted)
+        if len(wanted) == 0:
+            raise ValueError("empty pattern")
+        if extra < 0 or extra > 0 and wanted[0].startswith("/"):
+            return False
+        for i in range(len(wanted)):
+            name, pattern = names[extra + i].copy(), wanted[i].copy()
+            if name.startswith("/") and name != pattern or not fnmatchcase(name, pattern):
+                return False
+        return True
+
+    def is_absolute(self) -> bool:
+        """Whether the path starts at the root of the file system, `/`."""
+        return str(self).startswith("/")
+
+    def as_posix(self) -> str:
+        """The path's text with `/` between its names, which is `str(path)`."""
+        return str(self)
+
+    def absolute(self) -> Raises[Path, OSError]:
+        """The path from the root of the file system: this one after the directory the program runs
+        in, unless it starts with `/` already. Links and `..` stay as they are."""
+        return Path(os.getcwd()) / self
+
+    def expanduser(self) -> Path:
+        """This path with the home directory, `$HOME`, for a `~` that is its first name."""
+        return Path(expanduser(str(self)))
+
+    def is_relative_to(self, other: Path) -> bool:
+        """Whether the path is `other` or something in it, by the texts alone: whether
+        `relative_to(other)` gives a path."""
+        try:
+            self.relative_to(other)
+        except ValueError:
+            return False
+        return True
+
+    def is_relative_to(self, other: str) -> bool:
+        """The same for a `str`."""
+        return self.is_relative_to(Path(other))
+
+    def relative_to(self, other: Path) -> Raises[Path, ValueError]:
+        """The way here from the directory `other`: `raw/night1/m31.fits` relative to `raw` is
+        `night1/m31.fits`. Only the texts are compared. A `ValueError` says when this path does
+        not start with `other`."""
+        path = str(self)
+        base = str(other)
+        if base == ".":
+            if not self.is_absolute():
+                return self.copy()
+        elif path == base:
+            return Path(".")
+        elif path.startswith(base if base.endswith("/") else base + "/"):
+            return Path(path[len(base) :].lstrip("/"))
+        raise ValueError(f"{path!r} is not in the subpath of {base!r}")
+
+    def relative_to(self, other: str) -> Raises[Path, ValueError]:
+        """The way here from the directory `other`, a `str`."""
+        return self.relative_to(Path(other))
+
+    def rename(self, target: Path) -> Raises[Path, OSError]:
+        """Gives the file or directory the name `target`, in this directory or another of the same
+        file system, and returns `target`. A file that has that name already is replaced, as
+        Python does on Linux and macOS."""
+        os.rename(self, target)
+        return target.copy()
+
+    def rename(self, target: str) -> Raises[Path, OSError]:
+        """Gives the file or directory the name `target`, a `str`."""
+        return self.rename(Path(target))
+
+    def replace(self, target: Path) -> Raises[Path, OSError]:
+        """`rename`, whose name in Python says that a file called `target` is replaced."""
+        return self.rename(target)
+
+    def replace(self, target: str) -> Raises[Path, OSError]:
+        """`rename`, for a target that is a `str`."""
+        return self.rename(Path(target))
+
+    def unlink(self, missing_ok: bool = False) -> Raises[None, OSError]:
+        """Removes the file. One that is not there is an `OSError`, or nothing at all with
+        `missing_ok=True`."""
+        try:
+            os.remove(self)
+        except OSError as error:
+            if not (missing_ok and error.kind == ErrorKind.FILE_NOT_FOUND):
+                raise
+
+    def rmdir(self) -> Raises[None, OSError]:
+        """Removes the directory, which must be empty: `os.rmdir`."""
+        os.rmdir(self)
+
+    def walk(
+        self, top_down: bool = True
+    ) -> Raises[list[tuple[Path, list[str], list[str]]], OSError]:
+        """Every directory from this one down, each with the names of the directories and of the
+        files in it: `for folder, folders, files in Path("raw").walk():`. It goes as `os.walk` does,
+        but a link to a directory is among the files, as in Python, so that `unlink` removes it."""
+        found: list[tuple[Path, list[str], list[str]]] = []
+        for folder, folders, files in walk_paths(str(self), top_down):
+            found.append((Path(folder), folders.copy(), files.copy()))
+        return found
+
+    def touch(self, exist_ok: bool = True) -> Raises[None, OSError]:
+        """Makes an empty file, or leaves the one that is there as it is, unlike Python, which sets
+        its time to now. With `exist_ok=False` a file that is there is an `OSError`."""
+        if not exist_ok:
+            open(self, "x").close()
+        elif not self.exists():
+            open(self, "a").close()
+
+    def rglob(self, pattern: str) -> Raises[list[Path], OSError]:
+        """What matches `pattern` in this directory and every one below it, sorted:
+        `Path("raw").rglob("*.fits")` is `Path("raw").glob("**/*.fits")`."""
+        return self.glob("**/" + pattern)
+
+    def read_bytes(self) -> Raises[Array[u8, 1], OSError]:
+        """The whole file as bytes."""
+        return Array.fromfile(str(self), u8)
+
+    def write_bytes(self, data: Array[u8, 1]) -> Raises[int, OSError]:
+        """Writes `data` as the whole file, and returns how many bytes that is."""
+        data.tofile(str(self))
+        return len(data)

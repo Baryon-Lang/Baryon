@@ -24,6 +24,7 @@ from photutils_profile import (
     sizes_at,
 )
 from photutils_profile_plots import draw_errors, draw_profile
+from photutils_shown import brief_text
 from photutils_sizes import as_floats, position_pair, positive_size
 
 
@@ -137,6 +138,15 @@ class CurveOfGrowth(Struct):
         gray unless told otherwise, as Photutils' `plot_error`. Draws nothing without an error
         image, and gives an `AstropyUserWarning`."""
         draw_errors(ax, self.radius, self.profile, self.profile_error, color, alpha, label)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("xycen", f"{self.xycen}"),
+            ("n_radii", f"{len(self.radii)}"),
+            ("normalized", f"{self.normalization_value != 1.0}"),
+        ]
+        return brief_text("CurveOfGrowth", words)
 
 
 class EllipticalCurveOfGrowth(Struct):
@@ -276,6 +286,17 @@ class EllipticalCurveOfGrowth(Struct):
         """As `CurveOfGrowth.plot_error`."""
         draw_errors(ax, self.radius, self.profile, self.profile_error, color, alpha, label)
 
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("xycen", f"{self.xycen}"),
+            ("n_radii", f"{len(self.radii)}"),
+            ("axis_ratio", f"{self.axis_ratio}"),
+            ("theta", f"{self.theta}"),
+            ("normalized", f"{self.normalization_value != 1.0}"),
+        ]
+        return brief_text("EllipticalCurveOfGrowth", words)
+
 
 class EnsquaredCurveOfGrowth(Struct):
     """The flux inside squares of growing half side about a centre, as Photutils'
@@ -386,6 +407,15 @@ class EnsquaredCurveOfGrowth(Struct):
     ) -> None:
         """As `CurveOfGrowth.plot_error`."""
         draw_errors(ax, self.radius, self.profile, self.profile_error, color, alpha, label)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("xycen", f"{self.xycen}"),
+            ("n_half_sizes", f"{len(self.half_sizes)}"),
+            ("normalized", f"{self.normalization_value != 1.0}"),
+        ]
+        return brief_text("EnsquaredCurveOfGrowth", words)
 
 
 def _circles(radii: Array[f64, 1]) -> Raises[list[Shape], ValueError]:

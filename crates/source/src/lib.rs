@@ -24,6 +24,7 @@
 
 use std::error::Error;
 use std::fmt;
+use std::sync::OnceLock;
 
 /// Identifies one file in a [`SourceMap`] or another collection of files.
 ///
@@ -136,6 +137,10 @@ pub struct Position {
 }
 
 /// One loaded source file: its name, its text and an index of where each line starts.
+///
+/// The index is made when the first line or position is asked for. Every session holds the whole
+/// standard library, 1,000 files of which a program uses a few, and finding the lines of all of
+/// them took 15 of the 19 ms that checking a two-line program took (roadmap 2.42).
 #[derive(Debug)]
 pub struct SourceFile {
     /// The name the file was loaded under, usually its path.
@@ -143,11 +148,11 @@ pub struct SourceFile {
     /// The full text of the file.
     text: String,
     /// Byte offset where each line starts, in order. Always begins with 0.
-    line_starts: Vec<u32>,
+    line_starts: OnceLock<Vec<u32>>,
 }
 
 impl SourceFile {
-    /// Builds a file and the index of where its lines start. Cost: one pass over the text.
+    /// Builds a file. Cost: a copy of the text, unless it is a `String` already.
     ///
     /// ```
     /// use source::SourceFile;
@@ -165,16 +170,23 @@ impl SourceFile {
         if u32::try_from(text.len()).is_err() {
             return Err(SourceError::FileTooLarge { name });
         }
-        let line_starts = std::iter::once(0)
-            .chain(
-                text.match_indices('\n')
-                    .map(|(index, _)| offset_of(index + 1)),
-            )
-            .collect();
         Ok(Self {
             name,
             text,
-            line_starts,
+            line_starts: OnceLock::new(),
+        })
+    }
+
+    /// Where each line starts. Cost: one pass over the text the first time, then nothing.
+    fn line_starts(&self) -> &[u32] {
+        self.line_starts.get_or_init(|| {
+            std::iter::once(0)
+                .chain(
+                    self.text
+                        .match_indices('\n')
+                        .map(|(index, _)| offset_of(index + 1)),
+                )
+                .collect()
         })
     }
 
@@ -208,7 +220,8 @@ impl SourceFile {
 
     /// Converts a byte offset to a line and column. Offsets past the end clamp to the end.
     ///
-    /// Cost: a binary search over the line starts, then a walk along one line.
+    /// Cost: a binary search over the line starts, then a walk along one line; the first call for a
+    /// file finds its line starts.
     ///
     /// ```
     /// use source::{Position, SourceFile};
@@ -221,8 +234,9 @@ impl SourceFile {
     #[must_use]
     pub fn position(&self, offset: u32) -> Position {
         let offset = offset.min(offset_of(self.text.len()));
-        let line_index = self.line_starts.partition_point(|&start| start <= offset) - 1;
-        let line_start = self.line_starts[line_index];
+        let line_starts = self.line_starts();
+        let line_index = line_starts.partition_point(|&start| start <= offset) - 1;
+        let line_start = line_starts[line_index];
         let column = self.text[line_start as usize..]
             .char_indices()
             .take_while(|&(index, _)| offset_of(index) < offset - line_start)
@@ -246,9 +260,9 @@ impl SourceFile {
     #[must_use]
     pub fn line(&self, line: u32) -> Option<&str> {
         let index = usize::try_from(line).ok()?.checked_sub(1)?;
-        let start = *self.line_starts.get(index)? as usize;
-        let end = self
-            .line_starts
+        let line_starts = self.line_starts();
+        let start = *line_starts.get(index)? as usize;
+        let end = line_starts
             .get(index + 1)
             .map_or(self.text.len(), |&next| next as usize);
         let text = &self.text[start..end];

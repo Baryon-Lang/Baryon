@@ -165,7 +165,7 @@ error: `+=` gives `f64`, but the target has type `i64`
   |
 5 |     count += 0.5
   |     ^^^^^^^^^^^^ would change the target's type
-  = note: a variable keeps one type for its whole scope; convert the value, or use a new name
+  = note: `count` started as a whole number; start it as a float: `count = 0.0`
 
 error: a value of type `f64` cannot be unpacked into 2 names
  --> main.byn:6:5
@@ -184,7 +184,8 @@ error: list items must share one type, found `i64` and `str`
  --> main.byn:8:17
   |
 8 |     items = [1, "a"]
-  |                 ^^^ a different type"#
+  |                 ^^^ a different type
+  = note: a list holds values of one type; a tuple, `(1, "a")`, or a `Struct` holds different ones"#
     );
 }
 
@@ -208,20 +209,21 @@ def decide(dt: f64, steps: int) -> bool:
   |
 2 |     if steps:
   |        ^^^^^ not a `bool`
-  = note: compare explicitly, such as `n != 0` or `x is not None`
+  = note: write the test: `steps != 0`
 
 error: `and` needs `bool` operands, found `f64`
  --> main.byn:4:11
   |
 4 |     while dt and steps > 0:
   |           ^^ not a `bool`
-  = note: compare explicitly, such as `n != 0` or `x is not None`
+  = note: write the test: `dt != 0.0`
 
 error: `not` does not apply to `i64`
  --> main.byn:6:12
   |
 6 |     flag = not steps
   |            ^^^^^^^^^ no such operation
+  = note: write the test: `steps == 0`
 
 error: both branches must have one type, found `f64` and `str`
  --> main.byn:7:12
@@ -350,7 +352,7 @@ def f(x: f64, s: str) -> str:
     print(x.real)
     s.copy()
     s.upper()
-    return s.expandtabs()
+    return s.casefold()
 ";
     assert_eq!(
         check_one(program),
@@ -361,12 +363,12 @@ def f(x: f64, s: str) -> str:
   |           ^^^^^^ not defined on this type
   = note: version 0 defines no methods or attributes on numbers, `bool` or tuples
 
-error: `str` has no method `expandtabs`
+error: `str` has no method `casefold`
  --> main.byn:5:12
   |
-5 |     return s.expandtabs()
-  |            ^^^^^^^^^^^^ not defined on `str`
-  = note: a `str` has the methods `split`, `rsplit`, `splitlines`, `partition`, `rpartition`, `strip`, `lstrip`, `rstrip`, `removeprefix`, `removesuffix`, `join`, `startswith`, `endswith`, `find`, `rfind`, `index`, `rindex`, `count`, `replace`, `lower`, `upper`, `title`, `capitalize`, `swapcase`, `ljust`, `rjust`, `center`, `zfill`, `isalpha`, `isalnum`, `isdigit`, `isdecimal`, `isnumeric`, `isspace`, `islower`, `isupper`, `encode` and `copy`"
+5 |     return s.casefold()
+  |            ^^^^^^^^^^ not defined on `str`
+  = note: a `str` has the methods `split`, `rsplit`, `splitlines`, `partition`, `rpartition`, `strip`, `lstrip`, `rstrip`, `removeprefix`, `removesuffix`, `join`, `startswith`, `endswith`, `find`, `rfind`, `index`, `rindex`, `count`, `replace`, `lower`, `upper`, `title`, `capitalize`, `swapcase`, `ljust`, `rjust`, `center`, `zfill`, `isalpha`, `isalnum`, `isdigit`, `isdecimal`, `isnumeric`, `isspace`, `islower`, `isupper`, `istitle`, `isascii`, `isprintable`, `expandtabs`, `translate`, `encode` and `copy`"
     );
 }
 

@@ -14,7 +14,7 @@ Each comes from I_ν(w) e^−w and K_ν(w) eʷ at a w with Re w of 0 or more, wh
 - Yᵥ(z) = −i(H⁽¹⁾ᵥ(z) − Jᵥ(z)) above the real axis and i(H⁽²⁾ᵥ(z) − Jᵥ(z)) below it, so that
   Yᵥ never comes from the difference of the two Hankel functions where they nearly cancel.
 
-Every value is carried as a factor times an exponential and the two joined at the end, after
+Every value is carried as a factor, a power of 2 and an exponential, joined at the end, after
 the scale of a scaled form is taken off, so that a scaled form neither overflows nor
 underflows where its value does not. A negative order uses the reflection formulas
 I₋ᵥ = Iᵥ + (2/π) sin(νπ) Kᵥ, K₋ᵥ = Kᵥ, J₋ᵥ = cos(νπ) Jᵥ − sin(νπ) Yᵥ,
@@ -59,31 +59,30 @@ def _i(nu: f64, z: complex128, offset: complex128) -> complex128:
         if z.imag < 0.0:
             side = -1.0
         j, y = _real_axis(nu, abs(z.imag))
-        return turn(nu / 2.0, side) * times_exp(j, offset)
+        return turn(nu / 2.0, side) * times_exp(j, 0, offset)
     if z.real >= 0.0:
-        i, k = scaled_ik(nu, z)
-        return times_exp(i, offset + z)
+        i, i_power, k, k_power = scaled_ik(nu, z)
+        return times_exp(i, i_power, offset + z)
     side = 1.0
     if z.imag < 0.0:
         side = -1.0
     w = -z
-    i, k = scaled_ik(nu, w)
-    return turn(nu, side) * times_exp(i, offset + w)
+    i, i_power, k, k_power = scaled_ik(nu, w)
+    return turn(nu, side) * times_exp(i, i_power, offset + w)
 
 
 def _k(nu: f64, z: complex128, offset: complex128) -> complex128:
     """K_ν(z) times e^`offset`, for ν of 0 or more and z ≠ 0."""
     if z.real >= 0.0:
-        i, k = scaled_ik(nu, z)
-        return times_exp(k, offset - z)
+        i, i_power, k, k_power = scaled_ik(nu, z)
+        return times_exp(k, k_power, offset - z)
     side = 1.0
     if z.imag < 0.0:
         side = -1.0
     w = -z
-    i, k = scaled_ik(nu, w)
-    return turn(nu, -side) * times_exp(k, offset - w) - complex(0.0, side * pi) * times_exp(
-        i, offset + w
-    )
+    i, i_power, k, k_power = scaled_ik(nu, w)
+    continued = turn(nu, -side) * times_exp(k, k_power, offset - w)
+    return continued - complex(0.0, side * pi) * times_exp(i, i_power, offset + w)
 
 
 def bessel_i_complex(v: f64, z: complex128, scaled: bool) -> complex128:
@@ -133,17 +132,17 @@ def _hankel(nu: f64, z: complex128, offset: complex128, kind: int) -> complex128
         side = -1.0
     if z.imag == 0.0:
         j, y = _real_axis(nu, z.real)
-        return times_exp(j + y * complex(0.0, side), offset)
+        return times_exp(j + y * complex(0.0, side), 0, offset)
     direct = z.imag >= 0.0
     if kind == 2:
         direct = z.imag < 0.0 or (z.imag == 0.0 and z.real >= 0.0)
     w = z * complex(0.0, -side)
     if not direct:
         w = -w
-    i, k = scaled_ik(nu, w)
-    value = times_exp(k, offset - w)
+    i, i_power, k, k_power = scaled_ik(nu, w)
+    value = times_exp(k, k_power, offset - w)
     if not direct:
-        value = turn(nu, side) * value + complex(0.0, side * pi) * times_exp(i, offset + w)
+        value = turn(nu, side) * value + complex(0.0, side * pi) * times_exp(i, i_power, offset + w)
     return complex(0.0, -2.0 * side / pi) * turn(nu / 2.0, -side) * value
 
 
@@ -151,7 +150,7 @@ def _j(nu: f64, z: complex128, offset: complex128) -> complex128:
     """J_ν(z) times e^`offset`, for ν of 0 or more and z ≠ 0."""
     if z.imag == 0.0:
         j, y = _real_axis(nu, z.real)
-        return times_exp(j, offset)
+        return times_exp(j, 0, offset)
     rotation = complex(1.0, 0.0)
     if z.real < 0.0:
         side = 1.0
@@ -163,15 +162,15 @@ def _j(nu: f64, z: complex128, offset: complex128) -> complex128:
     if z.imag < 0.0:
         side = -1.0
     w = z * complex(0.0, -side)
-    i, k = scaled_ik(nu, w)
-    return rotation * turn(nu / 2.0, side) * times_exp(i, offset + w)
+    i, i_power, k, k_power = scaled_ik(nu, w)
+    return rotation * turn(nu / 2.0, side) * times_exp(i, i_power, offset + w)
 
 
 def _y(nu: f64, z: complex128, offset: complex128) -> complex128:
     """Y_ν(z) times e^`offset`, for ν of 0 or more and z ≠ 0."""
     if z.imag == 0.0:
         j, y = _real_axis(nu, z.real)
-        return times_exp(y, offset)
+        return times_exp(y, 0, offset)
     j = _j(nu, z, offset)
     if z.imag >= 0.0:
         return (_hankel(nu, z, offset, 1) - j) * complex(0.0, -1.0)
@@ -230,6 +229,7 @@ def _hankel_any(v: f64, z: complex128, offset: complex128, kind: int) -> complex
     return turn(-v, -1.0) * value
 
 
+@elementwise
 def hankel1(v: f64, z: complex128) -> complex128:
     """The Hankel function of the first kind, H⁽¹⁾ᵥ(z) = Jᵥ(z) + i Yᵥ(z), as
     `scipy.special.hankel1`. It falls as e^(−Im z) above the real axis and grows below it. NaN at
@@ -244,6 +244,7 @@ def hankel1(v: f64, z: complex128) -> complex128:
     return _hankel_any(v, z, complex(0.0, 0.0), 1)
 
 
+@elementwise
 def hankel2(v: f64, z: complex128) -> complex128:
     """The Hankel function of the second kind, H⁽²⁾ᵥ(z) = Jᵥ(z) − i Yᵥ(z), as
     `scipy.special.hankel2`. It falls as e^(Im z) below the real axis and grows above it. NaN at
@@ -258,6 +259,7 @@ def hankel2(v: f64, z: complex128) -> complex128:
     return _hankel_any(v, z, complex(0.0, 0.0), 2)
 
 
+@elementwise
 def hankel1e(v: f64, z: complex128) -> complex128:
     """The exponentially scaled Hankel function of the first kind, H⁽¹⁾ᵥ(z) e^(−iz), as
     `scipy.special.hankel1e`, of size about √(2/(π|z|)) far from 0 in the upper half plane.
@@ -271,6 +273,7 @@ def hankel1e(v: f64, z: complex128) -> complex128:
     return _hankel_any(v, z, z * complex(0.0, -1.0), 1)
 
 
+@elementwise
 def hankel2e(v: f64, z: complex128) -> complex128:
     """The exponentially scaled Hankel function of the second kind, H⁽²⁾ᵥ(z) eⁱᶻ, as
     `scipy.special.hankel2e`, of size about √(2/(π|z|)) far from 0 in the lower half plane.

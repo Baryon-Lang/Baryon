@@ -6,14 +6,14 @@
 //! The work is Baryon code in the standard library's `<std>/frame_joins.byn` (decision
 //! 0038). Each row gets the number of its key the way a join numbers them, `first_rows`
 //! keeps the first row of each number, and `taken` copies every column at those rows. The
-//! frame is borrowed. Cost for `n` rows: `n log n` comparisons for each column compared,
-//! and one copy of the rows kept. A column of `str` is compared by the integers `text_codes`
-//! gives for its text, which is one more sort of that column.
+//! frame is borrowed. Cost: a few passes over each column compared, and one copy of the rows kept.
+//! A column of `str` is compared by the integers `text_numbers` of `<std>/frame_keys.byn` gives for
+//! its text.
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
-use mir::{Constant, ConstantValue, Operand, Place, Projection, Rvalue};
-use syntax::{NodeId, SyntaxKind};
+use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
 
 /// A column the library compares rows by, and the type of its elements.
@@ -38,6 +38,17 @@ impl<'db> Builder<'db> {
             .into_iter()
             .find(|&argument| self.tree.kind(argument) != SyntaxKind::Keyword)
             .or_else(|| self.keyword_of(node, "subset"));
+        // `df["a"].value_counts()` names its column before the method.
+        let counted = self
+            .tree
+            .child(node, Role::Function)
+            .and_then(|function| self.tree.child(function, Role::Value))
+            .filter(|&receiver| receiver != frame)
+            .and_then(|column| {
+                let named = self.tree.child(column, Role::Index);
+                named.or_else(|| self.tree.child(column, Role::Attribute))
+            });
+        let subset = subset.or(counted);
         let mut compared: Vec<u32> = Vec::new();
         match subset {
             Some(subset) => {
@@ -64,8 +75,8 @@ impl<'db> Builder<'db> {
                     keys.extend(self.optional_keys(&values, element, node)?);
                     continue;
                 }
-                TypeKind::Str => (self.text_codes(values, node)?, int),
-                TypeKind::Primitive(Primitive::Bool) => {
+                TypeKind::Str => (self.text_numbers(values, false, node)?, int),
+                TypeKind::Primitive(Primitive::Bool) | TypeKind::Struct(_) => {
                     (self.converted(values, column.element, int, node), int)
                 }
                 _ => (values, column.element),
@@ -83,24 +94,41 @@ impl<'db> Builder<'db> {
     /// function that picks the rows: the first of each set of rows that repeat, the last
     /// with `keep="last"`, or with `keep=False` only the rows that do not repeat.
     pub(crate) fn frame_distinct(&mut self, place: Place, frame: NodeId, node: NodeId) {
-        let Some((source, _, keys)) = self.compared_columns(frame, node) else {
+        let Some((source, rows)) = self.unrepeated_rows(frame, node) else {
             return;
         };
-        let Some(ids) = self.key_ids(&keys, node) else {
-            return;
-        };
+        self.each_column(place, frame, &source, ("taken", &Place::from(rows)), node);
+    }
+
+    /// The frame `frame` borrowed, and the rows that `drop_duplicates` keeps for the arguments of
+    /// the call `node`, which are dropped when its statement ends. `None` after a report.
+    fn unrepeated_rows(&mut self, frame: NodeId, node: NodeId) -> Option<(Place, Local)> {
+        let (source, _, keys) = self.compared_columns(frame, node)?;
+        let ids = self.key_ids(&keys, node)?;
         let kept = match self.keyword_of(node, "keep") {
             Some(keep) if self.tree.kind(keep) == SyntaxKind::False => "single_rows",
             Some(keep) if self.written_text(keep) == "last" => "last_rows",
             _ => "first_rows",
         };
         let positions = self.positions_type();
-        let arguments = vec![Place::from(ids)];
-        let Some(rows) = self.frame_call(kept, Vec::new(), arguments, positions, node) else {
+        let rows = self.frame_call(kept, Vec::new(), vec![ids], positions, node)?;
+        self.drop_later(rows);
+        Some((source, rows))
+    }
+
+    /// The call `node` of `duplicated` on the frame `frame`, into `place`: a mask of the rows that
+    /// `drop_duplicates` with the same arguments takes out.
+    pub(crate) fn frame_repeats(&mut self, place: Place, frame: NodeId, node: NodeId) {
+        let Some((source, rows)) = self.unrepeated_rows(frame, node) else {
             return;
         };
-        self.drop_later(rows);
-        self.each_column(place, frame, &source, ("taken", &Place::from(rows)), node);
+        let count = self.counted_rows(frame, &source, node);
+        let read = vec![Place::from(count), Place::from(rows)];
+        let mask = self.array_of(self.boolean_type());
+        let Some(made) = self.frame_call("other_rows", Vec::new(), read, mask, node) else {
+            return;
+        };
+        self.assign(place, Rvalue::Use(Operand::Move(Place::from(made))), node);
     }
 
     /// A method of the rank-1 array `array` that compares its elements, into `place`:
@@ -111,10 +139,10 @@ impl<'db> Builder<'db> {
     /// way `drop_duplicates` compares a frame's: its elements are numbered as keys,
     /// `first_rows` finds where each number first stands, and `taken` or `counted_values`
     /// gives the result; for integers `first_integers` finds the rows at once, and for floats
-    /// `first_floats`. Cost for `n` elements: a sort and four arrays of `n` integers, dropped
-    /// when the statement ends, or two passes for integers in a range of about `4n` and for
-    /// numbers with at most 65,536 distinct values. A text array is compared by the
-    /// integers `text_codes` gives for its text, one more sort, and copied with `text_taken`.
+    /// `first_floats`. Cost for `n` elements: two or three passes and arrays of `n` integers,
+    /// dropped when the statement ends, or a sort for numbers of which more than a quarter are
+    /// distinct. A text array is compared by the integers `text_numbers` gives for its text, and
+    /// copied with `text_taken`.
     pub(crate) fn array_compared(
         &mut self,
         place: Place,
@@ -136,13 +164,14 @@ impl<'db> Builder<'db> {
         // The elements as numbers the library compares: a text array as the integers for
         // its text, `bool` as 0 and 1, and any other number as it is.
         let (element, key, compared) = if self.is_text_array(array) {
-            let Some(codes) = self.text_codes(source.clone(), node) else {
+            let Some(codes) = self.text_numbers(source.clone(), false, node) else {
                 return;
             };
             (None, codes, int)
         } else if let &TypeKind::Array { element, .. } = self.ty(array).kind(self.db) {
             let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
-            let compared = if flag { int } else { element };
+            let counted = flag || self.dated(element).is_some();
+            let compared = if counted { int } else { element };
             let key = self.converted(source.clone(), element, compared, node);
             (Some(element), key, compared)
         } else {
@@ -158,7 +187,7 @@ impl<'db> Builder<'db> {
         } else {
             self.key_ids(&[(key.clone(), compared)], node)
                 .and_then(|ids| {
-                    let arguments = vec![Place::from(ids)];
+                    let arguments = vec![ids];
                     self.frame_call("first_rows", Vec::new(), arguments, positions, node)
                 })
         };
@@ -200,7 +229,7 @@ impl<'db> Builder<'db> {
             return;
         };
         let positions = self.positions_type();
-        let arguments = vec![Place::from(ids)];
+        let arguments = vec![ids];
         let Some(rows) = self.frame_call("first_rows", Vec::new(), arguments, positions, node)
         else {
             return;

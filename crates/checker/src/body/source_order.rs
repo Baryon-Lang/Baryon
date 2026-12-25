@@ -13,7 +13,7 @@
 
 use super::Body;
 use syntax::NodeId;
-use types::Type;
+use types::{Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The type of `node`. `expected` is the type the context needs, which gives a number
@@ -34,6 +34,10 @@ impl<'db> Body<'db> {
         self.typed.units.remove(&types::Key(node));
         let ty = self.untracked_expression(node, expected);
         self.typed.expressions.insert(types::Key(node), ty);
+        let text = expected.is_some_and(|needed| matches!(needed.kind(self.db), TypeKind::Str));
+        if self.iterables.contains(&node) && !text {
+            return self.taken_as_list(node, ty);
+        }
         ty
     }
 

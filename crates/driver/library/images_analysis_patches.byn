@@ -1,0 +1,294 @@
+"""Noise taken out by like patches, for the `images.analysis` module (roadmap 4.8.51): scikit-image
+0.26.0's `denoise_nl_means`, the non-local means of Buades, Coll and Morel ("A non-local algorithm
+for image denoising", Computer Vision and Pattern Recognition, 2005). Each pixel becomes the mean
+of the pixels about it whose surroundings look like its own.
+
+The fast form compares the picture with a shifted copy of itself, one shift after another, so that
+the sums over a patch are shared with its neighbours (Darbon and others, "Fast nonlocal filtering
+applied to electron cryomicroscopy", International Symposium on Biomedical Imaging, 2008).
+
+Internal to the standard library: `images.analysis` re-exports the public name. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp, inf
+
+from images_analysis_levels import checked_pixels, img_as_float
+
+# How far apart two patches may be before one says nothing about the other.
+_FURTHEST: Final = 5.0
+
+# How many rows are worked on at a time by one core.
+_STRIP: Final = 48
+
+
+class _Search(Struct):
+    """What `denoise_nl_means` was asked for."""
+
+    reach: int  # how many pixels a patch goes past its middle
+    distance: int  # how many pixels away like patches are looked for
+    cutoff: f64  # how unlike two patches may be
+    noise: f64  # what noise alone adds to a squared difference
+    fast: bool
+
+
+def _powers() -> Array[f64, 1]:
+    """2 to the power of -1022 up to -1, for `_likeness`."""
+    result: Array[f64, 1] = Array.zeros(1022)
+    for k in range(1022):
+        result[k] = 2.0 ** f64(k - 1022)
+    return result
+
+
+def _likeness(distance: f64, powers: Array[f64, 1]) -> f64:
+    """About e to the power of `-distance`, for one from 0 to 700: straight lines between the powers
+    of 2, as scikit-image has it (Schraudolph, "A fast, compact approximation of the exponential
+    function", Neural Computation 11, 1999)."""
+    # Units of 1 part in 2 to the power of 20, from the power -1022 on.
+    place = 1022 * 1048576 - 60801 - int(1512775.3951951857 * distance)
+    return (1.0 + f64(place % 1048576) / 1048576.0) * powers[place // 1048576]
+
+
+def _mirrored(place: int, size: int) -> int:
+    """The pixel that stands for `place` on an axis of `size` pixels, mirrored at its first and
+    last one."""
+    if size == 1:
+        return 0
+    around = place % (2 * size - 2)
+    return around if around < size else 2 * size - 2 - around
+
+
+def _padded(image: Array[f64, 3], margin: int) -> Array[f64, 3]:
+    """`image` with `margin` mirrored pixels on each side, its channels on the first axis."""
+    rows, columns, channels = image.shape
+    result: Array[f64, 3] = Array.zeros((channels, rows + 2 * margin, columns + 2 * margin))
+    for c in range(channels):
+        for i in range(rows + 2 * margin):
+            row = _mirrored(i - margin, rows)
+            for j in range(columns + 2 * margin):
+                result[c, i, j] = image[row, _mirrored(j - margin, columns), c]
+    return result
+
+
+def _strip(
+    planes: Array[f64, 3], first: int, last: int, columns: int, search: _Search,
+    powers: Array[f64, 1],
+) -> Array[f64, 3]:
+    """The rows from `first` to `last` of the result, a picture of `_STRIP` rows for each channel.
+    `planes` is the picture with a margin of the patch and the distance together. As in
+    scikit-image, the first row and column of each patch are left out here, though its size counts
+    them."""
+    channels = planes.shape[0]
+    noise = f64(channels) * search.noise
+    margin = search.reach + search.distance
+    side = 2 * search.reach
+    result: Array[f64, 3] = Array.zeros((channels, _STRIP, columns))
+    weights: Array[f64, 2] = Array.zeros((last - first, columns))
+    # The squared differences of the last rows, their sums down a patch and over it, and what the
+    # pixels of a row weigh.
+    squares: Array[f64, 2] = Array.zeros((side, columns + 2 * margin))
+    sums: Array[f64, 1] = Array.zeros(columns + 2 * margin)
+    apart_by: Array[f64, 1] = Array.zeros(columns + 2 * margin)
+    row_weights: Array[f64, 1] = Array.zeros(columns + 2 * margin)
+    for down in range(-search.distance, search.distance + 1):
+        for along in range(search.distance + 1):
+            # Each pair of patches is met once here, and counts for the pixels of both; those of
+            # one column are met from both ends.
+            share = 0.5 if along == 0 else 1.0
+            left = search.distance - along
+            right = margin + columns + search.reach
+            sums.fill(0.0)
+            squares.fill(0.0)
+            low = min(first, first - down)
+            high = max(last, last - down)
+            for step in range(high - low + side - 1):
+                i = low + step + search.distance + 1  # with the margin, from the second row
+                slot = step % side
+                for j in range(left, right):
+                    sums[j] -= squares[slot, j]
+                    squares[slot, j] = -noise
+                for c in range(channels):
+                    for j in range(left, right):
+                        apart = planes[c, i, j] - planes[c, i + down, j + along]
+                        squares[slot, j] += apart * apart
+                for j in range(left, right):
+                    sums[j] += squares[slot, j]
+                row = low + step - side + 1
+                if row < low:
+                    continue
+                here = row >= first and row < last
+                there = row + down >= first and row + down < last
+                if not here and not there:
+                    continue
+                apart_by.fill(0.0)
+                for k in range(1 - search.reach, search.reach + 1):
+                    for j in range(margin - along, margin + columns):
+                        apart_by[j] += sums[j + k]
+                for j in range(margin - along, margin + columns):
+                    distance = max(apart_by[j], 0.0) / search.cutoff
+                    row_weights[j] = 0.0
+                    if distance <= _FURTHEST:
+                        row_weights[j] = share * _likeness(distance, powers)
+                if here:
+                    for j in range(columns):
+                        weights[row - first, j] += row_weights[margin + j]
+                    for c in range(channels):
+                        for j in range(columns):
+                            other = planes[c, margin + row + down, margin + j + along]
+                            result[c, row - first, j] += row_weights[margin + j] * other
+                if there:
+                    for j in range(columns):
+                        weights[row + down - first, j] += row_weights[margin + j - along]
+                    for c in range(channels):
+                        for j in range(columns):
+                            other = planes[c, margin + row, margin + j - along]
+                            weight = row_weights[margin + j - along]
+                            result[c, row + down - first, j] += weight * other
+    for c in range(channels):
+        for i in range(last - first):
+            for j in range(columns):
+                result[c, i, j] = result[c, i, j] / weights[i, j]
+    return result
+
+
+def _bell(search: _Search, channels: int) -> Array[f64, 2]:
+    """What each pixel of a patch counts for in the slow form: more near its middle."""
+    side = 2 * search.reach + 1
+    spread = f64(side - 1) / 4.0
+    result: Array[f64, 2] = Array.zeros((side, side))
+    for i in range(side):
+        for j in range(side):
+            square = f64((i - search.reach) ** 2 + (j - search.reach) ** 2)
+            result[i, j] = exp(-square / (2.0 * spread * spread))
+    return result / (f64(channels) * result.sum() * search.cutoff)
+
+
+def _row_distance(
+    here: Array[f64, 1], there: Array[f64, 1], bell: Array[f64, 1], noise: f64,
+) -> f64:
+    """What one row of two patches adds to the distance between them."""
+    total = 0.0
+    for j in range(len(bell)):
+        apart = here[j] - there[j]
+        total += bell[j] * (apart * apart - noise)
+    return total
+
+
+def _patch_weight(
+    planes: Array[f64, 3], bell: Array[f64, 2], here: tuple[int, int], there: tuple[int, int],
+    noise: f64, powers: Array[f64, 1],
+) -> f64:
+    """How alike the patches are whose first pixels are `here` and `there`."""
+    side = bell.shape[0]
+    distance = 0.0
+    for i in range(side):
+        if distance > _FURTHEST:
+            return 0.0
+        for c in range(planes.shape[0]):
+            distance += _row_distance(
+                planes[c, here[0] + i, here[1]:here[1] + side],
+                planes[c, there[0] + i, there[1]:there[1] + side], bell[i, :], noise,
+            )
+    return _likeness(max(distance, 0.0), powers) if distance <= 700.0 else 0.0
+
+
+def _means(image: Array[f64, 3], search: _Search) -> Array[f64, 3]:
+    """`denoise_nl_means` of a picture ready for it."""
+    rows, columns, channels = image.shape
+    powers = _powers()
+    result: Array[f64, 3] = Array.zeros((rows, columns, channels))
+    if search.fast:
+        padded = _padded(image, search.reach + search.distance)
+        strips = (rows + _STRIP - 1) // _STRIP
+        parts: Array[f64, 4] = Array.zeros((strips, channels, _STRIP, columns))
+        for strip in prange(strips):
+            first = strip * _STRIP
+            last = min(first + _STRIP, rows)
+            parts[strip, :, :, :] = _strip(padded, first, last, columns, search, powers)
+        for i in prange(rows):
+            for j in range(columns):
+                for c in range(channels):
+                    result[i, j, c] = parts[i // _STRIP, c, i % _STRIP, j]
+        return result
+    planes = _padded(image, search.reach)
+    bell = _bell(search, channels)
+    reach = search.reach
+    for i in prange(rows):
+        for j in range(columns):
+            total = 0.0
+            for row in range(max(i - search.distance, 0), min(i + search.distance + 1, rows)):
+                for column in range(
+                    max(j - search.distance, 0), min(j + search.distance + 1, columns),
+                ):
+                    weight = _patch_weight(
+                        planes, bell, (i, j), (row, column), search.noise, powers,
+                    )
+                    if weight > 0.0:
+                        total += weight
+                        for c in range(channels):
+                            result[i, j, c] += weight * planes[c, row + reach, column + reach]
+            for c in range(channels):
+                result[i, j, c] = result[i, j, c] / total
+    return result
+
+
+def denoise_nl_means(
+    image: Array[f64, 3], patch_size: int = 7, patch_distance: int = 11, h: f64 = 0.1,
+    fast_mode: bool = True, sigma: f64 = 0.0,
+) -> Raises[Array[f64, 3], ValueError]:
+    """A colour picture with its noise taken out and its texture kept: each pixel becomes the mean
+    of those up to `patch_distance` pixels away, each weighted by how alike the squares of
+    `patch_size` pixels about the two are. A larger `h` counts less alike ones too; about the
+    noise's standard deviation is a good start, or 0.6 to 0.8 times it when `sigma` gives that
+    deviation (see `estimate_sigma`). Without `fast_mode` the middle of a square counts for more,
+    which is slower and a little better. Raises `ValueError` for a picture without a pixel, NaN,
+    infinity and settings that make no sense. Cost: one pass over the picture for each of the
+    `(2 * patch_distance + 1) ** 2 / 2` shifts; without `fast_mode` `patch_size ** 2` times as
+    much."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if image.shape[2] < 1:
+        raise ValueError("the image has no channels")
+    if not (image.min() > -inf and image.max() < inf):
+        raise ValueError("the image must hold finite numbers")
+    if patch_size < 2 or patch_size > 1000 or patch_distance < 0 or patch_distance > 1000:
+        raise ValueError("patch_size must be from 2 to 1000, and patch_distance from 0 to 1000")
+    if not (h >= 1.0e-100 and h <= 1.0e100):
+        raise ValueError(f"h must be a number above 0, not {h}")
+    if not (sigma >= 0.0 and sigma <= 1.0e100):
+        raise ValueError(f"sigma must be 0 or more, not {sigma}")
+    reach = patch_size // 2  # an even size counts as the next odd one
+    side = f64(2 * reach + 1)
+    cutoff = f64(image.shape[2]) * h * h * side * side if fast_mode else h * h
+    search = _Search(
+        reach=reach, distance=patch_distance, cutoff=cutoff, noise=2.0 * sigma * sigma,
+        fast=fast_mode,
+    )
+    return _means(image, search)
+
+
+def denoise_nl_means(
+    image: Array[u8, 3], patch_size: int = 7, patch_distance: int = 11, h: f64 = 0.1,
+    fast_mode: bool = True, sigma: f64 = 0.0,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture of bytes, as brightness from 0 to 1."""
+    return denoise_nl_means(img_as_float(image), patch_size, patch_distance, h, fast_mode, sigma)
+
+
+def denoise_nl_means(
+    image: Array[f64, 2], patch_size: int = 7, patch_distance: int = 11, h: f64 = 0.1,
+    fast_mode: bool = True, sigma: f64 = 0.0,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a grey picture."""
+    channel: Array[f64, 3] = Array.zeros((image.shape[0], image.shape[1], 1))
+    channel[:, :, 0] = image
+    result = denoise_nl_means(channel, patch_size, patch_distance, h, fast_mode, sigma)
+    return result[:, :, 0].copy()
+
+
+def denoise_nl_means(
+    image: Array[u8, 2], patch_size: int = 7, patch_distance: int = 11, h: f64 = 0.1,
+    fast_mode: bool = True, sigma: f64 = 0.0,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a grey picture of bytes, as brightness from 0 to 1."""
+    return denoise_nl_means(img_as_float(image), patch_size, patch_distance, h, fast_mode, sigma)

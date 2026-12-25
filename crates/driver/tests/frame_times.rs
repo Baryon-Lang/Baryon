@@ -64,7 +64,7 @@ const FRAMES_REPORTED: &str = r#"error: a column of a `DataFrame` cannot hold `T
    |
 20 | def changes(shots: InOut[DataFrame[Shot]], kinds: DataFrame[Kind], gap: DataFrame[Gap]):
    |                                                                                   ^^^ the field `when` would be such a column
-   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `Time`s or `SkyCoord`s, which may not
+   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `datetime`s, `timedelta`s, `Time`s or `SkyCoord`s, which may not
 
 error: expected `Time[Array[f64, 1]]`, found `Array[f64, 1]`
   --> main.byn:21:18
@@ -119,7 +119,7 @@ error: `>` cannot compare `Time[Array[f64, 1]]` and `f64`
    |
 28 |     print(shots[shots.when > 2460000.5])
    |                           ^^^^^^^^^^^^ no such operation
-   = note: `Time[Array[f64, 1]]` defines no `__gt__` that takes `f64`
+   = note: a time compares with another time, such as `Time("2026-01-01")` or `Time(2461041.5, format="jd")`
 
 error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `bool`
   --> main.byn:28:17

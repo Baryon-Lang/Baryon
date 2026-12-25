@@ -136,13 +136,16 @@ for real numbers, with Python's names:
 
 | Kind | Functions |
 | --- | --- |
-| Powers and roots | `sqrt(x)`, `cbrt(x)`, `pow(x, y)`, `hypot(x, y)` |
+| Powers and roots | `sqrt(x)`, `cbrt(x)`, `pow(x, y)`, [`hypot(x, y)`](#distances-and-sums-of-products) |
 | Exponentials and logarithms | `exp(x)`, `exp2(x)`, `expm1(x)`, `log(x)`, `log(x, base)`, `log2(x)`, `log10(x)`, `log1p(x)` |
 | Trigonometry, in radians | `sin(x)`, `cos(x)`, `tan(x)`, `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)`, `degrees(x)`, `radians(x)` |
 | Hyperbolic functions | `sinh(x)`, `cosh(x)`, `tanh(x)`, `asinh(x)`, `acosh(x)`, `atanh(x)` |
 | Special functions | `erf(x)`, `erfc(x)`, `gamma(x)`, `lgamma(x)` |
 | Sign, remainder and fused multiply-add | `fabs(x)`, `copysign(x, y)`, `fmod(x, y)`, `fma(x, y, z)` |
 | Rounding to an `int` | `floor(x)`, `ceil(x)`, `trunc(x)` |
+| [Whole numbers](#whole-numbers) | `gcd(a, b)`, `lcm(a, b)`, `factorial(n)`, `comb(n, k)`, `perm(n, k)`, `isqrt(n)`, and `prod(values)` |
+| [Parts of a float](#parts-of-a-float) | `frexp(x)`, `ldexp(m, e)`, `modf(x)`, `ulp(x)`, `nextafter(x, y)`, `remainder(x, y)` |
+| [Points and lists](#distances-and-sums-of-products) | `hypot(x, y, z)`, `dist(p, q)`, `sumprod(p, q)` |
 | Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)`, [`isclose(a, b)`](#nearly-equal-numbers) |
 
 `expm1(x)` and `log1p(x)` stay accurate when `x` is close to zero, where `exp(x) - 1` and
@@ -150,8 +153,75 @@ for real numbers, with Python's names:
 sign of `x`, as C's does, where `x % y` takes the sign of `y`, as Python's does: `fmod(-7.5, 2.0)`
 is `-1.5` and `-7.5 % 2.0` is `0.5`. `lgamma` is safe to call from a `prange` loop.
 
-The functions of integers alone, such as `gcd`, `factorial` and `isqrt`, and `prod` come later
-in the standard library (roadmap 1.13).
+### Whole numbers
+
+`gcd` and `lcm` take two to four `int`s. `factorial(n)`, `comb(n, k)` (choices of `k` of `n` things)
+and `perm(n, k)` (choices in order) count exactly, and `isqrt(n)` is the square root rounded down,
+right where `int(sqrt(n))` may be one off (roadmap 1.7.122):
+
+```python
+import math
+
+
+def main():
+    print(math.gcd(1920, 1080), math.comb(52, 5), math.factorial(20))   # 120 2598960 2432902008176640000
+    print(math.isqrt(10**16 - 1), math.prod([2, 3, 7]))                 # 99999999 42
+```
+
+An `int` has 64 bits, so a result past 9223372036854775807 panics, in a `--release` build too, where
+Python's grows: 20 is the largest `n` whose factorial fits, and `gamma(n + 1.0)` is near it above
+that. A negative argument panics where Python raises `ValueError`. `math.prod` takes a list of
+`int`s or floats, with `start=`; an array has the method `a.prod()`.
+
+### Parts of a float
+
+A float is a number from 0.5 up to 1, its *mantissa*, times a power of two. These functions take it
+apart, step from one float to the next, and give the same bits as Python's (roadmap 1.7.151):
+
+| Call | Gives |
+| --- | --- |
+| `frexp(x)` | `(m, e)`, a float and an `int`, with `x == m * 2**e` |
+| `ldexp(m, e)` | `m * 2**e`, rounded once; an infinity where Python raises `OverflowError` |
+| `modf(x)` | The part of `x` after the point and the part before it, both floats with the sign of `x` |
+| `ulp(x)` | The value of the last binary digit of `x`: the gap to the next larger float |
+| `nextafter(x, y)`, `nextafter(x, y, steps=n)` | The next float from `x` on the way to `y`, or the one `n` floats on, never past `y` |
+| `remainder(x, y)` | What is left of `x` after the nearest whole number of `y`s, so from `-y / 2` to `y / 2`; NaN where Python raises `ValueError` |
+
+```python
+from math import frexp, nextafter, remainder, ulp
+
+
+def main():
+    print(frexp(10.0), ulp(1.0))          # (0.625, 4) 2.220446049250313e-16
+    print(nextafter(1.0, 2.0))            # 1.0000000000000002
+    print(remainder(350.0, 360.0))        # -10.0
+```
+
+They take one `f64` at a time, not an array, and only a call uses them: they cannot be passed as
+functions yet.
+
+### Distances and sums of products
+
+`hypot` takes two to four numbers, and `dist(p, q)` two points with any number of coordinates, each
+a list or a tuple, all `int`s or all floats. Neither overflows on the way to a result that fits.
+`sumprod(p, q)` adds the products of two lists of `int`s or of floats of one length. The floats' sum
+is kept in three floats, as Python's is, so large products that cancel leave the small ones whole;
+it takes about 4 ns an item. `a @ b` of two arrays is faster and adds plainly.
+
+```python
+from math import dist, hypot, sumprod
+
+
+def main():
+    print(hypot(1.0, 2.0, 2.0), dist((1.0, 1.0), (4.0, 5.0)))         # 3.0 5.0
+    print(sumprod([3, 2, 5], [10, 20, 30]))                           # 220
+    print(sumprod([1e16, 1.0, -1e16], [1.0, 1.0, 1.0]))               # 1.0
+```
+
+Points or lists of different lengths panic, where Python raises `ValueError`, and so does a sum of
+`int`s past 64 bits, in a `--release` build too.
+
+### Constants, precision and arrays
 
 The constants `pi`, `e`, `tau`, `inf` and `nan` are each an `f64` with Python's value.
 
@@ -205,11 +275,14 @@ def cells(x: Array[f64, 1], width: f64) -> Array[int, 1]:
     return floor(x / width)
 ```
 
-The result's element type is what the function gives for one element: `sin` of an
-`Array[f32, 1]` is an `Array[f32, 1]`, `sqrt` of an `Array[int, 1]` an `Array[f64, 1]`, `floor`
-of floats an array of `int`s, where NumPy's gives floats, and `isnan` an array of `bool`s. The
-result is `Fixed` when every array argument is `Fixed`. Shapes that do not broadcast panic when
-the line runs, or are a compile error for `Fixed` arrays.
+The result's element type is what the function gives for one element: `sin` of an `Array[f32, 1]` is
+an `Array[f32, 1]`, `sqrt` of an `Array[int, 1]` an `Array[f64, 1]`, and `isnan` an array of
+`bool`s. `floor`, `ceil` and `trunc` give an array of `int`s, whether they read floats or integers,
+where NumPy keeps the type it reads. Integers of 8 and 16 bits give an `f64` too, where NumPy gives
+a `float16` or a `float32` with fewer digits. `pow` and `fmod` of integers also give an `f64`, as
+Python's `math` does, which rounds past 2⁵³; `a ** b` and `a % b` stay whole. The result is `Fixed`
+when every array argument is `Fixed`. Shapes that do not broadcast panic when the line runs, or are
+a compile error for `Fixed` arrays.
 
 Cost: a call is part of the expression it is in, as `+` is, so `2.0 * sin(t / period) *
 exp(-t) + 1.0` runs as one loop over `t` that writes only the result, with no array built for
@@ -261,8 +334,7 @@ def main():
 - **For now** `sum` and `mean` take an `Array` of rank 1 or 2, with no arguments. Along an axis, take
   each part: `z.real.sum(axis=0)`. A real array has no `real` or `imag`.
 
-`fma` does not take arrays yet, nor do `floor`, `ceil` and `trunc` of integers other than `int`: each
-is a compile error that says so.
+`fma` does not take arrays yet: that is a compile error that says so.
 
 The standard library marks other functions of numbers the same way, with `@elementwise` before the
 `def`, so they take arrays by the same rules: the [special-function
@@ -334,9 +406,10 @@ the [study](../design/correctly-rounded-maths-study.md).
 
 ### In loops
 
-A loop that takes `exp`, `sin`, `cos` or a power (`x ** y` or `math.pow`) of an `f64`, and calls
-nothing but mathematical functions, runs eight iterations at a time in a release build
-(`baryon build --release`), over `range` or `prange`:
+A loop that takes `exp`, `log`, `log2`, `log10`, `sin`, `cos`, `asin`, `atan`, `atan2`, `hypot` or
+a power (`x ** y` or `math.pow`) of an `f64`, and calls nothing but mathematical functions, runs
+eight iterations at a time in a release build (`baryon build --release`), over `range` or `prange`.
+So does an expression on whole arrays, such as `-2.5 * log10(flux) + 25.0`:
 
 ```python
 import math
@@ -352,9 +425,11 @@ def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
 
 Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
 bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
-an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 1.8 and 5.0,
-both of one angle 3.2 and 7.8, and a power 7.5 and 13 to 19. On an x86-64 processor without AVX2
-and fused multiply-add, those from before 2013, the loop takes as long as the calls.
+an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a logarithm 2.2 and 4.4, a `sin`
+or a `cos` 1.8 and 5.0, both of one angle 3.2 and 7.8, a power 7.5 and 13 to 19, an `asin` 4.7 and
+8 to 10, an `atan` 3.9 and 11, an `atan2` 4.2 and 13, and a `hypot` 1.8 and 5.9. On an x86-64
+processor without AVX2 and fused multiply-add, those from before 2013, the loop takes as long as the
+calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
 only for the elements that pass. It makes eight at a time where the loop calls nothing but
@@ -535,7 +610,7 @@ array as long as `x`. With `period=`, `xp` is also sorted into a copy.
 ## Fitting a polynomial
 
 ```python
-def polyfit(x: Array[f64, 1], y: Array[f64, 1], deg: int, rcond: f64 | None = None, w: Array[f64, 1] | None = None) -> Raises[Array[f64, 1], LinAlgError]: ...
+def polyfit(x: Array[f64, 1], y: Array[f64, 1], deg: int, rcond: f64 | None = None, *, w: Array[f64, 1] | None = None) -> Raises[Array[f64, 1], LinAlgError]: ...
 def polyval(p: Array[f64, 1], x: Array[f64, 1]) -> Array[f64, 1]: ...
 def polyval(p: Array[f64, 1], x: f64) -> f64: ...
 ```
@@ -576,12 +651,15 @@ prints
   infinity or a NaN, or a power of `x` passes the largest `f64`. A NaN in `y` gives NaN coefficients.
 - `x` and `y` of different lengths, no points, or a degree below 0 panic with NumPy's message where
   NumPy raises an exception.
+- `Array.polyfit(x, y, deg, cov=True)` gives a pair, the coefficients and their covariance matrix,
+  so `sqrt(Array.diag(cov))` holds the standard errors. As in NumPy it is scaled by how far the
+  points lie from the curve, and it needs more points than coefficients.
 - Whole numbers are converted first: `Array.polyfit(Array.arange(5).astype(f64), y, 1)`.
 
 Differences from NumPy: `y` is one set of measured values, not a matrix of several, and there is no
-`full` or `cov`; [`curve_fit`](optimize.md) gives the covariance of what it fits. The warning is a
-`RuntimeWarning`, the parent of NumPy's `RankWarning`. The coefficients agree with NumPy's to the
-accuracy of the problem, not to the bit; `polyval` has NumPy's bits.
+`full`, so `w`, which follows it, is passed by name only. The warning is a `RuntimeWarning`, the
+parent of NumPy's `RankWarning`. The coefficients agree with NumPy's to the accuracy of the
+problem, not to the bit; `polyval` has NumPy's bits.
 
 Cost: about `2 * len(x) * (deg + 2)**2` multiply-adds: a cubic through a million points takes 0.06 s
 on one core, where NumPy takes 0.17 s.

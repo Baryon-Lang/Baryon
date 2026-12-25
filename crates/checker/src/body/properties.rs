@@ -14,7 +14,7 @@ use super::exclusive::Passed;
 use super::operator_methods::Operand;
 use super::relations;
 use crate::embed::{self, Lookup, Own};
-use crate::properties::is_property;
+use crate::properties::{copied_field, is_property};
 use database::{Definition, File};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Declaration, Item, Key, Mode, Type, TypeKind};
@@ -71,10 +71,14 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `node` is `value.name` where the name is a property of the struct `value` is, or
-    /// is a `Card`'s `value`, or `real` or `imag` of an array of complex numbers.
+    /// is a `Card`'s `value`, `real` or `imag` of an array of complex numbers, or a part of a
+    /// column of dates, `df.when.dt.month`.
     pub(super) fn is_property_read(&self, node: NodeId) -> bool {
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return false;
+        }
+        if self.follows_dt(node) {
+            return true;
         }
         let Some((ty, wanted)) = self.attribute_read(node) else {
             return false;
@@ -122,6 +126,9 @@ impl<'db> Body<'db> {
     pub(super) fn property_value_changed(&mut self, node: NodeId) -> bool {
         let mut place = node;
         while !self.is_property_read(place) {
+            if let Some(quantity) = self.numbers_of(place) {
+                return self.quantity_value_changed(node, place, quantity);
+            }
             let steps = matches!(
                 self.tree.kind(place),
                 SyntaxKind::Attribute | SyntaxKind::Subscript
@@ -133,10 +140,74 @@ impl<'db> Body<'db> {
         }
         let read = self.tree.text(place, self.text);
         let message = format!("`{read}` is a property, so a change to what it gives would be lost");
-        let hint = format!("name the value first, `value = {read}`, then change `value`");
+        let hint = match self.copied_field(place) {
+            Some(field) => format!("change `{field}`, which it copies"),
+            None => format!("name the value first, `value = {read}`, then change `value`"),
+        };
         self.lowerer
             .error(node, &message, "a new value on every read", Some(&hint));
         true
+    }
+
+    /// The quantity `q` when `node` is its `q.value` or `q.to_value(unit)`. An `Angle`, or another
+    /// class of the library that stands for a quantity, counts for `to_value` alone: its `value` is
+    /// its own field, so a change to that is kept.
+    fn numbers_of(&self, node: NodeId) -> Option<NodeId> {
+        let (attribute, wanted) = match self.tree.kind(node) {
+            SyntaxKind::Call => (self.tree.child(node, Role::Function)?, "to_value"),
+            _ => (node, "value"),
+        };
+        let (ty, name) = self.attribute_read(attribute)?;
+        // `angle.to_value(unit)` reads the quantity a library's class stands for at
+        // `angle.to_value` (the `standing` module).
+        let stands = self.typed.expression(attribute);
+        let ty = stands.filter(|_| wanted == "to_value").unwrap_or(ty);
+        let quantity = matches!(ty.kind(self.db), TypeKind::Quantity { .. });
+        (quantity && name == wanted).then(|| self.tree.child(attribute, Role::Value))?
+    }
+
+    /// Reports the place `node`, changed though it is `place`, the number or the numbers of
+    /// `quantity`, or part of them, as in `q.value[0] = 9.0`, and returns `true`. They are a copy
+    /// without the unit, so the change would be lost, where the array `AstroPy` gives shares its
+    /// numbers with the quantity.
+    fn quantity_value_changed(&mut self, node: NodeId, place: NodeId, quantity: NodeId) -> bool {
+        let read = self.tree.text(place, self.text);
+        let message = format!("`{read}` is a copy, so a change to it would be lost");
+        let named = format!("name the copy first, `value = {read}`");
+        let array =
+            (self.typed.expression(quantity)).is_some_and(|ty| self.unit_view(ty).1.is_some());
+        let hint = if array {
+            let quantity = self.tree.text(quantity, self.text);
+            format!(
+                "change `{quantity}` itself, with a value that has a unit, as in \
+                 `{quantity}[0] = 9.0 * u.m`, or {named}"
+            )
+        } else {
+            named
+        };
+        self.lowerer
+            .error(node, &message, "a new value on every read", Some(&hint));
+        true
+    }
+
+    /// The field the property read `node` gives a copy of, as the program would write it:
+    /// `ccd.meta` for `ccd.header`, whose body is `return self.meta.copy()`. The change belongs
+    /// there, and a named copy would lose it too (roadmap 4.2.19.30). `None` for any other place.
+    fn copied_field(&self, node: NodeId) -> Option<String> {
+        let (ty, wanted) = self.attribute_read(node)?;
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return None;
+        };
+        let Lookup::Found {
+            member: Own::Method { item, .. },
+            ..
+        } = embed::lookup(self.db, self.lowerer.package, nominal, wanted)
+        else {
+            return None;
+        };
+        let field = copied_field(self.db, item)?;
+        let value = self.tree.child(node, Role::Value)?;
+        Some(format!("{}.{field}", self.tree.text(value, self.text)))
     }
 
     /// Reports the place `node` when it is a property, as in `t.jd = 2.0`, and returns
@@ -145,14 +216,20 @@ impl<'db> Body<'db> {
         let property = self.is_property_read(node);
         if property {
             let read = self.attribute_read(node);
-            let hint = if read.is_some_and(|(ty, _)| matches!(ty.kind(self.db), TypeKind::Enum(_)))
-            {
+            let copied = self
+                .copied_field(node)
+                .map(|field| format!("assign `{field}`, which it copies"));
+            let hint = if let Some(hint) = copied.as_deref() {
+                hint
+            } else if read.is_some_and(|(ty, _)| matches!(ty.kind(self.db), TypeKind::Enum(_))) {
                 // An enum has no other property, and a struct's type is a struct.
                 "assign another member to the variable; a member's name and value are written in its class"
             } else if read.is_some_and(|(ty, name)| name == "data" && self.is_hdu(ty)) {
                 "an HDU's `data` is read on each use; change a named array, then set `hdu.data` to it"
             } else if read.is_some_and(|(ty, name)| self.is_complex_array_part(ty, name)) {
                 "each read gives a new array; build a complex one: `z = x + 1j * z.imag`"
+            } else if self.follows_dt(node) {
+                "each read gives a new array; build the dates anew and assign the whole column"
             } else {
                 "assign the fields it is computed from; a property has no setter"
             };

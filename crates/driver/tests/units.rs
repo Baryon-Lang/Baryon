@@ -173,13 +173,14 @@ error: `==` cannot compare `Quantity[f64, km]` and `f64`
    |
 11 |     print(d == 2.0)
    |            ^^^^^^^ not two quantities
-   = note: two quantities of one kind compare; a unit's own value does not
+   = note: two quantities of one kind compare, and two units with `==` or `!=`
 
 error: `x` has type `f64`, found `Quantity[f64, km]`
   --> main.byn:12:17
    |
 12 |     print(plain(d))
-   |                 ^ type `Quantity[f64, km]`"
+   |                 ^ type `Quantity[f64, km]`
+   = note: `d.value` is the number alone, in `km`; `.to_value(...)` gives it in a unit you name"
     );
 }
 
@@ -349,6 +350,94 @@ error: a quantity's `value` and `unit` cannot be assigned
     );
 }
 
+/// A change to part of `q.value` or `q.to_value(unit)`, or to either through a method or a call,
+/// would be lost with the copy, so it is reported, for an `Angle` too; a copy that has a name may
+/// change.
+#[test]
+fn a_change_to_a_copy_of_the_numbers_is_reported() {
+    let program = r"
+import units as u
+from astrobaryon.coordinates import Angle
+
+
+def fill(numbers: InOut[Array[f64, 1]]):
+    numbers[0] = 1.0
+
+
+def grow(number: InOut[f64]):
+    number += 1.0
+
+
+def main():
+    q = Array([1.0, 2.0]) * u.m
+    q.value[0] = 9.0
+    q.value[:] *= 2.0
+    q.to_value(u.km)[0] = 9.0
+    q.value.fill(0.0)
+    fill(q.value)
+    d = 3.0 * u.m
+    grow(d.value)
+    turn = Angle(q.value * u.deg)
+    turn.to_value(u.deg)[0] = 6.0
+    numbers = q.value
+    numbers[0] = 9.0
+    number = d.value
+    number += 1.0
+    q[0] = 9.0 * u.m
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `q.value` is a copy, so a change to it would be lost
+  --> main.byn:15:5
+   |
+15 |     q.value[0] = 9.0
+   |     ^^^^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the copy first, `value = q.value`
+
+error: `q.value` is a copy, so a change to it would be lost
+  --> main.byn:16:5
+   |
+16 |     q.value[:] *= 2.0
+   |     ^^^^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the copy first, `value = q.value`
+
+error: `q.to_value(u.km)` is a copy, so a change to it would be lost
+  --> main.byn:17:5
+   |
+17 |     q.to_value(u.km)[0] = 9.0
+   |     ^^^^^^^^^^^^^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the copy first, `value = q.to_value(u.km)`
+
+error: `q.value` is a copy, so a change to it would be lost
+  --> main.byn:18:5
+   |
+18 |     q.value.fill(0.0)
+   |     ^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the copy first, `value = q.value`
+
+error: `q.value` is a copy, so a change to it would be lost
+  --> main.byn:19:10
+   |
+19 |     fill(q.value)
+   |          ^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the copy first, `value = q.value`
+
+error: `d.value` is a copy, so a change to it would be lost
+  --> main.byn:21:10
+   |
+21 |     grow(d.value)
+   |          ^^^^^^^ a new value on every read
+   = note: name the copy first, `value = d.value`
+
+error: `turn.to_value(u.deg)` is a copy, so a change to it would be lost
+  --> main.byn:23:5
+   |
+23 |     turn.to_value(u.deg)[0] = 6.0
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ a new value on every read
+   = note: name the copy first, `value = turn.to_value(u.deg)`"
+    );
+}
+
 /// A quantity has `value`, `unit`, `to` and `to_value`; `value` and `unit` are not assigned, and
 /// any other name is reported.
 #[test]
@@ -408,12 +497,11 @@ error: `to` takes the unit to convert to
   |           ^^^^^^ not one unit
   = note: for example `distance.to(u.m)`
 
-error: `to_value` takes the unit to convert to
- --> main.byn:9:19
+error: `equivalencies=` takes the `Equivalencies` that `u.spectral()` and its kin give, not `f64`
+ --> main.byn:9:35
   |
 9 |     print(d.to(), d.to_value(u.m, 2.0), d.to(3.0))
-  |                   ^^^^^^^^^^^^^^^^^^^^ not one unit
-  = note: for example `distance.to_value(u.m)`
+  |                                   ^^^ not equivalencies
 
 error: `to` takes the unit to convert to
  --> main.byn:9:41

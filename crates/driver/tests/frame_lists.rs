@@ -60,7 +60,7 @@ def main() -> None:
   |
 6 |     a = DataFrame({"a": [[1, 2], [3, 4]], "b": [1.5 * u.m, 2.5 * u.m]})
   |                         ^^^^^^^^^^^^^^^^ not a column yet
-  = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `Time`s or `SkyCoord`s, which may not
+  = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `datetime`s, `timedelta`s, `Time`s or `SkyCoord`s, which may not
 
 error: a column cannot be made from `list[Quantity[f64, m]]` yet
  --> main.byn:6:48
@@ -74,6 +74,7 @@ error: list items must share one type, found `i64` and `str`
   |
 7 |     b = DataFrame({"a": [1, "b"], "c": None, "d": {"x": 1}})
   |                             ^^^ a different type
+  = note: a list holds values of one type; a tuple, `(1, "a")`, or a `Struct` holds different ones
 
 error: a column is an array of rank 1, a list or one value for every row, found `None`
  --> main.byn:7:40

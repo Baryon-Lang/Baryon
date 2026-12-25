@@ -7,7 +7,7 @@
 //! sets it (roadmap 0.9.6), which makes a missing one an error. The checks of the window code's own
 //! parts are unit tests of the `runtime` crate.
 
-use super::{Scratch, baryon_build, package, stderr};
+use super::{Scratch, baryon_build, error_report, package, stderr};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -34,8 +34,10 @@ impl Screen {
             return Ok(missing("xdotool"));
         }
         // The server chooses a number no other server has, and writes it once it is ready.
+        // It would start anew, with its own keyboard, whenever the last program leaves it.
         let started = Command::new("Xvfb")
-            .args(["-displayfd", "1", "-screen", "0", "640x480x24", "-fbdir"])
+            .args(["-noreset", "-displayfd", "1"])
+            .args(["-screen", "0", "640x480x24", "-fbdir"])
             .arg(directory)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -66,11 +68,29 @@ impl Screen {
         Ok(())
     }
 
+    /// Gives the screen the keyboard that `keyboard` describes, by way of a file in `directory`.
+    /// `Xvfb` itself needs `xkbcomp`, so it is there.
+    fn use_keyboard(&self, keyboard: &str, directory: &Path) -> io::Result<()> {
+        let file = directory.join("keyboard.xkb");
+        std::fs::write(&file, keyboard)?;
+        let output = Command::new("xkbcomp")
+            .args(["-w", "0"])
+            .arg(&file)
+            .arg(&self.name)
+            .output()?;
+        assert!(output.status.success(), "{}", stderr(&output));
+        Ok(())
+    }
+
     /// The red, green and blue of the pixels at `places`, columns and rows of the screen.
+    ///
+    /// The server copies a picture into its file from the top down and answers nobody meanwhile. So
+    /// this asks it a question first: a picture of which a test saw one pixel is there as a whole.
     pub(super) fn colors<const N: usize>(
         &self,
         places: [(usize, usize); N],
     ) -> io::Result<[[u8; 3]; N]> {
+        self.act("getmouselocation")?;
         // The file is an X window dump: big-endian numbers, then a table of 12-byte colours, then
         // the rows, four bytes a pixel, blue first.
         let file = std::fs::read(&self.pixels)?;
@@ -114,7 +134,7 @@ pub(super) fn build(name: &str, main: &str) -> io::Result<(Scratch, PathBuf)> {
     }
     let output = Command::new(&program).env_remove("DISPLAY").output()?;
     // A machine without Xlib says so instead.
-    let error = stderr(&output);
+    let error = error_report(&output);
     assert!(
         error.starts_with("error: WindowError: no window: th"),
         "{error}"
@@ -191,6 +211,21 @@ fn plain(line: &str) -> String {
     line.trim_start_matches("EventKind.").trim_end().to_owned()
 }
 
+/// The American keyboard with a key for `é` and one for an emoji. `xdotool` types a character that
+/// the keyboard lacks by giving it a key and taking that away at once, and a program that a busy
+/// machine holds up asks too late what the key was (issue #3166).
+const KEYBOARD: &str = r#"xkb_keymap {
+    xkb_keycodes { include "evdev+aliases(qwerty)" };
+    xkb_types { include "complete" };
+    xkb_compat { include "complete" };
+    xkb_symbols {
+        include "pc+us+inet(evdev)"
+        key <AB11> { [ eacute ] };
+        key <AE13> { [ U1F600 ] };
+    };
+};
+"#;
+
 /// Everything a person does arrives, in order and with what goes with it; the picture is on the
 /// screen, its part too; and the program ends by itself.
 #[test]
@@ -208,9 +243,12 @@ fn a_window_shows_a_picture_and_says_what_happens() -> io::Result<()> {
         .stderr(Stdio::piped())
         .spawn()?;
     let mut lines = BufReader::new(running.stdout.take().ok_or(io::ErrorKind::Other)?).lines();
+    screen.act("search --sync --onlyvisible --name Nébuleuse windowfocus --sync")?;
+    // The keyboard changes while the window is open, as when a person picks another layout.
+    screen.use_keyboard(KEYBOARD, &directory)?;
     screen.act(
-        "search --sync --onlyvisible --name Nébuleuse windowfocus --sync mousemove 50 60 \
-         click 1 click 4 click 7 key a key shift+b key ctrl+eacute key alt+F5 key U1F600 mousemove 400 300",
+        "mousemove 50 60 click 1 click 4 click 7 key a key shift+b key ctrl+eacute key alt+F5 \
+         key U1F600 mousemove 400 300",
     )?;
     screen.act("search --name Nébuleuse windowsize 300 150")?;
     // The new size is the last thing that happens before Escape.

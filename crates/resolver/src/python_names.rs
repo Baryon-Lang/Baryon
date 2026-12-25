@@ -8,7 +8,8 @@
 use database::STANDARD_MODULES;
 
 /// `SciPy`'s and `NumPy`'s modules that Baryon has under the last part of their names.
-const SCIENTIFIC: [&str; 9] = [
+pub(crate) const SCIENTIFIC: [&str; 12] = [
+    "constants",
     "fft",
     "integrate",
     "interpolate",
@@ -16,6 +17,8 @@ const SCIENTIFIC: [&str; 9] = [
     "ndimage",
     "optimize",
     "random",
+    "signal",
+    "signal.windows",
     "spatial",
     "special",
 ];
@@ -41,7 +44,8 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
             return Some(format!("the module is `{rest}` here: `import {rest}`"));
         }
         "scipy" if rest == "stats" => {
-            "the module is `stats` here, with NumPy's summaries: `import stats`"
+            "the module is `stats` here, with NumPy's summaries and SciPy's distributions and tests: \
+             `import stats`"
         }
         "numpy" => {
             "arrays are built in, with no import: `Array([1.0, 2.0])` for `np.array([1.0, 2.0])`, \
@@ -54,6 +58,10 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
         "pandas" => {
             "`DataFrame` is built in, with no import: `DataFrame.read_csv(path)` for \
              `pd.read_csv(path)` (guide, \"A worked analysis with DataFrame\")"
+        }
+        "matplotlib" if rest == "colors" => {
+            "`byplot` takes a norm by its name: `import byplot as plt`, then \
+             `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` for `norm=LogNorm(1, 1000)`"
         }
         "matplotlib" => {
             "`byplot` draws with matplotlib's names: `import byplot as plt`, then \
@@ -68,7 +76,6 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
              `from images.analysis import label, threshold_otsu`"
         }
         "h5py" => "the module is `h5by` here: `import h5by`",
-        "statistics" => "`mean` and the like are methods of an `Array`, and `stats` has `median`",
         "typing" => {
             "types need no import: `list[f64]`, `dict[str, i64]`, `f64 | None` and `Callable` are \
              built in"
@@ -79,13 +86,6 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
         }
         "abc" => "a class with the base `Protocol` lists the methods other classes must have",
         "copy" => "`.copy()` copies a value and everything in it, as `copy.deepcopy` does",
-        "datetime" => {
-            "dates are not built yet; `time` has the clocks, and `Time` of `astrobaryon.time` \
-             reads, writes and subtracts dates"
-        }
-        "json" => {
-            "JSON is not built yet (roadmap 3.29); a `DataFrame` reads and writes CSV and Parquet"
-        }
         "logging" => {
             "`warnings.warn` reports a problem and `print(text, file=sys.stderr)` writes a log line"
         }
@@ -149,9 +149,17 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
         "super" => {
             "a class inherits from no other class (reference, \"Structs, enums and unions\")"
         }
+        "dataclass" => "a class with the base `Struct` is a dataclass, with no decorator",
+        "ClassVar" => {
+            "a class has no variables of its own: a value every instance shares is a constant \
+             above the class, `KIND: Final = \"star\"`"
+        }
+        "iter" => {
+            "a `for` loop goes over a value, and a class with `__next__` gives its own values \
+             (reference, \"Iterators\")"
+        }
         "map" => "write a list comprehension: `[f(x) for x in values]`",
         "filter" => "write a list comprehension: `[x for x in values if keep(x)]`",
-        "repr" => "write it in an f-string: `f\"{value!r}\"`",
         "format" => "write it in an f-string: `f\"{value:.2f}\"`",
         "bytes" | "bytearray" => {
             "bytes are an `Array[u8, 1]`: `text.encode()` makes one, and `data.decode()` reads \
@@ -166,11 +174,29 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
              `pd.read_csv(path)` (guide, \"A worked analysis with DataFrame\")"
         }
         "plt" => "import it first: `import byplot as plt`",
+        "newaxis" => "`None` adds a dimension, as `newaxis` does in NumPy: `a[:, None]`",
+        "id" => {
+            "each value has one owner, so two names never show one array or list; `==` compares \
+             what two hold"
+        }
         "Series" => "a column is an array: `Array([1.0, 2.0])`",
         "read_csv" => "write `DataFrame.read_csv(path)`",
+        "read_parquet" => "write `DataFrame.read_parquet(path)`",
+        "to_datetime" | "date_range" => {
+            "a date is a `datetime` of the module `datetime`: \
+             `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the \
+             struct that `read_csv` reads"
+        }
+        "to_numeric" => "read each text as a number: `Array([float(text) for text in texts])`",
+        "get_dummies" => "write one column for each value: `df.assign(is_x=df[\"b\"] == \"x\")`",
         "frozenset" => {
             "use a `set`: a function that takes one cannot change it, unless its parameter is \
              `InOut[set[T]]`"
+        }
+        "__name__" => {
+            "a program always starts at `main`, so nothing needs to ask: `if __name__ == \
+             \"__main__\": main()` is accepted as a file's last lines, in only that shape. Put \
+             other code in `main`, which ends with `sys.exit(status)` to give a status"
         }
         "exit" | "quit" => "write `sys.exit()`, after `import sys`",
         _ => return None,

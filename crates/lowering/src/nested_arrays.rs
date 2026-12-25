@@ -49,10 +49,32 @@ impl Builder<'_> {
         }
     }
 
+    /// Whether `node` is a list display, or a tuple display that the checker typed as a list, as
+    /// it does in `Array((1, 2))` (roadmap 1.14.32).
+    fn displays_list(&self, node: NodeId) -> bool {
+        match self.tree.kind(node) {
+            SyntaxKind::List => true,
+            SyntaxKind::Tuple => matches!(self.ty(node).kind(self.db), TypeKind::List(_)),
+            _ => false,
+        }
+    }
+
+    /// Whether `node` is a list or a tuple of arrays written out, `[a, b]` or `(a, b)`, which
+    /// `Array(...)` stacks and never builds as a list (roadmap 1.14.32). `Fixed` arrays are not
+    /// among them: `Array([F22.zeros()])` holds them as its elements.
+    pub(crate) fn displays_arrays(&self, node: NodeId) -> bool {
+        matches!(self.tree.kind(node), SyntaxKind::List | SyntaxKind::Tuple)
+            && self
+                .tree
+                .children_with(node, Role::Item)
+                .next()
+                .is_some_and(|item| matches!(self.ty(item).kind(self.db), TypeKind::Array { .. }))
+    }
+
     /// Whether `list` is a list display whose items are list displays, `rank` levels deep, so
     /// its shape can be read from the program's text.
     pub(crate) fn written_out(&self, list: NodeId, rank: u32) -> bool {
-        if self.tree.kind(list) != SyntaxKind::List {
+        if !self.displays_list(list) {
             return false;
         }
         rank <= 1
@@ -76,7 +98,7 @@ impl Builder<'_> {
             prefix.push(at);
             if depth <= 1 {
                 leaves.push((prefix.clone(), item));
-            } else if self.tree.kind(item) == SyntaxKind::List {
+            } else if self.displays_list(item) {
                 self.nested_leaves(item, depth - 1, prefix, leaves);
             }
             prefix.pop();

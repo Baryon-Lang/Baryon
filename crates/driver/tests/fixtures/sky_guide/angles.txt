@@ -1,0 +1,19 @@
+[1d00m00s 2d00m00s 3d00m00s] [1h30m00s 2h30m00s] [1 rad 2 rad]
+[10d14m04.2s -20d00m00s] [1h02m03s 0h12m00s 0h30m00s]
+[1d02m30.43s 3d00m00s 60d00m00s] [1h02m00s -3h00m00s]
+[1d00m00s 2d00m00s 10d00m00s] [23h00m00s 12h00m00s]
+[350d00m00s 350d30m00s] [22h30m00s 23h00m00s]
+[-170d00m00s 20d00m00s]
+[4d00m00s 5d00m00s -90d00m00s] [-10d00m00s 8d30m00s] [0.5 rad]
+<SkyCoord (ICRS): (ra, dec) in deg
+    [(1., 4.), (2., 5.), (3., 6.)]> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [(1., 4.), (2., 5.), (3., 6.)]>
+-10d15m00s 349d45m00s -10d15m00s -10d15m00s
+[-10d00m00s 20d00m00s 350d00m00s] [350d00m00s 20d00m00s 350d00m00s] [1h00m00s -2h00m00s]
+1h30m00s hourangle
+refused 0
+refused 1
+refused 2
+refused 3
+refused 4
+refused 5

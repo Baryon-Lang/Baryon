@@ -81,7 +81,7 @@ def main() -> None:
     print(Array([1, 2]).replace({1: 2}))
     print(Array([1, 2]).str.lower())
     print(a.str.split(",", expand=True).str.get(0))
-    print(a.str.len().idxmax())
+    print(a.str.len().describe())
 "#;
     assert_eq!(
         check_one(program),
@@ -134,6 +134,7 @@ error: dict values must share one type, found `str` and `i64`
   |
 9 |     print(a.replace({"a": 1}))
   |                           ^ a different type
+  = note: a dict maps every key to one type; for facts about one thing, write a class with a field for each: `class Star(Struct):`
 
 error: `replace` takes a value and what to put in its place
   --> main.byn:10:11
@@ -156,12 +157,12 @@ error: `split` of an array of text takes the text to split at, or nothing
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
    = note: for example `names.str.split(",").str.get(0)`
 
-error: `Array[i64, 1]` has no method `idxmax` taking these arguments
+error: `Array[i64, 1]` has no method `describe` taking these arguments
   --> main.byn:13:11
    |
-13 |     print(a.str.len().idxmax())
-   |           ^^^^^^^^^^^^^^^^^^^^ not defined
-   = note: it is `a.argmax()`"#
+13 |     print(a.str.len().describe())
+   |           ^^^^^^^^^^^^^^^^^^^^^^ not defined
+   = note: describe the frame: `df.describe()`"#
     );
 }
 

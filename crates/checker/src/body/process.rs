@@ -16,6 +16,11 @@ use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Mode, Primitive, Type, TypeKind};
 
+/// Why the environment cannot be changed, and what does the job.
+pub(super) const READ_ONLY_ENVIRONMENT: &str = "changing it would race with every thread that \
+     reads it; to run a program with another environment, pass it one: \
+     `subprocess.run(..., env=...)` (decision 0036)";
+
 impl<'db> Body<'db> {
     /// The type of `sys.argv`: a `list[str]`, a new list of the arguments at each read.
     pub(super) fn argv(&self) -> Type<'db> {
@@ -94,10 +99,7 @@ impl<'db> Body<'db> {
             node,
             "the environment is read-only",
             "cannot be changed",
-            Some(
-                "changing it would race with every thread that reads it; to run a program with \
-                 another environment, pass it one: `subprocess.run(..., env=...)` (decision 0036)",
-            ),
+            Some(READ_ONLY_ENVIRONMENT),
         )
     }
 
@@ -147,6 +149,9 @@ impl<'db> Body<'db> {
             ("os", "getenv") => self.getenv(node, "`os.getenv`", arguments),
             ("time", clock) if super::clock::is_clock(clock) => {
                 self.clock_call(node, clock, arguments)
+            }
+            ("time", "_local_offset" | "_system_number") if self.in_library() => {
+                self.number_of_number_call(arguments)
             }
             ("time", "sleep") => self.sleep_call(node, arguments),
             ("os.path", member) => self.os_path_call(node, member, arguments),
@@ -212,23 +217,38 @@ impl<'db> Body<'db> {
     pub(super) fn not_built(&mut self, node: NodeId, module: &str, member: &str) -> Type<'db> {
         let message = format!("`{module}.{member}` is not in Baryon yet");
         let built = match module {
-            "subprocess" => "`subprocess` has `run` and `CompletedProcess` (decision 0036)",
+            "subprocess" => {
+                "`subprocess` has `run`, `check_output`, `check_call`, `CompletedProcess` and \
+                 `CalledProcessError` (decision 0036)"
+            }
             "os.path" => {
                 "`os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, \
-                 `abspath`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir` and `getsize` \
-                 (decision 0036)"
+                 `abspath`, `relpath`, `commonpath`, `commonprefix`, `isabs`, `expanduser`, \
+                 `exists`, `isfile`, `isdir`, `islink`, `getsize`, `getmtime`, `getatime` and \
+                 `getctime` (decision 0036)"
             }
             _ => {
-                "so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has \
-                 `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, \
-                 `getcwd`, `path` and `ErrorKind` (decision 0036)"
+                "so far `sys` has `argv`, `exit`, `stdin`, `stdout`, `stderr`, `platform`, \
+                 `maxsize` and `byteorder`, and `os` has `environ`, `getenv`, `listdir`, `walk`, \
+                 `remove`, `rename`, `mkdir`, `makedirs`, `rmdir`, `getcwd`, `getpid`, \
+                 `cpu_count`, `name`, `sep`, `linesep`, `path` and `ErrorKind` (decision 0036)"
             }
         };
         self.lowerer.error(node, &message, "not built", Some(built))
     }
 
-    /// `sys.exit()` or `sys.exit(status)`: the status, an `int`, defaults to 0. The call ends
-    /// the program, so its type is `None`.
+    /// Whether `value`, the whole of a statement, is a call of `sys.exit`: the program ends
+    /// there, so control never reaches the next statement, as after `return` (roadmap 1.7.135).
+    pub(super) fn ends_program(&self, value: NodeId) -> bool {
+        matches!(
+            self.typed.calls.get(&Key(value)),
+            Some(Call { callee: Callee::Builtin(name), .. }) if name == "sys.exit"
+        )
+    }
+
+    /// `sys.exit()`, `sys.exit(status)` or `sys.exit(message)`: the status, an `int`, defaults
+    /// to 0, and a `str` is written to standard error before the program ends with status 1, as
+    /// in Python. The call ends the program, so its type is `None`.
     fn exit(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         self.exit_in_loop(node);
         let int = Type::new(
@@ -241,12 +261,17 @@ impl<'db> Body<'db> {
                 node,
                 "`sys.exit` takes one status",
                 "wrong arguments",
-                Some("for example `sys.exit(2)`, an `int` from 0 to 255"),
+                Some(
+                    "for example `sys.exit(2)`, an `int` from 0 to 255, or \
+                     `sys.exit(\"no such file\")`",
+                ),
             );
         }
         for &status in &arguments.positional {
             let found = self.expression(status, Some(int));
-            self.expect(status, int, found, "an exit status is");
+            if !matches!(found.kind(self.db), TypeKind::Str) {
+                self.expect(status, int, found, "an exit status is");
+            }
         }
         Type::new(self.db, TypeKind::None)
     }

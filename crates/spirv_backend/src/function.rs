@@ -11,6 +11,7 @@ use crate::messages::without_messages;
 use crate::module::{Id, Module};
 use crate::opcode::{Opcode, Storage};
 use crate::routine::Name;
+use crate::tables::Tables;
 use crate::ty::{Form, Number};
 use crate::{FailedCheck, Program, Unsupported, exact, remainder};
 use database::Db;
@@ -58,6 +59,10 @@ pub(crate) struct Writer<'a, 'db> {
     pub(crate) stopped: Id,
     /// The variable holding the device address of the failure record.
     pub(crate) record: Id,
+    /// The push constants.
+    pub(crate) pushed: Id,
+    /// The tables of constants in device memory.
+    pub(crate) tables: Tables,
 }
 
 /// One function being written.
@@ -78,6 +83,8 @@ pub(crate) struct Function<'k, 'a, 'db> {
     pub(crate) stored: HashSet<BlockIndex>,
     /// Each local's variable; `None` for a local that holds nothing.
     pub(crate) locals: Vec<Option<Id>>,
+    /// The locals that are tables of constants, and where in the run of arguments each starts.
+    pub(crate) tables: HashMap<Local, u64>,
     /// The source of the statement being written, which a failed check reports.
     pub(crate) span: Span,
     /// Whether a check written so far can stop a thread in it.
@@ -97,8 +104,9 @@ impl<'db> Writer<'_, 'db> {
         let mut code = Code::new(&mut self.module);
         let mut parameters = Vec::new();
         let mut locals = Vec::new();
-        for local in &body.locals {
-            if self.form(local.ty)? == Form::Nothing {
+        let tables = self.tables(body)?;
+        for (index, local) in body.locals.iter().enumerate() {
+            if tables.contains_key(&Local::new(index)) || self.form(local.ty)? == Form::Nothing {
                 locals.push(None);
                 continue;
             }
@@ -133,6 +141,7 @@ impl<'db> Writer<'_, 'db> {
             selector: None,
             stored: HashSet::new(),
             locals,
+            tables,
             span: body.span,
             fails: false,
         };
@@ -195,6 +204,7 @@ impl<'db> Function<'_, '_, 'db> {
         for statement in &block.statements {
             self.span = statement.span;
             match &statement.kind {
+                StatementKind::Assign(place, _) if self.tables.contains_key(&place.local) => {}
                 StatementKind::Assign(place, rvalue) => self.assign(place, rvalue)?,
                 StatementKind::Drop(place) => {
                     let ty = self.place_type(place)?;
@@ -314,6 +324,7 @@ impl<'db> Function<'_, '_, 'db> {
                 self.checked_binary(*operator, left, right, ty)
             }
             Rvalue::Convert(operand, to) => self.convert(operand, *to),
+            Rvalue::Reinterpret(operand, to) => self.reinterpret(operand, *to),
             Rvalue::Aggregate(_, operands) => {
                 let parts = operands
                     .iter()
@@ -324,7 +335,7 @@ impl<'db> Function<'_, '_, 'db> {
             }
             Rvalue::Length(place, dimension) => self.length(place, *dimension),
             Rvalue::Stride(place, dimension) => self.stride(place, *dimension),
-            Rvalue::NewArray(..) | Rvalue::ZeroedArray(..) => {
+            Rvalue::NewArray(..) | Rvalue::ZeroedArray(..) | Rvalue::Reshaped(..) => {
                 Err(Unsupported::new("making an array"))
             }
             Rvalue::Elementwise(_) => Err(Unsupported::new("a whole-array operation")),
@@ -353,6 +364,16 @@ impl<'db> Function<'_, '_, 'db> {
 
     /// The value of `constant`.
     fn constant(&mut self, constant: &Constant<'db>) -> Result<Id, Unsupported> {
+        if let ConstantValue::Complex { real, imaginary } = constant.value
+            && let Some(bits) = self.kernel.complex_bits(constant.ty)
+        {
+            let parts = [real, imaginary].map(|part| {
+                self.kernel
+                    .module
+                    .float_constant(bits, f64::from_bits(part))
+            });
+            return self.complex_value(constant.ty, parts);
+        }
         let number = self.kernel.number(constant.ty)?;
         match (&constant.value, number) {
             (ConstantValue::Bool(value), Number::Bool) => Ok(self.kernel.module.condition(*value)),
@@ -379,6 +400,6 @@ impl<'db> Function<'_, '_, 'db> {
     clippy::cast_sign_loss,
     reason = "the low bits are the value's two's complement form"
 )]
-fn low_bits(value: i128) -> u64 {
+pub(crate) fn low_bits(value: i128) -> u64 {
     value as u64
 }

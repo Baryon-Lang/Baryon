@@ -180,13 +180,14 @@ impl<'db> Substitution<'_, 'db> {
                 self.operand(left);
                 self.operand(right);
             }
-            Rvalue::Convert(operand, ty) => {
+            Rvalue::Convert(operand, ty) | Rvalue::Reinterpret(operand, ty) => {
                 self.operand(operand);
                 *ty = self.ty(*ty);
             }
             Rvalue::Aggregate(ty, operands)
             | Rvalue::NewArray(ty, operands)
-            | Rvalue::ZeroedArray(ty, operands) => {
+            | Rvalue::ZeroedArray(ty, operands)
+            | Rvalue::Reshaped(ty, operands) => {
                 *ty = self.ty(*ty);
                 for operand in operands {
                     self.operand(operand);

@@ -15,13 +15,22 @@
 //! runs. A list of lists held in a variable, `Array(rows)` with `rows: list[list[f64]]`, or a
 //! display with such a list inside it, gives an array of the same rank (roadmap 1.14.14);
 //! lowering checks its lengths when the program runs and panics on a ragged one.
+//!
+//! Whole numbers written beside floats are floats, in any order, as in `NumPy`:
+//! `Array([1, 2.5])` and `Array([[1, 2.5], [3, 4]])` hold `f64`s (roadmap 1.14.59). Only number
+//! literals mix: a whole-number variable beside a float is an error, as is a literal that an
+//! `f64` cannot hold exactly.
+//!
+//! A tuple written out, at any depth, is read as the list of its items, as `NumPy` reads
+//! `np.array([(1.5, 2, 3), (4, 5, 6)])`, and a list or tuple of arrays written out,
+//! `Array((a, b))`, is `Array.stack` of them (roadmap 1.14.32).
 
 use crate::body::Body;
 use crate::body::calls::Arguments;
 use crate::body::relations;
 use crate::forms::is_copy;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Type, TypeKind};
+use types::{Float, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `Array(values)`: a rank-1 array with the elements of a list, or an array of rank 2 or
@@ -51,16 +60,22 @@ impl<'db> Body<'db> {
         };
         let [values] = arguments.positional.as_slice() else {
             self.untyped(arguments);
+            let hint = self.one_list_note(&arguments.positional);
             return self.lowerer.error(
                 node,
                 "`Array(...)` takes one list",
                 "wrong arguments",
-                Some("for example `Array(values)` with `values: list[f64]`"),
+                Some(&hint),
             );
         };
+        self.list_tuples(*values);
+        if self.displays_arrays(*values) {
+            return self.array_joined(node, "stack", arguments);
+        }
         if self.is_nested_array(*values, expected) {
             return self.nested_array(*values, expected);
         }
+        let wanted = wanted.or_else(|| self.mixed_floats(*values));
         let found = self.expression(*values, wanted);
         match found.kind(self.db) {
             TypeKind::List(element) if is_copy(self.db, *element) => Type::new(
@@ -81,7 +96,7 @@ impl<'db> Body<'db> {
             }
             TypeKind::List(element)
                 if matches!(element.kind(self.db), TypeKind::List(_))
-                    && self.tree.kind(*values) != SyntaxKind::List =>
+                    && !self.is_list_display(*values) =>
             {
                 self.nested_type(*values, found)
             }
@@ -96,9 +111,149 @@ impl<'db> Body<'db> {
             _ if relations::is_open(self.db, found) => self.lowerer.unknown(),
             _ => {
                 let message = format!("`Array(...)` takes a list, found `{}`", self.show(found));
-                self.lowerer.error(*values, &message, "not a list", None)
+                let array = matches!(found.kind(self.db), TypeKind::Array { .. });
+                let hint = array.then_some("a new array with the same elements is `a.copy()`");
+                self.lowerer.error(*values, &message, "not a list", hint)
             }
         }
+    }
+
+    /// What to write for `Array(...)` with `arguments`, other than one of them: numbers, lists or
+    /// arrays of one type go in one list, and a type at the end, the `dtype` of `NumPy`'s
+    /// `np.array(values, dtype)`, converts the array.
+    fn one_list_note(&mut self, arguments: &[NodeId]) -> String {
+        if let &[values, dtype] = arguments
+            && self.names_type(dtype)
+        {
+            return format!(
+                "convert the array it makes, `Array({}).astype({})`",
+                self.quoted(values),
+                self.quoted(dtype)
+            );
+        }
+        let types: Option<Vec<_>> = arguments
+            .iter()
+            .map(|&value| self.recorded(value))
+            .collect();
+        let types = types.unwrap_or_default();
+        let numbers = types.iter().all(|&ty| self.is_arithmetic_number(ty));
+        let rows = types.iter().all(|&ty| {
+            ty == types[0] && matches!(ty.kind(self.db), TypeKind::Array { .. } | TypeKind::List(_))
+        });
+        let written: Vec<&str> = arguments
+            .iter()
+            .map(|&value| self.tree.text(value, self.text))
+            .collect();
+        let values = written.join(", ");
+        if !types.is_empty() && (numbers || rows) && values.len() < 40 {
+            return format!("write the values as one list: `Array([{values}])`");
+        }
+        "for example `Array(values)` with `values: list[f64]`".to_owned()
+    }
+
+    /// Marks the tuple display `node`, and those among its items, or among the items of the list
+    /// display `node`, as read as lists, at every depth.
+    fn list_tuples(&mut self, node: NodeId) {
+        if !self.written_out(node) {
+            return;
+        }
+        if self.tree.kind(node) == SyntaxKind::Tuple {
+            self.listed_tuples.insert(node);
+        }
+        let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
+        for item in items {
+            self.list_tuples(item);
+        }
+    }
+
+    /// Whether `node` is a list written out, or a tuple written out that is read as one.
+    fn is_list_display(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::List || self.listed_tuples.contains(&node)
+    }
+
+    /// Whether `values`, a list or tuple written out, holds arrays, by its first item. An item
+    /// that is itself written out is a row of elements, so its type is not asked for.
+    fn displays_arrays(&mut self, values: NodeId) -> bool {
+        if !self.written_out(values) {
+            return false;
+        }
+        let first = self.tree.children_with(values, Role::Item).next();
+        first.is_some_and(|item| {
+            matches!(
+                self.tree.kind(item),
+                SyntaxKind::Name
+                    | SyntaxKind::Attribute
+                    | SyntaxKind::Subscript
+                    | SyntaxKind::Call
+                    | SyntaxKind::BinaryOperation
+                    | SyntaxKind::UnaryOperation
+            ) && self
+                .trial_type(item)
+                .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Array { .. }))
+        })
+    }
+
+    /// The type that `values`, the argument of `Array(values)` or of an overloaded function,
+    /// needs when it is written out in whole numbers and floats: a list of `f64`, as deep as its
+    /// lists go. A float may be any expression, `[0, math.pi / 2]` (issue #2777); a whole number is
+    /// a literal that an `f64` holds exactly. `None` for any other list, whose items then keep
+    /// their own types.
+    pub(in crate::body) fn mixed_floats(&mut self, values: NodeId) -> Option<Type<'db>> {
+        let mut depth = 0_u32;
+        let mut level = Some(values);
+        while let Some(list) = level.filter(|&list| self.is_list_display(list)) {
+            depth += 1;
+            level = self.tree.children_with(list, Role::Item).next();
+        }
+        let (mut whole, mut fraction, mut others) = (false, false, Vec::new());
+        let exact = self.sorted_items(values, &mut whole, &mut fraction, &mut others);
+        if !(exact && whole && (fraction || !others.is_empty())) {
+            return None;
+        }
+        let double = Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)));
+        if others
+            .into_iter()
+            .any(|item| self.trial_type(item) != Some(double))
+        {
+            return None;
+        }
+        Some((0..depth).fold(double, |inner, _| Type::new(self.db, TypeKind::List(inner))))
+    }
+
+    /// Sorts what the list display `node` holds at every depth: sets `whole` when an item is a
+    /// literal whole number and `fraction` when one is a literal float, and adds every item that is
+    /// no number literal to `others`. Returns whether an `f64` holds every whole number exactly and
+    /// none is imaginary.
+    fn sorted_items(
+        &self,
+        node: NodeId,
+        whole: &mut bool,
+        fraction: &mut bool,
+        others: &mut Vec<NodeId>,
+    ) -> bool {
+        if self.is_list_display(node) {
+            return self
+                .tree
+                .children_with(node, Role::Item)
+                .all(|item| self.sorted_items(item, whole, fraction, others));
+        }
+        if !self.is_number_literal(node) {
+            others.push(node);
+            return true;
+        }
+        if self.is_imaginary(node) {
+            return false;
+        }
+        let mut digits = node;
+        while let Some(value) = self.tree.child(digits, Role::Value) {
+            digits = value;
+        }
+        if self.tree.kind(digits) == SyntaxKind::Integer {
+            *whole = true;
+            return self.lowerer.magnitude(digits).is_some_and(is_exact);
+        }
+        *fraction = true;
+        true
     }
 
     /// Whether `values`, the argument of `Array(values)`, is a list display with a list
@@ -114,11 +269,11 @@ impl<'db> Body<'db> {
             Some((_, TypeKind::Array { rank, .. })) => *rank >= 2,
             _ => false,
         };
-        let nested_display = self.tree.kind(values) == SyntaxKind::List
+        let nested_display = self.is_list_display(values)
             && self
                 .tree
                 .children_with(values, Role::Item)
-                .any(|item| self.tree.kind(item) == SyntaxKind::List);
+                .any(|item| self.is_list_display(item));
         wanted_rank || nested_display
     }
 
@@ -131,7 +286,7 @@ impl<'db> Body<'db> {
                     Type::new(self.db, TypeKind::List(inner))
                 }))
             }
-            _ => None,
+            _ => self.mixed_floats(values),
         };
         let found = self.expression(values, wanted);
         if relations::is_open(self.db, found) {
@@ -178,7 +333,7 @@ impl<'db> Body<'db> {
         let mut shape = Vec::new();
         let mut level = Some(values);
         for _ in 0..rank {
-            let Some(list) = level.filter(|&list| self.tree.kind(list) == SyntaxKind::List) else {
+            let Some(list) = level.filter(|&list| self.is_list_display(list)) else {
                 break;
             };
             shape.push(self.tree.children_with(list, Role::Item).count());
@@ -190,7 +345,7 @@ impl<'db> Body<'db> {
     /// Checks the list `node` against `shape`, the lengths from its depth down, `depth` levels
     /// of lists deep.
     fn rectangular_level(&mut self, node: NodeId, shape: &[usize], depth: u32) -> bool {
-        if self.tree.kind(node) != SyntaxKind::List {
+        if !self.is_list_display(node) {
             // A list held in a variable or made by a call is checked when the program runs;
             // an item that is not a list at all has been reported as a list item of the wrong
             // type.
@@ -236,4 +391,10 @@ fn plural(count: usize) -> String {
     } else {
         format!("{count} items")
     }
+}
+
+/// Whether an `f64` holds the whole number `size` exactly: its digits in base 2, less the zeros at
+/// the end, are 53 or fewer.
+fn is_exact(size: u64) -> bool {
+    size == 0 || size.ilog2() - size.trailing_zeros() < 53
 }

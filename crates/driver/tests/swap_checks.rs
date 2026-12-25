@@ -78,7 +78,7 @@ fn anything_else_is_a_move_out_of_an_element() {
     ] {
         let report = check(statement);
         assert!(
-            report.contains("error: a value cannot be moved out of an element"),
+            report.contains("so it cannot be moved out\n"),
             "{statement}: {report}"
         );
     }
@@ -95,14 +95,14 @@ fn a_swap_changes_its_places() {
    |
 16 |     read[0], read[1] = read[1], read[0]
    |     ^^^^^^^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = read.copy()`
+   = note: to change the caller's value, declare `read: InOut[list[str]]`; to change a copy, start with `work = read.copy()`
 
 error: `read` is a read-only parameter, so it cannot be changed
   --> main.byn:16:14
    |
 16 |     read[0], read[1] = read[1], read[0]
    |              ^^^^^^^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = read.copy()`"
+   = note: to change the caller's value, declare `read: InOut[list[str]]`; to change a copy, start with `work = read.copy()`"
     );
     assert_eq!(
         check("for x in xs:\n        xs[0], xs[1] = xs[1], xs[0]"),

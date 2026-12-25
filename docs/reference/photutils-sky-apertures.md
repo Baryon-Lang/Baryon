@@ -13,6 +13,7 @@ r_out)`, `SkyEllipticalAperture(positions, a, b, theta=0.0 * u.deg)`,
 `SkyEllipticalAnnulus(positions, a_in, a_out, b_out, b_in=None, theta=0.0 * u.deg)`,
 `SkyRectangularAperture(positions, w, h, theta=0.0 * u.deg)` and
 `SkyRectangularAnnulus(positions, w_in, w_out, h_out, h_in=None, theta=0.0 * u.deg)`.
+[`SkyPillAperture` and `SkyPillAnnulus`](photutils-pill-apertures.md#on-the-sky) are for trails.
 `positions` is one `SkyCoord`, which may [hold many positions](sky-coordinate-arrays.md), or a
 list of them. Sizes are angles, held in arcseconds, and
 `theta` is a position angle, east of north, held in degrees.
@@ -58,7 +59,7 @@ def main() -> Raises[None, ValueError]:
 It prints what Photutils prints for the same system:
 
 ```text
-(493.014, 534.000) a 4.1667 b 2.0833 theta 2.094393
+(493.014, 534.000) a 4.1667 b 2.0833 theta 2.094393 rad
 r 3.6000 arcsec, RA 150.120000
 ```
 
@@ -85,7 +86,7 @@ the other sky apertures.
 `SkyPolygonAperture.from_vertices(vertices)` makes one from corners on the sky, a `list[SkyCoord]`
 or a `SkyCoord` holding many, all in one frame. Its position is where the corners' offsets average
 to, not the centroid of the area. `SkyPolygonAperture.from_regular_polygon(positions, n_vertices,
-radius, theta=0.0 * u.deg)` makes regular ones, `radius` an angle, the first corner to the north,
+radius, *, theta=0.0 * u.deg)` makes regular ones, `radius` an angle, the first corner to the north,
 turned `theta` toward the east. `to_polygon` of a `SkyCircularAperture`, a `SkyEllipticalAperture`
 or a `SkyRectangularAperture` gives its polygon. `is_regular`, `outer_radius`, `inner_radius`,
 `side_length`, `interior_angle`, `exterior_angle` and `theta` are [as in

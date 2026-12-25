@@ -17,9 +17,18 @@ impl<'db> Body<'db> {
         if name == "concat" {
             return self.frame_concat(node, arguments);
         }
+        if name == "int"
+            && let Some(ty) = self.integer_in_base(node, arguments)
+        {
+            return ty;
+        }
+        if matches!(name, "cut" | "qcut") {
+            return self.frame_bins(node, name, arguments);
+        }
         if let Some(ty) = self.keyword_builtin(node, name, arguments) {
             return ty;
         }
+        self.take_sequence(name, arguments);
         if matches!(name, "min" | "max") && !arguments.keywords.is_empty() {
             return self.extreme_with(node, name, arguments);
         }
@@ -33,7 +42,7 @@ impl<'db> Body<'db> {
             .chain(arguments.keywords.iter().map(|&(_, value)| value))
             .collect();
         self.generator_start(name, arguments);
-        let mut types = self.builtin_arguments(name, arguments, &all);
+        let mut types = self.builtin_arguments((node, name), arguments, &all);
         self.lend_to_builtin(name, &all);
         if let Some(ty) = self.struct_absolute(node, name, (&all, &types)) {
             return ty;
@@ -75,6 +84,9 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.unit_builtin(name, all, types) {
             return ty;
         }
+        if let Some(ty) = self.class_conversion(node, name, all, types) {
+            return ty;
+        }
         let wrong = self.wrong_builtin_kind(name, all, types);
         if let Some(refused) = wrong.or_else(|| self.unbuilt_builtin(node, name, arguments, types))
         {
@@ -102,7 +114,8 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
         match (name, types) {
-            ("str", [value]) => self.text_of(all[0], *value),
+            ("str" | "repr", [value]) => self.text_of(all[0], *value),
+            ("hex" | "bin" | "oct", _) => self.digits_of(node, name, (all, types)),
             ("print", _) => {
                 for (&argument, &ty) in all.iter().zip(types) {
                     self.shown(argument, ty);
@@ -144,7 +157,7 @@ impl<'db> Body<'db> {
     /// `None` where the built-in needs a value: a number conversion, `len`, `abs`, `round`,
     /// `min`, `max`, `sum`, `any`, `all` and `sorted` (roadmap 1.9.152). Returns whether any
     /// was reported.
-    /// `print` and `str` show `None`, so they take one.
+    /// `print`, `str` and `repr` show `None`, so they take one.
     fn needs_present(&mut self, name: &str, arguments: &Arguments, types: &[Type<'db>]) -> bool {
         let needs = Primitive::from_name(name).is_some()
             || matches!(
@@ -206,6 +219,9 @@ impl<'db> Body<'db> {
             return None;
         };
         let arguments = self.arguments(iterator);
+        if let Some(ty) = self.starred_built_in(name, &arguments) {
+            return Some(ty);
+        }
         let int = Type::new(
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),

@@ -24,6 +24,10 @@ fn font_files_give_outlines_and_never_panic() -> io::Result<()> {
                 "images_paths_curves.byn",
                 include_str!("../../library/images_paths_curves.byn"),
             ),
+            (
+                "backend_bases.byn",
+                include_str!("../../library/backend_bases.byn"),
+            ),
             ("font.byn", include_str!("../../library/font.byn")),
             (
                 "dejavu_sans.byn",
@@ -32,6 +36,10 @@ fn font_files_give_outlines_and_never_panic() -> io::Result<()> {
             (
                 "dejavu_sans_latin.byn",
                 include_str!("../../library/dejavu_sans_latin.byn"),
+            ),
+            (
+                "dejavu_sans_math.byn",
+                include_str!("../../library/dejavu_sans_math.byn"),
             ),
         ],
         &["baryon-test.ttf"],
@@ -53,13 +61,39 @@ fn the_default_font_needs_no_file() -> io::Result<()> {
     Ok(())
 }
 
+/// `Font.getbbox` gives Pillow's box for every anchor, alignment and stroke.
+#[test]
+fn text_has_the_box_that_pillow_gives() -> io::Result<()> {
+    let found = printed_beside(
+        "images-text-boxes",
+        include_str!("../fixtures/images/text_boxes.byn"),
+        &[],
+        &["baryon-test.ttf"],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/text_boxes.txt"));
+    Ok(())
+}
+
+/// `Image.text` draws in that box, in the picture's mode, and changes nothing after an error.
+#[test]
+fn text_is_written_on_a_picture() -> io::Result<()> {
+    let found = printed_beside(
+        "images-text",
+        include_str!("../fixtures/images/text.byn"),
+        &[],
+        &["baryon-test.ttf"],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/text.txt"));
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_text_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-text",
         include_str!("../../../../docs/reference/image-text.md"),
-        5,
+        6,
     )
 }
 
@@ -70,13 +104,14 @@ const DEFAULT: &str = "\
 AVATAR To Type, LT: 376.40625
 Crater Tycho 43.3° S: 411.9140625
 Ty. We. αβ: 200.7421875
-183 bytes, 195 curves through 2193 points
+λ (Å) of Größe √½, B₀ in W m⁻²: 615.9375
+398 bytes, 344 curves through 3711 points
 (20.3125, 30.83984375, 169.19921875, 114.8828125)
 (1.07421875, -28.0859375, 117.20703125, 47.12890625)
 6
-the default font has no 'ö', U+00F6: name a font file with Font.truetype
-the default font has no 'ö', U+00F6: name a font file with Font.truetype
-the default font has no 'ö', U+00F6: name a font file with Font.truetype
+the default font has no 'ő', U+0151: name a font file with Font.truetype
+the default font has no 'ő', U+0151: name a font file with Font.truetype
+the default font has no 'ő', U+0151: name a font file with Font.truetype
 the default font has no 'Ł', U+0141: name a font file with Font.truetype
 the default font has no 'Ł', U+0141: name a font file with Font.truetype
 the default font has no 'Ł', U+0141: name a font file with Font.truetype
@@ -142,6 +177,7 @@ size must be above 0, not 0.0
 size must be above 0, not -1.0
 size must be above 0, not nan
 size must be above 0, not inf
+size must be at most 1e9, not 1e+19
 size must be above 0, not 0.0
 start must be finite
 none.ttf No such file or directory

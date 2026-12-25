@@ -249,7 +249,7 @@ def main():
         panic_report(&ran)
     );
     assert!(
-        stderr(&ran).contains("byplot.Axes.bar at"),
+        stderr(&ran).contains("axes_bars.AxesBars.bar at"),
         "{}",
         stderr(&ran)
     );

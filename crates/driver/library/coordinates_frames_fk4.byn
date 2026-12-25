@@ -12,6 +12,8 @@ equinox.
 from astrobaryon.time import Time
 from coordinates_frames import equinox_parts
 from coordinates_frames_more import B1950_TT1, B1950_TT2
+from coordinates_frames_shown import frame_alone
+from coordinates_sky_parts import equinox_time
 
 
 class FK4(Struct, Copy):
@@ -19,10 +21,10 @@ class FK4(Struct, Copy):
     Without an equinox, a coordinate transformed to it keeps its own, or takes B1950; without
     an `obstime`, it keeps its own, or takes the equinox, as in AstroPy."""
 
-    equinox1: f64  # the equinox, a two-part Julian date in TT
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
-    obstime: Time[f64] | None  # the time of observation, `None` for the equinox
+    _equinox1: f64  # the equinox, a two-part Julian date in TT
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
+    _obstime: Time[f64] | None  # the time of observation, `None` for the equinox
 
     def __init__(
         self, equinox: str | None = None, obstime: Time[f64] | None = None,
@@ -33,33 +35,48 @@ class FK4(Struct, Copy):
         parts = (B1950_TT1, B1950_TT2)
         if equinox is not None:
             parts = equinox_parts(equinox)
-        self.equinox1 = parts[0]
-        self.equinox2 = parts[1]
-        self.has_equinox = equinox is not None
-        self.obstime = obstime
+        self._equinox1 = parts[0]
+        self._equinox2 = parts[1]
+        self._has_equinox = equinox is not None
+        self._obstime = obstime
 
     def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
         """The frame at the time `equinox`, and at `obstime`:
         `FK4(equinox=Time("J1975"))`."""
-        self.equinox1 = equinox.tt.jd1
-        self.equinox2 = equinox.tt.jd2
-        self.has_equinox = True
-        self.obstime = obstime
+        self._equinox1 = equinox.tt.jd1
+        self._equinox2 = equinox.tt.jd2
+        self._has_equinox = True
+        self._obstime = obstime
+
+    @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self._equinox1, self._equinox2)
+
+    @property
+    def obstime(self) -> Time[f64]:
+        """The time of observation given, or AstroPy's default for the frame, its equinox."""
+        given = self._obstime
+        return given if given is not None else self.equinox
 
     @property
     def name(self) -> str:
         """The frame's name, `"fk4"`."""
         return "fk4"
 
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("FK4", [f"equinox={self.equinox}", f"obstime={self.obstime}"])
+
 
 class FK4NoETerms(Struct, Copy):
     """AstroPy's `FK4NoETerms` frame: FK4 without the E-terms of aberration, at an equinox and a
     time of observation, each kept from the coordinate or defaulted as `FK4`'s are."""
 
-    equinox1: f64  # the equinox, a two-part Julian date in TT
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
-    obstime: Time[f64] | None  # the time of observation, `None` for the equinox
+    _equinox1: f64  # the equinox, a two-part Julian date in TT
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
+    _obstime: Time[f64] | None  # the time of observation, `None` for the equinox
 
     def __init__(
         self, equinox: str | None = None, obstime: Time[f64] | None = None,
@@ -70,20 +87,35 @@ class FK4NoETerms(Struct, Copy):
         parts = (B1950_TT1, B1950_TT2)
         if equinox is not None:
             parts = equinox_parts(equinox)
-        self.equinox1 = parts[0]
-        self.equinox2 = parts[1]
-        self.has_equinox = equinox is not None
-        self.obstime = obstime
+        self._equinox1 = parts[0]
+        self._equinox2 = parts[1]
+        self._has_equinox = equinox is not None
+        self._obstime = obstime
 
     def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
         """The frame at the time `equinox`, and at `obstime`:
         `FK4NoETerms(equinox=Time("J1975"))`."""
-        self.equinox1 = equinox.tt.jd1
-        self.equinox2 = equinox.tt.jd2
-        self.has_equinox = True
-        self.obstime = obstime
+        self._equinox1 = equinox.tt.jd1
+        self._equinox2 = equinox.tt.jd2
+        self._has_equinox = True
+        self._obstime = obstime
+
+    @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self._equinox1, self._equinox2)
+
+    @property
+    def obstime(self) -> Time[f64]:
+        """The time of observation given, or AstroPy's default for the frame, its equinox."""
+        given = self._obstime
+        return given if given is not None else self.equinox
 
     @property
     def name(self) -> str:
         """The frame's name, `"fk4noeterms"`."""
         return "fk4noeterms"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("FK4NoETerms", [f"equinox={self.equinox}", f"obstime={self.obstime}"])

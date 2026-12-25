@@ -5,12 +5,13 @@
 use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
+use super::paths::is_path_property;
 use crate::embed::{self, Lookup, Own};
 use crate::outline::{Base, Kind, outline};
 use crate::properties::is_property;
-use database::{Definition, library_module};
+use database::Definition;
 use syntax::{NodeId, Role};
-use types::{Callee, Declaration, Item, Key, Nominal, Type, TypeKind};
+use types::{Callee, Declaration, Item, Key, Nominal, StandardType, Type, TypeKind};
 
 /// What a name after a dot refers to on a struct.
 pub(super) enum Member<'db> {
@@ -39,6 +40,7 @@ impl<'db> Body<'db> {
     /// member of a module. Of a module it is unknown and not an error: name resolution has said
     /// that the module has no such name.
     pub(super) fn before_dot(&mut self, value: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+        self.note_accessor(value);
         match self.lowerer.definition(value) {
             Some(Definition::Module(_) | Definition::Standard { member: None, .. }) => {
                 self.lowerer.unknown()
@@ -48,8 +50,7 @@ impl<'db> Body<'db> {
     }
 
     /// `value.name`: a module's member, an enum's member, or a struct's field. `expected` is the
-    /// type the context needs, which picks the overload a module's overloaded function stands
-    /// for.
+    /// type the context needs, which picks the overload a module's function stands for.
     pub(super) fn attribute(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
         let (Some(value), Some(attribute)) = (
             self.tree.child(node, Role::Value),
@@ -60,7 +61,7 @@ impl<'db> Body<'db> {
         if self.lowerer.definition(attribute).is_some() {
             return self.name(attribute, expected);
         }
-        if let Some(ty) = self.initializer_read(node) {
+        if let Some(ty) = self.read_early(node) {
             return ty;
         }
         if let Some(&Definition::Item(file, class)) = self.lowerer.definition(value)
@@ -73,6 +74,12 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let name = self.tree.text(attribute, self.text);
+        if let Some(ty) = self
+            .date_accessor(node, base, name)
+            .or_else(|| self.date_part(node, value, name))
+        {
+            return ty;
+        }
         if let Some(ty) = self.fits_attribute(node, (value, base), name, expected) {
             return ty;
         }
@@ -112,7 +119,7 @@ impl<'db> Body<'db> {
             return ty;
         }
         let name = name.as_str();
-        if self.is_path(base) {
+        if self.is_path(base) && !is_path_property(name) {
             return self.path_attribute(node, name);
         }
         if let Some(ty) = self.netcdf_attribute(node, base, name) {
@@ -126,13 +133,7 @@ impl<'db> Body<'db> {
                 return self.union_attribute(node, base, name);
             }
             if matches!(base.kind(self.db), TypeKind::Parameter { .. }) {
-                let message = format!("`{}` has no attribute `{name}`", self.show(base));
-                return self.lowerer.error(
-                    node,
-                    &message,
-                    "not known for a type parameter",
-                    Some("a type parameter has only what its bound allows, and a trait has methods only: call a method such as `body.mass()`"),
-                );
+                return self.parameter_attribute(node, base, name);
             }
             return self.lowerer.unknown();
         };
@@ -154,14 +155,31 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports the attribute `name` of `base`, an array of text or of optional elements, whose
-    /// attributes are not built yet, and returns the unknown type; `None` for any other type.
+    /// Reports the attribute `name` of `base`, a type parameter, and returns the unknown type.
+    fn parameter_attribute(&mut self, node: NodeId, base: Type<'db>, name: &str) -> Type<'db> {
+        self.lowerer.error(
+            node,
+            &format!("`{}` has no attribute `{name}`", self.show(base)),
+            "not known for a type parameter",
+            Some(
+                "a type parameter has only what its bound allows, and a trait has methods only: \
+                 call a method such as `body.mass()`",
+            ),
+        )
+    }
+
+    /// Reports the attribute `name` of `base`, an array of text or of optional elements, which
+    /// have `shape`, `size` and `ndim` alone, and returns the unknown type; `None` for one of
+    /// those three and for any other type.
     fn unbuilt_array_attribute(
         &mut self,
         node: NodeId,
         base: Type<'db>,
         name: &str,
     ) -> Option<Type<'db>> {
+        if matches!(name, "shape" | "size" | "ndim") {
+            return None;
+        }
         let what = format!("`{name}`");
         if self.is_text_array(base) {
             return Some(self.text_array_unbuilt(node, &what));
@@ -243,7 +261,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether a value of type `ty` has no attributes, so that `value.name` without a call is an
-    /// error: one without [members](Self::has_no_members), a list, a dict or a function.
+    /// error: one without [members](Self::has_no_members), a list, a dict, a function or a `File`.
     fn has_no_attributes(&self, ty: Type<'db>) -> bool {
         self.has_no_members(ty)
             || matches!(
@@ -252,6 +270,7 @@ impl<'db> Body<'db> {
                     | TypeKind::Dict { .. }
                     | TypeKind::Function { .. }
                     | TypeKind::Callable { .. }
+                    | TypeKind::Standard(StandardType::File)
             )
     }
 
@@ -261,6 +280,7 @@ impl<'db> Body<'db> {
         match (name, base.kind(self.db)) {
             ("name", TypeKind::Enum(_)) => return Type::new(self.db, TypeKind::Str),
             ("value", TypeKind::Enum(nominal)) => return self.member_value(node, nominal),
+            (_, TypeKind::Standard(StandardType::File)) => return self.file_attribute(node, name),
             _ => {}
         }
         self.no_member(node, base, name, false)
@@ -450,47 +470,17 @@ impl<'db> Body<'db> {
             }
             Lookup::Ambiguous(_) => None,
             Lookup::Missing if wanted == "copy" => Some(Member::Copy),
+            // `__init__` reports the field nobody declared (the `python_classes` module).
+            Lookup::Missing if self.set_by_initializer(nominal.file, nominal.name, wanted) => None,
             Lookup::Missing => {
                 let message = format!("`{}` has no field or method `{wanted}`", self.show(base));
                 let package = self.lowerer.package;
                 let why = crate::receivers::missing_note(self.db, package, nominal, wanted)
-                    .or_else(|| self.pillow_note(nominal, wanted));
+                    .or_else(|| self.library_value_note(nominal, wanted));
                 self.lowerer
                     .error(node, &message, "not defined on this struct", why.as_deref());
                 None
             }
         }
-    }
-
-    /// What to write for `wanted`, a parameter that Pillow's method `callee` has and the one of
-    /// `images`, the call's `target`, has not ([`crate::pillow_names`]).
-    pub(super) fn pillow_parameter_note(
-        &self,
-        target: &Callee<'db>,
-        callee: &str,
-        wanted: &str,
-    ) -> Option<&'static str> {
-        let Callee::Method(method) = target else {
-            return None;
-        };
-        let source = method.file(self.db).source(self.db);
-        (library_module(source.name()) == Some("images"))
-            .then(|| crate::pillow_names::parameter_note(callee, wanted))
-            .flatten()
-    }
-
-    /// What `images` has in place of `wanted`, a member of Pillow's class of the same name as
-    /// `nominal`, when that is a class of `images` ([`crate::pillow_names`]).
-    fn pillow_note(&self, nominal: &Nominal<'db>, wanted: &str) -> Option<String> {
-        let source = nominal.file.source(self.db);
-        if library_module(source.name()) != Some("images") {
-            return None;
-        }
-        let class = self
-            .db
-            .parse(nominal.file)
-            .tree()
-            .text(nominal.name, source.text());
-        crate::pillow_names::member_note(class, wanted).map(str::to_owned)
     }
 }

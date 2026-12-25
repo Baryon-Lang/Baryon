@@ -22,6 +22,21 @@ class Match(Struct):
     _ends: list[int]  # where each group ends, or -1
     _names: list[str]  # each group's name, or "" for none
 
+    def __getitem__(self, number: int) -> str:
+        """The text of the group `number`, `m[1]`. It stops the program when the group took no part
+        in the match, where `m.group(1)` gives `None`, or when the pattern has no such group."""
+        found = self._starts[self._checked(number)]
+        assert found >= 0, f"the group {number} matched nothing: `group({number})` gives `None`"
+        return self._texts[number].copy()
+
+    def __getitem__(self, name: str) -> str:
+        """The text of the group called `name`, `m["name"]`. It stops the program when the group
+        took no part in the match, or when the pattern has no such group."""
+        number = self._named(name)
+        found = self._starts[number]
+        assert found >= 0, f"the group {name!r} matched nothing: `group({name!r})` gives `None`"
+        return self._texts[number].copy()
+
     def group(self) -> str:
         """The text of the whole match."""
         return self._text_or(0, "")

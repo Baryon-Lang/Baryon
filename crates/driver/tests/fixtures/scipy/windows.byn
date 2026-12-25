@@ -1,0 +1,53 @@
+"""The windows of `signal.windows` (roadmap 3.36.2). `record.py` records SciPy's lines."""
+
+from signal import get_window
+from signal.windows import barthann, bartlett, blackman, blackmanharris, bohman, boxcar, chebwin
+from signal.windows import cosine, exponential, flattop, gaussian, general_cosine, general_gaussian
+from signal.windows import general_hamming, hamming, hann, kaiser, lanczos, nuttall, parzen, taylor
+from signal.windows import triang, tukey
+
+
+def show(name: str, window: Array[f64, 1]):
+    """A window's points, to 12 decimals: its ends are zero but for rounding."""
+    print(name, " ".join([f"{value + 1.0:.12f}" for value in window]))
+
+
+def main():
+    for count in [1, 2, 3, 8, 9, 51]:
+        for sym in [True, False]:
+            show("barthann", barthann(count, sym))
+            show("bartlett", bartlett(count, sym))
+            show("blackman", blackman(count, sym))
+            show("blackmanharris", blackmanharris(count, sym))
+            show("bohman", bohman(count, sym))
+            show("boxcar", boxcar(count, sym))
+            show("cosine", cosine(count, sym))
+            show("flattop", flattop(count, sym))
+            show("hamming", hamming(count, sym))
+            show("hann", hann(count, sym))
+            show("lanczos", lanczos(count, sym=sym))
+            show("nuttall", nuttall(count, sym))
+            show("parzen", parzen(count, sym))
+            show("triang", triang(count, sym))
+            show("tukey", tukey(count, 0.3, sym))
+            show("tukey", tukey(count, 1.5, sym))
+            show("chebwin", chebwin(count, 100.0, sym))
+            show("exponential", exponential(count, None, 3.0, sym))
+            show("gaussian", gaussian(count, 7.0, sym))
+            show("general_gaussian", general_gaussian(count, 1.5, 7.0, sym))
+            show("general_hamming", general_hamming(count, 0.7, sym))
+            show("general_cosine", general_cosine(count, Array([0.5, 0.3, 0.2]), sym))
+            show("kaiser", kaiser(count, 8.6, sym))
+            show("taylor", taylor(count, 5, 40.0, sym=sym))
+            show("taylor", taylor(count, norm=False, sym=sym))
+        for name in ["hann", "hamming", "boxcar", "blackmanharris", "triang", "tukey", "bartlett"]:
+            show(name, get_window(name, count))
+            show(name, get_window(name, count, fftbins=False))
+            show(name, get_window(name + "_symmetric", count))
+        show("kaiser", get_window(("kaiser", 0.6), count))
+        show("gaussian", get_window(("gaussian", 0.6), count))
+        show("tukey", get_window(("tukey", 0.6), count))
+        show("chebwin", get_window(("chebwin", 50.0), count))
+        show("general_hamming", get_window(("general_hamming", 0.6), count))
+        show("general_gaussian", get_window(("general_gaussian", 1.5, 4.0), count))
+        show("kaiser", get_window(4.0, count))

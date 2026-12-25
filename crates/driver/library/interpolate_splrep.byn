@@ -51,6 +51,17 @@ def splrep(
     that do not suit the points, "An error occurred". Costs about `k * k * len(x)` operations
     for each knot set tried.
     """
+    knots, coefficients, _, _ = splrep_parts(x, y, w, xb, xe, k, task, s, t)
+    return (knots, coefficients, k)
+
+
+def splrep_parts(
+    x: Array[f64, 1], y: Array[f64, 1], w: Array[f64, 1] | None, xb: f64 | None, xe: f64 | None,
+    k: int, task: int, s: f64 | None, t: Array[f64, 1] | None,
+) -> tuple[Array[f64, 1], Array[f64, 1], f64, int]:
+    """What `splrep` finds for its arguments: the knots, the coefficients, the weighted sum of
+    squared residuals and FITPACK's `ier`, the last two what SciPy's `full_output` adds.
+    AstroBaryon's `SplineSplrepFitter` reports them."""
     m = len(x)
     weights: Array[f64, 1] = Array.ones(m)
     smoothing = 0.0
@@ -97,7 +108,7 @@ def splrep(
         result_t[i] = knots[i]
     for i in range(n - k - 1):
         result_c[i] = coefficients[i]
-    return (result_t, result_c, k)
+    return (result_t, result_c, fp, ier)
 
 
 def splev(
@@ -247,3 +258,20 @@ def _differentiate(t: Array[f64, 1], nk1: int, k: int, nu: int, work: InOut[Arra
             work[i - 1] = ak * (work[i] - work[i - 1]) / fac
         l += 1
         kk -= 1
+
+
+def splev(
+    x: Array[f64, 1],
+    tck: tuple[Array[f64, 1], list[Array[f64, 1]], int],
+    der: int = 0,
+    ext: int = 0,
+) -> list[Array[f64, 1]]:
+    """The points at `x` of the curve `tck` that `splprep` gives, one array for each coordinate,
+    or with `der` the curve's derivatives, SciPy's `splev` on a curve."""
+    parts: list[Array[f64, 1]] = []
+    for d in range(len(tck[1])):
+        values: Array[f64, 1] = Array.zeros(len(x))
+        for i in range(len(x)):
+            values[i] = evaluate_tck(tck[0], tck[1][d], tck[2], x[i], der, ext)
+        parts.append(values)
+    return parts

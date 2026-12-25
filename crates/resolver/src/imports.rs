@@ -1,9 +1,10 @@
 //! Resolving imports: finding the module, package or definition an import names.
 
-use crate::items::{Binding, Import, ImportTarget, module_items};
+use crate::items::{Binding, Import, ImportTarget, ModuleItems, module_items};
 use crate::python_names::module_note;
-use database::{Db, Definition, File, ModuleName, Modules, STANDARD_MODULES};
-use diagnostics::Diagnostic;
+use crate::yielding::standard;
+use database::{Db, Definition, File, ModuleName, Modules};
+use diagnostics::{Diagnostic, nearest};
 use syntax::{NodeId, SyntaxTree};
 
 /// How many imports one name may pass through before resolution gives up: `from a import x`
@@ -22,12 +23,12 @@ const LIBRARY_BUILTINS: [&str; 3] = ["_Writer", "Literal", "_carrying_product"];
 /// Resolves imports against one package's modules.
 pub(crate) struct Importer<'a> {
     /// The database, for reading other modules' top-level names.
-    db: &'a dyn Db,
+    pub(crate) db: &'a dyn Db,
     /// The package's module map.
-    modules: &'a Modules,
+    pub(crate) modules: &'a Modules,
     /// Whether the importing file is a standard library file, which may also import the
     /// library's internal files, such as `artist` and `axis` under `byplot` (decision 0046).
-    in_library: bool,
+    pub(crate) in_library: bool,
 }
 
 impl<'a> Importer<'a> {
@@ -99,14 +100,14 @@ impl<'a> Importer<'a> {
 
     /// The module or package `path` names, a standard library module or one of the program's.
     fn module(&self, path: &str, at: At) -> Result<Definition, Failure> {
-        if let Some(module) = standard(path).filter(|module| module.contains('.')) {
+        if let Some(module) = self.standard(path).filter(|module| module.contains('.')) {
             return Ok(Definition::Standard {
                 module,
                 member: None,
             });
         }
         let mut components = path.split('.');
-        if let Some(module) = standard(components.next().unwrap_or_default()) {
+        if let Some(module) = self.standard(components.next().unwrap_or_default()) {
             self.unshadowed(module, at)?;
             return if components.next().is_none() {
                 Ok(Definition::Standard {
@@ -133,7 +134,7 @@ impl<'a> Importer<'a> {
     }
 
     /// Whether the package has a module or a package called `name`.
-    fn exists(&self, name: &ModuleName) -> bool {
+    pub(crate) fn exists(&self, name: &ModuleName) -> bool {
         self.modules.get(name).is_some()
             || self.modules.iter().any(|(module, _)| {
                 module.components().len() > name.components().len()
@@ -143,18 +144,25 @@ impl<'a> Importer<'a> {
 
     /// What `member` of `module` is: a submodule, or a top-level name of the module's file.
     fn member(&self, module: &str, member: &str, depth: usize) -> Result<Definition, Failure> {
-        if let Some(standard) = standard(module) {
+        if let Some(standard) = self.standard(module) {
             self.unshadowed(standard, At::Module)?;
             return Ok(self.standard_member_at(standard, member, depth));
         }
         if self.in_library && self.modules.library(module).is_some() {
-            return self.library_at(module, member, depth).ok_or_else(|| {
-                Failure::new(
-                    format!("module `{module}` has no `{member}`"),
-                    "not defined there",
-                    At::Member,
-                )
-            });
+            let found = self.library_at(module, member, depth);
+            // A file written for a struct of the program's (decisions 0096 and 0110) imports the
+            // struct from its module, which may have the name of one of the library's files.
+            let is_program =
+                || ModuleName::from_dotted(module).is_some_and(|name| self.exists(&name));
+            if found.is_some() || !is_program() {
+                return found.ok_or_else(|| {
+                    Failure::new(
+                        format!("module `{module}` has no `{member}`"),
+                        "not defined there",
+                        At::Member,
+                    )
+                });
+            }
         }
         if let Some(submodule) = standard(&format!("{module}.{member}")) {
             return Ok(Definition::Standard {
@@ -169,7 +177,8 @@ impl<'a> Importer<'a> {
                 At::Module,
             ));
         };
-        if member.starts_with('_') {
+        // The file written for a private struct belongs to the struct's module.
+        if member.starts_with('_') && !self.in_library {
             return Err(Failure {
                 message: format!("`{member}` is private to module `{module}`"),
                 label: "private name",
@@ -184,18 +193,23 @@ impl<'a> Importer<'a> {
         {
             return Ok(Definition::Module(submodule));
         }
-        let missing = || {
-            Failure::new(
-                format!("module `{module}` has no `{member}`"),
-                "not defined there",
-                At::Member,
-            )
+        let missing = |items: Option<&ModuleItems>| {
+            let names = items.into_iter().flat_map(ModuleItems::iter);
+            let public = names
+                .map(|(name, _)| name)
+                .filter(|name| !name.starts_with('_'));
+            Failure {
+                message: format!("module `{module}` has no `{member}`"),
+                label: "not defined there",
+                note: self.replaced_member_note(module, member).or_else(|| {
+                    nearest(member, public).map(|name| format!("did you mean `{name}`?"))
+                }),
+                at: At::Member,
+            }
         };
-        let file = self.modules.get(&name).ok_or_else(missing)?;
-        match module_items(self.db, file)
-            .get(member)
-            .ok_or_else(missing)?
-        {
+        let file = self.modules.get(&name).ok_or_else(|| missing(None))?;
+        let items = module_items(self.db, file);
+        match items.get(member).ok_or_else(|| missing(Some(items)))? {
             Binding::Defined(node) => Ok(self.defined(file, *node, depth)),
             Binding::Imported(_) if depth >= MAXIMUM_CHAIN => Err(Failure::new(
                 format!("`{member}` is imported in a circle, ending at module `{module}`"),
@@ -282,6 +296,16 @@ impl<'a> Importer<'a> {
         // to every later stage (roadmap 1.7.52).
         if (module, member) == ("enum", "Enum") {
             return Definition::Builtin("Enum");
+        }
+        // AstroPy's module gives these three, which Baryon builds in, so a program written with
+        // `u.Quantity` or `u.Unit` compiles unchanged (roadmap 3.35.3, 3.35.9).
+        if module == "astrobaryon.units" {
+            match member {
+                "Quantity" => return Definition::Builtin("Quantity"),
+                "def_unit" => return Definition::Builtin("def_unit"),
+                "Unit" => return Definition::Builtin("Unit"),
+                _ => {}
+            }
         }
         // `import os` brings `os.path` with it, as in Python (roadmap 1.7.92), and `import images`
         // its modules.
@@ -420,11 +444,6 @@ fn is_reexport(import: &Import) -> bool {
         ImportTarget::Member { member, member_node, .. }
             if *member_node != import.node && *member == import.name
     )
-}
-
-/// The standard library module called `name`, if there is one.
-fn standard(name: &str) -> Option<&'static str> {
-    STANDARD_MODULES.into_iter().find(|&module| module == name)
 }
 
 /// Where in an import an error points.

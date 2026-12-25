@@ -182,6 +182,51 @@ def list_unpack_loop():
         show(c)
 
 
+# site: star_unpack
+# A list whose first and last elements go to names and whose others stay in the list, the
+# starred name's, which already holds one; a tuple; a list that a call makes, on two passes of
+# a loop; and one that nothing reads.
+def star_unpack_make() -> list[ITEM]:
+    return [NEW1, NEW2, NEW3]
+
+
+def star_unpack():
+    rest = [NEW3]
+    first, *rest, last = star_unpack_make()
+    show(first)
+    show(rest[0])
+    show(last)
+    whole = (1, NEW1, NEW2)
+    count, *others = whole
+    print(count, len(others))
+    show(others[1])
+    for i in range(2):
+        head, *tail = star_unpack_make()
+        if i == 0:
+            continue
+        show(tail[1])
+    *_, end = star_unpack_make()
+    show(end)
+
+
+# site: star_unpack_raises
+# Star targets of which the second raises, after the first took its element.
+def star_unpack_raises_at(i: int) -> Raises[int, Oops]:
+    if i > 0:
+        raise Oops("no slot")
+    return i
+
+
+def star_unpack_raises():
+    xs = [NEW3]
+    try:
+        xs[star_unpack_raises_at(0)], xs[star_unpack_raises_at(1)], *rest = [NEW1, NEW2, NEW3]
+        print(len(rest))
+    except Oops as e:
+        print("caught", e.what)
+    show(xs[0])
+
+
 # site: list_unpack_raises
 # A list whose second target raises, after the first took its element.
 def list_unpack_raises_at(i: int) -> Raises[int, Oops]:
@@ -501,6 +546,31 @@ def pop_at_index():
     show(b.item)
 
 
+# site: delete_items
+# Elements and ranges deleted from a list, of a local and of a struct's field: from the front,
+# the middle and the end, none, and every one.
+def delete_items():
+    xs = [NEW1, NEW2, NEW3, NEW1, NEW2, NEW3]
+    del xs[0]
+    del xs[-1]
+    del xs[1:3]
+    del xs[1:1]
+    show(xs[0])
+    show(xs[1])
+    del xs[1:]
+    show(xs[0])
+    del xs[:]
+    xs.append(NEW3)
+    show(xs[0])
+    holder = Holder([NEW1, NEW2, NEW3])
+    del holder.item[:2]
+    show(holder.item[0])
+    grid = [make_list(3), make_list(2)]
+    del grid[0][1]
+    del grid[1]
+    show(grid[0][1])
+
+
 # site: clear_list
 # A list emptied, of a local and of a struct's field, then used again.
 def clear_list():
@@ -670,3 +740,56 @@ def key_copied_when_new():
     for w, text in last.items():
         print(w, text)
     print(len(pairs), len(words[0]))
+
+
+# site: rows_unpacked once
+# `first, second = grid` copies each row (roadmap 1.14.49): from a local, a field, a view and a
+# new array, into new names, names that already own an array, a list, and rows that move on.
+class Sheet(Struct):
+    grid: Array[f64, 2]
+
+
+def sheet_rows(sheet: Sheet) -> Array[f64, 1]:
+    first, second = sheet.grid
+    second[0] = 9.0
+    print(sheet.grid[1, 0], len(second))
+    return first
+
+
+def rows_unpacked():
+    grid = Array([[1.0, 2.0], [3.0, 4.0]])
+    first, second = grid
+    first, second = grid + 1.0
+    second, first = grid.T
+    held = [first, second]
+    held[0], held[1] = grid[::-1, :]
+    print(held[0], held[1], grid)
+    kept = sheet_rows(Sheet(grid))
+    for n in range(2):
+        kept, _ = Array.zeros((2, n + 1))
+    print(kept)
+
+
+# site: values_joined
+# Dicts joined by `|`, `|=` and `**`, and tuples by `+` and `*` (roadmap 1.9.2253), whose values are
+# copied: the sides stay, and a value that another replaces is dropped.
+def values_joined():
+    a = {1: NEW1, 2: NEW2}
+    b = {2: NEW3, 3: NEW1}
+    both = a | b
+    show(both[2])
+    a |= b
+    a |= a
+    show(a[2])
+    all_of = {**both, 1: NEW2, **{4: NEW3}}
+    show(all_of[1])
+    show(b[2])
+    for n in range(2):
+        both = both | {n: NEW1}
+    show(both[0])
+    pair = (NEW1, 1)
+    three = pair + (NEW2,)
+    show(three[2])
+    twice = three * 2
+    show(twice[3])
+    show(pair[0])

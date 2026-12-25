@@ -122,24 +122,14 @@ $ baryon run joined
 
 ## Change the colours
 
-`point` takes the name of a function, not a table of 256 numbers. For arithmetic on every pixel the
-array is the shortest way, and the compiler turns it into one fast loop. It is also where
-`numpy.asarray(photo)` goes: `photo.to_array(u8)`.
+`point` takes a function, a `lambda` or the name of one defined with `def`, not a table of 256
+numbers. For arithmetic on every pixel the array is the shortest way, and the compiler turns it into
+one fast loop. It is also where `numpy.asarray(photo)` goes: `photo.to_array(u8)`.
 
 File `colors/main.byn`:
 
 ```python
 from images import Image, ImageEnhance, ImageFilter
-
-
-def darker(value: int) -> f64:
-    """Seven tenths of a sample."""
-    return value * 0.7
-
-
-def is_red(value: int) -> int:
-    """White for a strong sample, black for another."""
-    return 255 if value > 100 else 0
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -151,8 +141,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
     # Darken what is not red: a mask from one channel, and a paste through it.
     r, g, b = photo.split()
-    mask = r.point(is_red)
-    result = photo.point(darker)
+    mask = r.point(lambda v: 255 if v > 100 else 0)
+    result = photo.point(lambda v: v * 0.7)
     result.paste(photo, None, mask)
     print(result.getpixel((0, 0)), result.getpixel((60, 40)))
 
@@ -203,17 +193,20 @@ The compiler knows Pillow's names. Where one is missing here, its error says wha
 | --- | --- |
 | `Image.Transpose.ROTATE_90`, `Image.Resampling.LANCZOS` | `from images import Transpose, Resampling`, then the same without `Image.` |
 | `numpy.asarray(image)` | `image.to_array(u8)`, always height by width by channels |
-| `image.point(lambda v: v * 2)` | `image.point(doubled)`, a function defined with `def` |
+| `image.point(lambda v: v > 100 and 255)` | `image.point(lambda v: 255 if v > 100 else 0)`: the function gives a number |
 | `image.load()[x, y]`, `image.getpixel((x, y))` | `image.getpixel((x, y))`, a list of numbers, one of grey too |
-| `ImageDraw.Draw(image).line(...)` | `image.line(...)`, and `rectangle` and `ellipse` |
-| `ImageDraw` polygons and curves | [`images.paths`](../reference/image-paths.md) |
-| `ImageFont.truetype(...)` and `text` | [`images.fonts`](../reference/image-text.md) |
-| `fill=(255, 0, 0)` in a drawing | `fill="#ff0000"`, or `"rgb(255, 0, 0)"` |
+| `ImageDraw.Draw(image).line(...)` | `image.line(...)`, and `rectangle`, `rounded_rectangle`, `ellipse`, `arc`, `chord`, `pieslice`, `polygon`, `regular_polygon` and [`text`](../reference/image-text.md#writing-on-a-picture) |
+| Smooth edges, curves | [`images.paths`](../reference/image-paths.md) |
+| `ImageFont.truetype(...)`, `ImageFont.load_default(20)` | `Font.truetype(...)` and `Font.default(20.0)`, from [`images.fonts`](../reference/image-text.md) |
+| `draw.textlength(text, font)`, `draw.textbbox((0, 0), text, font)` | `font.getlength(text)`, `font.getbbox(text)` |
+| `fill=255` on a picture in colour | `fill="red"`, or `fill=(255, 0, 0)`: a number alone is for grey |
+| `colors.sort(reverse=True)` after `getcolors()` | Nothing: the most frequent colour comes first |
 | `image.seek(1)`, `ImageSequence.Iterator(image)` | `Image.open(path, page=1)`, `Image.open_all(path)` |
 | `frames[0].save(path, save_all=True, append_images=...)` | `Image.save_all(path, frames)` |
+| `image.convert("HSV").split()`, `Image.merge("HSV", bands)` | `decompose(image, Model.HSV)`, `compose(parts, Model.HSV)`, from [`images.filters`](../reference/image-colors.md#colours-taken-apart) |
+| `image.save(buffer)` after `buffer = io.BytesIO()` | `image.save(buffer, format="PNG")`, always with its `format` |
 | `ImageOps.exif_transpose(image)` | Nothing: `Image.open` turns a photo upright |
-| `Image.alpha_composite(a, b)` | [`with_layer(a, b)`](../reference/image-filters.md) of `images.layers` |
-| `image.transform(...)` | [`images.transforms`](../reference/image-transforms.md) |
+| `image.transform(size, Image.Transform.AFFINE, data)` | `from images import Transform`, then the same without `Image.`; a list of numbers as `Array(data)` |
 | `image.show()` | `image.save("look.png")`, and open the file |
 
 16-bit and float pictures keep their depth through every step, where Pillow turns 16-bit colour into
@@ -223,6 +216,7 @@ has the rest.
 ## Where to go on
 
 [Images](../reference/images.md) is the reference of `Image`, and [Pillow's filters and
-tools](../reference/image-pillow.md) of `ImageFilter`, `ImageOps`, `ImageEnhance` and `ImageChops`.
+tools](../reference/image-pillow.md) of `ImageFilter`, `ImageOps`, `ImageEnhance`, `ImageChops` and
+`ImageStat`.
 [Image filters and layers](../reference/image-filters.md) has what Pillow lacks: filters that work
 on light, layers and selections.

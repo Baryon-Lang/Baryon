@@ -1,5 +1,7 @@
-//! `math.exp`, `math.sin`, `math.cos` and powers of an `f64` in a loop, computed for eight
-//! iterations at once (roadmap 1.13.26, and 1.13.28 for powers).
+//! `math.exp`, the logarithms, `math.sin`, `math.cos`, `math.asin`, `math.atan`, `math.atan2`,
+//! `math.hypot` and powers of an `f64` in a loop, computed for eight iterations at once (roadmap
+//! 1.13.26, 1.13.28 for powers, 1.13.42 for arctangents and hypotenuses, 1.13.44 for logarithms and
+//! 4.7.48 for arcsines).
 //!
 //! The runtime's functions of eight numbers, such as `baryon_rt_exp_f64x8`, give the same bits as
 //! those of one, so whether LLVM uses them never shows in a result. Two marks let it:
@@ -299,11 +301,18 @@ pub(crate) fn mathematics(terminator: &TerminatorKind<'_>) -> Option<MathFunctio
 }
 
 /// The functions that have a form for eight numbers.
-const EIGHT: [MathFunction; 4] = [
+const EIGHT: [MathFunction; 11] = [
     MathFunction::Exp,
+    MathFunction::Log,
+    MathFunction::Log2,
+    MathFunction::Log10,
     MathFunction::Sin,
     MathFunction::Cos,
     MathFunction::Power,
+    MathFunction::Asin,
+    MathFunction::Atan,
+    MathFunction::Atan2,
+    MathFunction::Hypot,
 ];
 
 /// Whether `terminator` calls a function that has a form for eight numbers.

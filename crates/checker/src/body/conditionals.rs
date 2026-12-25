@@ -258,7 +258,17 @@ impl<'db> Body<'db> {
             "both branches must have one type, found {}",
             self.found_pair(value, other)
         );
-        let reason = self.function_note(value, other);
+        let missing = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::None);
+        let reason = match (missing(value), missing(other)) {
+            (true, _) | (_, true) => {
+                let some = self.show(if missing(value) { other } else { value });
+                Some(format!(
+                    "a value or `None` needs its type written where it is assigned: \
+                     `name: {some} | None = ...`"
+                ))
+            }
+            _ => self.function_note(value, other),
+        };
         self.lowerer
             .error(node, &message, "branches differ", reason.as_deref())
     }

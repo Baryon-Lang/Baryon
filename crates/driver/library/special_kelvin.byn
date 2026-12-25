@@ -4,10 +4,10 @@ complex numbers.
 
 They are the modified Bessel functions of order 0 on the ray at 45° (DLMF 10.61.1 and 10.61.2):
 ber x + i bei x = I₀(z) and ker x + i kei x = K₀(z), with z = x e^{iπ/4}. Up to x = 2 the power
-series give I₀, I₁, K₀ and K₁. Above it, Steed's continued fraction CF2 gives K₀ eᶻ and K₁ eᶻ,
-the continued fraction CF1 gives I₁/I₀, and the Wronskian I₀K₁ + I₁K₀ = 1/z gives I₀ e⁻ᶻ, the
-same method as `bessel_ik` of `special_bessel_steed`, in complex arithmetic. The power series
-alone would lose a factor of e^{0.3x} to cancellation, 360 at x = 20.
+series give I₀, I₁, K₀ and K₁. Above it, the continued fractions of `special_bessel_complex` give
+K₀ eᶻ, K₁ eᶻ and I₁/I₀, and the Wronskian I₀K₁ + I₁K₀ = 1/z gives I₀ e⁻ᶻ. The power series
+alone would lose a factor of e^{0.3x} to cancellation, 360 at x = 20. Until 1.0.0 this file held
+its own continued fractions, which followed Numerical Recipes, §6.7.
 
 The factor e^{±z} is applied last: its size e^{±x/√2} in two halves, so a value overflows only
 when it is too large itself, and its phase x/√2 as two `f64`s, so the oscillation is as exact as
@@ -16,28 +16,18 @@ when it is too large itself, and its phase x/√2 as two `f64`s, so the oscillat
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import copysign, cos, exp, fma, fmod, hypot, inf, isinf, isnan, log, nan, pi, sin, sqrt
+from math import copysign, cos, exp, fma, fmod, hypot, inf, isinf, isnan, log, nan, pi, sin
+from special_bessel_complex import cf1_i, cf2_k
 from special_common import EULER
 
 _HALF_ROOT: Final = 0.7071067811865476  # 1/√2, rounded to f64
 _HALF_ROOT_LOW: Final = -4.833646656726457e-17  # 1/√2 minus `_HALF_ROOT`
-_SERIES: Final = 2.0  # the power series is used up to here, as CF2 is (Numerical Recipes)
-_EPSILON: Final = 1.0e-17  # where a series or continued fraction stops
-_TINY: Final = 1.0e-300  # stands in for 0 in the modified Lentz method
+_SERIES: Final = 2.0  # the power series is used up to here, and CF2 above
+_EPSILON: Final = 1.0e-17  # where a series stops
 _COS_EIGHTH: Final = 0.9238795325112867  # cos(π/8)
 _SIN_EIGHTH: Final = 0.3826834323650898  # sin(π/8)
 _EXACT_TURNS: Final = 35184372088832.0  # 2^45, from where `_overflowed` reduces θ exactly
 _TWO_TO_MINUS_128: Final = 2.938735877055719e-39  # 2^(−128)
-
-
-def _sqrt(z: complex128) -> complex128:
-    """The principal square root of `z`, for z off the negative real axis."""
-    size = sqrt((hypot(z.real, z.imag) + abs(z.real)) / 2.0)
-    if z.real >= 0.0:
-        return complex(size, z.imag / (2.0 * size))
-    if z.imag >= 0.0:
-        return complex(abs(z.imag) / (2.0 * size), size)
-    return complex(abs(z.imag) / (2.0 * size), -size)
 
 
 def _series(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
@@ -76,62 +66,14 @@ def _series(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
     return i_zero, k_zero, i_one, k_one
 
 
-def _steed(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
-    """I₀(z) e⁻ᶻ, I₁(z) e⁻ᶻ, K₀(z) eᶻ and K₁(z) eᶻ at z = x e^{iπ/4}, x above 2: Steed's CF2
-    in Temme's form for K (Numerical Recipes 6.7.47 to 6.7.50, at order 0), CF1 by the modified
-    Lentz method for the ratio I₁/I₀ = 1/(2/z + 1/(4/z + ...)), which takes about x steps, and
-    the Wronskian for I₀."""
+def _by_fractions(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
+    """I₀(z) e⁻ᶻ, I₁(z) e⁻ᶻ, K₀(z) eᶻ and K₁(z) eᶻ at z = x e^{iπ/4}, x above 2: K from `cf2_k`,
+    the ratio I₁/I₀ from `cf1_i`, which takes about x steps, and the Wronskian for I₀."""
     z = complex(x * _HALF_ROOT, x * _HALF_ROOT)
-    inverse = 1.0 / z
-    b = 2.0 * (1.0 + z)
-    d = 1.0 / b
-    h = d
-    delta = d
-    q1 = complex(0.0, 0.0)
-    q2 = complex(1.0, 0.0)
-    q = complex(0.25, 0.0)
-    c = complex(0.25, 0.0)
-    a = -0.25
-    s = 1.0 + q * delta
-    for i in range(1, 100000):
-        a -= 2.0 * i
-        c = -a * c / (i + 1.0)
-        following = (q1 - b * q2) / a
-        q1 = q2
-        q2 = following
-        q = q + c * following
-        b = b + 2.0
-        d = 1.0 / (b + a * d)
-        delta = (b * d - 1.0) * delta
-        h = h + delta
-        change = q * delta
-        s = s + change
-        ratio = change / s
-        if hypot(ratio.real, ratio.imag) < _EPSILON:
-            break
-    k_zero = _sqrt(pi / 2.0 * inverse) / s
-    k_one = k_zero * (z + 0.5 - 0.25 * h) * inverse
-    twice = 2.0 * inverse
-    b = complex(0.0, 0.0)
-    d = complex(0.0, 0.0)
-    c = complex(_TINY, 0.0)
-    fraction = complex(_TINY, 0.0)
-    for step in range(1000000):
-        b = b + twice
-        d = b + d
-        if hypot(d.real, d.imag) < _TINY:
-            d = complex(_TINY, 0.0)
-        d = 1.0 / d
-        c = b + 1.0 / c
-        if hypot(c.real, c.imag) < _TINY:
-            c = complex(_TINY, 0.0)
-        change = c * d
-        fraction = fraction * change
-        miss = change - 1.0
-        if hypot(miss.real, miss.imag) < _EPSILON:
-            break
-    i_zero = inverse / (fraction * k_zero + k_one)
-    return i_zero, fraction * i_zero, k_zero, k_one
+    k_zero, k_one = cf2_k(0.0, z)
+    ratio = cf1_i(0.0, z)
+    i_zero = 1.0 / z / (ratio * k_zero + k_one)
+    return i_zero, ratio * i_zero, k_zero, k_one
 
 
 def _phase(x: f64) -> tuple[f64, f64, f64]:
@@ -152,7 +94,7 @@ def _kelvin(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
         return _series(x)
     if x > 1100.0:
         return _overflowed(x)
-    i_zero, i_one, k_zero, k_one = _steed(x)
+    i_zero, i_one, k_zero, k_one = _by_fractions(x)
     half, cosine, sine = _phase(x)
     grow = complex(cosine, sine)
     shrink = complex(cosine, -sine)
@@ -207,7 +149,7 @@ def _overflowed(x: f64) -> tuple[complex128, complex128, complex128, complex128]
     """`_kelvin` from x = 1100, where ber, bei and their derivatives have overflowed and ker,
     kei and theirs underflowed. I₀(z) and I₁(z) are e^z/√(2πz) to first order, so ber + i bei
     is ∞ with the signs of cos and sin of θ − π/8, θ = x/√2, and ber′ + i bei′ of θ + π/8.
-    Steed's continued fraction there takes about x steps, and from 1e6 steps it stopped short
+    The continued fraction for I₁/I₀ there takes about x steps, and from 1e6 steps it stopped short
     and gave NaN (roadmap 1.9.242). From x = 2^45 θ is reduced exactly: `_phase` carries it as
     two `f64`s, and once the first one's spacing nears 1 the second is no small correction to
     a cosine, which gave the wrong sign from x about 7e15 (roadmap 1.9.269)."""
@@ -268,6 +210,7 @@ def kelvin(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
     return first, second, first_slope, second_slope
 
 
+@elementwise
 def ber(x: f64) -> f64:
     """The Kelvin function ber x, the real part of I₀(x e^{iπ/4}), as `scipy.special.ber`.
 
@@ -281,6 +224,7 @@ def ber(x: f64) -> f64:
     return first.real
 
 
+@elementwise
 def bei(x: f64) -> f64:
     """The Kelvin function bei x, the imaginary part of I₀(x e^{iπ/4}), as `scipy.special.bei`.
 
@@ -294,6 +238,7 @@ def bei(x: f64) -> f64:
     return first.imag
 
 
+@elementwise
 def ker(x: f64) -> f64:
     """The Kelvin function ker x, the real part of K₀(x e^{iπ/4}), as `scipy.special.ker`: ∞ at
     0 and NaN below it.
@@ -308,6 +253,7 @@ def ker(x: f64) -> f64:
     return second.real
 
 
+@elementwise
 def kei(x: f64) -> f64:
     """The Kelvin function kei x, the imaginary part of K₀(x e^{iπ/4}), as `scipy.special.kei`:
     −π/4 at 0 and NaN below it.
@@ -322,6 +268,7 @@ def kei(x: f64) -> f64:
     return second.imag
 
 
+@elementwise
 def berp(x: f64) -> f64:
     """The derivative of ber, as `scipy.special.berp`.
 
@@ -335,6 +282,7 @@ def berp(x: f64) -> f64:
     return first_slope.real
 
 
+@elementwise
 def beip(x: f64) -> f64:
     """The derivative of bei, as `scipy.special.beip`.
 
@@ -348,6 +296,7 @@ def beip(x: f64) -> f64:
     return first_slope.imag
 
 
+@elementwise
 def kerp(x: f64) -> f64:
     """The derivative of ker, as `scipy.special.kerp`: −∞ at 0 and NaN below it.
 
@@ -361,6 +310,7 @@ def kerp(x: f64) -> f64:
     return second_slope.real
 
 
+@elementwise
 def keip(x: f64) -> f64:
     """The derivative of kei, as `scipy.special.keip`: 0 at 0 and NaN below it.
 

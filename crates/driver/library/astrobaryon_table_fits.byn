@@ -6,7 +6,8 @@ same code for the numbers, `<std>/frame_fits_columns.byn` and `<std>/frame_fits_
 file for the rest: which file is FITS, what its header says of each column, and the text of each
 `TUNITn` card.
 
-The table read is the first binary table of the file, as in AstroPy. AstroPy describes what FITS
+The table read is the first binary table of the file, as in AstroPy, or the one that
+`<std>/astrobaryon_table_fits_hdus.byn` finds for `hdu=`. AstroPy describes what FITS
 has no cards for, such as the frame of a column of positions, as YAML in `COMMENT` cards; a column
 that is part of such a thing is refused, not read without it, and
 `<std>/astrobaryon_table_fits_positions.byn` makes the positions. Times have cards of their own,
@@ -16,10 +17,11 @@ which `<std>/astrobaryon_table_fits_times.byn` reads.
 from astrobaryon_table_cds_readme import check_readme
 from astrobaryon_table_columns import TableColumns, checked_columns, take_notes
 from astrobaryon_table_fits_positions import BEGIN, END
-from astrobaryon_table_fits_times import fits_time_kind, fits_time_values
+from astrobaryon_table_fits_times import fits_counted_kind, fits_time_kind, fits_time_values
 from astrobaryon_units_fits import fits_unit
 from astrobaryon_units_text import unit_text
 from frame_fits import (
+    card_columns,
     card_plain,
     card_real,
     card_text,
@@ -27,7 +29,6 @@ from frame_fits import (
     card_whole,
     column_form,
     column_refused,
-    fits_first_table,
     fits_table_cards,
     fits_table_plan_pairs,
 )
@@ -45,18 +46,14 @@ def table_is_fits(
     """Whether `Table` reads and writes the file `path` as FITS: `format`, what the program wrote as
     `format=`, is `fits`, or is empty and the path ends as AstroPy's FITS files do.
 
-    Raises `ValueError` for a compressed file, and for a `readme`, what the program wrote as
-    `readme=`, when the format is one that has none."""
+    Raises `ValueError` for a `readme`, what the program wrote as `readme=`, when the format is one
+    that has none."""
     check_readme(path, format, readme)
     name = path.lower()
     fits = format == "fits"
     for ending in [".fits", ".fit", ".fts"]:
         fits = fits or (format == "" and (name.endswith(ending) or name.endswith(ending + ".gz")))
-    if not fits:
-        return False
-    if name.endswith(".gz"):
-        raise ValueError(f"{path}: `Table` does not read or write compressed files yet")
-    return True
+    return fits
 
 
 def _type_of(cards: list[str], number: int, path: str) -> Raises[str, OSError]:
@@ -134,9 +131,10 @@ def _described(
 
 def fits_columns(path: str, cards: list[str]) -> Raises[TableColumns, OSError | ValueError]:
     """What `cards`, the header of a binary table of the file `path`, says of the table's columns.
-    A blank `TUNITn` is no unit, as in AstroPy."""
+    A blank `TUNITn` is no unit, as in AstroPy. Raises `ValueError` for two columns of one name,
+    as AstroPy does, since the second could never be asked for."""
     header = TableColumns([], [], [], [], [], [], [], [], [])
-    for number in range(1, card_whole(cards, "TFIELDS", 0, path) + 1):
+    for number in range(1, card_columns(cards, path) + 1):
         name = card_text(card_value(cards, f"TTYPE{number}"))
         unit = card_text(card_value(cards, f"TUNIT{number}")).strip()
         kind = _type_of(cards, number, path)
@@ -145,6 +143,8 @@ def fits_columns(path: str, cards: list[str]) -> Raises[TableColumns, OSError | 
         lost = card_value(cards, f"TCTYP{number}") != "" and kind.startswith("float64 ")
         header.whole.append(f"'{name}', a Time" if times != "" or lost else "")
         header.times.append(times)
+        if name != "" and name in header.names:
+            raise ValueError(f"{path}: two columns of the table are named '{name}'")
         header.names.append(name)
         header.types.append(kind)
         # The one unit that FITS writes by a name of its own.
@@ -157,6 +157,7 @@ def fits_columns(path: str, cards: list[str]) -> Raises[TableColumns, OSError | 
 
 def fits_table_open(
     path: str,
+    hdu: int,
     names: list[str],
     datatypes: list[str],
     quantities: list[bool],
@@ -164,19 +165,26 @@ def fits_table_open(
     scales: list[float],
     bases: list[str],
 ) -> Raises[tuple[list[int], list[float], list[str]], OSError | ValueError]:
-    """Plans the reading of the columns `names` of the first binary table of the FITS file `path`,
-    the other lists being those of `ecsv_cells` in `<std>/astrobaryon_table_ecsv.byn`. Gives the
-    plan, as `fits_table_plan_pairs` of `<std>/frame_fits.byn` does, and for each column the number
-    that converts it to its field's unit and, for one of times, their format, scale and precision,
-    or for one of positions, what the header says of them. The plan goes on past the columns `names`
-    with those that hold the parts of positions.
+    """Plans the reading of the columns `names` of the binary table in the HDU `hdu` of the FITS
+    file `path`, the other lists being those of `ecsv_cells` in `<std>/astrobaryon_table_ecsv.byn`.
+    Gives the plan, as `fits_table_plan_pairs` of `<std>/frame_fits.byn` does, and for each column
+    the number that converts it to its field's unit and, for one of times, their format, scale and
+    precision, or for one of positions, what the header says of them. The plan goes on past the
+    columns `names` with those that hold the parts of positions.
 
     Raises `OSError` when the file cannot be read or is not FITS, and `ValueError`, naming the file,
-    when it has no binary table or lacks one of `names`, and when a column's type or unit does not
-    fit its field."""
-    hdu = fits_first_table(path)
+    when that HDU is no binary table or lacks one of `names`, and when a column's type or unit
+    does not fit its field."""
     cards, start = fits_table_cards(path, hdu)
     header = fits_columns(path, cards)
+    for at in range(len(header.names)):
+        for index in range(len(names)):
+            if names[index] != header.names[at] or datatypes[index] != "Time":
+                continue
+            if header.times[at] == "":
+                # Numbers to any other field, and times to this one.
+                header.times[at] = fits_counted_kind(cards, at + 1, header.types[at])
+                header.whole[at] = "" if header.times[at] == "" else f"'{names[index]}', a Time"
     positions, factors, kinds = fits_columns_checked(
         path, header, names, datatypes, quantities, units, scales, bases
     )
@@ -227,7 +235,10 @@ def fits_table_units(
     """What each column's `TUNITn` card holds, as AstroPy writes it, for the columns `names`, of
     which `quantities` says which have a unit and `units` which one, written as `str(unit)` is;
     empty for a column without one. Raises `ValueError`, naming the file and the column, for a unit
-    that FITS has no way to write, which the file would lose, and for two columns of one name."""
+    that FITS has no way to write, which the file would lose, for two columns of one name, and for a
+    path that ends in `.gz`, which AstroPy would compress."""
+    if path.lower().endswith(".gz"):
+        raise ValueError(f"{path}: `Table` does not write compressed files yet")
     cards: list[str] = []
     for at in range(len(names)):
         if names[at] in names[:at]:
@@ -301,15 +312,17 @@ def _there(bits: Array[u8, 1], rows: int) -> int:
     return count
 
 
-def fits_table_info(path: str) -> Raises[tuple[TableColumns, int, list[int]], OSError | ValueError]:
-    """What the first binary table of the FITS file `path` holds, for `Table.info`: its columns,
-    with the table's notes, how many rows it has, and how many values of each column are missing, as
-    AstroPy counts them: a NaN, a whole number equal to `TNULLn`, an empty text. A column that a
-    frame cannot hold is not looked into, and counts none.
+def fits_table_info(
+    path: str, hdu: int
+) -> Raises[tuple[TableColumns, int, list[int]], OSError | ValueError]:
+    """What the binary table in the HDU `hdu` of the file `path` holds, for `Table.info`: its
+    columns, with the table's notes, how many rows it has, and how many values of each column are
+    missing, as AstroPy counts them: a NaN, a whole number equal to `TNULLn`, an empty text. A
+    column that a frame cannot hold, or that has no name to read it by, is not looked into, and
+    counts none.
 
-    Raises what `fits_table_open` raises for a file that is not FITS or has no table. Cost: the
-    columns are read, so as much memory as they take."""
-    hdu = fits_first_table(path)
+    Raises what `fits_table_open` raises for a file that is not FITS or an HDU that is no table.
+    Cost: the columns are read, so as much memory as they take."""
     cards, start = fits_table_cards(path, hdu)
     header = fits_columns(path, cards)
     header.notes = [_notes(cards, header.times)]
@@ -319,6 +332,8 @@ def fits_table_info(path: str) -> Raises[tuple[TableColumns, int, list[int]], OS
     pairs: list[bool] = []
     places: list[int] = []
     for at in range(len(header.names)):
+        if header.names[at] == "":
+            continue
         times = header.times[at] != ""
         if times or header.types[at].find(" ") < 0 and not header.types[at].startswith("complex"):
             names.append(header.names[at].copy())

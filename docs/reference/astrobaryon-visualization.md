@@ -79,6 +79,11 @@ least `max_reject` of the samples, are left, the limits are the median minus and
 line's slope, divided by `contrast`, times half the samples, kept within the minimum and
 maximum; otherwise they are the minimum and maximum.
 
+Where more than half the samples are one repeated value, such as a simulated sky without noise, the
+line is flat and both limits are that value. AstroPy gives the same limits for some of these images
+and the minimum and maximum for others, as the rounding of its fit decides. Any noise in the image
+makes the two agree; without noise, use `PercentileInterval`.
+
 ## Stretches
 
 Each stretch is called on a number, a row of values or an image, `stretch(values, clip=True)`,
@@ -132,6 +137,8 @@ apply to many images.
 draws `data` on the axes `ax` through the `ImageNormalize` its keywords make and returns it;
 `imshow_simple_norm(data, ax, stretch, ...)` does the same with `SimpleNorm`'s keywords. Values
 below 0, such as `invalid`'s -1, take the colormap's first colour, as matplotlib's do.
+`ax.colorbar(label="counts")` then has its ticks at values of `data`, closer together where the
+stretch is flatter, and `ticks=` takes values of `data` too.
 
 ## Colour images
 
@@ -194,11 +201,14 @@ array of edges, or a rule that fits them to the data: `"blocks"`, `"knuth"`, `"s
 
 A stretch or interval makes one new array the size of its input and visits each value once; the
 stretches and `ImageNormalize` take an image's rows on every core, so a million pixels through
-`AsinhStretch` take 31 ms on one core and 8 on four. The percentile intervals copy the finite
-values once and find each limit in two passes; zscale sorts at most `n_samples` values, taken at
-even steps, and fits at most `max_iterations` lines through them. `HistEqStretch` sorts its data
-once and finds each value by bisection: 0.25 s for a 2048 by 2048 image, where AstroPy takes
-0.08 s.
+`AsinhStretch` take 31 ms on one core and 8 on four. The percentile intervals copy the finite values
+once and find each limit in two passes; zscale sorts at most `n_samples` values, taken at even
+steps, and fits at most `max_iterations` lines through them. From 262,144 pixels on, it takes them
+from an image where it lies, unless a value is not finite: its limits and an `AsinhStretch` of a
+2048 by 2048 image take 0.11 s on one core and 0.03 on four, where AstroPy takes 0.04. One core is
+slower than AstroPy because NumPy computes several `asinh` at a time and Baryon one, whose last
+digits differ. `HistEqStretch` sorts its data once and finds each value by bisection: 0.25 s for a
+2048 by 2048 image, where AstroPy takes 0.08 s.
 
 ## For AstroPy users
 
@@ -214,7 +224,7 @@ once and finds each value by bisection: 0.25 s for a 2048 by 2048 image, where A
 | `ImageNormalize(stretch=CompositeStretch(...))` | Not built | A simple stretch only |
 | `norm(values)` | A plain array | AstroPy gives a masked array whose mask is empty for a plain image |
 | `norm.inverse(values)` before the limits are set | `ValueError` | AstroPy raises `TypeError` |
-| `imshow_norm(data, ax=None, **kwargs)` | `imshow_norm(data, ax, ...)` | The axes are required; the norm alone is returned, not matplotlib's image too; byplot's `cmap`, `origin` and `aspect` only, and a colorbar reads in normalized units, not the image's |
+| `imshow_norm(data, ax=None, **kwargs)` | `imshow_norm(data, ax, ...)` | The axes are required; the norm alone is returned, not matplotlib's image too; byplot's `cmap`, `origin` and `aspect` only |
 | `simple_norm(data, "log", 2.0)` | `simple_norm(data, "log", power=2.0)` | The arguments after `stretch` are keywords, as AstroPy 7.1 started asking |
 | `make_lupton_rgb(..., output_dtype=float)`, `make_rgb(..., output_dtype=float)` | Not built | Bytes only, AstroPy's default |
 | `interval=[ManualInterval(), MinMaxInterval(), ZScaleInterval()]` | A list of three `ManualInterval`s | A list holds one type: `ManualInterval(low, high)` takes the limits of another kind |

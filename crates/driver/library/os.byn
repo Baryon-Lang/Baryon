@@ -4,6 +4,11 @@ The rest of `os`, such as `os.getenv` and `os.environ`, is built into the compil
 runtime, which read the operating system's state (decision 0036).
 """
 
+from os_files import replace as replace, unlink as unlink, walk as walk
+from os_system import cpu_count as cpu_count, curdir as curdir, devnull as devnull
+from os_system import extsep as extsep, getpid as getpid, linesep as linesep, name as name
+from os_system import pardir as pardir, pathsep as pathsep, sep as sep
+
 
 class ErrorKind(Enum):
     """What went wrong in an operation on the operating system: the `kind` of an `OSError`.

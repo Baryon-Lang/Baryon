@@ -1,0 +1,517 @@
+"""Every method of each distribution of `stats`, called on the class and on fixed parameters, for
+numbers and for arrays (roadmap 3.23.1). `distributions.py` records SciPy's lines."""
+
+from random import default_rng
+from stats import beta, binom, chi2, expon, f, gamma, lognorm, norm, poisson, t, uniform
+from stats import weibull_min
+
+
+def each(values: Array[f64, 1]) -> str:
+    """Every element with all its digits."""
+    return " ".join([str(value) for value in values])
+
+
+def show_norm(x: Array[f64, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`norm` with a `loc` and a `scale`."""
+    rng = default_rng(5)
+    fixed = norm(1.5, 2.5)
+    print("norm.pdf", each(fixed.pdf(x)))
+    print(each(norm.pdf(x, 1.5, 2.5)))
+    print(fixed.pdf(x[2]), norm.pdf(x[2], 1.5, 2.5))
+    print("norm.logpdf", each(fixed.logpdf(x)))
+    print(each(norm.logpdf(x, 1.5, 2.5)))
+    print(fixed.logpdf(x[2]), norm.logpdf(x[2], 1.5, 2.5))
+    print("norm.cdf", each(fixed.cdf(x)))
+    print(each(norm.cdf(x, 1.5, 2.5)))
+    print(fixed.cdf(x[2]), norm.cdf(x[2], 1.5, 2.5))
+    print("norm.logcdf", each(fixed.logcdf(x)))
+    print(each(norm.logcdf(x, 1.5, 2.5)))
+    print(fixed.logcdf(x[2]), norm.logcdf(x[2], 1.5, 2.5))
+    print("norm.sf", each(fixed.sf(x)))
+    print(each(norm.sf(x, 1.5, 2.5)))
+    print(fixed.sf(x[2]), norm.sf(x[2], 1.5, 2.5))
+    print("norm.logsf", each(fixed.logsf(x)))
+    print(each(norm.logsf(x, 1.5, 2.5)))
+    print(fixed.logsf(x[2]), norm.logsf(x[2], 1.5, 2.5))
+    print("norm.ppf", each(fixed.ppf(q)))
+    print(each(norm.ppf(q, 1.5, 2.5)))
+    print(fixed.ppf(q[2]), norm.ppf(q[2], 1.5, 2.5))
+    print("norm.isf", each(fixed.isf(q)))
+    print(each(norm.isf(q, 1.5, 2.5)))
+    print(fixed.isf(q[2]), norm.isf(q[2], 1.5, 2.5))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(norm.mean(1.5, 2.5), norm.var(1.5, 2.5), norm.std(1.5, 2.5))
+    print(norm.median(1.5, 2.5), norm.stats(1.5, 2.5), norm.interval(0.9, 1.5, 2.5))
+    print(each(fixed.rvs(size=3, random_state=rng)))
+    print(each(norm.rvs(1.5, 2.5, size=3, random_state=rng)))
+
+
+def show_uniform(x: Array[f64, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`uniform` with a `loc` and a `scale`."""
+    rng = default_rng(5)
+    fixed = uniform(1.5, 2.5)
+    print("uniform.pdf", each(fixed.pdf(x)))
+    print(each(uniform.pdf(x, 1.5, 2.5)))
+    print(fixed.pdf(x[2]), uniform.pdf(x[2], 1.5, 2.5))
+    print("uniform.logpdf", each(fixed.logpdf(x)))
+    print(each(uniform.logpdf(x, 1.5, 2.5)))
+    print(fixed.logpdf(x[2]), uniform.logpdf(x[2], 1.5, 2.5))
+    print("uniform.cdf", each(fixed.cdf(x)))
+    print(each(uniform.cdf(x, 1.5, 2.5)))
+    print(fixed.cdf(x[2]), uniform.cdf(x[2], 1.5, 2.5))
+    print("uniform.logcdf", each(fixed.logcdf(x)))
+    print(each(uniform.logcdf(x, 1.5, 2.5)))
+    print(fixed.logcdf(x[2]), uniform.logcdf(x[2], 1.5, 2.5))
+    print("uniform.sf", each(fixed.sf(x)))
+    print(each(uniform.sf(x, 1.5, 2.5)))
+    print(fixed.sf(x[2]), uniform.sf(x[2], 1.5, 2.5))
+    print("uniform.logsf", each(fixed.logsf(x)))
+    print(each(uniform.logsf(x, 1.5, 2.5)))
+    print(fixed.logsf(x[2]), uniform.logsf(x[2], 1.5, 2.5))
+    print("uniform.ppf", each(fixed.ppf(q)))
+    print(each(uniform.ppf(q, 1.5, 2.5)))
+    print(fixed.ppf(q[2]), uniform.ppf(q[2], 1.5, 2.5))
+    print("uniform.isf", each(fixed.isf(q)))
+    print(each(uniform.isf(q, 1.5, 2.5)))
+    print(fixed.isf(q[2]), uniform.isf(q[2], 1.5, 2.5))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(uniform.mean(1.5, 2.5), uniform.var(1.5, 2.5), uniform.std(1.5, 2.5))
+    print(uniform.median(1.5, 2.5), uniform.stats(1.5, 2.5), uniform.interval(0.9, 1.5, 2.5))
+    print(each(fixed.rvs(size=3, random_state=rng)))
+    print(each(uniform.rvs(1.5, 2.5, size=3, random_state=rng)))
+
+
+def show_expon(x: Array[f64, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`expon` with a `loc` and a `scale`."""
+    rng = default_rng(5)
+    fixed = expon(1.5, 2.5)
+    print("expon.pdf", each(fixed.pdf(x)))
+    print(each(expon.pdf(x, 1.5, 2.5)))
+    print(fixed.pdf(x[2]), expon.pdf(x[2], 1.5, 2.5))
+    print("expon.logpdf", each(fixed.logpdf(x)))
+    print(each(expon.logpdf(x, 1.5, 2.5)))
+    print(fixed.logpdf(x[2]), expon.logpdf(x[2], 1.5, 2.5))
+    print("expon.cdf", each(fixed.cdf(x)))
+    print(each(expon.cdf(x, 1.5, 2.5)))
+    print(fixed.cdf(x[2]), expon.cdf(x[2], 1.5, 2.5))
+    print("expon.logcdf", each(fixed.logcdf(x)))
+    print(each(expon.logcdf(x, 1.5, 2.5)))
+    print(fixed.logcdf(x[2]), expon.logcdf(x[2], 1.5, 2.5))
+    print("expon.sf", each(fixed.sf(x)))
+    print(each(expon.sf(x, 1.5, 2.5)))
+    print(fixed.sf(x[2]), expon.sf(x[2], 1.5, 2.5))
+    print("expon.logsf", each(fixed.logsf(x)))
+    print(each(expon.logsf(x, 1.5, 2.5)))
+    print(fixed.logsf(x[2]), expon.logsf(x[2], 1.5, 2.5))
+    print("expon.ppf", each(fixed.ppf(q)))
+    print(each(expon.ppf(q, 1.5, 2.5)))
+    print(fixed.ppf(q[2]), expon.ppf(q[2], 1.5, 2.5))
+    print("expon.isf", each(fixed.isf(q)))
+    print(each(expon.isf(q, 1.5, 2.5)))
+    print(fixed.isf(q[2]), expon.isf(q[2], 1.5, 2.5))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(expon.mean(1.5, 2.5), expon.var(1.5, 2.5), expon.std(1.5, 2.5))
+    print(expon.median(1.5, 2.5), expon.stats(1.5, 2.5), expon.interval(0.9, 1.5, 2.5))
+    print(each(fixed.rvs(size=3, random_state=rng)))
+    print(each(expon.rvs(1.5, 2.5, size=3, random_state=rng)))
+
+
+def show_t(x: Array[f64, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`t` with a `loc` and a `scale`."""
+    rng = default_rng(5)
+    fixed = t(4.5, 1.5, 2.5)
+    print("t.pdf", each(fixed.pdf(x)))
+    print(each(t.pdf(x, 4.5, 1.5, 2.5)))
+    print(fixed.pdf(x[2]), t.pdf(x[2], 4.5, 1.5, 2.5))
+    print("t.logpdf", each(fixed.logpdf(x)))
+    print(each(t.logpdf(x, 4.5, 1.5, 2.5)))
+    print(fixed.logpdf(x[2]), t.logpdf(x[2], 4.5, 1.5, 2.5))
+    print("t.cdf", each(fixed.cdf(x)))
+    print(each(t.cdf(x, 4.5, 1.5, 2.5)))
+    print(fixed.cdf(x[2]), t.cdf(x[2], 4.5, 1.5, 2.5))
+    print("t.logcdf", each(fixed.logcdf(x)))
+    print(each(t.logcdf(x, 4.5, 1.5, 2.5)))
+    print(fixed.logcdf(x[2]), t.logcdf(x[2], 4.5, 1.5, 2.5))
+    print("t.sf", each(fixed.sf(x)))
+    print(each(t.sf(x, 4.5, 1.5, 2.5)))
+    print(fixed.sf(x[2]), t.sf(x[2], 4.5, 1.5, 2.5))
+    print("t.logsf", each(fixed.logsf(x)))
+    print(each(t.logsf(x, 4.5, 1.5, 2.5)))
+    print(fixed.logsf(x[2]), t.logsf(x[2], 4.5, 1.5, 2.5))
+    print("t.ppf", each(fixed.ppf(q)))
+    print(each(t.ppf(q, 4.5, 1.5, 2.5)))
+    print(fixed.ppf(q[2]), t.ppf(q[2], 4.5, 1.5, 2.5))
+    print("t.isf", each(fixed.isf(q)))
+    print(each(t.isf(q, 4.5, 1.5, 2.5)))
+    print(fixed.isf(q[2]), t.isf(q[2], 4.5, 1.5, 2.5))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(t.mean(4.5, 1.5, 2.5), t.var(4.5, 1.5, 2.5), t.std(4.5, 1.5, 2.5))
+    print(t.median(4.5, 1.5, 2.5), t.stats(4.5, 1.5, 2.5), t.interval(0.9, 4.5, 1.5, 2.5))
+    print(each(fixed.rvs(size=3, random_state=rng)))
+    print(each(t.rvs(4.5, 1.5, 2.5, size=3, random_state=rng)))
+
+
+def show_chi2(x: Array[f64, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`chi2` with a `loc` and a `scale`."""
+    rng = default_rng(5)
+    fixed = chi2(5.0, 1.5, 2.5)
+    print("chi2.pdf", each(fixed.pdf(x)))
+    print(each(chi2.pdf(x, 5.0, 1.5, 2.5)))
+    print(fixed.pdf(x[2]), chi2.pdf(x[2], 5.0, 1.5, 2.5))
+    print("chi2.logpdf", each(fixed.logpdf(x)))
+    print(each(chi2.logpdf(x, 5.0, 1.5, 2.5)))
+    print(fixed.logpdf(x[2]), chi2.logpdf(x[2], 5.0, 1.5, 2.5))
+    print("chi2.cdf", each(fixed.cdf(x)))
+    print(each(chi2.cdf(x, 5.0, 1.5, 2.5)))
+    print(fixed.cdf(x[2]), chi2.cdf(x[2], 5.0, 1.5, 2.5))
+    print("chi2.logcdf", each(fixed.logcdf(x)))
+    print(each(chi2.logcdf(x, 5.0, 1.5, 2.5)))
+    print(fixed.logcdf(x[2]), chi2.logcdf(x[2], 5.0, 1.5, 2.5))
+    print("chi2.sf", each(fixed.sf(x)))
+    print(each(chi2.sf(x, 5.0, 1.5, 2.5)))
+    print(fixed.sf(x[2]), chi2.sf(x[2], 5.0, 1.5, 2.5))
+    print("chi2.logsf", each(fixed.logsf(x)))
+    print(each(chi2.logsf(x, 5.0, 1.5, 2.5)))
+    print(fixed.logsf(x[2]), chi2.logsf(x[2], 5.0, 1.5, 2.5))
+    print("chi2.ppf", each(fixed.ppf(q)))
+    print(each(chi2.ppf(q, 5.0, 1.5, 2.5)))
+    print(fixed.ppf(q[2]), chi2.ppf(q[2], 5.0, 1.5, 2.5))
+    print("chi2.isf", each(fixed.isf(q)))
+    print(each(chi2.isf(q, 5.0, 1.5, 2.5)))
+    print(fixed.isf(q[2]), chi2.isf(q[2], 5.0, 1.5, 2.5))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(chi2.mean(5.0, 1.5, 2.5), chi2.var(5.0, 1.5, 2.5), chi2.std(5.0, 1.5, 2.5))
+    print(chi2.median(5.0, 1.5, 2.5), chi2.stats(5.0, 1.5, 2.5), chi2.interval(0.9, 5.0, 1.5, 2.5))
+    print(each(fixed.rvs(size=3, random_state=rng)))
+    print(each(chi2.rvs(5.0, 1.5, 2.5, size=3, random_state=rng)))
+
+
+def show_gamma(x: Array[f64, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`gamma` with a `loc` and a `scale`."""
+    rng = default_rng(5)
+    fixed = gamma(2.5, 1.5, 2.5)
+    print("gamma.pdf", each(fixed.pdf(x)))
+    print(each(gamma.pdf(x, 2.5, 1.5, 2.5)))
+    print(fixed.pdf(x[2]), gamma.pdf(x[2], 2.5, 1.5, 2.5))
+    print("gamma.logpdf", each(fixed.logpdf(x)))
+    print(each(gamma.logpdf(x, 2.5, 1.5, 2.5)))
+    print(fixed.logpdf(x[2]), gamma.logpdf(x[2], 2.5, 1.5, 2.5))
+    print("gamma.cdf", each(fixed.cdf(x)))
+    print(each(gamma.cdf(x, 2.5, 1.5, 2.5)))
+    print(fixed.cdf(x[2]), gamma.cdf(x[2], 2.5, 1.5, 2.5))
+    print("gamma.logcdf", each(fixed.logcdf(x)))
+    print(each(gamma.logcdf(x, 2.5, 1.5, 2.5)))
+    print(fixed.logcdf(x[2]), gamma.logcdf(x[2], 2.5, 1.5, 2.5))
+    print("gamma.sf", each(fixed.sf(x)))
+    print(each(gamma.sf(x, 2.5, 1.5, 2.5)))
+    print(fixed.sf(x[2]), gamma.sf(x[2], 2.5, 1.5, 2.5))
+    print("gamma.logsf", each(fixed.logsf(x)))
+    print(each(gamma.logsf(x, 2.5, 1.5, 2.5)))
+    print(fixed.logsf(x[2]), gamma.logsf(x[2], 2.5, 1.5, 2.5))
+    print("gamma.ppf", each(fixed.ppf(q)))
+    print(each(gamma.ppf(q, 2.5, 1.5, 2.5)))
+    print(fixed.ppf(q[2]), gamma.ppf(q[2], 2.5, 1.5, 2.5))
+    print("gamma.isf", each(fixed.isf(q)))
+    print(each(gamma.isf(q, 2.5, 1.5, 2.5)))
+    print(fixed.isf(q[2]), gamma.isf(q[2], 2.5, 1.5, 2.5))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(gamma.mean(2.5, 1.5, 2.5), gamma.var(2.5, 1.5, 2.5), gamma.std(2.5, 1.5, 2.5))
+    print(
+        gamma.median(2.5, 1.5, 2.5), gamma.stats(2.5, 1.5, 2.5), gamma.interval(0.9, 2.5, 1.5, 2.5),
+    )
+    print(each(fixed.rvs(size=3, random_state=rng)))
+    print(each(gamma.rvs(2.5, 1.5, 2.5, size=3, random_state=rng)))
+
+
+def show_beta(x: Array[f64, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`beta` with a `loc` and a `scale`."""
+    rng = default_rng(5)
+    fixed = beta(2.0, 3.5, 1.5, 2.5)
+    print("beta.pdf", each(fixed.pdf(x)))
+    print(each(beta.pdf(x, 2.0, 3.5, 1.5, 2.5)))
+    print(fixed.pdf(x[2]), beta.pdf(x[2], 2.0, 3.5, 1.5, 2.5))
+    print("beta.logpdf", each(fixed.logpdf(x)))
+    print(each(beta.logpdf(x, 2.0, 3.5, 1.5, 2.5)))
+    print(fixed.logpdf(x[2]), beta.logpdf(x[2], 2.0, 3.5, 1.5, 2.5))
+    print("beta.cdf", each(fixed.cdf(x)))
+    print(each(beta.cdf(x, 2.0, 3.5, 1.5, 2.5)))
+    print(fixed.cdf(x[2]), beta.cdf(x[2], 2.0, 3.5, 1.5, 2.5))
+    print("beta.logcdf", each(fixed.logcdf(x)))
+    print(each(beta.logcdf(x, 2.0, 3.5, 1.5, 2.5)))
+    print(fixed.logcdf(x[2]), beta.logcdf(x[2], 2.0, 3.5, 1.5, 2.5))
+    print("beta.sf", each(fixed.sf(x)))
+    print(each(beta.sf(x, 2.0, 3.5, 1.5, 2.5)))
+    print(fixed.sf(x[2]), beta.sf(x[2], 2.0, 3.5, 1.5, 2.5))
+    print("beta.logsf", each(fixed.logsf(x)))
+    print(each(beta.logsf(x, 2.0, 3.5, 1.5, 2.5)))
+    print(fixed.logsf(x[2]), beta.logsf(x[2], 2.0, 3.5, 1.5, 2.5))
+    print("beta.ppf", each(fixed.ppf(q)))
+    print(each(beta.ppf(q, 2.0, 3.5, 1.5, 2.5)))
+    print(fixed.ppf(q[2]), beta.ppf(q[2], 2.0, 3.5, 1.5, 2.5))
+    print("beta.isf", each(fixed.isf(q)))
+    print(each(beta.isf(q, 2.0, 3.5, 1.5, 2.5)))
+    print(fixed.isf(q[2]), beta.isf(q[2], 2.0, 3.5, 1.5, 2.5))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(beta.mean(2.0, 3.5, 1.5, 2.5), beta.var(2.0, 3.5, 1.5, 2.5), beta.std(2.0, 3.5, 1.5, 2.5))
+    print(
+        beta.median(2.0, 3.5, 1.5, 2.5),
+        beta.stats(2.0, 3.5, 1.5, 2.5),
+        beta.interval(0.9, 2.0, 3.5, 1.5, 2.5),
+    )
+    print(each(fixed.rvs(size=3, random_state=rng)))
+    print(each(beta.rvs(2.0, 3.5, 1.5, 2.5, size=3, random_state=rng)))
+
+
+def show_f(x: Array[f64, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`f` with a `loc` and a `scale`."""
+    rng = default_rng(5)
+    fixed = f(3.0, 10.0, 1.5, 2.5)
+    print("f.pdf", each(fixed.pdf(x)))
+    print(each(f.pdf(x, 3.0, 10.0, 1.5, 2.5)))
+    print(fixed.pdf(x[2]), f.pdf(x[2], 3.0, 10.0, 1.5, 2.5))
+    print("f.logpdf", each(fixed.logpdf(x)))
+    print(each(f.logpdf(x, 3.0, 10.0, 1.5, 2.5)))
+    print(fixed.logpdf(x[2]), f.logpdf(x[2], 3.0, 10.0, 1.5, 2.5))
+    print("f.cdf", each(fixed.cdf(x)))
+    print(each(f.cdf(x, 3.0, 10.0, 1.5, 2.5)))
+    print(fixed.cdf(x[2]), f.cdf(x[2], 3.0, 10.0, 1.5, 2.5))
+    print("f.logcdf", each(fixed.logcdf(x)))
+    print(each(f.logcdf(x, 3.0, 10.0, 1.5, 2.5)))
+    print(fixed.logcdf(x[2]), f.logcdf(x[2], 3.0, 10.0, 1.5, 2.5))
+    print("f.sf", each(fixed.sf(x)))
+    print(each(f.sf(x, 3.0, 10.0, 1.5, 2.5)))
+    print(fixed.sf(x[2]), f.sf(x[2], 3.0, 10.0, 1.5, 2.5))
+    print("f.logsf", each(fixed.logsf(x)))
+    print(each(f.logsf(x, 3.0, 10.0, 1.5, 2.5)))
+    print(fixed.logsf(x[2]), f.logsf(x[2], 3.0, 10.0, 1.5, 2.5))
+    print("f.ppf", each(fixed.ppf(q)))
+    print(each(f.ppf(q, 3.0, 10.0, 1.5, 2.5)))
+    print(fixed.ppf(q[2]), f.ppf(q[2], 3.0, 10.0, 1.5, 2.5))
+    print("f.isf", each(fixed.isf(q)))
+    print(each(f.isf(q, 3.0, 10.0, 1.5, 2.5)))
+    print(fixed.isf(q[2]), f.isf(q[2], 3.0, 10.0, 1.5, 2.5))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(f.mean(3.0, 10.0, 1.5, 2.5), f.var(3.0, 10.0, 1.5, 2.5), f.std(3.0, 10.0, 1.5, 2.5))
+    print(
+        f.median(3.0, 10.0, 1.5, 2.5),
+        f.stats(3.0, 10.0, 1.5, 2.5),
+        f.interval(0.9, 3.0, 10.0, 1.5, 2.5),
+    )
+    print(each(fixed.rvs(size=3, random_state=rng)))
+    print(each(f.rvs(3.0, 10.0, 1.5, 2.5, size=3, random_state=rng)))
+
+
+def show_lognorm(x: Array[f64, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`lognorm` with a `loc` and a `scale`."""
+    rng = default_rng(5)
+    fixed = lognorm(0.8, 1.5, 2.5)
+    print("lognorm.pdf", each(fixed.pdf(x)))
+    print(each(lognorm.pdf(x, 0.8, 1.5, 2.5)))
+    print(fixed.pdf(x[2]), lognorm.pdf(x[2], 0.8, 1.5, 2.5))
+    print("lognorm.logpdf", each(fixed.logpdf(x)))
+    print(each(lognorm.logpdf(x, 0.8, 1.5, 2.5)))
+    print(fixed.logpdf(x[2]), lognorm.logpdf(x[2], 0.8, 1.5, 2.5))
+    print("lognorm.cdf", each(fixed.cdf(x)))
+    print(each(lognorm.cdf(x, 0.8, 1.5, 2.5)))
+    print(fixed.cdf(x[2]), lognorm.cdf(x[2], 0.8, 1.5, 2.5))
+    print("lognorm.logcdf", each(fixed.logcdf(x)))
+    print(each(lognorm.logcdf(x, 0.8, 1.5, 2.5)))
+    print(fixed.logcdf(x[2]), lognorm.logcdf(x[2], 0.8, 1.5, 2.5))
+    print("lognorm.sf", each(fixed.sf(x)))
+    print(each(lognorm.sf(x, 0.8, 1.5, 2.5)))
+    print(fixed.sf(x[2]), lognorm.sf(x[2], 0.8, 1.5, 2.5))
+    print("lognorm.logsf", each(fixed.logsf(x)))
+    print(each(lognorm.logsf(x, 0.8, 1.5, 2.5)))
+    print(fixed.logsf(x[2]), lognorm.logsf(x[2], 0.8, 1.5, 2.5))
+    print("lognorm.ppf", each(fixed.ppf(q)))
+    print(each(lognorm.ppf(q, 0.8, 1.5, 2.5)))
+    print(fixed.ppf(q[2]), lognorm.ppf(q[2], 0.8, 1.5, 2.5))
+    print("lognorm.isf", each(fixed.isf(q)))
+    print(each(lognorm.isf(q, 0.8, 1.5, 2.5)))
+    print(fixed.isf(q[2]), lognorm.isf(q[2], 0.8, 1.5, 2.5))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(lognorm.mean(0.8, 1.5, 2.5), lognorm.var(0.8, 1.5, 2.5), lognorm.std(0.8, 1.5, 2.5))
+    print(
+        lognorm.median(0.8, 1.5, 2.5),
+        lognorm.stats(0.8, 1.5, 2.5),
+        lognorm.interval(0.9, 0.8, 1.5, 2.5),
+    )
+    print(each(fixed.rvs(size=3, random_state=rng)))
+    print(each(lognorm.rvs(0.8, 1.5, 2.5, size=3, random_state=rng)))
+
+
+def show_weibull_min(x: Array[f64, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`weibull_min` with a `loc` and a `scale`."""
+    rng = default_rng(5)
+    fixed = weibull_min(1.7, 1.5, 2.5)
+    print("weibull_min.pdf", each(fixed.pdf(x)))
+    print(each(weibull_min.pdf(x, 1.7, 1.5, 2.5)))
+    print(fixed.pdf(x[2]), weibull_min.pdf(x[2], 1.7, 1.5, 2.5))
+    print("weibull_min.logpdf", each(fixed.logpdf(x)))
+    print(each(weibull_min.logpdf(x, 1.7, 1.5, 2.5)))
+    print(fixed.logpdf(x[2]), weibull_min.logpdf(x[2], 1.7, 1.5, 2.5))
+    print("weibull_min.cdf", each(fixed.cdf(x)))
+    print(each(weibull_min.cdf(x, 1.7, 1.5, 2.5)))
+    print(fixed.cdf(x[2]), weibull_min.cdf(x[2], 1.7, 1.5, 2.5))
+    print("weibull_min.logcdf", each(fixed.logcdf(x)))
+    print(each(weibull_min.logcdf(x, 1.7, 1.5, 2.5)))
+    print(fixed.logcdf(x[2]), weibull_min.logcdf(x[2], 1.7, 1.5, 2.5))
+    print("weibull_min.sf", each(fixed.sf(x)))
+    print(each(weibull_min.sf(x, 1.7, 1.5, 2.5)))
+    print(fixed.sf(x[2]), weibull_min.sf(x[2], 1.7, 1.5, 2.5))
+    print("weibull_min.logsf", each(fixed.logsf(x)))
+    print(each(weibull_min.logsf(x, 1.7, 1.5, 2.5)))
+    print(fixed.logsf(x[2]), weibull_min.logsf(x[2], 1.7, 1.5, 2.5))
+    print("weibull_min.ppf", each(fixed.ppf(q)))
+    print(each(weibull_min.ppf(q, 1.7, 1.5, 2.5)))
+    print(fixed.ppf(q[2]), weibull_min.ppf(q[2], 1.7, 1.5, 2.5))
+    print("weibull_min.isf", each(fixed.isf(q)))
+    print(each(weibull_min.isf(q, 1.7, 1.5, 2.5)))
+    print(fixed.isf(q[2]), weibull_min.isf(q[2], 1.7, 1.5, 2.5))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(
+        weibull_min.mean(1.7, 1.5, 2.5),
+        weibull_min.var(1.7, 1.5, 2.5),
+        weibull_min.std(1.7, 1.5, 2.5),
+    )
+    print(
+        weibull_min.median(1.7, 1.5, 2.5),
+        weibull_min.stats(1.7, 1.5, 2.5),
+        weibull_min.interval(0.9, 1.7, 1.5, 2.5),
+    )
+    print(each(fixed.rvs(size=3, random_state=rng)))
+    print(each(weibull_min.rvs(1.7, 1.5, 2.5, size=3, random_state=rng)))
+
+
+def show_binom(k: Array[int, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`binom` with a `loc`."""
+    rng = default_rng(5)
+    fixed = binom(12, 0.3, 2)
+    print("binom.pmf", each(fixed.pmf(k)))
+    print(each(binom.pmf(k, 12, 0.3, 2)))
+    print(fixed.pmf(k[2]), binom.pmf(k[2], 12, 0.3, 2))
+    print("binom.logpmf", each(fixed.logpmf(k)))
+    print(each(binom.logpmf(k, 12, 0.3, 2)))
+    print(fixed.logpmf(k[2]), binom.logpmf(k[2], 12, 0.3, 2))
+    print("binom.cdf", each(fixed.cdf(k)))
+    print(each(binom.cdf(k, 12, 0.3, 2)))
+    print(fixed.cdf(k[2]), binom.cdf(k[2], 12, 0.3, 2))
+    print("binom.sf", each(fixed.sf(k)))
+    print(each(binom.sf(k, 12, 0.3, 2)))
+    print(fixed.sf(k[2]), binom.sf(k[2], 12, 0.3, 2))
+    print("binom.ppf", each(fixed.ppf(q)))
+    print(each(binom.ppf(q, 12, 0.3, 2)))
+    print(fixed.ppf(q[2]), binom.ppf(q[2], 12, 0.3, 2))
+    print("binom.isf", each(fixed.isf(q)))
+    print(each(binom.isf(q, 12, 0.3, 2)))
+    print(fixed.isf(q[2]), binom.isf(q[2], 12, 0.3, 2))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(binom.mean(12, 0.3, 2), binom.var(12, 0.3, 2), binom.std(12, 0.3, 2))
+    print(binom.median(12, 0.3, 2), binom.stats(12, 0.3, 2), binom.interval(0.9, 12, 0.3, 2))
+    print(each(fixed.rvs(size=3, random_state=rng).astype(f64)))
+    print(each(binom.rvs(12, 0.3, 2, size=3, random_state=rng).astype(f64)))
+
+
+def show_poisson(k: Array[int, 1], q: Array[f64, 1]) -> Raises[None, ValueError]:
+    """`poisson` with a `loc`."""
+    rng = default_rng(5)
+    fixed = poisson(3.5, 2)
+    print("poisson.pmf", each(fixed.pmf(k)))
+    print(each(poisson.pmf(k, 3.5, 2)))
+    print(fixed.pmf(k[2]), poisson.pmf(k[2], 3.5, 2))
+    print("poisson.logpmf", each(fixed.logpmf(k)))
+    print(each(poisson.logpmf(k, 3.5, 2)))
+    print(fixed.logpmf(k[2]), poisson.logpmf(k[2], 3.5, 2))
+    print("poisson.cdf", each(fixed.cdf(k)))
+    print(each(poisson.cdf(k, 3.5, 2)))
+    print(fixed.cdf(k[2]), poisson.cdf(k[2], 3.5, 2))
+    print("poisson.sf", each(fixed.sf(k)))
+    print(each(poisson.sf(k, 3.5, 2)))
+    print(fixed.sf(k[2]), poisson.sf(k[2], 3.5, 2))
+    print("poisson.ppf", each(fixed.ppf(q)))
+    print(each(poisson.ppf(q, 3.5, 2)))
+    print(fixed.ppf(q[2]), poisson.ppf(q[2], 3.5, 2))
+    print("poisson.isf", each(fixed.isf(q)))
+    print(each(poisson.isf(q, 3.5, 2)))
+    print(fixed.isf(q[2]), poisson.isf(q[2], 3.5, 2))
+    print(
+        fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats(), fixed.interval(0.9),
+    )
+    print(poisson.mean(3.5, 2), poisson.var(3.5, 2), poisson.std(3.5, 2))
+    print(poisson.median(3.5, 2), poisson.stats(3.5, 2), poisson.interval(0.9, 3.5, 2))
+    print(each(fixed.rvs(size=3, random_state=rng).astype(f64).astype(f64)))
+    print(each(poisson.rvs(3.5, 2, size=3, random_state=rng).astype(f64).astype(f64)))
+
+
+def show_fits():
+    """The parameters under which a sample is most likely."""
+    data = Array([2.0, 3.5, 1.25, 8.0, 4.75])
+    print(norm.fit(data), expon.fit(data), uniform.fit(data))
+
+
+def show_far():
+    """Values far out in a tail, and large parameters, where the plain formulas lose digits."""
+    print(norm.logsf(40.0), norm.sf(30.0), norm.isf(1.0e-200), expon.logsf(2000.0))
+    print(
+        chi2.sf(300.0, 4.0), t.sf(1.0e5, 6.0), f.isf(1.0e-3, 3.0, 12.0), beta.cdf(1.0e-9, 3.0, 2.0),
+    )
+    print(binom.pmf(5000, 10000, 0.5), binom.logpmf(0, 10000, 0.9), poisson.pmf(100, 100.0))
+    print(binom.ppf(0.5, 1000000, 0.25), poisson.isf(1.0e-10, 250.0), poisson.logpmf(0, 900.0))
+
+
+def show_wrong():
+    """Parameters and probabilities out of range give NaN, as in SciPy."""
+    print(norm.pdf(1.0, 0.0, -1.0), norm.ppf(1.5), t.cdf(1.0, 0.0), chi2.sf(1.0, -2.0))
+    print(
+        gamma.pdf(1.0, -1.0), beta.ppf(0.5, 0.0, 1.0), f.cdf(1.0, 0.0, 3.0), lognorm.sf(1.0, -1.0),
+    )
+    print(
+        binom.pmf(1, 4, 1.5),
+        poisson.pmf(1, -1.0),
+        weibull_min.isf(0.5, 0.0),
+        uniform.cdf(0.5, 0.0, 0.0),
+    )
+    print(norm.ppf(0.0), expon.isf(0.0), poisson.ppf(0.0, 3.0), poisson.ppf(1.0, 3.0), t.mean(1.0))
+
+
+def main() -> Raises[None, ValueError]:
+    x = Array([1.0, 1.6, 2.25, 3.5, 9.0, 40.0])
+    q = Array([0.0, 1.0e-4, 0.2, 0.5, 0.95, 1.0])
+    k = Array([0, 2, 3, 5, 9, 14, 40])
+    show_norm(x, q)
+    show_uniform(x, q)
+    show_expon(x, q)
+    show_t(x, q)
+    show_chi2(x, q)
+    show_gamma(x, q)
+    show_beta(x, q)
+    show_f(x, q)
+    show_lognorm(x, q)
+    show_weibull_min(x, q)
+    show_binom(k, q)
+    show_poisson(k, q)
+    show_fits()
+    show_far()
+    show_wrong()

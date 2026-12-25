@@ -5,13 +5,13 @@ aeroplanes and cosmic rays that cross some of them.
 
 | Name | What it is |
 | --- | --- |
-| [`stack(frames, method=Method.MEAN, clip=None, weights=None, scales=None, offsets=None)`](#stacking) | One frame of many, and how many values each pixel has |
+| [`stack(frames, method=Method.MEAN, *, clip=None, weights=None, scales=None, offsets=None)`](#stacking) | One frame of many, and how many values each pixel has |
 | [`stack(paths, ..., memory=268435456)`](#frames-from-files) | The same for files, a part at a time |
-| [`match_levels(frames, stars=None, radius=12.0, saturated=inf, reference=0)`](#frames-that-differ) | The scales, offsets and weights of the frames, worked out from them |
-| [`drizzle(frames, transforms, scale=2.0, pixfrac=1.0, ...)`](image-drizzle.md) | One frame of many on a finer grid, on [a page of its own](image-drizzle.md) |
+| [`match_levels(frames, stars=None, *, radius=12.0, saturated=inf, reference=0)`](#frames-that-differ) | The scales, offsets and weights of the frames, worked out from them |
+| [`drizzle(frames, transforms, *, scale=2.0, pixfrac=1.0, ...)`](image-drizzle.md) | One frame of many on a finer grid, on [a page of its own](image-drizzle.md) |
 | [`Method`](#mean-or-median) | `MEAN` or `MEDIAN` |
-| [`WinsorizedClip(sigma=4.0, sigma_lower=None, sigma_upper=None)`](#throwing-out-what-is-far-off) | Throws out values far from a centre that they hardly change |
-| [`DriftClip(sigma=4.0, sigma_lower=None, sigma_upper=None)`](#a-sky-that-changes) | Throws out values far from a line through the night |
+| [`WinsorizedClip(sigma=4.0, *, sigma_lower=None, sigma_upper=None)`](#throwing-out-what-is-far-off) | Throws out values far from a centre that they hardly change |
+| [`DriftClip(sigma=4.0, *, sigma_lower=None, sigma_upper=None)`](#a-sky-that-changes) | Throws out values far from a line through the night |
 | [`LinearFitClip(sigma_lower=5.0, sigma_upper=4.0)`](#how-the-rules-work) | Throws out values far from a line through the sorted values |
 | `Clip` | Any of the rules: `SigmaClip`, `WinsorizedClip`, `DriftClip` or `LinearFitClip`. A function that gives a rule or none returns `Clip \| None` |
 
@@ -94,8 +94,8 @@ It prints:
 - **Of a FITS file** `stack` takes the first image, applies `BSCALE` and `BZERO` in `f64`, and takes `BLANK`
   as missing.
 - **A tile-compressed FITS file,** as survey archives serve (`.fits.fz`), is decoded some tiles at a time,
-  with any codec that [`fits.getdata`](fits-compressed.md) reads: `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` and
-  `NOCOMPRESS`, not yet `HCOMPRESS_1`. Tiles are one row tall unless the file's maker chose otherwise. Where
+  with any codec that [`fits.getdata`](fits-compressed.md) reads: `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`,
+  `HCOMPRESS_1` and `NOCOMPRESS`. Tiles are one row tall unless the file's maker chose otherwise. Where
   they are taller than the rows that fit in `memory`, each is decoded several times: give more `memory`.
 - **Files must hold aligned frames.** Save what `resample` gives, and give `stack` those paths.
 
@@ -113,9 +113,10 @@ thrown out.**
 | `LinearFitClip()` | A straight line through the values sorted by size | Doing as another program's linear-fit clipping does |
 
 Each takes `sigma_lower` and `sigma_upper` for a bound of its own on one side. `SigmaClip` is that of
-[`astrobaryon.stats`](astrobaryon-stats.md). The others are of `images.stacking` and raise `ValueError`
-for a bound that is not above 0. Theirs is 4 spreads unless given, and 5 below the line for
-`LinearFitClip`.
+[`astrobaryon.stats`](astrobaryon-stats.md), without its `grow`: that clips the values beside a
+clipped one too, which here would be those of other frames, so `stack` raises `ValueError` for it.
+The others are of `images.stacking` and raise `ValueError` for a bound that is not above 0. Theirs is
+4 spreads unless given, and 5 below the line for `LinearFitClip`.
 
 **A few frames need another spread than the standard deviation.** One value far off widens the standard
 deviation it is measured by. Among n values one that is far off lies n / √(n - 1) standard deviations from
@@ -340,7 +341,8 @@ one that does not hold one frame that can be read by rows.
 | `combine(paths, mem_limit=...)` | `stack(paths, memory=...)` |
 | `combiner.weights`, `combiner.scaling` | `weights`, `scales`, which `match_levels` works out |
 
-ccdproc ignores weights in a median, where `stack` raises an error.
+ccdproc ignores weights in a median, where `stack` raises an error. ccdproc's own functions, for
+frames with units, uncertainties and masks, are in [`ccdproc`](ccdproc.md#combining-frames).
 
 ## Cost
 

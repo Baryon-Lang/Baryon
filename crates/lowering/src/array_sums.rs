@@ -4,6 +4,7 @@
 //! `int`, counting the `True` elements, as `NumPy` does (roadmap 1.9.36). `a.mean()` and
 //! `a.var()` sum through here too, and sums along one axis are in the `axes` module.
 
+use crate::axes::Reduced;
 use crate::builder::Builder;
 use mir::{
     Argument, BinaryOperator, Builtin, Callee, LocalKind, Operand, Place, Projection, Rvalue,
@@ -145,6 +146,11 @@ impl<'db> Builder<'db> {
         let total = self.temporary(counted, node);
         let zero = Operand::Constant(self.number_constant(counted, 0));
         self.assign(Place::from(total), Rvalue::Use(zero), node);
+        if self.adds_in_blocks(ty, element) {
+            self.add_in_blocks(total, (source, element), &lengths, node);
+            let rvalue = self.coerce(Operand::Copy(Place::from(total)), counted, result);
+            return self.assign(place, rvalue, node);
+        }
         self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
             let value = source.clone().project(Projection::Index(indices.to_vec()));
             let value = builder.as_term(value, element, counted, node);
@@ -206,16 +212,46 @@ impl<'db> Builder<'db> {
         );
     }
 
-    /// The type a sum of elements of type `element` adds in: `int` for `bool`, which counts the
-    /// `True` elements as `NumPy` does (roadmap 1.9.36), and `element` itself otherwise.
-    pub(crate) fn summand(&self, element: types::Type<'db>) -> types::Type<'db> {
-        if matches!(
-            element.kind(self.db),
-            TypeKind::Primitive(types::Primitive::Bool)
-        ) {
-            self.int_type()
+    /// `mask.any(axis=k)`, or `mask.all(axis=k)` when `all` is set, of the `bool`s `reduced`
+    /// names: each place of the result starts at `False` for `any` and `True` for `all`, and
+    /// every element is joined into its place with `|` or `&`, in row-major order. So a line
+    /// without elements gives `False` for `any` and `True` for `all`, as in `NumPy`. Cost: one
+    /// pass over the whole array, with no branch, so the backend vectorizes it.
+    pub(crate) fn truth_along(&mut self, reduced: &Reduced<'_, 'db>, all: bool, node: NodeId) {
+        let operator = if all {
+            BinaryOperator::BitAnd
         } else {
-            element
+            BinaryOperator::BitOr
+        };
+        self.zero_each(reduced, self.boolean_type(), i64::from(all), node);
+        self.loop_nest(
+            reduced.lengths,
+            &mut Vec::new(),
+            node,
+            &mut |builder, indices| {
+                let at = reduced.at(&reduced.without_axes(indices));
+                let element = Projection::Index(indices.to_vec());
+                let element = Operand::Copy(reduced.source.clone().project(element));
+                let joined = Rvalue::Binary(operator, Operand::Copy(at.clone()), element);
+                builder.assign(at, joined, node);
+            },
+        );
+    }
+
+    /// The type a sum of elements of type `element` adds in, as the checker's `summed` says:
+    /// `int` for `bool`, which counts the `True` elements (roadmap 1.9.36), and for signed
+    /// integers, `u64` for unsigned ones (decision 0122), and `element` itself otherwise.
+    pub(crate) fn summand(&self, element: types::Type<'db>) -> types::Type<'db> {
+        match element.kind(self.db) {
+            TypeKind::Primitive(types::Primitive::Bool) => self.int_type(),
+            TypeKind::Primitive(types::Primitive::Integer(integer)) if integer.is_signed() => {
+                self.int_type()
+            }
+            TypeKind::Primitive(types::Primitive::Integer(_)) => types::Type::new(
+                self.db,
+                TypeKind::Primitive(types::Primitive::Integer(types::Integer::U64)),
+            ),
+            _ => element,
         }
     }
 
@@ -225,7 +261,7 @@ impl<'db> Builder<'db> {
     /// `u8` or `i32` elements sums them exactly, as the reference says, where adding in the
     /// element type overflowed (roadmap 1.9.178), and `a.mean()` of `i64` or `u64` elements adds
     /// them as floats, as `NumPy` does, where adding in 64 bits wrapped (roadmap 1.9.229);
-    /// `a.sum()` keeps the element type, as documented.
+    /// `a.sum()` adds in the type [`summand`](Self::summand) gives.
     fn summand_for(&self, element: types::Type<'db>, result: types::Type<'db>) -> types::Type<'db> {
         match element.kind(self.db) {
             TypeKind::Primitive(types::Primitive::Integer(integer)) if self.is_float(result) => {
@@ -239,9 +275,9 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The element at `value`, of type `element`, as a term of a sum: converted to `int`
-    /// through a temporary when it is a `bool`, as [`summand`](Self::summand) says, and read as
-    /// it is otherwise.
+    /// The element at `value`, of type `element`, as a term of a sum: converted through a
+    /// temporary to the type [`summand`](Self::summand) gives, and read as it is when that is
+    /// its own.
     pub(crate) fn as_summand(
         &mut self,
         value: Place,
@@ -254,7 +290,7 @@ impl<'db> Builder<'db> {
 
     /// The element at `value`, of type `element`, as a term of a sum that adds in `counted`:
     /// converted through a temporary when the types differ, and read as it is otherwise.
-    fn as_term(
+    pub(crate) fn as_term(
         &mut self,
         value: Place,
         element: types::Type<'db>,

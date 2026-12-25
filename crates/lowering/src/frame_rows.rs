@@ -48,10 +48,14 @@ impl<'db> Builder<'db> {
             return;
         }
         match (method, rest) {
+            ("info", _) => return self.frame_info(frame, node),
             ("melt", _) => return self.frame_melt(place, frame, node),
             ("group_head" | "group_tail", _) => {
                 let last = method == "group_tail";
                 return self.group_edges(place, frame, (rest.first().copied(), last), node);
+            }
+            (method, _) if method.starts_with("group_") => {
+                return self.walk_groups(place, &method["group_".len()..], frame, node);
             }
             ("dropna", _) => return self.frame_dropna(place, frame, node),
             ("take" | "round" | "equals" | "to_string", _) => {
@@ -59,7 +63,7 @@ impl<'db> Builder<'db> {
             }
             ("fillna", &[value]) => return self.frame_fillna(place, frame, value, node),
             ("to_csv", &[path, ..]) => return self.frame_to_csv(place, frame, path, node),
-            ("to_parquet", &[path]) => return self.frame_to_parquet(place, frame, path, node),
+            ("to_parquet", &[path, ..]) => return self.frame_to_parquet(place, frame, path, node),
             _ => {}
         }
         if method == "merge" {
@@ -71,6 +75,12 @@ impl<'db> Builder<'db> {
         if method == "value_counts" {
             return self.frame_counts(place, frame, node);
         }
+        if matches!(method, "nlargest" | "nsmallest") {
+            return self.extreme_rows(place, (frame, method == "nlargest"), node);
+        }
+        if method == "duplicated" {
+            return self.frame_repeats(place, frame, node);
+        }
         if method == "drop_duplicates" {
             return self.frame_distinct(place, frame, node);
         }
@@ -78,10 +88,10 @@ impl<'db> Builder<'db> {
             return self.frame_agg(place, frame, node);
         }
         if method == "sort_values" {
-            return self.frame_sort(place, frame, node);
+            return self.frame_sort(place, frame, node, node);
         }
         let function = match (method, rest.len()) {
-            ("copy", 0) => return self.frame_copy(place, frame, node),
+            ("copy", 0) | ("reset_index", _) => return self.frame_copy(place, frame, node),
             ("head", 0 | 1) => "head_positions",
             ("tail", 0 | 1) => "tail_positions",
             _ => return self.unsupported(node, "this method of a `DataFrame`"),
@@ -241,6 +251,9 @@ impl<'db> Builder<'db> {
     /// mask, or `taken` with positions. A column of `str` goes through `text_masked` or
     /// `text_taken`, which give a text array, and a column that may hold `None` has its
     /// values and its validity bitmap chosen apart ([`Builder::chosen_column`]).
+    ///
+    /// When `node` is `df[mask][["a", "b"]]` and has fewer columns than `value`, only those are
+    /// chosen, in its order, and the others are never copied (roadmap 3.13.48).
     pub(crate) fn each_column(
         &mut self,
         place: Place,
@@ -252,9 +265,13 @@ impl<'db> Builder<'db> {
         let (ty, Some(columns)) = (self.ty(node), self.frame_columns(value)) else {
             return;
         };
+        let kept = self.frame_columns(node).unwrap_or(columns);
         let choose = |builder: &mut Self| {
-            let mut chosen = Vec::with_capacity(columns.len());
-            for (position, column) in (0_u32..).zip(columns) {
+            let mut chosen = Vec::with_capacity(kept.len());
+            for name in kept.iter().map(|column| &column.name) {
+                let (position, column) = (0_u32..)
+                    .zip(columns)
+                    .find(|(_, from)| from.name == *name)?;
                 let from = source.clone().project(Projection::Field(position));
                 chosen.push(builder.chosen_column(from, column, (function, by), node)?);
             }

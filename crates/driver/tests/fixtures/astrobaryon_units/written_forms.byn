@@ -1,0 +1,55 @@
+"""Quantities and units written AstroPy's way inside a function (roadmap 3.35.3):
+`u.Quantity(value, unit)`, `u.def_unit` and `u.imperial`. AstroPy 8.0.3 prints
+`written_forms.expected` for the same lines.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.units import Quantity as Q
+from astrobaryon.units import imperial
+
+league: Final = u.def_unit('league', 3.0 * imperial.mile)
+
+
+def in_metres(distance: u.Quantity[u.km]) -> u.Quantity[u.m]:
+    return distance
+
+
+def values() -> None:
+    """A number, an array and a quantity, each with a unit given."""
+    print(u.Quantity(5.0, u.km), u.Quantity(15, u.m / u.s), Quantity(2, unit=u.m), Q(1.0, u.s))
+    samples = Array([1.0, 2.0])
+    heights = u.Quantity(samples, u.m)
+    samples[0] = 9.0
+    print(heights, samples, u.Quantity(heights, u.cm), u.Quantity(Array([1, 2]), u.km), heights)
+    print(u.Quantity(1), u.Quantity(3.0 * u.km), u.Quantity(3.0 * u.km, u.m))
+
+
+def units() -> None:
+    """Units a function defines, one from the other, and a module's."""
+    kmph = u.def_unit('kmph', u.km / u.h)
+    fast = u.def_unit("fast", 100 * kmph)
+    speed = 10.0 * u.m / u.s
+    print(speed.to(kmph), speed.to(fast), kmph, (1.0 * fast).to(u.m / u.s))
+    print(in_metres(2.0 * u.km), (1.0 * league).to(u.km))
+
+
+def degrees() -> Raises[None, u.UnitConversionError]:
+    """Miles an hour, and temperatures between their four scales."""
+    speed = 30.0 * imperial.mile / u.hour
+    print(speed, speed.to(u.m / u.s), (100.0 * u.km / u.h).to(imperial.mile / u.h))
+    warm = 300.0 * u.K
+    room = 20.0 * u.deg_C
+    print(warm.to(imperial.deg_R), warm.to(imperial.deg_F, equivalencies=u.temperature()))
+    print(room.to(u.imperial.deg_F, equivalencies=u.temperature()))
+    print((98.6 * imperial.deg_F).to(u.deg_C, equivalencies=u.temperature()))
+    print(room.to(u.imperial.deg_R, equivalencies=u.temperature()))
+    try:
+        print((1.0 * u.J / imperial.deg_F).to(u.J / u.deg_C, equivalencies=u.temperature()))
+    except u.UnitConversionError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, u.UnitConversionError]:
+    values()
+    units()
+    degrees()

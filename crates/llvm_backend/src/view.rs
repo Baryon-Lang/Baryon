@@ -8,11 +8,11 @@
 //! the data pointer by `i * stride` and drops the dimension; a range moves it by
 //! `start * stride` and keeps the dimension with the range's length and `stride * step` as its
 //! stride; a new axis, `None` in the subscript, adds a dimension of length 1 and stride 0 and
-//! uses up no dimension of the base. A transpose, `a.T`, swaps the two lengths and the two
-//! strides; a reshape, of a base in row-major order, takes new lengths and their row-major
-//! strides (decision 0074). The base may be an `Array`, whose pointer, lengths and strides are
-//! read from its header, or a `Fixed`, whose elements are in place in row-major order, so its
-//! lengths and strides are constants.
+//! uses up no dimension of the base. A transpose, `a.T` or `c.transpose(1, 2, 0)`, puts the
+//! lengths and the strides in another order; a reshape, of a base in row-major order, takes new
+//! lengths and their row-major strides (decision 0074). The base may be an `Array`, whose
+//! pointer, lengths and strides are read from its header, or a `Fixed`, whose elements are in
+//! place in row-major order, so its lengths and strides are constants.
 //!
 //! A slice of a `DeviceArray` is the same with the header the `device` module describes: it keeps
 //! the runtime's handle of the memory and moves the address on the device, in bytes. Only a
@@ -24,7 +24,7 @@
 
 use crate::Unsupported;
 use crate::function::Function;
-use mir::{Local, SliceIndex};
+use mir::{Local, Operand, SliceIndex};
 use std::fmt::Write as _;
 use types::{Type, TypeKind};
 
@@ -104,22 +104,32 @@ impl<'db> Function<'_, '_, 'db> {
         self.header(element, &start, &lengths, &steps)
     }
 
-    /// The address of the header of `a.T`, the transpose of the rank-2 array of type `ty` at
-    /// `address`, and its type: the base's lengths and strides in the other order, over the
-    /// same elements.
+    /// The address of the header of `a.T` or `c.transpose(1, 2, 0)`, the array of type `ty` at
+    /// `address` with its dimensions in `order`, and its type: the base's lengths and strides
+    /// in that order, over the same elements.
     ///
     /// Cost: a store of the header; nothing is copied.
     pub(crate) fn transpose(
         &mut self,
         address: &str,
         ty: Type<'db>,
+        order: &[u32],
     ) -> Result<(String, Type<'db>), Unsupported> {
-        let (element, data, mut lengths, mut strides) = self.base(address, ty, true)?;
-        if lengths.len() != 2 {
-            return Err(Unsupported::new("a transpose of an array not of rank 2"));
+        let (element, data, lengths, strides) = self.base(address, ty, true)?;
+        let mut named = order.to_vec();
+        named.sort_unstable();
+        if !named.into_iter().eq((0..).take(lengths.len())) {
+            return Err(Unsupported::new(
+                "a transpose that does not name each dimension once",
+            ));
         }
-        lengths.reverse();
-        strides.reverse();
+        let ordered = |of_base: &[String]| -> Vec<String> {
+            order
+                .iter()
+                .filter_map(|&dimension| of_base.get(dimension as usize).cloned())
+                .collect()
+        };
+        let (lengths, strides) = (ordered(&lengths), ordered(&strides));
         self.header(element, &data, &lengths, &strides)
     }
 
@@ -140,6 +150,53 @@ impl<'db> Function<'_, '_, 'db> {
             .iter()
             .map(|&length| self.index(length))
             .collect::<Result<Vec<_>, _>>()?;
+        let strides = self.strides_of(&lengths);
+        self.header(element, &data, &lengths, &strides)
+    }
+
+    /// The header of an owned array read in a new shape, a [`Reshaped`](mir::Rvalue::Reshaped)
+    /// value of type `ty`: the memory of the first of `operands`, an array that this moves, with
+    /// the lengths that follow it and their row-major strides. The new header owns the memory.
+    ///
+    /// Cost: a multiply per dimension; nothing is allocated or copied.
+    pub(crate) fn reshaped(
+        &mut self,
+        ty: Type<'db>,
+        operands: &[Operand<'db>],
+    ) -> Result<String, Unsupported> {
+        let (_, rank) = self.array(ty)?;
+        let Some((array, lengths)) = operands.split_first() else {
+            return Err(Unsupported::new("a reshape of no array"));
+        };
+        if lengths.len() != rank as usize {
+            return Err(Unsupported::new(
+                "a reshape with the wrong number of lengths",
+            ));
+        }
+        let (array, from) = self.value(array)?;
+        self.array(from)?;
+        let from = self.types.value(from)?;
+        let header = self.types.value(ty)?;
+        let data = self.emit(&format!("extractvalue {from} {array}, 0"));
+        let lengths = lengths
+            .iter()
+            .map(|length| self.value(length).map(|(value, _)| value))
+            .collect::<Result<Vec<_>, _>>()?;
+        let strides = self.strides_of(&lengths);
+        let mut value = self.emit(&format!("insertvalue {header} poison, ptr {data}, 0"));
+        for (part, values) in [(1, &lengths), (2, &strides)] {
+            for (dimension, item) in values.iter().enumerate() {
+                value = self.emit(&format!(
+                    "insertvalue {header} {value}, i64 {item}, {part}, {dimension}"
+                ));
+            }
+        }
+        Ok(value)
+    }
+
+    /// The row-major strides of `lengths`, whose product is known to fit: each is the product of
+    /// the lengths after it.
+    fn strides_of(&mut self, lengths: &[String]) -> Vec<String> {
         let mut strides = vec!["1".to_owned(); lengths.len()];
         for dimension in (0..lengths.len().saturating_sub(1)).rev() {
             strides[dimension] = self.emit(&format!(
@@ -148,7 +205,7 @@ impl<'db> Function<'_, '_, 'db> {
                 lengths[dimension + 1]
             ));
         }
-        self.header(element, &data, &lengths, &strides)
+        strides
     }
 
     /// The base of a view of the array of type `ty` at `address`: its element type, where its

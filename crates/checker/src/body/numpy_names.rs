@@ -21,12 +21,19 @@ const MATH: [&str; 21] = [
 ];
 
 /// The functions of `stats`, under `NumPy`'s own names.
-const STATS: [&str; 7] = [
+const STATS: [&str; 14] = [
     "average",
     "corrcoef",
     "cov",
     "histogram",
     "median",
+    "nanmax",
+    "nanmean",
+    "nanmedian",
+    "nanmin",
+    "nanpercentile",
+    "nanstd",
+    "nansum",
     "percentile",
     "quantile",
 ];
@@ -38,33 +45,17 @@ const FUNCTIONS: &Notes = &[
         "an array is made from its values: `Array([1.0, 2.0])`",
     ),
     (
-        &["empty", "empty_like", "zeros_like"],
+        &["empty", "empty_like"],
         "every new array is filled: `Array.zeros(3)`, or `Array.zeros(a.shape)` for one of \
          another's shape",
     ),
-    (
-        &["ones_like"],
-        "give it the other array's shape: `Array.ones(a.shape)`",
-    ),
-    (
-        &["full", "full_like"],
-        "it is `fill` here: `Array.fill((2, 3), 7.5)`",
-    ),
-    (
-        &["eye", "identity"],
-        "start from zeros and set the diagonal: `m = Array.zeros((n, n))`, then `m[i, i] = 1.0` \
-         in a loop over `range(n)`",
-    ),
-    (
-        &["diag", "diagonal"],
-        "read it with a loop: `Array([m[i, i] for i in range(n)])`",
-    ),
+    (&["full"], "it is `fill` here: `Array.fill((2, 3), 7.5)`"),
+    (&["diagonal"], "it is `diag` here: `Array.diag(m)`"),
     (&["amax"], "it is a method here: `a.max()`"),
     (&["amin"], "it is a method here: `a.min()`"),
-    (&["ptp"], "write `a.max() - a.min()`"),
     (
         &["ravel"],
-        "write `a.reshape(a.size)`, a view of `a` as one row of numbers",
+        "write `a.flatten()`, a copy of `a` as one row of numbers",
     ),
     (
         &["expand_dims"],
@@ -102,17 +93,46 @@ const FUNCTIONS: &Notes = &[
     (&["logical_and"], "write `(a > 1.0) & (a < 2.0)`"),
     (&["logical_or"], "write `(a < 1.0) | (a > 2.0)`"),
     (&["logical_not"], "write `~mask`"),
-    (&["count_nonzero"], "write `(a != 0).sum()`"),
-    (&["array_equal"], "write `(a == b).all()`"),
-    (&["allclose", "isclose"], "write `abs(a - b).max() < 1e-8`"),
+    (&["take"], "index with the positions: `a[Array([0, 2])]`"),
     (
-        &["append", "insert"],
-        "an array keeps its length; join two into a new one: `Array.concatenate([a, b])`",
+        &["compress", "extract"],
+        "index with the mask: `a[a > 1.0]`",
     ),
-    (&["delete"], "keep the others with a mask: `a[a != 3.0]`"),
+    (&["transpose"], "write `m.T`"),
+    (&["negative"], "write `-a`"),
     (
-        &["hsplit", "vsplit", "split", "array_split"],
-        "take each part with a slice: `m[:, :2]` for columns and `m[:2, :]` for rows",
+        &["deg2rad"],
+        "it is `radians` of `math`: `from math import radians`, then `radians(a)`",
+    ),
+    (
+        &["rad2deg"],
+        "it is `degrees` of `math`: `from math import degrees`, then `degrees(a)`",
+    ),
+    (
+        &["fromfunction"],
+        "write the function's value for each row and column: \
+         `Array([[10 * i + j for j in range(4)] for i in range(5)])`",
+    ),
+    (
+        &["mgrid"],
+        "`rows, columns = Array.indices((3, 4))` gives what `np.mgrid[0:3, 0:4]` does",
+    ),
+    (
+        &["ogrid"],
+        "give two ranges a dimension each with `None`: `y[:, None]` and `x[None, :]`",
+    ),
+    (
+        &["r_", "c_"],
+        "join arrays with `Array.concatenate([a, b])`, and columns with \
+         `Array.column_stack([a, b])`",
+    ),
+    (
+        &["ix_"],
+        "give each array a dimension of its own with `None`: `a[:, None] + b[None, :]`",
+    ),
+    (
+        &["resize"],
+        "give the new shape to a copy: `a.copy().reshape(2, 6)`",
     ),
     (&["flipud"], "write `m[::-1, :]`"),
     (&["fliplr"], "write `m[:, ::-1]`"),
@@ -156,13 +176,12 @@ const ATTRIBUTES: &Notes = &[
 const ARRAY_CALLS: &Notes = &[
     (
         &["ravel"],
-        "write `a.reshape(a.size)`, a view of `a` as one row of numbers",
+        "write `a.flatten()`, a copy of `a` as one row of numbers",
     ),
     (
         &["expand_dims"],
         "index with `None`: `a[None, :]` is a row, and `a[:, None]` a column",
     ),
-    (&["tolist", "to_list"], "write `[x for x in a]`"),
     (&["item"], "read the element by its position: `a[0]`"),
     (&["squeeze"], "index the dimension of length 1: `a[0, :]`"),
     (
@@ -172,13 +191,60 @@ const ARRAY_CALLS: &Notes = &[
     ),
     (&["len", "count"], "write `len(a)`"),
     (&["ptp"], "write `a.max() - a.min()`"),
-    (&["swapaxes"], "write `a.T` for a matrix"),
+    (
+        &["resize"],
+        "an array keeps its size; for another shape make a new one: \
+         `b = a.reshape(2, 6).copy()`",
+    ),
+    (
+        &["view"],
+        "two names cannot share one array's elements: pass `a` or a slice of it to a function, or \
+         keep `a.copy()`",
+    ),
+    (
+        &["swapaxes", "moveaxis"],
+        "write the axes in their new order, `c.transpose(0, 2, 1)`, or `a.T` for a matrix",
+    ),
     (&["take"], "index with the positions: `a[[0, 2]]`"),
-    (&["abs"], "`abs` is built in: `abs(a)`"),
     (
         &["map", "apply"],
         "call the function on the array, `sqrt(a)`, or on each element: \
-         `Array([f(x) for x in a])`",
+         `Array([f(x) for x in a])`; `map` takes a dict for an array of whole numbers, `bool`s or \
+         `str`",
+    ),
+    (&["tolist", "to_list"], "write `[x for x in a]`"),
+    (&["abs"], "`abs` is built in: `abs(a)`"),
+    (
+        &["median", "quantile"],
+        "it is in `stats`: `from stats import median, quantile`, then `median(a)`",
+    ),
+    (&["idxmax"], "it is `a.argmax()`"),
+    (&["idxmin"], "it is `a.argmin()`"),
+    (
+        &["rolling"],
+        "say what to work out for each window: `a.rolling(5).mean()`",
+    ),
+    (
+        &["corr"],
+        "it is in `stats`: `from stats import corrcoef`, then `corrcoef(a, b)`",
+    ),
+    (
+        &["where"],
+        "write `Array.where(a > 1.0, a, 0.0)`: `a` where the mask is true, `0.0` elsewhere",
+    ),
+    (
+        &["mask"],
+        "write `Array.where(a > 1.0, 0.0, a)`: `0.0` where the mask is true, `a` elsewhere",
+    ),
+    (&["size"], "it is a value, not a method: `a.size`"),
+    (
+        &["plot", "hist"],
+        "draw it with `byplot`: `import byplot as plt`, `ax = plt.axes()`, then `ax.plot(x, a)` \
+         or `ax.hist(a)`",
+    ),
+    (
+        &["ewm"],
+        "it stands before a reduction, in one expression: `a.ewm(span=10).mean()`",
     ),
     (
         &["to_numpy"],
@@ -188,25 +254,25 @@ const ARRAY_CALLS: &Notes = &[
     (&["tail"], "take a slice: `a[-5:]`"),
     (&["describe"], "describe the frame: `df.describe()`"),
     (
-        &["median", "quantile"],
-        "it is in `stats`: `from stats import median, quantile`, then `median(a)`",
-    ),
-    (&["idxmax"], "it is `a.argmax()`"),
-    (&["idxmin"], "it is `a.argmin()`"),
-    (
         &["value_counts"],
         "count a frame's column: `df.value_counts(\"name\")`",
     ),
-    (&["diff"], "write `Array.diff(a)`"),
     (
-        &["shift"],
-        "join a NaN and all but the last: `Array.concatenate([Array([nan]), a[:-1]])`, with \
-         `from math import nan`",
+        &["expanding"],
+        "a window as long as the column takes every row so far: \
+         `a.rolling(len(a), min_periods=1).mean()`",
     ),
-    (&["between"], "write `(a >= 1.0) & (a <= 2.0)`"),
     (
-        &["corr"],
-        "it is in `stats`: `from stats import corrcoef`, then `corrcoef(a, b)`",
+        &["nlargest"],
+        "sort and take the last elements: `Array.sort(a)[-3:]`",
+    ),
+    (
+        &["nsmallest"],
+        "sort and take the first elements: `Array.sort(a)[:3]`",
+    ),
+    (
+        &["cov"],
+        "it is in `stats`: `from stats import cov`, then `cov(a, b)`",
     ),
     (
         &["sort_values"],
@@ -214,11 +280,13 @@ const ARRAY_CALLS: &Notes = &[
     ),
     (
         &["isna", "isnull"],
-        "write `isnan(a)`, after `from math import isnan`",
+        "write `a.isna()` for a column of floats or one that may hold `None`; nothing is missing \
+         in any other, and `isnan(a)` takes an array of any rank",
     ),
     (
         &["notna", "notnull"],
-        "write `~isnan(a)`, after `from math import isnan`",
+        "write `a.notna()` for a column of floats or one that may hold `None`; nothing is \
+         missing in any other, and `~isnan(a)` takes an array of any rank",
     ),
 ];
 
@@ -244,6 +312,21 @@ pub(super) fn function_note(name: &str) -> Option<String> {
         }
     }
     listed(FUNCTIONS, name)
+}
+
+/// The note for `Array.name` read without a call, as `np.pi` and `np.mgrid[0:3, 0:4]` are.
+pub(super) fn member_note(name: &str) -> Option<String> {
+    if ["e", "inf", "nan", "pi"].contains(&name) {
+        return Some(format!(
+            "it is in `math`: `from math import {name}`, then `{name}`"
+        ));
+    }
+    if name == "newaxis" {
+        return Some(
+            "`None` adds a dimension, as `newaxis` does in NumPy: `a[:, None]`".to_owned(),
+        );
+    }
+    function_note(name)
 }
 
 /// The note for the attribute `a.name`, which arrays do not have.

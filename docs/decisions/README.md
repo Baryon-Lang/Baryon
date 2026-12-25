@@ -77,8 +77,8 @@ What becomes easier, what becomes harder, and what we give up.
 | [0042. Statistics keep NumPy's names and bits, and its functions live in `stats`](0042-statistics.md) | Accepted |
 | [0043. Text tables and `.npy` files are read and written with NumPy's names, as `Array` functions](0043-array-data-files.md) | Accepted |
 | [0044. FITS images and headers are read and written with AstroPy's names, in a `fits` module](0044-fits-images-and-headers.md) | Accepted |
-| [0045. A `DataFrame` has a schema the compiler checks, columns that are arrays, and pandas's names](0045-dataframe.md) | Accepted, amended 2026-11-19 |
-| [0046. Plots are drawn with matplotlib's object-oriented names, in a `byplot` module, to SVG first](0046-plotting.md) | Accepted, amended twice on 2026-11-13 and on 2026-12-23 |
+| [0045. A `DataFrame` has a schema the compiler checks, columns that are arrays, and pandas's names](0045-dataframe.md) | Accepted, amended 2026-11-19 and 2026-12-24 |
+| [0046. Plots are drawn with matplotlib's object-oriented names, in a `byplot` module, to SVG first](0046-plotting.md) | Accepted, amended twice on 2026-11-13, on 2026-12-23 and on 2026-12-24 |
 | [0047. NetCDF classic files are read and written with netCDF4's names](0047-netcdf-classic-files.md) | Accepted |
 | [0048. Debug builds compile fast and run unoptimized; Cranelift must earn its place](0048-debug-builds-compile-fast.md) | Accepted |
 | [0049. Compression keeps Python's module names, works on byte arrays, and raises `OSError`](0049-compression.md) | Accepted |
@@ -103,7 +103,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0068. A struct may define `__init__`, which builds it from other arguments](0068-struct-init.md) | Accepted |
 | [0069. `interpolate` keeps SciPy's names, with scalar calls, 2-D grids and panics for bad input](0069-interpolate-api.md) | Accepted |
 | [0070. Baryon's logo is the Kanizsa B in brass on forest green](0070-baryon-logo.md) | Accepted |
-| [0071. `optimize` keeps SciPy's names, root finders first, with `curve_fit`'s model taking an array](0071-optimize-api.md) | Accepted |
+| [0071. `optimize` keeps SciPy's names, root finders first, with `curve_fit`'s model taking numbers or an array](0071-optimize-api.md) | Accepted |
 | [0072. The standard library declares the functions the runtime implements, with `@builtin`](0072-builtin-declarations.md) | Accepted |
 | [0073. Math functions and `abs` take arrays, and `@elementwise` marks library functions that do](0073-elementwise-functions.md) | Accepted |
 | [0074. `.T` and `reshape` give views of the array, under the rules slices follow](0074-transpose-and-reshape-views.md) | Accepted |
@@ -141,7 +141,14 @@ What becomes easier, what becomes harder, and what we give up.
 | [0107. A program asks its controls what happened, and no control stores a function](0107-a-program-asks-its-controls.md) | Accepted |
 | [0108. A class's `__str__` and `__repr__` say how `print` writes it](0108-a-class-writes-itself.md) | Accepted |
 | [0109. scikit-image's functions are in one module, `images.analysis`](0109-scikit-image-functions-in-one-module.md) | Accepted while the image library is a preview |
+| [0110. What `json.loads` gives](0110-what-json-loads-gives.md) | Accepted |
 | [0112. A list of numbers times a unit is an array with that unit](0112-a-list-beside-a-unit.md) | Accepted |
 | [0113. `_` holds nothing: it takes any value and cannot be read](0113-underscore-holds-nothing.md) | Accepted |
+| [0115. `signal` follows `scipy.signal`](0115-signal-follows-scipy.md) | Accepted |
+| [0116. Baryon ships `ccdproc`, with ccdproc's names](0116-ccdproc.md) | Accepted |
 | [0117. A call follows `/` and `*` in a function's parameters](0117-parameters-passed-in-one-way.md) | Accepted |
-| [0119. A magnitude carries the unit its flux is in, `mag(AB)` or `mag(ct / s)`](0119-magnitudes-of-a-physical-unit.md) | Proposed |
+| [0118. A tuple never changes](0118-tuples-never-change.md) | Accepted |
+| [0119. A magnitude carries the unit its flux is in, `mag(AB)` or `mag(ct / s)`](0119-magnitudes-of-a-physical-unit.md) | Accepted |
+| [0120. `baryon run` keeps the programs it builds](0120-run-keeps-programs.md) | Accepted |
+| [0122. The sum of integers narrower than 64 bits is a 64-bit integer](0122-sums-of-narrow-integers.md) | Accepted |
+| [0123. A library function takes the arguments after one it leaves out by name only](0123-arguments-after-a-left-out-one.md) | Accepted |

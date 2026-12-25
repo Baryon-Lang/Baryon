@@ -9,7 +9,6 @@ under the message, is the first thing to read.
 | The message | What usually happened | Chapter |
 | --- | --- | --- |
 | a condition must be a `bool` | You wrote `if count:`. Ask a question: `if count > 0:` | 5 |
-| a value cannot be moved out of an element | You wanted to keep an item of a list. Write `items[i].copy()` | 11 |
 | `a` can fail with `ValueError`, which is not handled here | Something in the line may fail. Catch it with `try`, or add it to the function's `Raises` | 12 |
 | `a` cannot be changed while a loop goes over it | The loop changes its own list. Make a new list | 11 |
 | `a` has type `i64`, so it cannot hold `str` | A name got a value of another type. Use a second name | 3 |
@@ -19,9 +18,11 @@ under the message, is the first thing to read.
 | `a` may be `None` | There may be nothing there. Check with `if a is not None:` | 9 |
 | `a` may not be assigned here | On one path, the variable never gets a value. Give it one before the `if` or the loop | 5, 6 |
 | `a` was moved | You used a value after giving it away. Use it before, or give away a copy | 11 |
+| `a[0]` belongs to `a`, so it cannot be moved out | You wanted to keep an item of a list. Write `a[0].copy()` | 11 |
 | cannot combine `str` and `i64` | Text and a number meet in one calculation. Use `int(...)`, or an f-string | 4 |
 | expected `:`, found newline | The colon is missing at the end of a `def`, `if`, `for` or `while` | 2 |
-| lowering does not handle ... yet | Your program is fine, but uses something that Baryon does not build yet. Look for another way to write it | |
+| the compiler cannot handle ... yet | Your program is fine, but uses something that Baryon does not build yet. Look for another way to write it | |
+| module `a` has no `b` | A misspelled name in an `import` line. The message shows the nearest name | 3 |
 | parameter `x` needs a type | Write what goes in: `x: f64` | 7 |
 | this `match` does not handle ... | A possible value has no `case` | 5, 10 |
 | this string is never closed | A quote is missing | 2 |
@@ -36,8 +37,8 @@ under the message, is the first thing to read.
 | panic: index 3 is out of range ... of length 3 | You asked for an item past the end. The last index is one less than the length | 8 |
 | panic: integer overflow | A whole number grew past nine billion billion. Often a loop that runs too long | 3 |
 | panic: key ... is not in the dict | Ask with `in` first, or use `get` | 9 |
-| error: OSError(... No such file or directory ...) | The file is not there. Is the program running in the folder you think it is? | 13 |
-| error: ValueError(... could not convert string to float ...) | Text that is not a number. Look for spaces, commas and empty cells | 4, 12 |
+| error: OSError: ... No such file or directory: ... | The file is not there. Is the program running in the folder you think it is? | 13 |
+| error: ValueError: could not convert string to float: ... | Text that is not a number. Look for spaces, commas and empty cells | 4, 12 |
 
 If you do not understand a message, copy its first line into a search engine or show it to someone,
 together with the line of code it points to. If you believe that the message itself is wrong or

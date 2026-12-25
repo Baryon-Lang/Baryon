@@ -1,0 +1,97 @@
+"""`fft`: the cosine and sine transforms, lengths, scales and shifts (roadmap 3.36.4). `record.py`
+records SciPy's lines."""
+
+from fft import (
+    dct, dctn, dst, dstn, fft, fft2, fftfreq, fftshift, idct, idctn, idst, idstn, ifft, ifftshift,
+    irfft, next_fast_len, prev_fast_len, rfft,
+)
+from random import default_rng
+
+
+def show(values: Array[f64, 1]):
+    """Every digit but the last few."""
+    print(" ".join([f"{value + 100.0:.11f}" for value in values]))
+
+
+def real_parts(z: Array[complex128, 1]) -> Array[f64, 1]:
+    """The real part of each number."""
+    return Array([value.real for value in z])
+
+
+def imag_parts(z: Array[complex128, 1]) -> Array[f64, 1]:
+    """The imaginary part of each number."""
+    return Array([value.imag for value in z])
+
+
+def show_all(values: Array[f64, 2]):
+    """The rows of a matrix."""
+    for i in range(values.shape[0]):
+        show(values[i, :])
+
+
+def show_kind(x: Array[f64, 1], kind: int):
+    """A kind of transform, there and back, in each scale."""
+    show(dct(x, type=kind))
+    show(dst(x, type=kind))
+    show(idct(x, type=kind))
+    show(idst(x, type=kind))
+    show(dct(x, kind, norm="ortho"))
+    show(dst(x, kind, norm="ortho"))
+    show(idct(x, kind, norm="ortho"))
+    show(idst(x, kind, norm="ortho"))
+    show(dct(x, kind, norm="forward"))
+    show(idst(x, kind, norm="forward"))
+    show(dct(x, kind, n=9))
+    show(dst(x, kind, 4))
+
+
+def show_matrix(a: Array[f64, 2]):
+    """Transforms along one axis and both."""
+    show_all(dct(a, axis=0))
+    show_all(dct(a, 3))
+    show_all(idct(a, 2, axis=1))
+    show_all(dst(a, 1, axis=0, norm="ortho"))
+    show_all(idst(a, 4))
+    show_all(dctn(a))
+    show_all(idctn(a, norm="ortho"))
+    show_all(dstn(a, 2, norm="forward"))
+    show_all(idstn(a, 3))
+
+
+def show_fourier(x: Array[f64, 1]):
+    """Lengths and scales of `fft` and its relatives."""
+    for n in [5, 12, 16]:
+        y = fft(x, n)
+        show(real_parts(y))
+        show(imag_parts(y))
+        z = ifft(fft(x), n)
+        show(real_parts(z))
+        show(imag_parts(rfft(x, n)))
+        show(irfft(rfft(x), n))
+    for norm in ["backward", "ortho", "forward"]:
+        show(imag_parts(fft(x, norm=norm)))
+        show(real_parts(ifft(fft(x), norm=norm)))
+        show(real_parts(rfft(x, norm=norm)))
+        show(irfft(rfft(x), norm=norm))
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(8)
+    for n in [1, 2, 3, 8, 13, 30]:
+        x = rng.standard_normal(n)
+        for kind in [1, 2, 3, 4]:
+            if n > 1:
+                show_kind(x, kind)
+        show_fourier(rng.standard_normal(n + 2))
+    a = rng.standard_normal((5, 6))
+    show_matrix(a)
+    show(real_parts(fft2(a)[3, :]))
+    show_all(fftshift(a))
+    show_all(ifftshift(a))
+    show(fftshift(fftfreq(9, 0.1)))
+    show(ifftshift(fftshift(fftfreq(9, 0.1))))
+    show(fftshift(fftfreq(8, 0.1)))
+    print(" ".join([str(next_fast_len(n)) for n in range(1, 300, 7)]))
+    print(" ".join([str(next_fast_len(n, real=True)) for n in range(1, 300, 7)]))
+    print(" ".join([str(prev_fast_len(n)) for n in range(1, 300, 7)]))
+    print(" ".join([str(prev_fast_len(n, True)) for n in range(1, 300, 7)]))

@@ -156,6 +156,7 @@
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod astropy_names;
 mod bases;
 mod body;
 mod builtin_functions;
@@ -183,25 +184,34 @@ mod initializers;
 mod instances;
 mod literals;
 mod lower;
+mod matplotlib_names;
 mod method_overloads;
+mod named_units;
 mod outline;
 mod packs;
 mod padding;
 mod passing;
+mod photutils_names;
 mod pillow_names;
 mod properties;
 mod quantity_constants;
 mod receivers;
+mod records;
+mod scipy_names;
 mod shown;
+mod standard_members;
 mod standard_types;
 mod traits;
+mod unit_text;
 mod units;
+mod untyped_returns;
 mod written_bounds;
 
 pub use builtin_functions::is_builtin;
 pub use copies::copier;
 pub use destructors::destructor;
 pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
+pub use records::{RecordType, record_file, record_type, stops_record};
 pub use shown::{message_of, shown_by};
 
 use database::{File, Package};
@@ -362,6 +372,12 @@ pub fn implementation<'db>(
             let required =
                 body::relations::substitute_signature(db, required, file, &[class], &[implementor]);
             let (item, _) = embed::matching_overload(db, package, &owner, item, &required);
+            // A class function takes no receiver, so its first argument steps into no field.
+            let receives = required
+                .parameters
+                .first()
+                .is_some_and(|first| first.ty == implementor);
+            let path = if receives { path } else { Vec::new() };
             Some((item, path, owner.arguments))
         }
         _ => None,
@@ -429,8 +445,10 @@ pub(crate) fn copy_shaped<'db>(
         && matches!(signature.returns.kind(db), TypeKind::Struct(returned) if returned == nominal)
 }
 
-/// Every type error and warning in `file`, a file of `package`: the errors of each definition's
-/// declaration and, for a function, of its body, in source order, methods after their class,
+/// Every type error and warning in `file`, a file of `package`: each import of a name that a
+/// standard module does not have (the `standard_members` module), then the errors of each
+/// definition's declaration and, for a function, of its body, in source order, methods after their
+/// class,
 /// then the errors of each struct field's default (the `field_defaults` module, decision 0097),
 /// then the errors that compare classes, such as a struct missing a method of a trait it names
 /// (the `classes` module), then the errors of each class's `__del__` (the `destructors` module,
@@ -442,17 +460,17 @@ pub(crate) fn copy_shaped<'db>(
 /// The application caches this per file in a tracked function. See the crate example.
 #[must_use]
 pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnostic> {
-    outline::outline(db, file)
-        .entries()
-        .iter()
-        .flat_map(|entry| {
+    let items = outline::outline(db, file).entries().iter();
+    standard_members::check(db, package, file)
+        .into_iter()
+        .chain(items.flat_map(|entry| {
             let item = Item::new(db, package, file, entry.name);
             let mut diagnostics = db.declaration(item).diagnostics.clone();
             if entry.kind == Kind::Function {
                 diagnostics.extend(db.body(item).diagnostics.iter().cloned());
             }
             diagnostics
-        })
+        }))
         .chain(
             field_defaults::names(db, file)
                 .into_iter()

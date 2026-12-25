@@ -28,7 +28,7 @@ from special import comb, expit, kl_div
 def main():
     print(expit(2.0))                       # 0.8807970779778823
     print(comb(10, 3))                      # 120.0
-    print(kl_div(1.0, 1.000001))            # 4.999996665846501e-13
+    print(kl_div(1.0, 1.000001))            # 4.999996665846502e-13
 ```
 
 `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` and `binom` also
@@ -76,9 +76,9 @@ from special import exp1, fresnel, spence, zeta
 
 
 def main():
-    print(exp1(1.0))            # 0.21938393439552029
+    print(exp1(1.0))            # 0.2193839343955205
     s, c = fresnel(1.0)
-    print(s, c)                 # 0.4382591473903548 0.7798934003768228
+    print(s, c)                 # 0.43825914739035476 0.7798934003768228
     print(zeta(2.0))            # 1.6449340668482264, which is π²/6
     print(spence(2.0))          # -0.8224670334241132
 ```
@@ -89,19 +89,21 @@ How each is computed:
   backwards from its tail so its rounding errors shrink. **Ei** is −E₁(−x) below 0, the series
   γ + log x + Σ xᵏ / (k k!) up to 40, all of whose terms are then positive, and its asymptotic
   series eˣ/x Σ k!/xᵏ above.
-- **Si and Ci** are power series up to 2; above, Ci(x) − i Si(x) + iπ/2 = E₁(ix), the same
-  continued fraction with a complex argument. **Shi and Chi** are power series of positive
-  terms up to 2, and (Ei(x) ± E₁(x))/2 above.
-- **S and C** are power series below 1.5; above, C + iS comes from the continued fraction of
-  the complementary error function.
+- **Si and Ci**, **Shi and Chi**, and **S and C** are fitted ratios of polynomials (roadmap
+  3.18.47), each a part of the result beside a term that is exact or nearly so. Si and Ci up to 2,
+  and Shi and Chi up to 4, are x, or γ + log x, plus a function of x²; S and C below 1.5 are x³ and
+  x times a function of x⁴. Above, Si, Ci, S and C come from their auxiliary functions f and g, which
+  fall smoothly, and the sine and cosine they multiply (DLMF 6.2.17 and 7.5.2). Shi and Chi are
+  eˣ/(2x) times 1 and a function of 1/x up to 20, and both Ei(x)/2 from there, where E₁(x) no longer
+  counts.
 - **ζ(x)** from 0.01 up is one of four polynomials fitted with mpmath (roadmap 3.18.37): below 12
   the pole's own term 1/(x − 1) plus a polynomial, from 12 to 54 one plus the fourth power of a
   polynomial, and 1 from there. Below 0 it is the reflection formula, with log 2π carried as two
   `f64`s so that large negative arguments keep their digits, and within 0.01 of 0 a Taylor
   polynomial. ζ(x, q) is an Euler–Maclaurin sum
   from `q`, which stops summing powers directly once the rest is below 1e-17 of the sum.
-  `zetac` sums from 2 for large `x`, so 1 is never subtracted from a
-  number near 1.
+  `zetac` from 2 to 12 is the fourth power of a fitted polynomial over x − 1 (roadmap 3.18.47), and
+  above it sums from 2, so 1 is never subtracted from a number near 1.
 - **Spence's function** is the dilogarithm Li₂(1 − x), summed as a series in −log(1 − y) from
   ½ to 2, where 1 − x is exact; below ½ and above 2, identities of the dilogarithm bring the
   argument into that range. So its zero at 1 keeps its relative precision.
@@ -154,6 +156,11 @@ full precision: its residual w eʷ − z is a difference of two numbers near −
 exactly, and keeps every digit. **This differs from SciPy**, whose iteration loses up to half
 the digits there and, on branch −1 at 7e-10 above −1/e, gives −1.0000000060 where the answer is
 −1.0000633.
+
+On a branch other than 0, a `z` below 1e-290 in size makes eʷ as small, among the numbers that
+hold fewer digits, or 0. There `lambertw` solves w + log w = log z + 2πik i by three steps of
+Newton's method instead, so `lambertw(-5e-324, -1)` is −751.061559539879, where SciPy gives
+−∞ and NaN.
 
 `lambertw` is held to 8 ULP of |W| in each part, at the 1,050 cases of `lambertw.txt`:
 branches −3 to 3 and 40, real arguments on both real branches from the branch point out to
@@ -226,12 +233,13 @@ How each is computed:
   terms all have one sign. The textbook form subtracts two large numbers near m = 1 and
   φ = π/2.
 - **`ellipj`** takes the arithmetic-geometric mean of 1 and √(1 − m), then descending Landen
-  steps back to the amplitude (Abramowitz and Stegun 16.4). SciPy switches to rough
-  approximations near m = 0 and m = 1. Those lose up to 13 billion ULP at m = 1 − 4e-11, where
-  this loses 96 ULP of the amplitude. The first Landen step there takes the arcsine of a number
-  near 1, which magnifies its rounding.
+  steps back to the amplitude (Abramowitz and Stegun 16.4). It takes whole half periods 2K off
+  `u` first, with K to about 32 digits, so a long run keeps its phase: at
+  `ellipj(41795262.0, 0.172)` it holds every digit, where SciPy's sn is 6.6e-10 off. SciPy
+  switches to rough approximations near m = 0 and m = 1, which lose up to 13 billion ULP at
+  m = 1 − 4e-11.
 
-The integrals are held to 8 ULP of the mpmath value, and `ellipj` to 128 ULP, at the 1,860 cases
+The integrals are held to 8 ULP of the mpmath value, and `ellipj` to 16 ULP, at the 1,860 cases
 of `elliptic_functions.txt`. Each of sn, cn and dn is measured against the larger of its value
 and 1, since all three come from the sine and cosine of the amplitude.
 
@@ -373,10 +381,10 @@ does, reads as SciPy's. SciPy's `mu=True`, which also returns the integral of th
 not built.
 
 **How they work.** The nodes are the eigenvalues of the family's Jacobi matrix, the symmetric
-tridiagonal matrix of its three-term recurrence (Golub and Welsch, 1969), found by the
-implicit QL method in about 30n² operations. Two steps of Newton's method on the polynomial
-then sharpen each node, as SciPy does. Laguerre's polynomials are evaluated there in the
-difference form SciPy's `eval_genlaguerre` uses, which keeps the relative precision of nodes
+tridiagonal matrix of its three-term recurrence (Golub and Welsch, 1969), found by
+[`eigvalsh_tridiagonal`](banded-matrices.md) in about 25n² operations. Two steps of Newton's method
+on the polynomial then sharpen each node, as SciPy does. Laguerre's polynomials are evaluated there
+in the difference form SciPy's `eval_genlaguerre` uses, which keeps the relative precision of nodes
 near 0.
 
 Each weight is μ₀ / Σ qₖ(xᵢ)², where the qₖ are the orthonormal polynomials and μ₀ is the integral

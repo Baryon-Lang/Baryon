@@ -1,0 +1,148 @@
+"""Test signals: `chirp`, `square`, `sawtooth`, `gausspulse` and `unit_impulse` (roadmap 3.36.3). An
+internal file: a program imports from `signal`.
+
+The formulas are those of SciPy 1.18's `_waveforms.py`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from math import cos, exp, log, nan, pi, radians, sqrt
+
+
+def _phase(t: f64, f0: f64, t1: f64, f1: f64, method: str, vertex_zero: bool) -> f64:
+    """The phase in radians at the time `t` of a wave whose frequency is `f0` at 0 and `f1` at
+    `t1`."""
+    if method in ["linear", "lin", "li"]:
+        beta = (f1 - f0) / t1
+        return 2.0 * pi * (f0 * t + 0.5 * beta * t * t)
+    if method in ["quadratic", "quad", "q"]:
+        beta = (f1 - f0) / t1**2
+        if vertex_zero:
+            return 2.0 * pi * (f0 * t + beta * t**3 / 3.0)
+        return 2.0 * pi * (f1 * t + beta * ((t1 - t) ** 3 - t1**3) / 3.0)
+    if method in ["logarithmic", "log", "lo"]:
+        assert f0 * f1 > 0.0, _SAME_SIGN
+        if f0 == f1:
+            return 2.0 * pi * f0 * t
+        beta = t1 / log(f1 / f0)
+        return 2.0 * pi * beta * f0 * ((f1 / f0) ** (t / t1) - 1.0)
+    assert method in ["hyperbolic", "hyp"], _METHOD
+    assert f0 != 0.0 and f1 != 0.0, "For a hyperbolic chirp, f0 and f1 must be nonzero."
+    if f0 == f1:
+        return 2.0 * pi * f0 * t
+    singular = -f1 * t1 / (f0 - f1)
+    return 2.0 * pi * (-singular * f0) * log(abs(1.0 - t / singular))
+
+
+_SAME_SIGN: Final = (
+    "For a logarithmic chirp, f0 and f1 must be nonzero and have the same sign."
+)
+"""SciPy's message for frequencies with no logarithmic path from one to the other."""
+
+_METHOD: Final = "method must be 'linear', 'quadratic', 'logarithmic', or 'hyperbolic'"
+"""SciPy's message for another `method`."""
+
+
+def chirp(
+    t: Array[f64, 1],
+    f0: f64,
+    t1: f64,
+    f1: f64,
+    method: str = "linear",
+    phi: f64 = 0.0,
+    vertex_zero: bool = True,
+) -> Array[f64, 1]:
+    """A wave whose frequency moves from `f0` at the time 0 to `f1` at `t1`, as
+    `scipy.signal.chirp`: "linear", "quadratic", "logarithmic" or "hyperbolic" by `method`. `phi` is
+    a phase in degrees. A quadratic path is flat at 0, or with `vertex_zero=False` at `t1`.
+    """
+    offset = radians(phi)
+    return Array([cos(_phase(time, f0, t1, f1, method, vertex_zero) + offset) for time in t])
+
+
+def sawtooth(t: Array[f64, 1], width: f64 = 1.0) -> Array[f64, 1]:
+    """A wave of period 2 pi that rises from -1 to 1 over the part `width` of it and falls back over
+    the rest, as `scipy.signal.sawtooth`; `width=0.5` is a triangle."""
+    y = Array.zeros(len(t))
+    for k in range(len(t)):
+        place = t[k] % (2.0 * pi)
+        if not (width >= 0.0 and width <= 1.0):
+            y[k] = nan
+        elif place < width * 2.0 * pi:
+            y[k] = place / (pi * width) - 1.0
+        else:
+            y[k] = (pi * (width + 1.0) - place) / (pi * (1.0 - width))
+    return y
+
+
+def square(t: Array[f64, 1], duty: f64 = 0.5) -> Array[f64, 1]:
+    """A wave of period 2 pi that is 1 for the part `duty` of it and -1 for the rest, as
+    `scipy.signal.square`."""
+    return Array([_square(time, duty) for time in t])
+
+
+def square(t: Array[f64, 1], duty: Array[f64, 1]) -> Array[f64, 1]:
+    """`square` with a part for each time, as pulses of a varying width have."""
+    assert len(t) == len(duty), "`t` and `duty` must have the same length"
+    return Array([_square(t[k], duty[k]) for k in range(len(t))])
+
+
+def _square(t: f64, duty: f64) -> f64:
+    """`square` at one time."""
+    if not (duty >= 0.0 and duty <= 1.0):
+        return nan
+    return 1.0 if t % (2.0 * pi) < duty * 2.0 * pi else -1.0
+
+
+def _narrowness(fc: f64, bw: f64, bwr: f64) -> f64:
+    """What the squared time is multiplied by in the envelope of `gausspulse`."""
+    assert fc >= 0.0, "Center frequency must be >=0."
+    assert bw > 0.0, "Fractional bandwidth must be > 0."
+    assert bwr < 0.0, "Reference level for bandwidth must be < 0 dB"
+    return -((pi * fc * bw) ** 2) / (4.0 * log(10.0 ** (bwr / 20.0)))
+
+
+def gausspulse(
+    t: Array[f64, 1], fc: f64 = 1000.0, bw: f64 = 0.5, bwr: f64 = -6.0
+) -> Array[f64, 1]:
+    """A wave of the frequency `fc` in a Gaussian envelope, as `scipy.signal.gausspulse`. `bw` is
+    the width of its spectrum as a part of `fc`, where it is `bwr` decibels down."""
+    a = _narrowness(fc, bw, bwr)
+    return Array([exp(-a * time * time) * cos(2.0 * pi * fc * time) for time in t])
+
+
+def gausspulse(
+    t: Literal["cutoff"], fc: f64 = 1000.0, bw: f64 = 0.5, bwr: f64 = -6.0, tpr: f64 = -60.0
+) -> f64:
+    """The time by which the envelope of `gausspulse` is `tpr` decibels down."""
+    assert tpr < 0.0, "Reference level for time cutoff must be < 0 dB"
+    return sqrt(-log(10.0 ** (tpr / 20.0)) / _narrowness(fc, bw, bwr))
+
+
+def unit_impulse(shape: int, idx: int = 0) -> Array[f64, 1]:
+    """`shape` zeros with a 1 at `idx`, as `scipy.signal.unit_impulse`: a filter's output for it is
+    the filter's impulse response."""
+    result = Array.zeros(shape)
+    result[idx] = 1.0
+    return result
+
+
+def unit_impulse(shape: int, idx: str) -> Array[f64, 1]:
+    """Zeros with a 1 in the middle, for `idx` "mid"."""
+    assert idx == "mid", _MIDDLE
+    return unit_impulse(shape, shape // 2)
+
+
+def unit_impulse(shape: tuple[int, int], idx: tuple[int, int] = (0, 0)) -> Array[f64, 2]:
+    """An image of zeros with a 1 at the row and column `idx`."""
+    result = Array.zeros(shape)
+    result[idx[0], idx[1]] = 1.0
+    return result
+
+
+def unit_impulse(shape: tuple[int, int], idx: str) -> Array[f64, 2]:
+    """An image of zeros with a 1 in the middle, for `idx` "mid"."""
+    assert idx == "mid", _MIDDLE
+    return unit_impulse(shape, (shape[0] // 2, shape[1] // 2))
+
+
+_MIDDLE: Final = "`idx` must be a place or 'mid'"
+"""The message for another word."""

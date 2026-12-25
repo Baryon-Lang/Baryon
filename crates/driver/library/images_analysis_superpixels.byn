@@ -1,0 +1,340 @@
+"""Superpixels for the `images.analysis` module (roadmap 4.8.50): scikit-image 0.26.0's `slic`, the
+method of Achanta and others ("SLIC superpixels compared to state-of-the-art superpixel methods",
+IEEE Transactions on Pattern Analysis and Machine Intelligence 34, 2012). It is k-means over place
+and colour, where a pixel looks only at the centres near it.
+
+Internal to the standard library: `images.analysis` re-exports the public name. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf
+
+from images_analysis_lab import rgb2lab
+from images_analysis_levels import checked_pixels, img_as_float
+from ndimage import gaussian_filter
+
+
+class _Settings(Struct):
+    """What `slic` was asked for."""
+
+    segments: int  # how many superpixels to aim at
+    compactness: f64  # how much nearness counts beside colour
+    rounds: int  # how many times the centres move
+    sigma: f64  # the standard deviation in pixels of the blur before
+    least: f64  # the share of the mean size below which a piece joins its neighbour
+    most: f64  # how many times the mean size a piece may have
+    start: int  # the first label, 0 or 1
+    connected: bool  # whether each superpixel becomes one piece
+    adaptive: bool  # whether each superpixel weighs colour by its own spread
+
+
+def _checked(settings: _Settings) -> Raises[None, ValueError]:
+    """Raises `ValueError` for settings that make no sense."""
+    if settings.segments < 1:
+        raise ValueError(f"n_segments must be 1 or more, not {settings.segments}")
+    if not (settings.compactness >= 1.0e-100 and settings.compactness <= 1.0e100):
+        raise ValueError(f"compactness must be a number above 0, not {settings.compactness}")
+    if settings.rounds < 1:
+        raise ValueError(f"max_num_iter must be 1 or more, not {settings.rounds}")
+    if not (settings.sigma >= 0.0 and settings.sigma < inf):
+        raise ValueError(f"sigma must be 0 or more, not {settings.sigma}")
+    if not (settings.least >= 0.0 and settings.most >= 0.0):
+        raise ValueError("min_size_factor and max_size_factor must be 0 or more")
+    if settings.start != 0 and settings.start != 1:
+        raise ValueError("start_label should be 0 or 1.")
+
+
+def _grid(rows: int, columns: int, segments: int) -> tuple[tuple[int, int], tuple[int, int]]:
+    """The first place and the step, down and along, of a regular grid of about `segments`
+    centres."""
+    if rows * columns <= segments:
+        return (0, 0), (1, 1)
+    short = f64(min(rows, columns))
+    each = f64(rows * columns) / f64(segments)
+    narrow = each ** 0.5
+    wide = narrow
+    if short < narrow:
+        narrow = short
+        wide = f64(max(rows, columns)) / f64(segments)
+    down, along = (narrow, wide) if rows <= columns else (wide, narrow)
+    return (int(down / 2.0), int(along / 2.0)), (int(round(down)), int(round(along)))
+
+
+def _nearby(
+    centers: Array[f64, 2], sizes: Array[int, 1], reach: int, rows: int,
+) -> tuple[Array[int, 1], Array[int, 1]]:
+    """Which centres can take pixels of each row, those within `reach` rows: where each row's list
+    starts, and the lists one after another, each in the centres' order. A centre whose size is 0
+    has lost all its pixels and takes no more."""
+    starts: Array[int, 1] = Array.zeros(rows + 1, dtype=int)
+    for k in range(centers.shape[0]):
+        if sizes[k] > 0:
+            first, last = _window(centers[k, 0], reach, rows)
+            for i in range(first, last):
+                starts[i + 1] += 1
+    for i in range(rows):
+        starts[i + 1] += starts[i]
+    places = starts.copy()
+    lists: Array[int, 1] = Array.zeros(starts[rows], dtype=int)
+    for k in range(centers.shape[0]):
+        if sizes[k] > 0:
+            first, last = _window(centers[k, 0], reach, rows)
+            for i in range(first, last):
+                lists[places[i]] = k
+                places[i] += 1
+    return starts, lists
+
+
+def _window(center: f64, reach: int, size: int) -> tuple[int, int]:
+    """The first pixel within `reach` of `center` on an axis of `size` pixels, and the one past the
+    last."""
+    first = int(max(center - f64(reach), 0.0))
+    return first, int(min(center + f64(reach) + 1.0, f64(size)))
+
+
+def _assign(
+    planes: Array[f64, 3], centers: Array[f64, 2], sizes: Array[int, 1], spreads: Array[f64, 1],
+    step: int, reach: tuple[int, int], nearest: InOut[Array[int, 2]],
+) -> None:
+    """Gives each pixel the number of the centre nearest in place and colour, the first of equal
+    ones, among those within `reach` rows and columns. `step` is the length that counts as much as
+    a colour's distance of 1."""
+    channels, rows, columns = planes.shape
+    starts, lists = _nearby(centers, sizes, reach[0], rows)
+    weight = 1.0 / f64(f32(step * step))  # scikit-image squares it as a 32-bit float
+    for i in prange(rows):
+        best: Array[f64, 1] = Array.ones(columns) * inf
+        colors: Array[f64, 1] = Array.zeros(columns)
+        for place in range(starts[i], starts[i + 1]):
+            k = lists[place]
+            first, last = _window(centers[k, 1], reach[1], columns)
+            for j in range(first, last):
+                colors[j] = 0.0
+            for c in range(channels):
+                middle = centers[k, 2 + c]
+                for j in range(first, last):
+                    apart = planes[c, i, j] - middle
+                    colors[j] += apart * apart
+            down = (centers[k, 0] - f64(i)) * (centers[k, 0] - f64(i))
+            spread = spreads[k]
+            for j in range(first, last):
+                along = centers[k, 1] - f64(j)
+                distance = (down + along * along) * weight + colors[j] / spread
+                closer = distance < best[j]
+                best[j] = distance if closer else best[j]
+                nearest[i, j] = k if closer else nearest[i, j]
+
+
+def _move(
+    planes: Array[f64, 3], nearest: Array[int, 2], centers: InOut[Array[f64, 2]],
+    sizes: InOut[Array[int, 1]],
+) -> None:
+    """Moves each centre to the mean place and colour of its pixels, and counts them. The sums run
+    over the pixels in order, on one core, so that they round as scikit-image's do."""
+    channels, rows, columns = planes.shape
+    centers.fill(0.0)
+    sizes.fill(0)
+    for i in range(rows):
+        for j in range(columns):
+            k = nearest[i, j]
+            sizes[k] += 1
+            centers[k, 0] += f64(i)
+            centers[k, 1] += f64(j)
+            for c in range(channels):
+                centers[k, 2 + c] += planes[c, i, j]
+    for k in range(centers.shape[0]):
+        if sizes[k] > 0:
+            for c in range(2 + channels):
+                centers[k, c] = centers[k, c] / f64(sizes[k])
+
+
+def _spread(
+    planes: Array[f64, 3], nearest: Array[int, 2], centers: Array[f64, 2],
+    spreads: InOut[Array[f64, 1]],
+) -> None:
+    """Raises each centre's spread to the squared distance in colour of its furthest pixel."""
+    channels, rows, columns = planes.shape
+    for i in range(rows):
+        for j in range(columns):
+            k = nearest[i, j]
+            total = 0.0
+            for c in range(channels):
+                apart = planes[c, i, j] - centers[k, 2 + c]
+                total += apart * apart
+            spreads[k] = max(spreads[k], total)
+
+
+def _joined(nearest: Array[int, 2], least: int, most: int) -> Array[int, 2]:
+    """Labels from 0 for the pieces of `nearest` that hang together by their sides. A piece of
+    fewer than `least` pixels joins one beside it, and one of `most` pixels is cut off there."""
+    rows, columns = nearest.shape
+    labels: Array[int, 2] = Array.ones((rows, columns), dtype=int) * -1
+    piece: Array[int, 1] = Array.zeros(most, dtype=int)
+    label = 0
+    for i in range(rows):
+        for j in range(columns):
+            if labels[i, j] >= 0:
+                continue
+            number = nearest[i, j]
+            beside = label
+            labels[i, j] = label
+            piece[0] = i * columns + j
+            size = 1
+            seen = 0
+            while seen < size and size < most:
+                row, column = piece[seen] // columns, piece[seen] % columns
+                for side in range(4):
+                    y = row + (1 if side == 2 else -1 if side == 3 else 0)
+                    x = column + (1 if side == 0 else -1 if side == 1 else 0)
+                    if y < 0 or y >= rows or x < 0 or x >= columns:
+                        continue
+                    if labels[y, x] < 0:
+                        if nearest[y, x] == number:
+                            labels[y, x] = label
+                            piece[size] = y * columns + x
+                            size += 1
+                            if size >= most:
+                                break
+                    elif labels[y, x] != label:
+                        beside = labels[y, x]
+                seen += 1
+            if size < least:
+                for k in range(size):
+                    labels[piece[k] // columns, piece[k] % columns] = beside
+            else:
+                label += 1
+    return labels
+
+
+def _segmented(
+    image: Array[f64, 3], settings: _Settings,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """`slic` of a picture ready for it, whose last axis holds the channels."""
+    rows, columns, channels = image.shape
+    planes: Array[f64, 3] = Array.zeros((channels, rows, columns))
+    ratio = 1.0 / settings.compactness
+    for c in range(channels):
+        plane = image[:, :, c].copy()
+        if settings.sigma > 0.0:
+            plane = gaussian_filter(plane, settings.sigma)
+        planes[c, :, :] = plane * ratio
+
+    start, step = _grid(rows, columns, settings.segments)
+    down = (rows - start[0] + step[0] - 1) // step[0]
+    along = (columns - start[1] + step[1] - 1) // step[1]
+    # Each centre is a row, a column and a colour, which begins at 0.
+    centers: Array[f64, 2] = Array.zeros((down * along, 2 + channels))
+    for k in range(down * along):
+        centers[k, 0] = f64(start[0] + k // along * step[0])
+        centers[k, 1] = f64(start[1] + k % along * step[1])
+    sizes: Array[int, 1] = Array.ones(down * along, dtype=int)
+    spreads: Array[f64, 1] = Array.ones(down * along)
+    nearest: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    # A pixel looks two steps far. As in scikit-image, that is the step of a grid for as many
+    # centres as there are, which can be shorter than the one for as many as were asked for.
+    _, closest = _grid(rows, columns, down * along)
+    reach = (2 * closest[0], 2 * closest[1])
+    for _round in range(settings.rounds):
+        _assign(planes, centers, sizes, spreads, max(step[0], step[1]), reach, nearest)
+        _move(planes, nearest, centers, sizes)
+        if settings.adaptive:
+            _spread(planes, nearest, centers, spreads)
+    if settings.connected:
+        mean = f64(rows * columns) / f64(down * along)
+        all_pixels = f64(rows * columns)
+        least = int(min(settings.least * mean, all_pixels + 1.0))
+        most = max(int(min(settings.most * mean, all_pixels)), 1)
+        return _joined(nearest, least, most) + settings.start
+    return nearest + settings.start
+
+
+def _spanned(image: Array[f64, 3]) -> Raises[Array[f64, 3], ValueError]:
+    """`image` stretched to run from 0 to 1. Raises `ValueError` for one without a pixel, or with
+    NaN or infinity in it."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if image.shape[2] < 1:
+        raise ValueError("the image has no channels")
+    low = image.min()
+    high = image.max()
+    if low != low or high != high:
+        raise ValueError("unmasked NaN values in image are not supported")
+    if low == -inf or high == inf:
+        raise ValueError("unmasked infinite values in image are not supported")
+    if low == high:
+        return image - low
+    return (image - low) / (high - low)
+
+
+def slic(
+    image: Array[f64, 3], n_segments: int = 100, compactness: f64 = 10.0, max_num_iter: int = 10,
+    sigma: f64 = 0.0, convert2lab: bool | None = None, enforce_connectivity: bool = True,
+    min_size_factor: f64 = 0.5, max_size_factor: f64 = 3.0, slic_zero: bool = False,
+    start_label: int = 1,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """Labels that part a colour picture into about `n_segments` superpixels, patches of like
+    colour and like size. A higher `compactness` makes them squarer; try 1, 10 and 100. `sigma`
+    blurs first. Colours are compared in L*a*b* unless `convert2lab` is False or the picture has
+    not three channels. `slic_zero` finds a compactness for each patch by itself. With
+    `enforce_connectivity` each is one piece, of `min_size_factor` to `max_size_factor` times the
+    mean size. Raises `ValueError` for a picture without a pixel, NaN, infinity and settings that
+    make no sense. Cost: `max_num_iter` passes over the picture, in which each pixel is compared
+    with about 16 centres."""
+    settings = _Settings(
+        segments=n_segments, compactness=compactness, rounds=max_num_iter, sigma=sigma,
+        least=min_size_factor, most=max_size_factor, start=start_label,
+        connected=enforce_connectivity, adaptive=slic_zero,
+    )
+    _checked(settings)
+    even = _spanned(image)
+    in_lab = image.shape[2] == 3
+    if convert2lab is not None:
+        if convert2lab and not in_lab:
+            raise ValueError("Lab colorspace conversion requires a RGB image.")
+        in_lab = convert2lab
+    if in_lab:
+        return _segmented(rgb2lab(even), settings)
+    return _segmented(even, settings)
+
+
+def slic(
+    image: Array[u8, 3], n_segments: int = 100, compactness: f64 = 10.0, max_num_iter: int = 10,
+    sigma: f64 = 0.0, convert2lab: bool | None = None, enforce_connectivity: bool = True,
+    min_size_factor: f64 = 0.5, max_size_factor: f64 = 3.0, slic_zero: bool = False,
+    start_label: int = 1,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """The same for a colour picture of bytes."""
+    return slic(
+        img_as_float(image), n_segments, compactness, max_num_iter, sigma, convert2lab,
+        enforce_connectivity, min_size_factor, max_size_factor, slic_zero, start_label,
+    )
+
+
+def slic(
+    image: Array[f64, 2], n_segments: int = 100, compactness: f64 = 10.0, max_num_iter: int = 10,
+    sigma: f64 = 0.0, enforce_connectivity: bool = True, min_size_factor: f64 = 0.5,
+    max_size_factor: f64 = 3.0, slic_zero: bool = False, start_label: int = 1,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """The same for a grey picture, as with scikit-image's `channel_axis=None`. Its brightness runs
+    from 0 to 1, where L*a*b* runs to 100, so `compactness` wants to be about a hundredth: 0.1."""
+    settings = _Settings(
+        segments=n_segments, compactness=compactness, rounds=max_num_iter, sigma=sigma,
+        least=min_size_factor, most=max_size_factor, start=start_label,
+        connected=enforce_connectivity, adaptive=slic_zero,
+    )
+    _checked(settings)
+    channel: Array[f64, 3] = Array.zeros((image.shape[0], image.shape[1], 1))
+    channel[:, :, 0] = image
+    return _segmented(_spanned(channel), settings)
+
+
+def slic(
+    image: Array[u8, 2], n_segments: int = 100, compactness: f64 = 10.0, max_num_iter: int = 10,
+    sigma: f64 = 0.0, enforce_connectivity: bool = True, min_size_factor: f64 = 0.5,
+    max_size_factor: f64 = 3.0, slic_zero: bool = False, start_label: int = 1,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """The same for a grey picture of bytes."""
+    return slic(
+        img_as_float(image), n_segments, compactness, max_num_iter, sigma, enforce_connectivity,
+        min_size_factor, max_size_factor, slic_zero, start_label,
+    )

@@ -43,17 +43,22 @@ impl Body<'_> {
         true
     }
 
-    /// Whether `target` may be the target of a reduction: a variable of a number type or of a
-    /// type parameter (which a number bound makes a number in every instance), which
-    /// lowering gives each thread a private copy of, or an element, `f[i]`, which the rules
-    /// for elements and `accumulate=` check. Anything else, a `str`, a whole array or a field,
-    /// would be written by every thread at once (roadmap 1.9.102).
+    /// Whether `target` may be the target of a reduction: a variable of a number type, with a
+    /// unit or without, or of a type parameter (which a number bound makes a number in every
+    /// instance), which lowering gives each thread a private copy of, or an element, `f[i]`,
+    /// which the rules for elements and `accumulate=` check. Anything else, a `str`, a whole
+    /// array or a field, would be written by every thread at once (roadmap 1.9.102).
     pub(super) fn reducible(&self, target: NodeId) -> bool {
         match self.tree.kind(target) {
             SyntaxKind::Name => match self.lowerer.definition(target) {
                 Some(Definition::Local(binding)) => self.locals.get(binding).is_some_and(|ty| {
+                    // A number with a unit is its number once compiled (roadmap 4.5.9).
+                    let number = match ty.kind(self.db) {
+                        TypeKind::Quantity { value, .. } => *value,
+                        _ => *ty,
+                    };
                     matches!(
-                        ty.kind(self.db),
+                        number.kind(self.db),
                         TypeKind::Primitive(
                             Primitive::Integer(_) | Primitive::Float(_) | Primitive::Complex(_)
                         ) | TypeKind::Parameter { .. }
@@ -135,8 +140,13 @@ impl Body<'_> {
             .child(node, Role::Value)
             .and_then(|value| self.typed.expression(value))
             .is_some_and(|ty| {
+                // An array with a unit is the array of its numbers (roadmap 3.35.5).
+                let kind = match ty.kind(self.db) {
+                    TypeKind::Quantity { value, .. } => value.kind(self.db),
+                    kind => kind,
+                };
                 matches!(
-                    ty.kind(self.db),
+                    kind,
                     TypeKind::Array { .. }
                         | TypeKind::DeviceArray { .. }
                         | TypeKind::Fixed { .. }

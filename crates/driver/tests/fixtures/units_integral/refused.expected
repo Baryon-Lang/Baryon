@@ -1,0 +1,21 @@
+error: `m / s` and `m` are different kinds of unit
+ --> main.byn:7:31
+  |
+7 |     distance: Quantity[u.m] = trapezoid(speed)
+  |                               ^^^^^^^^^^^^^^^^ cannot be converted
+  = note: `m / s` reduces to `m / s` and `m` to `m`
+
+error: no overload of `trapezoid` takes these arguments
+ --> main.byn:8:12
+  |
+8 |     late = trapezoid(speed, dx=u.s)
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+  = note: the overloads are `def trapezoid(y: Array[f64, 1], x: Array[f64, 1] | None = None, dx: f64 = 1.0) -> f64`, `def trapezoid(y: Array[f64, 2], x: Array[f64, 1] | None = None, dx: f64 = 1.0, axis: int = -1 ) -> Array[f64, 1]`
+
+error: `y` has type `Array[f64, 1]`, found `Quantity[Array[f64, 1], m / s]`
+ --> main.byn:9:22
+  |
+9 |     smooth = simpson(speed)
+  |                      ^^^^^ type `Quantity[Array[f64, 1], m / s]`
+  = note: `speed.value` is the number alone, in `m / s`; `.to_value(...)` gives it in a unit you name
+

@@ -1,0 +1,38 @@
+"""Intervals multiplied, divided, compared and put in order, one and many on either side, as in
+AstroPy's guide (roadmap 4.2.18.34)."""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time, TimeDelta
+
+
+def main() -> Raises[None, ValueError]:
+    start = Time("2010-01-01 00:00:00")
+    half = TimeDelta(1800.0, format="sec")
+    day = TimeDelta(1.0, scale="tai")
+    steps = Array([0.0, 1.0, 2.0, 3.0])
+    print(f"{half * steps!r}")
+    print(f"{steps * half!r}")
+    print(start + half * steps)
+    print(start + steps * day)
+    print(f"{Array([1.0, 1.0 / 3.0]) * day!r}")
+
+    many = TimeDelta([3.0, 1.0, -2.0, 1.0], format="sec")
+    days = TimeDelta([0.1, 0.25, 7.0, 1.0])
+    print(f"{many!r}", many.shape, many.size)
+    print(f"{TimeDelta([1.0, 2.0], format="jd", scale="tdb")!r}")
+    print(f"{many * steps!r}", f"{steps * days!r}")
+
+    print(day / half, days / half, days / many, many / half)
+    print((Time("2010-03-01") - start) / day)
+
+    print(f"{half + 1.0 * u.hour!r}", f"{half - 1.0 * u.hour!r}")
+    print(f"{day + 90.0 * u.s!r}", f"{days + 1.0 * u.day!r}", f"{days - 6.0 * u.hour!r}")
+    print(f"{many + half!r}", f"{half + many!r}", f"{many - day!r}", f"{day - many!r}")
+
+    print(many < half, many <= many, many > days, many >= half)
+    print(many == TimeDelta(1.0, format="sec"), many != days, half < many)
+
+    print(many.min(), many.max(), many.argmin(), many.argmax(), many.argsort())
+    print(f"{many.sort()!r}", many)
+    print(f"{many.mean()!r}", f"{days.mean()!r}", f"{days.sort()[1:]!r}")
+    print(f"{abs(many).min()!r}")

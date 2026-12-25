@@ -75,7 +75,15 @@ impl<'db> Types<'_, 'db> {
     /// The type of item or field `position` of the tuple or struct type `ty`, or of part
     /// `position` of a complex number: 0 the real part, 1 the imaginary part.
     pub(crate) fn field(&self, ty: Type<'db>, position: u32) -> Result<Type<'db>, Unsupported> {
-        let items = match ty.kind(self.db) {
+        self.fields(ty)
+            .get(position as usize)
+            .copied()
+            .ok_or_else(|| self.unsupported(ty))
+    }
+
+    /// The types of all that [`field`](Self::field) finds in `ty`; none for any other type.
+    pub(crate) fn fields(&self, ty: Type<'db>) -> Vec<Type<'db>> {
+        match ty.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(complex)) => {
                 let part = Type::new(
                     self.db,
@@ -92,11 +100,7 @@ impl<'db> Types<'_, 'db> {
                 Declared::Enum { .. } => Vec::new(),
             },
             _ => Vec::new(),
-        };
-        items
-            .get(position as usize)
-            .copied()
-            .ok_or_else(|| self.unsupported(ty))
+        }
     }
 
     /// The LLVM type of a value of `ty` where one is stored: a `None` is the empty structure.
@@ -260,9 +264,15 @@ impl<'db> Types<'_, 'db> {
             if types::holds_itself(self.db, *value, self.declared))
     }
 
-    /// Whether a value of `ty` is passed by value when borrowed: the copy types (decision 0006,
-    /// language reference "Copy types") a read-only borrow cannot tell apart from a copy.
+    /// Whether a value of `ty` is passed by value when borrowed: a [copied](Self::copied) type
+    /// that is not [large](Self::large).
     pub(crate) fn by_value(&self, ty: Type<'db>) -> bool {
+        self.copied(ty) && !self.large(ty)
+    }
+
+    /// Whether `ty` is one of the copy types (decision 0006, language reference "Copy types") a
+    /// read-only borrow cannot tell apart from a copy.
+    pub(crate) fn copied(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(_)
             | TypeKind::None
@@ -271,10 +281,8 @@ impl<'db> Types<'_, 'db> {
             TypeKind::Tuple(items)
             | TypeKind::Function {
                 captures: items, ..
-            } => items.iter().all(|&item| self.by_value(item)),
-            TypeKind::Fixed { element, .. } | TypeKind::Optional(element) => {
-                self.by_value(*element)
-            }
+            } => items.iter().all(|&item| self.copied(item)),
+            TypeKind::Fixed { element, .. } | TypeKind::Optional(element) => self.copied(*element),
             _ => false,
         }
     }

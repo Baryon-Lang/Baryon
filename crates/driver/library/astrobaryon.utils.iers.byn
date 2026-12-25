@@ -9,7 +9,8 @@ Service file `finals2000A`, one line a day from 1973, with predictions about a y
 
 `IERS_A.open()` gives the table the release carries, written from USNO's file shortly before the
 release (see `iers_finals`). `IERS_A.read(path)` reads a newer `finals2000A` file instead, such
-as one downloaded from https://maia.usno.navy.mil/ser7/finals2000A.all. A table answers for any
+as one downloaded from https://maia.usno.navy.mil/ser7/finals2000A.all, and `IERS_B.read(path)`
+the IERS's final values since 1962, `eopc04.1962-now`. A table answers for any
 time its days cover, by straight-line interpolation between days, exactly as AstroPy's does.
 
 A time past the table's last day, or before its first, raises `IERSRangeError`, whose message
@@ -26,9 +27,12 @@ AstroPy's and re-exports it as `astropy.utils.iers`'s counterpart.
 
 import warnings
 
+from astrobaryon import units as u
 from astrobaryon_config import config_section, config_text, iers_section, read_config
 from math import floor
-from iers_finals import finals, finals_date
+from iers_finals import (
+    finals, finals_date, finals_first, finals_pm_flags, finals_ut1_flags,
+)
 
 # The modified Julian date's zero, as a Julian date: MJD = JD - 2400000.5.
 _MJD_ZERO: Final[f64] = 2400000.5
@@ -39,6 +43,8 @@ FROM_IERS_A: Final = 1  # Bulletin A's measured value
 FROM_IERS_A_PREDICTION: Final = 2  # Bulletin A's prediction
 TIME_BEFORE_IERS_RANGE: Final = -1  # the time is before the table, the value its first day's
 TIME_BEYOND_IERS_RANGE: Final = -2  # the time is after the table, the value its last day's
+
+_LINE: Final = 25  # the bytes of a line of `finals()`, its line break included
 
 
 class IERSRangeError(Exception):
@@ -74,20 +80,17 @@ class IERS_A(Struct):
     iers_degraded_accuracy: str  # past the table: `"error"` (default) raises, `"warn"`, `"ignore"`
 
     def open() -> IERS_A:
-        """The table the release carries. Costs a few milliseconds to read its 20,000 days."""
-        table = IERS_A([], [], [], [], "", "", "bundled", "error")
-        flags = _Flags([], [])
-        for line in finals().split("\n"):
-            parts = line.split()
-            if len(parts) != 6:
-                continue
-            try:
-                _add(table, flags, float(parts[0]), parts[1], float(parts[2]), parts[3],
-                     float(parts[4]), float(parts[5]))
-            except ValueError:
-                assert False, f"the release's Earth orientation table has a bad line: {line}"
-        _flags_set(table, flags)
-        return table
+        """The table the release carries. Costs about 0.4 ms to read its 20,000 days."""
+        text = finals().encode()
+        first = finals_first()
+        count = len(text) // _LINE
+        return IERS_A(
+            [float(first + i) for i in range(count)],
+            [_decimal(text, _LINE * i, 8, 10_000_000) for i in range(count)],
+            [_decimal(text, _LINE * i + 9, 7, 1_000_000) for i in range(count)],
+            [_decimal(text, _LINE * i + 17, 7, 1_000_000) for i in range(count)],
+            finals_ut1_flags(), finals_pm_flags(), "bundled", "error",
+        )
 
     def read(file: str) -> Raises[IERS_A, OSError | ValueError]:
         """The table in the `finals2000A` file at `file`, as USNO publishes it. Raises
@@ -103,36 +106,42 @@ class IERS_A(Struct):
             raise ValueError(f"{file} holds no Earth orientation data")
         return table
 
-    def ut1_utc(self, jd1: f64, jd2: f64) -> Raises[f64, IERSRangeError]:
-        """UT1-UTC in seconds at the UTC time `jd1 + jd2`, a two-part Julian date, interpolated
+    def ut1_utc(self, jd1: f64, jd2: f64) -> Raises[Quantity[u.s], IERSRangeError]:
+        """UT1-UTC at the UTC time `jd1 + jd2`, a two-part Julian date, interpolated
         between days. A leap second between two days is taken out first, so the value never
         jumps by a second in between. Outside the table, raises `IERSRangeError`, or gives the
         value of the first or last day when `iers_degraded_accuracy` is `"ignore"`, or `"warn"`,
         with an `IERSDegradedAccuracyWarning`."""
         _warn_outside(self, jd1, jd2)
-        return _interpolate(self, jd1, jd2, self._ut1_utc_values, True)
+        return _interpolate(self, jd1, jd2, self._ut1_utc_values, True) * u.s
 
-    def ut1_utc(self, jd1: f64, jd2: f64, *, return_status: Literal[True]) -> tuple[f64, int]:
-        """UT1-UTC in seconds and where it came from: `FROM_IERS_B`, `FROM_IERS_A` or
+    def ut1_utc(
+        self, jd1: f64, jd2: f64, *, return_status: Literal[True],
+    ) -> tuple[Quantity[u.s], int]:
+        """UT1-UTC and where it came from: `FROM_IERS_B`, `FROM_IERS_A` or
         `FROM_IERS_A_PREDICTION` for the day after the time, or `TIME_BEFORE_IERS_RANGE` or
         `TIME_BEYOND_IERS_RANGE` with the first or last day's value, without an error or a
         warning whatever `iers_degraded_accuracy` is."""
         value = _between(self, jd1, jd2, self._ut1_utc_values, True)
-        return (value, _status(self, jd1, jd2, self.ut1_flags))
+        return (value * u.s, _status(self, jd1, jd2, self.ut1_flags))
 
-    def pm_xy(self, jd1: f64, jd2: f64) -> Raises[tuple[f64, f64], IERSRangeError]:
-        """The pole's x and y in arcseconds at the UTC time `jd1 + jd2`, interpolated between
+    def pm_xy(
+        self, jd1: f64, jd2: f64,
+    ) -> Raises[tuple[Quantity[u.arcsec], Quantity[u.arcsec]], IERSRangeError]:
+        """The pole's x and y at the UTC time `jd1 + jd2`, interpolated between
         days. Outside the table, as `ut1_utc`."""
         _warn_outside(self, jd1, jd2)
         x = _interpolate(self, jd1, jd2, self._pm_x, False)
         y = _interpolate(self, jd1, jd2, self._pm_y, False)
-        return (x, y)
+        return (x * u.arcsec, y * u.arcsec)
 
-    def pm_xy(self, jd1: f64, jd2: f64, *, return_status: Literal[True]) -> tuple[f64, f64, int]:
-        """The pole's x and y in arcseconds and where they came from, as `ut1_utc` says it."""
+    def pm_xy(
+        self, jd1: f64, jd2: f64, *, return_status: Literal[True],
+    ) -> tuple[Quantity[u.arcsec], Quantity[u.arcsec], int]:
+        """The pole's x and y and where they came from, as `ut1_utc` says it."""
         x = _between(self, jd1, jd2, self._pm_x, False)
         y = _between(self, jd1, jd2, self._pm_y, False)
-        return (x, y, _status(self, jd1, jd2, self.pm_flags))
+        return (x * u.arcsec, y * u.arcsec, _status(self, jd1, jd2, self.pm_flags))
 
     def mjd_utc(self, jd1: f64, jd2: f64) -> tuple[f64, f64]:
         """The whole modified Julian date of the UTC time `jd1 + jd2` and the fraction of its
@@ -150,6 +159,36 @@ class IERS_A(Struct):
     def last_date(self) -> str:
         """The table's last day as ISO text, such as `"2027-12-31"`."""
         return _iso_date(self.mjd[len(self.mjd) - 1])
+
+
+class IERS_B(Struct):
+    """The name AstroPy gives the table of the IERS's final values, `eopc04.1962-now`, the C04
+    series of the Paris Observatory (roadmap 4.2.2.6): from 1962 on and more accurate than
+    `finals2000A`, but without predictions, so it ends about a month before the file's date.
+
+    `IERS_B.read(path)` gives an `IERS_A`, the one type of table here, so whatever takes the
+    release's table takes this one too. The release carries no such file."""
+
+    def read(file: str) -> Raises[IERS_A, OSError | ValueError]:
+        """The table in the `eopc04` file at `file`, as the Paris Observatory publishes it since
+        2023. Every value's source is `FROM_IERS_B`. Raises `OSError` if it cannot be read, and
+        `ValueError` for a line that is not in the format, or for a file with no days or with
+        days that are not consecutive. Reading the 24,000 days since 1962 takes some
+        milliseconds."""
+        table = IERS_A([], [], [], [], "", "", file.copy(), "error")
+        flags = _Flags([], [])
+        with open(file) as source:
+            for line in source:
+                _read_final_line(table, flags, line.rstrip("\n"))
+        _flags_set(table, flags)
+        if len(table.mjd) == 0:
+            raise ValueError(f"{file} holds no Earth orientation data")
+        return table
+
+    def open(file: str) -> Raises[IERS_A, OSError | ValueError]:
+        """The same as `read(file)`: AstroPy's `open` keeps the first table it read, this one
+        reads the file each time."""
+        return IERS_B.read(file)
 
 
 def earth_orientation_table() -> Raises[IERS_A, OSError | ValueError]:
@@ -184,6 +223,16 @@ def earth_orientation_table() -> Raises[IERS_A, OSError | ValueError]:
 def bundled_date() -> str:
     """The date the release's table was taken from USNO's file, as ISO text."""
     return finals_date()
+
+
+def _decimal(text: Array[u8, 1], start: int, digits: int, scale: int) -> f64:
+    """The number that `digits` digits of `text` from `start` on write in units of `1 / scale`, plus
+    `scale` of them, as `iers_finals` describes. Both numbers of the division are exact, so it is
+    the `f64` that reading the decimal gives."""
+    value = 0
+    for i in range(start, start + digits):
+        value = 10 * value + int(text[i]) - 48  # 48 is the byte of the digit 0
+    return float(value - scale) / float(scale)
 
 
 class _Flags(Struct):
@@ -243,9 +292,7 @@ def _read_line(table: InOut[IERS_A], flags: InOut[_Flags], line: str) -> Raises[
     if pm_flag == "" or ut1_a == "":
         return None
     mjd = _number(table, line, 8, 15)
-    if len(table.mjd) > 0 and mjd != table.mjd[len(table.mjd) - 1] + 1.0:
-        last = table.mjd[len(table.mjd) - 1]
-        raise ValueError(f"{table.data_path}: the day after MJD {last} is MJD {mjd}")
+    _check_next(table, mjd)
     ut1_flag = _column(line, 58, 58)
     if ut1_flag == "":
         ut1_flag = " "
@@ -265,6 +312,29 @@ def _read_line(table: InOut[IERS_A], flags: InOut[_Flags], line: str) -> Raises[
         y = _number(table, line, 38, 46)
         _add(table, flags, mjd, ut1_flag, ut1, pm_flag, x, y)
     return None
+
+
+def _read_final_line(
+    table: InOut[IERS_A], flags: InOut[_Flags], line: str,
+) -> Raises[None, ValueError]:
+    """Add the day on one line of an `eopc04` file to `table`, with the columns its `ReadMe.eopc04`
+    gives. An empty line and one of the heading, which starts with `#`, are skipped."""
+    if line.strip() == "" or line.startswith("#"):
+        return None
+    mjd = _number(table, line, 17, 26)
+    x = _number(table, line, 27, 38)
+    y = _number(table, line, 39, 50)
+    ut1 = _number(table, line, 51, 62)
+    _check_next(table, mjd)
+    _add(table, flags, mjd, "B", ut1, "B", x, y)
+    return None
+
+
+def _check_next(table: IERS_A, mjd: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` when `mjd` is not the day after the last of `table`."""
+    if len(table.mjd) > 0 and mjd != table.mjd[len(table.mjd) - 1] + 1.0:
+        last = table.mjd[len(table.mjd) - 1]
+        raise ValueError(f"{table.data_path}: the day after MJD {last} is MJD {mjd}")
 
 
 def _mjd_utc(jd1: f64, jd2: f64) -> tuple[f64, f64]:

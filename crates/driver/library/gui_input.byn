@@ -5,6 +5,8 @@ It is internal to the standard library: `gui` imports it and a program cannot, s
 `gui_input.byn` is never hidden by it.
 """
 
+from math import isnan
+
 from gui_canvas import Box
 from window import Event, EventKind
 
@@ -40,7 +42,8 @@ class Input(Struct):
             if self.held == "":
                 self.x = -1.0
                 self.y = -1.0
-            return False
+            # What the mouse does after the keyboard went is no part of a drag before it.
+            return event.kind == EventKind.BLUR
         self.x = event.x
         self.y = event.y
         if event.kind == EventKind.PRESS and event.button == 1:
@@ -117,3 +120,18 @@ def first_letters(text: str, count: int) -> str:
             start = start + letter
         k += 1
     return start
+
+
+def words_of(number: f64) -> str:
+    """`number` as a spin box shows it, with the 15 digits that a float always holds, less the zeros
+    at the end: three steps of 0.1 are 0.3 and not 0.30000000000000004."""
+    return f"{number:.15g}"
+
+
+def number_in(text: str, before: f64, low: f64, high: f64) -> f64:
+    """The number that `text` holds, moved into `low` to `high`, or `before` when it holds none."""
+    try:
+        number = float(text)
+        return before if isnan(number) else min(max(number, low), high)
+    except ValueError as error:
+        return before

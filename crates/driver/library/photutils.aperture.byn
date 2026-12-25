@@ -1,8 +1,8 @@
-"""Photutils-Baryon's `photutils.aperture` (roadmap 4.7.4): circular, elliptical and
-rectangular apertures and annuli, polygon apertures, their masks and bounding boxes, aperture
+"""Photutils-Baryon's `photutils.aperture` (roadmap 4.7.4): circular, elliptical and rectangular
+apertures and annuli, polygons, pills for trails, their masks and bounding boxes, aperture
 photometry with `aperture_photometry` or `AperturePhotometry` and its quality flags, and their
-outlines drawn with `byplot`, as Photutils 3.1.1 has them. The sums come from the same pixels
-in the same order as Photutils' batch driver, so they agree to the bit.
+outlines drawn with `byplot`, as Photutils 3.1.1 has them. The sums come from the same pixels in
+the same order as Photutils' batch driver, so they agree to the bit.
 
 ```
 from photutils.aperture import CircularAperture, aperture_photometry
@@ -27,12 +27,14 @@ from photutils_apflags import decode_aperture_flags as decode_aperture_flags
 from photutils_apstable import ApertureStatsRow as ApertureStatsRow
 from photutils_ellipticals import EllipticalAnnulus as EllipticalAnnulus
 from photutils_ellipticals import EllipticalAperture as EllipticalAperture
+from photutils_pills import PillAnnulus as PillAnnulus
+from photutils_pills import PillAperture as PillAperture
 from photutils_polyaperture import PolygonAperture as PolygonAperture
 from photutils_boxes import RectangularAnnulus as RectangularAnnulus
 from photutils_boxes import RectangularAperture as RectangularAperture
 from photutils_masks import ApertureMask as ApertureMask
 from photutils_masks import BoundingBox as BoundingBox
-from photutils_photometry import aperture_sums, mask_method
+from photutils_photometry import mask_method
 from photutils_placing import PixelAperture as PixelAperture
 from photutils_placing import Placed
 from photutils_placing import SkyAperture as SkyAperture
@@ -45,7 +47,10 @@ from photutils_skyapertures import SkyEllipticalAnnulus as SkyEllipticalAnnulus
 from photutils_skyapertures import SkyEllipticalAperture as SkyEllipticalAperture
 from photutils_skyboxes import SkyRectangularAnnulus as SkyRectangularAnnulus
 from photutils_skyboxes import SkyRectangularAperture as SkyRectangularAperture
+from photutils_skypills import SkyPillAnnulus as SkyPillAnnulus
+from photutils_skypills import SkyPillAperture as SkyPillAperture
 from photutils_skypolygon import SkyPolygonAperture as SkyPolygonAperture
+from photutils_sums import aperture_sums
 
 
 class ApertureRow(Struct):
@@ -141,11 +146,12 @@ def _photometry(
         data, error, mask, placed_at.positions, placed_at.shape, how.use_exact,
         how.subpixels, False,
     )
-    rows: list[ApertureRow] = []
-    for k in range(placed_at.positions.shape[0]):
-        rows.append(ApertureRow(
-            id=k + 1, x_center=placed_at.positions[k, 0], y_center=placed_at.positions[k, 1],
-            aperture_sum=found.sums[k],
-            aperture_sum_err=nan if error is None else sqrt(found.variances[k]),
-        ))
-    return DataFrame(rows)
+    count = placed_at.positions.shape[0]
+    errors = nan * Array.ones(count) if error is None else sqrt(found.variances)
+    return DataFrame({
+        "id": Array.arange(1, count + 1),
+        "x_center": placed_at.positions[:, 0].copy(),
+        "y_center": placed_at.positions[:, 1].copy(),
+        "aperture_sum": found.sums.copy(),
+        "aperture_sum_err": errors,
+    })

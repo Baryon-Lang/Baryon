@@ -15,7 +15,7 @@ use crate::builder::Builder;
 use crate::escapes::{self, string};
 use mir::{Local, Piece, Place, Rvalue};
 use syntax::{Flags, NodeId, Role, SyntaxKind};
-use types::{FormatSpec, Type, TypeKind};
+use types::{FormatSpec, Presentation, Type, TypeKind};
 
 /// How an interpolated value is written.
 #[derive(Clone)]
@@ -216,6 +216,48 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// `repr(value)` into `place`: a new `str` with the text `f"{value!r}"` writes (roadmap
+    /// 1.7.121.4).
+    ///
+    /// Cost: one new string; `value` is only read.
+    pub(crate) fn quoted_text_of_value(&mut self, place: Place, value: NodeId, node: NodeId) {
+        let mut pieces = Vec::new();
+        if self
+            .value_pieces(value, &Form::Repr, false, &mut pieces)
+            .is_some()
+        {
+            self.assign(place, Rvalue::Format(pieces), node);
+        }
+    }
+
+    /// `hex(value)`, `bin(value)` or `oct(value)`, as `name` says, into `place`: the integer as
+    /// `f"{value:#x}"` writes it (roadmap 1.7.154).
+    pub(crate) fn digits_of_value(
+        &mut self,
+        place: Place,
+        name: &str,
+        value: NodeId,
+        node: NodeId,
+    ) {
+        let presentation = match name {
+            "hex" => Presentation::Hex,
+            "bin" => Presentation::Binary,
+            _ => Presentation::Octal,
+        };
+        let spec = FormatSpec {
+            alternate: true,
+            presentation,
+            ..FormatSpec::default()
+        };
+        let mut pieces = Vec::new();
+        if self
+            .value_pieces(value, &Form::Shown(spec), false, &mut pieces)
+            .is_some()
+        {
+            self.assign(place, Rvalue::Format(pieces), node);
+        }
+    }
+
     /// Adds to `pieces` the text of `value` in `form`. A unit is its name, a quantity is followed
     /// by its unit (decision 0078), and a `Path` is its text, as in Python. `None` after a
     /// report.
@@ -232,12 +274,13 @@ impl<'db> Builder<'db> {
                 self.unsupported(value, "a format specification with a value on a unit");
                 return None;
             }
+            self.unit_calls(value);
             pieces.push(Piece::Text(name));
             return Some(());
         }
         let ty = self.ty(value);
         let place = self.borrow(value);
-        let shown = self.shown_place(value, place.clone(), ty);
+        let shown = self.shown_place(value, place.clone(), ty, matches!(form, Form::Repr));
         match form {
             // `print` writes a path inside a list as Python does too.
             Form::Repr if self.is_path(ty) => pieces.extend([

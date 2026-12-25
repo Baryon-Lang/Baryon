@@ -1,0 +1,274 @@
+"""One sample in a few numbers: `describe`, `skew`, `kurtosis` and their kin of the `stats` module,
+as `scipy.stats` has them (roadmap 3.23.2). An internal file: a program imports from `stats`.
+"""
+
+from math import isnan, nan, sqrt
+
+from stats_missing import check_axis, down_columns, kept, sample, sample_count
+from stats_select import quantile_of
+
+_ROUNDING: Final = 2.220446049250313e-16  # the spacing of `f64`s at 1
+
+
+class DescribeResult(Struct, Copy):
+    """What `describe` gives."""
+
+    nobs: int
+    """How many values there are."""
+    minmax: tuple[f64, f64]
+    """The smallest and the largest."""
+    mean: f64
+    """The mean."""
+    variance: f64
+    """The variance, dividing by `nobs - ddof`."""
+    skewness: f64
+    """How far the values lean to one side: above 0 with a long tail to the right."""
+    kurtosis: f64
+    """How heavy the tails are: 0 for a normal distribution."""
+
+
+class ModeResult(Struct, Copy):
+    """What `mode` gives."""
+
+    mode: f64
+    """The value that occurs most often, the smallest of several."""
+    count: int
+    """How many times it occurs."""
+
+
+def moment(
+    a: Array[f64, 1],
+    order: int = 1,
+    axis: int | None = 0,
+    nan_policy: str = "propagate",
+    *,
+    center: f64 | None = None,
+) -> f64:
+    """The mean of `(a - a.mean())**order`, as `scipy.stats.moment`: the variance with `ddof` 0 for
+    order 2, and 0 for order 1. `center` takes the place of the mean. NaN for an empty array and
+    one that holds NaN. Panics for a negative order."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return moment(kept(a, nan_policy), order, center=center)
+    assert order >= 0, "order must not be negative"
+    if len(a) == 0:
+        return nan
+    if center is not None:
+        return ((a - center) ** order).mean()
+    if order < 2:
+        for i in range(len(a)):
+            if isnan(a[i]):
+                return nan
+        return 1.0 if order == 0 else 0.0
+    return ((a - a.mean()) ** order).mean()
+
+
+def _constant(second: f64, mean: f64) -> bool:
+    """Whether a second moment is no more than what rounding makes of equal values."""
+    limit = _ROUNDING * mean
+    return second <= limit * limit
+
+
+def skew(
+    a: Array[f64, 1], axis: int | None = 0, bias: bool = True, nan_policy: str = "propagate"
+) -> f64:
+    """The skewness of `a`, as `scipy.stats.skew`: its third moment over the 1.5th power of its
+    second. `bias=False` corrects it for a small sample. NaN where all values are equal."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return skew(kept(a, nan_policy), bias=bias)
+    n = f64(len(a))
+    second = moment(a, 2)
+    third = moment(a, 3)
+    if isnan(second) or _constant(second, a.mean()):
+        return nan
+    plain = third / (second * sqrt(second))
+    if bias or n <= 2.0:
+        return plain
+    return sqrt((n - 1.0) * n) / (n - 2.0) * plain
+
+
+def kurtosis(
+    a: Array[f64, 1],
+    axis: int | None = 0,
+    fisher: bool = True,
+    bias: bool = True,
+    nan_policy: str = "propagate",
+) -> f64:
+    """The kurtosis of `a`, as `scipy.stats.kurtosis`: its fourth moment over the square of its
+    second, less 3 unless `fisher` is `False`, so a normal distribution has 0. `bias=False`
+    corrects it for a small sample. NaN where all values are equal."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return kurtosis(kept(a, nan_policy), fisher=fisher, bias=bias)
+    n = f64(len(a))
+    second = moment(a, 2)
+    fourth = moment(a, 4)
+    if isnan(second) or _constant(second, a.mean()):
+        return nan
+    ratio = fourth / (second * second)
+    if not bias and n > 3.0:
+        spread = (n * n - 1.0) * ratio - 3.0 * (n - 1.0) * (n - 1.0)
+        ratio = spread / ((n - 2.0) * (n - 3.0)) + 3.0
+    return ratio - 3.0 if fisher else ratio
+
+
+def describe(
+    a: Array[f64, 1],
+    axis: int | None = 0,
+    ddof: int = 1,
+    bias: bool = True,
+    nan_policy: str = "propagate",
+) -> DescribeResult:
+    """How many values `a` has, its ends, mean, variance, skewness and kurtosis, as
+    `scipy.stats.describe`. Panics for an empty array. About ten passes over `a`."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return describe(kept(a, nan_policy), ddof=ddof, bias=bias)
+    assert len(a) > 0, "The input must not be empty."
+    ends = (a.min(), a.max())
+    variance = a.var(ddof=ddof)
+    return DescribeResult(len(a), ends, a.mean(), variance, skew(a, bias=bias), kurtosis(
+        a, fisher=True, bias=bias,
+    ))
+
+
+def sem(
+    a: Array[f64, 1], axis: int | None = 0, ddof: int = 1, nan_policy: str = "propagate"
+) -> f64:
+    """The standard error of the mean of `a`, as `scipy.stats.sem`: `a.std(ddof)` over the square
+    root of its length. NaN for fewer than two values."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return sem(kept(a, nan_policy), ddof=ddof)
+    if len(a) < 2:
+        return nan
+    return a.std(ddof=ddof) / sqrt(f64(len(a)))
+
+
+def sem(a: Array[int, 1], axis: int | None = 0, ddof: int = 1) -> f64:
+    """`sem` of whole numbers."""
+    return sem(a.astype(f64), axis, ddof)
+
+
+def sem(
+    a: Array[f64, 2], axis: int = 0, ddof: int = 1, nan_policy: str = "propagate"
+) -> Array[f64, 1]:
+    """`sem` of each column of `a`, or with `axis=1` of each row."""
+    count = sample_count(a, axis)
+    return Array([sem(sample(a, axis, i), 0, ddof, nan_policy) for i in range(count)])
+
+
+def zscore(
+    a: Array[f64, 1], axis: int | None = 0, ddof: int = 0, nan_policy: str = "propagate"
+) -> Array[f64, 1]:
+    """Each value of `a` less the mean, in standard deviations, as `scipy.stats.zscore`. NaN
+    throughout where all values are equal."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        used = kept(a, nan_policy)
+        return _scored(a, used.mean(), used.std(ddof=ddof))
+    return _scored(a, a.mean(), a.std(ddof=ddof))
+
+
+def _scored(a: Array[f64, 1], center: f64, spread: f64) -> Array[f64, 1]:
+    """`a` less `center` in units of `spread`, or NaN where that is no more than rounding."""
+    return (a - center) / (nan if spread <= _ROUNDING * abs(center) else spread)
+
+
+def zscore(a: Array[int, 1], axis: int | None = 0, ddof: int = 0) -> Array[f64, 1]:
+    """`zscore` of whole numbers."""
+    return zscore(a.astype(f64), axis, ddof)
+
+
+def zscore(
+    a: Array[f64, 2], axis: int = 0, ddof: int = 0, nan_policy: str = "propagate"
+) -> Array[f64, 2]:
+    """`zscore` within each column of `a`, or with `axis=1` within each row, which puts quantities
+    of different sizes on one scale."""
+    result = Array.zeros(a.shape)
+    down = down_columns(axis)
+    for i in range(sample_count(a, axis)):
+        scores = zscore(sample(a, axis, i), 0, ddof, nan_policy)
+        if down:
+            result[:, i] = scores
+        else:
+            result[i, :] = scores
+    return result
+
+
+def iqr(
+    x: Array[f64, 1],
+    axis: int | None = None,
+    rng: tuple[f64, f64] = (25.0, 75.0),
+    scale: f64 = 1.0,
+    nan_policy: str = "propagate",
+) -> f64:
+    """The distance between two percentiles of `x`, the 25th and the 75th by default, over `scale`,
+    as `scipy.stats.iqr`. NaN for an empty array or where any value is NaN. Panics for a
+    percentile outside 0 to 100."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return iqr(kept(x, nan_policy), None, rng, scale)
+    low = min(rng[0], rng[1])
+    high = max(rng[0], rng[1])
+    assert low >= 0.0 and high <= 100.0, "Elements of `rng` must be in the range [0, 100]."
+    if len(x) == 0 or isnan(x.sum() * 0.0) and _has_nan(x):
+        return nan
+    values = x.copy()
+    top = quantile_of(values, high / 100.0)
+    return (top - quantile_of(values, low / 100.0)) / scale
+
+
+def _has_nan(a: Array[f64, 1]) -> bool:
+    """Whether any element of `a` is NaN."""
+    for i in range(len(a)):
+        if isnan(a[i]):
+            return True
+    return False
+
+
+def mode(
+    a: Array[f64, 1], axis: int | None = 0, nan_policy: str = "propagate"
+) -> ModeResult:
+    """The value that occurs most often in `a`, the smallest of several, and how often, as
+    `scipy.stats.mode`. NaN and 0 for an empty array. Sorts a copy."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return mode(kept(a, nan_policy))
+    if len(a) == 0:
+        return ModeResult(nan, 0)
+    ordered = a[a.argsort()]
+    best = ModeResult(ordered[0], 0)
+    start = 0
+    for i in range(len(ordered)):
+        if ordered[i] != ordered[start] and not isnan(ordered[start]):
+            start = i
+        if i - start + 1 > best.count:
+            best = ModeResult(ordered[i], i - start + 1)
+    return best
+
+
+def trim_mean(
+    a: Array[f64, 1],
+    proportiontocut: f64,
+    axis: int | None = 0,
+    *,
+    nan_policy: str = "propagate",
+) -> f64:
+    """The mean of `a` without the lowest and highest `proportiontocut` of its values, as
+    `scipy.stats.trim_mean`: 0.1 leaves out a tenth at each end. The number left out is rounded
+    down. NaN for an empty array and one that holds NaN. Panics where `proportiontocut` is not 0
+    to 0.5."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return trim_mean(kept(a, nan_policy), proportiontocut)
+    n = len(a)
+    if n == 0:
+        return nan
+    assert proportiontocut >= 0.0 and proportiontocut <= 0.5, "Proportion too big."
+    cut = int(proportiontocut * f64(n))
+    ordered = a[a.argsort()]
+    if isnan(ordered[n - 1]):
+        return nan  # it sorts last, so the cut would hide it
+    return ordered[cut : n - cut].mean()

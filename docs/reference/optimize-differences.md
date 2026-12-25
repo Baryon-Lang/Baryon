@@ -9,11 +9,18 @@ Signature, error-handling, and measured numerical accuracy differences between B
 - `RootResults` has attributes but is not a dict.
 - With `full_output=True`, a call whose bracket end is a root gives `iterations` 0, where SciPy
   gives whatever its C left in an unset variable.
-- `curve_fit`'s model takes its parameters as one array, `f(x, p)`, not spread, `f(x, a, b)`,
-  and `p0` must be given, since the array does not say how many parameters there are.
+- `curve_fit` takes a model of separate parameters, `f(x, a, b)`, for up to six of them, each an
+  `f64`. One with more takes them as one array, `f(x, p)`, and then needs `p0`, since the array does
+  not say how many there are, unless `bounds` have an element for each. `p0` is a list,
+  `p0=[10, 2, 0]`, or an array; for a model of one array, and for the two `bounds`, only an array.
+  One of the wrong length panics, where SciPy raises `TypeError` when it calls the model. For a
+  model of one parameter, `f(x, a)`, `p0` is a number, and so are the two `bounds`: `p0=1.0`, where
+  SciPy also takes `p0=[1.0]`. The error for a list or an array there shows the number to write.
 - `curve_fit` takes `xdata`, `ydata` and `sigma` as one-dimensional `f64` arrays: no
-  two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `bounds`,
-  `jac`, `check_finite`, `nan_policy`, `full_output` or `diag`, and `method` is `"lm"` only.
+  two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `jac`,
+  `check_finite`, `nan_policy`, `full_output` or `diag`. `method` is `"lm"` without `bounds` and
+  `"trf"` with them, also where every bound is infinite, for which SciPy takes `"lm"`; there is no
+  `"dogbox"`. A scalar bound is an array of one element, `Array([0.0])`.
   A NaN or infinite `xdata` or `ydata` panics with the message of the `ValueError` SciPy raises
   with its default `check_finite=True`.
 - `curve_fit` gives a `pcov` of infinities without SciPy's `OptimizeWarning`.
@@ -89,11 +96,10 @@ Signature, error-handling, and measured numerical accuracy differences between B
   `ValueError`; `tol` with `"bounded"` gives no `RuntimeWarning`, and `disp` and a callable
   `method` are not built. Its result is a struct named `MinimizeScalarResult`, whose `status`
   is None for `"brent"` and `"golden"`, where SciPy's `OptimizeResult` has no `status`.
-- `minimize` requires `method` to be passed by keyword as a literal (`"Nelder-Mead"`,
-  `"nelder-mead"`, `"L-BFGS-B"`, or `"l-bfgs-b"`); SciPy's default BFGS and other methods are
-  not built yet. Options are keyword arguments rather than an `options` dict, and `callback`,
-  `return_all`, `disp`, `iprint` and `jac=True` (a single callable returning `(fun, jac)`) are
-  not built.
+- `minimize` takes `method` by keyword as a literal. What BFGS, CG, Newton-CG and `root` do
+  differently is on [their page](optimize-methods.md#differences-from-scipy). Options are keyword
+  arguments rather than an `options` dict, and `callback`, `return_all`, `disp`, `iprint` and
+  `jac=True` (a single callable returning `(fun, jac)`) are not built.
 - Both `"Nelder-Mead"` and `"L-BFGS-B"` take `bounds` as a `(lb, ub)` pair of 1D arrays with
   `-inf` and `inf` for unbounded coordinates (and length-1 broadcast), rather than SciPy
   `minimize`'s list of pairs or `Bounds` object. Invalid `bounds` panic in `"Nelder-Mead"` and
@@ -141,5 +147,4 @@ Signature, error-handling, and measured numerical accuracy differences between B
     from SciPy's.
   - Nonsmooth problems that stop as `ABNORMAL` can differ from SciPy by up to `1e-3` in `x`
     and `2e-3` in `jac` and `fun`, with differing iteration and call counts.
-- `toms748` and the rest of `scipy.optimize` (such as `SLSQP`) are not built yet (roadmap
-  3.20.4 and 3.20.5).
+- `toms748` and the rest of `scipy.optimize` are not built yet (roadmap 3.20.5).

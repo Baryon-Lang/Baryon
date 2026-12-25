@@ -261,3 +261,127 @@ True False
     )
     .unwrap();
 }
+
+/// Arithmetic on arrays of a type parameter has their type, so it fixes the type parameter of
+/// another generic function or class it is given to (issue #2833): "`largest` does not say what
+/// `T` is" was reported for `largest(a - a)`.
+#[test]
+fn generic_array_arithmetic_is_passed_on() {
+    let program = r"def largest[T: Float](a: Array[T, 2]) -> T:
+    return a[0, 0]
+
+
+def total[T: Float](a: Array[T, 1]) -> T:
+    out = a[0]
+    for x in a:
+        out += x
+    return out
+
+
+def spread[T: Float](a: Array[T, 2], b: Array[T, 1], k: T) -> T:
+    rest = a - a
+    x = largest(a - a)
+    y = largest(-a) + largest(rest)
+    z = total(b + b) + total(b[1:])
+    return x + y + z * k
+
+
+def main():
+    print(spread(Array([[1.0, 2.0]]), Array([1.0, 2.0]), 3.0))
+    print(spread(Array([[1.0, 2.0]]).astype(f32), Array([1.0, 2.0]).astype(f32), 3.0))
+    print(kept(Array([1.0, 2.0])), pairs(Array([1.0, 4.0])), pairs(Array([1, 4])))
+
+
+class Box[T: Number](Struct):
+    items: Array[T, 1]
+    size: int
+
+
+def first[T: Number](xs: Array[T, 1], *, at: int = 0) -> T:
+    return xs[at]
+
+
+def kept[T: Float](a: Array[T, 1]) -> T:
+    box = Box(a + a, 2)
+    other = Box(items=a * a, size=1)
+    return box.items[1] + other.items[0]
+
+
+def pairs[T: Number](a: Array[T, 1]) -> list[T]:
+    out: list[T] = []
+    for i in range(2):
+        out.append(first(a + a, at=i))
+        out.append(first(xs=-a, at=i))
+    both = first(a - a) if len(out) > 9 else first(a + a + a)
+    out.append(both)
+    return out
+";
+    prints(
+        "generic-array-passed-on",
+        program,
+        "35.0\n35.0\n\
+         5.0 [2.0, -1.0, 8.0, -4.0, 3.0] [2, -1, 8, -4, 3]\n",
+    )
+    .unwrap();
+}
+
+/// The same arithmetic in every place a value takes, read by position, summed, held, chosen
+/// and written in parallel, with the numbers `NumPy` gives.
+#[test]
+fn generic_array_arithmetic_is_used_everywhere() {
+    let program = r#"def middle[T: Float](a: Array[T, 1], b: Array[T, 1]) -> T:
+    d = a - b
+    e = d * d
+    f = (a + b) / (b * b)
+    d += e
+    s = (d - e).sum() + (e / f).max() + (-e).min()
+    for x in a - b:
+        s += x
+    g = (a - b)[0] + (a * b)[1:].sum() + T(len(a - b))
+    if (a - b)[0] > T(0.0) and ((a - b) > (b - a)).any():
+        s += (a - b).copy()[0]
+    parts = [a + b, a - b]
+    parts.append(-a)
+    held = {"x": a * b}
+    m = a + b if s > g else a - b
+    print(f, parts, held, m, a + b, f"{a - b}")
+    return s + g
+
+
+def whole[T: Number](a: Array[T, 2], n: int) -> Array[T, 2]:
+    out = a + a
+    for i in range(n):
+        out = out * a - a
+    out[0, 0] = (a + a)[0, 1]
+    both = (out, a - a)
+    return both[0] + both[1]
+
+
+def side[T: Float](a: Array[T, 2]) -> Array[T, 1]:
+    total: Array[T, 1] = Array.zeros(4)
+    d = a - a * a
+    for i in prange(4):
+        total[i] = (a - d)[i % 2, 0] + d[0, i % 2]
+    return total
+
+
+def main():
+    a, b = Array([3.0, 5.0]), Array([1.0, 2.0])
+    print(middle(a, b), middle(a.astype(f32), b.astype(f32)))
+    c = Array([[1, 2], [3, 4]])
+    print(whole(c, 2), whole(c * 0.5, 1), side(c * 0.5))
+"#;
+    prints(
+        "generic-array-everywhere",
+        program,
+        "\
+[4.   1.75] [[4. 7.], [2. 3.], [-3. -5.]] {'x': [ 3. 10.]} [2. 3.] [4. 7.] [2. 3.]
+[4.   1.75] [[4. 7.], [2. 3.], [-3. -5.]] {'x': [ 3. 10.]} [2. 3.] [4. 7.] [2. 3.]
+22.142857142857142 22.142857
+[[  4  10]
+ [ 42 108]] [[2. 1.]
+ [3. 6.]] [0.5  2.25 0.5  2.25]
+",
+    )
+    .unwrap();
+}

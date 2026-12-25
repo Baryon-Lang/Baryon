@@ -1,0 +1,68 @@
+from astrobaryon.nddata import CCDData, Uncertainty
+from ccdproc import Combiner, combine
+from math import nan
+
+
+def lines(data: Array[f64, 2], error: Uncertainty | None, mask: Array[bool, 2] | None):
+    if error is not None and mask is not None:
+        for i, j in [(0, 0), (1, 1), (2, 3), (3, 4), (4, 5), (7, 8), (11, 12)]:
+            print(f"{data[i, j]:.11g} {error.array[i, j]:.11g}", 1 if mask[i, j] else 0)
+
+
+def show(name: str, ccd: CCDData):
+    print(name, ccd.data.shape)
+    lines(ccd.data, ccd.uncertainty, ccd.mask)
+
+
+def frames(count: int) -> Raises[list[CCDData], ValueError]:
+    seed = 12345
+    out: list[CCDData] = []
+    for k in range(count):
+        image: Array[f64, 2] = Array.zeros((12, 70))
+        for i in range(12):
+            for j in range(70):
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                image[i, j] = 1000.0 + 20.0 * (float(seed) / 2147483648.0 - 0.5)
+                if seed % 11 == 0:
+                    image[i, j] = 5000.0
+        if k == 2:
+            image[2, 3] = nan
+        image[3, 4] = nan
+        out.append(CCDData(image, unit="adu"))
+    return out
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    ccds = frames(9)
+    show("avg", Combiner(ccds).average_combine())
+    show("med", Combiner(ccds).median_combine())
+    show("sum", Combiner(ccds).sum_combine())
+    c = Combiner(ccds)
+    c.clip_extrema(nlow=1, nhigh=2)
+    show("extrema", c.average_combine())
+    c = Combiner(ccds)
+    c.minmax_clipping(min_clip=995.0, max_clip=1005.0)
+    show("minmax", c.average_combine())
+    c = Combiner(ccds)
+    c.sigma_clipping(low_thresh=2, high_thresh=5, func="median", dev_func="mad_std")
+    show("sigma", c.average_combine())
+    show("sigmed", c.median_combine())
+    print(c.data_arr.mask.sum())
+    c.scaling = 1.0 / Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])
+    show("scaled", c.average_combine())
+    c = Combiner(frames(4))
+    show("x", c.average_combine(scale_to=2.0))
+    r = combine(
+        ccds, method="average", sigma_clip=True, sigma_clip_low_thresh=5,
+        sigma_clip_high_thresh=5, sigma_clip_func="median", sigma_clip_dev_func="mad_std",
+    )
+    show("combine", r)
+    names = [f"f{k}.fits" for k in range(9)]
+    for k in range(9):
+        ccds[k].write(names[k], overwrite=True)
+    r = combine(
+        names, method="median", clip_extrema=True, nlow=1, nhigh=1, mem_limit=20000.0,
+        output_file="out.fits", overwrite_output=True,
+    )
+    show("files", r)
+    show("written", CCDData.read("out.fits"))

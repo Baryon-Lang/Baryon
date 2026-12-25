@@ -24,7 +24,7 @@ dip, which finds a planet passing in front of its star (a **transit**).
 - **Nearly all the time is one step.** The box search is about 97% of the run in both programs,
   and AstroPy's is compiled C, so this demo pits Baryon against C, not against Python. Row
   4.2.14.9 took Baryon's from 1.25 times slower than that C to faster, on the same answers.
-- **Baryon takes 61% of the time of AstroPy on 4 processes, and is 6.5 times faster than AstroPy
+- **Baryon takes 56% of the time of AstroPy on 4 processes, and is 6.6 times faster than AstroPy
   as first written, on one core** ([measured](../../bench/applications/tess/README.md#results)). A
   sector is 20,000 independent stars, so an astronomer can split the
   AstroPy program over `multiprocessing` in a few lines. The demo leads with that figure

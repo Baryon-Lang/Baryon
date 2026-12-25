@@ -10,6 +10,7 @@ from byplot import Axes
 from math import isfinite
 
 from photutils_psf_plots import plot_groups
+from photutils_shown import brief_text
 from spatial_kdtree import KDTree
 
 
@@ -148,20 +149,25 @@ class SourceGroups(Struct):
         return (Array([self.x[i] for i in members]), Array([self.y[i] for i in members]))
 
     def plot(
-        self, ax: InOut[Axes], radius: f64, *, cmap: str = "", seed: int = 0,
+        self, *, ax: InOut[Axes], radius: f64, cmap: str = "", rng: int = 0,
         label_groups: bool = False, label_offset: tuple[f64, f64] = (0.0, 0.0), color: str = "",
         lw: f64 = 1.0,
     ) -> Raises[None, ValueError]:
         """Draws a circle of `radius` pixels about each star on `ax`, one color to a group, as
-        Photutils' `plot`: random colors from `seed`, or spread over the colormap named `cmap`,
+        Photutils' `plot`: random colors from `rng`, or spread over the colormap named `cmap`,
         or all in `color`. `lw` is the circles' line width in points. `label_groups` writes each
         group's number at its centre, moved by `label_offset`. Raises `ValueError` when there
         are no groups to color."""
         ids = sorted([group for group in self.size_map])
         plot_groups(
-            ax, self.x, self.y, self.groups, ids, self.group_centers, radius, cmap, seed,
+            ax, self.x, self.y, self.groups, ids, self.group_centers, radius, cmap, rng,
             label_groups, label_offset, color, lw,
         )
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [("n_sources", f"{self.n_sources}"), ("n_groups", f"{self.n_groups}")]
+        return "<" + brief_text("SourceGroups", words) + ">"
 
 
 def _check_finite(x: Array[f64, 1], y: Array[f64, 1]) -> Raises[None, ValueError]:

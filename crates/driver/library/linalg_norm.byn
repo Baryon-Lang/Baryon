@@ -101,12 +101,14 @@ def _sizes(x: Array[complex128, 2]) -> Array[f64, 2]:
 def _vector_norm[T: Float](x: Array[T, 1], ord: f64) -> T:
     """The norm of a vector, `numpy.linalg.norm(x, ord)`: its length, the square root of the sum
     of squares, or for another `ord` the sum of `|x[i]|**ord` to the power `1 / ord`. `inf` gives
-    the largest `|x[i]|`, `-inf` the smallest and 0 the count of entries that are not 0.
+    the largest `|x[i]|`, `-inf` the smallest and 0 the count of entries that are not 0. Panics
+    for `-inf` when `x` is empty, as `x.min()` does, where NumPy raises `ValueError`.
     """
     if ord == 2.0:
         squares = x.dot(x)
         return sqrt(squares) if _in_range(squares) else _scaled_length(x)
     if len(x) == 0:
+        assert ord != -inf, "norm: an empty array has no smallest entry"
         return T(inf) if ord < 0.0 else T(0.0)
     if ord == 1.0:
         return abs(x).sum()
@@ -225,7 +227,10 @@ def _power_norm[T: Float](x: Array[T, 1], ord: T) -> T:
 
 
 def _largest_or_smallest[T: Float](values: Array[T, 1], ord: f64) -> T:
-    """The largest of `values`, or for a negative `ord` the smallest; 0 when there are none."""
+    """The largest of `values`, or for a negative `ord` the smallest. With no values the largest is
+    0, and the smallest panics, where NumPy raises `ValueError`.
+    """
     if len(values) == 0:
+        assert ord > 0.0, "norm: an empty matrix has no smallest row, column or singular value"
         return 0.0
     return values.max() if ord > 0.0 else values.min()

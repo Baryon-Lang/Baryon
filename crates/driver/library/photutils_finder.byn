@@ -9,6 +9,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from photutils_deblend import deblend_sources
 from photutils_detect_sources import detect_sources
 from photutils_segmimage import SegmentationImage
+from photutils_shown import brief_text
 
 
 def _check(
@@ -120,3 +121,17 @@ class SourceFinder(Struct):
             data, threshold, self.n_pixels[0], connectivity=self.connectivity, mask=mask,
         )
         return self._split(data, found)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("n_pixels", f"{self.n_pixels}"),
+            ("deblend", f"{self.deblend}"),
+            ("connectivity", f"{self.connectivity}"),
+            ("n_levels", f"{self.n_levels}"),
+            ("contrast", f"{self.contrast}"),
+            ("contrast_method", f"{self.contrast_method!r}"),
+            ("mode", f"{self.mode!r}"),
+            ("relabel", f"{self.relabel}"),
+        ]
+        return brief_text("SourceFinder", words)

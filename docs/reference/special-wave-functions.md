@@ -26,10 +26,10 @@ from special import hyp0f1, hyp1f1, hyp2f1, hyperu
 
 
 def main():
-    print(hyp0f1(1.5, -2.25))       # 0.04704000268662233, sin(3)/3
+    print(hyp0f1(1.5, -2.25))       # 0.04704000268662247, sin(3)/3
     print(hyp1f1(1.0, 2.0, 1.0))    # 1.7182818284590455, e − 1
     print(hyperu(1.0, 1.0, 1.0))    # 0.5963473623231939, e E₁(1)
-    print(hyp2f1(1.0, 1.0, 2.0, -3.0))  # 0.4620981203732966, log(4)/3
+    print(hyp2f1(1.0, 1.0, 2.0, -3.0))  # 0.46209812037329684, log(4)/3
 ```
 
 **How they work.** No one method holds over the whole plane of a, b and x, so each value takes
@@ -69,8 +69,9 @@ the first of several that keeps its digits:
   through Pfaff's form, it is a series in 1 − x (DLMF 15.8.4), which has two parts that grow as 1/ε
   where c − a − b is ε from a whole number: there the parts are joined term by term, and at ε = 0
   the series with a logarithm (DLMF 15.8.10) takes over, whose four ψ are carried from term to term
-  by ψ(y + 1) = ψ(y) + 1/y. Below −1 it can also be a series in 1/x
-  (DLMF 15.8.2). A polynomial is summed in x, 1 − x or 1/x, whichever cancels least. Each derived
+  by ψ(y + 1) = ψ(y) + 1/y. Below −2 the series in 1/x (DLMF 15.8.2)
+  goes first; from −2 to −1, where it would need up to thousands of terms, only when Pfaff's
+  cancel too far. A polynomial is summed in x, 1 − x or 1/x, whichever cancels least. Each derived
   parameter, such as a − b + 1, is kept as an exact sum of two `f64`s, so a factor (a − b + 1 + k)
   near 0 keeps its digits.
 
@@ -100,9 +101,8 @@ it is summed from cancel by up to 64 times. Outside the tested ranges these can 
   below −1,000. For b within 0.01 of 0 and x below −30 it can be off by about 1,000 ULP.
 - M for a below 0, x above 0 and b below both a and −x is NaN where its series cancels by
   10¹⁴ or more and the expansion does not hold: the recurrence in b loses every digit there.
-- U loses digits for a below −35, and for a below 0 and not whole with b above a + 1 and
-  within 0.001 of a whole number, where Kummer's two M cancel and the recurrence in a is
-  unstable.
+- U with a below −35 and x below 1, or beside one of its zeros, is off by up to 5e-12 of its
+  value, since Kummer's two M, each a little off, cancel in part.
 - F holds over most of the range to |a|, |b|, |c| of 50, but where all its forms cancel there,
   usually with c − a − b or b − a near a whole number, it can lose its digits or give NaN: 10 of
   1,200 trial cases, half with parameters to 50 and half to 10, did, all with a parameter above
@@ -154,8 +154,8 @@ from special import pbdv, pbvv, pbwa
 
 def main():
     d, slope = pbdv(1.0, 2.0)
-    print(d)                    # 0.7357588823428848, 2/e
-    print(slope)                # -0.3678794411714422, −1/e
+    print(d)                    # 0.7357588823428847, 2/e
+    print(slope)                # -0.36787944117144233, −1/e
     print(pbvv(0.5, 1.0)[0])    # 0.22003508652565454
     print(pbwa(1.0, 0.5)[0])    # 0.4679105355315861
 ```
@@ -424,7 +424,7 @@ from special import obl_rad2, pro_rad1
 def main():
     value, slope = pro_rad1(1.0, 2.0, 2.5, 1.5)
     print(value)    # 0.31149518137922233
-    print(slope)    # 0.07075345545840275
+    print(slope)    # 0.07075345545840264
     value, slope = obl_rad2(1.0, 2.0, 2.5, 0.5)
     print(value)    # -0.5863137687362597
     print(slope)    # 0.859163447108363

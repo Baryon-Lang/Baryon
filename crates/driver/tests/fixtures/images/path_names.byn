@@ -1,0 +1,27 @@
+"""Pictures opened and saved by a `Path` (roadmap 4.8.57)."""
+
+import os
+from pathlib import Path
+
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    folder = Path("shots")
+    os.makedirs("shots", exist_ok=True)
+    ramp = Image.new("RGB", (8, 6), (200, 40, 10))
+    ramp.save(folder / "ramp.png")
+    ramp.save(folder / "photo", "JPEG", quality=80)
+    with Image.open(folder / "ramp.png") as image:
+        print(image.size, image.mode, image.format)
+    print(Image.open("shots/photo").format)
+    Image.save_all(folder / "two.gif", [ramp.copy(), Image.new("RGB", (8, 6))], duration=50, loop=0)
+    print(len(Image.open_all(folder / "two.gif")))
+    try:
+        print(Image.open(folder / "none.png").size)
+    except OSError as error:
+        print(error.filename)
+    try:
+        ramp.save(folder / "ramp.what")
+    except ValueError as error:
+        print(error)

@@ -1,0 +1,24 @@
+from math import isfinite, nan
+from astrobaryon.nddata import CCDData
+import ccdproc
+from stats import median
+
+
+def inv_median(a: Array[f64, 2]) -> f64:
+    return 1 / median(a[isfinite(a)])
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frames: list[CCDData] = []
+    for k in range(6):
+        image: Array[f64, 2] = Array.zeros((7, 9))
+        for i in range(7):
+            for j in range(9):
+                pattern = float((i * 7 + j * 13 + k * 29) % 11)
+                image[i, j] = (100.0 + 10.0 * float(k)) * (1.0 - 0.01 * float(j)) + pattern
+        image[k, 2:5] = nan
+        image[6, 6] = nan
+        frames.append(CCDData(image, unit="adu"))
+    for method in ["average", "median"]:
+        sky = ccdproc.combine(frames, method=method, scale=inv_median)
+        print(sky.data)

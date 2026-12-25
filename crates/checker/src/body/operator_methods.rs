@@ -433,9 +433,10 @@ impl<'db> Body<'db> {
         &mut self,
         node: NodeId,
         (symbol, verb): (&str, &str),
-        (left, right): (Type<'db>, Type<'db>),
+        operands: (Operand<'db>, Operand<'db>),
         (forward, reflected): (&str, &str),
     ) -> Type<'db> {
+        let (left, right) = (operands.0.1, operands.1.1);
         let message = format!(
             "`{symbol}` cannot {verb} `{}` and `{}`",
             self.show(left),
@@ -449,7 +450,13 @@ impl<'db> Body<'db> {
             looked.push(self.lacks_method(right, reflected, Some(left)));
         }
         looked.dedup();
-        let hint = looked.join(", and ");
+        let hint = self
+            .json_operand(operands.0, operands.1)
+            .or_else(|| {
+                self.unitless_note(left, right, verb == "compare")
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| looked.join(", and "));
         self.lowerer
             .error(node, &message, "no such operation", Some(&hint))
     }

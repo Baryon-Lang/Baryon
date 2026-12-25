@@ -36,7 +36,7 @@ impl<'db> Function<'_, '_, 'db> {
     ) -> Result<(), Unsupported> {
         let llvm = self.types.value(ty)?;
         let slot = self.slot(&llvm);
-        self.line(&format!("store {llvm} {value}, ptr {slot}"));
+        self.store_from(&slot, (ty, &llvm), value, None)?;
         let (element, rank, data, lengths, strides) = match ty.kind(self.types.db) {
             &TypeKind::Array { element, rank } => {
                 let data = self.emit(&format!("extractvalue {llvm} {value}, 0"));

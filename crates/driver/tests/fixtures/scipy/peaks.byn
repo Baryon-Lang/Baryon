@@ -1,0 +1,82 @@
+"""Peaks and convolutions by `signal` (roadmap 3.36.3). `record.py` records SciPy's lines."""
+
+from math import sin
+from random import default_rng
+from signal import argrelmax, argrelmin, convolve, convolve2d, correlate, correlate2d
+from signal import correlation_lags, deconvolve, fftconvolve, find_peaks, peak_prominences
+from signal import peak_widths, sepfir2d
+
+
+def show(name: str, values: Array[f64, 1]):
+    """Up to 60 of the values, to 11 decimals: the smallest are zero but for rounding."""
+    step = max(len(values) // 60, 1)
+    print(name, len(values), " ".join([f"{value + 100.0:.11f}" for value in values[::step]]))
+
+
+def show_places(name: str, values: Array[int, 1]):
+    """All of the places."""
+    print(name, len(values), " ".join([str(value) for value in values]))
+
+
+def show_image(name: str, image: Array[f64, 2]):
+    """The image row by row."""
+    for i in range(image.shape[0]):
+        show(name, image[i, :])
+
+
+def show_peaks(x: Array[f64, 1]):
+    """Peaks chosen in each of the ways."""
+    peaks, _ = find_peaks(x)
+    show_places("peaks", peaks)
+    found = peak_prominences(x, peaks)
+    show("prominences", found[0])
+    show_places("left", found[1])
+    show_places("right", found[2])
+    show("prominences", peak_prominences(x, peaks, wlen=21)[0])
+    for height in [0.5, 0.25, 1.0]:
+        for values in peak_widths(x, peaks, rel_height=height):
+            show("widths", values)
+    show_places("height", find_peaks(x, height=0.8)[0])
+    show_places("threshold", find_peaks(x, threshold=0.1)[0])
+    show_places("distance", find_peaks(x, distance=10)[0])
+    show_places("prominence", find_peaks(x, prominence=1)[0])
+    show_places("prominence", find_peaks(x, prominence=0.5, wlen=15)[0])
+    show_places("width", find_peaks(x, width=4)[0])
+    show_places("width", find_peaks(x, width=2.5, rel_height=0.8)[0])
+    show_places("all", find_peaks(x, height=0.2, distance=5, prominence=0.4, width=1)[0])
+    flat = Array([0.0, 1.0, 1.0, 1.0, 0.0, 2.0, 2.0, 0.0, 3.0, 3.0])
+    show_places("plateau", find_peaks(flat)[0])
+    show_places("plateau", find_peaks(flat, plateau_size=3)[0])
+    show_places("argrelmax", argrelmax(x)[0])
+    show_places("argrelmin", argrelmin(x, order=5)[0])
+
+
+def show_convolutions(x: Array[f64, 1], a: Array[f64, 2], b: Array[f64, 2]):
+    """Convolutions and correlations of signals and images."""
+    kernel = Array([0.5, 1.0, -0.25, 2.0])
+    for mode in ["full", "same", "valid"]:
+        show(mode, convolve(x[0:40], kernel, mode))
+        show(mode, convolve(kernel, x[0:41], mode))
+        show(mode, convolve(x, x[0:150], mode=mode))
+        show(mode, fftconvolve(x, kernel, mode))
+        show(mode, correlate(x[0:40], kernel, mode))
+        show(mode, correlate(kernel, x[0:41], mode))
+        show_places(mode, correlation_lags(40, 4, mode))
+        show_places(mode, correlation_lags(4, 41, mode))
+        show_image(mode, convolve(a, b, mode))
+        show_image(mode, fftconvolve(a, b, mode))
+        show_image(mode, correlate(a, b, mode))
+        for boundary in ["fill", "wrap", "symm"]:
+            show_image(boundary, convolve2d(a, b, mode, boundary, 0.5))
+            show_image(boundary, correlate2d(a, b, mode, boundary))
+    quotient, rest = deconvolve(convolve(x[0:20], kernel), kernel)
+    show("deconvolve", quotient)
+    show("deconvolve", rest)
+    show_image("sepfir2d", sepfir2d(a, Array([0.25, 0.5, 0.25]), Array([1.0, 2.0, 0.0, 1.0, -1.0])))
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(21)
+    x = Array([sin(0.15 * float(k)) for k in range(300)]) + 0.4 * rng.standard_normal(300)
+    show_peaks(x)
+    show_convolutions(x, rng.standard_normal((8, 9)), rng.standard_normal((3, 4)))

@@ -9,13 +9,16 @@ under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from math import sqrt
+
+from astrobaryon.units import deg as _deg
 from coordinates_sky import SkyCoord
 from ndimage_measure import ObjectSlice
 from photutils_catkron import Kron
 from photutils_catmeasure import Inputs, Measured
-from photutils_catsky import CatalogSky, sky_angles, sky_error_column
-from photutils_catsky import sky_error_pairs, sky_icrs, sky_part
-from photutils_catview import box_edge, centroids, column, roots
+from photutils_catsky import CatalogSky, matrices, sky_angles, sky_error_column
+from photutils_catsky import sky_error_matrices, sky_error_pairs, sky_error_product
+from photutils_catsky import sky_icrs, sky_part
+from photutils_catview import box_edge, centroids, column, matrix_entry, roots
 from photutils_catwin import Centred, errors, positions
 from photutils_masks import BoundingBox
 
@@ -104,12 +107,14 @@ class CatalogCore(Struct):
     @property
     def moments(self) -> Array[f64, 3]:
         """Each source's raw image moments to third order, `[p, q]` the sum of
-        `value * y**p * x**q` over its pixels, with `x` and `y` from its box's first pixel."""
+        `value * y**p * x**q` over its pixels, with `x` and `y` from its box's first pixel; NaN
+        for a source without one good pixel, all masked or not finite."""
         return self.measured.moments.copy()
 
     @property
     def moments_central(self) -> Array[f64, 3]:
-        """Each source's central image moments to third order, about its cutout centroid."""
+        """Each source's central image moments to third order, about its cutout centroid; NaN
+        for a source without one good pixel."""
         return self.measured.central.copy()
 
     @property
@@ -154,6 +159,17 @@ class CatalogCore(Struct):
         return roots(self.measured.centroid_cov, 1)
 
     @property
+    def centroid_err_covariance(self) -> Array[f64, 3]:
+        """Each centroid's error covariance `[[xx, xy], [xy, yy]]`, square pixels: the
+        squares of its errors, and how far the two go together. NaN without `error`."""
+        return self.measured.centroid_cov.copy()
+
+    @property
+    def centroid_err_covariance_xy(self) -> Array[f64, 1]:
+        """The covariance between each centroid's errors in `x` and `y`, square pixels."""
+        return matrix_entry(self.measured.centroid_cov, 0, 1)
+
+    @property
     def centroid_win(self) -> Array[f64, 2]:
         """Each source's windowed centroid `(x, y)` on the image, SExtractor's `XWIN_IMAGE`:
         the centroid weighted by a Gaussian of FWHM the half-light diameter, stepped until it
@@ -189,6 +205,17 @@ class CatalogCore(Struct):
     def y_centroid_win_err(self) -> Array[f64, 1]:
         """Each windowed centroid's 1-sigma error in `y`."""
         return column(errors(self.windowed), 1)
+
+    @property
+    def centroid_win_err_covariance(self) -> Array[f64, 3]:
+        """Each windowed centroid's error covariance `[[xx, xy], [xy, yy]]`, square pixels: the
+        squares of its errors, and how far the two go together. NaN without `error`."""
+        return matrices(self.windowed)
+
+    @property
+    def centroid_win_err_covariance_xy(self) -> Array[f64, 1]:
+        """The covariance between each windowed centroid's errors in `x` and `y`, square pixels."""
+        return matrix_entry(matrices(self.windowed), 0, 1)
 
     @property
     def centroid_win_fallback(self) -> Array[bool, 1]:
@@ -236,6 +263,17 @@ class CatalogCore(Struct):
         return column(errors(self.quadratic), 1)
 
     @property
+    def centroid_quad_err_covariance(self) -> Array[f64, 3]:
+        """Each quadratic centroid's error covariance `[[xx, xy], [xy, yy]]`, square pixels: the
+        squares of its errors, and how far the two go together. NaN without `error`."""
+        return matrices(self.quadratic)
+
+    @property
+    def centroid_quad_err_covariance_xy(self) -> Array[f64, 1]:
+        """The covariance between each quadratic centroid's errors in `x` and `y`, square pixels."""
+        return matrix_entry(matrices(self.quadratic), 0, 1)
+
+    @property
     def centroid_quad_fallback(self) -> Array[bool, 1]:
         """Whether each source's quadratic fit failed."""
         return self.quadratic.fallback.copy()
@@ -257,14 +295,27 @@ class CatalogCore(Struct):
         return sky_error_pairs(self.sky, 0)
 
     @property
-    def sky_centroid_ra_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_lon_err(self) -> Array[f64, 1] | None:
         """The centroid's error along east (the longitude), arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 0, 0)
 
     @property
-    def sky_centroid_dec_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_lat_err(self) -> Array[f64, 1] | None:
         """The centroid's error along north (the latitude), arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 0, 1)
+
+    @property
+    def sky_centroid_err_covariance(self) -> Array[f64, 3] | None:
+        """The centroid's error covariance on the sky, rows and columns
+        `(east, north)`, square arcseconds, for an error ellipse; the east error is an angle on
+        the sky, `cos(lat)` included. `None` without `wcs`."""
+        return sky_error_matrices(self.sky, 0)
+
+    @property
+    def sky_centroid_err_covariance_lon_lat(self) -> Array[f64, 1] | None:
+        """The covariance between the centroid's errors along east and north, square
+        arcseconds. `None` without `wcs`."""
+        return sky_error_product(self.sky, 0)
 
     @property
     def sky_centroid_win(self) -> SkyCoord[Array[f64, 1]] | None:
@@ -277,14 +328,27 @@ class CatalogCore(Struct):
         return sky_error_pairs(self.sky, 1)
 
     @property
-    def sky_centroid_win_ra_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_win_lon_err(self) -> Array[f64, 1] | None:
         """The windowed centroid's error along east, arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 1, 0)
 
     @property
-    def sky_centroid_win_dec_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_win_lat_err(self) -> Array[f64, 1] | None:
         """The windowed centroid's error along north, arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 1, 1)
+
+    @property
+    def sky_centroid_win_err_covariance(self) -> Array[f64, 3] | None:
+        """The windowed centroid's error covariance on the sky, rows and columns
+        `(east, north)`, square arcseconds, for an error ellipse; the east error is an angle on
+        the sky, `cos(lat)` included. `None` without `wcs`."""
+        return sky_error_matrices(self.sky, 1)
+
+    @property
+    def sky_centroid_win_err_covariance_lon_lat(self) -> Array[f64, 1] | None:
+        """The covariance between the windowed centroid's errors along east and north, square
+        arcseconds. `None` without `wcs`."""
+        return sky_error_product(self.sky, 1)
 
     @property
     def sky_centroid_quad(self) -> SkyCoord[Array[f64, 1]] | None:
@@ -297,14 +361,27 @@ class CatalogCore(Struct):
         return sky_error_pairs(self.sky, 2)
 
     @property
-    def sky_centroid_quad_ra_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_quad_lon_err(self) -> Array[f64, 1] | None:
         """The quadratic centroid's error along east, arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 2, 0)
 
     @property
-    def sky_centroid_quad_dec_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_quad_lat_err(self) -> Array[f64, 1] | None:
         """The quadratic centroid's error along north, arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 2, 1)
+
+    @property
+    def sky_centroid_quad_err_covariance(self) -> Array[f64, 3] | None:
+        """The quadratic centroid's error covariance on the sky, rows and columns
+        `(east, north)`, square arcseconds, for an error ellipse; the east error is an angle on
+        the sky, `cos(lat)` included. `None` without `wcs`."""
+        return sky_error_matrices(self.sky, 2)
+
+    @property
+    def sky_centroid_quad_err_covariance_lon_lat(self) -> Array[f64, 1] | None:
+        """The covariance between the quadratic centroid's errors along east and north, square
+        arcseconds. `None` without `wcs`."""
+        return sky_error_product(self.sky, 2)
 
     @property
     def sky_bbox_ll(self) -> SkyCoord[Array[f64, 1]] | None:
@@ -327,7 +404,7 @@ class CatalogCore(Struct):
         return sky_part(self.sky, 6)
 
     @property
-    def sky_orientation(self) -> Array[f64, 1] | None:
+    def sky_orientation(self) -> Quantity[Array[f64, 1], _deg] | None:
         """The major axis's position angle on the sky, degrees from north toward east, -90 to
         90. `None` without `wcs`."""
         return sky_angles(self.sky)

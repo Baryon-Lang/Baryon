@@ -41,18 +41,31 @@ mod builtins;
 mod bytest;
 mod calls;
 mod captures;
+mod cell_rows;
+mod choice_advice;
+mod class_conversions;
 mod class_functions;
 mod class_hints;
 mod class_items;
 mod class_loops;
+mod class_overloads;
 mod class_patterns;
 mod class_values;
 mod clock;
 mod collections;
+mod column_maps;
+mod column_spread;
+mod column_walks;
+mod column_weights;
 mod comparable;
 mod complex;
 mod conditionals;
+mod csv_marks;
+mod date_parts;
+mod dates;
 mod default_calls;
+mod default_dicts;
+mod deletes;
 mod device;
 mod device_loops;
 mod dicts;
@@ -60,6 +73,7 @@ mod display_overloads;
 mod early_moves;
 mod elementwise;
 mod enum_members;
+mod error_modules;
 mod errors;
 mod everyday_builtins;
 mod exact_sums;
@@ -68,6 +82,7 @@ mod exhaustive;
 mod expressions;
 mod extremes;
 pub(crate) mod field_defaults;
+mod file_targets;
 mod files;
 mod finally;
 mod fits;
@@ -75,12 +90,15 @@ mod fits_header;
 mod fits_header_methods;
 mod fits_make;
 mod fits_open;
+mod fits_pair;
 mod fits_section;
 mod fits_table;
 mod fits_update;
+mod float_bits;
 mod flow;
 mod formatted;
 mod frame_agg_forms;
+mod frame_bins;
 mod frame_building;
 mod frame_csv;
 mod frame_describe;
@@ -88,9 +106,11 @@ mod frame_distinct;
 mod frame_distinct_options;
 mod frame_dropna;
 mod frame_everyday;
+mod frame_forms;
 mod frame_group_loops;
 mod frame_group_methods;
 mod frame_groups;
+mod frame_info;
 mod frame_join_keys;
 mod frame_joins;
 mod frame_members;
@@ -107,10 +127,13 @@ mod function_instances;
 mod function_notes;
 mod generators;
 mod generics;
+mod group_column_agg;
+mod group_functions;
 mod h5by;
 mod h5by_membership;
 mod h5by_storage;
 mod h5by_writing;
+mod held_frames;
 mod held_values;
 mod in_out_parts;
 mod indices;
@@ -118,16 +141,24 @@ mod initializer_calls;
 mod initializers;
 mod integrate;
 mod item_equality;
+mod items_of_tuples;
 mod iterable_lists;
 mod joining;
+mod json_values;
+mod kept_copies;
 mod keys;
 mod keyword_overloads;
+mod lambda_overloads;
 mod lambdas;
 mod lent;
 mod library;
+mod library_forms;
+mod library_notes;
 mod list_copies;
 mod list_methods;
+mod list_patterns;
 mod literal_overloads;
+mod loop_characters;
 mod loop_exits;
 mod loop_moves;
 mod loops;
@@ -143,7 +174,9 @@ mod named_set_methods;
 mod nearness;
 mod netcdf;
 mod netcdf_writing;
+mod next_value;
 mod npy;
+mod npz;
 mod number_builtins;
 mod number_conversions;
 mod numbered_loops;
@@ -153,6 +186,7 @@ mod one_way_arguments;
 mod open_values;
 mod operator_methods;
 mod operators;
+mod option_dicts;
 mod optional_arithmetic;
 mod optional_arrays;
 mod overload_headers;
@@ -170,7 +204,10 @@ mod places;
 mod private_warnings;
 mod process;
 mod properties;
+mod python_classes;
+mod python_notes;
 mod quantities;
+mod raised_classes;
 mod random;
 mod reductions;
 pub(crate) mod relations;
@@ -184,6 +221,7 @@ mod slice_values;
 mod sort_keys;
 mod source_order;
 mod spread_calls;
+mod star_targets;
 mod start;
 mod statement_exclusive;
 mod statements;
@@ -198,8 +236,11 @@ mod table_files;
 mod text;
 mod text_arrays;
 mod text_columns;
+mod text_library;
 mod text_tables;
+mod tuple_joining;
 mod unbuilt_builtins;
+mod unchanging;
 mod unhandled;
 mod union_methods;
 mod unit_lists;
@@ -207,7 +248,7 @@ mod unit_names;
 mod units;
 mod unpacked_copies;
 mod unrelated;
-mod untyped_calls;
+pub(crate) mod untyped_calls;
 mod user_iterators;
 mod value_calls;
 mod value_receivers;
@@ -219,6 +260,7 @@ use crate::outline::Entry;
 use database::{Definition, File, Package};
 pub(crate) use files::literal as string_literal;
 pub(crate) use keys::{Holder, key_error};
+pub(crate) use number_conversions::number_written;
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Signature, Type, TypeDb, TypeKind, TypedBody};
@@ -354,6 +396,16 @@ struct Body<'db> {
     /// The borrowing captures whose name already holds a value of another type, an error
     /// reported where it is bound; their uses are not reported again (the `captures` module).
     mistyped_captures: BTreeSet<NodeId>,
+    /// The tuple displays read as lists: those `Array(...)` is given (the `arrays` module).
+    listed_tuples: BTreeSet<NodeId>,
+    /// Each `x.dt` that a name follows, until its type is found (the `date_parts` module).
+    accessors: BTreeSet<NodeId>,
+    /// The slices of tuples and the items at positions known only when the program runs, checked
+    /// so far. Each is a new value, though it is written as a place (the `items_of_tuples` module).
+    copied_items: BTreeSet<NodeId>,
+    /// The generator expressions whose value the program keeps: those `next` is given (the
+    /// `generators` module). `sum`, `any` and `all` only read theirs.
+    taken_generators: BTreeSet<NodeId>,
     /// The enclosing `for` loops over collections, innermost last (the `loops` module).
     loops: Vec<loops::Loop>,
     /// The loop targets that ended a borrow: a loop variable that borrows an element is
@@ -383,6 +435,12 @@ struct Body<'db> {
     /// The `for` statements and comprehension clauses over a class that gives a new value on
     /// each pass, which the loop variable owns (the `user_iterators` and `class_loops` modules).
     user_loops: BTreeSet<NodeId>,
+    /// The arguments of library functions checked so far, where a call that only a loop reads,
+    /// `range(3)`, stands for a new list of what it gives (the `iterable_lists` module).
+    listed: BTreeSet<NodeId>,
+    /// The arguments checked so far of the library functions that take any iterable where they
+    /// name a list, whose type is that of the list made of them (the `iterable_lists` module).
+    iterables: BTreeSet<NodeId>,
     /// The errors fetching the next value can fail with, by loop or comprehension clause: a
     /// class's `__next__` or a file's next line. The fetch runs before every pass, so its
     /// error edge leaves from the loop's start, the end of its body and each `continue`
@@ -394,6 +452,9 @@ struct Body<'db> {
     /// The errors reported as neither handled nor declared, whose notes are written at the end
     /// of the body (the `unhandled` module).
     unhandled: Vec<unhandled::Unhandled<'db>>,
+    /// What the first `return` of a function with no return type gives, which the note of an
+    /// unhandled error writes in the `Raises` it asks for.
+    undeclared_return: Option<Type<'db>>,
     /// The enclosing `prange` and `simd` loops, innermost last: at most one of each, the
     /// `simd` loop inside the `prange` one (the `parallel` module).
     parallel: Vec<parallel::Parallel>,

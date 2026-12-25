@@ -13,9 +13,12 @@ sharp. `print_png` gives the PNG file's bytes.
 """
 
 from math import floor, isfinite, nan
-from backend_bases import RendererBase
+from backend_bases import RendererBase, Turn, turned
 from colors import to_rgb
-from font import Font, is_math_label, load, math_layout
+from font import Font, load
+from markers import corners
+from mathtext import Reader, is_math, line_box, plain_text, reader
+from mathtext_layout import Formula
 from png import write_png
 from raster import bounds, circle, clip_lines, coverage, stroke, union, whole_pixel
 
@@ -32,6 +35,7 @@ class RendererAgg(Struct, RendererBase):
 
     pixels: Array[f64, 3]  # the image, rows from the top, by columns, by red, green and blue
     font: Font  # DejaVu Sans, read once
+    formulas: Reader  # what reads the formulas in labels
     scale: f64  # pixels a point, `dpi / 72`
     clip_left: int  # the clip rectangle's first column
     clip_top: int  # its first row
@@ -83,10 +87,11 @@ class RendererAgg(Struct, RendererBase):
         edgewidth: f64,
         opacity: f64,
         clip: bool,
+        colors: list[str],
     ) -> None:
         """Draws the marker at each finite point, as `RendererSVG.draw_markers` describes. The
         marker is drawn once, centred on a pixel's centre, and copied onto the pixel each point
-        falls in, as matplotlib's Agg copies it."""
+        falls in, as matplotlib's Agg copies it, in that point's color."""
         shape_x, shape_y, lines_x, lines_y = _marker(marker, size * self.scale)
         outline_x, outline_y = stroke(lines_x, lines_y, edgewidth * self.scale, [], False)
         for k in range(len(outline_x)):
@@ -106,13 +111,24 @@ class RendererAgg(Struct, RendererBase):
                     down = float(whole_pixel(y[k] * self.scale)) + 0.5
                     moved_x = [across + shape for shape in shape_x]
                     moved_y = [down + shape for shape in shape_y]
-                    self._fill(moved_x, moved_y, color, opacity, clip, True)
+                    hue = color.copy() if len(colors) == 0 else colors[k].copy()
+                    self._fill(moved_x, moved_y, hue, opacity, clip, True)
             return
         side = 2 * reach + 1
         for k in range(len(shape_x)):
             shape_x[k] += float(reach) + 0.5
             shape_y[k] += float(reach) + 0.5
         cover = union(shape_x, shape_y, 0, 0, side, side)
+        if len(colors) > 0:
+            for k in range(len(x)):
+                if isfinite(x[k]) and isfinite(y[k]):
+                    left = whole_pixel(x[k] * self.scale) - reach
+                    top = whole_pixel(y[k] * self.scale) - reach
+                    own = to_rgb(colors[k])
+                    self._blend(
+                        cover, left, top, side, side, own[0], own[1], own[2], opacity, clip
+                    )
+            return
         for k in range(len(x)):
             if isfinite(x[k]) and isfinite(y[k]):
                 left = whole_pixel(x[k] * self.scale) - reach
@@ -186,32 +202,29 @@ class RendererAgg(Struct, RendererBase):
                 self._blend(cover, column, row, 1, 1, red, green, blue, alpha, clip)
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,
     ) -> None:
         """Draws `text` in `color` from DejaVu Sans's outlines, as `RendererSVG.draw_text`
-        describes; a mathtext label from `LogFormatterSciNotation` is laid out as
-        `font.math_layout` places it."""
-        if is_math_label(text):
-            coefficient, exponent, at_ten, at_exponent, width = math_layout(text, size)
-            left = x - _shift(anchor, width)
-            if coefficient != "":
-                self._glyphs(left, y, coefficient + "×", size, False, color)
-            self._glyphs(left + at_ten, y, "10", size, False, color)
-            self._glyphs(left + at_exponent, y - 0.413 * size, exponent, 0.7 * size, False, color)
+        describes."""
+        if is_math(text):
+            self._formula(self.formulas.lay_out(text, size, self.font), x, y, anchor, angle, color)
             return
-        shift = _shift(anchor, self.font.width(text) / 2048.0 * size)
-        if rotate:
-            self._glyphs(x, y + shift, text, size, True, color)
-        else:
-            self._glyphs(x - shift, y, text, size, False, color)
+        shown = plain_text(text)
+        shift = _shift(anchor, self.font.width(shown) / 2048.0 * size)
+        turn = turned(angle)
+        left = x + turn.across(-shift, 0.0)
+        self._glyphs(left, y + turn.down(-shift, 0.0), shown, size, turn, color)
 
-    def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
+    def get_text_width_height_descent(
+        self: InOut[Self], text: str, size: f64
+    ) -> tuple[f64, f64, f64]:
         """How wide `text` is in DejaVu Sans at `size` points, from the font's own advances and
         kerning, and the line box `RendererSVG` gives it, as matplotlib 3.11 sizes it."""
-        if is_math_label(text):
-            return (math_layout(text, size)[4], 1.1762 * size, 0.3224 * size)
-        return (self.font.width(text) / 2048.0 * size, size, 492.0 / 2048.0 * size)
+        if is_math(text):
+            return line_box(self.formulas.lay_out(text, size, self.font), size)
+        shown = plain_text(text)
+        return (self.font.width(shown) / 2048.0 * size, size, 492.0 / 2048.0 * size)
 
     def print_png(self: Self) -> Raises[Array[u8, 1], OSError]:
         """The bytes of a PNG file of the image, each colour rounded to the nearest of 256
@@ -284,10 +297,41 @@ class RendererAgg(Struct, RendererBase):
         self._blend(cover, left, top, across, down, red, green, blue, opacity, clip)
 
     def _glyphs(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, rotate: bool, color: str
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, turn: Turn, color: str
     ) -> None:
         """Fills `text`'s outline in `color`, its baseline starting at `(x, y)` in points."""
-        xs, ys = self.font.outline(text, size * self.scale, x * self.scale, y * self.scale, rotate)
+        xs, ys = self.font.outline(text, size * self.scale, x * self.scale, y * self.scale, turn)
+        self._fill(xs, ys, color, 1.0, False, False)
+
+    def _formula(
+        self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, angle: f64, color: str
+    ) -> None:
+        """Fills the letters and rules of `line` in `color`, its anchor at `(x, y)` in points."""
+        shift = _shift(anchor, line.width)
+        turn = turned(angle)
+        s = self.scale
+        xs: list[f64] = []
+        ys: list[f64] = []
+        for k in range(len(line.x)):
+            along = line.x[k] - shift
+            left = s * (x + turn.across(along, line.y[k]))
+            base = s * (y + turn.down(along, line.y[k]))
+            across, down = (self.formulas.math if line.math[k] else self.font).letter_outline(
+                line.places[k], s * line.size[k], line.tall[k], left, base, turn
+            )
+            xs.extend(across)
+            ys.extend(down)
+        for k in range(0, len(line.rules), 4):
+            left, base, wide, high = (
+                line.rules[k] - shift, line.rules[k + 1], line.rules[k + 2], line.rules[k + 3]
+            )
+            for along, up in [
+                (left, base), (left + wide, base), (left + wide, base + high), (left, base + high)
+            ]:
+                xs.append(s * (x + turn.across(along, up)))
+                ys.append(s * (y + turn.down(along, up)))
+            xs.append(nan)
+            ys.append(nan)
         self._fill(xs, ys, color, 1.0, False, False)
 
     def _box(
@@ -342,7 +386,7 @@ def renderer_agg(width: f64, height: f64, dpi: f64) -> RendererAgg:
     scale = dpi / 72.0
     columns = floor(width * scale + 0.5)
     rows = floor(height * scale + 0.5)
-    return RendererAgg(Array.ones((rows, columns, 3)), load(), scale, 0, 0, columns, rows)
+    return RendererAgg(Array.ones((rows, columns, 3)), load(), reader(), scale, 0, 0, columns, rows)
 
 
 def _snap(value: f64, line: f64) -> f64:
@@ -417,9 +461,10 @@ def _marker(marker: str, size: f64) -> tuple[list[f64], list[f64], list[f64], li
     elif marker == "v":
         fill_x = [0.0, half, -half, nan]
         fill_y = [half, -half, -half, nan]
-    elif marker == "D":
-        fill_x = [0.0, half, 0.0, -half, nan]
-        fill_y = [-half, 0.0, half, 0.0, nan]
+    elif marker not in ["+", "_", "|", "x"]:
+        fill_x, fill_y = corners(marker, half)
+        fill_x.append(nan)
+        fill_y.append(nan)
     if len(fill_x) > 0:
         edge_x: list[f64] = []
         edge_y: list[f64] = []
@@ -438,6 +483,4 @@ def _marker(marker: str, size: f64) -> tuple[list[f64], list[f64], list[f64], li
         return ([], [], [half, -half], [0.0, 0.0])
     if marker == "|":
         return ([], [], [0.0, 0.0], [-half, half])
-    known = marker == "x"
-    assert known, f"{marker!r} is not a marker: 'o', '.', 's', '^', 'v', 'D', '+', 'x', '_' or '|'"
     return ([], [], [-half, half, nan, -half, half], [-half, half, nan, half, -half])

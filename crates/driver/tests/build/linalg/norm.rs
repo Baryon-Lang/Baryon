@@ -142,9 +142,10 @@ def main():
 }
 
 /// An order no matrix norm has, by number and by name, and an axis a matrix does not have, each
-/// panic with the text of `NumPy`'s error.
+/// panic with the text of `NumPy`'s error, and so does the smallest value of an empty array, with
+/// a text of our own: it used to be 0 or `inf`.
 #[test]
-fn norm_refuses_an_unknown_order_or_axis() {
+fn norm_refuses_what_has_no_answer() {
     for (name, call, message) in [
         ("number", "norm(m, 3)", "Invalid norm order for matrices."),
         (
@@ -157,9 +158,34 @@ fn norm_refuses_an_unknown_order_or_axis() {
             "norm(m, axis=2)[0]",
             "axis 2 is out of bounds for array of dimension 2",
         ),
+        (
+            "empty-vector",
+            "norm(m[0, :0], -inf)",
+            "norm: an empty array has no smallest entry",
+        ),
+        (
+            "empty-lines",
+            "norm(m[:, :0], -inf, axis=1)[0]",
+            "norm: an empty array has no smallest entry",
+        ),
+        (
+            "empty-rows",
+            "norm(m[:0, :], -inf)",
+            "norm: an empty matrix has no smallest row, column or singular value",
+        ),
+        (
+            "empty-columns",
+            "norm(m[:, :0], -1)",
+            "norm: an empty matrix has no smallest row, column or singular value",
+        ),
+        (
+            "empty-values",
+            "norm(m[:0, :], -2)",
+            "norm: an empty matrix has no smallest row, column or singular value",
+        ),
     ] {
         let program = format!(
-            "from linalg import LinAlgError, norm\n\n\n\
+            "from math import inf\nfrom linalg import LinAlgError, norm\n\n\n\
              def main() -> Raises[None, LinAlgError]:\n    \
              m = Array.zeros((2, 2))\n    print({call})\n"
         );

@@ -1,6 +1,6 @@
 //! Uses of a value that no later stage builds, or that Python refuses too, through every stage up
 //! to the type checker (issue #2582): the check passed them, and the build then stopped with
-//! "lowering does not handle ... yet".
+//! "the compiler cannot handle ... yet".
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -37,8 +37,8 @@ def double(x: int) -> int:
 
 
 def main():
-    a = {"x": 1}
-    b = {"y": 2}
+    a = {"x": [1]}
+    b = {"y": [2]}
     print(a | b)
     p: Plain | None = Plain(1)
     q: Plain | None = None
@@ -53,11 +53,11 @@ def main():
 "#;
 
 /// What the check says of [`USES`].
-const EXPECTED: &str = r#"error: `|` of two dicts is not built yet
+const EXPECTED: &str = r#"error: `|` of two dicts would copy values that own memory
   --> main.byn:18:11
    |
 18 |     print(a | b)
-   |           ^^^^^ not built yet
+   |           ^^^^^ not copied unasked
    = note: copy one and add the other to it: `both = a.copy()`, then `both.update(b)`
 
 error: `==` cannot compare `Plain` values

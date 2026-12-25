@@ -1,0 +1,58 @@
+"""`df.info()`, written in Baryon (roadmap 3.13.39): a line for each column of a frame, with how many
+of its values are there and its type, laid out as pandas lays it out.
+
+The compiler calls these functions; a program cannot import this file.
+"""
+
+
+def info_floats[T: Number](column: Array[T, 1]) -> int:
+    """How many elements of `column` are not NaN, which pandas counts as missing."""
+    count = 0
+    for value in column:
+        if value == value:
+            count += 1
+    return count
+
+
+def info_optional[T: Number](column: Array[T, 1], bits: Array[u8, 1]) -> int:
+    """How many elements of the column stored as `column` and `bits` are neither `None` nor NaN."""
+    count = 0
+    for at in range(len(column)):
+        there = ((bits[at // 8] >> u8(at % 8)) & u8(1)) == u8(1)
+        if there and column[at] == column[at]:
+            count += 1
+    return count
+
+
+def info_printed(names: list[str], types: list[str], counts: list[int], rows: int) -> None:
+    """Prints the summary of a frame of `rows` rows: its size, and for each column its name, how
+    many values it has and its type, then how many columns have each type."""
+    print(f"DataFrame: {rows} rows")
+    print(f"Data columns (total {len(names)} columns):")
+    numbers = [f" {at}" for at in range(len(names))]
+    counted = [f"{count} non-null" for count in counts]
+    # The headings pandas has, and the dashes under them.
+    left = _padded([" #", "---"], numbers)
+    named = _padded(["Column", "------"], names)
+    there = _padded(["Non-Null Count", "--------------"], counted)
+    typed = _padded(["Dtype", "-----"], types)
+    for at in range(len(left)):
+        print(f"{left[at]}  {named[at]}  {there[at]}  {typed[at]}".rstrip())
+    kinds: dict[str, int] = {}
+    for kind in types:
+        kinds[kind.copy()] = kinds.get(kind, 0) + 1
+    totals = [f"{kind}({kinds[kind]})" for kind in sorted(kinds.keys())]
+    print(f"dtypes: {', '.join(totals)}")
+
+
+def _padded(heading: list[str], cells: list[str]) -> list[str]:
+    """`heading`, then `cells`, each filled up with spaces to the width of the widest."""
+    width = 0
+    for cell in heading:
+        width = max(width, len(cell))
+    for cell in cells:
+        width = max(width, len(cell))
+    padded = [cell.ljust(width) for cell in heading]
+    for cell in cells:
+        padded.append(cell.ljust(width))
+    return padded

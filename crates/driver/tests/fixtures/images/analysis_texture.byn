@@ -1,0 +1,58 @@
+"""Texture: `graycomatrix`, `graycoprops`, `local_binary_pattern` and `hog`. The expected text is
+scikit-image 0.26.0's, written by `record_analysis_texture.py`."""
+
+from math import pi
+
+from images.analysis import graycomatrix, graycoprops, hog, local_binary_pattern
+
+
+def show(name: str, values: Array[f64, 1]) -> None:
+    """Prints a name and numbers to six places."""
+    print(name, " ".join([f"{value:.6f}" for value in values]))
+
+
+def flat(values: Array[f64, 2]) -> Array[f64, 1]:
+    """The numbers of an array row after row."""
+    return values.copy().reshape(values.shape[0] * values.shape[1]).copy()
+
+
+def main() -> Raises[None, ValueError]:
+    # The example of scikit-image's documentation.
+    small = Array([[0, 0, 1, 1], [0, 0, 1, 1], [0, 2, 2, 2], [2, 2, 3, 3]])
+    turns = [0.0, pi / 4.0, pi / 2.0, 3.0 * pi / 4.0]
+    counts = graycomatrix(small, [1], turns, levels=4)
+    for k in range(4):
+        print(counts[:, :, 0, k].copy())
+
+    picture: Array[u8, 2] = Array.zeros((24, 30), u8)
+    colours: Array[u8, 3] = Array.zeros((24, 30, 3), u8)
+    for i in range(24):
+        for j in range(30):
+            picture[i, j] = u8((i * i + 3 * j * i + 5 * j) % 23 * 11)
+            for k in range(3):
+                colours[i, j, k] = u8((i * i + (k + 2) * j * i + 5 * j) % 23 * 11)
+    pairs = graycomatrix(picture, [1.0, 2.5], [0.0, 0.7, -2.0], symmetric=True, normed=True)
+    print(pairs.shape, f"{pairs[0, 55, 1, 2]:.6f} {pairs.sum():.6f}")
+    for prop in [
+        "contrast", "dissimilarity", "homogeneity", "ASM", "energy", "entropy", "mean", "variance",
+        "std", "correlation",
+    ]:
+        show(prop, flat(graycoprops(pairs, prop)))
+    even = graycomatrix(small * 0, [1, 9], [0.0], levels=2)
+    print(graycoprops(even, "correlation").sum(), graycoprops(even).sum())
+
+    print(local_binary_pattern(picture[:5, :9].copy(), 8, 1))
+    for method in ["default", "ror", "uniform", "nri_uniform"]:
+        codes = local_binary_pattern(picture, 16, 2.5, method)
+        print(method, codes.sum(), codes[10, :8].copy())
+    spread = local_binary_pattern(picture.astype(f64) / 255.0, 8, 1.5, "var")
+    show("var", spread[7, 3:9].copy())
+
+    whole = hog(picture)
+    print(len(whole))
+    show("hog", whole[60:68].copy())
+    for norm in ["L1", "L1-sqrt", "L2", "L2-Hys"]:
+        show(norm, hog(colours, 6, (5, 7), (2, 1), norm, transform_sqrt=True)[30:36].copy())
+    numbers, drawn = hog(picture, 8, (8, 10), (1, 1), visualize=True)
+    show("drawn", drawn[12, 10:20].copy() / 1000.0)
+    print(f"sums {numbers.sum():.5f} {drawn.sum():.2f}")

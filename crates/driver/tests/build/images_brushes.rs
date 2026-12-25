@@ -20,6 +20,10 @@ fn marks_and_strokes_are_where_they_should_be() -> io::Result<()> {
                 "images_brushes_strokes.byn",
                 include_str!("../../library/images_brushes_strokes.byn"),
             ),
+            (
+                "images_checks.byn",
+                include_str!("../../library/images_checks.byn"),
+            ),
         ],
         &[],
     )?;
@@ -153,6 +157,7 @@ strokes
 [0, 14, 26, 34, 37, 37, 37, 34, 26, 14, 0]
 [0, 5, 20, 31, 31, 31, 31, 31, 20, 5, 0]
 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+the fast way and the slow one are equal True
 marks
 plain
   (0.00, 0.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00

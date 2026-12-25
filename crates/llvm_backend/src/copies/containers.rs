@@ -6,6 +6,12 @@ use crate::function::Function;
 use crate::list::HEADER;
 use types::Type;
 
+/// The most bytes of an array that one `llvm.memcpy` moves, 1 MiB. The C library moves a longer
+/// stretch, from half the size of the last cache or so, past the cache, which suits memory that
+/// was written before. A new array's pages are cleared in the cache just before they are filled,
+/// and past it a copy of 8192 by 8192 `f64` took 0.22 s, not 0.14 (roadmap 2.60).
+const PIECE: usize = 1 << 20;
+
 impl<'db> Function<'_, '_, 'db> {
     /// Replaces the buffer of the list of type `ty` at `address` with a new one that has room
     /// for exactly its elements, copied with one `llvm.memcpy`, then copies what each owns.
@@ -73,9 +79,10 @@ impl<'db> Function<'_, '_, 'db> {
     /// lie in row-major order, so a view's copy is contiguous whatever its strides.
     ///
     /// Cost: one `llvm.memcpy` when the elements of the source lie in that order too, which the
-    /// strides tell as the program runs, one for each row when only those of a row do, as in a
-    /// part cut out of a picture, and otherwise a loop for each dimension. A photograph has three
-    /// channels in its last dimension, so loops over it take three to five times as long.
+    /// strides tell as the program runs, one for each [`PIECE`] of a long array; one for each row
+    /// when only the elements of a row do, as in a part cut out of a picture; and otherwise a loop
+    /// for each dimension. A photograph has three channels in its last dimension, so loops over it
+    /// take three to five times as long.
     pub(super) fn copy_array(
         &mut self,
         address: &str,
@@ -134,6 +141,14 @@ impl<'db> Function<'_, '_, 'db> {
             "llvm.memcpy.p0.p0.i64",
             "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
         );
+        let [pieces, few] = [(); 2].map(|()| self.fresh_block());
+        let many = self.emit(&format!("icmp ugt i64 {bytes}, {PIECE}"));
+        let long = self.emit(&format!("and i1 {whole}, {many}"));
+        self.line(&format!("br i1 {long}, label %{pieces}, label %{few}"));
+        self.line_label(&pieces);
+        self.move_in_pieces(&buffer, &data, &bytes)?;
+        self.line(&format!("br label %{done}"));
+        self.line_label(&few);
         self.counted_loop(&times, &mut |function, index| {
             let mut place = |base: &str, stride: &str| {
                 let offset = function.emit(&format!("mul i64 {index}, {stride}"));
@@ -142,9 +157,7 @@ impl<'db> Function<'_, '_, 'db> {
                 ))
             };
             let (from, to) = (place(&data, &strides[0]), place(&buffer, step));
-            function.line(&format!(
-                "call void @llvm.memcpy.p0.p0.i64(ptr {to}, ptr {from}, i64 {bytes}, i1 false)"
-            ));
+            function.move_bytes(&to, &from, &bytes);
             Ok(())
         })?;
         self.line(&format!("br label %{done}"));
@@ -153,11 +166,16 @@ impl<'db> Function<'_, '_, 'db> {
             let from = function.emit(&format!(
                 "getelementptr inbounds {llvm}, ptr {data}, i64 {from}"
             ));
-            let value = function.emit(&format!("load {llvm}, ptr {from}"));
+            let value = if function.types.large(element) {
+                function.load_large(&llvm, &from)
+            } else {
+                function.emit(&format!("load {llvm}, ptr {from}"))
+            };
+            let from = function.large_address(&value, element)?;
             let to = function.emit(&format!(
                 "getelementptr inbounds {llvm}, ptr {buffer}, i64 {to}"
             ));
-            function.line(&format!("store {llvm} {value}, ptr {to}"));
+            function.store_from(&to, (element, &llvm), &value, from.as_deref())?;
             // A whole-value store leaves padding undefined (roadmap 1.9.1126).
             function.zero_padding(&to, element)
         };
@@ -170,8 +188,20 @@ impl<'db> Function<'_, '_, 'db> {
         self.nested_loops(&steps, ("0", "0"), &mut element_copy)?;
         self.line(&format!("br label %{done}"));
         self.line_label(&done);
+        Ok(self.array_header(&header, &buffer, &lengths, &row_major))
+    }
+
+    /// The value of LLVM type `header` for an array whose elements are at `buffer`, with a length
+    /// and a stride for each dimension.
+    fn array_header(
+        &mut self,
+        header: &str,
+        buffer: &str,
+        lengths: &[String],
+        strides: &[String],
+    ) -> String {
         let mut value = self.emit(&format!("insertvalue {header} poison, ptr {buffer}, 0"));
-        for (dimension, (length, stride)) in lengths.iter().zip(&row_major).enumerate() {
+        for (dimension, (length, stride)) in lengths.iter().zip(strides).enumerate() {
             value = self.emit(&format!(
                 "insertvalue {header} {value}, i64 {length}, 1, {dimension}"
             ));
@@ -179,7 +209,33 @@ impl<'db> Function<'_, '_, 'db> {
                 "insertvalue {header} {value}, i64 {stride}, 2, {dimension}"
             ));
         }
-        Ok(value)
+        value
+    }
+
+    /// Moves `bytes` bytes from `from` to `to` at once.
+    fn move_bytes(&mut self, to: &str, from: &str, bytes: &str) {
+        self.line(&format!(
+            "call void @llvm.memcpy.p0.p0.i64(ptr {to}, ptr {from}, i64 {bytes}, i1 false)"
+        ));
+    }
+
+    /// Moves `bytes` bytes from `from` to the new memory at `to`, a [`PIECE`] at a time.
+    fn move_in_pieces(&mut self, to: &str, from: &str, bytes: &str) -> Result<(), Unsupported> {
+        let up = self.emit(&format!("add i64 {bytes}, {}", PIECE - 1));
+        let pieces = self.emit(&format!("udiv i64 {up}, {PIECE}"));
+        self.counted_loop(&pieces, &mut |function, index| {
+            let moved = function.emit(&format!("mul i64 {index}, {PIECE}"));
+            let left = function.emit(&format!("sub i64 {bytes}, {moved}"));
+            let last = function.emit(&format!("icmp ult i64 {left}, {PIECE}"));
+            let size = function.emit(&format!("select i1 {last}, i64 {left}, i64 {PIECE}"));
+            let [to, from] = [to, from].map(|base| {
+                function.emit(&format!(
+                    "getelementptr inbounds i8, ptr {base}, i64 {moved}"
+                ))
+            });
+            function.move_bytes(&to, &from, &size);
+            Ok(())
+        })
     }
 
     /// Runs `body` for each index of two arrays of one shape, the last dimension innermost, with

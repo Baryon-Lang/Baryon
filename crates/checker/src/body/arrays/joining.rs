@@ -5,7 +5,9 @@
 //!
 //! `Array.vstack` and `Array.hstack` are the two by `NumPy`'s other names (roadmap 1.14.30):
 //! `vstack` puts arrays one above another, rank-1 arrays as the rows of a matrix, and `hstack`
-//! side by side, rank-1 arrays end to end.
+//! side by side, rank-1 arrays end to end. `Array.column_stack` puts them side by side too, but
+//! rank-1 arrays as the columns of a matrix, and `Array([a, b])` of arrays written out is
+//! `Array.stack([a, b])` (roadmap 1.14.32).
 //!
 //! The arrays are written out in a list or a tuple, as the frames of `concat` are, and only
 //! read: the list is never built, so no array moves into it and each can be used afterwards.
@@ -23,6 +25,9 @@ use types::{Type, TypeKind};
 /// What the axis of `concatenate` and `stack` is, for messages.
 const JOIN_AXIS: &str = "the axis is a constant whole number, such as \
                          `Array.concatenate([a, b], axis=1)`";
+
+/// The joining functions whose name says along which axis, so they take none.
+const JOINS_BY_NAME: [&str; 3] = ["vstack", "hstack", "column_stack"];
 
 impl<'db> Body<'db> {
     /// The call `node` of `Array.concatenate` or `Array.stack`, the function `name`: the type
@@ -53,7 +58,7 @@ impl<'db> Body<'db> {
             let message = format!(
                 "`Array.{name}` takes the arrays to join, written out in a list or a tuple"
             );
-            let hint = if matches!(name, "vstack" | "hstack") {
+            let hint = if JOINS_BY_NAME.contains(&name) {
                 format!("for example `Array.{name}([a, b])`; it takes no axis")
             } else {
                 format!("for example `Array.{name}([a, b])` or `Array.{name}([a, b], axis=1)`")
@@ -70,6 +75,14 @@ impl<'db> Body<'db> {
             let message = format!("`Array.{name}` needs at least one array");
             return self.lowerer.error(list, &message, "no arrays", None);
         }
+        // `Array([a, b])` is `Array.stack([a, b])`; its messages name the call as written.
+        let function = self.tree.child(node, Role::Function);
+        let plain = function.is_some_and(|node| self.tree.kind(node) == SyntaxKind::Name);
+        let callee = if plain {
+            "Array(...)".to_owned()
+        } else {
+            format!("Array.{name}")
+        };
         let mut first: Option<Type<'db>> = None;
         let mut complete = true;
         for item in items {
@@ -87,7 +100,7 @@ impl<'db> Body<'db> {
             );
             if !joins {
                 let message = format!(
-                    "`Array.{name}` joins arrays of numbers or `bool`s, found `{}`",
+                    "`{callee}` joins arrays of numbers or `bool`s, found `{}`",
                     self.show(found)
                 );
                 self.lowerer.error(item, &message, "not joined", None);
@@ -99,7 +112,7 @@ impl<'db> Body<'db> {
                 continue;
             };
             if found != first {
-                self.joined_mismatch(item, name, found, first);
+                self.joined_mismatch(item, &callee, found, first);
                 complete = false;
             }
         }
@@ -126,7 +139,7 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Option<(NodeId, Option<NodeId>)> {
-        let by_name = matches!(name, "vstack" | "hstack");
+        let by_name = JOINS_BY_NAME.contains(&name);
         let found = match (
             arguments.positional.as_slice(),
             arguments.keywords.as_slice(),
@@ -145,7 +158,7 @@ impl<'db> Body<'db> {
 
     /// Whether `node` is a list or a tuple written out, the two ways `NumPy` code writes the
     /// arrays to join.
-    fn written_out(&self, node: NodeId) -> bool {
+    pub(super) fn written_out(&self, node: NodeId) -> bool {
         matches!(self.tree.kind(node), SyntaxKind::List | SyntaxKind::Tuple)
     }
 
@@ -158,7 +171,7 @@ impl<'db> Body<'db> {
         (first, element, rank): (Type<'db>, Type<'db>, u32),
         axis: Option<NodeId>,
     ) -> Type<'db> {
-        let stacked = name == "stack" || (name == "vstack" && rank == 1);
+        let stacked = name == "stack" || (matches!(name, "vstack" | "column_stack") && rank == 1);
         let result_rank = if stacked { rank + 1 } else { rank };
         if let Some(axis) = axis {
             let count = i64::from(result_rank);
@@ -184,9 +197,9 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports that the array `item` of `Array.{name}`, of type `found`, is not of the first
+    /// Reports that the array `item` of the call of `callee`, of type `found`, is not of the first
     /// array's type, `first`: another rank, or another element type.
-    fn joined_mismatch(&mut self, item: NodeId, name: &str, found: Type<'db>, first: Type<'db>) {
+    fn joined_mismatch(&mut self, item: NodeId, callee: &str, found: Type<'db>, first: Type<'db>) {
         let rank = |ty: Type<'db>| match ty.kind(self.db) {
             TypeKind::Array { rank, .. } => *rank,
             _ => 0,
@@ -194,7 +207,7 @@ impl<'db> Body<'db> {
         let (found_rank, first_rank) = (rank(found), rank(first));
         if found_rank != first_rank {
             let message = format!(
-                "`Array.{name}` joins arrays of one rank: this array has rank {found_rank}, the \
+                "`{callee}` joins arrays of one rank: this array has rank {found_rank}, the \
                  first has rank {first_rank}"
             );
             self.lowerer
@@ -202,7 +215,7 @@ impl<'db> Body<'db> {
             return;
         }
         let message = format!(
-            "`Array.{name}` joins arrays of one element type: this array is `{}`, the first is \
+            "`{callee}` joins arrays of one element type: this array is `{}`, the first is \
              `{}`",
             self.show(found),
             self.show(first)

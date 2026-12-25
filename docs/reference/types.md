@@ -36,7 +36,7 @@ A number literal takes the type its context needs
 
 ### Number mixing
 
-These rules apply to `+ - * / // % **` and to comparisons.
+These rules apply to `+ - * / // % **`, and they say which numbers can be compared.
 
 1. If both operands have the same type, the result has that type, except that `/` on two integers
    gives an `f64`.
@@ -46,6 +46,21 @@ These rules apply to `+ - * / // % **` and to comparisons.
    type of matching width.
 4. Any other mix is a compile error: two floats of different widths, two integers of different
    widths, or a signed integer with an unsigned one. The message suggests a conversion.
+
+**An `f32` keeps about seven digits, and rule 2 keeps the `f32`**, for arrays as for single numbers.
+NumPy gives an `f64` for an array of 32- or 64-bit integers with an array of `f32`. The difference
+shows with whole numbers past 2²⁴ = 16777216, such as times in seconds: `t - start` with a `t: i32`
+of 1700000001 and a `start: f32` of 1700000000.0 is `0.0` here and `1.0` from NumPy's arrays. Write
+`f64(t) - f64(start)`, or `t.astype(f64)` for an array. `complex64` works the same way.
+
+**A comparison does not round to `f32`.** A 32- or 64-bit integer is compared with an `f32` in
+`f64`, and with a `complex64` in `complex128`, so 16777217 is not equal to an `f32` of 16777216.0
+(roadmap 1.9.2217). An `f64` holds every whole number up to 2⁵³ = 9007199254740992. Past it, an
+`i64` or a `u64` is rounded to the nearest `f64` before it is compared, for arrays and for single
+numbers alike. That is what NumPy does; Python compares an `int` and a `float` exactly, so
+`9007199254740993 == 9007199254740992.0` is `False` in Python and `True` here. A number literal
+takes the type of the number beside it, as always. In a GPU loop such a comparison needs a processor
+with `f64`; write `f32(n)` for one without.
 
 `x in xs` and `x not in xs` on a list or an array are the exception: they compare by value, as
 Python and NumPy do, so numbers of any two types may meet there. A number literal on the left takes
@@ -261,6 +276,10 @@ def is_noble(element: str) -> bool:
 would raise `IndexError` or cut the slice short
 ([differences from Python](differences-from-python.md)).
 
+Because each is a new text, it can be kept as it is, with no `.copy()`: `c = text[i]`,
+`kept.append(text[i])` and `return text[2:5]` all work. An element of a `list[str]` or of an array
+of text is part of its owner, so keeping one still takes `words[i].copy()`.
+
 In text that is ASCII alone, `text[i]`, `text[i:j]` and `len(text)` take the same time however long
 the text is and wherever `i` is, and `text[i]` asks for no memory. UTF-8 stores any other character
 in two to four bytes, so in a text that holds one, finding position `i` reads the text from its
@@ -282,6 +301,7 @@ These methods work as Python's do. Each reads the text and returns a new value; 
 | `sep.join(pieces)` | The `str`s of the `list[str]` `pieces` with `sep` between each two |
 | `text.removeprefix(prefix)`, `text.removesuffix(suffix)` | The text without `prefix` at its start or `suffix` at its end, if it is there |
 | `text.startswith(prefix)`, `text.endswith(suffix)` | A `bool`. Either takes a tuple too, `name.endswith((".png", ".jpg"))`, and says whether one of its texts matches |
+| `text.startswith(prefix, start, end)`, `text.endswith(suffix, start, end)` | The same for the part of the text between two positions, which follow the rules of `count`'s; `end` may be left out. The prefix is one text here, not a tuple |
 | `text.find(sub)` | The position of the first `sub`, in characters, or -1 |
 | `text.rfind(sub)` | The position of the last `sub`, or -1 |
 | `text.index(sub)`, `text.rindex(sub)` | As `find` and `rfind`, but raises `ValueError` when there is no `sub`, so the call is in a `try`, or in a function that declares the error |
@@ -298,6 +318,11 @@ These methods work as Python's do. Each reads the text and returns a new value; 
 | `text.isdecimal()`, `text.isnumeric()` | The same with fewer characters, only the digits that write numbers in base ten, or with more, `"½"` and `"五"` among them |
 | `text.isspace()` | A `bool`: whether the text has a character and every one is whitespace |
 | `text.islower()`, `text.isupper()` | A `bool`: whether the text has a letter in that case and none in another, so `"ab 1".islower()` is `True` |
+| `text.istitle()` | A `bool`: whether the text has a capital and every word is a capital and then small letters, as `title` writes it |
+| `text.isascii()`, `text.isprintable()` | A `bool`: whether every character is one of the 128 of ASCII, or one that `repr` shows as it is. Both are `True` for an empty text |
+| `text.expandtabs()`, `text.expandtabs(tabsize)` | The text with each tab replaced by spaces up to the next column that `tabsize`, 8 when left out, divides |
+| `text.translate(table)` | The text with each character whose `ord` is in the `dict[int, str]` `table` replaced by the text there |
+| `str.maketrans(x, y)`, `str.maketrans(x, y, z)`, `str.maketrans(pairs)` | A table for `translate`: each character of `x` becomes the one of `y` in its place, and those of `z` go, so `text.translate(str.maketrans("", "", ".,!"))` takes punctuation out. `pairs` is a `dict[str, str]` from characters to texts. It raises `ValueError` when `x` and `y` differ in length. A character of `z` stands in the table as `""`, where Python has `None` |
 | `text.splitlines()`, `text.splitlines(keepends)` | A `list[str]` of the lines, with their line ends when `keepends` is `True`. `"\r\n"` is one line end, and text that ends with one has no empty last line |
 | `text.ljust(width)`, `rjust(width)`, `center(width)` | The text padded with spaces to `width` characters, after it, before it or on both sides; longer text is unchanged |
 | `text.ljust(width, fill)`, `rjust(width, fill)`, `center(width, fill)` | The same, padded with the character `fill`; one that is not a single character panics |
@@ -354,6 +379,12 @@ sign, and underscores between digits, as in `" -1_024\n"`, and for `float` an ex
 `invalid literal for int() with base 10: '12a'`, so a function that reads numbers handles it or
 lists it in its `Raises` ([decision 0037](../decisions/0037-reading-numbers-from-text.md)). Only
 `int` and `float` read text; `f32(text)` is an error.
+
+A number written out as a literal cannot fail, so `float("nan")`, `float("-inf")` and `int("42")` need
+no `try` and no `Raises`. The compiler reads the literal and stores the number, so it can be a
+constant too, `BEST: Final = float("inf")`. It reads digits, a sign, a point, an exponent, and `inf`,
+`infinity` and `nan` in any case; a literal with spaces, underscores or anything else, such as
+`float("abc")`, is read as the program runs and needs a `try`.
 
 ```python
 def total(line: str) -> Raises[float, ValueError]:
@@ -519,8 +550,8 @@ VERBOSE: Final = False
 ```
 
 A module-level name annotated `Final` is a constant. Its value is computed by the compiler, so it
-must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic and
-`math.sqrt`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
+must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic,
+`math.sqrt` and a number written as text, `float("inf")`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
 Constants can be used where the compiler needs a compile-time value, such as the shape of a `Fixed`
 array.
 

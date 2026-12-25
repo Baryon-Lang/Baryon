@@ -3,8 +3,9 @@
 //! a specification, `f"{distance:latex}"` (roadmap 3.35.1).
 //!
 //! The checker recorded each as a built-in named `Unit.` and the question, whose arguments are
-//! read for their types alone. A `bool` and a unit's text are constants; a physical type's name
-//! and the LaTeX of a number are the library's `astrobaryon_units_shown.byn`'s.
+//! read for their types alone. A `bool` and a unit's text are constants; a physical type's name,
+//! the LaTeX of a number and a unit as a FITS file writes it are the library's
+//! `astrobaryon_units_shown.byn`'s.
 
 use crate::builder::Builder;
 use crate::unit_equivalencies::irreducible;
@@ -13,7 +14,7 @@ use mir::{Callee, Constant, ConstantValue, Operand, Piece, Place, Rvalue};
 use syntax::NodeId;
 use types::{FormatClass, FormatSpec, Type, TypeKind, Unit};
 
-/// The library file whose `physical_name` and `in_latex` the questions are lowered to.
+/// The library file whose `physical_kind`, `in_latex` and `unit_in_header` the questions are lowered to.
 const LIBRARY_FILE: &str = "astrobaryon_units_shown";
 
 impl<'db> Builder<'db> {
@@ -34,16 +35,20 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "this question of a unit");
         };
         match (question, units.as_slice()) {
-            ("is_equivalent", [left, right]) => {
+            ("is_equivalent" | "equals" | "differs", [left, right]) => {
                 let answer = Constant {
                     ty: self.boolean_type(),
-                    value: ConstantValue::Bool(left.conversion_factor(right).is_ok()),
+                    value: ConstantValue::Bool(match question {
+                        "equals" => same_unit(left, right),
+                        "differs" => !same_unit(left, right),
+                        _ => left.conversion_factor(right).is_ok(),
+                    }),
                 };
                 self.assign(place, Rvalue::Use(Operand::Constant(answer)), node);
             }
             ("physical_type", [unit]) => {
                 let units = self.borrowed_text(&irreducible(unit), node);
-                self.shown_by_library(place, "physical_name", vec![units], node);
+                self.shown_by_library(place, "physical_kind", vec![units], node);
             }
             ("shown", [_]) => {
                 if let &[Some(value)] = arguments {
@@ -53,6 +58,11 @@ impl<'db> Builder<'db> {
             (question, [unit]) => {
                 let mut parts = question.split('/').skip(1);
                 let (format, fraction) = (parts.next(), parts.next());
+                if format == Some("fits") {
+                    let shown = written(unit, "", "").unwrap_or_default();
+                    let shown = self.borrowed_text(&shown, node);
+                    return self.shown_by_library(place, "unit_in_header", vec![shown], node);
+                }
                 let text = written(unit, format.unwrap_or(""), fraction.unwrap_or(""));
                 let (Some(text), &[Some(value)]) = (text, arguments) else {
                     return self.unsupported(node, "this format of a unit");
@@ -74,6 +84,7 @@ impl<'db> Builder<'db> {
         let written_format = self.written_specification(format)?;
         let alone = matches!(self.kind_of(value), Some(TypeKind::Unit(_)));
         if let Some(text) = written(&unit, &written_format, "").filter(|_| alone) {
+            self.unit_calls(value);
             return Some(Piece::Text(text));
         }
         if !alone && matches!(written_format.as_str(), "latex" | "latex_inline") {
@@ -146,4 +157,12 @@ impl<'db> Builder<'db> {
     fn kind_of(&self, node: NodeId) -> Option<&'db TypeKind<'db>> {
         Some(self.typed.expression(node)?.kind(self.db))
     }
+}
+
+/// Whether one of `left` is one of `right`, within the rounding `AstroPy` allows when it compares
+/// units (`is_effectively_unity`): four units in the last place.
+fn same_unit(left: &Unit, right: &Unit) -> bool {
+    let rounding = 4.0 * f64::EPSILON;
+    left.conversion_factor(right)
+        .is_ok_and(|factor| (1.0 - rounding / 2.0..=1.0 + rounding).contains(&factor))
 }

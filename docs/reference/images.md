@@ -5,19 +5,20 @@
 release may change its names and forms and will say so in the [change log](../../CHANGELOG.md). Its
 names are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
 program needs a changed import and the few changes [listed below](#differences-from-pillow), and
-[Coming from Pillow](../guide/coming-from-pillow.md) has its tutorial's programs
-([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG,
-TIFF and GIF files and a dozen older formats. [Pillow's filters and
-tools](image-pillow.md) has `ImageFilter`, `ImageOps`, `ImageEnhance` and `ImageChops`, [Image filters
-and layers](image-filters.md) has the adjustments, blurs and blend modes,
-[Image layers and GIMP files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and
-[Image selections](image-selections.md) limits them to a part of a picture.
-[Image paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md)
-letters, [Image brushes](image-brushes.md) a pencil, a paintbrush and an eraser, and
-[Image fills](image-fills.md) gradients and patterns, which [Image resources](image-resources.md)
-also reads from files. [Image retouching](image-retouch.md) repairs a picture with its own parts,
-and [Image symmetry](image-symmetry.md) makes patterns of a path. [Image render](image-render.md)
-makes clouds, cells and fractals of nothing but numbers.
+[Coming from Pillow](../guide/coming-from-pillow.md) has its tutorial's programs ([decision
+0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG, TIFF and GIF
+files and a dozen older formats. [Pillow's filters and tools](image-pillow.md) has `ImageFilter`,
+`ImageOps`, `ImageEnhance`, `ImageChops` and `ImageStat`, [Image filters and
+layers](image-filters.md) has the adjustments, blurs and blend modes, [Image layers and GIMP
+files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and [Image
+selections](image-selections.md) limits them to a part of a picture. [Image
+editing](image-editing.md) joins these for an image editor, with undo and redo. [Image
+paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md) letters, [Image
+brushes](image-brushes.md) a pencil, a paintbrush and an eraser, and [Image fills](image-fills.md)
+gradients and patterns, which [Image resources](image-resources.md) also reads from files. [Image
+retouching](image-retouch.md) repairs a picture with its own parts, and [Image
+symmetry](image-symmetry.md) makes patterns of a path. [Image render](image-render.md) makes clouds,
+cells and fractals of nothing but numbers.
 
 | Name | What it is |
 | --- | --- |
@@ -36,19 +37,25 @@ makes clouds, cells and fractals of nothing but numbers.
 | [`image.split()`, `Image.merge(mode, bands)`](#channels-and-alpha) | All channels as grey pictures, and a picture made of such |
 | [`image.point(function)`](#samples-changed-one-at-a-time) | Every sample put through a function |
 | [`Image.blend(im1, im2, alpha)`](#samples-changed-one-at-a-time) | Two pictures mixed |
+| [`Image.composite(image1, image2, mask)`, `Image.alpha_composite(im1, im2)`](#cropping-and-pasting) | One picture over another, by a mask or by its alpha |
+| [`image.convert(mode, matrix)`](#colours-through-a-matrix) | Red, green and blue mixed by weights of your own |
 | [`image.filter(filter)`](image-pillow.md#filters) | The picture blurred, sharpened or put through another filter |
 | [`image.histogram(mask=None)`](#what-a-picture-holds) | How many pixels have each value |
 | [`image.getbbox(alpha_only=True)`](#what-a-picture-holds) | The box around what is not black |
+| [`image.getextrema()`](#what-a-picture-holds) | The smallest and largest sample of each channel |
+| [`image.getcolors(maxcolors=256)`](#what-a-picture-holds) | Every colour, with the number of its pixels |
 | [`Image.from_indexes(indexes, palette)`](#palettes) | A picture of at most 256 colours, from their numbers and a table of them |
 | [`image.indexes()`, `image.palette()`](#palettes) | The two parts of such a picture |
 | [`image.quantize(colors=256)`](#palettes) | The picture in the colours that fit it best |
 | `image.copy()` | The same picture in memory of its own |
 | [`image.resize(size, resample=Resampling.BICUBIC, box=None)`](#resizing) | The picture larger or smaller |
 | [`image.thumbnail(size, resample=Resampling.BICUBIC)`](#resizing) | Shrinks the picture itself to fit in `size` |
-| [`image.rotate(angle, resample=Resampling.NEAREST, expand=False, center=None, translate=None)`](#turning) | The picture turned by any angle |
+| [`image.reduce(factor)`](#resizing) | The picture shrunk by a whole number |
+| [`image.rotate(angle, resample=Resampling.NEAREST, expand=False, center=None, translate=None, fillcolor=None)`](#turning) | The picture turned by any angle |
 | [`image.transpose(method)`](#turning) | The picture turned by quarters or mirrored |
 | [`image.crop(box)`](#cropping-and-pasting) | A rectangle of it |
 | [`image.paste(im, box=(0, 0), mask=None)`](#cropping-and-pasting) | Puts another picture, or a colour, into this one |
+| [`image.text(xy, text, fill, font, anchor="la", ...)`](image-text.md#writing-on-a-picture) | Writes text on the picture |
 | [`image.save(fp, format=None, compress_level=6, quality=75)`](#saving) | Writes a file of the kind the name or `format` says: `.png`, `.jpg`, `.tif`, `.bmp` and more |
 
 ## A first picture
@@ -198,6 +205,35 @@ such page. `error.strerror` says which, as `PNG file: it ends before its IEND ch
 names, and `None` for a picture made in the program. The file is closed as soon as `Image.open` has
 read it. `with Image.open(fp) as image:` works as in Pillow and changes nothing.
 
+`fp` is text or a [`Path`](files-and-processes.md#paths-and-directories), such as one that
+`Path.iterdir` gives; `Image.open_all`, `image.save` and `Image.save_all` take both too.
+
+A picture can also be read from memory and written there, with a
+[`BytesIO`](python-modules.md#io) in place of `fp`: one that came over a network, or one whose size
+as a file is to be known first. Since such a file has no name, `save` needs its `format`:
+
+```python
+from io import BytesIO
+
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.new("RGB", (400, 300), "navy")
+    photo.ellipse((100, 50, 300, 250), fill="gold")
+    for quality in [90, 30]:
+        memory = BytesIO()
+        photo.save(memory, format="JPEG", quality=quality)
+        print(quality, len(memory.getvalue()), Image.open(memory).size)
+```
+
+```text
+90 7995 (400, 300)
+30 4232 (400, 300)
+```
+
+`Image.open` reads such a file from its beginning, and `save` writes it from its position on.
+
 ## A new picture
 
 `Image.new(mode, size, color=None)` makes a picture of one colour: text as for [`line`](#drawing),
@@ -342,9 +378,10 @@ with Pillow's messages.
 ## Samples changed one at a time
 
 `image.point(function)` puts every sample of every channel through a function of one `int`, 0 to 255,
-or to 65535 in 16 bits. The function may give an `int` or a float, which is rounded, and what leaves
-the range is clipped. It is called once for each value, not for each pixel, so it may be slow. Float
-pictures have no such table and raise `ValueError`: change their array.
+or to 65535 in 16 bits, as in `image.point(lambda v: 255 - v)`. The function, a `lambda` or one
+defined with `def`, may give an `int` or a float, which is rounded, and what leaves the range is
+clipped. It is called once for each value, not for each pixel, so it may be slow. Float pictures
+have no such table and raise `ValueError`: change their array.
 
 `Image.blend(im1, im2, alpha)` is `im1 * (1 - alpha) + im2 * alpha`, for two pictures of one size and
 mode. An `alpha` beyond 1 goes on past `im2`, which makes any difference stronger.
@@ -353,14 +390,9 @@ mode. An `alpha` beyond 1 goes on past `im2`, which makes any difference stronge
 from images import Image
 
 
-def brighter(value: int) -> f64:
-    """A sample a fifth larger."""
-    return value * 1.2
-
-
 def main() -> Raises[None, ValueError]:
     sand = Image.new("RGB", (8, 8), (230, 190, 130))
-    print(sand.point(brighter).getpixel((0, 0)))
+    print(sand.point(lambda v: v * 1.2).getpixel((0, 0)))
     print(Image.blend(sand, Image.new("RGB", (8, 8), "navy"), 0.25).getpixel((0, 0)))
 ```
 
@@ -369,6 +401,31 @@ def main() -> Raises[None, ValueError]:
 [172, 142, 129]
 ```
 
+## Colours through a matrix
+
+`image.convert("RGB", matrix)` mixes the channels of an `"RGB"` picture. `matrix` is a tuple of 12
+numbers, four for each new channel: how much of the old red, green and blue it takes, and what is
+added. With `"L"` and four numbers the result is grey, by weights of your own.
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, ValueError]:
+    photo = Image.new("RGB", (4, 4), (60, 120, 200))
+    sepia = (0.393, 0.769, 0.189, 0.0, 0.349, 0.686, 0.168, 0.0, 0.272, 0.534, 0.131, 0.0)
+    print(photo.convert("RGB", sepia).getpixel((0, 0)))
+    print(photo.convert("L", (0.2126, 0.7152, 0.0722, 0.0)).getpixel((0, 0)))
+```
+
+```text
+[154, 137, 107]
+[113]
+```
+
+Every number has its point, `0.0` and not `0`. A picture in another mode raises `ValueError`:
+`convert("RGB")` first.
+
 ## What a picture holds
 
 `image.histogram(mask=None)` counts the pixels with each value: 256 numbers for each channel, the
@@ -376,6 +433,12 @@ first channel's first, or 65,536 in 16 bits. With `mask`, a grey picture of the 
 pixels count where it is not black. `image.getbbox(alpha_only=True)` gives the smallest box that
 holds everything not black, ready for `crop`, or `None` when nothing is. A picture with alpha is
 measured by its alpha, unless `alpha_only=False`.
+
+`image.getextrema()` gives the smallest and the largest sample of each channel, in a list of pairs.
+`image.getcolors(maxcolors=256)` gives every colour with the number of its pixels, the most frequent
+first, or `None` when there are more colours than `maxcolors`. A photograph has many thousands, so
+shrink it or raise the limit. Means and spreads are in
+[`images.ImageStat`](image-pillow.md#measures-of-a-picture).
 
 ```python
 from images import Image
@@ -389,11 +452,19 @@ def main() -> Raises[None, ValueError]:
     box = image.getbbox()
     if box is not None:
         print(box, image.crop(box).size)
+    print(image.getextrema())
+    colors = image.getcolors()
+    if colors is not None:
+        for count, samples in colors:
+            print(count, samples)
 ```
 
 ```text
 1900 100
 (10, 5, 20, 15) (10, 10)
+[(0, 255)]
+1900 [0]
+100 [255]
 ```
 
 ## Resizing
@@ -423,6 +494,10 @@ The sums are over the numbers as they are, sRGB included, as Pillow's are.
 `image.thumbnail(size, resample)` shrinks the picture itself, keeping its proportions, until it fits
 in `size`. A picture that fits already is left alone; it never grows.
 
+`image.reduce(factor)` shrinks by a whole number, or by `(across, down)`: each new pixel is the mean
+of a block of old ones. Where the size is no multiple, the blocks at the right and lower edge have
+the pixels that are left, so a picture 451 pixels wide becomes 226 wide with a factor of 2.
+
 ## Turning
 
 `image.transpose(method)` turns or mirrors without changing a sample. `Transpose.ROTATE_90`,
@@ -438,7 +513,7 @@ centre:
   `translate=(right, down)` moves the picture after the turn. As in Pillow, `expand` works out the
   size as if neither were given, so with them a part may be lost.
 - What was outside is black, and transparent when there is alpha. `convert("RGBA")` first gives
-  clean edges to paste.
+  clean edges to paste, and `fillcolor="white"` another colour, written as in [drawing](#drawing).
 - Positions count from the corner of the picture, as in Pillow, so the middle of the first pixel is
   at (0.5, 0.5) and the centre of a picture 100 pixels wide at 50. Star positions from Photutils
   count from the middle of that pixel, half a pixel apart.
@@ -446,8 +521,44 @@ centre:
   `BILINEAR` takes a mean of four and `BICUBIC` a cubic through sixteen. The other filters raise
   `ValueError`.
 
-To shear, tilt, or join a turn with a shift and a scale, use
-[`images.transforms`](image-transforms.md).
+`image.transform(size, method, data, resample, fillcolor)` makes a picture of `size` whose pixels are
+looked up in this one. `method` and the numbers of `data`, a tuple or an array, say where:
+
+| Method | Numbers | The new pixel at `x`, `y` comes from |
+| --- | --- | --- |
+| `Transform.AFFINE` | `(a, b, c, d, e, f)` | `a * x + b * y + c`, `d * x + e * y + f`: shifts, turns, scales and shears |
+| `Transform.PERSPECTIVE` | `(a, b, c, d, e, f, g, h)` | The same two, each divided by `g * x + h * y + 1` |
+| `Transform.EXTENT` | `(left, upper, right, lower)` | The part of the old picture between these edges, stretched to fill the new one |
+| `Transform.QUAD` | The upper left, lower left, lower right and upper right corner, `x` and `y` of each | The part of the old picture between these corners, stretched the same way |
+
+`resample` and `fillcolor` are those of `rotate`, and places count from the corner of the picture, as
+there. The formula leads from the new picture back to the old one, so `(1, 0, 5, 0, 1, 0)` moves the
+picture 5 pixels to the left. To write down where the picture goes instead, to join steps, to
+straighten a page from its corners, or to shrink with every pixel weighed, use
+[`images.transforms`](image-transforms.md). It has a `Transform` of its own, a struct, so a program
+that needs both writes `from images import Transform as Method`.
+
+```python
+from images import Image, Resampling, Transform
+
+
+def main() -> Raises[None, ValueError]:
+    pixels: Array[u8, 2] = Array.zeros((60, 80), u8)
+    pixels[20:40, 30:50] = u8(200)
+    picture = Image.fromarray(pixels)
+    shear = (1.0, 0.5, -15.0, 0.0, 1.0, 0.0)
+    sheared = picture.transform(picture.size, Transform.AFFINE, shear, Resampling.BICUBIC)
+    print(sheared.getbbox())
+    part = picture.transform((100, 100), Transform.EXTENT, (30, 20, 50, 40))
+    print(part.size, part.getextrema())
+```
+
+It prints:
+
+```text
+(25, 20, 55, 40)
+(100, 100) [(200, 200)]
+```
 
 ```python
 from images import Image, Resampling, Transpose
@@ -486,6 +597,12 @@ with alpha counts by its alpha, so `image.paste(im, box, im)` lays a picture wit
 over another. The place may also be all four edges, `image.paste(im, box)` with the box that `im` was
 cropped from. A colour fills a rectangle: `image.paste("red", (left, upper, right, lower), mask)`. A
 mask of another size, or one of colour without alpha, raises `ValueError`.
+
+Two functions give a new picture instead. `Image.composite(image1, image2, mask)` takes `image1`
+where `mask` is white and `image2` where it is black. `Image.alpha_composite(im1, im2)` lays `im2`
+over `im1` by its alpha, and the result is clear where both are; `paste` would mix the two alphas.
+Both pictures are `"RGBA"`, or both `"LA"`. [`with_layer`](image-filters.md) does the same in every
+depth, and mixes light, which gives softer edges between strong colours.
 
 ```python
 from images import Image, Resampling
@@ -570,25 +687,49 @@ RGB
 
 ## Drawing
 
-`line`, `rectangle` and `ellipse` draw on the picture itself, changing it:
+These draw on the picture itself, changing it, and [`text`](image-text.md#writing-on-a-picture)
+writes on it:
 
 - `image.line(points, fill="white", width=1)` joins the points, each a column and a row, with
   straight lines. Wide lines have square ends, and a sharp corner shows a gap.
 - `image.rectangle(box, fill, outline, width)` takes the left, upper, right and lower edge. Unlike
   in `crop`, all four are part of the shape. `fill` colours the whole and `outline` a border
   `width` pixels wide. With neither, the border is white.
+- `image.rounded_rectangle(box, radius, fill, outline, width, corners=...)` draws the same with round
+  corners, each a quarter of a circle of `radius` pixels, or of half the shorter side when that is
+  less. `corners=(True, True, False, False)` rounds only the upper two: they are named from the
+  upper left one clockwise.
 - `image.ellipse(box, fill, outline, width)` draws the ellipse that touches the four edges, a
   circle when the box is square. It is at most 46340 pixels wide and high.
+- `image.arc(box, start, end, fill, width)` draws a part of the outline of that ellipse, from one
+  angle to the other. Angles are in degrees and grow clockwise: 0 is the right, 90 the bottom.
+- `image.pieslice(box, start, end, fill, outline, width)` draws a slice of a pie, from the centre
+  to the outline between two angles, and `image.chord` what a straight line cuts off between them.
+  Their outline is at most 46340 pixels wide.
+- `image.polygon(points, fill, outline, width)` joins the last point to the first. A wide outline
+  lies inside the shape. For smooth edges and curves draw a [`Path`](image-paths.md).
+- `image.regular_polygon((x, y, radius), n_sides, rotation, fill, outline, width)` draws the polygon
+  of `n_sides` equal sides whose corners lie on the circle around `(x, y)`: 3 for a triangle, 6 for
+  a hexagon. Its lowest side is level, and `rotation` turns it, in degrees counterclockwise. A
+  colour given as numbers is named: `fill=(255, 0, 0)`. A centre held in whole numbers is written
+  `float(x)`.
 
-A colour is text: one of the 148 CSS names, `"#f80"`, `"#ff8800"`, `"rgb(255, 136, 0)"`, or with
-alpha `"#ff880080"` or `"rgba(255, 136, 0, 128)"`. It is changed to the mode of the picture, so
-`"white"` is 65535 in 16 bits and 1 in float, and `"red"` a dark grey on a grey picture. The colour
-replaces the pixel, its alpha too: it is not mixed with what was there. To mix, draw on a clear
-picture and `paste` it. Edges are not smoothed; drawing at twice the size and using `resize`
+A colour is best written as text: one of the 148 CSS names, `"#f80"`, `"#ff8800"`, `"rgb(255, 136,
+0)"`, or with alpha `"#ff880080"` or `"rgba(255, 136, 0, 128)"`. It is changed to the mode of the
+picture, so `"white"` is 65535 in 16 bits and 1 in float, and `"red"` a dark grey on a grey picture.
+The colour replaces the pixel, its alpha too: it is not mixed with what was there. To mix, draw on a
+clear picture and `paste` it. Edges are not smoothed; drawing at twice the size and using `resize`
 smooths them.
 
+A colour may also be the samples themselves: `fill=255` on a grey picture, `fill=(255, 136, 0)` on
+one in colour, and four numbers with alpha. They must fit the picture. One number is for grey alone,
+three on a picture with alpha are opaque, and in 16 bits they run to 65535. Another count of
+numbers, or one out of range, raises `ValueError`, and so does any number on a float picture.
+`fill` and `outline` are of one kind, both text or both numbers. `paste` and `Image.new` take the
+same.
+
 What falls outside the picture is left out. A colour that cannot be read, a box with its edges the
-wrong way round or a negative width raises `ValueError`, and the picture stays as it was.
+wrong way round, an angle that is not finite, a polygon of one point or a negative width raises `ValueError`, and the picture stays as it was.
 
 `image.offset(xoffset, yoffset)` gives the picture moved to the right and down, or the other way
 when negative. What leaves on one side comes back on the opposite one, which shows whether a
@@ -616,6 +757,32 @@ It prints:
 ```text
 [64 64 64] [255 165   0] [  0   0 128] [255 255 255]
 [255 255 255]
+```
+
+A pie chart is a slice for each share, each starting where the last one ended:
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    shares = [50.0, 30.0, 20.0]
+    colors = ["#4c72b0", "#dd8452", "#55a868"]
+    chart = Image.new("RGB", (240, 240), "white")
+    start = -90.0  # the top
+    for share, color in zip(shares, colors):
+        end = start + 360.0 * share / 100.0
+        chart.pieslice((20, 20, 220, 220), start, end, fill=color, outline="white", width=2)
+        start = end
+    chart.polygon([(120, 4), (128, 16), (112, 16)], fill="black")
+    chart.save("pie.png")
+    print(chart.getpixel((170, 120)), chart.getpixel((90, 180)), chart.getpixel((80, 80)))
+```
+
+It prints:
+
+```text
+[76, 114, 176] [221, 132, 82] [85, 168, 104]
 ```
 
 ## Saving
@@ -789,25 +956,35 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   where Pillow looks for the nearest in the palette.
 - Pillow's mode `"1"` does not exist here.
 - **There is no mode `"F"`**, since `"L;F"` runs from 0 to 1.
+- **No picture is in `"HSV"`, `"LAB"`, `"CMYK"` or `"YCbCr"`.** `decompose(image, Model.HSV)` in
+  [`images.filters`](image-colors.md#colours-taken-apart) gives the channels as grey pictures, and
+  `compose` puts them together. They are rounded, where Pillow cuts off, so they can be 1 more.
 
 - **Shapes are drawn on the image itself**, `image.line(...)`, where Pillow draws them through an
-  `ImageDraw.Draw(image)` object, which would have to keep hold of the image. Colours are text, not
-  numbers, and `"hsl(...)"` and `"hsv(...)"` are not read yet. Points are whole numbers, and `line`
-  has no `joint`. `offset` is a method, where Pillow has `ImageChops.offset`.
+  `ImageDraw.Draw(image)` object, which would have to keep hold of the image. A colour's numbers
+  must be as many as the picture's channels, and in range: Pillow draws `fill=255` on a colour
+  picture in red, and cuts 300 to 255. `"hsl(...)"` and `"hsv(...)"` are not read yet. Points are
+  whole numbers, and `line` has no `joint`. `offset` is a method, where Pillow has
+  `ImageChops.offset`.
 - **`getpixel` gives a list**, one number long for grey, where Pillow gives a tuple or a number.
-  `putpixel` takes a list, a tuple or a number.
+  `putpixel` takes a list, a tuple or a number. `getextrema` and `getcolors` give lists likewise,
+  for grey too, and `getcolors` puts the most frequent colour first, where Pillow promises no order.
+- **A clear `fillcolor` of `rotate` is what was asked for.** Pillow changes its colours when it is
+  neither opaque nor turned with `NEAREST`. The one of `transform` is the same.
+- **`rounded_rectangle` draws every shape.** Pillow raises an error when some corners are straight and
+  the round ones fill a side.
+- **`regular_polygon` takes the circle as three numbers**, `(x, y, radius)`, not `((x, y), radius)`.
 - **There is no `show`.** Save the picture and open the file in a viewer.
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
 has no `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
-`reducing_gap=None`; `rotate` has no
-`fillcolor`, and there is no `transform`, for which
-[`images.transforms`](image-transforms.md#coming-from-pillow) has another form; `getchannel`
-takes a channel's name, not its number; `point` takes a function, not a table; colours are text, not
-numbers; `format` stays with the picture that `open` gives, and the ones made from it have `None`, as
-in Pillow; pixels come from `image.to_array(u8)` rather than
-`numpy.asarray(image)`; a transparent colour becomes an alpha channel, where Pillow puts it in
-`image.info`; and `fromarray` raises `ValueError`, not `TypeError`, for too many channels.
+`reducing_gap=None`, which can differ by a few steps from what `thumbnail` gives there without it;
+`reduce` has no `box`; `transform` has no `Transform.MESH`, so each part of a mesh is a call with
+`QUAD` and a `paste`; `getchannel` takes a channel's name, not its number; `point` takes a function,
+not a table; `format` stays with the picture that `open` gives, and the ones made from it have
+`None`, as in Pillow; pixels come from `image.to_array(u8)` rather than `numpy.asarray(image)`; a
+transparent colour becomes an alpha channel, where Pillow puts it in `image.info`; and `fromarray`
+raises `ValueError`, not `TypeError`, for too many channels.
 
 ## How it is checked
 
@@ -816,11 +993,19 @@ each to all 12 modes, and compares the samples with Pillow's for the 8-bit modes
 for the others. It saves each in the 8 modes PNG holds and opens it again. All 65,536 16-bit values
 are changed to the other types and back. Pictures of noise are resized with every filter, turned,
 cropped and pasted in 619 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
-ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses,
-which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
+ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses
+and 821 arcs, chords, slices of a pie and polygons, which reach past every side, cover exactly Pillow's pixels, as
+400 polygons of equal sides do, and every colour name gives Pillow's
 samples. JPEG and TIFF files with each of the eight notes are turned as Pillow turns them, and TIFF
 gives all 12 modes back exactly. 424 files of the older formats, written byte by byte from their
 specifications, open as the pictures they were made from. `getchannel` and `putalpha` are compared
 with the samples in all 12 modes, and a change under a locked alpha with what GIMP 3.2.2 gives.
 Animations are read back by a second
 decoder, exactly when a frame has at most 256 colours. Every program on this page is run.
+
+`crates/driver/tests/build/images_damaged.rs` saves a picture in 17 formats, cuts each file off at
+every length and changes bytes in 400 copies of each: all open or raise `OSError`. Pictures without
+pixels, floats that are not numbers and settings at the ends of their types give a picture or a
+`ValueError`. Before the test was written, the same was done with 236,000 damaged pictures and
+112,000 damaged fonts, brushes, palettes and layered files, and with a part of them under
+Valgrind.

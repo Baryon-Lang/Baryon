@@ -21,8 +21,7 @@ impl<'db> Builder<'db> {
         if let Some(one) = self.unit_constant(node) {
             return self.assign(place, Rvalue::Use(one), node);
         }
-        let ty = self.ty(node);
-        let kind = self.tree.kind(node);
+        let (ty, kind) = (self.ty(node), self.tree.kind(node));
         if kind == SyntaxKind::Conditional {
             return self.conditional(&place, to, node);
         }
@@ -40,19 +39,21 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute if self.is_element_call(node) => self.elementwise(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
             SyntaxKind::Call if self.is_class_length(node) => self.class_length(place, node),
-            _ if self.is_literal(node) => {
+            SyntaxKind::Call if self.is_class_conversion(node) => self.call(place, node),
+            _ if self.is_literal(node) || self.is_array_view(node) => {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
             }
             SyntaxKind::Attribute | SyntaxKind::Subscript if self.is_array_attribute(node) => {
                 self.array_attribute(place, node);
             }
+            _ if self.typed.is_json_display(node) => self.json_display(place, node),
             SyntaxKind::Slice => self.slice_value(place, node),
-            SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
-            SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
-            SyntaxKind::Name if self.is_class_value(node) => {
+            SyntaxKind::Name | SyntaxKind::Subscript if self.is_class_value(node) => {
                 self.assign(place, Rvalue::Aggregate(ty, Vec::new()), node);
             }
+            SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
+            SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
             SyntaxKind::Name | SyntaxKind::Attribute if self.is_argv(node) => {
                 self.argv(&place, node);
             }
@@ -70,6 +71,9 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::Subscript if self.is_text_subscript(node) => {
                 self.text_subscript(place, node);
+            }
+            SyntaxKind::Subscript if self.is_copied_from_tuple(node) => {
+                self.copy_from_tuple(place, ty, node);
             }
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => {
                 let operand = self.operand(node);
@@ -105,15 +109,12 @@ impl<'db> Builder<'db> {
             SyntaxKind::Call => self.call(place, node),
             SyntaxKind::Lambda => self.lambda(place, node),
             SyntaxKind::Tuple => self.tuple_display(place, ty, node),
-            SyntaxKind::FormattedString
-            | SyntaxKind::FormatSpecification
-            | SyntaxKind::Interpolation => self.formatted(place, node),
             _ => self.container(place, node),
         }
     }
 
-    /// Writes the list, `dict` or set that the display or comprehension `node` builds into
-    /// `place`. Any other expression is one lowering does not handle.
+    /// Writes the list, `dict` or set that the display or comprehension `node` builds, or the text
+    /// of the f-string `node`, into `place`. Any other expression is one lowering does not handle.
     fn container(&mut self, place: Place, node: NodeId) {
         match self.tree.kind(node) {
             SyntaxKind::List => self.list_display(place, node),
@@ -121,6 +122,9 @@ impl<'db> Builder<'db> {
             SyntaxKind::Dictionary => self.dict_display(&place, node),
             SyntaxKind::DictionaryComprehension => self.dict_comprehension(&place, node),
             SyntaxKind::Set | SyntaxKind::SetComprehension => self.new_set(&place, node),
+            SyntaxKind::FormattedString
+            | SyntaxKind::FormatSpecification
+            | SyntaxKind::Interpolation => self.formatted(place, node),
             _ => self.unsupported(node, "this expression"),
         }
     }
@@ -128,11 +132,15 @@ impl<'db> Builder<'db> {
     /// The value of `node` as an operand: a constant, a copy or move of the place it names, or
     /// a temporary it is computed into. A value that does not copy moves.
     pub(crate) fn operand(&mut self, node: NodeId) -> Operand<'db> {
+        // Before the literals, since a unit may be written as text, `q.to("km / s")`.
+        if let Some(one) = self.unit_constant(node) {
+            return one;
+        }
         if self.is_literal(node) {
             return self.literal_operand(node);
         }
-        if let Some(one) = self.unit_constant(node) {
-            return one;
+        if let Some(empty) = self.empty_value(node) {
+            return empty;
         }
         if let Some(constant) = self.named_constant(node) {
             return Operand::Constant(constant);
@@ -141,17 +149,24 @@ impl<'db> Builder<'db> {
         if self.unit_step(node).is_none()
             && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_text_subscript(node)
             && let Some(place) = self.place(node)
         {
             if place.is_view() {
+                if let Some(array) = self.reshaped_array(node, &place) {
+                    return array;
+                }
                 // A view is a borrow: where a value is needed, its elements are copied.
                 let copy = self.copy_view(place, ty, node);
                 return Operand::Move(Place::from(copy));
             }
             if !self.is_copy(ty) && self.body.lent.contains(&place.local) {
                 self.unsupported(node, "lending a conditional expression here");
+            }
+            if self.characters.contains(&place.local) && matches!(ty.kind(self.db), TypeKind::Str) {
+                return self.element_copy(place, ty, node);
             }
             if !self.is_copy(ty)
                 && let Some(place) = self.unwrapped_field(node, &place)
@@ -165,6 +180,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
         ) && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_computed(node)
             && !self.is_text_subscript(node)
@@ -388,7 +404,8 @@ impl<'db> Builder<'db> {
         while self.tree.kind(root) == SyntaxKind::Attribute {
             root = self.tree.child(root, Role::Value)?;
         }
-        if root == node || self.tree.kind(root) != SyntaxKind::Name {
+        // A value the read computes, `u.m.physical_type`, is a field of nothing.
+        if root == node || self.tree.kind(root) != SyntaxKind::Name || self.is_computed(node) {
             return None;
         }
         let unwrapped = self.place(root)?;
@@ -420,11 +437,17 @@ impl<'db> Builder<'db> {
     /// so they are computed too. When `node` names a place this
     /// slice cannot lower, the error is reported once, and the value is not computed again.
     pub(crate) fn borrow(&mut self, node: NodeId) -> Place {
+        // A slice or a character names no place, but one computed already is read where it is:
+        // computing it again would run its calls again (roadmap 1.9.2237).
+        if let Some(place) = self.evaluated_place(node) {
+            return place;
+        }
         let reported = self.reported();
         if !self.is_literal(node)
             && self.named_constant(node).is_none()
             && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_text_subscript(node)
             && let Some(place) = self.place(node)

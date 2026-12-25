@@ -11,13 +11,17 @@ The same seed and the same calls in the same order give the numbers of NumPy 2.5
 `numpy.random.default_rng`, as arrays of one to three dimensions or one at a time. The
 reference is `docs/reference/random-numbers.md`.
 
-`Philox`, the other generator of the module, is built into the compiler and gives each chunk of a
+`Random(seed)`, from `random_mersenne.byn`, gives the numbers of Python's own `random.Random`
+(roadmap 1.7.124).
+
+`Philox`, the third generator of the module, is built into the compiler and gives each chunk of a
 `prange` loop a stream of its own.
 """
 
 from random_checks import check_mean, check_not_negative, check_range, integer_ends
 from random_choice import mixed, permuted, picked
 from random_exponential import Exponential, exponential_tables
+from random_mersenne import Random as Random
 from random_normal import Normal, normal_tables
 from random_poisson import Poisson
 from random_seed import fresh, words

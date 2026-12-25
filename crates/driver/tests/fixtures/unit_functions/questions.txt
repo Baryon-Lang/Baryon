@@ -1,0 +1,18 @@
+energy/torque/work True True True False
+True False False 3
+energy
+torque
+work
+True False
+PhysicalType({'energy', 'torque', 'work'}) PhysicalType('length') (PhysicalType('length'), 1) [PhysicalType('length')]
+False True
+True
+True True
+True True False True True
+True False
+True False length
+measured
+True
+1.25 pc
+1.25
+1.6000000000000003 arcmin

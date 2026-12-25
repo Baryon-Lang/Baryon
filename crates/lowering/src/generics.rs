@@ -11,6 +11,7 @@
 
 use crate::builder::Builder;
 use crate::frames::erase;
+use mir::Argument;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Signature, Type, TypeDb, TypeKind};
 
@@ -141,12 +142,73 @@ impl<'db> Builder<'db> {
         named.then_some((trait_self, receiver))
     }
 
+    /// Whether `item` is a method that a trait lists, whose calls go to the method of the type that
+    /// implements it.
+    pub(crate) fn is_of_trait(&self, item: Item<'db>) -> bool {
+        let file = item.file(self.db);
+        let tree = self.db.parse(file).tree();
+        let class = crate::definition(tree, item.name(self.db)).and_then(|(_, class)| class);
+        class
+            .and_then(|class| tree.child(class, Role::Arguments))
+            .is_some_and(|bases| {
+                tree.children_with(bases, Role::Item)
+                    .any(|base| tree.text(base, file.source(self.db).text()) == "Protocol")
+            })
+    }
+
+    /// Drops the arguments that the call `node` leaves out at the end of `passed`, when `item` is a
+    /// trait's method: which default each takes is known once the type that implements the trait
+    /// is, so they are added there (`monomorphize::extra_defaults`, issue #2729). False, with an
+    /// error, when the call leaves one out before an argument it gives by name,
+    /// `shape.area(unit=2)`: such a call is lowered for each instance instead.
+    pub(crate) fn leave_out_defaults(
+        &mut self,
+        item: Item<'db>,
+        passed: &mut Vec<Option<Argument<'db>>>,
+        node: NodeId,
+    ) -> bool {
+        if !self.is_of_trait(item) {
+            return true;
+        }
+        let last = passed.iter().rposition(Option::is_some);
+        passed.truncate(last.map_or(0, |last| last + 1));
+        let Some(skipped) = passed.iter().position(Option::is_none) else {
+            return true;
+        };
+        if let Declaration::Function(signature) = &self.db.declaration(item).declaration
+            && let Some(parameter) = signature.parameters.get(skipped)
+        {
+            let what = format!(
+                "a call through a trait that leaves out `{}` but gives an argument after it",
+                parameter.name
+            );
+            self.unsupported(node, &what);
+        }
+        false
+    }
+
     /// The types of the fields of the struct `item`, in declaration order, as the struct type
     /// `built` has them; empty when `item` is not a struct. A generic struct's type parameters
     /// are replaced by `built`'s type arguments, so `Slot(1.0, 2.0)` for
     /// `class Slot[T]` with the field `a: T | None` converts the `1.0` into the `f64 | None` it
     /// is stored as (roadmap 1.9.47).
     pub(crate) fn field_types(&self, item: Item<'db>, built: Type<'db>) -> Vec<Type<'db>> {
+        self.types_of_fields(item, built, false)
+    }
+
+    /// The types [`Builder::field_types`] gives, each quantity with its unit, which the text of a
+    /// struct writes (roadmap 3.35.4).
+    pub(crate) fn field_types_with_units(
+        &self,
+        item: Item<'db>,
+        built: Type<'db>,
+    ) -> Vec<Type<'db>> {
+        self.types_of_fields(item, built, true)
+    }
+
+    /// The types of the fields of the struct `item`, as [`Builder::field_types`] says, with the
+    /// units of quantities when `units` is set.
+    fn types_of_fields(&self, item: Item<'db>, built: Type<'db>, units: bool) -> Vec<Type<'db>> {
         let Declaration::Struct { fields, .. } = &self.db.declaration(item).declaration else {
             return Vec::new();
         };
@@ -170,7 +232,7 @@ impl<'db> Builder<'db> {
             .collect();
         fields
             .iter()
-            .map(|field| self.instantiate(field.ty, &parameters, &arguments))
+            .map(|field| substituted(self.db, field.ty, (&parameters, &arguments), units))
             .collect()
     }
 
@@ -219,10 +281,21 @@ pub(crate) fn replaced<'db>(
     parameters: &[Type<'db>],
     arguments: &[Type<'db>],
 ) -> Type<'db> {
+    substituted(db, ty, (parameters, arguments), false)
+}
+
+/// `ty` with each of `parameters` replaced by its one of `arguments`. A quantity keeps its unit
+/// when `units` is set, as the text of a struct needs, and otherwise is its number.
+fn substituted<'db>(
+    db: &'db dyn TypeDb,
+    ty: Type<'db>,
+    (parameters, arguments): (&[Type<'db>], &[Type<'db>]),
+    units: bool,
+) -> Type<'db> {
     if let Some(position) = parameters.iter().position(|&parameter| parameter == ty) {
         return arguments.get(position).copied().unwrap_or(ty);
     }
-    let map = |ty: Type<'db>| replaced(db, ty, parameters, arguments);
+    let map = |ty: Type<'db>| substituted(db, ty, (parameters, arguments), units);
     let list = |types: &[Type<'db>]| types.iter().map(|&ty| map(ty)).collect::<Vec<_>>();
     let kind = match ty.kind(db) {
         TypeKind::Primitive(_)
@@ -235,6 +308,10 @@ pub(crate) fn replaced<'db>(
         | TypeKind::Function { .. }
         | TypeKind::Standard(_)
         | TypeKind::Unknown => return ty,
+        TypeKind::Quantity { value, unit } if units => TypeKind::Quantity {
+            value: map(*value),
+            unit: unit.clone(),
+        },
         // A declared type, such as a field's, still names its unit; lowering stores the
         // number (decision 0078).
         TypeKind::Unit(_) | TypeKind::Quantity { .. } => return erase(db, ty),

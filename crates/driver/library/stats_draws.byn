@@ -1,0 +1,24 @@
+"""Random numbers for the `stats` module's distributions (roadmap 3.23.1). An internal file."""
+
+from random import Generator
+
+
+def open_uniforms(size: int, generator: InOut[Generator]) -> Array[f64, 1]:
+    """`size` numbers above 0 and below 1 from `generator`, drawn in order. A draw of exactly 0,
+    one in 2**53, is drawn again: its `ppf` would be minus infinity for a distribution with no
+    lower end."""
+    draws = generator.random(size)
+    for i in range(size):
+        while draws[i] == 0.0:
+            draws[i] = generator.random()
+    return draws
+
+
+def poisson_draws(mean: f64, size: int, generator: InOut[Generator]) -> Array[int, 1]:
+    """`size` Poisson numbers with `mean` from `generator`, as `generator.poisson` draws them.
+    Panics for a mean below 0, NaN or past 9.2e18, where SciPy raises `ValueError`."""
+    try:
+        return generator.poisson(mean, size)
+    except ValueError as error:
+        assert False, f"{error}"
+        return Array.zeros(0, int)

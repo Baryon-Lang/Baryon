@@ -247,3 +247,129 @@ error: a dict cannot hold the type `None` on its own yet
   = note: write the type it holds, with `| None`: `d: dict[str, f64 | None] = {"a": None}`"#
     );
 }
+
+/// The notes for a `T | None` that owns memory, in a field or an element, show the `match` that
+/// reads it where it is (issue #2784): a name for it would move it out, and `.copy()` needs a
+/// value. One that is copied when read, such as an `f64 | None`, still takes a name.
+#[test]
+fn an_optional_that_owns_memory_is_read_where_it_is() {
+    let program = r"
+class Star(Struct):
+    name: str | None
+    magnitude: float | None
+
+
+def moved(star: Star, stars: list[Star]) -> int:
+    name = star.name
+    other = stars[0].name
+    return len(star.name)
+
+
+def shown(star: Star) -> float:
+    return star.magnitude
+";
+    assert_eq!(
+        check_one(program),
+        r"error: `star` is borrowed from the caller, so it cannot be moved
+ --> main.byn:7:12
+  |
+7 |     name = star.name
+  |            ^^^^^^^^^ moved here
+  = note: a call only lends its values, so the function cannot store or return one; read it where it is, with `match star.name:`, `case None:` and `case value:`, and copy it there with `value.copy()`, or take it over with `star: Owned[Star]`
+
+error: `stars[0].name` belongs to `stars`, so it cannot be moved out
+ --> main.byn:8:13
+  |
+8 |     other = stars[0].name
+  |             ^^^^^^^^^^^^^ moved out of an element
+  = note: read it where it is, with `match stars[0].name:`, `case None:` and `case value:`, and copy it there with `value.copy()`
+
+error: this value may be `None`
+ --> main.byn:9:16
+  |
+9 |     return len(star.name)
+  |                ^^^^^^^^^ has type `str | None`
+  = note: read it where it is, with `match star.name:`, `case None:` and `case value:`
+
+error: this value may be `None`
+  --> main.byn:13:12
+   |
+13 |     return star.magnitude
+   |            ^^^^^^^^^^^^^^ has type `f64 | None`
+   = note: give it a name and check it first: `if value is not None:`"
+    );
+}
+
+/// A conditional with a value and a `None` for its branches says to write the type of what it is
+/// assigned to, which is what makes it build (issue #2784).
+#[test]
+fn a_conditional_with_none_asks_for_the_type() {
+    let program = r#"
+def main():
+    x = [1.0] if len("a") > 0 else None
+    y = None if len("a") > 0 else "text"
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: both branches must have one type, found `list[f64]` and `None`
+ --> main.byn:2:9
+  |
+2 |     x = [1.0] if len("a") > 0 else None
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ branches differ
+  = note: a value or `None` needs its type written where it is assigned: `name: list[f64] | None = ...`
+
+error: both branches must have one type, found `None` and `str`
+ --> main.byn:3:9
+  |
+3 |     y = None if len("a") > 0 else "text"
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ branches differ
+  = note: a value or `None` needs its type written where it is assigned: `name: str | None = ...`"#
+    );
+}
+
+/// Each piece of code the notes of issue #2784 suggest is put into the program that was refused,
+/// word for word, and passes the check: a note cannot suggest code that is refused in turn.
+#[test]
+fn what_the_notes_for_an_optional_suggest_is_accepted() {
+    let quoted = |errors: &str| -> Vec<String> {
+        let note = errors.split("= note: ").nth(1).unwrap_or_default();
+        let note = note.lines().next().unwrap_or_default();
+        note.split('`')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_owned)
+            .collect()
+    };
+    for (parameter, place) in [
+        ("held: Star", "held.name"),
+        ("held: list[Star]", "held[0].name"),
+        ("held: list[str | None]", "held[0]"),
+        ("held: dict[str, str | None]", "held[\"a\"]"),
+        ("held: tuple[str | None, int]", "held[0]"),
+    ] {
+        let start = format!(
+            "class Star(Struct):\n    name: str | None\n\n\ndef named({parameter}) -> str:\n"
+        );
+        let moved = check_one(&format!("{start}    name = {place}\n    return \"none\"\n"));
+        let [matching, none, value, copy, ..] = &quoted(&moved)[..] else {
+            panic!("no code in the note of {moved}");
+        };
+        let followed = format!(
+            "{start}    {matching}\n        {none}\n            return \"none\"\n        \
+             {value}\n            return {copy}\n"
+        );
+        assert_eq!(check_one(&followed), "", "{followed}");
+    }
+    // An element of a text array is read as a new value, so a name for it is still the advice.
+    let start = "def named(held: Array[str | None, 1]) -> str:\n";
+    let used = check_one(&format!("{start}    return held[0]\n"));
+    let followed = format!(
+        "{start}    value = held[0]\n    {}\n        return value\n    return \"none\"\n",
+        quoted(&used)[0]
+    );
+    assert_eq!(check_one(&followed), "", "{followed}");
+    let chosen = "[1.0] if len(\"a\") > 0 else None";
+    let errors = check_one(&format!("def main():\n    name = {chosen}\n"));
+    let typed = quoted(&errors)[1].replace("...", chosen);
+    assert_eq!(check_one(&format!("def main():\n    {typed}\n")), "");
+}

@@ -14,16 +14,22 @@ from artist import Artist, Kind, dashes, drawn_size
 from astrobaryon_axes_locator import (
     DEGREE, HOUR, Locator, set_format, shortened, tick_labels, tick_places,
 )
+from astrobaryon_axes_oval import (
+    FrameKind, RectangularFrame, oval_ticks, places, spine,
+)
 from astrobaryon_axes_ticks import (
     Crossing, coordinate_ranges, crossings, edge_world, grid_line, within,
 )
+from astrobaryon_axes_shapes import WCSWorld2PixelTransform
 from astrobaryon_wcs_prm import setup
 from astrobaryon_wcs_wcs import WCS
+from axes_draw import shown_range
 from axis import make_ticks
 from byplot import Axes, axes
 from colors import to_hex
+from coordinates_frames import frame_code
 from coordinates_sky import SkyCoord
-from figure import shown_range
+from oval import Oval, OvalTick
 
 
 class CoordinateHelper(Struct):
@@ -62,8 +68,8 @@ class CoordinateHelper(Struct):
         self.label = text.copy()
 
     def grid(
-        self: InOut[Self], draw_grid: bool = True, color: str = "#b0b0b0", linestyle: str = "-",
-        linewidth: f64 = 0.8,
+        self: InOut[Self], draw_grid: bool = True, *, color: str = "#b0b0b0",
+        linestyle: str = "-", linewidth: f64 = 0.8,
     ) -> None:
         """Draws the lines on which this coordinate takes each tick's value, or stops drawing
         them. `color`, `linestyle` and `linewidth` are `Axes.plot`'s."""
@@ -100,9 +106,14 @@ class WCSAxes(Struct):
     wcs: WCS  # the system its axes are marked in
     coords: list[CoordinateHelper]  # the system's two coordinates, in its order
     longitude: int  # which of the two is the longitude
+    _oval: bool  # whether the frame is an ellipse
 
-    def __init__(self, wcs: Owned[WCS]) -> Raises[None, ValueError]:
-        """An empty plot marked in `wcs`. Raises `ValueError` for a system without a longitude and
+    def __init__(
+        self, wcs: Owned[WCS], frame_class: Callable[[], FrameKind] = RectangularFrame,
+    ) -> Raises[None, ValueError]:
+        """An empty plot marked in `wcs`. `frame_class=EllipticalFrame`, from
+        `astrobaryon.visualization.wcsaxes.frame`, puts an ellipse around it, for a map of the
+        whole sky. Raises `ValueError` for a system without a longitude and
         a latitude, whose plain axes `byplot.axes()` draws, and for one that is not built."""
         ready = setup(wcs.wcs)
         if not ready.celestial:
@@ -111,23 +122,41 @@ class WCSAxes(Struct):
         self.coords = [_helper(wcs.wcs.ctype[0]), _helper(wcs.wcs.ctype[1])]
         self.longitude = ready.lng
         self.wcs = wcs
+        self._oval = frame_class() == FrameKind.ELLIPSE
+        if self._oval:
+            # AstroPy names the coordinates of a rectangle alone.
+            self.coords[0].label = ""
+            self.coords[1].label = ""
 
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
         vmax: f64 | None = None, aspect: str = "equal", alpha: f64 = 1.0,
+        origin: str = "lower", norm: str = "linear",
     ) -> None:
         """Draws `X` as `Axes.imshow` does, row 0 at the bottom, as AstroPy's `WCSAxes` always
-        does, so `X[i, j]` is centred on the pixel `(j, i)` that `wcs` measures from."""
-        self.axes.imshow(X, cmap, vmin, vmax, "lower", aspect, None, alpha)
+        does, so `X[i, j]` is centred on the pixel `(j, i)` that `wcs` measures from. `origin` is
+        `"lower"`; any other panics with AstroPy's message, where AstroPy raises `ValueError`."""
+        assert origin == "lower", "Cannot use images with origin='upper' in WCSAxes."
+        self.axes.imshow(X, cmap, vmin, vmax, "lower", aspect, None, alpha, norm)
 
     def grid(
-        self: InOut[Self], draw_grid: bool = True, color: str = "#b0b0b0", linestyle: str = "-",
-        linewidth: f64 = 0.8,
+        self: InOut[Self], draw_grid: bool = True, *, color: str = "#b0b0b0",
+        linestyle: str = "-", linewidth: f64 = 0.8,
     ) -> None:
         """Draws the grid of both coordinates, over images and markers and under lines, as
         AstroPy's `ax.grid()` and `ax.coords.grid()`."""
-        self.coords[0].grid(draw_grid, color, linestyle, linewidth)
-        self.coords[1].grid(draw_grid, color, linestyle, linewidth)
+        self.coords[0].grid(draw_grid, color=color, linestyle=linestyle, linewidth=linewidth)
+        self.coords[1].grid(draw_grid, color=color, linestyle=linestyle, linewidth=linewidth)
+
+    def get_transform(self, frame: str) -> Raises[WCSWorld2PixelTransform, ValueError]:
+        """The way from positions in `frame`, degrees, to the plot's pixels, as AstroPy's: any
+        frame `SkyCoord` takes by name, `"icrs"`, `"fk5"` or `"galactic"`, or `"world"` for the
+        system's own coordinates. `SphericalCircle` and `Quadrangle` take it. Raises `ValueError`
+        for a name that is none, `"pixel"` among them: pixels need no transform here."""
+        if frame == "world":
+            return WCSWorld2PixelTransform(self.wcs.copy())
+        _ = frame_code(frame)
+        return WCSWorld2PixelTransform(self.wcs.copy(), frame.copy())
 
     def scatter_coord(
         self: InOut[Self], coordinates: SkyCoord[Array[f64, 1]], s: f64 = 36.0, color: str = "",
@@ -137,6 +166,20 @@ class WCSAxes(Struct):
         `Axes.scatter` draws one at a pixel. Raises `ValueError` as `WCS.world_to_pixel`."""
         x, y = self.wcs.world_to_pixel(coordinates)
         self.axes.scatter(x, y, s, color, marker, label)
+
+    def scatter_coord(
+        self: InOut[Self], coordinates: SkyCoord[Array[f64, 1]], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", *, edgecolors: str, facecolors: str = "",
+        linewidths: f64 | None = None,
+    ) -> Raises[None, ValueError]:
+        """`scatter_coord` with edges in one color, as `Axes.scatter` draws them:
+        `edgecolors="r", facecolors="none"` rings each position and leaves what is there to be
+        seen."""
+        x, y = self.wcs.world_to_pixel(coordinates)
+        self.axes.scatter(
+            x, y, s, color, marker, label, edgecolors=edgecolors, linewidths=linewidths,
+            facecolors=facecolors,
+        )
 
     def plot_coord(
         self: InOut[Self], coordinates: SkyCoord[Array[f64, 1]], color: str = "",
@@ -184,7 +227,9 @@ class WCSAxes(Struct):
         first, first_step = tick_places(self.coords[0].locator, low, high)
         low, high = ranges[1]
         second, second_step = tick_places(self.coords[1].locator, low, high)
-        marks = _Marks(0, self.axes.xlim, self.axes.ylim, False, False, False, False)
+        marks = _Marks(
+            0, self.axes.xlim, self.axes.ylim, False, False, False, False, False, self.axes._hidden,
+        )
         lines: list[Artist] = []
         for axis in range(2):
             if not self.coords[axis]._grid_on:
@@ -197,6 +242,14 @@ class WCSAxes(Struct):
         self.axes.artists = lines
         while len(others) > 0:
             self.axes.artists.append(others.pop())
+        if self._oval:
+            oval = self._framed(view, [first, second], [first_step, second_step])
+            self.axes._extras.insert(0, oval)
+            self.axes._hidden = True
+            self.axes.set_xlim(x0, x1)
+            self.axes.set_ylim(y0, y1)
+            marks.oval = True
+            return marks
         # Every edge is looked at for both coordinates, and each edge shows one of them.
         along, world_first, world_second = edge_world(self.wcs, view, False)
         turn = self.longitude
@@ -215,6 +268,23 @@ class WCSAxes(Struct):
         self.axes.set_xlim(x0, x1)
         self.axes.set_ylim(y0, y1)
         return marks
+
+    def _framed(
+        self, view: tuple[f64, f64, f64, f64], ticks: list[list[f64]], steps: list[f64],
+    ) -> Raises[Oval, ValueError]:
+        """The ellipse around the pixels `view` with the ticks of both coordinates, at the values
+        `ticks`, `steps` apart: the longitude's on the line across the middle."""
+        marked: list[OvalTick] = []
+        # The longitude's labels go first, and one of the latitude's that would touch is left out.
+        for axis in [self.longitude, 1 - self.longitude]:
+            turn = axis == self.longitude
+            line = spine(self.wcs, view, axis, turn)
+            found = places(line, ticks[axis], turn)
+            values = [crossing.value for crossing in found]
+            texts = shortened(tick_labels(self.coords[axis].locator, values, steps[axis]))
+            marked += oval_ticks(self.wcs, view, line, axis, found, texts, turn)
+        across = self.coords[self.longitude].label.copy()
+        return Oval(marked, self.coords[1 - self.longitude].label.copy(), across)
 
     def _mark_edge(
         self: InOut[Self], marks: InOut[_Marks], below: bool, axis: int, found: list[Crossing],
@@ -249,6 +319,8 @@ class _Marks(Struct):
     yticks: bool  # whether it set the left edge's ticks
     xlabel: bool  # whether it set the bottom edge's label
     ylabel: bool  # whether it set the left edge's label
+    oval: bool  # whether it put an ellipse around the plot, the plot's first extra
+    hidden: bool  # whether the plot's own frame was hidden before
 
 
 def _unmark(ax: InOut[Axes], marks: _Marks) -> None:
@@ -261,6 +333,9 @@ def _unmark(ax: InOut[Axes], marks: _Marks) -> None:
         ax.artists.append(others.pop())
     ax.xlim = marks.xlim
     ax.ylim = marks.ylim
+    ax._hidden = marks.hidden
+    if marks.oval:
+        ax._extras.pop(0)
     if marks.xticks:
         ax.xticks = None
     if marks.yticks:

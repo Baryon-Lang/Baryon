@@ -1,7 +1,7 @@
 //! `AstroPy`'s unit equivalencies set by a scale or a constant (roadmap 4.2.18.4):
 //! `u.beam_angular_area`, `u.pixel_scale`, `u.plate_scale`, `u.zero_point_flux`,
 //! `u.thermodynamic_temperature`, `u.magnetic_flux_field`, `u.doppler_redshift`, `u.logarithmic`
-//! and `u.molar_mass_amu`.
+//! and `u.molar_mass_amu`. And quantities converted beside a call.
 //!
 //! The program and the output it must print are written by
 //! `tests/fixtures/unit_scales/generate.py` from `AstroPy` 8.0.3, and every digit is compared where
@@ -65,4 +65,46 @@ fn the_reference_s_scales_example_runs() -> io::Result<()> {
     let shown = section.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("unit-scales-page", program, shown)
+}
+
+/// Sums whose right operand is in another unit, each beside a call, so that the operand is computed
+/// before the array expression that reads it. Every factor is applied once (issue #2800).
+const BESIDE_A_CALL: &str = "\
+from astrobaryon import units as u
+
+
+def heights() -> Quantity[Array[f64, 1], u.m]:
+    return Array([1.0, 2.0]) * u.m
+
+
+def second() -> Quantity[u.s]:
+    return 1.0 * u.s
+
+
+def main():
+    one = 3.0 * u.km
+    many = Array([3.0, 3.0]) * u.km
+    print((heights() + 3.0 * u.km) / second())
+    print((heights() - one * 2.0) / second())
+    print((heights() + many * 1.0) / second())
+    print((heights() + -many) / second())
+    print((heights() + many) / second())
+    print((one + heights()) / second())
+    print(heights() < many * 1.0, second())
+    print((heights() * (many * 2.0)) / second())
+";
+
+#[test]
+fn an_operand_computed_before_a_call_is_converted_once() {
+    let expected = "\
+[3001. 3002.] m / s
+[-5999. -5998.] m / s
+[3001. 3002.] m / s
+[-2999. -2998.] m / s
+[3001. 3002.] m / s
+[3.001 3.002] km / s
+[ True  True] 1.0 s
+[ 6. 12.] km m / s
+";
+    prints("unit_beside_a_call", BESIDE_A_CALL, expected).unwrap();
 }

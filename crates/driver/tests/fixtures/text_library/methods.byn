@@ -1,0 +1,36 @@
+"""The rarer methods of `str`, on texts of every kind. The same lines run in Python."""
+
+
+def show(t: str) -> None:
+    print(t.isascii(), t.isprintable(), t.istitle())
+    print(repr(t.expandtabs()), repr(t.expandtabs(3)), repr(t.expandtabs(tabsize=0)))
+
+
+def ranges(t: str) -> None:
+    for p in ["", "a", "ab", "b\u00e9", "ab\tc"]:
+        for i in range(-5, 7):
+            print(t.startswith(p, i), t.endswith(p, i), end=" ")
+            for j in range(-5, 7):
+                print(t.startswith(p, i, j), t.endswith(p, i, j), end=" ")
+        print()
+
+
+def main() -> Raises[None, ValueError]:
+    texts = [
+        "", "a", "Ab", "ab", "Ab cd", "Ab Cd", "They'Re", "AB", "\u01c5a", "A\u01c5", "\u01c5",
+        "a\tb", "ab\tc\td", "a\n\tb", "a\r\tbcdefghij\tk", "\t\t", "x'y", "x\"y", "x'\"y\\",
+        "\u00e9\tz", "\x7f", "\u200b", "\u4e2d\u6587", "1A", "1a", "\U0001f600 ok", "\u00a0",
+    ]
+    for t in texts:
+        show(t)
+    for t in ["", "ab", "ab\u00e9ab", "ab\tc"]:
+        ranges(t)
+    table = str.maketrans("abc", "xy\u00e9", "\t!")
+    print("aabbcc\t! done".translate(table))
+    print("hello".translate({108: "LL", 104: ""}))
+    print("a-b".translate(str.maketrans({"a": "1", "-": "minus"})))
+    print("a, b. c!".translate(str.maketrans("", "", ",.!")))
+    try:
+        print(len(str.maketrans("ab", "c")))
+    except ValueError as error:
+        print(error)

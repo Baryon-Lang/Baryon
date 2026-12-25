@@ -12,11 +12,12 @@
 //! clean-up that would.
 
 use crate::Unsupported;
-use crate::debug::UNWIND_TABLE;
+use crate::debug::FRAME;
 use crate::function::Function;
 use crate::literal::global;
 use mir::Body;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use types::{Type, TypeKind};
 
 impl<'db> Function<'_, '_, 'db> {
@@ -28,6 +29,7 @@ impl<'db> Function<'_, '_, 'db> {
         errors: &[Type<'db>],
     ) -> Result<(String, BTreeMap<String, String>), Unsupported> {
         let signature = self.entry_signature("define i32 @main()");
+        self.start();
         self.run(symbol, errors, "")?;
         let text = self.finished(&signature);
         Ok((text, self.calls))
@@ -44,6 +46,7 @@ impl<'db> Function<'_, '_, 'db> {
         tests: &[crate::Test<'_, 'db>],
     ) -> Result<(String, BTreeMap<String, String>), Unsupported> {
         let signature = self.entry_signature("define i32 @main(i32 %count, ptr %arguments)");
+        self.start();
         self.declare("atoi", "declare i32 @atoi(ptr)");
         let given = self.emit("icmp sge i32 %count, 2");
         self.line(&format!("br i1 {given}, label %chosen, label %unknown"));
@@ -68,6 +71,15 @@ impl<'db> Function<'_, '_, 'db> {
         Ok((text, self.calls))
     }
 
+    /// Has the runtime report calls that go too deep, before the program runs.
+    fn start(&mut self) {
+        self.declare(
+            "baryon_rt_start",
+            "declare void @baryon_rt_start() nounwind",
+        );
+        self.line("call void @baryon_rt_start()");
+    }
+
     /// The whole C `main` with `signature`, as text: the slots that printing or dropping an
     /// unhandled error asked for, the code, the failure blocks it jumps to, and the printers it
     /// outlined after the function, as [`write_body`](Self::write_body) writes any function's
@@ -88,7 +100,7 @@ impl<'db> Function<'_, '_, 'db> {
         match self.constants.entry_subprogram() {
             Some(scope) => {
                 self.fixed_location = Some(format!("!DILocation(line: 0, scope: {scope})"));
-                format!("{signature} {UNWIND_TABLE} !dbg {scope}")
+                format!("{signature} {FRAME} !dbg {scope}")
             }
             None => signature.to_owned(),
         }
@@ -117,7 +129,7 @@ impl<'db> Function<'_, '_, 'db> {
         );
         let llvm = self.types.value(fallible)?;
         let error = format!("%{prefix}error");
-        self.line(&format!("{error} = alloca {llvm}"));
+        let _ = writeln!(self.slots, "  {error} = alloca {llvm}");
         self.declare(symbol, &format!("declare i1 {callee}(ptr)"));
         let failed = self.emit(&format!("call i1 {callee}(ptr {error})"));
         self.line(&format!(
@@ -126,6 +138,7 @@ impl<'db> Function<'_, '_, 'db> {
         self.line_label(&format!("{prefix}done"));
         self.exit(0);
         self.line_label(&format!("{prefix}failed"));
+        self.report_trail();
         let index = self.error_tag(&error, fallible)?;
         let cases: Vec<String> = (1..errors.len())
             .map(|position| format!("i8 {position}, label %{prefix}e{position}"))
@@ -146,6 +159,18 @@ impl<'db> Function<'_, '_, 'db> {
             self.exit(1);
         }
         Ok(())
+    }
+
+    /// Prints where the error that ended the program was raised and the calls it left, before the
+    /// line that names the error, in a module that traces errors (the `trail` module).
+    fn report_trail(&mut self) {
+        if self.constants.traces {
+            self.declare(
+                "baryon_rt_error_trail",
+                "declare void @baryon_rt_error_trail() nounwind",
+            );
+            self.line("call void @baryon_rt_error_trail()");
+        }
     }
 
     /// Returns `status` from the C `main`, after writing out a line `print(..., end="")` left

@@ -1,0 +1,42 @@
+"""The order and the mean of many two-part dates, for AstroBaryon's `Time` and `TimeDelta` (roadmap
+4.2.18.33): AstroPy's `argmin`, `argmax`, `argsort` and `mean`, which look past the rounded sum
+`jd1 + jd2`, about 40 microseconds wide for a date of today, to the part it loses.
+
+The compiler reads this file for `<std>/astrobaryon.time.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_time_arithmetic import day_frac, day_frac_over
+
+
+def first_of(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> int:
+    """The index of the earliest of the dates `jd1 + jd2`, the first of equal ones: found to the
+    rounded sum, then on what is left of each past it. Panics for no dates, as `Array.min` does."""
+    near = (jd1 + jd2).min()
+    return ((jd1 - near) + jd2).argmin()
+
+
+def last_of(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> int:
+    """The index of the latest of the dates `jd1 + jd2`, the first of equal ones, as `first_of`."""
+    near = (jd1 + jd2).max()
+    return ((jd1 - near) + jd2).argmax()
+
+
+def in_order(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Array[i64, 1]:
+    """The indices that put the dates `jd1 + jd2` in rising order, equal ones in the order they
+    came: sorted by what the rounded sum loses, then by the sum, as NumPy's `lexsort` of the two.
+    Costs two sorts."""
+    near = jd1 + jd2
+    order = ((jd1 - near) + jd2).argsort()
+    return order[near[order].argsort()]
+
+
+def mean_of(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> tuple[f64, f64]:
+    """The mean of the dates `jd1 + jd2`, split as `day_frac` splits it. Panics with AstroPy's
+    message for no dates."""
+    count = len(jd1)
+    assert count > 0, "Mean over zero elements is not supported as it would give an undefined time"
+    first, rest = day_frac_over(jd1.sum(), jd2.sum(), float(count))
+    return day_frac(first, rest)

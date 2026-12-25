@@ -1,13 +1,15 @@
 """Array functions written in Baryon (decision 0038): `Array.polyfit` and `Array.polyval`, the
-polynomial through or nearest to measured points and its values, with NumPy's names and its order of
-the coefficients, highest power first (roadmap 3.20.8).
+polynomial through or nearest to measured points and its values, `Array.roots`, and `Array.polyder`,
+`polyint`, `polyadd`, `polysub` and `polymul`, which make one polynomial from another, with NumPy's
+names and its order of the coefficients, highest power first (roadmap 3.20.8 and 1.14.64).
 
 The checker sends each call to the function here; a program cannot import this file.
 """
 
 import warnings
 
-from linalg import LinAlgError, svd
+from arrays_signals import convolve
+from linalg import LinAlgError, eigvals, inv, svd
 from math import copysign, isfinite, sqrt
 
 
@@ -16,6 +18,7 @@ def polyfit(
     y: Array[f64, 1],
     deg: int,
     rcond: f64 | None = None,
+    *,
     w: Array[f64, 1] | None = None,
 ) -> Raises[Array[f64, 1], LinAlgError]:
     """`Array.polyfit(x, y, deg)`: the `deg + 1` coefficients, highest power first, of the
@@ -76,6 +79,46 @@ def polyfit(
     return result / scales
 
 
+def polyfit_cov(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    deg: int,
+    rcond: f64 | None = None,
+    *,
+    w: Array[f64, 1] | None = None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], LinAlgError]:
+    """`Array.polyfit(x, y, deg, cov=True)`: the coefficients, and their covariance matrix, whose
+    diagonal holds the square of the standard error of each. As in NumPy the matrix is scaled so
+    that the points scatter about the curve as much as their weights say on average.
+
+    Needs more points than coefficients, and panics otherwise, where NumPy raises `ValueError`.
+    Raises `LinAlgError` as `polyfit` does. Costs about twice as much as `polyfit`."""
+    count = len(x)
+    terms = deg + 1
+    found = polyfit(x, y, deg, rcond, w=w)
+    assert count > terms, (
+        "the number of data points must exceed order to scale the covariance matrix"
+    )
+    powers = Array.ones((terms, count))
+    for k in range(deg - 1, -1, -1):
+        powers[k, :] = powers[k + 1, :] * x
+    missed = y - polyval(found, x)
+    if w is not None:
+        missed *= w
+        for k in range(terms):
+            powers[k, :] *= w
+    lengths = Array.zeros(terms)
+    for k in range(terms):
+        lengths[k] = sqrt(powers[k, :].dot(powers[k, :]))
+        powers[k, :] /= lengths[k]
+    spread = missed.dot(missed) / f64(count - terms)
+    covariance = inv(powers @ powers.T)
+    for i in range(terms):
+        for j in range(terms):
+            covariance[i, j] = covariance[i, j] / (lengths[i] * lengths[j]) * spread
+    return (found, covariance)
+
+
 def _triangular(table: InOut[Array[f64, 2]], terms: int) -> None:
     """Reduces the first `terms` rows of `table`, the columns of a least-squares problem, to a
     triangle by Householder reflections, and applies each to the row after them, the measured
@@ -114,3 +157,126 @@ def polyval(p: Array[f64, 1], x: f64) -> f64:
     for coefficient in p:
         value = value * x + coefficient
     return value
+
+
+def roots(p: Array[f64, 1]) -> Raises[Array[complex128, 1], LinAlgError]:
+    """`Array.roots(p)`: the numbers at which the polynomial with the coefficients `p`, highest
+    power first, is 0, as `numpy.roots` finds them: the eigenvalues of the polynomial's companion
+    matrix, then a 0 for each coefficient of 0 at the end. They are complex numbers, also when all
+    are real, where NumPy then gives floats; `.real` gives those. Their order can differ from
+    NumPy's, as the order of `linalg.eigvals` can. None for a polynomial that is a number.
+
+    Raises `LinAlgError` for a coefficient that is infinite or NaN. Cost: about `10 * len(p)**3`.
+    """
+    first = 0
+    last = len(p) - 1
+    while last >= 0 and p[last] == 0.0:
+        last -= 1
+    if last < 0:
+        return Array.zeros(0, complex128)
+    while p[first] == 0.0:
+        first += 1
+    degree = last - first
+    found = Array.zeros(degree + len(p) - 1 - last, complex128)
+    if degree > 0:
+        companion = Array.zeros((degree, degree))
+        for j in range(degree):
+            companion[0, j] = -p[first + 1 + j] / p[first]
+        for i in range(1, degree):
+            companion[i, i - 1] = 1.0
+        found[:degree] = eigvals(companion)
+    return found
+
+
+def polyder(p: Array[f64, 1], m: int = 1) -> Array[f64, 1]:
+    """`Array.polyder(p, m)`: the coefficients of the derivative of the polynomial `p`, taken `m`
+    times over, as `numpy.polyder`. None are left of a polynomial that is a number. A negative `m`
+    panics, where NumPy raises `ValueError`."""
+    assert m >= 0, "Order of derivative must be positive (see polyint)"
+    result = p.copy()
+    for _ in range(min(m, len(p))):
+        degree = len(result) - 1
+        result = result[:degree] * Array.arange(degree, 0, -1)
+    return result
+
+
+def polyint(p: Array[f64, 1], m: int = 1, k: f64 = 0.0) -> Array[f64, 1]:
+    """`Array.polyint(p, m, k)`: the coefficients of the integral of the polynomial `p`, taken `m`
+    times over, each time with `k` as the constant, as `numpy.polyint`. A negative `m` panics,
+    where NumPy raises `ValueError`."""
+    assert m >= 0, "Order of integral must be positive (see polyder)"
+    result = p.copy()
+    for _ in range(m):
+        count = len(result)
+        longer = Array.fill(count + 1, k)
+        longer[:count] = result / Array.arange(count, 0, -1)
+        result = longer
+    return result
+
+
+def polyadd(a1: Array[f64, 1], a2: Array[f64, 1]) -> Array[f64, 1]:
+    """`Array.polyadd(a1, a2)`: the coefficients of the sum of two polynomials, as `numpy.polyadd`:
+    as many as the longer has."""
+    count = max(len(a1), len(a2))
+    result = Array.zeros(count)
+    result[count - len(a1):] = a1
+    result[count - len(a2):] += a2
+    return result
+
+
+def polysub(a1: Array[f64, 1], a2: Array[f64, 1]) -> Array[f64, 1]:
+    """`Array.polysub(a1, a2)`: the coefficients of `a1` less `a2`, as `numpy.polysub`."""
+    return polyadd(a1, -a2)
+
+
+def _leading(p: Array[f64, 1]) -> int:
+    """The position in `p` of its first coefficient that is not 0, or of its last coefficient."""
+    first = 0
+    while first < len(p) - 1 and p[first] == 0.0:
+        first += 1
+    return first
+
+
+def polymul(a1: Array[f64, 1], a2: Array[f64, 1]) -> Array[f64, 1]:
+    """`Array.polymul(a1, a2)`: the coefficients of the product of two polynomials, without the
+    zeros that either starts with, as `numpy.polymul`. Cost: `len(a1) * len(a2)` products."""
+    if len(a1) == 0 or len(a2) == 0:
+        return Array.zeros(max(1, len(a1), len(a2)))
+    return convolve(a1[_leading(a1):], a2[_leading(a2):])
+
+
+def polydiv(u: Array[f64, 1], v: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`Array.polydiv(u, v)`: the coefficients of the quotient of two polynomials and of the
+    remainder, as `numpy.polydiv`: `u` is the quotient times `v`, plus the remainder. What the
+    remainder starts with and lies within `1e-8` of 0 is left out. Neither is empty."""
+    assert len(u) > 0 and len(v) > 0, "polydiv takes polynomials of at least one coefficient"
+    steps = len(u) - len(v) + 1
+    scale = 1.0 / v[0]
+    quotient = Array.zeros(max(steps, 1))
+    rest = u.copy()
+    for k in range(steps):
+        factor = scale * rest[k]
+        quotient[k] = factor
+        for i in range(len(v)):
+            rest[k + i] -= factor * v[i]
+    first = 0
+    while first < len(rest) - 1 and abs(rest[first]) <= 1e-8:
+        first += 1
+    return (quotient, rest[first:].copy())
+
+
+def poly(seq_of_zeros: Array[f64, 1]) -> Array[f64, 1]:
+    """`Array.poly(zeros)`: the coefficients of the polynomial that is 0 at each of `zeros`, highest
+    power first and 1, as `numpy.poly`: `Array.roots` the other way round."""
+    result = Array([1.0])
+    for zero in seq_of_zeros:
+        result = convolve(result, Array([1.0, -zero]))
+    return result
+
+
+def poly_complex(seq_of_zeros: Array[complex128, 1]) -> Array[complex128, 1]:
+    """`poly` of complex numbers, such as those `Array.roots` gives."""
+    result = Array([complex(1.0, 0.0)])
+    for zero in seq_of_zeros:
+        result = convolve(result, Array([complex(1.0, 0.0), -zero]))
+    return result

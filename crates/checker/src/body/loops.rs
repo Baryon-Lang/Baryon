@@ -13,7 +13,7 @@
 //!   |
 //! 2 |     for v in values:
 //!   |              ------ the loop goes over `values` here
-//!   = note: loop over the indices instead: `for i in range(len(values)):`
+//!   = note: loop over a copy instead: `for v in values.copy():`
 //! ```
 
 use super::Body;
@@ -36,6 +36,9 @@ pub(super) struct Loop {
     /// `v` in `for v in names:`, `name` in `for name, mass in species:`, each with its `Name`
     /// node in the target, where its borrow ends.
     pub(super) elements: Vec<(NodeId, NodeId)>,
+    /// Those of them that hold a character of a `str`, which keeping copies (the
+    /// `loop_characters` module).
+    pub(super) characters: Vec<NodeId>,
 }
 
 impl<'db> Body<'db> {
@@ -86,6 +89,7 @@ impl<'db> Body<'db> {
                 collections: collections.clone(),
                 iterator: iterator.unwrap_or(statement),
                 elements: borrowed.clone(),
+                characters: body.loop_characters(target, iterator),
             });
             let falls = body.block(statement, Role::Body);
             if falls {
@@ -207,6 +211,7 @@ impl<'db> Body<'db> {
                 collections: collections.clone(),
                 iterator: iterator.unwrap_or(clause),
                 elements: borrowed,
+                characters: body.loop_characters(target, iterator),
             });
             let conditions: Vec<NodeId> =
                 body.tree.children_with(clause, Role::Condition).collect();
@@ -305,13 +310,13 @@ impl<'db> Body<'db> {
                     borrowed.push((binding, target));
                 }
             }
-            (SyntaxKind::Tuple, TypeKind::Tuple(items)) => {
+            (SyntaxKind::Tuple | SyntaxKind::List, TypeKind::Tuple(items)) => {
                 let parts: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
                 for (part, &item) in parts.into_iter().zip(items) {
                     self.borrowed_parts(part, item, borrowed);
                 }
             }
-            (SyntaxKind::Tuple, &TypeKind::List(element)) => {
+            (SyntaxKind::Tuple | SyntaxKind::List, &TypeKind::List(element)) => {
                 for part in self.tree.children_with(target, Role::Item) {
                     self.borrowed_parts(part, element, borrowed);
                 }
@@ -377,12 +382,13 @@ impl<'db> Body<'db> {
             .with_note(if verb == "moved" {
                 let moved = self.tree.text(node, self.text);
                 let part = if node == root { "element" } else { "value" };
-                format!("to keep the {part}, keep a copy: `{moved}.copy()`")
+                let copy = self.line_with(node, &format!("{moved}.copy()"));
+                format!("to keep the {part}, keep a copy: `{copy}`")
             } else if self.place_root(collection).is_none() {
                 format!("work on a copy: `{name}.copy()`")
             } else {
                 format!(
-                    "work on a copy, `{name}.copy()`, or loop over the indices to change the element: `for i in range(len({collection_name})):`"
+                    "work on a copy, `{name}.copy()`, or, to change the element, loop over the indices, `for i in range(len({collection_name})):`, and use `{collection_name}[i]`"
                 )
             })
         } else {
@@ -394,9 +400,7 @@ impl<'db> Body<'db> {
                 self.tree.span(collection),
                 format!("the loop goes over `{collection_name}` here"),
             )
-            .with_note(if self.is_dict(collection) {
-                format!("loop over a copy instead: `for k in {collection_name}.copy():`")
-            } else if self
+            .with_note(if self
                 .typed
                 .expression(collection)
                 .is_some_and(|ty| self.dunder_method(ty, "__next__").is_some())
@@ -408,8 +412,16 @@ impl<'db> Body<'db> {
                 format!(
                     "read the lines first, then loop over them: `for line in {collection_name}.readlines():`"
                 )
-            } else {
+            } else if self.tree.kind(node) == SyntaxKind::Subscript && self.has_indices(collection) {
                 format!("loop over the indices instead: `for i in range(len({collection_name})):`")
+            } else {
+                // `xs.remove(x)` or `xs.append(x)`: indices would run past the end of a list
+                // that shrinks, and a dict has none.
+                let copy = format!("{collection_name}.copy()");
+                format!(
+                    "loop over a copy instead: `{}`",
+                    self.line_with(collection, &copy)
+                )
             })
         };
         self.lowerer.diagnostics.push(diagnostic);
@@ -433,6 +445,7 @@ impl<'db> Body<'db> {
                 collections: collections.to_vec(),
                 iterator,
                 elements: Vec::new(),
+                characters: Vec::new(),
             });
         }
         self.bind(target, element, None);
@@ -446,7 +459,7 @@ impl<'db> Body<'db> {
     pub(super) fn stores_into_place(&self, target: NodeId) -> bool {
         match self.tree.kind(target) {
             SyntaxKind::Name => false,
-            SyntaxKind::Tuple => self
+            SyntaxKind::Tuple | SyntaxKind::List => self
                 .tree
                 .children_with(target, Role::Item)
                 .any(|item| self.stores_into_place(item)),
@@ -468,11 +481,12 @@ impl<'db> Body<'db> {
         )
     }
 
-    /// Whether the expression `node` was typed as a `dict`, whose loops have no indices.
-    fn is_dict(&self, node: NodeId) -> bool {
+    /// Whether the expression `node` was typed as a list or an array, whose elements a loop can
+    /// also reach by index; a `dict` has keys instead.
+    fn has_indices(&self, node: NodeId) -> bool {
         matches!(
             self.typed.expression(node).map(|ty| ty.kind(self.db)),
-            Some(TypeKind::Dict { .. })
+            Some(TypeKind::List(_) | TypeKind::Array { .. } | TypeKind::Fixed { .. })
         )
     }
 

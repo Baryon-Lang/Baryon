@@ -10,9 +10,12 @@ arithmetic-geometric mean with descending Landen transformations. The parameter 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import asin, asinh, atan, copysign, cos, cosh, exp, fmod, inf, isinf, isnan, log, nan, pi
-from math import sin, sqrt, tanh
+from math import asin, asinh, atan, atan2, copysign, cos, cosh, exp, floor, fma, fmod, inf, isinf
+from math import isnan, log, nan, pi, sin, sqrt, tanh
 from special_carlson import carlson_rd, carlson_rf, carlson_rg
+
+_ONE_OVER_PI: Final = 0.3183098861837907  # 1/π, rounded to f64
+_ONE_OVER_PI_LOW: Final = -1.9678676675182486e-17  # 1/π minus `_ONE_OVER_PI`
 
 
 def _k_fitted(x: f64, fall: f64) -> f64:
@@ -75,6 +78,7 @@ def _e_fitted(x: f64, fall: f64) -> f64:
     return (p_even + x * p_odd) + fall * (q_even + x * q_odd)
 
 
+@elementwise
 def ellipk(m: f64) -> f64:
     """The complete elliptic integral of the first kind,
     K(m) = ∫₀^(π/2) dθ / √(1 − m sin²θ) = R_F(0, 1 − m, 1), as `scipy.special.ellipk`: ∞ at
@@ -95,6 +99,7 @@ def ellipk(m: f64) -> f64:
     return ellipkm1(1.0 - m)
 
 
+@elementwise
 def ellipkm1(p: f64) -> f64:
     """K(1 − p), the complete elliptic integral of the first kind at m = 1 − `p`, as
     `scipy.special.ellipkm1`: for `p` near 0, where 1 − p would lose the digits of `p`. ∞ at 0,
@@ -118,6 +123,7 @@ def ellipkm1(p: f64) -> f64:
     return _k_fitted(p, -log(p))
 
 
+@elementwise
 def ellipe(m: f64) -> f64:
     """The complete elliptic integral of the second kind,
     E(m) = ∫₀^(π/2) √(1 − m sin²θ) dθ = 2 R_G(0, 1 − m, 1), as `scipy.special.ellipe`: 1 at
@@ -151,6 +157,7 @@ def _reduce(phi: f64) -> tuple[f64, f64]:
     return n, phi - n * pi
 
 
+@elementwise
 def ellipkinc(phi: f64, m: f64) -> f64:
     """The incomplete elliptic integral of the first kind,
     F(φ, m) = ∫₀^φ dθ / √(1 − m sin²θ), as `scipy.special.ellipkinc`, with `phi` = φ. Outside
@@ -192,6 +199,7 @@ def _incomplete_first(phi: f64, m: f64) -> f64:
     return s * carlson_rf(c * c, delta, 1.0)
 
 
+@elementwise
 def ellipeinc(phi: f64, m: f64) -> f64:
     """The incomplete elliptic integral of the second kind,
     E(φ, m) = ∫₀^φ √(1 − m sin²θ) dθ, as `scipy.special.ellipeinc`, with `phi` = φ. Outside
@@ -248,9 +256,10 @@ def ellipj(u: f64, m: f64) -> tuple[f64, f64, f64, f64]:
 
     From the arithmetic-geometric mean of 1 and √(1 − m), as Abramowitz and Stegun 16.4: the
     sequence cₙ₊₁ = cₙ²/(4aₙ₊₁), which never subtracts, then φ = 2ᴺ a_N u, brought back down
-    by φₙ₋₁ = (φₙ + asin(cₙ sin φₙ / aₙ))/2. dn is √(1 − m sn²) while m sn² is at most ½, and
-    cos φ₀ / cos(φ₁ − φ₀) above, where the square root would cancel. At m = 0 they are sin,
-    cos, 1 and u, and at m = 1 tanh, sech, sech and the Gudermannian function.
+    by φₙ₋₁ = (φₙ + asin(cₙ sin φₙ / aₙ))/2. Whole half periods 2K are taken off `u` first, in
+    double-double, so a large `u` keeps every digit it holds (roadmap 3.18.28). dn is
+    √(1 − m + m cn²), which never cancels. At m = 0 they are sin, cos, 1 and u, and at m = 1
+    tanh, sech, sech and the Gudermannian function.
 
     ```python
     from special import ellipj
@@ -266,31 +275,82 @@ def ellipj(u: f64, m: f64) -> tuple[f64, f64, f64, f64]:
     if m == 1.0:
         sech = 1.0 / cosh(u)
         return tanh(u), sech, sech, 2.0 * _atan_exp(u) - pi / 2.0
-    a = Array.zeros(10, f64)
-    c = Array.zeros(10, f64)
+    if abs(u) < 1e-8:
+        # The next terms, of relative size u²/6 and u²/2, are below half a ULP.
+        return u, 1.0, 1.0, u
+    # Each step's rounding is found exactly by `fma` and carried to first order, in `mean_low` and
+    # `b_low`: 2K = π / a_N, and the half periods in a large `u` are counted with it, so an
+    # error of one ULP in a_N would move the amplitude by |u| ULP.
+    a = Fixed[f64, (10,)].zeros()
+    b = Fixed[f64, (10,)].zeros()
+    c = Fixed[f64, (10,)].zeros()
     a[0] = 1.0
-    b = sqrt(1.0 - m)
     c[0] = sqrt(m)
+    rest = 1.0 - m
+    b[0] = sqrt(rest)
+    mean_low = 0.0
+    b_low = (fma(-b[0], b[0], rest) + ((1.0 - rest) - m)) / (2.0 * b[0])
     twos = 1.0
     count = 0
-    while abs(c[count]) > 1e-17 * a[count] and count < 9:
-        mean = (a[count] + b) / 2.0
+    while c[count] > 1e-17 * a[count] and count < 9:
+        before = a[count]
+        other = b[count]
+        total = before + other
+        mean = 0.5 * total
+        product = before * other
+        root = sqrt(product)
+        missing = fma(-root, root, product) + fma(before, other, -product)
+        missing += before * b_low + other * mean_low
+        mean_low = 0.5 * (((before - total) + other) + (mean_low + b_low))
+        b_low = missing / (2.0 * root)
         c[count + 1] = c[count] * c[count] / (4.0 * mean)
-        b = sqrt(a[count] * b)
         count += 1
         a[count] = mean
+        b[count] = root
         twos *= 2.0
-    phi = twos * a[count] * u
-    previous = phi
+    # u = 2Kn + v with n whole and |v| at most K, both in units of 2K here: sn and cn change sign
+    # with each half period, dn repeats, and the amplitude gains π.
+    scaled = a[count] * _ONE_OVER_PI
+    scaled_low = fma(a[count], _ONE_OVER_PI, -scaled)
+    scaled_low += a[count] * _ONE_OVER_PI_LOW + mean_low * _ONE_OVER_PI
+    turns = scaled * u
+    low = fma(scaled, u, -turns) + scaled_low * u
+    odd = False
+    whole = 0.0
+    if abs(turns) > 0.5:
+        part = fmod(turns, 2.0)
+        near = floor(part + 0.5)
+        whole = (turns - part) + float(near)
+        odd = near % 2 != 0
+        turns = part - float(near)
+        low = fmod(low, 2.0)
+    phi = twos * pi * (turns + low)
     for i in range(count, 0, -1):
-        previous = phi
-        phi = (asin(c[i] * sin(phi) / a[i]) + phi) / 2.0
+        phi = (_landen_angle(phi, a[i], b[i], c[i]) + phi) / 2.0
     sn = sin(phi)
     cn = cos(phi)
-    lost = m * sn * sn
-    if count == 0 or lost <= 0.5:
-        return sn, cn, sqrt(1.0 - lost), phi
-    return sn, cn, cn / cos(previous - phi), phi
+    if odd:
+        sn = -sn
+        cn = -cn
+    # dn² = 1 − m sn², written as a sum that never cancels.
+    return sn, cn, sqrt(rest + m * cn * cn), phi + whole * pi
+
+
+def _landen_angle(phi: f64, a: f64, b: f64, c: f64) -> f64:
+    """asin(c sin φ / a) for a² = b² + c². Where the sine is above ½ its cosine is formed as
+    √(a² cos²φ + b² sin²φ) / a, two terms of one sign: near m = 1 the sine alone, a rounded
+    number next to 1, holds only half the digits of its angle."""
+    rise = c * sin(phi)
+    if c <= 0.01 * a:
+        # The series of asin x, whose next term, 35/1152 x⁸ of the value, is below 4e-18.
+        ratio = rise / a
+        s = ratio * ratio
+        return ratio + ratio * s * (1.0 / 6.0 + s * (0.075 + s * (5.0 / 112.0)))
+    if abs(rise) <= 0.5 * a:
+        return asin(rise / a)
+    across = a * cos(phi)
+    down = b * sin(phi)
+    return atan2(rise, sqrt(across * across + down * down))
 
 
 def _atan_exp(u: f64) -> f64:

@@ -44,12 +44,40 @@ No such file or directory
 [0 0 0 0]
 ";
 
+/// The shorter ways that layers, pasting, brushes, `threshold` and `resample` take for the commonest
+/// pictures give what the general ones give.
+#[test]
+fn shorter_ways_give_the_same_pictures() -> io::Result<()> {
+    let found = printed(
+        "images-shortcuts",
+        include_str!("../fixtures/images/shortcuts.byn"),
+        &[],
+    )?;
+    assert_eq!(found, SHORTCUTS);
+    Ok(())
+}
+
+/// What `shortcuts.byn` prints: for each mode how many of 24 layers agree, and whether the rest do.
+const SHORTCUTS: &str = "\
+L 24 True True
+LA 24 True True
+RGB 24 True True
+RGBA 24 True True
+L True
+LA True
+RGB True
+RGBA True
+True
+True
+True
+";
+
 /// Each program of the page on layers prints what the page says.
 #[test]
 fn the_page_on_layers_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-layers",
         include_str!("../../../../docs/reference/image-layers.md"),
-        2,
+        3,
     )
 }

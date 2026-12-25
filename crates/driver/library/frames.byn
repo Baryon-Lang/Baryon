@@ -16,13 +16,14 @@ of `<std>/frame_order.byn` (`ordered_flags` for a column of `bool`) puts them in
 one column, once for each column sorted by, the last one first, and `taken` copies each column
 in that order.
 
-Grouping, for `df.groupby(...).agg(...)`: the rows are sorted by the key columns, after
-`kept_rows` leaves out those with a missing key; `group_marks`, once for each key column,
-then `group_starts` find where each group starts; `group_keys` gives one row of each group
-to read its keys from; and `group_floats` or `group_integers` of `<std>/frame_groups.byn`
-reduces one column, which the compiler has converted to `f64` or `i64`, to one value for each
-group. For one key of whole numbers `run_starts` of `<std>/frame_order.byn` finds the starts, and
-`<std>/frame_sums.byn` most reductions, without sorting the rows (roadmap 3.13.28 and 3.13.31).
+Grouping, for `df.groupby(...).agg(...)`: `<std>/frame_keys.byn` makes the key columns one of
+whole numbers, and `group_firsts` of `<std>/frame_sums.byn` finds the first row of each group,
+without sorting the rows (roadmap 3.13.28 and 3.13.45), or `ordered` sorts the rows for the few
+reductions that need it. `kept_rows` leaves out the rows with a missing key, `run_starts` of
+`<std>/frame_order.byn` finds where each group starts, and `group_keys` gives one row of each
+group to read its keys from. `<std>/frame_sums.byn`, or for sorted rows `group_floats` or
+`group_integers` of `<std>/frame_groups.byn`, reduces one column, which the compiler has converted
+to `f64` or `i64`, to one value for each group.
 
 Printing, for `print(df)` and a frame in an f-string: each column is formatted with
 `float_cells`, `single_cells`, `cells` or `text_cells`, by the type of its elements, and
@@ -135,37 +136,6 @@ def kept_rows[T: Number](column: Array[T, 1], order: Array[i64, 1]) -> Array[i64
     """The positions `order` without those where `column` is NaN: a row whose key is missing
     belongs to no group, as in pandas."""
     return Array([at for at in order if column[at] == column[at]])
-
-
-def no_marks(order: Array[i64, 1]) -> Array[bool, 1]:
-    """One `False` for each row of `order`: the marks before any key column is taken in."""
-    return Array.fill((len(order),), False)
-
-
-def group_marks[T: Number](
-    column: Array[T, 1], order: Array[i64, 1], marks: Array[bool, 1]
-) -> Array[bool, 1]:
-    """`marks` with one more key column taken in: element `i` is true where row `order[i]`
-    starts a group, that is where it is the first row or its value in `column` differs from
-    that of the row before it in `order`."""
-    result = marks.copy()
-    if len(order) > 0:
-        result[0] = True
-        before = column[order[0]]
-        for at in range(1, len(order)):
-            value = column[order[at]]
-            if value != before:
-                result[at] = True
-            before = value
-    return result
-
-
-def group_starts(marks: Array[bool, 1]) -> Array[i64, 1]:
-    """Where each group starts in the sorted rows, and after the last, where the rows end:
-    one more element than there are groups, so group `g` is `starts[g]` to `starts[g + 1]`."""
-    starts = [at for at in range(len(marks)) if marks[at]]
-    starts.append(len(marks))
-    return Array(starts)
 
 
 def group_keys(order: Array[i64, 1], starts: Array[i64, 1]) -> Array[i64, 1]:
@@ -293,13 +263,22 @@ def cells[T: Copy](column: Array[T, 1], whole: bool) -> list[str]:
     return [_signed(f"{column[row]}") for row in shown(len(column), whole)]
 
 
+def _one_line(text: str) -> str:
+    """`text` with each tab, line feed and carriage return written as `\\t`, `\\n` and `\\r`, as
+    pandas writes them, so that a text always stays on one line of the table and in its
+    column."""
+    return text.replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
+
+
 def _text_cell(text: str, whole: bool) -> str:
-    """One cell of a column of `str`: a space and the text or, when that is longer than 50
-    characters, which is where pandas cuts a cell (`display.max_colwidth`), a space, the
-    first 46 characters and `...`. Nothing is cut when `whole`."""
-    if not whole and len(text) > 49:
-        return " " + text[0:46] + "..."
-    return " " + text
+    """One cell of a column of `str`: a space and the text as `_one_line` writes it or, when
+    that is longer than 50 characters, which is where pandas cuts a cell
+    (`display.max_colwidth`), a space, the first 46 characters and `...`. Nothing is cut
+    when `whole`."""
+    line = _one_line(text)
+    if not whole and len(line) > 49:
+        return " " + line[0:46] + "..."
+    return " " + line
 
 
 def text_cells(column: Array[str, 1], whole: bool) -> list[str]:
@@ -388,24 +367,28 @@ def frame_text(
     each column's cells, from `float_cells`, `single_cells`, `cells` or `text_cells`, and
     `text` says which columns hold `str`.
 
-    The table is laid out whole first. While it is wider than 79 characters, the column in
-    the middle is taken out, the row numbers counting as a column. If any column went, the
-    table is laid out again with the same number of columns from each end of the frame, at
-    least one from each, and `...` between them. When `whole`, as `to_string` asks, every column
-    is written however wide the table is.
+    The table is laid out whole first. When it is wider than 79 characters, columns are taken
+    out of the middle, the row numbers counting as a column, until the rest fit beside `...`. If
+    any column went, the table is laid out again with the same number of columns from each end
+    of the frame, at least one from each, and `...` between them. When `whole`, as
+    `to_string` asks, every column is written however wide the table is.
     """
     if count == 0:
         return "Empty DataFrame\nColumns: [" + ", ".join(names) + "]\nIndex: []"
+    headings = [_one_line(name) for name in names]
     lines = 1
     for unit in units:
         if unit != "":
             lines = 2
     every = [column for column in range(len(names))]
-    table = _table(names, units, lines, columns, text, every, -1, count, whole)
+    table = _table(headings, units, lines, columns, text, every, -1, count, whole)
     widths = [len(column[0]) for column in table]
     excess = len(widths) - 80
     for width in widths:
         excess += width
+    if excess > 0:
+        # Room for the column of `...` that goes in, as pandas 3 leaves it.
+        excess += 5
     while not whole and excess > 0 and len(widths) > 1:
         # The middle as Python's `round(n / 2)` gives it: a half rounds to the even number.
         middle = len(widths) // 2
@@ -420,7 +403,7 @@ def frame_text(
         picked = [column for column in range(half)]
         for column in range(len(names) - half, len(names)):
             picked.append(column)
-        table = _table(names, units, lines, columns, text, picked, half, count, whole)
+        table = _table(headings, units, lines, columns, text, picked, half, count, whole)
     written: list[str] = []
     for row in range(len(table[0])):
         written.append(" ".join([column[row].copy() for column in table]))

@@ -5,12 +5,14 @@ it. A program cannot import this file."""
 from math import ceil, floor, inf, isfinite
 
 from images import Image
-from images.layers import Blend, with_layer
+from images.layers import Blend
 from images.selections import Selection
+from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
 from images_brushes_dabs import Dab, Tip
 from images_brushes_strokes import Dynamic, Touch
 from images_linear import divided, light_of, multiplied, of_light
+from images_mixed import How, mixed
 from images_modes import channels_in, depth_in, mode_name
 from images_named import color_of
 from images_paths_curves import FARTHEST, Curve, check_place, flattened
@@ -47,15 +49,17 @@ def painted(
     width, height = stroke.size
     if width != image.width or height != image.height:
         raise ValueError("images and selection do not match")
-    mask = stroke.to_array()
-    box = box_of(mask)
+    paint = Array.zeros((1, 1, 4), f32)
+    for k in range(4):
+        paint[0, 0, k] = f32(samples[k] / 255.0)
+    how = How(False, mode, usual_composite(mode), opacity)
+    if image.mode.startswith("RGB"):
+        # `mixed` leaves alone what the stroke does not reach, so there is nothing to cut out.
+        return mixed(image, Image._of(paint), stroke._mask, how)
+    box = box_of(stroke._mask)
     if box[2] == 0:
         return image.copy()
-    layer = Array.zeros((box[3] - box[1], box[2] - box[0], 4), f32)
-    for k in range(4):
-        layer[:, :, k] = f32(samples[k] / 255.0)
-    stroked = Selection.from_array(part_of(mask, box))
-    part = with_layer(image.crop(box), Image.fromarray(layer), mode, opacity, stroked)
+    part = mixed(image.crop(box), Image._of(paint), part_of(stroke._mask, box), how)
     return put_back(image, part, box)
 
 
@@ -74,7 +78,7 @@ def cleared(image: Image, stroke: Selection) -> Raises[Image, ValueError]:
     for row in prange(samples.shape[0]):
         for column in range(columns):
             samples[row, column, 3] *= f32(1.0) - mask[row, column]
-    return put_back(image.convert(mode), Image.fromarray(samples), box)
+    return put_back(image.convert(mode), Image._of(samples), box)
 
 
 def smudged(

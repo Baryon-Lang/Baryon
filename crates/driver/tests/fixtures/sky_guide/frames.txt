@@ -1,0 +1,35 @@
+<ICRS Frame> <Galactic Frame> <Supergalactic Frame> <LSRK Frame> <LSRD Frame> <LSR Frame (v_bary=(11.1, 12.24, 7.25) km / s)>
+<FK5 Frame (equinox=J2000.000)> <FK5 Frame (equinox=J1975.000)> <FK5 Frame (equinox=J2025.500)> <FK5 Frame (equinox=B1975.000)>
+<FK5 Frame (equinox=J1975.000)> <FK5 Frame (equinox=1975-01-01 00:00:00.000)>
+<FK4 Frame (equinox=B1950.000, obstime=B1950.000)> <FK4 Frame (equinox=B1975.000, obstime=B1975.000)> <FK4 Frame (equinox=J1975.000, obstime=J1975.000)> <FK4 Frame (equinox=B1950.000, obstime=2025-01-15 08:00:00.000)>
+<FK4NoETerms Frame (equinox=B1950.000, obstime=B1950.000)> <FK4NoETerms Frame (equinox=B1950.000, obstime=2025-01-15 08:00:00.000)>
+<BarycentricMeanEcliptic Frame (equinox=J2000.000)> <BarycentricTrueEcliptic Frame (equinox=J1975.000)>
+<HCRS Frame (obstime=J2000.000)> <HCRS Frame (obstime=2025-01-15 08:00:00.000)>
+<HeliocentricMeanEcliptic Frame (equinox=J2000.000, obstime=J2000.000)> <HeliocentricTrueEcliptic Frame (equinox=J2010.000, obstime=2025-01-15 08:00:00.000)>
+<GeocentricMeanEcliptic Frame (equinox=J2000.000, obstime=2025-01-15 08:00:00.000)> <GeocentricTrueEcliptic Frame (equinox=J2025.000, obstime=J2000.000)>
+<PrecessedGeocentric Frame (equinox=J2000.000, obstime=J2000.000, obsgeoloc=(0., 0., 0.) m, obsgeovel=(0., 0., 0.) m / s)> <PrecessedGeocentric Frame (equinox=J2025.000, obstime=2025-01-15 08:00:00.000, obsgeoloc=(0., 0., 0.) m, obsgeovel=(0., 0., 0.) m / s)>
+<GCRS Frame (obstime=2025-01-15 08:00:00.000, obsgeoloc=(0., 0., 0.) m, obsgeovel=(0., 0., 0.) m / s)> <CIRS Frame (obstime=2025-01-15 08:00:00.000, location=(0.0, 0.0, 0.0) km)> <ITRS Frame (obstime=2025-01-15 08:00:00.000, location=(0.0, 0.0, 0.0) km)>
+<TETE Frame (obstime=2025-01-15 08:00:00.000, location=(0.0, 0.0, 0.0) km)> <TETE Frame (obstime=2025-01-15 08:00:00.000, location=(1820109.6236794537, -5208342.630580762, -3194820.8811229155) m)> <TEME Frame (obstime=2025-01-15 08:00:00.000)>
+<AltAz Frame (obstime=2025-01-15 08:00:00.000, location=(1820109.6236794537, -5208342.630580762, -3194820.8811229155) m, pressure=0.0 hPa, temperature=0.0 deg_C, relative_humidity=0.0, obswl=1.0 micron)>
+<HADec Frame (obstime=2025-01-15 08:00:00.000, location=(1820109.6236794537, -5208342.630580762, -3194820.8811229155) m, pressure=0.0 hPa, temperature=0.0 deg_C, relative_humidity=0.0, obswl=1.0 micron)>
+<AltAz Frame (obstime=2025-01-15 08:00:00.000, location=(1820109.6236794537, -5208342.630580762, -3194820.8811229155) m, pressure=750.0 hPa, temperature=8.5 deg_C, relative_humidity=0.25, obswl=0.55 micron)>
+<AltAz Frame (obstime=['2025-01-15 08:00:00.000' '2025-01-16 08:00:00.000'], location=(1820109.6236794537, -5208342.630580762, -3194820.8811229155) m, pressure=0.0 hPa, temperature=0.0 deg_C, relative_humidity=0.0, obswl=1.0 micron)> <GCRS Frame (obstime=['2025-01-15 08:00:00.000' '2025-01-16 08:00:00.000'], obsgeoloc=(0., 0., 0.) m, obsgeovel=(0., 0., 0.) m / s)> <TEME Frame (obstime=['2025-01-15 08:00:00.000' '2025-01-16 08:00:00.000'])>
+<Galactocentric Frame (galcen_coord=<ICRS Coordinate: (ra, dec) in deg
+    (266.4051, -28.936175)>, galcen_distance=8.122 kpc, galcen_v_sun=(12.9, 245.6, 7.78) km / s, z_sun=20.8 pc, roll=0.0 deg)>
+<Galactocentric Frame (galcen_coord=<ICRS Coordinate: (ra, dec) in deg
+    (1., 2.)>, galcen_distance=8.0 kpc, galcen_v_sun=(12.9, 245.6, 7.78) km / s, z_sun=25.0 pc, roll=5.729577951308233 deg)>
+<SkyOffsetICRS Frame (rotation=0.0 deg, origin=<ICRS Coordinate: (ra, dec) in deg
+    (1., 2.)>)> <SkyOffsetICRS Frame (rotation=0.5 deg, origin=<ICRS Coordinate: (ra, dec) in deg
+    (1., 2.)>)>
+<SkyOffsetFK5 Frame (equinox=J2000.000, rotation=0.0 deg, origin=<FK5 Coordinate (equinox=J1975.000): (ra, dec, distance) in (deg, deg, pc)
+    (10., -20.5, 3.)
+ (pm_ra_cosdec, pm_dec) in mas / yr
+    (1., 2.)>)>
+<SkyOffsetGalactic Frame (rotation=0.0 deg, origin=<Galactic Coordinate: (l, b) in deg
+    (99.63785528, -58.70969293)>)> <SkyOffsetFK4 Frame (equinox=B1950.000, obstime=B1950.000, rotation=0.0 deg, origin=<FK4 Coordinate (equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (0.35921262, 1.72161104)>)>
+<SkyOffsetAltAz Frame (obstime=None, location=None, pressure=0.0 hPa, temperature=0.0 deg_C, relative_humidity=0.0, obswl=1.0 micron, rotation=0.0 deg, origin=<AltAz Coordinate (obstime=2025-01-15 08:00:00.000, location=(1820109.6236794537, -5208342.630580762, -3194820.8811229155) m, pressure=0.0 hPa, temperature=0.0 deg_C, relative_humidity=0.0, obswl=1.0 micron): (az, alt) in deg
+    (213.09683274, -57.59295582)>)>
+<FK5 Frame (equinox=J1975.000)> [<FK5 Frame (equinox=J1975.000)>] <FK5 Frame (equinox=J1975.000)> <FK5 Frame (equinox=J1975.000)>
+J1975.000 B1975.000 tt
+<Time object: scale='tt' format='jyear_str' value=J2000.000>

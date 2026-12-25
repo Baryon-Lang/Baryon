@@ -70,15 +70,15 @@ This prints:
 | `circmean(data, weights=None)` | The mean direction, −π to π |
 | `circvar(data, weights=None)` | 1 minus the mean resultant length R, from 0 for equal angles to 1 |
 | `circstd(data, weights=None, method="angular")` | `sqrt(2 (1 − R))`, or `sqrt(−2 ln R)` for `"circular"` |
-| `circmoment(data, p=1.0, centered=False, weights=None)` | The `p`th moment's direction and length, about the mean direction when `centered` |
+| `circmoment(data, p=1.0, centered=False, *, weights=None)` | The `p`th moment's direction and length, about the mean direction when `centered` |
 | `circcorrcoef(alpha, beta, weights_alpha=None, weights_beta=None)` | The circular correlation coefficient of paired angles |
 | `rayleightest(data, weights=None)` | The Rayleigh test's p-value against one mean direction |
-| `vtest(data, mu=0.0, weights=None)` | The V test's p-value against the known direction `mu` |
+| `vtest(data, mu=0.0, *, weights=None)` | The V test's p-value against the known direction `mu` |
 | `vonmisesmle(data, weights=None)` | The von Mises fit's mean direction and concentration κ |
 | `kuiper(data)`, `kuiper(data, cdf)` | Kuiper's D and its false positive probability, against the uniform distribution on 0 to 1 or the distribution function `cdf` |
 | `kuiper_two(data1, data2)` | Kuiper's D between two samples and its probability |
 | `kuiper_false_positive_probability(D, N)` | The chance of a Kuiper statistic at least `D` from `N` points |
-| `bootstrap(data, bootnum=100, samples=None, bootfunc=..., seed=None)` | `bootnum` resampled arrays, one to a row, or, with `bootfunc`, its value on each |
+| `bootstrap(data, bootnum=100, samples=None, *, bootfunc=..., seed=None)` | `bootnum` resampled arrays, one to a row, or, with `bootfunc`, its value on each |
 | `jackknife_resampling(data)` | The `n` samples that leave out one measurement each, one to a row |
 | `jackknife_stats(data, statistic, confidence_level=0.95)` | The bias-corrected estimate, the bias, the standard error and the interval [lower, upper] |
 | `binom_conf_interval(k, n, confidence_level=0.68269, interval="wilson")` | The interval of the success probability: `"wilson"`, `"wald"`, `"jeffreys"` or `"flat"` |
@@ -124,6 +124,8 @@ This prints:
   2e-12 relative (8.2e-13 seen over 30 cases). AstroPy fails with "math domain error" for no counts
   or no background; Baryon takes 0⁰ as 1 there and gives the paper's interval, [0, −ln(1 − CL)] for
   no counts. The counts, background and confidence level are single numbers here, not arrays.
+- **The Kraft, Burrows and Nousek interval of one number** is the two ends, `[1.2, 9.8]`, as the
+  other intervals give them. AstroPy gives this one alone as two rows of one number each.
 - **`bootstrap`** draws from Baryon's `Philox` generator, which `seed=` sets, where AstroPy
   draws from NumPy's global generator: the samples are as random, not the same numbers.
   `bootfunc` gives one number, and the data are one-dimensional.

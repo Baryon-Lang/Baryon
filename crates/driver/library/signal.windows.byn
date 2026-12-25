@@ -1,0 +1,13 @@
+"""The `signal.windows` module: windows for spectra and filters, with `scipy.signal.windows`' names
+(decision 0115, roadmap 3.36.2). This file re-exports `signal_windows.byn` (decision 0062).
+"""
+
+from signal_windows import barthann as barthann, bartlett as bartlett, blackman as blackman
+from signal_windows import blackmanharris as blackmanharris, bohman as bohman, boxcar as boxcar
+from signal_windows import chebwin as chebwin, cosine as cosine, exponential as exponential
+from signal_windows import flattop as flattop, gaussian as gaussian
+from signal_windows import general_cosine as general_cosine, general_gaussian as general_gaussian
+from signal_windows import general_hamming as general_hamming, get_window as get_window
+from signal_windows import hamming as hamming, hann as hann, kaiser as kaiser, lanczos as lanczos
+from signal_windows import nuttall as nuttall, parzen as parzen, taylor as taylor, triang as triang
+from signal_windows import tukey as tukey

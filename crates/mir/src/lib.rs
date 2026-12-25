@@ -22,7 +22,8 @@
 //! - **Views**: a slice of an array is a place ending in a [`Slice`](Projection::Slice) step,
 //!   and `a.T` and `a.reshape(shape)` end in a [`Transpose`](Projection::Transpose) or
 //!   [`Reshape`](Projection::Reshape) step, never a value, because a view is a borrow and
-//!   cannot be bound to a name (language reference, "Slices").
+//!   cannot be bound to a name (language reference, "Slices"). An array nobody else holds may
+//!   instead move into a new shape, a [`Reshaped`](Rvalue::Reshaped) value that owns its memory.
 //! - **Errors**: a call to a function that can fail has an [`ErrorEdge`]; a body fails with
 //!   [`Raise`](TerminatorKind::Raise) (decision 0005).
 //! - **Argument modes**: each call [`Argument`] is a read-only borrow, an `InOut` borrow or an

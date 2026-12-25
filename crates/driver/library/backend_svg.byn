@@ -10,15 +10,18 @@ piece to a `RendererSVG`; `tostring` then gives the file's text. `RendererSVG` h
 take too, so `byplot` lays a figure out once for every format.
 """
 
-from backend_bases import RendererBase
-from font import approximate_width, is_math_label, math_layout
+from backend_bases import RendererBase, turned
+from font import UNITS, Font, approximate_width, curves, empty_font, load
 from math import isfinite
+from markers import corners
+from mathtext import Reader, is_math, line_box, plain_text, reader
+from mathtext_layout import Formula
 from png import encode
 
 
 class RendererSVG(Struct, RendererBase):
     """An SVG drawing `width` by `height` points, built up one call at a time, as matplotlib's
-    `RendererSVG`. Make one with no elements and no clip yet, `RendererSVG(460.8, 345.6, [], 0)`.
+    `RendererSVG`. Make one with `renderer_svg`.
 
     Every coordinate is in points from the top left corner, y growing downwards, as SVG has it.
     Each call adds one element, so the cost is linear in what is drawn: about 15 bytes a point
@@ -29,6 +32,8 @@ class RendererSVG(Struct, RendererBase):
     height: f64  # the drawing's height in points
     elements: list[str]  # the SVG elements drawn so far, in order
     clips: int  # how many clip rectangles `set_clip` has set; the last one is in force
+    font: Font  # DejaVu Sans, read when the first formula is drawn
+    formulas: Reader  # what reads the formulas in labels
 
     def set_clip(self: InOut[Self], x: f64, y: f64, width: f64, height: f64) -> None:
         """Sets the rectangle that the drawing calls clip to when asked: the axes, so data outside
@@ -117,27 +122,39 @@ class RendererSVG(Struct, RendererBase):
         edgewidth: f64,
         opacity: f64,
         clip: bool,
+        colors: list[str],
     ) -> None:
         """Draws the marker `marker` centred on each finite point, `size` points across, filled
         and edged in `color` with an edge `edgewidth` wide, as matplotlib's markers are:
         `"o"` a circle, `"."` a circle half as big, `"s"` a square, `"^"` and `"v"` triangles
-        pointing up and down, `"D"` a diamond, `"+"` and `"x"` crosses, and `"_"` and `"|"`
-        lines across and up, which are edge only.
+        pointing up and down, as `"<"` and `">"` do left and right, `"D"` the square on a
+        corner, `"*"` a star, `"+"` and `"x"` crosses, and `"_"` and `"|"` lines across and up,
+        which are edge only.
         Each is `opacity` from 0 to 1 opaque, its edge and its fill together, where matplotlib's
         edge darkens the fill under it.
         The marker is defined once and placed at each point, so a point costs one short element.
+        With `colors`, one for each point, each marker takes its own instead of `color`, which
+        its element then holds.
         """
         cut = _clip(clip, self.clips)  # the clip attribute, if any
         name = f"marker{len(self.elements)}"
         shade = f' opacity="{opacity}"' if opacity < 1.0 else ""
+        paint = f'fill="{color}" stroke="{color}" ' if len(colors) == 0 else ""
+        # Round joins, so that a star's points are not drawn out.
+        join = ' stroke-linejoin="round"' if marker == "*" else ""
         self.elements.append(
-            f'<defs><path id="{name}" d="{_marker_path(marker, size)}" fill="{color}" '
-            + f'stroke="{color}" stroke-width="{edgewidth}"{shade}/></defs>'
+            f'<defs><path id="{name}" d="{_marker_path(marker, size)}" {paint}'
+            + f'stroke-width="{edgewidth}"{join}{shade}/></defs>'
         )
         group: list[str] = [f"<g{cut}>"]
         for i in range(len(x)):
             if isfinite(x[i]) and isfinite(y[i]):
-                group.append(f'<use href="#{name}" x="{_number(x[i])}" y="{_number(y[i])}"/>')
+                if len(colors) == 0:
+                    group.append(f'<use href="#{name}" x="{_number(x[i])}" y="{_number(y[i])}"/>')
+                    continue
+                place = f'x="{_number(x[i])}" y="{_number(y[i])}"'
+                own = f'fill="{colors[i]}" stroke="{colors[i]}"'
+                group.append(f'<use href="#{name}" {place} {own}/>')
         group.append("</g>")
         self.elements.append("".join(group))
 
@@ -197,30 +214,32 @@ class RendererSVG(Struct, RendererBase):
         )
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,
     ) -> None:
         """Writes `text` with its baseline at `(x, y)`, `size` points tall in DejaVu Sans,
-        anchored at `anchor`: `"start"`, `"middle"` or `"end"`. `rotate` turns it to read
-        upwards, as a y label does. XML's special characters are escaped, so any text is safe.
-        `color` is `"#rrggbb"`.
-        A label `ticker.LogFormatterSciNotation` writes, `$\\mathdefault{2\\times10^{3}}$`, is
-        drawn as matplotlib's mathtext draws it, with the exponent raised and smaller; it is
-        never turned.
+        anchored at `anchor`: `"start"`, `"middle"` or `"end"`, and turned about that place
+        by `angle` degrees anticlockwise: 90 for a y label. XML's special characters are escaped, so
+        any text is safe. `color` is `"#rrggbb"`.
+        A formula, `$10^{-17}$`, is written letter by letter where `mathtext` puts it, still as text
+        a reader can search, but for the large signs and stretched brackets, which are outlines.
         """
-        if is_math_label(text):
-            self._draw_math(x, y, text, size, anchor, color)
+        if is_math(text):
+            self._formula(self._lay_out(text, size), x, y, anchor, angle, color)
             return
+        shown = plain_text(text)
         place = f'x="{_number(x)}" y="{_number(y)}"'
-        if rotate:
-            place = f'transform="translate({_number(x)} {_number(y)}) rotate(-90)"'
+        if angle != 0.0:
+            place = f'transform="translate({_number(x)} {_number(y)}) rotate({-angle:g})"'
         self.elements.append(
             f'<text {place} font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
             + f'sans-serif" font-size="{size}" text-anchor="{anchor}" fill="{color}">'
-            + f"{_escape(text)}</text>"
+            + f"{_escape(shown)}</text>"
         )
 
-    def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
+    def get_text_width_height_descent(
+        self: InOut[Self], text: str, size: f64
+    ) -> tuple[f64, f64, f64]:
         """About how wide `text` is in DejaVu Sans at `size` points, how tall a line of it is,
         and how far its layout box reaches below the baseline, as matplotlib's renderers report
         them. The viewer draws the text, so the width is estimated from DejaVu Sans's widths
@@ -229,39 +248,81 @@ class RendererSVG(Struct, RendererBase):
         matplotlib's layout box for one line, which since matplotlib 3.11 is never smaller than
         the font's typographic ascent and descent: 1556 and 492 of DejaVu Sans's 2048 units, so
         0.7598 of the size above the baseline and 0.2402 below it, a line one size tall. A
-        mathtext label's box is matplotlib's for one with an exponent: 0.854 of the size above
-        the baseline and 0.322 below it.
+        formula is laid out, and its box is as tall and deep as it is.
         """
-        if is_math_label(text):
-            return (math_layout(text, size)[4], 1.1762 * size, 0.3224 * size)
-        return (approximate_width(text) * size, size, 492.0 / 2048.0 * size)
+        if is_math(text):
+            return line_box(self._lay_out(text, size), size)
+        shown = plain_text(text)
+        return (approximate_width(shown) * size, size, 492.0 / 2048.0 * size)
 
-    def _draw_math(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, color: str
+    def _lay_out(self: InOut[Self], text: str, size: f64) -> Formula:
+        """The line `text`, with its formulas, laid out by the font's own widths."""
+        if len(self.font.glyphs) == 0:
+            self.font = load()
+        return self.formulas.lay_out(text, size, self.font)
+
+    def _formula(
+        self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, angle: f64, color: str
     ) -> None:
-        """Draws the mathtext label `text` as `draw_text` describes, each piece placed where
-        matplotlib's mathtext puts it, so the viewer's own spacing cannot move it."""
-        coefficient, exponent, at_ten, at_exponent, width = math_layout(text, size)
-        left = x
-        if anchor == "middle":
-            left = x - 0.5 * width
-        elif anchor == "end":
-            left = x - width
-        raised = y - 0.413 * size
-        pieces = ""
-        if coefficient != "":
-            times = left + (approximate_width(coefficient) + 0.1948) * size
-            pieces = (
-                f'<tspan x="{_number(left)}" y="{_number(y)}">{coefficient}</tspan>'
-                + f'<tspan x="{_number(times)}" y="{_number(y)}">\u00d7</tspan>'
-            )
-        self.elements.append(
-            f'<text font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
-            + f'sans-serif" font-size="{size}" fill="{color}">{pieces}'
-            + f'<tspan x="{_number(left + at_ten)}" y="{_number(y)}">10</tspan>'
-            + f'<tspan x="{_number(left + at_exponent)}" y="{_number(raised)}" '
-            + f'font-size="{0.7 * size:.1f}">{exponent}</tspan></text>'
+        """Draws `line` as `draw_text` describes: one text element, from whose origin, the left end
+        of the baseline, each run of letters has its place, then the outlines and rules if any."""
+        shift = _shift(anchor, line.width)
+        turn = turned(angle)
+        left = x + turn.across(-shift, 0.0)
+        base = y + turn.down(-shift, 0.0)
+        spin = f" rotate({-angle:g})" if angle != 0.0 else ""
+        start = f'transform="translate({_number(left)} {_number(base)}){spin}" fill="{color}"'
+        text = (
+            f'<text {start} font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
+            + 'sans-serif">'
         )
+        shapes = ""
+        spaced = True  # a space at the start of an element, or after another, is dropped
+        k = 0
+        while k < len(line.x):
+            if spaced and line.letters[k] == " ":
+                k += 1
+                continue
+            math = line.math[k]
+            size = line.size[k]
+            if line.tall[k] != 1.0 or "∑∏∫∮".find(line.letters[k]) >= 0:
+                scale = size / UNITS
+                place = f"translate({_number(line.x[k])} {_number(0.0 - line.y[k])})"
+                grow = f"scale({scale:.6f} {-scale * line.tall[k]:.6f})"
+                glyph = curves((self.formulas.math if math else self.font).glyphs[line.places[k]])
+                shapes += f'<path transform="{place} {grow}" d="{_outline(glyph)}"/>'
+                k += 1
+                continue
+            style = ' font-style="italic"' if math and _is_letter(line.letters[k]) else ""
+            run = ""
+            first = k
+            pen = line.x[k]
+            while (
+                k < len(line.x)
+                and line.math[k] == math
+                and line.size[k] == size
+                and line.y[k] == line.y[first]
+                and line.tall[k] == 1.0
+                and _is_letter(line.letters[k]) == _is_letter(line.letters[first])
+                and abs(line.x[k] - pen) < 0.05 * size
+            ):
+                run += _escape(line.letters[k])
+                spaced = line.letters[k] == " "
+                place_of = line.places[k]
+                wide = (self.formulas.math if math else self.font).glyphs[place_of].advance
+                pen = line.x[k] + wide / UNITS * size
+                k += 1
+            at = f'x="{_number(line.x[first])}" y="{_number(0.0 - line.y[first])}"'
+            text += f'<tspan {at} font-size="{_number(size)}"{style}>{run}</tspan>'
+        for k in range(0, len(line.rules), 4):
+            top = 0.0 - line.rules[k + 1] - line.rules[k + 3]
+            shapes += (
+                f'<rect x="{_number(line.rules[k])}" y="{_number(top)}" '
+                + f'width="{_number(line.rules[k + 2])}" height="{_number(line.rules[k + 3])}"/>'
+            )
+        self.elements.append(text + "</text>")
+        if shapes != "":
+            self.elements.append(f"<g {start}>{shapes}</g>")
 
     def tostring(self: Self) -> str:
         """The whole SVG file: its header, a white background, and every element in the order
@@ -273,6 +334,42 @@ class RendererSVG(Struct, RendererBase):
             f'<rect width="{self.width}" height="{self.height}" fill="#ffffff"/>',
         ]
         return "\n".join(head) + "\n" + "\n".join(self.elements) + "\n</svg>\n"
+
+
+def renderer_svg(width: f64, height: f64) -> RendererSVG:
+    """An empty drawing `width` by `height` points."""
+    return RendererSVG(width, height, [], 0, empty_font(), reader())
+
+
+def _shift(anchor: str, width: f64) -> f64:
+    """How far left of its anchor a line `width` wide starts."""
+    return 0.5 * width if anchor == "middle" else width if anchor == "end" else 0.0
+
+
+def _is_letter(letter: str) -> bool:
+    """Whether `letter`, from the font of formulas, is one of its slanted letters: Latin, Greek or
+    `Å`, `ħ` and `ℓ`, but not a sign."""
+    return letter.isalpha() and letter != "Υ"
+
+
+def _outline(pieces: list[f64]) -> str:
+    """The outline `font.curves` gives, in the font's units, as an SVG path."""
+    path = ""
+    opening = True
+    for k in range(0, len(pieces), 6):
+        if not isfinite(pieces[k]):
+            path += "Z"
+            opening = True
+            continue
+        if opening:
+            path += f"M{pieces[k]:.1f} {pieces[k + 1]:.1f}"
+            opening = False
+        if isfinite(pieces[k + 2]):
+            path += f"Q{pieces[k + 2]:.1f} {pieces[k + 3]:.1f} "
+        else:
+            path += "L"
+        path += f"{pieces[k + 4]:.1f} {pieces[k + 5]:.1f}"
+    return path
 
 
 def _number(value: f64) -> str:
@@ -339,16 +436,18 @@ def _marker_path(marker: str, size: f64) -> str:
         return f"M0 {_number(-half)}L{_number(half)} {_number(half)}H{_number(-half)}Z"
     if marker == "v":
         return f"M0 {_number(half)}L{_number(half)} {_number(-half)}H{_number(-half)}Z"
-    if marker == "D":
-        return f"M0 {_number(-half)}L{_number(half)} 0L0 {_number(half)}L{_number(-half)} 0Z"
     if marker == "+":
         return f"M{_number(-half)} 0H{_number(half)}M0 {_number(-half)}V{_number(half)}"
     if marker == "_":
         return f"M{_number(half)} 0H{_number(-half)}"
     if marker == "|":
         return f"M0 {_number(-half)}V{_number(half)}"
-    known = marker == "x"
-    assert known, f"{marker!r} is not a marker: 'o', '.', 's', '^', 'v', 'D', '+', 'x', '_' or '|'"
+    if marker != "x":
+        across, down = corners(marker, half)
+        path = ""
+        for k in range(len(across)):
+            path += ("M" if k == 0 else "L") + f"{_number(across[k])} {_number(down[k])}"
+        return path + "Z"
     return (
         f"M{_number(-half)} {_number(-half)}L{_number(half)} {_number(half)}"
         + f"M{_number(-half)} {_number(half)}L{_number(half)} {_number(-half)}"

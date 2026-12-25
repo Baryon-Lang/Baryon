@@ -1,0 +1,12 @@
+['Vega', '1.5']
+None
+['none', 'at all']
+left 0 end
+3 -1
+Sirius
+None
+none
+Deneb
+(2, 3)
+1.25
+caught five

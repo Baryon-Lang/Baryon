@@ -1,5 +1,6 @@
 //! `print` and an f-string of a tuple, a list, a dict or a `T | None` that holds an array
-//! with missing values or a frame (roadmap 3.24.4 and 3.24.5, decision 0045), built and run.
+//! with missing values, a frame or a quantity (roadmap 3.24.4, 3.24.5 and 3.35.4, decision
+//! 0045), built and run.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
@@ -177,4 +178,134 @@ def main():
     let (code, stdout, report) = run("shown-entries-borrowed", program).unwrap();
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(stdout, expected.concat());
+}
+
+/// A quantity keeps its unit wherever it is held: in a list, a tuple, a dict, a struct's field,
+/// the field of a generic struct, and any of these inside another, with a `None` beside it and a
+/// `str` in quotes. A quantity whose unit is the plain number one has none to write, and a struct
+/// that holds itself writes numbers alone, as the reference says.
+#[test]
+fn held_quantities_keep_their_units() {
+    let program = r#"
+from astrobaryon import units as u
+
+
+class Star(Struct):
+    name: str
+    away: Quantity[u.pc]
+    speed: Quantity[u.km / u.s] | None
+    steps: list[Quantity[u.km]]
+
+
+class Pair[T](Struct):
+    first: T
+    second: Array[f64, 1]
+
+
+class Tree(Struct):
+    size: Quantity[u.m]
+    parts: list[Tree]
+
+
+def main():
+    q = 3.0 * u.km
+    print([q, 1.5 * u.km], (q,), (q, "a", 1), {"a": q})
+    print([Array([1.0, 2.5]) * u.m], [[q]], [(q, [q])], {1: [q]})
+    gone: Quantity[u.km] | None = None
+    here: Quantity[u.km] | None = q
+    empty: list[Quantity[u.km]] = []
+    print([here, gone], (gone, here), empty, [q / q])
+    star = Star("M 31's", 780.0 * u.pc, None, [q])
+    print(star)
+    print(f"{star!r} {[star.copy()]}", str({"star": star.copy()}))
+    print(Star("b", 1.0 * u.kpc, 2.0 * u.km / u.s, []))
+    print(Pair(q, Array([1.0])), Pair("s", Array([1.0])))
+    print(Tree(1.0 * u.m, [Tree(2.0 * u.m, [])]))
+"#;
+    let (code, stdout, report) = run("holders-of-quantities-shown", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    let star = "Star(name=\"M 31's\", away=780.0 pc, speed=None, steps=[3.0 km])";
+    let expected = [
+        "[3.0 km, 1.5 km] (3.0 km,) (3.0 km, 'a', 1) {'a': 3.0 km}",
+        "[[1.  2.5] m] [[3.0 km]] [(3.0 km, [3.0 km])] {1: [3.0 km]}",
+        "[3.0 km, None] (None, 3.0 km) [] [1.0]",
+        star,
+        &format!("{star} [{star}] {{'star': {star}}}"),
+        "Star(name='b', away=1000.0 pc, speed=2.0 km / s, steps=[])",
+        "Pair(first=3.0 km, second=[1.]) Pair(first='s', second=[1.])",
+        "Tree(size=1.0, parts=[Tree(size=2.0, parts=[])])",
+        "",
+    ];
+    assert_eq!(stdout, expected.join("\n"));
+}
+
+/// A class that says how it is written, with `__str__` or `__repr__` (decision 0108), is written so
+/// when it holds a quantity too: `__str__` for the value itself, `__repr__` for `!r` and inside a
+/// list, a tuple, a dict or another class, and its fields with their units where it has neither.
+#[test]
+fn a_class_with_a_quantity_is_written_as_it_says() {
+    let program = r#"
+from astrobaryon import units as u
+
+
+class Named(Struct):
+    q: Quantity[u.m]
+
+    def __repr__(self) -> str:
+        return "a named one"
+
+
+class Said(Struct):
+    q: Quantity[u.m]
+
+    def __str__(self) -> str:
+        return f"said {self.q}"
+
+
+class Both(Struct):
+    q: Quantity[u.m]
+
+    def __str__(self) -> str:
+        return "str"
+
+    def __repr__(self) -> str:
+        return "repr"
+
+
+class Outer(Struct):
+    named: Named
+    said: Said
+    both: Both
+    far: Quantity[u.km]
+
+
+def main():
+    q = 1.0 * u.m
+    n = Named(q)
+    s = Said(q)
+    b = Both(q)
+    print(n, s, b)
+    print(f"{n} {s} {b}", str(n), str(s), str(b))
+    print(f"{n!r} {s!r} {b!r}")
+    print([n.copy()], [s.copy()], [b.copy()])
+    print((n.copy(), q), (s.copy(), q), (b.copy(), q), {"a": s.copy(), "b": s.copy()})
+    print(Outer(n.copy(), s.copy(), b.copy(), 2.0 * u.km))
+    m: Said | None = s.copy()
+    print(m, f"{m!r}")
+    w: Named | None = n.copy()
+    print(w, f"{w!r}")
+"#;
+    let (code, stdout, report) = run("holders-of-described-classes", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    let expected = "\
+a named one said 1.0 m str
+a named one said 1.0 m str a named one said 1.0 m str
+a named one Said(q=1.0 m) repr
+[a named one] [Said(q=1.0 m)] [repr]
+(a named one, 1.0 m) (Said(q=1.0 m), 1.0 m) (repr, 1.0 m) {'a': Said(q=1.0 m), 'b': Said(q=1.0 m)}
+Outer(named=a named one, said=Said(q=1.0 m), both=repr, far=2.0 km)
+said 1.0 m Said(q=1.0 m)
+a named one a named one
+";
+    assert_eq!(stdout, expected);
 }

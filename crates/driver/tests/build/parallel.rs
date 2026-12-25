@@ -2,6 +2,8 @@
 //! thread pool, arrays written at each iteration's own elements, and reductions combined in a
 //! fixed order, so the result is the same on every run.
 
+mod complex_sums;
+mod quantities;
 mod writes;
 
 use super::examples::prints;
@@ -304,7 +306,7 @@ def main():
 
 /// A number variable bound inside a `prange` body is private to the iteration, so the body may
 /// assign it again: `r = r * 2.0`, and `j = j + 1` walking a `while` loop. Lowering took any
-/// such assignment for a write to a shared variable and stopped with "not lowered yet", which
+/// such assignment for a write to a shared variable and stopped with "not built yet", which
 /// kept a linked-list walk, as in the half-list Lennard-Jones kernel, out of `prange`.
 #[test]
 fn a_variable_bound_in_the_body_is_assigned_again() {
@@ -419,15 +421,15 @@ def main():
     );
 }
 
-/// A reduction on a complex number in a `prange` loop is not built yet, and the error says
-/// so, where it said the backend did not compile `complex128` values at all.
+/// A product of complex numbers in a `prange` loop is not built yet, and the error says so, where
+/// it said the backend did not compile `complex128` values at all. A sum is (`complex_sums`).
 #[test]
 fn a_complex_reduction_names_what_is_not_built() {
     let program = "
 def main():
-    z = complex(0.0, 0.0)
+    z = complex(1.0, 0.0)
     for i in prange(4):
-        z += complex(1.0, 2.0)
+        z *= complex(1.0, 2.0)
     print(z)
 ";
     let directory = package("parallel-complex", &[("main.byn", program)]).unwrap();
@@ -436,11 +438,11 @@ def main():
     assert_eq!(
         stderr(&built),
         "\
-error: the LLVM backend does not compile a `prange` reduction on `complex128` yet
+error: the compiler cannot handle a `prange` reduction with `*=` on `complex128` yet
  --> main.byn:2:5
   |
 2 | def main():
-  |     ^^^^ the LLVM backend does not compile a `prange` reduction on `complex128` yet
+  |     ^^^^ the compiler cannot handle a `prange` reduction with `*=` on `complex128` yet
 
 "
     );
@@ -491,4 +493,25 @@ def main():
     };
     let printed: String = (0..200).map(|i| i.to_string()).collect();
     assert_eq!(digits(stderr(&run)), digits(printed));
+}
+
+/// The first long array of zeros may be made inside a loop, by several threads at once. The
+/// nightly race check runs this too, and must find no race in it (issue #3198).
+#[test]
+fn a_loop_may_make_the_first_long_array_of_zeros() {
+    let program = "\
+def main():
+    out: Array[f64, 1] = Array.zeros(8)
+    for k in prange(8):
+        long: Array[f64, 1] = Array.zeros(600007)
+        long[k] = 1.0
+        out[k] = long[k]
+    print(out.sum())
+";
+    let directory = package("prange_zeros", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = program_command(&program).output().unwrap();
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "8.0\n");
 }

@@ -1,0 +1,89 @@
+"""What `ransac`, its shapes and `probabilistic_hough_line` of `images.analysis` (roadmap 4.8.54)
+do with too few points, NaN, infinity and settings that make no sense, one line each."""
+
+from math import inf, nan
+
+from images.analysis import CircleModel, LineModelND, probabilistic_hough_line, ransac
+
+
+def refused(case: int, data: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    upright = Array([[2.0, 0.0], [2.0, 5.0], [2.0, 7.0]])
+    single: Array[f64, 2] = Array.ones((5, 1))
+    none: Array[f64, 2] = Array.zeros((0, 2))
+    mask = data > 1.0
+    match case:
+        case 0:
+            ransac(data, LineModelND(), 0, 1.0)
+        case 1:
+            ransac(data, LineModelND(), 7, 1.0)
+        case 2:
+            ransac(none, LineModelND(), 1, 1.0)
+        case 3:
+            ransac(data, LineModelND(), 2, -1.0)
+        case 4:
+            ransac(data, LineModelND(), 2, nan)
+        case 5:
+            ransac(data, LineModelND(), 2, 1.0, -1)
+        case 6:
+            ransac(data, LineModelND(), 2, 1.0, stop_probability=1.5)
+        case 7:
+            ransac(data, LineModelND(), 2, 1.0, rng=-1)
+        case 8:
+            ransac(data, LineModelND(), 2, 1.0, initial_inliers=Array([True, False]))
+        case 9:
+            ransac(data, LineModelND(), 2, 0.0)
+        case 10:
+            ransac(data, LineModelND(), 2, 1.0, 0)
+        case 11:
+            ransac(data * nan, LineModelND(), 2, 1.0)
+        case 12:
+            ransac(data * inf, CircleModel(), 3, 1.0)
+        case 13:
+            ransac(upright, CircleModel(), 3, 1.0)
+        case 14:
+            ransac(single, LineModelND(), 2, 1.0)
+        case 15:
+            LineModelND.from_estimate(data[:1, :].copy())
+        case 16:
+            LineModelND.from_estimate(data * nan)
+        case 17:
+            LineModelND(Array([1.0, 2.0]), Array([1.0]))
+        case 18:
+            LineModelND.from_estimate(upright).predict_y(Array([1.0]))
+        case 19:
+            LineModelND.from_estimate(upright).predict(Array([1.0]), 2)
+        case 20:
+            LineModelND().predict_x(Array([1.0]))
+        case 21:
+            CircleModel.from_estimate(upright)
+        case 22:
+            CircleModel.from_estimate(Array.ones((9, 2)))
+        case 23:
+            CircleModel.from_estimate(Array.ones((9, 3)))
+        case 24:
+            probabilistic_hough_line(mask, rng=-1)
+        case _:
+            probabilistic_hough_line(mask, theta=Array([inf]))
+
+
+def main() -> Raises[None, ValueError]:
+    data = Array([[0.0, 1.0], [1.0, 2.0], [2.0, 9.0], [3.0, 4.0], [4.0, 5.0]])
+    for case in range(26):
+        try:
+            refused(case, data)
+            print(case, "passed")
+        except ValueError as error:
+            print(case, error)
+
+    # Settings and pictures at the ends of their range.
+    print(ransac(data, LineModelND(), 5, 100.0, 1)[1])
+    print(ransac(data, LineModelND(), 2, 1.0, 9000000000000000000, 1)[1].any())
+    print(ransac(data * 1e150, LineModelND(), 2, 1e150)[1])
+    print(CircleModel((1.0, 2.0), 3.0).predict_xy(Array.zeros(0)).shape)
+    empty: Array[bool, 2] = Array.zeros((0, 4)) != 0.0
+    full: Array[bool, 2] = Array.zeros((12, 12)) == 0.0
+    print(len(probabilistic_hough_line(empty)), len(probabilistic_hough_line(full, 1, 0, -5)))
+    print(len(probabilistic_hough_line(full, -9, 12, 9000000000000000000)))
+    print(len(probabilistic_hough_line(full, -9223372036854775807 - 1, 0, -5)))
+    print(len(probabilistic_hough_line(full, theta=Array.zeros(0))))

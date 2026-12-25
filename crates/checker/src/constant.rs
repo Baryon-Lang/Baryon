@@ -12,7 +12,7 @@ use crate::lower::Lowerer;
 use crate::outline::{Kind, outline};
 use database::Definition;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Declaration, Integer, Item, TypeKind, Value};
+use types::{Declaration, Integer, Item, Primitive, TypeKind, Value};
 
 /// Why an operation on two constants has no value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,10 +87,27 @@ impl Lowerer<'_> {
                     Err(Failure::NotArithmetic) => self.not_constant(node),
                 }
             }
-            SyntaxKind::Call => self.square_root(node),
+            SyntaxKind::Call => self.read_number(node).or_else(|| self.square_root(node)),
             SyntaxKind::Missing => None,
             _ => self.not_constant(node),
         }
+    }
+
+    /// The value of the call `node` when it is `float` or `int` of a literal that writes a number,
+    /// `float("inf")` (roadmap 1.7.121.6). `None`, without a report, for any other call.
+    fn read_number(&self, node: NodeId) -> Option<Value> {
+        let function = self.tree.child(node, Role::Function)?;
+        let Definition::Builtin(name) = self.definition(function)? else {
+            return None;
+        };
+        let target = Primitive::from_name(name)?;
+        let arguments = self.tree.child(node, Role::Arguments)?;
+        let mut arguments = self.tree.children_with(arguments, Role::Item);
+        let (Some(argument), None) = (arguments.next(), arguments.next()) else {
+            return None;
+        };
+        let text = crate::literals::text(self.tree, self.text, argument)?;
+        crate::body::number_written(target, &text)
     }
 
     /// The value of the call `node` of `math.sqrt` with a constant: the one function of `math`
@@ -150,7 +167,7 @@ impl Lowerer<'_> {
 
     /// The value of the integer literal `node` as written, without a sign, or `None` past
     /// `u64`.
-    fn magnitude(&self, node: NodeId) -> Option<u64> {
+    pub(crate) fn magnitude(&self, node: NodeId) -> Option<u64> {
         let lowered = self
             .tree
             .text(node, self.text)
@@ -180,6 +197,7 @@ impl Lowerer<'_> {
         let written = self.tree.text(node, self.text);
         let (file, name) = match self.definition(node) {
             None => return None,
+            Some(_) if self.refused_import(node) => return None,
             Some(&Definition::Item(file, name)) => (file, name),
             Some(_) => {
                 let message = format!("`{written}` is not a constant");
@@ -226,9 +244,22 @@ impl Lowerer<'_> {
             "the compiler cannot compute this value",
             "not a constant expression",
             Some(match self.tree.kind(node) {
-                SyntaxKind::List | SyntaxKind::Dictionary => {
-                    "a constant is a number, a `bool` or text; make a list or a dict in the \
-                     function that uses it, or pass it in"
+                SyntaxKind::List
+                | SyntaxKind::Dictionary
+                | SyntaxKind::Set
+                | SyntaxKind::Tuple
+                | SyntaxKind::ListComprehension
+                | SyntaxKind::DictionaryComprehension
+                | SyntaxKind::SetComprehension => {
+                    "a constant is a number, a `bool` or text; for a list, a tuple or a \
+                     `dict`, \
+                     write a function that gives it, such as `def words() -> list[str]:` with \
+                     `return [\"a\", \"b\"]`, and call it where it is needed"
+                }
+                SyntaxKind::Call => {
+                    "a constant is built from number literals, other constants, `math.pi` and the \
+                     like, arithmetic and `math.sqrt`; for any other value, write a function that \
+                     gives it, and call it where it is needed"
                 }
                 _ => {
                     "a constant is built from number literals, other constants, `math.pi` and the \

@@ -258,9 +258,10 @@ impl<'db> Function<'_, '_, 'db> {
                 "getelementptr inbounds {llvm}, ptr {pair}, i32 0, i32 1"
             ));
             if let Some(value) = self.load(&value_at, held)? {
+                let from = self.large_address(&value, held)?;
                 let (out, _) = self.place(destination)?;
                 let value_type = self.types.value(held)?;
-                self.line(&format!("store {value_type} {value}, ptr {out}"));
+                self.store_from(&out, (held, &value_type), &value, from.as_deref())?;
                 self.zero_padding(&out, held)?;
             }
         }

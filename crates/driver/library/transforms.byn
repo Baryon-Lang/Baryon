@@ -8,8 +8,8 @@ program cannot, so a program's own `transforms.byn` is never hidden by it.
 others from the data with `autoscale` when a figure is drawn.
 """
 
-from artist import Artist, Image, Kind
-from math import ceil, floor, inf, isfinite, log10
+from artist import Artist, Image, Kind, is_based
+from math import ceil, floor, inf, isfinite, isnan, log10
 
 LARGEST: Final = 1.7976931348623157e308  # the largest f64, which a logarithmic margin may pass
 SMALLEST: Final = 5e-324  # the least f64 above 0, below which a logarithmic margin may reach
@@ -45,21 +45,22 @@ def autoscale(
     artists: list[Artist], images: list[Image], along_x: bool, log: bool
 ) -> tuple[f64, f64]:
     """The range one axis of an axes holding `artists` and `images` shows when its limits are
-    not fixed, as matplotlib's `autoscale_view` finds it: the finite data, bars from their
-    base at 0, and images and contours to the edges of their grids, with a margin of 5% on
-    each side that stops at a sticky edge, a bar's base or the edge of an image or a contour's
-    grid, as matplotlib's sticky edges stop it; 0 to
-    1 with no data. The last image's extent turns an axis around when it runs backwards, as
-    the default extent of an image with row 0 at the top runs y downwards. On a logarithmic
-    axis, `log`, only values above 0 count, the margin is 5% of the range's logarithm, as
-    matplotlib takes it in the axis's own scale, and with no data the range is 1 to 10. A margin
-    that would pass the largest `f64`, or reach 0 below the least one, stops there, where
-    matplotlib shows 1 to 10 and none of the data. A bar of NaN or infinite width does not count.
-    Costs one pass over the data.
+    not fixed, as matplotlib's `autoscale_view` finds it: the finite data, bars from their base at
+    0, and images and contours to the edges of their grids, with a margin of 5% on each side that
+    stops at a sticky edge, a bar's base or the edge of an image or a contour's grid, as
+    matplotlib's sticky edges stop it; 0 to 1 with no data. The last image's extent turns an axis
+    around when it runs backwards, as the default extent of an image with row 0 at the top runs y
+    downwards. Data without one finite point show -0.055 to 0.055. On a logarithmic axis, `log`,
+    only values above 0 count, for a bar its top where its base is 0, the margin is 5% of the
+    range's logarithm, as matplotlib takes it in the axis's own scale, and with no data the range
+    is 1 to 10 and the margin. A margin that would pass the largest `f64`, or reach 0 below the
+    least one, stops there, where matplotlib shows 1 to 10 and none of the data. A bar of NaN or
+    infinite width does not count. Costs one pass over the data.
     """
     low = inf
     high = -inf
     sticky: list[f64] = []
+    drawn = False
     for artist in artists:
         if artist.kind == Kind.CONTOUR or artist.kind == Kind.FILLED:
             first = artist.widths[0] if along_x else artist.widths[2]
@@ -71,9 +72,16 @@ def autoscale(
                 high = max(high, last)
                 sticky.append(last)
             continue
-        if artist.kind == Kind.ACROSS and along_x or artist.kind == Kind.UPRIGHT and not along_x:
-            continue  # a line across the axes, whatever range they show
-        bars = artist.kind == Kind.BARS
+        if along_x and (artist.kind == Kind.ACROSS or artist.kind == Kind.ROW):
+            continue  # a line or a band across the axes, whatever range they show
+        if not along_x and (artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN):
+            continue
+        drawn = True
+        if artist.kind == Kind.STREAMS:
+            sticky.append(artist.widths[0 if along_x else 2])
+            sticky.append(artist.widths[1 if along_x else 3])
+        bars = artist.kind == Kind.BARS or artist.kind == Kind.STEPS
+        based = is_based(artist.kind)
         for i in range(len(artist.x)):
             if isfinite(artist.x[i]) and isfinite(artist.y[i]):
                 if bars and not isfinite(artist.widths[i]):
@@ -86,20 +94,55 @@ def autoscale(
                     first = min(0.0, artist.y[i])
                     last = max(0.0, artist.y[i])
                     sticky.append(0.0)
+                if based:
+                    size = artist.widths[i if along_x else len(artist.x) + i]
+                    if not isfinite(size):
+                        continue
+                    first = min(first, first + size)
+                    last = max(last, last + size)
+                    if along_x == (artist.kind == Kind.LEVEL):
+                        sticky.append(artist.x[i] if along_x else artist.y[i])
+                if log and first <= 0.0:
+                    first = last
                 if not log or first > 0.0:
                     low = min(low, first)
                 if not log or last > 0.0:
                     high = max(high, last)
+    backwards = False
     for image in images:
         left_edge, right_edge, bottom_edge, top_edge = image.extent
+        if isnan(left_edge):
+            continue  # the values that color a scatter, which have no place
+        backwards = left_edge > right_edge if along_x else bottom_edge > top_edge
         first = left_edge if along_x else bottom_edge
         last = right_edge if along_x else top_edge
-        low = min(low, min(first, last))
-        high = max(high, max(first, last))
+        if log and len(image.across) > 0 and min(first, last) <= 0.0:
+            # A mesh starts at its least edge above 0, as on matplotlib's logarithmic axis.
+            least = inf
+            for edge in image.across if along_x else image.up:
+                if edge > 0.0:
+                    least = min(least, edge)
+            if least == inf:
+                continue
+            low = min(low, least)
+            high = max(high, first, last)
+            sticky.append(max(first, last))
+            continue
+        if not log or min(first, last) > 0.0:
+            low = min(low, first, last)
+        high = max(high, first, last)
         sticky.append(first)
         sticky.append(last)
+    if log and low > high and high > 0.0:
+        low = high
+    if low > high and log:
+        low = 1.0
+        high = 10.0
     if low > high:
-        return (1.0, 10.0) if log else (0.0, 1.0)
+        if not drawn:
+            return (0.0, 1.0)
+        low = 0.0
+        high = 0.0
     bottom = 0.0
     top = 0.0
     if log:
@@ -120,9 +163,7 @@ def autoscale(
         if edge >= high and edge < top:
             top = edge
     if not log:
-        bottom, top = nonsingular(bottom, top, 0.001, 1e-15)
-    if len(images) > 0:
-        left_edge, right_edge, bottom_edge, top_edge = images[len(images) - 1].extent
-        if (along_x and left_edge > right_edge) or (not along_x and bottom_edge > top_edge):
-            return (top, bottom)
+        bottom, top = nonsingular(bottom, top, 1e-12, 1e-13)
+    if backwards:
+        return (top, bottom)
     return (bottom, top)

@@ -49,6 +49,9 @@ impl<'db> Builder<'db> {
                     && self.tree.kind(value) != SyntaxKind::StringLiteral
                 {
                     self.discard(value);
+                    if self.ends_program(value) {
+                        self.terminate(TerminatorKind::Unreachable, statement);
+                    }
                 }
             }
             SyntaxKind::Assign => {
@@ -101,6 +104,7 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::Delete => match child(Role::Target) {
                 Some(target) if self.is_class_item(target) => self.library_store(target),
+                Some(target) if self.is_list_item(target) => self.list_delete(target),
                 _ => self.dict_delete(statement),
             },
             SyntaxKind::Raise => self.raise(statement),
@@ -142,32 +146,32 @@ impl<'db> Builder<'db> {
         self.terminate(TerminatorKind::Goto(target), statement);
     }
 
-    /// `with unsafe:`, which allows `a.unchecked[i]` in its body and otherwise runs the body as
-    /// it is; `with open(...) as f:` and the other files (the `files` module); and context
-    /// managers (the `managers` module).
+    /// `with item, ...: body`: each item in turn, then the body inside all of them (the
+    /// `managers` and `files` modules).
     fn with_statement(&mut self, statement: NodeId) {
         let items: Vec<NodeId> = self.tree.children_with(statement, Role::Item).collect();
-        let is_unsafe = match items.as_slice() {
-            [item] => {
-                self.tree.child(*item, Role::Target).is_none()
-                    && self.tree.child(*item, Role::Value).is_some_and(|value| {
-                        self.tree.kind(value) == SyntaxKind::Name && self.text_of(value) == "unsafe"
-                    })
-            }
-            _ => false,
+        self.with_items(statement, &items);
+    }
+
+    /// The body of the `with` statement `statement` inside the rest of its items, `items`. The
+    /// first is entered, the others go inside it, and its end runs after theirs, so
+    /// `with a, b:` is `with a:` around `with b:`, as in Python.
+    pub(crate) fn with_items(&mut self, statement: NodeId, items: &[NodeId]) {
+        let Some((&item, rest)) = items.split_first() else {
+            return self.block(statement, Role::Body);
         };
-        if self.with_manager(statement, &items) {
+        if self.with_manager(statement, item, rest) {
             return;
         }
-        match items.as_slice() {
-            _ if is_unsafe => self.block(statement, Role::Body),
-            [item] if self.tree.child(*item, Role::Target).is_some() => {
-                self.with_file(statement, *item);
-            }
-            _ => self.unsupported(
-                statement,
-                "`with` other than `with unsafe:` and `with open`",
-            ),
+        let is_unsafe = self.tree.child(item, Role::Value).is_some_and(|value| {
+            self.tree.kind(value) == SyntaxKind::Name && self.text_of(value) == "unsafe"
+        });
+        if self.tree.child(item, Role::Target).is_some() {
+            self.with_file(statement, item, rest);
+        } else if is_unsafe {
+            self.with_items(statement, rest);
+        } else {
+            self.unsupported(item, "this `with` item");
         }
     }
 
@@ -243,7 +247,7 @@ impl<'db> Builder<'db> {
     /// `target = value`. The value is computed first, then the old value of a target that owns
     /// memory is dropped, then the new one moves in, so `x = f(x)` reads the old `x`.
     pub(crate) fn store(&mut self, target: NodeId, value: NodeId) {
-        if self.tree.kind(target) == SyntaxKind::Tuple {
+        if matches!(self.tree.kind(target), SyntaxKind::Tuple | SyntaxKind::List) {
             return self.unpack(target, value);
         }
         if self.is_dict_subscript(target) {
@@ -257,6 +261,9 @@ impl<'db> Builder<'db> {
         }
         if self.is_text_selection(target) {
             return self.text_selection_store(target, value);
+        }
+        if self.is_text_element(target) {
+            return self.text_element_store(target, value);
         }
         if self.is_optional_selection(target) {
             return self.optional_selection_store(target, value);
@@ -428,6 +435,14 @@ impl<'db> Builder<'db> {
         if self.is_joining(syntax, ty) {
             return self.joining_in_place(syntax, (target, value), ty, statement);
         }
+        if syntax == Operator::BitOr && matches!(ty.kind(self.db), TypeKind::Dict { .. }) {
+            return self.dict_update(target, value, statement);
+        }
+        if matches!(ty.kind(self.db), TypeKind::Tuple(_)) {
+            // A tuple keeps its type only through `+= ()` and `*= 1`, which change nothing.
+            self.borrow(value);
+            return;
+        }
         if !array && !number_parameter && !matches!(ty.kind(self.db), TypeKind::Primitive(_)) {
             return self.unsupported(statement, "in-place operators on values other than numbers");
         }
@@ -495,8 +510,20 @@ impl<'db> Builder<'db> {
         let Some(value) = self.tree.child(statement, Role::Value) else {
             return self.raise_again(statement);
         };
-        let error = self.operand(value);
-        self.fail(error, self.ty(value), statement);
+        let ty = self.ty(value);
+        let named = matches!(
+            self.tree.kind(value),
+            SyntaxKind::Name | SyntaxKind::Attribute
+        );
+        let error = if named && self.typed.call(value).is_some() {
+            // `raise ValueError`, the class alone, is a call of it with no arguments.
+            let error = self.temporary(ty, value);
+            self.call(Place::from(error), value);
+            Operand::Move(Place::from(error))
+        } else {
+            self.operand(value)
+        };
+        self.fail(error, ty, statement);
     }
 
     /// The `bool` value of a condition. Owning temporaries it made are dropped before control

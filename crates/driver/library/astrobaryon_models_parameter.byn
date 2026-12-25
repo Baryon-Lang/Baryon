@@ -33,6 +33,7 @@ class Parameter(Struct):
     max: f64 | None  # the highest value a fitter may give it, or None
     fixed: bool  # whether a fitter leaves it as it is
     tied: bool  # whether the fitter's tie function sets it, rather than the fit
+    _over_pixel: bool  # whether its model is averaged over a pixel, as `over_pixels` marks it
 
     def __init__(
         self, name: str, value: f64, fixed: bool = False, min: f64 | None = None,
@@ -46,6 +47,7 @@ class Parameter(Struct):
         self.min = min
         self.max = max
         self.tied = tied
+        self._over_pixel = False
 
     def __repr__(self) -> str:
         """What `print` shows, `AstroPy`'s text: the name, the value and each constraint that is
@@ -63,3 +65,18 @@ class Parameter(Struct):
     def bounds(self) -> tuple[f64 | None, f64 | None]:
         """The lower and upper bounds, as `AstroPy`'s `bounds`."""
         return (self.min, self.max)
+
+
+def over_pixels(parameters: Owned[list[Parameter]]) -> list[Parameter]:
+    """`parameters` marked as those of a model whose value is the mean over a pixel, which
+    `averages_pixels` then tells. A model of `photutils.psf` says so in `fit_parameters`, the one
+    method that every kind of model has to give its parameters to generic code."""
+    for k in range(len(parameters)):
+        parameters[k]._over_pixel = True
+    return parameters
+
+
+def averages_pixels(parameters: list[Parameter]) -> bool:
+    """Whether `over_pixels` marked `parameters`: a second mean over the pixel would then blur the
+    model twice."""
+    return any([parameter._over_pixel for parameter in parameters])

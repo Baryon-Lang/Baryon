@@ -15,6 +15,7 @@ from photutils_boxes import RectangularAperture
 from photutils_calc import default_clip, standard_deviation
 from photutils_estimators import BackgroundEstimator
 from photutils_rms import RMSEstimator
+from photutils_shown import array_text, brief_text, long_text
 from stats import median
 
 
@@ -350,3 +351,22 @@ class Background2D(Struct):
         if outlines:
             boxes = RectangularAperture(places, float(width), float(height))
             boxes.plot(ax, color=color, lw=lw)
+
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [
+            ("data", array_text(self._state.rms_map.shape[0], self._state.rms_map.shape[1])),
+            ("box_size", f"{self._state.settings.box_size}"),
+            ("fill_value", f"{self._state.settings.fill_value}"),
+            ("exclude_percentile", f"{self._state.settings.exclude_percentile}"),
+            ("filter_size", f"{self._state.settings.filter_size}"),
+            ("filter_threshold", f"{self._state.settings.filter_threshold}"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.background.background_2d.Background2D", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("Background2D", self._words())

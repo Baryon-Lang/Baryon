@@ -199,7 +199,7 @@ error: a value of type `str` has no absolute value
             "error: `list` needs a sequence, found `i64`",
         ),
         // These checked clean and stopped the build (roadmap 1.9.2074).
-        ("print(min(d))", "error: `min` of a `dict` is not built yet"),
+        ("print(dict(5))", "error: `dict` of `i64` is not built yet"),
         (
             "print(max(p))",
             "error: `max` of one value needs a sequence, found `P`",
@@ -505,4 +505,47 @@ fn joining_and_repeating_name_what_they_refuse() {
         assert!(report.starts_with(header), "{statement}: {report}");
         assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
     }
+}
+
+/// A first item that is itself a tuple owning text has no `copy` to write in a key, so no key by it
+/// is shown.
+#[test]
+fn sorting_pairs_whose_first_item_cannot_be_copied_shows_no_key_by_it() {
+    let program = r#"
+def main():
+    print(len(sorted([((2, "x"), [1])])))
+"#;
+    let shown = check_one(program);
+    assert!(shown.contains("is not built yet"), "{shown}");
+    assert!(!shown.contains("pair[0]"), "{shown}");
+}
+
+/// A list of tuples that hold a value without an order shows the key that sorts by the first item,
+/// which is what `sorted(d.items())` means where the values are lists (roadmap 1.7.137).
+#[test]
+fn sorting_pairs_that_hold_a_list_shows_the_key() {
+    let program = r#"
+def main():
+    amounts = {"rent": [900.0], "food": [12.5, 8.0]}
+    for name, spent in sorted(amounts.items()):
+        print(name, len(spent))
+    numbered = [(2, [1]), (1, [3])]
+    numbered.sort()
+"#;
+    assert_eq!(
+        check_one(program),
+        r"error: `sorted` of a `list[tuple[str, list[f64]]]` is not built yet
+ --> main.byn:3:31
+  |
+3 |     for name, spent in sorted(amounts.items()):
+  |                               ^^^^^^^^^^^^^^^ not built yet
+  = note: each item holds a value a sort cannot compare yet; sort by the first of its values: `key=lambda pair: pair[0].copy()`
+
+error: `list.sort` of a `list[tuple[i64, list[i64]]]` is not built yet
+ --> main.byn:6:5
+  |
+6 |     numbered.sort()
+  |     ^^^^^^^^^^^^^^^ not built yet
+  = note: each item holds a value a sort cannot compare yet; sort by the first of its values: `key=lambda pair: pair[0]`"
+    );
 }

@@ -1,0 +1,368 @@
+"""Internal file of `ccdproc` (roadmap 4.2.15.8): finds the cosmic rays in one frame by the edges
+they have, sharper than a star's, the method L.A.Cosmic of van Dokkum (2001, PASP 113, 1420). A
+program cannot import this file.
+
+Ported from `astroscrappy` 1.3.0, which is copyright (c) 2015-2018, Curtis McCully, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`. It works in `f32`, and so does
+this file, with the same operations in the same order, so that both mark the same pixels. The frame
+of twice the size, whose edges are looked for, is never made: each pixel's four parts are worked out
+where they are needed. Every core takes rows.
+"""
+
+from math import isnan, sqrt
+
+from stats_select import median_of, selected
+
+
+class Search(Struct):
+    """What `cosmicray_lacosmic` was asked for, checked."""
+
+    sigclip: f64  # how many times the noise the edge of a cosmic ray stands out
+    sigfrac: f64  # the share of `sigclip` that is enough beside one
+    objlim: f64  # how much stronger than the fine structure it must be
+    gain: f64  # electrons for a count
+    readnoise: f64  # in electrons
+    satlevel: f64  # in electrons
+    niter: int  # the most passes
+    sepmed: bool  # whether a median goes over the rows, then the columns, or over the square
+    fill: str  # what a cosmic ray is replaced by: `meanmask`, `medmask`, `median` or `idw`
+
+
+def find_cosmic_rays(
+    data: Array[f64, 2], given: Array[bool, 2], search: Search
+) -> tuple[Array[bool, 2], Array[f64, 2]]:
+    """Marks the cosmic rays of `data`, and gives a copy of it, in its own unit, with each replaced
+    from the pixels around it. Pixels that `given` marks, and those beside them, are left out."""
+    rows, columns = data.shape
+    clean: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    noise: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    # The gain is rounded to `f32` first, as `astroscrappy` takes it.
+    gain = f64(f32(search.gain))
+    variance = f32(f32(search.readnoise) * f32(search.readnoise))
+    for i in prange(rows):
+        for j in range(columns):
+            clean[i, j] = f32(data[i, j] * gain)
+            noise[i, j] = clean[i, j] + variance
+    mask = _left_out(clean, given, search)
+    level = _background(clean, mask)
+    noise_level = _background(noise, mask)
+    found: Array[bool, 2] = Array.fill((rows, columns), False)
+    low = f32(search.sigfrac) * f32(search.sigclip)
+    for _ in range(search.niter):
+        rays = _rays(clean, noise, mask, search, low)
+        count = 0
+        for i in range(rows):
+            for j in range(columns):
+                if rays[i, j]:
+                    count += 1
+                    found[i, j] = True
+        if count == 0:
+            break
+        _replace(clean, found, mask, level, search.fill)
+        _replace(noise, found, mask, noise_level, search.fill)
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
+        for j in range(columns):
+            out[i, j] = f64(clean[i, j] / f32(gain))
+    return found, out
+
+
+def _rays(
+    clean: Array[f32, 2], noise: Array[f32, 2], mask: Array[bool, 2], search: Search, low: f32
+) -> Array[bool, 2]:
+    """The pixels of `clean` that one pass takes for cosmic rays."""
+    rows, columns = clean.shape
+    spread = median_filtered(noise, 5, search.sepmed)
+    edges: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    for i in prange(rows):
+        for j in range(columns):
+            least = f32(0.00001)
+            spread[i, j] = sqrt(least if spread[i, j] < least else spread[i, j])
+            edges[i, j] = _edge(clean, i, j) / (f32(2.0) * spread[i, j])
+    smooth = median_filtered(edges, 5, search.sepmed)
+    fine = median_filtered(clean, 3, search.sepmed)
+    broad = median_filtered(fine, 7, search.sepmed)
+    high = f32(search.sigclip)
+    limit = f32(search.objlim)
+    rays: Array[bool, 2] = Array.fill((rows, columns), False)
+    for i in prange(rows):
+        for j in range(columns):
+            edges[i, j] = edges[i, j] - smooth[i, j]
+            structure = (fine[i, j] - broad[i, j]) / spread[i, j]
+            if structure < f32(0.01):
+                structure = f32(0.01)
+            stands_out = edges[i, j] > high and edges[i, j] / structure > limit
+            rays[i, j] = stands_out and not mask[i, j]
+    # The pixels beside a cosmic ray need not pass the test against the fine structure, and those
+    # beside them need a share of the edge only.
+    for least in [high, low]:
+        rays = _grown(rays, False)
+        for i in prange(rows):
+            for j in range(columns):
+                rays[i, j] = rays[i, j] and not mask[i, j] and edges[i, j] > least
+    return rays
+
+
+def _edge(image: Array[f32, 2], i: int, j: int) -> f32:
+    """The Laplacian of `image` at one pixel, told on a grid of half the step so that a pixel beside
+    a bright one does not cancel it: the mean over the pixel's four parts, a negative one taken as
+    0. Outside the image there is nothing."""
+    rows, columns = image.shape
+    here = image[i, j]
+    left = image[i, j - 1] if j > 0 else f32(0.0)
+    right = image[i, j + 1] if j < columns - 1 else f32(0.0)
+    down = image[i - 1, j] if i > 0 else f32(0.0)
+    up = image[i + 1, j] if i < rows - 1 else f32(0.0)
+    if i == 0:
+        # `astroscrappy` works out the first row in `f64`.
+        wide = f64(here)
+        first = f32(4.0 * wide - wide - f64(left) - wide)
+        second = f32(4.0 * wide - f64(right) - wide - wide)
+        third = f32(4.0) * here - here - left - up - here
+        fourth = f32(4.0) * here - right - here - up - here
+        return _mean_of_parts(first, third, fourth, second)
+    four = f32(4.0) * here
+    return _mean_of_parts(
+        four - here - left - here - down, four - here - left - up - here,
+        four - right - here - up - here, four - right - here - here - down,
+    )
+
+
+def _mean_of_parts(a: f32, b: f32, c: f32, d: f32) -> f32:
+    """The mean of four numbers, each at least 0."""
+    zero = f32(0.0)
+    total = (zero if a < zero else a) + (zero if b < zero else b)
+    total = total + (zero if c < zero else c)
+    return (total + (zero if d < zero else d)) / f32(4.0)
+
+
+def _left_out(clean: Array[f32, 2], given: Array[bool, 2], search: Search) -> Array[bool, 2]:
+    """The pixels where no cosmic ray is looked for: those of `given`, the hearts of stars that
+    reach the camera's limit, and what is beside both."""
+    rows, columns = clean.shape
+    smooth = median_filtered(clean, 5, search.sepmed)
+    full: Array[bool, 2] = Array.fill((rows, columns), False)
+    level = f32(search.satlevel)
+    tenth = f32(f64(level) / 10.0)
+    for i in prange(rows):
+        for j in range(columns):
+            full[i, j] = clean[i, j] >= level and smooth[i, j] > tenth
+    out = _grown(_grown(full, True), True)
+    beside = _grown(given, False)
+    for i in prange(rows):
+        for j in range(columns):
+            out[i, j] = out[i, j] or beside[i, j]
+    return out
+
+
+def _grown(marked: Array[bool, 2], wide: bool) -> Array[bool, 2]:
+    """`marked` with the pixels beside a marked one: those of the square of 3 about it or, when
+    `wide`, of the square of 5 without its corners. The outermost pixels, one deep or two, are as
+    they were."""
+    rows, columns = marked.shape
+    half = 2 if wide else 1
+    out = marked.copy()
+    for i in prange(half, rows - half):
+        for j in range(half, columns - half):
+            near = marked[i, j]
+            for y in range(-half, half + 1):
+                for x in range(-half, half + 1):
+                    if not (abs(y) == 2 and abs(x) == 2):
+                        near = near or marked[i + y, j + x]
+            out[i, j] = near
+    return out
+
+
+def _background(image: Array[f32, 2], mask: Array[bool, 2]) -> f32:
+    """The median of the pixels of `image` that `mask` does not mark, the lower of the two in the
+    middle, or 0 when it marks all."""
+    rows, columns = image.shape
+    values: Array[f64, 1] = Array.zeros(rows * columns)
+    count = 0
+    for i in range(rows):
+        for j in range(columns):
+            if not mask[i, j] and not isnan(image[i, j]):
+                values[count] = f64(image[i, j])
+                count += 1
+    if count == 0:
+        return f32(0.0)
+    kept = values[:count].copy()
+    return f32(selected(kept, (count - 1) // 2))
+
+
+def _replace(
+    image: InOut[Array[f32, 2]], rays: Array[bool, 2], mask: Array[bool, 2], level: f32, fill: str
+) -> None:
+    """Replaces the pixels of `image` that `rays` marks from the good ones in the square of 5 about
+    each, or by `level` when there are none. The two outermost rows and columns stay."""
+    rows, columns = image.shape
+    before = image.copy() if fill == "median" else Array.zeros((0, 0), f32)
+    for i in range(2, rows - 2):
+        for j in range(2, columns - 2):
+            if not rays[i, j]:
+                continue
+            if fill == "median":
+                image[i, j] = _middle(before, rays, mask, i, j, False, level)
+            elif fill == "medmask":
+                image[i, j] = _middle(image, rays, mask, i, j, True, level)
+            else:
+                image[i, j] = _weighted(image, rays, mask, i, j, fill == "idw", level)
+
+
+def _weighted(
+    image: Array[f32, 2], rays: Array[bool, 2], mask: Array[bool, 2], i: int, j: int, near: bool,
+    level: f32,
+) -> f32:
+    """The mean of the good pixels about one, each by one over its distance when `near`."""
+    total = f32(0.0)
+    weight = f32(0.0)
+    for y in range(-2, 3):
+        for x in range(-2, 3):
+            if not rays[i + y, j + x] and not mask[i + y, j + x]:
+                share = f32(1.0)
+                if near:
+                    share = _share(x * x + y * y)
+                total += share * image[i + y, j + x]
+                weight += share
+    return level if weight < f32(1e-6) else total / weight
+
+
+def _share(square: int) -> f32:
+    """One over the distance to a pixel, from the square of that distance, 1 to 8, with the digits
+    `astroscrappy`'s table has."""
+    if square == 1:
+        return f32(1.0)
+    if square == 2:
+        return f32(0.70710678)
+    if square == 4:
+        return f32(0.5)
+    if square == 5:
+        return f32(0.4472136)
+    return f32(0.35355339)
+
+
+def _middle(
+    image: Array[f32, 2], rays: Array[bool, 2], mask: Array[bool, 2], i: int, j: int, good: bool,
+    level: f32,
+) -> f32:
+    """The median of the pixels about one, or of the good ones when `good`: the lower of the two in
+    the middle."""
+    values: Array[f64, 1] = Array.zeros(25)
+    count = 0
+    for y in range(-2, 3):
+        for x in range(-2, 3):
+            if not (good and (rays[i + y, j + x] or mask[i + y, j + x])):
+                values[count] = f64(image[i + y, j + x])
+                count += 1
+    if count == 0:
+        return level
+    kept = values[:count].copy()
+    return f32(selected(kept, (count - 1) // 2))
+
+
+def median_filtered(image: Array[f32, 2], size: int, separable: bool) -> Array[f32, 2]:
+    """The median of the square of `size` about each pixel, or, when `separable`, that of the
+    medians along the rows, over a length of `size` plus 2: 5, 7 or 9. The outermost rows and
+    columns, half the length deep, are copied, as `astroscrappy` does."""
+    rows, columns = image.shape
+    out = image.copy()
+    if not separable:
+        half = size // 2
+        for i in prange(half, rows - half):
+            values: Array[f64, 1] = Array.zeros(size * size)
+            for j in range(half, columns - half):
+                count = 0
+                for y in range(-half, half + 1):
+                    for x in range(-half, half + 1):
+                        values[count] = f64(image[i + y, j + x])
+                        count += 1
+                out[i, j] = f32(median_of(values, count))
+        return out
+    half = size // 2 + 1
+    along = image.copy()
+    for i in prange(rows):
+        for j in range(half, columns - half):
+            if size == 3:
+                along[i, j] = _median5(
+                    image[i, j - 2], image[i, j - 1], image[i, j], image[i, j + 1], image[i, j + 2]
+                )
+            elif size == 5:
+                along[i, j] = _median7(
+                    image[i, j - 3], image[i, j - 2], image[i, j - 1], image[i, j],
+                    image[i, j + 1], image[i, j + 2], image[i, j + 3],
+                )
+            else:
+                along[i, j] = _median9(
+                    image[i, j - 4], image[i, j - 3], image[i, j - 2], image[i, j - 1],
+                    image[i, j], image[i, j + 1], image[i, j + 2], image[i, j + 3],
+                    image[i, j + 4],
+                )
+    for i in prange(half, rows - half):
+        for j in range(half, columns - half):
+            if size == 3:
+                out[i, j] = _median5(
+                    along[i - 2, j], along[i - 1, j], along[i, j], along[i + 1, j], along[i + 2, j]
+                )
+            elif size == 5:
+                out[i, j] = _median7(
+                    along[i - 3, j], along[i - 2, j], along[i - 1, j], along[i, j],
+                    along[i + 1, j], along[i + 2, j], along[i + 3, j],
+                )
+            else:
+                out[i, j] = _median9(
+                    along[i - 4, j], along[i - 3, j], along[i - 2, j], along[i - 1, j],
+                    along[i, j], along[i + 1, j], along[i + 2, j], along[i + 3, j],
+                    along[i + 4, j],
+                )
+    return out
+
+
+def _low(a: f32, b: f32) -> f32:
+    """The smaller of two numbers."""
+    return b if a > b else a
+
+
+def _high(a: f32, b: f32) -> f32:
+    """The larger of two numbers."""
+    return a if a > b else b
+
+
+def _median3(a: f32, b: f32, c: f32) -> f32:
+    """The median of three numbers."""
+    return _high(_low(a, b), _low(_high(a, b), c))
+
+
+def _median5(a: f32, b: f32, c: f32, d: f32, e: f32) -> f32:
+    """The median of five numbers: that of the one left and of what is neither the smallest nor the
+    largest of the other four."""
+    return _median3(
+        e, _high(_low(a, b), _low(c, d)), _low(_high(a, b), _high(c, d))
+    )
+
+
+def _median7(a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32) -> f32:
+    """The median of seven numbers."""
+    low1, high1 = _low(a, f), _high(a, f)
+    low2, high2 = _low(b, g), _high(b, g)
+    low3, high3 = _low(c, e), _high(c, e)
+    # The smallest of the six has at least four numbers above it or equal, and the largest four
+    # below, so neither is needed: the median of the five left is that of all seven.
+    first, second = _low(low1, low2), _high(low1, low2)
+    second, third = _high(first, _low(second, low3)), _high(second, low3)
+    fourth, fifth = _low(high1, high2), _high(high1, high2)
+    fourth, fifth = _low(fourth, high3), _low(fifth, _high(fourth, high3))
+    return _median5(d, second, third, fourth, fifth)
+
+
+def _median9(
+    a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, h: f32, k: f32
+) -> f32:
+    """The median of nine numbers in three rows of three, each row in order: that of the largest of
+    the smallest, the median of the medians and the smallest of the largest."""
+    low1, middle1, high1 = _low(_low(a, b), c), _median3(a, b, c), _high(_high(a, b), c)
+    low2, middle2, high2 = _low(_low(d, e), f), _median3(d, e, f), _high(_high(d, e), f)
+    low3, middle3, high3 = _low(_low(g, h), k), _median3(g, h, k), _high(_high(g, h), k)
+    return _median3(
+        _high(_high(low1, low2), low3), _median3(middle1, middle2, middle3),
+        _low(_low(high1, high2), high3),
+    )

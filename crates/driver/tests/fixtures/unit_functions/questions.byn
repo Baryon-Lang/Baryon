@@ -1,0 +1,48 @@
+"""What a program asks of a unit: its kind by any of its names, whether it is another unit, and
+conversions whose equivalencies are the second argument (roadmap 3.35.8). `questions.txt` is what
+AstroPy 8.0.3 prints for the same lines.
+"""
+
+from astrobaryon import units as u
+
+
+def far() -> Quantity[u.km]:
+    """A distance, and a line that shows this ran."""
+    print("measured")
+    return 3.0 * u.km
+
+
+def kinds() -> None:
+    """A kind has several names and equals each."""
+    energy = u.J.physical_type
+    print(energy, energy == "energy", "work" == energy, "torque" in energy, "ener" in energy)
+    print(energy == "energy/work", energy != "energy", energy == "energy/length", len(energy))
+    for name in energy:
+        print(name)
+    print(energy == (u.N * u.m).physical_type, energy == u.m.physical_type)
+    print(f"{energy!r} {u.m.physical_type!r}", (u.m.physical_type, 1), [u.m.physical_type])
+    print((u.m**7).physical_type == (u.m**9).physical_type, (u.m**7).physical_type == "unknown")
+    print((u.m**7).physical_type == (u.km**7).physical_type)
+    print(u.deg_C.physical_type == u.K.physical_type, u.mol.physical_type == "amount_of_substance")
+
+
+def same_units() -> None:
+    """Two units are equal when one of each is the same amount."""
+    print(u.J == u.N * u.m, u.J != u.erg, u.m == u.s, u.m == u.meter, u.l == u.dm**3)
+    print(u.m / u.m == u.dimensionless_unscaled, u.km / u.m == u.dimensionless_unscaled)
+    away = 3.0 * u.km
+    print(away.unit == u.km, away.to(u.m).unit != u.m, away.to(u.m).unit.physical_type)
+    print(far().unit == u.km)
+
+
+def through_pairs() -> Raises[None, u.UnitConversionError]:
+    """The equivalencies without their name."""
+    print((0.8 * u.arcsec).to(u.parsec, u.parallax()))
+    print((0.8 * u.arcsec).to_value(u.parsec, u.parallax()))
+    print((240 * u.pixel).to(u.arcmin, u.pixel_scale(0.4 * u.arcsec / u.pixel)))
+
+
+def main() -> Raises[None, u.UnitConversionError]:
+    kinds()
+    same_units()
+    through_pairs()

@@ -9,7 +9,7 @@ use mir::{
     TerminatorKind,
 };
 use source::Span;
-use syntax::{Role, SyntaxKind};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Nominal, TypeDb, TypeKind, TypedBody};
 
 /// A function and the type arguments it is compiled at: none for a function that is not
@@ -30,7 +30,7 @@ pub(crate) struct Instances<'db> {
     found: Vec<Instance<'db>>,
     /// The same instances, to find a repeat in constant time.
     seen: std::collections::HashSet<Instance<'db>>,
-    /// How many of `found` [`next`](Self::next) has handed out.
+    /// How many of `found` [`wave`](Self::wave) has handed out.
     handed: usize,
     /// How large the type arguments are, to end a chain of calls that would grow for ever.
     sizes: Sizes<'db>,
@@ -50,11 +50,11 @@ impl<'db> Instances<'db> {
         }
     }
 
-    /// The next instance to compile, or `None` when every instance found so far has been.
-    pub(crate) fn next(&mut self) -> Option<Instance<'db>> {
-        let instance = self.found.get(self.handed)?.clone();
-        self.handed += 1;
-        Some(instance)
+    /// The instances found since the last call, to compile next, in the order found.
+    pub(crate) fn wave(&mut self) -> Vec<Instance<'db>> {
+        let wave = self.found[self.handed..].to_vec();
+        self.handed = self.found.len();
+        wave
     }
 
     /// Whether every instance found so far has been handed out.
@@ -312,6 +312,15 @@ fn endless(db: &dyn TypeDb, item: Item<'_>, span: Span) -> Diagnostic {
     )
 }
 
+/// Whether `instance` is a function of the library's `DataFrame`: of the module `frames` or one of
+/// those behind it, `frame_csv` and so on. Every program that prints a table compiles many of them,
+/// and few of their loops do arithmetic, so in a debug build they are worth less copied than those
+/// of `fft` or `linalg`, which run up to a fifth longer without the copies for strides of 1.
+fn is_of_tables(db: &dyn TypeDb, instance: &Instance<'_>) -> bool {
+    let file = instance.item.file(db).source(db);
+    database::library_module(file.name()).is_some_and(|module| module.starts_with("frame"))
+}
+
 /// The body of `instance`, ready for a backend: lowered, its type parameters replaced by the
 /// instance's arguments, each call of a trait's method sent to the method that implements it
 /// (`implementation`, decision 0031), each copy of a struct with its own `copy` sent to that
@@ -321,9 +330,13 @@ fn endless(db: &dyn TypeDb, item: Item<'_>, span: Span) -> Diagnostic {
 /// A method of a generic class, such as `Pair[T]`'s `total`, is generic in its class's type
 /// parameters: they come first, before the method's own and its `Callable` ones, as lowering
 /// passes them at each call (roadmap 1.9.18).
+///
+/// `optimized` says that the program is a release build. In a debug build a function of the
+/// library's tables has no copies of its loops for strides of 1, so that it compiles faster
+/// (roadmap 2.52).
 pub(crate) fn ready<'db>(
     db: &'db dyn TypeDb,
-    instance: &Instance<'db>,
+    (instance, optimized): (&Instance<'db>, bool),
     declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
     destructor: &dyn Fn(&Nominal<'db>) -> bool,
     implementation: &monomorphize::Implementation<'_, 'db>,
@@ -341,19 +354,23 @@ pub(crate) fn ready<'db>(
         };
         // Each `Callable` parameter is an implicit type parameter after the written ones
         // (decision 0026).
-        let parameters: Vec<types::Type<'db>> = class_parameters(db, function)
-            .into_iter()
-            .chain(signature.type_parameters.iter().copied())
-            .chain(
-                signature
-                    .parameters
-                    .iter()
-                    .map(|parameter| parameter.ty)
-                    .filter(|ty| {
-                        around.is_none() && matches!(ty.kind(db), TypeKind::Callable { .. })
-                    }),
-            )
-            .collect();
+        let parameters: Vec<types::Type<'db>> =
+            class_parameters(db, function)
+                .into_iter()
+                .chain(signature.type_parameters.iter().copied())
+                .chain(
+                    signature
+                        .parameters
+                        .iter()
+                        .map(|parameter| parameter.ty)
+                        .filter(|ty| {
+                            around.is_none() && matches!(ty.kind(db), TypeKind::Callable { .. })
+                        }),
+                )
+                .chain(around.into_iter().flat_map(|function| {
+                    super::functions::callables_read(db, function, instance.item)
+                }))
+                .collect();
         if parameters.len() != instance.arguments.len() {
             return Err(vec![
                 Diagnostic::error("this call's type arguments do not match the function's")
@@ -366,8 +383,13 @@ pub(crate) fn ready<'db>(
         body = monomorphize::instantiate(db, &body, &parameters, &instance.arguments);
         monomorphize::read_states(db, &mut body, declared);
         monomorphize::forward_callables(db, &mut body, &|item| callable_positions(db, item));
+        let errors = super::left_out::check(db, &body, implementation);
+        if !errors.is_empty() {
+            return Err(errors);
+        }
         monomorphize::trait_calls(db, &mut body, implementation);
         monomorphize::own_copies(&mut body, copy_method);
+        super::sorts::choose(db, &mut body);
     }
     // A local that holds a module-level function, `f = sq`, is called directly in every body,
     // not only in a generic instance, where `instantiate` already did it (roadmap 1.9.43).
@@ -378,7 +400,11 @@ pub(crate) fn ready<'db>(
     array_fusion::fuse(db, &mut body);
     drop_elaboration::elaborate(db, &mut body, declared, destructor);
     array_expansion::expand(db, &mut body, declared);
-    bounds_hoisting::hoist(db, &mut body, declared);
+    if optimized || !is_of_tables(db, instance) {
+        bounds_hoisting::hoist(db, &mut body, declared);
+    } else {
+        bounds_hoisting::hoist_checks(db, &mut body);
+    }
     drop_elaboration::share_exits(db, &mut body, declared, destructor);
     body.phase = Phase::Ready;
     Ok(body)
@@ -455,9 +481,11 @@ fn callable_positions<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Vec<usize> {
         .collect()
 }
 
-/// The parameters of the module-level function `item`, in order, each with the function that
-/// computes its default (decision 0027), for `monomorphize::extra_defaults`. Empty for a method
-/// or anything else: only a module-level function can be passed as a `Callable` (decision 0026).
+/// The parameters of the function `item`, in order, each with the function that computes its
+/// default (decision 0027), for `monomorphize::extra_defaults`: a module-level function may be
+/// passed as a shorter `Callable` (decision 0026), and a method called through a trait without
+/// them. Empty for a function without defaults and for anything else, such as an `__init__`, whose
+/// calls lowering completes.
 fn defaulted_parameters<'db>(
     db: &'db dyn TypeDb,
     item: Item<'db>,
@@ -465,12 +493,31 @@ fn defaulted_parameters<'db>(
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return Vec::new();
     };
+    if !signature
+        .parameters
+        .iter()
+        .any(|parameter| parameter.default)
+    {
+        return Vec::new();
+    }
     let file = item.file(db);
     let tree = db.parse(file).tree();
+    let named = |statement: NodeId| {
+        tree.kind(statement) == SyntaxKind::FunctionDefinition
+            && tree.child(statement, Role::Name) == Some(item.name(db))
+    };
     let Some(function) = tree
         .children_with(tree.root(), Role::Body)
-        .filter(|&statement| tree.kind(statement) == SyntaxKind::FunctionDefinition)
-        .find(|&statement| tree.child(statement, Role::Name) == Some(item.name(db)))
+        .find_map(|statement| {
+            if named(statement) {
+                return Some(statement);
+            }
+            (tree.kind(statement) == SyntaxKind::ClassDefinition).then(|| {
+                tree.children_with(statement, Role::Body)
+                    .find(|&method| named(method))
+            })?
+        })
+        .filter(|_| tree.text(item.name(db), file.source(db).text()) != "__init__")
     else {
         return Vec::new();
     };

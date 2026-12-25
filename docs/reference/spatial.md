@@ -41,7 +41,7 @@ an image; its twin in SciPy is in
 | --- | --- |
 | `KDTree(data, leafsize=10, compact_nodes=True, balanced_tree=True)` | The tree of `data`, an `Array[f64, 2]` of one point per row, in any number of dimensions |
 | `cKDTree(data, leafsize=16, compact_nodes=True, balanced_tree=True)` | The same tree; SciPy's older name, with its larger default `leafsize` |
-| `tree.query(x, k=1, eps=0.0, p=2.0, distance_upper_bound=inf)` | The distances to and indices of the `k` nearest points to `x`, nearest first, or for `k` a list such as `[1, 3]`, the first and third nearest; for an image of points, one row per point |
+| `tree.query(x, k=1, eps=0.0, p=2.0, distance_upper_bound=inf)` | The distances to and indices of the `k` nearest points to `x`, nearest first, or for `k` a list such as `[1, 3]`, the first and third nearest; for an image of points, one row per point. The answer for one point is two arrays too, of one value each for `k=1`: `distance, place = tree.query(x)`, then `distance[0]` |
 | `tree.query_ball_point(x, r, p=2.0, eps=0.0)` | The indices of the points within `r` of `x`, in rising order; for an image of points, one list per point |
 | `tree.query_pairs(r, p=2.0, eps=0.0)` | Every pair `(i, j)`, `i < j`, of points at most `r` apart, in rising order |
 | `tree.data`, `n`, `m`, `leafsize`, `maxes`, `mins` | The points, how many there are, their dimension, the leaf size, and the largest and smallest coordinate along each axis |
@@ -86,9 +86,9 @@ measuring them, so their cost grows with how many they find.
 | `tree.query_ball_point(x, r)` | Always sorted | SciPy leaves a single point's list unsorted unless `return_sorted=True` |
 | `tree.query_pairs(r)` giving a set | A sorted list of tuples | `output_type="ndarray"` is not needed: the list is in rising order |
 | Equal distances | The same distances | Points at exactly the same distance may come in another order: inside a leaf SciPy keeps the order its C++ library's partition left, which Baryon does not copy (the chief designer, 2026-12-14) |
-| `query_ball_point(..., return_length=True)`, `workers=` | Not yet | `len()` of each list; one thread |
-| `KDTree(data, boxsize=...)`, `count_neighbors`, `query_ball_tree`, `sparse_distance_matrix` | Not yet | Roadmap 3.22 |
-| `scipy.spatial.distance`, `Delaunay`, `ConvexHull`, `Voronoi` | Not yet | Roadmap 3.22 |
+| `query_ball_point(..., return_length=True)`, `workers=` | Coming | `len()` of each list; one thread |
+| `KDTree(data, boxsize=...)`, `count_neighbors`, `query_ball_tree`, `sparse_distance_matrix` | Coming | Roadmap 3.22 |
+| `scipy.spatial.distance`, `Delaunay`, `ConvexHull`, `Voronoi` | The same | [Triangles, hulls and distances](spatial-triangles.md) |
 
 ## Validation
 

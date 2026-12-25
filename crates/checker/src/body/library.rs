@@ -11,6 +11,12 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Declaration, Item, Key, Mode, Nominal, Type, TypeKind};
 
 impl<'db> Body<'db> {
+    /// Whether the file being checked is the standard library's, which may call functions that a
+    /// program cannot.
+    pub(super) fn in_library(&self) -> bool {
+        database::library_module(self.lowerer.file.source(self.db).name()).is_some()
+    }
+
     /// The class `name` that `<std>/builtins.byn` defines at its top level, such as `OSError`,
     /// when the package has that file.
     pub(super) fn library_class(&self, name: &str) -> Option<Type<'db>> {
@@ -145,7 +151,11 @@ impl<'db> Body<'db> {
             Callee::Function(item),
             arguments,
         );
-        debug_assert!(self.typed.calls.contains_key(&Key(node)));
+        // A call with a wrong number of arguments was reported, and none is recorded.
+        debug_assert!(
+            self.typed.calls.contains_key(&Key(node))
+                || matches!(ty.kind(self.db), TypeKind::Unknown)
+        );
         ty
     }
 }

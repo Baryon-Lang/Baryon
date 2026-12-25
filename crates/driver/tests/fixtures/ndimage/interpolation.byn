@@ -89,30 +89,40 @@ def _interpolated(
     """One recorded case's result, flattened."""
     mode = _key(header, "mode")
     if kind == "spline_filter":
-        return _flat(spline_filter(data, int(_key(header, "order")), mode))
+        return _flat(spline_filter(data, int(_key(header, "order")), mode=mode))
     if kind == "spline_filter1d":
         order = int(_key(header, "order"))
-        return _flat(spline_filter1d(data, order, int(_key(header, "axis")), mode))
+        return _flat(spline_filter1d(data, order, int(_key(header, "axis")), mode=mode))
     cval = float(_key(header, "cval"))
     prefilter = _key(header, "prefilter") == "1"
     order = int(_key(header, "order"))
     if kind == "map_coordinates":
         count = int(_key(header, "count"))
         points = _grid(extra, 2, count)
-        return map_coordinates(data, points, order, mode, cval, prefilter)
+        return map_coordinates(data, points, order=order, mode=mode, cval=cval, prefilter=prefilter)
     if kind == "zoom" or kind == "zoom_pair":
         factors = _pair(header, "zoom")
         grid_mode = _key(header, "grid_mode") == "1"
         if kind == "zoom":
-            return _flat(zoom(data, factors[0], order, mode, cval, prefilter, grid_mode))
-        return _flat(zoom(data, factors, order, mode, cval, prefilter, grid_mode))
+            return _flat(zoom(
+                data, factors[0], order=order, mode=mode, cval=cval, prefilter=prefilter,
+                grid_mode=grid_mode,
+            ))
+        return _flat(zoom(
+            data, factors, order=order, mode=mode, cval=cval, prefilter=prefilter,
+            grid_mode=grid_mode,
+        ))
     offset = _pair(header, "offset")
     output = _size(header, "output")
     if kind == "affine_diagonal":
-        return _flat(affine_transform(data, extra, offset, output, order, mode, cval, prefilter))
+        return _flat(affine_transform(
+            data, extra, offset, output, order=order, mode=mode, cval=cval, prefilter=prefilter,
+        ))
     shape = _size(header, "matrix")
     matrix = _grid(extra, shape[0], shape[1])
-    return _flat(affine_transform(data, matrix, offset, output, order, mode, cval, prefilter))
+    return _flat(affine_transform(
+        data, matrix, offset, output, order=order, mode=mode, cval=cval, prefilter=prefilter,
+    ))
 
 
 def main() -> Raises[None, OSError | ValueError | RuntimeError]:

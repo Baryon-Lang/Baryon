@@ -16,22 +16,26 @@ _EULER: Final = 0.5772156649015329  # Euler's constant γ
 
 def log1pmx(t: f64) -> f64:
     """log(1 + t) − t for `t` above −1, keeping its relative precision near 0, where it is
-    about −t²/2 and `log1p(t) - t` would cancel: the series Σ (−1)ᵏ⁺¹ tᵏ / k from k = 2 for
-    |t| below 0.5, at most about 55 terms."""
+    about −t²/2 and `log1p(t) - t` would cancel. For |t| below 0.5 it is s (s² R(s²) − t) with
+    s = t/(2 + t) and R a fitted polynomial, since log(1 + t) is 2 artanh s and 2s − t is −s t: both
+    terms are small, and the first is a small part of the second (roadmap 3.18.47)."""
     if abs(t) >= 0.5:
         return log1p(t) - t
-    power = t * t
-    total = 0.0
-    for k in range(2, 120):
-        term = power / k
-        if k % 2 == 1:
-            total += term
-        else:
-            total -= term
-        if abs(term) <= 1.0e-17 * abs(total):
-            break
-        power *= t
-    return total
+    s = t / (2.0 + t)
+    w = s * s
+    square = w * w
+    even = 0.08800738486144674
+    even = even * square + 0.13314144209654935
+    even = even * square + 0.18181789436132859
+    even = even * square + 0.2857142856710876
+    even = even * square + 0.6666666666666666
+    odd = 0.1616404561194353
+    odd = odd * square + 0.12001072809590713
+    odd = odd * square + 0.15385570064958623
+    odd = odd * square + 0.22222222717427864
+    odd = odd * square + 0.40000000000014585
+    rest = even + w * odd
+    return s * (w * rest - t)
 
 
 def log_minus_linear(r: f64) -> f64:
@@ -128,35 +132,36 @@ def _gamma_small_parts(a: f64, x: f64) -> tuple[f64, f64]:
 def _temme_coefficients(eta: f64) -> tuple[f64, f64]:
     """c₀(η) and c₁(η) of Temme's uniform expansion (DLMF 8.12.8), with λ = x/a: c₀ =
     1/(λ − 1) − 1/η and c₁ = 1/η³ − 1/(λ − 1)³ − 1/(λ − 1)² − 1/(12(λ − 1)). Both cancel near
-    η = 0, so below 0.3 they are Taylor series in η, with DiDonato and Morris's coefficients
-    (TOMS 654) to η¹³ and η¹², whose first left-out terms are below 1e-17 there."""
-    c0 = 4.38203601845335e-09
-    c0 = c0 * eta + 1.02618097842403e-08
-    c0 = c0 * eta + 6.7078535434015e-09
-    c0 = c0 * eta - 1.76659527368261e-07
-    c0 = c0 * eta + 8.29671134095309e-07
+    η = 0, so below 0.3 they are Taylor series in η to η¹³ and η¹², whose first left-out terms
+    are below 1e-17 there. The coefficients are our own: a script works them out in fractions
+    (`crates/driver/tests/fixtures/special/README.md`, "Series for large shapes")."""
+    c0 = -4.382036018453353e-09
+    c0 = c0 * eta + 1.0261809784240309e-08
+    c0 = c0 * eta + 6.707853543401498e-09
+    c0 = c0 * eta - 1.7665952736826078e-07
+    c0 = c0 * eta + 8.296711340953087e-07
     c0 = c0 * eta - 1.85406221071516e-06
-    c0 = c0 * eta - 2.18544851067999e-06
-    c0 = c0 * eta + 3.91926317852244e-05
-    c0 = c0 * eta - 1.78755144032922e-04
-    c0 = c0 * eta + 3.52733686067019e-04
-    c0 = c0 * eta + 1.15740740740741e-03
-    c0 = c0 * eta - 1.48148148148148e-02
-    c0 = c0 * eta + 8.33333333333333e-02
+    c0 = c0 * eta - 2.185448510679992e-06
+    c0 = c0 * eta + 3.919263178522438e-05
+    c0 = c0 * eta - 0.0001787551440329218
+    c0 = c0 * eta + 0.0003527336860670194
+    c0 = c0 * eta + 0.0011574074074074073
+    c0 = c0 * eta - 0.014814814814814815
+    c0 = c0 * eta + 0.08333333333333333
     c0 = c0 * eta - 0.3333333333333333
-    c1 = 1.19516285997781e-08
-    c1 = c1 * eta - 5.7525456035177e-08
-    c1 = c1 * eta + 1.37863344691572e-07
-    c1 = c1 * eta + 4.64712780280743e-09
-    c1 = c1 * eta - 1.61209008945634e-06
+    c1 = 1.1951628599778148e-08
+    c1 = c1 * eta - 5.752545603517705e-08
+    c1 = c1 * eta + 1.378633446915721e-07
+    c1 = c1 * eta + 4.647127802807434e-09
+    c1 = c1 * eta - 1.6120900894563446e-06
     c1 = c1 * eta + 7.64916091608111e-06
-    c1 = c1 * eta - 1.809855033449e-05
-    c1 = c1 * eta - 4.01877572016461e-07
-    c1 = c1 * eta + 2.05761316872428e-04
-    c1 = c1 * eta - 9.9022633744856e-04
-    c1 = c1 * eta + 2.64550264550265e-03
-    c1 = c1 * eta - 3.47222222222222e-03
-    c1 = c1 * eta - 1.85185185185185e-03
+    c1 = c1 * eta - 1.8098550334489977e-05
+    c1 = c1 * eta - 4.018775720164609e-07
+    c1 = c1 * eta + 0.00020576131687242798
+    c1 = c1 * eta - 0.0009902263374485596
+    c1 = c1 * eta + 0.0026455026455026454
+    c1 = c1 * eta - 0.003472222222222222
+    c1 = c1 * eta - 0.001851851851851852
     return c0, c1
 
 
@@ -198,6 +203,7 @@ def gamma_parts(a: f64, x: f64) -> tuple[f64, f64]:
     return (1.0 - upper, upper)
 
 
+@elementwise
 def gammainc(a: f64, x: f64) -> f64:
     """The regularized lower incomplete gamma function P(a, x) = γ(a, x) / Γ(a), as
     `scipy.special.gammainc`: the probability that a gamma variable of shape `a` is below `x`.
@@ -231,6 +237,7 @@ def gammainc(a: f64, x: f64) -> f64:
     return lower
 
 
+@elementwise
 def gammaincc(a: f64, x: f64) -> f64:
     """The regularized upper incomplete gamma function Q(a, x) = Γ(a, x) / Γ(a) = 1 − P(a, x),
     as `scipy.special.gammaincc`, with its own precision in its tail: `gammaincc(1.0, 700.0)`
@@ -258,6 +265,21 @@ def gammaincc(a: f64, x: f64) -> f64:
         return 1.0
     _, upper = gamma_parts(a, x)
     return upper
+
+
+def halley_step(step: f64, bend: f64, size: f64, x: f64) -> tuple[f64, bool]:
+    """Halley's correction of `step`, Newton's f/f′ for a root of f near `x`, and whether it is the
+    last one needed, for the inverse functions here and in `special_incomplete_beta`.
+
+    `bend` is f″/f′, and `size` a bound on x² times what Halley's method leaves over `step`³,
+    (f″/f′)²/4 − f‴/(6f′). Once (`step`/x)³ × `size` is below a fraction of an ULP, another value of
+    f would only repeat its rounding error (roadmap 3.18.48). The bound is on `step`/x, since the
+    cube of a step near an `x` of 1e-160 is 0."""
+    lean = 0.5 * step * bend
+    if abs(lean) < 0.5:
+        step = step / (1.0 - lean)
+    relative = abs(step / x)
+    return step, relative <= 4.0e-16 or relative * relative * relative * size <= 2.0e-17
 
 
 def _gamma_inverse_guess(a: f64, lower: f64, upper: f64) -> f64:
@@ -294,9 +316,10 @@ def _gamma_inverse_guess(a: f64, lower: f64, upper: f64) -> f64:
 
 
 def _gamma_inverse(a: f64, lower: f64, upper: f64) -> f64:
-    """The `x` with P(a, x) = lower and Q(a, x) = upper, `lower + upper` being 1, by Newton's
+    """The `x` with P(a, x) = lower and Q(a, x) = upper, `lower + upper` being 1, by Halley's
     method on the logarithm of whichever of the two is smaller, log P(a, x) = log lower or
-    log Q(a, x) = log upper, from `_gamma_inverse_guess`.
+    log Q(a, x) = log upper, from `_gamma_inverse_guess`: two or three values of P and Q for most
+    arguments (roadmap 3.18.48).
 
     Matching the smaller keeps a target near 1 from losing its digits, and the logarithm keeps
     the steps well behaved far into either tail, where P or Q is below 1e-300. Each `x` tried
@@ -320,9 +343,15 @@ def _gamma_inverse(a: f64, lower: f64, upper: f64) -> f64:
         else:
             high = x
         slope = sign * _gamma_prefix(a, x) / (x * value)
-        following = x - log(value / target) / slope if value > 0.0 and slope != 0.0 else nan
-        if abs(following - x) <= 4.0e-16 * x:
-            return following
+        following = nan
+        if value > 0.0 and slope != 0.0:
+            bend = (a - 1.0) / x - 1.0 - slope
+            size = (bend * x) * (bend * x) + a + 1.0
+            step, last = halley_step(log(value / target) / slope, bend, size, x)
+            following = x - step
+            if last and low <= following and following <= high:
+                # On a bound too: a step of 0 leaves `x`, which has just become one (3.18.52).
+                return following
         if not (low <= following and following <= high and isfinite(following)):
             if isinf(high):
                 following = 2.0 * x
@@ -336,6 +365,7 @@ def _gamma_inverse(a: f64, lower: f64, upper: f64) -> f64:
     return x
 
 
+@elementwise
 def gammaincinv(a: f64, y: f64) -> f64:
     """The inverse of `gammainc` in `x`, as `scipy.special.gammaincinv`: the `x` with
     P(a, x) = y, for `y` from 0 to 1. 0 at y = 0, ∞ at y = 1, NaN outside.
@@ -359,6 +389,7 @@ def gammaincinv(a: f64, y: f64) -> f64:
     return _gamma_inverse(a, y, 1.0 - y)
 
 
+@elementwise
 def gammainccinv(a: f64, y: f64) -> f64:
     """The inverse of `gammaincc` in `x`, as `scipy.special.gammainccinv`: the `x` with
     Q(a, x) = y, for `y` from 0 to 1. ∞ at y = 0, 0 at y = 1, NaN outside. A tiny `y` keeps its

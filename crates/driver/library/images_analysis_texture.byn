@@ -1,0 +1,404 @@
+"""Texture for the `images.analysis` module (roadmap 4.8.55): scikit-image 0.26.0's
+`graycomatrix`, `graycoprops` and `local_binary_pattern`.
+
+A texture is what the levels of near pixels have to do with each other. A co-occurrence matrix
+counts how often each two levels lie a given step apart (Haralick, Shanmugam and Dinstein,
+"Textural Features for Image Classification", IEEE Transactions on Systems, Man, and Cybernetics 3,
+1973). A local binary pattern says which of a pixel's neighbours are at least as bright as it
+(Ojala, Pietikäinen and Mäenpää, "Multiresolution Gray-Scale and Rotation Invariant Texture
+Classification with Local Binary Patterns", IEEE Transactions on Pattern Analysis and Machine
+Intelligence 24, 2002).
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, floor, isfinite, log, nan, pi, sin, sqrt
+
+from images_analysis_levels import check_room, checked_pixels
+
+# The most levels a co-occurrence matrix has rows for, those of 16 bits.
+_MOST_LEVELS: Final = 65536
+
+# The most neighbours of a pattern: a float holds whole numbers of 52 bits exactly.
+_MOST_POINTS: Final = 52
+
+# The farthest step between two pixels, longer than any picture is wide.
+_FARTHEST: Final = 1.0e9
+
+
+def graycomatrix(
+    image: Array[int, 2], distances: list[f64], angles: list[f64], levels: int = 256,
+    symmetric: bool = False, normed: Literal[False] = False,
+) -> Raises[Array[int, 4], ValueError]:
+    """How often each two levels lie a step apart. Element `[i, j, d, a]` counts the pixels of level
+    `i` that have one of level `j` at distance `distances[d]` in the direction `angles[a]`, in
+    radians: 0 is to the right and a quarter turn is down. The step is rounded to whole pixels.
+    `levels` is one more than the brightest level there may be. With `symmetric` each pair counts
+    both ways, and with `normed` the matrix of each step holds shares that add up to 1 in place of
+    counts. `graycoprops` sums a matrix up in one number. Cost: one pass over the picture for each
+    step, and 8 bytes times `levels` squared for each.
+
+    Raises `ValueError` for a picture without a pixel, a pixel below 0 or not below `levels`,
+    `levels` outside 1 to 65,536, a distance that is not a number up to a billion, an angle that is
+    not finite, and for so many levels and steps that the matrix would take more than 8 GB."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if not 1 <= levels <= _MOST_LEVELS:
+        raise ValueError(f"levels must be from 1 to {_MOST_LEVELS}, not {levels}")
+    if image.min() < 0:
+        raise ValueError("Negative-valued images are not supported.")
+    if image.max() >= levels:
+        raise ValueError(
+            "The maximum grayscale value in the image should be smaller than the number of levels.",
+        )
+    steps: list[tuple[int, int]] = []
+    for distance in distances:
+        if not abs(distance) <= _FARTHEST:
+            raise ValueError(f"distances must be at most a billion pixels, not {distance}")
+        for angle in angles:
+            if not isfinite(angle):
+                raise ValueError(f"angles must be finite, not {angle}")
+            steps.append((_nearest(sin(angle) * distance), _nearest(cos(angle) * distance)))
+    check_room(
+        len(steps), 2 * levels * levels, f"the pairs of {levels} levels in {len(steps)} steps",
+    )
+    counts: Array[int, 2] = Array.zeros((len(steps), levels * levels), int)
+    for k in prange(len(steps)):
+        counts[k, :] = _pairs(image, steps[k][0], steps[k][1], levels, symmetric)
+    result: Array[int, 4] = Array.zeros((levels, levels, len(distances), len(angles)), int)
+    for i in prange(levels):
+        for j in range(levels):
+            for d in range(len(distances)):
+                for a in range(len(angles)):
+                    result[i, j, d, a] = counts[d * len(angles) + a, i * levels + j]
+    return result
+
+
+def graycomatrix(
+    image: Array[int, 2], distances: list[f64], angles: list[f64], levels: int = 256,
+    symmetric: bool = False, *, normed: Literal[True],
+) -> Raises[Array[f64, 4], ValueError]:
+    """The same as shares of the pairs of each step, which add up to 1."""
+    return _shares(graycomatrix(image, distances, angles, levels, symmetric).astype(f64))
+
+
+def graycomatrix(
+    image: Array[u8, 2], distances: list[f64], angles: list[f64], levels: int = 256,
+    symmetric: bool = False, normed: Literal[False] = False,
+) -> Raises[Array[int, 4], ValueError]:
+    """The same for a picture of bytes."""
+    return graycomatrix(image.astype(int), distances, angles, levels, symmetric)
+
+
+def graycomatrix(
+    image: Array[u8, 2], distances: list[f64], angles: list[f64], levels: int = 256,
+    symmetric: bool = False, *, normed: Literal[True],
+) -> Raises[Array[f64, 4], ValueError]:
+    """The shares for a picture of bytes."""
+    return graycomatrix(image.astype(int), distances, angles, levels, symmetric, normed=True)
+
+
+def _nearest(value: f64) -> int:
+    """The nearest whole number, halves away from 0."""
+    return int(value + 0.5) if value > 0.0 else int(value - 0.5)
+
+
+def _pairs(
+    image: Array[int, 2], down: int, right: int, levels: int, symmetric: bool,
+) -> Array[int, 1]:
+    """How many pixels of each level have one of each other level `down` rows and `right` columns
+    on, a row of the matrix after the other."""
+    rows, columns = image.shape
+    counts: Array[int, 1] = Array.zeros(levels * levels, int)
+    for r in range(max(0, -down), min(rows, rows - down)):
+        for c in range(max(0, -right), min(columns, columns - right)):
+            counts[image[r, c] * levels + image[r + down, c + right]] += 1
+    if symmetric:
+        for i in range(levels):
+            counts[i * levels + i] *= 2
+            for j in range(i):
+                both = counts[i * levels + j] + counts[j * levels + i]
+                counts[i * levels + j] = both
+                counts[j * levels + i] = both
+    return counts
+
+
+def _shares(counts: Owned[Array[f64, 4]]) -> Array[f64, 4]:
+    """The matrix of each step divided by its sum; one of zeros stays."""
+    for d in range(counts.shape[2]):
+        for a in range(counts.shape[3]):
+            total = counts[:, :, d, a].sum()
+            if total != 0.0:
+                counts[:, :, d, a] /= total
+    return counts
+
+
+def graycoprops(
+    P: Array[f64, 4], prop: str = "contrast",
+) -> Raises[Array[f64, 2], ValueError]:
+    """One number for each step of a matrix that `graycomatrix` gives, a row for each distance and a
+    column for each angle. With p the share of the pairs of levels i and j, `prop` is one of
+
+    - `"contrast"`, the mean of (i - j)², `"dissimilarity"`, that of abs(i - j), and
+      `"homogeneity"`, that of 1 / (1 + (i - j)²);
+    - `"ASM"`, the sum of p², and `"energy"`, its square root; `"entropy"`, the sum of -p ln p;
+    - `"mean"`, `"variance"` and `"std"` of the levels i, and `"correlation"` of i and j, which is 1
+      where one of them never varies.
+
+    The matrix needs no `normed`. Raises `ValueError` for another `prop`, a matrix that is not as
+    wide as it is high, and one without a step."""
+    levels, wide, distances, angles = P.shape
+    if levels != wide:
+        raise ValueError("num_level and num_level2 must be equal.")
+    if distances == 0:
+        raise ValueError("num_dist must be positive.")
+    if angles == 0:
+        raise ValueError("num_angle must be positive.")
+    if prop not in [
+        "contrast", "dissimilarity", "homogeneity", "ASM", "energy", "entropy", "mean", "variance",
+        "std", "correlation",
+    ]:
+        raise ValueError(f"{prop} is an invalid property")
+    result: Array[f64, 2] = Array.zeros((distances, angles))
+    for d in range(distances):
+        for a in range(angles):
+            shares = P[:, :, d, a].copy()
+            total = shares.sum()
+            if total != 0.0:
+                shares /= total
+            result[d, a] = _property(shares, prop)
+    return result
+
+
+def graycoprops(
+    P: Array[int, 4], prop: str = "contrast",
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a matrix of counts."""
+    return graycoprops(P.astype(f64), prop)
+
+
+def _property(shares: Array[f64, 2], prop: str) -> f64:
+    """The property `prop` of one matrix of shares."""
+    match prop:
+        case "ASM":
+            return (shares * shares).sum()
+        case "energy":
+            return sqrt((shares * shares).sum())
+        case "mean":
+            return _moments(shares)[0]
+        case "variance":
+            return _moments(shares)[1]
+        case "std":
+            return sqrt(_moments(shares)[1])
+        case "correlation":
+            _, down, across, both = _moments(shares)
+            if sqrt(down) < 1.0e-15 or sqrt(across) < 1.0e-15:
+                return 1.0
+            return both / (sqrt(down) * sqrt(across))
+        case _:
+            return _weighed(shares, prop)
+
+
+def _weighed(shares: Array[f64, 2], prop: str) -> f64:
+    """The properties that weigh each share by how far its levels are apart, and the entropy."""
+    total = 0.0
+    for i in range(shares.shape[0]):
+        for j in range(shares.shape[1]):
+            share, apart = shares[i, j], f64(i - j)
+            if prop == "contrast":
+                total += share * (apart * apart)
+            elif prop == "dissimilarity":
+                total += share * abs(apart)
+            elif prop == "homogeneity":
+                total += share / (1.0 + apart * apart)
+            elif share != 0.0:
+                total -= share * log(share)
+    return total
+
+
+def _moments(shares: Array[f64, 2]) -> tuple[f64, f64, f64, f64]:
+    """The mean of the rows' levels, their variance, that of the columns' levels, and the
+    covariance of the two."""
+    mean_i, mean_j = 0.0, 0.0
+    for i in range(shares.shape[0]):
+        for j in range(shares.shape[1]):
+            mean_i += f64(i) * shares[i, j]
+            mean_j += f64(j) * shares[i, j]
+    down, across, both = 0.0, 0.0, 0.0
+    for i in range(shares.shape[0]):
+        for j in range(shares.shape[1]):
+            off_i, off_j = f64(i) - mean_i, f64(j) - mean_j
+            down += shares[i, j] * (off_i * off_i)
+            across += shares[i, j] * (off_j * off_j)
+            both += shares[i, j] * (off_i * off_j)
+    return (mean_i, down, across, both)
+
+
+class _Ring(Struct):
+    """The neighbours of every pixel of a picture: for neighbour `i` of a pixel in column `c`, the
+    columns left and right of it and how far it is from the left one, and the same for rows. Rows
+    and columns count from 1 in a picture with an edge of zeros about it; those farther out are 0,
+    which is in that edge."""
+
+    left: Array[int, 2]
+    right: Array[int, 2]
+    across: Array[f64, 2]
+    above: Array[int, 2]
+    below: Array[int, 2]
+    down: Array[f64, 2]
+
+
+def _places(
+    steps: Array[f64, 1], size: int,
+) -> tuple[Array[int, 2], Array[int, 2], Array[f64, 2]]:
+    """For each step and each of `size` pixels, the whole places before and after the place that
+    far on, and how far it is from the first."""
+    before: Array[int, 2] = Array.zeros((len(steps), size), int)
+    after: Array[int, 2] = Array.zeros((len(steps), size), int)
+    part: Array[f64, 2] = Array.zeros((len(steps), size))
+    for i in range(len(steps)):
+        for k in range(size):
+            place = f64(k) + steps[i]
+            first = int(floor(place))
+            part[i, k] = place - f64(first)
+            second = first if part[i, k] == 0.0 else first + 1
+            before[i, k] = first + 1 if 0 <= first < size else 0
+            after[i, k] = second + 1 if 0 <= second < size else 0
+    return (before, after, part)
+
+
+def local_binary_pattern(
+    image: Array[f64, 2], P: int, R: f64, method: str = "default",
+) -> Raises[Array[f64, 2], ValueError]:
+    """For each pixel, a number for which of `P` neighbours on a circle of radius `R` about it are
+    at least as bright as it, the first to its right and on against the clock. A neighbour between
+    pixels is blended from the four about it, and one outside the picture is 0. `method` is
+
+    - `"default"`, a bit for each neighbour, the first the lowest;
+    - `"ror"`, the smallest number that turning the circle gives, the same however the texture lies;
+    - `"uniform"`, how many are as bright when they lie side by side, else `P + 1`. A histogram of
+      these is the usual measure of a texture;
+    - `"nri_uniform"`, a number for each such pattern and where it starts, from 0 to
+      `P * (P - 1) + 1`, else one more;
+    - `"var"`, the variance of the neighbours, NaN where it is 0.
+
+    Use it on bytes: in floats, differences too small to see set a bit too. Cost: `P` blends for
+    each pixel.
+
+    Raises `ValueError` for `P` outside 1 to 52, an `R` that is not a number up to a billion, and
+    another `method`."""
+    if not 1 <= P <= _MOST_POINTS:
+        raise ValueError(f"P must be from 1 to {_MOST_POINTS}, not {P}")
+    if not abs(R) <= _FARTHEST:
+        raise ValueError(f"R must be a number up to a billion, not {R}")
+    if method not in ["default", "ror", "uniform", "nri_uniform", "var"]:
+        raise ValueError(
+            f"method must be default, ror, uniform, nri_uniform or var, not {method}",
+        )
+    rows, columns = image.shape
+    ups, rights = Array.zeros(P), Array.zeros(P)
+    for i in range(P):
+        angle = 2.0 * pi * f64(i) / f64(P)
+        ups[i] = f64(round(-R * sin(angle) * 1.0e5)) / 1.0e5
+        rights[i] = f64(round(R * cos(angle) * 1.0e5)) / 1.0e5
+    left, right, across = _places(rights, columns)
+    above, below, down = _places(ups, rows)
+    ring = _Ring(left, right, across, above, below, down)
+    framed: Array[f64, 2] = Array.zeros((rows + 2, columns + 2))
+    framed[1:rows + 1, 1:columns + 1] = image
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for r in prange(rows):
+        if method == "var":
+            result[r, :] = _variances(framed, ring, r)
+        else:
+            result[r, :] = _patterns(framed, ring, r, method)
+    return result
+
+
+def local_binary_pattern(
+    image: Array[u8, 2], P: int, R: f64, method: str = "default",
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes."""
+    return local_binary_pattern(image.astype(f64), P, R, method)
+
+
+def _neighbours(framed: Array[f64, 2], ring: _Ring, r: int, i: int) -> Array[f64, 1]:
+    """The brightness of neighbour `i` of each pixel in row `r`."""
+    result: Array[f64, 1] = Array.zeros(ring.left.shape[1])
+    above, below, down = ring.above[i, r], ring.below[i, r], ring.down[i, r]
+    for c in range(len(result)):
+        left, right, across = ring.left[i, c], ring.right[i, c], ring.across[i, c]
+        top = (1.0 - across) * framed[above, left] + across * framed[above, right]
+        bottom = (1.0 - across) * framed[below, left] + across * framed[below, right]
+        result[c] = (1.0 - down) * top + down * bottom
+    return result
+
+
+def _variances(framed: Array[f64, 2], ring: _Ring, r: int) -> Array[f64, 1]:
+    """The variance of the neighbours of each pixel in row `r`."""
+    count = ring.left.shape[0]
+    sums, squares = Array.zeros(ring.left.shape[1]), Array.zeros(ring.left.shape[1])
+    for i in range(count):
+        near = _neighbours(framed, ring, r, i)
+        sums += near
+        squares += near * near
+    result: Array[f64, 1] = (squares - (sums * sums) / f64(count)) / f64(count)
+    for c in range(len(result)):
+        if result[c] == 0.0:
+            result[c] = nan
+    return result
+
+
+def _patterns(framed: Array[f64, 2], ring: _Ring, r: int, method: str) -> Array[f64, 1]:
+    """The pattern of each pixel in row `r`."""
+    count = ring.left.shape[0]
+    bits: Array[int, 1] = Array.zeros(ring.left.shape[1], int)
+    for i in range(count):
+        near = _neighbours(framed, ring, r, i)
+        for c in range(len(bits)):
+            if near[c] - framed[r + 1, c + 1] >= 0.0:
+                bits[c] |= 1 << i
+    if method == "ror":
+        for c in range(len(bits)):
+            bits[c] = _turned(bits[c], count)
+    elif method != "default":
+        for c in range(len(bits)):
+            bits[c] = _uniform(bits[c], count, method == "nri_uniform")
+    return bits.astype(f64)
+
+
+def _turned(bits: int, count: int) -> int:
+    """The smallest number that turning `count` bits round gives."""
+    least = bits
+    turned = bits
+    for _ in range(count - 1):
+        turned = (turned >> 1) | ((turned & 1) << (count - 1))
+        least = min(least, turned)
+    return least
+
+
+def _uniform(bits: int, count: int, places: bool) -> int:
+    """The number of a pattern whose ones lie side by side: how many there are, or with `places` one
+    that says where they start too. Any other pattern has one number."""
+    ones, changes = 0, 0
+    first_one, first_zero = -1, -1
+    for i in range(count):
+        if (bits >> i) & 1 == 1:
+            ones += 1
+            if first_one < 0:
+                first_one = i
+        elif first_zero < 0:
+            first_zero = i
+        if i + 1 < count and (bits >> i) & 1 != (bits >> (i + 1)) & 1:
+            changes += 1
+    if not places:
+        return ones if changes <= 2 else count + 1
+    if changes > 2:
+        return count * (count - 1) + 2
+    if ones == 0:
+        return 0
+    if ones == count:
+        return count * (count - 1) + 1
+    turns = ones - first_zero if first_one == 0 else count - first_one
+    return 1 + (ones - 1) * count + turns

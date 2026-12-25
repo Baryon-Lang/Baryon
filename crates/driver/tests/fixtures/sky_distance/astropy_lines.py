@@ -53,6 +53,11 @@ def one():
         shown(d)
     show(*map(bool, (abs(Distance(z=0.23).z - 0.23) < 1.0e-9, abs(Distance(z=2.0).z - 2.0) < 1.0e-9)))
     show(*map(bool, (abs(Distance(z=0.5, cosmology=WMAP5).compute_z(WMAP5) - 0.5) < 1.0e-9,)))
+    show(bool(Distance(z=0.5).compute_z() == Distance(z=0.5).z))
+    shifts = np.array([0.1, 0.5, 2.0])
+    far = Distance(z=shifts, cosmology=WMAP5)
+    near = abs(far.compute_z(WMAP5).value - shifts) < 1.0e-9
+    show(bool(near.all()), bool((far.compute_z() == far.z).all()))
 
 
 def many():

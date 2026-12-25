@@ -8,7 +8,7 @@ dark, middle and light is our own: Bernstein's polynomials (1912) of the lightne
 add up to 1.
 """
 
-from math import ceil, floor
+from math import ceil, cos, floor, sin
 
 from images_brushes_dabs import Dab, Tip, cover
 from images_tones import luminance
@@ -41,10 +41,12 @@ def dragged(pixels: InOut[Array[f64, 3]], tip: Tip, dabs: list[Dab], rate: f64) 
             continue
         height, width = low - top, last - left
         fresh = Array.zeros((height, width, 4), f64)
+        turn = (cos(dab.angle), sin(dab.angle))
         for row in prange(height):
             for column in range(width):
                 x, y = float(left + column) + 0.5, float(top + row) + 0.5
-                share = rate * dab.opacity * dab.flow * cover(tip, dab, x - dab.x, y - dab.y)
+                covered = cover(tip, dab, turn, x - dab.x, y - dab.y)
+                share = rate * dab.opacity * dab.flow * covered
                 for channel in range(4):
                     here = pixels[top + row, left + column, channel]
                     if share > 0.0:

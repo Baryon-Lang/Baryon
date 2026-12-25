@@ -1,0 +1,112 @@
+"""Recursive filters designed by `signal` (roadmap 3.36.1). `record.py` records SciPy's lines."""
+
+from signal import butter, buttord, cheb1ord, cheb2ord, cheby1, cheby2, ellip, ellipord, iirdesign
+from signal import iirfilter, sos2tf, sos2zpk, tf2sos, tf2zpk, zpk2sos, zpk2tf
+
+
+def digits(values: Array[f64, 1]) -> str:
+    """Every digit of `values`."""
+    return " ".join([str(value) for value in values])
+
+
+def show(roots: Array[complex128, 1]):
+    """The roots, one a line."""
+    for root in roots:
+        print("root", root.real, root.imag)
+
+
+def rows(sos: Array[f64, 2]):
+    """The sections, one a line."""
+    for k in range(sos.shape[0]):
+        print("section", digits(sos[k, :]))
+
+
+def whole(filter: tuple[Array[f64, 1], Array[f64, 1]]):
+    """The polynomials of a filter."""
+    print("b", digits(filter[0]))
+    print("a", digits(filter[1]))
+
+
+def show_orders(kind: str):
+    """Each family for one edge, low-pass and high-pass, digital and analog."""
+    for order in range(1, 8):
+        whole(butter(order, 0.3, kind))
+        whole(cheby1(order, 0.5, 0.3, kind))
+        whole(cheby2(order, 40.0, 0.3, kind))
+        whole(ellip(order, 0.5, 40.0, 0.3, kind))
+        whole(ellip(order, 1.0, 60.0, 250.0, kind, fs=1000.0))
+        rows(butter(order, 0.2, kind, output="sos"))
+        rows(ellip(order, 0.1, 80.0, 12.5, kind, analog=True, output="sos"))
+        z, p, k = cheby2(order, 30.0, 7.0, kind, analog=True, output="zpk")
+        show(z)
+        show(p)
+        print("gain", k)
+
+
+def show_bands(kind: str):
+    """Each family for a band."""
+    for order in range(1, 6):
+        whole(butter(order, [0.2, 0.5], kind))
+        whole(cheby1(order, 0.5, [0.2, 0.5], kind))
+        rows(cheby2(order, 40.0, [0.2, 0.5], kind, output="sos"))
+        rows(ellip(order, 0.5, 40.0, [100.0, 180.0], kind, fs=500.0, output="sos"))
+        z, p, k = butter(order, [3.0, 40.0], kind, analog=True, output="zpk")
+        show(z)
+        show(p)
+        print("gain", k)
+
+
+def show_specifications():
+    """The lowest order for a specification, and the filter itself."""
+    for loss in [0.1, 1.0, 3.0]:
+        print("low", buttord(0.2, 0.3, loss, 40.0), cheb1ord(0.2, 0.3, loss, 40.0))
+        print("low", cheb2ord(0.2, 0.3, loss, 40.0), ellipord(0.2, 0.3, loss, 40.0))
+        print("high", buttord(0.3, 0.2, loss, 40.0), cheb1ord(0.3, 0.2, loss, 40.0))
+        print("high", cheb2ord(0.3, 0.2, loss, 40.0), ellipord(0.3, 0.2, loss, 40.0))
+        for swap in [False, True]:
+            inner = [100.0, 200.0]
+            outer = [70.0, 260.0]
+            wp = outer.copy() if swap else inner.copy()
+            ws = inner.copy() if swap else outer.copy()
+            order, edges = buttord(wp, ws, loss, 40.0, fs=1000.0)
+            print("band", order, edges[0], edges[1])
+            order, edges = cheb1ord(wp, ws, loss, 40.0, fs=1000.0)
+            print("band", order, edges[0], edges[1])
+            order, edges = cheb2ord(wp, ws, loss, 40.0, fs=1000.0)
+            print("band", order, edges[0], edges[1])
+            order, edges = ellipord(wp, ws, loss, 40.0, fs=1000.0)
+            print("band", order, edges[0], edges[1])
+            rows(iirdesign(wp, ws, loss, 40.0, ftype="butter", output="sos", fs=1000.0))
+            rows(iirdesign(wp, ws, loss, 40.0, output="sos", fs=1000.0))
+        whole(iirdesign(100.0, 200.0, loss, 40.0, analog=True))
+        whole(iirdesign(0.3, 0.2, loss, 40.0, ftype="cheby2"))
+        whole(iirfilter(4, 0.2, rp=5.0, rs=60.0, btype="lowpass", ftype="ellip"))
+        whole(iirfilter(3, [0.2, 0.4]))
+
+
+def show_conversions():
+    """From each form of a filter to the others."""
+    b = Array([0.5, 1.0, 0.5, 0.25])
+    a = Array([2.0, -1.2, 0.8, 0.1, 0.05])
+    z, p, k = tf2zpk(b, a)
+    print("gain", k, len(z), len(p))
+    whole(zpk2tf(z, p, k))
+    rows(tf2sos(b, a))
+    rows(zpk2sos(z, p, k, "keep_odd"))
+    sos = tf2sos(b, a)
+    whole(sos2tf(sos))
+    _, _, k = sos2zpk(sos)
+    print("gain", k)
+    z, p, k = tf2zpk(Array([1.0, 0.0, 0.0]), Array([0.0, 2.0, 1.0]))
+    show(z)
+    show(p)
+    print("gain", k)
+
+
+def main():
+    for kind in ["lowpass", "highpass"]:
+        show_orders(kind)
+    for kind in ["bandpass", "bandstop"]:
+        show_bands(kind)
+    show_specifications()
+    show_conversions()

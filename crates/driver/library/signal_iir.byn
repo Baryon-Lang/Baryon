@@ -1,0 +1,400 @@
+"""Recursive filters by name: `butter`, `cheby1`, `cheby2` and `ellip` of the `signal` module
+(roadmap 3.36.1). An internal file: a program imports from `signal`.
+
+Each has six short definitions: for one edge or for the two of a band, and for each `output`, whose
+results have different types: `"ba"`, the default, `"sos"` and `"zpk"`. `signal_design.byn` does the
+work.
+"""
+
+from signal_design import designed
+from signal_sections import sections
+from signal_transfer import polynomials
+
+_Polynomials = tuple[Array[f64, 1], Array[f64, 1]]
+"""A filter as `(b, a)`."""
+_Roots = tuple[Array[complex128, 1], Array[complex128, 1], f64]
+"""A filter as its zeros, poles and gain."""
+
+
+def butter(
+    N: int,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> _Polynomials:
+    """A Butterworth filter of order `N`, flat in its passband, as `scipy.signal.butter`:
+    3 decibels down at each edge.
+
+    `Wn` is the edge of the band in half-cycles a sample, 1 being the fastest a sampled signal can
+    hold, or in the units of the sampling rate `fs`. `btype` is "lowpass" or "highpass", with
+    `[low, high]` for `Wn` "bandpass" or "bandstop". `analog` gives a filter of continuous time,
+    with `Wn` in radians a unit of time.
+
+    `output="sos"` gives second-order sections, which keep their digits at any order, and "zpk"
+    the zeros, poles and gain. Panics for an edge out of range.
+    """
+    filter = designed("butter", N, [Wn], None, None, btype, analog, fs)
+    return polynomials(filter)
+
+
+def butter(
+    N: int,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`butter` of one edge, as second-order sections."""
+    filter = designed("butter", N, [Wn], None, None, btype, analog, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def butter(
+    N: int,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> _Roots:
+    """`butter` of one edge, as zeros, poles and gain."""
+    return designed("butter", N, [Wn], None, None, btype, analog, fs).arrays()
+
+
+def butter(
+    N: int,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> _Polynomials:
+    """`butter` between two edges, as polynomials."""
+    filter = designed("butter", N, Wn, None, None, btype, analog, fs)
+    return polynomials(filter)
+
+
+def butter(
+    N: int,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`butter` between two edges, as second-order sections."""
+    filter = designed("butter", N, Wn, None, None, btype, analog, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def butter(
+    N: int,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> _Roots:
+    """`butter` between two edges, as zeros, poles and gain."""
+    return designed("butter", N, Wn, None, None, btype, analog, fs).arrays()
+
+
+def cheby1(
+    N: int,
+    rp: f64,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> _Polynomials:
+    """A Chebyshev filter of order `N` that ripples by `rp` decibels in its passband, as
+    `scipy.signal.cheby1`. It falls off faster than a Butterworth filter.
+
+    `Wn` is the edge of the band in half-cycles a sample, 1 being the fastest a sampled signal can
+    hold, or in the units of the sampling rate `fs`. `btype` is "lowpass" or "highpass", with
+    `[low, high]` for `Wn` "bandpass" or "bandstop". `analog` gives a filter of continuous time,
+    with `Wn` in radians a unit of time.
+
+    `output="sos"` gives second-order sections, which keep their digits at any order, and "zpk"
+    the zeros, poles and gain. Panics for an edge out of range.
+    """
+    filter = designed("cheby1", N, [Wn], rp, None, btype, analog, fs)
+    return polynomials(filter)
+
+
+def cheby1(
+    N: int,
+    rp: f64,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`cheby1` of one edge, as second-order sections."""
+    filter = designed("cheby1", N, [Wn], rp, None, btype, analog, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def cheby1(
+    N: int,
+    rp: f64,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> _Roots:
+    """`cheby1` of one edge, as zeros, poles and gain."""
+    return designed("cheby1", N, [Wn], rp, None, btype, analog, fs).arrays()
+
+
+def cheby1(
+    N: int,
+    rp: f64,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> _Polynomials:
+    """`cheby1` between two edges, as polynomials."""
+    filter = designed("cheby1", N, Wn, rp, None, btype, analog, fs)
+    return polynomials(filter)
+
+
+def cheby1(
+    N: int,
+    rp: f64,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`cheby1` between two edges, as second-order sections."""
+    filter = designed("cheby1", N, Wn, rp, None, btype, analog, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def cheby1(
+    N: int,
+    rp: f64,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> _Roots:
+    """`cheby1` between two edges, as zeros, poles and gain."""
+    return designed("cheby1", N, Wn, rp, None, btype, analog, fs).arrays()
+
+
+def cheby2(
+    N: int,
+    rs: f64,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> _Polynomials:
+    """An inverse Chebyshev filter of order `N`, flat in its passband and at least `rs` decibels
+    down in its stopband, as `scipy.signal.cheby2`. An edge is where it first is that far down.
+
+    `Wn` is the edge of the band in half-cycles a sample, 1 being the fastest a sampled signal can
+    hold, or in the units of the sampling rate `fs`. `btype` is "lowpass" or "highpass", with
+    `[low, high]` for `Wn` "bandpass" or "bandstop". `analog` gives a filter of continuous time,
+    with `Wn` in radians a unit of time.
+
+    `output="sos"` gives second-order sections, which keep their digits at any order, and "zpk"
+    the zeros, poles and gain. Panics for an edge out of range.
+    """
+    filter = designed("cheby2", N, [Wn], None, rs, btype, analog, fs)
+    return polynomials(filter)
+
+
+def cheby2(
+    N: int,
+    rs: f64,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`cheby2` of one edge, as second-order sections."""
+    filter = designed("cheby2", N, [Wn], None, rs, btype, analog, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def cheby2(
+    N: int,
+    rs: f64,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> _Roots:
+    """`cheby2` of one edge, as zeros, poles and gain."""
+    return designed("cheby2", N, [Wn], None, rs, btype, analog, fs).arrays()
+
+
+def cheby2(
+    N: int,
+    rs: f64,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> _Polynomials:
+    """`cheby2` between two edges, as polynomials."""
+    filter = designed("cheby2", N, Wn, None, rs, btype, analog, fs)
+    return polynomials(filter)
+
+
+def cheby2(
+    N: int,
+    rs: f64,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`cheby2` between two edges, as second-order sections."""
+    filter = designed("cheby2", N, Wn, None, rs, btype, analog, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def cheby2(
+    N: int,
+    rs: f64,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> _Roots:
+    """`cheby2` between two edges, as zeros, poles and gain."""
+    return designed("cheby2", N, Wn, None, rs, btype, analog, fs).arrays()
+
+
+def ellip(
+    N: int,
+    rp: f64,
+    rs: f64,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> _Polynomials:
+    """An elliptic filter of order `N`, as `scipy.signal.ellip`: a ripple of `rp` decibels in the
+    passband, at least `rs` down in the stopband, and the fastest fall between the two.
+
+    `Wn` is the edge of the band in half-cycles a sample, 1 being the fastest a sampled signal can
+    hold, or in the units of the sampling rate `fs`. `btype` is "lowpass" or "highpass", with
+    `[low, high]` for `Wn` "bandpass" or "bandstop". `analog` gives a filter of continuous time,
+    with `Wn` in radians a unit of time.
+
+    `output="sos"` gives second-order sections, which keep their digits at any order, and "zpk"
+    the zeros, poles and gain. Panics for an edge out of range.
+    """
+    filter = designed("ellip", N, [Wn], rp, rs, btype, analog, fs)
+    return polynomials(filter)
+
+
+def ellip(
+    N: int,
+    rp: f64,
+    rs: f64,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`ellip` of one edge, as second-order sections."""
+    filter = designed("ellip", N, [Wn], rp, rs, btype, analog, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def ellip(
+    N: int,
+    rp: f64,
+    rs: f64,
+    Wn: f64,
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> _Roots:
+    """`ellip` of one edge, as zeros, poles and gain."""
+    return designed("ellip", N, [Wn], rp, rs, btype, analog, fs).arrays()
+
+
+def ellip(
+    N: int,
+    rp: f64,
+    rs: f64,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> _Polynomials:
+    """`ellip` between two edges, as polynomials."""
+    filter = designed("ellip", N, Wn, rp, rs, btype, analog, fs)
+    return polynomials(filter)
+
+
+def ellip(
+    N: int,
+    rp: f64,
+    rs: f64,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`ellip` between two edges, as second-order sections."""
+    filter = designed("ellip", N, Wn, rp, rs, btype, analog, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def ellip(
+    N: int,
+    rp: f64,
+    rs: f64,
+    Wn: list[f64],
+    btype: str = "low",
+    analog: bool = False,
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> _Roots:
+    """`ellip` between two edges, as zeros, poles and gain."""
+    return designed("ellip", N, Wn, rp, rs, btype, analog, fs).arrays()

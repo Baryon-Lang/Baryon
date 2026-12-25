@@ -8,12 +8,13 @@
 //! error leaves the destination as it was.
 
 use crate::Unsupported;
-use crate::function::{Function, block_label};
+use crate::function::{Destination, Function, block_label};
 use crate::literal::global;
 use crate::print::{STDERR, STDOUT};
 use crate::strings::CONTAINS;
 use crate::ty::Repr;
 use mir::{Argument, BlockId, Builtin, Callee, ErrorEdge, Place, TextMethod};
+use types::Type;
 
 impl<'db> Function<'_, '_, 'db> {
     /// Writes a call of `callee` with `arguments`, storing its result at `destination` and going
@@ -52,13 +53,26 @@ impl<'db> Function<'_, '_, 'db> {
             Repr::Empty => None,
             Repr::Value(llvm) => Some(llvm),
         };
+        // A large value comes back in a slot of this function's.
+        let large = self.types.large(ty).then(|| value.clone()).flatten();
+        let slot = large.as_ref().map(|llvm| self.slot(llvm));
+        if let Some(slot) = &slot {
+            written.insert(0, format!("ptr {slot}"));
+            parameters.insert(0, "ptr".to_owned());
+        }
+        let value = value.filter(|_| slot.is_none());
         let returns = match (&value, error) {
             (None, None) => "void".to_owned(),
             (Some(llvm), None) => llvm.clone(),
             (None, Some(_)) => "i1".to_owned(),
             (Some(llvm), Some(_)) => format!("{{ {llvm}, i1 }}"),
         };
-        let call = format!("call {returns} {}({})", global(&symbol), written.join(", "));
+        let call = format!(
+            "{} {returns} {}({})",
+            call_word(&returns),
+            global(&symbol),
+            written.join(", ")
+        );
         self.declare(
             &symbol,
             &format!(
@@ -69,18 +83,30 @@ impl<'db> Function<'_, '_, 'db> {
         );
         let target = block_label(target);
         match (value, error) {
-            (None, None) => self.line(&call),
+            (None, None) => {
+                self.line(&call);
+                self.store_returned(&address, ty, slot.as_deref())?;
+            }
             (Some(llvm), None) => {
                 let result = self.emit(&call);
                 self.store(&address, (ty, &llvm), &result)?;
             }
             (None, Some(edge)) => {
                 let failed = self.emit(&call);
+                if slot.is_none() {
+                    self.line(&format!(
+                        "br i1 {failed}, label %{}, label %{target}",
+                        block_label(edge.target)
+                    ));
+                    return Ok(());
+                }
+                let succeeded = self.fresh_block();
                 self.line(&format!(
-                    "br i1 {failed}, label %{}, label %{target}",
+                    "br i1 {failed}, label %{}, label %{succeeded}",
                     block_label(edge.target)
                 ));
-                return Ok(());
+                self.line_label(&succeeded);
+                self.store_returned(&address, ty, slot.as_deref())?;
             }
             (Some(llvm), Some(edge)) => {
                 let result = self.emit(&call);
@@ -96,6 +122,24 @@ impl<'db> Function<'_, '_, 'db> {
             }
         }
         self.line(&format!("br label %{target}"));
+        Ok(())
+    }
+
+    /// Stores a large value of type `ty` that a call left in `slot` at `address`. Without a slot
+    /// there is nothing to store.
+    fn store_returned(
+        &mut self,
+        address: &Destination,
+        ty: Type<'db>,
+        slot: Option<&str>,
+    ) -> Result<(), Unsupported> {
+        let Some(slot) = slot else {
+            return Ok(());
+        };
+        if let Some(value) = self.load(slot, ty)? {
+            let llvm = self.types.value(ty)?;
+            self.store(address, (ty, &llvm), &value)?;
+        }
         Ok(())
     }
 
@@ -239,6 +283,12 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::Exit => self.system_exit(arguments),
             Builtin::MonotonicClock => self.clock(false, arguments, destination, target),
             Builtin::WallClock => self.clock(true, arguments, destination, target),
+            Builtin::LocalOffset => {
+                self.number_of_number("baryon_rt_local_offset", arguments, destination, target)
+            }
+            Builtin::SystemNumber => {
+                self.number_of_number("baryon_rt_system_number", arguments, destination, target)
+            }
             Builtin::Sleep => self.sleep(arguments, target),
             Builtin::Sort => self.list_sort(arguments, target, false),
             Builtin::RoundDigits => self.round_digits(arguments, destination, target),
@@ -262,6 +312,23 @@ impl<'db> Function<'_, '_, 'db> {
     }
 }
 
+/// The LLVM instruction that calls a function whose result has the type `returned`: `notail call`
+/// for more than two floats, and `call` for any other.
+///
+/// On x86-64 LLVM returns two floats in registers and the next two on the x87 stack, which has room
+/// for eight and which the caller empties, whether it uses them or not. LLVM drops the results
+/// that no caller of a private function uses, and LLVM 18 then turns `return f(x)[0]` into a jump
+/// to `f`: nobody takes the floats off the stack, and once it is full every float that passes
+/// through it is NaN (issue #3127). `notail` keeps the call a call. An array counts as many.
+pub(crate) fn call_word(returned: &str) -> &'static str {
+    let floats = returned.matches("double").count() + returned.matches("float").count();
+    if floats > 2 || (floats > 0 && returned.contains('[')) {
+        "notail call"
+    } else {
+        "call"
+    }
+}
+
 /// Whether a call of `builtin` can fail, and so raises through its error edge: an
 /// operation on a GPU's memory, a file operation, an array file, a path or directory operation,
 /// `subprocess.run`, `input`, `int(text)` and `float(text)`, or `data.decode()`.
@@ -282,4 +349,30 @@ fn raises(builtin: Builtin) -> bool {
                     | TextMethod::IndexLast
             )
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::call_word;
+
+    /// Only a result of more than two floats, or of an array of them, is called with `notail`.
+    #[test]
+    fn results_of_three_floats_are_never_jumps() {
+        for returned in [
+            "void",
+            "i64",
+            "double",
+            "{ double, i1 }",
+            "{ float, float }",
+        ] {
+            assert_eq!(call_word(returned), "call", "{returned}");
+        }
+        for returned in [
+            "{ double, double, double }",
+            "{ { float, float, float, float }, i1 }",
+            "{ ptr, [3 x double] }",
+        ] {
+            assert_eq!(call_word(returned), "notail call", "{returned}");
+        }
+    }
 }

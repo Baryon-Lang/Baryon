@@ -194,3 +194,86 @@ def main():
     .unwrap();
     assert_eq!(printed, "['b', 'c'] bc\n[['b'], ['c']]\n");
 }
+
+/// The `match` that the checker's notes suggest for a `T | None` that owns memory (issue #2784)
+/// builds for every place that holds one: a field, a field of a list's element, a text
+/// array's element, a dict's value and a tuple's item. Each copy leaves the original whole.
+#[test]
+fn a_match_reads_an_optional_where_it_is() {
+    let printed = printed_with_no_memory_error(
+        "optional-read-in-place",
+        r#"class Scale(Struct):
+    k: float
+
+    def __call__(self, x: float) -> float:
+        return self.k * x
+
+
+class Star(Struct):
+    name: str | None
+    f: Scale | None
+
+
+def field(star: Star) -> str:
+    match star.name:
+        case None:
+            return "none"
+        case value:
+            return value.copy()
+
+
+def called(star: Star) -> float:
+    match star.f:
+        case None:
+            return 0.0
+        case value:
+            return value(0.5)
+
+
+def element(stars: list[Star]) -> str:
+    match stars[0].name:
+        case None:
+            return "none"
+        case value:
+            return value.copy()
+
+
+def text(names: Array[str | None, 1], i: int) -> str:
+    match names[i]:
+        case None:
+            return "none"
+        case value:
+            return value.copy()
+
+
+def held(d: dict[str, list[int] | None], k: str) -> list[int]:
+    match d[k]:
+        case None:
+            return []
+        case value:
+            return value.copy()
+
+
+def item(t: tuple[str | None, int]) -> str:
+    match t[0]:
+        case None:
+            return "none"
+        case value:
+            return value.copy()
+
+
+def main():
+    star = Star("vega", Scale(2.0))
+    print(field(star), called(star))
+    stars = [Star("deneb", None)]
+    print(element(stars), called(stars[0]))
+    names: Array[str | None, 1] = Array(["a", None])
+    print(text(names, 0), text(names, 1))
+    d: dict[str, list[int] | None] = {"a": [1, 2], "b": None}
+    print(held(d, "a"), held(d, "b"))
+    print(item(("x", 1)))
+"#,
+    )
+    .unwrap();
+    assert_eq!(printed, "vega 1.0\ndeneb 0.0\na none\n[1, 2] []\nx\n");
+}

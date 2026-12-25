@@ -1,0 +1,289 @@
+"""Tests of whether several samples differ, in their means or their spread: `f_oneway`, `kruskal`,
+`friedmanchisquare`, `bartlett`, `levene` and `fligner` of the `stats` module, as `scipy.stats` has
+them (roadmap 3.23.2). An internal file: a program imports from `stats`.
+
+Each takes up to six samples, one argument each, since a function's number of arguments is fixed.
+"""
+
+from math import inf, log, nan
+
+from special import chdtrc, fdtrc, ndtri
+from stats_correlation import rankdata
+from stats_results import SignificanceResult
+from stats_select import median_of
+from stats_shape import trim_mean
+
+
+def gathered(
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    c: Array[f64, 1] | None,
+    d: Array[f64, 1] | None,
+    e: Array[f64, 1] | None,
+    f: Array[f64, 1] | None,
+) -> list[Array[f64, 1]]:
+    """The samples given, as a list. Panics where one is empty."""
+    samples = [a.copy(), b.copy()]
+    if c is not None:
+        samples.append(c.copy())
+    if d is not None:
+        samples.append(d.copy())
+    if e is not None:
+        samples.append(e.copy())
+    if f is not None:
+        samples.append(f.copy())
+    for i in range(len(samples)):
+        assert len(samples[i]) > 0, "a sample must not be empty"
+    return samples
+
+
+def _joined(samples: list[Array[f64, 1]]) -> Array[f64, 1]:
+    """All samples one after another."""
+    count = 0
+    for i in range(len(samples)):
+        count += len(samples[i])
+    out = Array.zeros(count)
+    start = 0
+    for i in range(len(samples)):
+        out[start : start + len(samples[i])] = samples[i]
+        start += len(samples[i])
+    return out
+
+
+def _equal(a: Array[f64, 1]) -> bool:
+    """Whether all values of `a` are equal."""
+    return a.min() == a.max()
+
+
+def f_oneway(
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    c: Array[f64, 1] | None = None,
+    d: Array[f64, 1] | None = None,
+    e: Array[f64, 1] | None = None,
+    f: Array[f64, 1] | None = None,
+    *,
+    equal_var: bool = True,
+) -> SignificanceResult:
+    """One-way analysis of variance: whether two to six samples come from distributions with the
+    same mean, as `scipy.stats.f_oneway`. `equal_var=False` is Welch's form, which does not assume
+    that they have the same variance. Infinite with a p-value of 0 where each sample is constant,
+    and NaN where all values are equal."""
+    samples = gathered(a, b, c, d, e, f)
+    total = _joined(samples)
+    count = f64(len(samples))
+    all_constant = True
+    for i in range(len(samples)):
+        all_constant = all_constant and _equal(samples[i])
+    if _equal(total) or len(total) == len(samples):
+        return SignificanceResult(nan, nan)
+    if all_constant:
+        return SignificanceResult(inf, 0.0)
+    if not equal_var:
+        return _welch(samples)
+    center = total.mean()
+    between = 0.0
+    within = 0.0
+    for i in range(len(samples)):
+        apart = samples[i].mean() - center
+        between += f64(len(samples[i])) * apart * apart
+        inside = samples[i] - samples[i].mean()
+        within += inside.dot(inside)
+    rest = f64(len(total)) - count
+    statistic = between / (count - 1.0) / (within / rest)
+    return SignificanceResult(statistic, fdtrc(count - 1.0, rest, statistic))
+
+
+def _welch(samples: list[Array[f64, 1]]) -> SignificanceResult:
+    """Welch's analysis of variance."""
+    count = f64(len(samples))
+    weights = Array.zeros(len(samples))
+    means = Array.zeros(len(samples))
+    for i in range(len(samples)):
+        weights[i] = f64(len(samples[i])) / samples[i].var(ddof=1)
+        means[i] = samples[i].mean()
+    total = weights.sum()
+    center = weights.dot(means) / total
+    apart = 0.0
+    lost = 0.0
+    for i in range(len(samples)):
+        apart += weights[i] * (means[i] - center) * (means[i] - center)
+        share = 1.0 - weights[i] / total
+        lost += share * share / f64(len(samples[i]) - 1)
+    square = count * count - 1.0
+    statistic = apart / (count - 1.0) / (1.0 + 2.0 * (count - 2.0) / square * lost)
+    return SignificanceResult(statistic, fdtrc(count - 1.0, square / (3.0 * lost), statistic))
+
+
+def _tied(ranks: Array[f64, 1]) -> f64:
+    """The sum of `t**3 - t` over the runs of `t` equal ranks."""
+    ordered = ranks[ranks.argsort()]
+    total = 0.0
+    start = 0
+    for i in range(1, len(ordered) + 1):
+        if i == len(ordered) or ordered[i] != ordered[start]:
+            count = f64(i - start)
+            total += count * count * count - count
+            start = i
+    return total
+
+
+def kruskal(
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    c: Array[f64, 1] | None = None,
+    d: Array[f64, 1] | None = None,
+    e: Array[f64, 1] | None = None,
+    f: Array[f64, 1] | None = None,
+) -> SignificanceResult:
+    """Whether two to six samples come from the same distribution, from the ranks of their values
+    alone, as `scipy.stats.kruskal`: `f_oneway` without the assumption of normal distributions. The
+    p-value is meant for five values or more in each. NaN where all values are equal."""
+    samples = gathered(a, b, c, d, e, f)
+    ranks = rankdata(_joined(samples))
+    n = f64(len(ranks))
+    total = 0.0
+    start = 0
+    for i in range(len(samples)):
+        size = len(samples[i])
+        part = ranks[start : start + size].sum()
+        total += part * part / f64(size)
+        start += size
+    statistic = 12.0 / (n * (n + 1.0)) * total - 3.0 * (n + 1.0)
+    statistic /= 1.0 - _tied(ranks) / (n * n * n - n)
+    return SignificanceResult(statistic, chdtrc(f64(len(samples) - 1), statistic))
+
+
+def friedmanchisquare(
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    c: Array[f64, 1],
+    d: Array[f64, 1] | None = None,
+    e: Array[f64, 1] | None = None,
+    f: Array[f64, 1] | None = None,
+) -> SignificanceResult:
+    """Whether three to six measurements of the same things differ, from the order they have for
+    each thing, as `scipy.stats.friedmanchisquare`. Panics where the lengths differ."""
+    samples = gathered(a, b, c, d, e, f)
+    count = len(samples)
+    n = len(a)
+    sums = Array.zeros(count)
+    tied = 0.0
+    row = Array.zeros(count)
+    for i in range(n):
+        for j in range(count):
+            assert len(samples[j]) == n, "the samples must have the same length"
+            row[j] = samples[j][i]
+        ranks = rankdata(row)
+        tied += _tied(ranks)
+        sums += ranks
+    k = f64(count)
+    rows = f64(n)
+    statistic = 12.0 / (k * rows * (k + 1.0)) * sums.dot(sums) - 3.0 * rows * (k + 1.0)
+    statistic /= 1.0 - tied / (k * (k * k - 1.0) * rows)
+    return SignificanceResult(statistic, chdtrc(k - 1.0, statistic))
+
+
+def bartlett(
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    c: Array[f64, 1] | None = None,
+    d: Array[f64, 1] | None = None,
+    e: Array[f64, 1] | None = None,
+    f: Array[f64, 1] | None = None,
+) -> SignificanceResult:
+    """Whether two to six samples of normal distributions have the same variance, as
+    `scipy.stats.bartlett`. Where the distributions may not be normal, use `levene`."""
+    samples = gathered(a, b, c, d, e, f)
+    count = f64(len(samples))
+    free = 0.0
+    pooled = 0.0
+    logarithms = 0.0
+    inverses = 0.0
+    for i in range(len(samples)):
+        rest = f64(len(samples[i]) - 1)
+        variance = samples[i].var(ddof=1)
+        free += rest
+        pooled += rest * variance
+        logarithms += rest * log(variance) if variance > 0.0 else -inf
+        inverses += 1.0 / rest
+    top = free * log(pooled / free) - logarithms
+    statistic = top / (1.0 + (inverses - 1.0 / free) / (3.0 * (count - 1.0)))
+    return SignificanceResult(max(statistic, 0.0), chdtrc(count - 1.0, statistic))
+
+
+def _distances(samples: list[Array[f64, 1]], center: str, cut: f64) -> list[Array[f64, 1]]:
+    """How far each value lies from the middle of its sample: the median, the mean, or the mean
+    without the lowest and highest `cut` of the values. Panics for another `center`."""
+    out: list[Array[f64, 1]] = []
+    for i in range(len(samples)):
+        if center == "median":
+            values = samples[i].copy()
+            middle = median_of(values, len(values))
+        elif center == "mean":
+            middle = samples[i].mean()
+        else:
+            assert center == "trimmed", "center must be 'mean', 'median' or 'trimmed'."
+            middle = trim_mean(samples[i], cut)
+        out.append(abs(samples[i] - middle))
+    return out
+
+
+def levene(
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    c: Array[f64, 1] | None = None,
+    d: Array[f64, 1] | None = None,
+    e: Array[f64, 1] | None = None,
+    f: Array[f64, 1] | None = None,
+    *,
+    center: str = "median",
+    proportiontocut: f64 = 0.05,
+) -> SignificanceResult:
+    """Whether two to six samples have the same variance, as `scipy.stats.levene`: `f_oneway` of
+    how far each value lies from the middle of its sample. `center` is that middle: "median",
+    "mean", or "trimmed" for `trim_mean` with `proportiontocut`."""
+    apart = _distances(gathered(a, b, c, d, e, f), center, proportiontocut)
+    total = _joined(apart)
+    middle = total.mean()
+    count = f64(len(apart))
+    between = 0.0
+    within = 0.0
+    for i in range(len(apart)):
+        mean = apart[i].mean()
+        between += f64(len(apart[i])) * (mean - middle) * (mean - middle)
+        inside = apart[i] - mean
+        within += inside.dot(inside)
+    rest = f64(len(total)) - count
+    statistic = rest * between / ((count - 1.0) * within)
+    return SignificanceResult(statistic, fdtrc(count - 1.0, rest, statistic))
+
+
+def fligner(
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    c: Array[f64, 1] | None = None,
+    d: Array[f64, 1] | None = None,
+    e: Array[f64, 1] | None = None,
+    f: Array[f64, 1] | None = None,
+    *,
+    center: str = "median",
+    proportiontocut: f64 = 0.05,
+) -> SignificanceResult:
+    """Whether two to six samples have the same variance, from the ranks of the distances `levene`
+    compares, as `scipy.stats.fligner`: the least sensitive of the three to the shape of the
+    distributions."""
+    apart = _distances(gathered(a, b, c, d, e, f), center, proportiontocut)
+    ranks = rankdata(_joined(apart))
+    n = f64(len(ranks))
+    scores = Array([ndtri(rank / (2.0 * (n + 1.0)) + 0.5) for rank in ranks])
+    middle = scores.mean()
+    total = 0.0
+    start = 0
+    for i in range(len(apart)):
+        size = len(apart[i])
+        mean = scores[start : start + size].mean()
+        total += f64(size) * (mean - middle) * (mean - middle)
+        start += size
+    statistic = total / scores.var(ddof=1)
+    return SignificanceResult(statistic, chdtrc(f64(len(apart) - 1), statistic))

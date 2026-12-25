@@ -12,9 +12,9 @@ def main() -> None:
     except ValueError as error:
         print(error.message)
     try:
-        off = EllipseSample(image, 3.0, x0=40.0, y0=40.0)
+        off = EllipseSample(image, 3.0, x_center=40.0, y_center=40.0)
         off.update()
-        print(off.total_points, off.actual_points, off.mean, off.gradient, off.gradient_rel_err)
+        print(off.n_total, off.n_valid, off.intensity, off.gradient, off.gradient_rel_err)
         phi: Array[f64, 1] = Array.zeros(4)
         fit_first_and_second_harmonics(phi, phi)
     except ValueError as error:

@@ -136,16 +136,18 @@ def main() -> None:
 
 - **`print(x)`, `str(x)` and `f"{x}"`** write what `__str__` returns, or `__repr__` when the class
   has no `__str__`.
-- **Inside a list, a tuple, a dict or another class's fields**, and for `{x!r}` and `{x=}`, it is
-  `__repr__`. `{x!s}` is `str(x)`. A class with only `__str__` is written there as its fields. So is a class with
-  neither, everywhere.
+- **Inside a list, a tuple, a dict or another class's fields**, and for `repr(x)`, `{x!r}` and
+  `{x=}`, it is `__repr__`. `{x!s}` is `str(x)`. A class with only `__str__` is written there as its
+  fields. So is a class with neither, everywhere.
 - **`f"{x:.2f}"`** calls `__format__`, which gets the text after the colon and returns what to
   write: `def __format__(self, specification: str) -> str`. A class that defines it writes `f"{x}"`
   with it too, given `""`. Without it a specification is a compile error. In a generic function,
   and for a `T | None`, `f"{x}"` writes what `print` does.
 - **The signature is `def __str__(self) -> str`.** Neither method may take anything else or raise.
   A field that is a `str` is returned as a copy, `return self.name.copy()`.
-- **An error that ends the program** is reported by its `__repr__`.
+- **An error that ends the program** is printed with its class and what its `__str__` returns,
+  `error: Unstable: diverged at step 4`, or without one as its `__repr__` writes it
+  ([What an error prints](errors.md#what-an-error-prints)).
 - **An error class, a generic class and a `Copy` class** define them the same way. An embedded
   struct's are not taken over: the outer class defines its own.
 - **A method that writes its own value**, `f"{self}"` inside `__str__`, would never end. The program

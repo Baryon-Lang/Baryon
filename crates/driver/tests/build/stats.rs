@@ -35,6 +35,8 @@ def main():
     print(percentile(Array([3.0, nan]), 0.0))
     print(percentile(Array([1.0, inf]), 100.0))
     print(quantile(Array([-inf, 1.0, 2.0]), 0.25))
+    for value in percentile(Array([1.0, 2.0, 4.0, 8.5]), [2, 50, 97.5]):
+        print(value)
 ";
 
 /// What `NumPy` 2.5 prints for the same arrays.
@@ -137,6 +139,9 @@ nan\n\
 nan\n\
 nan\n\
 -inf\n\
+1.06\n\
+3.0\n\
+8.1625\n\
 ";
 
 /// Medians and nine percentiles of every length from 1 to 9, so each interpolation weight and
@@ -344,6 +349,39 @@ def main():
         "{}",
         stderr(&run)
     );
+    Ok(())
+}
+
+/// Arguments no histogram has, each with `NumPy`'s words: a range that falls, edges that fall, and
+/// weights for other elements.
+#[test]
+fn histogram_arguments_that_do_not_fit_panic() -> io::Result<()> {
+    let calls = [
+        (
+            "3, range=(2.0, 1.0)",
+            "max must be larger than min in range parameter.",
+        ),
+        (
+            "Array([0.0, 2.0, 1.0])",
+            "`bins` must increase monotonically, when an array",
+        ),
+        (
+            "3, weights=Array([1.0])",
+            "weights should have the same shape as a.",
+        ),
+    ];
+    for (index, (arguments, message)) in calls.iter().enumerate() {
+        let program = format!(
+            "from stats import histogram\n\n\ndef main():\n    \
+             print(histogram(Array([1.0, 2.0]), {arguments}))\n"
+        );
+        let name = format!("stats-histogram-refused-{index}");
+        let directory = package(&name, &[("main.byn", &program)])?;
+        let (output, executable) = baryon_build(&directory)?;
+        assert!(output.status.success(), "{}", stderr(&output));
+        let run = Command::new(&executable).output()?;
+        assert!(stderr(&run).contains(message), "{}", stderr(&run));
+    }
     Ok(())
 }
 

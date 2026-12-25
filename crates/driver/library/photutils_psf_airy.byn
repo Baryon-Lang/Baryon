@@ -9,13 +9,14 @@ is in `THIRD-PARTY-NOTICES.md`.
 from math import pi
 
 from astrobaryon_models_fittable import copied, holding
-from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter, over_pixels
 from astrobaryon_models_radial import AIRY_ZERO_OVER_PI
 from photutils_psf_profile import (
-    BoundingRectangle, PixelNodes, PSFModel, at_point, on_grid, pixel_nodes, pixel_slopes,
-    pixel_values, point_slopes, point_values, square,
+    BoundingRectangle, PixelNodes, PSFModel, at_point, on_grid, pixel_nodes,
+    pixel_slopes, pixel_values, point_slopes, point_values, square,
 )
 from photutils_psf_shapes import AiryProfile
+from photutils_shown import model_brief
 
 # The distance, in radius of the first zero units of `pi r'`, where an Airy disk is half its
 # peak, as Photutils has it.
@@ -133,6 +134,10 @@ class AiryDiskPSF(Struct, PSFModel):
         `PSFModel`."""
         return square(values[1], values[2], self.bbox_factor * _fwhm(values[3]))
 
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("AiryDiskPSF", self.param_names, self.parameters)
+
 
 class AiryDiskPRF(Struct, PSFModel):
     """`AiryDiskPSF` averaged over each pixel, as Photutils' `AiryDiskPRF`: the flux that falls in
@@ -224,7 +229,9 @@ class AiryDiskPRF(Struct, PSFModel):
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.radius)]
+        return over_pixels(
+            [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.radius)]
+        )
 
     def with_parameters(self, values: Array[f64, 1]) -> AiryDiskPRF:
         """A copy holding `values`, in the order of `param_names`, with the same constraints,
@@ -252,6 +259,10 @@ class AiryDiskPRF(Struct, PSFModel):
         """`bounding_box` of the model of the parameter `values`, for a function that draws any
         `PSFModel`."""
         return square(values[1], values[2], self.bbox_factor * _fwhm(values[3]))
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("AiryDiskPRF", self.param_names, self.parameters)
 
 
 def _fwhm(radius: f64) -> f64:

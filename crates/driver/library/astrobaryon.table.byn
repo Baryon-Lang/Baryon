@@ -19,8 +19,10 @@ def main() -> Raises[None, OSError | ValueError]:
     Table.write(near, "near.ecsv", overwrite=True)
 ```
 
-- `Table.read(path, format=, columns=, readme=)` gives the frame its context names. The file's unit
-  is converted to the field's. `readme=` is the file that describes a table of the CDS.
+- `Table.read(path, format=, columns=, readme=, hdu=, table_id=)` gives the frame its context names.
+  The file's unit is converted to the field's. `readme=` is the file that describes a table of the
+  CDS, and `hdu=` the number or the name of a table in a FITS file that has several, as `table_id=`
+  is in a VOTable.
 - `Table.write(frame, path, format=, overwrite=, columns=)` writes a frame, units included.
 - `Table.info(path)` says what is in a file whose columns are not known. `print(info)` lists them,
   `info.meta` holds the file's notes, and `info.struct("Star")` writes the struct above.
@@ -38,8 +40,9 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon_table_fits_hdus import fits_hdu_named, fits_hdu_numbered
 from astrobaryon_table_info import TableInfo as TableInfo
-from astrobaryon_table_info import table_info
+from astrobaryon_table_info import table_info, votable_table_info
 
 
 class Table(Struct):
@@ -53,4 +56,32 @@ class Table(Struct):
         many rows and empty cells it has, and its notes. `format` and `readme` are as for
         `Table.read`. Raises `OSError` when the file cannot be read, and `ValueError`, naming it,
         when it is not a table."""
-        return table_info(path, format, readme)
+        return table_info(path, format, readme, None)
+
+    def info(
+        path: str, format: str = "", readme: str = "", *, hdu: int
+    ) -> Raises[TableInfo, OSError | ValueError]:
+        """What is in the HDU numbered `hdu` of the FITS file `path`, the first being 0 and the last
+        -1. Raises `ValueError` too when that HDU is not a table or the file is not FITS."""
+        return table_info(path, format, readme, fits_hdu_numbered(path, format, readme, hdu))
+
+    def info(
+        path: str, format: str = "", readme: str = "", *, hdu: str
+    ) -> Raises[TableInfo, OSError | ValueError]:
+        """What is in the first HDU named `hdu`, in any case, of the FITS file `path`. Raises
+        `ValueError` too when no HDU has the name, or it is not a table."""
+        return table_info(path, format, readme, fits_hdu_named(path, format, readme, hdu))
+
+    def info(
+        path: str, format: str = "", readme: str = "", *, table_id: int, hdu: None = None
+    ) -> Raises[TableInfo, OSError | ValueError]:
+        """What is in the table numbered `table_id` of the VOTable `path`, the first being 0. Raises
+        `ValueError` too when the file has no such table or is not a VOTable."""
+        return votable_table_info(path, format, readme, "", table_id)
+
+    def info(
+        path: str, format: str = "", readme: str = "", *, table_id: str, hdu: None = None
+    ) -> Raises[TableInfo, OSError | ValueError]:
+        """What is in the table of the VOTable `path` whose `ID` is `table_id`. Raises `ValueError`
+        too when the file has no such table or is not a VOTable."""
+        return votable_table_info(path, format, readme, table_id, -1)

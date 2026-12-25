@@ -1,0 +1,390 @@
+"""A small FITS viewer: stretch and limits, zooming, the position under the mouse, and a star's
+flux on a click.
+
+Run it with a FITS file's path, or without one to look at Photutils' image of 100 stars. The wheel
+scrolls, Control and the wheel zoom, and dragging with the middle button moves the image. The
+column on the left gives the value and the place in the sky under the mouse. A click on a star
+measures it: the green circle holds the star, and the yellow ones the sky around it.
+"""
+
+import math
+import sys
+import fits
+import gui
+from astrobaryon.stats import SigmaClip
+from astrobaryon.visualization import AsinhStretch, LinearStretch, LogStretch
+from astrobaryon.visualization import PercentileInterval, SqrtStretch, ZScaleInterval
+from astrobaryon.wcs import WCS
+from photutils.aperture import ApertureStats, CircularAnnulus, CircularAperture
+from photutils.datasets import make_100gaussians_image, make_wcs
+
+SHADES: Final = 65536  # steps from black to white before they become a screen's 256
+
+
+class Sky(Struct):
+    """An image of the sky. Its row 0 is at the bottom of the window, as astronomers draw it."""
+
+    values: Array[f32, 2]  # rows of columns; NaN where the camera has no value
+    wcs: WCS  # which place in the sky each pixel shows, when the file says
+
+
+class Star(Struct, Copy):
+    """What a click on a star measures, in the image's own units."""
+
+    x: f64  # the column of its centre; a whole number is a pixel's centre
+    y: f64  # the row of its centre
+    flux: f64  # its light inside the aperture, without the sky's
+    noise: f64  # the error that the sky's noise gives `flux`
+    sky: f64  # the light of the sky in one pixel
+    fwhm: f64  # its width at half its height, in pixels
+    whole: bool  # whether every pixel of the aperture has a value
+
+
+def read_sky(path: str) -> Raises[Sky, KeyError | OSError | ValueError]:
+    """The first image of two axes in the FITS file at `path`."""
+    with fits.open(path) as hdul:
+        for k in range(len(hdul)):
+            if not hdul[k].is_image:
+                continue
+            packed = "ZNAXIS" in hdul[k].header  # a compressed image, which a table holds
+            axes: int = hdul[k].header["ZNAXIS" if packed else "NAXIS"]
+            if axes != 2:
+                continue
+            values: Array[f32, 2] = hdul[k].data
+            try:
+                sky = Sky(values, WCS(hdul[k].header))
+                place(sky, 0.0, 0.0)
+                return sky
+            except (KeyError, ValueError) as error:
+                # A map that is not built yet: the image is worth seeing without it.
+                return Sky(hdul[k].data, WCS(naxis=2))
+    raise ValueError("no image of two axes")
+
+
+def sample(values: Array[f32, 2], most: int) -> Array[f64, 1]:
+    """About `most` of the values that are numbers, evenly spread over the image."""
+    rows, columns = values.shape
+    count = 0
+    for row in prange(rows):
+        for column in range(columns):
+            if math.isfinite(values[row, column]):
+                count += 1
+    step = max(count // most, 1)
+    taken: Array[f64, 1] = Array.zeros((count + step - 1) // step)
+    seen = 0
+    for row in range(rows):
+        for column in range(columns):
+            if math.isfinite(values[row, column]):
+                if seen % step == 0:
+                    taken[seen // step] = float(values[row, column])
+                seen += 1
+    return taken
+
+
+def shades(stretch: int, inverted: bool) -> Raises[Array[u8, 1], ValueError]:
+    """The grey of each step from the low limit to the high one, for the stretch in that place of
+    the window's list."""
+    ramp = Array.linspace(0.0, 1.0, SHADES)
+    if stretch == 0:
+        ramp = LinearStretch()(ramp)
+    elif stretch == 1:
+        ramp = SqrtStretch()(ramp)
+    elif stretch == 2:
+        ramp = AsinhStretch()(ramp)
+    else:
+        ramp = LogStretch()(ramp)
+    greys: Array[u8, 1] = Array.zeros(SHADES, dtype=u8)
+    for k in range(SHADES):
+        grey = u8(round(255.0 * ramp[k]))
+        greys[k] = 255 - grey if inverted else grey
+    return greys
+
+
+def draw(
+    picture: InOut[Array[u8, 3]], values: Array[f32, 2], low: f64, high: f64, greys: Array[u8, 1]
+) -> None:
+    """Draws the image upside down, its row 0 lowest, from `low` to `high`; no value is dark red."""
+    rows, columns = values.shape
+    last = float(SHADES - 1)
+    scale = last / max(high - low, 1e-300)
+    for row in prange(rows):
+        for column in range(columns):
+            value = float(values[rows - 1 - row, column])
+            if math.isnan(value):
+                picture[row, column, 0] = 96
+                picture[row, column, 1] = 0
+                picture[row, column, 2] = 0
+            else:
+                grey = greys[int(min(max((value - low) * scale, 0.0), last))]
+                picture[row, column, 0] = grey
+                picture[row, column, 1] = grey
+                picture[row, column, 2] = grey
+
+
+def ring(
+    picture: InOut[Array[u8, 3]], x: f64, y: f64, radius: f64, width: f64, color: tuple[u8, u8, u8]
+) -> None:
+    """Draws a circle about the image's point `(x, y)`, its line `width` pixels wide."""
+    rows, columns, _ = picture.shape
+    across = x + 0.5
+    down = float(rows) - y - 0.5
+    reach = radius + width
+    for row in range(max(int(down - reach), 0), min(int(down + reach) + 2, rows)):
+        for column in range(max(int(across - reach), 0), min(int(across + reach) + 2, columns)):
+            far = math.hypot(float(column) + 0.5 - across, float(row) + 0.5 - down)
+            if abs(far - radius) <= 0.5 * width:
+                red, green, blue = color
+                picture[row, column, 0] = red
+                picture[row, column, 1] = green
+                picture[row, column, 2] = blue
+
+
+def weigh(
+    part: Array[f64, 2], x: f64, y: f64, radius: f64
+) -> Raises[Star | None, ValueError]:
+    """What a circle of `radius` pixels about `(x, y)` holds above the sky, and the middle of that
+    light, or `None` where it does not stand out of the sky's noise by 5 times."""
+    around = CircularAnnulus((x, y), 2.0 * radius, 3.0 * radius)
+    sky = ApertureStats(part, around, sigma_clip=SigmaClip(3.0))
+    level = sky.median[0]
+    if not math.isfinite(level):
+        return None
+    light = ApertureStats(part, CircularAperture((x, y), radius), local_bkg=Array([level]))
+    flux = light.sum[0]
+    area = light.sum_aper_area[0]
+    # The noise of the sky under the star, and of the sky's level, which is taken off each pixel.
+    noise = sky.std[0] * math.sqrt(area + area * area / sky.center_aper_area[0])
+    if not flux > 5.0 * noise or not math.isfinite(light.x_centroid[0]):
+        return None
+    whole = area > 0.999 * math.pi * radius * radius
+    return Star(
+        light.x_centroid[0], light.y_centroid[0], flux, noise, level, light.fwhm[0], whole
+    )
+
+
+def measure(
+    values: Array[f32, 2], x: f64, y: f64, radius: f64
+) -> Raises[Star | None, ValueError]:
+    """The star at or beside `(x, y)`, by aperture photometry: the sum inside `radius` pixels of
+    its centre, less the sky, which is the median from 2 to 3 times as far out with other stars
+    clipped away. `None` where there is no star."""
+    rows, columns = values.shape
+    # Work on the part around the click, so that a large image costs no more than a small one.
+    reach = int(5.0 * radius) + 5
+    left = min(max(round(x) - reach, 0), columns)
+    right = min(max(round(x) + reach + 1, left), columns)
+    bottom = min(max(round(y) - reach, 0), rows)
+    top = min(max(round(y) + reach + 1, bottom), rows)
+    part: Array[f64, 2] = Array.zeros((top - bottom, right - left))
+    brightest = -math.inf
+    start = (0.0, 0.0)
+    for row in range(top - bottom):
+        for column in range(right - left):
+            value = float(values[bottom + row, left + column])
+            part[row, column] = value
+            far = math.hypot(float(left + column) - x, float(bottom + row) - y)
+            if far <= max(radius, 3.0) and value > brightest:
+                brightest = value
+                start = (float(column), float(row))
+    if not math.isfinite(brightest):
+        return None
+    # From the brightest pixel, move to the middle of the light until the middle stays.
+    star = weigh(part, start[0], start[1], radius)
+    for _ in range(10):
+        if star is None:
+            return None
+        again = weigh(part, star.x, star.y, radius)
+        moved = 0.0 if again is None else math.hypot(again.x - star.x, again.y - star.y)
+        star = again
+        if moved < 0.01:
+            break
+    if star is None:
+        return None
+    star.x += float(left)
+    star.y += float(bottom)
+    return star
+
+
+def place(sky: Sky, x: f64, y: f64) -> Raises[str, ValueError]:
+    """The ICRS right ascension and declination of the image's point `(x, y)`, or an empty text
+    where the file gives none."""
+    if not sky.wcs.has_celestial:
+        return ""
+    point = sky.wcs.pixel_to_world(x, y).icrs
+    if math.isnan(point.ra.degree):
+        return ""  # outside the map
+    right = point.ra.to_string(unit="hourangle", sep=":", precision=2, pad=True)
+    up = point.dec.to_string(unit="deg", sep=":", precision=1, pad=True, alwayssign=True)
+    return f"{right} {up}"
+
+
+def limits(values: Array[f32, 2], rule: int) -> Raises[tuple[f64, f64], ValueError]:
+    """The values shown black and white, by the rule in that place of the window's list; 0 and 1 for
+    an image without a value."""
+    if rule < 2:
+        some = sample(values, 1000 if rule == 0 else 200000)  # zscale looks at 1000
+        if len(some) == 0:
+            return (0.0, 1.0)
+        if rule == 0:
+            return ZScaleInterval().get_limits(some)
+        return PercentileInterval(99.5).get_limits(some)
+    low = math.inf
+    high = -math.inf
+    rows, columns = values.shape
+    for row in prange(rows):
+        for column in range(columns):
+            value = float(values[row, column])
+            if math.isfinite(value):
+                low = min(low, value)
+                high = max(high, value)
+    return (low, high) if low <= high else (0.0, 1.0)
+
+
+def under(sky: Sky, spot: tuple[f64, f64] | None) -> Raises[list[str], ValueError]:
+    """The three lines about the pixel under the mouse, empty while it is somewhere else."""
+    if spot is None:
+        return ["", "", ""]
+    x, y = spot
+    column = round(x)
+    row = round(y)
+    if not (0 <= row < sky.values.shape[0] and 0 <= column < sky.values.shape[1]):
+        return ["", "", ""]
+    value = sky.values[row, column]
+    return [
+        f"x {column}, y {row}",
+        "No value" if math.isnan(value) else f"Value {value:.7g}",
+        place(sky, x, y),
+    ]
+
+
+def words(star: Star) -> list[str]:
+    """The lines about a measured star in the window's column."""
+    lines = [
+        f"Star at x {star.x:.2f}, y {star.y:.2f}",
+        f"Flux {star.flux:.6g} +- {star.noise:.3g}",
+        f"Sky {star.sky:.6g} a pixel",
+    ]
+    if math.isfinite(star.fwhm):  # a cosmic ray's light may have none
+        lines.append(f"Width {star.fwhm:.2f} pixels")
+    if not star.whole:
+        lines.append("Part of it has no pixels")
+    return lines
+
+
+def main() -> Raises[None, gui.WindowError | KeyError | OSError | ValueError]:
+    demo = make_100gaussians_image()
+    sky = Sky(demo.astype(f32), make_wcs(demo.shape))
+    if len(sys.argv) > 1:
+        sky = read_sky(sys.argv[1])
+    ui = gui.open("Baryon FITS viewer", 1100, 800)
+    view = gui.view()
+    picture: Array[u8, 3] = Array.zeros((0, 0, 3), dtype=u8)
+    stretch = 2
+    rule = 0
+    inverted = False
+    radius = 6.0
+    low = 0.0
+    high = 1.0
+    ends = (0.0, 1.0)  # as far as the two sliders go
+    opened = True  # whether the image is new
+    redraw = True  # whether the picture must be drawn again
+    line = 1.0  # how many pixels of the image the circles' lines are wide
+    star: Star | None = None
+    mouse: tuple[f64, f64] | None = None  # where in the window the mouse is, over the image
+    said = ""
+    while ui.frame():
+        if ui.button("Open"):
+            endings = [".fits", ".fit", ".fts", ".fz", ".gz"]
+            path = gui.open_file(ui, "Open an image", endings=endings)
+            if path is not None:
+                try:
+                    sky = read_sky(path)
+                    opened = True
+                    said = ""
+                except (KeyError, OSError, ValueError) as error:
+                    said = "That file shows no image."
+        ui.beside()
+        if ui.button("Whole image"):
+            view.fit()
+        wide = 250.0 * ui.view.scale
+        tall = 98.0 * ui.view.scale
+        ui.text("Stretch")
+        curve = ui.list_box(
+            "Stretch", ["Linear", "Square root", "Asinh", "Logarithm"], stretch, wide, tall
+        )
+        ui.text("Limits")
+        rules = ["zscale", "The middle 99.5%", "Lowest to highest", "By hand"]
+        chosen = ui.list_box("Limits", rules, rule, wide, tall)
+        if opened:
+            picture = Array.zeros((sky.values.shape[0], sky.values.shape[1], 3), dtype=u8)
+            view = gui.view()
+            star = None
+            mouse = None
+            chosen = 0 if chosen == 3 else chosen
+            ends = limits(sky.values, 1)
+        if (opened or chosen != rule) and chosen != 3:
+            low, high = limits(sky.values, chosen)
+            ends = (min(low, ends[0]), max(high, ends[1]))
+            redraw = True
+        opened = False
+        rule = chosen
+        new_low = ui.slider("Black", low, ends[0], ends[1])
+        new_high = ui.slider("White", high, ends[0], ends[1])
+        if new_low != low or new_high != high:
+            low = new_low
+            high = new_high
+            rule = 3
+            redraw = True
+        dark = ui.check_box("Dark stars on white", inverted)
+        redraw = redraw or curve != stretch or dark != inverted
+        stretch = curve
+        inverted = dark
+
+        new_radius = ui.slider("Aperture", radius, 2.0, 30.0)
+        clicked = False
+        for event in ui.events:
+            if event.kind == gui.EventKind.LEAVE:
+                mouse = None
+            elif event.kind == gui.EventKind.MOVE or event.kind == gui.EventKind.PRESS:
+                mouse = (event.x, event.y) if view.holds(event) else None
+                clicked = event.kind == gui.EventKind.PRESS and event.button == 1
+        spot: tuple[f64, f64] | None = None  # the point of the image under the mouse
+        if mouse is not None and view.zoom > 0.0:
+            # A pixel's centre is a whole number, half a pixel from its edge, and row 0 is lowest.
+            across = view.column(mouse[0]) - 0.5
+            up = float(sky.values.shape[0]) - view.row(mouse[1]) - 0.5
+            spot = (across, up)
+            if clicked:
+                star = measure(sky.values, across, up, new_radius)
+                said = "No star stands out there." if star is None else ""
+                redraw = True
+        if new_radius != radius and star is not None:
+            star = measure(sky.values, star.x, star.y, new_radius)
+            said = "No star stands out there." if star is None else ""
+            redraw = True
+        radius = new_radius
+        thin = max(1.0, 1.5 / view.zoom) if view.zoom > 0.0 else 1.0
+        if star is not None and thin != line:
+            redraw = True
+        line = thin
+
+        for text in under(sky, spot):
+            ui.text(text)
+        if star is not None:
+            for text in words(star):
+                ui.text(text)
+        ui.text(said)
+        ui.column()
+        if redraw:
+            draw(picture, sky.values, low, high, shades(stretch, inverted))
+            if star is not None:
+                ring(picture, star.x, star.y, radius, line, (90, 230, 90))
+                ring(picture, star.x, star.y, 2.0 * radius, line, (240, 200, 60))
+                ring(picture, star.x, star.y, 3.0 * radius, line, (240, 200, 60))
+        before = (view.zoom, view.x, view.y)
+        nothing = gui.Box(0.0, 0.0, 0.0, 0.0)
+        ui.canvas("The image", picture, view, changed=None if redraw else nothing)
+        redraw = False
+        zoom, left, top = before
+        if view.zoom != zoom or view.x != left or view.y != top:
+            ui.again()  # another point of the image is under the mouse now
