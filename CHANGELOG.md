@@ -42,6 +42,9 @@ each may carry new features as well as fixes.
 - The median of a group with one value above 9e307, or any odd count of them, is the value in the
   middle, as in pandas, where it was infinite
   ([#3168](https://github.com/Baryon-Lang/Baryon/issues/3168), found by Claude, roadmap 1.9.2247).
+- `special.betainc` and `betaincc` keep about one more digit where one shape is far larger than the
+  other: `betaincc(751.5, 1e15, 8.3078e-13)` was 1e-13 off. No slower
+  ([the ranges](docs/reference/special-ranges.md), roadmap 3.18.57).
 
 ### Tables
 

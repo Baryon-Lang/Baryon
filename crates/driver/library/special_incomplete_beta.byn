@@ -33,9 +33,9 @@ def _beta_prefix(a: f64, b: f64, x: f64, y: f64) -> f64:
     """
     if x == 0.0 or y == 0.0:
         return 0.0
-    if a < 10.0 and b > 1.0e6:
+    if a < 10.0 and b > 30.0:
         return _prefix_lopsided(a, b, x, y)
-    if b < 10.0 and a > 1.0e6:
+    if b < 10.0 and a > 30.0:
         return _prefix_lopsided(b, a, y, x)
     if a >= 10.0 and b >= 10.0:
         total = a + b
@@ -73,11 +73,11 @@ def _log_one_plus(t: f64, ratio: f64) -> f64:
 
 
 def _prefix_lopsided(small: f64, large: f64, x: f64, y: f64) -> f64:
-    """xˢ yᴸ / B(s, L) for a shape s = `small` below 10 and L = `large` past 1e6, with x the
+    """xˢ yᴸ / B(s, L) for a shape s = `small` below 10 and L = `large` past 30, with x the
     variable of s and y = 1 − x: exp(s log(x(s + L)) + L log y + (L − ½) log1p(s/L) − s
     − log Γ(s) − S(L) + S(s + L)), log B taken apart by Stirling's series so that s log x and
-    −s log L, each near 400 at L = 1e18, never meet; subtracted, they cost 4e-14 (roadmap
-    1.9.226)."""
+    −s log L, each near 400 at L = 1e18, never meet; subtracted, they cost 4e-14 there and
+    2e-14 at L from 30 to 1e6 (roadmap 1.9.226 and 3.18.57)."""
     total = small + large
     if x <= 0.5:
         tail = large * log1p(-x)
@@ -160,7 +160,10 @@ def _bgrat(a: f64, b: f64, x: f64, logarithm: f64) -> f64:
     u = -t * logarithm
     # Γ(a + b)/(Γ(a) tᵇ) by Stirling's series, (a − ½) log1p(b/a) − b + b log1p((b + 1)/(2t))
     # − S(a) + S(a + b), with no two terms of size b log a to cancel.
-    shift = (a - 0.5) * log1p(b / a) - b + b * log1p((b + 1.0) / (2.0 * t))
+    # The first two are formed as a (log1p(b/a) − b/a) − log1p(b/a)/2, since each alone is near
+    # b, whose rounding cost 9e-14 at b = 592 (roadmap 3.18.57).
+    ratio = b / a
+    shift = a * log1pmx(ratio) - 0.5 * log1p(ratio) + b * log1p((b + 1.0) / (2.0 * t))
     scale = exp(shift - stirling(a) + stirling(a + b))
     weight = exp(b * log(u) - u - gammaln(b))
     lower, upper = gamma_parts(b, u)
