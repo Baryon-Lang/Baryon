@@ -120,6 +120,12 @@ error: `right` of `between` is a value like the column's, `f64`
 17 |     i = df["a"].between("a", "b")
    |                              ^^^ of another kind
 
+error: expected `i64`, found `Array[str | None, 1]`
+  --> main.byn:18:14
+   |
+18 |     j: int = df["k"].shift(1)
+   |              ^^^^^^^^^^^^^^^^ the annotation says `i64`
+
 error: `q` of `quantile` is a number
   --> main.byn:19:26
    |
