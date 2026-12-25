@@ -109,15 +109,12 @@ impl<'db> Builder<'db> {
             SyntaxKind::Call => self.call(place, node),
             SyntaxKind::Lambda => self.lambda(place, node),
             SyntaxKind::Tuple => self.tuple_display(place, ty, node),
-            SyntaxKind::FormattedString
-            | SyntaxKind::FormatSpecification
-            | SyntaxKind::Interpolation => self.formatted(place, node),
             _ => self.container(place, node),
         }
     }
 
-    /// Writes the list, `dict` or set that the display or comprehension `node` builds into
-    /// `place`. Any other expression is one lowering does not handle.
+    /// Writes the list, `dict` or set that the display or comprehension `node` builds, or the text
+    /// of the f-string `node`, into `place`. Any other expression is one lowering does not handle.
     fn container(&mut self, place: Place, node: NodeId) {
         match self.tree.kind(node) {
             SyntaxKind::List => self.list_display(place, node),
@@ -125,6 +122,9 @@ impl<'db> Builder<'db> {
             SyntaxKind::Dictionary => self.dict_display(&place, node),
             SyntaxKind::DictionaryComprehension => self.dict_comprehension(&place, node),
             SyntaxKind::Set | SyntaxKind::SetComprehension => self.new_set(&place, node),
+            SyntaxKind::FormattedString
+            | SyntaxKind::FormatSpecification
+            | SyntaxKind::Interpolation => self.formatted(place, node),
             _ => self.unsupported(node, "this expression"),
         }
     }
