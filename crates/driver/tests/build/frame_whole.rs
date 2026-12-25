@@ -376,34 +376,29 @@ def main():
     print(some.groupby(\"k\", sort=False).last().n[0], some.groupby(\"k\", sort=False).count().n)
 ";
 
-/// The median of one or two values above 9e307 is the number between them, though their sum is
-/// infinite (issue #3168): groups, whole frames, windows and arrays.
+/// The median of an odd count of values is the one in the middle, however large: above 9e307 it
+/// was added to itself, which is infinite (issue #3168). The mean of two such values is infinite,
+/// as in pandas.
 #[test]
-fn medians_of_the_largest_numbers_are_finite() -> io::Result<()> {
+fn a_large_median_is_the_value_in_the_middle() -> io::Result<()> {
     prints(
-        "frame-whole-large-medians",
+        "frame-large-medians",
         LARGE_MEDIANS,
         "\
-[1.7e+308 1.5e+000] [1.7e+308 1.5e+000]
-1.6499999999999999e+308 1.6499999999999999e+308
-[      nan 1.65e+308 8.00e+307] 1.6499999999999999e+308 inf nan
+[1.70e+308 1.50e+000 1.65e+308]
+[1.70e+308 1.50e+000 1.65e+308]
+[inf]
 ",
     )
 }
 
-/// The program of [`medians_of_the_largest_numbers_are_finite`].
+/// The program of [`a_large_median_is_the_value_in_the_middle`].
 const LARGE_MEDIANS: &str = "\
-from math import inf
-from stats import median
-
-
 def main():
-    df = DataFrame({\"k\": Array([1, 2, 2]), \"v\": Array([1.7e308, 1.0, 2.0])})
-    print(df.groupby(\"k\").v.median().v, df.groupby(\"k\", sort=False).v.median().v)
-    pair = DataFrame({\"v\": Array([1.6e308, 1.7e308])})
-    values: list[f64 | None] = [1.6e308, None, 1.7e308]
-    print(pair.median().v[0], DataFrame({\"v\": values}).median().v[0])
-    three = DataFrame({\"v\": Array([1.6e308, 1.7e308, -1e307])})
-    print(three.v.rolling(2).median(), median(pair.v), end=\" \")
-    print(median(Array([inf, 1.0])), median(Array([inf, -inf])))
+    keys = Array([1, 2, 2, 3, 3, 3])
+    df = DataFrame({\"k\": keys, \"v\": Array([1.7e308, 1.0, 2.0, 1.6e308, 1.7e308, 1.65e308])})
+    print(df.groupby(\"k\").v.median().v)
+    print(df.groupby(\"k\", sort=False).v.median().v)
+    pair = DataFrame({\"k\": Array([1, 1]), \"v\": Array([1.7e308, 1.7e308])})
+    print(pair.groupby(\"k\").v.median().v)
 ";

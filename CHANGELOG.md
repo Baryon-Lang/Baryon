@@ -12,8 +12,8 @@ each may carry new features as well as fixes.
 - `sum`, `min`, `max`, `first` and `last` of a data frame or its groups take `u64` numbers and
   totals up to 1.8e19, as pandas does, where one past 9.2e18 stopped the program
   ([#3174](https://github.com/Baryon-Lang/Baryon/issues/3174), found by Claude, roadmap 1.9.2247).
-- The median of one or two values above 9e307 is the number between them, where it was infinite:
-  of a group, a frame, a window and an array
+- The median of a group with one value above 9e307, or any odd count of them, is the value in the
+  middle, as in pandas, where it was infinite
   ([#3168](https://github.com/Baryon-Lang/Baryon/issues/3168), found by Claude, roadmap 1.9.2247).
 
 ## 1.0.0: programs that keep building

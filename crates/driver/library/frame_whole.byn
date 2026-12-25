@@ -11,7 +11,7 @@ from frame_gaps import gaps_as_nan
 from frame_groups import exact_sum
 from frame_sums import keyed_spreads, keyed_sums
 from math import fsum, inf, isnan, nan, sqrt
-from stats_select import between, median_of
+from stats_select import median_of
 
 # From this many rows on, the floats of a column that may hold `None` are added on every core: the
 # threads and the key column they need cost more than they save below it.
@@ -134,7 +134,7 @@ def _signed_median(present: list[f64]) -> f64:
     if median != 0.0:
         return median
     ordered = sorted(present)
-    return between(ordered[(count - 1) // 2], ordered[count // 2])
+    return (ordered[(count - 1) // 2] + ordered[count // 2]) / 2.0
 
 
 def _added(values: list[f64], how: int) -> f64:
