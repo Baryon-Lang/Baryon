@@ -190,10 +190,14 @@ holds none.
 print(u.Quantity(5.0, u.km))                    # 5.0 km, as 5.0 * u.km
 print(u.Quantity(Array([1, 2]), unit=u.m))      # [1. 2.] m: whole numbers become floats
 print(u.Quantity(3.0 * u.km, u.m))              # 3000.0 m, as (3.0 * u.km).to(u.m)
+print(u.Quantity([1, 2.5], u.m))                # [1.  2.5] m, as [1, 2.5] * u.m
+print(u.Quantity([60.0 * u.s, 1.0 * u.min]))    # [60. 60.] s
 ```
 
 An array is copied. With no unit, a number has the unit one, and a quantity keeps its own. A list
-is a compile error: make it an `Array`.
+of numbers, or of lists of them, makes an array. So does a list of quantities, one number each:
+they are converted to the unit of the first, or to the unit given. The items of a list held in a
+variable have one unit already, `list[Quantity[u.s]]`.
 
 ### Units written as text
 
@@ -221,7 +225,8 @@ of another kind, is a compile error at the text. The same text works in a type,
 | `"1000 m"`, `"1e-17 erg"`, `"10**-17 erg"` | A scaled unit, which only text and `def_unit` write |
 
 The names are those of [`astrobaryon.units`](astrobaryon-units.md), and AstroPy's `%`, `µm`, `Å` and
-`kΩ`. Text that only the running program knows, `v.to(name)`, is a compile error, since a unit is
+`kΩ`. An empty text is the unit of a plain number, `u.dimensionless_unscaled`, and so is `u.Unit(1)`.
+Text that only the running program knows, `v.to(name)`, is a compile error, since a unit is
 part of the type (roadmap 4.2.3). Also not built: `format=`, functions such as `mag(AB)`, and a
 name defined with `def_unit`, which the text cannot see.
 

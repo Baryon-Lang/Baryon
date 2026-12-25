@@ -10,8 +10,8 @@ use super::super::calls::Arguments;
 use super::super::operator_methods::Operand;
 use super::super::units::Side;
 use super::systems::{self, System};
-use syntax::NodeId;
-use types::{Call, Callee, Key, Primitive, Type, TypeKind, Unit};
+use syntax::{NodeId, Role, SyntaxKind};
+use types::{BaseUnit, Call, Callee, Dimension, Key, Primitive, Type, TypeKind, Unit};
 
 /// The library file that defines `PhysicalType`, what `unit.physical_type` gives.
 const KIND_FILE: &str = "astrobaryon_units_shown";
@@ -83,6 +83,7 @@ impl<'db> Body<'db> {
                     None => self.unit_out_of_range(node),
                 })
             }
+            ("decompose", _) => Some(self.decomposed_into(node, value, &unit, arguments)),
             ("to", &[target]) if alone && plain => {
                 let Some(target) = self.unit_argument(target, "to") else {
                     return Some(self.lowerer.unknown());
@@ -93,8 +94,16 @@ impl<'db> Body<'db> {
                 let Some(target) = self.unit_argument(target, "to") else {
                     return Some(self.lowerer.unknown());
                 };
-                let float = self.unit_number();
-                let found = self.expression(number, Some(float));
+                let found = if self.tree.kind(number) == SyntaxKind::List {
+                    self.listed_numbers(number)
+                } else {
+                    let float = self.unit_number();
+                    self.expression(number, Some(float))
+                };
+                let found = match found.kind(self.db) {
+                    TypeKind::List(_) => self.listed_array((number, found)).unwrap_or(found),
+                    _ => found,
+                };
                 Some(self.number_in(node, number, &unit, &target, Some(found)))
             }
             ("is_equivalent", &[target]) if plain => {
@@ -109,6 +118,95 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// The type of the call `node` of `value.decompose(bases=[u.cm, u.g])`, where `value` is a
+    /// quantity or a unit in `unit`: it in powers of those units, or of a system's base units,
+    /// `bases=u.cgs.bases` (roadmap 3.35.14). Reports any other argument, and a base unit that is
+    /// not among them.
+    fn decomposed_into(
+        &mut self,
+        node: NodeId,
+        value: Operand<'db>,
+        unit: &Unit,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let given = match (
+            arguments.positional.as_slice(),
+            arguments.keywords.as_slice(),
+        ) {
+            (&[bases], &[]) => Some(bases),
+            (&[], &[(keyword, bases)]) if self.tree.text(keyword, self.text) == "bases" => {
+                Some(bases)
+            }
+            _ => None,
+        };
+        let Some(given) = given else {
+            self.untyped(arguments);
+            return self.lowerer.error(
+                node,
+                "`decompose` takes the units to write a value in, `bases`",
+                "wrong arguments",
+                Some("for example `q.decompose(bases=[u.cm, u.g, u.s])`"),
+            );
+        };
+        let Some(bases) = self.base_units(given) else {
+            return self.lowerer.unknown();
+        };
+        match systems::decomposed_into(unit, &bases) {
+            Ok((target, factor)) => self.in_unit_by(node, value, factor, target),
+            Err(None) => self.unit_out_of_range(node),
+            Err(Some(base)) => {
+                let message = format!(
+                    "`{unit}` has `{}` in it, which none of `bases` measures",
+                    base.symbol()
+                );
+                let hint = format!("add a unit of its kind, such as `u.{}`", base.symbol());
+                self.lowerer
+                    .error(given, &message, "a base unit is missing", Some(&hint))
+            }
+        }
+    }
+
+    /// The units that `bases` lists, each of one base kind such as `u.cm`: a list or a tuple
+    /// written out, or `u.cgs.bases`. `None` after reporting anything else.
+    fn base_units(&mut self, bases: NodeId) -> Option<Vec<Unit>> {
+        let system = (self.tree.kind(bases) == SyntaxKind::Attribute)
+            .then(|| self.tree.text(bases, self.text))
+            .and_then(|text| text.strip_suffix(".bases"))
+            .and_then(|text| systems::system(text.rsplit('.').next()?));
+        if let Some(system) = system {
+            return Some(system.base_units());
+        }
+        if !matches!(self.tree.kind(bases), SyntaxKind::List | SyntaxKind::Tuple) {
+            self.expression(bases, None);
+            self.lowerer.error(
+                bases,
+                "`bases` is a list of units, written out",
+                "not such a list",
+                Some("for example `bases=[u.cm, u.g, u.s]` or `bases=u.cgs.bases`"),
+            );
+            return None;
+        }
+        let items: Vec<NodeId> = self.tree.children_with(bases, Role::Item).collect();
+        let mut units = Vec::new();
+        for item in items {
+            let unit = self.unit_argument(item, "decompose")?;
+            let kind = unit.decomposed().dimension();
+            if !BaseUnit::ALL
+                .into_iter()
+                .any(|base| kind == Dimension::base(base))
+            {
+                let message = format!("`{unit}` is not a unit of one base kind");
+                let hint = "each of `bases` is a unit of length, mass, time, current, temperature, \
+                            amount, light or angle, such as `u.cm`";
+                self.lowerer
+                    .error(item, &message, "made of several", Some(hint));
+                return None;
+            }
+            units.push(unit);
+        }
+        Some(units)
+    }
+
     /// The type of `node`, which is `value` in `target`, a unit of the kind of `unit`, its own:
     /// the quantity converted, or for a unit alone `target` with the scale it has, `1000 m / s`.
     pub(super) fn in_unit(
@@ -121,6 +219,17 @@ impl<'db> Body<'db> {
         let Ok(factor) = unit.conversion_factor(&target) else {
             return self.unit_out_of_range(node);
         };
+        self.in_unit_by(node, value, factor, target)
+    }
+
+    /// The type of `node`, which is `value` converted to `target` by a multiplication by `factor`.
+    fn in_unit_by(
+        &mut self,
+        node: NodeId,
+        value: Operand<'db>,
+        factor: f64,
+        target: Unit,
+    ) -> Type<'db> {
         let Side::Quantity(number, _) = self.side(value.1) else {
             return self.unit_type(node, target.scaled(factor));
         };
