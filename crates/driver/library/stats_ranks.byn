@@ -207,3 +207,23 @@ def _every_sign(plus: f64, ranks: Array[f64, 1], minus: f64, alternative: int) -
     if alternative == 0:
         return min(2.0 * f64(min(below, above)) / every, 1.0)
     return f64(below if alternative < 0 else above) / every
+
+
+def ranksums(
+    x: Array[f64, 1], y: Array[f64, 1], alternative: str = "two-sided"
+) -> SignificanceResult:
+    """The Wilcoxon rank-sum test of whether values of `x` tend to be larger or smaller than values
+    of `y`, as `scipy.stats.ranksums`: from a normal distribution, with no correction for equal
+    values, for which `mannwhitneyu` is right. NaN where a sample is empty or holds a NaN."""
+    way = side(alternative)
+    n1 = f64(len(x))
+    n2 = f64(len(y))
+    both = Array.zeros(len(x) + len(y))
+    both[0 : len(x)] = x
+    both[len(x) : len(both)] = y
+    ranks = rankdata(both)
+    if len(x) == 0 or len(y) == 0 or isnan(ranks[0]):
+        return SignificanceResult(nan, nan)
+    apart = ranks[0 : len(x)].sum() - n1 * (n1 + n2 + 1.0) / 2.0
+    z = apart / sqrt(n1 * n2 * (n1 + n2 + 1.0) / 12.0)
+    return SignificanceResult(z, normal_pvalue(z, way))

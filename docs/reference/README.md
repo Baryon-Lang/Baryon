@@ -137,6 +137,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Cosine transforms, lengths and shifts](fourier-transforms.md) | `dct`, `dst` and their inverses, `norm=` and `n=` of a transform, `fftshift` and `next_fast_len`, with the names of `scipy.fft` |
 | [Probability distributions](probability-distributions.md) | `norm`, `t`, `chi2`, `f`, `gamma`, `beta`, `binom`, `poisson` and six more of the `stats` module, with SciPy's names: densities, probabilities, their inverses and random values |
 | [Statistical tests](statistical-tests.md) | `ttest_ind`, `linregress`, `pearsonr`, `f_oneway`, `mannwhitneyu`, `ks_2samp`, `shapiro`, `chi2_contingency`, `describe` and the rest of the `stats` module's tests, with SciPy's names |
+| [Outliers, bins, directions and shares](sample-measures.md) | `median_abs_deviation`, `sigmaclip`, `theilslopes`, `binned_statistic`, `circmean`, `entropy`, `binomtest`, `false_discovery_control` and eight more of the `stats` module, with SciPy's names |
 | [Resampling and densities](statistical-resampling.md) | `bootstrap`, `permutation_test`, `monte_carlo_test`, `gaussian_kde` and `odds_ratio` of `stats`, with SciPy's names and samples |
 | [Filters](signal-filters.md) | `butter`, `iirdesign`, `firwin`, `sosfiltfilt`, `lfilter`, `freqz` and the rest of the filters of the `signal` module, with SciPy's names, and its windows |
 | [Linear systems](linear-systems.md) | `TransferFunction`, `step`, `impulse`, `lsim` and `bode` of `signal`: how an oscillator, a circuit or a control loop answers |

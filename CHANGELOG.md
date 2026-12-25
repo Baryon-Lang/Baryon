@@ -21,6 +21,12 @@ each may carry new features as well as fixes.
   above 0, which both counted as one, and take labels as large as a survey numbers its sources:
   they needed memory for every number up to the largest label
   ([#3316](https://github.com/Baryon-Lang/Baryon/issues/3316)).
+- `stats` has 17 more functions of `scipy.stats`, for samples that a mean and a standard deviation
+  mislead about: `median_abs_deviation`, `sigmaclip`, `theilslopes`, `siegelslopes`,
+  `binned_statistic`, `circmean`, `circstd`, `circvar`, `variation`, `gstd`, `entropy`,
+  `wasserstein_distance`, `percentileofscore`, `binomtest`, `ranksums`, `combine_pvalues` and
+  `false_discovery_control`, with SciPy's names and results
+  ([reference](docs/reference/sample-measures.md), roadmap 3.23.9).
 
 ## 1.0.0: programs that keep building
 

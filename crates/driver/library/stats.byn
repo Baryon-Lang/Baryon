@@ -8,9 +8,13 @@ distributions and tests, each in a file of its own, have `scipy.stats`' names (r
 from math import isnan, nan, sqrt
 
 from stats_beta import beta as beta
+from stats_binned import BinnedStatisticResult as BinnedStatisticResult
+from stats_binned import binned_statistic as binned_statistic
 from stats_binom import binom as binom
+from stats_binomtest import BinomTestResult as BinomTestResult, binomtest as binomtest
 from stats_bootstrap import BootstrapResult as BootstrapResult, bootstrap as bootstrap
 from stats_chi2 import chi2 as chi2
+from stats_circular import circmean as circmean, circstd as circstd, circvar as circvar
 from stats_correlation import kendalltau as kendalltau, linregress as linregress
 from stats_correlation import pearsonr as pearsonr, rankdata as rankdata, spearmanr as spearmanr
 from stats_expon import expon as expon
@@ -25,6 +29,10 @@ from stats_kde import gaussian_kde as gaussian_kde
 from stats_ks import ks_1samp as ks_1samp, ks_2samp as ks_2samp, kstest as kstest
 from stats_lines import stack_medians
 from stats_lognorm import lognorm as lognorm
+from stats_measures import SigmaclipResult as SigmaclipResult, entropy as entropy, gstd as gstd
+from stats_measures import median_abs_deviation as median_abs_deviation
+from stats_measures import percentileofscore as percentileofscore, sigmaclip as sigmaclip
+from stats_measures import variation as variation, wasserstein_distance as wasserstein_distance
 from stats_nan import nanmax as nanmax, nanmean as nanmean, nanmedian as nanmedian
 from stats_nan import nanmin as nanmin, nanpercentile as nanpercentile, nanstd as nanstd
 from stats_nan import nansum as nansum
@@ -33,7 +41,10 @@ from stats_normality import jarque_bera as jarque_bera, kurtosistest as kurtosis
 from stats_normality import normaltest as normaltest, shapiro as shapiro, skewtest as skewtest
 from stats_odds import OddsRatioResult as OddsRatioResult, odds_ratio as odds_ratio
 from stats_poisson import poisson as poisson
-from stats_ranks import mannwhitneyu as mannwhitneyu, wilcoxon as wilcoxon
+from stats_pvalues import combine_pvalues as combine_pvalues
+from stats_pvalues import false_discovery_control as false_discovery_control
+from stats_ranks import mannwhitneyu as mannwhitneyu, ranksums as ranksums
+from stats_ranks import wilcoxon as wilcoxon
 from stats_resampling import ResamplingResult as ResamplingResult
 from stats_resampling import monte_carlo_test as monte_carlo_test
 from stats_resampling import permutation_test as permutation_test
@@ -41,6 +52,9 @@ from stats_select import quantile_of, unmoved_median, unmoved_quantile
 from stats_shape import describe as describe, gmean as gmean, hmean as hmean, iqr as iqr
 from stats_shape import kurtosis as kurtosis, mode as mode, moment as moment, sem as sem
 from stats_shape import skew as skew, trim_mean as trim_mean, zscore as zscore
+from stats_slopes import SiegelslopesResult as SiegelslopesResult
+from stats_slopes import TheilslopesResult as TheilslopesResult
+from stats_slopes import siegelslopes as siegelslopes, theilslopes as theilslopes
 from stats_t import t as t
 from stats_tables import chi2_contingency as chi2_contingency, chisquare as chisquare
 from stats_tables import fisher_exact as fisher_exact

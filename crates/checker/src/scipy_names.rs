@@ -189,20 +189,9 @@ fn stats_note(member: &str) -> Option<&'static str> {
         "bernoulli" => "write `binom(1, p)`",
         "randint" => "write `rng.integers(0, 10, size=n)`, with `default_rng` from `random`",
         "scoreatpercentile" => "write `quantile(x, 0.3)`, a part of 1 and not of 100",
-        "percentileofscore" => "count them: `100.0 * (x <= score).sum() / len(x)`",
-        "median_abs_deviation" => "write `median(abs(x - median(x)))`",
         "tmean" | "tvar" | "tstd" | "tmin" | "tmax" | "tsem" => {
             "choose the values first: `x[(x >= low) & (x <= high)].mean()`"
         }
-        "sigmaclip" => {
-            "write `kept = sigma_clip(x, sigma=4.0, cenfunc=\"mean\", maxiters=None)`, from \
-             `astrobaryon.stats`, then `kept[isfinite(kept)]`: a rejected value is NaN there"
-        }
-        "entropy" => {
-            "write `entr(p / p.sum()).sum()`, or `rel_entr(p / p.sum(), q / q.sum()).sum()`, from \
-             `special`"
-        }
-        "ranksums" => "write `mannwhitneyu(x, y)`, the same test with ties",
         "anderson" | "cramervonmises" => {
             "write `shapiro(x)` to test for a normal distribution, or `ks_1samp(x, cdf)` for \
              another"
@@ -211,7 +200,7 @@ fn stats_note(member: &str) -> Option<&'static str> {
         "tukey_hsd" | "dunnett" => {
             "write `ttest_ind(a, b).pvalue` for each pair, times the number of pairs"
         }
-        "relfreq" | "cumfreq" | "binned_statistic" => {
+        "relfreq" | "cumfreq" => {
             "write `histogram(x, bins=10)`, whose counts and edges give the rest"
         }
         _ => return None,
