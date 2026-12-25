@@ -384,24 +384,24 @@ def cubic(x: f64) -> f64:
     return x ** 3 - x - 2.0
 
 
-def wave(x: f64) -> f64:
-    return cos(2.0 * x)
-
-
 def main():
     print(f"{crossing(cubic, 1.0, 2.0):.6f}")
-    print(f"{crossing(wave, 0.0, 1.0):.6f}")
+    print(f"{crossing(cos, 0.0, 2.0):.6f}")
+    print(f"{crossing(lambda x: x * x - 2.0, 0.0, 2.0):.6f}")
 ```
 
 ```text
 $ baryon run crossing
 1.521380
-0.785398
+1.570796
+1.414214
 ```
 
 **Discussion.** `cubic` is written without round brackets where it is passed on, because you mean
-the function itself and not its result. If the curve is on opposite sides of zero at two points, it
-crosses somewhere between, and halving the gap 34 times pins the place down to ten digits.
+the function itself and not its result. `cos` can be handed over the same way. For a function so
+short that it needs no name, write `lambda`, what goes in, a colon, and what comes out. If the curve
+is on opposite sides of zero at two points, it crosses somewhere between, and halving the gap about
+34 times pins the place down to ten digits.
 
 ## How do I write one function for integers and floats?
 
