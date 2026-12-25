@@ -13,7 +13,7 @@ from math import acos, asin, atan, sqrt
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_parameter import Bounds, Parameter, check_held, held
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_waves import Cosine1D, Sine1D, Tangent1D
@@ -39,12 +39,17 @@ class ArcSine1D(Struct, Fittable1DModel):
     frequency: Parameter  # that wave's oscillations per unit
     phase: Parameter  # that wave's shift, in whole oscillations
 
-    def __init__(self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """The inverse of the wave of `AstroPy`'s defaults: height 1, one oscillation per unit, no
         shift."""
-        self.amplitude = Parameter("amplitude", amplitude)
-        self.frequency = Parameter("frequency", frequency)
-        self.phase = Parameter("phase", phase)
+        self.amplitude = held("amplitude", amplitude, fixed, bounds)
+        self.frequency = held("frequency", frequency, fixed, bounds)
+        self.phase = held("phase", phase, fixed, bounds)
+        if fixed is not None or bounds is not None:
+            check_held("ArcSine1D", ["amplitude", "frequency", "phase"], fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -175,12 +180,17 @@ class ArcCosine1D(Struct, Fittable1DModel):
     frequency: Parameter  # that wave's oscillations per unit
     phase: Parameter  # that wave's shift, in whole oscillations
 
-    def __init__(self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """The inverse of the wave of `AstroPy`'s defaults: height 1, one oscillation per unit, no
         shift."""
-        self.amplitude = Parameter("amplitude", amplitude)
-        self.frequency = Parameter("frequency", frequency)
-        self.phase = Parameter("phase", phase)
+        self.amplitude = held("amplitude", amplitude, fixed, bounds)
+        self.frequency = held("frequency", frequency, fixed, bounds)
+        self.phase = held("phase", phase, fixed, bounds)
+        if fixed is not None or bounds is not None:
+            check_held("ArcCosine1D", ["amplitude", "frequency", "phase"], fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -310,12 +320,17 @@ class ArcTangent1D(Struct, Fittable1DModel):
     frequency: Parameter  # that wave's oscillations per unit
     phase: Parameter  # that wave's shift, in whole oscillations
 
-    def __init__(self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """The inverse of the wave of `AstroPy`'s defaults: height 1, one oscillation per unit, no
         shift."""
-        self.amplitude = Parameter("amplitude", amplitude)
-        self.frequency = Parameter("frequency", frequency)
-        self.phase = Parameter("phase", phase)
+        self.amplitude = held("amplitude", amplitude, fixed, bounds)
+        self.frequency = held("frequency", frequency, fixed, bounds)
+        self.phase = held("phase", phase, fixed, bounds)
+        if fixed is not None or bounds is not None:
+            check_held("ArcTangent1D", ["amplitude", "frequency", "phase"], fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

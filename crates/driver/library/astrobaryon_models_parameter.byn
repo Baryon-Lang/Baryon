@@ -11,6 +11,10 @@ FLOAT_EPSILON: Final = 1.1754943508222875e-38  # the smallest normal `f32`, `Ast
 GAUSSIAN_SIGMA_TO_FWHM: Final = 2.3548200450309493  # 2 sqrt(2 ln 2), as `AstroPy` computes it
 
 
+# The lowest and highest value of the parameters named, `None` for no bound: `bounds=` of a model.
+Bounds = dict[str, tuple[f64 | None, f64 | None]]
+
+
 class Parameter(Struct):
     """One parameter of a model, as `AstroPy`'s `Parameter`: its `name`, its `value`, whether a
     fitter holds it `fixed`, whether the tie function given to the fitter sets it (`tied`),
@@ -65,6 +69,33 @@ class Parameter(Struct):
     def bounds(self) -> tuple[f64 | None, f64 | None]:
         """The lower and upper bounds, as `AstroPy`'s `bounds`."""
         return (self.min, self.max)
+
+
+def held(
+    name: str, value: f64, fixed: dict[str, bool] | None, bounds: Bounds | None,
+    min: f64 | None = None,
+) -> Parameter:
+    """The parameter `name` of a model made with `fixed=` and `bounds=`, held and bounded as they
+    say: a pair given for it takes the place of `min`, the model's own lower bound, as in
+    `AstroPy` (roadmap 4.2.7.11)."""
+    low = min
+    high: f64 | None = None
+    if bounds is not None and name in bounds:
+        low, high = bounds[name]
+    return Parameter(name, value, fixed is not None and fixed.get(name, False), low, high)
+
+
+def check_held(
+    model: str, names: list[str], fixed: dict[str, bool] | None, bounds: Bounds | None,
+) -> None:
+    """Stops the program with `AstroPy`'s message where `fixed` or `bounds` names a parameter that
+    is none of `names`, those of the class `model`."""
+    if fixed is not None:
+        for name in fixed:
+            assert name in names, f"'{model}' object has no attribute '{name}'"
+    if bounds is not None:
+        for name in bounds:
+            assert name in names, f"'{model}' object has no attribute '{name}'"
 
 
 def over_pixels(parameters: Owned[list[Parameter]]) -> list[Parameter]:

@@ -7,6 +7,12 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
+  coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
+  ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
+
 ### Fixed
 
 - A library function with several versions can again be passed where a `Callable` takes fewer

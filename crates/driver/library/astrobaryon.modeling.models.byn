@@ -61,6 +61,7 @@ from astrobaryon_models_fittable import Scaled2DModel as Scaled2DModel
 from astrobaryon_models_gaussian import Gaussian1D as Gaussian1D
 from astrobaryon_models_gaussian import Gaussian2D as Gaussian2D
 from astrobaryon_models_hermite import Hermite1D as Hermite1D
+from astrobaryon_models_legendre import Legendre1D as Legendre1D
 from astrobaryon_models_lines import Const1D as Const1D
 from astrobaryon_models_lines import Linear1D as Linear1D
 from astrobaryon_models_moffat import Const2D as Const2D
@@ -73,7 +74,6 @@ from astrobaryon_models_planes import Box2D as Box2D
 from astrobaryon_models_planes import Planar2D as Planar2D
 from astrobaryon_models_polynomial_2d import Polynomial2D as Polynomial2D
 from astrobaryon_models_polynomials import Chebyshev1D as Chebyshev1D
-from astrobaryon_models_polynomials import Legendre1D as Legendre1D
 from astrobaryon_models_polynomials import Polynomial1D as Polynomial1D
 from astrobaryon_models_powerlaws import BrokenPowerLaw1D as BrokenPowerLaw1D
 from astrobaryon_models_powerlaws import PowerLaw1D as PowerLaw1D
