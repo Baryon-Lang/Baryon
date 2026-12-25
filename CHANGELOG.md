@@ -7,6 +7,11 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Fixed
+
+- A class function whose first parameter is another generic class, `Polar.of(point)`, can be called
+  ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
+
 ### Speed
 
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
@@ -28,6 +33,15 @@ each may carry new features as well as fixes.
   may be written for one position in any unit, `self: Position[f64, U]`
   ([Units of measure](docs/reference/units.md#a-class-or-function-that-leaves-its-unit-open),
   [decision 0124](docs/decisions/0124-a-class-may-leave-its-unit-open.md), roadmap 3.35.12).
+- **AstroPy's representations of a point**, in any unit, one point or many: `CartesianRepresentation`,
+  `SphericalRepresentation`, `PhysicsSphericalRepresentation`, `CylindricalRepresentation`,
+  `RadialRepresentation`, the three geodetic ones, `CartesianDifferential`, `RadialDifferential` and
+  `concatenate_representations`, with `uniform_spherical_random_volume` and `SkyCoord.cartesian`,
+  `spherical` and `cylindrical` ([Representations of a point](docs/reference/sky-representations.md),
+  roadmap 4.2.18.71).
+- Of the 919 public names of the fifteen subpackages AstroBaryon has started, 401 are built, 159 are
+  planned and 359 are left out with a reason: 71% of the names meant to be built
+  ([the list](docs/reference/astropy-coverage.md)).
 
 ## 1.0.0: programs that keep building
 

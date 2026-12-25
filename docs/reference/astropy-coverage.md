@@ -82,8 +82,8 @@ where.
 | `BaseSphericalDifferential` | Not provided | A base class: Baryon has no class inheritance, so each frame or representation is its own struct |
 | `BoundsError` | Coming | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
 | `CIRS` | Mapped | [`CIRS`](sky-coordinates.md) |
-| `CartesianDifferential` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `CartesianRepresentation` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
+| `CartesianDifferential` | Mapped | [Representations of a point](sky-representations.md) |
+| `CartesianRepresentation` | Mapped | [Representations of a point](sky-representations.md) |
 | `CartesianRepresentationAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
 | `CompositeTransform` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `ConvertError` | Coming | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
@@ -93,8 +93,8 @@ where.
 | `CoordinateSearchResult` | Coming | Roadmap 4.2.4.5 |
 | `CoordinateTransform` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `CustomBarycentricEcliptic` | Coming | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `CylindricalDifferential` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `CylindricalRepresentation` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
+| `CylindricalDifferential` | Coming | Roadmap 4.2.4: changes of angles; [`CartesianDifferential`](sky-representations.md) holds the same change by x, y and z |
+| `CylindricalRepresentation` | Mapped | [Representations of a point](sky-representations.md) |
 | `DifferentialAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
 | `Distance` | Mapped | [`Distance`](angles-and-locations.md#distances) |
 | `DynamicMatrixTransform` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
@@ -106,7 +106,7 @@ where.
 | `FunctionTransform` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `FunctionTransformWithFiniteDifference` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `GCRS` | Mapped | [`GCRS`](sky-coordinates.md) |
-| `GRS80GeodeticRepresentation` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
+| `GRS80GeodeticRepresentation` | Mapped | [Representations of a point](sky-representations.md) |
 | `Galactic` | Mapped | [`Galactic`](sky-coordinates.md) |
 | `GalacticLSR` | Mapped | [`GalacticLSR`](sky-frames.md#at-rest-among-the-stars) |
 | `Galactocentric` | Mapped | [`Galactocentric`](sky-frames.md) |
@@ -133,22 +133,22 @@ where.
 | `Longitude` | Mapped | [`Longitude`](angles-and-locations.md) |
 | `NonRotationTransformationError` | Coming | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
 | `NonRotationTransformationWarning` | Not provided | A warning class: nothing here gives it |
-| `PhysicsSphericalDifferential` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `PhysicsSphericalRepresentation` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
+| `PhysicsSphericalDifferential` | Coming | Roadmap 4.2.4: changes of angles; [`CartesianDifferential`](sky-representations.md) holds the same change by x, y and z |
+| `PhysicsSphericalRepresentation` | Mapped | [Representations of a point](sky-representations.md) |
 | `PrecessedGeocentric` | Mapped | [`PrecessedGeocentric`](sky-frames.md) |
 | `QuantityAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
-| `RadialDifferential` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `RadialRepresentation` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
+| `RadialDifferential` | Mapped | [Representations of a point](sky-representations.md) |
+| `RadialRepresentation` | Mapped | [Representations of a point](sky-representations.md) |
 | `RangeError` | Coming | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `RepresentationMapping` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
+| `RepresentationMapping` | Not provided | It names the parts of a frame of one's own; Baryon has AstroPy's frames only |
 | `SkyCoord` | Mapped | [`SkyCoord`](sky-coordinates.md) |
 | `SkyCoordInfo` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of coordinates are roadmap 4.2.6 |
 | `SkyOffsetFrame` | Mapped | [`SkyOffsetFrame`](sky-offsets.md) |
 | `SpectralCoord` | Coming | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `SpectralQuantity` | Coming | Roadmap 4.2.4: spectral and Stokes coordinates |
-| `SphericalCosLatDifferential` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `SphericalDifferential` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `SphericalRepresentation` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
+| `SphericalCosLatDifferential` | Coming | Roadmap 4.2.4: changes of angles; [`CartesianDifferential`](sky-representations.md) holds the same change by x, y and z |
+| `SphericalDifferential` | Coming | Roadmap 4.2.4: changes of angles; [`CartesianDifferential`](sky-representations.md) holds the same change by x, y and z |
+| `SphericalRepresentation` | Mapped | [Representations of a point](sky-representations.md) |
 | `StaticMatrixTransform` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `StokesCoord` | Mapped | [`StokesCoord`](sky-functions.md#stokes-parameters) |
 | `StokesSymbol` | Mapped | [`StokesSymbol`](sky-functions.md#stokes-parameters) |
@@ -157,16 +157,16 @@ where.
 | `TETE` | Mapped | [`TETE`](sky-of-date.md) |
 | `TimeAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
 | `TransformGraph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
-| `UnitSphericalCosLatDifferential` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `UnitSphericalDifferential` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `UnitSphericalRepresentation` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
+| `UnitSphericalCosLatDifferential` | Coming | Roadmap 4.2.4: changes of angles; [`CartesianDifferential`](sky-representations.md) holds the same change by x, y and z |
+| `UnitSphericalDifferential` | Coming | Roadmap 4.2.4: changes of angles; [`CartesianDifferential`](sky-representations.md) holds the same change by x, y and z |
+| `UnitSphericalRepresentation` | Mapped | [Representations of a point](sky-representations.md) |
 | `UnknownSiteException` | Coming | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `WGS72GeodeticRepresentation` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `WGS84GeodeticRepresentation` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
+| `WGS72GeodeticRepresentation` | Mapped | [Representations of a point](sky-representations.md) |
+| `WGS84GeodeticRepresentation` | Mapped | [Representations of a point](sky-representations.md) |
 | `angular_separation` | Mapped | [Angles and points on the sky](sky-functions.md#between-two-points) |
 | `cartesian_to_spherical` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
 | `concatenate` | Mapped | [`concatenate`](sky-coordinate-arrays.md#joining-positions) |
-| `concatenate_representations` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
+| `concatenate_representations` | Mapped | [Representations of a point](sky-representations.md) |
 | `custom_stokes_symbol_mapping` | Not provided | It changes a table for the whole program while a `with` runs: [`StokesCoord`](sky-functions.md#stokes-parameters) has the FITS standard's twelve |
 | `frame_transform_graph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `galactocentric_frame_defaults` | Coming | Roadmap 4.2.4: the frames beyond the prototype's closed set |
@@ -189,7 +189,7 @@ where.
 | `solar_system_ephemeris` | Not provided | Program-wide state; the settings file's `solar_system_ephemeris` line and `get_body`'s `ephemeris=` name the file ([JPL ephemeris files](jpl-ephemeris.md)) |
 | `spherical_to_cartesian` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
 | `uniform_spherical_random_surface` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
-| `uniform_spherical_random_volume` | Coming | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `uniform_spherical_random_volume` | Mapped | [Representations of a point](sky-representations.md#calculating) |
 
 ## `astropy.cosmology`
 

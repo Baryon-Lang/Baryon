@@ -111,6 +111,9 @@ name here, all of which it can be made in but Galactocentric.
   `star.galactic.pm_l_cosb` is a catalog's proper motion in Galactic longitude. [Velocities of
   stars](sky-velocities.md) has the frames, `v_x`, `v_y` and `v_z` in the Galaxy, and the
   correction of a measured radial velocity.
+- **`cartesian`**, **`spherical`** and **`cylindrical`** are the position in its own frame as one of
+  AstroPy's representations, the lengths in parsecs; a direction without a distance stops the
+  program ([Representations of a point](sky-representations.md)).
 - **`to_string(style="decimal", precision=None, pad=False, ...)`** is the two angles as AstroPy
   writes them, `"decimal"`, `"dms"` or `"hmsdms"`: `star.to_string("hmsdms", precision=2)` is
   `17h57m47.05s +04d46m16.24s`. Many positions give a list of texts.
@@ -555,7 +558,7 @@ to about 0.1 s for a stated loss of accuracy: see
   `get_body` or `get_sun`.
 - A `SkyCoord` made in `HCRS`, `LSR`, `LSRK`, `LSRD`, `GalacticLSR`, `PrecessedGeocentric` or a
   heliocentric or geocentric ecliptic: make it in another frame and use `transform_to`.
-- Frames that hold a position themselves, `ICRS(ra=..., dec=...)`, and AstroPy's representation
-  classes.
+- Frames that hold a position themselves, `ICRS(ra=..., dec=...)`, and a `SkyCoord` made from a
+  representation.
 - `SkyCoord.from_name(name, parse=True)`, names that are coordinates.
 - AstroPy's `CustomBarycentricEcliptic`.

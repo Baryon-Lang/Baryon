@@ -1,0 +1,286 @@
+"""AstroPy's `RadialRepresentation` and `RadialDifferential` (roadmap 4.2.18.71): a distance with no
+direction and its change, one or many, in the unit they are given in.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import RadialDifferential, RadialRepresentation
+
+    later = RadialRepresentation(3.0 * u.kpc) + RadialDifferential(0.5 * u.kpc)
+    print(later)                        # RadialRepresentation(distance=3.5 kpc)
+
+Internal to the standard library: `astrobaryon.coordinates` re-exports these.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from coordinates_representations import PhysicsSphericalRepresentation, SphericalRepresentation
+
+
+@default_types(f64, u.one)
+class RadialRepresentation[V, U: Unit](Struct, Copy):
+    """A distance from the origin with no direction, or many, AstroPy's `RadialRepresentation`. It
+    has no x, y and z."""
+
+    distance: Quantity[V, U]  # from the origin
+
+    def __init__(self: RadialRepresentation[f64, U], distance: Quantity[f64, U]):
+        """One distance."""
+        self.distance = distance
+
+    def __init__(
+        self: RadialRepresentation[Array[f64, 1], U], distance: Quantity[Array[f64, 1], U],
+    ):
+        """Many distances."""
+        self.distance = distance.copy()
+
+    def from_representation(
+        representation: SphericalRepresentation[f64, U],
+    ) -> RadialRepresentation[f64, U]:
+        """The distance of `representation`, without the direction."""
+        return RadialRepresentation(representation.distance)
+
+    def from_representation(
+        representation: PhysicsSphericalRepresentation[f64, U],
+    ) -> RadialRepresentation[f64, U]:
+        """The distance of `representation`, without the direction."""
+        return RadialRepresentation(representation.r)
+
+    def from_representation(
+        representation: SphericalRepresentation[Array[f64, 1], U],
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """The distances of `representation`, without the direction."""
+        return RadialRepresentation(representation.distance)
+
+    def from_representation(
+        representation: PhysicsSphericalRepresentation[Array[f64, 1], U],
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """The distances of `representation`, without the direction."""
+        return RadialRepresentation(representation.r)
+
+    def norm(self: RadialRepresentation[f64, U]) -> Quantity[f64, U]:
+        """The distance itself, below zero where it is, as AstroPy gives it."""
+        return self.distance
+
+    def norm(self: RadialRepresentation[Array[f64, 1], U]) -> Quantity[Array[f64, 1], U]:
+        """The distances themselves, below zero where they are."""
+        return self.distance.copy()
+
+    def _scaled(self: RadialRepresentation[f64, U], by: f64) -> RadialRepresentation[f64, U]:
+        """The distance times `by`."""
+        return RadialRepresentation(self.distance * by)
+
+    def _scaled(
+        self: RadialRepresentation[Array[f64, 1], U], by: f64,
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """Each distance times `by`."""
+        return RadialRepresentation(self.distance * by)
+
+    def _divided(self: RadialRepresentation[f64, U], by: f64) -> RadialRepresentation[f64, U]:
+        """The distance divided by `by`."""
+        return RadialRepresentation(self.distance / by)
+
+    def _divided(
+        self: RadialRepresentation[Array[f64, 1], U], by: f64,
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """Each distance divided by `by`."""
+        return RadialRepresentation(self.distance / by)
+
+    def __add__(
+        self: RadialRepresentation[f64, U], other: RadialDifferential[f64, U],
+    ) -> RadialRepresentation[f64, U]:
+        """The distance after the change `other`, a speed times a time."""
+        return RadialRepresentation(self.distance + other.d_distance)
+
+    def __add__(
+        self: RadialRepresentation[Array[f64, 1], U], other: RadialDifferential[Array[f64, 1], U],
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """Each distance after the change beside it in `other`."""
+        return RadialRepresentation(self.distance + other.d_distance)
+
+    def __sub__(
+        self: RadialRepresentation[f64, U], other: RadialDifferential[f64, U],
+    ) -> RadialRepresentation[f64, U]:
+        """The distance before the change `other`, a speed times a time."""
+        return RadialRepresentation(self.distance - other.d_distance)
+
+    def __sub__(
+        self: RadialRepresentation[Array[f64, 1], U], other: RadialDifferential[Array[f64, 1], U],
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """Each distance before the change beside it in `other`."""
+        return RadialRepresentation(self.distance - other.d_distance)
+
+    def __mul__(self: RadialRepresentation[f64, U], by: f64) -> RadialRepresentation[f64, U]:
+        """The distance times a number."""
+        return self._scaled(by)
+
+    def __mul__(
+        self: RadialRepresentation[Array[f64, 1], U], by: f64,
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """Each times one number."""
+        return self._scaled(by)
+
+    def __rmul__(self: RadialRepresentation[f64, U], by: f64) -> RadialRepresentation[f64, U]:
+        """A number times the distance."""
+        return self._scaled(by)
+
+    def __rmul__(
+        self: RadialRepresentation[Array[f64, 1], U], by: f64,
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """One number times each."""
+        return self._scaled(by)
+
+    def __truediv__(self: RadialRepresentation[f64, U], by: f64) -> RadialRepresentation[f64, U]:
+        """The distance divided by a number."""
+        return self._divided(by)
+
+    def __truediv__(
+        self: RadialRepresentation[Array[f64, 1], U], by: f64,
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """Each divided by one number."""
+        return self._divided(by)
+
+    def __neg__(self: RadialRepresentation[f64, U]) -> RadialRepresentation[f64, U]:
+        """The opposite distance."""
+        return self._scaled(-1.0)
+
+    def __neg__(
+        self: RadialRepresentation[Array[f64, 1], U],
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """The opposite of each."""
+        return self._scaled(-1.0)
+
+    def __len__(self: RadialRepresentation[Array[f64, 1], U]) -> int:
+        """How many distances there are."""
+        return len(self.distance)
+
+    def __getitem__(
+        self: RadialRepresentation[Array[f64, 1], U], index: int,
+    ) -> RadialRepresentation[f64, U]:
+        """The distance at `index`; `-1` is the last."""
+        k = index + len(self) if -len(self) <= index < 0 else index
+        return RadialRepresentation(self.distance[k])
+
+    def __getitem__(
+        self: RadialRepresentation[Array[f64, 1], U], rows: slice,
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """The distances in a range, `[1:3]`, in arrays of their own."""
+        return RadialRepresentation(self.distance[rows])
+
+    def __getitem__(
+        self: RadialRepresentation[Array[f64, 1], U], mask: Array[bool, 1],
+    ) -> RadialRepresentation[Array[f64, 1], U]:
+        """The distances where `mask` is true."""
+        return RadialRepresentation(self.distance[mask])
+
+
+class RadialDifferential[V, U: Unit](Struct, Copy):
+    """The change of a distance, or of many, AstroPy's `RadialDifferential`: a radial velocity when
+    its unit is a length over a time."""
+
+    d_distance: Quantity[V, U]  # away from the origin
+
+    def __init__(self: RadialDifferential[f64, U], d_distance: Quantity[f64, U]):
+        """One change of distance."""
+        self.d_distance = d_distance
+
+    def __init__(
+        self: RadialDifferential[Array[f64, 1], U], d_distance: Quantity[Array[f64, 1], U],
+    ):
+        """Many changes."""
+        self.d_distance = d_distance.copy()
+
+    def norm(self: RadialDifferential[f64, U]) -> Quantity[f64, U]:
+        """The change itself, below zero towards the origin, as AstroPy gives it."""
+        return self.d_distance
+
+    def norm(self: RadialDifferential[Array[f64, 1], U]) -> Quantity[Array[f64, 1], U]:
+        """The changes themselves, below zero towards the origin."""
+        return self.d_distance.copy()
+
+    def __add__(
+        self: RadialDifferential[f64, U], other: RadialDifferential[f64, U],
+    ) -> RadialDifferential[f64, U]:
+        """The sum of two changes."""
+        return RadialDifferential(self.d_distance + other.d_distance)
+
+    def __add__(
+        self: RadialDifferential[Array[f64, 1], U], other: RadialDifferential[Array[f64, 1], U],
+    ) -> RadialDifferential[Array[f64, 1], U]:
+        """The sum of each and the one beside it in `other`."""
+        return RadialDifferential(self.d_distance + other.d_distance)
+
+    def __sub__(
+        self: RadialDifferential[f64, U], other: RadialDifferential[f64, U],
+    ) -> RadialDifferential[f64, U]:
+        """The difference of two changes."""
+        return RadialDifferential(self.d_distance - other.d_distance)
+
+    def __sub__(
+        self: RadialDifferential[Array[f64, 1], U], other: RadialDifferential[Array[f64, 1], U],
+    ) -> RadialDifferential[Array[f64, 1], U]:
+        """The difference of each and the one beside it in `other`."""
+        return RadialDifferential(self.d_distance - other.d_distance)
+
+    def __mul__(self: RadialDifferential[f64, U], by: f64) -> RadialDifferential[f64, U]:
+        """The change times a number."""
+        return RadialDifferential(self.d_distance * by)
+
+    def __mul__(
+        self: RadialDifferential[Array[f64, 1], U], by: f64,
+    ) -> RadialDifferential[Array[f64, 1], U]:
+        """Each times one number."""
+        return RadialDifferential(self.d_distance * by)
+
+    def __mul__[W: Unit](
+        self: RadialDifferential[f64, U], by: Quantity[f64, W],
+    ) -> RadialDifferential[f64, U * W]:
+        """The change times a quantity: a speed times a time is a length."""
+        return RadialDifferential(self.d_distance * by)
+
+    def __mul__[W: Unit](
+        self: RadialDifferential[Array[f64, 1], U], by: Quantity[f64, W],
+    ) -> RadialDifferential[Array[f64, 1], U * W]:
+        """Each times one quantity."""
+        return RadialDifferential(self.d_distance * by)
+
+    def __truediv__(self: RadialDifferential[f64, U], by: f64) -> RadialDifferential[f64, U]:
+        """The change divided by a number."""
+        return RadialDifferential(self.d_distance / by)
+
+    def __truediv__(
+        self: RadialDifferential[Array[f64, 1], U], by: f64,
+    ) -> RadialDifferential[Array[f64, 1], U]:
+        """Each divided by one number."""
+        return RadialDifferential(self.d_distance / by)
+
+    def __truediv__[W: Unit](
+        self: RadialDifferential[f64, U], by: Quantity[f64, W],
+    ) -> RadialDifferential[f64, U / W]:
+        """The change divided by a quantity."""
+        return RadialDifferential(self.d_distance / by)
+
+    def __truediv__[W: Unit](
+        self: RadialDifferential[Array[f64, 1], U], by: Quantity[f64, W],
+    ) -> RadialDifferential[Array[f64, 1], U / W]:
+        """Each divided by one quantity."""
+        return RadialDifferential(self.d_distance / by)
+
+    def __neg__(self: RadialDifferential[f64, U]) -> RadialDifferential[f64, U]:
+        """The opposite change."""
+        return RadialDifferential(-self.d_distance)
+
+    def __neg__(self: RadialDifferential[Array[f64, 1], U]) -> RadialDifferential[Array[f64, 1], U]:
+        """The opposite of each."""
+        return RadialDifferential(-self.d_distance)
+
+    def __len__(self: RadialDifferential[Array[f64, 1], U]) -> int:
+        """How many changes there are."""
+        return len(self.d_distance)
+
+    def __getitem__(
+        self: RadialDifferential[Array[f64, 1], U], index: int,
+    ) -> RadialDifferential[f64, U]:
+        """The change at `index`; `-1` is the last."""
+        k = index + len(self) if -len(self) <= index < 0 else index
+        return RadialDifferential(self.d_distance[k])

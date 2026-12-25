@@ -519,6 +519,7 @@ mod sky_match;
 mod sky_motion;
 mod sky_offsets;
 mod sky_programs;
+mod sky_representations;
 mod sky_separation;
 mod sky_shown;
 mod sky_solar;

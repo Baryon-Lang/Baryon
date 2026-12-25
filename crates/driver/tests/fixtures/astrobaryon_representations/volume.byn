@@ -1,0 +1,23 @@
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord, uniform_spherical_random_volume
+
+
+def main() -> Raises[None, ValueError]:
+    ball = uniform_spherical_random_volume(100000, 3.0 * u.kpc, seed=1)
+    inside = (ball.distance.value < 1.5).sum() / 100000.0
+    north = (ball.lat.value > 0.0).sum() / 100000.0
+    print(len(ball), ball.distance.max() <= 3.0 * u.kpc)
+    print(abs(inside - 0.125) < 0.005, abs(north - 0.5) < 0.01)
+    center = ball.to_cartesian().mean()
+    print(center.norm() < 0.03 * u.kpc)
+    print(uniform_spherical_random_volume(seed=2).distance < 1.0 * u.one)
+    try:
+        uniform_spherical_random_volume(-1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        uniform_spherical_random_volume(2, -3.0 * u.kpc)
+    except ValueError as error:
+        print(error.message)
+    stars = SkyCoord(ball.lon, ball.lat, distance=ball.distance)
+    print(len(stars))

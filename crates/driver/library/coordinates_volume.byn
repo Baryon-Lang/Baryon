@@ -1,0 +1,44 @@
+"""AstroPy's `uniform_spherical_random_volume`: points at random in a ball (roadmap 4.2.18.71).
+
+Internal to the standard library: `astrobaryon.coordinates` re-exports it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from coordinates_angle import Latitude, Longitude
+from coordinates_representations import SphericalRepresentation
+from math import asin, cbrt, pi
+from random import Philox
+from time import time
+
+
+def uniform_spherical_random_volume[U: Unit](
+    size: int, max_radius: Quantity[f64, U], *, seed: int | None = None,
+) -> Raises[SphericalRepresentation[Array[f64, 1], U], ValueError]:
+    """`size` points drawn at random, evenly through a ball of radius `max_radius`, in its unit.
+    `seed` makes the draw repeatable; without one it starts from the clock. As for
+    `uniform_spherical_random_surface`, the points are as random as AstroPy's but not the same.
+    Raises `ValueError` for a negative `size` or radius."""
+    if size < 0:
+        raise ValueError("negative dimensions are not allowed")
+    draws = Philox(int(time() * 1.0e9)) if seed is None else Philox(seed)
+    lon = Array.zeros(size)
+    lat = Array.zeros(size)
+    distance = Array.zeros(size)
+    for i in range(size):
+        lon[i] = 2.0 * pi * draws.uniform()
+        lat[i] = asin(2.0 * draws.uniform() - 1.0)
+        # The share of a ball's volume within a distance grows as its cube.
+        distance[i] = cbrt(draws.uniform())
+    return SphericalRepresentation(
+        Longitude(lon * u.rad), Latitude(lat * u.rad), distance * max_radius,
+    )
+
+
+def uniform_spherical_random_volume(
+    size: int = 1, max_radius: f64 = 1.0, *, seed: int | None = None,
+) -> Raises[SphericalRepresentation[Array[f64, 1], u.one], ValueError]:
+    """The points in a ball of a plain number's radius, 1 when it is left out."""
+    return uniform_spherical_random_volume(size, max_radius * u.one, seed=seed)

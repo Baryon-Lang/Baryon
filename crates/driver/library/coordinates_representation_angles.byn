@@ -1,0 +1,140 @@
+"""What the representations by angles need of angles (roadmap 4.2.18.71): longitudes, latitudes
+and angles made from numbers that cannot fail their checks, and the opposite side of each, for one
+or many. Internal to the standard library: `coordinates_representations` uses it.
+"""
+
+from astrobaryon import units as u
+from coordinates_angle import Angle, Latitude, Longitude
+from coordinates_angles import angle_to
+
+
+def radians_longitude(value: f64) -> Longitude[f64]:
+    """`value`, in radians, as a longitude."""
+    made: Longitude[f64] | None = None
+    try:
+        made = Longitude(value, "rad")
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def opposite_longitude(angle: Longitude[f64]) -> Longitude[f64]:
+    """The longitude half a turn away, in the unit of `angle`."""
+    made: Longitude[f64] | None = None
+    try:
+        made = Longitude(angle.value + angle_to(180.0, "deg", angle.unit), angle.unit)
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def radians_longitude(value: Array[f64, 1]) -> Longitude[Array[f64, 1]]:
+    """`value`, in radians, as a longitude, for many."""
+    made: Longitude[Array[f64, 1]] | None = None
+    try:
+        made = Longitude(value, "rad")
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def opposite_longitude(angle: Longitude[Array[f64, 1]]) -> Longitude[Array[f64, 1]]:
+    """The longitude half a turn away, in the unit of `angle`, for many."""
+    made: Longitude[Array[f64, 1]] | None = None
+    try:
+        made = Longitude(angle.value + angle_to(180.0, "deg", angle.unit), angle.unit)
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def radians_latitude(value: f64) -> Latitude[f64]:
+    """`value`, in radians, as a latitude, which it is by the way it was made."""
+    made: Latitude[f64] | None = None
+    try:
+        made = Latitude(value, "rad")
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def opposite_latitude(angle: Latitude[f64]) -> Latitude[f64]:
+    """The latitude on the other side of the equator, in the unit of `angle`."""
+    made: Latitude[f64] | None = None
+    try:
+        made = Latitude(-angle.value, angle.unit)
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def radians_latitude(value: Array[f64, 1]) -> Latitude[Array[f64, 1]]:
+    """`value`, in radians, as a latitude, which it is by the way it was made, for many."""
+    made: Latitude[Array[f64, 1]] | None = None
+    try:
+        made = Latitude(value, "rad")
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def opposite_latitude(angle: Latitude[Array[f64, 1]]) -> Latitude[Array[f64, 1]]:
+    """The latitude on the other side of the equator, in the unit of `angle`, for many."""
+    made: Latitude[Array[f64, 1]] | None = None
+    try:
+        made = Latitude(-angle.value, angle.unit)
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def radians_angle(value: f64) -> Angle[f64]:
+    """`value`, in radians, as an angle."""
+    made: Angle[f64] | None = None
+    try:
+        made = Angle(value, "rad")
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def opposite_angle(angle: Angle[f64]) -> Angle[f64]:
+    """The angle half a turn on, from 0 to 360°, in the unit of `angle`."""
+    made: Angle[f64] | None = None
+    try:
+        made = Angle(angle.value + angle_to(180.0, "deg", angle.unit), angle.unit)
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made.wrap_at(360.0 * u.deg)
+
+
+def radians_angle(value: Array[f64, 1]) -> Angle[Array[f64, 1]]:
+    """`value`, in radians, as an angle, for many."""
+    made: Angle[Array[f64, 1]] | None = None
+    try:
+        made = Angle(value, "rad")
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def opposite_angle(angle: Angle[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+    """The angle half a turn on, from 0 to 360°, in the unit of `angle`, for many."""
+    made: Angle[Array[f64, 1]] | None = None
+    try:
+        made = Angle(angle.value + angle_to(180.0, "deg", angle.unit), angle.unit)
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made.wrap_at(360.0 * u.deg)

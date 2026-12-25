@@ -1,0 +1,65 @@
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    CartesianDifferential, CartesianRepresentation, CylindricalRepresentation,
+    PhysicsSphericalRepresentation, RadialDifferential, RadialRepresentation, SkyCoord,
+    SphericalRepresentation, UnitSphericalRepresentation, WGS84GeodeticRepresentation,
+)
+
+
+def height_over_plane[U: Unit](p: CartesianRepresentation[f64, U]) -> Quantity[f64, U]:
+    return abs(p.z)
+
+
+def shown() -> Raises[None, ValueError]:
+    p = CartesianRepresentation(1.0 * u.kpc, 200.0 * u.pc, -3.0 * u.kpc)
+    print(p, height_over_plane(p), p.xyz)
+    print(p * 2.0, 2.0 * p, p / 2.0, -p, p == p)
+    print(p / (2.0 * u.kpc), CartesianRepresentation(1.0, 2.0, 3.0).norm())
+    many = CartesianRepresentation([1, 2] * u.pc, [3, 4] * u.pc, [5, 6] * u.pc)
+    print(many, len(many), many[-1], many[1:], many.xyz)
+    print(SphericalRepresentation.from_cartesian(many)[0])
+    print(SphericalRepresentation(10.0 * u.deg, 20.0 * u.deg, 3.0 * u.kpc))
+    print(PhysicsSphericalRepresentation(10.0 * u.deg, 20.0 * u.deg, 3.0 * u.kpc))
+    print(CylindricalRepresentation(1.0 * u.kpc, 20.0 * u.deg, 3.0 * u.pc))
+    print(RadialRepresentation(3.0 * u.kpc), RadialDifferential(-3.0 * u.km / u.s))
+    angles = SphericalRepresentation.from_cartesian(p)
+    print(RadialRepresentation.from_representation(angles))
+    inclined = PhysicsSphericalRepresentation.from_representation(angles)
+    print(RadialRepresentation.from_representation(inclined))
+    print(RadialRepresentation.from_representation(SphericalRepresentation.from_cartesian(many)))
+    inclinations = PhysicsSphericalRepresentation.from_cartesian(many)
+    print(RadialRepresentation.from_representation(inclinations))
+    print(CartesianDifferential(1.0 * u.km / u.s, 2.0 * u.km / u.s, 3.0 * u.km / u.s).d_xyz)
+    print(WGS84GeodeticRepresentation(10.0 * u.deg, 20.0 * u.deg))
+    direction = SkyCoord(10.0 * u.deg, 20.0 * u.deg)
+    print(UnitSphericalRepresentation(direction.ra, direction.dec).to_cartesian())
+    mixed = SkyCoord([10.0, 20.0] * u.deg, [1.0, 2.0] * u.deg)
+    print(mixed.cartesian.x)
+
+
+def refused():
+    try:
+        print(SphericalRepresentation(10.0 * u.deg, 20.0 * u.deg, -3.0 * u.kpc))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(SphericalRepresentation(10.0 * u.deg, 100.0 * u.deg, 3.0 * u.kpc))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(PhysicsSphericalRepresentation(10.0 * u.deg, 190.0 * u.deg, 3.0 * u.kpc))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(PhysicsSphericalRepresentation(10.0 * u.deg, 90.0 * u.deg, -3.0 * u.kpc))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(WGS84GeodeticRepresentation(10.0 * u.deg, 100.0 * u.deg))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    shown()
+    refused()

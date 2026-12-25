@@ -34,6 +34,9 @@ from coordinates_angle import Angle as Angle, Latitude as Latitude, Longitude as
 from coordinates_angle_warnings import IllegalHourWarning as IllegalHourWarning
 from coordinates_angle_warnings import IllegalMinuteWarning as IllegalMinuteWarning
 from coordinates_angle_warnings import IllegalSecondWarning as IllegalSecondWarning
+from coordinates_cartesian import CartesianDifferential as CartesianDifferential
+from coordinates_cartesian import CartesianRepresentation as CartesianRepresentation
+from coordinates_cartesian import concatenate_representations as concatenate_representations
 from coordinates_catalog import Catalog as Catalog, CatalogEntry as CatalogEntry
 from coordinates_catalog import Catalogs as Catalogs, NameResolveError as NameResolveError
 from coordinates_distance import Distance as Distance
@@ -63,6 +66,9 @@ from coordinates_bodies import get_body_barycentric as get_body_barycentric
 from coordinates_bodies import get_body_barycentric_posvel as get_body_barycentric_posvel
 from coordinates_apparent_frames import TEME as TEME, TETE as TETE
 from coordinates_dated_frames import AltAz as AltAz, CIRS as CIRS, GCRS as GCRS, ITRS as ITRS
+from coordinates_geodetic import GRS80GeodeticRepresentation as GRS80GeodeticRepresentation
+from coordinates_geodetic import WGS72GeodeticRepresentation as WGS72GeodeticRepresentation
+from coordinates_geodetic import WGS84GeodeticRepresentation as WGS84GeodeticRepresentation
 from coordinates_hadec import HADec as HADec
 from coordinates_sky import SkyCoord as SkyCoord
 from coordinates_sky_joined import concatenate as concatenate
@@ -82,6 +88,14 @@ from coordinates_points import spherical_to_cartesian as spherical_to_cartesian
 from coordinates_points import (
     uniform_spherical_random_surface as uniform_spherical_random_surface,
 )
+from coordinates_representations import CylindricalRepresentation as CylindricalRepresentation
+from coordinates_representations import (
+    PhysicsSphericalRepresentation as PhysicsSphericalRepresentation,
+)
+from coordinates_radial import RadialDifferential as RadialDifferential
+from coordinates_radial import RadialRepresentation as RadialRepresentation
+from coordinates_representations import SphericalRepresentation as SphericalRepresentation
 from coordinates_sphere import angular_separation as angular_separation
 from coordinates_sphere import offset_by as offset_by, position_angle as position_angle
 from coordinates_stokes import StokesCoord as StokesCoord, StokesSymbol as StokesSymbol
+from coordinates_volume import uniform_spherical_random_volume as uniform_spherical_random_volume
