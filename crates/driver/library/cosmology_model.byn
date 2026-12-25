@@ -100,11 +100,13 @@ class FLRW(Struct):
     def write(
         self, path: str, format: str = "", overwrite: bool = False,
     ) -> Raises[None, OSError | ValueError]:
-        """Writes the model to the ECSV file `path`, as AstroPy's `Cosmology.write` does, which
-        reads it: a table of one row, with the class's name in its header. `Cosmology.read(path)`
-        gives the model back, with every digit. Raises `OSError` for a file that is there already
-        unless `overwrite`, or that cannot be written, and `ValueError` for a name that does not end
-        in `.ecsv` without `format="ascii.ecsv"`, or for another format."""
+        """Writes the model to the ECSV file `path`, or with `format="ascii.mrt"` or a name that
+        ends in `.mrt` to a machine-readable table of the AAS journals, as AstroPy's
+        `Cosmology.write` does, which reads it: a table of one row, with the class's name.
+        `Cosmology.read(path)` gives the model back, with every digit. Raises `OSError` for a file
+        that is there already unless `overwrite`, or that cannot be written, and `ValueError` for a
+        path that ends in neither without `format=`, for another format, and for a model's name that
+        a machine-readable table cannot hold."""
         cosmology_write(self._model, self.name, path, format, overwrite)
 
     @property
