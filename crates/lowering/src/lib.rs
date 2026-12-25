@@ -365,6 +365,7 @@ mod frame_beside;
 mod frame_choice;
 mod frame_counts;
 mod frame_csv;
+mod frame_csv_write;
 mod frame_describe;
 mod frame_distinct;
 mod frame_dropna;
