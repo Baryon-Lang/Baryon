@@ -428,7 +428,7 @@ def main():
 /// Γ, 1/Γ and log|Γ| below 0, by an exact product down to −24 and by reflection further left
 /// (roadmap 3.18.54): next to a pole, at a half, and on both sides of −24. mpmath's values.
 #[test]
-fn gamma_below_zero_is_an_exact_product() {
+fn gamma_below_zero_is_an_exact_product() -> io::Result<()> {
     let program = "\
 from special import gamma, gammaln, rgamma
 
