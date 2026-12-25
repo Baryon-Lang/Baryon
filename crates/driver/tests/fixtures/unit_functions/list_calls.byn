@@ -1,0 +1,18 @@
+import astrobaryon.units as u
+
+
+def told(name: str, value: f64) -> f64:
+    print(name)
+    return value
+
+
+def main():
+    kept = [1.0 * u.m, 2.0 * u.m, 3.0 * u.m]
+    print(u.Quantity([told("a", 1.0), told("b", 2.0)], kept.pop().unit))
+    print(len(kept))
+    print(u.Quantity([told("c", 1.0) * u.km, told("d", 2.0) * u.m], kept.pop().unit))
+    print(len(kept))
+    print(u.km.to(kept.pop().unit, [told("e", 1.0), told("f", 2.0)]))
+    print(len(kept))
+    far = u.Quantity([told("g", 1.0), 2], u.km).to(u.m) + u.Quantity([told("h", 1.0) * u.m])
+    print(far)
