@@ -512,6 +512,7 @@ part of SciPy, under the BSD 3-clause license whose text is given under
 | [`crates/driver/library/signal_orders.byn`](crates/driver/library/signal_orders.byn) | `buttord`, `cheb1ord`, `cheb2ord`, `ellipord` and `iirdesign`, from `_filter_design.py` |
 | [`crates/driver/library/signal_response.byn`](crates/driver/library/signal_response.byn) | `freqz`, `freqz_sos` and `freqs`, from `_filter_design.py` |
 | [`crates/driver/library/signal_fir.byn`](crates/driver/library/signal_fir.byn) | `firwin`, `firwin2` and `kaiserord`, from `_fir_filter_design.py` |
+| [`crates/driver/library/signal_notch.byn`](crates/driver/library/signal_notch.byn) | `iirnotch`, `iirpeak`, `iircomb` and `group_delay`, from `_filter_design.py` |
 | [`crates/driver/library/signal_filtering.byn`](crates/driver/library/signal_filtering.byn) | `lfilter`, `filtfilt`, `sosfilt` and their starting states, from `_signaltools.py` |
 | [`crates/driver/library/signal_windows.byn`](crates/driver/library/signal_windows.byn) | The windows, from `windows/_windows.py` |
 | [`crates/driver/library/signal_convolution.byn`](crates/driver/library/signal_convolution.byn) | The choice of what a convolution keeps and of its lags, from `_signaltools.py` |
