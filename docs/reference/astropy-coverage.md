@@ -240,7 +240,7 @@ where.
 | `available` | Not provided | The list and module of built-in sets: each set is a function of `astrobaryon.cosmology`, `Planck18()` |
 | `convert_registry` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
 | `cosmology_equal` | Mapped | [`cosmology_equal`](astrobaryon-cosmology.md#comparing-two-cosmologies) |
-| `default_cosmology` | Coming | Roadmap 4.2.8; name the set, `Planck18()`, meanwhile |
+| `default_cosmology` | Mapped | [`default_cosmology`](astrobaryon-cosmology.md#making-a-cosmology) |
 | `dimensionless_redshift` | Mapped | [`dimensionless_redshift`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
 | `ellipkinc` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
 | `hyp2f1` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
