@@ -5,6 +5,14 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Changed
+
+- Choosing rows and then columns, `df[mask][["a", "b"]]` or `df.sort_values("a")[["a", "b"]]`, copies
+  only those columns, and `df[mask].copy()` copies once: about twice as fast on 4 million rows
+  ([columns](docs/reference/dataframes.md#choosing-and-changing-columns), roadmap 3.13.48).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
