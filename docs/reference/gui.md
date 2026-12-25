@@ -253,9 +253,10 @@ is the window around it:
 | Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
 | Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent |
 | The colours | A click chooses one. The square beside them shows the one chosen |
-| The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a box or an ellipse by dragging from corner to corner, or pick the colour under the mouse |
+| The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a box or an ellipse by dragging from corner to corner, pick the colour under the mouse, or select what looks like it and hangs together with it |
 | Edit: Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
 | Edit: Invert selection, Soften selection | Select all that was not selected, or make the edge of the selection soft, more with a higher Filter strength |
+| Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down, Half size, Double size | Change the whole picture, every layer of it |
 | Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
 | Filter | Eleven filters for the chosen layer: Blur, Sharpen, Remove specks, Brighten, Darken, More contrast, More color, Grey, Negative, Edges and Tiles |
 | The Filter slider | How strong the next filter is, in percent. Grey and Negative have no strength |

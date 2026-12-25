@@ -20,6 +20,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`fill(color)`](#a-first-edit) | One colour over the layer |
 | [`replace(image)`](#filters) | Another picture in place of the layer's: how a filter becomes a step |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
+| [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
 | [`choose(layer)`, `add_layer(name)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all |
@@ -152,6 +153,40 @@ mode](image-filters.md#laying-one-picture-on-another) and whether the layer show
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
 window calls when the mouse button goes down.
 
+## The whole picture
+
+`crop`, `resize` and `transpose` take what [`Image`'s methods of these names](images.md) take, change
+every layer, and are steps like any other:
+
+```python
+from images import Image, Transpose
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    moon = Selection.ellipse(editor.size, (220, 140, 420, 340))
+    editor.crop(moon.bounds())
+    print(editor.size)
+    editor.crop((-20, 0, 200, 200))
+    editor.transpose(Transpose.ROTATE_90)
+    print(editor.size)
+    editor.resize((400, 440))
+    editor.undo()
+    print(editor.size)
+```
+
+```text
+(200, 200)
+(200, 220)
+(200, 220)
+```
+
+A side of `crop`'s box beyond the picture adds clear space, here 20 columns on the left. All three
+end the selection, and so does taking them back. Such a step keeps every layer as it was: 96 MB for
+each layer of 24 million pixels.
+
 ## Steps
 
 `undo` takes the last step back and chooses the layer it was on, and `redo` makes it again. A new
@@ -175,5 +210,5 @@ such a file.
 ## Errors
 
 `ValueError` for a picture or a selection of another size, a colour that cannot be read, an opacity
-beyond 0 to 1, a layer that does not exist, and for removing the only layer or moving one past the
+beyond 0 to 1, a crop or a size without pixels, a layer that does not exist, and for removing the only layer or moving one past the
 end; `OSError` for a file that cannot be read or written. The picture is then as it was.
