@@ -27,7 +27,7 @@ the language that is specified and checked, but not built yet. The editor sees t
 [Coding Baryon in VS Code](../guide/vscode.md) underlines every error `baryon check` finds as you
 type, while `baryon run` builds only what this page lists.
 
-This page was last checked against `main` on 2026-12-24. Every pull request that teaches lowering
+This page was last checked against `main` on 2026-12-25. Every pull request that teaches lowering
 or the backend something new updates the table it affects, in the same pull request, as roadmap
 item 0.8.1 asks. What each release added is in the [release notes](../../CHANGELOG.md), and what
 each pull request added is in this file's history.
