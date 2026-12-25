@@ -126,7 +126,7 @@ These columns are read as numbers with their unit, not as a `Time`, and `Table.i
   Two numbers in each row are an error then.
 
 A missing time is an error that names its row, since a `Time` cannot be missing. So is a time that
-counts to a day no date can name, before 4900 BC or more than 2.7 million years from now, as a
+counts to a day no date can name, before 4800 BC or more than 2.7 million years from now, as a
 damaged row of 1e17 seconds does. AstroPy's `Time` holds such a day in TT and raises when its date is asked for;
 in UTC it raises at once.
 

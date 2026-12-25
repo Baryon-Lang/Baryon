@@ -274,7 +274,7 @@ class Event(Struct):
 
 
 def main() -> Raises[None, OSError]:
-    for name in ["UTC", "TT", "START", "ADDED", "MISSING"]:
+    for name in ["UTC", "TT", "EARLY", "START", "ADDED", "MISSING"]:
         try:
             events: DataFrame[Event] = Table.read("far.fits", hdu=name, columns={"time": "TIME"})
             print(events.time.iso)
@@ -285,6 +285,7 @@ def main() -> Raises[None, OSError]:
 /// What [`FAR`] prints.
 const FAR_PRINTED: &str = r"UTC far.fits: column 'TIME': row 2 counts 1e+17 to a day that no date can name
 TT far.fits: column 'TIME': row 2 counts -1e+17 to a day that no date can name
+EARLY far.fits: column 'TIME': row 2 counts -217673956800.0 to a day that no date can name
 START far.fits: column 'TIME': the header counts times from a day that no date can name
 ADDED far.fits: column 'TIME': the header counts times from a day that no date can name
 MISSING far.fits: column 'TIME', row 2: there is no time here, and a `Time` cannot be missing; `fits.getdata` reads the column as it is

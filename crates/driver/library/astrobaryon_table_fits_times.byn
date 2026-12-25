@@ -179,9 +179,10 @@ def fits_counted_kind(cards: list[str], number: int, kind: str) -> str:
 
 
 def _has_date(day: f64) -> bool:
-    """Whether the Julian date `day` is one that ERFA has a calendar date for, from 4900 BC to about
-    2.7 million years from now, with a day to spare at both ends. False for NaN."""
-    return day > -68568.5 and day < 999999999.0
+    """Whether ERFA has a date for the Julian date `day` in every scale, from 4800 BC, where its table
+    of UTC's leap seconds begins, to about 2.7 million years from now, with a day to spare at both
+    ends. False for NaN."""
+    return day > -31737.5 and day < 999999999.0
 
 
 def _counted_times(
