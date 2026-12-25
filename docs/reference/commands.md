@@ -15,7 +15,7 @@ and `--run` for `watch`.
 | [`baryon watch [--release] [--blas] [--run] <directory> <output>`](#baryon-watch) | Builds the package, then rebuilds it each time a file is saved |
 | [`baryon doc <directory> <output>`](#baryon-doc) | Writes the package's documentation as Markdown |
 | [`baryon lsp`](#baryon-lsp) | Runs the language server an editor talks to |
-| `baryon --version` | Prints the release, such as `baryon 0.5.0`; put it in a bug report |
+| `baryon --version` | Prints the release, such as `baryon 1.0.0`; put it in a bug report |
 | `baryon --help` | Lists every command and option, with a line on each; `baryon run --help` shows one command |
 
 ## Installing
