@@ -1,25 +1,42 @@
 """The models that rearrange or turn coordinates (roadmap 4.2.7.7): what `Mapping`, `Identity`,
-`Rotation2D` and `AffineTransformation2D` are inside a `Transform1` to `Transform4`, which
-`astrobaryon_models_network` evaluates.
+`Rotation2D`, `AffineTransformation2D`, the rotations on the sky and `SIP` are inside a
+`Transform1` to `Transform4`, which `astrobaryon_models_network` evaluates.
 
 A `Several` is one such model as plain data: which kind it is, the names of its inputs and
-outputs, and its parameters, which may be an array where a fitter's `Parameter` is one number. A
-new kind adds a code, a line in each function of this file, and a class for programs to call.
+outputs, and its parameters, which may be an array where a fitter's `Parameter` is one number.
+`astrobaryon_models_turns` has the mathematics of the rotations on the sky and
+`astrobaryon_models_sip` that of `SIP`. A new kind adds a code, a line in each method of `Several`,
+and a class or function for programs to call.
 
 Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, radians, sin
+from math import cos, pi, radians, sin
 
+from astrobaryon_models_sip import sip_line, sip_shifts, sip_text
 from astrobaryon_models_text import aligned, short
+from astrobaryon_models_turns import turned_sky, turned_space
 
 # What a `Several` is.
 MAPPING: Final = 0  # gives its inputs in the order of `order`
 IDENTITY: Final = 1  # gives its inputs as they are
 ROTATION: Final = 2  # turns a point about the origin by an angle in degrees
 AFFINE: Final = 3  # multiplies a point by a matrix and moves it
+SEQUENCE: Final = 4  # turns a point of space about axes in turn
+SKY_SEQUENCE: Final = 5  # turns a direction, a longitude and a latitude, about axes in turn
+EULER: Final = 6  # turns a direction by three angles
+TO_CELESTIAL: Final = 7  # turns a direction of the plate's sphere into one of the sky
+TO_NATIVE: Final = 8  # turns a direction of the sky into one of the plate's sphere
+SIP_BEND: Final = 9  # the distortion of the SIP convention
+SIP_BACK: Final = 10  # and the polynomials that undo it
+# The names of `AstroPy`'s classes, one for each kind, in the order of the codes above.
+CLASS_NAMES: Final = (
+    "Mapping Identity Rotation2D AffineTransformation2D RotationSequence3D "
+    "SphericalRotationSequence EulerAngleRotation RotateNative2Celestial RotateCelestial2Native "
+    "SIP InverseSIP"
+)
 
 
 class ArrayParameter(Struct):
@@ -35,10 +52,12 @@ class ArrayParameter(Struct):
         return ArrayParameter(self.name.copy(), self.values.copy(), self.columns)
 
     def column(self, name: str) -> list[str]:
-        """The parameter's column of the table `print` shows, headed `name`: its number, or its
-        first and last."""
+        """The parameter's column of the table `print` shows, headed `name`: its number, or an
+        array's first and last."""
+        if len(self.values) == 0:
+            return aligned([name.copy()], "")
         last = self.values[len(self.values) - 1]
-        if self.columns < 0:
+        if len(self.values) == 1:
             return aligned([name.copy()], f"{last}")
         return aligned([name.copy()], f"{self.values[0]} .. {last}")
 
@@ -69,26 +88,33 @@ class ArrayParameter(Struct):
 class Several(Struct):
     """One model that rearranges or turns coordinates."""
 
-    kind: int  # `MAPPING`, `IDENTITY`, `ROTATION` or `AFFINE`
+    kind: int  # one of the codes above, `MAPPING` to `SIP_BACK`
     inputs: list[str]  # the names of its inputs
     outputs: list[str]  # the names of its outputs
-    order: list[int]  # the input each output of a `MAPPING` or `IDENTITY` gives, else empty
+    order: list[int]  # the input each output of a `MAPPING` gives, or a SIP's orders
+    axes: str  # the axes a rotation on the sky turns about, such as `"zxz"`, else empty
     parameters: list[ArrayParameter]  # its parameters
+    origin: tuple[f64, f64]  # the pixel a SIP's polynomials count from
+    bends: list[Array[f64, 2]]  # a SIP's polynomials, the number at `[i, j]` for `u**i * v**j`
 
     def copied(self) -> Several:
         """A copy."""
         return Several(
-            self.kind, self.inputs.copy(), self.outputs.copy(), self.order.copy(),
-            [parameter.copied() for parameter in self.parameters],
+            self.kind, self.inputs.copy(), self.outputs.copy(), self.order.copy(), self.axes.copy(),
+            [parameter.copied() for parameter in self.parameters], self.origin,
+            [bend.copy() for bend in self.bends],
         )
 
     def name(self) -> str:
         """The name of `AstroPy`'s class."""
-        if self.kind == MAPPING:
-            return "Mapping"
-        if self.kind == IDENTITY:
-            return "Identity"
-        return "Rotation2D" if self.kind == ROTATION else "AffineTransformation2D"
+        return CLASS_NAMES.split(" ")[self.kind].copy()
+
+    def long_text(self) -> str | None:
+        """What `print` shows of a SIP alone, which has no table of parameters but shows its
+        parts, or None for the others."""
+        if self.kind < SIP_BEND:
+            return None
+        return sip_text(self.name(), self.order, self.origin, self.bends)
 
     def text(self) -> str:
         """The model on one line, as `AstroPy`'s `__repr__` writes it, such as
@@ -97,6 +123,8 @@ class Several(Struct):
             return f"<Mapping({order_text(self.order)})>"
         if self.kind == IDENTITY:
             return f"<Identity({len(self.order)})>"
+        if self.kind >= SIP_BEND:
+            return sip_line(self.name(), self.order, self.origin, self.bends)
         shown = [parameter.text() for parameter in self.parameters]
         return f"<{self.name()}({", ".join(shown)})>"
 
@@ -109,8 +137,33 @@ class Several(Struct):
             angle = radians(self.parameters[0].values[0])
             turn = Array([[cos(angle), -sin(angle)], [sin(angle), cos(angle)]])
             return _moved(inputs[start], inputs[start + 1], turn, Array([0.0, 0.0]))
+        if self.kind >= SIP_BEND:
+            return sip_shifts(inputs[start], inputs[start + 1], self.origin, self.bends)
+        if self.kind == SEQUENCE:
+            return turned_space(
+                inputs[start], inputs[start + 1], inputs[start + 2], self.parameters[0].values,
+                self.axes,
+            )
+        if self.kind > AFFINE:
+            whole = self.kind == TO_CELESTIAL or self.kind == TO_NATIVE
+            angles = self._turns()
+            return turned_sky(inputs[start], inputs[start + 1], angles, self.axes, whole)
         matrix = self.parameters[0].values.copy().reshape(2, 2)
         return _moved(inputs[start], inputs[start + 1], matrix, self.parameters[1].values)
+
+    def _turns(self) -> Array[f64, 1]:
+        """The angles in radians by which a rotation on the sky turns about each of its `axes`."""
+        first = self.parameters[0].values.copy()
+        if self.kind == SKY_SEQUENCE:
+            return Array([radians(angle) for angle in first])
+        a = radians(first[0])
+        b = radians(self.parameters[1].values[0])
+        c = radians(self.parameters[2].values[0])
+        if self.kind == TO_CELESTIAL:
+            return Array([c - pi / 2.0, -(pi / 2.0 - b), -(pi / 2.0 + a)])
+        if self.kind == TO_NATIVE:
+            return Array([pi / 2.0 + a, pi / 2.0 - b, -(c - pi / 2.0)])
+        return Array([a, b, c])
 
     def inverse(self) -> Raises[Several, RuntimeError]:
         """The model that gives the inputs back from the outputs.
@@ -118,8 +171,8 @@ class Several(Struct):
         # Errors
 
         Raises `RuntimeError` with `AstroPy`'s message, where `AstroPy` raises
-        `NotImplementedError` or `InputParameterError`, for a `Mapping` that drops an input and
-        for a matrix without an inverse."""
+        `NotImplementedError` or `InputParameterError`, for a `Mapping` that drops an input, for a
+        matrix without an inverse, and for a SIP without the polynomials that undo it."""
         if self.kind == IDENTITY:
             return self.copied()
         if self.kind == MAPPING:
@@ -132,9 +185,11 @@ class Several(Struct):
                         "invertible at this time."
                     )
                 order.append(self.order.index(k))
-            return Several(MAPPING, self.outputs.copy(), self.inputs.copy(), order, [])
+            return _several(MAPPING, self.outputs.copy(), self.inputs.copy(), order, [])
         if self.kind == ROTATION:
             return rotation(-self.parameters[0].values[0])
+        if self.kind != AFFINE:
+            return self._sky_inverse()
         m = self.parameters[0].values.copy()
         t = self.parameters[1].values.copy()
         determinant = m[0] * m[3] - m[1] * m[2]
@@ -148,6 +203,31 @@ class Several(Struct):
         ])
         move = Array([-(back[0] * t[0] + back[1] * t[1]), -(back[2] * t[0] + back[3] * t[1])])
         return affine(back, move)
+
+    def _sky_inverse(self) -> Raises[Several, RuntimeError]:
+        """`inverse` of a rotation on the sky or a SIP."""
+        if self.kind == SIP_BEND and len(self.bends) == 4:
+            order = [self.order[2], self.order[3]]
+            return sip(SIP_BACK, order, (0.0, 0.0), [self.bends[2].copy(), self.bends[3].copy()])
+        if self.kind == SIP_BEND:
+            raise RuntimeError("SIP inverse coefficients are not available.")
+        if self.kind == SIP_BACK:
+            raise RuntimeError(
+                "No analytical or user-supplied inverse transform has been implemented for this "
+                "model."
+            )
+        first = self.parameters[0].values.copy()
+        if self.kind == TO_CELESTIAL or self.kind == TO_NATIVE:
+            other = TO_NATIVE if self.kind == TO_CELESTIAL else TO_CELESTIAL
+            return sky_rotation(
+                other, first[0], self.parameters[1].values[0], self.parameters[2].values[0],
+            )
+        axes = self.axes[::-1]
+        if self.kind == EULER:
+            back = [-self.parameters[k].values[0] for k in [2, 1, 0]]
+            return euler_rotation(back[0], back[1], back[2], axes)
+        count = len(first)
+        return turn_sequence(self.kind, [-first[count - 1 - k] for k in range(count)], axes)
 
 
 def _moved(
@@ -174,18 +254,18 @@ def rearranged(order: list[int], n_inputs: int | None) -> Several:
     needed = max(order) + 1
     count = needed if n_inputs is None else n_inputs
     assert min(order) >= 0 and needed <= count, "Mapping: an index names no input of the model"
-    return Several(MAPPING, _numbered(count), _numbered(len(order)), order.copy(), [])
+    return _several(MAPPING, _numbered(count), _numbered(len(order)), order.copy(), [])
 
 
 def unchanged(count: int) -> Several:
     """The `Identity` of `count` inputs."""
-    return Several(IDENTITY, _numbered(count), _numbered(count), [k for k in range(count)], [])
+    return _several(IDENTITY, _numbered(count), _numbered(count), [k for k in range(count)], [])
 
 
 def rotation(angle: f64) -> Several:
     """The `Rotation2D` by `angle` in degrees."""
     parameters = [ArrayParameter("angle", Array([angle]), -1)]
-    return Several(ROTATION, ["x", "y"], ["x", "y"], [], parameters)
+    return _several(ROTATION, ["x", "y"], ["x", "y"], [], parameters)
 
 
 def affine(matrix: Array[f64, 1], translation: Array[f64, 1]) -> Several:
@@ -195,7 +275,84 @@ def affine(matrix: Array[f64, 1], translation: Array[f64, 1]) -> Several:
         ArrayParameter("matrix", matrix.copy(), 2),
         ArrayParameter("translation", translation.copy(), 0),
     ]
-    return Several(AFFINE, ["x", "y"], ["x", "y"], [], parameters)
+    return _several(AFFINE, ["x", "y"], ["x", "y"], [], parameters)
+
+
+def turn_sequence(kind: int, angles: list[f64], axes: str) -> Several:
+    """The `RotationSequence3D` or, by `kind`, `SphericalRotationSequence` by `angles` in degrees
+    about `axes` in turn. Stops the program with `AstroPy`'s message for another letter than x, y
+    and z, and for another number of angles than of axes."""
+    _check_axes(axes)
+    assert len(angles) == len(axes), (
+        f"The number of angles {len(angles)} should match the number of axes {len(axes)}."
+    )
+    names = ["x", "y", "z"] if kind == SEQUENCE else ["lon", "lat"]
+    values: Array[f64, 1] = Array.zeros(len(angles))
+    for k in range(len(angles)):
+        values[k] = angles[k]
+    out = _several(kind, names, names.copy(), [], [ArrayParameter("angles", values, 0)])
+    out.axes = axes.copy()
+    return out
+
+
+def euler_rotation(phi: f64, theta: f64, psi: f64, axes: str) -> Several:
+    """The `EulerAngleRotation` by three angles in degrees about the three `axes`. Stops the
+    program with `AstroPy`'s message for other axes."""
+    assert len(axes) == 3, (
+        f"Expected axes_order to be a character sequence of length 3, got {axes}"
+    )
+    _check_axes(axes)
+    parameters = [
+        ArrayParameter("phi", Array([phi]), -1), ArrayParameter("theta", Array([theta]), -1),
+        ArrayParameter("psi", Array([psi]), -1),
+    ]
+    out = _several(EULER, ["alpha", "delta"], ["alpha", "delta"], [], parameters)
+    out.axes = axes.copy()
+    return out
+
+
+def sky_rotation(kind: int, lon: f64, lat: f64, lon_pole: f64) -> Several:
+    """The `RotateNative2Celestial` or `RotateCelestial2Native`, by `kind`, of angles in
+    degrees."""
+    parameters = [
+        ArrayParameter("lon", Array([lon]), -1), ArrayParameter("lat", Array([lat]), -1),
+        ArrayParameter("lon_pole", Array([lon_pole]), -1),
+    ]
+    native = ["phi_N", "theta_N"]
+    celestial = ["alpha_C", "delta_C"]
+    if kind == TO_CELESTIAL:
+        out = _several(kind, native, celestial, [], parameters)
+        out.axes = "zxz"
+        return out
+    back = _several(kind, celestial, native, [], parameters)
+    back.axes = "zxz"
+    return back
+
+
+def sip(
+    kind: int, order: Owned[list[int]], origin: tuple[f64, f64], bends: Owned[list[Array[f64, 2]]]
+) -> Several:
+    """The `SIP` or `InverseSIP`, by `kind`, of polynomials of the orders `order`, one for each of
+    `bends`, that count pixels from `origin`."""
+    inputs = ["u", "v"] if kind == SIP_BEND else ["x0", "x1"]
+    outputs = ["x", "y"] if kind == SIP_BEND else ["x0", "x1"]
+    return Several(kind, inputs, outputs, order, "", [], origin, bends)
+
+
+def _check_axes(axes: str):
+    """Stops the program with `AstroPy`'s message for a letter that names no axis."""
+    for axis in axes:
+        assert axis in "xyz", (
+            f"Unrecognized axis label {{'{axis}'}}; should be one of ['x', 'y', 'z']"
+        )
+
+
+def _several(
+    kind: int, inputs: Owned[list[str]], outputs: Owned[list[str]], order: Owned[list[int]],
+    parameters: Owned[list[ArrayParameter]],
+) -> Several:
+    """A model that turns about no named axis and has no polynomials."""
+    return Several(kind, inputs, outputs, order, "", parameters, (0.0, 0.0), [])
 
 
 def _numbered(count: int) -> list[str]:

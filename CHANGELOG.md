@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   `sky.inverse`, with `AffineTransformation2D`, `Mapping` and `Identity`. Taking the wrong number of
   values does not compile
   ([Models that give several values](docs/reference/astrobaryon-transforms.md), roadmap 4.2.7.7).
+- The rotations on the sky and the SIP distortion as models: `RotateNative2Celestial`,
+  `RotateCelestial2Native`, `EulerAngleRotation`, `RotationSequence3D`,
+  `SphericalRotationSequence`, `SIP` and `InverseSIP`, and `is_separable` and
+  `separability_matrix`, which tell which input each value of a model depends on
+  ([On the sky](docs/reference/astrobaryon-transforms.md#on-the-sky), roadmap 4.2.7.13).
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).

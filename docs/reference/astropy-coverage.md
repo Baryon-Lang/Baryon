@@ -363,7 +363,7 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `DogBoxLSQFitter` | Mapped | [`DogBoxLSQFitter`](astrobaryon-fitting.md#the-fitters) |
 | `Drude1D` | Mapped | [`Drude1D`](astrobaryon-modeling.md) |
 | `Ellipse2D` | Mapped | [`Ellipse2D`](astrobaryon-modeling.md) |
-| `EulerAngleRotation` | Coming | Roadmap 4.2.7.13, with models of several values |
+| `EulerAngleRotation` | Mapped | [Models that give several values](astrobaryon-transforms.md#on-the-sky) |
 | `Exponential1D` | Mapped | [`Exponential1D`](astrobaryon-modeling.md) |
 | `ExponentialCutoffPowerLaw1D` | Mapped | [`ExponentialCutoffPowerLaw1D`](astrobaryon-modeling.md) |
 | `FitInfoArrayContainer` | Not provided | Holds the results of `parallel_fit_dask` |
@@ -380,7 +380,7 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `Hermite2D` | Coming | Roadmap 4.2.7: AstroPy 8.0.3's values differ from the Hermite series its own `fit_deriv` describes from a `y_degree` of 2, so it waits for AstroPy's fix |
 | `Identity` | Mapped | [Models that give several values](astrobaryon-transforms.md#the-models) |
 | `InputParameterError` | Not provided | A parameter a model cannot take stops the program with a message |
-| `InverseSIP` | Coming | Roadmap 4.2.7.13, with models of several values |
+| `InverseSIP` | Mapped | [Models that give several values](astrobaryon-transforms.md#on-the-sky) |
 | `JointFitter` | Not provided | Needs parameters linked by name at run time; fit a model of your own that holds both |
 | `KingProjectedAnalytic1D` | Mapped | [`KingProjectedAnalytic1D`](astrobaryon-modeling.md) |
 | `LMLSQFitter` | Mapped | [`LMLSQFitter`](astrobaryon-fitting.md#the-fitters) |
@@ -422,11 +422,11 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `RickerWavelet1D` | Mapped | [`RickerWavelet1D`](astrobaryon-modeling.md) |
 | `RickerWavelet2D` | Mapped | [`RickerWavelet2D`](astrobaryon-modeling.md) |
 | `Ring2D` | Mapped | [`Ring2D`](astrobaryon-modeling.md) |
-| `RotateCelestial2Native` | Coming | Roadmap 4.2.7.13, with models of several values |
-| `RotateNative2Celestial` | Coming | Roadmap 4.2.7.13, with models of several values |
+| `RotateCelestial2Native` | Mapped | [Models that give several values](astrobaryon-transforms.md#on-the-sky) |
+| `RotateNative2Celestial` | Mapped | [Models that give several values](astrobaryon-transforms.md#on-the-sky) |
 | `Rotation2D` | Mapped | [Models that give several values](astrobaryon-transforms.md#the-models) |
-| `RotationSequence3D` | Coming | Roadmap 4.2.7.13, with models of several values |
-| `SIP` | Coming | Roadmap 4.2.7.13, with models of several values |
+| `RotationSequence3D` | Mapped | [Models that give several values](astrobaryon-transforms.md#on-the-sky) |
+| `SIP` | Mapped | [Models that give several values](astrobaryon-transforms.md#on-the-sky) |
 | `SLSQP` | Not provided | The search inside [`SLSQPLSQFitter`](astrobaryon-fitting.md#sequential-least-squares); `optimize.minimize` with `method="SLSQP"` runs it on any function |
 | `SLSQPLSQFitter` | Mapped | [`SLSQPLSQFitter`](astrobaryon-fitting.md#sequential-least-squares) |
 | `Scale` | Mapped | [`Scale`](astrobaryon-modeling.md) |
@@ -439,7 +439,7 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `Sine1D` | Mapped | [`Sine1D`](astrobaryon-modeling.md) |
 | `Sky2PixProjection` | Coming | Roadmap 4.2.7: projections as models, which give two values; [`WCS`](astrobaryon-wcs.md) projects meanwhile |
 | `SmoothlyBrokenPowerLaw1D` | Mapped | [`SmoothlyBrokenPowerLaw1D`](astrobaryon-modeling.md) |
-| `SphericalRotationSequence` | Coming | Roadmap 4.2.7.13, with models of several values |
+| `SphericalRotationSequence` | Mapped | [Models that give several values](astrobaryon-transforms.md#on-the-sky) |
 | `Spline1D` | Mapped | [`Spline1D`](astrobaryon-modeling.md#splines) |
 | `SplineExactKnotsFitter` | Mapped | [`SplineExactKnotsFitter`](astrobaryon-modeling.md#splines) |
 | `SplineInterpolateFitter` | Mapped | [`SplineInterpolateFitter`](astrobaryon-modeling.md#splines) |
@@ -460,15 +460,15 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `custom_model` | Not provided | A model of your own is [a struct with a fitting trait](astrobaryon-fitting.md#a-model-of-your-own) |
 | `ellipse_extent` | Mapped | [`ellipse_extent`](astrobaryon-modeling.md#two-helpers) |
 | `fix_inputs` | Mapped | [`fix_inputs`](astrobaryon-modeling.md) |
-| `is_separable` | Coming | Roadmap 4.2.7.13, with models of several values |
+| `is_separable` | Mapped | [Models that give several values](astrobaryon-transforms.md#on-the-sky) |
 | `leastsquare` | Not provided | The sum a fitter makes small; `((model(x) - y) ** 2).sum()` is that sum |
 | `leastsquare_1d` | Not provided | As `leastsquare` |
 | `leastsquare_2d` | Not provided | As `leastsquare` |
 | `leastsquare_3d` | Not provided | As `leastsquare` |
 | `parallel_fit_dask` | Not provided | Dask: fit each model in a [`prange`](parallel-loops.md) loop |
 | `poly_map_domain` | Mapped | [`poly_map_domain`](astrobaryon-modeling.md#two-helpers) |
-| `projcodes` | Coming | Roadmap 4.2.7: projections as models, which give two values; [`WCS`](astrobaryon-wcs.md) projects meanwhile |
-| `separability_matrix` | Coming | Roadmap 4.2.7.13, with models of several values |
+| `projcodes` | Mapped | [Models that give several values](astrobaryon-transforms.md#on-the-sky): a function, `projcodes()` |
+| `separability_matrix` | Mapped | [Models that give several values](astrobaryon-transforms.md#on-the-sky) |
 | `tabular_model` | Not provided | It makes a class while the program runs; [`Tabular1D` and `Tabular2D`](astrobaryon-modeling.md#tables-as-models) are there from the start |
 
 ## `astropy.nddata`

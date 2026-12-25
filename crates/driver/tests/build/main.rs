@@ -54,6 +54,7 @@ mod astrobaryon_nddata_tools;
 mod astrobaryon_refused_values;
 mod astrobaryon_settings;
 mod astrobaryon_sky_axes;
+mod astrobaryon_sky_rotations;
 mod astrobaryon_statistics;
 mod astrobaryon_stats;
 mod astrobaryon_stats_axis;
