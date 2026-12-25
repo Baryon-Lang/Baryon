@@ -54,6 +54,11 @@ The eight parameter sets AstroPy ships are functions: `WMAP1()`, `WMAP3()`, `WMA
 `WMAP7()`, `WMAP9()`, `Planck13()`, `Planck15()` and `Planck18()`, AstroPy's default. Each is
 the published measurement of its paper, a flat `LambdaCDM` model, and its `name` is the set's.
 
+`default_cosmology.get()` is AstroPy's default, `Planck18()`, and `default_cosmology.validate("WMAP9")`
+is the built-in set of a name that a program reads, with AstroPy's `ValueError` for any other.
+AstroPy's `default_cosmology.set`, which changes the default for a whole program, is not provided:
+hand the cosmology to what needs it.
+
 ## Reading a cosmology
 
 The parameters are attributes, as in AstroPy: `H0` and `Tcmb0` with their units, `h`, `Om0`,
