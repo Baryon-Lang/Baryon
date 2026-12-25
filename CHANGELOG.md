@@ -351,6 +351,9 @@ each may carry new features as well as fixes.
 - `select_step_degree`, `select_step_hour` and `select_step_scalar` in
   `astrobaryon.visualization.wcsaxes.utils`, the round steps between the ticks of sky axes (roadmap
   4.2.10.7).
+- `decode_aperture_flags`, `decode_segmentation_flags` and `decode_psf_flags` take
+  `return_bit_values=True`, which gives the bits as numbers, and `ApertureStats` has `copy()` and
+  `properties` ([statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.82).
 
 ## 1.0.0: programs that keep building
 

@@ -183,6 +183,7 @@ cutouts are made each time they are read, so keep one you read in a loop.
 | `.bbox_xmin`, `.bbox_xmax`, `.bbox_ymin`, `.bbox_ymax` | Each bounding box's first and last pixels, possibly off the image |
 | `.id`, `.n_positions` | 1, 2, 3, ... and the count |
 | `.flags`, `.decode_flags()` | The quality flags, and their names by `id` |
+| `.properties` | The names of these and of the cutouts, in the order of the alphabet, as Photutils lists them |
 
 The flags hold the bits of [`AperturePhotometry`'s table](photutils-aperture.md) for the centre
 pixels and for the pixels of the sums, `no_overlap` only when both have it, and these:
@@ -217,8 +218,9 @@ pixels and for the pixels of the sums, `no_overlap` only when both have it, and 
 | `stats.to_table(columns=[...])` | `DataFrame({"id": stats.id, "sum": stats.sum})` | [The columns are named with their values](photutils-catalog.md#choosing-the-tables-columns), with a unit where one has it |
 | `stats[0]`, `stats[1:3]`, `stats[mask]`, `len(stats)`, `for one in stats` | The same | One aperture's statistics are arrays of one value and can be indexed, where Photutils raises `TypeError`; a place past the ends panics |
 | `stats.ids`, `stats.n_apertures` | `stats.id`, `stats.n_positions` | Deprecated in Photutils 3.1, so not ported |
-| `properties`, `copy()`, `isscalar` | Coming | Read the properties |
-| `decode_flags(return_bit_values=True)` | Coming | Test the bits with `&` |
+| `copy()`, `properties` | The same | None |
+| `stats.isscalar` | Left out | An aperture of one position gives arrays of one value, so there is nothing to tell apart: `stats.n_positions` counts them |
+| `stats.decode_flags(return_bit_values=True)` | `decode_aperture_flags(stats.flags, return_bit_values=True)` | A list for each aperture, in the order of `stats.id`, not a `dict` |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.
