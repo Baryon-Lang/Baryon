@@ -4,7 +4,8 @@
 `hdu=` is a number, the first HDU of a file being 0, or a name, what `EXTNAME` says, in any case, as
 in AstroPy. A number below 0 counts from the end, -1 being the last HDU, as in `fits.getdata`;
 AstroPy's `Table.read` takes none. An HDU that is not a table is an error. AstroPy warns and reads
-another table when the file has only one, which its warning says will be an error in a later version.
+another table when the file has only one, which its warning says will be an error in a later
+version.
 """
 
 import os
