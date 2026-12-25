@@ -65,6 +65,8 @@ def main():
     print(exp(complex(-inf, nan)), cmath.cosh(complex(inf, 1.0)), cmath.sinh(complex(inf, 4.0)), rect(inf, 1.0))
     print(cmath.isclose(1 + 1j, 1 + 1.0000000001j), cmath.isclose(1j, 1.1j), cmath.isclose(1j, 1.1j, rel_tol=0.1))
     print(cmath.isclose(0j, 1e-12j), cmath.isclose(0j, 1e-12j, abs_tol=1e-9), cmath.isclose(complex(inf, 0.0), complex(inf, 0.0)))
+    print(cmath.tanh(complex(1e308, nan)), cmath.tan(complex(nan, 1e308)))
+    print(cmath.atanh(complex(nan, 1e200)), cmath.atan(complex(1e300, nan)), cmath.atanh(complex(1e200, nan)))
     print("real numbers")
     half = 0.5
     show("sqrt", sqrt(half * half - 1.0))

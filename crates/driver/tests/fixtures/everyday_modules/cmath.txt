@@ -182,6 +182,8 @@ False True True (nan+infj) (-1+0j)
 0j (inf+infj) (-inf-infj) (inf+infj)
 True False True
 False True True
+(nan+nanj) (nan+nanj)
+(nan+nanj) (nan+nanj) (nan+nanj)
 real numbers
 sqrt 0.00000000000e+00 8.66025403784e-01
 sqrt 0.00000000000e+00 2.12132034356e+00

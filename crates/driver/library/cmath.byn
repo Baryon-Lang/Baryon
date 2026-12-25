@@ -284,7 +284,9 @@ def tanh(z: complex128) -> complex128:
         return complex(math.tanh(x), y)
     if abs(x) > _LARGE_POWER:
         if not math.isfinite(y):
-            return complex(math.copysign(1.0, x), 0.0)
+            if math.isinf(x):
+                return complex(math.copysign(1.0, x), 0.0)
+            return complex(nan, nan)
         side = 4.0 * math.sin(y) * math.cos(y) * math.exp(-2.0 * abs(x))
         return complex(math.copysign(1.0, x), side)
     a = math.tanh(x)
@@ -404,7 +406,8 @@ def atanh(z: complex128) -> complex128:
     if x > _LARGE_ROOT or y > _LARGE_ROOT:
         half = math.hypot(x / 2.0, y / 2.0)
         size = 0.0 if math.isinf(half) else x / 4.0 / half / half
-        side = nan if math.isnan(y) else math.copysign(pi / 2.0, z.imag)
+        unknown = math.isnan(y) or math.isnan(x) and not math.isinf(y)
+        side = nan if unknown else math.copysign(pi / 2.0, z.imag)
         return complex(size, side)
     if x == 0.0 and math.isnan(y):
         return z
