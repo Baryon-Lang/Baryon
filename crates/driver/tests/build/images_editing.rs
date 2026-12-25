@@ -259,6 +259,7 @@ selected 0 255 128 0 0 128 255 0
 cleared 0 255 128 0 0 255 255 0
 half 0 188 128 0 0 188 188 0
 mask 0 255 128 0 0 0 0 0
+ramp 1.0 True
 images and selection do not match
 ";
 

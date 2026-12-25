@@ -1,5 +1,5 @@
-"""Fills an area of one colour in an `Editor`: all that hangs together with a place, only where
-it is selected, with a clear colour, on a mask, with a soft edge, and taken back (roadmap 4.8.87)."""
+"""Fills an area of one colour in an `Editor`: all that hangs together with a place, only where it
+is selected, with a clear colour, on a mask, with a soft edge, and taken back (roadmap 4.8.87)."""
 
 from images import Image
 from images.editing import Editor
@@ -44,6 +44,18 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     editor.edit_mask(True)
     editor.fill("black", Selection.region(shown, (28, 8)))
     print("mask", row_of(editor, 10))
+    # The rest of a mask stays exactly as it is, though it is finer than 256 greys.
+    ramp: Array[f32, 2] = Array.zeros((20, 40), dtype=f32)
+    for column in range(40):
+        ramp[:, column] = f32(column) / f32(41.0)
+    editor.select(Selection.from_array(ramp))
+    editor.add_mask()
+    editor.select(None)
+    editor.fill("white", Selection.rectangle(editor.size, (0, 0, 10, 20)))
+    mask = editor.mask()
+    if mask is not None:
+        filled = mask.to_array()
+        print("ramp", filled[3, 9], bool((filled[:, 10:] == ramp[:, 10:]).all()))
     try:
         editor.fill("red", Selection.rectangle((4, 4), (0, 0, 2, 2)))
     except ValueError as error:

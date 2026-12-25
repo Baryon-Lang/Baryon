@@ -66,9 +66,6 @@ each may carry new features as well as fixes.
 - **A filter's slider on a large photograph**: the example photo editor works on what the window
   shows while the mouse holds the slider. On 24 million pixels a change of the colours shows after
   2 to 30 thousandths of a second instead of 200 to 500 (roadmap 4.8.97).
-- **Selecting by colour**: `Selection.region` and `Selection.by_color` find the same pixels in half
-  the time in 8-bit pictures: 1.5 seconds instead of 3 in a photograph of 24 million pixels with
-  900,000 colours, on 4 cores (roadmap 4.8.87).
 
 ## 1.0.0: programs that keep building
 

@@ -176,8 +176,8 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 [255 208  96] [32 48 64]
 ```
 
-It takes about 1.7 seconds in a photograph of 24 million pixels on 4 cores, most of it to find the
-area. A [`Gradient`](image-fills.md) becomes a step with `replace`:
+In a large photograph most of the time goes into [finding the area](image-selections.md#cost). A
+[`Gradient`](image-fills.md) becomes a step with `replace`:
 `editor.replace(fill(editor.pixels(), gradient.render(editor.size)))`, with `fill` of
 `images.fills`.
 
