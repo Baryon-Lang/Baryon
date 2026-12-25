@@ -707,6 +707,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "linalg_qr",
     "linalg_schur",
     "linalg_secular",
+    "linalg_solution",
     "linalg_spaces",
     "linalg_svd",
     "linalg_symmetric",
