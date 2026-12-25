@@ -34,6 +34,7 @@ pub(crate) fn files() -> impl Iterator<Item = &'static (&'static str, &'static s
 /// The general standard library's files: every library file but `AstroBaryon`'s and
 /// `Photutils-Baryon`'s, which [`astronomy::ASTRONOMY`] lists.
 const GENERAL: &[(&str, &str)] = library! {
+    "anchored",
     "annotation",
     "argparse",
     "argparse_arguments",

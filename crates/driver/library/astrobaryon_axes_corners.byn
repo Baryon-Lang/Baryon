@@ -1,0 +1,147 @@
+"""AstroBaryon's `add_beam` and `add_scalebar` (roadmap 4.2.10.5), from AstroPy 8.0.3's
+`wcsaxes.helpers`: the telescope's beam and a bar of a known angle in a corner of a `WCSAxes`.
+Internal to `astrobaryon.visualization.wcsaxes`, which re-exports them.
+
+Both take the size of a pixel at the system's reference position, so they are a little wrong where
+the scale changes over the image or differs between its two directions, as AstroPy's are.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import fits
+from math import sqrt
+
+from anchored import Anchored
+from artist import Text
+from astrobaryon import units as u
+from astrobaryon_axes_shapes import painted
+from astrobaryon_axes_wcsaxes import WCSAxes
+from astrobaryon_wcs_scales import proj_plane_pixel_scales
+from colors import to_hex
+from patches import Ellipse, Patch
+
+LABEL_SIZE: Final = 10.0  # the label's font size, in points, which the spaces are measured in
+
+
+def add_beam(
+    ax: InOut[WCSAxes], *, major: Quantity[u.deg], minor: Quantity[u.deg],
+    angle: Quantity[u.deg], corner: str = "bottom left", frame: bool = False,
+    borderpad: f64 = 0.4, pad: f64 = 0.5, fill: bool = True, color: str = "",
+    edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
+) -> None:
+    """Draws the beam of a telescope in a `corner` of `ax`, as AstroPy's `add_beam`: an ellipse
+    `major` by `minor` across, its long side `angle` from north through east on an image with
+    north up and east left.
+
+    `corner` is `"top"`, `"bottom"`, `"left"`, `"right"` or two of them, `"bottom left"`. `frame`
+    puts a white box behind it, `borderpad` font sizes of 10 points from the edges, with `pad` of
+    them around the beam. The rest are byplot's `Ellipse`'s, with `"none"` for no face or edge.
+    Panics on any other `corner`, where AstroPy raises `KeyError`."""
+    scale = _degrees_per_pixel(ax)
+    outline = Ellipse((0.0, 0.0), minor.value / scale, major.value / scale, angle.value)
+    count = len(outline.x) - 1
+    corners: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        corners[k, 0] = outline.x[k]
+        corners[k, 1] = outline.y[k]
+    shape = painted(corners, fill, color, edgecolor, facecolor, linewidth, alpha)
+    held = Anchored(shape, None, _location(corner), borderpad, pad, False, frame)
+    ax.axes._extras.append(held)
+
+
+def add_beam(
+    ax: InOut[WCSAxes], *, major: Quantity[u.deg], minor: Quantity[u.deg], angle: f64,
+    corner: str = "bottom left", frame: bool = False, borderpad: f64 = 0.4, pad: f64 = 0.5,
+    fill: bool = True, color: str = "", edgecolor: str = "", facecolor: str = "",
+    linewidth: f64 = 1.0, alpha: f64 = 1.0,
+) -> None:
+    """`add_beam` with `angle` as a number of degrees."""
+    add_beam(
+        ax, major=major, minor=minor, angle=angle * u.deg, corner=corner, frame=frame,
+        borderpad=borderpad, pad=pad, fill=fill, color=color, edgecolor=edgecolor,
+        facecolor=facecolor, linewidth=linewidth, alpha=alpha,
+    )
+
+
+def add_beam(
+    ax: InOut[WCSAxes], *, major: f64, minor: f64, angle: f64, corner: str = "bottom left",
+    frame: bool = False, borderpad: f64 = 0.4, pad: f64 = 0.5, fill: bool = True,
+    color: str = "", edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0,
+    alpha: f64 = 1.0,
+) -> None:
+    """`add_beam` with all three as numbers of degrees."""
+    add_beam(
+        ax, major=major * u.deg, minor=minor * u.deg, angle=angle * u.deg, corner=corner,
+        frame=frame, borderpad=borderpad, pad=pad, fill=fill, color=color, edgecolor=edgecolor,
+        facecolor=facecolor, linewidth=linewidth, alpha=alpha,
+    )
+
+
+def add_beam(
+    ax: InOut[WCSAxes], header: fits.Header, *, corner: str = "bottom left", frame: bool = False,
+    borderpad: f64 = 0.4, pad: f64 = 0.5, fill: bool = True, color: str = "",
+    edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
+) -> Raises[None, KeyError | ValueError]:
+    """`add_beam` with the beam a radio image's `header` gives, `BMAJ`, `BMIN` and `BPA` in
+    degrees. Raises `KeyError` when one of them is missing."""
+    major: f64 = header["BMAJ"]
+    minor: f64 = header["BMIN"]
+    angle: f64 = header["BPA"]
+    add_beam(
+        ax, major=major, minor=minor, angle=angle, corner=corner, frame=frame,
+        borderpad=borderpad, pad=pad, fill=fill, color=color, edgecolor=edgecolor,
+        facecolor=facecolor, linewidth=linewidth, alpha=alpha,
+    )
+
+
+def add_scalebar(
+    ax: InOut[WCSAxes], length: Quantity[u.deg], label: str = "", corner: str = "bottom right",
+    frame: bool = False, borderpad: f64 = 0.4, pad: f64 = 0.5, *, color: str = "black",
+    size_vertical: f64 = 0.0, label_top: bool = False,
+) -> None:
+    """Draws a bar as long as the angle `length` in a `corner` of `ax`, as AstroPy's
+    `add_scalebar`, with `label` under it, or over it with `label_top`. `corner`, `frame`,
+    `borderpad` and `pad` are `add_beam`'s; `size_vertical` is how tall the bar is, in pixels,
+    0 for a line."""
+    long = length.value / _degrees_per_pixel(ax)
+    corners = Array([[0.0, 0.0], [long, 0.0], [long, size_vertical], [0.0, size_vertical]])
+    filled = size_vertical > 0.0
+    shape = painted(corners, filled, color, "", "", 1.0, 1.0)
+    text = Text(0.0, 0.0, label.copy(), LABEL_SIZE, "center", "top", to_hex(color), False)
+    held = Anchored(shape, text, _location(corner), borderpad, pad, label_top, frame)
+    ax.axes._extras.append(held)
+
+
+def add_scalebar(
+    ax: InOut[WCSAxes], length: f64, label: str = "", corner: str = "bottom right",
+    frame: bool = False, borderpad: f64 = 0.4, pad: f64 = 0.5, *, color: str = "black",
+    size_vertical: f64 = 0.0, label_top: bool = False,
+) -> None:
+    """`add_scalebar` with `length` as a number of degrees."""
+    add_scalebar(
+        ax, length * u.deg, label, corner, frame, borderpad, pad, color=color,
+        size_vertical=size_vertical, label_top=label_top,
+    )
+
+
+def _degrees_per_pixel(ax: WCSAxes) -> f64:
+    """The side of a square as large as a pixel at the reference position, in degrees."""
+    scales = proj_plane_pixel_scales(ax.wcs)
+    return sqrt(scales[0] * scales[1])
+
+
+def _location(corner: str) -> int:
+    """matplotlib's location code of `corner`. Panics on a name that is none."""
+    known = [
+        ("top right", 1), ("top left", 2), ("bottom left", 3), ("bottom right", 4), ("right", 5),
+        ("left", 6), ("bottom", 8), ("top", 9),
+    ]
+    code = 0
+    for name, place in known:
+        if name == corner:
+            code = place
+    assert code > 0, (
+        f"{corner!r} is not a corner: use 'top', 'bottom', 'left', 'right' or two, 'top right'"
+    )
+    return code
