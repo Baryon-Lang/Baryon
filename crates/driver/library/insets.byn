@@ -1,0 +1,36 @@
+"""The `insets` library file: the frame on a plot around what an inset shows, and the two lines that
+join it to the inset, as matplotlib's `InsetIndicator` draws them (decision 0046).
+
+It is internal to the standard library: `axes_draw` imports it, and a program cannot, so a program's
+own `insets.byn` is never hidden by it.
+"""
+
+from artist import View
+from math import nan
+
+
+def zoom_frame(inset: View, outer: View) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The frame around what `inset` shows of the axes of `outer`, and two lines from its corners to
+    the inset's, as the x and the y of their points on the page, NaN between them. Of the four lines
+    between like corners those two are drawn that do not cross the frame or the inset, as matplotlib
+    chooses them."""
+    x = outer.end_x(Array([inset.x0, inset.x1]))
+    y = outer.end_y(Array([inset.y0, inset.y1]))
+    across = [x[0], x[1], x[1], x[0], x[0], nan]
+    down = [y[0], y[0], y[1], y[1], y[0], nan]
+    # Which of the frame's sides lie further left, or lower, than the inset's.
+    left = x[0] < inset.left
+    right = x[1] < inset.right
+    low = y[0] > inset.bottom  # y runs down the page
+    high = y[1] > inset.top
+    drawn = [left != low, left == high, right == low, right != high]
+    for corner in range(4):
+        if drawn[corner]:
+            on_right = corner >= 2
+            on_top = corner % 2 == 1
+            # The frame's corner that shows the inset's, on an outer axis that runs either way.
+            far_x = 1 if on_right != (outer.x0 > outer.x1) else 0
+            far_y = 1 if on_top != (outer.y0 > outer.y1) else 0
+            across += [inset.right if on_right else inset.left, x[far_x], nan]
+            down += [inset.top if on_top else inset.bottom, y[far_y], nan]
+    return (Array(across), Array(down))

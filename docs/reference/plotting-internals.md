@@ -24,6 +24,7 @@ backends to come.
 | `Patch(x, y, facecolor, edgecolor, linewidth, alpha)`, `outline_patch(x, y, fill, color, edgecolor, facecolor, linewidth, alpha)`, `add_patch_artists(artists, patch)` | A patch as its outline, closed loops with NaN between them; the patch of any outline, with matplotlib's default colors; the fill and edge artists `add_patch` draws | `patches.Patch`, `patches.PathPatch` |
 | `Text(x, y, text, size, ha, va)` | A piece of text as an axes keeps it | `text.Text` |
 | `axes_fields()`, `AxesFields` | An empty `AxesFields`, which embeds an `AxesBase` and holds the images and colorbars, with the methods that draw values over a plane | `axes._axes.Axes` |
+| `zoom_frame(inset, outer)` | The frame around what an inset shows and its two lines | `inset.InsetIndicator` |
 | `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between those two, with the methods that draw bars, histograms, steps, bands, lines and text, and that style ticks | `axes._axes.Axes` |
 | `widened(ax, shown, ratio)` | The range shown, with one direction widened for `axis("equal")` | `Axes.apply_aspect` |
 | `Layout`, `Linked`, `make_linked(grid, sharex, sharey, heights, widths)`, `linked_axes(grid, ncols, layout)` | Whether a figure's axes share anything; the axes of a grid as they share it | `sharex`, `GridSpec` |

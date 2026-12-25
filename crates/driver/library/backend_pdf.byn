@@ -14,7 +14,7 @@ images together into the file.
 """
 
 from math import isfinite
-from backend_bases import RendererBase
+from backend_bases import RendererBase, Turn, turned
 from colors import to_rgb
 from font import Font, load
 from markers import corners
@@ -163,20 +163,19 @@ class RendererPDF(Struct, RendererBase):
         )
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,
     ) -> None:
         """Writes `text` in `color` as `RendererSVG.draw_text` describes, in the embedded DejaVu
         Sans with its own advances and kerning."""
         if is_math(text):
-            self._formula(self.formulas.lay_out(text, size, self.font), x, y, anchor, rotate, color)
+            self._formula(self.formulas.lay_out(text, size, self.font), x, y, anchor, angle, color)
             return
         shown = plain_text(text)
         shift = _shift(anchor, self.font.width(shown) / 2048.0 * size)
-        if rotate:
-            self._text(x, y + shift, shown, size, True, color)
-        else:
-            self._text(x - shift, y, shown, size, False, color)
+        turn = turned(angle)
+        left = x + turn.across(-shift, 0.0)
+        self._text(left, y + turn.down(-shift, 0.0), shown, size, turn, color)
 
     def get_text_width_height_descent(
         self: InOut[Self], text: str, size: f64
@@ -246,10 +245,10 @@ class RendererPDF(Struct, RendererBase):
         return "".join(parts)
 
     def _text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, rotate: bool, color: str
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, turn: Turn, color: str
     ) -> None:
-        """Writes `text` with the left end of its baseline at `(x, y)`, turned to read upwards
-        when `rotate`, its characters spaced by the font's kerning."""
+        """Writes `text` with the left end of its baseline at `(x, y)`, turned as
+        `turn` says, its characters spaced by the font's kerning."""
         pieces: list[str] = []
         run: list[str] = []
         last = -1
@@ -264,27 +263,27 @@ class RendererPDF(Struct, RendererBase):
             last = place
         pieces.append(f"({''.join(run)})")
         base = self.height - y
-        turn = "0 1 -1 0" if rotate else "1 0 0 1"  # a quarter turn anticlockwise, or none
-        matrix = f"{turn} {number(x)} {number(base)}"
+        matrix = _matrix(turn, 1.0)
+        matrix = f"{matrix} {number(x)} {number(base)}"
         shown = "".join(pieces)
         self._add(f"{_ink(color)} BT /F1 {number(size)} Tf {matrix} Tm [{shown}] TJ ET", False)
 
     def _formula(
-        self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, rotate: bool, color: str
+        self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, angle: f64, color: str
     ) -> None:
         """Writes the letters of `line`, each at its own place, and fills its rules, with its anchor
         at `(x, y)`."""
         shift = _shift(anchor, line.width)
         while len(self.signs) < len(self.formulas.math.glyphs):
             self.signs.append(False)
+        turn = turned(angle)
         parts = [_ink(color), " BT"]
         for k in range(len(line.x)):
             place = line.places[k]
             along = line.x[k] - shift
-            left = x - line.y[k] if rotate else x + along
-            base = self.height - (y - along if rotate else y - line.y[k])
-            tall = number(line.tall[k])
-            turn = f"0 1 -{tall} 0" if rotate else f"1 0 0 {tall}"
+            left = x + turn.across(along, line.y[k])
+            base = self.height - (y + turn.down(along, line.y[k]))
+            matrix = _matrix(turn, line.tall[k])
             name = "/F1"
             if line.math[k]:
                 name = "/F2"
@@ -293,18 +292,21 @@ class RendererPDF(Struct, RendererBase):
                 self.written[place] = True
             shown = text_string("" if line.math[k] else line.letters[k], code(place))
             start = f"{number(left)} {number(base)}"
-            parts.append(f" {name} {number(line.size[k])} Tf {turn} {start} Tm")
+            parts.append(f" {name} {number(line.size[k])} Tf {matrix} {start} Tm")
             parts.append(f" ({shown}) Tj")
         parts.append(" ET")
         for k in range(0, len(line.rules), 4):
-            along = line.rules[k] - shift
-            up = line.rules[k + 1]
-            wide = line.rules[k + 2]
-            high = line.rules[k + 3]
-            left = x - up - high if rotate else x + along
-            base = self.height - (y - along if rotate else y - up)
-            box = f"{number(high)} {number(wide)}" if rotate else f"{number(wide)} {number(high)}"
-            parts.append(f" {number(left)} {number(base)} {box} re f")
+            left, low, wide, high = (
+                line.rules[k] - shift, line.rules[k + 1], line.rules[k + 2], line.rules[k + 3]
+            )
+            verb = "m"
+            for along, up in [
+                (left, low), (left + wide, low), (left + wide, low + high), (left, low + high)
+            ]:
+                across = number(x + turn.across(along, up))
+                parts.append(f" {across} {number(self.height - y - turn.down(along, up))} {verb}")
+                verb = "l"
+            parts.append(" h f")
         self._add("".join(parts), False)
 
 
@@ -323,6 +325,12 @@ def _places(written: list[bool]) -> list[int]:
         if written[place]:
             places.append(place)
     return places
+
+
+def _matrix(turn: Turn, tall: f64) -> str:
+    """The first four numbers of a text matrix that turns by `turn` letters `tall` times as tall."""
+    top = f"{number(turn.cosine)} {number(turn.sine)}"
+    return f"{top} {number(-turn.sine * tall)} {number(turn.cosine * tall)}"
 
 
 def _ink(color: str) -> str:
