@@ -195,7 +195,7 @@ impl<'db> Builder<'db> {
     /// The squares are a whole-array expression into a temporary that only a call of
     /// [`Builtin::Sum`] reads and its target block drops, the form array expansion sums in one
     /// pass (decision 0041). A `Fixed` array's squares are stored, since it is small.
-    fn sum_of_squares(
+    pub(crate) fn sum_of_squares(
         &mut self,
         total: Local,
         (source, ty): (&Place, Type<'db>),
@@ -204,19 +204,31 @@ impl<'db> Builder<'db> {
     ) {
         let deviation = Elementwise::Binary(
             BinaryOperator::Subtract,
-            Box::new(Elementwise::Leaf(Operand::Copy(source.clone()))),
             Box::new(Elementwise::Leaf(Operand::Copy(Place::from(mean)))),
+            Box::new(Elementwise::Leaf(Operand::Copy(source.clone()))),
         );
         let squares = Elementwise::Binary(
             BinaryOperator::Multiply,
             Box::new(deviation.clone()),
             Box::new(deviation),
         );
+        self.expression_total(total, (squares, ty), node);
+    }
+
+    /// The sum of `expression`, a whole-array expression whose value is of the float array type
+    /// `ty`, into the local `total`: a call of [`Builtin::Sum`] that array expansion makes
+    /// without storing the expression (decision 0041).
+    pub(crate) fn expression_total(
+        &mut self,
+        total: Local,
+        (expression, ty): (Elementwise<'db>, Type<'db>),
+        node: NodeId,
+    ) {
         self.enter();
         let stored = self.temporary(ty, node);
         self.assign(
             Place::from(stored),
-            Rvalue::Elementwise(Box::new(squares)),
+            Rvalue::Elementwise(Box::new(expression)),
             node,
         );
         self.drop_later(stored);
