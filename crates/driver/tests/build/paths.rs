@@ -203,6 +203,27 @@ fn a_part_of_a_path_is_replaced() {
     .unwrap();
 }
 
+/// `parts`, `parents`, `suffixes`, `walk` and the other everyday methods give what Python 3.14's
+/// `pathlib` gives, for odd paths too, but that `walk` goes in alphabetical order (roadmap
+/// 1.7.158).
+#[test]
+fn paths_have_the_everyday_methods_of_pathlib() {
+    let program = include_str!("../fixtures/paths/everyday.byn");
+    let directory = package("everyday-paths", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable)
+        .env("HOME", "/home/x")
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        include_str!("../fixtures/paths/everyday.txt")
+    );
+}
+
 /// `glob` gives its paths sorted and each once without `sorted`, where Python follows the
 /// system's order and gives `a/a/b` twice here. An empty pattern stops the program at its line.
 #[test]
