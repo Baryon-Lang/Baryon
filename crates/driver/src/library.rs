@@ -610,6 +610,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "interpolate_triangles",
     "interpolate_univariate",
     "io",
+    "io_text",
     "itertools",
     "itertools_choices",
     "jpeg_codes",

@@ -91,6 +91,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **`io.StringIO`, a text file in memory.** `write`, `read`, `readline`, `readlines`, `getvalue`,
+  `seek`, `tell` and `truncate` with Python's names, and `for line in memory:`. Writing and reading a
+  million short lines takes as long as in Python
+  ([the `io` module](docs/reference/python-modules.md#io), roadmap 1.7.163).
 - **`shutil.copytree(..., ignore=...)` and `shutil.rmtree(path, ignore_errors=True)`**, as in
   Python: leave files out of a copy, and remove a folder that may not be there
   ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.9.2245).
