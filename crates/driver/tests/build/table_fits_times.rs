@@ -262,3 +262,39 @@ fn times_that_count_from_a_date_in_the_header_are_read() -> io::Result<()> {
     assert_eq!(printed, COUNTED_PRINTED);
     Ok(())
 }
+
+/// Reads each table of `far.fits`, whose times leave the calendar.
+const FAR: &str = r#"
+from astrobaryon.table import Table
+from astrobaryon.time import Time
+
+
+class Event(Struct):
+    time: Time
+
+
+def main() -> Raises[None, OSError]:
+    for name in ["UTC", "TT", "START", "ADDED", "MISSING"]:
+        try:
+            events: DataFrame[Event] = Table.read("far.fits", hdu=name, columns={"time": "TIME"})
+            print(events.time.iso)
+        except ValueError as error:
+            print(name, error.message)
+"#;
+
+/// What [`FAR`] prints.
+const FAR_PRINTED: &str = r"UTC far.fits: column 'TIME': row 2 counts 1e+17 to a day that no date can name
+TT far.fits: column 'TIME': row 2 counts -1e+17 to a day that no date can name
+START far.fits: column 'TIME': the header counts times from a day that no date can name
+ADDED far.fits: column 'TIME': the header counts times from a day that no date can name
+MISSING far.fits: column 'TIME', row 2: there is no time here, and a `Time` cannot be missing; `fits.getdata` reads the column as it is
+";
+
+/// A row, the header's date or the seconds added to each row that lead to a day without a date raise
+/// `ValueError`, where the arithmetic of a UTC time stopped the program (issue #3363).
+#[test]
+fn counted_times_past_the_calendar_raise() -> io::Result<()> {
+    let (printed, _) = run("fits-far", FAR, &["fits_units/far.fits"], &[])?;
+    assert_eq!(printed, FAR_PRINTED);
+    Ok(())
+}
