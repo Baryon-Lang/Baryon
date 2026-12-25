@@ -158,3 +158,13 @@ fn a_conversion_runs_the_calls_in_its_unit() -> io::Result<()> {
     let expected = include_str!("../fixtures/unit_functions/target_calls.txt");
     prints("unit-target-calls", program, expected)
 }
+
+/// A call that gives the unit itself, not the `.unit` of a quantity, runs once: `pop` of a list and
+/// of a dict and a function of your own, printed, named, discarded, multiplied, given to `to`, in
+/// an f-string and in one branch of a conditional (issue #3190).
+#[test]
+fn a_call_that_gives_a_unit_runs() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/unit_calls.byn");
+    let expected = include_str!("../fixtures/unit_functions/unit_calls.txt");
+    prints("unit-calls", program, expected)
+}
