@@ -25,6 +25,11 @@ This file only names them. The files `images_analysis_...` hold them, with their
 """
 
 from images_analysis_active import chan_vese as chan_vese
+from images_analysis_agreement import adapted_rand_error as adapted_rand_error
+from images_analysis_agreement import blur_effect as blur_effect
+from images_analysis_agreement import normalized_mutual_information as normalized_mutual_information
+from images_analysis_agreement import shannon_entropy as shannon_entropy
+from images_analysis_agreement import variation_of_information as variation_of_information
 from images_analysis_background import ball_kernel as ball_kernel
 from images_analysis_background import ellipsoid_kernel as ellipsoid_kernel
 from images_analysis_background import rolling_ball as rolling_ball
@@ -111,6 +116,11 @@ from images_analysis_outline import euler_number as euler_number
 from images_analysis_outline import perimeter as perimeter
 from images_analysis_outline import perimeter_crofton as perimeter_crofton
 from images_analysis_outline import profile_line as profile_line
+from images_analysis_overlap import hausdorff_distance as hausdorff_distance
+from images_analysis_overlap import intersection_coeff as intersection_coeff
+from images_analysis_overlap import manders_coloc_coeff as manders_coloc_coeff
+from images_analysis_overlap import manders_overlap_coeff as manders_overlap_coeff
+from images_analysis_overlap import pearson_corr_coeff as pearson_corr_coeff
 from images_analysis_patches import denoise_nl_means as denoise_nl_means
 from images_analysis_peaks import peak_local_max as peak_local_max
 from images_analysis_polar import warp_polar as warp_polar
