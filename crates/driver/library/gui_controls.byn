@@ -9,12 +9,13 @@ the shapes and letters `gui_canvas`'s, the rows that open over the window and th
 import math
 import window
 from gui_canvas import Box, Canvas, canvas, changed_rows
-from gui_input import Input, edited, first_letters, no_input, number_in, words_of
+from gui_input import Input, no_input, number_in, words_of
 from gui_popup import (
     ACCENT as _ACCENT, BACKGROUND as _BACKGROUND, EDGE as _EDGE, FACE as _FACE, FIELD as _FIELD,
     GAP as _GAP, HOVER as _HOVER, INK as _INK, LINE as _LINE, PRESSED as _PRESSED, ROW as _ROW,
-    TEXT as _TEXT, TRACK as _TRACK, Popup, no_popup,
+    SELECTED as _SELECTED, TEXT as _TEXT, TRACK as _TRACK, Popup, no_popup,
 )
+from gui_typing import Line, first_letters, in_a_line, no_line
 from gui_view import View
 from window import Event, EventKind, Window, WindowError
 
@@ -59,7 +60,7 @@ class Ui(Struct):
     _names: list[str]  # this turn's controls that take the keyboard, by name
     _seen: dict[str, int]  # how many controls of each name this turn has had
     _scrolls: dict[str, f64]  # how many pixels each list box is scrolled down
-    _cursor: int  # where in the focused text field the next character goes
+    _line: Line  # where the person is in the line of text that has the keyboard
     _typed_in: str  # the spin box that has the keyboard, by name, or empty
     _typed: str  # its text, which may be a number half typed
     _typed_value: f64  # the number it gave last
@@ -353,7 +354,7 @@ class Ui(Struct):
             # The number shown is the one meant, so that the last digits of steps do not add up.
             now = number_in(words_of(now + turns * step), now, low, high)
             text = words_of(now)
-            self._cursor = 1000000000  # after the text
+            self._line.go(1000000000)  # after the text
         typed = self._edited(name, field, text)
         if typed != text:
             now = number_in(typed, now, low, high)
@@ -504,7 +505,13 @@ class Ui(Struct):
     def focus_field(self: InOut[Self], label: str) -> None:
         """Gives the keyboard to the first text field named `label`, for a dialog that opens."""
         self._input.focus = f"{Role.TEXT_FIELD} {label} 0"  # as `_name` builds it
-        self._cursor = 1000000000  # after its text
+        self._line.go(1000000000)  # after its text
+
+    def is_typing(self) -> bool:
+        """Whether a text field or a spin box has the keyboard. Then Control and A, C, X and V are
+        for its text, and a program with shortcuts of its own on these keys leaves them alone."""
+        roles = [Role.TEXT_FIELD, Role.SPIN_BOX]
+        return any(self._input.focus.startswith(f"{role} ") for role in roles)
 
     def typing_in(self, label: str) -> bool:
         """Whether the first text field named `label` has the keyboard."""
@@ -521,7 +528,7 @@ class Ui(Struct):
             if self._names[k] == self._input.focus:
                 place = k
         self._input.focus = self._names[(place + step + count) % count].copy()
-        self._cursor = 1000000000  # the end of a text field, whatever it holds
+        self._line.go(1000000000)  # the end of a text field, whatever it holds
 
     def _finish(self: InOut[Self]) -> Raises[None, ValueError]:
         """Ends a turn: lets go of the control the mouse was held on, and shows the rows of the
@@ -586,28 +593,54 @@ class Ui(Struct):
         the keyboard, and gives the text after what was typed in this turn."""
         scale = self.view.scale
         inside = Box(field.x + 8.0 * scale, field.y, field.width - 16.0 * scale, field.height)
-        letters = [letter.copy() for letter in value]
         self._used(name, field)
         now = value.copy()
         start = inside.x  # where the text starts, left of the field when it is too long for it
         focused = self._input.focus == name
         if focused:
-            now, self._cursor = edited(letters, self._cursor, self._input.key, self._input.typed)
-            before = self._width(first_letters(now, self._cursor))
-            start = inside.x + min(inside.width - before, 0.0)
-            if self._input.pressed:
-                size = _TEXT * scale
-                self._cursor = self._canvas.letters_before(now, size, self._input.x - start)
+            self._line.enter(name)
+            pasted = self._exchange(value)
+            now = self._line.edit(value, self._input, pasted)
+            if self._input.held == name:
+                # The mouse went down here: it puts the cursor, and selects while it is pulled.
+                along = self._input.x - inside.x - self._line.shift
+                self._line.cursor = self._canvas.letters_before(now, _TEXT * scale, along)
+                if self._input.pressed and not self._input.shift:
+                    self._line.other = self._line.cursor
+            before = self._width(first_letters(now, self._line.cursor))
+            self._line.follow(before, self._width(now), inside.width - scale)
+            start = inside.x + self._line.shift
         self._outline(name, field)
         self._canvas.rectangle(field, 4.0 * scale, _EDGE)
         self._canvas.rectangle(_inset(field, scale), 3.0 * scale, _FIELD)
         self._canvas.clip = inside
+        if focused and self._line.other != self._line.cursor:
+            one = start + self._width(first_letters(now, self._line.cursor))
+            two = start + self._width(first_letters(now, self._line.other))
+            chosen = Box(min(one, two), field.y + 5.0 * scale, abs(two - one), 18.0 * scale)
+            self._canvas.rectangle(chosen, 0.0, _SELECTED)
         self._write(now, start, field, _INK)
         self._canvas.clip_nothing()
         if focused:
-            at = start + self._width(first_letters(now, self._cursor))
+            at = start + self._width(first_letters(now, self._line.cursor))
             self._canvas.rectangle(Box(at, field.y + 6.0 * scale, scale, 16.0 * scale), 0.0, _INK)
         return now
+
+    def _exchange(self: InOut[Self], value: str) -> str:
+        """Copies what is selected of the line `value` to the clipboard for Control and C or X, and
+        gives what to put into it for Control and V. A clipboard that does not work is empty."""
+        shortcut = self._input.shortcut.copy()
+        try:
+            if shortcut == "v":
+                text = self.view.pasted_text()
+                return "" if text is None else in_a_line(text)
+            if shortcut == "c" or shortcut == "x":
+                part = self._line.selected(value)
+                if part != "":
+                    self.view.copy_text(part)
+        except WindowError as error:
+            return ""
+        return ""
 
     def _opened(self: InOut[Self], name: str, rows: list[str], under: Box, lit: int) -> int:
         """Opens `rows` under the control `name` when it was used, the row `lit` lit, and gives the
@@ -672,7 +705,7 @@ def open_ui(title: str, width: int, height: int) -> Raises[Ui, WindowError]:
         _names=[],
         _seen={},
         _scrolls={},
-        _cursor=0,
+        _line=no_line(),
         _typed_in="",
         _typed="",
         _typed_value=0.0,

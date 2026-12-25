@@ -1,0 +1,135 @@
+"""The `gui_typing` library file: editing the line of text of a text field or a spin box, and what
+is selected of it (roadmap 4.6.10, 4.8.99).
+
+It is internal to the standard library: `gui` imports it and a program cannot, so a program's own
+`gui_typing.byn` is never hidden by it.
+"""
+
+from gui_input import Input
+
+MOST_PASTED: Final = 10000  # how many characters a line takes from the clipboard at once
+
+
+class Line(Struct):
+    """Where the person is in the line of text that has the keyboard. Places are counts of the
+    characters before them."""
+
+    owner: str  # the control whose line it is, by name
+    cursor: int  # where the next character goes
+    other: int  # where the selection began; at the cursor when nothing is selected
+    shift: f64  # where the text starts, at 0.0 or left of the field when it is too long for it
+
+    def go(self: InOut[Self], place: int) -> None:
+        """Puts the cursor at `place` with nothing selected. A place after the text is its end."""
+        self.cursor = place
+        self.other = place
+
+    def enter(self: InOut[Self], owner: str) -> None:
+        """Says whose line it is now. A line starts to show at its start."""
+        if self.owner != owner:
+            self.owner = owner.copy()
+            self.shift = 0.0
+
+    def selected(self, text: str) -> str:
+        """What is selected of `text`, or nothing."""
+        first, last = min(self.cursor, self.other), max(self.cursor, self.other)
+        part = ""
+        k = 0
+        for letter in text:
+            if first <= k < last:
+                part = part + letter
+            k += 1
+        return part
+
+    def edit(self: InOut[Self], text: str, input: Input, pasted: str) -> str:
+        """`text` after what was pressed and typed in this turn, and `pasted`, put in place of what
+        is selected."""
+        letters = [letter.copy() for letter in text]
+        end = len(letters)
+        self.cursor = min(self.cursor, end)
+        self.other = min(self.other, end)
+        first, last = min(self.cursor, self.other), max(self.cursor, self.other)
+        if input.shortcut == "a":
+            self.other = 0
+            self.cursor = end
+            return text.copy()
+        entered = input.typed + pasted
+        removes = input.key == "backspace" or input.key == "delete" or input.shortcut == "x"
+        if entered != "" or removes:
+            if first == last and input.key == "backspace":
+                first = max(first - 1, 0)
+            elif first == last and input.key == "delete":
+                last = min(last + 1, end)
+            now = ""
+            for k in range(first):
+                now = now + letters[k]
+            now = now + entered
+            for k in range(last, end):
+                now = now + letters[k]
+            self.go(first + count(entered))
+            return now
+        if input.key == "left":
+            # Without Shift, a selection ends where the arrow points.
+            self.cursor = first if first < last and not input.shift else max(self.cursor - 1, 0)
+        elif input.key == "right":
+            self.cursor = last if first < last and not input.shift else min(self.cursor + 1, end)
+        elif input.key == "home":
+            self.cursor = 0
+        elif input.key == "end":
+            self.cursor = end
+        else:
+            return text.copy()
+        if not input.shift:
+            self.other = self.cursor
+        return text.copy()
+
+    def follow(self: InOut[Self], before: f64, whole: f64, room: f64) -> None:
+        """Moves the text so that the cursor shows, with `before` pixels of text before it and
+        `whole` in all, in a field with `room` for that many."""
+        self.shift = max(self.shift, min(room - whole, 0.0))
+        self.shift = min(max(self.shift, -before), room - before, 0.0)
+
+
+def no_line() -> Line:
+    """The line of no control."""
+    return Line("", 0, 0, 0.0)
+
+
+def count(text: str) -> int:
+    """How many characters `text` has."""
+    letters = 0
+    for _ in text:
+        letters += 1
+    return letters
+
+
+def first_letters(text: str, count: int) -> str:
+    """The first `count` characters of `text`."""
+    start = ""
+    k = 0
+    for letter in text:
+        if k < count:
+            start = start + letter
+        k += 1
+    return start
+
+
+def in_a_line(text: str) -> str:
+    """The beginning of `text`, which another program may have written, as one line: a space for
+    each end of a line or tab, and no other control characters."""
+    line = ""
+    k = 0
+    before = ""
+    for letter in text:
+        if k == MOST_PASTED:
+            break
+        k += 1
+        if letter == "\n" and before == "\r":
+            before = ""  # the second half of the end of a line
+            continue
+        before = letter.copy()
+        if letter == "\n" or letter == "\r" or letter == "\t":
+            line = line + " "
+        elif letter >= " " and not ("\x7f" <= letter < "\xa0"):
+            line = line + letter
+    return line
