@@ -2971,7 +2971,7 @@ leave it out.
 | Better left out | `coordinates` | 2: `CoordinateMatchResult`, `CoordinateSearchResult` | the results are tuples, which 1.0.0's programs unpack |
 | Better left out | `coordinates` | 2: `RepresentationMapping`, `galactocentric_frame_defaults` | frames of one's own, and a default changed for the whole program |
 | Better left out | `cosmology` | 3: `with_redshift`, `redshift_distance`, `redshift_hubble` | each would build the whole cosmology into every program that converts a unit; `cosmo.H(z)` and `cosmo.z_at_value(...)` do the same |
-| Better left out | `time` | 5: `STANDARD_TIME_SCALES`, `TIME_SCALES`, `TIME_DELTA_SCALES`, `TIME_FORMATS`, `TIME_DELTA_FORMATS` | lists of names; a scale or format that does not exist is an error while the program builds |
+| Better left out | `time` | 5: `STANDARD_TIME_SCALES`, `TIME_SCALES`, `TIME_DELTA_SCALES`, `TIME_FORMATS`, `TIME_DELTA_FORMATS` | lists of names, which a module's constant cannot hold; the reference lists them, and a wrong name raises `ValueError` |
 | Better left out | `utils.iers` | 2: `LeapSeconds`, `IERS_LEAP_SECOND_FILE` | the table of leap seconds is built in, so there is no file to choose |
 
 That is 11 built, 33 that can be built, 32 that wait for a decision, 1 that waits for AstroPy and 95
