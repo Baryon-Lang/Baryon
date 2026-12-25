@@ -4,6 +4,7 @@ Run as `python3 generate.py` in an environment with `astropy==8.0.3`. `README.md
 file holds and which test reads it.
 """
 
+import gzip
 import importlib.util
 import warnings
 from pathlib import Path
@@ -24,6 +25,20 @@ UNITS = {
     "count": "ct / s", "mass": "solMass / yr", "root": "Jy(1/2) / Hz(1/2)", "far": "Mpc",
     "energy": "MeV", "force": "dyn", "tone": "Ms", "bright": "mag / arcsec2",
 }
+
+
+def write_several() -> None:
+    """Writes a file with an image and two tables, each HDU with a name but the first, and the same
+    file gzipped."""
+    stars = QTable({"id": np.arange(3), "wide": [1.0, 2.0, 3.0] * u.arcmin})
+    far = QTable({"id": np.arange(10, 12), "wide": [0.5, 0.25] * u.deg})
+    hdus = [fits.PrimaryHDU(), fits.ImageHDU(np.zeros((2, 3), "f4"), name="FLUX")]
+    hdus += [fits.table_to_hdu(stars), fits.table_to_hdu(far)]
+    hdus[2].name = "STARS"
+    hdus[3].name = "GALAXIES"
+    fits.HDUList(hdus).writeto(HERE / "several.fits", overwrite=True)
+    whole = (HERE / "several.fits").read_bytes()
+    (HERE / "several.fits.gz").write_bytes(gzip.compress(whole, mtime=0))
 
 
 def write_times() -> None:
@@ -157,6 +172,7 @@ def main() -> None:
 
     write_times()
     write_positions()
+    write_several()
 
     fits.PrimaryHDU(np.zeros((2, 2))).writeto(HERE / "image.fits", overwrite=True)
 
