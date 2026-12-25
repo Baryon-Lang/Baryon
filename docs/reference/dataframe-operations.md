@@ -165,11 +165,11 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   things cost a sort of the `n` rows more: the `min`, `max`, `first` or `last` of a column of text,
   the `nunique` of a column of whole numbers, `bool`s or text that may hold `None`, and one key of
   whole numbers that lie far apart, such as long identifiers, when more than one row in 64 brings a
-  new one. A column that is not `f64` or `i64` is converted to one of them first, which copies it,
-  and one that may hold `None` is copied once more. A `prod` sorts the rows by the
-  numbers of their keys. A `median`, a `quantile` or a `nunique` also copies its column,
-  to put the values of each group side by side. The digits do not depend on how many cores there
-  are.
+  new one and the rows are not in the order of the key. A column that is not `f64` or `i64` is
+  converted to one of them first, which copies it, and one that may hold `None` is copied once more.
+  A `prod` sorts the rows by the
+  numbers of their keys. A `median`, a `quantile` or a `nunique` also copies its column, to put the values of each group side by side.
+  The digits do not depend on how many cores there are.
 - **The types are pandas'**, with one exception. The `median` of an `f32` column is always an `f32`
   here; pandas gives a `float64` when the mean of two middle values needs more digits.
 - **The sum of an unsigned column is a `u64`**, as in pandas, right up to 2⁶⁴, about 1.8 × 10¹⁹.
@@ -506,7 +506,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints the first trade of ea
 - **Cost:** for `n` rows, a few passes over each column compared, which number the different rows
   with a hash table, then one pass and one copy of the rows kept. Several columns, or one of numbers
   far apart, cost a sort of the rows when many rows are different: more than about a quarter in a
-  frame of up to 100,000 rows, and a twelfth in a large one.
+  frame of up to 400,000 rows, and a twelfth in a large one. Rows that are in order already need
+  neither.
 
 ## Counting values
 
