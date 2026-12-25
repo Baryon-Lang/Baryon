@@ -700,7 +700,6 @@ const GENERAL: &[(&str, &str)] = library! {
     "optimize_slopes",
     "optimize_slsqp",
     "optimize_slsqp_calls",
-    "optimize_toms748",
     "optimize_trf",
     "optimize_trf_bounds",
     "optimize_trf_factor",

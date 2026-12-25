@@ -48,7 +48,6 @@ from optimize_rosen import rosen_hess_prod as rosen_hess_prod
 from optimize_slopes import approx_fprime as approx_fprime, check_grad as check_grad
 from optimize_slsqp import SlsqpResult as SlsqpResult
 from optimize_root_scalar import root_scalar as root_scalar
-from optimize_toms748 import toms748 as toms748
 from optimize_zeros import RootResults as RootResults
 from optimize_zeros import checked, finished, results
 from optimize_zeros import bisect as bisect_steps, brent, ridder as ridder_steps

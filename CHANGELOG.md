@@ -9,10 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
-- `optimize` has `toms748`, a root finder that needs few calls of a slow function, `fixed_point`,
-  `approx_fprime` and `check_grad`, which find a gradient by differences and check one written by
-  hand, and `isotonic_regression`, the closest values that never go down. The names and results
-  are SciPy's, to the last bit ([reference](docs/reference/optimize-tools.md), roadmap 3.20.21).
+- `optimize` has `fixed_point`, `approx_fprime` and `check_grad`, which find a gradient by
+  differences and check one written by hand, and `isotonic_regression`, the closest values that
+  never go down. The names and results are SciPy's, to the last bit
+  ([reference](docs/reference/optimize-tools.md), roadmap 3.20.21).
 
 ## 1.0.0: programs that keep building
 
