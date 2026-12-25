@@ -1,0 +1,170 @@
+"""Internal file of `linalg` (roadmap 3.10.26): factors and what solves with them,
+`solve_triangular`, `cho_factor`, `cho_solve` and `lu`. `linalg` re-exports each (decision 0062); a
+program cannot import this file.
+"""
+
+from linalg_blocks import solve_lower, solve_upper
+from linalg_common import LinAlgError
+from linalg_factor import cholesky
+
+
+def solve_triangular(
+    a: Array[f64, 2], b: Array[f64, 1], trans: int = 0, lower: bool = False,
+    unit_diagonal: bool = False,
+) -> Raises[Array[f64, 1], LinAlgError]:
+    """The vector `x` with `a @ x == b` for a triangular `a`, as `scipy.linalg.solve_triangular`:
+    the upper triangle of `a`, or with `lower` the lower one. The other triangle is not read.
+
+    `trans=1` or `2` solves `a.T @ x == b`. With `unit_diagonal` the diagonal counts as ones and is
+    not read. About n² / 2 multiply-adds, where `solve` takes n³ / 3 more to find the triangles.
+    Raises `LinAlgError` when a number on the diagonal is 0; panics when the shapes do not fit or
+    `trans` is another number, where SciPy raises `ValueError`.
+    """
+    assert len(b) == a.shape[0], "shapes of a and b are incompatible"
+    x = b[:, None].copy()
+    _solve_in_place(a, x, trans, lower, unit_diagonal)
+    return x[:, 0].copy()
+
+
+def solve_triangular(
+    a: Array[f64, 2], b: Array[f64, 2], trans: int = 0, lower: bool = False,
+    unit_diagonal: bool = False,
+) -> Raises[Array[f64, 2], LinAlgError]:
+    """`solve_triangular` for each column of `b`."""
+    assert b.shape[0] == a.shape[0], "shapes of a and b are incompatible"
+    x = b.copy()
+    _solve_in_place(a, x, trans, lower, unit_diagonal)
+    return x
+
+
+def solve_triangular(
+    a: Array[f64, 2], b: Array[f64, 1], trans: str, lower: bool = False,
+    unit_diagonal: bool = False,
+) -> Raises[Array[f64, 1], LinAlgError]:
+    """`solve_triangular` with `trans` as a letter: "N" for `a`, "T" or "C" for `a.T`."""
+    return solve_triangular(a, b, _number(trans), lower, unit_diagonal)
+
+
+def solve_triangular(
+    a: Array[f64, 2], b: Array[f64, 2], trans: str, lower: bool = False,
+    unit_diagonal: bool = False,
+) -> Raises[Array[f64, 2], LinAlgError]:
+    """`solve_triangular` for each column of `b`, with `trans` as a letter."""
+    return solve_triangular(a, b, _number(trans), lower, unit_diagonal)
+
+
+def _number(trans: str) -> int:
+    """The number that means what the letter `trans` does. Panics for any other text."""
+    assert trans == "N" or trans == "T" or trans == "C", "trans must be 'N', 'T', 'C', 0, 1 or 2"
+    return 0 if trans == "N" else 1
+
+
+def _solve_in_place(
+    a: Array[f64, 2], x: InOut[Array[f64, 2]], trans: int, lower: bool, unit: bool
+) -> Raises[None, LinAlgError]:
+    """Replaces the right-hand sides `x`, one a column, by their solutions; the arguments are
+    `solve_triangular`'s."""
+    n = a.shape[0]
+    assert a.shape[1] == n, "expected square matrix"
+    assert trans >= 0 and trans <= 2, "trans must be 'N', 'T', 'C', 0, 1 or 2"
+    if not unit:
+        for k in range(n):
+            if a[k, k] == 0.0:
+                raise LinAlgError(f"singular matrix: resolution failed at diagonal {k}")
+    if lower and trans == 0:
+        solve_lower(a, x, unit)
+    elif not lower and trans != 0:
+        solve_lower(a.T, x, unit)
+    elif unit:
+        ones = a.copy() if trans == 0 else a.T.copy()
+        for k in range(n):
+            ones[k, k] = 1.0
+        solve_upper(ones, x)
+    elif trans == 0:
+        solve_upper(a, x)
+    else:
+        solve_upper(a.T, x)
+
+
+def cho_factor(
+    a: Array[f64, 2], lower: bool = False
+) -> Raises[tuple[Array[f64, 2], bool], LinAlgError]:
+    """The Cholesky factor of a symmetric positive definite matrix `a`, for `cho_solve`, as
+    `scipy.linalg.cho_factor`: `(c, lower)`.
+
+    Reads the upper triangle of `a` and gives the upper triangular `c` with `c.T @ c == a`, or with
+    `lower` reads the lower one and gives the lower triangular `c` with `c @ c.T == a`. About n³ / 3
+    multiply-adds, half of `lu_factor`'s. Raises `LinAlgError` when `a` is not positive definite;
+    panics when it is not square.
+    """
+    assert a.shape[0] == a.shape[1], "expected square matrix"
+    if lower:
+        return cholesky(a), lower
+    return cholesky(a.T).T.copy(), lower
+
+
+def cho_solve(c_and_lower: tuple[Array[f64, 2], bool], b: Array[f64, 1]) -> Array[f64, 1]:
+    """The vector `x` with `a @ x == b`, from what `cho_factor(a)` gives, as
+    `scipy.linalg.cho_solve`: `cho_solve(cho_factor(a), b)`. About n² multiply-adds, so factor once
+    to solve many times. Panics when `b` is not as long as `a`."""
+    x = b[:, None].copy()
+    return cho_solve(c_and_lower, x)[:, 0].copy()
+
+
+def cho_solve(c_and_lower: tuple[Array[f64, 2], bool], b: Array[f64, 2]) -> Array[f64, 2]:
+    """`cho_solve` for each column of `b`."""
+    n = c_and_lower[0].shape[0]
+    assert c_and_lower[0].shape[1] == n, "The factored matrix c is not square."
+    assert b.shape[0] == n, "incompatible dimensions of the factor and b"
+    x = b.copy()
+    if c_and_lower[1]:
+        solve_lower(c_and_lower[0], x, False)
+        solve_upper(c_and_lower[0].T, x)
+    else:
+        solve_lower(c_and_lower[0].T, x, False)
+        solve_upper(c_and_lower[0], x)
+    return x
+
+
+def lu(a: Array[f64, 2]) -> tuple[Array[f64, 2], Array[f64, 2], Array[f64, 2]]:
+    """`p, l, u` with `a == p @ l @ u`, as `scipy.linalg.lu`: `p` puts rows in another order, `l` is
+    lower triangular with ones on its diagonal and `u` upper triangular. For `m` rows and `n`
+    columns of any numbers, and a singular matrix too; `l` has `min(m, n)` columns.
+
+    To look at the factors; to solve, `lu_factor` and `lu_solve` do it with less memory. About
+    n²(m - n / 3) multiply-adds for a tall matrix.
+    """
+    m, n = a.shape
+    steps = min(m, n)
+    work = a.copy()
+    order = [i for i in range(m)]
+    for k in range(steps):
+        pivot = k
+        for i in range(k + 1, m):
+            if abs(work[i, k]) > abs(work[pivot, k]):
+                pivot = i
+        if work[pivot, k] == 0.0:
+            continue
+        if pivot != k:
+            order[k], order[pivot] = order[pivot], order[k]
+            for j in range(n):
+                swap = work[k, j]
+                work[k, j] = work[pivot, j]
+                work[pivot, j] = swap
+        for i in range(k + 1, m):
+            factor = work[i, k] / work[k, k]
+            work[i, k] = factor
+            for j in range(k + 1, n):
+                work[i, j] -= factor * work[k, j]
+    p = Array.zeros((m, m))
+    l = Array.zeros((m, steps))
+    u = Array.zeros((steps, n))
+    for i in range(m):
+        p[order[i], i] = 1.0
+        for j in range(min(i, steps)):
+            l[i, j] = work[i, j]
+        if i < steps:
+            l[i, i] = 1.0
+            for j in range(i, n):
+                u[i, j] = work[i, j]
+    return p, l, u
