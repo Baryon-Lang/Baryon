@@ -62,6 +62,7 @@ impl<'db> Body<'db> {
                 self.set_comprehension(node, self.inside_optional(expected))
             }
             SyntaxKind::Generator => self.generator(node),
+            SyntaxKind::BytesLiteral => self.bytes_literal(node),
             _ => {
                 // Constructs a later slice types, or the syntax check rejects: their parts are
                 // still checked.
@@ -403,7 +404,8 @@ impl<'db> Body<'db> {
             (TypeKind::OptionalArray(element), _) => {
                 self.optional_array_index(node, *element, sliced, &indices)
             }
-            (TypeKind::Tuple(items), [index]) => self.item_at(items, *index),
+            (TypeKind::Tuple(items), [index]) if sliced => self.tuple_sliced(node, items, *index),
+            (TypeKind::Tuple(items), [index]) => self.item_at(node, items, *index),
             (TypeKind::Array { element, rank }, indices) => {
                 self.array_index(node, base, *element, *rank as usize, indices)
             }

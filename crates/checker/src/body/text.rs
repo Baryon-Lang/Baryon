@@ -174,6 +174,27 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Reports the bytes literal `node`, `b"abc"`: there is no `bytes` type yet, and bytes are an
+    /// `Array[u8, 1]` (decision 0036).
+    pub(super) fn bytes_literal(&mut self, node: NodeId) -> Type<'db> {
+        let written = self.tree.text(node, self.text);
+        let text = written.trim_start_matches(['b', 'B']);
+        let plain = text.starts_with(['"', '\'']) && !text.contains(['\\', '\n']);
+        let hint = if plain {
+            format!("bytes are an `Array[u8, 1]`: write `{text}.encode()`")
+        } else {
+            "bytes are an `Array[u8, 1]`: write a text's as `text.encode()`, and any others as \
+             numbers, `Array([137, 80]).astype(u8)`"
+                .to_owned()
+        };
+        self.lowerer.error(
+            node,
+            "there is no type `bytes` yet",
+            "a bytes literal",
+            Some(&hint),
+        )
+    }
+
     /// `text.encode()` (decision 0064): an `Array[u8, 1]` of the text's UTF-8 bytes. The one
     /// argument it may take, `encoding`, by position or keyword, must be `"utf-8"`, and is not
     /// passed on: the call is recorded with the text alone.

@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Fixed
 
+- A bytes literal, `b"abc"`, is an error of `baryon check` that says what to write,
+  `"abc".encode()`, where it passed the check and stopped the build. There is no `bytes` type yet
+  ([#3358](https://github.com/Baryon-Lang/Baryon/issues/3358), found by Claude, roadmap 1.9.2257).
 - **A build in a `TMPDIR` that is open to every user of a computer is safe.** Where the folder
   `TMPDIR` names lets others write and has no sticky bit, another user could rename the folder of a
   build while it ran and put a program of their own in its place. On Linux the build now holds on
@@ -91,6 +94,11 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Any item of a tuple, and slices of one.** `names[i % 3]` reads a tuple of one type at a position
+  that only the running program knows, and `a.shape[1:]`, `t[:-1]` and `t[::-1]` give a new tuple,
+  as in Python. Both passed `baryon check` and then stopped the build
+  ([Positions and slices](docs/reference/collection-types.md#positions-and-slices),
+  [#3357](https://github.com/Baryon-Lang/Baryon/issues/3357), found by Claude, roadmap 1.9.2257).
 - **`shutil.copytree(..., ignore=...)` and `shutil.rmtree(path, ignore_errors=True)`**, as in
   Python: leave files out of a copy, and remove a folder that may not be there
   ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.9.2245).

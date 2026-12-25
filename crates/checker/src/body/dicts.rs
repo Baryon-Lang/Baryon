@@ -459,7 +459,7 @@ impl<'db> Body<'db> {
 /// Whether `get` and `setdefault` can copy a value of type `ty` out of a `dict`: a copy type, one
 /// that may be `None` included, a `str`, or a tuple of them, the values lowering copies as it
 /// copies keys. A `str | None` is not one: the copy would have to look inside it.
-fn copies_out<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
+pub(super) fn copies_out<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
         TypeKind::Str => true,
         TypeKind::Tuple(items) => items.iter().all(|&item| copies_out(db, item)),

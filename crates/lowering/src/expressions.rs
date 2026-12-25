@@ -48,6 +48,9 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::Slice => self.slice_value(place, node),
             SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
+            SyntaxKind::Subscript if self.is_copied_from_tuple(node) => {
+                self.copy_from_tuple(place, ty, node);
+            }
             SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
             SyntaxKind::Name if self.is_class_value(node) => {
                 self.assign(place, Rvalue::Aggregate(ty, Vec::new()), node);
@@ -144,6 +147,7 @@ impl<'db> Builder<'db> {
         if self.unit_step(node).is_none()
             && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_text_subscript(node)
             && let Some(place) = self.place(node)
@@ -174,6 +178,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
         ) && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_computed(node)
             && !self.is_text_subscript(node)
@@ -440,6 +445,7 @@ impl<'db> Builder<'db> {
             && self.named_constant(node).is_none()
             && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_text_subscript(node)
             && let Some(place) = self.place(node)
