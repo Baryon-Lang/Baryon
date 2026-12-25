@@ -581,6 +581,8 @@ each may carry new features as well as fixes.
   [#3357](https://github.com/Baryon-Lang/Baryon/issues/3357), found by Claude, roadmap 1.9.2257).
 - [`image.regular_polygon`](docs/reference/images.md#drawing), a triangle, a square, a hexagon or any
   polygon of equal sides on a circle, with Pillow's pixels (roadmap 4.8.77).
+- `ax.streamplot(X, Y, U, V)` draws the lines a flow or a field follows, in one color or colored
+  and widened by values along them ([Streamlines](docs/reference/plot-fields.md#streamlines)).
 
 ## 1.0.0: programs that keep building
 

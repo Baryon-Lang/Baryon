@@ -1099,6 +1099,7 @@ tables of 256 colors as bytes.
 | [`crates/driver/library/cm.byn`](crates/driver/library/cm.byn) | The colors of nine colormaps, recorded from matplotlib |
 | [`crates/driver/library/axes_base.byn`](crates/driver/library/axes_base.byn) | What every axes holds, its ranges, scales and ticks, after `axes/_base.py` |
 | [`crates/driver/library/axes_fields.byn`](crates/driver/library/axes_fields.byn) | Images, contours, meshes and arrows, after `axes/_axes.py` |
+| [`crates/driver/library/streamplot.byn`](crates/driver/library/streamplot.byn) | How a flow's lines are followed, spaced and given arrows, from `streamplot.py` |
 | [`crates/driver/library/axes_marks.byn`](crates/driver/library/axes_marks.byn) | Steps, bands, segments and text, after `axes/_axes.py` |
 
 matplotlib's license, and the one its older parts are under:

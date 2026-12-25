@@ -443,6 +443,7 @@ mod plotting_patches;
 mod plotting_pdf;
 mod plotting_png;
 mod plotting_slanted;
+mod plotting_streams;
 mod plotting_tight;
 mod plotting_touches;
 mod plotting_tutorial;

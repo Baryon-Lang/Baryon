@@ -249,7 +249,7 @@ def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
         bottom = top + height
         badness = 0
         for artist in artists:
-            if artist.kind == Kind.CONTOUR or artist.kind == Kind.FILLED:
+            if artist.kind in [Kind.CONTOUR, Kind.FILLED, Kind.STREAMS]:
                 continue
             px, py = view.points(artist)
             if is_based(artist.kind):
