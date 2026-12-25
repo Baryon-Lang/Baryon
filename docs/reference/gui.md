@@ -218,8 +218,21 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 `photo` stays sharp and `edited` is made from it each time, so moving the slider back takes the blur
 away again.
 
-[`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, with
-layers, a brush, undo, zooming and files to open and save.
+[`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, for
+pictures in layers:
+
+| Control | What it does |
+| --- | --- |
+| Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, with its layers |
+| Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP. Any other name saves what the window shows |
+| Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
+| Brush | How far the brush reaches, in pixels of the picture. It paints on the layer chosen in the list |
+| New, Delete, Raise, Lower | Put a clear layer above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
+| Show this layer, Opacity, the list below them | Whether and how strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below |
+
+An `.xcf` file may hold more than the editor can show. It makes one plain layer of each group,
+applies the masks, has 8 bits for a colour, and leaves out saved channels, paths and guides. It then
+says "Opened as plain layers."; save such a picture under a new name to keep the file as it was.
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).
 
