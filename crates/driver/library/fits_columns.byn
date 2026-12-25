@@ -24,6 +24,7 @@ class Cells(Struct):
     format: str  # `TFORMn`
     scale: str  # `TSCALn` as a card writes it, or `""`
     zero: str  # `TZEROn` as a card writes it, or `""`
+    ascii: str  # `TFORMn` in an ASCII table, `"F8.3"`, or `""` for a binary format
     rows: int  # how many cells there are
     width: int  # the bytes of one
     held: Array[u8, 1]  # the cells, one after the other, unless `path` says where they are
@@ -48,6 +49,8 @@ class Column(Struct):
 
     The array may be a list of numbers, `bool`s or text, an array of them, or one of numbers with a
     row of cells for each row of the table. The numbers are converted to the format's type.
+    A format of an ASCII table, `"I6"`, `"F8.3"`, `"E15.7"` or `"D25.17"`, is one for
+    `fits.TableHDU.from_columns`, where `start` is the character of a row the column starts at.
     `null` is the stored whole number that stands for a missing one, `disp` how to show a value, and
     `bzero=32768` or `bzero=2147483648` stores unsigned numbers in an `"I"` or a `"J"` column.
 
@@ -62,6 +65,7 @@ class Column(Struct):
     null: int | None  # the stored number that stands for a missing one, `TNULLn`
     disp: str  # how to show a value, `TDISPn`, or `""`
     dim: str  # the shape of a cell, `TDIMn`, such as `"(3,2)"`, or `""`
+    start: int | None  # the character of a row its values start at, from 1, `TBCOLn`
     _cells: Cells
 
     def __init__(self):
@@ -72,126 +76,143 @@ class Column(Struct):
         self.null = None
         self.disp = ""
         self.dim = ""
-        self._cells = Cells("", "", "", 0, 0, none, "", 0, 0, 0)
+        self.start = None
+        self._cells = Cells("", "", "", "", 0, 0, none, "", 0, 0, 0)
 
     def __init__(
         self, name: str, format: str, unit: str = "", *, null: int | None = None,
-        disp: str = "", dim: str = "", bzero: f64 = 0.0,
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, start: int | None = None,
     ) -> Raises[None, ValueError | VerifyError]:
         """A column without cells, for a table without rows."""
-        shape = shape_of(name, format, null, disp, dim, bzero)
+        shape = shape_of(name, format, null, disp, dim, bzero, start)
         cells = Array.zeros(0, u8)
         self.name = named(name)
         self.unit = unit.copy()
         self.null = null
         self.disp = disp.strip()
         self.dim = dim.copy()
+        self.start = start
         self._cells = _held(shape, cells)
 
     def __init__(
         self, name: str, format: str, unit: str = "", *, null: int | None = None,
-        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: list[f64],
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, start: int | None = None,
+        array: list[f64],
     ) -> Raises[None, ValueError | VerifyError]:
         """A column of a list of floats."""
-        shape = shape_of(name, format, null, disp, dim, bzero)
+        shape = shape_of(name, format, null, disp, dim, bzero, start)
         cells = cells_of_numbers(name, shape, Array(array).tobytes(), "f64", 1)
         self.name = named(name)
         self.unit = unit.copy()
         self.null = null
         self.disp = disp.strip()
         self.dim = dim.copy()
+        self.start = start
         self._cells = _held(shape, cells)
 
     def __init__(
         self, name: str, format: str, unit: str = "", *, null: int | None = None,
-        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: list[int],
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, start: int | None = None,
+        array: list[int],
     ) -> Raises[None, ValueError | VerifyError]:
         """A column of a list of whole numbers."""
-        shape = shape_of(name, format, null, disp, dim, bzero)
+        shape = shape_of(name, format, null, disp, dim, bzero, start)
         cells = cells_of_numbers(name, shape, Array(array).tobytes(), "i64", 1)
         self.name = named(name)
         self.unit = unit.copy()
         self.null = null
         self.disp = disp.strip()
         self.dim = dim.copy()
+        self.start = start
         self._cells = _held(shape, cells)
 
     def __init__(
         self, name: str, format: str, unit: str = "", *, null: int | None = None,
-        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: list[bool],
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, start: int | None = None,
+        array: list[bool],
     ) -> Raises[None, ValueError | VerifyError]:
         """A column of a list of `bool`s."""
-        shape = shape_of(name, format, null, disp, dim, bzero)
+        shape = shape_of(name, format, null, disp, dim, bzero, start)
         cells = cells_of_bools(name, shape, Array(array))
         self.name = named(name)
         self.unit = unit.copy()
         self.null = null
         self.disp = disp.strip()
         self.dim = dim.copy()
+        self.start = start
         self._cells = _held(shape, cells)
 
     def __init__(
         self, name: str, format: str, unit: str = "", *, null: int | None = None,
-        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: list[str],
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, start: int | None = None,
+        array: list[str],
     ) -> Raises[None, ValueError | VerifyError]:
         """A column of a list of text."""
-        shape = shape_of(name, format, null, disp, dim, bzero)
+        shape = shape_of(name, format, null, disp, dim, bzero, start)
         cells = cells_of_text(name, shape, array)
         self.name = named(name)
         self.unit = unit.copy()
         self.null = null
         self.disp = disp.strip()
         self.dim = dim.copy()
+        self.start = start
         self._cells = _held(shape, cells)
 
     def __init__(
         self, name: str, format: str, unit: str = "", *, null: int | None = None,
-        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: Array[bool, 1],
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, start: int | None = None,
+        array: Array[bool, 1],
     ) -> Raises[None, ValueError | VerifyError]:
         """A column of an array of `bool`s."""
-        shape = shape_of(name, format, null, disp, dim, bzero)
+        shape = shape_of(name, format, null, disp, dim, bzero, start)
         cells = cells_of_bools(name, shape, array)
         self.name = named(name)
         self.unit = unit.copy()
         self.null = null
         self.disp = disp.strip()
         self.dim = dim.copy()
+        self.start = start
         self._cells = _held(shape, cells)
 
     def __init__(
         self, name: str, format: str, unit: str = "", *, null: int | None = None,
-        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: Array[str, 1],
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, start: int | None = None,
+        array: Array[str, 1],
     ) -> Raises[None, ValueError | VerifyError]:
         """A column of an array of text, as a frame's column is."""
-        shape = shape_of(name, format, null, disp, dim, bzero)
+        shape = shape_of(name, format, null, disp, dim, bzero, start)
         cells = cells_of_text(name, shape, [text.copy() for text in array])
         self.name = named(name)
         self.unit = unit.copy()
         self.null = null
         self.disp = disp.strip()
         self.dim = dim.copy()
+        self.start = start
         self._cells = _held(shape, cells)
 
     def __init__[T: Number](
         self, name: str, format: str, unit: str = "", *, null: int | None = None,
-        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: Array[T, 1],
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, start: int | None = None,
+        array: Array[T, 1],
     ) -> Raises[None, ValueError | VerifyError]:
         """A column of an array of numbers."""
-        shape = shape_of(name, format, null, disp, dim, bzero)
+        shape = shape_of(name, format, null, disp, dim, bzero, start)
         cells = cells_of_numbers(name, shape, array.tobytes(), number_kind(array), 1)
         self.name = named(name)
         self.unit = unit.copy()
         self.null = null
         self.disp = disp.strip()
         self.dim = dim.copy()
+        self.start = start
         self._cells = _held(shape, cells)
 
     def __init__[T: Number](
         self, name: str, format: str, unit: str = "", *, null: int | None = None,
-        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: Array[T, 2],
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, start: int | None = None,
+        array: Array[T, 2],
     ) -> Raises[None, ValueError | VerifyError]:
         """A column with a row of `array`'s numbers in each cell."""
-        shape = shape_of(name, format, null, disp, dim, bzero)
+        shape = shape_of(name, format, null, disp, dim, bzero, start)
         cells = cells_of_numbers(
             name, shape, array.tobytes(), number_kind(array[:0, 0]), array.shape[1]
         )
@@ -200,11 +221,12 @@ class Column(Struct):
         self.null = null
         self.disp = disp.strip()
         self.dim = dim.copy()
+        self.start = start
         self._cells = _held(shape, cells)
 
     def __repr__(self) -> str:
         """What `print` shows, AstroPy's text: the name, the format and what else is set."""
-        parts = [f"name = {py_repr(self.name)}", f"format = {py_repr(self._cells.format)}"]
+        parts = [f"name = {py_repr(self.name)}", f"format = {py_repr(self.format)}"]
         if self.unit != "":
             parts.append(f"unit = {py_repr(self.unit)}")
         if self.null is not None:
@@ -215,6 +237,8 @@ class Column(Struct):
             parts.append(f"bzero = {_shown(self._cells.zero)}")
         if self.disp != "":
             parts.append(f"disp = {py_repr(self.disp)}")
+        if self.start is not None:
+            parts.append(f"start = {self.start}")
         if self.dim != "":
             parts.append(f"dim = {py_repr(self.dim)}")
         return "; ".join(parts)
@@ -222,7 +246,7 @@ class Column(Struct):
     @property
     def format(self) -> str:
         """Its format, the card `TFORMn`. It cannot be set, as the cells are stored under it."""
-        return self._cells.format.copy()
+        return self._cells.ascii.copy() if self._cells.ascii != "" else self._cells.format.copy()
 
     @property
     def bzero(self) -> f64 | None:
@@ -252,7 +276,10 @@ def _held(shape: Shape, cells: Owned[Array[u8, 1]]) -> Cells:
     """The cells `cells` of a column of the shape `shape`."""
     width = shape.count * stored_width(shape.code)
     rows = len(cells) // width if width > 0 else 0
-    return Cells(shape.format.copy(), "", shape.zero.copy(), rows, width, cells, "", 0, 0, 0)
+    return Cells(
+        shape.format.copy(), "", shape.zero.copy(), shape.ascii.copy(), rows, width, cells, "", 0,
+        0, 0,
+    )
 
 
 def _number(written: str) -> f64 | None:
@@ -373,13 +400,13 @@ class ColDefs(Struct):
         attributes, a list with one value for each column, `''` for one without."""
         told: list[tuple[str, list[str]]] = [
             ("name", [py_repr(column.name) for column in self._columns]),
-            ("format", [py_repr(column._cells.format) for column in self._columns]),
+            ("format", [py_repr(column.format) for column in self._columns]),
             ("unit", [py_repr(column.unit) for column in self._columns]),
             ("null", [_whole(column.null) for column in self._columns]),
             ("bscale", [_shown(column._cells.scale) for column in self._columns]),
             ("bzero", [_shown(column._cells.zero) for column in self._columns]),
             ("disp", [py_repr(column.disp) for column in self._columns]),
-            ("start", ["''" for column in self._columns]),
+            ("start", [_whole(column.start) for column in self._columns]),
             ("dim", [py_repr(column.dim) for column in self._columns]),
         ]
         # What a column says of the sky and of time, which `Column` does not have.
