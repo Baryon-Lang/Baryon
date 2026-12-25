@@ -213,13 +213,13 @@ class Editor(Struct):
         return self.replace(ink)
 
     def replace(
-        self: InOut[Self], image: Image, again: bool = False
+        self: InOut[Self], image: Image, same_step: bool = False
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts `image` in place of what is selected of the chosen layer, or of all of it, as one
         step. This is how a filter becomes a step: give it `layers[chosen].image`, whole, so that a
         blur sees what lies beyond the selection, and give `replace` what comes out.
 
-        With `again`, a call that follows another takes its place in the same step, as while a
+        With `same_step`, a call that follows another takes its place in the same step, as while a
         person tries a filter with one strength after another: each `image` is made from the layer
         as it was before the first. After any other step, or another selection, it is a new step.
 
@@ -233,7 +233,7 @@ class Editor(Struct):
         left, top, right, bottom = box
         chosen = self.chosen
         made = image.crop(box) if image.mode == "RGBA" else image.convert("RGBA").crop(box)
-        is_first = not (again and self._is_replaced and self._done[-1].layer == chosen)
+        is_first = not (same_step and self._is_replaced and self._done[-1].layer == chosen)
         if is_first:
             self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
         if self._selected.size > 0:

@@ -273,13 +273,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if trial is not None:
             ui.text(named(trial.filter.name))
             if trial.panel(ui):
-                changed = editor.replace(trial.made(), again=True)
+                changed = editor.replace(trial.made(), same_step=True)
             keeps = ui.button("Keep") or shortcut == "enter"
             ui.beside()
             drops = ui.button("Drop") or shortcut == "escape"
             if keeps and not trial.is_shown:
                 trial.is_shown = True
-                changed = editor.replace(trial.made(), again=True)
+                changed = editor.replace(trial.made(), same_step=True)
             if drops:
                 changed = editor.undo()
             if keeps or drops:
