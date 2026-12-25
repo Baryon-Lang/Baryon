@@ -491,3 +491,20 @@ fn the_reference_s_example_of_little_h_runs() -> io::Result<()> {
         &shown[..shown.find("```").unwrap_or_default()],
     )
 }
+
+/// Every method of one redshift takes an array of them with the scalar's bits, for a flat model
+/// with massive neutrinos, a curved one and one without radiation, and gives `AstroPy`'s numbers.
+#[test]
+fn every_method_takes_an_array_of_redshifts() -> io::Result<()> {
+    prints(
+        "cosmology-each",
+        include_str!("../fixtures/cosmology/each.byn"),
+        "[ 67.66        89.22719344 120.63059001] km / (Mpc s)
+[8.59881426e-30 1.49544018e-29 2.73331374e-29] g / cm3
+[  0.          30.88844405 164.00285577] Gpc3
+[0.30966    0.60093626 0.779335  ] [1.         0.66666667 0.5       ]
+(0,)
+True
+",
+    )
+}
