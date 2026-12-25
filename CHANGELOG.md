@@ -5,6 +5,14 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- A `WCS` is sliced as its image is, `w[10:50, 20:80]`, `w[::2, ::2]` or `w.slice(...)`, with the
+  distortion cut to match ([World coordinate
+  systems](docs/reference/astrobaryon-wcs.md#part-of-an-image), roadmap 4.2.18.69).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

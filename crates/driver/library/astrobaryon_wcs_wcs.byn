@@ -22,12 +22,16 @@ from astrobaryon_wcs_shown import keywords_text
 from astrobaryon_wcs_sip import Sip, inverse_pixels, moved_sip, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
 from astrobaryon_wcs_sky import sky_position, sky_positions
+from astrobaryon_wcs_slice import cut_keywords, cut_sip, cut_tables, cuts
 from astrobaryon_wcs_solve import MANY, NoConvergence, failure, focal
 from astrobaryon_wcs_steps import to_offsets, to_world
 from astrobaryon_wcs_sub import sub_keywords
 from astrobaryon_wcs_tables import Tables, header_tables, moved_tables, refuse_tables
 from astrobaryon_wcs_types import is_spectral
 from astrobaryon_wcs_write import wcs_header
+
+# `slice` under another name, since inside `WCS` that one is its method.
+Span = slice
 
 
 class WCS(Struct):
@@ -189,6 +193,57 @@ class WCS(Struct):
         sizes = self._sizes.copy() if shape is None else [shape[0], shape[1]]
         made._sizes = [sizes[axis - 1] for axis in axes]
         made.pixel_shape = _two(made._sizes)
+        return made
+
+    def slice(self, view: Span, numpy_order: bool = True) -> Raises[WCS, ValueError]:
+        """The system of the part of the image one slice takes, the rows, as the other form."""
+        return self._part([view], numpy_order)
+
+    def slice(
+        self, view: tuple[Span, Span], numpy_order: bool = True,
+    ) -> Raises[WCS, ValueError]:
+        """The system of the part of the image that `view` takes, as AstroPy's `slice`: the pixels
+        keep their places in the world, and `pixel_shape` becomes the part's. The slices are in
+        the order of an array, the rows first, or with `numpy_order` false in that of the FITS
+        axes. With a step, one pixel stands for as many of the first. Raises `ValueError` for more
+        slices than axes, for a step below 1, where AstroPy raises `NotImplementedError` for one
+        below 0, and for a start counted from the end when the image's size is not known."""
+        return self._part([view[0], view[1]], numpy_order)
+
+    def slice(
+        self, view: tuple[Span, Span, Span], numpy_order: bool = True,
+    ) -> Raises[WCS, ValueError]:
+        """The system of a part of a cube, as the other form."""
+        return self._part([view[0], view[1], view[2]], numpy_order)
+
+    def __getitem__(self, view: Span) -> Raises[WCS, ValueError]:
+        """The system of the rows that `w[10:50]` names, as `slice` gives it."""
+        return self._part([view], True)
+
+    def __getitem__(self, view: tuple[Span, Span]) -> Raises[WCS, ValueError]:
+        """The system of the part `image[10:50, 20:80]` of the image, `w[10:50, 20:80]`, as `slice`
+        gives it."""
+        return self._part([view[0], view[1]], True)
+
+    def __getitem__(self, view: tuple[Span, Span, Span]) -> Raises[WCS, ValueError]:
+        """The system of the part `cube[5:9, 10:50, 20:80]` of a cube, as `slice` gives it."""
+        return self._part([view[0], view[1], view[2]], True)
+
+    def _part(self, view: list[Span], numpy_order: bool) -> Raises[WCS, ValueError]:
+        """The system of the part `view` takes, in the order `numpy_order` says."""
+        shape = self.pixel_shape
+        sizes = self._sizes.copy() if self.naxis != 2 else [0, 0]
+        if shape is not None:
+            sizes = [shape[0], shape[1]]
+        taken = cuts(view, sizes, numpy_order)
+        made = WCS(naxis=self.naxis)
+        made.wcs = cut_keywords(self.wcs, taken)
+        made.sip = cut_sip(self.sip, taken)
+        made._tables = cut_tables(self._tables, taken)
+        made._sizes = [cut.size for cut in taken]
+        # A part may be empty one way, as an array's may; without a size both ways are 0.
+        if self.naxis == 2 and max(made._sizes) > 0:
+            made.pixel_shape = (taken[0].size, taken[1].size)
         return made
 
     def to_header(self, relax: bool = False) -> Raises[fits.Header, ValueError]:
