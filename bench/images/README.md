@@ -30,7 +30,7 @@ The file is 32.5 MB from Baryon and 34.0 MB from Pillow.
 - **The search for matches skips most candidates.** zlib walks up to 128 earlier positions that
   share three bytes, and in a photograph's rows then drops every match shorter than six. Baryon
   looks only at positions that share six, and counts the steps zlib would have taken, so the file
-  is the one that walk gives (roadmap 4.8.107). Before that, saving took 3.6 s on 4 cores and 13 s on
-  one.
+  is the one that walk gives (roadmap 4.8.107). Before that, saving took 3.6 s on 4 cores and 13 s
+  on one.
 - **Opening uses one core** in both, since each byte of a compressed file depends on those before
   it.
