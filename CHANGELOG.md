@@ -86,6 +86,15 @@ each may carry new features as well as fixes.
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
 
+### How much of AstroPy is there
+
+- 417 of AstroPy's 919 public names are built, 28 more than in 1.0.0, and 50 are to come. That is 89%
+  of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names that
+  were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's 69%;
+  counted as before, 74% are there. The names left out are mostly error classes, base classes and
+  inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what to
+  use instead (roadmap 4.2.11.2).
+
 ### Fixed
 
 - A library function with several versions can again be passed where a `Callable` takes fewer
