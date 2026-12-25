@@ -369,7 +369,13 @@ fn wrong_fields_panic() {
 #[test]
 fn the_examples_of_the_page_run() {
     let page = include_str!("../../../../docs/reference/plot-fields.md");
-    let pictures = ["field.png", "depth.svg", "vectors.svg", "galaxy.png"];
+    let pictures = [
+        "field.png",
+        "flow.svg",
+        "depth.svg",
+        "vectors.svg",
+        "galaxy.png",
+    ];
     let programs: Vec<&str> = page
         .split("```python\n")
         .skip(1)
