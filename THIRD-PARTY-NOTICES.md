@@ -1238,6 +1238,7 @@ of 214 more: the letters and signs of Europe's Latin alphabets and quotation mar
 | --- | --- |
 | [`crates/driver/library/dejavu_sans.byn`](crates/driver/library/dejavu_sans.byn) | The outlines and the notice below, written from matplotlib's copy of `DejaVuSans.ttf` by the script in the [plotting fixtures' README](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
 | [`crates/driver/library/dejavu_sans_latin.byn`](crates/driver/library/dejavu_sans_latin.byn) | The outlines of the 214 more and the same notice, written by the [second script there](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
+| [`crates/driver/library/dejavu_sans_math.byn`](crates/driver/library/dejavu_sans_math.byn) | The outlines of 137 characters of formulas and the same notice, which all three fonts state: slanted letters from `DejaVuSans-Oblique.ttf`, signs and accents from `DejaVuSans.ttf`, and `∑`, `∏`, `∫` and `∮` from `DejaVuSansDisplay.ttf`, written by the [third script there](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
 
 Its notice, as the font states it:
 

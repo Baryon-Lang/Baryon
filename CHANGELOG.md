@@ -18,6 +18,9 @@ each may carry new features as well as fixes.
   ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.74).
 - **A file of your own called `shlex.byn`, `calendar.byn`, `html.byn` or `colorsys.byn`** has the
   name of a standard module now. Rename the file, and the imports of it; the error names the file.
+- A plot label with two dollar signs, such as `"$5 to $6"`, is now read as a formula, as in
+  matplotlib. Write `r"\$5 to \$6"` for the signs themselves. The powers of ten beside a
+  logarithmic axis move by up to 0.8 points, to where matplotlib draws them.
 
 ### Fixed
 
@@ -511,6 +514,9 @@ each may carry new features as well as fixes.
 - **Crop, scale, turn and mirror a picture in layers**: `Editor`'s `crop`, `resize` and `transpose`
   change every layer in one step to undo. The example photo editor has them in its Edit menu, and
   selects by colour with a click (roadmap 4.8.75).
+- Formulas in plot labels: `ax.set_ylabel(r"$F_\lambda$ [erg s$^{-1}$]")` draws what stands between
+  dollar signs as matplotlib does, in SVG, PNG and PDF files
+  ([Formulas in labels](docs/reference/plot-formulas.md)).
 
 ## 1.0.0: programs that keep building
 
