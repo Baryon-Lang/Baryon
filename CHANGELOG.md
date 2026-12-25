@@ -17,6 +17,9 @@ each may carry new features as well as fixes.
   `repeat` with a count for each element, `repeat` and `tile` of matrices, and `polyder`, `polyint`,
   `polyadd`, `polysub` and `polymul` ([NumPy's functions of
   arrays](docs/reference/numpy-functions.md), roadmap 1.14.64).
+- **`Array.append`, `insert`, `delete`, `argwhere`, `cross`, `unwrap` and more of NumPy**:
+  `count_nonzero`, `flatnonzero`, `array_equal` and `geomspace` too ([NumPy's functions of
+  arrays](docs/reference/numpy-functions.md), roadmap 1.14.65).
 
 ## 1.0.0: programs that keep building
 

@@ -86,13 +86,6 @@ const FUNCTIONS: &Notes = &[
     (&["logical_and"], "write `(a > 1.0) & (a < 2.0)`"),
     (&["logical_or"], "write `(a < 1.0) | (a > 2.0)`"),
     (&["logical_not"], "write `~mask`"),
-    (&["count_nonzero"], "write `(a != 0).sum()`"),
-    (&["array_equal"], "write `(a == b).all()`"),
-    (
-        &["append", "insert"],
-        "an array keeps its length; join two into a new one: `Array.concatenate([a, b])`",
-    ),
-    (&["delete"], "keep the others with a mask: `a[a != 3.0]`"),
     (
         &["hsplit", "vsplit", "split", "array_split"],
         "take each part with a slice: `m[:, :2]` for columns and `m[:2, :]` for rows",

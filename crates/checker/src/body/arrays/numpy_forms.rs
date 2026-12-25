@@ -1,12 +1,14 @@
 //! `NumPy`'s functions on arrays whose library function depends on the form of an argument beside
 //! the array (roadmap 1.14.64): `Array.diff` with `n` or `axis`, `Array.roll` along two axes,
 //! `Array.repeat` with a count for each element or along an axis, `Array.tile` with a pair of
-//! counts and `Array.pad`.
+//! counts and `Array.pad`; and those that count, find, compare, add or leave out elements (roadmap
+//! 1.14.65): `Array.count_nonzero`, `Array.flatnonzero`, `Array.argwhere`, `Array.array_equal`,
+//! `Array.append`, `Array.insert` and `Array.delete`.
 //!
 //! The library's generic functions are not overloaded, so each form is a function of its own,
 //! whose name says which it is: `_matrix` and `_stack` for the rank of the array, `_counts` for an
 //! array of counts, `_pair` and `_pairs` for a tuple and a tuple of tuples, `_axis` and `_axes` for
-//! an axis.
+//! an axis, `_one` for one number or one position, and `_mask` for an array of `bool`s.
 
 use crate::body::Body;
 use crate::body::calls::Arguments;
@@ -82,6 +84,48 @@ impl<'db> Body<'db> {
             _ => return None,
         };
         Some((file, function))
+    }
+
+    /// The library file and function for the call of `Array.name` with `arguments`, for the functions
+    /// that count, find, compare, add or leave out elements, or `None` for any other `name`.
+    pub(super) fn elements_function(
+        &mut self,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Option<(&'static str, String)> {
+        let (array, other, place) = match name {
+            "count_nonzero" | "flatnonzero" | "argwhere" => ("a", "axis", 1),
+            "array_equal" => ("a1", "a2", 1),
+            "append" => ("arr", "values", 1),
+            "insert" => ("arr", "values", 2),
+            "delete" => ("arr", "obj", 1),
+            _ => return None,
+        };
+        let first = arguments.positional.first().copied();
+        let first = first.or_else(|| self.keyword_value(arguments, array));
+        let found = first.and_then(|value| self.trial_type(value));
+        let shape = match found.map(|ty| ty.kind(self.db)) {
+            Some(TypeKind::Array { rank: 2, .. }) => "_matrix",
+            _ => "",
+        };
+        let second = arguments.positional.get(place).copied();
+        let second = second.or_else(|| self.keyword_value(arguments, other));
+        if matches!(name, "append" | "insert" | "delete") {
+            let form = second.and_then(|value| self.trial_type(value));
+            let many = form.is_none_or(|ty| self.is_any_array(ty));
+            let shape = if name == "delete" { shape } else { "" };
+            let one = if many { "" } else { "_one" };
+            return Some(("arrays_edits", format!("{name}{shape}{one}")));
+        }
+        let along = second.is_some_and(|value| self.tree.kind(value) != SyntaxKind::None);
+        let shape = if name == "count_nonzero" && along {
+            "_axis"
+        } else {
+            shape
+        };
+        let mask = found.is_some_and(|ty| self.holds_bools(ty));
+        let mask = if mask { "_mask" } else { "" };
+        Some(("arrays_nonzero", format!("{name}{shape}{mask}")))
     }
 
     /// Whether `ty` is a tuple whose first element is a tuple.
