@@ -260,13 +260,18 @@ def vincenty(apart: f64, lat1: f64, lat2: f64) -> f64:
     return atan2(hypot(across, along), toward)
 
 
+def turn_between(apart: f64, lat1: f64, lat2: f64) -> f64:
+    """`bearing` before it is wrapped, from -π to π."""
+    x = sin(lat2) * cos(lat1) - cos(lat2) * sin(lat1) * cos(apart)
+    y = sin(apart) * cos(lat2)
+    return atan2(y, x)
+
+
 def bearing(apart: f64, lat1: f64, lat2: f64) -> f64:
     """The direction in radians from the position at latitude `lat1` to the one at `lat2`,
     `apart` further east in longitude, east of north, from 0 to 2π, as AstroPy's
     `position_angle`."""
-    x = sin(lat2) * cos(lat1) - cos(lat2) * sin(lat1) * cos(apart)
-    y = sin(apart) * cos(lat2)
-    return wrap_longitude(atan2(y, x))
+    return wrap_longitude(turn_between(apart, lat1, lat2))
 
 
 def equinox_time(equinox1: f64, equinox2: f64) -> Time[f64]:

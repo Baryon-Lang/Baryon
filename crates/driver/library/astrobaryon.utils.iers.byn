@@ -356,9 +356,14 @@ def _floor(x: f64) -> f64:
 
 def _after(days: list[f64], mjd: f64) -> int:
     """How many of `days` are at or before `mjd`: NumPy's `searchsorted(days, mjd, "right")`,
-    which sorts NaN after every number."""
+    which sorts NaN after every number. A table holds every day, so the place is tried where a day
+    counted from the first would be, before the search."""
     if mjd != mjd:
         return len(days)
+    if len(days) > 0 and days[0] <= mjd and mjd < days[len(days) - 1]:
+        place = int(mjd - days[0])
+        if place + 1 < len(days) and days[place] <= mjd and mjd < days[place + 1]:
+            return place + 1
     low = 0
     high = len(days)
     while low < high:

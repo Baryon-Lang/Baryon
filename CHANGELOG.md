@@ -13,6 +13,8 @@ each may carry new features as well as fixes.
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
+- Sidereal times, offsets, directions and distances in space of many times and positions take a
+  quarter to a half of 1.0.0's time on one core, and less than AstroPy's.
 
 ### What may need a change in your program
 

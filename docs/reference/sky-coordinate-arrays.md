@@ -144,6 +144,14 @@ One center against 1,000,000 positions takes 0.05 s on one core with `baryon bui
 the neighbors of many positions, [`search_around_sky`](sky-matching.md) builds a tree instead of
 comparing every pair.
 
+100,000 positions on a 2.1 GHz Xeon, in milliseconds, beside AstroPy 8.0.3, which uses one core:
+
+| Call | One core | Four cores | AstroPy |
+| --- | --- | --- | --- |
+| `one.position_angle(stars)` | 5.3 | 3.9 | 9.2 |
+| `stars.directional_offset_by(angle, distance)` | 5.6 | 4.4 | 6.7 |
+| `stars.separation_3d(others)` | 8.1 | 6.8 | 11 |
+
 How much memory and time many positions take is under
 [Cost](sky-coordinates.md#cost) on the page for one position, and what many positions cannot do
 yet under [Coming](sky-coordinates.md#coming).
