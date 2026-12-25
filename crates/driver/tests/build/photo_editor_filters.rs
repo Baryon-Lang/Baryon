@@ -104,7 +104,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
             tried += 1 if trial.made().size == layer.size else 0
     print(tried)
 "#;
-    let directory = package("photo-filters", &[("main.byn", main), EDITOR[2], EDITOR[6]])?;
+    let directory = package("photo-filters", &[("main.byn", main), EDITOR[3], EDITOR[7]])?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
@@ -194,7 +194,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 "##;
     let directory = package(
         "photo-stand-in",
-        &[("main.byn", main), EDITOR[2], EDITOR[6]],
+        &[("main.byn", main), EDITOR[3], EDITOR[7]],
     )?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));

@@ -19,6 +19,10 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         include_str!("../../../../docs/examples/photo_editor/exchange.byn"),
     ),
     (
+        "filling.byn",
+        include_str!("../../../../docs/examples/photo_editor/filling.byn"),
+    ),
+    (
         "filters.byn",
         include_str!("../../../../docs/examples/photo_editor/filters.byn"),
     ),
@@ -201,7 +205,7 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // One place in the box that is selected, one outside it, and the chosen colour's square.
-    let places = [(500, 300), (600, 300), (282, 140)];
+    let places = [(500, 300), (600, 300), (272, 124)];
     let yellow = [255, 208, 96];
     let black = [0, 0, 0];
     let sky = [15, 24, 65];
