@@ -545,6 +545,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_xcf",
     "images_warp",
     "iers_finals",
+    "integer_text",
     "integrate",
     "integrate_band",
     "integrate_bdf",

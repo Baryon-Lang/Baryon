@@ -5,6 +5,14 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- **`hex(n)`, `bin(n)` and `oct(n)`**, and **`int(text, base)`** for the bases 2 to 36 and 0, with
+  Python's answers and errors ([reference](docs/reference/built-in-functions.md#hex-bin-and-oct),
+  roadmap 1.7.154).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
