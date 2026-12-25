@@ -3,6 +3,7 @@
 use super::examples::prints;
 use super::{BARYON, baryon_build, build_runtime, package, panic_report, stderr};
 use std::os::unix::fs::symlink;
+use std::path::Path;
 use std::process::Command;
 use std::{fs, io};
 
@@ -132,6 +133,43 @@ fn shutil_copies_moves_and_removes() -> io::Result<()> {
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
         include_str!("../fixtures/everyday_modules/shutil.txt")
+    );
+    Ok(())
+}
+
+/// `shutil` stays out of what a link names, wherever a `/` stands and on another disk too, refuses
+/// a named pipe rather than wait for it, and leaves out what `ignore` says (issue #3249).
+#[test]
+fn shutil_does_not_follow_a_link_out() -> io::Result<()> {
+    let program = include_str!("../fixtures/everyday_modules/shutil_links.byn");
+    let directory = package("module-shutil-links", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    fs::create_dir(directory.join("outside"))?;
+    fs::write(directory.join("outside/kept.txt"), "kept")?;
+    symlink("outside", directory.join("link"))?;
+    fs::create_dir_all(directory.join("tree/inner"))?;
+    for name in ["one.txt", "two.tmp", "inner/one.txt", "inner/three.tmp"] {
+        fs::write(directory.join("tree").join(name), "")?;
+    }
+    let pipe = Command::new("mkfifo")
+        .arg(directory.join("pipe"))
+        .status()?;
+    assert!(pipe.success());
+    // Linux has a file system in memory there, another disk than the scratch folder's.
+    let memory = Path::new("/dev/shm");
+    let other = if memory.is_dir() { memory } else { &directory };
+    let other = other.join(format!("baryon-shutil-links-{}", std::process::id()));
+    fs::create_dir(&other)?;
+    symlink(directory.join("outside/kept.txt"), other.join("to-kept"))?;
+    let ran = Command::new(&executable)
+        .arg(&other)
+        .current_dir(&directory)
+        .output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/everyday_modules/shutil_links.txt")
     );
     Ok(())
 }
