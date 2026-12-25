@@ -572,7 +572,7 @@ corner to corner about 3 MB, and a fill of an empty layer nothing to speak of. `
 
 All steps together take at most 2,000,000,000 bytes; beyond that the oldest are forgotten and can no
 longer be taken back. `steps_memory` says how much they take, and `limit_steps(memory)` sets another
-limit:
+limit. That ends a stroke or a pull that goes on, so call it before `begin`:
 
 ```python
 from images import Image

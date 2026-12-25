@@ -290,6 +290,9 @@ class Stack(Struct):
         is 20 filters on a whole picture of 24 million pixels. Beyond that the oldest steps are
         forgotten and can no longer be taken back. The newest always stays.
 
+        It ends a stroke or a pull that goes on: `paint` does nothing after it until `begin`, and the
+        next `move_layer` is a step of its own.
+
         # Errors
 
         `ValueError` when `memory` is less than 0.

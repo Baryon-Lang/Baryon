@@ -15,8 +15,9 @@ from images_texts import around
 
 # How many pixels wide and high a tile is.
 _SIDE: Final = 128
-# What `_keys` says of a tile that is as it was, and of one that is kept with all its pixels. Any
-# other number, from 0 up, stands for the one colour, or share of a mask, that it had, which holds in one pixel.
+# What `_keys_of_pixels` and `_keys_of_shares` say of a tile that is as it was, and of one that is
+# kept with all its pixels. Any other number, from 0 up, stands for the one colour, or share of a
+# mask, that it had, which holds in one pixel.
 _SAME: Final = -1
 _MIXED: Final = -2
 
