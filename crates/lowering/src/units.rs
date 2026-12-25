@@ -349,7 +349,17 @@ impl<'db> Builder<'db> {
         let Some(conversion) = step.conversion else {
             return Some(tree);
         };
-        let tree = conversion_steps(conversion)
+        Some(Self::tree_in_unit(tree, conversion, element))
+    }
+
+    /// The elements of `tree`, numbers of type `element`, through `conversion`, as
+    /// [`change_unit`](Self::change_unit) takes one number through it.
+    pub(crate) fn tree_in_unit(
+        tree: Elementwise<'db>,
+        conversion: Conversion,
+        element: Type<'db>,
+    ) -> Elementwise<'db> {
+        conversion_steps(conversion)
             .into_iter()
             .fold(tree, |tree, step| {
                 let leaf = |number| {
@@ -370,14 +380,13 @@ impl<'db> Builder<'db> {
                         element,
                     ),
                 }
-            });
-        Some(tree)
+            })
     }
 
     /// `value`, a number of type `ty`, through `conversion` into `place`: one multiplication
     /// between units of one kind, one addition more between two magnitudes, and one logarithm or
     /// power more between a flux and a magnitude (decision 0119).
-    fn change_unit(
+    pub(crate) fn change_unit(
         &mut self,
         place: &Place,
         mut value: Operand<'db>,

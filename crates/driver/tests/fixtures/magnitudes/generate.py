@@ -1,4 +1,5 @@
-"""Writes `main.byn` and `expected.txt`, the program and output of the build test in
+"""Writes `main.byn` and `expected.txt`, and `through.byn` and `through.txt`, whose conversions go
+through equivalencies: the programs and outputs of the build tests in
 `../../build/magnitudes.rs`: magnitudes, dex and decibels with their reference, `20.0 * u.ABmag`
 (decision 0119, roadmap 4.2.3.5).
 
@@ -179,28 +180,50 @@ many.argsort()
 many.round(1)
 """
 
+THROUGH = """
+star.to(u.STmag, u.spectral_density(5500.0 * u.AA))
+star.to(u.STmag, equivalencies=u.spectral_density(5500.0 * u.AA))
+star.to(u.erg / u.s / u.cm ** 2 / u.AA, equivalencies=u.spectral_density(5500.0 * u.AA))
+(1e-15 * u.erg / u.s / u.cm ** 2 / u.AA).to(u.ABmag, u.spectral_density(5500.0 * u.AA))
+star.to_value(u.STmag, u.spectral_density(5500.0 * u.AA))
+many.to(u.STmag, u.spectral_density(5500.0 * u.AA))
+many.to(u.erg / u.s / u.cm ** 2 / u.AA, equivalencies=u.spectral_density(5500.0 * u.AA))
+fluxes.to(u.STmag, equivalencies=u.spectral_density(5500.0 * u.AA))
+star.to(u.nmgy, u.zero_point_flux(3631.1 * u.Jy))
+(10.0 * u.nmgy).to(u.ABmag, u.zero_point_flux(3631.1 * u.Jy))
+star.to(u.mag(u.mgy), u.zero_point_flux(3631.1 * u.Jy))
+star.to(u.Jy, u.spectral())
+"""
 
-def main():
-    """Writes the two files beside this one."""
+
+def write(name, output, cases, signature):
+    """Writes the program `name` that prints each of `cases`, and what AstroPy prints for them to
+    `output`."""
     values = {"u": u, "math": np, "Array": np.array, "f64": float}
-    np.seterr(all="ignore")
     exec(VALUES, values)
-    cases = [line for line in CASES.splitlines() if line]
-    expected = [str(eval(case, values)) for case in cases]
+    cases = [line for line in cases.splitlines() if line]
     body = [line for line in VALUES.splitlines() if line] + [f"print({case})" for case in cases]
     program = [
         '"""Written by `generate.py`: magnitudes, dex and decibels with their reference."""',
         "",
-        "import math",
-        "",
+        *(["import math", ""] if any("math." in case for case in cases) else []),
         "from astrobaryon import units as u",
         "",
         "",
-        "def main():",
+        signature,
         *(f"    {line}" for line in body),
     ]
-    (HERE / "main.byn").write_text("\n".join(program) + "\n")
-    (HERE / "expected.txt").write_text("\n".join(expected) + "\n")
+    (HERE / name).write_text("\n".join(program) + "\n")
+    expected = [str(eval(case, values)) for case in cases]
+    (HERE / output).write_text("\n".join(expected) + "\n")
+
+
+def main():
+    """Writes the four files beside this one."""
+    np.seterr(all="ignore")
+    write("main.byn", "expected.txt", CASES, "def main():")
+    raises = "def main() -> Raises[None, u.UnitConversionError]:"
+    write("through.byn", "through.txt", THROUGH, raises)
 
 
 if __name__ == "__main__":

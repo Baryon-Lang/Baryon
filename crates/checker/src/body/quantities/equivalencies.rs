@@ -101,14 +101,6 @@ impl<'db> Body<'db> {
             self.different_kinds(node, &own_unit, &target_unit);
             return self.lowerer.unknown();
         }
-        if own_unit.reference().is_some() || target_unit.reference().is_some() {
-            return self.lowerer.error(
-                node,
-                "`equivalencies=` with a magnitude is not built yet",
-                "not built yet",
-                Some("convert the magnitude to its flux with `.to(...)` first"),
-            );
-        }
         if found != expected && !matches!(found.kind(self.db), TypeKind::Unknown) {
             let message = format!(
                 "`equivalencies=` takes the `Equivalencies` that `u.spectral()` and its kin give, \

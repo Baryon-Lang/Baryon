@@ -279,6 +279,9 @@ def main():
   another. Where the program only names a unit, as a parameter's type does, a magnitude converts to
   another reference of the same kind on its own, `mag(Jy)` to `mag(AB)`, which adds a constant. A
   flux never becomes a magnitude on its own.
+- **Between AB and ST** the wavelength decides, so it is given:
+  `star.to(u.STmag, u.spectral_density(5500.0 * u.AA))` is `20.0097616901514 mag(ST)`. Any of the
+  [equivalencies](#equivalencies) joins the fluxes behind the magnitudes.
 - **A flux of zero** is `inf`, and a negative one `nan`, as in AstroPy.
 - **Arrays** have the `mean`, `min`, `max`, `std` and `var` of their numbers. The mean magnitude is
   not the magnitude of the mean flux: for that, convert first. `sum`, a minus sign, `abs` and `sqrt`
@@ -295,7 +298,7 @@ Three things differ from AstroPy:
 | `20 * u.ABmag == 20 * u.STmag` is `False` | A compile error | As for every two quantities of different kinds |
 | `star.to(u.mag(u.Jy))` raises ten to the magnitude and takes the logarithm again | Adds a constant | One rounding in place of three, so the sixteenth digit can differ |
 
-Not built yet: `equivalencies=` for a magnitude, for which convert to a flux first; `"mag(AB)"` in
+Not built yet: `"mag(AB)"` in
 [a unit's text](#units-as-text); and magnitudes with their reference in tables, FITS and text
 files. A FITS file has no way to write such a unit, so `to_string("fits")` raises `ValueError`.
 

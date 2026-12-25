@@ -20,6 +20,17 @@ fn magnitudes_print_what_astropy_prints() -> io::Result<()> {
     )
 }
 
+/// AB magnitudes become ST ones and back, and fluxes per frequency magnitudes per wavelength,
+/// through `u.spectral_density`; and maggies through a zero point, with `AstroPy`'s numbers.
+#[test]
+fn magnitudes_convert_through_equivalencies() -> io::Result<()> {
+    prints(
+        "magnitudes-through",
+        include_str!("../fixtures/magnitudes/through.byn"),
+        include_str!("../fixtures/magnitudes/through.txt"),
+    )
+}
+
 /// What would need a unit no value has, a factor the compiler does not know, or a conversion
 /// between a flux and its logarithm that nobody wrote is reported once, with what to write.
 #[test]
@@ -74,6 +85,10 @@ def main():
     for one in many:
         print(round(one, 6))
     try:
+        print(star.brightness.to(u.STmag, equivalencies=u.spectral()))
+    except u.UnitConversionError as error:
+        print(error)
+    try:
         print(u.ABmag.to_string(\"fits\"))
     except ValueError as error:
         print(error)
@@ -86,6 +101,7 @@ Vega 20.0 mag(AB)
 1.5 mag(AB)
 20.5 mag(AB)
 21.5 mag(AB)
+'AB' (spectral flux density) and 'ST' (power density/spectral flux density wav) are not convertible
 FITS cannot write the unit 'mag(AB)', a logarithm with its reference
 ";
     prints("magnitudes-typed", program, expected)
