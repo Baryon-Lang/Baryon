@@ -265,12 +265,11 @@ def eigh(a: Array[complex128, 2]) -> Raises[tuple[Array[f64, 1], Array[complex12
 def eigvalsh(a: Array[complex128, 2]) -> Raises[Array[f64, 1], LinAlgError]: ...
 ```
 
-`w, v = eigh(a)` gives the eigenvalues of a symmetric matrix in ascending order and, as the
-columns of `v`, their unit eigenvectors: `a @ v[:, i]` is `w[i] * v[:, i]`. `eigvalsh(a)` gives
-`w` alone. The two give the same `w`: bit for bit up to 96 rows, and to within rounding past them,
-where each takes the faster way for its work. Both read only `a`'s lower triangle, as NumPy does,
-so a matrix that rounding made slightly unsymmetric is still treated as symmetric. Use them for
-normal modes, the inertia tensor, a Hamiltonian, or a covariance matrix's principal axes.
+`w, v = eigh(a)` gives the eigenvalues of a symmetric matrix in ascending order and, as the columns
+of `v`, their unit eigenvectors: `a @ v[:, i]` is `w[i] * v[:, i]`. `eigvalsh(a)` gives `w` alone.
+The two give the same `w` to within rounding. Both read only `a`'s lower triangle, as NumPy does, so
+a matrix that rounding made slightly unsymmetric is still treated as symmetric. Use them for normal
+modes, the inertia tensor, a Hamiltonian, or a covariance matrix's principal axes.
 
 The algorithm reduces `a` to a tridiagonal matrix with Householder reflections, then finds its
 eigenvalues by the implicit QL iteration, EISPACK's `tred2` and `tql2`, about 9n³ multiply-adds.
@@ -278,7 +277,8 @@ Past 96 rows it divides the tridiagonal matrix instead (Cuppen, 1981; Gu and Eis
 most 14n³/3 in all, and fewer where eigenvalues lie close: 0.03 s for n = 400 on one core.
 `eigvalsh` needs 4n³/3 of them, and a little over half of the time; it divides past 800 rows. An
 eigenvector's sign is not part of the answer, and it can differ from NumPy's. Raises
-`LinAlgError("Eigenvalues did not converge")` if the iteration does not converge within 30 steps for an eigenvalue, as LAPACK does; panics when `a` is not square.
+`LinAlgError("Eigenvalues did not converge")` if the iteration does not converge within 30 steps for
+an eigenvalue, as LAPACK does; panics when `a` is not square.
 A matrix whose largest entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two first,
 as LAPACK does, so the iteration neither overflows nor underflows.
 
