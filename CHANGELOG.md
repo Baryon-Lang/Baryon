@@ -203,6 +203,9 @@ each may carry new features as well as fixes.
 - `unit.to_string("fits")` writes a unit as a FITS header holds it, `erg s-1 cm-2`, and raises
   `ValueError` for one FITS cannot write, as AstroPy does
   ([reference](docs/reference/quantity-functions.md#units-and-quantities-as-text), roadmap 3.35.11).
+- **`cmath`**, Python's maths for complex numbers: `sqrt(-1)`, `exp`, `log`, `phase`, `polar`,
+  `rect`, and the trigonometric and hyperbolic functions with their inverses
+  ([`cmath`](docs/reference/python-modules.md#cmath), roadmap 1.7.152).
 
 ## 1.0.0: programs that keep building
 
