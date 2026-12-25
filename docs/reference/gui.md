@@ -226,9 +226,16 @@ pictures in layers:
 | Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, with its layers |
 | Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP. Any other name saves what the window shows |
 | Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
-| Brush | How far the brush reaches, in pixels of the picture. It paints on the layer chosen in the list |
+| Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent |
+| The colours | A click chooses one. The square beside them shows the one chosen |
+| The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a box or an ellipse by dragging from corner to corner, or pick the colour under the mouse |
+| Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
 | New, Delete, Raise, Lower | Put a clear layer above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
 | Show this layer, Opacity, the list below them | Whether and how strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below |
+
+Once a part of the picture is selected, a dashed line runs around it, and the brush, the eraser, Fill
+and Clear change that part alone. A click with a selecting tool ends the selection. The line is not
+saved, and selecting is not a step that Undo takes back.
 
 An `.xcf` file may hold more than the editor can show. It makes one plain layer of each group,
 applies the masks, has 8 bits for a colour, and leaves out saved channels, paths and guides. It then
