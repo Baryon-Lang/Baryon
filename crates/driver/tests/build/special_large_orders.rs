@@ -1,7 +1,7 @@
 //! `special` at orders and degrees in the hundreds and thousands, where the value fits an `f64`
 //! but a part of it does not (roadmap 1.9.2150 and 1.9.2152): `struve`, `modstruve` and
-//! `sph_harm_y`. Each true value is mpmath's at 40 digits or more; each test fails without its
-//! fix.
+//! `sph_harm_y`; and `struve` where its method for them begins (1.9.2240). Each true value is
+//! mpmath's at 40 digits or more; each test fails without its fix.
 
 use super::special_sweep::matches;
 use std::io;
@@ -41,6 +41,58 @@ def main():
             (0.0, 0.0),
             (0.0, 0.0),
             (0.0, 0.0),
+        ],
+    )
+}
+
+/// `struve` from below its order to above it, at a whole number and a half and just beside one
+/// (issue #3207). The expansion of Kᵥ ends there, and its sum was taken for H, without the Yᵥ that
+/// belongs to it: line one was 2,000,000 times too large and line four was 0.936. In the last three
+/// lines the sum settled past its middle term, where it has lost Yᵥ too, up to 1.5e-8 of H.
+#[test]
+fn struve_across_the_change_of_method() -> io::Result<()> {
+    let program = "\
+from special import struve
+
+
+def main():
+    print(struve(0.5, 0.001))
+    print(struve(0.5, 0.3))
+    print(struve(1.5, 1.4))
+    print(struve(1.5, 1.4545))
+    print(struve(1.5, 1.5))
+    print(struve(1.5, 1.6))
+    print(struve(2.5, 2.47))
+    print(struve(7.500000000000001, 7.4925))
+    print(struve(9.5, 9.0))
+    print(struve(9.5, 9.499))
+    print(struve(20.5, 20.4))
+    print(struve(39.5, 39.4))
+    print(struve(60.5, 60.4))
+    print(struve(69.5, 69.49865263706826))
+    print(struve(75.72196560272853, 75.72090325168003))
+    print(struve(92.0, 91.99857091502031))
+";
+    matches(
+        "special-large-orders-struve-half",
+        program,
+        &[
+            (1.261_566_155_879_561_8e-5, 1e-14),
+            (0.065_062_731_614_068_53, 1e-14),
+            (0.207_311_567_317_416_76, 1e-14),
+            (0.226_095_511_323_925_44, 1e-14),
+            (0.242_355_670_467_480_97, 1e-14),
+            (0.279_863_398_276_995_9, 1e-14),
+            (0.304_966_833_888_008_27, 1e-14),
+            (0.792_637_431_565_864_6, 1e-14),
+            (0.733_878_048_237_391, 1e-14),
+            (1.159_530_074_827_507_3, 1e-14),
+            (12.403_852_534_397_789, 1e-14),
+            (2_015.105_918_315_055, 1e-14),
+            (807_863.982_034_959_2, 1e-14),
+            (12_200_437.194_562_597, 1e-13),
+            (75_373_929.791_114_99, 1e-13),
+            (9_108_477_744.819_977, 1e-13),
         ],
     )
 }

@@ -463,3 +463,47 @@ fn keys_that_a_fifth_of_the_rows_bring_group_right() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// Groups by whole numbers of which most are different and `f64` holds few exactly: at both ends of
+/// `i64`, and neighbours past `2 ** 53`. The keys come out in order, each with the rows it had.
+const FAR_APART: &str = r#"
+class Row(Struct):
+    source: i64
+    value: f64
+
+
+def source_of(group: int) -> int:
+    if group % 3 == 0:
+        return 9223372036854775807 - group
+    if group % 3 == 1:
+        return group - 9223372036854775807 - 1
+    return 9007199254740992 + group
+
+
+def main():
+    for rows in [500, 40000, 130000]:
+        rows_of: dict[int, float] = {}
+        made: list[Row] = []
+        for row in range(rows):
+            source = source_of(row * 7919 % rows // 2 * 3 % rows)
+            rows_of[source] = rows_of.get(source, 0.0) + f64(row)
+            made.append(Row(source, f64(row)))
+        df = DataFrame(made)
+        groups = df.groupby("source").agg(total=("value", "sum"), middle=("value", "median"))
+        for at in range(len(groups)):
+            assert groups.total[at] == rows_of[groups.source[at]], "sum"
+            assert at == 0 or groups.source[at - 1] < groups.source[at], "order"
+        distinct = df.source.unique()
+        assert len(distinct) == len(groups) and distinct[0] == df.source[0], "unique"
+        print(rows, len(groups) == len(rows_of), len(df.drop_duplicates(subset=["source"])))
+"#;
+
+/// The groups of [`FAR_APART`] stand in the order of their keys, each with its own rows.
+#[test]
+fn keys_that_no_float_holds_group_in_order() -> io::Result<()> {
+    assert_eq!(
+        printed("frame_keys_far", FAR_APART)?,
+        "500 True 250\n40000 True 20000\n130000 True 65000\n"
+    );
+    Ok(())
+}

@@ -333,9 +333,8 @@ def key_order(
     When `floats` is not empty it holds the floats that the keys stand for, of which every NaN
     comes last, and past the range of a counting sort those are sorted. Other keys in a range
     of `2 ** 18` to `2 ** 33` are sorted by their digits (`_by_digits`), since one count for each
-    would not fit in the processor's cache. Those in a smaller one, and others that floats hold
-    exactly, are sorted as `ordered_integers` sorts them, and the rest take a stable sort by their
-    lower halves, then one by their upper halves, each as floats."""
+    would not fit in the processor's cache. Those in a smaller or a wider one are sorted as
+    `ordered_integers` sorts them."""
     if len(keys) == 0 or len(rows) == 0:
         return rows.copy()
     low, width = key_range(keys)
@@ -343,11 +342,7 @@ def key_order(
         return ordered_floats(floats, rows, True)
     if width > 262144 and width <= 8589934592:
         return _by_digits(keys, rows, low, width)
-    if low >= -9007199254740992 and keys.max() <= 9007199254740992:
-        return ordered_integers(keys, rows, True)
-    lower = Array([f64(key & _HALF) for key in keys])
-    upper = Array([f64(key >> 32) for key in keys])
-    return ordered_floats(upper, ordered_floats(lower, rows, True), True)
+    return ordered_integers(keys, rows, True)
 
 
 def _far_order(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:

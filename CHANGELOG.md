@@ -44,7 +44,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   faster, `betaincinv` 4, and `gammaincinv`, `gammainccinv`, `chdtri`, `fdtri` and `kolmogi` 3 to 4,
   and all but `stdtrit` and `kolmogi` are level with SciPy's or faster. Last bits differ from 0.5.0's
   ([How each is computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions),
-  roadmap 3.18.48).
+  roadmap 3.18.48 and 3.18.52).
 - Faster: photometry in circles and rings, with the same digits, since the arcs of an aperture's
   edge pixels are worked out eight at a time. On one core `aperture_photometry` of 100,000 circles
   of 4 pixels takes 0.21 s instead of 0.30, where Photutils takes 0.33. `ApertureStats` takes a
@@ -171,7 +171,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column), roadmap
   3.13.53).
 - Faster: `groupby` by a key of which many values are different, in tables of up to 200,000 rows,
-  with the same results. In 100,000 rows with 20,000 different floats a `mean` takes 2.8 ms on one
+  with the same results. By whole numbers past 2⁵³, such as Gaia's source ids, larger tables gain
+  too: with 300,000 rows of 150,000 ids in order, a `mean` takes 11 ms on one core, from 23 (roadmap
+  3.13.59). In 100,000 rows with 20,000 different floats a `mean` takes 2.8 ms on one
   core, from 4.2, and a `first` 2.3, from 3.9. `drop_duplicates` takes 1.9 ms there, from 2.9, and
   `unique` 0.9, from 2.3; a `unique` of a million floats, 200,000 of them different, takes 17 ms,
   from 47 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.56 and
@@ -2699,6 +2701,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `q.to(items.pop().unit)` takes the last item and `q.to(measure(x).unit)` may raise. The call was
   skipped without a word ([#3194](https://github.com/Baryon-Lang/Baryon/issues/3194), found by
   Claude, roadmap 1.9.2239).
+- `jv`, `yv`, `iv`, `kv`, `hankel1` and `hankel2` of a complex argument are right at large orders.
+  From an order of about 300, with |z| about as large, they could be 0 or have few right digits
+  where the value is an ordinary number: `iv(2000.0, complex(1500.0, 0.0))` was 0 for 2.49e129
+  ([#3212](https://github.com/Baryon-Lang/Baryon/issues/3212)). At an order in the thousands and a
+  |z| of 1,000,000 and more, `jv` lost every digit; it is right now and up to 500 times faster
+  ([#3205](https://github.com/Baryon-Lang/Baryon/issues/3205)). Both found by Claude
+  ([how they work](docs/reference/special-bessel-functions.md#bessel-functions-of-complex-argument),
+  roadmap 1.9.2241).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
