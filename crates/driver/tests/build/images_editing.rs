@@ -374,3 +374,37 @@ a hidden layer is not merged
 Picture, *Paint 1 True
 Picture, Paint 1, *Vega False
 ";
+
+/// A picture that is clear in part stays so in every format that has room for it.
+#[test]
+fn an_editor_saves_what_is_clear() -> io::Result<()> {
+    let found = printed(
+        "images-editing-clear",
+        include_str!("../fixtures/images/editing_clear.byn"),
+        &[],
+    )?;
+    assert_eq!(found, CLEAR);
+    Ok(())
+}
+
+/// What `editing_clear.byn` prints: the mode of each file, and a solid, a half clear and a clear
+/// pixel of it.
+const CLEAR: &str = "\
+png RGBA [255, 0, 0, 255] [255, 0, 0, 128] [0, 0, 0, 0]
+PNG RGBA [255, 0, 0, 255] [255, 0, 0, 128] [0, 0, 0, 0]
+tif RGBA [255, 0, 0, 255] [255, 0, 0, 128] [0, 0, 0, 0]
+tiff RGBA [255, 0, 0, 255] [255, 0, 0, 128] [0, 0, 0, 0]
+bmp RGBA [255, 0, 0, 255] [255, 0, 0, 128] [0, 0, 0, 0]
+tga RGBA [255, 0, 0, 255] [255, 0, 0, 128] [0, 0, 0, 0]
+qoi RGBA [255, 0, 0, 255] [255, 0, 0, 128] [0, 0, 0, 0]
+pam RGBA [255, 0, 0, 255] [255, 0, 0, 128] [0, 0, 0, 0]
+sgi RGBA [255, 0, 0, 255] [255, 0, 0, 128] [0, 0, 0, 0]
+ico RGBA [255, 0, 0, 255] [255, 0, 0, 128] [0, 0, 0, 0]
+gif P [255, 0, 0, 255] [255, 0, 0, 255] [0, 0, 0, 0]
+jpg RGB 255
+ppm RGB [255, 0, 0, 255] [188, 0, 0, 255] [0, 0, 0, 255]
+xpm RGB [255, 0, 0, 255] [188, 0, 0, 255] [0, 0, 0, 255]
+opened: True [255, 0, 0, 128]
+whole: RGB [0, 0, 255, 255]
+hidden: RGBA [0, 0, 0, 0]
+";

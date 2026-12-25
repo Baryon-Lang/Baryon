@@ -34,7 +34,7 @@ in `images_editing_turns`, and what is cut or copied in `images_editing_cutouts`
 """
 
 from images import Image
-from images.layers import Layer, open_layers, save_layers
+from images.layers import Layer, merge_layers, open_layers, save_layers
 from images.selections import Selection
 from images.transforms import Transform
 from images_editing_cutouts import Cutout as Cutout
@@ -135,8 +135,11 @@ class Editor(Struct):
         return editor
 
     def save(self, path: str) -> Raises[None, OSError | ValueError]:
-        """Saves the layers when the name ends in `.xcf`, and otherwise `flat`, in the format that
-        the ending names, as `Image.save` does.
+        """Saves the layers when the name ends in `.xcf`, and otherwise the picture they make, in
+        the format that the ending names, as `Image.save` does.
+
+        PNG, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only what is
+        clear all through. The others have no room for that and get `flat`, on black.
 
         # Errors
 
@@ -144,6 +147,12 @@ class Editor(Struct):
         """
         if path.lower().endswith(".xcf"):
             save_layers(path, self.layers, self.size)
+        elif _keeps_clear(path.lower()):
+            picture = merge_layers(self.layers, self.size)
+            if picture.getchannel("A").to_array(u8).min() < 255:
+                picture.save(path)
+            else:
+                Image.fromarray(self.flat).save(path)  # a smaller file without an alpha of no use
         else:
             Image.fromarray(self.flat).save(path)
 
@@ -462,3 +471,13 @@ class Editor(Struct):
         put_part(self.layers[chosen], MaskPart(box[0], box[1], made))
         self._going = Going.REPLACE
         return self._refresh(box)
+
+
+def _keeps_clear(name: str) -> bool:
+    """Whether `Editor.save` writes an alpha into a file of this name, in small letters. An XPM file
+    is left out, as its pixels are clear or solid and nothing between."""
+    endings = [
+        ".png", ".tif", ".tiff", ".bmp", ".dib", ".tga", ".qoi", ".pam", ".sgi", ".rgba", ".ico",
+        ".gif",
+    ]
+    return any(name.endswith(ending) for ending in endings)
