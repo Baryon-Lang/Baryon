@@ -1472,6 +1472,7 @@ AstroPy is under the BSD 3-clause license quoted in
 | [`crates/driver/library/coordinates_sky_offset_each.byn`](crates/driver/library/coordinates_sky_offset_each.byn) | `spherical_offsets_to` and `spherical_offsets_by` for many positions |
 | [`crates/driver/library/coordinates_sky_shown.byn`](crates/driver/library/coordinates_sky_shown.byn) | The text of a `SkyCoord` |
 | [`crates/driver/library/coordinates_sky_text.byn`](crates/driver/library/coordinates_sky_text.byn) | `SkyCoord.to_string` |
+| [`crates/driver/library/coordinates_stokes.byn`](crates/driver/library/coordinates_stokes.byn) | `StokesCoord` and `StokesSymbol` |
 
 ## AstroPy's compressed images
 

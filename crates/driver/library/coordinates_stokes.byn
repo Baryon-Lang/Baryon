@@ -1,0 +1,164 @@
+"""AstroPy's `StokesCoord` and `StokesSymbol` (roadmap 4.2.18.65): the polarization a plane of a
+radio cube holds, as the number a FITS header writes, 1 to 4 and -1 to -8, and its letters.
+
+    from astrobaryon.coordinates import StokesCoord
+
+    planes = StokesCoord([1, 2, 3, 4])
+    print(planes)             # StokesCoord(['I', 'Q', 'U', 'V'])
+    print(planes == "Q")      # [False True False False]
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def _symbols() -> list[str]:
+    """The letters of the numbers of table 29 of the FITS 4.0 standard: of 1 to 4, then of -1 to
+    -8."""
+    return ["I", "Q", "U", "V", "RR", "LL", "RL", "LR", "XX", "YY", "XY", "YX"]
+
+
+class StokesSymbol(Struct):
+    """The letters of a Stokes parameter and what they stand for, AstroPy's `StokesSymbol`."""
+
+    symbol: str = ""  # the letters, such as `"I"` or `"RR"`
+    description: str = ""  # what they stand for
+
+
+def _symbol_of(value: int, symbols: list[str]) -> str:
+    """The one of `symbols`, those of `_symbols`, for the FITS number `value`, `"?"` for a number
+    that stands for none."""
+    if value >= 1 and value <= 4:
+        return symbols[value - 1].copy()
+    if value >= -8 and value <= -1:
+        return symbols[3 - value].copy()
+    return "?"
+
+
+def _value_of(symbol: str, symbols: list[str]) -> int | None:
+    """The FITS number of `symbol`, whose case matters, or `None` when it is not one."""
+    for k in range(len(symbols)):
+        if symbols[k] == symbol:
+            return k + 1 if k < 4 else 3 - k
+    return None
+
+
+def _values_of(symbols: list[str]) -> Raises[Array[int, 1], ValueError]:
+    """The FITS number of each of `symbols`. Raises `ValueError` with AstroPy's message, which
+    lists those that are not one, in order and each once."""
+    known = _symbols()
+    values: list[int] = []
+    unknown: list[str] = []
+    for symbol in symbols:
+        value = _value_of(symbol, known)
+        if value is not None:
+            values.append(value)
+        elif symbol not in unknown:
+            unknown.append(symbol.copy())
+    if len(unknown) > 0:
+        shown = " ".join([f"{symbol!r}" for symbol in sorted(unknown)])
+        raise ValueError(f"Unknown stokes symbols present in the input array: [{shown}]")
+    return Array(values)
+
+
+@default_types(int)
+class StokesCoord[V](Struct):
+    """One Stokes parameter or many, AstroPy's `StokesCoord`: made from FITS numbers or letters,
+    `StokesCoord("I")`, `StokesCoord([1, 2])`. `value` has the numbers and `symbol` the letters."""
+
+    value: V  # the FITS number, 1 for I to 4 for V and -1 for RR to -8 for YX, one or many
+
+    def __init__(self: StokesCoord[int], stokes: int):
+        """The parameter with the FITS number `stokes`; any number is taken, as in AstroPy, and one
+        that stands for none has the symbol `"?"`."""
+        self.value = stokes
+
+    def __init__(self: StokesCoord[int], stokes: str) -> Raises[None, ValueError]:
+        """The parameter written `stokes`, such as `"Q"`. Raises `ValueError` for other text."""
+        self.value = _values_of([stokes.copy()])[0]
+
+    def __init__(self: StokesCoord[Array[int, 1]], stokes: list[int]):
+        """Many parameters by their FITS numbers."""
+        self.value = Array(stokes)
+
+    def __init__(self: StokesCoord[Array[int, 1]], stokes: Array[int, 1]):
+        """Many parameters by their FITS numbers, copied."""
+        self.value = stokes.copy()
+
+    def __init__(self: StokesCoord[Array[int, 1]], stokes: list[str]) -> Raises[None, ValueError]:
+        """Many parameters by their letters. Raises `ValueError` that lists those not known."""
+        self.value = _values_of(stokes)
+
+    @property
+    def symbol(self: StokesCoord[int]) -> str:
+        """The letters, `"?"` for a number that stands for none."""
+        return _symbol_of(self.value, _symbols())
+
+    @property
+    def symbol(self: StokesCoord[Array[int, 1]]) -> list[str]:
+        """The letters of each, `"?"` for a number that stands for none."""
+        symbols = _symbols()
+        return [_symbol_of(value, symbols) for value in self.value]
+
+    def __repr__(self: StokesCoord[int]) -> str:
+        """What `print` writes, AstroPy's text: `StokesCoord('I')`."""
+        return f"StokesCoord({_symbol_of(self.value, _symbols())!r})"
+
+    def __repr__(self: StokesCoord[Array[int, 1]]) -> str:
+        """What `print` writes for many, on one line however many there are:
+        `StokesCoord(['I', 'Q'])`."""
+        shown = ", ".join([f"{symbol!r}" for symbol in self.symbol])
+        return f"StokesCoord([{shown}])"
+
+    def __len__(self: StokesCoord[Array[int, 1]]) -> int:
+        """How many parameters there are."""
+        return self.value.shape[0]
+
+    def __getitem__(self: StokesCoord[Array[int, 1]], index: int) -> StokesCoord[int]:
+        """The parameter at `index`; `-1` is the last."""
+        return StokesCoord(self.value[index if index >= 0 else index + len(self)])
+
+    def __getitem__(self: StokesCoord[Array[int, 1]], rows: slice) -> StokesCoord[Array[int, 1]]:
+        """The parameters in a range, `[1:3]`, holding an array of their own."""
+        return StokesCoord(self.value[rows].copy())
+
+    def __getitem__(
+        self: StokesCoord[Array[int, 1]], mask: Array[bool, 1],
+    ) -> StokesCoord[Array[int, 1]]:
+        """The parameters where `mask`, one `bool` for each, is true."""
+        return StokesCoord(self.value[mask])
+
+    def __eq__(self: StokesCoord[int], other: StokesCoord[int]) -> bool:
+        """Whether the two are the same parameter."""
+        return self.value == other.value
+
+    def __eq__(self: StokesCoord[int], other: str) -> bool:
+        """Whether the parameter is the one written `other`; false for unknown letters."""
+        value = _value_of(other, _symbols())
+        return value is not None and self.value == value
+
+    def __eq__(self: StokesCoord[int], other: int) -> bool:
+        """Whether the parameter has the FITS number `other`."""
+        return self.value == other
+
+    def __eq__(self: StokesCoord[Array[int, 1]], other: str) -> Array[bool, 1]:
+        """Whether each is the parameter written `other`, a mask: `cube[planes == "I"]`. All false
+        for unknown letters."""
+        value = _value_of(other, _symbols())
+        if value is None:
+            return Array([False for _ in self.value])
+        return self.value == value
+
+    def __eq__(self: StokesCoord[Array[int, 1]], other: int) -> Array[bool, 1]:
+        """Whether each has the FITS number `other`: a mask."""
+        return self.value == other
+
+    def __eq__(self: StokesCoord[Array[int, 1]], other: StokesCoord[int]) -> Array[bool, 1]:
+        """Whether each is the parameter `other`: a mask."""
+        return self.value == other.value
+
+    def __eq__(
+        self: StokesCoord[Array[int, 1]], other: StokesCoord[Array[int, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each is the parameter at its place in `other`: a mask."""
+        return self.value == other.value
