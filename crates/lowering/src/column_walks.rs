@@ -5,7 +5,8 @@
 //! The loops are in the library's `<std>/frame_walks.byn` and `<std>/frame_windows.byn`, which
 //! take a column as `f64`s with NaN where nothing is there, and `starts`, where each group begins.
 //! A whole column is one group. For a grouping the values of each group are put side by side first,
-//! and the results put back into the frame's order.
+//! and the results put back into the frame's order. `transform` is in
+//! [`column_transform`](crate::column_transform).
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
@@ -322,15 +323,12 @@ impl<'db> Builder<'db> {
 
     /// The array [`Builder::walk_groups`] stores. `None` when the library is missing.
     fn group_walked(&mut self, method: &str, frame: NodeId, node: NodeId) -> Option<Local> {
-        let columns = self.frame_columns(frame)?;
-        let grouping = self.grouping_call(node)?;
-        let (by, _) = self.grouping_arguments(grouping)?;
-        let source = self.borrow(frame);
-        let mut keys = Vec::new();
-        for key in self.listed(by) {
-            let (position, column) = self.named_column(columns, key)?;
-            keys.push((source.clone().project(Projection::Field(position)), column));
+        if method == "transform" {
+            return self.group_transformed(frame, node);
         }
+        let columns = self.frame_columns(frame)?;
+        let source = self.borrow(frame);
+        let keys = self.grouped_keys(columns, &source, node)?;
         let count = self.counted_rows(frame, &source, node);
         let groups = self.groups(count, &keys, false, node)?;
         let rows = Grouped {
@@ -347,16 +345,7 @@ impl<'db> Builder<'db> {
             self.drop_later(made);
             return self.put_back((Place::from(made), int), &rows, given, node);
         }
-        let function = self.tree.child(node, Role::Function)?;
-        let chosen = self.tree.child(function, Role::Value)?;
-        let (position, column) = if self.tree.kind(chosen) == SyntaxKind::Subscript {
-            self.named_column(columns, self.tree.child(chosen, Role::Index)?)?
-        } else {
-            let name = self.text_of(self.tree.child(chosen, Role::Attribute)?);
-            (0_u32..)
-                .zip(columns)
-                .find(|(_, column)| column.name == name)?
-        };
+        let (position, column) = self.grouped_column(columns, node)?;
         let stored = source.project(Projection::Field(position));
         let float = self.float_type();
         // A column that may hold `None` is read as pandas's column with NaN.
@@ -364,40 +353,6 @@ impl<'db> Builder<'db> {
             TypeKind::Optional(element) => (self.nan_for_gaps(&stored, element, node)?, float),
             _ => (stored, column.element),
         };
-        if method == "transform" {
-            let how = self.walk_given(node, 0, "func")?;
-            let how = self.written_text(how);
-            let how = crate::frame_groups::REDUCTIONS
-                .iter()
-                .position(|name| *name == how)?;
-            let how = i128::try_from(how).ok()?;
-            let read = Column {
-                name: column.name.clone(),
-                element,
-            };
-            let reduced = self.transformed_type(&read, how, given);
-            let new = Column {
-                name: column.name.clone(),
-                element: reduced,
-            };
-            let made = match how {
-                10 => self.group_sizes(&groups, node)?,
-                11 => self.group_distinct(&groups, (values, &read), node)?,
-                _ => self.group_column(&groups, (values, &read), how, &new, node)?,
-            };
-            self.drop_later(made.local);
-            let made = self.converted(made, reduced, given, node);
-            let missing = self.missing_value(given, node);
-            let read = vec![
-                made,
-                Place::from(rows.order),
-                Place::from(rows.starts),
-                Place::from(rows.count),
-                missing,
-            ];
-            let result = self.array_of(given);
-            return self.frame_call("spread_groups", vec![given], read, result, node);
-        }
         let whole = matches!(
             element.kind(self.db),
             TypeKind::Primitive(Primitive::Integer(_))
@@ -419,6 +374,41 @@ impl<'db> Builder<'db> {
         let made = self.walked_column(method, beside, rows.starts, node)?;
         self.drop_later(made);
         self.put_back((Place::from(made), through), &rows, given, node)
+    }
+
+    /// The key columns of the grouping that the call `node` works on, each its place in the frame
+    /// `source`, whose columns are `columns`, and its column.
+    pub(crate) fn grouped_keys(
+        &mut self,
+        columns: &'db [Column<'db>],
+        source: &Place,
+        node: NodeId,
+    ) -> Option<Vec<(Place, &'db Column<'db>)>> {
+        let (by, _) = self.grouping_arguments(self.grouping_call(node)?)?;
+        let mut keys = Vec::new();
+        for key in self.listed(by) {
+            let (position, column) = self.named_column(columns, key)?;
+            keys.push((source.clone().project(Projection::Field(position)), column));
+        }
+        Some(keys)
+    }
+
+    /// The column that the call `node` of a method of `frame.groupby(keys)["column"]` or
+    /// `frame.groupby(keys).column` works on, and its position among the frame's `columns`.
+    pub(crate) fn grouped_column(
+        &self,
+        columns: &'db [Column<'db>],
+        node: NodeId,
+    ) -> Option<(u32, &'db Column<'db>)> {
+        let function = self.tree.child(node, Role::Function)?;
+        let chosen = self.tree.child(function, Role::Value)?;
+        if self.tree.kind(chosen) == SyntaxKind::Subscript {
+            return self.named_column(columns, self.tree.child(chosen, Role::Index)?);
+        }
+        let name = self.text_of(self.tree.child(chosen, Role::Attribute)?);
+        (0_u32..)
+            .zip(columns)
+            .find(|(_, column)| column.name == name)
     }
 
     /// `rank` of the column `values` of `element`s inside the groups of `rows`, made by `keys`: the
@@ -470,25 +460,9 @@ impl<'db> Builder<'db> {
         self.frame_call("scattered", vec![given], read, result, node)
     }
 
-    /// The type `agg` gives the reduction `how` of `column`, when the whole call gives `given`s:
-    /// `given`, unless a key that may be missing made the result a column of floats.
-    fn transformed_type(&self, column: &Column<'db>, how: i128, given: Type<'db>) -> Type<'db> {
-        let is_float =
-            |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)));
-        let counted = matches!(how, 5 | 10 | 11);
-        if is_float(given) && (counted || (how <= 4 && !is_float(column.element))) {
-            return if counted || how == 0 {
-                self.int_type()
-            } else {
-                column.element
-            };
-        }
-        given
-    }
-
     /// A place that holds what a row of no group is given in a column of `element`s: NaN for
     /// floats. A column of whole numbers has no such row, so its 0 is never read.
-    fn missing_value(&mut self, element: Type<'db>, node: NodeId) -> Place {
+    pub(crate) fn missing_value(&mut self, element: Type<'db>, node: NodeId) -> Place {
         let float = matches!(
             element.kind(self.db),
             TypeKind::Primitive(Primitive::Float(_))
@@ -519,7 +493,7 @@ impl<'db> Builder<'db> {
 
     /// The value given to the parameter `name` of the call `call`, at `position` or by name. `None`
     /// when it is left out, or `None` is written.
-    fn walk_given(&self, call: NodeId, position: usize, name: &str) -> Option<NodeId> {
+    pub(crate) fn walk_given(&self, call: NodeId, position: usize, name: &str) -> Option<NodeId> {
         let (positional, _) = self.call_arguments(call);
         let given = positional
             .get(position)

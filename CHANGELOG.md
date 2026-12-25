@@ -7,6 +7,13 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Changed
+
+- Faster: `df.groupby(keys)["a"].transform("sum")` and the other reductions given back to each row
+  no longer sort the rows, with the same results: 8 million rows in 1,000 groups take 55 ms on four
+  cores, from 320, and a mean 47 from 300 ([Cost](docs/reference/column-methods.md#cost), roadmap
+  3.13.55).
+
 ### Fixed
 
 - `sum`, `min`, `max`, `first` and `last` of a data frame or its groups take `u64` numbers and
