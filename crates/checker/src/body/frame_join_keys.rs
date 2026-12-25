@@ -1,9 +1,10 @@
 //! The keys and the suffixes of a `merge` (decision 0045, roadmap 3.13.15): `on=`, or
 //! `left_on=` with `right_on=` for a key whose column has another name in each frame, and
-//! `suffixes=`, the endings that tell apart two columns the frames both have.
+//! `suffixes=`, the endings that tell apart two columns the frames both have; and `indicator=`,
+//! the column that says where each row came from (roadmap 3.13.66).
 //!
 //! All of them are literals, since the joined frame's type lists its columns: which columns
-//! it has depends on the keys, and their names on the suffixes.
+//! it has depends on the keys and the indicator, and their names on the suffixes.
 
 use super::Body;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -94,6 +95,31 @@ impl<'db> Body<'db> {
                 "the joined frame's column names depend on them, so they must be known when \
                  compiling; `None` or `\"\"` adds nothing to a name",
             ),
+        );
+        None
+    }
+
+    /// The name of the column that `indicator=` adds to a `merge`, as in pandas: `_merge` for
+    /// `True`, and the text for a string literal. Empty for `False` and when it is left out,
+    /// and `None` after reporting anything else.
+    pub(super) fn join_indicator(&mut self, indicator: Option<NodeId>) -> Option<String> {
+        let Some(indicator) = indicator else {
+            return Some(String::new());
+        };
+        match self.tree.kind(indicator) {
+            SyntaxKind::True => return Some("_merge".to_owned()),
+            SyntaxKind::False => return Some(String::new()),
+            _ => {}
+        }
+        if let Some(name) = self.literal_text(indicator).filter(|name| !name.is_empty()) {
+            return Some(name.to_owned());
+        }
+        self.expression(indicator, None);
+        self.lowerer.error(
+            indicator,
+            "`indicator` is `True`, `False` or the new column's name, a string literal",
+            "not known when compiling",
+            Some("the joined frame's columns depend on it, so it must be known when compiling"),
         );
         None
     }
