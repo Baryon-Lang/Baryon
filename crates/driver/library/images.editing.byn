@@ -54,12 +54,12 @@ class Editor(Struct):
     flat: Array[u8, 3]  # the layers put together: rows, columns, and red, green and blue
     shown: Array[u8, 3]  # the same with a dashed line around what is selected, for a window
     chosen: int  # the layer that the methods change, counted from the lowest, 0
-    is_simplified: bool  # whether the file held more than plain layers with 8 bits for a colour
     _base: Image  # a layer as it was before the newest stroke on it
     _cover: Array[f32, 2]  # how much of each pixel that stroke covers so far, 0 to 1
     _selected: Array[f32, 2]  # how much of each pixel is selected, no rows when nothing is
     _done: list[Step]  # every step, the oldest first
     _undone: list[Step]  # the steps taken back, the last one to make again first
+    is_simplified: bool  # whether the file held more than plain layers with 8 bits for a colour
     _is_painting: bool  # whether the newest step is a stroke that still goes on
     _is_settled: bool  # whether the next change of a look is a step of its own
 
