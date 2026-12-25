@@ -127,6 +127,15 @@ impl<'db> Builder<'db> {
             };
             made.push(taken);
         }
+        // `indicator=` adds a last column, which says where each row came from.
+        if made.len() < result.len() {
+            let texts = erase(self.db, Type::new(self.db, TypeKind::TextArray));
+            let Some(marks) = self.frame_call("pair_marks", Vec::new(), rows.into(), texts, node)
+            else {
+                return;
+            };
+            made.push(Operand::Move(Place::from(marks)));
+        }
         self.assign(place, Rvalue::Aggregate(ty, made), node);
     }
 
