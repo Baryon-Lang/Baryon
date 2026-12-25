@@ -38,7 +38,8 @@ class StandIn(Struct):
     is_still: bool  # whether all that is selected lies outside, so that nothing here changes
 
     def of(editor: Editor, view: gui.View, before: Image) -> Raises[StandIn, ValueError]:
-        """What `view` shows of the picture of `editor`, whose chosen layer, or its mask, was `before`."""
+        """What `view` shows of the picture of `editor`, whose chosen layer, or its mask, was
+        `before`."""
         columns, rows = editor.size
         step = max(math.floor(1.0 / view.zoom), 1)
         margin = _MARGIN / view.zoom

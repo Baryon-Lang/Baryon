@@ -222,8 +222,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     cutout: Cutout | None = None  # what was cut or copied last, from this picture or another
     softness = 12.0  # how wide Soften selection makes the edge, in pixels of the picture
     edits = ["Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear", "Invert selection",
-             "Soften selection", "Crop to selection", "Turn left", "Turn right", "Mirror", "Upside down", "Half size",
-             "Double size"]
+             "Soften selection", "Crop to selection", "Turn left", "Turn right", "Mirror",
+             "Upside down", "Half size", "Double size"]
     changes = ["New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
                "Select by mask"]
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture

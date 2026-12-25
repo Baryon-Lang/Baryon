@@ -16,7 +16,7 @@ from images_layered import Layer, composite_of
 from images_tables import Tables, byte_tables, load_byte, store_byte, to_byte
 
 # From how many pixels on the 65,536 answers for a layer are worked out first.
-_MANY: Final = 500_000
+_MANY: Final = 100_000
 
 
 def is_flat(layer: Layer) -> bool:
@@ -32,7 +32,8 @@ def flatten(
 ) -> None:
     """Writes what `layers` make, the lowest first, into the part `box` of `picture`, which has red,
     green, blue and perhaps alpha: the left, top, right and bottom, the last two left out, inside
-    it. Without alpha, black shows through where they are clear. Every layer that is visible must be one that `is_flat`, with an opacity from 0 to 1."""
+    it. Without alpha, black shows through where they are clear. Every layer that is visible must be
+    one that `is_flat`, with an opacity from 0 to 1."""
     left, top, right, bottom = box
     tables = byte_tables()
     channels = picture.shape[2]
