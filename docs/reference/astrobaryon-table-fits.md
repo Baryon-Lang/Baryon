@@ -8,7 +8,7 @@ rules of [`Table.read`](astrobaryon-table.md#tableread) hold: the struct chooses
 the file's unit is converted to the field's.
 
 - **The table read is the file's first**, as in AstroPy, unless [`hdu=`](#files-of-several-tables)
-  chooses another. An ASCII table is not read yet.
+  chooses another. It may be an [ASCII table](fits-tables.md#ascii-tables).
   A gzipped file, `.fits.gz`, [is](data-files.md#gzipped-files), and is not written yet.
 - **A column's unit is its `TUNITn` card**, `erg s-1 cm-2`. A blank card is no unit, and a field
   `Quantity[u.dimensionless_unscaled]` reads a column without one, since FITS cannot say that a
