@@ -270,7 +270,7 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        14,
+        15,
     )
 }
 
@@ -315,4 +315,33 @@ copy 'Tycho' at (20, 30) size 32.0, Twice
 crop 'Tycho' at (10, 20) size 32.0, Tycho
 mirror no text, Tycho
 undo 2 True
+";
+
+/// A step keeps only the tiles that it changed, and a tile of one colour as one pixel. Random
+/// changes of layers and masks are taken back and made again all the same, and the oldest steps go
+/// when all take too much memory.
+#[test]
+fn the_steps_of_an_editor_stay_small() -> io::Result<()> {
+    let found = printed(
+        "images-editing-steps",
+        include_str!("../fixtures/images/editing_steps.byn"),
+        &[],
+    )?;
+    assert_eq!(found, STEPS);
+    Ok(())
+}
+
+/// What `editing_steps.byn` prints: bytes and counts of steps, and how many pictures were wrong.
+const STEPS: &str = "\
+while it can go on: True
+a fill of an empty layer: 4
+a line: True
+two colours: 16
+True
+a mask: 4
+steps left: 3 5
+made again: 8 36.0
+the newest: False 7
+steps take 0 bytes or more, not -1
+wrong: 0
 ";

@@ -1,0 +1,155 @@
+"""The steps of an `Editor` in a picture of several tiles: what each keeps in memory, turned back and
+made again to the last sample after random changes, and the oldest forgotten (roadmap 4.8.89)."""
+
+from random import default_rng
+from zlib import crc32
+
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+from images.selections import Selection
+
+
+def tiles(editor: Editor) -> f64:
+    """How many tiles of 128 by 128 pixels of 4 bytes the steps take."""
+    return float(editor.steps_memory) / 65536.0
+
+
+def told(editor: Editor) -> Raises[str, ValueError]:
+    """A number for every sample of each layer, and of its mask."""
+    said = ""
+    for layer in editor.layers:
+        said += f" {crc32(layer.image.to_array(u8).flatten())}"
+        match layer.mask:
+            case Selection() as mask:
+                shares = mask.to_array()
+                said += f"/{crc32((shares * f32(255.0)).astype(u8).flatten())}/{shares.sum()}"
+            case None:
+                pass
+    return said
+
+
+def memory() -> Raises[None, ValueError]:
+    """What steps keep."""
+    editor = Editor.from_image(Image.new("RGB", (512, 384), "#203040"))
+    whole = 12.0
+    editor.fill("#ff8000")
+    print("while it can go on:", tiles(editor) == whole)
+    editor.settle()
+    editor.begin()
+    print("a fill of an empty layer:", editor.steps_memory)
+    editor.paint((10.0, 10.0), (500.0, 10.0), Brush(8.0), "white")
+    editor.select(Selection.rectangle(editor.size, (130, 130, 300, 200)))
+    editor.replace(Image.new("RGBA", editor.size, "#00ff00"))
+    editor.select(None)
+    print("a line:", tiles(editor) < 3.0)
+    # Tiles of one colour take a pixel for each box of them, here four.
+    editor.choose(0)
+    two = Image.new("RGBA", editor.size, "#203040ff")
+    two.rectangle((128, 128, 255, 383), "#ff0000")
+    editor.replace(two)
+    editor.begin()
+    before = editor.steps_memory
+    editor.fill("black")
+    editor.begin()
+    print("two colours:", editor.steps_memory - before)
+    editor.undo()
+    editor.undo()
+    print(bool((editor.layers[0].image.to_array(u8) == two.to_array(u8)).all()))
+    editor.add_mask()
+    editor.fill("black")
+    editor.begin()
+    before = editor.steps_memory
+    editor.fill("white")
+    editor.begin()
+    print("a mask:", editor.steps_memory - before)
+
+
+def limited() -> Raises[None, ValueError]:
+    """The oldest steps go when all take too much, and the newest stays."""
+    noise: Array[u8, 3] = Array.zeros((384, 512, 3), dtype=u8)
+    for row in range(384):
+        for column in range(512):
+            noise[row, column, :] = u8((7 * row + 13 * column) % 200)
+    editor = Editor.from_image(Image.fromarray(noise))
+    editor.choose(0)
+    editor.limit_steps(3 * 12 * 65536)
+    for k in range(8):
+        editor.replace(Image.fromarray(noise + u8(k + 1)))
+    counted = 0
+    while editor.can_undo:
+        editor.undo()
+        counted += 1
+    print("steps left:", counted, int(editor.flat[0, 0, 0]))
+    while editor.can_redo:
+        editor.redo()
+    print("made again:", int(editor.flat[0, 0, 0]), tiles(editor))
+    editor.limit_steps(0)
+    editor.undo()
+    print("the newest:", editor.can_undo, int(editor.flat[0, 0, 0]))
+    try:
+        editor.limit_steps(-1)
+    except ValueError as error:
+        print(error)
+
+
+def turned_back() -> Raises[None, RuntimeError | ValueError]:
+    """Random changes, all taken back and made again, twice."""
+    rng = default_rng(5)
+    wrong = 0
+    for _ in range(12):
+        editor = Editor.from_image(Image.new("RGB", (400, 300), "#203040"))
+        states = [told(editor)]
+        for _ in range(14):
+            change = int(rng.integers(0, 8))
+            x, y = 400.0 * rng.random(), 300.0 * rng.random()
+            color = ["#ff8000", "#00ff0080", "#00000000"][int(rng.integers(0, 3))].copy()
+            if change == 0:
+                editor.fill(color)
+            elif change == 1 or change == 2:
+                editor.begin()
+                for _ in range(int(rng.integers(1, 9))):
+                    x1, y1 = 400.0 * rng.random(), 300.0 * rng.random()
+                    editor.paint((x, y), (x1, y1), Brush(2.0 + 60.0 * rng.random()), color)
+                    x, y = x1, y1
+            elif change == 3:
+                left, top = int(x) // 2, int(y) // 2
+                box = (left, top, left + 100, top + 100)
+                editor.select(Selection.ellipse(editor.size, box))
+                editor.fill(color)
+                editor.select(None)
+            elif change == 4:
+                editor.edit_mask(False)
+                editor.move_layer((int(x) - 200, int(y) - 150))
+                editor.move_layer((20, 5))
+            elif change == 5:
+                editor.add_mask()
+            elif change == 6:
+                editor.edit_mask(not editor.is_on_mask)
+                editor.begin()
+                editor.paint((x, y), (200.0, 150.0), Brush(90.0), color)
+            else:
+                editor.choose(int(rng.integers(0, len(editor.layers))))
+                editor.begin()
+                editor.paint((x, y), (x, y), Brush(200.0), color)
+            editor.settle()
+            states.append(told(editor))
+        flat = editor.flat.copy()
+        for _ in range(2):
+            found = [told(editor)]
+            while editor.can_undo:
+                editor.undo()
+                found.append(told(editor))
+            wrong += 0 if found[-1] == states[0] else 1
+            wrong += 0 if all(state in states for state in found) else 1
+            while editor.can_redo:
+                editor.redo()
+            wrong += 0 if told(editor) == states[-1] else 1
+            wrong += 0 if bool((editor.flat == flat).all()) else 1
+    print("wrong:", wrong)
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    memory()
+    limited()
+    turned_back()
