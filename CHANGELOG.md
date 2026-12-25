@@ -102,6 +102,10 @@ each may carry new features as well as fixes.
   `WCSAxes(wcs, frame_class=EllipticalFrame)`, with `EllipticalFrame` and `RectangularFrame` in
   `astrobaryon.visualization.wcsaxes.frame`, AstroPy's module
   ([reference](docs/reference/astrobaryon-sky-axes.md#maps-of-the-whole-sky), roadmap 4.2.10.6).
+- `astrobaryon.cosmology.units`: distances, masses and spectra in units of little h, `u.Mpc /
+  cu.littleh`, and `cu.with_H0(H0)` to put a Hubble constant in; `cu.redshift` with
+  `redshift_temperature` and `dimensionless_redshift` ([little
+  h](docs/reference/astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit), roadmap 4.2.18.68).
 
 ## 1.0.0: programs that keep building
 

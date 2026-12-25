@@ -133,6 +133,47 @@ redshift lies at `zmin` or `zmax`, which usually means the value is out of reach
 it raises `CosmologyError` with AstroPy's message. A function such as the angular diameter
 distance reaches one value at two redshifts; `zmin` and `zmax` choose which, as in AstroPy.
 
+## Little h, and redshift as a unit
+
+`from astrobaryon.cosmology import units as cu` is AstroPy's `astropy.cosmology.units`. A survey or
+a simulation that leaves the Hubble constant open writes a distance in Mpc / h, where h is `H0`
+over 100 km / s / Mpc. `cu.littleh` is that h as a unit, and `cu.with_H0(H0)` puts a value in for
+it, at any power and inside any unit:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.cosmology import WMAP9
+from astrobaryon.cosmology import units as cu
+
+
+def main() -> Raises[None, u.UnitConversionError]:
+    h70 = cu.with_H0(70.0 * u.km / u.s / u.Mpc)
+    print((100.0 * (u.Mpc / cu.littleh)).to(u.Mpc, equivalencies=h70))
+    print((3.7 * (u.solMass / cu.littleh ** 2)).to(u.solMass, equivalencies=h70))
+    print((Array([0.01, 0.1]) * (cu.littleh / u.Mpc)).to(u.Mpc ** -1, equivalencies=h70))
+    cmb = cu.redshift_temperature(WMAP9())
+    print((1100.0 * cu.redshift).to(u.K, equivalencies=cmb))
+```
+
+```text
+142.85714285714286 Mpc
+7.551020408163267 solMass
+[0.007 0.07 ] 1 / Mpc
+3000.225 K
+```
+
+- **`cu.with_H0()`** without a value takes `Planck18()`'s, AstroPy's default. `WMAP9().H0` is
+  another cosmology's. The results have AstroPy's bits.
+- **`cu.redshift`** is a unit for a cosmological redshift, a kind of its own. The methods of a
+  cosmology take plain numbers, `cosmo.age(z.value)`.
+- **`cu.redshift_temperature(cosmology)`** joins a redshift and the temperature of the cosmic
+  background there. The way back, from a temperature, is exact, where AstroPy searches for it to
+  about 8 digits; it takes no `zmin` and `zmax`.
+- **`cu.dimensionless_redshift()`** makes a redshift a plain number. AstroPy does so in every
+  conversion once its cosmology is imported; here `to` is given it by name.
+- **Not built:** `redshift_distance`, `redshift_hubble` and `with_redshift`. Write
+  `cosmo.comoving_distance(1.5)` and `cosmo.H(1.5)`, and `cosmo.z_at_value` for the way back.
+
 ## Side by side with AstroPy
 
 The worked example, [`galaxy_distances.byn`](../examples/galaxy_distances.byn), and the AstroPy
@@ -187,7 +228,7 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
 - **`z_at_value` names the method.** A bound method cannot be passed yet, so it is a method of
   the cosmology that takes the name of the method to invert. It gives a plain number where
   AstroPy gives a redshift `Quantity`; AstroPy's `method`, `bracket` and `verbose` are not built.
-- **The redshift is a plain number**, as `u.redshift` is not in the units table yet.
+- **The redshift is a plain number**, not a [`cu.redshift`](#little-h-and-redshift-as-a-unit).
 - **An integral that misses its tolerance raises** `IntegrationError`, where AstroPy warns.
 - **A curved model's `comoving_volume` is more accurate than AstroPy's.** AstroPy's closed form
   subtracts two nearly equal numbers wherever the curvature times the distance squared is

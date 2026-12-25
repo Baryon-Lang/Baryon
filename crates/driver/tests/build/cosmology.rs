@@ -463,3 +463,31 @@ fn equal_cosmologies_are_astropy_s() -> io::Result<()> {
          e..........E\n",
     )
 }
+
+/// Little h in distances, masses, densities and spectra, and redshifts to and from the cosmic
+/// background's temperature, print what `AstroPy` 8.0.3 prints (roadmap 4.2.18.68).
+#[test]
+fn units_of_cosmology_convert_as_astropy() -> io::Result<()> {
+    prints(
+        "cosmology-units",
+        include_str!("../fixtures/cosmology/cosmology_units.byn"),
+        include_str!("../fixtures/cosmology/cosmology_units.expected"),
+    )
+}
+
+/// The reference page's example of little h runs and prints the output the page shows.
+#[test]
+fn the_reference_s_example_of_little_h_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-cosmology.md");
+    let section = page
+        .split("\n## Little h, and redshift as a unit\n")
+        .nth(1)
+        .unwrap_or_default();
+    let program = section.split("```python\n").nth(1).unwrap_or_default();
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    prints(
+        "cosmology-units-page",
+        &program[..program.find("```").unwrap_or_default()],
+        &shown[..shown.find("```").unwrap_or_default()],
+    )
+}

@@ -241,20 +241,20 @@ where.
 | `convert_registry` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
 | `cosmology_equal` | Mapped | [`cosmology_equal`](astrobaryon-cosmology.md#comparing-two-cosmologies) |
 | `default_cosmology` | Coming | Roadmap 4.2.8; name the set, `Planck18()`, meanwhile |
-| `dimensionless_redshift` | Coming | Roadmap 4.2.3: equivalencies |
+| `dimensionless_redshift` | Mapped | [`dimensionless_redshift`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
 | `ellipkinc` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
 | `hyp2f1` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
 | `io` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
-| `littleh` | Coming | Roadmap 4.2.3: equivalencies |
+| `littleh` | Mapped | [`littleh`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
 | `mrt_identify` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
 | `quad` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
 | `read_mrt` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
 | `readwrite_registry` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
 | `realizations` | Not provided | The list and module of built-in sets: each set is a function of `astrobaryon.cosmology`, `Planck18()` |
-| `redshift` | Coming | Roadmap 4.2.3: equivalencies |
+| `redshift` | Mapped | [`redshift`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
 | `redshift_distance` | Coming | Roadmap 4.2.3: equivalencies |
 | `redshift_hubble` | Coming | Roadmap 4.2.3: equivalencies |
-| `redshift_temperature` | Coming | Roadmap 4.2.3: equivalencies |
+| `redshift_temperature` | Mapped | [`redshift_temperature`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
 | `traits` | Not provided | A submodule: its names are listed under their own entries |
 | `units` | Not provided | A submodule: its names are listed under their own entries |
 | `validate_non_negative` | Not provided | Machinery for defining a cosmology class: the models are a closed set, each parameter a field of `FLRW` |
@@ -264,7 +264,7 @@ where.
 | `w0waCDM` | Mapped | [`w0waCDM`](astrobaryon-cosmology.md) |
 | `w0wzCDM` | Mapped | [`w0wzCDM`](astrobaryon-cosmology.md) |
 | `wCDM` | Mapped | [`wCDM`](astrobaryon-cosmology.md) |
-| `with_H0` | Coming | Roadmap 4.2.3: equivalencies |
+| `with_H0` | Mapped | [`with_H0`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
 | `with_redshift` | Coming | Roadmap 4.2.3: equivalencies |
 | `wpwaCDM` | Mapped | [`wpwaCDM`](astrobaryon-cosmology.md) |
 | `write_mrt` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
