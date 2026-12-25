@@ -157,6 +157,11 @@ exactly, and keeps every digit. **This differs from SciPy**, whose iteration los
 the digits there and, on branch −1 at 7e-10 above −1/e, gives −1.0000000060 where the answer is
 −1.0000633.
 
+On a branch other than 0, a `z` below 1e-290 in size makes eʷ as small, among the numbers that
+hold fewer digits, or 0. There `lambertw` solves w + log w = log z + 2πik i by three steps of
+Newton's method instead, so `lambertw(-5e-324, -1)` is −751.061559539879, where SciPy gives
+−∞ and NaN.
+
 `lambertw` is held to 8 ULP of |W| in each part, at the 1,050 cases of `lambertw.txt`:
 branches −3 to 3 and 40, real arguments on both real branches from the branch point out to
 1e300, and complex arguments from 1e-10 to 1e10 in size.
