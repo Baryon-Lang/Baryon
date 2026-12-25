@@ -4,6 +4,7 @@
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
+use std::fs;
 use std::io;
 use std::process::Command;
 
@@ -13,13 +14,11 @@ use std::process::Command;
 fn files_match_astropy() -> io::Result<()> {
     let directory = package(
         "cosmology-files",
-        &[
-            ("main.byn", include_str!("../fixtures/cosmology/files.byn")),
-            (
-                "planck18.ecsv",
-                include_str!("../fixtures/cosmology/planck18.ecsv"),
-            ),
-        ],
+        &[("main.byn", include_str!("../fixtures/cosmology/files.byn"))],
+    )?;
+    fs::write(
+        directory.join("planck18.ecsv"),
+        include_str!("../fixtures/cosmology/planck18.ecsv"),
     )?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
