@@ -133,22 +133,28 @@ def joined_with_blur[U: Number, B: Number, R: Number, S](
     for strip in prange(strips.shape[0]):
         first = strip * _WIDTH
         line = _down(bands, kernel, first, (rows, columns, channels), unpack)
-        for row in range(rows):
-            for column in range(min(_WIDTH, columns - first)):
+        count = min(_WIDTH, columns - first)
+        # As in `_blurred`, a loop of its own for pictures without an alpha.
+        for row in range(rows if colors == channels else 0):
+            for column in range(count):
+                for channel in range(channels):
+                    place = column * channels + channel
+                    own = owns[row, first + column, channel]
+                    strips[strip, row, place] = join(
+                        line[reach + row, place], 1.0, own, 1.0, settings
+                    )
+        for row in range(rows if colors < channels else 0):
+            for column in range(count):
                 place = column * channels
-                alpha, own_alpha = 1.0, 1.0
-                if colors < channels:
-                    alpha = line[reach + row, place + colors]
-                    own_alpha = share(owns[row, first + column, colors])
-                    strips[strip, row, place + colors] = cover(alpha, own_alpha, settings)
+                alpha = line[reach + row, place + colors]
+                own_alpha = share(owns[row, first + column, colors])
                 for channel in range(colors):
-                    light = line[reach + row, place + channel]
-                    if colors < channels:
-                        light = light / alpha if alpha > 0.0 else 0.0
+                    light = line[reach + row, place + channel] / alpha if alpha > 0.0 else 0.0
                     own = owns[row, first + column, channel]
                     strips[strip, row, place + channel] = join(
                         light, alpha, own, own_alpha, settings
                     )
+                strips[strip, row, place + colors] = cover(alpha, own_alpha, settings)
     return _laid_out(strips, columns, channels)
 
 

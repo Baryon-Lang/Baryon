@@ -18,8 +18,15 @@ from images_tables import (
 )
 
 
+# From how many pixels on the tables of `edges_of_bytes` and `high_passed_bytes` save more time than
+# they take to fill.
+LEAST_FOR_EDGES: Final = 256
+LEAST_FOR_HIGH_PASS: Final = 2048
+
+
 class _Finish(Struct):
-    """What the last step of a filter needs."""
+    """What the last step of a filter needs. A table that a filter does not read is empty, as each
+    takes longer than a small picture."""
 
     amount: f64  # how strong the filter is
     tables: Tables  # of 8-bit samples and their light
@@ -32,7 +39,8 @@ def sharpened_bytes(samples: Array[u8, 3], deviation: f64, amount: f64) -> Array
     """`sharpened` without a threshold, for 3 or 4 channels. The light is in 32-bit floats."""
     exact = byte_tables()
     light = exact.light.astype(f32).astype(f64)
-    finish = _finish(amount, Tables(light, exact.ends, exact.starts), Steps(Array.zeros(0, i16)))
+    tables, none = Tables(light, exact.ends, exact.starts), Array.zeros(0, f64)
+    finish = _Finish(amount, tables, none.copy(), none, Steps(Array.zeros(0, i16)))
     return joined_with_blur(
         samples, samples, deviation, finish.tables, finish, _single_share, to_float, from_float,
         _single_share, _sharp, _own_cover,
@@ -42,7 +50,9 @@ def sharpened_bytes(samples: Array[u8, 3], deviation: f64, amount: f64) -> Array
 def high_passed_bytes(samples: Array[u8, 3], deviation: f64, contrast: f64) -> Array[u8, 3]:
     """`high_passed`."""
     steps = steps_of(_stressed_byte, (contrast, byte_tables()))
-    finish = _finish(contrast, byte_tables(), steps)
+    tables = byte_tables()
+    numbers = _numbers(tables)
+    finish = _Finish(contrast, tables, numbers, encoded_places(), steps)
     return joined_with_blur(
         samples, samples, deviation, finish.tables, finish, _share, unchanged, unchanged, _share,
         _high, _half_cover,
@@ -67,16 +77,17 @@ def edges_of_bytes(
 ) -> Array[u8, 3]:
     """`edges`."""
     tables = byte_tables()
-    finish = _finish(1.0, byte_tables(), steps_of(_changed_byte, tables))
+    numbers, steps = _numbers(tables), steps_of(_changed_byte, tables)
+    finish = _Finish(1.0, tables, numbers, Array.zeros(0, f64), steps)
     return edges_among(samples, edge, amount, border, finish, _number, _change)
 
 
-def _finish(amount: f64, tables: Owned[Tables], steps: Owned[Steps]) -> _Finish:
-    """The tables for a last step."""
+def _numbers(tables: Tables) -> Array[f64, 1]:
+    """The sRGB number of each sample, from its light."""
     numbers = Array.zeros(256, f64)
     for i in range(256):
         numbers[i] = encoded(tables.light[i])
-    return _Finish(amount, tables, numbers, encoded_places(), steps)
+    return numbers
 
 
 def _sharp(light: f64, alpha: f64, own: u8, own_alpha: f64, finish: _Finish) -> u8:
