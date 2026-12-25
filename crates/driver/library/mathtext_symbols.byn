@@ -5,14 +5,14 @@ styles, spaces and accents (roadmap 3.15.23).
 It is internal to the standard library: `mathtext` reads formulas with it.
 """
 
-from mathtext_layout import THIN
+from mathtext_layout import THIN, is_latin
 
 
 def symbol(name: str) -> str:
     """The sign the command `name` stands for, or `""` for a command that names none."""
     symbols = _symbols()
     at = symbols.find(" " + name + " ")
-    if name == "" or at < 0 or not (name[0].isalpha() or "|{}%$_&".find(name) >= 0):
+    if name == "" or at < 0 or not (is_latin(name[0]) or "|{}%$_&".find(name) >= 0):
         return ""
     at += len(name) + 2
     return symbols[at].copy()
@@ -21,18 +21,19 @@ def symbol(name: str) -> str:
 def _symbols() -> str:
     """Each command and its sign, with a space on either side."""
     return (
-        " alpha α beta β gamma γ delta δ epsilon ε varepsilon ε zeta ζ eta η theta θ iota ι kappa κ"
-        + " lambda λ mu μ nu ν xi ξ omicron ο pi π rho ρ sigma σ tau τ upsilon υ phi ϕ chi χ psi ψ"
-        + " omega ω vartheta ϑ varpi ϖ varrho ϱ varsigma ς varphi φ Gamma Γ Delta Δ Theta Θ Lambda Λ"
-        + " Xi Ξ Pi Π Sigma Σ Upsilon Υ Phi Φ Psi Ψ Omega Ω AA Å degree ° hbar ħ ell ℓ partial ∂"
-        + " nabla ∇ infty ∞ pm ± mp ∓ times × div ÷ ast ∗ star ⋆ circ ∘ bullet ∙ cdot ⋅ odot ⊙ oplus ⊕"
-        + " otimes ⊗ ominus ⊖ cap ∩ cup ∪ wedge ∧ vee ∨ dagger † leq ≤ le ≤ geq ≥ ge ≥ neq ≠ ne ≠ ll ≪"
-        + " gg ≫ equiv ≡ approx ≈ sim ∼ simeq ≃ cong ≅ propto ∝ lesssim ≲ gtrsim ≳ in ∈ notin ∉"
-        + " subset ⊂ supset ⊃ subseteq ⊆ supseteq ⊇ perp ⊥ bot ⊥ parallel ∥ mid ∣ to → rightarrow →"
-        + " leftarrow ← uparrow ↑ downarrow ↓ leftrightarrow ↔ Rightarrow ⇒ Leftarrow ⇐"
-        + " Leftrightarrow ⇔ mapsto ↦ sum ∑ prod ∏ int ∫ oint ∮ forall ∀ exists ∃ emptyset ∅ prime ′"
-        + " dots … ldots … cdots ⋯ langle ⟨ rangle ⟩ lfloor ⌊ rfloor ⌋ lceil ⌈ rceil ⌉ vert | ‖"
-        + " Vert ‖ backslash \\ { { } } lbrace { rbrace } % % $ $ _ _ & & "
+        " alpha α beta β gamma γ delta δ epsilon ε varepsilon ε zeta ζ eta η theta θ iota ι"
+        + " kappa κ lambda λ mu μ nu ν xi ξ omicron ο pi π rho ρ sigma σ tau τ upsilon υ phi ϕ"
+        + " chi χ psi ψ omega ω vartheta ϑ varpi ϖ varrho ϱ varsigma ς varphi φ Gamma Γ Delta Δ"
+        + " Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Upsilon Υ Phi Φ Psi Ψ Omega Ω AA Å degree °"
+        + " hbar ħ ell ℓ partial ∂ nabla ∇ infty ∞ pm ± mp ∓ times × div ÷ ast ∗ star ⋆ circ ∘"
+        + " bullet ∙ cdot ⋅ odot ⊙ oplus ⊕ otimes ⊗ ominus ⊖ cap ∩ cup ∪ wedge ∧ vee ∨ dagger †"
+        + " leq ≤ le ≤ geq ≥ ge ≥ neq ≠ ne ≠ ll ≪ gg ≫ equiv ≡ approx ≈ sim ∼ simeq ≃ cong ≅"
+        + " propto ∝ lesssim ≲ gtrsim ≳ in ∈ notin ∉ subset ⊂ supset ⊃ subseteq ⊆ supseteq ⊇"
+        + " perp ⊥ bot ⊥ parallel ∥ mid ∣ to → rightarrow → leftarrow ← uparrow ↑ downarrow ↓"
+        + " leftrightarrow ↔ Rightarrow ⇒ Leftarrow ⇐ Leftrightarrow ⇔ mapsto ↦ sum ∑ prod ∏"
+        + " int ∫ oint ∮ forall ∀ exists ∃ emptyset ∅ prime ′ dots … ldots … cdots ⋯ langle ⟨"
+        + " rangle ⟩ lfloor ⌊ rfloor ⌋ lceil ⌈ rceil ⌉ vert | ‖ Vert ‖ backslash \\ { { }"
+        + " } lbrace { rbrace } % % $ $ _ _ & & "
     )
 
 

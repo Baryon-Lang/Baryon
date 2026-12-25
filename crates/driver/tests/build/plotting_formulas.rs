@@ -181,8 +181,8 @@ import byplot as plt
 
 def main() -> Raises[None, OSError]:
     for label in [
-        r"$\mathbf{x}$", r"$\alhpa$", r"$x^$", r"$\frac{1}$", r"${x$", r"$x}$", r"$x^2^3$",
-        "", r"\$5 to $6", "5$",
+        r"$\mathbf{x}$", r"$\alhpa$", r"$x^$", r"$\frac{1}$", r"${x$", r"$x}$", r"$x^2^3$", r"$\α$",
+        "", r"\$5 to $6", "5$", r"$\left(a \rightarrow b\right)$",
     ]:
         if label == "":
             print([name.copy() for name in os.listdir(".") if name.startswith("plot.")])
@@ -208,7 +208,11 @@ cannot draw the label `$\frac{1}$`: expected `{`
 cannot draw the label `${x$`: expected `}` before its end
 cannot draw the label `$x}$`: a `}` closes nothing
 cannot draw the label `$x^2^3$`: two superscripts; put the first in braces with its letter
+cannot draw the label `$\α$`: `\α` is not a command Baryon draws
 []
+plot.svg written
+plot.png written
+plot.pdf written
 plot.svg written
 plot.png written
 plot.pdf written

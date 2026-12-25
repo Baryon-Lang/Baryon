@@ -74,6 +74,7 @@ cannot draw the label `$\alhpa$`: `\alhpa` is not a command Baryon draws
 - An SVG file holds a formula as text that can be searched and selected, with matplotlib's
   `svg.fonttype` set to `"none"`; by default matplotlib writes outlines there. Large signs and
   stretched brackets are outlines in both. A PDF file holds text too.
+- `$ $`, `\sqrt{}` and the like, with nothing in them, draw nothing, where matplotlib raises.
 
 A letter of a formula costs what a letter of a label does. The first formula drawn also reads the
 slanted letters, about a millisecond.
