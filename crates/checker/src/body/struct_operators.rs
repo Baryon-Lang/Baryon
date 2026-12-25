@@ -262,6 +262,16 @@ impl<'db> Body<'db> {
             return true;
         }
         let symbol = operator.symbol();
+        if self.dated(target.1).is_some_and(|(_, many)| many) {
+            let message = format!(
+                "`{symbol}=` does not change `{}` in place yet",
+                self.show(target.1)
+            );
+            let hint = format!("write the target twice, as in `x = x {symbol} y`");
+            self.lowerer
+                .error(statement, &message, "not built yet", Some(&hint));
+            return true;
+        }
         let Some(result) = self.struct_binary(statement, operator, target, value) else {
             return true;
         };

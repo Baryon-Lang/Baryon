@@ -320,6 +320,10 @@ each may carry new features as well as fixes.
 - ASCII tables, the FITS tables of older catalogues: `fits.getdata`, `hdu.data`, `Table.read` and
   `Table.info` read them as they read binary ones, twice as fast as AstroPy
   ([reference](docs/reference/fits-tables.md#ascii-tables), roadmap 4.2.5.11).
+- **The parts of a column of dates** (roadmap 3.13.68): `df.when.dt.month`, `dt.weekday`, `dt.hour`,
+  `dt.is_month_end`, `dt.day_name()`, `dt.strftime("%Y-%m")` and more, and
+  `df.gap.dt.total_seconds()`, with pandas' names and answers
+  ([The parts of a date](docs/reference/dataframes.md#the-parts-of-a-date)).
 
 ## 1.0.0: programs that keep building
 
