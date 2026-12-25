@@ -107,8 +107,9 @@ def main():
   shows what the `True` is for. A parameter after `*` needs no default. The error shows the call
   with the name put in: write `resized(row, 2, smooth=True)`.
 - A library function that leaves out an argument of the Python function it follows takes the ones
-  after it by name only, so a call copied from Python never means something else. SciPy's
-  `stats.sem(a, 0)` is along axis 0, and here it is an error that shows `stats.sem(a, ddof=0)`
+  after it by name only, so a call copied from Python never means something else. In SciPy's
+  `cumulative_trapezoid(y, x, 1.0, 0)` the 0 is the axis, and here it is an error that shows
+  `cumulative_trapezoid(y, x, 1.0, initial=0)`
   ([decision 0123](../decisions/0123-arguments-after-a-left-out-one.md)).
 - Methods follow the same rule. A method that implements a trait's must take every call the
   trait's takes, so one with a parameter after `*` needs the `*` in the trait too.

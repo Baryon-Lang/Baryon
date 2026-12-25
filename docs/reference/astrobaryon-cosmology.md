@@ -100,6 +100,35 @@ with equal parameters, and with one name, `Planck18` or none. With `allow_equiva
 may differ, and `FlatLambdaCDM(70.0, 0.3)` equals `LambdaCDM(70.0, 0.3, 0.7)`, which is flat too.
 AstroPy's `format=` is for cosmologies in other forms, such as tables, which are not here.
 
+## Cosmologies in files
+
+`cosmo.write(path)` writes a cosmology to an ECSV file, a small table of text, and
+`Cosmology.read(path)` gives it back with every digit. The file is AstroPy's, so a cosmology goes
+from a Python program to a Baryon one and back:
+
+```python
+from astrobaryon.cosmology import Cosmology, FlatwCDM
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    cosmo = FlatwCDM(H0=70.0, Om0=0.3, w0=-0.9)
+    cosmo.name = "mine"
+    cosmo.write("mine.ecsv", overwrite=True)
+    print(Cosmology.read("mine.ecsv"))
+```
+
+```text
+FlatwCDM(name="mine", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=0.0 K, Neff=3.04, m_nu=None, Ob0=0.0, w0=-0.9)
+```
+
+- The name ends in `.ecsv`, or `format="ascii.ecsv"` says what the file is. A file that is there
+  already raises `OSError` without `overwrite=True`.
+- The class is in the file, so `read` gives a `LambdaCDM` or a `w0waCDM` as it was written. A
+  parameter the file leaves out takes its default.
+- A file with a parameter its class does not have, with one in another unit than AstroPy writes, or
+  with several cosmologies raises `ValueError`.
+- The notes AstroPy keeps beside its built-in sets, such as the paper each is from, are not kept.
+
 ## Many redshifts at once
 
 `comoving_distance`, `comoving_transverse_distance`, `angular_diameter_distance`,
@@ -132,6 +161,47 @@ and `"scale_factor"`. A method and value that do not fit raise `ValueError`. Whe
 redshift lies at `zmin` or `zmax`, which usually means the value is out of reach in that range,
 it raises `CosmologyError` with AstroPy's message. A function such as the angular diameter
 distance reaches one value at two redshifts; `zmin` and `zmax` choose which, as in AstroPy.
+
+## Little h, and redshift as a unit
+
+`from astrobaryon.cosmology import units as cu` is AstroPy's `astropy.cosmology.units`. A survey or
+a simulation that leaves the Hubble constant open writes a distance in Mpc / h, where h is `H0`
+over 100 km / s / Mpc. `cu.littleh` is that h as a unit, and `cu.with_H0(H0)` puts a value in for
+it, at any power and inside any unit:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.cosmology import WMAP9
+from astrobaryon.cosmology import units as cu
+
+
+def main() -> Raises[None, u.UnitConversionError]:
+    h70 = cu.with_H0(70.0 * u.km / u.s / u.Mpc)
+    print((100.0 * (u.Mpc / cu.littleh)).to(u.Mpc, equivalencies=h70))
+    print((3.7 * (u.solMass / cu.littleh ** 2)).to(u.solMass, equivalencies=h70))
+    print((Array([0.01, 0.1]) * (cu.littleh / u.Mpc)).to(u.Mpc ** -1, equivalencies=h70))
+    cmb = cu.redshift_temperature(WMAP9())
+    print((1100.0 * cu.redshift).to(u.K, equivalencies=cmb))
+```
+
+```text
+142.85714285714286 Mpc
+7.551020408163267 solMass
+[0.007 0.07 ] 1 / Mpc
+3000.225 K
+```
+
+- **`cu.with_H0()`** without a value takes `Planck18()`'s, AstroPy's default. `WMAP9().H0` is
+  another cosmology's. The results have AstroPy's bits.
+- **`cu.redshift`** is a unit for a cosmological redshift, a kind of its own. The methods of a
+  cosmology take plain numbers, `cosmo.age(z.value)`.
+- **`cu.redshift_temperature(cosmology)`** joins a redshift and the temperature of the cosmic
+  background there. The way back, from a temperature, is exact, where AstroPy searches for it to
+  about 8 digits; it takes no `zmin` and `zmax`.
+- **`cu.dimensionless_redshift()`** makes a redshift a plain number. AstroPy does so in every
+  conversion once its cosmology is imported; here `to` is given it by name.
+- **Not built:** `redshift_distance`, `redshift_hubble` and `with_redshift`. Write
+  `cosmo.comoving_distance(1.5)` and `cosmo.H(1.5)`, and `cosmo.z_at_value` for the way back.
 
 ## Side by side with AstroPy
 
@@ -174,7 +244,8 @@ method, and `Tcmb0` carries its unit.
 | `cosmo.distmod(z)` | The same, a `Quantity` in `u.mag` |
 | `z_at_value(cosmo.age, 2 * u.Gyr)` | `cosmo.z_at_value("age", 2.0 * u.Gyr)` |
 | `isinstance(cosmo, FlatLambdaCDM)` | Not built: every model is an `FLRW` |
-| `cosmo.name`, `cosmo.meta`, `cosmo.clone(...)` | `name` for a built-in set only; `meta`, `clone` and reading or writing files are not built |
+| `cosmo.name`, `cosmo.meta`, `cosmo.clone(...)` | `name`, empty until set for a model made by hand; `meta` and `clone` are not built |
+| `cosmo.write("lcdm.ecsv")`, `Cosmology.read("lcdm.ecsv")` | The same, byte for byte but for the notes of the built-in sets and a name that starts with `#`, which AstroPy writes without quotes and cannot read back; no `ascii.latex`, `ascii.html` or `ascii.mrt`, and no `to_format` |
 
 These differ from AstroPy, each a choice of the prototype that the chief designer may change:
 
@@ -187,7 +258,7 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
 - **`z_at_value` names the method.** A bound method cannot be passed yet, so it is a method of
   the cosmology that takes the name of the method to invert. It gives a plain number where
   AstroPy gives a redshift `Quantity`; AstroPy's `method`, `bracket` and `verbose` are not built.
-- **The redshift is a plain number**, as `u.redshift` is not in the units table yet.
+- **The redshift is a plain number**, not a [`cu.redshift`](#little-h-and-redshift-as-a-unit).
 - **An integral that misses its tolerance raises** `IntegrationError`, where AstroPy warns.
 - **A curved model's `comoving_volume` is more accurate than AstroPy's.** AstroPy's closed form
   subtracts two nearly equal numbers wherever the curvature times the distance squared is

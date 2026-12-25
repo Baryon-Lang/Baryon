@@ -166,7 +166,7 @@ impl<'db> Body<'db> {
                 })
                 .map(|(((overload, _), _), _)| *overload)
                 .collect();
-            if let [chosen] = generic[..] {
+            if let [chosen] = self.kept_for_classes(generic, &signatures, &given)[..] {
                 return Ok(chosen);
             }
             fitting = fit(&Given::climbing(&given));
@@ -300,7 +300,7 @@ impl<'db> Body<'db> {
     /// one also takes: a generic overload's bound must exclude every concrete overload's types
     /// (point 6 of decision 0067), so that no call fits both. A second generic overload of the
     /// name is reported too, at the later one, since the rule allows one generic among concrete
-    /// overloads and a call could not choose between two.
+    /// overloads and a call could not choose between two, unless they take different classes.
     pub(super) fn overlapping_overloads(&mut self, name: NodeId) {
         if self.signature.type_parameters.is_empty() {
             return;
@@ -314,6 +314,7 @@ impl<'db> Body<'db> {
                 && !first.type_parameters.is_empty()
                 && !self.separated_by_required_keywords(name, overload, first)
                 && !self.separated_by_literals(name, overload, first)
+                && !self.separated_by_classes(first)
             {
                 let message = format!(
                     "`{}` already has a generic overload, `{}`",
@@ -427,7 +428,7 @@ impl<'db> Body<'db> {
 
     /// The type of the argument `node`, checked without an expected type: `type[T]` for the name
     /// of a type, which is an error anywhere but at a parameter that takes one. A list written
-    /// out in whole numbers and floats is one of floats in any order, `[2, 50, 97.5]`, since no
+    /// out in whole numbers and floats is one of floats in any order, `[2, 50, x / 2]`, since no
     /// overload can take it as anything else.
     fn given_type(&mut self, node: NodeId) -> Type<'db> {
         if self.tree.kind(node) == SyntaxKind::Lambda {

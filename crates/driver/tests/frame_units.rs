@@ -63,7 +63,7 @@ const FRAMES_REPORTED: &str = r#"error: a column of a `DataFrame` cannot hold `Q
    |
 19 | def changes(stars: InOut[DataFrame[Star]], kinds: DataFrame[Kind], gap: DataFrame[Gap]):
    |                                                                                   ^^^ the field `d` would be such a column
-   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `Time`s or `SkyCoord`s, which may not
+   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `datetime`s, `timedelta`s, `Time`s or `SkyCoord`s, which may not
 
 error: expected `Quantity[Array[f64, 1], pc]`, found `Array[f64, 1]`
   --> main.byn:20:15
@@ -167,12 +167,14 @@ class Wave(Struct):
 def reads(names: dict[str, str]) -> Raises[None, OSError | ValueError]:
     a = Table.read("a.ecsv")
     b: DataFrame[Star] = Table.read()
-    c: DataFrame[Star] = Table.read("a.ecsv", hdu=1)
+    c: DataFrame[Star] = Table.read("a.ecsv", memmap=True)
     d: DataFrame[Star] = Table.read("a.ecsv", columns={"colour": "B-V"})
     e: DataFrame[Star] = Table.read("a.ecsv", columns=names)
     f: DataFrame[Star] = Table.read("a.ecsv", columns={"d": "x", "d": "y"})
     g: DataFrame[Wave] = Table.read("a.ecsv")
     h: DataFrame[Star] = Table.read(3, format=1)
+    i: DataFrame[Star] = Table.read("a.fits", hdu=2.5)
+    j: DataFrame[Star] = Table.read("a.vot", table_id="far", hdu=1)
 
 
 def writes(stars: DataFrame[Star]) -> Raises[None, OSError | ValueError]:
@@ -200,12 +202,12 @@ error: `Table.read` takes the path of the file
    |                          ^^^^^^^^^^^^ wrong arguments
    = note: for example `stars: DataFrame[Star] = Table.read("stars.ecsv")`
 
-error: `Table.read` does not take `hdu`
+error: `Table.read` does not take `memmap`
   --> main.byn:17:47
    |
-17 |     c: DataFrame[Star] = Table.read("a.ecsv", hdu=1)
-   |                                               ^^^ not a keyword it has
-   = note: it takes the path, `format=`, `columns=` and `readme=`
+17 |     c: DataFrame[Star] = Table.read("a.ecsv", memmap=True)
+   |                                               ^^^^^^ not a keyword it has
+   = note: it takes the path, `format=`, `columns=`, `readme=`, `hdu=` and `table_id=`
 
 error: `DataFrame[Star]` has no column `colour`
   --> main.byn:18:56
@@ -246,43 +248,57 @@ error: expected `str`, found `i64`
 22 |     h: DataFrame[Star] = Table.read(3, format=1)
    |                                               ^ `format` is `str`
 
-error: `Table.write` takes the frame, then the path of the file
-  --> main.byn:26:5
+error: `hdu` is a number or a name, found `f64`
+  --> main.byn:23:51
    |
-26 |     Table.write(stars)
+23 |     i: DataFrame[Star] = Table.read("a.fits", hdu=2.5)
+   |                                                   ^^^ not an `int` or a `str`
+   = note: for example `hdu=2`, the first HDU being 0, or `hdu="STARS"`
+
+error: `hdu` and `table_id` are not given together
+  --> main.byn:24:62
+   |
+24 |     j: DataFrame[Star] = Table.read("a.vot", table_id="far", hdu=1)
+   |                                                              ^^^ a second choice of the table
+   = note: `hdu=` chooses a table of a FITS file, and `table_id=` one of a VOTable
+
+error: `Table.write` takes the frame, then the path of the file
+  --> main.byn:28:5
+   |
+28 |     Table.write(stars)
    |     ^^^^^^^^^^^^^^^^^^ wrong arguments
    = note: for example `Table.write(stars, "stars.ecsv", overwrite=True)`
 
 error: `Table.write` writes a `DataFrame`, found `list[f64]`
-  --> main.byn:27:17
+  --> main.byn:29:17
    |
-27 |     Table.write([1.0], "a.ecsv")
+29 |     Table.write([1.0], "a.ecsv")
    |                 ^^^^^ not a `DataFrame`
 
 error: expected `bool`, found `str`
-  --> main.byn:28:44
+  --> main.byn:30:44
    |
-28 |     Table.write(stars, "a.ecsv", overwrite="yes", delimiter=",")
+30 |     Table.write(stars, "a.ecsv", overwrite="yes", delimiter=",")
    |                                            ^^^^^ `overwrite` is `bool`
 
 error: `Table.write` does not take `delimiter`
-  --> main.byn:28:51
+  --> main.byn:30:51
    |
-28 |     Table.write(stars, "a.ecsv", overwrite="yes", delimiter=",")
+30 |     Table.write(stars, "a.ecsv", overwrite="yes", delimiter=",")
    |                                                   ^^^^^^^^^ not a keyword it has
    = note: it takes the frame, the path, `format=`, `overwrite=` and `columns=`
 
 error: `Table.write` can fail with `OSError`, which is not handled here
-  --> main.byn:32:5
+  --> main.byn:34:5
    |
-32 |     Table.write(stars, "a.ecsv")
+34 |     Table.write(stars, "a.ecsv")
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
    = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
 
 error: `Table.write` can fail with `ValueError`, which is not handled here
-  --> main.byn:32:5
+  --> main.byn:34:5
    |
-32 |     Table.write(stars, "a.ecsv")
+34 |     Table.write(stars, "a.ecsv")
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
    = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#;
 

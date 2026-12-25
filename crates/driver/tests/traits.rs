@@ -478,3 +478,45 @@ error: `run` needs `T` to be a `Sub`, found `A | B`
    = note: a union has a trait when every member has it and no method of `Sub` takes or returns `Self` past its receiver; pass one member's type instead"
     );
 }
+
+/// A value called through its trait's `__call__` is changed by it when the receiver is `InOut`,
+/// so a read-only parameter is refused and so is a loop whose iterations all change it
+/// (issue #2903).
+#[test]
+fn a_call_that_changes_a_type_parameters_value_is_a_change() {
+    let program = "
+class Counts(Protocol):
+    def __call__(self: InOut[Self], k: i64) -> i64: ...
+
+
+def once[T: Counts](g: T) -> i64:
+    return g(1)
+
+
+def many[T: Counts](g: InOut[T]):
+    for i in prange(1000):
+        r = g(i)
+";
+    assert_eq!(
+        check(&[("main.byn", program)]),
+        "\
+error: `g` is a read-only parameter, so it cannot be changed
+ --> main.byn:6:12
+  |
+6 |     return g(1)
+  |            ^ changed here
+  = note: to change the caller's value, declare `g: InOut[T]`; to change a copy, start with `work = g.copy()`
+
+error: iterations of this parallel loop all write `g`
+  --> main.byn:11:13
+   |
+11 |         r = g(i)
+   |             ^ not a reduction
+  ::: main.byn:10:14
+   |
+10 |     for i in prange(1000):
+   |              ------------ iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop"
+    );
+}

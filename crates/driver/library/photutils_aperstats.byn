@@ -183,6 +183,27 @@ class ApertureStats(Struct):
         """The apertures at the places `at`, none measured again."""
         return ApertureStats(results_at(self.results, at), self.unit)
 
+    def copy(self) -> ApertureStats:
+        """The same statistics again, which share nothing with these."""
+        return self._at(Array(list(range(len(self)))))
+
+    @property
+    def properties(self) -> list[str]:
+        """The names of what there is for each aperture, in the order of the alphabet, without
+        `id`."""
+        return [
+            "bbox", "bbox_xmax", "bbox_xmin", "bbox_ymax", "bbox_ymin", "biweight_location",
+            "biweight_midvariance", "center_aper_area", "centroid", "covariance",
+            "covariance_eigvals", "covariance_xx", "covariance_xy", "covariance_yy",
+            "cutout_centroid", "data_cutout", "data_sum_cutout", "eccentricity", "ellipse_cxx",
+            "ellipse_cxy", "ellipse_cyy", "ellipticity", "elongation", "error_sum_cutout",
+            "flags", "fwhm", "gini", "mad_std", "max", "mean", "mean_err", "median",
+            "median_err", "min", "mode", "moments", "moments_central", "orientation",
+            "semimajor_axis", "semiminor_axis", "sky_centroid", "sky_centroid_icrs",
+            "sky_orientation", "std", "sum", "sum_aper_area", "sum_err", "var", "x_centroid",
+            "y_centroid",
+        ]
+
     def select_id(self, id_num: int) -> Raises[ApertureStats, ValueError]:
         """The statistics of the aperture whose `id` is `id_num` alone, as `select_ids`."""
         return self.select_ids([id_num])

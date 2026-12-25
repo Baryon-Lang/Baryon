@@ -14,6 +14,7 @@
 //! `a.round()` copies an `Array` and rounds each element in place; on a `Fixed` array it builds
 //! the new value from each element rounded, with one call per element, since a `Fixed` array is
 //! small and its length is known when compiling. `a.fill(value)` writes every element.
+//! `a.astype(dtype)` is in the `array_conversions` module.
 
 use crate::builder::Builder;
 use mir::{
@@ -68,8 +69,12 @@ impl<'db> Builder<'db> {
             ("isin", [array, values]) if !fixed => {
                 self.array_isin(place, (*array, *values), node);
             }
+            ("map", [array, changes]) if !fixed => self.array_map(place, (*array, *changes), node),
             ("replace", [array, rest @ ..]) if !fixed => {
                 self.array_replace(place, (*array, rest), node);
+            }
+            (method, [array]) if method.starts_with("weighted_") => {
+                self.column_weighted(place, method, *array, node);
             }
             (method, [array]) if method.starts_with("walk_") || method.starts_with("window_") => {
                 self.column_walk(place, method, *array, node);
@@ -288,35 +293,6 @@ impl<'db> Builder<'db> {
             });
         }
         let moved = self.take(Place::from(copy), ty);
-        self.assign(place, Rvalue::Use(moved), node);
-    }
-
-    /// `a.astype(dtype)` on an `Array`, into `place`: a new array of `a`'s lengths, then a loop
-    /// nest that converts each element as the call `dtype(x)` does (decision 0014), so a value
-    /// the new type cannot hold panics. The same type is a copy, as `NumPy` copies.
-    pub(crate) fn array_astype(&mut self, place: Place, array: NodeId, node: NodeId) {
-        let (from, to) = (self.ty(array), self.ty(node));
-        let target = self.element(to);
-        if self.element(from) == target {
-            return self.array_copy(place, array, node);
-        }
-        let source = self.borrow(array);
-        let lengths: Vec<Operand<'db>> = (0..self.rank(from))
-            .map(|dimension| self.length(&source, from, dimension, node))
-            .collect();
-        let result = self.temporary(to, node);
-        self.assign(
-            Place::from(result),
-            Rvalue::NewArray(to, lengths.clone()),
-            node,
-        );
-        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
-            let index = Projection::Index(indices.to_vec());
-            let value = Operand::Copy(source.clone().project(index.clone()));
-            let converted = Rvalue::Convert(value, target);
-            builder.assign(Place::from(result).project(index), converted, node);
-        });
-        let moved = self.take(Place::from(result), to);
         self.assign(place, Rvalue::Use(moved), node);
     }
 

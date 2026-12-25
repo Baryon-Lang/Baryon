@@ -9,6 +9,7 @@
 //! functions.
 
 use crate::builder::Builder;
+use crate::dates::Dated;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use crate::text_arrays::{BYTES, OFFSETS};
@@ -61,6 +62,9 @@ impl<'db> Builder<'db> {
                 return Place::from(shown);
             }
             return place;
+        }
+        if let Some(shown) = self.dated_text(&place, ty, node) {
+            return shown;
         }
         match self.frame_text(node, &place) {
             Some(text) => text,
@@ -152,6 +156,14 @@ impl<'db> Builder<'db> {
         let (function, types) = match *element.kind(self.db) {
             TypeKind::Optional(inner) => {
                 return self.optional_cells(&column, (inner, whole), made, node);
+            }
+            TypeKind::Struct(_) if let Some(dated) = self.dated(element) => {
+                let name = match dated {
+                    Dated::Moment => "moment_cells",
+                    Dated::Span => "span_cells",
+                };
+                let arguments = vec![column, whole.clone()];
+                return self.dated_call((name, Vec::new()), arguments, list, node);
             }
             TypeKind::Struct(_) => {
                 let arguments = vec![column, whole.clone()];
@@ -323,7 +335,7 @@ impl<'db> Builder<'db> {
     ) -> Option<Local> {
         let array = erase(self.db, column.array(self.db));
         let (function, types) = match column.element.kind(self.db) {
-            TypeKind::Struct(_) => {
+            TypeKind::Struct(_) if self.is_object(array) => {
                 return self.object_call(("taken", array), vec![from, rows], array, node);
             }
             TypeKind::Str => ("text_taken", Vec::new()),
@@ -462,8 +474,8 @@ impl<'db> Builder<'db> {
     /// the Parquet reader and writer, `<std>/frame_parquet.byn`, `<std>/frame_parquet_ahead.byn`,
     /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`,
     /// `<std>/sort_keys.byn`, `<std>/text_columns.byn`,
-    /// `<std>/text_repeats.byn` and, last,
-    /// `<std>/arrays.byn`. In that last file `argmax`, `argmin`, `cumsum`, `cumprod` and
+    /// `<std>/text_repeats.byn`, `<std>/arrays.byn` and, last, `<std>/frame_dates.byn`. In
+    /// `<std>/arrays.byn` `argmax`, `argmin`, `cumsum`, `cumprod` and
     /// `nonzero` are the array methods of those names, and `put_where` and `put_at` write an
     /// array to chosen elements. `None` when no file defines `name`. Costs one pass over the
     /// top-level statements of each file looked in.
@@ -475,6 +487,8 @@ impl<'db> Builder<'db> {
             "astrobaryon_table_ecsv_times",
             "astrobaryon_table_ecsv_positions",
             "astrobaryon_table_fits",
+            "astrobaryon_table_fits_hdus",
+            "astrobaryon_table_votable",
             "astrobaryon_table_fits_times",
             "astrobaryon_table_fits_positions",
             "astrobaryon_light_curves",
@@ -491,6 +505,9 @@ impl<'db> Builder<'db> {
             "frame_missing",
             "frame_numbers",
             "frame_outer",
+            "frame_group_parts",
+            "frame_bins",
+            "frame_maps",
             "frame_masks",
             "frame_order",
             "frame_distinct",
@@ -519,9 +536,11 @@ impl<'db> Builder<'db> {
             "frame_keys",
             "frame_sums",
             "frame_walks",
+            "frame_weights",
             "frame_whole",
             "frame_windows",
             "arrays",
+            "frame_dates",
         ]
         .into_iter()
         .find_map(|module| self.library_function(module, name))

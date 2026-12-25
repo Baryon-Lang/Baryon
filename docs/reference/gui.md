@@ -62,8 +62,11 @@ a turn that computes for a second leaves the buttons dead for a second.
 | `ui.button(label)` | `True` in the turn in which it was pressed |
 | `ui.check_box(label, on)` | Whether it is on now |
 | `ui.slider(label, value, low, high)` | The number it has now, always from `low` to `high` |
+| `ui.spin_box(label, value, low, high, step=1.0)` | The number it has now, typed or changed in steps, always from `low` to `high`. For an `int`, give it `int`s and it gives an `int`, right up to 15 digits |
 | `ui.text_field(label, value)` | The text it holds now |
 | `ui.list_box(label, rows, chosen)` | The place of the chosen row now, -1 for none; `rows` is a `list[str]` |
+| `ui.drop_down(label, rows, chosen)` | The same as `list_box` in one line: the rows open under it to choose another |
+| `ui.menu(label, rows)` | The place of the row in the turn in which it was chosen, -1 in every other; a button that opens rows of things to do |
 | `ui.picture(label, picture)` | The `Box` it was drawn in; `picture` is an `Array[u8, 3]`, and `label` says what it shows for a person who cannot see it |
 | `ui.canvas(label, picture, view)` | Nothing; shows a part of a large picture, which the person [scrolls and zooms](#large-pictures) |
 
@@ -81,13 +84,34 @@ if ui.button("Redo"):
 A button counts as pressed when the mouse is let go over it, so a person who pressed the wrong one
 can slide off it.
 
+### Menus
+
+A menu gives a number once, so what it does stands beside it:
+
+```python
+done = ui.menu("Edit", ["Undo", "Redo", "Clear"])
+if done == 0:
+    undo(history)
+elif done == 1:
+    redo(history)
+elif done == 2:
+    clear(picture)
+```
+
+While rows are open, the mouse and the keyboard are theirs: no other control answers, and
+`ui.events` leaves out what was for them. A press beside them only closes them. Rows that do not fit
+below their control open above it where there is more room, and scroll.
+
 ### The keyboard
 
 Tab goes to the next control and Shift+Tab to the one before; a blue line shows which one has the
 keyboard. Space or Enter presses a button or turns a check box. The arrow keys move a slider by a
-hundredth of its range, Home and End to its ends. In a text field, the arrow keys, Home, End,
+hundredth of its range, Home and End to its ends. In a spin box, up and down go a step, and what is
+typed counts at once: a number outside the range as the nearest one inside, and a text that is no
+number, such as `-`, not at all. In a text field, the arrow keys, Home, End,
 Backspace and Delete do what they do elsewhere. In a list, the arrow keys, Home and End choose a
-row.
+row. They do so in a drop-down list too, and Space or Enter opens its rows and those of a menu; there
+the arrow keys go to a row, Space or Enter chooses it, and Escape closes the rows.
 
 ### Controls with the same label
 
@@ -218,8 +242,33 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 `photo` stays sharp and `edited` is made from it each time, so moving the slider back takes the blur
 away again.
 
-[`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, with
-layers, a brush, undo, zooming and files to open and save.
+[`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, for
+pictures in layers. What it does to a picture is [`images.editing`](image-editing.md), and the program
+is the window around it:
+
+| Control | What it does |
+| --- | --- |
+| File: Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, with its layers |
+| File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP. Any other name saves what the window shows |
+| Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
+| Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent |
+| The colours | A click chooses one. The square beside them shows the one chosen |
+| The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a box or an ellipse by dragging from corner to corner, pick the colour under the mouse, or select what looks like it and hangs together with it |
+| Edit: Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
+| Edit: Invert selection, Soften selection | Select all that was not selected, or make the edge of the selection soft, more with a higher Filter strength |
+| Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down, Half size, Double size | Change the whole picture, every layer of it |
+| Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
+| Filter | Eleven filters for the chosen layer: Blur, Sharpen, Remove specks, Brighten, Darken, More contrast, More color, Grey, Negative, Edges and Tiles |
+| The Filter slider | How strong the next filter is, in percent. Grey and Negative have no strength |
+| Show this layer, Opacity, Blending | Whether and how strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below |
+
+Once a part of the picture is selected, a dashed line runs around it, and the brush, the eraser, Fill,
+Clear and the filters change that part alone. A click with a selecting tool ends the selection. The
+line is not saved, and selecting is not a step that Undo takes back.
+
+An `.xcf` file may hold more than the editor can show. It makes one plain layer of each group,
+applies the masks, has 8 bits for a colour, and leaves out saved channels, paths and guides. It then
+says "Opened as plain layers."; save such a picture under a new name to keep the file as it was.
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).
 
@@ -229,7 +278,7 @@ layers, a brush, undo, zooming and files to open and save.
   other character, such as Cyrillic or Chinese, shows as an empty box, though a text field holds it
   correctly.
 - A text field has no selection, copying or pasting yet.
-- No menus, spin boxes, colours of the program's own or controls that scroll apart from lists and
+- No menus inside menus, colours of the program's own or controls that scroll apart from lists and
   canvases yet.
 - A screen reader is not told about the controls yet. What it needs, each control's role, label,
   value, place and whether it has the keyboard, is in `ui.controls` after the controls were named.

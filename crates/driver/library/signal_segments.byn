@@ -7,6 +7,7 @@ THIRD-PARTY-NOTICES.md.
 
 from fft import fftfreq, rfft, rfftfreq
 from math import nan, sqrt
+from signal_lines import check_axis, each_line
 from signal_windows import get_window
 
 
@@ -53,9 +54,12 @@ def _without_trend(part: InOut[Array[f64, 1]], linear: bool):
         part[k] -= mean + slope * (f64(k) - middle)
 
 
-def detrend(data: Array[f64, 1], *, type: str = "linear", bp: int = 0) -> Array[f64, 1]:
+def detrend(
+    data: Array[f64, 1], axis: int = -1, type: str = "linear", bp: int = 0
+) -> Array[f64, 1]:
     """`data` without its trend, as `scipy.signal.detrend`: the line of least squares, or for `type`
     "constant" the mean. `bp` is a place where one line ends and another starts."""
+    check_axis(axis)
     result = data.copy()
     if type == "constant" or type == "c":
         _without_trend(result, False)
@@ -72,6 +76,13 @@ def detrend(data: Array[f64, 1], *, type: str = "linear", bp: int = 0) -> Array[
         return result
     _without_trend(result, True)
     return result
+
+
+def detrend(
+    data: Array[f64, 2], axis: int = -1, type: str = "linear", bp: int = 0
+) -> Array[f64, 2]:
+    """`detrend` of each row of `data`, or with `axis=0` of each column."""
+    return each_line(data, axis, lambda line: detrend(line, -1, type, bp))
 
 
 def cut(
@@ -155,7 +166,8 @@ def averaged(
     average: str,
 ) -> Array[complex128, 1]:
     """The average over all segments of the transform of `y` times the conjugate of that of `x`,
-    scaled to power."""
+    scaled to power. Panics for an `fs` that is not above 0."""
+    assert fs > 0.0, f"Sampling frequency fs={fs} must be positive!"
     n = max(len(x), len(y))
     first = x.copy()
     second = y.copy()

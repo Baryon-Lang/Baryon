@@ -21,7 +21,7 @@
 //! | [`RemoveDirectory`](PathMethod::RemoveDirectory), [`RemoveTree`](PathMethod::RemoveTree) | `baryon_rt_path_remove_directory(path, length, tree, error)`, `tree` for `rmtree` |
 //! | [`Copy`](PathMethod::Copy) | `baryon_rt_path_copy(source, length, destination, destination_length, what, error)` |
 //! | [`CurrentDirectory`](PathMethod::CurrentDirectory) | `baryon_rt_current_directory(out, error)` |
-//! | [`FileSize`](PathMethod::FileSize) | `baryon_rt_path_size(path, length, out, error)` |
+//! | [`FileFact`](PathMethod::FileFact) | `baryon_rt_path_fact(path, length, what, out, error)` |
 
 use crate::Unsupported;
 use crate::function::{Function, block_label};
@@ -69,7 +69,7 @@ impl<'db> Function<'_, '_, 'db> {
         let wrong = || Unsupported::new(format!("`{name}` with these arguments"));
         let texts = texts(method);
         let flags = match method {
-            PathMethod::MakeDirectories | PathMethod::Copy => 1,
+            PathMethod::MakeDirectories | PathMethod::Copy | PathMethod::FileFact => 1,
             PathMethod::MakePath => 2,
             _ => 0,
         };
@@ -119,20 +119,23 @@ impl<'db> Function<'_, '_, 'db> {
                 parameters.push(format!("i1 zeroext {tree}"));
                 ("baryon_rt_path_remove_directory", None)
             }
-            PathMethod::Copy => {
+            PathMethod::Copy | PathMethod::FileFact => {
                 let Argument::Owned(what) = &arguments[texts] else {
                     return Err(wrong());
                 };
-                let (what, _) = self.value(what)?;
-                parameters.push(format!("i64 {what}"));
-                ("baryon_rt_path_copy", None)
+                parameters.push(format!("i64 {}", self.value(what)?.0));
+                if method == PathMethod::Copy {
+                    ("baryon_rt_path_copy", None)
+                } else {
+                    parameters.push(format!("ptr {}", self.place(destination)?.0));
+                    ("baryon_rt_path_fact", None)
+                }
             }
-            PathMethod::CurrentDirectory | PathMethod::FileSize | PathMethod::ListEntries => {
+            PathMethod::CurrentDirectory | PathMethod::ListEntries => {
                 let (out, _) = self.place(destination)?;
                 parameters.push(format!("ptr {out}"));
                 let function = match method {
                     PathMethod::CurrentDirectory => "baryon_rt_current_directory",
-                    PathMethod::FileSize => "baryon_rt_path_size",
                     _ => "baryon_rt_path_entries",
                 };
                 (function, None)

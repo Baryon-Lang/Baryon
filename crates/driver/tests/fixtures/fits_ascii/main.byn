@@ -1,0 +1,71 @@
+"""Reads the ASCII tables that `record_ascii.py` writes, in the three ways (roadmap 4.2.5.11)."""
+
+from astrobaryon import units as u
+from astrobaryon.table import Table
+import fits
+
+
+class Star(Struct):
+    """A row of the table `STARS`, with the units and the types of its columns."""
+
+    NAME: str
+    GRADE: str
+    RA: Quantity[u.deg]
+    DE: Quantity[u.deg]
+    HD: i32
+    ID: int
+    FLUX: Quantity[u.Jy]
+    MASS: f64
+    TEMP: f64
+    N: i16 | None
+
+
+class Plain(Struct):
+    """A few of the columns, whole numbers in the widest type."""
+
+    N: int | None
+    ID: int
+    FLUX: f64 | None
+
+
+class One(Struct):
+    """The column of the other tables."""
+
+    A: int | None
+
+
+class Real(Struct):
+    """The column of the empty table."""
+
+    A: f64
+
+
+def refused(path: str, ext: int):
+    """Prints what reading the damaged table `ext` raises."""
+    try:
+        rows: DataFrame[One] = fits.getdata(path, ext)
+        print(len(rows))
+    except OSError as error:
+        print("OSError", error)
+    except ValueError as error:
+        print("ValueError", error)
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    """Prints the rows as `record_ascii.py` prints AstroPy's, then what a frame says besides."""
+    for path in ["ascii.fits", "ascii.fits.gz"]:
+        stars: DataFrame[Star] = Table.read(path)
+        for k in range(len(stars)):
+            place = f"{stars.RA.value[k]} {stars.DE.value[k]}"
+            print(stars.NAME[k], stars.GRADE[k], place, stars.HD[k], stars.ID[k])
+            print(stars.FLUX.value[k], stars.MASS[k], stars.TEMP[k])
+        file = fits.open(path)
+        short: DataFrame[One] = file[2].data
+        print([short.A[k] for k in range(len(short))])
+        last: DataFrame[Real] = fits.getdata(path, -1)
+        print(len(last))
+    plain: DataFrame[Plain] = fits.getdata("ascii.fits", 1)
+    print(plain)
+    print(Table.info("ascii.fits"))
+    for ext in [1, 2, 3]:
+        refused("damaged.fits", ext)

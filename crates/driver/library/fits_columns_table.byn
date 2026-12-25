@@ -196,7 +196,10 @@ def columns_told(
     rows = int_of(plain(value(cards, "NAXIS2")))
     columns: list[Column] = []
     offset = 0
-    for number in range(1, int_of(plain(value(cards, "TFIELDS"))) + 1):
+    fields = int_of(plain(value(cards, "TFIELDS")))
+    if fields < 0 or fields > 999:
+        raise ValueError(f"the card TFIELDS is {fields}, and a table has between 0 and 999 columns")
+    for number in range(1, fields + 1):
         column = Column()
         column.name = text(value(cards, f"TTYPE{number}"))
         column.unit = text(value(cards, f"TUNIT{number}"))

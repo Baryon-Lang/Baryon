@@ -1,0 +1,106 @@
+"""Photutils-Baryon's `pixel_to_sky_covariance` (roadmap 4.7.77), as Photutils 3.2.0's: how well a
+position is known on the sky, from how well its pixel is known. Public through `photutils.utils`.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, isnan
+
+from astrobaryon_wcs_wcs import WCS
+from photutils_skystats import sky_covariance
+
+ROUNDING: Final = 2.220446049250313e-13  # how far, in sums of variances, a matrix may be off
+
+
+def pixel_to_sky_covariance(
+    wcs: WCS, x: f64, y: f64, covariance: Array[f64, 2],
+) -> Raises[Array[f64, 2], ValueError]:
+    """The error covariance on the sky of the 0-based position `(x, y)`, square arcseconds, from
+    its error covariance in pixels, `[[xx, xy], [xy, yy]]`, square pixels. The rows and columns of
+    the result are longitude and latitude in the system's frame, and longitudes are angles on
+    the sky, `cos(latitude)` included, so the square roots of the diagonal are the two errors.
+
+    The matrix goes through the system's slope at the position, from half a pixel either side,
+    so the errors must be small beside the scale on which the distortion changes. NaN where a
+    number is not finite or `wcs` is not defined. Raises Photutils' `ValueError` for a matrix
+    of another shape, one that is not symmetric, or one no errors can have.
+
+    ```
+    covariance = Array([[0.01, 0.01], [0.01, 0.04]])  # 0.1 and 0.2 pixels, going together
+    on_sky = pixel_to_sky_covariance(wcs, 50.0, 50.0, covariance)
+    ```
+    """
+    found = pixel_to_sky_covariance(wcs, Array([x]), Array([y]), covariance)
+    single: Array[f64, 2] = Array.zeros((2, 2))
+    for i in range(2):
+        for j in range(2):
+            single[i, j] = found[0, i, j]
+    return single
+
+
+def pixel_to_sky_covariance(
+    wcs: WCS, x: Array[f64, 1], y: Array[f64, 1], covariance: Array[f64, 2],
+) -> Raises[Array[f64, 3], ValueError]:
+    """The error covariance on the sky of every position `(x[k], y[k])`, all with the one pixel
+    `covariance`."""
+    if covariance.shape[0] != 2 or covariance.shape[1] != 2:
+        raise ValueError(_shape_message())
+    every: Array[f64, 3] = Array.zeros((len(x), 2, 2))
+    for k in range(len(x)):
+        for i in range(2):
+            for j in range(2):
+                every[k, i, j] = covariance[i, j]
+    return pixel_to_sky_covariance(wcs, x, y, every)
+
+
+def pixel_to_sky_covariance(
+    wcs: WCS, x: Array[f64, 1], y: Array[f64, 1], covariance: Array[f64, 3],
+) -> Raises[Array[f64, 3], ValueError]:
+    """The error covariances on the sky, one 2 by 2 matrix for each position `(x[k], y[k])` and
+    its own pixel `covariance[k]`."""
+    if len(x) != len(y):
+        raise ValueError("x and y must have the same shape")
+    if covariance.shape[0] != len(x) or covariance.shape[1] != 2 or covariance.shape[2] != 2:
+        raise ValueError(_shape_message())
+    places: Array[f64, 2] = Array.zeros((len(x), 2))
+    for k in range(len(x)):
+        places[k, 0] = x[k]
+        places[k, 1] = y[k]
+        if isfinite(x[k]) and isfinite(y[k]):
+            _check(
+                covariance[k, 0, 0], covariance[k, 0, 1], covariance[k, 1, 0], covariance[k, 1, 1],
+            )
+    found = sky_covariance(wcs, places, covariance)
+    for k in range(len(x)):
+        # Rounding can leave a variance just below 0 where the two errors go wholly together.
+        for i in range(2):
+            if found[k, i, i] < 0.0:
+                found[k, i, i] = 0.0
+        shared = 0.5 * (found[k, 0, 1] + found[k, 1, 0])
+        found[k, 0, 1] = shared
+        found[k, 1, 0] = shared
+    return found
+
+
+def impossible(var_x: f64, var_y: f64, cov_xy: f64, rounding: f64) -> bool:
+    """Whether errors with the variances `var_x` and `var_y` cannot share `cov_xy`, as Photutils'
+    `is_invalid_xy_covariance`; `rounding` is the part of the variances' sum allowed. False for
+    NaN."""
+    return cov_xy * cov_xy > var_x * var_y + rounding * (var_x + var_y) ** 2
+
+
+def _check(xx: f64, xy: f64, yx: f64, yy: f64) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` for a matrix that is not a covariance; one with a NaN or an
+    infinite variance is let through, as its result is NaN."""
+    if not (isfinite(xx) and isfinite(yy)) or isnan(xy) or isnan(yx):
+        return
+    if abs(xy - yx) > ROUNDING * (abs(xx) + abs(yy)):
+        raise ValueError("covariance must be symmetric")
+    if xx < 0.0 or yy < 0.0 or impossible(xx, yy, xy, ROUNDING):
+        raise ValueError("covariance must be positive semidefinite")
+
+
+def _shape_message() -> str:
+    """Photutils' message for matrices of another shape."""
+    return "covariance must be broadcastable to the shape of x and y followed by (2, 2)"

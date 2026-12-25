@@ -1,0 +1,193 @@
+"""The `axes_contours` library file: the `Axes` methods that draw contour lines and write their
+levels on them, as matplotlib's `contour` and `clabel` do (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_contours.byn` is never hidden by it.
+"""
+
+from artist import Artist, Kind
+from axes_bars import AxesBars, axes_bars
+from colors import to_hex
+from contour import contour_levels, contour_set, counted, plane
+from contour_labels import LevelLabels, format_levels, percent_levels
+from math import inf, isfinite
+
+
+class ContourSet(Struct):
+    """The lines `contour` drew, as matplotlib's `ContourSet`, to give to `clabel`."""
+
+    levels: Array[f64, 1]  # the value of each line, rising
+    _first: int  # the place of the first one's artist among those of the axes
+
+
+class AxesContours(Struct):
+    """An `AxesBars` with contour lines. Make an empty one with `axes_contours()`."""
+
+    base: Embed[AxesBars]  # bars and stems, and all that `AxesMarks` holds
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
+        levels: Array[f64, 1] = Array.zeros(0), colors: str = "", cmap: str = "viridis",
+        linewidths: f64 = 1.5,
+    ) -> ContourSet:
+        """Draws the contour lines of `Z[i, j]`, given at `(x[j], y[i])`, as matplotlib's
+        `contour(x, y, Z)`: one line wherever `Z` crosses each of `levels`, or, when `levels` is
+        empty, at about seven levels matplotlib would choose. Lines are `linewidths` points wide
+        and colored by `cmap` from the first level to the last, or all in `colors`, and then a
+        line at a negative level is dashed. The range shown fits the grid exactly. Returns the
+        levels, for `clabel`.
+
+        Panics when `x` or `y` does not match `Z`'s columns or rows, or the levels do not rise,
+        where matplotlib raises `TypeError` or `ValueError`.
+        """
+        across, up = plane(x, y, Z)
+        return self.contour(across, up, Z, levels, colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: Array[f64, 1] = Array.zeros(0), colors: str = "", cmap: str = "viridis",
+        linewidths: f64 = 1.5,
+    ) -> ContourSet:
+        """`contour` of `Z[i, j]` at `(x[i, j], y[i, j])`, as `Array.meshgrid` makes them or on any
+        other grid of four-sided cells, such as one in polar coordinates."""
+        hue = "" if colors == "" else to_hex(colors)
+        chosen = levels.copy() if len(levels) > 0 else Array(contour_levels(Z))
+        first = len(self.artists)
+        contour_set(x, y, Z, chosen, False, hue, cmap, linewidths, 1.0, self.artists)
+        return ContourSet(chosen, first)
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: int,
+        colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> ContourSet:
+        """`contour` at no more than about `levels` levels, which matplotlib would choose."""
+        chosen = Array(contour_levels(Z, levels))
+        return self.contour(x, y, Z, chosen, colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2], levels: int,
+        colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> ContourSet:
+        """`contour` on a grid at no more than about `levels` levels."""
+        chosen = Array(contour_levels(Z, levels))
+        return self.contour(x, y, Z, chosen, colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], Z: Array[f64, 2], levels: Array[f64, 1] = Array.zeros(0),
+        colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> ContourSet:
+        """`contour` of `Z[i, j]` at x = `j` and y = `i`, as matplotlib's `contour(Z)`."""
+        x, y = counted(Z)
+        return self.contour(x, y, Z, levels, colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: list[f64],
+        colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> ContourSet:
+        """`contour` at the levels of a list."""
+        return self.contour(x, y, Z, Array(levels), colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: list[f64], colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> ContourSet:
+        """`contour` on a grid at the levels of a list."""
+        return self.contour(x, y, Z, Array(levels), colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], Z: Array[f64, 2], levels: list[f64], colors: str = "",
+        cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> ContourSet:
+        """`contour(Z)` at the levels of a list, `ax.contour(image, levels=[50, 100, 200])`."""
+        return self.contour(Z, Array(levels), colors, cmap, linewidths)
+
+    def clabel(
+        self: InOut[Self], CS: ContourSet, levels: Array[f64, 1] = Array.zeros(0), *,
+        fontsize: f64 = 10.0, inline: bool = True, inline_spacing: f64 = 5.0, colors: str = "",
+        fmt: str = "",
+    ) -> None:
+        """Writes its level on each line of `CS`, what `contour` returned, turned along the line, as
+        matplotlib's `clabel(CS)`: on the straightest stretch of every line that is long enough, not
+        too near another label. `levels` picks some of `CS.levels`. The line is broken under a
+        label, with `inline_spacing` hundredths of an inch to spare on each side, unless `inline` is
+        `False`. Labels are in the line's color, or in `colors`.
+
+        `fmt` writes the level as Python's `%` does, `"%.1f"` or `"%d km/s"`, or is a function from
+        a level to its text; without it a level has the decimals that tell the levels apart.
+
+        Panics when a level is not one of `CS`'s, `CS` is not from this axes, or `fmt` is not a
+        format, where matplotlib raises `ValueError` or `TypeError`."""
+        chosen = _chosen(CS, levels)
+        names = format_levels(chosen) if fmt == "" else percent_levels(fmt, chosen)
+        self._label(CS, chosen, names, fontsize, inline, inline_spacing, colors)
+
+    def clabel(
+        self: InOut[Self], CS: ContourSet, levels: Array[f64, 1] = Array.zeros(0), *,
+        fmt: Callable[[f64], str], fontsize: f64 = 10.0, inline: bool = True,
+        inline_spacing: f64 = 5.0, colors: str = "",
+    ) -> None:
+        """`clabel` with the text `fmt` returns for each level."""
+        chosen = _chosen(CS, levels)
+        names = [fmt(level) for level in chosen]
+        self._label(CS, chosen, names, fontsize, inline, inline_spacing, colors)
+
+    def clabel(
+        self: InOut[Self], CS: ContourSet, levels: list[f64], *, fontsize: f64 = 10.0,
+        inline: bool = True, inline_spacing: f64 = 5.0, colors: str = "", fmt: str = "",
+    ) -> None:
+        """The same for the levels of a list."""
+        self.clabel(
+            CS, Array(levels), fontsize=fontsize, inline=inline, inline_spacing=inline_spacing,
+            colors=colors, fmt=fmt,
+        )
+
+    def clabel(
+        self: InOut[Self], CS: ContourSet, levels: list[f64], *, fmt: Callable[[f64], str],
+        fontsize: f64 = 10.0, inline: bool = True, inline_spacing: f64 = 5.0, colors: str = "",
+    ) -> None:
+        """The same for the levels of a list."""
+        self.clabel(
+            CS, Array(levels), fontsize=fontsize, inline=inline, inline_spacing=inline_spacing,
+            colors=colors, fmt=fmt,
+        )
+
+    def _label(
+        self: InOut[Self], CS: ContourSet, levels: Array[f64, 1], names: list[str], size: f64,
+        inline: bool, spacing: f64, colors: str,
+    ) -> None:
+        """Has `names` written on the lines of `CS` at `levels`. The artist of a line stays, for the
+        range shown, but with no width, and the line is drawn with its labels."""
+        assert isfinite(size) and size > 0.0, f"fontsize ({size}) is not a size"
+        assert isfinite(spacing), f"inline_spacing ({spacing}) is not a length"
+        ours = CS._first + len(CS.levels) <= len(self.artists)
+        for k in range(len(CS.levels)):
+            ours = ours and self.artists[CS._first + k].kind == Kind.CONTOUR
+        assert ours, "clabel needs what contour returned on the same axes"
+        lines: list[Artist] = []
+        texts: list[str] = []
+        for k in range(len(CS.levels)):
+            for m in range(len(levels)):
+                if levels[m] == CS.levels[k]:
+                    place = CS._first + k
+                    lines.append(self.artists[place].copy())
+                    texts.append(names[m].copy())
+                    self.artists[place].linewidth = 0.0
+        hue = "" if colors == "" else to_hex(colors)
+        self._extras.append(LevelLabels(lines, texts, size, hue, spacing if inline else -inf))
+
+
+def _chosen(CS: ContourSet, levels: Array[f64, 1]) -> Array[f64, 1]:
+    """`levels`, or all of `CS`'s when it is empty. Panics on one that is not one of those."""
+    if len(levels) == 0:
+        return CS.levels.copy()
+    for level in levels:
+        known = False
+        for other in CS.levels:
+            known = known or other == level
+        assert known, f"Specified levels {levels} don't match available levels {CS.levels}"
+    return levels.copy()
+
+
+def axes_contours() -> AxesContours:
+    """An `AxesContours` with nothing drawn."""
+    return AxesContours(axes_bars())

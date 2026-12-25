@@ -27,7 +27,8 @@ use types::{FormatSpec, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The display `{k: v, ...}` into `place`: the empty `dict`, then each entry set in order,
-    /// so a key written twice keeps its first place and its last value, as in Python.
+    /// so a key written twice keeps its first place and its last value, as in Python. `**other`
+    /// sets a copy of each entry of `other`.
     pub(crate) fn dict_display(&mut self, place: &Place, node: NodeId) {
         let ty = self.ty(node);
         self.assign(place.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
@@ -37,7 +38,10 @@ impl<'db> Builder<'db> {
                 self.tree.child(entry, Role::Key),
                 self.tree.child(entry, Role::Value),
             ) else {
-                self.unsupported(entry, "`**` in a dict display");
+                if let Some(other) = self.tree.child(entry, Role::Value) {
+                    let source = self.borrow(other);
+                    self.add_entries(place, &source, ty, entry);
+                }
                 continue;
             };
             if self.typed.is_cell_row(node) {
@@ -470,7 +474,7 @@ impl<'db> Builder<'db> {
 
     /// As [`Self::copied`], for an entry of any type with a copy: a list, a struct or another
     /// value that owns memory is copied whole, as `d.copy()` copies it.
-    fn entry_copy(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Place {
+    pub(crate) fn entry_copy(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Place {
         if self.is_copy(ty) || matches!(ty.kind(self.db), TypeKind::Str) {
             return self.copied(source, ty, node);
         }

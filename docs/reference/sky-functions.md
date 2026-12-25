@@ -96,6 +96,36 @@ boundaries of the International Astronomical Union run along lines of right asce
 declination, and looked up in N. G. Roman's table of them, as AstroPy does. Names have AstroPy's
 spelling, `"Boötes"` with its accent.
 
+## Stokes parameters
+
+A radio cube often has a plane for each Stokes parameter of the polarization, numbered as the FITS
+standard does: 1 to 4 for I, Q, U and V, -1 to -4 for RR, LL, RL and LR, and -5 to -8 for XX, YY,
+XY and YX. `StokesCoord` takes the numbers or the letters, one or a list:
+
+```python
+from astrobaryon.coordinates import StokesCoord
+
+
+def main():
+    planes = StokesCoord([1, 2, 3, 4])
+    cube = Array.arange(8).reshape(4, 2)
+    print(planes)
+    print(planes.symbol, planes.value)
+    print(cube[planes == "Q"])
+    print(StokesCoord(-5).symbol)
+```
+
+```text
+StokesCoord(['I', 'Q', 'U', 'V'])
+['I', 'Q', 'U', 'V'] [1 2 3 4]
+[[2 3]]
+XX
+```
+
+`value` holds the numbers and `symbol` the letters, `"?"` for a number that stands for none.
+`planes == "Q"` is a mask, `planes[1]` one parameter, and letters that are not known raise
+`ValueError`. `StokesSymbol` holds letters and what they stand for.
+
 ## Matching in space
 
 `match_coordinates_sky` and `search_around_sky` compare directions ([Matching
@@ -122,6 +152,9 @@ parallel.
 | `match_coordinates_3d` and `search_around_3d` of positions with no distances work on a sphere of radius 1 | `ValueError`: use `match_coordinates_sky` and `search_around_sky` |
 | `match_coordinates_3d` keeps the k-d tree in the catalog, `storekdtree` | The tree is built on each call |
 | `uniform_spherical_random_surface` draws from NumPy's global generator | It draws from Baryon's `Philox`, with a `seed` of its own, so the points differ |
+| `StokesCoord([1.0, 2.0])`, and a parameter changed in place | Whole numbers, and a new `StokesCoord` |
+| `StokesCoord(...).symbol` is an array of text, `StokesCoord([])` prints an error | A `str` or a `list[str]`, and `StokesCoord([])` |
+| `custom_stokes_symbol_mapping` adds letters for a while | The FITS standard's twelve |
 | `golden_spiral_grid(-1)` gives no points | `ValueError` |
 | `rotation_matrix` of an array of angles | One angle |
 | `get_icrs_coordinates(name)` asks Sesame over the network | It looks the name up offline, in the catalogs given or the settings file's, as [`SkyCoord.from_name`](sky-coordinates.md) does |

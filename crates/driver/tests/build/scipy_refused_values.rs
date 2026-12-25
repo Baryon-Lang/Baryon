@@ -1,7 +1,8 @@
 //! Values `SciPy` refuses are refused here too, issue #2905: a NaN or an infinity in the numbers of
 //! `linprog`, `milp` and `nnls`, and negative limits and rates of the wrong length given to
 //! `odeint`. A comparison with NaN is never true, so a program that took one passed over that limit
-//! and reported success.
+//! and reported success. A sampling rate that is not above 0, second-order sections without six
+//! columns, a negative tolerance and an unknown name are refused too, issue #3217.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::process::Command;
@@ -155,4 +156,72 @@ def still(y: Array[f64, 1], t: f64, count: int) -> Array[f64, 1]:
 def main() -> Raises[None, ValueError]:
     count = int(sys.argv[1])
     print(odeint(still, Array.zeros(2), Array([0.0, 1.0]), args=(count,))[1, :])
+"#;
+
+/// Each case of [`ARGUMENTS`] stops with a panic that says what the argument must be, and the
+/// right calls give their answers.
+#[test]
+fn arguments_scipy_refuses_panic() {
+    let directory = package("refused-arguments", &[("main.byn", ARGUMENTS)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let sections = "sos array must be shape (n_sections, 6)";
+    for (case, message) in [
+        ("csd", "Sampling frequency fs=0.0 must be positive!"),
+        ("welch", "Sampling frequency fs=-2.0 must be positive!"),
+        ("freqz_sos", sections),
+        ("freqz_sos at", sections),
+        ("sosfilt_zi", sections),
+        ("sos2tf", sections),
+        ("sos2zpk", sections),
+        ("pinv", "atol and rtol values must be positive."),
+        (
+            "wilcoxon",
+            "zero_method must be 'wilcox', 'pratt' or 'zsplit'",
+        ),
+    ] {
+        let run = Command::new(&executable).arg(case).output().unwrap();
+        assert_eq!(run.status.code(), Some(101), "{case}");
+        let report = panic_report(&run);
+        let expected = format!("panic: assertion failed: {message}\n");
+        assert!(report.starts_with(&expected), "{case}: {report}");
+    }
+    let run = Command::new(&executable).arg("none").output().unwrap();
+    assert_eq!(stderr(&run), "");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "[0. 1. 2.]\n[0. 1. 2.]\n512\n1\n[[0. 0.]]\n[1. 0. 0.]\n1.0\n[[0.5]]\n0.25\n"
+    );
+}
+
+/// Calls each function with one wrong argument where the program's argument names it.
+const ARGUMENTS: &str = r#"import sys
+
+from linalg import LinAlgError, pinv
+from signal import csd, freqz_sos, sos2tf, sos2zpk, sosfilt_zi, welch
+from stats import wilcoxon
+
+
+def sections(name: str) -> Array[f64, 2]:
+    """A section that changes nothing, with a seventh column if the program was started with
+    `name`."""
+    sos = Array.zeros((1, 7 if sys.argv[1] == name else 6))
+    sos[0, 0] = 1.0
+    sos[0, 3] = 1.0
+    return sos
+
+
+def main() -> Raises[None, LinAlgError]:
+    asked = sys.argv[1].copy()
+    x = Array([1.0, 2.0, 4.0, 3.0])
+    print(csd(x, x, 0.0 if asked == "csd" else 4.0, nperseg=4)[0])
+    print(welch(x, -2.0 if asked == "welch" else 4.0, nperseg=4)[0])
+    print(len(freqz_sos(sections("freqz_sos"))[0]))
+    print(len(freqz_sos(sections("freqz_sos at"), Array([1.0]))[0]))
+    print(sosfilt_zi(sections("sosfilt_zi")))
+    print(sos2tf(sections("sos2tf"))[0])
+    print(sos2zpk(sections("sos2zpk"))[2])
+    print(pinv(Array([[2.0]]), rtol=-1.0 if asked == "pinv" else 0.0))
+    way = "no" if asked == "wilcoxon" else "pratt"
+    print(wilcoxon(Array([1.0, 2.0, 3.0]), zero_method=way).pvalue)
 "#;
