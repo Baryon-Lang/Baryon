@@ -29,6 +29,9 @@ each may carry new features as well as fixes.
   take 0.42 s on one core, where Photutils takes 0.47 s ([a mask of the
   sources](docs/reference/photutils-background.md#a-mask-of-the-sources-before-the-sky-is-known),
   roadmap 4.7.78).
+- `PillAperture` and `PillAnnulus`, rectangles with round ends, and `SkyPillAperture` and
+  `SkyPillAnnulus` measure the trails of satellites and asteroids, as in Photutils 3.2.0
+  ([apertures for trails](docs/reference/photutils-pill-apertures.md), roadmap 4.7.79).
 
 ### What may need a change in your program
 
