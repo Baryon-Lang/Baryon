@@ -1,7 +1,7 @@
 # NumPy's functions of arrays
 
 The functions a script in physics or data analysis reaches for beside arithmetic, under NumPy's
-names and with its results (roadmap 1.14.47). `np.roll(a, 1)` is `Array.roll(a, 1)`, as every NumPy
+names and with its results (roadmap 1.14.47 and 1.14.63). `np.roll(a, 1)` is `Array.roll(a, 1)`, as every NumPy
 function on [arrays](arrays.md) is called through `Array`. Each gives a new array, and costs one
 pass over it, unless the table says otherwise. `T` is any type of number, `complex128` included.
 
@@ -22,6 +22,13 @@ pass over it, unless the table says otherwise. `T` is any type of number, `compl
 | `Array.ptp(a)`, `Array.ptp(m, axis=k)` | The largest element less the smallest |
 | `Array.isclose(a, b, rtol, atol)`, `Array.allclose(a, b)` | Whether each pair, or every pair, differs by at most `atol + rtol * abs(b)`: `1e-8` and `1e-5` |
 | `Array.sign(x)`, `Array.sinc(x)`, `Array.angle(z, deg=True)` | -1, 0 or 1; `sin(pi * x) / (pi * x)`; the angle of a complex number |
+| `Array.maximum(a, b)`, `Array.minimum(a, b)` | The larger, or the smaller, number at each place, and NaN where either is NaN; `Array.fmax` and `Array.fmin` give the other number there |
+| `Array.nan_to_num(a, nan=0.0, posinf=x, neginf=y)` | A copy of `a` with 0 in place of NaN and the largest and smallest finite numbers in place of the infinities, or the numbers given |
+| `Array.isin(a, values, invert=True)` | Whether each element of `a` is among `values`, or with `invert` is not: a mask |
+| `Array.intersect1d(a, b)`, `Array.union1d(a, b)`, `Array.setdiff1d(a, b)`, `Array.setxor1d(a, b)` | The distinct numbers in both, in either, in `a` and not in `b`, and in only one, in rising order |
+| `Array.digitize(x, bins, right=True)` | The bin each number of `x` falls in: `i` where `bins[i - 1] <= x < bins[i]`, or with `right` where `bins[i - 1] < x <= bins[i]` |
+| `Array.convolve(a, v, mode)` | The sums of `a[i] * v[k - i]`: all of them, `"full"`, or `"same"` or `"valid"` |
+| `Array.correlate(a, v, mode)` | The sums of `a[k + i] * v[i]`, with the conjugate of a complex `v`: `"valid"`, or `"same"` or `"full"` |
 | `Array.roots(p)` | Where the polynomial `p`, highest power first, is 0 |
 | `mask.mean()` | The part of an array of `bool`s that is `True` |
 
@@ -84,6 +91,41 @@ def main() -> None:
  [4 0 0]]
 ```
 
+## An example: a noisy measurement
+
+`convolve` with equal weights that add up to 1 is a running mean, and `mode="valid"` keeps the means
+that need no number past the ends. `isin` picks the days of a list, and `digitize` says between
+which two limits each number lies.
+
+```python
+from math import nan
+
+
+def main() -> None:
+    signal = Array([1.0, 5.0, nan, 2.0, 8.0, 3.0])
+    clean = Array.nan_to_num(signal)
+    print(Array.convolve(clean, Array.ones(3) / 3.0, mode="valid"))
+    print(Array.maximum(clean, 2.0))
+
+    day = Array([3, 4, 4, 5, 7, 9])
+    good = Array.isin(day, Array([4, 7, 8]))
+    print(clean[good], Array.setdiff1d(day, Array([4, 7, 8])))
+    print(Array.digitize(clean, Array([2.0, 4.0, 6.0])))
+```
+
+```text
+[2.         2.33333333 3.33333333 4.33333333]
+[2. 5. 2. 2. 8. 3.]
+[5. 0. 8.] [3 5 9]
+[0 2 0 1 3 1]
+```
+
+`isin` costs a sort of the values and about `log2` of their number for each element, or one look in
+a table when they are `int`s that lie close together, such as labels. The four functions of sets
+sort both arrays, unless `assume_unique=True` says that neither holds a number twice. `convolve` and
+`correlate` cost `len(a) * len(v)` products: for two long arrays
+[`fftconvolve`](signal-spectra.md) of `signal` costs far less.
+
 ## What differs from NumPy
 
 - `Array.roots` always gives complex numbers, since a type is known before the program runs; NumPy
@@ -100,5 +142,11 @@ def main() -> None:
 - `deg=` and `cov=` are written out as `True` or `False`, since they decide what the call gives.
 - What NumPy raises a `ValueError` for, such as too few points for a slope or a negative number in
   `bincount`, is a mistake in the program: it panics with NumPy's message.
+- What is given to `maximum`, `minimum`, `fmax`, `fmin`, `isin`, a function of sets, `digitize`,
+  `convolve` or `correlate` holds one type of number, where NumPy converts: write
+  `Array.maximum(counts.astype(f64), 2.5)` ([`astype`](array-ranges.md#converting-elements)). `isin` takes a
+  number, a line or a matrix and looks in a line; `return_indices` of `intersect1d` is not built.
+- The last bits of a float sum of `convolve` or `correlate` can differ from NumPy's, which depend on
+  the machine.
 - Not built yet: `roll` by several axes at once, `repeat` with a count for each element, `tile` and
   `repeat` of matrices.

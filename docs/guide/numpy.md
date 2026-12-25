@@ -253,6 +253,7 @@ checked 1 file(s): 1 error(s)
 | `m.cumsum(axis=1)`, `m.cumprod(axis=0)`, `c.cumsum(axis=2)` | the same |
 | `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |
 | `np.polyfit(x, y, deg)`, `np.polyval(p, x)` | `Array.polyfit(x, y, deg)`, `Array.polyval(p, x)` |
+| `np.maximum(a, 0.0)`, `np.isin(a, values)`, `np.convolve(a, v, "same")`, `np.nan_to_num(a)` | `Array.maximum(a, 0.0)`, `Array.isin(a, values)` and so on: [NumPy's functions of arrays](../reference/numpy-functions.md) |
 | `np.eye(n)`, `np.diag(v)`, `np.zeros_like(a)`, `np.outer(a, b)`, `np.roll(a, 1)`, `np.gradient(f, x)` | `Array.eye(n)`, `Array.diag(v)` and so on: [NumPy's functions of arrays](../reference/numpy-functions.md) |
 | `np.allclose(a, b)`, `np.sign(a)`, `np.angle(z)`, `np.roots(p)`, `np.bincount(k)` | `Array.allclose(a, b)`, `Array.sign(a)` and so on; `Array.roots` always gives complex numbers |
 | `np.linalg.solve`, `np.linalg.norm`, `np.fft.rfft` | `solve` and `norm` from `linalg`, `rfft` from `fft` |
