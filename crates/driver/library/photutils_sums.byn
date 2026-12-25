@@ -14,9 +14,11 @@ from photutils_boxfracs import Box, has_hole, strip_fractions, strip_rows
 from photutils_ellipse import ellipse_pixel_frac, elliptical_annulus_pixel_frac
 from photutils_geometry import circle_pixel_frac, circular_annulus_pixel_frac
 from photutils_photometry import CIRCLE, CIRCULAR_ANNULUS, ELLIPSE, MASKED_PIXELS, NO_OVERLAP
-from photutils_photometry import NO_PIXELS, POLYGON, RECTANGLE, RECTANGULAR_ANNULUS
+from photutils_photometry import NO_PIXELS, PILL, PILL_ANNULUS, POLYGON, RECTANGLE
+from photutils_photometry import RECTANGULAR_ANNULUS
 from photutils_photometry import NON_FINITE_DATA, NON_FINITE_ERROR, Grid, Shape
 from photutils_photometry import count_flags, pixel_frac, source_grid
+from photutils_pill import pill_columns, pill_pixel_frac
 from photutils_polygon import polygon_pixel_frac
 from photutils_rectangle import rect_pixel_frac
 
@@ -213,7 +215,16 @@ def _direct(
     bits = 0
     for iy in range(box.y0, box.y1):
         low = grid.gymin + float(iy - grid.iymin) * grid.dy
-        for ix in range(box.x0, box.x1):
+        first = box.x0
+        last = box.x1
+        if shape.code == PILL or shape.code == PILL_ANNULUS:
+            first, last = pill_columns(
+                shape.params, grid.gxmin + float(box.x0 - grid.ixmin) * grid.dx,
+                low + 0.5 * grid.dy, grid.dx, grid.pixel_radius, box.x1 - box.x0,
+            )
+            first += box.x0
+            last += box.x0
+        for ix in range(first, last):
             left = grid.gxmin + float(ix - grid.ixmin) * grid.dx
             frac = _fraction(shape.code, shape.params, grid, left, low, use_exact, subpixels)
             if frac <= 0.0:
@@ -263,6 +274,8 @@ def _fraction(
         return rect_pixel_frac(p, left, low, dx, dy, grid.pixel_radius, use_exact, subpixels)
     if code == POLYGON:
         return polygon_pixel_frac(p, left, low, dx, dy, grid.pixel_radius, use_exact, subpixels)
+    if code == PILL or code == PILL_ANNULUS:
+        return pill_pixel_frac(p, left, low, dx, dy, grid.pixel_radius, use_exact, subpixels)
     if code == CIRCULAR_ANNULUS:
         return circular_annulus_pixel_frac(
             left, low, dx, dy, grid.pixel_radius, p[0], p[1], use_exact, subpixels,

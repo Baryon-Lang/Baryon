@@ -389,6 +389,7 @@ mod photutils_indexing;
 mod photutils_model_images;
 mod photutils_nddata;
 mod photutils_own_functions;
+mod photutils_pills;
 mod photutils_polygons;
 mod photutils_profiles;
 mod photutils_psf;

@@ -52,7 +52,9 @@ Of what 3.2.0 adds, beside its renamed arguments, Baryon has:
   [`make_cutout_model`](photutils-psf.md#a-grid-of-models-and-a-cutout);
 - `photutils.utils`' [`pixel_to_sky_covariance`](photutils-utils.md#errors-of-positions-on-the-sky);
 - `photutils.background`'s `make_morans_i_map` and `make_morans_i_mask`,
-  [a mask of the sources](photutils-background.md#a-mask-of-the-sources-before-the-sky-is-known).
+  [a mask of the sources](photutils-background.md#a-mask-of-the-sources-before-the-sky-is-known);
+- `photutils.aperture`'s `PillAperture`, `PillAnnulus`, `SkyPillAperture` and `SkyPillAnnulus`,
+  [apertures for trails](photutils-pill-apertures.md).
 
 The rest comes with roadmap 4.7.66.
 
@@ -95,7 +97,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `EllipticalAnnulus` | Mapped | [`EllipticalAnnulus`](photutils-aperture.md) |
 | `EllipticalAperture` | Mapped | [`EllipticalAperture`](photutils-aperture.md) |
 | `EllipticalMaskMixin` | Not provided | A mixin giving `to_mask`: each elliptical aperture has its own `to_mask` |
-| `PixelAperture` | Mapped | A trait the seven pixel apertures have, for [functions that take any](photutils-aperture.md#several-apertures-at-once) |
+| `PixelAperture` | Mapped | A trait the nine pixel apertures have, for [functions that take any](photutils-aperture.md#several-apertures-at-once) |
 | `PixelPositions` | Not provided | A descriptor that checks positions: each aperture checks them in `__init__`, with Photutils' messages |
 | `PolygonAperture` | Mapped | [`PolygonAperture`](photutils-polygon-apertures.md) |
 | `PositiveScalar` | Not provided | A descriptor that checks a size: each aperture checks its sizes in `__init__`, with Photutils' messages |
@@ -105,7 +107,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `RectangularMaskMixin` | Not provided | A mixin giving `to_mask`: each rectangular aperture has its own `to_mask` |
 | `ScalarAngle` | Not provided | A descriptor that checks `theta`: an angle is a number of radians, taken as given |
 | `ScalarAngleOrValue` | Not provided | A descriptor that checks `theta`, as for `ScalarAngle` |
-| `SkyAperture` | Mapped | A trait the seven sky apertures have, as `PixelAperture` |
+| `SkyAperture` | Mapped | A trait the nine sky apertures have, as `PixelAperture` |
 | `SkyCircularAnnulus` | Mapped | [`SkyCircularAnnulus`](photutils-sky-apertures.md) |
 | `SkyCircularAperture` | Mapped | [`SkyCircularAperture`](photutils-sky-apertures.md) |
 | `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord`, of one position or many, or a list of them |
