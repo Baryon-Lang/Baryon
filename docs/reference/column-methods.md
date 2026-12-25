@@ -126,6 +126,42 @@ This prints:
 - `var` and `std` are those of a sample, and of the values alone with `bias=True`.
 - `times=`, weights by date, is not built, nor are weights inside groups.
 
+## Each value by a dict
+
+`a.map({"male": 0, "female": 1})` gives what a dict holds for each element, for codes and their
+names or prices:
+
+```python
+def main() -> None:
+    df = DataFrame({"symbol": Array(["AB", "CD", "EF", "AB"]), "lots": Array([3, 1, 2, 5])})
+    price = {"AB": 10.5, "CD": 4.0}
+    print(df["symbol"].map(price).fillna(0.0))
+    print(df.assign(price=df["symbol"].map(price)))
+```
+
+This prints:
+
+```text
+[10.5  4.   0.  10.5]
+  symbol  lots  price
+0     AB     3   10.5
+1     CD     1    4.0
+2     EF     2   <NA>
+3     AB     5   10.5
+```
+
+- **An element that is no key gives `None`**, so the result is always an array that
+  [may hold `None`](missing-values.md), here `Array[f64 | None, 1]`. pandas gives NaN, which makes
+  whole numbers floats; a [left join](dataframe-operations.md) gives `None` here for the same
+  reason. `fillna` puts a value there and gives a plain array.
+- The array holds `str`, whole numbers or `bool`s, and the dict's keys have the same type. The dict's
+  values are numbers, `bool`s or `str`. A `None` in the array stays `None`.
+- `map` does not take a function: `Array([f(x) for x in a])` calls one for each element.
+- **Cost:** one look for each element, in an array when the keys are whole numbers that lie close
+  together and in a dict otherwise, and one pass for the values. A million rows with 45 keys take 7 ms
+  for whole numbers and 60 for text, on a machine where pandas 3.1.2 takes 14 and 330; keys far
+  apart take 33 ms, where pandas takes 14.
+
 ## Inside each group
 
 After `df.groupby(keys)["column"]`, these give a column as long as the frame and in its order, for

@@ -104,6 +104,7 @@ mod class_aliases;
 mod class_items;
 mod classic;
 mod collections;
+mod column_maps;
 mod column_walks;
 mod column_weights;
 mod comparisons;

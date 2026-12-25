@@ -1593,6 +1593,10 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   of a million rows in 1,000 groups takes 9 ms on four cores, where pandas 3.1.2 takes 76
   ([Reductions as methods](docs/reference/dataframe-operations.md#reductions-as-methods), roadmap
   3.13.61).
+- `df["sex"].map({"male": 0, "female": 1})`: what a dict holds for each element of a column of
+  text, whole numbers or `bool`s. An element that is no key gives `None`, as a left join does, where
+  pandas gives NaN ([Each value by a dict](docs/reference/column-methods.md#each-value-by-a-dict),
+  roadmap 3.13.63).
 - `a.ewm(span=10).mean()`, and `sum`, `var` and `std`: pandas's reductions with weights that fall
   from row to row, by `span`, `com`, `halflife` or `alpha`, with `adjust`, `ignore_na`,
   `min_periods` and `bias`, and pandas's digits. A million rows take 8 ms, where pandas 3.1.2 takes 14

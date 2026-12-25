@@ -8,8 +8,11 @@
 use super::Body;
 use super::calls::Arguments;
 use super::relations;
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
+
+/// The hint for a function given to `map`.
+const FOR_FUNCTIONS: &str = "call a function for each element: `Array([f(x) for x in a])`";
 
 impl<'db> Body<'db> {
     /// The call `node` of the method `name` with `arguments` on an array of type `base`: an array
@@ -49,6 +52,14 @@ impl<'db> Body<'db> {
                     .error(node, message, "wrong arguments", Some(hint)),
             );
         };
+        // A lambda would be reported for its own types, which are not what is wrong here.
+        if self.tree.kind(values) == SyntaxKind::Lambda {
+            let message = "`map` of an array takes a dict, found a `lambda`";
+            return Some(
+                self.lowerer
+                    .error(values, message, "no dict", Some(FOR_FUNCTIONS)),
+            );
+        }
         let found = self.expression(values, None);
         if relations::is_unknown(self.db, found) {
             return Some(self.lowerer.unknown());
@@ -58,8 +69,10 @@ impl<'db> Body<'db> {
                 "`map` of an array takes a dict, found `{}`",
                 self.show(found)
             );
-            let hint = "call a function for each element: `Array([f(x) for x in a])`";
-            return Some(self.lowerer.error(values, &message, "no dict", Some(hint)));
+            return Some(
+                self.lowerer
+                    .error(values, &message, "no dict", Some(FOR_FUNCTIONS)),
+            );
         };
         if key != element {
             let message = format!(
