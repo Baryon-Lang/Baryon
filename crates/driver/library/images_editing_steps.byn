@@ -1,6 +1,6 @@
 """Internal file of the image library (roadmap 4.8.71): the steps that an `Editor` of
-`images.editing` can take back, how a layer shows, and the line around a selection. A program cannot
-import this file; `images.editing` re-exports `Look`.
+`images.editing` can take back, and how a layer shows. A program cannot import this file;
+`images.editing` re-exports `Look`.
 
 A step keeps what it takes to turn it back, and no more: the parts of a layer that a brush covered,
 the layer that was taken out, how a layer showed, or every layer before the picture was cut or
@@ -174,25 +174,3 @@ def put_together(
             parts.append(part)
     merged = merge_layers(parts, (right - left, bottom - top)).to_array(u8)
     flat[top:bottom, left:right, :] = merged[:, :, :3]
-
-
-def draw_outline(
-    shown: InOut[Array[u8, 3]], selected: Array[f32, 2], box: tuple[int, int, int, int]
-) -> None:
-    """Draws a dashed black and white line just inside the edge of what is `selected`, on the part
-    of the picture `shown` inside `box`, its left, top, right and bottom."""
-    left, top, right, bottom = box
-    rows, columns = selected.shape
-    wide = max(columns, rows) // 800 + 1  # still a line when all of a large picture is on a screen
-    for row in range(top, bottom):
-        for column in range(left, right):
-            if selected[row, column] < 0.5:
-                continue
-            inside = row >= wide and row + wide < rows
-            inside = inside and column >= wide and column + wide < columns
-            if inside and min(
-                selected[row - wide, column], selected[row + wide, column],
-                selected[row, column - wide], selected[row, column + wide],
-            ) >= 0.5:
-                continue
-            shown[row, column, :] = 255 if (row + column) // (4 * wide) % 2 == 0 else 0
