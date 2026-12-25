@@ -4,10 +4,11 @@
 //! columns hold the same values: an inner join. `how="left"`, `"right"` and `"outer"` also
 //! keep the rows of one frame or both that have no partner, and the other frame's columns
 //! then may hold `None`. `"left_anti"` and `"right_anti"` keep only such rows of one frame, and
-//! their columns are those of `"left"` and `"right"` (roadmap 3.13.64). Its columns are those of
-//! `left`, then those of `right` that are not keys; two columns left with one name are told apart
-//! as pandas tells them, with `_x` for the left one and `_y` for the right one, or with the two
-//! `suffixes=`. The keys are string literals, checked against both frames when compiling,
+//! their columns are those of `"left"` and `"right"` (roadmap 3.13.64). `"cross"` pairs every row
+//! of one with every row of the other and takes no key (roadmap 3.13.73). The result's columns are
+//! those of `left`, then those of `right` that are not keys; two columns left with one name are
+//! told apart as pandas tells them, with `_x` for the left one and `_y` for the right one, or
+//! with the two `suffixes=`. The keys are string literals, checked against both frames when compiling,
 //! and a key must have one type in both. `left_on=` and `right_on=` name a key that has two
 //! names ([`frame_join_keys`](super::frame_join_keys)); both of its columns are kept.
 
@@ -56,17 +57,24 @@ impl<'db> Body<'db> {
         let [on, left_on, right_on, suffixes, indicator] = written;
         let known = written.iter().flatten().count() + usize::from(how.is_some());
         // The keys are `on=`, or `left_on=` and `right_on=` together, never both forms.
+        let cross = how.is_some_and(|how| self.literal_text(how) == Some("cross"));
         let keyed = match (on, left_on, right_on) {
-            (Some(on), None, None) => Some((on, on)),
-            (None, Some(left_on), Some(right_on)) => Some((left_on, right_on)),
+            (None, None, None) if cross => Some(None),
+            (Some(on), None, None) if !cross => Some(Some((on, on))),
+            (None, Some(left_on), Some(right_on)) if !cross => Some(Some((left_on, right_on))),
             _ => None,
         };
-        let (&[other], Some((left_on, right_on)), true) = (
+        let (&[other], Some(keyed), true) = (
             arguments.positional.as_slice(),
             keyed,
             known == arguments.keywords.len(),
         ) else {
             self.untyped(arguments);
+            if cross && let Some(key) = on.or(left_on).or(right_on) {
+                let message = "`how=\"cross\"` pairs every row with every row, so it takes no key";
+                let hint = "leave the key out, or join on it with another `how`";
+                return Some(self.lowerer.error(key, message, "a key", Some(hint)));
+            }
             let hint = self.key_hint(base, arguments).unwrap_or_else(|| {
                 "for example `trades.merge(names, on=\"symbol\")` or `on=[\"symbol\", \"day\"]`; a \
                  key with two names is `left_on=` and `right_on=` together, in place of `on=`"
@@ -94,13 +102,18 @@ impl<'db> Body<'db> {
         let kind = self.join_kind(how);
         let ends = self.join_suffixes(suffixes);
         let marks = self.join_indicator(indicator);
-        let keys = self.join_keys([left_on, right_on], [base, right]);
+        let keys = match keyed {
+            Some((left_on, right_on)) => self.join_keys([left_on, right_on], [base, right]),
+            None => Some(Vec::new()),
+        };
         let (Some(kind), Some(ends), Some(marks), Some(keys)) = (kind, ends, marks, keys) else {
             return Some(self.lowerer.unknown());
         };
         let mut complete = true;
         for (name, other) in &keys {
-            if let Some(key) = left.iter().find(|column| column.name == *name) {
+            if let Some((_, right_on)) = keyed
+                && let Some(key) = left.iter().find(|column| column.name == *name)
+            {
                 complete &= self.joins(right_on, key, other, right);
             }
         }
@@ -273,14 +286,15 @@ impl<'db> Body<'db> {
     }
 
     /// The join `how`, the `how=` of a `merge`, asks for: the inner join when it is left
-    /// out. `None` after a report when it is not one of the six names, written as a string
+    /// out. `None` after a report when it is not one of the seven names, written as a string
     /// literal, since the result's type depends on it.
     fn join_kind(&mut self, how: Option<NodeId>) -> Option<Join> {
         let Some(how) = how else {
             return Some(Join::Inner);
         };
         match self.literal_text(how) {
-            Some("inner") => return Some(Join::Inner),
+            // A cross join has every pair, so no row is without a partner.
+            Some("inner" | "cross") => return Some(Join::Inner),
             // A row of an anti join has no partner, as some rows of a left or right join have none.
             Some("left" | "left_anti") => return Some(Join::Left),
             Some("right" | "right_anti") => return Some(Join::Right),
@@ -290,8 +304,8 @@ impl<'db> Body<'db> {
         self.expression(how, None);
         self.lowerer.error(
             how,
-            "`how` is `\"inner\"`, `\"left\"`, `\"right\"`, `\"outer\"`, `\"left_anti\"` or \
-             `\"right_anti\"`, written as a string literal",
+            "`how` is `\"inner\"`, `\"left\"`, `\"right\"`, `\"outer\"`, `\"left_anti\"`, \
+             `\"right_anti\"` or `\"cross\"`, written as a string literal",
             "not a join",
             Some("the result's type depends on it, so it must be known when compiling"),
         );
