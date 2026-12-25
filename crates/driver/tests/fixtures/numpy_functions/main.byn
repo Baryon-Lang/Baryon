@@ -260,6 +260,8 @@ def main() -> Raises[None, LinAlgError]:
     for third in Array.vsplit(f, 3):
         print(third)
     print(Array.tri(3), Array.tri(2, 4, 1, dtype=int), Array.tri(3, k=-1, dtype=bool))
+    print(Array.tri(0, 7, dtype=bool).shape, Array.tri(3, -1, dtype=bool).shape)
+    print(Array.tri(-2).shape)
     print(Array.vander(a), Array.vander(n[:3], 2), Array.vander(a, N=3, increasing=True))
     print(Array.rot90(m), Array.rot90(m, 2), Array.rot90(m, k=-1), Array.rot90(m > 5, 4))
     print(Array.hanning(6), Array.hamming(5), Array.hanning(1), Array.hanning(0))
