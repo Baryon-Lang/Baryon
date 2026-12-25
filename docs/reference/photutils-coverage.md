@@ -50,7 +50,9 @@ Of what 3.2.0 adds, beside its renamed arguments, Baryon has:
 - PSF photometry's [places on the sky](photutils-psf-photometry.md#stars-on-the-sky) and
   `position_err_covariance_xy`, and `GriddedPSFModel`'s
   [`make_cutout_model`](photutils-psf.md#a-grid-of-models-and-a-cutout);
-- `photutils.utils`' [`pixel_to_sky_covariance`](photutils-utils.md#errors-of-positions-on-the-sky).
+- `photutils.utils`' [`pixel_to_sky_covariance`](photutils-utils.md#errors-of-positions-on-the-sky);
+- `photutils.background`'s `make_morans_i_map` and `make_morans_i_mask`,
+  [a mask of the sources](photutils-background.md#a-mask-of-the-sources-before-the-sky-is-known).
 
 The rest comes with roadmap 4.7.66.
 

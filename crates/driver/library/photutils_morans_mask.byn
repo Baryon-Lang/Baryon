@@ -1,0 +1,294 @@
+"""`make_morans_i_mask` (roadmap 4.7.78): the sources of an image as the pixels whose
+surroundings are more alike than noise is, from Photutils 3.2.0's `background/morans_i.py`. The
+threshold is read off the lowest peak of the map's own values, the holes of what lies above it
+are filled, and an opening with a diamond takes away what is too narrow to be a source.
+
+Internal to the standard library: `photutils.background` re-exports the public name (decision
+0062). Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from math import floor, isfinite, sqrt
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from ndimage import label
+from photutils_morans import MAD_TO_STD, MoransMap, joined_mask, morans_map, sampled
+from photutils_nddata import AnyImage, image_parts
+from stats import median
+
+_MAX_STD_RATIO: Final = 4.0  # a scatter this many times that of noise means no sky was found
+_MIN_UNFLAGGED_FRACTION: Final = 0.01  # fewer pixels left than this, and the holes were too big
+
+
+class _Sky(Struct, Copy):
+    """The statistic of patches without a source."""
+
+    center: f64  # its typical value
+    deviation: f64  # its scatter
+
+
+def _middle(values: Array[f64, 1], start: int, stop: int) -> f64:
+    """The median of the sorted `values[start:stop]`."""
+    middle = (start + stop) // 2
+    if (stop - start) % 2 == 1:
+        return values[middle]
+    return 0.5 * (values[middle - 1] + values[middle])
+
+
+def _count_below(values: Array[f64, 1], limit: f64, equal: bool) -> int:
+    """How many of the sorted `values` are below `limit`, or with `equal` not above it."""
+    low = 0
+    high = len(values)
+    while low < high:
+        middle = (low + high) // 2
+        if values[middle] < limit or (equal and values[middle] == limit):
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def _half_sample_mode(values: Array[f64, 1], count: int) -> f64:
+    """Where the first `count` of the sorted `values` crowd most: the shortest stretch that holds
+    half of them, then the shortest half of that, until three or fewer are left (Bickel and
+    Fruehwirth 2006)."""
+    start = 0
+    left = count
+    while left > 3:
+        half = (left + 1) // 2
+        best = start
+        for k in range(start, start + left - half + 1):
+            if values[k + half - 1] - values[k] < values[best + half - 1] - values[best]:
+                best = k
+        start = best
+        left = half
+    return _middle(values, start, start + left)
+
+
+def _lower_deviation(values: Array[f64, 1], center: f64) -> f64:
+    """The scatter of the sorted `values` from those not above `center` alone, where no source
+    adds to it: their median distance from it, as a standard deviation."""
+    return MAD_TO_STD * (center - _middle(values, 0, _count_below(values, center, True)))
+
+
+def _sky(values: Array[f64, 1], size: int) -> _Sky:
+    """The statistic of the sky, from the sorted `values` of the map. Sources only raise it, so
+    the sky is its lowest peak."""
+    middle = _middle(values, 0, len(values))
+    center = _half_sample_mode(values, _count_below(values, middle, True))
+    deviation = _lower_deviation(values, center)
+    for _ in range(2):
+        start = _count_below(values, center - 3.0 * deviation, False)
+        stop = _count_below(values, center + 3.0 * deviation, True)
+        center = _middle(values, start, stop)
+        deviation = _lower_deviation(values, center)
+    if deviation > _MAX_STD_RATIO * 0.5 / f64(size):
+        warnings.warn(
+            "The background value of the Moran's I statistic could not be estimated, probably "
+            + "because nearly all of the patches contain sources or the background changes "
+            + "strongly across each patch. The source mask may be incomplete. Use the percent "
+            + "keyword or a smaller patch_size instead.", AstropyUserWarning,
+        )
+    return _Sky(center, deviation)
+
+
+def _percentile(values: Array[f64, 1], percent: f64) -> f32:
+    """The `percent` percentile of the sorted `values`, each a 32-bit number, in 32 bits as
+    NumPy takes it."""
+    place = f64(len(values) - 1) * (percent / 100.0)
+    below = int(floor(place))
+    if below >= len(values) - 1:
+        return f32(values[len(values) - 1])
+    part = place - f64(below)
+    low = f32(values[below])
+    high = f32(values[below + 1])
+    if part >= 0.5:
+        return high - (high - low) * f32(1.0 - part)
+    return low + (high - low) * f32(part)
+
+
+def _flagged(
+    map: MoransMap, measured: Array[bool, 2], n_sigma: f64, percent: f64 | None, size: int,
+) -> Array[bool, 2] | None:
+    """True where the map lies above its threshold, or None for a map without a value. A patch
+    cut by the edge or by masked pixels is noisier, so its threshold grows with the square root
+    of the pixels it lacks."""
+    values = sampled(map.statistic.astype(f64), measured)
+    if len(values) == 0:
+        return None
+    values.sort()
+    high = ~measured
+    rows = high.shape[0]
+    columns = high.shape[1]
+    if percent is not None:
+        threshold = _percentile(values, 100.0 - percent)
+        for i in prange(rows):
+            for j in range(columns):
+                high[i, j] = map.statistic[i, j] > threshold
+        return high
+    sky = _sky(values, size)
+    typical = f32(median(sampled(map.count.astype(f64), measured)))
+    spread = f32(n_sigma * sky.deviation)
+    center = f32(sky.center)
+    for i in prange(rows):
+        for j in range(columns):
+            high[i, j] = map.statistic[i, j] > sqrt(typical / map.count[i, j]) * spread + center
+    return high
+
+
+def _filled(mask: Array[bool, 2]) -> Raises[Array[bool, 2], RuntimeError]:
+    """`mask` with its holes filled: the groups of False pixels that do not reach the edge."""
+    labels, groups = label(~mask)
+    rows = mask.shape[0]
+    columns = mask.shape[1]
+    outside: Array[bool, 1] = Array.zeros(groups + 1) != 0.0
+    for j in range(columns):
+        outside[labels[0, j]] = True
+        outside[labels[rows - 1, j]] = True
+    for i in range(rows):
+        outside[labels[i, 0]] = True
+        outside[labels[i, columns - 1]] = True
+    outside[0] = False
+    filled = mask.copy()
+    for i in prange(rows):
+        for j in range(columns):
+            filled[i, j] = not outside[labels[i, j]]
+    return filled
+
+
+def _within(mask: Array[bool, 2], radius: int) -> Array[bool, 2]:
+    """True where a True pixel of `mask` lies within `radius` steps along rows and columns: the
+    mask grown by a diamond. Two walks down and up the columns and two along the rows count the
+    steps, so the cost does not depend on `radius`."""
+    rows = mask.shape[0]
+    columns = mask.shape[1]
+    far = i32(radius + 1)
+    steps: Array[i32, 2] = Array.zeros((rows, columns), dtype=i32)
+    for i in range(rows):
+        for j in range(columns):
+            before = steps[i - 1, j] if i > 0 else far
+            steps[i, j] = i32(0) if mask[i, j] else min(before + i32(1), far)
+    for i in range(rows - 2, -1, -1):
+        for j in range(columns):
+            steps[i, j] = min(steps[i, j], steps[i + 1, j] + i32(1))
+    near = mask.copy()
+    for i in prange(rows):
+        before = far
+        for j in range(columns):
+            before = min(steps[i, j], before + i32(1))
+            steps[i, j] = before
+        before = far
+        for j in range(columns - 1, -1, -1):
+            before = min(steps[i, j], before + i32(1))
+            near[i, j] = before < far
+    return near
+
+
+def _opened(
+    sources: Array[bool, 2], measured: Array[bool, 2], radius: int,
+) -> Array[bool, 2]:
+    """`sources` without what is narrower than a diamond of `radius`. Pixels off the image and
+    those without a statistic count as sources while it shrinks, so that a source beside them is
+    not worn away from that side."""
+    core = ~_within(~sources & measured, radius) & measured
+    return sources & _within(core, radius)
+
+
+def _count_true(mask: Array[bool, 2]) -> int:
+    """How many pixels of `mask` are True."""
+    count = 0
+    for i in prange(mask.shape[0]):
+        for j in range(mask.shape[1]):
+            count += 1 if mask[i, j] else 0
+    return count
+
+
+def _checked(n_sigma: f64, percent: f64 | None, opening: int | None) -> Raises[None, ValueError]:
+    """Refuses the numbers Photutils refuses, with its messages."""
+    if not (n_sigma > 0.0 and isfinite(n_sigma)):
+        raise ValueError(f"n_sigma must be a finite positive number, got {n_sigma!r}")
+    if percent is not None:
+        if not (percent > 0.0 and percent < 100.0):
+            raise ValueError(
+                f"percent must be a number in the range (0, 100), got {percent!r}"
+            )
+    if opening is not None:
+        if opening < 0:
+            raise ValueError(
+                f"opening_iterations must be a nonnegative integer, got {opening}"
+            )
+
+
+def _source_mask(
+    data: Array[f64, 2], size: int, n_sigma: f64, percent: f64 | None,
+    mask: Array[bool, 2] | None, weights: Array[f64, 2] | None, opening: int | None,
+) -> Raises[Array[bool, 2], ValueError | RuntimeError]:
+    """`make_morans_i_mask` once its first three numbers are checked."""
+    map = morans_map(data, size, mask, weights)
+    measured = map.statistic == map.statistic
+    flagged = _flagged(map, measured, n_sigma, percent, size)
+    if flagged is None:
+        if data.shape[0] > 0 and data.shape[1] > 0:
+            warnings.warn(
+                "None of the pixels has a value of the Moran's I statistic, so no pixels were "
+                + "flagged as sources. The statistic is undefined if all of the pixels are "
+                + "excluded, if the data are constant, or if the image is much smaller than the "
+                + "patch.", AstropyUserWarning,
+            )
+        return measured
+    sources = _filled(flagged)
+    most = (1.0 - _MIN_UNFLAGGED_FRACTION) * f64(_count_true(measured))
+    if f64(_count_true(flagged)) <= most and most < f64(_count_true(sources & measured)):
+        warnings.warn(
+            "Filling the holes in the flagged regions flagged nearly all of the image. The edges "
+            + "of a blank region that is filled with a constant value (e.g., zeros) were probably "
+            + "flagged, and they enclose the rest of the image. Exclude such regions with the "
+            + "mask keyword.", AstropyUserWarning,
+        )
+    radius = size // 2 - 2 if opening is None else opening
+    return _opened(sources, measured, radius) if radius > 0 else sources
+
+
+def make_morans_i_mask(
+    data: Array[f64, 2], *, patch_size: int = 21, n_sigma: f64 = 3.0,
+    percent: f64 | None = None, mask: Array[bool, 2] | None = None,
+    weights: Array[f64, 2] | None = None, opening_iterations: int | None = None,
+) -> Raises[Array[bool, 2], ValueError | RuntimeError]:
+    """The sources of an image before anything is known of its sky, as Photutils'
+    `make_morans_i_mask`: True where `make_morans_i_map` lies more than `n_sigma` deviations
+    above its value for the sky, or, with `percent`, at that percentage of the pixels, the
+    highest. Holes are then filled and what is narrower than about twice
+    `opening_iterations` pixels (`patch_size // 2 - 2` by default) is taken away.
+
+    ```python
+    from photutils.background import Background2D, make_morans_i_mask
+
+    sources = make_morans_i_mask(image)
+    bkg = Background2D(image, (50, 50), mask=sources, exclude_percentile=50.0)
+    ```
+
+    `mask` marks bad pixels, which are left out and not flagged unless flagged ones enclose them,
+    so give `Background2D` both: `mask=sources | bad`. Blank parts of a mosaic belong in it too,
+    because their edge would be flagged. `weights` are those of `make_morans_i_map`. Warns, with
+    Photutils' texts, when the sky's value cannot be told, when no pixel has a statistic, and
+    when filling the holes flags nearly the whole image. Raises `ValueError` for an `n_sigma` that
+    is not a finite number above 0, a `percent` not between 0 and 100, a negative
+    `opening_iterations`, and as `make_morans_i_map` does."""
+    _checked(n_sigma, percent, opening_iterations)
+    return _source_mask(data, patch_size, n_sigma, percent, mask, weights, opening_iterations)
+
+
+def make_morans_i_mask(
+    data: AnyImage, *, patch_size: int = 21, n_sigma: f64 = 3.0, percent: f64 | None = None,
+    mask: Array[bool, 2] | None = None, weights: Array[f64, 2] | None = None,
+    opening_iterations: int | None = None,
+) -> Raises[Array[bool, 2], ValueError | RuntimeError]:
+    """The same for an `NDData` or `CCDData`, whose own mask counts beside `mask`."""
+    _checked(n_sigma, percent, opening_iterations)
+    parts = image_parts(data, False)
+    left_out = joined_mask(parts.mask, mask)
+    return _source_mask(
+        parts.data, patch_size, n_sigma, percent, left_out, weights, opening_iterations,
+    )

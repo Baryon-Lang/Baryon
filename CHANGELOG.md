@@ -139,6 +139,11 @@ each may carry new features as well as fixes.
   of x and y. `GriddedPSFModel.make_cutout_model` fits a star in a cutout, and
   `photutils.utils.pixel_to_sky_covariance` carries any errors to the sky
   ([stars on the sky](docs/reference/photutils-psf-photometry.md#stars-on-the-sky), roadmap 4.7.77).
+- `make_morans_i_mask` of `photutils.background` masks the sources of an image before its sky or
+  noise is known, from how alike neighbouring pixels are, as Photutils 3.2.0 does. 4 million pixels
+  take 0.42 s on one core, where Photutils takes 0.47 s ([a mask of the
+  sources](docs/reference/photutils-background.md#a-mask-of-the-sources-before-the-sky-is-known),
+  roadmap 4.7.78).
 
 ## 1.0.0: programs that keep building
 
