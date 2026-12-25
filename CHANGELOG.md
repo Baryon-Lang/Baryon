@@ -1194,6 +1194,8 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 
 ### Python's modules
 
+- **`float(x)`, `int(x)` and `bool(x)` of a class** call its `__float__`, `__int__` or `__bool__`, as
+  in Python ([classes](docs/reference/class-indexing.md), roadmap 3.29.4).
 - **Regular expressions**: the [`re`](docs/reference/regular-expressions.md) module with Python's
   names, patterns and matches, written in Baryon. A pattern that breaks the rules stops the program
   with Python's message, and `re.try_compile` raises instead, for a pattern that a user types.

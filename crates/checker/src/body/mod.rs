@@ -43,6 +43,7 @@ mod calls;
 mod captures;
 mod cell_rows;
 mod choice_advice;
+mod class_conversions;
 mod class_functions;
 mod class_hints;
 mod class_items;
