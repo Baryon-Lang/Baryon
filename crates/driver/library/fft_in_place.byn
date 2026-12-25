@@ -1,0 +1,150 @@
+"""The transforms of the rows and of the columns of a matrix in one array (roadmap 3.10.28), for
+`fft`, `ifft`, `fft2` and `ifft2`. `fft_lines.byn` holds its results in groups instead, for the
+transforms whose lines are not the rows and columns of the matrix they return.
+
+One array, because new memory costs more than the arithmetic: the system clears each page of it
+when it is first written, which for 2,048 by 2,048 complex numbers took 28 ms on a 2.3 GHz Xeon,
+where all the butterflies take 17. So the matrix is copied once, and each group of lines goes from
+there into two small arrays, is transformed, and goes back to its place.
+
+The array has rank 3, so that each iteration of a parallel loop writes a block of its own: a group
+of rows at `[group, m, :]`, or of columns at `[:, group, m]`. `reshape` turns a new array from one
+into the other without a copy, but not a parameter, so the functions here own the array and return
+it. Passed as an `InOut` view it would be copied there and back.
+
+This file is internal (decision 0062).
+"""
+
+from fft_lines import LINES, NEAR, Plan, planned, transform_group
+from fft_long import transform
+
+
+def transform_2d(x: Array[complex128, 2], sign: f64) -> Array[complex128, 2]:
+    """The unscaled transform of each row of `x`, then of each column of the result. Either
+    length 0 panics, as NumPy raises, though a `(0, 0)` array has no line to transform. Holds one
+    array of the size of `x` beside it, and a little more when a side does not divide into groups,
+    which costs a second copy."""
+    rows, columns = x.shape
+    assert rows > 0 and columns > 0, "an FFT needs at least one point"
+    if rows == 1 or columns == 1:
+        return _alone(x, sign)
+    groups, lines = _groups(rows)
+    across, near = _groups(columns)
+    high = groups * lines
+    wide = across * near
+    held = _held(x, high, wide).reshape(groups, lines, wide)
+    done = _rows(held, planned(columns, sign), 1.0).reshape(high, across, near)
+    return _cut(_columns(done, planned(rows, sign), 1.0).reshape(high, wide), rows, columns)
+
+
+def transform_each_row(x: Array[complex128, 2], sign: f64, scale: f64) -> Array[complex128, 2]:
+    """The transform of each row of `x`, times `scale`."""
+    rows, columns = x.shape
+    if rows == 1:
+        return _alone(x, sign) * scale
+    plan = planned(columns, sign)
+    groups, lines = _groups(rows)
+    high = groups * lines
+    held = _held(x, high, columns).reshape(groups, lines, columns)
+    return _cut(_rows(held, plan, scale).reshape(high, columns), rows, columns)
+
+
+def transform_each_column(x: Array[complex128, 2], sign: f64, scale: f64) -> Array[complex128, 2]:
+    """The transform of each column of `x`, times `scale`."""
+    rows, columns = x.shape
+    if columns == 1:
+        return _alone(x, sign) * scale
+    plan = planned(rows, sign)
+    groups, lines = _groups(columns)
+    wide = groups * lines
+    held = _held(x, rows, wide).reshape(rows, groups, lines)
+    return _cut(_columns(held, plan, scale).reshape(rows, wide), rows, columns)
+
+
+def _alone(x: Array[complex128, 2], sign: f64) -> Array[complex128, 2]:
+    """The unscaled transform of the one row or the one column that `x` is. A long one takes every
+    core, which the groups of lines cannot give it."""
+    line = x[0, :].copy() if x.shape[0] == 1 else x[:, 0].copy()
+    return transform(line, sign).reshape(x.shape[0], x.shape[1])
+
+
+def _groups(count: int) -> tuple[int, int]:
+    """How many groups `count` lines make and how many lines each has, at most `LINES`: all in one
+    group when they fit, else at least half of `LINES`, with as few empty lines after the last as
+    can be, and none when `count` divides."""
+    if count <= LINES:
+        return 1, count
+    best = LINES
+    fewest = LINES
+    for lines in range(LINES, LINES // 2 - 1, -1):
+        empty = -count % lines
+        if empty < fewest:
+            best = lines
+            fewest = empty
+    return (count + fewest) // best, best
+
+
+def _held(x: Array[complex128, 2], high: int, wide: int) -> Array[complex128, 2]:
+    """A copy of `x` with `high` rows of `wide` entries, zeros after those of `x`."""
+    rows, columns = x.shape
+    if high == rows and wide == columns:
+        return x.copy()
+    held = Array.zeros((high, wide), complex128)
+    for i in prange(rows):
+        for j in range(columns):
+            held[i, j] = x[i, j]
+    return held
+
+
+def _cut(held: Owned[Array[complex128, 2]], rows: int, columns: int) -> Array[complex128, 2]:
+    """The first `rows` rows and `columns` columns of `held`, which is returned itself when it has
+    no more."""
+    if held.shape == (rows, columns):
+        return held
+    result = Array.zeros((rows, columns), complex128)
+    for i in prange(rows):
+        for j in range(columns):
+            result[i, j] = held[i, j]
+    return result
+
+
+def _rows(held: Owned[Array[complex128, 3]], plan: Plan, scale: f64) -> Array[complex128, 3]:
+    """Transforms the first `plan.n` entries of each row, line `m` of a group at `[group, m, :]`,
+    and multiplies them by `scale`."""
+    groups, lines, _ = held.shape
+    for group in prange(groups):
+        real = Array.zeros((plan.n, lines))
+        imag = Array.zeros((plan.n, lines))
+        for start in range(0, lines, NEAR):
+            stop = min(start + NEAR, lines)
+            for j in range(plan.n):
+                for m in range(start, stop):
+                    value = held[group, m, j]
+                    real[j, m] = value.real
+                    imag[j, m] = value.imag
+        real, imag = transform_group(plan, real, imag)
+        for start in range(0, lines, NEAR):
+            stop = min(start + NEAR, lines)
+            for k in range(plan.n):
+                for m in range(start, stop):
+                    held[group, m, k] = complex(real[k, m] * scale, imag[k, m] * scale)
+    return held
+
+
+def _columns(held: Owned[Array[complex128, 3]], plan: Plan, scale: f64) -> Array[complex128, 3]:
+    """Transforms the first `plan.n` entries of each column, line `m` of a group at
+    `[:, group, m]`, and multiplies them by `scale`."""
+    _, groups, lines = held.shape
+    for group in prange(groups):
+        real = Array.zeros((plan.n, lines))
+        imag = Array.zeros((plan.n, lines))
+        for i in range(plan.n):
+            for m in range(lines):
+                value = held[i, group, m]
+                real[i, m] = value.real
+                imag[i, m] = value.imag
+        real, imag = transform_group(plan, real, imag)
+        for k in range(plan.n):
+            for m in range(lines):
+                held[k, group, m] = complex(real[k, m] * scale, imag[k, m] * scale)
+    return held

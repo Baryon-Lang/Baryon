@@ -310,6 +310,9 @@ each may carry new features as well as fixes.
   of the keys already, with the same results: a `mean` of 300,000 rows, 300 names with 500 times
   each, takes 12 ms on one core, from 28, and 8 on four, from 16
   ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.72).
+- `fft`, `ifft`, `fft2` and `ifft2` of a large matrix take about half the time, with the same
+  results: `fft2` of 2,048 by 2,048 complex numbers takes 78 ms on one core, from 167, and 33 on
+  four, from 62 (roadmap 3.10.28).
 
 ### Added
 

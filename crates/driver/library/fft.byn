@@ -14,8 +14,9 @@ from fft_long import scaled, transform
 from fft_axes import fftn as fftn, ifftn as ifftn
 from fft_cosine import dct as dct, dctn as dctn, dst as dst, dstn as dstn
 from fft_cosine import idct as idct, idctn as idctn, idst as idst, idstn as idstn
+from fft_in_place import transform_2d
 from fft_lines import (
-    LINES, grouped_rows, transform_2d, transform_columns, transform_real_rows, transform_rows,
+    LINES, grouped_rows, transform_columns, transform_real_rows, transform_rows,
 )
 from fft_matrix import (
     check_axis, resized, turned_over, transformed_2d, transformed_lines,
@@ -81,7 +82,7 @@ def fft(
     norm: str | None = None,
 ) -> Array[complex128, 2]:
     """`fft` of every row of a matrix, or of every column with `axis=0`, as `numpy.fft.fft`
-    does: 32 lines at a time on every core, 1.5 times as fast as a call for each when large.
+    does: up to 32 lines at a time on every core, faster than a call for each.
 
     # Examples
 

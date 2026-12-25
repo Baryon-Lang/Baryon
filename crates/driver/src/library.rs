@@ -270,6 +270,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fft_axes",
     "fft_cosine",
     "fft_engine",
+    "fft_in_place",
     "fft_lines",
     "fft_long",
     "fft_matrix",
