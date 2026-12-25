@@ -136,6 +136,12 @@ each may carry new features as well as fixes.
   and `chi2_contingency` takes `lambda_=`, so `"log-likelihood"` is the G-test
   ([reference](docs/reference/statistical-tests.md#missing-values-and-samples-in-a-matrix), roadmap
   3.23.8).
+- **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
+  fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
+  three times as fast, 1000 rows in 0.28 s where the entry below has 0.78. The last digits of such
+  results, and of `eigvalsh` past 800 rows, differ from 0.5.0's, and a vector can come out with the
+  other sign; the errors are like LAPACK's
+  ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
 
 ### AstroBaryon
 
