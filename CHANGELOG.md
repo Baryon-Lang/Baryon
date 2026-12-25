@@ -5,202 +5,180 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
-## Unreleased
+## 1.0.0: programs that keep building
 
-Changes merged since 0.5.0. They become the notes of the next release.
+Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
+builds with 1.0.0 keeps building with every 1.x release. The release holds the language; its
+libraries, [AstroBaryon](docs/reference/astropy-transition.md) and
+[Photutils-Baryon](docs/reference/photutils-coverage.md) with AstroPy's and Photutils' names among
+them; a first image library and first windows, as previews; and [Baryon
+Basics](docs/guide/basics/README.md), a book for people who have never programmed, with Python
+beside every step. Please [open an issue](https://github.com/Baryon-Lang/Baryon/issues) for
+anything wrong, unclear or missing, with what `baryon --version` prints.
 
-### Changed
+**Build your release programs again on Linux.** A program built with `--release` on x86-64 by
+0.5.0 or an earlier release can give NaN from some call on, with no error, when it uses only some
+of three or more floats that a function returns, as `airy(x)[0]` in a loop does
+([#3127](https://github.com/Baryon-Lang/Baryon/issues/3127), under Fixed). Debug builds and Macs
+do not have the fault.
 
-- `LinearLSQFitter` fits a surface or a line to 1,000 points or more in about half the time: a
-  `Polynomial2D(2)` at a million points takes 0.21 s, where it took 0.37. **The last digits of such
-  a fit change once**, for closer ones: against exact solutions the typical error is a third of what
-  it was. Fits to fewer points keep every digit
-  ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.16).
+### What 1.0.0 promises
+
+- A program that builds with 1.0.0 builds with every 1.x release.
+- One exception: a fix for a memory-safety bug may refuse a program, when nothing less closes it.
+  The notes of that release say so, with the change to make.
+- The promise covers the names [the reference](docs/reference/README.md) describes. A name that
+  starts with an underscore, or a library field, function or module that no reference page lists,
+  may change in any release.
+- A union that a library defines may gain members, so end a `match` on one with `case _:`.
+- When a later release adds a module with the name of a file in your program, your file wins.
+- Previews may change in any release: the image library, loops on a GPU, and windows with their
+  controls (`window` and `gui`).
+
+[What 1.0.0 promises](docs/reference/README.md#what-100-promises) has the details.
+
+### Security
+
+- In 0.5.0 and earlier, on a Linux computer shared with other people, another user could replace
+  your program with theirs while `baryon run`, `test` or `build` was working, and it would run as
+  you. Update to 1.0.0. Until then, set a temporary folder of your own first: `mkdir -p -m 700
+  ~/tmp && export TMPDIR=~/tmp` (#3110).
+- A project from elsewhere could hang `baryon`, or write control codes to the terminal through its
+  error messages (#3120).
+- Writing a FITS or NetCDF file again changed its owner and could open a private file to others
+  (#3122).
+- Storing a variable or a group into an open NetCDF or HDF5 file, `ds.variables["temp"] = v`, read
+  memory that was never set. It is a compile error now (#3118).
+
+### License notices
+
+- 0.5.0 holds code that follows LAPACK, HDF5, h5py, zlib, miniz, Zstandard, bzip2, Expat, Python
+  and matplotlib and came without their license notices. 1.0.0 carries them, in
+  [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+- A program you build holds some of that code too, and 0.5.0's guide did not say so for all of it.
+  If you share a program built with 0.5.0, send 1.0.0's notices file with it. [Sharing a program
+  you built](docs/guide/sharing-programs.md) says which modules bring which notices.
+- Two pieces of code in the special functions were replaced for licensing reasons. Last digits can
+  differ.
+  - The core of the Bessel and Kelvin functions and the nodes of the Gauss rules, in 0.3.0 to
+    0.5.0, followed the book *Numerical Recipes*. The Bessel code is now ported from
+    Boost.Math, under the Boost Software License; the nodes come from `linalg`
+    ([#3202](https://github.com/Baryon-Lang/Baryon/pull/3202)).
+  - The part of `betainc` for two large shapes, in 0.4.0 to 0.5.0, followed Algorithm 708 of
+    ACM's collection, and 27 coefficients of `gammainc` for large shapes were those of
+    Algorithm 654. Both now use Temme's method, with coefficients worked out for Baryon
+    ([#3203](https://github.com/Baryon-Lang/Baryon/pull/3203)).
+
+### Platforms and install
+
+Linux on x86_64 with glibc 2.34 or newer, such as Ubuntu 22.04, Debian 12 or Red Hat Enterprise
+Linux 9, and `clang` 15 or newer; and macOS 13.5 or newer on Apple silicon. Download
+`baryon-1.0.0-x86_64-unknown-linux-gnu.tar.gz` or `baryon-1.0.0-aarch64-apple-darwin.tar.gz` as
+[Install Baryon](docs/guide/install.md) shows, or build from source with `cargo`. The VS Code
+extension, `baryon-1.0.0.vsix`, is attached to the release beside them. The Earth orientation
+table the release carries is made from the IERS data of 2026-12-22 ([Earth orientation
+data](docs/reference/earth-orientation.md)).
+
+### How much of AstroPy and Photutils is there
+
+- **AstroPy**: of the 919 public names of the fifteen subpackages AstroBaryon has started, 354 are
+  built, 216 are planned and 349 are left out with a reason, most of them base classes and parts
+  that a compiled language has no use for. So 62% of the names meant to be built are there; 0.5.0
+  had 36%, counted without `astropy.modeling` and `astropy.table`, and it is 62% without them too.
+  A table is a `DataFrame` with pandas's names. [The list](docs/reference/astropy-coverage.md)
+  goes through every name.
+- **Photutils**: 130 of its names are built, and the other 67 are left out, each with the reason
+  or what to use instead ([the list](docs/reference/photutils-coverage.md)).
+
+### Speed
+
+Against 0.5.0, with 414 programs, functions and loops timed on a shared 2.3 GHz Xeon, release
+builds. The middle case of each group took this share of 0.5.0's time:
+
+| Group | Cases | One core | Four cores |
+| --- | ---: | ---: | ---: |
+| Astronomy: sky positions, times, FITS, cosmology | 38 | 51% | 50% |
+| Photutils' measurements | 8 | 72% | 63% |
+| `groupby` | 15 | 59% | 23% |
+| Library functions | 13 | 58% | 46% |
+| Everyday code: text, lists, dicts, sorting | 40 | 70% | 66% |
+| Loops over numbers | 34 | 87% | 74% |
+| Whole programs of physics and data | 11 | 99% | 96% |
+| Sums of 8-, 16- and 32-bit integers | 36 | 156% | 157% |
+
+Slower than in 0.5.0:
+
+- Sums of small integers, up to 13 times for 8-bit ones: 0.5.0 added in the elements' own type and
+  could wrap round to a wrong number. They are as fast as NumPy's or faster.
+- `groupby`, `unique` and `drop_duplicates` on one core by floats that nearly all differ: up to
+  1.3 times in most cases, and 1.8 for `unique` of nearly sorted ones.
+- Small programs that use tables take longer to compile the first time, since more of the library
+  works on several cores. Large ones compile in about half the time with `--release`.
+- Smaller ones: `exp` in a loop on one core, 2 to 5%; `RegularGridInterpolator` called one point at
+  a time, 6.5% (one call on an array is faster); `gammainc` for a shape of 100,000, 10%;
+  `special.kv` at some arguments, 1 to 3 ns a call; `groupby` of two whole-number keys with 300,000
+  groups on one core, 10 to 15% (faster on four); and writing only a few places of a new large
+  array, about a third (filling it takes half the time).
+
+Against Python's libraries, on the same machine, slower and faster alike. Python's times leave out
+its imports, 1.5 to 1.9 s for the AstroPy programs:
+
+| Task | Python | Baryon, one core | Baryon, four cores |
+| --- | ---: | ---: | ---: |
+| A star catalog, from FITS file to FITS file | 3.69 s | 1.17 s | 0.72 s |
+| Matching two catalogs, with distances | 24.2 s | 8.65 s | 3.91 s |
+| A time series of a million rows, UTC to barycentric time | 1.06 s | 0.65 s | 0.36 s |
+| Photutils: the background of an image | 2.85 s | 2.09 s | 1.86 s |
+| Photutils: finding stars | 2.54 s | 1.00 s | 0.45 s |
+| Photutils: a catalog with every property | 0.95 s | 1.03 s | 0.39 s |
+| Photutils: the first properties of a catalog | 0.39 s | 0.76 s | 0.31 s |
+| Photutils: fitting a star's shape to stars | 2.84 s | 0.11 s | 0.09 s |
+
+| Task, on four cores | Python | Baryon |
+| --- | ---: | ---: |
+| pandas: `groupby` | 0.22 s | 0.01 s |
+| pandas: `sort_values` | 1.25 s | 0.36 s |
+| pandas: `merge` | 0.23 s | 0.14 s |
+| pandas: reading a CSV file | 0.35 s | 0.63 s, slower |
+| pandas: writing a CSV file | 39.3 s | 7.1 s |
+| AstroPy: a million positions from ICRS to Galactic | 0.20 s | 0.24 s, slower |
+| SciPy: an orbit with `RK45` | 5.94 s | 0.02 s |
+
+Of 20 special functions timed against SciPy, 16 are as fast or faster; `erfc`, `gamma`, `hyp2f1`
+and, on some machines, `ellipk` take 1.1 to 1.5 times as long.
+
+### What may need a change in your program
+
+Each of these built in 0.5.0. Of its 780 documentation examples and 1,421 test programs, 47 no
+longer build, each for a reason below. About 420 print something else, nearly all of them the text
+of an error, a note after a panic, or last digits.
+
+#### Builds as before and gives another number
+
+Nothing warns about these, so read them first.
+
+- **`orientation` and `sky_orientation` carry the unit `deg`** in `SourceCatalog`, `ApertureStats`
+  and what `data_properties` gives, as in Photutils. They were plain numbers of degrees, which an
+  aperture's `theta` took for radians, so `theta=catalog.orientation[0]` measured another ellipse
+  without an error. Now it is right as written. **`cos(catalog.orientation[0] * pi / 180)` still
+  builds and gives another number**, since `cos` turns degrees into radians itself. Where a
+  plain number is needed the compiler says so: add `.value`. The columns of `to_table()` stay plain
+  degrees ([page](docs/reference/photutils-catalog.md#an-aperture-of-a-sources-shape), roadmap
+  4.7.69).
+
+  ```python
+  angle = catalog.orientation[0] * pi / 180.0         # 0.5.0
+  angle = catalog.orientation[0].to(u.rad).value      # now
+  angle = catalog.orientation[0]                      # for an aperture, `sin` and `cos`
+  ```
 - **NaN counts as a missing number, as in pandas.** `isna`, `notna`, `dropna` and `fillna` take a
   `NaN` as they take a `None`, in a column of floats, a column that may hold `None`, a column with a
   unit and, for `dropna` and `fillna`, a whole `DataFrame`. `count`, `sum`, `mean`, `min`, `max`,
   `var` and `std` of a column that may hold `None` skip it. A program changes its result where such
   a column holds a `NaN`: `df.dropna()` now drops that row. Arithmetic, comparisons, reading one
   element and the totals of a plain array do not change. To drop only the `None`s, write
-  `df[Array([bid is not None for bid in df.bid])]`
-  ([`None` and `NaN`](docs/reference/missing-values.md#none-and-nan), roadmap 3.13.43).
-- Faster: `Array.sort`, `Array.unique` and `argsort` in a generic function, with the same results. A
-  million `f64`s sort in 49 ms on one core and 19 on four, where they took 117, and a million small
-  `i64`s in 9, where they took 85. `argsort` of a short array is faster too, five floats in a third
-  of the time ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.43).
-- Faster: `log`, `log2` and `log10` of an array or in a loop run eight at a time in a release build,
-  as `exp` does, with the same bits: 2.2 nanoseconds a number instead of 4.4 on a 2.3 GHz Xeon. The
-  magnitudes of a million fluxes, `-2.5 * log10(flux) + 25.0`, take 2.6 ms, where they took 4.9
-  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.44).
-- **Sixteen more functions of `special` are fitted formulas now**, all but `zetac`, `kl_div` and
-  `shichi` faster than SciPy's: `erfinv`, `erfcinv` and `dawsn` are 40 times faster than in 0.5.0,
-  `k0`, `k1`, `k0e`, `k1e` and `sici` 20 to 50 times, `wofz`, `kn`, `fresnel`, `spherical_yn` and
-  `spherical_jn` 8 to 14 times, and `shichi`, `kl_div` and `zetac` 1.5 to 3 times. Last bits differ
-  from 0.5.0's, within the same stated accuracy, and `wofz`, which strayed to 62 units in the last
-  place near |x| = 7.8, now keeps to its 16
-  ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap
-  3.18.47).
-- **The inverse functions of `special` reach their answer in fewer steps**: `stdtrit` is 10 times
-  faster, `betaincinv` 4, and `gammaincinv`, `gammainccinv`, `chdtri`, `fdtri` and `kolmogi` 3 to 4,
-  and all but `stdtrit` and `kolmogi` are level with SciPy's or faster. Last bits differ from 0.5.0's
-  ([How each is computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions),
-  roadmap 3.18.48 and 3.18.52).
-- Faster: photometry in circles and rings, with the same digits, since the arcs of an aperture's
-  edge pixels are worked out eight at a time. On one core `aperture_photometry` of 100,000 circles
-  of 4 pixels takes 0.21 s instead of 0.30, where Photutils takes 0.33. `ApertureStats` takes a
-  fifth to a quarter less time and a `SourceCatalog` with its half-light radii a sixth less. A loop
-  of `math.asin` runs eight iterations at once in a release build too, 4.7 nanoseconds an arcsine
-  instead of 8 to 10 (roadmap 4.7.48).
-- The error for a form the compiler cannot build yet says so in plain words, `the compiler cannot
-  handle ... yet`, and that it is a gap in the compiler, not a mistake in the program. It named
-  "lowering", "the LLVM backend" and a roadmap number (roadmap 0.8.31, [#2968](https://github.com/Baryon-Lang/Baryon/pull/2968)).
-- Comparing, sorting and looking up empty strings is up to 20 times as fast on processors with
-  AVX-512: `name == ""` takes 3.5 ns where it took 67, and sorting 200,000 short strings, half of
-  them empty, 4.3 ms where it took 35 (roadmap 2.41).
-- **Errors in a program written as Python show what to write here**: `if word:` gets
-  `len(word) > 0`, `while queue:` gets `len(queue) > 0`, a field that only `__init__` names gets the
-  line that declares it, and `Raises[None, OSError, ValueError]` gets
-  `Raises[None, OSError | ValueError]`. A function without a return type and a field no class
-  declares are reported once, not again at every use (roadmap 1.7.130).
-- **Builds of small programs are faster**, a fifth to a quarter for one that uses the library: 0.83 s
-  where a seven-line program with `SkyCoord` took 1.06, 0.32 s where the `find_stars` example took
-  0.44. The library's functions are compiled on every core at once, and `baryon check` no longer
-  looks for the lines of library files that a program does not use, 8 ms where a small program took
-  20 (roadmap 2.42).
-- **`@` of a large matrix and a vector runs on every core**, with the same bits: 3000 × 3000 `f64`s
-  take 1.3 ms on four cores, where they took 5.1
-  ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.19).
-- Faster: `Array.sort` and `argsort` of `f64`s and `i64`s go by the bits of the numbers, with the same
-  results. Four million random `f64`s sort in 0.10 seconds on one core and 0.04 on four, where they
-  took 0.23 and 0.09, and `argsort` takes 0.16 on one, where it took 0.21. Numbers of very different
-  sizes no longer take longer: 0.15 seconds where they took 0.58. A thousand
-  numbers that rise or fall already take a third of the time of a thousand in no order
-  ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.45 and 1.14.51).
-- `int(text)` takes less than half the time, with the same results: a million short numbers take 8 ms
-  on one core, where they took 19 in 0.5.0. `float(text)`, 11 to 16% slower since 0.5.0, is level
-  with it again (roadmap 2.43).
-- Faster: photometry in apertures of every shape, with the same digits. Against 0.5.0 on one core,
-  exact sums in ellipses of 4 pixels and more take a fifth to a half less time, sums by the pixels'
-  centres up to half less, and no combination of shape, size and method takes longer
-  ([times](bench/photutils/README.md#every-shape-size-and-method), roadmap 4.7.68).
-- The errors about who owns a value say why, and show the program's own line corrected: `a value has
-  one owner, so once it is moved ...; move a copy: nights.append(stars.copy())`. So do those for a
-  parameter that is only read, a list changed in its own loop, a kept slice, a sum started at `0`
-  and a list filled in a parallel loop. [Coming from Python](docs/guide/coming-from-python.md) shows
-  the ten that come first (roadmap 0.8.36, [#2995](https://github.com/Baryon-Lang/Baryon/pull/2995)).
-- Faster: leap seconds. `erfa.dat` takes 11 ns where it took 28 in 0.5.0, since the table is read
-  in place and no longer written out by each call. Reading many UTC times from text takes 13%
-  less time than in 0.5.0 on one core (roadmap 4.2.14.17).
-- **A very long function builds many times faster**: a `main` of 1,200 lines with thousands of sky
-  positions took 290 s in a debug build of the compiler and takes 27, and the program is the same
-  byte for byte. Each move and drop was looked up among all the values of the function
-  (roadmap 2.47).
-- Sorting more than 4,096 elements by a text, as `sorted(pairs)` of a text and a number or
-  `sorted(xs, key=f)` of a text key does, takes about half the time
-  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.140).
-- Faster: whatever reads the release's Earth orientation table, with the same values: it takes
-  0.5 ms where it took 8. `t.ut1`, `t.sidereal_time(...)`, `AltAz(obstime=t, location=site)` and
-  `get_body` read it at each use, so a script of a few altitudes runs in a third of the time
-  ([Earth orientation data](docs/reference/earth-orientation.md), roadmap 4.2.18.62).
-- Faster: a UTC time plus or minus many intervals, and the difference of UTC times, in a seventh of
-  the time and with the same digits: a million times one second apart take 0.42 s on one core,
-  where they took 2.8 ([Many times at once](docs/reference/astrobaryon-time.md#many-times-at-once),
-  roadmap 4.2.18.62).
-- Faster: text built piece by piece on every core. Threads that added to a text waited for each other
-  in the system's memory allocator; a text that has room for the piece now takes it without asking.
-  Adding a letter in a `prange` loop takes 3 ns where it took 19, and on one core 10 where it took
-  13. The `Time.isot` of 100,000 times takes 0.037 s on four cores, 0.071 in 0.5.0 (roadmap 2.50).
-- **A program that stops says what to do.** After the backtrace comes a line such as `note: the indices
-  go from 0 to 2`, or that `d.get(key)` gives `None` for a missing key. It covers indices, slices,
-  shapes, keys, integer overflow, conversions, division by zero and negative powers (roadmap
-  0.8.38, [#3065](https://github.com/Baryon-Lang/Baryon/pull/3065)).
-- Quotes and dashes copied from a web page or a word processor, a program saved as rich text, and a
-  file called `main.byn.txt` get an error that says what they are and what to do. `baryon run --help`
-  explains `baryon run` (roadmap 0.8.38, [#3065](https://github.com/Baryon-Lang/Baryon/pull/3065)).
-- Sorting a list that is in order already, that falls all the way or that has new elements at the
-  end, and sorting a short list, takes a half to a tenth of the time, for `sorted(pairs)` and with
-  `key=`. Comparing two tuples with a text in them reads the text once
-  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.144).
-- **An import of a name its module does not have is an error, used or not.** `from math import sqtr`
-  now says at the import that `math` has no `sqtr` and asks "did you mean `sqrt`?", as Python
-  refuses it; a program that never used the name built before. A misspelled name of one of the
-  program's own modules shows the nearest one too
-  ([Source files](docs/reference/syntax.md#source-files), roadmap 1.7.147).
-- A debug build of a program that uses tables compiles up to a sixth faster: the loops of
-  the library's tables are written once less, for a speed that mostly a release build can use. All
-  other functions run as fast as they did, and `groupby` and `sort` 5% slower in a debug build
-  (roadmap 2.52).
-- `ndimage.binary_dilation`, and the erosion, opening and closing built on it, look at a row of the
-  image at a time: growing a 1024 by 1024 mask twice takes 15 ms on four cores and 17 on one, where
-  it took 17 and 26. Results are the same (roadmap 3.22.10).
-- **`math.exp` and `math.sin` of an `f64` in a loop on a GPU**, with the bits the processor gives
-  ([Exactness](docs/reference/gpu.md#exactness), roadmap 4.5.8), and tables of constants in
-  `Fixed` arrays stored once on the card instead of in every iteration.
-- **Faster image tools.** On a photo of 24 megapixels, text and `equalize` take an eighth of the
-  time, a brush stroke, `dilate` and `erode` a fifth, `sobel` less than half, and a layer half on
-  one core. `sobel` can differ by one level where a result lay in the middle between two, and
-  `dilate` and `erode` where two neighbours are equally light.
-- **Faster grey, resizing and wide brushes.** On a photo of 24 megapixels, `convert("L")` takes a
-  sixth of the time, `resize` and `thumbnail` of an 8-bit picture between half and three quarters,
-  and a stroke of a round brush 600 pixels wide about half on one core. `paste` through a mask uses
-  all the cores. The pixels are the same.
-- Faster: `a.sum()` and `a.dot(b)` of floats, with the same bits: a thousand `f64`s add up in 0.15
-  microseconds on a 2.3 GHz Xeon, where they took 0.25, and their dot product takes 0.26, where it
-  took 0.48. `mean`, `var` and `std` gain with them, and the sum of a short vector, such as a
-  position, or the dot product of two takes 4 nanoseconds, where they took 5 and 6
-  ([The order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in), roadmap 2.54,
-  2.56).
-- **`@` of a matrix and a vector, on either side, is up to twice as fast**, with the same bits: it
-  reads four rows of the matrix together, and a large `v @ m` runs on every core as `m @ v` does
-  ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.23).
-- **`baryon run` starts an unchanged program at once**: it keeps the program it built in your cache
-  folder and builds again only when the source, the options, the compiler or the tools it uses have
-  changed. The second run of a small script takes 4 ms where it took 0.15 to 1.2 s. The folder holds
-  at most 512 MB and may be deleted at any time
-  ([The kept program](docs/reference/commands.md#the-kept-program), roadmap 2.40).
-- **An error that nobody catches names the lines it came through**, as Python's traceback does, down
-  to the first `raise`. Before, the program printed only `error: ValueError: ...` and left you to
-  find the place. `baryon run` and `baryon test` do this; a program built with `--release` runs the
-  same code as before and prints the error alone
-  ([Errors](docs/reference/errors.md#main); roadmap 0.8.37, [#3022](https://github.com/Baryon-Lang/Baryon/pull/3022)).
-- Faster: `df.sum()`, `df.mean()` and the other reductions of a whole `DataFrame`, for its columns
-  of numbers that may hold `None`. The sum of 8 million `f64 | None` takes 30 ms on four cores,
-  where it took 160 and pandas takes 28, and a table of 100 rows adds up in less than half the time.
-  The bits are the same, but for the median of an odd number of values whose middle one is above
-  9 × 10³⁰⁷, which was infinite and is that value now
-  ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column), roadmap
-  3.13.53).
-- Faster: `groupby` by a key of which many values are different, in tables of up to 200,000 rows,
-  with the same results. By whole numbers past 2⁵³, such as Gaia's source ids, larger tables gain
-  too: with 300,000 rows of 150,000 ids in order, a `mean` takes 11 ms on one core, from 23 (roadmap
-  3.13.59). In 100,000 rows with 20,000 different floats a `mean` takes 2.8 ms on one
-  core, from 4.2, and a `first` 2.3, from 3.9. `drop_duplicates` takes 1.9 ms there, from 2.9, and
-  `unique` 0.9, from 2.3; a `unique` of a million floats, 200,000 of them different, takes 17 ms,
-  from 47 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.56 and
-  3.13.58).
-- **The Bessel functions of real order are now ported from Boost.Math**, and with them those of a
-  complex argument, the Kelvin and the Airy functions. The last digits of about a third of the
-  results change, and move closer to the exact value slightly more often than away from it. On
-  1,613 random arguments the worst error of the Airy functions falls from 67 to 13 units in the
-  last place. `jv`, `yv`, `iv` and `airy` take up to 45% less time, and functions of a complex
-  argument about half; `kv` is level, 1 to 3 ns slower at some arguments
-  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 3.18.51).
-- The Gauss rules, `roots_legendre` and its relatives, take their nodes from `linalg`'s
-  `eigvalsh_tridiagonal`. The last digits of a few nodes and weights change
-  ([Gauss quadrature](docs/reference/special-integrals-and-polynomials.md), roadmap 3.18.51).
-- `betainc` and what is built on it, such as the beta, F and t distributions, is 4 to 27 times as
-  fast near the mean with both shapes from 100 up, by Temme's expansion with coefficients of our
-  own; its results move by at most 7e-16 (roadmap 3.18.50).
-
-### What may need a change in your program
-
-- **A file of your program cannot have the name of a new library module.** Rename a file called
-  `bisect.byn`, `ccdproc.byn`, `collections.byn`, `csv.byn`, `datetime.byn`, `enum.byn`,
-  `fnmatch.byn`, `functools.byn`, `glob.byn`, `gui.byn`, `heapq.byn`, `images.byn`, `io.byn`,
-  `itertools.byn`, `re.byn`, `regions.byn`, `shutil.byn`, `signal.byn`, `statistics.byn`,
-  `string.byn`, `textwrap.byn` or `window.byn`, and the imports of it; the error names the file. A
-  file called `constants.byn` stays as it is: it wins over the library's module
-  ([Source files](docs/reference/syntax.md#source-files)).
+  `df[Array([bid is not None for bid in df.bid])]` ([`None` and
+  `NaN`](docs/reference/missing-values.md#none-and-nan), roadmap 3.13.43).
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
   radians without saying so, so a program that turned it into degrees now gets a wrong number and
   no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and
@@ -211,31 +189,58 @@ Changes merged since 0.5.0. They become the notes of the next release.
   l = star.galactic.l.value           # now: it is in degrees
   l = star.galactic.l.degree          # the same number in both
   ```
+- **The sum of 8-, 16- and 32-bit integers is a 64-bit integer**, an `int`, or a `u64` for unsigned
+  ones, as in NumPy: `sum`, `prod`, `cumsum` and `cumprod`, whole or along an axis, and the built-in
+  `sum`. The sum of a 16-bit image wrapped round in a `--release` build with no error, so a number
+  that 0.5.0 gave may have been wrong. A program that keeps the sum in the elements' type converts
+  it, and a generic function that returned `values.sum()` as its own number type adds in a loop when
+  it is called with such integers
+  ([Sums of integers](docs/reference/array-methods.md#sums-of-integers), roadmap 1.14.53).
+
+  ```python
+  total: u16 = counts.sum()    # 0.5.0
+  total = u16(counts.sum())    # now: panics when the sum does not fit 16 bits
+  ```
+- **`WCS` gives wavelengths, frequencies and velocities in metres, hertz and metres per second**
+  whatever the header's `CUNITi`, as AstroPy does. Before, an axis in `Angstrom` came in angstroms,
+  so a program that maps one now gets other numbers and no error, and `w.wcs.crval`, `cdelt` and
+  `cunit` are in the new unit too (roadmap 4.2.18.49).
+
+  ```python
+  wavelength, row = w.pixel_to_world_values(x, y)
+  angstroms = wavelength         # 0.5.0, for a header with CUNIT1 = 'Angstrom'
+  angstroms = wavelength * 1e10  # now: it is in metres
+  ```
+- **`theta` of `EllipticalAperture`, `EllipticalAnnulus`, `RectangularAperture` and
+  `RectangularAnnulus` is an angle in `rad`**, as in Photutils. It was a plain number of radians,
+  which `GaussianPSF(theta=aperture.theta)` took for degrees without an error. The compiler asks for
+  `.value` where a program needs the number
+  ([page](docs/reference/photutils-aperture.md#ellipticalaperture-and-ellipticalannulus), roadmap 4.7.71).
+
+  ```python
+  turned = aperture.theta * 180.0 / pi       # 0.5.0
+  turned = aperture.theta.to(u.deg).value    # now
+  ```
+- **The mean of an `f32` column in a `groupby`** is an `f64`, as in pandas, where it was an `f32`
+  and dropped digits. A declared frame type that names such a column as `f32` needs `f64` (roadmap
+  1.9.2217).
+- **The sum of a table's unsigned column is a `u64`**, by group or over the whole table, as in
+  pandas; it was an `int` ([reductions](docs/reference/dataframe-operations.md#grouping), roadmap
+  3.13.52). Convert where the program needs an `int`:
+
+  ```python
+  counts: Array[int, 1] = table.groupby("star").sum().counts.copy()              # 0.5.0
+  counts: Array[int, 1] = table.groupby("star").sum().counts.astype(int)         # now
+  ```
 - `HCRS().obstime` and the `obstime` of the FK4 and ecliptic frames are a `Time` when none is given,
   where they were `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
   `c.pm_lon_coslat` are quantities, in the ecliptic and offset frames only (roadmap 4.2.18.39).
-- **`.std()` and `.var()` of a table's column need `ddof=0` or `ddof=1`.** pandas divides by one less
-  than the count, NumPy and AstroPy by the count, and Baryon gave NumPy's number with nothing to
-  show it. The error writes both calls for you. Arrays that are not a column keep NumPy's default
-  ([Columns](docs/reference/dataframes.md#columns), roadmap 3.13.42).
-
-  ```python
-  spread = df.price.std()        # 0.5.0: divided by n; now an error
-  spread = df.price.std(ddof=0)  # the same number as before
-  spread = df.price.std(ddof=1)  # the number pandas prints
-  ```
 - `c.equinox` of a `SkyCoord` is `None` when its frame has no equinox and it was given none, as in
   AstroPy; it was J2000. Test it with `is not None` before using it (roadmap 4.2.18.44).
-- `IERS_A.ut1_utc` and `pm_xy` give quantities, in seconds and arcseconds, as in AstroPy, where they
-  gave plain numbers: `table.ut1_utc(jd1, jd2).value` is the number (roadmap 4.2.18.44).
-- **An item of a tuple cannot be changed**, as in Python: `t[0] = 8` and `t[0] += 1` built in 0.5.0
-  and are compile errors. Write a new tuple, `t = (8, t[1])`, which runs as fast, or use a `Struct`,
-  whose fields can change ([Tuples](docs/reference/collection-types.md#tuples), roadmap
-  1.7.121.10).
 - **The errors of blended stars grow.** `PSFPhotometry` counts a pixel in the boxes of several stars
   of a group once, as Photutils 3.2.0 does, not once for each star. Where boxes overlap the errors
-  were too small, by an eighth in the reference page's example, and places and fluxes move by
-  less than their errors. Stars fitted alone keep every digit
+  were too small, by an eighth in the reference page's example, and places and fluxes move by less
+  than their errors. Stars fitted alone keep every digit
   ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.64).
 - **The errors of isophotes grow, and the isophotes move a little.** `photutils.isophote` gives the
   numbers of Photutils 3.2.0 instead of 3.1.1's, which were wrong. Neighbouring samples along an
@@ -253,67 +258,80 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
   All changes are [on the page](docs/reference/photutils-isophote.md#what-changed-from-photutils-311)
   (roadmap 4.7.65).
-- **`WCS` gives wavelengths, frequencies and velocities in metres, hertz and metres per second**
-  whatever the header's `CUNITi`, as AstroPy does. Before, an axis in `Angstrom` came in angstroms,
-  so a program that maps one now gets other numbers and no error, and `w.wcs.crval`, `cdelt` and
-  `cunit` are in the new unit too (roadmap 4.2.18.49).
-
-  ```python
-  wavelength, row = w.pixel_to_world_values(x, y)
-  angstroms = wavelength         # 0.5.0, for a header with CUNIT1 = 'Angstrom'
-  angstroms = wavelength * 1e10  # now: it is in metres
-  ```
+- **What an isophote could not measure is NaN, not None**, as in Photutils 3.2.0: the central
+  pixel's `rms`, areas and fluxes, and the errors and deviations of a fit that failed. Write
+  `isnan(iso.rms)` for `iso.rms is None`, which is now always false. In an `IsophoteList`, `n_data`,
+  `n_discarded`, `n_iter` and `stop_code` are whole numbers and `valid` is booleans, so
+  `isolist.sma[isolist.valid]` works; they were floats, and `.astype(f64)` gives those
+  ([Isophotes](docs/reference/photutils-isophote.md#isophote-and-isophotelist), roadmap 1.14.62).
+- **A caught error prints its message**, as in Python: `print(error)`, `str(error)` and `f"{error}"`
+  of a `ValueError("no such mass")` write `no such mass`, where they wrote `ValueError(message='no
+  such mass')`. `KeyError` and `OSError` are written as Python writes them, and `f"{error!r}"` as
+  `ValueError('no such mass')`. A class of the program with a `message` prints it alone, without its
+  other fields, unless it defines `__str__`. An error that ends the program is reported as `error:
+  ValueError: no such mass` ([reference](docs/reference/errors.md#what-an-error-prints), roadmap
+  4.2.18.27).
+- **A seed gives Photutils' and AstroPy's own random numbers.** `make_noise_image`,
+  `apply_poisson_noise`, the noise of `make_4gaussians_image` and `make_100gaussians_image`,
+  `make_model_params`, `make_random_models_table`, `make_psf_model_image`, `ImageDepth`,
+  `make_random_cmap`, `segm.cmap` and `LombScargle`'s bootstrap draw from NumPy's `default_rng`, so
+  a noisy image and what is measured on it equal Python's to the digit. A program that uses them
+  prints other numbers than with 0.5.0, of the same distribution ([Photutils' data
+  sets](docs/reference/photutils-datasets.md), roadmap 4.7.57).
 - `WCS(header)` has every axis the header's cards describe, as in AstroPy, where it had `NAXIS` of
   them: an image with a leftover `CTYPE3` has three. `WCS(header, naxis=2)` or
   `WCS(header).celestial` is the image's (roadmap 4.2.18.51).
+- `break` or `continue` outside every loop is an error, as in Python. 0.5.0 passed over it and ran
+  the rest of the function: take the line out.
+- **A class that defines `__str__` or `__repr__` prints as they say**, where `print` wrote its
+  fields whatever the class defined. One that takes more than `self`, may raise or returns anything
+  but a `str` is a compile error (roadmap 4.2.18.22).
+- Some fixes change a number too, all under Fixed: a sum of two units inside an expression that
+  calls a function, which could be 1,000 times too large (#2800); a `WCS` header in arcseconds,
+  arcminutes or radians (#2788); the header of a tile-compressed image (#2830); an image of the
+  Digitized Sky Survey (#2862); a missing unsigned number in a FITS table (#2834).
+- The last digits of Fourier transforms, special functions, fits of 1,000 points or more and
+  `linalg`'s work on large matrices differ from 0.5.0's, within the stated accuracy.
+
+#### Needs another line
+
+The compiler, or an error when the program runs, says what to write.
+
+- **A file of your program cannot have the name of a new library module.** Rename a file called
+  `bisect.byn`, `ccdproc.byn`, `collections.byn`, `csv.byn`, `datetime.byn`, `enum.byn`,
+  `fnmatch.byn`, `functools.byn`, `glob.byn`, `gui.byn`, `heapq.byn`, `images.byn`, `io.byn`,
+  `itertools.byn`, `re.byn`, `regions.byn`, `shutil.byn`, `signal.byn`, `statistics.byn`,
+  `string.byn`, `textwrap.byn` or `window.byn`, and the imports of it; the error names the file. A
+  file called `constants.byn` stays as it is: it wins over the library's module ([Source
+  files](docs/reference/syntax.md#source-files)).
+- **`.std()` and `.var()` of a table's column need `ddof=0` or `ddof=1`.** pandas divides by one less
+  than the count, NumPy and AstroPy by the count, and Baryon gave NumPy's number with nothing to
+  show it. The error writes both calls for you. Arrays that are not a column keep NumPy's default
+  ([Columns](docs/reference/dataframes.md#columns), roadmap 3.13.42).
+
+  ```python
+  spread = df.price.std()        # 0.5.0: divided by n; now an error
+  spread = df.price.std(ddof=0)  # the same number as before
+  spread = df.price.std(ddof=1)  # the number pandas prints
+  ```
+- `IERS_A.ut1_utc` and `pm_xy` give quantities, in seconds and arcseconds, as in AstroPy, where they
+  gave plain numbers: `table.ut1_utc(jd1, jd2).value` is the number (roadmap 4.2.18.44).
+- **An item of a tuple cannot be changed**, as in Python: `t[0] = 8` and `t[0] += 1` built in 0.5.0
+  and are compile errors. Write a new tuple, `t = (8, t[1])`, which runs as fast, or use a `Struct`,
+  whose fields can change ([Tuples](docs/reference/collection-types.md#tuples), roadmap 1.7.121.10).
 - `WCS(header)` raises `ValueError` for a header with a lookup-table distortion, `CPDIS1`, as in
   AstroPy, where it left the distortion out: images of the Hubble Space Telescope's ACS and WFC3
   cameras have one. `WCS(header, hdul)` reads the tables (roadmap 4.2.18.51 and 4.2.18.57).
-- **`orientation` and `sky_orientation` carry the unit `deg`** in `SourceCatalog`, `ApertureStats`
-  and what `data_properties` gives, as in Photutils. They were plain numbers of degrees, which an
-  aperture's `theta` took for radians, so `theta=catalog.orientation[0]` measured another ellipse
-  without an error. Now it is right as written. **`cos(catalog.orientation[0] * pi / 180)` still
-  builds and gives another number**, since `cos` turns degrees into radians itself. Where a
-  plain number is needed the compiler says so: add `.value`. The columns of `to_table()` stay plain
-  degrees ([page](docs/reference/photutils-catalog.md#an-aperture-of-a-sources-shape), roadmap
-  4.7.69).
-
-  ```python
-  angle = catalog.orientation[0] * pi / 180.0         # 0.5.0
-  angle = catalog.orientation[0].to(u.rad).value      # now
-  angle = catalog.orientation[0]                      # for an aperture, `sin` and `cos`
-  ```
 - `pixel_to_skycoord(xs, ys, w)` gives one `SkyCoord` that holds every pixel's position, as
   AstroPy's does, where it gave a list of them. Loops, `positions[0]` and `len(positions)` work as
   before; where the type is written, `positions: list[SkyCoord]`, call `.each()` for the list
   (roadmap 4.2.18.60).
-- **`theta` of `EllipticalAperture`, `EllipticalAnnulus`, `RectangularAperture` and
-  `RectangularAnnulus` is an angle in `rad`**, as in Photutils. It was a plain number of radians,
-  which `GaussianPSF(theta=aperture.theta)` took for degrees without an error. The compiler asks for
-  `.value` where a program needs the number
-  ([page](docs/reference/photutils-aperture.md#ellipticalaperture-and-ellipticalannulus), roadmap 4.7.71).
-
-  ```python
-  turned = aperture.theta * 180.0 / pi       # 0.5.0
-  turned = aperture.theta.to(u.deg).value    # now
-  ```
 - **`t.datetime` and `t.to_datetime()` of a `Time` give a real
   [`datetime`](docs/reference/astrobaryon-time.md#to-and-from-datetime)**, as in AstroPy, and a list
   of them for many times. They gave its text. `print` and f-strings write the same as before; where
   the text itself is needed, write `str(t.datetime)`. `t.to_datetime("silent")` becomes
   `t.to_datetime(leap_second_strict="silent")`, since AstroPy's first argument is a time zone
   (roadmap 4.2.18.61).
-- **The mean of an `f32` column in a `groupby`** is an `f64`, as in pandas, where it was an `f32` and
-  dropped digits. A declared frame type that names such a column as `f32` needs `f64` (roadmap
-  1.9.2217).
-- **The sum of a table's unsigned column is a `u64`**, by group or over the whole table, as in
-  pandas; it was an `int` ([reductions](docs/reference/dataframe-operations.md#grouping), roadmap
-  3.13.52). Convert where the program needs an `int`:
-
-  ```python
-  counts: Array[int, 1] = table.groupby("star").sum().counts.copy()              # 0.5.0
-  counts: Array[int, 1] = table.groupby("star").sum().counts.astype(int)         # now
-  ```
 - **Isophotes have the names of Photutils 3.2.0**, which renamed most of them and will drop the old
   ones in 4.0. An old name is an error that shows the new one. The numbers are the same, except that
   a position angle, `pa`, is now `orientation`, an angle with a unit instead of a number of radians
@@ -338,18 +356,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `root`, `parse` and `iterparse` take `source`, `tree.write` takes `file_or_filename`, each of
   which was `path`, and `fromstring` of bytes takes `text`, which was `data`. Only calls that write
   the name change; the field `tree.root` stays (roadmap 1.14.58).
-- **The sum of 8-, 16- and 32-bit integers is a 64-bit integer**, an `int`, or a `u64` for unsigned
-  ones, as in NumPy: `sum`, `prod`, `cumsum` and `cumprod`, whole or along an axis, and the built-in
-  `sum`. The sum of a 16-bit image wrapped round in a `--release` build with no error, so a number
-  that 0.5.0 gave may have been wrong. A program that keeps the sum in the elements' type converts
-  it, and a generic function that returned `values.sum()` as its own number type adds in a loop when
-  it is called with such integers
-  ([Sums of integers](docs/reference/array-methods.md#sums-of-integers), roadmap 1.14.53).
-
-  ```python
-  total: u16 = counts.sum()    # 0.5.0
-  total = u16(counts.sum())    # now: panics when the sum does not fit 16 bits
-  ```
 - **32 library functions take their last arguments by name only**, because SciPy, Python, matplotlib
   or Photutils has another argument in that place, and the same call meant something else there. The
   error shows the call to write (roadmap 1.14.54 and 1.14.55). 50 functions that 0.5.0 did not have
@@ -408,13 +414,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 4.2.2.5).
 - **`SkyPolygonAperture.vertices` is a property,** as in Photutils: write `sky.vertices`, not
   `sky.vertices()` ([Sky apertures](docs/reference/photutils-sky-apertures.md), roadmap 4.2.2.4).
-- **`_` holds nothing, and reading it is an error.** A program that reads it, as `print(_)` in
-  `for _ in range(3):` or `_ += 1` do, no longer builds: write a name such as `value` in place of
-  `_`. In return each `_` may be given a value of any type, so `for _ in range(3):` and
-  `slope, _ = line` go together in one function. A value given to `_` is now dropped at once, not
-  at the end of the function
-  ([The name `_`](docs/reference/syntax.md#the-name-_),
-  [decision 0113](docs/decisions/0113-underscore-holds-nothing.md), roadmap 1.7.103).
+- **`_` holds nothing, and reading it is an error.** A program that reads it, as `print(_)` in `for
+  _ in range(3):` or `_ += 1` do, no longer builds: write a name such as `value` in place of `_`. In
+  return each `_` may be given a value of any type, so `for _ in range(3):` and `slope, _ = line` go
+  together in one function. A value given to `_` is now dropped at once, not at the end of the
+  function ([The name `_`](docs/reference/syntax.md#the-name-_), [decision
+  0113](docs/decisions/0113-underscore-holds-nothing.md), roadmap 1.7.103).
 - **A call follows `/` and `*` in a function's parameters**, as in Python. Naming a parameter that
   stands before `/`, "`a` of `f` is passed by position only", or passing one that stands after `*`
   without its name, "`b` of `f` is passed by name only", is now a compile error; both calls ran
@@ -428,20 +433,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and of one sky axis's, `ax.coords[0].grid`, and `errorbar`'s from `color` on, which matplotlib
   also takes by name alone. A program that gave them by place is told to name them (roadmap
   4.2.19.28).
-- **A caught error prints its message**, as in Python: `print(error)`, `str(error)` and
-  `f"{error}"` of a `ValueError("no such mass")` write `no such mass`, where they wrote
-  `ValueError(message='no such mass')`. `KeyError` and `OSError` are written as Python writes them,
-  and `f"{error!r}"` as `ValueError('no such mass')`. A class of the program with a `message` prints
-  it alone, without its other fields, unless it defines `__str__`. An error that ends the program
-  is reported as `error: ValueError: no such mass`
-  ([reference](docs/reference/errors.md#what-an-error-prints), roadmap 4.2.18.27).
-- **A seed gives Photutils' and AstroPy's own random numbers.** `make_noise_image`,
-  `apply_poisson_noise`, the noise of `make_4gaussians_image` and `make_100gaussians_image`,
-  `make_model_params`, `make_random_models_table`, `make_psf_model_image`, `ImageDepth`,
-  `make_random_cmap`, `segm.cmap` and `LombScargle`'s bootstrap draw from NumPy's `default_rng`, so
-  a noisy image and what is measured on it equal Python's to the digit. A program that uses them
-  prints other numbers than with 0.5.0, of the same distribution
-  ([Photutils' data sets](docs/reference/photutils-datasets.md), roadmap 4.7.57).
 - **`t.datetime` raises `ValueError`** for a time in a leap second or a year outside 1 to 9999, with
   AstroPy's message, where it stopped the program. A function that reads it catches the error or
   declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).
@@ -452,14 +443,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   call that takes `a.values` as `InOut`, is an error that says to name the value first. A property
   gives a new value on every read, so the change was lost without a word
   ([#2501](https://github.com/Baryon-Lang/Baryon/issues/2501), found by Claude, roadmap 4.2.19.1).
-- `break` or `continue` outside every loop is an error, as in Python. 0.5.0 passed over it and ran
-  the rest of the function: take the line out.
-- **What an isophote could not measure is NaN, not None**, as in Photutils 3.2.0: the central
-  pixel's `rms`, areas and fluxes, and the errors and deviations of a fit that failed. Write
-  `isnan(iso.rms)` for `iso.rms is None`, which is now always false. In an `IsophoteList`, `n_data`,
-  `n_discarded`, `n_iter` and `stop_code` are whole numbers and `valid` is booleans, so
-  `isolist.sma[isolist.valid]` works; they were floats, and `.astype(f64)` gives those
-  ([Isophotes](docs/reference/photutils-isophote.md#isophote-and-isophotelist), roadmap 1.14.62).
 - **`SourceCatalog`'s errors on the sky are named for longitude and latitude**, as in Photutils
   3.2.0, because a frame may be galactic: `sky_centroid_lon_err` and `sky_centroid_lat_err` were
   `sky_centroid_ra_err` and `sky_centroid_dec_err`, and the same for `sky_centroid_win_` and
@@ -469,9 +452,501 @@ Changes merged since 0.5.0. They become the notes of the next release.
   nothing, where AstroPy changes `q`. Change `q` itself, `q[0] = 9.0 * u.m`, or name the copy first,
   `numbers = q.value` ([Changing an element](docs/reference/units.md#changing-an-element), roadmap
   3.35.10).
+- **Fields that AstroPy keeps private are private here too**: `slope` and `soften` of
+  `LuptonAsinhStretch` and `AsinhMapping`, `width` of `LinearMapping`, and the `grid_` fields of a
+  sky plot's `CoordinateHelper`, which `grid(...)` sets. The reference now shows [a model of your
+  own that is linear](docs/reference/astrobaryon-fitting.md#a-model-linear-in-its-parameters)
+  (roadmap 4.2.19.18).
+- Fields no page described are private now: `poly` of the cubic interpolators, `y_old`,
+  `coefficients`, `terms` and `interpolant` of `OdeSolution`, and `legend_loc`, `aspect_equal` and
+  `colorbars` of byplot's `Axes` (roadmap 4.2.19.20).
+- **Fields of the sky and time classes that no page named are private**: the two-part equinoxes and
+  `has_equinox` of the frames and of `SkyCoord`, its `frame_code`, `radial_velocity_km_s`,
+  `position`, `rows`, `attributes` and `moved`, the `frame` and `rows` of the frames of a time, and
+  the `scale_code` and `format_code` of `Time` and `TimeDelta` now start with `_`. Read `c.equinox`,
+  `c.frame_name`, `c.radial_velocity`, `t.scale` and `t.format` (roadmap 4.2.18.36, 4.2.18.39).
+- **A frame's `obstime` and `location` and a position's `pm_lat` are AstroPy's**: `HCRS().obstime`
+  is J2000, where it was `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
+  `c.pm_lon_coslat`, in an ecliptic or offset frame, are quantities, where they were plain numbers
+  in every frame (roadmap 4.2.18.39).
 
-### Added
+### Fixed
 
+Each entry ends with the issues it closes and who found them.
+
+#### Memory safety, and release builds that gave NaN
+
+- A generic function of your own that takes a `Callable` returning its type parameter, one with a
+  parameter such as `build: Callable[[int], T]`, could corrupt memory or crash when it was given a
+  function that can raise. The compiler now refuses such a call and says what to write; no other
+  program is affected (#3005; found by Claude).
+- A release build on x86-64 no longer gives NaN from some call on when a program uses only some of
+  the three or more floats that a function returns, as `airy(x)[0]` in a loop could. Earlier
+  releases have this fault too: build such a program again. A debug build and arm64 do not have it
+  ([#3127](https://github.com/Baryon-Lang/Baryon/issues/3127), found by Claude, roadmap 1.9.2228).
+- A function with more than 4 KB of local arrays, called deep in a parallel loop, could write past
+  the end of its thread's stack into another thread's. Every function now touches its part of the
+  stack in order, so the program stops at the end (memory safety, issue #2677, roadmap 1.9.2177).
+  Found by Claude.
+- A format specification a float does not take, written on a quantity, is a compile error, as on a
+  float. `f"{q:latex}"` built and then read memory nothing had written, and `f"{q:.2x}"` printed the
+  number as if the specification were not there. A specification on a unit, a text array, an array
+  with missing values or a data frame is a compile error too, as is a unit given to a generic
+  function that prints its argument, which wrote `1.0`
+  ([#2671](https://github.com/Baryon-Lang/Baryon/issues/2671), found by Claude, roadmap 1.9.2176).
+- Assigning to what is looked up in a file is a compile error that shows how to write it.
+  `ds.variables["temp"] = v`, `ds.dimensions["time"] = d` and `f["run1/temp"] = d` of a NetCDF or
+  HDF5 file **read memory that was never set**; the same by unpacking, `ds.variables["temp"][:] +=
+  1.0`, `f["temp"][...] += 1.0`, `header.comments["EXPTIME"] += " (s)"` and
+  `Array.load("run.npz")["temp"], n = x, 1` did nothing at all. The forms that write a file have not
+  changed ([#3118](https://github.com/Baryon-Lang/Baryon/issues/3118), found by Claude, roadmap
+  1.9.2226).
+
+#### Wrong results
+
+- An `"error"` filter that the body of a `prange` loop sets stops the program also when a `prange`
+  loop of one step calls the function with that loop; an equal warning shown before hid it
+  ([#2350](https://github.com/Baryon-Lang/Baryon/issues/2350), found by Claude, roadmap 1.9.2155).
+- `linalg.eig` keeps the digits of an eigenvector for far more matrices that mix entries near 1 with
+  ones near 1e-160 or subnormal ones, where it could be wrong in every digit, or NaN; what is left
+  fails about as often as in NumPy. `eig` and `eigvals` now set aside rows and columns of zeros as
+  LAPACK does, so the eigenvalues of a triangular or sparse matrix can come in another order than
+  before, more often NumPy's ([#2171](https://github.com/Baryon-Lang/Baryon/issues/2171), found by
+  Neon, roadmap 1.9.1427).
+- `special.sph_harm_y` gives the right sign for an odd order when the polar angle is below 0 or past
+  π ([#2377](https://github.com/Baryon-Lang/Baryon/issues/2377), found by Neon, roadmap 1.9.1439).
+- `special.struve` below its order from about 700 and `special.modstruve` from about 1,600 gave 0 or
+  NaN where the value fits an `f64`. Both are now right to orders in the thousands, and `struve` no
+  longer takes seconds at a huge order ([#2315](https://github.com/Baryon-Lang/Baryon/issues/2315),
+  found by Claude, roadmap 1.9.2150).
+- `Image.rectangle` and `Image.ellipse` with a `fill` and a wrong `outline` raise before they draw,
+  so the picture stays as it was ([Drawing](docs/reference/images.md), issue #2542, roadmap
+  1.9.1444). Found by Neon.
+- `re` refuses the flags that Python refuses, `re.A | re.U` and the flag 4, given with the pattern
+  or written in it, `(?u)` ([Regular expressions](docs/reference/regular-expressions.md), issue
+  #2527, roadmap 1.9.1443). Found by Neon.
+- A bare `return` in a function that gives a union with `None`, such as `Cat | Dog | None`, gives
+  `None`. It left the value unwritten, so the caller could take it for a `Cat` (roadmap 1.7.96;
+  0.5.0 has it).
+- A percentage too large for an `f64`, with grouping and zeros, as in `f"{1.7e308:023_.1%}"`, pads
+  `inf%` with plain zeros, as Python does (roadmap 1.13.40).
+- `WCS(header)` reads celestial axes in arcseconds, arcminutes, milliarcseconds, radians or turns in
+  degrees, as AstroPy does. Before, `w.pixel_scale_matrix`, `proj_plane_pixel_scales(w)` and
+  `w.wcs.cdelt` were in the header's unit, 3,600 times AstroPy's for arcseconds, and mapping a point
+  raised. A program that divided by 3,600 itself no longer should. A celestial axis in a unit that
+  is not an angle now raises `ValueError` when the header is read
+  ([#2788](https://github.com/Baryon-Lang/Baryon/issues/2788), found by Claude, roadmap 4.2.19.25).
+- A sum of quantities in two units, inside an expression that calls a function, converts its right
+  side once: `(heights() + 3.0 * u.km) / second()` multiplied it by 1000 twice
+  ([#2800](https://github.com/Baryon-Lang/Baryon/issues/2800), found by Claude, roadmap 1.9.2192).
+- A `WCS` made from a header whose `DATE-OBS` has no seconds, `2026-01-10 03:04`, or is written
+  `10/01/2026` or `10/01/98 03:04`, has its date, as in AstroPy: `w.wcs.mjdobs` was NaN (roadmap
+  4.2.18.43).
+- A tab or a line end inside a text no longer breaks a printed frame: it prints as `\t`, `\n` or
+  `\r`, as in pandas, and so does one in a column's name
+  ([#2840](https://github.com/Baryon-Lang/Baryon/issues/2840), found by Claude, roadmap 1.9.2194).
+- `linalg.norm` of an empty array with a negative `ord` that asks for the smallest value, such as
+  `norm(m, -2)` of a matrix with no rows, panics, where NumPy raises; it gave 0 or `inf`
+  ([#2858](https://github.com/Baryon-Lang/Baryon/issues/2858), found by Claude, roadmap 1.9.2197).
+- A missing `u16`, `u32` or `u64` in a FITS table that AstroPy wrote is `None`, or a `ValueError`
+  where the field has no `None`; it read as the number 16959 or 999999
+  ([#2834](https://github.com/Baryon-Lang/Baryon/issues/2834), found by Claude, roadmap 1.9.2193).
+- `fits.getheader` of a tile-compressed image gives the image's header, as AstroPy does. It gave
+  that of the table that stores the image, so `NAXIS1` was the length of a table row and
+  `WCS(header).pixel_shape` was wrong, with no error. **A program that read a card of the
+  compression, such as `ZCMPTYPE`, from it now needs `fits.open(name,
+  disable_image_compression=True)`** ([The header of a compressed
+  image](docs/reference/fits-compressed.md#the-header-of-a-compressed-image),
+  [#2830](https://github.com/Baryon-Lang/Baryon/issues/2830), found by Claude, roadmap 4.2.19.26).
+- `WCS(header)` of an image of the Digitized Sky Survey uses the survey's own plate solution, as
+  AstroPy does. It used the header's other system, which is only near to it, and gave places up to
+  0.6 arcseconds away in a cutout of 3 arcminutes
+  ([#2862](https://github.com/Baryon-Lang/Baryon/issues/2862), found by Claude, roadmap 1.9.2198).
+- `centroid_1dg` of an image whose rows or columns all have one sum says so, as Photutils does; it
+  could say "Initial guess is outside of provided bounds"
+  ([#2891](https://github.com/Baryon-Lang/Baryon/issues/2891), found by Claude, roadmap 4.7.63).
+- The Moon and the planets as `get_body` finds them from a place on the Earth stay seen from there
+  in `PrecessedGeocentric`, as in AstroPy. The numbers were those from the Earth's centre, a degree
+  off for the Moon ([#2836](https://github.com/Baryon-Lang/Baryon/issues/2836), found by Claude,
+  roadmap 4.2.18.44).
+- `c.equinox` is `None` for a position in ICRS, Galactic or another frame without an equinox, as in
+  AstroPy, and a `SkyCoord` of many positions has an `equinox` too
+  ([#2837](https://github.com/Baryon-Lang/Baryon/issues/2837), found by Claude, roadmap 4.2.18.44).
+- `star.separation(old)`, with `old` in FK4, no longer depends on an `obstime` that `star`'s frame
+  does not have, as in AstroPy; nor do `position_angle`, `separation_3d` and offsets from `star`. It
+  was 0.13″ off for a `star` observed in 2016. `old.separation(star)`, with `old` in FK4 or
+  FK4NoETerms and no `obstime`, takes `star` at `old`'s equinox, not at `star`'s time: 0.31″
+  ([#2838](https://github.com/Baryon-Lang/Baryon/issues/2838), found by Claude, roadmap 4.2.18.44).
+- `shapiro` tests values of any size. Values spread over less than 1e-19, as fluxes in SI units are,
+  always gave a p-value of 1. Equal values give NaN, as in SciPy 1.18
+  ([#2907](https://github.com/Baryon-Lang/Baryon/issues/2907), found by Claude, roadmap 1.9.2202).
+- `PSFPhotometry` with a `grouper` gave errors that were too small for stars whose boxes overlap
+  ([#2913](https://github.com/Baryon-Lang/Baryon/issues/2913), found by Claude, roadmap 4.7.64).
+- `find_peaks` leaves out infinite pixels, and finds no peak in an image that is constant but for
+  masked or NaN pixels, where every pixel was one
+  ([#2912](https://github.com/Baryon-Lang/Baryon/issues/2912), found by Claude, roadmap 4.7.64).
+- A model image has the sky of overlapping stars once, as the mean of theirs, where the skies added
+  up ([#2914](https://github.com/Baryon-Lang/Baryon/issues/2914), found by Claude, roadmap 4.7.64),
+  and all of an `ImagePSF` whose `origin` is not its middle
+  ([#2915](https://github.com/Baryon-Lang/Baryon/issues/2915), found by Claude, roadmap 4.7.64).
+- With a `detection_catalog`, `gini` is about the catalog's own image, and a source wholly masked in
+  that image alone keeps its apertures and cutouts
+  ([#2916](https://github.com/Baryon-Lang/Baryon/issues/2916), found by Claude, roadmap 4.7.64).
+- `Background2D` uses a box with exactly `exclude_percentile` percent of its pixels masked for every
+  percentage ([#2917](https://github.com/Baryon-Lang/Baryon/issues/2917), found by Claude, roadmap
+  4.7.64).
+- `special.fresnel` keeps its digits for x from 1e9 to 1e13, where it was off by up to 5e-13
+  ([#2934](https://github.com/Baryon-Lang/Baryon/issues/2934), found by Claude, roadmap 1.9.2205).
+- `special.airy` and `airye` are right far below 0, to x = −1e11: they were off by 1e-9 of their
+  size at −1e8, and by more than their size from about −1e13. Below −1e20, where the phase of the
+  waves is lost, they give NaN ([#2943](https://github.com/Baryon-Lang/Baryon/issues/2943), found by
+  Claude, roadmap 1.9.2206).
+- Isophotes fitted with `integrmode="nearest_neighbor"`, and `EllipseGeometry.find_center`, are no
+  longer half a pixel off ([#2945](https://github.com/Baryon-Lang/Baryon/issues/2945), found by
+  Claude, roadmap 4.7.65).
+- The errors of isophotes no longer count samples that share pixels as independent, which made them
+  too small ([#2946](https://github.com/Baryon-Lang/Baryon/issues/2946), found by Claude, roadmap
+  4.7.65).
+- `Ellipse.fit_image` ends after two uncertain gradients in a row, not one, fits faint galaxies it
+  gave up on, and leaves a fixed ellipticity of 0 alone
+  ([#2947](https://github.com/Baryon-Lang/Baryon/issues/2947), found by Claude, roadmap 4.7.65).
+- `fix_center`, `fix_pa`, `fix_eps` and `linear` of one `fit_image` no longer hold for the next
+  ([#2948](https://github.com/Baryon-Lang/Baryon/issues/2948), found by Claude, roadmap 4.7.65).
+- `Ellipse` leaves out pixels of NaN and infinity, and a masked central pixel gives an isophote of
+  NaN instead of `IndexError` ([#2949](https://github.com/Baryon-Lang/Baryon/issues/2949), found by
+  Claude, roadmap 4.7.65).
+- `build_ellipse_model` no longer swings round where the position angle passes 0 or 180 degrees,
+  draws the last isophote, and raises `ValueError` for too few isophotes instead of a panic
+  ([#2950](https://github.com/Baryon-Lang/Baryon/issues/2950), found by Claude, roadmap 4.7.65).
+- `WCS` turns `RA` and `DEC` axes that name no projection by `CROTA2`, which it left out, and counts
+  them as celestial, as AstroPy does: `pixel_to_world` gives a `SkyCoord`
+  ([#2938](https://github.com/Baryon-Lang/Baryon/issues/2938), found by Claude, roadmap 4.2.18.51).
+- `WCS` no longer leaves out, without a word, the axes a header describes past `NAXIS`
+  ([#2939](https://github.com/Baryon-Lang/Baryon/issues/2939)) and a lookup-table distortion
+  ([#2940](https://github.com/Baryon-Lang/Baryon/issues/2940)), both found by Claude (roadmap
+  4.2.18.51).
+- `moments` and `moments_central` of a source or an aperture without one good pixel are NaN, as in
+  Photutils 3.2.0, not 0, and such a source has no centroid or shape where `convolved_data` is
+  finite ([#3036](https://github.com/Baryon-Lang/Baryon/issues/3036), found by Claude, roadmap
+  4.7.72).
+- `PSFPhotometry` no longer raises over errors of 0 or NaN under stars that it does not fit
+  ([#3037](https://github.com/Baryon-Lang/Baryon/issues/3037), found by Claude, roadmap 4.7.72).
+- `ccdproc.subtract_overscan(median=True)` gives the median of a row that holds infinities of both
+  signs, not NaN ([#3038](https://github.com/Baryon-Lang/Baryon/issues/3038), found by Claude,
+  roadmap 4.7.72).
+- `stats.wilcoxon` ranks infinities of both signs, as SciPy does, where it gave NaN
+  ([#3039](https://github.com/Baryon-Lang/Baryon/issues/3039), found by Claude, roadmap 4.7.72).
+- The sky, time, cosmology and image coordinates of `astrobaryon` answer unusual inputs as AstroPy
+  does, after more than 80,000 random ones were compared with it (roadmap 4.2.18.64, all found by
+  Claude):
+  - a proper motion at a distance of 0 is NaN in another frame, where it was a number
+    ([#3052](https://github.com/Baryon-Lang/Baryon/issues/3052));
+  - a longitude past 24 hours is wrapped before it is turned into degrees, and `Otot` of a flat
+    model is exactly 1, which changes their last digits
+    ([#3053](https://github.com/Baryon-Lang/Baryon/issues/3053));
+  - `Time` raises `ValueError` for a `unix` or `gps` count its scale cannot hold, where the program
+    stopped ([#3054](https://github.com/Baryon-Lang/Baryon/issues/3054));
+  - `match_to_catalog_3d` raises `IndexError` for positions too far to compare, and `separation_3d`
+    of none is empty ([#3055](https://github.com/Baryon-Lang/Baryon/issues/3055));
+  - `wcs_pix2world`, `wcs_world2pix`, `all_pix2world` and `all_world2pix` take one pixel as two
+    numbers, as their page said ([#3056](https://github.com/Baryon-Lang/Baryon/issues/3056)).
+- `sigma_clipped_stats` with an infinite `mask_value` masks that infinity alone, where it masked
+  every value and gave NaN, and `astrobaryon.stats.histogram` counts the values beside a NaN edge as
+  NumPy does, which the rules `"scott"` and `"freedman"` give for data with a NaN (roadmap
+  4.2.9.10).
+- An `i32`, `i64`, `u32` or `u64` was rounded to an `f32` before it was compared with one, so
+  16777217 equalled `f32(16777216.0)`. It is compared in `f64` now, as in NumPy, on single numbers,
+  arrays, tuples and lists. `math.floor`, `ceil` and `trunc` of integer arrays and `abs` of an array
+  of `bool`s build, and `a.dot(b)` of `bool`s is an error of the check (roadmap 1.9.2217).
+- `linalg.eigh` gives orthogonal eigenvectors for a matrix of a low rank, one whose rows repeat such
+  as `Array.ones((100, 100))`. Some were far from orthogonal and from length 1, with no error; the
+  eigenvalues were right. In `f32` it happened from about 30 rows on. Other matrices keep every bit
+  ([#3084](https://github.com/Baryon-Lang/Baryon/issues/3084), found by Claude, roadmap 1.9.2219).
+- `Ellipse(image)` without a `geometry` starts from the middle of the image at 0 degrees, as in
+  Photutils 3.2.0, not half a pixel off at 90 degrees, so a noisy image can give other isophotes
+  (issue #3104, roadmap 1.9.2222). Found by Claude.
+- NaN, infinities and wrong parameters no longer give believable numbers in the SciPy modules:
+  `stats` gives NaN for `trim_mean` and `moment` of data that hold a NaN and for the mean and
+  variance of a distribution whose `scale`, `mu` or `loc` is wrong, `truncnorm` and `f` have their
+  far tails, and `jensenshannon` gives NaN for a row that sums to 0. `lfilter` and `filtfilt` with
+  one number in `a` keep a NaN of the signal to the values it reaches, `deconvolve` refuses a
+  divisor that starts with 0, and `find_simplex` finds a place at 1e200 outside
+  ([#3100](https://github.com/Baryon-Lang/Baryon/issues/3100), found by Claude, roadmap 1.9.2221).
+- Plots on a logarithmic axis reach 0 as matplotlib's do. Bars and histograms show their real range,
+  where 1, 10 and 100 were drawn alike ([#3112](https://github.com/Baryon-Lang/Baryon/issues/3112));
+  an error bar longer than its value shows its upper half, where it was left out
+  ([#3113](https://github.com/Baryon-Lang/Baryon/issues/3113)); an image's cells lie at their values
+  ([#3114](https://github.com/Baryon-Lang/Baryon/issues/3114)); and `set_ylim(0, 10)` no longer
+  stops the program ([#3115](https://github.com/Baryon-Lang/Baryon/issues/3115)). All found by
+  Claude, roadmap 3.15.20.
+- An infinite pixel in `imshow` and `pcolormesh` is left clear, as NaN is
+  ([#3116](https://github.com/Baryon-Lang/Baryon/issues/3116)), `hist` leaves NaN elements out, a
+  line whose values differ in their last digits alone gets ticks that can be read, and an error
+  below 0 in `errorbar` panics with matplotlib's words, found by Claude, roadmap 3.15.20.
+- The marker `"D"` is the square of its size turned by 45 degrees, as matplotlib draws it, where it
+  had half that area ([#3131](https://github.com/Baryon-Lang/Baryon/issues/3131)). Found by Claude,
+  roadmap 3.15.21.
+- `TRFLSQFitter`, `DogBoxLSQFitter`, `PSFPhotometry`, `fit_fwhm`, `centroid_2dg` and the other fits
+  of Photutils give the same answer in every unit of the data. Near 1e-17 they gave back the start,
+  as AstroPy does, and `PSFPhotometry` said that no error was known. `DAOStarFinder` finds the same
+  places in such images, where Photutils is off by up to 1.4 pixels
+  ([#2929](https://github.com/Baryon-Lang/Baryon/issues/2929), found by Claude, roadmap 1.9.2204).
+- A call runs when only the `.unit` of its result is read: `items.pop().unit` takes the last item
+  and `measure(x).unit` may raise, in `print` and an f-string too. Development builds after 0.5.0
+  skipped the call ([#3184](https://github.com/Baryon-Lang/Baryon/issues/3184), found by Claude,
+  roadmap 3.13.57).
+- A call in the unit given to `.to(...)`, `.to_value(...)` or `Quantity(value, unit)` runs:
+  `q.to(items.pop().unit)` takes the last item and `q.to(measure(x).unit)` may raise. The call was
+  skipped without a word ([#3194](https://github.com/Baryon-Lang/Baryon/issues/3194), found by
+  Claude, roadmap 1.9.2239).
+- `jv`, `yv`, `iv`, `kv`, `hankel1` and `hankel2` of a complex argument are right at large orders.
+  From an order of about 300, with |z| about as large, they could be 0 or have few right digits
+  where the value is an ordinary number: `iv(2000.0, complex(1500.0, 0.0))` was 0 for 2.49e129
+  ([#3212](https://github.com/Baryon-Lang/Baryon/issues/3212)). At an order in the thousands and a
+  |z| of 1,000,000 and more, `jv` lost every digit; it is right now and up to 500 times faster
+  ([#3205](https://github.com/Baryon-Lang/Baryon/issues/3205)). Both found by Claude ([how they
+  work](docs/reference/special-bessel-functions.md#bessel-functions-of-complex-argument), roadmap
+  1.9.2241).
+
+#### Crashes, long waits and files
+
+- A FITS header that holds a character past ASCII, such as `é` in a comment, reads with a `?` for
+  each of its bytes, as in AstroPy. A table's header stopped the program with an index out of range,
+  and `fits.getheader` kept the character and then could not read the card's value (issue #2464,
+  roadmap 1.9.2190). Found by Claude.
+- Repeating a list or a text more often than memory holds, `[0.0] * 10**15`, stops the program at
+  once with `out of memory`, where it first filled the memory, and an empty list repeats at once
+  ([Lists](docs/reference/collection-types.md#lists), issue #2524, roadmap 1.9.1441). Found by Neon.
+- **Damaged data files raise an error that a program can catch.** Every format that Baryon reads was
+  tried with hundreds of thousands of altered copies. These six were wrong (found by Claude,
+  roadmap 1.9.2196):
+  - an HDF5 or NetCDF file that claims more values than memory holds ended the program
+    ([#2851](https://github.com/Baryon-Lang/Baryon/issues/2851));
+  - an HDF5 chunk with an altered position was read into another place
+    ([#2852](https://github.com/Baryon-Lang/Baryon/issues/2852));
+  - a Parquet page with an empty run of positions read as other values
+    ([#2853](https://github.com/Baryon-Lang/Baryon/issues/2853));
+  - a compressed FITS image without its `ZSCALE`, `ZZERO`, `ZDITHER0` or `ZTILEn` read
+    as other pixels ([#2854](https://github.com/Baryon-Lang/Baryon/issues/2854));
+  - a machine-readable table with a byte range near `2**63` panicked
+    ([#2855](https://github.com/Baryon-Lang/Baryon/issues/2855));
+  - `Table.info` panicked on a FITS table with two columns of one name, which is now a
+    `ValueError`, in `Table.read` too ([#2856](https://github.com/Baryon-Lang/Baryon/issues/2856)).
+- A text or an array of bytes gets the memory that freed large arrays keep before the program ends
+  with "out of memory"; only arrays of numbers did
+  ([#2875](https://github.com/Baryon-Lang/Baryon/issues/2875), found by Claude, roadmap 1.9.2199).
+- A project from elsewhere can no longer hang `baryon check`, `build`, `run` or the editor through
+  links that lead back to their own folder, a pipe or a device named like a source file, and
+  messages show the control characters of a file they quote instead of sending them to the terminal
+  ([#3120](https://github.com/Baryon-Lang/Baryon/issues/3120), found by Claude, roadmap 1.9.2225).
+- A package whose folders link to each other so often that they are reached over 10,000 times again
+  is an error that names the folder; `baryon check` and the editor hung
+  ([#3133](https://github.com/Baryon-Lang/Baryon/issues/3133), found by Claude, roadmap 1.9.2229).
+- **Endless recursion says so.** A function that never stopped calling itself ended the program with
+  a segmentation fault. It now stops with a message that names the function and lists the calls, in
+  a parallel loop too, and a long list of the same call is shortened in every panic ([Too many
+  nested calls](docs/reference/errors.md#too-many-nested-calls), issue #2678, roadmap 1.9.2178).
+  Found by Claude.
+- `read_parquet` of a damaged file whose page is shorter than its levels raises `ValueError`; it
+  ended the program ([#3138](https://github.com/Baryon-Lang/Baryon/issues/3138), found by Claude,
+  roadmap 1.9.2230).
+- A font size past 1e9 pixels raises `ValueError`; `Font.default(1e19).getbbox("Ag")` stopped the
+  program ([#3068](https://github.com/Baryon-Lang/Baryon/issues/3068), found by Claude, roadmap
+  1.9.2216).
+- `Path.from_svg` reads an arc with a radius of almost nothing, or almost infinite, as a straight
+  line, where it stopped the program ([#3091](https://github.com/Baryon-Lang/Baryon/issues/3091),
+  found by Claude, roadmap 4.8.64).
+- `signal.ellip` with `rs` not above `rp` stops with the reason, where it ran for ever, and
+  `griddata(method="nearest")` and `NearestNDInterpolator` give NaN for no points and for places
+  past 1e154, where they stopped the program
+  ([#3101](https://github.com/Baryon-Lang/Baryon/issues/3101), found by Claude, roadmap 1.9.2221).
+- A release build's panic could print no backtrace, or miss a caller, when the compiler joined two
+  checks or two calls into one. The check that failed now always has its line, and a caller whose
+  line is lost is listed at an unknown line ([The
+  backtrace](docs/reference/errors.md#the-backtrace), issue #2531, roadmap 1.9.2161). Found by
+  Claude.
+- A `Fixed` array of thousands of numbers builds in a fraction of a second. The time and memory of a
+  build grew with the square of the length: `Fixed[f64, (8000,)]` took more than a minute, and
+  200,000 numbers more memory than most machines have. An array of up to 256 numbers builds as
+  before ([#2708](https://github.com/Baryon-Lang/Baryon/issues/2708), found by Claude, roadmap
+  1.9.2167).
+- A FITS or NetCDF file that is written again keeps its owner and group where the system allows it,
+  never the bits that run a file as its owner, and `shutil.copy`, `copy2`, `copytree` and `move`
+  keep the copy of a private file private while it is written
+  ([#3122](https://github.com/Baryon-Lang/Baryon/issues/3122), found by Claude, roadmap 1.9.2227).
+- `baryon run`, `baryon test` and `baryon build` work in a temporary folder that is always new and
+  that nobody else may open. On a computer with several users, another user could make the folder
+  first and have their own program started in your name
+  ([#3110](https://github.com/Baryon-Lang/Baryon/issues/3110), found by Claude, roadmap 1.9.2224).
+- A FITS keyword that starts after spaces, ` A= 5`, and a damaged header given to `WCS` or
+  `CCDData.read`, with a huge order or a number past `f64`, no longer stop the program (#2980,
+  #2991). Small HDF5, FITS and Parquet files whose parts unpack to gigabytes raise an error (#3011).
+  Found by Claude.
+
+#### Programs refused
+
+- A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
+  with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
+  ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
+- A list that holds only `None`, `[None, None]`, builds and prints, as does a struct, a tuple or a
+  dict whose type argument is `None`; the build stopped inside the compiler
+  ([#2286](https://github.com/Baryon-Lang/Baryon/issues/2286), found by Neon, roadmap 1.9.1434).
+- `d.get(k)`, `d.get(k, default)` and `d.setdefault(k, default)` work on a dict whose values may be
+  `None`, such as `dict[str, i64 | None]`. A `None` in the dict is found, and is not the default
+  ([#2287](https://github.com/Baryon-Lang/Baryon/issues/2287), found by Neon, roadmap 1.9.1433).
+- `baryon check` names the mistake when a type, a built-in function or a module stands where a value
+  goes, as in `half(i64)`; only the build stopped, with an error about itself
+  ([#2295](https://github.com/Baryon-Lang/Baryon/issues/2295), found by Claude, roadmap 1.9.2146).
+- `baryon check` refuses an attribute that a list, a dict, a function or a class does not have, as
+  `xs.shape` of a list, and a field read off its class, `Gate.n`
+  ([#2337](https://github.com/Baryon-Lang/Baryon/issues/2337), found by Neon, roadmap 1.9.1438).
+- Two enum members with the same value are an error too when one is written with a shift or a bit
+  operator, as `BOTH = READ | WRITE` beside `ALL = 3`, as a tuple, or as a text with an escape
+  ([#2356](https://github.com/Baryon-Lang/Baryon/issues/2356), found by Claude, roadmap 1.9.2157).
+- `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
+  which builds; only the build stopped (roadmap 1.7.32).
+- Two functions of a class without `self` may share a name when only their first parameter differs,
+  `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
+  ([Methods defined more than
+  once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
+  [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
+- A `Final` constant may be computed from those of `math`: with `from math import pi`, `G: Final =
+  4.0 * pi * pi` is a number in every use, and so is one built with `math.sqrt`
+  ([Constants](docs/reference/types.md#constants)). Before, the line was accepted and each use but
+  `print(G)` stopped the build. Another function of `math`, or `math.sin` without a call, is now an
+  error at the constant instead of at its first use.
+- `math.trunc(x)` in a generic function, where `x` has a `Float` type parameter's type, builds.
+  Before, the build stopped with "clang could not compile the program".
+- A library function with several definitions converts a quantity given in another unit of the kind
+  its parameter names, as other functions do: `search_around_sky(a, b, 10.0 * u.arcsec)` was refused
+  ([#2461](https://github.com/Baryon-Lang/Baryon/issues/2461), roadmap 4.2.18.2). Found by Claude.
+- `star in stars`, `stars.count(star)`, `index`, `remove` and `==` on lists and tuples of structs
+  call the struct's `__eq__`, in Python's order; the check passed them and the build stopped. For
+  items no comparison is built for, and for a slice `stars[0:1] = more` of structs that move, the
+  check now says so ([Comparing tuples and
+  lists](docs/reference/collection-types.md#comparing-tuples-and-lists), issue #2525, roadmap
+  1.9.1442). Found by Neon.
+- A whole number fits an `f64 | None` parameter of an overloaded function or method, `ax.imshow(z,
+  vmin=-1)`, as it does where there is one definition
+  ([#2578](https://github.com/Baryon-Lang/Baryon/issues/2578)). Found by Claude.
+- `d.update(other)` takes dicts of lists, structs and any other value with a copy. `d | e`, `==` of
+  optional structs without an `__eq__`, `len` of a function or of one number with a unit, `sum` of
+  complex numbers and `Fixed([1.0, 2.0])` are errors of the check, which says what to write; each
+  passed it and stopped the build ([#2582](https://github.com/Baryon-Lang/Baryon/issues/2582), found
+  by Claude, roadmap 1.9.2164).
+- `abs` of an array of complex numbers gives the array of their sizes, as in `abs(fft(x))`; it did
+  not build ([#2588](https://github.com/Baryon-Lang/Baryon/issues/2588), found by Claude, roadmap
+  1.9.2165).
+- `a.min()` and `a.max()` of an array of complex numbers are errors when the program is checked, as
+  `min(z, w)` is; they stopped the build (roadmap 1.7.32).
+- A release build of a program that uses `LombScargle` with an error for each measurement works with
+  Ubuntu's `clang` 15, which crashed on it. `baryon build` compiles a file that `clang` 15 or 16
+  fails on a second time, without the pass at fault. The results are the same to the bit
+  ([#2586](https://github.com/Baryon-Lang/Baryon/issues/2586), found by Neon, roadmap 1.9.1446).
+- The errors for a value that may be `None` in a field or an element suggest code that builds, a
+  `match star.name:` with `case None:` and `case value:`, where they suggested a copy or a name that
+  was refused in turn. `[1.0] if c else None` says to write the type of what it is assigned to
+  ([#2784](https://github.com/Baryon-Lang/Baryon/issues/2784), found by Claude, roadmap 1.9.2191).
+- In a generic function, arithmetic on arrays of its type parameter can be given to another generic
+  function: `largest(a - b)` was "`largest` does not say what `T` is from its arguments"
+  ([#2833](https://github.com/Baryon-Lang/Baryon/issues/2833), found by Claude, roadmap 1.9.2195).
+- `copy()` of a `Fixed` array builds. An operator on a whole array of `Fixed` arrays, which is not
+  built yet, is reported where it stands
+  ([#2908](https://github.com/Baryon-Lang/Baryon/issues/2908), found by Claude, roadmap 1.9.2202).
+- `z.prod()` of complex numbers, whole and along an axis, builds. The check accepted it and the
+  build stopped. The error for `Fixed[f64, (3,)](1.0, 2.0, 3.0)` says to name the type first
+  ([#3079](https://github.com/Baryon-Lang/Baryon/issues/3079), found by Claude, roadmap 1.9.2218).
+- The error for a value after a comparison and `or`, `x in [1, 2] or 5`, no longer tells to write `x
+  in 5`, and for `x == 1 or y == 2 or 3` it writes the nearest question, `y == 3` (roadmap 1.7.148).
+- A function with several forms takes a list of whole numbers and floats in any order, as one with a
+  single form does: `percentile(x, [2, 50, 97.5])` was an error, and `[2.5, 50, 97.5]` was not
+  ([#3151](https://github.com/Baryon-Lang/Baryon/issues/3151), found by Claude, roadmap 1.9.2231).
+
+#### New code, pages and tools
+
+- Found and fixed in code new since 0.5.0, before any release had it. Memory safety: an array of
+  texts stored over an element of a list or a dict (#2966), `next` over a generator (#2976), a
+  copied slice of what a call gives (#3179) and an in-place operator on an item of a class (#3181).
+  Wrong results: a dragged control after its window lost the keyboard (#2771), gray DDS files from
+  Pillow (#2809), `os.path.exists` of a file with `/.` after its name (#2880), infinite pixels in
+  `ccdproc` (#2889, #2890), a NaN given to `linprog`, `milp` and `nnls` (#2905), `odeint` past a
+  `tcrit` (#2931), `stats.bootstrap` with infinities (#3080), `Table.info` of cells with underscores
+  (#3162), `struve` at half orders (#3207) and columns of plain numbers with AstroPy's unscaled unit
+  in ECSV files (#2523, found by Neon). Stops and endless runs: `median_blur` (#2806), filters of an
+  empty picture (#2807), extreme settings in `images` (#2808), `FITSDiff` of damaged files (#2992,
+  #3026) and a crafted XCF file (#3106). Builds: a crash of `clang` 18 (#2944), and `sum`, `any` and
+  `all` of a tuple, a set and a dict (#3143). The folder of kept programs is safe when a folder
+  above it is open to others (#3164). The others found by Claude.
+- Also closed, by changes this page describes elsewhere: how a caught error prints (#2655), angles
+  after a change of frame (#2754), the date of a `WCS` (#2773), the colorbar of a blank image
+  (#2601), the sum of small integers (#3141), infinities in `sigma_clipped_stats` and NaN edges in
+  `histogram` (#3050, #3051), and whole numbers compared with an `f32` (#3070, #3071), parameters
+  given in one way only (#2707) and a change to what a property gives (#2501). Found by Claude.
+- The reference names every public library export (#2591, found by Neon), and five programs in it
+  that did not compile do (#2951). The race check reports a lock still held at a panic (#2299), an
+  array view in an f-string no longer stops a debug build of the compiler (#2383), the AstroBaryon
+  benchmark builds (#2362), and tests of windows, the photo editor and kept programs no longer fail
+  by chance (#3152, #3154, #3158, #3166, #3175, #3187). Found by Claude but for the first.
+- **Notices that 0.5.0 lacked**: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) now names the
+  library files that follow Python's and matplotlib's own source, such as those of `argparse`,
+  `base64` and the ticks of `byplot`, with their licenses. A program built with 0.5.0 that you share
+  needs this newer file (roadmap 0.8.30).
+
+### Bugs fixed
+
+This release fixes 150 bugs, each named with who found it at the end of its entry under Fixed:
+memory safety 8; wrong results 81; crashes, hangs and leaks 29; compile errors and messages 20;
+documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
+
+### Language and built-ins
+
+- Comparing, sorting and looking up empty strings is up to 20 times as fast on processors with
+  AVX-512: `name == ""` takes 3.5 ns where it took 67, and sorting 200,000 short strings, half of
+  them empty, 4.3 ms where it took 35 (roadmap 2.41).
+- **Errors in a program written as Python show what to write here**: `if word:` gets `len(word) >
+  0`, `while queue:` gets `len(queue) > 0`, a field that only `__init__` names gets the line that
+  declares it, and `Raises[None, OSError, ValueError]` gets `Raises[None, OSError | ValueError]`. A
+  function without a return type and a field no class declares are reported once, not again at every
+  use (roadmap 1.7.130).
+- `int(text)` takes less than half the time, with the same results: a million short numbers take 8
+  ms on one core, where they took 19 in 0.5.0. `float(text)`, 11 to 16% slower since 0.5.0, is level
+  with it again (roadmap 2.43).
+- **A very long function builds many times faster**: a `main` of 1,200 lines with thousands of sky
+  positions took 290 s in a debug build of the compiler and takes 27, and the program is the same
+  byte for byte. Each move and drop was looked up among all the values of the function (roadmap
+  2.47).
+- Sorting more than 4,096 elements by a text, as `sorted(pairs)` of a text and a number or
+  `sorted(xs, key=f)` of a text key does, takes about half the time ([Sorting by a
+  key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.140).
+- Faster: text built piece by piece on every core. Threads that added to a text waited for each
+  other in the system's memory allocator; a text that has room for the piece now takes it without
+  asking. Adding a letter in a `prange` loop takes 3 ns where it took 19, and on one core 10 where
+  it took 13. The `Time.isot` of 100,000 times takes 0.037 s on four cores, 0.071 in 0.5.0 (roadmap
+  2.50).
+- **A program that stops says what to do.** After the backtrace comes a line such as `note: the
+  indices go from 0 to 2`, or that `d.get(key)` gives `None` for a missing key. It covers indices,
+  slices, shapes, keys, integer overflow, conversions, division by zero and negative powers (roadmap
+  0.8.38, [#3065](https://github.com/Baryon-Lang/Baryon/pull/3065)).
+- Sorting a list that is in order already, that falls all the way or that has new elements at the
+  end, and sorting a short list, takes a half to a tenth of the time, for `sorted(pairs)` and with
+  `key=`. Comparing two tuples with a text in them reads the text once ([Sorting by a
+  key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.144).
+- **An import of a name its module does not have is an error, used or not.** `from math import sqtr`
+  now says at the import that `math` has no `sqtr` and asks "did you mean `sqrt`?", as Python
+  refuses it; a program that never used the name built before. A misspelled name of one of the
+  program's own modules shows the nearest one too ([Source
+  files](docs/reference/syntax.md#source-files), roadmap 1.7.147).
+- **Faster image tools.** On a photo of 24 megapixels, text and `equalize` take an eighth of the
+  time, a brush stroke, `dilate` and `erode` a fifth, `sobel` less than half, and a layer half on
+  one core. `sobel` can differ by one level where a result lay in the middle between two, and
+  `dilate` and `erode` where two neighbours are equally light.
+- **Faster grey, resizing and wide brushes.** On a photo of 24 megapixels, `convert("L")` takes a
+  sixth of the time, `resize` and `thumbnail` of an 8-bit picture between half and three quarters,
+  and a stroke of a round brush 600 pixels wide about half on one core. `paste` through a mask uses
+  all the cores. The pixels are the same.
+- `betainc` and what is built on it, such as the beta, F and t distributions, is 4 to 27 times as
+  fast near the mean with both shapes from 100 up, by Temme's expansion with coefficients of our
+  own; its results move by at most 7e-16 (roadmap 3.18.50).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
@@ -481,37 +956,975 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A comprehension goes over such a class, and so do `enumerate`, `zip` and `reversed`. A trait may
   list the methods, so a function with a type parameter uses `x[i]`, `len(x)` and `v in x`
   ([reference](docs/reference/class-indexing.md#through-a-trait), roadmap 3.34.4).
-- **`{name!r}` and `{x=}` in f-strings**, as in Python, for text, numbers, and tuples, lists,
-  dicts and optionals of them, and a string literal in several parts, `"a" "b"`
+- **`{name!r}` and `{x=}` in f-strings**, as in Python, for text, numbers, and tuples, lists, dicts
+  and optionals of them, and a string literal in several parts, `"a" "b"`
   ([Text](docs/reference/types.md#strings), roadmap 1.7.45).
 - **Tuples and lists compare item by item**, as in Python: `==`, `!=`, `<`, `<=`, `>` and `>=`, as
   in `a.shape == b.shape`, `pixel == (255, 0, 0)` or `(year, month) < (2026, 6)`; `in` on a tuple
-  and on lists of tuples or lists; and `min` and `max` of a tuple
-  ([Comparing tuples and lists](docs/reference/collection-types.md#comparing-tuples-and-lists),
-  roadmap 1.7.47).
-- `Array.zeros(image.shape)`, and `ones` and `fill`, take a shape held in a tuple
-  ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.7.48).
+  and on lists of tuples or lists; and `min` and `max` of a tuple ([Comparing tuples and
+  lists](docs/reference/collection-types.md#comparing-tuples-and-lists), roadmap 1.7.47).
 - Lists have `sort`, with `reverse=`, `reverse` and `count`
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.48).
 - A function that can raise may be passed where a `Callable` takes fewer parameters, when the rest
-  have defaults
-  ([A function with defaulted extra parameters](docs/reference/function-types.md#a-function-with-defaulted-extra-parameters),
-  roadmap 1.7.49).
-- Lists join and repeat, `xs + ys`, `[0.0] * n`, `xs += ys`, `xs *= n` and `xs.extend(ys)`, and
-  text repeats, `"-" * 40` ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.51).
+  have defaults ([A function with defaulted extra
+  parameters](docs/reference/function-types.md#a-function-with-defaulted-extra-parameters), roadmap
+  1.7.49).
+- Lists join and repeat, `xs + ys`, `[0.0] * n`, `xs += ys`, `xs *= n` and `xs.extend(ys)`, and text
+  repeats, `"-" * 40` ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.51).
 - A class's comparison method may give anything, not only a `bool`: `fluxes > 2.0` can give an
   `Array[bool, 1]`, one for each value, to choose among them
   ([reference](docs/reference/operators.md#comparisons), roadmap 3.34.5).
+- A list unpacks into names, `y, x = position` and `for y, x in positions`, and one of another
+  length stops the program with both counts ([Lists](docs/reference/collection-types.md#lists),
+  roadmap 1.9.428).
+- `.copy()` of any struct, and of lists and `dict`s of them or of each other, with a copy of every
+  part, in generic functions too. A struct that defines `copy` is copied by it wherever it is held;
+  a value that holds a file, or a struct with `__del__` and no `copy`, has no copy, an error ([What
+  `.copy()` makes](docs/reference/copy-types.md#what-copy-makes), roadmap 1.9.428).
+- `xs[::2] = ys` on a list, whose lengths must match; `reversed` of a `str`; and a `range` step
+  known only at run time inside `enumerate`, `zip` and `reversed`
+  ([Lists](docs/reference/collection-types.md#lists), [`for`
+  loops](docs/reference/syntax.md#enumerate-zip-and-reversed), roadmap 1.7.55).
+- `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
+  `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)` ([Sorting by a
+  key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).
+- The operators on a class of the program's own that were left: `a < b < c`, `abs(x)` through
+  `__abs__`, an operand taken as `Owned` or `InOut`, a method with type parameters of its own,
+  `items[next()] += b` without an `__iadd__`, and operators on a type parameter through a trait that
+  lists their methods, `[T: Ring]`. A chain with `in` or `is` may share a computed operand, `0 <
+  rank(name) in ranks` ([reference](docs/reference/operators.md), roadmap 3.34.1).
+- A generic function on `[T: Float]` can use `//`, `%`, `abs(x)`, `round(x, 2)` and `min(x, 0.0)` on
+  a `T`, and `sum`, `min`, `max`, `sorted` and `in` on a `list[T]`, with the results the same code
+  gives for `f32` and `f64`. Each stopped the build ([Generics](docs/reference/generics.md), roadmap
+  1.7.32, its first part).
+- **A conditional expression lends the branch that runs**: `print(sys.argv[1] if len(sys.argv) > 1
+  else "none")`, `len(xs if ok else ys)` and `show(people()[0].name if ok else name)` build, where
+  they were errors that asked for a copy. Nothing is copied or moved, so both variables stay usable
+  ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.7.53).
+- Lists have `insert`, `clear` and `pop` with an index, `xs.pop(0)`, which was a compile error
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.54).
+- Lists have `remove` and `index`, with `index`'s start and stop. A value that is not there stops
+  the program and is named, `'flux' is not in the list`
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.58).
+- An enum member's `name`, `Phase.GAS.name`, is the `str` `"GAS"`, and a program copied from Python
+  keeps its line `from enum import Enum` ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
+- A variable assigned in a `while True:` loop can be read after it when every `break` comes after
+  the assignment, as in `while True: answer = ask()` followed by `if good(answer): break`. The loop
+  ends only through a `break`, so the variable always has a value there. Before, the read was an
+  error, "`answer` is read before it is assigned", and the variable needed a first value above the
+  loop. When some `break` does come first, the error now points at it.
+- The functions of `math` can be passed as arguments: `integrate(math.cos, 0.0, 1.0)` works where a
+  `Callable[[f64], f64]` is taken, and so do `f = math.sqrt` and a default of `math.exp` ([Functions
+  as arguments](docs/reference/function-types.md#functions-as-arguments)). Before, each needed a
+  function written around it.
+- `match` on text: a string literal is a pattern on its own, `case "stop":`, and inside tuple and
+  class patterns ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 1.7.63).
+- `match` captures text, lists and other values that are not copied from any subject, so `case
+  other:` works on a local variable and on a value made for the `match`, such as `match
+  line.split():`. The capture borrows its part, the subject is whole after the `match`, and changing
+  either inside the case is an error. Before, only a borrowed subject, such as a parameter, could be
+  captured from ([decision 0032](docs/decisions/0032-sum-types-are-unions-of-structs.md)).
+- `for ... else` and `while ... else`: the `else` runs when the loop ends without `break` ([`else`
+  on a loop](docs/reference/syntax.md#else-on-a-loop), roadmap 1.7.64).
+- An enum member's `value`, `Phase.GAS.value`; `auto()`, which numbers the members; and the member
+  with a value, `Phase(2)`, which raises `ValueError` when there is none, all as in Python
+  ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
+- `min` and `max` of a list of `bool`s, `str`s or tuples, `max(words, key=len)`, and `min(times,
+  default=0.0)` or `default=None` for a list that may be empty ([The smallest and largest
+  element](docs/reference/collection-types.md#the-smallest-and-largest-element), roadmap 1.7.57).
+- `str(x)` of any value `print` writes, such as `str(1.5)`, `str([1, 2])` or `str(None)` ([Everyday
+  built-in functions](docs/reference/built-in-functions.md#str), roadmap 1.7.68).
+- `count`, `title`, `isdigit`, `splitlines`, `ljust`, `rjust` and `center` on a `str`, and `chr` and
+  `ord`, each as in Python, over every script Unicode knows ([Text
+  methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.71 and 1.7.74).
+- `any` and `all`, and generators in `sum`, `any` and `all`: `sum(x * x for x in xs)` adds as it
+  goes and builds no list, and `any(x < 0.0 for x in xs)` stops at the first `True`. `sum` of
+  `bool`s counts the `True`s ([Everyday built-in
+  functions](docs/reference/built-in-functions.md#any-and-all), roadmap 1.7.69 and 1.7.70).
+- f-strings take their format from variables, `f"{x:{width}.{digits}f}"`, as fast as one written
+  out, and `!r` and `{x=}` take a value of any type, an array or a struct included
+  ([Text](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.75 and 1.7.76).
+- `divmod(a, b)`, `pow(a, b)` and `pow(a, b, m)`, exact for every `int` modulus, and `math.isclose`
+  ([Everyday built-in functions](docs/reference/built-in-functions.md#divmod), [Nearly equal
+  numbers](docs/reference/array-functions.md#nearly-equal-numbers), roadmap 1.7.72 and 1.7.73).
+- `sorted(pairs)` and `pairs.sort()` of a list of tuples, and `list(values)` and `sorted(values)` of
+  whatever a `for` loop goes over: a `dict`, `d.items()`, `range`, `zip`, `enumerate`, `reversed`,
+  the characters of a `str`, a tuple or an array. `sorted(stars, key=f)` takes a list of any type
+  that has a copy ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.65 and 1.7.66).
+- `names[i], names[j] = names[j], names[i]` swaps two elements of any type, and two fields the same
+  way, without a copy ([Tuple assignment](docs/reference/values-and-references.md#tuple-assignment),
+  roadmap 1.7.84).
+- The rest of the everyday methods of `str`, each as in Python: `rsplit`, `partition`, `rpartition`,
+  `removeprefix`, `removesuffix`, `rfind`, `index`, `rindex`, `capitalize`, `swapcase`, `zfill`,
+  `isalpha`, `isalnum`, `isdecimal`, `isnumeric`, `isspace`, `islower` and `isupper`. `split` takes
+  `maxsplit`, `replace` a count, `find` the positions to look between, and `startswith` and
+  `endswith` a tuple ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap
+  1.7.91).
+- **Assignment to several targets**, `rows = columns = 100` and `self.x = self.y = 0.0`, for values
+  copied by their bits; for a list, an array or a `str`, which Python would share, the error shows
+  the lines to write ([Several targets](docs/reference/values-and-references.md#several-targets),
+  roadmap 1.7.98).
+- `try` with `finally`: the block runs on every way out of its `try`, whether it falls through,
+  returns, breaks, continues or fails, as in Python. `return`, `break` and `continue` that would
+  leave the block are errors, since they hide the error on its way out ([Cleaning up with
+  `finally`](docs/reference/errors.md#cleaning-up-with-finally), roadmap 1.7.96).
+- **Sets**: `{1, 2}`, `set()`, `set(words)` and `{len(w) for w in words}`, with `in`, `add`,
+  `remove`, `discard`, `update`, `|`, `&`, `-`, `^` and the comparisons. A set keeps the order its
+  elements were added in, as a `dict` does ([Sets](docs/reference/collection-types.md#sets), roadmap
+  1.7.97).
+- A `dict` finds and adds keys faster: 1.2 to 2 times on a large one, and counting words, `counts[w]
+  = counts.get(w, 0) + 1`, 5 times, since a key a variable holds is copied only when it is new to
+  the `dict` (roadmap 1.13.35).
+- Text is made faster: `f"{x:.3f}"` takes a sixth of the time, `text.copy()` two thirds and
+  `line.split(",")` three quarters, and a file is read line by line in two thirds of the time.
+  `f.read()` holds the text once in memory, where it held it twice (roadmap 1.13.36).
+- `text += piece` and `text = text + piece` add to the text where it is, so building a long text in
+  a loop takes time in proportion to its length; each addition copied the whole text before. Fifty
+  thousand additions take under 1 ms, where they took 1,026
+  ([Strings](docs/reference/types.md#strings), roadmap 1.13.37).
+- **`__str__` and `__repr__`** of a class say how `print`, `str`, an f-string and `{x!r}` write it,
+  as in Python, inside a list, a tuple, a dict or another class too, and its `__format__` what
+  `f"{x:.2f}"` writes
+  ([reference](docs/reference/structs.md#how-a-class-prints-__str__-and-__repr__), [decision
+  0108](docs/decisions/0108-a-class-writes-itself.md), roadmap 4.2.18.22).
+- **`lambda`** as an argument of a call, as in Python: `stars.sort(key=lambda star: star[1])`,
+  `quad(lambda x: a * x, 0.0, 1.0)`. It is one expression, reads the variables around it without
+  copying them, and runs as fast as a named function there. It cannot be kept in a variable yet ([A
+  `lambda`](docs/reference/function-types.md#a-lambda), roadmap 1.7.95).
+- **`enumerate` of a `dict`, its views, a file or an iterator**, as in `for i, (name, mass) in
+  enumerate(masses.items()):` or `for i, row in enumerate(csv.reader(f)):` ([`for`
+  loops](docs/reference/syntax.md#enumerate-zip-and-reversed), roadmap 1.7.105).
+- `sum` of complex numbers, in a list or from a generator, and of any numbers with a complex start,
+  such as `sum(signal)` or `sum(a * b for a, b in pairs)`. It rounds as CPython 3.14 does, which
+  keeps the rounding errors of each part and adds them back at the end
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.101).
+- **Generic functions compare and order their values.** `==`, `!=`, `in`, `xs.index(x)` and
+  `xs.count(x)` work on a value of any type parameter, and `<`, `//`, `%`, `**`, `abs`, `sum`,
+  `min`, `max` and `sorted` under `Number`, where each stopped the build before. The bound says what
+  the body may do, so `min(a, b)` on an unbounded `T` is an error in the function that names the
+  bound to write. A type that lacks a form, such as complex numbers for `max` or a struct with no
+  `__eq__` for `==`, is an error at the call, with the form beside it ([What a bound
+  allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
+- `text.copy()` copies in one step, where it built the text as an f-string does (roadmap 1.13.38).
+- The methods of a set that name an operator: `a.union(b)`, `intersection`, `difference`,
+  `symmetric_difference`, each with its `_update` form, `issubset` and `issuperset`; and
+  `a.isdisjoint(b)`. Each takes one set, so a list is written `a.union(set(xs))`
+  ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
+- `s.pop()` takes the newest element out of a set and gives it, at the same cost at any size. Python
+  promises no order there ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
+- `text[i]`, `text[i:j]` and `len(text)` take the same time wherever they are in ASCII text, where
+  each searched the text from its start: counting the pieces of a sequence of a million letters
+  takes 0.36 s, where it took over 10 ([Strings](docs/reference/types.md#strings), roadmap 1.13.39).
+- F-strings with a width, a sign, grouping or `.6g`, such as `f"{i:6d}"` and `f"{x:10.3f}"`, take
+  half to a third of the time they took, and `f"{n}"` of a whole number makes no temporary text
+  (roadmap 1.13.40).
+- `c = text[i]` and `c = text[i:j]` with no `.copy()`: each is a new text already, and keeping one
+  was an error. Programs that write `text[i].copy()` build as before and no longer make the text
+  twice ([Strings](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.13.41).
+- Characters kept from a loop over a text with no `.copy()`: `found.append(c)` in `for c in text:`,
+  and `[c for c in text if c.isdigit()]`. An element kept from a list still needs one
+  ([Loops](docs/reference/values-and-references.md#loops-over-collections), roadmap 1.7.120).
+- `if __name__ == "__main__": main()` may end a file, as in Python ([Source
+  files](docs/reference/syntax.md#source-files), roadmap 1.7.121.5).
+- **`next(it, default)`**, which gives the default at the end of an iterator, and `next((s.copy()
+  for s in stars if s.hot), None)`, the first value that passes a test
+  ([Iterators](docs/reference/syntax.md#iterators), roadmap 1.7.109).
+- `min`, `max`, `sum`, `any` and `all` take whatever a `for` loop goes over: `max(d.values())`,
+  `max(d, key=f)`, `sum(range(n))`, `sum((1, 2, 3))`, `min(text)`. So do `list` and `sorted` of an
+  iterator class; `dict(zip(names, values))` makes a `dict`, and `zip(xs, ys, strict=True)` panics
+  when the lengths differ ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.123 and
+  1.7.149).
+- **A failed `assert` prints the value of its message**, as Python does, where it printed the source
+  of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program with
+  `assertion failed: variance 1.25`. The message is computed only when the condition is false. The
+  library's own checks give their reason the same way. A message that calls a function that raises,
+  or shows a value that has no text yet, is now checked as it is elsewhere ([The message of an
+  `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap 1.7.44).
+- `sum` of a list of floats takes about 14% less time, with the same result bit for bit, rounding
+  error included ([Everyday built-in functions](docs/reference/built-in-functions.md), roadmap
+  1.7.70).
+- A `lambda` chooses between overloads that take different functions by what it gives: an `int` for
+  `Callable[[int], int]`, a fraction for `Callable[[int], f64]`
+  ([Overloads](docs/reference/overloads.md), roadmap 1.7.119).
+- `del xs[i]` and `del xs[i:j]` take elements out of a list
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.121.2).
+- `repr(x)` is the text `f"{x!r}"` writes, and [`len` of a
+  tuple](docs/reference/built-in-functions.md#len-of-a-tuple) is the number of items its type gives
+  (roadmap 1.7.121.4).
+- `float("nan")`, `float("inf")` and `int("42")`, [a literal that writes a
+  number](docs/reference/types.md#indexing-slicing-and-methods), need no `try` and can be `Final`
+  constants (roadmap 1.7.121.6).
+- `try` takes an `else`, whose block runs when nothing failed
+  ([Errors](docs/reference/errors.md#code-for-when-nothing-failed), roadmap 1.7.121.7).
+- `match` takes lists apart: `case []:`, `case [x, y]:` and `case ["go", *rest]:` ([Patterns on
+  lists](docs/reference/syntax.md#patterns-on-lists), roadmap 1.7.121.8).
+- `list`, `sorted`, `min`, `max`, `dict`, `Counter` and the `join` of a `str` take a generator, `",
+  ".join(str(n) for n in ns)` ([Generators](docs/reference/built-in-functions.md#generators),
+  roadmap 1.7.121.1 and 1.7.133).
+- **One `with` opens several files**, `with open(a) as old, open(b, "w") as new:`, as in Python, and
+  takes files and context managers together ([Text
+  files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.131). A later item may use
+  an earlier one, `with open(p) as a, open(a.readline().strip()) as b:` (roadmap 1.7.134).
+- `sys.exit` ends its path as `return` does: after `if value is None: sys.exit(1)` the value is not
+  `None`, and after `except OSError: sys.exit(1)` what the `try` gave is there. `sys.exit(message)`
+  writes the message to standard error and ends with status 1 ([Exit
+  status](docs/reference/files-and-processes.md#exit-status), roadmap 1.7.135).
+- **A `lambda` may read a variable that holds a function**: `each(xs, lambda x: -f(x))`, where `f`
+  is a parameter of the function around it. The call of `f` is direct
+  ([reference](docs/reference/function-types.md#a-lambda), roadmap 1.7.136).
+- **Complex numbers on a GPU** (roadmap 4.5.2): as elements of a `DeviceArray` and in the loops over
+  it, where `+`, `-`, `*`, `/` and `==` give the processor's bits.
+- **Short `prange` loops, and library calls on small inputs, no longer pay for waking the other
+  cores.** A loop that took one core less than 20 microseconds starts on one core the next time, and
+  a loop that had only tiny iterations hands them out several at a time. On four cores `label` of a
+  32 by 32 image takes 7 microseconds where it took 51, `fft2` of it 10 where it took 36, and 1,000
+  square roots in a `prange` 5 where they took 116, and `affine_transform` of 256 by 256 pixels
+  always 2.5 ms where it took 2.5 or 4.1. Results are the same
+  ([reference](docs/reference/parallel-loops.md#prange), roadmap 2.48).
+- `levels(photo, gamma=1.2, channel="B")` and `curves(photo, points, channel="B")` change one
+  channel; `selection.bounds()` gives the box that `image.crop` takes; and `Selection.rectangle` and
+  `ellipse` take whole numbers from variables, as in `(60, 20, photo.width - 60, 300)` (roadmap
+  4.8.63).
+- The [install page](docs/guide/install.md) covers Red Hat Enterprise Linux 9 and its relatives, on
+  which the download runs too, and says what to do on an older Linux or an ARM processor (roadmap
+  0.8.41, [#3128](https://github.com/Baryon-Lang/Baryon/pull/3128)).
+
+### Python's modules
+
+- **Regular expressions**: the [`re`](docs/reference/regular-expressions.md) module with Python's
+  names, patterns and matches, written in Baryon. A pattern that breaks the rules stops the program
+  with Python's message, and `re.try_compile` raises instead, for a pattern that a user types.
+  `m[1]` and `m["name"]` give plain text, and stop the program for a group that matched nothing. No
+  pattern without a backreference takes a time that doubles with each letter (roadmap 3.26).
+- **`time.sleep(seconds)`**, and the everyday functions of **`os.path`**: `join`, `split`,
+  `splitext`, `basename`, `dirname`, `normpath`, `abspath`, `isabs`, `expanduser`, `exists`,
+  `isfile` and `isdir`, each taking a `str` or a `Path`
+  ([`os.path`](docs/reference/files-and-processes.md#ospath), roadmap 1.7.92).
+- **`csv.reader` and `csv.DictReader`**, with Python's quoting, over a file or a list of lines, and
+  **`next(rows)`** and **comprehensions over iterators**, `[row for row in rows]`. `text.split(",")`
+  and every other `split` at one character searches up to five times faster ([Rows as
+  text](docs/reference/csv-files.md#rows-as-text-the-csv-module), roadmap 1.7.93).
+- **`collections.Counter`**, with `most_common`, `update`, `subtract`, `total`, `+`, `-` and a count
+  of 0 for a value never seen. For it, a type parameter bounded by `Hashable` may be the key of a
+  `dict`, and `counts: Counter[str] = Counter()`, a call with no arguments of any generic struct,
+  takes the type arguments of the type it is stored as
+  ([Counting](docs/reference/collection-types.md#counting-with-counter), roadmap 1.7.94).
+- `re` finds a pattern that starts with plain text faster, since it looks for that text first
+  (roadmap 3.26.1).
+- **`Path.glob` and `Path.mkdir`**, as in `Path("raw").glob("*.fits")` and `out.mkdir(parents=True,
+  exist_ok=True)`, and `sorted` and slices of a list of paths. `glob` gives its paths sorted, where
+  Python gives the system's order ([Finding
+  files](docs/reference/files-and-processes.md#finding-files-by-a-pattern), roadmap 1.7.107).
+- **`Path.with_name`, `Path.with_stem` and `Path.with_suffix`**, as in
+  `Path("m31.fits").with_suffix(".png")`, with Python's `ValueError`s
+  ([Paths](docs/reference/files-and-processes.md#paths-and-directories), roadmap 1.7.128).
+- **`csv.writer` and `csv.DictWriter`**, whose files are Python's byte for byte. A row written in
+  the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
+  line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).
+- **`itertools`**, with Python's names and answers: `combinations`, `permutations`, `product`,
+  `pairwise`, `accumulate`, `groupby`, `chain`, `zip_longest` and eleven more ([Python's everyday
+  modules](docs/reference/python-modules.md#itertools), roadmap 1.7.111).
+- **`collections.defaultdict` and `collections.deque`**, with Python's names:
+  `groups[kind].append(name)` with no `if`, and a queue that takes from its front at no cost
+  ([Grouping](docs/reference/collection-types.md#grouping-with-defaultdict), roadmap 1.7.112).
+- **`string`**: `ascii_letters`, `digits`, `punctuation` and Python's other named sets of
+  characters, and `capwords` ([`string`](docs/reference/python-modules.md#string), roadmap 1.7.114).
+- **`functools.reduce`**, with and without `initial`
+  ([`functools`](docs/reference/python-modules.md#functools), roadmap 1.7.116).
+- **Whole numbers in `math`**: `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod`, exact
+  or a panic past 64 bits ([Whole numbers](docs/reference/array-functions.md#whole-numbers), roadmap
+  1.7.122).
+- **`shutil`**: `copy`, `copy2`, `copyfile`, `copytree`, `move` and `rmtree`, and `os.rmdir`
+  ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.7.117).
+- **`print(counter)`** gives Python's text, `Counter({'a': 3, 'b': 1})`, and a `Counter` is made
+  from a `dict` and combined with `&` and `|`; a `deque` prints as Python's too
+  ([Counting](docs/reference/collection-types.md#counting-with-counter), roadmap 1.7.108).
+- **`statistics`**, with Python's names and Python's digits: `mean`, `median`, `stdev`, `quantiles`,
+  `linear_regression` and thirteen more, for a list
+  ([`statistics`](docs/reference/python-modules.md#statistics), roadmap 1.7.113).
+- **`textwrap`**: `wrap`, `fill`, `shorten`, `dedent`, `indent` and `TextWrapper`, with Python's
+  options and line breaks ([`textwrap`](docs/reference/python-modules.md#textwrap), roadmap
+  1.7.115).
+- **`datetime`**: `date`, `time`, `datetime`, `timedelta` and `timezone`, read and written in any
+  form, with Python's results ([Dates and times](docs/reference/datetime.md), roadmap 1.7.118).
+- **`glob` and `fnmatch`**: `glob`, `iglob` and `escape`, with `recursive=True` for `**`, and
+  `fnmatch`, `fnmatchcase` and `filter` ([`glob` and
+  `fnmatch`](docs/reference/python-modules.md#glob-and-fnmatch), roadmap 1.7.127).
+- **Python's random numbers.** `rng = random.Random(42)` draws what Python's draws for that seed:
+  `randint`, `choice`, `shuffle`, `sample`, `gauss` and the rest
+  ([Random](docs/reference/random-numbers.md#random), roadmap 1.7.124).
+- **`heapq`** and **`bisect`**, with Python's names and answers, for numbers, texts, tuples and
+  structs with `__lt__` ([Python's everyday modules](docs/reference/python-modules.md#heapq),
+  roadmap 1.7.132).
+- **`os.walk`**, `os.replace` and `os.unlink`; `Path.rename`, `replace`, `unlink`, `touch`, `rglob`,
+  `joinpath`, `relative_to`, `is_absolute`, `read_bytes` and `write_bytes`
+  ([reference](docs/reference/files-and-processes.md#paths-and-directories), roadmap 1.7.132).
+- **`subprocess.check_output`**, `check_call`, `check_returncode` and `CalledProcessError`
+  ([reference](docs/reference/subprocess.md#a-program-that-must-succeed), roadmap 1.7.132).
+- **`hashlib.md5`**, with Python's name and digests, for finding equal files and not for security,
+  and `sha256` and `sha1` use the processor's own instructions where it has them, several times as
+  fast; `sha512` takes half the time ([reference](docs/reference/hashlib.md), roadmap 1.7.138 and
+  1.7.146).
+- **`defaultdict[str, list[int]](list)`** with its types written in the call, and
+  `defaultdict(set)`; before, the first passed `baryon check` and stopped at the build. The errors
+  for `d.setdefault(k, []).append(x)` and `" ".join("ABC")` say what to write, and
+  `datetime.fromisoformat` takes a sixth of the time, less than Python's (roadmap 1.7.141 and
+  1.7.145).
+- **`argparse.parse_args(Options, args)`** reads a list of arguments instead of the command line, as
+  Python's does, so a tool can have several commands ([Command-line
+  tools](docs/reference/command-line-tools.md), roadmap 1.7.142).
+
+### Arrays
+
+- Faster: `Array.sort`, `Array.unique` and `argsort` in a generic function, with the same results. A
+  million `f64`s sort in 49 ms on one core and 19 on four, where they took 117, and a million small
+  `i64`s in 9, where they took 85. `argsort` of a short array is faster too, five floats in a third
+  of the time ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.43).
+- Faster: `log`, `log2` and `log10` of an array or in a loop run eight at a time in a release build,
+  as `exp` does, with the same bits: 2.2 nanoseconds a number instead of 4.4 on a 2.3 GHz Xeon. The
+  magnitudes of a million fluxes, `-2.5 * log10(flux) + 25.0`, take 2.6 ms, where they took 4.9 ([In
+  loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.44).
+- **`@` of a large matrix and a vector runs on every core**, with the same bits: 3000 × 3000 `f64`s
+  take 1.3 ms on four cores, where they took 5.1 ([The matrix
+  product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.19).
+- Faster: `Array.sort` and `argsort` of `f64`s and `i64`s go by the bits of the numbers, with the
+  same results. Four million random `f64`s sort in 0.10 seconds on one core and 0.04 on four, where
+  they took 0.23 and 0.09, and `argsort` takes 0.16 on one, where it took 0.21. Numbers of very
+  different sizes no longer take longer: 0.15 seconds where they took 0.58. A thousand numbers that
+  rise or fall already take a third of the time of a thousand in no order
+  ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.45 and 1.14.51).
+- **`math.exp` and `math.sin` of an `f64` in a loop on a GPU**, with the bits the processor gives
+  ([Exactness](docs/reference/gpu.md#exactness), roadmap 4.5.8), and tables of constants in `Fixed`
+  arrays stored once on the card instead of in every iteration.
+- Faster: `a.sum()` and `a.dot(b)` of floats, with the same bits: a thousand `f64`s add up in 0.15
+  microseconds on a 2.3 GHz Xeon, where they took 0.25, and their dot product takes 0.26, where it
+  took 0.48. `mean`, `var` and `std` gain with them, and the sum of a short vector, such as a
+  position, or the dot product of two takes 4 nanoseconds, where they took 5 and 6 ([The order `sum`
+  adds in](docs/reference/array-methods.md#the-order-sum-adds-in), roadmap 2.54, 2.56).
+- **`@` of a matrix and a vector, on either side, is up to twice as fast**, with the same bits: it
+  reads four rows of the matrix together, and a large `v @ m` runs on every core as `m @ v` does
+  ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.23).
+- `Array.zeros(image.shape)`, and `ones` and `fill`, take a shape held in a tuple ([Creating
+  arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.7.48).
+- Faster: `Array.fromfile` reads a file of more than 4 MiB on every core, 0.05 s for 424 MB where it
+  took 0.15 s (roadmap 3.14.4.5).
+- **`Array.polyfit(x, y, deg)`** and **`Array.polyval(p, x)`**, NumPy's: the least-squares
+  polynomial through measured points, with weights, and its values ([Fitting a
+  polynomial](docs/reference/array-functions.md#fitting-a-polynomial), roadmap 3.20.8).
+- **Grids of coordinates**: `y, x = Array.indices(image.shape, f64)` and `Array.meshgrid(x, y)`, as
+  NumPy's, and `Array.interp` at one number ([Grids of
+  coordinates](docs/reference/array-ranges.md#grids-of-coordinates), roadmap 4.7.52).
+- **`Array.sort(a)`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique`**, the last
+  with `return_index=`, `return_inverse=` and `return_counts=`, as in NumPy ([Sorting, searching and
+  distinct elements](docs/reference/array-order.md), roadmap 1.14.29).
+- A rank-1 array unpacks into names, `x, y = centroid_com(data)` or `x, y = positions[0, :]`, and
+  `reshape` takes a shape held in a tuple, `noise.reshape(data.shape)`
+  ([Arrays](docs/reference/arrays.md#transpose-and-reshape), roadmap 1.7.100).
+- **`a.ndim`, `a.flatten()`, `a.transpose()`, `Array.vstack` and `Array.hstack`**, and
+  `Array.concatenate((a, b))` with a tuple, as in NumPy ([Transpose and
+  reshape](docs/reference/arrays.md#transpose-and-reshape), [Joining
+  arrays](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.30).
+- **`argmax` and `argmin` of images**, whole or with `axis=`, `Array.unravel_index` for the row and
+  the column, and `Array.where(condition, x, y)`, with NumPy's results
+  ([positions](docs/reference/array-methods.md#positions-in-an-image),
+  [choosing](docs/reference/array-methods.md#choosing-between-two-arrays), roadmap 4.2.18.21).
+- **NumPy's random numbers.** `from random import default_rng` makes a generator that draws, for a
+  seed, what NumPy's `np.random.default_rng(seed)` draws, bit for bit: `random`, `uniform`,
+  `normal`, `exponential`, `poisson`, `integers`, `permutation`, `shuffle` and `choice`, one at a
+  time or as arrays with `size=` ([Random numbers](docs/reference/random-numbers.md), roadmap
+  1.14.31).
+- `tobytes`, `Array.frombuffer`, `tofile` and `Array.fromfile` work in a function generic over
+  `Number` or `Float`.
+- **`a.reshape(3, -1)`** works out the length written as `-1` from the others, as in NumPy
+  ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape), roadmap 1.14.34).
+- Set elements of an array of text: `names[names == "?"] = "unknown"`, `names[1:3] = "x"` or
+  `names[mask] = other[mask]`, one element, `names[0] = "x"`, and `None` where the array may hold it
+  ([Arrays of text](docs/reference/text-arrays.md#setting-elements), roadmap 3.24.3 and 3.24.7).
+- **A parallel loop writes the elements of an array with a unit**, `total[i] = apart[i]`, which was
+  refused as if every iteration wrote one element (roadmap 3.35.5).
+- **`a = Array.arange(15).reshape(3, 5)`** keeps a newly made array in its new shape, with no
+  `.copy()` and nothing copied; an array that has a name still needs one, and the error says why
+  ([Keeping a new array in another
+  shape](docs/reference/arrays.md#keeping-a-new-array-in-another-shape), decision 0074, roadmap
+  1.14.35).
+- **More of NumPy's quickstart**: `cumsum` and `cumprod` of a matrix, whole or with `axis=`;
+  `median` of a matrix, whole or with `axis=`; `Array.column_stack`; and `Array((a, b))` of arrays,
+  `Array((2, 3, 4))` and `Array([(1.5, 2), (3, 4)])` of tuples ([Along an
+  axis](docs/reference/array-methods.md#running-totals-along-an-axis), [From nested
+  lists](docs/reference/arrays.md#from-nested-lists), roadmap 1.14.32).
+- `mask.any(axis=0)` and `mask.all(axis=1)`, along one axis or a tuple of them, with `keepdims=`,
+  for arrays of any rank, as in NumPy
+  ([reference](docs/reference/array-methods.md#reductions-along-an-axis), roadmap 1.14.37).
+- `Array.flip` takes an array of rank 3: `Array.flip(photo, axis=1)` mirrors a colour image
+  ([reference](docs/reference/array-order.md#reversing), roadmap 1.14.38).
+- `@` in a function with a `[T: Float]` parameter, between arrays of that type
+  ([Generics](docs/reference/generics.md#generics), roadmap 3.10.16).
+- `a.argmax()` and `a.argmin()` of a long array of floats are three times faster, as fast as
+  NumPy's: 1.1 ms for four million numbers in random order (roadmap 1.14.27).
+- `a.max()` and `a.min()` of a long array of floats are up to eight times faster, and of `int`s
+  twice, with the same results: four million `f64`s take 1.3 ms, where they took 10.5, and as many
+  `int`s 1.6, where they took 3.5 ([Array methods](docs/reference/array-methods.md), roadmap
+  1.14.28).
+- `abs(a - b).max()`, and any `min` or `max` of a whole-array expression of numbers, no longer
+  stores the expression: `abs(a).max()` of four million `f64`s takes 4 ms, where it took 25, and
+  `abs(a - b).max()` of 100 a quarter of the time, with the same results ([Array
+  methods](docs/reference/array-methods.md), roadmap 3.9.2).
+- **`Array.zeros` costs no pass over its memory.** One core wrote every zero before a loop could
+  write the real values; now the operating system hands out memory that holds zeros. A new array of
+  24 million numbers filled by a `prange` loop on four cores takes 0.024 s where it took 0.041
+  ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.13.33).
+- `x.copy()` of an array of two or more dimensions held in a field or a parameter is faster: a
+  24-megapixel photograph takes 0.023 s, where it took 0.080 s, and a part cut out of it 0.014 s,
+  where it took 0.051 s (roadmap 2.29).
+- Faster work on large arrays and FITS headers, with the same results. On Linux an array of 4 MiB or
+  more asks for 2 MiB memory pages, as NumPy's do, unless it has more than 32 MiB and a large power
+  of two divides its size ([Layout](docs/reference/arrays.md#layout), roadmap 2.27 and 2.46), and
+  large arrays start at different distances from a page's edge. Adding up the columns of a 4000 by
+  4000 array takes 38 ms instead of 139. On a 2048 by 2048 image `SqrtStretch` takes 27 ms instead
+  of 34 and `centroid_com` 36 instead of 47. Setting 1,000 keywords of a FITS header takes 0.22 s
+  instead of 1.06 s (roadmap 4.2.14.10).
+- `median`, `quantile` and `percentile` of 2,500 elements or more read the array twice where it
+  lies, on every core, and copy only the few elements near the one wanted: a million elements take
+  1.5 ms on one core and 0.9 on four, where they took 9. The results are the same. For a 2048 by
+  2048 image on one core, `sigma_clipped_stats` takes 0.12 s, where it took 0.41, `mad_std` 0.04 s
+  from 0.12 and `biweight_location` 0.06 s from 0.22
+  ([`median`](docs/reference/statistics.md#median), roadmap 4.2.9.8).
+- **`@` of two `f32` or `f64` matrices is 4 to 22 times faster**, with the same bits as before: in
+  cache blocks, in the widest vector registers of the processor it runs on, and on every core. Two
+  1000 × 1000 matrices take 45 ms on one core and 13 ms on four, from 277 ms ([The matrix
+  product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.15).
+- Faster on Linux: arithmetic, copies and image steps that make a new 2048 by 2048 or 4096 by 4096
+  array each time. The memory of a freed array of 32 MiB or more whose size 1 MiB divides, 256 MiB
+  at most, serves the next array of its size, where the system had to find and clear thousands of
+  small pages. On one core a copy of a 2048 by 2048 array takes 2.5 ms instead of 10, and 300 radial
+  profiles of such an image 2.9 s instead of 4.6 ([Layout](docs/reference/arrays.md#layout), roadmap
+  2.33).
+- `c.T` and `c.transpose(1, 2, 0)` of arrays of three and more dimensions, as in NumPy: views with
+  the axes the other way round or in the order you write, without a copy.
+- `c.cumsum()` and `c.cumprod()` of arrays of three dimensions, whole or with `axis=`, as in NumPy.
+- **NumPy's `.npz` archives**: `Array.savez("run.npz", x=x, y=y)` and `Array.savez_compressed` write
+  several arrays into one file, and `Array.load("run.npz")["x"]` reads one of them. NumPy reads the
+  files Baryon writes and the other way round ([`.npz`
+  archives](docs/reference/data-files.md#npz-archives), roadmap 1.9.2200).
+- **`m[0]` is the first row of a matrix, and `c[0]` the first image of a stack**, as in NumPy: the
+  dimensions a subscript leaves out are read whole, `m[1:3]` and `x[None]` included. They are views,
+  so nothing is copied, `m[0] = 7.0` writes the row, and keeping one needs `.copy()`. `m[i][j]`
+  compiles to the same code as `m[i, j]` ([Indexing](docs/reference/arrays.md#indexing), roadmap
+  1.14.39).
+- `Array.loadtxt(path, usecols=(0, 2))` reads some of a file's columns, past columns of text, and
+  `usecols=1` gives that column as a rank-1 array. `Array.savetxt(path, x, fmt="%.3f")` chooses how
+  the numbers are written, with one `%` format or one for each column. Both do what NumPy does
+  ([Text tables](docs/reference/data-files.md#text-tables), roadmap 1.14.48).
+- **More of NumPy's functions, through `Array`**: `eye`, `identity`, `zeros_like`, `ones_like`,
+  `full_like`, `diag`, `fill_diagonal`, `trace`, `triu`, `tril`, `outer`, `kron`, `tile`, `repeat`,
+  `roll`, `gradient`, `bincount`, `ptp`, `isclose`, `allclose`, `sign`, `sinc`, `angle` and `roots`,
+  with NumPy's results; `Array.polyfit(x, y, deg, cov=True)`; and `(a > 0.0).mean()` ([NumPy's
+  functions of arrays](docs/reference/numpy-functions.md), roadmap 1.14.47).
+- `Array.eye`, `identity`, `zeros_like` and `ones_like` make arrays of `bool`, `Array.sign` takes
+  every integer type, and `Array.tile` with a negative count is an error, as in NumPy ([NumPy's
+  functions of arrays](docs/reference/numpy-functions.md), roadmap 1.14.52).
+- `Array.zeros` of less than 2.5 MiB writes its zeros at once again, so that the threads of a
+  `prange` loop do not wait for each other to get its pages: finding and measuring the sources of a
+  512 by 512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
+- Faster on Linux: loops that make arrays of 32 KiB to 2.5 MiB on each pass. A new array gets the
+  memory of a freed one, where the system often had to find and clear its pages again. `b = a +
+  1.0`, `c = b * a` and `d = c - b` together take 0.4 of the time for 100 by 100 numbers, a third
+  for 300 by 300 and two thirds for 500 by 500, and a list that grows to 200,000 numbers takes a
+  third. Memory that no array uses goes back to the system when arrays take 64 MiB less than they
+  once did ([Layout](docs/reference/arrays.md#layout), roadmap 2.51).
+- `Array([1, 2.5])` holds floats, as in NumPy: a whole number written before a float used to be an
+  error, though `Array([2.5, 1])` worked. Rows mix too, `Array([[1, 2.5], [3, 4]])`. A whole number
+  that no `f64` holds exactly stays an error there, and so does a plain list `[1, 2.5]` ([From
+  nested lists](docs/reference/arrays.md#from-nested-lists), roadmap 1.14.59).
+- `Array.zeros` of more than 32 MiB whose size 1 MiB divides, as one of 4096 by 4096 numbers, has
+  its memory cleared when it is made, on every core, so that a `prange` loop that adds into it,
+  `result[i, j] += x`, does not wait for the system: 0.020 s on four cores, 0.042 in 0.5.0
+  ([Layout](docs/reference/arrays.md#layout), roadmap 2.58).
+- Smaller arrays from `Array.zeros` too, of 2.5 MiB or more: the first `prange` loop that adds into
+  one takes 0.5 ms for 640 by 640 numbers on four cores, 0.8 in 0.5.0, and 4.9 for 2048 by 2048, 8.9
+  in 0.5.0. The same holds on a Linux that is set to give no large pages (roadmap 2.59).
+- `a.copy()` of more than about 100 MB, as of an 8192 by 8192 array of `f64`, is as fast as in
+  0.5.0: 0.15 s where it took 0.22 since that change (roadmap 2.60).
+
+### Tables
+
+- A debug build of a program that uses tables compiles up to a sixth faster: the loops of the
+  library's tables are written once less, for a speed that mostly a release build can use. All other
+  functions run as fast as they did, and `groupby` and `sort` 5% slower in a debug build (roadmap
+  2.52).
+- Faster: `df.sum()`, `df.mean()` and the other reductions of a whole `DataFrame`, for its columns
+  of numbers that may hold `None`. The sum of 8 million `f64 | None` takes 30 ms on four cores,
+  where it took 160 and pandas takes 28, and a table of 100 rows adds up in less than half the time.
+  The bits are the same, but for the median of an odd number of values whose middle one is above 9 ×
+  10³⁰⁷, which was infinite and is that value now ([Reducing every
+  column](docs/reference/dataframe-operations.md#reducing-every-column), roadmap 3.13.53).
+- Faster: `groupby` by a key of which many values are different, in tables of up to 200,000 rows,
+  with the same results. By whole numbers past 2⁵³, such as Gaia's source ids, larger tables gain
+  too: with 300,000 rows of 150,000 ids in order, a `mean` takes 11 ms on one core, from 23 (roadmap
+  3.13.59). In 100,000 rows with 20,000 different floats a `mean` takes 2.8 ms on one core, from
+  4.2, and a `first` 2.3, from 3.9. `drop_duplicates` takes 1.9 ms there, from 2.9, and `unique`
+  0.9, from 2.3; a `unique` of a million floats, 200,000 of them different, takes 17 ms, from 47
+  ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.56 and 3.13.58).
+- `groupby` by one column of whole numbers, text or `bool`s runs on every core and does not sort the
+  rows when each reduction is a sum of floats or a mean: 10 million rows in 1,000 groups take 0.035
+  s on 4 cores and 0.15 s on one, where they took 0.29 s, with the same digits on any number of
+  cores (roadmap 3.13.28).
+- The sum or mean of a group whose running total passes the largest `f64` on the way and comes back
+  is the exact sum, where it was infinite (roadmap 3.13.28).
+- `size`, `count`, `min`, `max`, `first`, `last`, `var`, `std` and the sum of whole numbers by one
+  such column do not sort the rows either: the `max` of 10 million rows takes 0.02 s on 4 cores and
+  0.09 s on one, where it took 0.31 s, and the `std` 0.07 s and 0.20 s, where it took 0.37 s, with
+  the same digits (roadmap 3.13.31).
+- Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values
+  and the same errors. Ten million rows, 424 MB, take 0.59 s on 4 cores where they took 2.37 s, and
+  pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file under
+  128 KiB takes about the same time: up to 5 microseconds more for short decimals, less for long
+  ones. A million orders of eight columns, three of them of text, take 0.12 s
+  ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5 and 3.14.8).
+- `df.sort_values` by a column of floats takes less time for tables of 65,537 to 100,000 rows, which
+  were sorted in two pieces for no gain ([Sorting](docs/reference/dataframe-operations.md#sorting),
+  roadmap 3.13.34).
+- `median` and `nunique` in `groupby` use every core and no longer sort the column: for 10 million
+  rows in 1,000 groups on 4 cores a `median` takes 0.08 s, from 0.23, and a `nunique` of floats 0.07
+  s, from 1.4 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.33).
+- **`df.mean()`, `sum`, `min`, `max`, `count`, `var`, `std`, `median` and `nunique`** reduce every
+  column of a frame, with pandas's numbers, to a frame of one row ([Reducing every
+  column](docs/reference/dataframe-operations.md#reducing-every-column)), and
+  `df[df["name"].isin(["a", "b"])]` keeps the rows whose value is in a list ([Choosing
+  rows](docs/reference/dataframes.md#choosing-rows), roadmap 3.13.35).
+- **`DataFrame({"a": [1, 2], "b": "x"})`** takes lists and one value for every row as columns, as
+  pandas does, beside arrays, and so does `df.assign(c=[3, 4])` ([Building a
+  frame](docs/reference/dataframes.md#building-a-frame), roadmap 3.13.36).
+- **`DataFrame.read_csv(path, columns={"date": "date.utc"})`** reads a column whose name in the file
+  cannot be a field's, such as `date.utc`, `B-V` or `Total (kg)`, into the field named
+  ([Keywords](docs/reference/csv-files.md#keywords), roadmap 3.13.39).
+- **`df.melt(id_vars=, value_vars=, var_name=, value_name=)`** turns columns into rows, and
+  **`df.groupby(k).head(n)`** and `tail(n)` keep the first and last rows of each group, as in
+  pandas. `pivot` and `pivot_table` are errors that write out the grouping with the same numbers
+  ([Turning columns into rows](docs/reference/dataframe-operations.md#turning-columns-into-rows),
+  roadmap 3.13.39).
+- `groupby`, `sort_values`, `merge` and `drop_duplicates` by a column of text that repeats, such as
+  names, sort only its distinct texts: for 300,000 rows with 200 names a `mean` by name takes 6 ms,
+  from 53, and a sort by name 28 ms, from 76
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.37).
+- **`names.str.lower()`** and pandas's other names for work on a whole column of text: `upper`,
+  `strip`, `replace`, `contains`, `startswith`, `len`, `split(",").str.get(0)` and more, missing
+  values included. `df["sex"].replace({"male": "M"})` replaces whole elements, of numbers too ([Work
+  on every element](docs/reference/text-arrays.md#work-on-every-element), roadmap 3.13.39).
+- **`concat` of frames with other columns**: `join="outer"` keeps every column, with `None` where a
+  frame lacks one, `join="inner"` keeps the columns all have, and `axis=1` puts frames side by side.
+  A left, right or outer join of a frame with units works, and leaves NaN ([Stacking
+  frames](docs/reference/dataframe-operations.md#stacking-frames-with-other-columns), roadmap
+  4.2.6.20).
+- **`df.take(rows)`, `df.round(decimals)`, `df.equals(other)` and `df.to_string()`**: rows by
+  position, numbers rounded, two frames compared, and the text of a whole frame. The new page
+  [Coming from AstroPy's tables](docs/guide/astropy-tables.md) follows AstroPy's guide to data
+  tables section by section (roadmap 4.2.6.21).
+- **`df.info()`** prints each column of a frame, its type and how many of its values are there, as
+  pandas does ([`info`](docs/reference/dataframes.md#info)), and columns of text or with missing
+  values have `shape`, `size` and `ndim` (roadmap 3.13.39).
+- **A wide `DataFrame` prints the columns pandas 3 prints**, leaving room for the `...`: some were
+  one pair of columns wider than 80 characters. The note on `merge` without `on=` names only columns
+  that can be keys.
+- `count`, `sum`, `mean`, `var` and `std` of a column that may hold `None` are faster, with the same
+  results: a million rows on four cores count in 0.08 ms, from 0.60, and add up in 1.0 ms, from 1.7;
+  a column with no gap adds up four times as fast or more, and one of 16 rows with a gap more than
+  twice as fast ([Missing values](docs/reference/missing-values.md#reductions-skip-none), roadmap
+  3.13.41).
+- Faster: `argsort` and `sort_values` of many floats run on every core, 4 million `f64` in 0.13
+  seconds where they took 0.22 and `f32` in 0.15 where they took 0.56, and short integers are
+  counted as `i64` are. `unique` and `nunique` of whole numbers close together, and a `merge` by one
+  such column, need no sort: 4 million in 7 ms, from 111. Nor do `unique` and `nunique` of numbers
+  with up to 65,536 distinct values: 35 ms, from 258. The results are the same ([Array
+  methods](docs/reference/array-methods.md#sorting-positions), roadmap 3.13.26).
+- `left.merge(right, on=key)` with one key of numbers is about five times as fast, inner, left or
+  right: 10,000,000 rows join 1,000 in 0.14 s on 4 cores, where it took 0.83 s. The rows and their
+  order are the same ([Joining](docs/reference/dataframe-operations.md#joining), roadmap 3.13.27).
+- Choosing rows with a mask, `df[mask]` and `dropna()`, and the sums and means of a column with
+  missing values run on every core from 262,144 rows on: a filter of 10,000,000 rows takes 0.03 s on
+  4 cores, where it took 0.08 s, or 0.13 s when the rows kept follow no pattern. `a[mask]` on an
+  array stays on one core, and takes half the time when the mask follows no pattern ([the
+  benchmark](bench/dataframe/README.md#rows-chosen-on-every-core-2026-12-23), roadmap 3.13.29 and
+  3.13.30).
+- Faster: `sort_values`, and every other operation that puts a frame's rows in a new order, copies
+  the columns on every core from 100,000 rows up. Ten million rows of four columns sort by floats in
+  0.32 s where they took 0.58 on four cores, and by whole numbers in 0.31 s where they took 0.56
+  ([Sorting](docs/reference/dataframe-operations.md), roadmap 3.13.32).
+- Faster: choosing elements of an array of text, `names[mask]`, `names[order]` or `names[1:3]`,
+  `dropna` and `fillna` of one, and the columns of text of a frame that is filtered, sorted or
+  joined. A million texts take 7 to 19 ms, where they took 55 to 170; a sort of a frame of a million
+  rows with two columns of text takes 0.09 s, where it took 0.32 ([Slices, masks and
+  positions](docs/reference/text-arrays.md#slices-masks-and-positions), roadmap 3.24.6).
+- `groupby` and `merge` of columns that may hold `None` are faster, with the same results: a million
+  rows add up by group in 2.7 ms on four cores, from 14, and join on such a key of numbers in 14 ms,
+  from 60 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.44).
+- `DataFrame.read_csv` takes `comment="#"`, `thousands="."` and `decimal=","`, so files with notes
+  in them and files that write 1234.5 as `1.234,5` are read without cleaning them first ([CSV
+  files](docs/reference/csv-files.md#comments-and-the-marks-of-numbers)).
+- `groupby` and `merge` by several columns, by text or by floats, and outer joins, no longer sort
+  the rows, and give the same results. On one core a million rows add up by two texts in 42 ms, from
+  401 in 0.5.0, by an integer and a text in 28 ms, from 283, and join on a text in 32 ms, from 401;
+  four cores halve most of that. `drop_duplicates`, `value_counts`, `unique` and `nunique` are
+  faster on such columns too (roadmap 3.13.45).
+- pandas's methods that walk down a column, on any array of numbers and on a column that may hold
+  `None`: `a.rolling(7).mean()`, and `sum`, `min`, `max`, `median`, `std`, `var` and `count` with
+  `min_periods` and `center`; `shift`, `diff`, `pct_change`, `rank`, `median`, `quantile`, `cummax`,
+  `cummin`, `ffill`, `bfill`, `interpolate`, `between`, `abs` and `tolist`. Inside each group,
+  `df.groupby("key")["a"].transform("sum")`, `cumsum`, `shift`, `rank` and the rest, and
+  `df.groupby("key").cumcount()`, give a column for `df.assign` ([Windows, ranks and steps of a
+  column](docs/reference/column-methods.md), roadmap 3.13.46).
+- About 35 more pandas and NumPy names say what to write here when a program uses them, among them
+  `to_datetime`, `cut`, `map` with a dict, `maximum`, `groupby(...).apply`, and masks joined with
+  `and` in place of `&`. A cell such as `n/a` in a column of numbers names `na_values=`, which reads
+  it as missing (roadmap 3.13.47).
+- Faster: `df.to_parquet` works on every core and writes the same file. A million orders of eight
+  columns take 0.20 s where they took 0.40 ([Cost](docs/reference/parquet-files.md#cost), roadmap
+  3.14.9).
+- Faster: `DataFrame.read_parquet` reads the columns at once, each on a core of its own. A million
+  orders of eight columns are read in 0.040 s on 4 cores where they took 0.110. It needs room for
+  one more column on each core besides the frame, where it needed one in all
+  ([Cost](docs/reference/parquet-files.md#cost), roadmap 3.14.10).
+- An array of rank 2 or more unpacks into its rows, `first, second = grid`, and into its columns
+  with `x, y = grid.T`. Each name gets a copy ([Arrays](docs/reference/arrays.md)). So `t, v =
+  Array.loadtxt(path, unpack=True)` gives each name a column of the file, as in NumPy (roadmap
+  1.14.49).
+
+### Numerics: SciPy's modules
+
+- `ndimage.binary_dilation`, and the erosion, opening and closing built on it, look at a row of the
+  image at a time: growing a 1024 by 1024 mask twice takes 15 ms on four cores and 17 on one, where
+  it took 17 and 26. Results are the same (roadmap 3.22.10).
+- `ndimage` gains the rest of everyday `scipy.ndimage`: `median_filter`, `percentile_filter`,
+  `rank_filter`, `sobel`, `prewitt`, `laplace`, `gaussian_laplace`, `gaussian_gradient_magnitude`,
+  derivatives of the Gaussian, `binary_erosion`, `binary_opening`, `binary_closing`,
+  `binary_fill_holes`, `grey_erosion`, `grey_opening`, `grey_closing`, `distance_transform_edt`,
+  `center_of_mass`, `shift` and `rotate` ([Image filters and
+  measurements](docs/reference/ndimage.md), roadmap 3.22.4).
+- Added `interpolate.interp1d` (roadmap 3.21.6), SciPy 1.18.1's legacy 1-D interpolator across
+  string kinds (`"linear"`, `"nearest"`, `"nearest-up"`, `"previous"`, `"next"`, `"zero"`,
+  `"slinear"`, `"quadratic"`, `"cubic"`) and non-negative integer spline orders, with overloaded
+  `__init__` for scalar, `(below, above)` tuple, and `"extrapolate"` `fill_value` forms, matching
+  SciPy bit-for-bit on Linux x86_64 for all non-spline kinds, `"zero"`, and `"slinear"` (and
+  matching `make_interp_spline`'s OpenBLAS `dgbsv` rounding for `k >= 2`).
+- `stats.median` and `stats.quantile` of large arrays in no order are faster, with the same results:
+  16 ms instead of 41 for four million values. `SourceCatalog` with local backgrounds takes 0.45 s
+  on one core instead of 0.50 for 2,000 sources ([survey field](bench/photutils/survey/README.md),
+  roadmap 4.7.39).
+- Fitting a model to an image is faster: `TRFLSQFitter` and `optimize.least_squares` with
+  `method="trf"` factor the derivatives of 1,000 points or more to a small matrix first, and
+  `Sersic2D` uses every core. Nine Sérsic fits of about 50,000 pixels take 0.8 s on four cores and
+  1.1 on one instead of 2.5 ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.42,
+  4.7.43).
+- **`solve_ivp` solves stiff equations**: `method="Radau"` and `method="BDF"` are SciPy's implicit
+  methods and take SciPy's steps, with `jac=` for a Jacobian of your own ([Stiff
+  equations](docs/reference/differential-equations.md#stiff-equations-radau-and-bdf), roadmap
+  3.19.11).
+- `integrate`: `fixed_quad`, `dblquad` and `tplquad` matching `scipy.integrate` 1.18.1's names and
+  argument orders (roadmap 3.19.6, issue #2161). `fixed_quad` returns a plain `f64` (within a few
+  ULP of SciPy via `special.roots_legendre`); `dblquad` and `tplquad` match SciPy's Linux x86-64
+  bits, support callable and constant bounds and propagate `IntegrationError`. `nquad` is left out
+  of 1.0.0.
+- **`linalg.norm`**, with NumPy's orders: the length of a vector, the Frobenius, 1, 2, infinity and
+  nuclear norms of a matrix, and `norm(points, axis=1)`, the length of each row. It is right for
+  lengths near 1e200 and 1e-200, where NumPy gives `inf` and 0
+  ([reference](docs/reference/linear-algebra.md#linalgnorm), roadmap 3.10.13).
+- **`z.real`, `z.imag`, `z.conjugate()`, `z.sum()` and `z.mean()` of arrays of complex numbers**, as
+  in `fft(x).real`. The sums have NumPy's bits. `z.real` is a new array, so changing it is an error
+  ([Parts of a complex array](docs/reference/array-functions.md#parts-of-a-complex-array), roadmap
+  3.10.14).
+- **Interpolators take an array of points**, as in SciPy: `CubicSpline(x, y)(times)`, and so
+  `PchipInterpolator`, `Akima1DInterpolator`, `PPoly`, `BSpline`, `splev`, `UnivariateSpline` and
+  its relatives, `interp1d`, `RegularGridInterpolator`, `interpn` and `RectBivariateSpline`. Each
+  value is that of a call on the point alone. A million points take a cubic spline 14 ms on four
+  cores, and a call on one point of a spline with many knots no longer walks them all ([Many points
+  at once](docs/reference/interpolation.md#many-points-at-once), roadmap 3.21.9).
+- **`stats.histogram2d` and `Array.logspace`**, as NumPy's
+  ([`histogram2d`](docs/reference/statistics.md#histogram2d), [Evenly spaced
+  numbers](docs/reference/array-ranges.md#evenly-spaced-numbers), roadmap 4.2.19.22).
+- Probability distributions in `stats`, with `scipy.stats`' names and calls: `norm`, `uniform`,
+  `expon`, `t`, `chi2`, `f`, `gamma`, `beta`, `lognorm`, `weibull_min`, `binom` and `poisson`, as
+  `norm.cdf(1.96)`, `t.ppf(0.975, df=9)` or `norm(loc=178.0, scale=7.0).sf(190.0)`
+  ([reference](docs/reference/probability-distributions.md), roadmap 3.23.1).
+- The tests of `scipy.stats` in `stats`, with SciPy's names, arguments and results: `ttest_ind`,
+  `f_oneway`, `linregress`, `pearsonr`, `spearmanr`, `mannwhitneyu`, `wilcoxon`, `ks_2samp`,
+  `shapiro`, `chi2_contingency`, `describe` and 28 more
+  ([reference](docs/reference/statistical-tests.md), roadmap 3.23.2).
+- A `signal` module with the filters of `scipy.signal`, under SciPy's names: `butter`, `cheby1`,
+  `ellip`, `iirdesign`, `firwin`, `lfilter`, `filtfilt`, `sosfiltfilt`, `freqz` and the rest, and
+  the 23 windows of `signal.windows` ([reference](docs/reference/signal-filters.md), roadmap 3.36.1
+  and 3.36.2).
+- The rest of `scipy.signal` that its guide uses, in `signal`: spectra with `welch`, `spectrogram`,
+  `stft` and `lombscargle`, `find_peaks`, smoothing with `savgol_filter` and `medfilt`, `resample`,
+  `hilbert`, `convolve`, `correlate` and test waves ([reference](docs/reference/signal-spectra.md),
+  roadmap 3.36.3).
+- `optimize.minimize` without a method, by BFGS as in SciPy, and by `"CG"` and `"Newton-CG"`, with
+  `jac`, `hess` and `hessp`; `root` and `fsolve` for systems of equations; `linear_sum_assignment`;
+  and `rosen` with its derivatives ([reference](docs/reference/optimize-methods.md), roadmap 3.20.9
+  and 3.20.10).
+- `fft` gains `scipy.fft`'s `dct`, `idct`, `dst`, `idst` and their forms for a matrix, `fftshift`,
+  `ifftshift`, `next_fast_len` and `prev_fast_len`; `fft` and `fft2` take real numbers, and the
+  transforms of a vector take `n` and `norm` ([reference](docs/reference/fourier-transforms.md),
+  roadmap 3.36.4).
+- `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
+  an `affine_transform` with a full matrix run on every core, with the same bits ([ndimage's
+  cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
+- Faster: `ndimage.label` takes a third to a half of the time, with the same labels: on 4 cores a
+  2048 by 2048 mask of 91,000 groups takes 16 ms, where it took 34 ms, and one of 15,000 large
+  groups 42 ms, where it took 128 ms (roadmap 3.22.5).
+- Faster and more accurate: `fft` and `ifft` of a power of two up to 2¹⁷ work in blocks that fit the
+  processor's cache, 8 microseconds for 1,024 points where they took 12, and 1.1 ms for 65,536 on
+  one core where they took 1.8. The twiddle factors at the quarters of the circle are exact and the
+  rounding error of a result is about half of what it was, as small as NumPy's for a power of two,
+  so the last digits of a transform can differ from 0.5.0's
+  ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 2.27).
+- Faster: `fft`, `ifft`, `rfft` and `irfft` of 65,536 points or more run on every core and use the
+  processor's cache better, a power of two from 2¹⁸. On 4 cores `fft` of 2²⁰ points takes 20 ms,
+  where it took 72, and of 2²² points 0.14 s, where it took 0.48; NumPy takes 36 ms and 0.20 s
+  ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 3.10.12).
+- Faster: `ndimage`'s `median_filter`, `rank_filter` and `percentile_filter` of a line under a wide
+  window, with the same results: a median over 721 of 16,500 values takes 1.6 ms instead of 3.4,
+  where SciPy takes 1.2, and one over 4,001 2.9 ms instead of 13 ([ndimage's
+  cost](docs/reference/ndimage.md#cost), roadmap 3.22.6).
+- `a.max(axis=k)` and `a.min(axis=k)` along the last axes take from a half to a quarter of the time
+  on `f64` arrays, 1.4 ms for 2048 × 2048, and `convolve1d`, `correlate1d` and `gaussian_filter1d`
+  of long lines a third, on every core, with the same bits (roadmap 3.10.18).
+- **`linalg.solve`, `inv`, `det`, `lu_factor` and `cholesky` of large matrices are 3 to 7 times
+  faster**, and use every core. On one core `solve` with a 1000 by 1000 matrix takes 32 ms where it
+  took 104, `inv` 107 ms where it took 653, and `cholesky` 22 ms where it took 83. The last digits
+  of a result can differ from before: past 160 rows, and for `inv` and a matrix of right-hand sides
+  from 17. They are as close: the largest residuals, in units of `f64`'s epsilon, went from 4.9 to
+  4.7 for `solve` (NumPy 4.4), 5.7 to 5.0 for `inv` (5.3) and 4.2 to 1.9 for `cholesky` (0.43), over
+  matrices of 1000 rows with condition 10 and 10¹² ([Large
+  matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.16).
+- **`linalg.qr` of a large matrix is 12 times faster, and `eigvalsh` 8 times.** On one core a 1000
+  by 1000 matrix takes 106 ms in `qr` where it took 1,341, 153 ms in `eigvalsh` where it took 1,293,
+  and 777 ms in `eigh` where it took 1,280 (527 on four). `eigh` and `eigvalsh` keep their bits. The
+  last digits of `qr` can differ from before past 128 columns and rows, and are as close: for 1000
+  rows with condition 10 and 10¹², the residual went from 6.2 to 4.8 and from 19 to 21 of `f64`'s
+  epsilons (NumPy 1.7 and 6.2), and `q`'s departure from orthogonality from 19 to 14 and from 20 to
+  16 (NumPy 7 and 6) ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap
+  3.10.17).
+- `optimize.minimize` with constraints, by SLSQP: `ineq=` and `eq=` are functions that return an
+  array of values to keep at 0 or above, or at 0. `optimize.nnls` finds least squares with no value
+  below zero ([reference](docs/reference/optimize-methods.md#constraints), roadmap 3.20.4).
+- `optimize.linprog` and `optimize.milp`: the least cost under limits that are sums, and the same
+  with whole numbers, with what one unit more of each limit is worth
+  ([reference](docs/reference/optimize-programs.md), roadmap 3.20.13).
+- `optimize.differential_evolution`, `dual_annealing`, `basinhopping` and `brute`, for the lowest of
+  many valleys, with the points SciPy finds from the same seed
+  ([reference](docs/reference/optimize-global.md), roadmap 3.20.14).
+- `stats.bootstrap`, `permutation_test` and `monte_carlo_test` for any function of a sample,
+  `gaussian_kde` for a smooth density, and `odds_ratio`
+  ([reference](docs/reference/statistical-resampling.md), roadmap 3.23.3).
+- `spatial.Delaunay`, `ConvexHull` and `Voronoi` for points in the plane, and `spatial.distance`
+  with `cdist`, `pdist`, `squareform` and 13 measures. A million points take 0.9 s to triangulate,
+  where SciPy takes 8.4 s ([reference](docs/reference/spatial-triangles.md), roadmap 3.22.9).
+- `interpolate.griddata`, `LinearNDInterpolator`, `CloughTocher2DInterpolator` and
+  `NearestNDInterpolator`, for values at points that lie anywhere. A picture of 1,000 by 1,000 from
+  100,000 points takes 0.16 s, where SciPy takes 1.5 s
+  ([reference](docs/reference/scattered-interpolation.md), roadmap 3.21.13).
+- `integrate.odeint`, SciPy's older solver of differential equations, with LSODA's steps, a Jacobian
+  or its bands, and `tfirst` ([reference](docs/reference/odeint.md), roadmap 3.19.12).
+- `interpolate.splprep`, a smooth curve through points of a plane or of space; `roots` and `solve`
+  on a `CubicSpline` or `PPoly`, which find where it takes a value; `splint`, `sproot`, `spalde`,
+  `make_splrep` and `generate_knots` ([reference](docs/reference/spline-curves.md), roadmap
+  3.21.10).
+- `interpolate.bisplrep` with `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline`: a smooth
+  surface near readings at scattered points ([reference](docs/reference/smooth-surfaces.md), roadmap
+  3.21.11).
+- `stats.truncnorm`, a normal distribution cut off at two ends, and `stats.hypergeom`;
+  `special.jn_zeros`, `yn_zeros`, `jnp_zeros` and `ynp_zeros`; and `ifft`, `ifft2`, `fftn` and
+  `ifftn` of real arrays (roadmap 3.23.4).
+- `optimize.curve_fit` with `bounds=(lower, upper)`, as in SciPy, which also lets it go without a
+  first guess ([reference](docs/reference/optimize.md#with-bounds), roadmap 3.20.17).
+- `optimize.curve_fit`, `optimize.least_squares` with `method="lm"` and `LevMarLSQFitter` are faster
+  on many points, with the same results: three parameters fitted to 100,000 points take 15 ms
+  instead of 22. `Array.diff` of a large array takes four fifths of the time (roadmap 3.20.19 and
+  1.14.50).
+- `stats.histogram` takes NumPy's `range=`, `density=True`, `weights=` and edges as `bins`, and
+  `integrate.trapezoid` a matrix with `axis=` ([reference](docs/reference/statistics.md#histogram),
+  roadmap 3.23.5).
+- **`linalg.solve_banded`**, for matrices of a few diagonals, real or complex, as a step of the heat
+  or the Schrödinger equation needs: three diagonals take half of SciPy's time, eleven about 1.6
+  times it; **`linalg.eigh_tridiagonal`**, all states of a Hamiltonian on a grid or the lowest few
+  with `select="i"`; and **`linalg.eigh(K, M)`**, the frequencies and shapes of vibrating masses
+  ([reference](docs/reference/banded-matrices.md), roadmap 3.10.20).
+- **`linalg.lstsq`**, the least squares fit of any sum of curves, with **`linalg.pinv`** and
+  **`linalg.matrix_rank`**
+  ([reference](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
+  roadmap 3.10.21).
+- How a linear system answers, in `signal`: `TransferFunction` with `step`, `impulse`, `lsim`,
+  `bode` and `freqresp`, as in `scipy.signal`; and `linalg.expm`, the exponential of a matrix
+  ([reference](docs/reference/linear-systems.md), roadmap 3.36.7).
+- **`curve_fit` takes SciPy's models**, `def decay(t, A, tau)` with one number for each parameter,
+  up to six of them, with or without `bounds=`, and `p0` may be left out or a list, `p0=[10, 2, 0]`
+  ([reference](docs/reference/optimize.md#fitting-curves), decision 0071, roadmaps 3.20.18 and
+  3.20.20).
+- **The `constants` module**: the 155 numbers of `scipy.constants` as plain `f64`s, from `h`, `c`,
+  `k` and `m_e` to `eV` and `light_year`. A program's own `constants.byn` wins over it, and `baryon
+  check` notes that the library has one too ([reference](docs/reference/constants.md), roadmap
+  3.36.6).
+
+### Special functions
+
+- **Sixteen more functions of `special` are fitted formulas now**, all but `zetac`, `kl_div` and
+  `shichi` faster than SciPy's: `erfinv`, `erfcinv` and `dawsn` are 40 times faster than in 0.5.0,
+  `k0`, `k1`, `k0e`, `k1e` and `sici` 20 to 50 times, `wofz`, `kn`, `fresnel`, `spherical_yn` and
+  `spherical_jn` 8 to 14 times, and `shichi`, `kl_div` and `zetac` 1.5 to 3 times. Last bits differ
+  from 0.5.0's, within the same stated accuracy, and `wofz`, which strayed to 62 units in the last
+  place near |x| = 7.8, now keeps to its 16 ([How each is
+  computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap 3.18.47).
+- **The inverse functions of `special` reach their answer in fewer steps**: `stdtrit` is 10 times
+  faster, `betaincinv` 4, and `gammaincinv`, `gammainccinv`, `chdtri`, `fdtri` and `kolmogi` 3 to 4,
+  and all but `stdtrit` and `kolmogi` are level with SciPy's or faster. Last bits differ from
+  0.5.0's ([How each is
+  computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions), roadmap
+  3.18.48 and 3.18.52).
+- **The Bessel functions of real order are now ported from Boost.Math**, and with them those of a
+  complex argument, the Kelvin and the Airy functions. The last digits of about a third of the
+  results change, and move closer to the exact value slightly more often than away from it. On 1,613
+  random arguments the worst error of the Airy functions falls from 67 to 13 units in the last
+  place. `jv`, `yv`, `iv` and `airy` take up to 45% less time, and functions of a complex argument
+  about half; `kv` is level, 1 to 3 ns slower at some arguments ([Bessel
+  functions](docs/reference/special-bessel-functions.md), roadmap 3.18.51).
+- The Gauss rules, `roots_legendre` and its relatives, take their nodes from `linalg`'s
+  `eigvalsh_tridiagonal`. The last digits of a few nodes and weights change ([Gauss
+  quadrature](docs/reference/special-integrals-and-polynomials.md), roadmap 3.18.51).
+- **`special.zeta(x)` is 18 times faster**, and now 3 times faster than SciPy's: four fitted
+  polynomials take the place of a sum of powers. Its last bits differ from 0.5.0's, and are closer
+  to the true value ([How each is
+  computed](docs/reference/special-integrals-and-polynomials.md#exponential-integrals-zeta-and-the-dilogarithm),
+  roadmap 3.18.37).
+- **`special.ndtri` is 5 times faster**, and now faster than SciPy's: its fitted formulas need no
+  refining step. Its last bits differ from 0.5.0's; `ndtri(0.975)` is 1.9599639845400538, the
+  nearest `f64` to the true value, where it was 1.959963984540054, as SciPy gives ([How each is
+  computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap 3.18.38).
+- **`special.gammaln` and `special.digamma` are twice as fast**, and now faster than SciPy's, and
+  `gamma` is a third faster. Fitted formulas take the place of series and logarithms, so last bits
+  differ from 0.5.0's, in every function built on them too ([How each is
+  computed](docs/reference/special-gamma-functions.md), roadmap 3.18.39).
+- **`special.kv` and `kve` are nearly 3 times faster**, and now more than twice as fast as SciPy's:
+  K no longer waits for the continued fraction of I. `j0` and `j1` are a third faster below 100, as
+  fitted polynomials below 5. Last bits differ from 0.5.0's ([Bessel
+  functions](docs/reference/special-bessel-functions.md), roadmap 3.18.40).
+- **`special.erf` is twice as fast**, and now faster than SciPy's, and `erfc` a fifth faster, by
+  fitted formulas. Last bits differ from 0.5.0's, in `ndtr`, `erfcx` and the other functions built
+  on them too ([How each is
+  computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap 3.18.41).
+- **`special.betainc` and `stdtr` are twice as fast, and `gammainc` 1.7 times**, all three now
+  faster than SciPy's, and with them the binomial, Poisson, chi-squared and F distributions. Their
+  continued fractions no longer divide at every step. Last bits differ from 0.5.0's; the worst error
+  of `fdtr` at large degrees of freedom is a quarter of what it was ([How each is
+  computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions), roadmap
+  3.18.42).
+- **`special.eval_legendre` is 2.4 times as fast** up to degree 160 on [−1, 1], faster than SciPy's
+  now, and closer to the true value near ±1. `hyp2f1` is 1.3 times faster, and `ellipk` and `ellipe`
+  1.2 times. Last bits differ from 0.5.0's ([Orthogonal
+  polynomials](docs/reference/special-integrals-and-polynomials.md), roadmap 3.18.43).
+- **Special functions take arrays**, as SciPy's: `j1(x)`, `gammaln(x)`, `jv(2, x)` and 130 more,
+  element by element and with no array in between ([reference](docs/reference/special-functions.md),
+  roadmap 3.18.13).
+
+### Plots
+
+- **Plots take matplotlib's color names**: `color="red"` and the other 147 names of CSS, `"#abc"`,
+  grays such as `"0.75"`, and `"C10"` on, where only letters, `tab:` names and `"#rrggbb"` were
+  known. `ax.savefig("plot.png", dpi=300)`, and `fig.savefig`, set a PNG's dots an inch
+  ([Colors](docs/reference/plotting.md#colors-and-line-styles), [PNG
+  files](docs/reference/plot-files.md#png-files), roadmap 3.15.10).
+- **The plots of matplotlib's beginner tutorials draw**: `ax.plot(x, y, "r--")` and `ax.plot(y)`;
+  `ax.bar(names, values)` over a `list[str]`, `scatter` and `plot` too; `loglog`, `semilogx` and
+  `semilogy`; `axhline` and `axvline`; `axis`, `fig.suptitle` and titles of several lines;
+  `legend(["model", "data"])`; `alpha` for lines, markers and bars; `hist(density=True)`; and
+  `errorbar` with one number as an error, and `ecolor`
+  ([Plotting](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
+- **`fig.tight_layout()`** moves and resizes the axes of a figure so that every label and title
+  fits, as Matplotlib's does ([Grids of plots](docs/reference/plotting.md#grids-of-plots), roadmap
+  3.15.12).
+- A `colorbar` of an image whose values are all the same, such as a blank frame, has ticks and keeps
+  its label beside it: the range is a tenth wider on each side, as Matplotlib's is
+  ([Images](docs/reference/plotting.md#images), roadmap 1.9.2166).
+- **Plots colored by values**: `scatter(x, y, c=values)` with `cmap`, `vmin` and `vmax`, and
+  `hist2d`, which counts points on a grid; `colorbar` shows either one's values
+  ([Plotting](docs/reference/plotting.md#markers-colored-by-a-value), roadmap 4.2.19.22).
+- **A second x or y axis on a plot**: draw `top = plt.axes()`, then `ax.twiny(top)` puts its x axis
+  along the top of `ax`, and `ax.twinx(right)` a y axis along the right, drawn as matplotlib draws
+  them ([Second axes](docs/reference/plot-second-axes.md), roadmap 4.2.19.27).
+- **`ax.invert_yaxis()` and `ax.invert_xaxis()`** turn a plot's axis around, as magnitudes and right
+  ascension are drawn, and `ax.grid` takes `axis`, `color`, `linestyle`, `linewidth` and `alpha`
+  ([Turning an axis around](docs/reference/plotting.md#turning-an-axis-around), roadmap 4.2.19.35).
+- Plots of values over a plane: `quiver` draws arrows, `pcolormesh` colored cells of any sizes, and
+  `contour` and `contourf` take the grids `Array.meshgrid` makes, `Z` alone and a number of levels,
+  `ax.contourf(X, Y, V, 20)`. `ax.colorbar()` shows the bands of `contourf` ([Plotting values over a
+  plane](docs/reference/plot-fields.md), roadmap 3.15.13).
+- Laying plots out: `plt.subplots(2, 1, sharex=True, height_ratios=[3, 1])` puts a fit over its
+  residuals, `ax.axis("equal")` and `ax.set_aspect` keep circles round, `step`, `axvspan`,
+  `axhspan`, `hlines` and `vlines` draw steps, bands and lines, and `legend` takes `title` and
+  `ncols`. Ten more colormaps, `seismic`, `jet` and `Blues` among them, and the pixel marker `","`
+  ([Laying plots out](docs/reference/plot-layout.md), roadmap 3.15.14).
+- A tick at the very end of an axis is drawn when rounding puts it a hair outside, and a legend
+  names what `bar` and `errorbar` drew after the lines, both as matplotlib does (roadmap 3.15.14).
+- **Plots take lists and whole numbers** where scripts give them most: `ax.plot([1, 2, 4], [1, 4,
+  16])`, `ax.bar(names, counts)`, `ax.hist(counts)`, `ax.imshow(spins)`, `ax.set_xticks([0, 5,
+  10])`; and `hist` and `stats.histogram` count between edges you give ([Lists and whole
+  numbers](docs/reference/plotting.md#lists-and-whole-numbers), roadmap 3.15.15).
+- **Labels of PNG and PDF plots draw the signs of formulas**: `"B (W m⁻²)"`, `"1/√N"`, `"λ (Å)"` and
+  `"iħ ∂ψ/∂t"`, whose signs came out as empty boxes. A PDF file holds only the characters it uses,
+  so a small plot takes 5 KB where it took 46 ([PNG files](docs/reference/plot-files.md#png-files),
+  roadmap 3.15.16).
+- **`ax.annotate` labels a point with an arrow**, and `bbox=` puts a text in a box, with
+  matplotlib's styles: `ax.annotate("peak", (3, 2), (6, 4), arrowprops=plt.FancyArrowPatch("->"))`.
+  A dict, matplotlib's form, is an error that writes its keys the new way. A `"\n"` in `ax.text`
+  starts a new line, where it drew an empty box ([Text with an arrow or a
+  box](docs/reference/plot-annotations.md), roadmap 3.15.17).
+- pandas's short forms: `df.nlargest(3, "price")` and `nsmallest`, `df.duplicated("symbol")`,
+  `df["symbol"].value_counts()`, `reset_index(drop=True)` and `reset_index(name="n")` after a
+  grouping, `a.idxmax()`, `a.idxmin()`, `a.corr(b)`, `(a > 1.0).mean()`, `a.clip(lower=0.0)`,
+  `to_csv(path, index=False)`, `ax.bar` with a column of names, and `concat` of a list the program
+  made, `concat([read(path) for path in paths])` ([pandas's short
+  forms](docs/reference/dataframe-operations.md#pandass-short-forms), roadmap 3.13.47).
+- **Plots look as journals ask**: `ax.tick_params(direction="in", top=True, right=True)`,
+  `ax.minorticks_on()`, `fig.subplots_adjust(hspace=0)`, `ax.legend(frameon=False, fontsize=8)`,
+  `ax.hist(x, histtype="step")`, bars with an `edgecolor`, `ax.text(..., rotation=90)`, star markers
+  `"*"`, and contour `levels` in a list, for `X` and `Y` from `Array.meshgrid` and for `Z` alone too
+  ([Laying plots out](docs/reference/plot-layout.md#ticks), roadmap 3.15.18).
+- A call in SciPy's own order, `ndimage.map_coordinates(image, places, None, 3)`, is told which
+  arguments go by name, and `ax.scatter(x, y, c="crimson")` is told to write `color="crimson"`
+  (roadmap 1.7.150).
+
+### AstroBaryon
+
+- `LinearLSQFitter` fits a surface or a line to 1,000 points or more in about half the time: a
+  `Polynomial2D(2)` at a million points takes 0.21 s, where it took 0.37. **The last digits of such
+  a fit change once**, for closer ones: against exact solutions the typical error is a third of what
+  it was. Fits to fewer points keep every digit ([Cost](docs/reference/astrobaryon-fitting.md#cost),
+  roadmap 4.2.14.16).
+- **Builds of small programs are faster**, a fifth to a quarter for one that uses the library: 0.83
+  s where a seven-line program with `SkyCoord` took 1.06, 0.32 s where the `find_stars` example took
+  0.44. The library's functions are compiled on every core at once, and `baryon check` no longer
+  looks for the lines of library files that a program does not use, 8 ms where a small program took
+  20 (roadmap 2.42).
+- Faster: leap seconds. `erfa.dat` takes 11 ns where it took 28 in 0.5.0, since the table is read in
+  place and no longer written out by each call. Reading many UTC times from text takes 13% less time
+  than in 0.5.0 on one core (roadmap 4.2.14.17).
+- Faster: whatever reads the release's Earth orientation table, with the same values: it takes 0.5
+  ms where it took 8. `t.ut1`, `t.sidereal_time(...)`, `AltAz(obstime=t, location=site)` and
+  `get_body` read it at each use, so a script of a few altitudes runs in a third of the time ([Earth
+  orientation data](docs/reference/earth-orientation.md), roadmap 4.2.18.62).
+- Faster: a UTC time plus or minus many intervals, and the difference of UTC times, in a seventh of
+  the time and with the same digits: a million times one second apart take 0.42 s on one core, where
+  they took 2.8 ([Many times at once](docs/reference/astrobaryon-time.md#many-times-at-once),
+  roadmap 4.2.18.62).
 - A `DataFrame` column may have a unit, `parallax: Quantity[u.mas]`. Filtering, sorting, grouping,
   stacking and the inner join keep it, assigning converts to it, and `print` shows it in a second
   heading line ([decision 0100](docs/decisions/0100-frames-with-units-times-and-positions.md),
   roadmap 4.2.6.3).
-- **[`astrobaryon.table`](docs/reference/astrobaryon-table.md)**: `Table.read` and `Table.write` read
-  and write AstroPy's ECSV files, units included, and convert the file's unit to the field's.
+- **[`astrobaryon.table`](docs/reference/astrobaryon-table.md)**: `Table.read` and `Table.write`
+  read and write AstroPy's ECSV files, units included, and convert the file's unit to the field's.
   `columns={"color": "B-V"}` ties a field to a column of any name (roadmap 4.2.6.2 and 4.2.6.3).
 - **`Table.info(path)`** lists a file's columns with their types, units, missing values and
-  descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call that
-  read the file, to paste into a program (roadmap 4.2.6.8).
+  descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call
+  that read the file, to paste into a program (roadmap 4.2.6.8).
 - **`Time`, `TimeDelta` and `SkyCoord` of many** answer `len(t)`, `t[i]`, `t[1:3]`, `t[mask]` and
   `t[order]`, and a `for` loop visits each. `times > start` and the other comparisons give one
   `bool` for each time (roadmap 4.2.6.9). `t.at(i)` stays.
@@ -523,12 +1936,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`TimeSeries.read(path, format="tess.fits")`**, and `"kepler.fits"`, reads a light curve into a
   `DataFrame` whose `time` column holds times, with the rows that have none dropped, as AstroPy does
   ([reference](docs/reference/astrobaryon-timeseries.md#timeseriesread), roadmap 4.2.6.10).
-- **A `DataFrame` column of sky positions**, `place: SkyCoord`: one frame of reference, with distances,
-  motions and times of observation kept row by row through every operation. Two frames of reference in
-  one column stop the program. `Table.read` and `Table.write` keep the frame, equinox and time of
-  observation in an ECSV file as AstroPy does, and positions that say more than the file or a
-  `SkyCoord` holds are an error
-  ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5 and 4.2.6.12).
+- **A `DataFrame` column of sky positions**, `place: SkyCoord`: one frame of reference, with
+  distances, motions and times of observation kept row by row through every operation. Two frames of
+  reference in one column stop the program. `Table.read` and `Table.write` keep the frame, equinox
+  and time of observation in an ECSV file as AstroPy does, and positions that say more than the file
+  or a `SkyCoord` holds are an error
+  ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5 and
+  4.2.6.12).
 - **`separation` and `position_angle` of many positions**, with one position, from one, or pair by
   pair, so `stars[stars.place.separation(center).degree < 1.0]` is a cone search. Each angle has
   AstroPy's bits, and 1,000,000 take 0.03 s on 4 cores against AstroPy's 0.10 s
@@ -540,137 +1954,29 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `biweight_midcovariance` and `biweight_midcorrelation`, `fold_intervals`, `cdf_from_intervals`,
   `histogram_intervals` and `interval_overlap_length`, and `RipleysKEstimator`
   ([reference](docs/reference/astrobaryon-stats-models.md)).
-- A list unpacks into names, `y, x = position` and `for y, x in positions`, and one of another
-  length stops the program with both counts
-  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.9.428).
-- `.copy()` of any struct, and of lists and `dict`s of them or of each other, with a copy of every
-  part, in generic functions too. A struct that defines `copy` is copied by it wherever it is held;
-  a value that holds a file, or a struct with `__del__` and no `copy`, has no copy, an error
-  ([What `.copy()` makes](docs/reference/copy-types.md#what-copy-makes), roadmap 1.9.428).
-- `xs[::2] = ys` on a list, whose lengths must match; `reversed` of a `str`; and a `range` step
-  known only at run time inside `enumerate`, `zip` and `reversed`
-  ([Lists](docs/reference/collection-types.md#lists),
-  [`for` loops](docs/reference/syntax.md#enumerate-zip-and-reversed), roadmap 1.7.55).
-- `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
-  `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
-  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).
-- The operators on a class of the program's own that were left: `a < b < c`, `abs(x)` through
-  `__abs__`, an operand taken as `Owned` or `InOut`, a method with type parameters of its own,
-  `items[next()] += b` without an `__iadd__`, and operators on a type parameter through a trait
-  that lists their methods, `[T: Ring]`. A chain with `in` or `is` may share a computed operand,
-  `0 < rank(name) in ranks`
-  ([reference](docs/reference/operators.md), roadmap 3.34.1).
-- **Regular expressions**: the [`re`](docs/reference/regular-expressions.md) module with Python's
-  names, patterns and matches, written in Baryon. A pattern that breaks the rules stops the program
-  with Python's message, and `re.try_compile` raises instead, for a pattern that a user types.
-  `m[1]` and `m["name"]` give plain text, and stop the program for a group that matched nothing. No
-  pattern without a backreference takes a time that doubles with each letter (roadmap 3.26).
-- A generic function on `[T: Float]` can use `//`, `%`, `abs(x)`, `round(x, 2)` and `min(x, 0.0)`
-  on a `T`, and `sum`, `min`, `max`, `sorted` and `in` on a `list[T]`, with the results the same
-  code gives for `f32` and `f64`. Each stopped the build ([Generics](docs/reference/generics.md),
-  roadmap 1.7.32, its first part).
-- **A conditional expression lends the branch that runs**: `print(sys.argv[1] if len(sys.argv) > 1
-  else "none")`, `len(xs if ok else ys)` and `show(people()[0].name if ok else name)` build, where
-  they were errors that asked for a copy. Nothing is copied or moved, so both variables stay usable
-  ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.7.53).
-- Lists have `insert`, `clear` and `pop` with an index, `xs.pop(0)`, which was a compile
-  error ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.54).
-- Lists have `remove` and `index`, with `index`'s start and stop. A value that is not there stops
-  the program and is named, `'flux' is not in the list`
-  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.58).
 - **VOTable files**: `Table.read("gaia.vot")`, `Table.write` and `Table.info` take the format of the
   Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
   0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2
   ([reference](docs/reference/votable-files.md), roadmap 4.2.6.6).
-- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
-  field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
-  A unit, a time's scale or a position's frame that would be lost is an error
+- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to
+  the field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the
+  columns. A unit, a time's scale or a position's frame that would be lost is an error
   ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.7).
-- **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time and
-  its scale, as AstroPy stores them, and read the dates other programs write
+- **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time
+  and its scale, as AstroPy stores them, and read the dates other programs write
   ([reference](docs/reference/astrobaryon-table-fits.md#times-in-fits-files), roadmap 4.2.6.11).
 - **A column of sky positions in a FITS table**: `Table.read` and `Table.write` keep the frame,
   equinox, distances, motions and times of observation, as AstroPy stores them
   ([reference](docs/reference/astrobaryon-table-fits.md#positions-in-fits-files), roadmap 4.2.6.14).
-- `ndimage` gains the rest of everyday `scipy.ndimage`: `median_filter`, `percentile_filter`,
-  `rank_filter`, `sobel`, `prewitt`, `laplace`, `gaussian_laplace`, `gaussian_gradient_magnitude`,
-  derivatives of the Gaussian, `binary_erosion`, `binary_opening`, `binary_closing`,
-  `binary_fill_holes`, `grey_erosion`, `grey_opening`, `grey_closing`, `distance_transform_edt`,
-  `center_of_mass`, `shift` and `rotate`
-  ([Image filters and measurements](docs/reference/ndimage.md), roadmap 3.22.4).
-- Added `interpolate.interp1d` (roadmap 3.21.6), SciPy 1.18.1's legacy 1-D interpolator across
-  string kinds (`"linear"`, `"nearest"`, `"nearest-up"`, `"previous"`, `"next"`, `"zero"`,
-  `"slinear"`, `"quadratic"`, `"cubic"`) and non-negative integer spline orders, with overloaded
-  `__init__` for scalar, `(below, above)` tuple, and `"extrapolate"` `fill_value` forms,
-  matching SciPy bit-for-bit on Linux x86_64 for all non-spline kinds, `"zero"`, and `"slinear"`
-  (and matching `make_interp_spline`'s OpenBLAS `dgbsv` rounding for `k >= 2`).
-- Photutils-Baryon's lists of sources take an index, a slice, a list of places or a mask, as
-  Photutils' do: `catalog[catalog.kron_flux > 100.0]`, `stats[0]`, `isolist[2:5]`, and
-  `apertures[flux > 100.0]` for every aperture shape; `segm[10:50, 20:80]` cuts a segmentation image
-  ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
-- **DS9 region files.** `regions` reads the region files of SAOImage DS9 into Photutils-Baryon's
-  apertures and writes them, as AstroPy's `regions` package does: `Regions.read("stars.reg")`. A
-  shape that no aperture can hold gives a warning and is listed in `regions.skipped`
-  ([reference](docs/reference/regions.md), roadmap 4.7.35). `SegmentationImage.to_regions` gives the
-  outlines of the detected sources, to look at in DS9.
-- `stats.median` and `stats.quantile` of large arrays in no order are faster, with the same results:
-  16 ms instead of 41 for four million values. `SourceCatalog` with local backgrounds takes 0.45 s
-  on one core instead of 0.50 for 2,000 sources
-  ([survey field](bench/photutils/survey/README.md), roadmap 4.7.39).
 - `astrobaryon.convolution.convolve` of an image with NaN or masked pixels is faster, with the same
   results: 0.11 s on one core instead of 0.19 for a 5 by 5 kernel over 2048 by 2048 pixels, as fast
   as AstroPy. `deblend_sources` measures its result from the sources it split, not the whole image
   ([survey field](bench/photutils/survey/README.md), roadmap 4.7.38).
-- Photutils-Baryon's local backgrounds (`SourceCatalog(..., local_bkg_width=24)`) and
-  `ApertureStats` are faster, with the same results: a catalog of 2,000 sources with local
-  backgrounds takes 0.50 s on one core instead of 1.97. A new benchmark measures a realistic field
-  from raw counts to fitted stars and compares every value with Photutils
-  ([survey field](bench/photutils/survey/README.md), roadmap 4.7.37).
-- `for source in catalog` over a `SourceCatalog` keeps the image around each source, not a copy of
-  the whole one: 0.018 ms a source at any image size, where Photutils takes 0.26 ms
-  ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.36).
-- Fitting a model to an image is faster: `TRFLSQFitter` and `optimize.least_squares` with
-  `method="trf"` factor the derivatives of 1,000 points or more to a small matrix first, and
-  `Sersic2D` uses every core. Nine Sérsic fits of about 50,000 pixels take 0.8 s on four cores and
-  1.1 on one instead of 2.5 ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.42,
-  4.7.43).
-- A second end-to-end benchmark of Photutils-Baryon: nine galaxies, among them one cut by the edge
-  and one behind a masked star, measured by isophotes, profiles, curves of growth and Sérsic fits.
-  The isophotes take 0.16 s on one core where Photutils 3.2.0 takes 3.1
-  ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.41).
-- [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
-  know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
-  against what was drawn, with the Photutils program that prints the same lines (roadmap 4.7.40).
-- Photutils-Baryon's `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and
-  `IterativePSFPhotometry` have `unit`, the name of the unit of the `NDData` or `CCDData` they
-  measured; the numbers stay plain, and `phot.flux * u.electron` makes a quantity
-  ([reference](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors),
-  roadmap 4.7.32).
-- `CentroidQuadratic` takes a box of other rows than columns, `fit_boxsize=(5, 7)`, as Photutils'
-  does ([reference](docs/reference/photutils-centroids.md#for-photutils-users), roadmap 4.7.45).
-- A table of any columns of a Photutils-Baryon catalogue, with units:
-  `DataFrame({"label": catalog.label, "flux": catalog.kron_flux * u.electron})`, which `Table.write`
-  saves for AstroPy
-  ([reference](docs/reference/photutils-catalog.md#choosing-the-tables-columns), roadmap 4.7.44).
-- `SegmentationImage.get_label_mapping` says which sources of one detection became which of another,
-  and `get_overlap_slices` of `BoundingBox` and `ApertureMask` where they lie on an image
-  ([reference](docs/reference/photutils-segmentation.md#segmentationimage), roadmap 4.7.46).
-- **`solve_ivp` solves stiff equations**: `method="Radau"` and `method="BDF"` are SciPy's implicit
-  methods and take SciPy's steps, with `jac=` for a Jacobian of your own
-  ([Stiff equations](docs/reference/differential-equations.md#stiff-equations-radau-and-bdf),
-  roadmap 3.19.11).
 - **IPAC and fixed-width tables**: `Table.read(path, format="ascii.ipac")`, `Table.write` and
   `Table.info` take the tables of IRSA and the NASA Exoplanet Archive, with their units, and
   AstroPy's `ascii.fixed_width`, `ascii.fixed_width_two_line` and `ascii.fixed_width_no_header`. A
   character outside the columns is an error, where AstroPy drops it
   ([reference](docs/reference/fixed-width-tables.md), roadmap 4.2.6.15).
-- An enum member's `name`, `Phase.GAS.name`, is the `str` `"GAS"`, and a program copied from Python
-  keeps its line `from enum import Enum` ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
-- **Layers, and GIMP's own files.** [`images.layers`](docs/reference/image-layers.md) keeps pictures
-  apart as a list of `Layer` values with places, masks, groups and opacities. `merge_layers` puts
-  them together, `open_layers` reads the XCF files of GIMP 2.8 to 3.2, and `save_layers` writes one
-  that GIMP opens. Saved channels come back as selections and GIMP's paths as `Path` values, both
-  ways (roadmap 4.8.12, 4.8.18).
 - More of `astropy.nddata` and `astropy.convolution` (roadmap 4.2.15.6): `block_reduce`,
   `block_replicate`, `reshape_as_blocks`, `add_array`, `subpixel_indices`, `interpret_bit_flags`,
   `bitfield_to_boolean_mask`, `fits_ccddata_reader` and `fits_ccddata_writer` in
@@ -681,21 +1987,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `LuptonAsinhStretch`, `LuptonAsinhZscaleStretch`, `LinearMapping`, `AsinhMapping` and
   `AsinhZScaleMapping`, written as PNG files with `filename=`; and `hist`, a histogram drawn with
   bins fitted to the data ([reference](docs/reference/astrobaryon-visualization.md#colour-images)).
-- **`LombScargleMultiband`** in `astrobaryon.timeseries` finds the period of a star observed
-  through several filters, fitting one signal the filters share and a correction for each, with
-  AstroPy's `flexible` and `fast` methods
-  ([Several filters](docs/reference/astrobaryon-lombscargle.md#several-filters), roadmap 4.2.9.7).
+- **`LombScargleMultiband`** in `astrobaryon.timeseries` finds the period of a star observed through
+  several filters, fitting one signal the filters share and a correction for each, with AstroPy's
+  `flexible` and `fast` methods ([Several
+  filters](docs/reference/astrobaryon-lombscargle.md#several-filters), roadmap 4.2.9.7).
 - **Time series as frames**: `start + steps * u.min` gives the times of an evenly sampled series,
   `times - start` the time since its start, and `TimeDelta` takes many intervals. The bins of
   `aggregate_downsample` keep the format of their times, so AstroPy's `TimeSeries` and
   `BinnedTimeSeries` files are read, and written so that AstroPy reads them back
-  ([reference](docs/reference/astrobaryon-timeseries.md#making-and-saving-a-series),
-  roadmap 4.2.15.7).
-- `integrate`: `fixed_quad`, `dblquad` and `tplquad` matching `scipy.integrate` 1.18.1's names and
-  argument orders (roadmap 3.19.6, issue #2161). `fixed_quad` returns a plain `f64` (within a few
-  ULP of SciPy via `special.roots_legendre`); `dblquad` and `tplquad` match SciPy's Linux x86-64
-  bits, support callable and constant bounds and propagate `IntegrationError`. `nquad` is left out
-  of 1.0.0.
+  ([reference](docs/reference/astrobaryon-timeseries.md#making-and-saving-a-series), roadmap
+  4.2.15.7).
 - `astrobaryon.modeling.models` holds 23 more of AstroPy's models (roadmap 4.2.7.8): `Sine1D`,
   `Cosine1D`, `Tangent1D` and their inverses, `Exponential1D`, `Logarithmic1D`,
   `RedshiftScaleFactor`, `SmoothlyBrokenPowerLaw1D`, `Schechter1D`, `KingProjectedAnalytic1D`,
@@ -708,246 +2009,67 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `fits.getval`, `fits.setval`, `fits.delval` and `fits.info` (roadmap 4.2.5.8) read or change one
   card of a FITS file and list what a file holds, as AstroPy's do
   ([reference](docs/reference/data-files.md#changing-and-listing-a-file)).
-- A variable assigned in a `while True:` loop can be read after it when every `break` comes after
-  the assignment, as in `while True: answer = ask()` followed by `if good(answer): break`. The loop
-  ends only through a `break`, so the variable always has a value there. Before, the read was an
-  error, "`answer` is read before it is assigned", and the variable needed a first value above the
-  loop. When some `break` does come first, the error now points at it.
-- The functions of `math` can be passed as arguments: `integrate(math.cos, 0.0, 1.0)` works where a
-  `Callable[[f64], f64]` is taken, and so do `f = math.sqrt` and a default of `math.exp`
-  ([Functions as arguments](docs/reference/function-types.md#functions-as-arguments)). Before, each
-  needed a function written around it.
-- `match` on text: a string literal is a pattern on its own, `case "stop":`, and inside tuple and
-  class patterns ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 1.7.63).
-- `match` captures text, lists and other values that are not copied from any subject, so
-  `case other:` works on a local variable and on a value made for the `match`, such as
-  `match line.split():`. The capture borrows its part, the subject is whole after the `match`, and
-  changing either inside the case is an error. Before, only a borrowed subject, such as a
-  parameter, could be captured from
-  ([decision 0032](docs/decisions/0032-sum-types-are-unions-of-structs.md)).
-- `for ... else` and `while ... else`: the `else` runs when the loop ends without `break`
-  ([`else` on a loop](docs/reference/syntax.md#else-on-a-loop), roadmap 1.7.64).
-- An enum member's `value`, `Phase.GAS.value`; `auto()`, which numbers the members; and the member
-  with a value, `Phase(2)`, which raises `ValueError` when there is none, all as in Python
-  ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
-- `min` and `max` of a list of `bool`s, `str`s or tuples, `max(words, key=len)`, and
-  `min(times, default=0.0)` or `default=None` for a list that may be empty
-  ([The smallest and largest element](docs/reference/collection-types.md#the-smallest-and-largest-element),
-  roadmap 1.7.57).
-- A slice, `+` or `*` of a list of structs, arrays or lists is a compile error that shows the
-  copies to write, such as `[stars[i].copy() for i in range(1, len(stars))]`, where the build
-  stopped with "not lowered yet" ([Lists](docs/reference/collection-types.md#lists), roadmap
-  1.7.83).
-- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables of
-  the CDS and the machine-readable ones of the AAS journals, with their units and missing values, and
-  `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's do
-  not always. `readme="ReadMe"` reads a table that the `ReadMe` of its catalog describes, as most of
-  VizieR has them ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16 and
+- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables
+  of the CDS and the machine-readable ones of the AAS journals, with their units and missing values,
+  and `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's
+  do not always. `readme="ReadMe"` reads a table that the `ReadMe` of its catalog describes, as most
+  of VizieR has them ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16 and
   4.2.6.17).
-- `str(x)` of any value `print` writes, such as `str(1.5)`, `str([1, 2])` or `str(None)`
-  ([Everyday built-in functions](docs/reference/built-in-functions.md#str), roadmap 1.7.68).
-- `count`, `title`, `isdigit`, `splitlines`, `ljust`, `rjust` and `center` on a `str`, and `chr`
-  and `ord`, each as in Python, over every script Unicode knows
-  ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.71 and
-  1.7.74).
-- `any` and `all`, and generators in `sum`, `any` and `all`: `sum(x * x for x in xs)` adds as it
-  goes and builds no list, and `any(x < 0.0 for x in xs)` stops at the first `True`. `sum` of
-  `bool`s counts the `True`s ([Everyday built-in
-  functions](docs/reference/built-in-functions.md#any-and-all), roadmap 1.7.69 and 1.7.70).
-- f-strings take their format from variables, `f"{x:{width}.{digits}f}"`, as fast as one written
-  out, and `!r` and `{x=}` take a value of any type, an array or a struct included
-  ([Text](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.75 and 1.7.76).
-- `divmod(a, b)`, `pow(a, b)` and `pow(a, b, m)`, exact for every `int` modulus, and
-  `math.isclose` ([Everyday built-in functions](docs/reference/built-in-functions.md#divmod),
-  [Nearly equal numbers](docs/reference/array-functions.md#nearly-equal-numbers), roadmap 1.7.72
-  and 1.7.73).
-- `sorted(pairs)` and `pairs.sort()` of a list of tuples, and `list(values)` and `sorted(values)` of
-  whatever a `for` loop goes over: a `dict`, `d.items()`, `range`, `zip`, `enumerate`, `reversed`,
-  the characters of a `str`, a tuple or an array. `sorted(stars, key=f)` takes a list of any type
-  that has a copy ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.65 and 1.7.66).
-- `names[i], names[j] = names[j], names[i]` swaps two elements of any type, and two fields the
-  same way, without a copy
-  ([Tuple assignment](docs/reference/values-and-references.md#tuple-assignment), roadmap 1.7.84).
 - A time series of a million rows, from `Time` to BJD_TDB, `AltAz` and airmass, takes 0.65 s on one
   core instead of 1.09, with the same digits: building a `Time` of many numbers is three times as
   fast, `light_travel_time` a quarter faster and `AltAz` about twice as fast (roadmap 4.2.17.1 and
   4.2.17.2).
 - A `SkyCoord` of a million directions goes into `AltAz` at one time in 0.12 s on one core, where it
   took 0.28 s, and in 0.05 s on 4, with the same digits (roadmap 4.2.17.2).
-- `groupby` by one column of whole numbers, text or `bool`s runs on every core and does not sort the
-  rows when each reduction is a sum of floats or a mean: 10 million rows in 1,000 groups take
-  0.035 s on 4 cores and 0.15 s on one, where they took 0.29 s, with the same digits on any number
-  of cores (roadmap 3.13.28).
-- The sum or mean of a group whose running total passes the largest `f64` on the way and comes back
-  is the exact sum, where it was infinite (roadmap 3.13.28).
-- `size`, `count`, `min`, `max`, `first`, `last`, `var`, `std` and the sum of whole numbers by one
-  such column do not sort the rows either: the `max` of 10 million rows takes 0.02 s on 4 cores and
-  0.09 s on one, where it took 0.31 s, and the `std` 0.07 s and 0.20 s, where it took 0.37 s, with
-  the same digits (roadmap 3.13.31).
 - **`fits.open`** lists the HDUs of a FITS file, for reading, as AstroPy's does: `hdul[1]`,
   `hdul["SCI"]`, `hdul["SCI", 2]`, loops, `with`, and each HDU's `header`, `name`, `ver` and
-  `is_image`. `image: Array[f32, 2] = hdul[1].data` reads its image, and
-  `stars: DataFrame[Star] = hdul["CAT"].data` its table, from the file on each use; `baryon
-  check` warns of one repeated in a loop
-  ([reference](docs/reference/data-files.md#opening-a-file), roadmap 4.2.19.2).
+  `is_image`. `image: Array[f32, 2] = hdul[1].data` reads its image, and `stars: DataFrame[Star] =
+  hdul["CAT"].data` its table, from the file on each use; `baryon check` warns of one repeated in a
+  loop ([reference](docs/reference/data-files.md#opening-a-file), roadmap 4.2.19.2).
 - `astrobaryon.coordinates` gains AstroPy's functions of angles and points: `angular_separation`,
   `position_angle`, `offset_by`, `cartesian_to_spherical`, `spherical_to_cartesian`,
   `rotation_matrix`, `is_rotation_or_reflection`, `golden_spiral_grid`,
-  `uniform_spherical_random_surface` and `get_icrs_coordinates`; the constellation a position is
-  in, `get_constellation`; and matching by the distance in space, `match_coordinates_3d` and
+  `uniform_spherical_random_surface` and `get_icrs_coordinates`; the constellation a position is in,
+  `get_constellation`; and matching by the distance in space, `match_coordinates_3d` and
   `search_around_3d`, with their `SkyCoord` methods. All but the random points are AstroPy 8.0.3's
   to the last bit ([reference](docs/reference/sky-functions.md), roadmap 4.2.18.1).
 - `SkyOffsetFrame`, the frame of offsets from a target, and `SkyCoord`'s `skyoffset_frame`,
   `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`, for one position or
   many, AstroPy 8.0.3's to the last bit. An origin keeps its equinox, time and place, which AstroPy
   forgets ([reference](docs/reference/sky-offsets.md), roadmap 4.2.18.3).
-- **Moving pictures and frames.** [`images.transforms`](docs/reference/image-transforms.md)
-  scales, rotates, shears, shifts and tilts a picture or an array in one pass, with linear, cubic,
-  Mitchell and Lanczos kernels: `resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)`.
-  NaN counts as missing, `conserve_flux=True` keeps the sums of stars, and the clamp removes the
-  dark rings round them. `Transform.from_points` finds how two lists of the same places differ, and
-  `match_stars` finds which stars of two frames are the same, however the frames are turned,
-  scaled or mirrored, or says that they do not match. `match_frames` finds the shift between frames
-  of the Moon or a planet, which have no stars
-  ([Line up and stack a night's frames](docs/guide/astronomy-align.md), roadmap 4.8.9, 4.9.9.1,
-  4.9.9.2).
-- `images.stacking.drizzle` puts shifted frames together on a finer grid without resampling them, by
-  the method of Fruchter and Hook. With `color="R"` it takes raw frames of a colour camera and fills
-  in no colours, which made drawn red stars a fifth narrower. The numbers are those of STScI's
-  `drizzle` ([reference](docs/reference/image-drizzle.md), roadmap 4.9.12).
-- `images.stacking.match_levels` works out the scale, the sky level and the weight of each frame of a
-  stack from its stars, its sky and its noise
-  ([reference](docs/reference/image-stacking.md#frames-that-differ), roadmap 4.9.10.6).
-- `images.stacking` has three more rules for throwing out satellites and cosmic rays:
-  `WinsorizedClip()`, the best choice from 8 frames on, `DriftClip()`, for a sky that brightens or
-  fades through the night, and `LinearFitClip()`, a line through the sorted values
-  ([reference](docs/reference/image-stacking.md#throwing-out-what-is-far-off), roadmap 4.9.10.5).
 - Tile-compressed FITS images read faster: the `RICE_1` decoder takes several bits at once and tiles
   are decoded on every core. A 2048 by 2048 image of dithered `f32`s takes 0.06 s instead of 0.12
   ([reference](docs/reference/fits-compressed.md), roadmap 4.2.5.9).
-- **Stacking frames.** [`images.stacking`](docs/reference/image-stacking.md) makes one deep frame
-  of many aligned ones, and leaves out satellites and cosmic rays: `stack(frames,
-  clip=SigmaClip(3.0))` takes the mean or the median at each pixel, with a weight, a scale and an
-  offset for each frame, and says how many frames each pixel used. Given paths of `.npy` or FITS
-  files, compressed ones too, it reads some rows of each at a time, so 100 frames of 4096 by 4096
-  stack in 450 MB. The numbers are ccdproc's and AstroPy's to the last bit (roadmap 4.9.10).
-- **Paths and vector layers.** [`images.paths`](docs/reference/image-paths.md) has curves through
-  nodes, drawn step by step, as whole shapes or read from SVG text, that fill, stroke with caps,
-  joins and dashes, or select a part of a picture; an outline of a selection comes back as a path.
-  `images.vectors` keeps a path with its fill and pen to change until it is drawn. Previews, like
-  every module of the image library (roadmap 4.8.14).
-- **Brushes, fills and retouching.** [`images.brushes`](docs/reference/image-brushes.md) paints,
-  erases and smudges along a path or as a pen moves, with round, square, diamond or picture tips
-  that follow pressure, speed, tilt and chance. [`images.fills`](docs/reference/image-fills.md) has
-  gradients, patterns and the bucket, [`images.resources`](docs/reference/image-resources.md)
-  reads GIMP's palettes, gradients, patterns and brushes,
-  [`images.retouch`](docs/reference/image-retouch.md) clones, heals, dodges and burns, and
-  [`images.symmetry`](docs/reference/image-symmetry.md) repeats a path (roadmap 4.8.16, 4.8.17).
-- **Text on pictures.** [`images.fonts`](docs/reference/image-text.md) turns text into a path, in
-  the built-in font or any TrueType or OpenType file, with kerning, ligatures and accents, broken
-  into lines or along a curve. Scripts that need shaping, such as Arabic, are an error for now
-  (roadmap 4.8.15).
-- **Noise, patterns and fractals.** [`images.render`](docs/reference/image-render.md) makes
-  Perlin and simplex noise, cells, checkerboards, grids, ripples and the Mandelbrot and Julia sets;
-  `images.flames` draws fractal flames and ferns, and `images.figures` spirograph curves and mazes
-  as paths (roadmap 4.8.11).
-- **Tone mapping and dithering.** Five more functions of `images.filters`, on
-  [a page of their own](docs/reference/image-range.md): `tone_map` brings a wide range of brightness
-  onto a screen, `stress` and `retinex` open dark and bright parts at once, `color_to_grey` keeps
-  colours apart in grey, and `dither` makes do with few colours (roadmap 4.8.6).
-- **Image filters, layers and selections.** Three more modules, previews too, do the work of GIMP's
-  menus: [`images.filters`](docs/reference/image-filters.md) has 31 colour adjustments, 14 blurs and
-  area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
-  other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md)
-  limits both to a part of a picture. [Coming from GIMP](docs/guide/coming-from-gimp.md) names the
-  call for each menu entry (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
-- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG, JPEG
-  and TIFF files and older formats, from BMP to Radiance HDR, with Pillow's names, 16-bit colour
-  included, reads GIF animations and DDS textures, keeps palettes, turns photographs upright, and
-  gives their pixels as arrays: `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`,
-  `paste`, `line`, `rectangle` and `ellipse` give Pillow's pixels, `getchannel` and `putalpha` take
-  and give an alpha, and `Image.save_all` writes animated GIFs. A damaged file is an `OSError` that
-  says what is wrong with it. A program's own `images.byn` must be renamed. The module is a preview,
-  whose names and forms may still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13, 4.8.2.3, 4.8.12.3,
-  4.8.19, 4.8.58).
-- Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values
-  and the same errors. Ten million rows, 424 MB, take 0.59 s on 4 cores where they took 2.37 s, and
-  pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file
-  under 128 KiB takes about the same time: up to 5 microseconds more for short decimals, less for
-  long ones. A million orders of eight columns, three of them of text, take 0.12 s
-  ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5 and 3.14.8).
-- Faster: `Array.fromfile` reads a file of more than 4 MiB on every core, 0.05 s for 424 MB where it
-  took 0.15 s (roadmap 3.14.4.5).
 - **FITS files of several HDUs**, made with AstroPy's names: `fits.PrimaryHDU(image, header)`,
   `fits.ImageHDU(image, name="SCI")`, `fits.BinTableHDU(frame, name="STARS")`,
   `fits.HDUList([...])`, `hdul.append(hdu)` and `hdul.writeto(name, overwrite=True)`, which also
   writes the HDUs `fits.open` gave. The files are AstroPy's byte for byte
   ([reference](docs/reference/data-files.md#writing-a-file-of-several-hdus), roadmap 4.2.19.4).
-- The rest of the everyday methods of `str`, each as in Python: `rsplit`, `partition`,
-  `rpartition`, `removeprefix`, `removesuffix`, `rfind`, `index`, `rindex`, `capitalize`,
-  `swapcase`, `zfill`, `isalpha`, `isalnum`, `isdecimal`, `isnumeric`, `isspace`, `islower` and
-  `isupper`. `split` takes `maxsplit`, `replace` a count, `find` the positions to look between,
-  and `startswith` and `endswith` a tuple
-  ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.91).
-- **A Python name Baryon does without says what to use**: `import numpy`, `pandas`, `scipy`,
-  `matplotlib`, `astropy` and fourteen more modules, built-ins such as `isinstance` and
-  `FileNotFoundError`, and calls such as `random.random()` and `plt.xlabel()`
-  ([reference](docs/reference/differences-from-python.md#names-that-look-like-pythons-modules),
-  roadmap 1.7.89).
-- **Type errors show the line that works**, with the program's own names: a list where an array is
-  needed (`Array(x)`), a row of a grid (`a[0, :]`), a shape (`Array.zeros((20, 30))`), a new column
-  (`df.assign(snr=...)`) and text joined to a number. Every unhandled error of a function names
-  one `Raises` that covers them all, and a call that none of many overloads takes says which
-  argument is wrong instead of listing 8,000 characters of signatures (roadmap 1.7.90).
-- `baryon run tool -- 1 2` starts the program with the arguments after `--`, which it reads in
-  `sys.argv` ([Arguments for the program](docs/reference/commands.md#arguments-for-the-program),
-  roadmap 1.7.86).
-- A `prange` loop reads where each shared array lies once, not again for every element: copying 10
-  million elements by position takes 0.061 s on one core where it took 0.097, and 0.016 s on four
-  where it took 0.026. Star finding on a 4096 by 4096 image is 13% faster on one core, and aperture
-  photometry 11%. The results are the same (roadmap 1.13.32).
-- Photutils-Baryon measures rectangles, their rings and polygons of up to six corners up to 2.5
-  times as fast, with the same results (roadmap 4.7.50).
-- `find_peaks` takes `wcs=`, a world coordinate system, and gives each peak's position on the sky,
-  and its centroid's with a `centroid_func`
-  ([A position beside each peak](docs/reference/photutils-detection.md#a-position-beside-each-peak),
-  roadmap 4.7.49).
-- **Plots take matplotlib's color names**: `color="red"` and the other 147 names of CSS, `"#abc"`, grays
-  such as `"0.75"`, and `"C10"` on, where only letters, `tab:` names and `"#rrggbb"` were known.
-  `ax.savefig("plot.png", dpi=300)`, and `fig.savefig`, set a PNG's dots an inch
-  ([Colors](docs/reference/plotting.md#colors-and-line-styles),
-  [PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.10).
-- **The plots of matplotlib's beginner tutorials draw**: `ax.plot(x, y, "r--")` and `ax.plot(y)`;
-  `ax.bar(names, values)` over a `list[str]`, `scatter` and `plot` too; `loglog`, `semilogx` and
-  `semilogy`; `axhline` and `axvline`; `axis`, `fig.suptitle` and titles of several lines;
-  `legend(["model", "data"])`; `alpha` for lines, markers and bars; `hist(density=True)`; and
-  `errorbar` with one number as an error, and `ecolor`
-  ([Plotting](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
 - Nine more of AstroPy's unit equivalencies: `u.beam_angular_area`, `u.pixel_scale`,
   `u.plate_scale`, `u.zero_point_flux`, `u.thermodynamic_temperature`, `u.magnetic_flux_field`,
   `u.doppler_redshift`, `u.logarithmic` and `u.molar_mass_amu`, AstroPy 8.0.3's to the last bit
   ([reference](docs/reference/astrobaryon-units.md#scales-of-a-telescope-and-constants)); and
   `cosmology_equal` in `astrobaryon.cosmology`
-  ([reference](docs/reference/astrobaryon-cosmology.md#comparing-two-cosmologies), roadmap 4.2.18.4).
+  ([reference](docs/reference/astrobaryon-cosmology.md#comparing-two-cosmologies), roadmap
+  4.2.18.4).
 - `fit_wcs_from_points` in `astrobaryon.wcs.utils`: the world coordinate system of an image from
   stars of known position, with a SIP distortion when asked, within 4e-11 degrees of AstroPy
   8.0.3's; `pixel_to_pixel`, the pixels of one image in another; `celestial_frame_to_wcs`,
-  `is_proj_plane_distorted`, `non_celestial_pixel_scales` and `local_partial_pixel_derivatives`;
-  and images in FK4 give and take `SkyCoord`s
+  `is_proj_plane_distorted`, `non_celestial_pixel_scales` and `local_partial_pixel_derivatives`; and
+  images in FK4 give and take `SkyCoord`s
   ([reference](docs/reference/astrobaryon-wcs.md#fitting-a-system-to-stars), roadmap 4.2.18.5).
 - `return_status=True` in `IERS_A`'s `ut1_utc` and `pm_xy` says whether a value is final, measured
   or predicted, with AstroPy's codes, `FROM_IERS_B` to `TIME_BEYOND_IERS_RANGE`
   ([reference](docs/reference/earth-orientation.md#how-a-value-is-found), roadmap 4.2.18.6).
-- **`HADec`**, the hour angle and declination an equatorial mount points by, from and to every
-  other frame, with refraction, and `SkyCoord` made from what an instrument reads,
-  `SkyCoord(az=..., alt=..., frame=AltAz(...))` or `SkyCoord(ha=..., dec=..., frame=HADec(...))`, one
-  position or a night's log of them, AstroPy 8.0.3's to the bit
-  ([reference](docs/reference/sky-pointing.md), roadmap 4.2.18.7).
-- The lines most AstroPy programs begin with, as AstroPy writes them:
-  `SkyCoord(ra=10.684, dec=41.269, unit="deg")` from plain numbers or arrays,
-  `SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")` from one text,
-  `EarthLocation(lat=30.0 * u.deg, lon=-100.0 * u.deg, height=1000.0 * u.m)`, `Time.now()`, and
-  an angle's `hms`, `dms` and `signed_dms`
+- **`HADec`**, the hour angle and declination an equatorial mount points by, from and to every other
+  frame, with refraction, and `SkyCoord` made from what an instrument reads, `SkyCoord(az=...,
+  alt=..., frame=AltAz(...))` or `SkyCoord(ha=..., dec=..., frame=HADec(...))`, one position or a
+  night's log of them, AstroPy 8.0.3's to the bit ([reference](docs/reference/sky-pointing.md),
+  roadmap 4.2.18.7).
+- The lines most AstroPy programs begin with, as AstroPy writes them: `SkyCoord(ra=10.684,
+  dec=41.269, unit="deg")` from plain numbers or arrays, `SkyCoord("00 42 44.3 +41 16 09",
+  unit="hourangle,deg")` from one text, `EarthLocation(lat=30.0 * u.deg, lon=-100.0 * u.deg,
+  height=1000.0 * u.m)`, `Time.now()`, and an angle's `hms`, `dms` and `signed_dms`
   ([positions](docs/reference/sky-coordinates.md#making-a-position),
   [angles](docs/reference/angles-and-locations.md#angles), roadmap 4.2.18.10).
 - **`TETE` and `TEME`**, the apparent right ascension and declination an almanac prints and the
@@ -961,35 +2083,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   several `SkyCoord`s in one ([distances](docs/reference/angles-and-locations.md#distances),
   [joining](docs/reference/sky-coordinate-arrays.md#joining-positions), roadmap 4.2.18.11 and
   4.2.18.12).
-- **`units.allclose` and `units.isclose`**: whether quantities agree within a tolerance, each in
-  its own unit; units of different kinds are a compile error
+- **`units.allclose` and `units.isclose`**: whether quantities agree within a tolerance, each in its
+  own unit; units of different kinds are a compile error
   ([reference](docs/reference/astrobaryon-units.md#comparing-within-a-tolerance), roadmap
   4.2.18.13).
 - **`LSRK`, `LSRD` and `LSR`**, the local standards of rest of radio astronomy
   ([reference](docs/reference/sky-frames.md#at-rest-among-the-stars), roadmap 4.2.18.15).
 - **FITS files changed in place**, as AstroPy changes them: `fits.append(name, image, header)`,
-  `fits.update(name, image, header, "SCI")`, `hdu.data = image`, `hdul.insert(1, hdu)`,
-  `hdul["SCI"] = hdu`, `del hdul[2]`, and `header.update(other)`, which adds the cards of a
-  cutout's WCS ([reference](docs/reference/data-files.md#changing-the-hdus-of-a-file), roadmap
-  4.2.19.5).
-- **`linalg.norm`**, with NumPy's orders: the length of a vector, the Frobenius, 1, 2, infinity and
-  nuclear norms of a matrix, and `norm(points, axis=1)`, the length of each row. It is right for
-  lengths near 1e200 and 1e-200, where NumPy gives `inf` and 0
-  ([reference](docs/reference/linear-algebra.md#linalgnorm), roadmap 3.10.13).
-- **`Array.polyfit(x, y, deg)`** and **`Array.polyval(p, x)`**, NumPy's: the least-squares
-  polynomial through measured points, with weights, and its values
-  ([Fitting a polynomial](docs/reference/array-functions.md#fitting-a-polynomial),
-  roadmap 3.20.8).
-- **`fig.tight_layout()`** moves and resizes the axes of a figure so that every label and title fits,
-  as Matplotlib's does ([Grids of plots](docs/reference/plotting.md#grids-of-plots),
-  roadmap 3.15.12).
-- A `colorbar` of an image whose values are all the same, such as a blank frame, has ticks and
-  keeps its label beside it: the range is a tenth wider on each side, as Matplotlib's is
-  ([Images](docs/reference/plotting.md#images), roadmap 1.9.2166).
-- **`z.real`, `z.imag`, `z.conjugate()`, `z.sum()` and `z.mean()` of arrays of complex numbers**, as in
-  `fft(x).real`. The sums have NumPy's bits. `z.real` is a new array, so changing it is an error
-  ([Parts of a complex array](docs/reference/array-functions.md#parts-of-a-complex-array),
-  roadmap 3.10.14).
+  `fits.update(name, image, header, "SCI")`, `hdu.data = image`, `hdul.insert(1, hdu)`, `hdul["SCI"]
+  = hdu`, `del hdul[2]`, and `header.update(other)`, which adds the cards of a cutout's WCS
+  ([reference](docs/reference/data-files.md#changing-the-hdus-of-a-file), roadmap 4.2.19.5).
 - **[Five AstroPy programs in Baryon](docs/reference/astropy-programs.md)**, side by side with the
   same output: an observing plan, proper motions, a catalog match, a light curve and image cutouts,
   with every line that has to change and why (roadmap 4.2.18.20).
@@ -1000,9 +2103,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   toward one star and `"heliocentric"`
   ([reference](docs/reference/astrobaryon-time.md#arithmetic-and-comparisons), roadmap 4.2.18.18).
 - **`angle.to(u.arcsec)`, `interval.to(u.min)` and `distance.to(u.Mpc)`** read an `Angle`, a
-  `TimeDelta` and a `Distance` in any unit, `apart < 1.0 * u.arcsec` compares them, and `angles[mask]`
-  chooses among many ([reference](docs/reference/angles-and-locations.md#reading-in-any-unit), roadmap
-  4.2.18.18).
+  `TimeDelta` and a `Distance` in any unit, `apart < 1.0 * u.arcsec` compares them, and
+  `angles[mask]` chooses among many
+  ([reference](docs/reference/angles-and-locations.md#reading-in-any-unit), roadmap 4.2.18.18).
 - `SkyCoord.to_string("hmsdms", precision=2)`, motions beside angles given as text, and an equinox
   given as a `Time` ([reference](docs/reference/sky-coordinates.md#reading-a-position), roadmap
   4.2.18.19).
@@ -1013,257 +2116,49 @@ Changes merged since 0.5.0. They become the notes of the next release.
   program before. `star.radial_velocity_correction(obstime=t, location=site)` gives what the Earth's
   motion adds to a measured velocity ([reference](docs/reference/sky-velocities.md), roadmap
   4.2.18.14 and 4.2.18.17).
-- **Assignment to several targets**, `rows = columns = 100` and `self.x = self.y = 0.0`, for values
-  copied by their bits; for a list, an array or a `str`, which Python would share, the error shows the
-  lines to write ([Several targets](docs/reference/values-and-references.md#several-targets), roadmap
-  1.7.98).
-- **Grids of coordinates**: `y, x = Array.indices(image.shape, f64)` and `Array.meshgrid(x, y)`, as
-  NumPy's, and `Array.interp` at one number
-  ([Grids of coordinates](docs/reference/array-ranges.md#grids-of-coordinates), roadmap 4.7.52).
-- `df.sort_values` by a column of floats takes less time for tables of 65,537 to 100,000 rows, which
-  were sorted in two pieces for no gain
-  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.34).
-- `median` and `nunique` in `groupby` use every core and no longer sort the column: for 10 million
-  rows in 1,000 groups on 4 cores a `median` takes 0.08 s, from 0.23, and a `nunique` of floats
-  0.07 s, from 1.4 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.33).
-- **`Array.sort(a)`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique`**, the last with
-  `return_index=`, `return_inverse=` and `return_counts=`, as in NumPy
-  ([Sorting, searching and distinct elements](docs/reference/array-order.md), roadmap 1.14.29).
-- **Photutils' everyday arguments as they come**: every pixel aperture and profile takes the centre
-  that `centroid_2dg` gives, the profiles take whole-number radii, `Array.arange(26)`, and
-  `extract_stars` takes `size=25` and the whole-pixel places of `find_peaks`
-  ([profiles](docs/reference/photutils-profiles.md#what-every-profile-shares), roadmap 4.7.53).
-- A rank-1 array unpacks into names, `x, y = centroid_com(data)` or `x, y = positions[0, :]`, and
-  `reshape` takes a shape held in a tuple, `noise.reshape(data.shape)`
-  ([Arrays](docs/reference/arrays.md#transpose-and-reshape), roadmap 1.7.100).
-- **`a.ndim`, `a.flatten()`, `a.transpose()`, `Array.vstack` and `Array.hstack`**, and
-  `Array.concatenate((a, b))` with a tuple, as in NumPy
-  ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape),
-  [Joining arrays](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.30).
 - **Times and positions in VOTable files**: `Table.write` keeps the scale of a `Time` column and the
-  frame of a `SkyCoord` column, which AstroPy refuses to write, and `Table.read` makes a `Time` of an
-  archive's times, Gaia's `TCB` days from 2455197.5 included
+  frame of a `SkyCoord` column, which AstroPy refuses to write, and `Table.read` makes a `Time` of
+  an archive's times, Gaia's `TCB` days from 2455197.5 included
   ([reference](docs/reference/votable-files.md#times-and-positions), roadmap 4.2.6.18).
-- Faster: a release build keeps its functions private to the program, which lets the compiler fit
-  each to its calls. `zlib.compress` takes 20% less time at level 6 and 16% less at 9, and a
-  program that uses much of the library is 4 to 5% smaller. Build time is the same
-  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.25).
-- **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
-  mouse and the keyboard as a list of events
-  ([reference](docs/reference/window.md), roadmap 4.6.6.1). A program's own `window.byn` must be
-  renamed. The module is a preview, which a later release may change.
-- **Buttons, sliders, check boxes and text fields**: the `gui` module puts them in a window, and
-  each call says what the person did, `if ui.button("Reset"):`, by mouse or keyboard
-  ([reference](docs/reference/gui.md), roadmap 4.6.10). A program's own `gui.byn` must be renamed.
-  This module is a preview too.
-- `try` with `finally`: the block runs on every way out of its `try`, whether it falls through,
-  returns, breaks, continues or fails, as in Python. `return`, `break` and `continue` that would
-  leave the block are errors, since they hide the error on its way out
-  ([Cleaning up with `finally`](docs/reference/errors.md#cleaning-up-with-finally), roadmap 1.7.96).
-- [A Photutils script in Baryon](docs/guide/photutils-stars.md), two guide pages: six whole
-  Photutils programs, for [stars](docs/guide/photutils-stars.md) and
-  [galaxies](docs/guide/photutils-galaxies.md), each beside its Baryon version that prints the same
-  lines, with a table of what has to change (roadmap 4.7.55).
-- Some 150 names of NumPy and pandas that Baryon writes another way are answered with what to
-  write: `Array.square(a)` with `a ** 2`, `a.tolist()` with `[x for x in a]`, `df.iloc` with
-  `df[1:3]`, and `np.zeros(3)` with `Array.zeros(3)`. `df * 2.0`, `df > 1.0` and `df["a"] = 5.0`
-  are errors that show the form for one column
-  ([Coming from NumPy](docs/guide/numpy.md#5-coming), roadmap 1.7.99).
-- **Sets**: `{1, 2}`, `set()`, `set(words)` and `{len(w) for w in words}`, with `in`, `add`,
-  `remove`, `discard`, `update`, `|`, `&`, `-`, `^` and the comparisons. A set keeps the order its
-  elements were added in, as a `dict` does
-  ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.97).
-- **Times from a column and in order**: `Time(log.date_obs)` takes a column of texts, a `Time` of many
-  has `min`, `max`, `mean`, `sort`, `argsort`, `argmin` and `argmax`, and
-  `agg(first=("start", "min"))` finds the earliest time of each group
-  ([three whole programs](docs/reference/astropy-table-programs.md), roadmap 4.2.6.19).
-- **`df.mean()`, `sum`, `min`, `max`, `count`, `var`, `std`, `median` and `nunique`** reduce every
-  column of a frame, with pandas's numbers, to a frame of one row
-  ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column)), and
-  `df[df["name"].isin(["a", "b"])]` keeps the rows whose value is in a list
-  ([Choosing rows](docs/reference/dataframes.md#choosing-rows), roadmap 3.13.35).
-- A `dict` finds and adds keys faster: 1.2 to 2 times on a large one, and counting words,
-  `counts[w] = counts.get(w, 0) + 1`, 5 times, since a key a variable holds is copied only when it
-  is new to the `dict` (roadmap 1.13.35).
-- Text is made faster: `f"{x:.3f}"` takes a sixth of the time, `text.copy()` two thirds and
-  `line.split(",")` three quarters, and a file is read line by line in two thirds of the time.
-  `f.read()` holds the text once in memory, where it held it twice (roadmap 1.13.36).
-- `text += piece` and `text = text + piece` add to the text where it is, so building a long text in
-  a loop takes time in proportion to its length; each addition copied the whole text before. Fifty
-  thousand additions take under 1 ms, where they took 1,026
-  ([Strings](docs/reference/types.md#strings), roadmap 1.13.37).
-- **`argmax` and `argmin` of images**, whole or with `axis=`, `Array.unravel_index` for the row and
-  the column, and `Array.where(condition, x, y)`, with NumPy's results
-  ([positions](docs/reference/array-methods.md#positions-in-an-image),
-  [choosing](docs/reference/array-methods.md#choosing-between-two-arrays), roadmap 4.2.18.21).
-- **`__str__` and `__repr__`** of a class say how `print`, `str`, an f-string and `{x!r}` write it, as in
-  Python, inside a list, a tuple, a dict or another class too, and its `__format__` what
-  `f"{x:.2f}"` writes
-  ([reference](docs/reference/structs.md#how-a-class-prints-__str__-and-__repr__),
-  [decision 0108](docs/decisions/0108-a-class-writes-itself.md), roadmap 4.2.18.22).
-- **Positions, angles, times, distances and places print AstroPy's text**: `print(c)` is
-  `<SkyCoord (ICRS): (ra, dec) in deg` and the numbers, `print(c.ra)` `10d41m04.488s`, `print(t)`
-  `2026-01-10 21:00:00.000`, and `f"{c.ra:.3f}"` `10.685 deg`, one or many
+- **Times from a column and in order**: `Time(log.date_obs)` takes a column of texts, a `Time` of
+  many has `min`, `max`, `mean`, `sort`, `argsort`, `argmin` and `argmax`, and `agg(first=("start",
+  "min"))` finds the earliest time of each group ([three whole
+  programs](docs/reference/astropy-table-programs.md), roadmap 4.2.6.19).
+- **Positions, angles, times, distances and places print AstroPy's text**: `print(c)` is `<SkyCoord
+  (ICRS): (ra, dec) in deg` and the numbers, `print(c.ra)` `10d41m04.488s`, `print(t)` `2026-01-10
+  21:00:00.000`, and `f"{c.ra:.3f}"` `10.685 deg`, one or many
   ([reference](docs/reference/printing-sky-values.md), roadmap 4.2.18.23).
-- **`DataFrame({"a": [1, 2], "b": "x"})`** takes lists and one value for every row as columns, as
-  pandas does, beside arrays, and so does `df.assign(c=[3, 4])`
-  ([Building a frame](docs/reference/dataframes.md#building-a-frame),
-  roadmap 3.13.36).
-- Faster: a loop that takes `exp`, `sin` or `cos` of `f64`s and calls only mathematical functions
-  runs eight iterations at once in a release build, with the same bits and with sums still added in
-  order. On x86-64 with fused multiply-add a loop that does little but `exp` takes 0.4 times as
-  long as in 0.4.2, and one of sines about half. Taking a time series from UTC to TDB and folding it
-  takes 0.76 times as long on one core and 0.79 times on four
-  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
-- Faster: the body of a `prange` loop gets what a `range` loop does, index checks made once and
-  several iterations at once, since it runs a chunk of iterations instead of one. On one core of a
-  2.3 GHz Xeon a loop of `exp` takes 1.6 nanoseconds a number instead of 5.6, and `2.0 * x[i] + 1.0`
-  0.3 instead of 0.9 ([parallel loops](docs/reference/parallel-loops.md), roadmap 2.20). A body with
-  a long loop in a long loop, such as a stencil's, still runs one iteration, which is faster there
-  (roadmap 2.39).
-- Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
-  checks once before it starts, as other loops do (roadmap 1.13.26).
-- **`lambda`** as an argument of a call, as in Python: `stars.sort(key=lambda star: star[1])`,
-  `quad(lambda x: a * x, 0.0, 1.0)`. It is one expression, reads the variables around it without
-  copying them, and runs as fast as a named function there. It cannot be kept in a variable yet
-  ([A `lambda`](docs/reference/function-types.md#a-lambda), roadmap 1.7.95).
-- **`time.sleep(seconds)`**, and the everyday functions of **`os.path`**: `join`, `split`,
-  `splitext`, `basename`, `dirname`, `normpath`, `abspath`, `isabs`, `expanduser`, `exists`, `isfile`
-  and `isdir`, each taking a `str` or a `Path`
-  ([`os.path`](docs/reference/files-and-processes.md#ospath), roadmap 1.7.92).
-- **`csv.reader` and `csv.DictReader`**, with Python's quoting, over a file or a list of lines, and
-  **`next(rows)`** and **comprehensions over iterators**, `[row for row in rows]`. `text.split(",")`
-  and every other `split` at one character searches up to five times faster
-  ([Rows as text](docs/reference/csv-files.md#rows-as-text-the-csv-module), roadmap 1.7.93).
-- **`collections.Counter`**, with `most_common`, `update`, `subtract`, `total`, `+`, `-` and a count
-  of 0 for a value never seen. For it, a type parameter bounded by `Hashable` may be the key of a
-  `dict`, and `counts: Counter[str] = Counter()`, a call with no arguments of any generic struct,
-  takes the type arguments of the type it is stored as
-  ([Counting](docs/reference/collection-types.md#counting-with-counter), roadmap 1.7.94).
-- **`enumerate` of a `dict`, its views, a file or an iterator**, as in
-  `for i, (name, mass) in enumerate(masses.items()):` or `for i, row in enumerate(csv.reader(f)):`
-  ([`for` loops](docs/reference/syntax.md#enumerate-zip-and-reversed), roadmap 1.7.105).
-- `sum` of complex numbers, in a list or from a generator, and of any numbers with a complex start,
-  such as `sum(signal)` or `sum(a * b for a, b in pairs)`. It rounds as CPython 3.14 does, which
-  keeps the rounding errors of each part and adds them back at the end
-  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.101).
-- **Generic functions compare and order their values.** `==`, `!=`, `in`, `xs.index(x)` and
-  `xs.count(x)` work on a value of any type parameter, and `<`, `//`, `%`, `**`, `abs`, `sum`,
-  `min`, `max` and `sorted` under `Number`, where each stopped the build before. The bound says
-  what the body may do, so `min(a, b)` on an unbounded `T` is an error in the function that names
-  the bound to write. A type that lacks a form, such as complex numbers for `max` or a struct with no
-  `__eq__` for `==`, is an error at the call, with the form beside it
-  ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
-- `text.copy()` copies in one step, where it built the text as an f-string does (roadmap 1.13.38).
-- `re` finds a pattern that starts with plain text faster, since it looks for that text first
-  (roadmap 3.26.1).
-- The methods of a set that name an operator: `a.union(b)`, `intersection`, `difference`,
-  `symmetric_difference`, each with its `_update` form, `issubset` and `issuperset`; and
-  `a.isdisjoint(b)`. Each takes one set, so a list is written `a.union(set(xs))`
-  ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
-- The TESS period search, a whole program to read and run: it searches a thousand real light
-  curves for repeating waves and transits, beside the same program in AstroPy
+- The TESS period search, a whole program to read and run: it searches a thousand real light curves
+  for repeating waves and transits, beside the same program in AstroPy
   ([bench/applications/tess](bench/applications/tess/README.md)).
-- **NumPy's random numbers.** `from random import default_rng` makes a generator that draws, for a
-  seed, what NumPy's `np.random.default_rng(seed)` draws, bit for bit: `random`, `uniform`,
-  `normal`, `exponential`, `poisson`, `integers`, `permutation`, `shuffle` and `choice`, one at a
-  time or as arrays with `size=`
-  ([Random numbers](docs/reference/random-numbers.md), roadmap 1.14.31).
-- A guide page sets [NumPy's and pandas's beginner guides](docs/guide/beginner-guides.md) beside
-  Baryon, line by line, with what differs (roadmap 0.8.26).
-- **`Path.glob` and `Path.mkdir`**, as in `Path("raw").glob("*.fits")` and
-  `out.mkdir(parents=True, exist_ok=True)`, and `sorted` and slices of a list of paths. `glob` gives
-  its paths sorted, where Python gives the system's order
-  ([Finding files](docs/reference/files-and-processes.md#finding-files-by-a-pattern), roadmap
-  1.7.107).
-- `"{:.2f}".format(x)` and `frozenset(names)`, which Baryon does not have, are errors that show what
-  to write instead: an f-string, and a `set` (roadmap 1.7.106).
-- Release builds of programs that use much of the library take a third of the time on four cores,
-  and run as fast: a program that opens, resizes and saves a picture builds in 8 s where it took
-  28, one with nine Photutils measurements in 13 s where it took 40, and one with AstroBaryon's
-  coordinates, times and FITS tables in 8 s where it took 20. Results are the same to the bit, and
-  the machine code does not depend on the machine's cores
-  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.32).
-- **Photutils' user guide runs in Baryon.** Every code example was run in both languages, and
-  [one page](docs/reference/photutils-user-guide.md) says how close the numbers are, which lines
-  read differently and which examples are left out. New with it: `circular_footprint` as the
-  `structure` of `binary_dilation`, `binary_erosion`, `binary_opening` and `binary_closing` and
-  as the `footprint` of `make_source_mask`,
-  `SourceGrouper(...)(x, y, return_groups_object=True)`, and a list of `(x, y)` pairs as the
-  `xypos` of `fit_fwhm` and `fit_2dgaussian`
-  (roadmap 4.7.57).
-- `s.pop()` takes the newest element out of a set and gives it, at the same cost at any size. Python
-  promises no order there ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
-- **Pillow's tutorial in Baryon.** `images` has `ImageFilter`, `ImageOps`, `ImageEnhance` and
-  `ImageChops`, [with Pillow's results exactly](docs/reference/image-pillow.md), and `Image` has
-  `new`, `split`, `merge`, `blend`, `point`, `filter`, `histogram`, `getbbox`, `getpixel`,
-  `putpixel` and `format`. `save` takes a format, `resize` a box and `paste` a colour. A module's
-  submodule can be imported by name, `from images import filters` (roadmap 4.8.38, 4.8.39).
-- A guide, [Coming from Pillow](docs/guide/coming-from-pillow.md), and errors that say what to write
-  for some 50 names of Pillow's that `images` does another way, such as `Image.Transpose` and
-  `ImageDraw`. `Image.open_all` lists every picture of an animation or a TIFF file (roadmap 4.8.40,
-  4.8.41).
-- **Large pictures, lists and file dialogs in a window**: `ui.canvas` scrolls and zooms a picture of
-  any size and draws only what shows or changed, `ui.list_box` chooses a row, `ui.column` starts a new
-  column, `gui.open_file` and `gui.save_file` ask for a file, and text shows the accented letters of
-  Europe's Latin alphabets ([reference](docs/reference/gui.md#large-pictures), roadmap 4.6.10.2). The
-  example [`photo_editor.byn`](docs/examples/photo_editor.byn) uses them all, with layers and undo.
-- The simple picture calls take a half to a fifth of the time, with the same pixels: `split`, `merge`,
-  `convert`, `point`, `paste`, flips, and most of `ImageOps` and `ImageChops`. The watershed of
-  `images.analysis` and `photutils.segmentation` takes two thirds (roadmap 4.8.45).
-- [Baryon Basics](docs/guide/basics/README.md), a book for people who have never programmed: 21
-  chapters from the first program to a simulation of the planets, each with recipes, and with boxes
-  that compare Baryon with Python, and with Rust where a program's memory is the subject. Every
-  program in it is run in CI.
 - **Angles and distances add, subtract, multiply and divide**: `b.ra - a.ra`, `a + 3.0 * u.arcmin`,
   `2.0 * a`, `-a` and `d1 - d2`, one or many, with AstroPy's numbers, and a `Distance`, two
   longitudes or two latitudes compare
   ([reference](docs/reference/angles-and-locations.md#arithmetic), roadmap 4.2.18.24).
-- **`w.calc_footprint()`** gives the four corners of an image on the sky, and a `WCS` keeps the date of
-  the observation, `w.wcs.dateobs` and `w.wcs.mjdobs`, which `to_header` writes, as in AstroPy
+- **`w.calc_footprint()`** gives the four corners of an image on the sky, and a `WCS` keeps the date
+  of the observation, `w.wcs.dateobs` and `w.wcs.mjdobs`, which `to_header` writes, as in AstroPy
   ([reference](docs/reference/astrobaryon-wcs.md#writing-a-header), roadmap 4.2.18.25).
 - **`Time` gives sidereal time and reads and writes patterns:** `sidereal_time`,
-  `earth_rotation_angle`, `strftime`, `strptime`, `isclose` and `abs(t1 - t2)`, each as AstroPy's, and
-  `Time([60310.5, 60311.5], format="mjd")` takes a list
+  `earth_rotation_angle`, `strftime`, `strptime`, `isclose` and `abs(t1 - t2)`, each as AstroPy's,
+  and `Time([60310.5, 60311.5], format="mjd")` takes a list
   ([reference](docs/reference/astrobaryon-time.md#sidereal-time-and-patterns), roadmap 4.2.18.26).
-- **`DataFrame.read_csv(path, columns={"date": "date.utc"})`** reads a column whose name in the file
-  cannot be a field's, such as `date.utc`, `B-V` or `Total (kg)`, into the field named
-  ([Keywords](docs/reference/csv-files.md#keywords), roadmap 3.13.39).
-- **`df.melt(id_vars=, value_vars=, var_name=, value_name=)`** turns columns into rows, and
-  **`df.groupby(k).head(n)`** and `tail(n)` keep the first and last rows of each group, as in pandas.
-  `pivot` and `pivot_table` are errors that write out the grouping with the same numbers
-  ([Turning columns into rows](docs/reference/dataframe-operations.md#turning-columns-into-rows),
-  roadmap 3.13.39).
-- `groupby`, `sort_values`, `merge` and `drop_duplicates` by a column of text that repeats, such as
-  names, sort only its distinct texts: for 300,000 rows with 200 names a `mean` by name takes 6 ms,
-  from 53, and a sort by name 28 ms, from 76
-  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.37).
 - **Functions of quantities**, as in AstroPy: `math.sqrt(G * M / r)`, `math.sin(30.0 * u.deg)`,
   `math.exp(-h * nu / (k * T))`, `min`, `max`, `round`, `%` and `//` of values with a unit, and an
   array's `var`, `dot` and `clip`. `q.si`, `q.cgs` and `q.decompose()` change the system of units,
   and `f"{q:latex}"` and `unit.to_string("unicode")` write AstroPy's LaTeX and Unicode
   ([reference](docs/reference/quantity-functions.md), roadmap 3.35.1).
-- **Interpolators take an array of points**, as in SciPy: `CubicSpline(x, y)(times)`, and so
-  `PchipInterpolator`, `Akima1DInterpolator`, `PPoly`, `BSpline`, `splev`, `UnivariateSpline` and
-  its relatives, `interp1d`, `RegularGridInterpolator`, `interpn` and `RectBivariateSpline`. Each
-  value is that of a call on the point alone. A million points take a cubic spline 14 ms on four
-  cores, and a call on one point of a spline with many knots no longer walks them all
-  ([Many points at once](docs/reference/interpolation.md#many-points-at-once), roadmap 3.21.9).
 - **FITS tables made of columns**, with AstroPy's names: `fits.Column(name="flux", format="E",
-  array=fluxes)`, `fits.ColDefs`, `fits.BinTableHDU.from_columns(columns)` and `hdul[1].columns`, whose
-  names and formats can be chosen while the program runs. The files are AstroPy's byte for byte
-  ([reference](docs/reference/fits-tables.md#tables-made-of-columns), roadmap 4.2.19.7).
+  array=fluxes)`, `fits.ColDefs`, `fits.BinTableHDU.from_columns(columns)` and `hdul[1].columns`,
+  whose names and formats can be chosen while the program runs. The files are AstroPy's byte for
+  byte ([reference](docs/reference/fits-tables.md#tables-made-of-columns), roadmap 4.2.19.7).
 - `header.copy(strip=True)`, `header.strip()` and `len(header)`, as AstroPy's.
-- `tobytes`, `Array.frombuffer`, `tofile` and `Array.fromfile` work in a function generic over
-  `Number` or `Float`.
-- **`fits.FITSDiff`** tells what differs between two FITS files, with AstroPy's options and its report
-  letter for letter, and `fits.HDUDiff`, `fits.HeaderDiff` and `fits.printdiff` with it
+- **`fits.FITSDiff`** tells what differs between two FITS files, with AstroPy's options and its
+  report letter for letter, and `fits.HDUDiff`, `fits.HeaderDiff` and `fits.printdiff` with it
   ([reference](docs/reference/fits-compare.md), roadmap 4.2.19.9).
 - **FITS headers edited as in AstroPy**: `header.set("GAIN", 1.5, after="EXPTIME")`,
-  `header.pop("LATPOLE")`, `header.extend(cards)`, `header.clear()`, `del header["OBSERVER"]`,
-  `for keyword in header:`, the wildcards of `places: fits.Header = header["CR*"]`, and `notes:
-  list[str] = header["HISTORY"]` ([reference](docs/reference/fits-headers.md#methods), roadmap
-  4.2.19.10).
+  `header.pop("LATPOLE")`, `header.extend(cards)`, `header.clear()`, `del header["OBSERVER"]`, `for
+  keyword in header:`, the wildcards of `places: fits.Header = header["CR*"]`, and `notes: list[str]
+  = header["HISTORY"]` ([reference](docs/reference/fits-headers.md#methods), roadmap 4.2.19.10).
 - **Stacks of images** in `sigma_clip` and `SigmaClip`, and `sigma_clipped_stats(stack, axis=0)`,
   which combines exposures without their cosmic rays, with AstroPy's bits
   ([reference](docs/reference/astrobaryon-stats.md#combining-images), roadmap 4.2.19.10).
@@ -1286,159 +2181,65 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`DogBoxLSQFitter` and `LMLSQFitter`** fit models by SciPy's `least_squares` as AstroPy's do, and
   `FittingWithOutlierRemoval` takes them; `AstropyDeprecationWarning` is there to filter
   ([reference](docs/reference/astrobaryon-fitting.md#the-fitters), roadmap 4.2.19.14).
-- **A unit can be given by itself**, as AstroPy's programs do: `Angle(1.0, u.deg)`,
-  `Distance(8.2, u.kpc)`, `CCDData(image, unit=u.adu)` and
-  `SkyCoord("00 42 44 +41 16 09", unit=(u.hourangle, u.deg))`. The names, `"deg"` and
-  `"hourangle,deg"`, work as before
+- **A unit can be given by itself**, as AstroPy's programs do: `Angle(1.0, u.deg)`, `Distance(8.2,
+  u.kpc)`, `CCDData(image, unit=u.adu)` and `SkyCoord("00 42 44 +41 16 09", unit=(u.hourangle,
+  u.deg))`. The names, `"deg"` and `"hourangle,deg"`, work as before
   ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.28).
 - **`SkyCoord` compares and moves as AstroPy's does**: `a.separation_3d(b)`, `a == b` and `a != b`,
   one or many, `star.apply_space_motion(dt=10.0 * u.yr)`, and `directional_offset_by` with the
   angles `position_angle` and `separation` give
   ([reference](docs/reference/sky-coordinates.md#comparing-two-positions), roadmap 4.2.18.30).
-- **A list of numbers times or divided by a unit is an array**, `[10.0, 20.0] * u.deg`, as in AstroPy;
-  `[1, 2] * 3` still repeats the list
-  ([decision 0112](docs/decisions/0112-a-list-beside-a-unit.md),
+- **A list of numbers times or divided by a unit is an array**, `[10.0, 20.0] * u.deg`, as in
+  AstroPy; `[1, 2] * 3` still repeats the list ([decision
+  0112](docs/decisions/0112-a-list-beside-a-unit.md),
   [reference](docs/reference/units.md#quantities-and-their-types), roadmap 4.2.18.29).
 - **FITS files changed in place** with `fits.open(name, mode="update")`, `hdul.flush()` and
   `hdul.close()`, as in AstroPy. A crash or a full disk halfway loses nothing: small header changes
   are written card by card, and anything else is a new file that takes the old one's place once it
   is whole ([reference](docs/reference/fits-updates.md), roadmap 4.2.19.16).
-- **Writing over a FITS file keeps the old one until the new one is whole.** `fits.setval`, `delval`,
-  `append`, `update` and every `writeto(..., overwrite=True)` left half a file when the disk filled
-  up or the program was killed. `fits.setval` in a file of 256 MB now takes 0.5 ms, from 250
-  ([reference](docs/reference/fits-updates.md#the-calls-that-write-in-one-step), roadmap 4.2.19.17).
-- **`names.str.lower()`** and pandas's other names for work on a whole column of text: `upper`,
-  `strip`, `replace`, `contains`, `startswith`, `len`, `split(",").str.get(0)` and more, missing
-  values included. `df["sex"].replace({"male": "M"})` replaces whole elements, of numbers too
-  ([Work on every element](docs/reference/text-arrays.md#work-on-every-element), roadmap 3.13.39).
-- `text[i]`, `text[i:j]` and `len(text)` take the same time wherever they are in ASCII text, where
-  each searched the text from its start: counting the pieces of a sequence of a million letters
-  takes 0.36 s, where it took over 10 ([Strings](docs/reference/types.md#strings), roadmap 1.13.39).
-- F-strings with a width, a sign, grouping or `.6g`, such as `f"{i:6d}"` and `f"{x:10.3f}"`, take
-  half to a third of the time they took, and `f"{n}"` of a whole number makes no temporary text
-  (roadmap 1.13.40).
-- **`concat` of frames with other columns**: `join="outer"` keeps every column, with `None` where a
-  frame lacks one, `join="inner"` keeps the columns all have, and `axis=1` puts frames side by side.
-  A left, right or outer join of a frame with units works, and leaves NaN
-  ([Stacking frames](docs/reference/dataframe-operations.md#stacking-frames-with-other-columns),
-  roadmap 4.2.6.20).
-- **`df.take(rows)`, `df.round(decimals)`, `df.equals(other)` and `df.to_string()`**: rows by position,
-  numbers rounded, two frames compared, and the text of a whole frame. The new page
-  [Coming from AstroPy's tables](docs/guide/astropy-tables.md) follows AstroPy's guide to data
-  tables section by section (roadmap 4.2.6.21).
-- **`a.reshape(3, -1)`** works out the length written as `-1` from the others, as in NumPy
-  ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape), roadmap 1.14.34).
-- Set elements of an array of text: `names[names == "?"] = "unknown"`, `names[1:3] = "x"` or
-  `names[mask] = other[mask]`, one element, `names[0] = "x"`, and `None` where the array may hold
-  it ([Arrays of text](docs/reference/text-arrays.md#setting-elements), roadmap 3.24.3 and 3.24.7).
-- `Image.open`, `Image.open_all`, `image.save` and `Image.save_all` take a `Path` as well as text
-  ([Opening a file](docs/reference/images.md#opening-a-file), roadmap 4.8.57).
-- **`df.info()`** prints each column of a frame, its type and how many of its values are there, as
-  pandas does ([`info`](docs/reference/dataframes.md#info)), and columns of text or with missing
-  values have `shape`, `size` and `ndim` (roadmap 3.13.39).
-- `c = text[i]` and `c = text[i:j]` with no `.copy()`: each is a new text already, and keeping one
-  was an error. Programs that write `text[i].copy()` build as before and no longer make the text
-  twice ([Strings](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.13.41).
+- **Writing over a FITS file keeps the old one until the new one is whole.** `fits.setval`,
+  `delval`, `append`, `update` and every `writeto(..., overwrite=True)` left half a file when the
+  disk filled up or the program was killed. `fits.setval` in a file of 256 MB now takes 0.5 ms, from
+  250 ([reference](docs/reference/fits-updates.md#the-calls-that-write-in-one-step), roadmap
+  4.2.19.17).
 - **`ccdproc` reduces a camera's raw frames**, with the names and the numbers of ccdproc 2.5.1:
   overscan, bias, dark, flat, gain and an uncertainty for each pixel, many frames combined to one,
   cosmic rays and bad pixels. A part of a `CCDData` is `ccd[:, 2048:]`. The two reductions of
-  AstroPy's CCD guide are on a page in both languages
-  ([ccdproc](docs/reference/ccdproc.md), [the guide](docs/reference/ccd-reduction-guide.md),
-  roadmap 4.2.15.8).
-- **scikit-image's tutorials in Baryon.** The new module
-  [`images.analysis`](docs/reference/image-analysis.md) finds and measures things in pictures with
-  107 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
-  superpixels, spots, lines, circles, peaks, corners, textures, contours, skeletons
-  and `regionprops`, and `resize`, `rotate`, `warp`, `denoise_tv_chambolle`, `denoise_wavelet`,
-  `denoise_nl_means`, `structural_similarity`, `ransac`, `equalize_adapthist`, `match_histograms`,
-  `reconstruction`, `rolling_ball`, `match_template`, `warp_polar`, `phase_cross_correlation` and
-  `estimate_transform`. A guide, [Coming from
-  scikit-image](docs/guide/coming-from-scikit-image.md), does its tutorials' jobs (roadmap 4.8.42 to
-  4.8.44, 4.8.46, 4.8.47 and 4.8.49 to 4.8.56). The minimum, maximum and grey morphology of
-  `ndimage` over a footprint that is not a square use every core and take several pixels at a time,
-  with the same results.
+  AstroPy's CCD guide are on a page in both languages ([ccdproc](docs/reference/ccdproc.md), [the
+  guide](docs/reference/ccd-reduction-guide.md), roadmap 4.2.15.8).
 - **A FITS viewer** among the example programs, [`fits_viewer.byn`](docs/examples/fits_viewer.byn):
   stretch and limits, zooming, the value and the place in the sky under the mouse, and a star's flux
   on a click ([its page](docs/guide/astronomy-viewer.md), roadmap 4.6.10.3).
-- Characters kept from a loop over a text with no `.copy()`: `found.append(c)` in `for c in text:`,
-  and `[c for c in text if c.isdigit()]`. An element kept from a list still needs one
-  ([Loops](docs/reference/values-and-references.md#loops-over-collections), roadmap 1.7.120).
-- **Quantities keep their unit inside a list, a tuple, a dictionary or a struct**:
-  `print([3.0 * u.km])` writes `[3.0 km]`, where it wrote `[3.0]` (roadmap 3.35.4).
-- **A wide `DataFrame` prints the columns pandas 3 prints**, leaving room for the `...`: some were
-  one pair of columns wider than 80 characters. The note on `merge` without `on=` names only columns
-  that can be keys.
-- **A parallel loop writes the elements of an array with a unit**, `total[i] = apart[i]`, which was
-  refused as if every iteration wrote one element (roadmap 3.35.5).
+- **Quantities keep their unit inside a list, a tuple, a dictionary or a struct**: `print([3.0 *
+  u.km])` writes `[3.0 km]`, where it wrote `[3.0]` (roadmap 3.35.4).
 - **`u.Quantity(value, unit)`, `u.def_unit` inside a function, and AstroPy's imperial units**:
   `u.imperial.mile`, `lb`, `gallon`, `psi` and the other 56 names, with `u.temperature()` to and
   from degrees Fahrenheit. `u.Quantity[u.km]` in an annotation works as in AstroPy
-  ([Units](docs/reference/units.md#making-one-with-quantity),
-  [Imperial units](docs/reference/astrobaryon-units.md#imperial-units), roadmap 3.35.3).
-- **`a = Array.arange(15).reshape(3, 5)`** keeps a newly made array in its new shape, with no
-  `.copy()` and nothing copied; an array that has a name still needs one, and the error says why
-  ([Keeping a new array in another shape](docs/reference/arrays.md#keeping-a-new-array-in-another-shape),
-  decision 0074, roadmap 1.14.35).
-- Photutils-Baryon measures polygons of more than six corners up to 4 times as fast, with the same
-  results: 100,000 of 16 corners take 0.18 s on four cores, where they took 0.66 and Photutils
-  takes 0.51 (roadmap 4.7.60).
-- A guide page goes through [pandas's ten getting started tutorials](docs/guide/pandas-tutorials.md)
-  line by line. An array with missing values given to a function of plain arrays, such as a plot, is
-  an error that says how to fill it, `column.fillna(nan)`, or leave them out (roadmap 3.13.39).
-- **Plots colored by values**: `scatter(x, y, c=values)` with `cmap`, `vmin` and `vmax`, and
-  `hist2d`, which counts points on a grid; `colorbar` shows either one's values
-  ([Plotting](docs/reference/plotting.md#markers-colored-by-a-value), roadmap 4.2.19.22).
-- **`stats.histogram2d` and `Array.logspace`**, as NumPy's
-  ([`histogram2d`](docs/reference/statistics.md#histogram2d),
-  [Evenly spaced numbers](docs/reference/array-ranges.md#evenly-spaced-numbers), roadmap 4.2.19.22).
+  ([Units](docs/reference/units.md#making-one-with-quantity), [Imperial
+  units](docs/reference/astrobaryon-units.md#imperial-units), roadmap 3.35.3).
 - **The tutorials of learn.astropy.org in Baryon**: a page says how far each of the 28 goes and
   shows four whole programs beside AstroPy's. For them, `fits.open` accepts `memmap=`, `Linear1D`
   has its `inverse`, and `imshow` on a sky plot takes `origin="lower"`
   ([reference](docs/reference/astropy-tutorials.md), roadmap 4.2.19.21).
 - `integrate.trapezoid` of quantities gives the integral in the product of their units, as NumPy's
   does with AstroPy's ([The rules](docs/reference/integration.md#the-rules), roadmap 4.2.19.24).
-- **More of NumPy's quickstart**: `cumsum` and `cumprod` of a matrix, whole or
-  with `axis=`; `median` of a matrix, whole or with `axis=`; `Array.column_stack`; and `Array((a, b))`
-  of arrays, `Array((2, 3, 4))` and `Array([(1.5, 2), (3, 4)])` of tuples
-  ([Along an axis](docs/reference/array-methods.md#running-totals-along-an-axis),
-  [From nested lists](docs/reference/arrays.md#from-nested-lists), roadmap 1.14.32).
-- Probability distributions in `stats`, with `scipy.stats`' names and calls: `norm`, `uniform`,
-  `expon`, `t`, `chi2`, `f`, `gamma`, `beta`, `lognorm`, `weibull_min`, `binom` and `poisson`, as
-  `norm.cdf(1.96)`, `t.ppf(0.975, df=9)` or `norm(loc=178.0, scale=7.0).sf(190.0)`
-  ([reference](docs/reference/probability-distributions.md), roadmap 3.23.1).
-- The tests of `scipy.stats` in `stats`, with SciPy's names, arguments and results: `ttest_ind`,
-  `f_oneway`, `linregress`, `pearsonr`, `spearmanr`, `mannwhitneyu`, `wilcoxon`, `ks_2samp`,
-  `shapiro`, `chi2_contingency`, `describe` and 28 more
-  ([reference](docs/reference/statistical-tests.md), roadmap 3.23.2).
-- A `signal` module with the filters of `scipy.signal`, under SciPy's names: `butter`, `cheby1`,
-  `ellip`, `iirdesign`, `firwin`, `lfilter`, `filtfilt`, `sosfiltfilt`, `freqz` and the rest, and the
-  23 windows of `signal.windows`
-  ([reference](docs/reference/signal-filters.md), roadmap 3.36.1 and 3.36.2).
-- The rest of `scipy.signal` that its guide uses, in `signal`: spectra with `welch`, `spectrogram`,
-  `stft` and `lombscargle`, `find_peaks`, smoothing with `savgol_filter` and `medfilt`, `resample`,
-  `hilbert`, `convolve`, `correlate` and test waves
-  ([reference](docs/reference/signal-spectra.md), roadmap 3.36.3).
-- The calls in the examples of Photutils' own descriptions: `fit_fwhm(data, fit_shape=7)`, a
-  `border_size` of one number, `centroid_func=CentroidQuadratic(fit_boxsize=3)`, lists of flags, and
-  `ShepardIDWInterpolator` along a line
-  ([user guide](docs/reference/photutils-user-guide.md#the-examples-in-the-descriptions),
-  roadmap 4.7.61).
 - **Questions of a unit**: `u.J.physical_type == "energy"` and `== "work"` both hold, as in AstroPy;
   `q.unit == u.km` compares two units; and an equivalency needs no name, `q.to(u.pc, u.parallax())`
   ([Functions of quantities](docs/reference/quantity-functions.md#the-kind-of-a-unit), roadmap
   3.35.8).
-- **`SkyCoord` from lists**, `SkyCoord([1, 2, 3], [-30, 45, 8], unit="deg")`, from lists of texts, from
-  galactic numbers by name, and in a frame given as an object, `frame=FK5(equinox="J1975")`; many
-  positions given in order take one `obstime`
+- **`SkyCoord` from lists**, `SkyCoord([1, 2, 3], [-30, 45, 8], unit="deg")`, from lists of texts,
+  from galactic numbers by name, and in a frame given as an object, `frame=FK5(equinox="J1975")`;
+  many positions given in order take one `obstime`
   ([reference](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.18.31).
-- **`Angle`, `Longitude` and `Latitude` from lists** of numbers and of texts, `Angle(["10d", "2h"])`, and
-  from another angle ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.32).
+- **`Angle`, `Longitude` and `Latitude` from lists** of numbers and of texts, `Angle(["10d",
+  "2h"])`, and from another angle ([reference](docs/reference/angles-and-locations.md), roadmap
+  4.2.18.32).
 - **Times joined, ordered and averaged**: `Time([start, end])`, `Time(t, format="mjd", scale="tt")`,
-  `t.copy(format="isot")`, and `min`, `max`, `mean`, `sort`, `argmin`, `argmax`, `argsort`, `shape` and
-  `size` of many ([reference](docs/reference/astrobaryon-time.md#many-times-at-once), roadmap
+  `t.copy(format="isot")`, and `min`, `max`, `mean`, `sort`, `argmin`, `argmax`, `argsort`, `shape`
+  and `size` of many ([reference](docs/reference/astrobaryon-time.md#many-times-at-once), roadmap
   4.2.18.33).
-- **More arithmetic on `TimeDelta`**: from a list, times an array, `step * Array.arange(0.0, 60.0)`, over
-  another interval, plus and minus a quantity, one with many, and many compared with each other
+- **More arithmetic on `TimeDelta`**: from a list, times an array, `step * Array.arange(0.0, 60.0)`,
+  over another interval, plus and minus a quantity, one with many, and many compared with each other
   ([reference](docs/reference/astrobaryon-time.md#many-times-at-once), roadmap 4.2.18.34).
 - **A frame prints as AstroPy writes it**, `<FK5 Frame (equinox=J1975.000)>`, not as its fields, and
   has its `equinox` ([reference](docs/reference/printing-sky-values.md), roadmap 4.2.18.35).
@@ -1447,491 +2248,51 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/angles-and-locations.md#many-angles), roadmap 4.2.18.42).
 - `print(w)` of a `WCS` writes AstroPy's list of its keywords
   ([reference](docs/reference/astrobaryon-wcs.md#mapping-points), roadmap 4.2.18.41).
-- `if __name__ == "__main__": main()` may end a file, as in Python
-  ([Source files](docs/reference/syntax.md#source-files), roadmap 1.7.121.5).
 - **Units written as text in the program**, as AstroPy code writes them: `q.to("km / s")`,
   `q.to_value("m")`, `5 * u.Unit("erg / (s cm2)")` and `u.Quantity("3 m/s")` are read while the
   program is compiled, with the types and the speed of `u.km / u.s`, and a misspelled unit is an
-  error at the text ([Units written as text](docs/reference/units.md#units-written-as-text),
-  roadmap 3.35.9). `u.Quantity(21.1, u.cm)` may be a module-level constant.
-- **`print` of Photutils' classes** writes Photutils' text: apertures on pixels and on the sky,
-  `SegmentationImage`, `SourceCatalog`, `ApertureStats`, `Background2D`, the star finders, profiles,
-  PSF models and photometry, where it wrote every private field, whole images included
-  ([reference](docs/reference/photutils-printing.md), roadmap 4.7.62).
-- **`Path.with_name`, `Path.with_stem` and `Path.with_suffix`**, as in
-  `Path("m31.fits").with_suffix(".png")`, with Python's `ValueError`s
-  ([Paths](docs/reference/files-and-processes.md#paths-and-directories), roadmap 1.7.128).
-- **A second x or y axis on a plot**: draw `top = plt.axes()`, then `ax.twiny(top)` puts its x axis
-  along the top of `ax`, and `ax.twinx(right)` a y axis along the right, drawn as matplotlib draws
-  them ([Second axes](docs/reference/plot-second-axes.md), roadmap 4.2.19.27).
-- Faster: code that works on two or three numbers at a time, such as the state of a small system
-  of equations. The Lorenz system of `docs/examples` takes 0.58 s for 40 million steps where it
-  took 0.70, and `special.jv` 20% less time (roadmap 2.36). `aperture_photometry` of circles takes
-  25% less on one core (roadmap 2.38).
-- Faster: loops in a function that calls itself and passes its arrays on, such as a solver that
-  halves its range, compute several elements at once. One that solves for 400 columns of 400 rows
-  takes 5.8 ms where it took 19.3 (roadmap 2.34).
-- `optimize.minimize` without a method, by BFGS as in SciPy, and by `"CG"` and `"Newton-CG"`, with
-  `jac`, `hess` and `hessp`; `root` and `fsolve` for systems of equations; `linear_sum_assignment`;
-  and `rosen` with its derivatives
-  ([reference](docs/reference/optimize-methods.md), roadmap 3.20.9 and 3.20.10).
-- A guide page on [sharing a program you built](docs/guide/sharing-programs.md): which notices to put
-  beside it. Releases up to 0.5.0 left out MINPACK's notice, which `curve_fit` and `least_squares`
-  need; `THIRD-PARTY-NOTICES.md` now has it (roadmap 0.8.28).
-- `fft` gains `scipy.fft`'s `dct`, `idct`, `dst`, `idst` and their forms for a matrix, `fftshift`,
-  `ifftshift`, `next_fast_len` and `prev_fast_len`; `fft` and `fft2` take real numbers, and the
-  transforms of a vector take `n` and `norm`
-  ([reference](docs/reference/fourier-transforms.md), roadmap 3.36.4).
-- The errors for the lines of NumPy's quickstart that are written another way show that way: `a[:, j]`
-  and `a[i, j]` with arrays of positions, `c[1, ...]`, `Array(1, 2, 3)`, `Array.fromfunction`,
-  `Array.ix_`, `newaxis`, `a.resize`, `a.view`, `id` and `exp` of complex numbers
-  ([Coming](docs/guide/numpy.md#5-coming), roadmap 1.14.36).
-- A guide page sets each line of NumPy's quickstart beside what you write in Baryon
-  ([NumPy's quickstart, line by line](docs/guide/numpy-quickstart.md), roadmap 0.8.29).
-- `raise ValueError`, the class alone, raises the error built with no arguments, and the built-in
-  errors that hold a message may leave it out
-  ([Errors](docs/reference/errors.md#functions-that-can-fail), roadmap 1.7.121.3).
-- **`csv.writer` and `csv.DictWriter`**, whose files are Python's byte for byte. A row written in
-  the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
-  line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).
-- **`next(it, default)`**, which gives the default at the end of an iterator, and
-  `next((s.copy() for s in stars if s.hot), None)`, the first value that passes a test
-  ([Iterators](docs/reference/syntax.md#iterators), roadmap 1.7.109).
-- `min`, `max`, `sum`, `any` and `all` take whatever a `for` loop goes over: `max(d.values())`,
-  `max(d, key=f)`, `sum(range(n))`, `sum((1, 2, 3))`, `min(text)`. So do `list` and `sorted` of an
-  iterator class; `dict(zip(names, values))` makes a `dict`, and `zip(xs, ys, strict=True)` panics
-  when the lengths differ ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.123 and
-  1.7.149).
-- **`itertools`**, with Python's names and answers: `combinations`, `permutations`, `product`,
-  `pairwise`, `accumulate`, `groupby`, `chain`, `zip_longest` and eleven more
-  ([Python's everyday modules](docs/reference/python-modules.md#itertools), roadmap 1.7.111).
-- `count`, `sum`, `mean`, `var` and `std` of a column that may hold `None` are faster, with the
-  same results: a million rows on four cores count in 0.08 ms, from 0.60, and add up in 1.0 ms,
-  from 1.7; a column with no gap adds up four times as fast or more, and one of 16 rows with a
-  gap more than twice as fast ([Missing values](docs/reference/missing-values.md#reductions-skip-none),
-  roadmap 3.13.41).
-- `mask.any(axis=0)` and `mask.all(axis=1)`, along one axis or a tuple of them, with `keepdims=`,
-  for arrays of any rank, as in NumPy
-  ([reference](docs/reference/array-methods.md#reductions-along-an-axis), roadmap 1.14.37).
-- `Array.flip` takes an array of rank 3: `Array.flip(photo, axis=1)` mirrors a colour image
-  ([reference](docs/reference/array-order.md#reversing), roadmap 1.14.38).
-- `@` in a function with a `[T: Float]` parameter, between arrays of that type
-  ([Generics](docs/reference/generics.md#generics), roadmap 3.10.16).
-- **A failed `assert` prints the value of its message**, as Python does, where it printed the
-  source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
-  with `assertion failed: variance 1.25`. The message is computed only when the condition is
-  false. The library's own checks give their reason the same way. A message that calls a function
-  that raises, or shows a value that has no text yet, is now checked as it is elsewhere
-  ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
-  1.7.44).
-- `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
-  an `affine_transform` with a full matrix run on every core, with the same bits
-  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
-- Several apertures in one call: `AperturePhotometry(image, [circle, ring])` measures a list of
-  apertures at the same positions, a row per position and a column per aperture. Every aperture
-  takes its positions as a list, `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)`, and
-  `to_table` gives the results as a `DataFrame`. Aperture photometry uses every core: 100,000
-  circles take 0.12 s on 4 cores, where they took 0.33 s
-  ([Several apertures at once](docs/reference/photutils-aperture.md#several-apertures-at-once),
-  roadmap 4.7.24).
-- `find_peaks` takes `centroid_func=` and `error=`, and gives a centroid beside each peak
-  ([A centroid beside each peak](docs/reference/photutils-detection.md#a-centroid-beside-each-peak),
-  roadmap 4.7.26).
-- `ApertureStats` leaves out or corrects neighbouring sources' light with `segmentation_image=`,
-  `labels=` and `mask_method=`, chooses apertures with `select_id` and `select_ids`, and gives
-  `to_table`, `bbox` and the cutouts `data_cutout`, `data_sum_cutout` and `error_sum_cutout` with
-  their masks. It runs on every core: 100,000 circles take 0.6 s on 4 cores, where Photutils takes
-  1.1 s ([Crowded fields](docs/reference/photutils-aperture-stats.md#crowded-fields), roadmap
-  4.7.25).
-- `SourceCatalog` gives each source's own apertures, to draw or to measure another image in:
-  `kron_aperture`, `make_kron_apertures`, `make_circular_apertures`, `local_background_aperture`,
-  `plot_kron_apertures` and `plot_circular_apertures`. A Kron aperture is always an ellipse, where
-  Photutils gives a circle for a source below the smallest circular radius
-  ([The sources' apertures](docs/reference/photutils-catalog.md#the-sources-apertures), roadmap
-  4.7.20).
-- `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` take `grow=`, which clips the neighbours of a
-  clipped value too ([Clipping that grows](docs/reference/astrobaryon-stats.md#clipping-that-grows)),
-  in every part of Photutils-Baryon that takes a clipper. The background and RMS estimators take
-  `axis=`; `Background2D` takes `filter_size=3` and draws its boxes with `plot_meshes`; and
-  `LocalBackground` takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4
-  cores, where Photutils takes 0.20 s with 4 threads
-  ([Background estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
-- `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
-  on one from `model_shapes`
-  ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the
-  kernels of `astrobaryon.convolution` take `"integrate"`, the model integrated over each pixel,
-  with AstroPy's bits for a smooth model: 1,000 stars in boxes of 25 by 25 take 2.8 s on 4 cores.
-  `Gaussian2D` and `Box2D` have `bounding_box` (roadmap 4.7.28).
-- Polygon apertures from corners in an image or on the sky, `PolygonAperture.from_vertices`, and
-  regular ones, `from_regular_polygon`, with their radii, side and angles; `to_polygon` of circles,
-  ellipses and rectangles; `area_overlap`, the area of an aperture that lies on an image; and
-  `BoundingBox.from_float` ([Photutils' polygon
-  apertures](docs/reference/photutils-polygon-apertures.md), roadmap 4.7.29).
-- `PSFPhotometry` and `IterativePSFPhotometry` take `fitter=LevMarLSQFitter()`, and a star finder of
-  your own, a struct with the trait `PSFFinder`, as `finder=` when they are called. Their
-  `results_to_init_params` can keep the stars without a fit and the stars' numbers, and
-  `results_to_model_params` gives the fitted parameters by the model's names ([A fitter or a finder
-  of your own choice](docs/reference/photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice),
-  roadmap 4.7.30).
-- `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and `IterativePSFPhotometry` take an
-  `NDData` or a `CCDData` and use its own mask, errors and world coordinate system ([Images that
-  carry their own mask and
-  errors](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors)). The
-  `theta` of apertures, regular polygons, elliptical curves of growth and Gaussian PSF models can
-  have a unit, as `theta=30.0 * u.deg` (roadmap 4.7.31).
-- `Background2D` and `LocalBackground` take a function of your own as `bkg_estimator=`, and
-  `Background2D` one for the noise as `bkg_rms_estimator=` ([An estimator of your
-  own](docs/reference/photutils-background.md#an-estimator-of-your-own)). `make_kernel` and
-  `make_wiener_kernel` take one as `window=`, and an operator of your own as `penalty=` ([A window
-  or a penalty of your
-  own](docs/reference/photutils-psf-matching.md#a-window-or-a-penalty-of-your-own), roadmap 4.7.34).
-- [Choosing how to measure](docs/guide/astronomy-choices.md), a guide page: which point a coordinate
-  names, one sky or a map, five ways to centre a star, widths, matching images of different
-  sharpness, grouping stars, and speed, each program beside its Photutils version. A curve of growth
-  can be read at one size, `growth.calc_radius_at_ee(0.5)` (roadmap 4.7.33).
-- Faster: a loop that converts floats to an integer type, or integers to a narrower one, `astype`
-  included, converts several elements at once in a release build and checks them after its last one:
-  `f32` to `u8`, `u16` and `i32` takes 0.15 to 0.25 times as long, `f64` to them 0.35 to 0.55 times,
-  and three `f32`s to three arrays of `u8` each time round 0.2 times. A value that does not fit stops
-  the program with the same message at the same line ([Conversions](docs/reference/types.md#conversions), roadmap 2.14).
-- Faster: a loop over the pixels of an image, an array whose last dimension holds two to four
-  channels, that names each channel, `out[y, x, 0]` and so on, in a release build: brightening a
-  `u8` image takes 0.65 times as long, turning one to gray 0.65 times and writing `f32` colors as
-  `u8` half as long (roadmap 2.16).
-- Faster: `u8(int(x[i]))`, an integer conversion of a float narrowed at once, in a loop of a release
-  build: 0.55 times as long for `f64`, what `u8(x[i])` takes. Short loops with several conversions
-  side by side, and loops that write `out[i, first + 1]`, convert several elements at once too
-  (roadmap 2.19).
+  error at the text ([Units written as text](docs/reference/units.md#units-written-as-text), roadmap
+  3.35.9). `u.Quantity(21.1, u.cm)` may be a module-level constant.
 - `fits.writeto` and `fits.getdata` of plain images turn several numbers at a time: a 2048 by 2048
   image of `f64`s is written over an old file in 14 ms, where it took 93, and read in 21, where it
   took 35; one of `i16`s is written in 3 ms, where it took 19, and read as `f64`s in 13, where it
   took 54. The files and the pixels are the same. An old file that is written over is replaced by a
-  new one with its permissions, unless it is a link or has a second name
-  ([FITS files](docs/reference/data-files.md#fits-files), roadmap 4.2.5.7).
-- `a.argmax()` and `a.argmin()` of a long array of floats are three times faster, as fast as
-  NumPy's: 1.1 ms for four million numbers in random order (roadmap 1.14.27).
-- `a.max()` and `a.min()` of a long array of floats are up to eight times faster, and of `int`s
-  twice, with the same results: four million `f64`s take 1.3 ms, where they took 10.5, and as many
-  `int`s 1.6, where they took 3.5 ([Array methods](docs/reference/array-methods.md), roadmap
-  1.14.28).
-- `abs(a - b).max()`, and any `min` or `max` of a whole-array expression of numbers, no longer
-  stores the expression: `abs(a).max()` of four million `f64`s takes 4 ms, where it took 25, and
-  `abs(a - b).max()` of 100 a quarter of the time, with the same results ([Array
-  methods](docs/reference/array-methods.md), roadmap 3.9.2).
-- Faster: `ndimage.label` takes a third to a half of the time, with the same labels: on 4 cores a
-  2048 by 2048 mask of 91,000 groups takes 16 ms, where it took 34 ms, and one of 15,000 large
-  groups 42 ms, where it took 128 ms (roadmap 3.22.5).
-- Faster: `argsort` and `sort_values` of many floats run on every core, 4 million `f64` in 0.13
-  seconds where they took 0.22 and `f32` in 0.15 where they took 0.56, and short integers are
-  counted as `i64` are. `unique` and `nunique` of whole numbers close together, and a `merge` by
-  one such column, need no sort: 4 million in 7 ms, from 111. Nor do `unique` and `nunique` of
-  numbers with up to 65,536 distinct values: 35 ms, from 258. The results are the same
-  ([Array methods](docs/reference/array-methods.md#sorting-positions), roadmap 3.13.26).
-- Faster: a loop that takes `exp`, `sin` or `cos` behind a test, calls nothing but mathematical
-  functions and reads no array element but those it tests computes eight elements at a time where
-  they pass, and still nothing where none of the eight does, with the same bits. In random order
-  an `exp` takes 2.6 nanoseconds an element where half pass, 5.7 in 0.5.0, and 2.7 where nearly
-  all do, 4.7 in 0.5.0; where one in fifty does, 0.9 instead of 0.7. It needs `clang` 17 or newer
-  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.30).
-- Faster: a loop that takes its `exp`, `sin` or `cos` through a small function of the program, such
-  as `bell(x[i], center, width)`, computes eight elements at a time as if it held the formula
-  itself, with the same bits: 1.7 nanoseconds an element where it took 5.3
-  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.29).
-- Faster: a sine and a cosine, with the same bits. One at a time, a sine or a cosine takes 5.0
-  nanoseconds where it took 7.5, and the two of one angle 7.8 where they took 10.9. In a loop that
-  computes eight at a time, the two take 3.2 where they took 5.2, and 3.4 behind a test, where they
-  took 5.3 when half the elements pass and 10.8 when all do. Where only one element in fifty passes
-  they take 1.3 nanoseconds an element, up from 0.8. The larger ERFA routines take 0.75 to 0.85
-  times as long as before ([In loops](docs/reference/array-functions.md#in-loops), roadmap
-  1.13.31).
-- Faster: a loop that reads another row of the table it writes, `a[i, j] = 0.3 * a[i, j] + 0.7 *
-  a[i - 1, j]`, computes several elements at once, with the same bits: 0.24 nanoseconds an element
-  where it took 0.43, from about 12 elements a row up
-  ([Vector loops](docs/reference/parallel-loops.md#simd), roadmap 2.21).
-- Faster: `a[i, :] = 0.3 * a[i, :] + 0.7 * a[i - 1, :]` and other statements that store a part of an
-  array from other parts of it write straight into it, where each built its result in a new array
-  first: 0.23 nanoseconds an element where it took 0.68, with rows of 24. Parts that share some
-  elements still go through a new array
-  ([Compound assignment](docs/reference/values-and-references.md#compound-assignment), roadmap
-  2.23).
-- Faster: `convolve_fft` does less work twice, with the same digits. On one core a 2048 by 2048 image
-  takes 0.84 s, where it took 1.36 (AstroPy 0.73), and on four 0.33 s, where it took 0.59 (0.80). A
-  line of a million values takes 0.45 s on one core, where it took 2.5
-  ([Convolution by transforms](docs/reference/astrobaryon-convolution.md#cost), roadmap 2.24).
-- **Programs that use a wide union compile faster.** An arm of a `match`, or of a method called on
-  a union, for a struct that the program never makes is left out, with whatever only that arm
-  calls. A program that adds two AstroBaryon models compiled every model there is and now
-  compiles those two: 0.21 s instead of 0.40 s, and 0.69 s instead of 2.3 s with `--release`
-  ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 4.2.19.3).
-- `sum` of a list of floats takes about 14% less time, with the same result bit for bit, rounding
-  error included ([Everyday built-in functions](docs/reference/built-in-functions.md), roadmap
-  1.7.70).
+  new one with its permissions, unless it is a link or has a second name ([FITS
+  files](docs/reference/data-files.md#fits-files), roadmap 4.2.5.7).
+- Faster: `convolve_fft` does less work twice, with the same digits. On one core a 2048 by 2048
+  image takes 0.84 s, where it took 1.36 (AstroPy 0.73), and on four 0.33 s, where it took 0.59
+  (0.80). A line of a million values takes 0.45 s on one core, where it took 2.5 ([Convolution by
+  transforms](docs/reference/astrobaryon-convolution.md#cost), roadmap 2.24).
 - `LombScargle`'s `"fast"` method is 2.7 times faster than it was: 30 ms for the same star, against
   55 ms in AstroPy. Every method keeps more digits on a long light curve, where its peaks' heights
-  are now as close to the exact ones as AstroPy's
-  ([Lomb-Scargle cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.14.11).
-- `baryon run main.byn` says to name the folder that holds the file, `baryon hello` says to write
-  `baryon run hello`, a command called wrongly shows how to call that command, and
-  `baryon --help` gives each command and option a line
-  ([The `baryon` command](docs/reference/commands.md#exit-status), roadmap 1.7.88).
-- **`Array.zeros` costs no pass over its memory.** One core wrote every zero before a loop could
-  write the real values; now the operating system hands out memory that holds zeros. A new array of
-  24 million numbers filled by a `prange` loop on four cores takes 0.024 s where it took 0.041
-  ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.13.33).
-- `x.copy()` of an array of two or more dimensions held in a field or a parameter is faster: a
-  24-megapixel photograph takes 0.023 s, where it took 0.080 s, and a part cut out of it 0.014 s,
-  where it took 0.051 s (roadmap 2.29).
-- Faster: a loop that indexes with an offset, `row[c + shift]`, makes its index checks once before
-  it starts too, and so can compute several elements at once: 0.07 s where a loop over 2,048
-  values took 0.20 s. An index out of range stops the program at the same element as before
-  ([Bounds checks](docs/reference/arrays.md#bounds-checks), roadmap 2.15).
-- Faster: the same for an index with a fixed step. Over 2,048 values, a loop that reads
-  `grid[row * width + i]` takes 0.4 times as long, one that reads `a[n - 1 - i]` half, and one that
-  reads `a[i * step]` two thirds (roadmap 2.17).
-- Faster: the index checks of a nest of loops are made once, before the outermost loop, also for an
-  index with the counter of an inner loop, `out[y, x, color]` or `flat[i * width + j]`. A loop over
-  the pixels and colors of an image made them for every pixel; a Gaussian blur of 24 megapixels
-  takes 0.81 times as long on one core (roadmap 2.22).
+  are now as close to the exact ones as AstroPy's ([Lomb-Scargle
+  cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.14.11).
 - **A tuple of quantities written out converts item by item,** as a quantity alone does, so
-  `Cutout2D(image, position, (1.0 * u.arcmin, 30.0 * u.arcsec), wcs=w)` works
-  ([Where a unit is converted](docs/reference/units.md#where-a-unit-is-converted-for-you), roadmap
-  4.2.19.6).
-- Faster work on large arrays and FITS headers, with the same results. On Linux an array of 4 MiB
-  or more asks for 2 MiB memory pages, as NumPy's do, unless it has more than 32 MiB and a large
-  power of two divides its size ([Layout](docs/reference/arrays.md#layout), roadmap 2.27 and 2.46),
-  and large arrays start at different distances from a page's edge. Adding up the columns of a
-  4000 by 4000 array takes 38 ms instead of 139. On a 2048 by 2048 image `SqrtStretch` takes 27 ms
-  instead of 34 and `centroid_com` 36 instead of 47. Setting 1,000 keywords of a FITS header takes
-  0.22 s instead of 1.06 s (roadmap 4.2.14.10).
-- Faster and more accurate: `fft` and `ifft` of a power of two up to 2¹⁷ work in blocks that fit the
-  processor's cache, 8 microseconds for 1,024 points where they took 12, and 1.1 ms for 65,536 on
-  one core where they took 1.8. The twiddle factors at the quarters of the
-  circle are exact and the rounding error of a result is about half of what it was, as small as
-  NumPy's for a power of two, so the last digits of a transform can differ from 0.5.0's
-  ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 2.27).
-- Faster: `fft`, `ifft`, `rfft` and `irfft` of 65,536 points or more run on every core and use the
-  processor's cache better, a power of two from 2¹⁸. On 4 cores `fft` of 2²⁰ points takes 20 ms, where
-  it took 72, and of 2²² points 0.14 s, where it took 0.48; NumPy takes 36 ms and 0.20 s
-  ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 3.10.12).
-- `left.merge(right, on=key)` with one key of numbers is about five times as fast, inner, left or
-  right: 10,000,000 rows join 1,000 in 0.14 s on 4 cores, where it took 0.83 s. The rows and their
-  order are the same ([Joining](docs/reference/dataframe-operations.md#joining), roadmap 3.13.27).
-- Choosing rows with a mask, `df[mask]` and `dropna()`, and the sums and means of a column with
-  missing values run on every core from 262,144 rows on: a filter of 10,000,000 rows takes 0.03 s
-  on 4 cores, where it took 0.08 s, or 0.13 s when the rows kept follow no pattern. `a[mask]` on an
-  array stays on one core, and takes half the time when the mask follows no pattern
-  ([the benchmark](bench/dataframe/README.md#rows-chosen-on-every-core-2026-12-23), roadmap 3.13.29
-  and 3.13.30).
-- Faster: `sort_values`, and every other operation that puts a frame's rows in a new order, copies
-  the columns on every core from 100,000 rows up. Ten million rows of four columns sort by floats
-  in 0.32 s where they took 0.58 on four cores, and by whole numbers in 0.31 s where they took 0.56
-  ([Sorting](docs/reference/dataframe-operations.md), roadmap 3.13.32).
-- Faster: `ndimage`'s `median_filter`, `rank_filter` and `percentile_filter` of a line under a wide
-  window, with the same results: a median over 721 of 16,500 values takes 1.6 ms instead of 3.4,
-  where SciPy takes 1.2, and one over 4,001 2.9 ms instead of 13
-  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.6).
-- **`special.zeta(x)` is 18 times faster**, and now 3 times faster than SciPy's: four fitted
-  polynomials take the place of a sum of powers. Its last bits differ from 0.5.0's, and are
-  closer to the true value ([How each is computed](docs/reference/special-integrals-and-polynomials.md#exponential-integrals-zeta-and-the-dilogarithm),
-  roadmap 3.18.37).
-- **`special.ndtri` is 5 times faster**, and now faster than SciPy's: its fitted formulas need no
-  refining step. Its last bits differ from 0.5.0's; `ndtri(0.975)` is 1.9599639845400538, the
-  nearest `f64` to the true value, where it was 1.959963984540054, as SciPy gives
-  ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap
-  3.18.38).
-- **`special.gammaln` and `special.digamma` are twice as fast**, and now faster than SciPy's, and
-  `gamma` is a third faster. Fitted formulas take the place of series and logarithms, so last bits
-  differ from 0.5.0's, in every function built on them too
-  ([How each is computed](docs/reference/special-gamma-functions.md), roadmap 3.18.39).
-- **`special.kv` and `kve` are nearly 3 times faster**, and now more than twice as fast as SciPy's:
-  K no longer waits for the continued fraction of I. `j0` and `j1` are a third faster below 100, as
-  fitted polynomials below 5. Last bits differ from 0.5.0's
-  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 3.18.40).
-- **`special.erf` is twice as fast**, and now faster than SciPy's, and `erfc` a fifth faster,
-  by fitted formulas. Last bits differ from 0.5.0's, in `ndtr`, `erfcx` and the other functions
-  built on them too ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions),
-  roadmap 3.18.41).
-- **`special.betainc` and `stdtr` are twice as fast, and `gammainc` 1.7 times**, all three now
-  faster than SciPy's, and with them the binomial, Poisson, chi-squared and F distributions. Their
-  continued fractions no longer divide at every step. Last bits differ from 0.5.0's; the worst
-  error of `fdtr` at large degrees of freedom is a quarter of what it was
-  ([How each is computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions),
-  roadmap 3.18.42).
-- **A class that defines `__str__` or `__repr__` prints as they say**, where `print` wrote its fields
-  whatever the class defined. One that takes more than `self`, may raise or returns anything but a
-  `str` is a compile error (roadmap 4.2.18.22).
-- Faster: a loop of powers, `x ** y` or `math.pow`, runs eight iterations at once in a release
-  build, as one of `exp` does, with the same bits: 7.5 nanoseconds a power instead of 13 to 19 on a
-  2.3 GHz Xeon ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.28).
-- `/` on a value of a type parameter bound by `Number` is an error that names the bound to write,
-  `[T: Float]`, since the quotient of two whole numbers is no `T`. A function that divides complex
-  numbers names their type instead of `T`, `def ratio(a: complex, b: complex) -> complex:`, or
-  multiplies by the inverse, `a * b ** -1`, whose last digits can differ
-  ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
-- Faster: such a loop computes eight at a time too where the test reads one array and the function
-  takes an element of another, `if u[i] < c: total += exp(-x[i])`. Where half the elements of 6
-  million pass it takes 2.0 nanoseconds an element, where it took 6.3, with the same bits; where one
-  in ten or fewer of a short array does, it can take up to half a nanosecond longer
-  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 2.30).
-- **`special.eval_legendre` is 2.4 times as fast** up to degree 160 on [−1, 1], faster than SciPy's
-  now, and closer to the true value near ±1. `hyp2f1` is 1.3 times faster, and `ellipk` and `ellipe`
-  1.2 times. Last bits differ from 0.5.0's
-  ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md), roadmap
-  3.18.43).
+  `Cutout2D(image, position, (1.0 * u.arcmin, 30.0 * u.arcsec), wcs=w)` works ([Where a unit is
+  converted](docs/reference/units.md#where-a-unit-is-converted-for-you), roadmap 4.2.19.6).
 - A `WCS` maps many points on every core, with the same results: a million pixels to the sky take
   0.05 s on four cores, where they took 0.19 s, and back 0.04 s, where they took 0.17; with a SIP
   distortion 0.06 s and 0.10 s, where they took 0.25 and 0.54. On one core they take 12 to 50% less
   time ([WCS cost](docs/reference/astrobaryon-wcs.md#cost), roadmap 4.2.14.13).
-- `median`, `quantile` and `percentile` of 2,500 elements or more read the array twice where it
-  lies, on every core, and copy only the few elements near the one wanted: a million elements take
-  1.5 ms on one core and 0.9 on four, where they took 9. The results are the same. For a 2048 by
-  2048 image on one core, `sigma_clipped_stats` takes 0.12 s, where it took 0.41, `mad_std` 0.04 s
-  from 0.12 and `biweight_location` 0.06 s from 0.22
-  ([`median`](docs/reference/statistics.md#median), roadmap 4.2.9.8).
 - `ImageNormalize` and the image stretches of `astrobaryon.visualization` run on every core: zscale
-  limits with an asinh stretch take 0.03 s for a 2048 by 2048 image, where they took 0.17 s
-  (roadmap 4.2.9.8 and 4.2.14.15).
+  limits with an asinh stretch take 0.03 s for a 2048 by 2048 image, where they took 0.17 s (roadmap
+  4.2.9.8 and 4.2.14.15).
 - `BoxLeastSquares` tries its periods on every core, with the same results: a light curve of 16,556
-  points at 8,000 periods takes 0.12 s on four cores, where it took 0.44 s
-  ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.9.9).
-- `RadialProfile` and the curves of growth are 2.5 times as fast in a large image, with the same
-  results: 300 profiles in a 2048 by 2048 image take 1.7 s, where they took 4.3 s
-  ([Profiles](docs/reference/photutils-profiles.md), roadmap 4.7.58).
-- Faster: choosing elements of an array of text, `names[mask]`, `names[order]` or `names[1:3]`,
-  `dropna` and `fillna` of one, and the columns of text of a frame that is filtered, sorted or
-  joined. A million texts take 7 to 19 ms, where they took 55 to 170; a sort of a frame of a
-  million rows with two columns of text takes 0.09 s, where it took 0.32
-  ([Slices, masks and positions](docs/reference/text-arrays.md#slices-masks-and-positions),
-  roadmap 3.24.6).
-- **`@` of two `f32` or `f64` matrices is 4 to 22 times faster**, with the same bits as before: in
-  cache blocks, in the widest vector registers of the processor it runs on, and on every core.
-  Two 1000 × 1000 matrices take 45 ms on one core and 13 ms on four, from 277 ms
-  ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.15).
+  points at 8,000 periods takes 0.12 s on four cores, where it took 0.44 s ([BLS
+  cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.9.9).
 - **FITS images read on every core.** `hdu.data`, `fits.getdata` and the rows of `hdu.section[...]`
   go from the file into the array in one step: on 4 cores a 256 MB image takes 40 ms, from 90, and
   2,000 of its 8,000 rows 12 ms, from 48
   ([reference](docs/reference/data-files.md#reading-a-part-of-an-image), roadmap 4.2.19.15).
 - `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
   the bit: one star's light curve from a TESS sector takes 1.82 s on one core against 3.16 s, where
-  Baryon was 1.25 times slower, and 1.93 s against 3.63 with `objective="snr"`
-  ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9, 4.2.14.11 and
-  4.2.14.12).
-- **Fields that AstroPy keeps private are private here too**: `slope` and `soften` of
-  `LuptonAsinhStretch` and `AsinhMapping`, `width` of `LinearMapping`, and the `grid_` fields of a
-  sky plot's `CoordinateHelper`, which `grid(...)` sets. The reference now shows
-  [a model of your own that is linear](docs/reference/astrobaryon-fitting.md#a-model-linear-in-its-parameters)
-  (roadmap 4.2.19.18).
-- **Every unit name is on a page**, [the names of AstroPy's units](docs/reference/astrobaryon-units-names.md),
-  with the prefixes each takes. The daily values of an `IERS_A` table, `ut1_utc_values`, `pm_x` and
-  `pm_y`, and `MJD_ZERO` are private: `table.ut1_utc(...)` and `table.pm_xy(...)` give them
-  (roadmap 4.2.19.19).
-- Fields no page described are private now: `poly` of the cubic interpolators, `y_old`,
-  `coefficients`, `terms` and `interpolant` of `OdeSolution`, and `legend_loc`, `aspect_equal` and
-  `colorbars` of byplot's `Axes` (roadmap 4.2.19.20).
-- `a.max(axis=k)` and `a.min(axis=k)` along the last axes take from a half to a quarter of the
-  time on `f64` arrays, 1.4 ms for 2048 × 2048, and `convolve1d`, `correlate1d` and `gaussian_filter1d` of long
-  lines a third, on every core, with the same bits (roadmap 3.10.18).
-- Faster: a loop of `math.atan`, `math.atan2` or `math.hypot` runs eight iterations at once in a
-  release build too, with the same bits: about 4 nanoseconds an arctangent instead of 11 to 13, and
-  1.8 a hypotenuse instead of 6 ([In loops](docs/reference/array-functions.md#in-loops), roadmap
-  1.13.42).
-- **Fields of the sky and time classes that no page named are private**: the two-part equinoxes
-  and `has_equinox` of the frames and of `SkyCoord`, its `frame_code`, `radial_velocity_km_s`,
-  `position`, `rows`, `attributes` and `moved`, the `frame` and `rows` of the frames of a time,
-  and the `scale_code` and `format_code` of `Time` and `TimeDelta` now start with `_`. Read
-  `c.equinox`, `c.frame_name`, `c.radial_velocity`, `t.scale` and `t.format` (roadmap 4.2.18.36,
-  4.2.18.39).
-- **A frame class given a position says what to write**: `ICRS(ra=ra, dec=dec)`, which AstroPy
-  takes, was refused for having no parameter `ra`. The error now writes the line that holds the
-  position, `SkyCoord(ra=ra, dec=dec, frame="icrs")`, from the program's own arguments (roadmap
-  4.2.18.37).
-- **A frame's `obstime` and `location` and a position's `pm_lat` are AstroPy's**: `HCRS().obstime`
-  is J2000, where it was `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
-  `c.pm_lon_coslat`, in an ecliptic or offset frame, are quantities, where they were plain numbers
-  in every frame (roadmap 4.2.18.39).
-- Faster on Linux: arithmetic, copies and image steps that make a new 2048 by 2048 or 4096 by 4096
-  array each time. The memory of a freed array of 32 MiB or more whose size 1 MiB divides, 256 MiB
-  at most, serves the next array of its size, where the system had to find and clear thousands of
-  small pages. On one core a copy of a 2048 by 2048 array takes 2.5 ms instead of 10, and 300 radial
-  profiles of such an image 2.9 s instead of 4.6
-  ([Layout](docs/reference/arrays.md#layout), roadmap 2.33).
+  Baryon was 1.25 times slower, and 1.93 s against 3.63 with `objective="snr"` ([BLS
+  cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9, 4.2.14.11 and 4.2.14.12).
 - Pixels to sky positions and back, separations of many positions and `search_around_sky` are faster
   again, with the same results. On one core a million pixels take 0.06 s, where they took 0.17, and
   back the same; a million separations 0.05 s from 0.12; and the pairs within 0.2 degrees in two
   sets of 100,000 positions 0.12 s from 0.30 ([Cost](docs/reference/sky-matching.md#cost), roadmap
   4.2.14.14).
-- **`linalg.solve`, `inv`, `det`, `lu_factor` and `cholesky` of large matrices are 3 to 7 times
-  faster**, and use every core. On one core `solve` with a 1000 by 1000 matrix takes 32 ms where it
-  took 104, `inv` 107 ms where it took 653, and `cholesky` 22 ms where it took 83. The last digits
-  of a result can differ from before: past 160 rows, and for `inv` and a matrix of right-hand
-  sides from 17. They are as close: the largest residuals, in units of `f64`'s epsilon, went from
-  4.9 to 4.7 for `solve` (NumPy 4.4), 5.7 to 5.0 for `inv` (5.3) and 4.2 to 1.9 for `cholesky` (0.43),
-  over matrices of 1000 rows with condition 10 and 10¹²
-  ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.16).
-- **`linalg.qr` of a large matrix is 12 times faster, and `eigvalsh` 8 times.** On one core a 1000
-  by 1000 matrix takes 106 ms in `qr` where it took 1,341, 153 ms in `eigvalsh` where it took
-  1,293, and 777 ms in `eigh` where it took 1,280 (527 on four). `eigh` and `eigvalsh` keep their
-  bits. The last digits of `qr` can differ from before past 128 columns and rows, and are as
-  close: for 1000 rows with condition 10 and 10¹², the residual went from 6.2 to 4.8 and from 19 to
-  21 of `f64`'s epsilons (NumPy 1.7 and 6.2), and `q`'s departure from orthogonality from 19 to 14
-  and from 20 to 16 (NumPy 7 and 6)
-  ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.17).
-- `c.T` and `c.transpose(1, 2, 0)` of arrays of three and more dimensions, as in NumPy: views
-  with the axes the other way round or in the order you write, without a copy.
-- **`collections.defaultdict` and `collections.deque`**, with Python's names:
-  `groups[kind].append(name)` with no `if`, and a queue that takes from its front at no cost
-  ([Grouping](docs/reference/collection-types.md#grouping-with-defaultdict), roadmap 1.7.112).
-- **`string`**: `ascii_letters`, `digits`, `punctuation` and Python's other named sets of
-  characters, and `capwords` ([`string`](docs/reference/python-modules.md#string), roadmap 1.7.114).
-- **`functools.reduce`**, with and without `initial`
-  ([`functools`](docs/reference/python-modules.md#functools), roadmap 1.7.116).
-- **Whole numbers in `math`**: `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod`, exact
-  or a panic past 64 bits ([Whole numbers](docs/reference/array-functions.md#whole-numbers), roadmap
-  1.7.122).
-- **`shutil`**: `copy`, `copy2`, `copyfile`, `copytree`, `move` and `rmtree`, and `os.rmdir`
-  ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.7.117).
-- **`print(counter)`** gives Python's text, `Counter({'a': 3, 'b': 1})`, and a `Counter` is made
-  from a `dict` and combined with `&` and `|`; a `deque` prints as Python's too
-  ([Counting](docs/reference/collection-types.md#counting-with-counter), roadmap 1.7.108).
-- A `lambda` chooses between overloads that take different functions by what it gives: an `int` for
-  `Callable[[int], int]`, a fraction for `Callable[[int], f64]`
-  ([Overloads](docs/reference/overloads.md), roadmap 1.7.119).
-- **`statistics`**, with Python's names and Python's digits: `mean`, `median`, `stdev`, `quantiles`,
-  `linear_regression` and thirteen more, for a list
-  ([`statistics`](docs/reference/python-modules.md#statistics), roadmap 1.7.113).
-- **`textwrap`**: `wrap`, `fill`, `shorten`, `dedent`, `indent` and `TextWrapper`, with Python's
-  options and line breaks ([`textwrap`](docs/reference/python-modules.md#textwrap),
-  roadmap 1.7.115).
-- **`datetime`**: `date`, `time`, `datetime`, `timedelta` and `timezone`, read and written in any
-  form, with Python's results ([Dates and times](docs/reference/datetime.md), roadmap 1.7.118).
-- **`glob` and `fnmatch`**: `glob`, `iglob` and `escape`, with `recursive=True` for `**`, and
-  `fnmatch`, `fnmatchcase` and `filter`
-  ([`glob` and `fnmatch`](docs/reference/python-modules.md#glob-and-fnmatch), roadmap 1.7.127).
-- `c.cumsum()` and `c.cumprod()` of arrays of three dimensions, whole or with `axis=`, as in
-  NumPy.
-- `optimize.minimize` with constraints, by SLSQP: `ineq=` and `eq=` are functions that return an
-  array of values to keep at 0 or above, or at 0. `optimize.nnls` finds least squares with no value
-  below zero ([reference](docs/reference/optimize-methods.md#constraints), roadmap 3.20.4).
-- `optimize.linprog` and `optimize.milp`: the least cost under limits that are sums, and the same
-  with whole numbers, with what one unit more of each limit is worth
-  ([reference](docs/reference/optimize-programs.md), roadmap 3.20.13).
-- `optimize.differential_evolution`, `dual_annealing`, `basinhopping` and `brute`, for the lowest of
-  many valleys, with the points SciPy finds from the same seed
-  ([reference](docs/reference/optimize-global.md), roadmap 3.20.14).
-- `stats.bootstrap`, `permutation_test` and `monte_carlo_test` for any function of a sample,
-  `gaussian_kde` for a smooth density, and `odds_ratio`
-  ([reference](docs/reference/statistical-resampling.md), roadmap 3.23.3).
-- `spatial.Delaunay`, `ConvexHull` and `Voronoi` for points in the plane, and `spatial.distance`
-  with `cdist`, `pdist`, `squareform` and 13 measures. A million points take 0.9 s to triangulate,
-  where SciPy takes 8.4 s ([reference](docs/reference/spatial-triangles.md), roadmap 3.22.9).
-- `interpolate.griddata`, `LinearNDInterpolator`, `CloughTocher2DInterpolator` and
-  `NearestNDInterpolator`, for values at points that lie anywhere. A picture of 1,000 by 1,000 from
-  100,000 points takes 0.16 s, where SciPy takes 1.5 s
-  ([reference](docs/reference/scattered-interpolation.md), roadmap 3.21.13).
-- **NumPy's `.npz` archives**: `Array.savez("run.npz", x=x, y=y)` and `Array.savez_compressed` write
-  several arrays into one file, and `Array.load("run.npz")["x"]` reads one of them. NumPy reads the
-  files Baryon writes and the other way round ([`.npz`
-  archives](docs/reference/data-files.md#npz-archives), roadmap 1.9.2200).
 - **Gzipped FITS files**, `.fits.gz`, as archives give them out: `fits.open`, `getdata`,
   `getheader`, `info` and `Table.read` read one as it is, whatever its name, as AstroPy does. A
   damaged one is an error ([Gzipped files](docs/reference/data-files.md#gzipped-files), roadmap
@@ -1942,61 +2303,21 @@ Changes merged since 0.5.0. They become the notes of the next release.
   change `ccd.meta`. Also `ccd.size`, `ccd.ndim`, `CCDData.read(name, hdu="SCI")`,
   `key_uncertainty_type=` in `read` and `write`, and None for a mask or an uncertainty to leave out
   ([reference](docs/reference/astrobaryon-nddata.md#the-header-and-the-hdus), roadmap 4.2.19.30).
-- **Python's random numbers.** `rng = random.Random(42)` draws what Python's draws for that seed:
-  `randint`, `choice`, `shuffle`, `sample`, `gauss` and the rest
-  ([Random](docs/reference/random-numbers.md#random), roadmap 1.7.124).
 - **More of AstroPy's small methods on sky and time values**: `t.delta_ut1_utc` and
   `t.get_delta_ut1_utc()`, the time formats `galexsec` and `stardate`, `a.is_within_bounds("0d",
   "360d")`, many angles compared with many, `EarthLocation.from_geocentric`, `to_geocentric` and
   `geocentric`, `z` and `compute_z()` of many distances, `spherical_offsets_to` and
   `spherical_offsets_by` from each of many positions, and `isscalar`, `ndim`, `size` and `shape`
-  ([times](docs/reference/astrobaryon-time.md#reading-a-time),
-  [angles and places](docs/reference/angles-and-locations.md),
+  ([times](docs/reference/astrobaryon-time.md#reading-a-time), [angles and
+  places](docs/reference/angles-and-locations.md),
   [offsets](docs/reference/sky-offsets.md#offsets-without-naming-the-frame), roadmap 4.2.18.45).
 - **`HeliocentricEclipticIAU76`**, the frame in which JPL Horizons and the Minor Planet Center give
   orbits, and **`GalacticLSR`**, `LSR` with Galactic axes
   ([reference](docs/reference/sky-frames.md), roadmap 4.2.18.46).
-- **`m[0]` is the first row of a matrix, and `c[0]` the first image of a stack**, as in NumPy: the
-  dimensions a subscript leaves out are read whole, `m[1:3]` and `x[None]` included. They are views,
-  so nothing is copied, `m[0] = 7.0` writes the row, and keeping one needs `.copy()`. `m[i][j]`
-  compiles to the same code as `m[i, j]` ([Indexing](docs/reference/arrays.md#indexing), roadmap
-  1.14.39).
-- `del xs[i]` and `del xs[i:j]` take elements out of a list
-  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.121.2).
-- `repr(x)` is the text `f"{x!r}"` writes, and
-  [`len` of a tuple](docs/reference/built-in-functions.md#len-of-a-tuple) is the number of items its
-  type gives (roadmap 1.7.121.4).
-- `float("nan")`, `float("inf")` and `int("42")`,
-  [a literal that writes a number](docs/reference/types.md#indexing-slicing-and-methods), need no `try`
-  and can be `Final` constants (roadmap 1.7.121.6).
-- Errors for lines that Python takes and Baryon does not, such as `if items:`, `a or b`, `[1, "a"]`,
-  `zip(*rows)`, `dict(a=1)` and `@dataclass`, show what to write instead (roadmap 1.7.121.9).
-- `try` takes an `else`, whose block runs when nothing failed
-  ([Errors](docs/reference/errors.md#code-for-when-nothing-failed), roadmap 1.7.121.7).
-- `match` takes lists apart: `case []:`, `case [x, y]:` and `case ["go", *rest]:`
-  ([Patterns on lists](docs/reference/syntax.md#patterns-on-lists), roadmap 1.7.121.8).
-- `groupby` and `merge` of columns that may hold `None` are faster, with the same results: a million
-  rows add up by group in 2.7 ms on four cores, from 14, and join on such a key of numbers in 14 ms,
-  from 60 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.44).
-- `DataFrame.read_csv` takes `comment="#"`, `thousands="."` and `decimal=","`, so files with notes
-  in them and files that write 1234.5 as `1.234,5` are read without cleaning them first
-  ([CSV files](docs/reference/csv-files.md#comments-and-the-marks-of-numbers)).
 - **`stats.median` of a stack of images along an axis**, `median(frames, axis=0)`, several
   percentiles in one call, `percentile(a, [16.0, 50.0, 84.0])`, and NumPy's `nansum`, `nanmean`,
   `nanstd`, `nanmin`, `nanmax`, `nanmedian` and `nanpercentile`, which leave out NaNs
   ([Statistics](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.31).
-- Errors that say what to write in a script moved from AstroPy and matplotlib. An error nothing
-  handles names the import it needs, ``write `from astrobaryon.wcs import NoConvergence` ``, where
-  it said "from the module that raises it"; `lw=`, `ls=`, `c=` and `ms=` are answered with the full
-  name, and `plt.figure`, `ax.colorbar(picture)`, `t.write(...)`, `t.colnames`, `QTable`,
-  `Time(..., location=...)` and an `Array[i64, 2]` given for an `Array[f64, 2]` with the line that
-  works (roadmap 4.2.19.32).
-- [Coming from Python](docs/guide/coming-from-python.md), a guide page in the order of Python's
-  official tutorial: each program in Python and in Baryon, printing the same, and what had to
-  change (roadmap 0.8.27, 1.7.121, [#2859](https://github.com/Baryon-Lang/Baryon/pull/2859)).
-- **`ax.invert_yaxis()` and `ax.invert_xaxis()`** turn a plot's axis around, as magnitudes and right
-  ascension are drawn, and `ax.grid` takes `axis`, `color`, `linestyle`, `linewidth` and `alpha`
-  ([Turning an axis around](docs/reference/plotting.md#turning-an-axis-around), roadmap 4.2.19.35).
 - Small names of AstroPy that everyday scripts use: `LinearLSQFitter(calc_uncertainties=True)` finds
   the covariance of a linear fit, `fit_info.param_cov`, and the other least-squares fitters, which
   always find it, take the argument too; `WCS.footprint_contains(coord)`,
@@ -2004,26 +2325,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   of an `Angle`, `Latitude` or `Longitude` that holds many, so `altaz.alt.argmax()` is when a star
   stands highest; `print(cosmo)` writes AstroPy's text; and `errorbar` takes `alpha=` (roadmap
   4.2.19.33).
-- `integrate.odeint`, SciPy's older solver of differential equations, with LSODA's steps, a Jacobian
-  or its bands, and `tfirst` ([reference](docs/reference/odeint.md), roadmap 3.19.12).
-- `interpolate.splprep`, a smooth curve through points of a plane or of space; `roots` and `solve`
-  on a `CubicSpline` or `PPoly`, which find where it takes a value; `splint`, `sproot`, `spalde`,
-  `make_splrep` and `generate_knots` ([reference](docs/reference/spline-curves.md), roadmap
-  3.21.10).
-- `interpolate.bisplrep` with `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline`: a smooth
-  surface near readings at scattered points ([reference](docs/reference/smooth-surfaces.md), roadmap
-  3.21.11).
-- `stats.truncnorm`, a normal distribution cut off at two ends, and `stats.hypergeom`;
-  `special.jn_zeros`, `yn_zeros`, `jnp_zeros` and `ynp_zeros`; and `ifft`, `ifft2`, `fftn` and
-  `ifftn` of real arrays (roadmap 3.23.4).
-- An error for a NumPy name without its import says where that name lives: `np.isnan(a)` shows
-  `from math import isnan`, `np.sum(a)` shows `a.sum(...)`, and `sqrt` or `stats` alone shows its
-  import. `a.ravel()` shows `a.flatten()`, which takes a parameter too, and `Array.mgrid[...]` shows
-  `Array.indices` (roadmap 1.14.46).
-- [Ten everyday astronomy programs](docs/guide/astronomy-examples.md), a guide page of short jobs,
-  each beside its AstroPy version: a night's frames calibrated and stacked, a varying star, a
-  catalog match, an observing plan, a color-magnitude diagram, a color picture, a fitted line, a
-  folded period, a table with units and a cutout (roadmap 4.2.19.36).
 - **`WCS` reads spectral cubes and radio images**, headers of 3 or more axes: `w.celestial`,
   `w.sub([1, 2])` or `WCS(header, naxis=2)` gives the image's system. Solar images, whose axes are
   in arcseconds, are read too. All raised `ValueError` before
@@ -2044,671 +2345,620 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and `CCDData.read` left `wcs` as None
   ([reference](docs/reference/astrobaryon-wcs.md#the-distortion-of-survey-cameras), roadmap
   4.2.18.47).
-- **`heapq`** and **`bisect`**, with Python's names and answers, for numbers, texts, tuples and
-  structs with `__lt__` ([Python's everyday modules](docs/reference/python-modules.md#heapq), roadmap
-  1.7.132).
-- **`os.walk`**, `os.replace` and `os.unlink`; `Path.rename`, `replace`, `unlink`, `touch`, `rglob`,
-  `joinpath`, `relative_to`, `is_absolute`, `read_bytes` and `write_bytes`
-  ([reference](docs/reference/files-and-processes.md#paths-and-directories), roadmap 1.7.132).
-- **`subprocess.check_output`**, `check_call`, `check_returncode` and `CalledProcessError`
-  ([reference](docs/reference/subprocess.md#a-program-that-must-succeed), roadmap 1.7.132).
-- `list`, `sorted`, `min`, `max`, `dict`, `Counter` and the `join` of a `str` take a generator,
-  `", ".join(str(n) for n in ns)`
-  ([Generators](docs/reference/built-in-functions.md#generators), roadmap 1.7.121.1 and 1.7.133).
-- **One `with` opens several files**, `with open(a) as old, open(b, "w") as new:`, as in Python,
-  and takes files and context managers together
-  ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.131). A later item
-  may use an earlier one, `with open(p) as a, open(a.readline().strip()) as b:` (roadmap 1.7.134).
-- `optimize.curve_fit` with `bounds=(lower, upper)`, as in SciPy, which also lets it go without a
-  first guess ([reference](docs/reference/optimize.md#with-bounds), roadmap 3.20.17).
-- `Array.loadtxt(path, usecols=(0, 2))` reads some of a file's columns, past columns of text, and
-  `usecols=1` gives that column as a rank-1 array. `Array.savetxt(path, x, fmt="%.3f")` chooses how
-  the numbers are written, with one `%` format or one for each column. Both do what NumPy does
-  ([Text tables](docs/reference/data-files.md#text-tables), roadmap 1.14.48).
 - **`WCS(header, hdul)` reads the lookup-table distortions** of Hubble's images, `CPDISi` and
   `D2IMDISi`, with `minerr=` to leave out small ones; every method that goes through SIP goes
   through them, and `Cutout2D` moves them with its corner
   ([reference](docs/reference/astrobaryon-wcs.md#lookup-tables), roadmap 4.2.18.57).
-- **An `Angle` holds arcminutes, arcseconds, `mas` and `uas`**, as in AstroPy:
-  `Angle(30.0, "arcmin")`, `Angle(2.5 * u.arcsec)`, `Angle("5m")`, and `SkyCoord` and `Longitude`
-  take these units. They raised `ValueError` or were a compile error
+- **An `Angle` holds arcminutes, arcseconds, `mas` and `uas`**, as in AstroPy: `Angle(30.0,
+  "arcmin")`, `Angle(2.5 * u.arcsec)`, `Angle("5m")`, and `SkyCoord` and `Longitude` take these
+  units. They raised `ValueError` or were a compile error
   ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.58).
 - `Angle(c.ra)` and `Angle(c.dec)` give the plain angle of a `Longitude` and a `Latitude`, one or
   many, so the two can be added (roadmap 4.2.18.59).
-- **More of NumPy's functions, through `Array`**: `eye`, `identity`, `zeros_like`, `ones_like`,
-  `full_like`, `diag`, `fill_diagonal`, `trace`, `triu`, `tril`, `outer`, `kron`, `tile`, `repeat`,
-  `roll`, `gradient`, `bincount`, `ptp`, `isclose`, `allclose`, `sign`, `sinc`, `angle` and `roots`,
-  with NumPy's results; `Array.polyfit(x, y, deg, cov=True)`; and `(a > 0.0).mean()`
-  ([NumPy's functions of arrays](docs/reference/numpy-functions.md), roadmap 1.14.47).
-- Errors a beginner in astronomy meets first say what to do. A missing file is followed by the folder
-  it was looked for in, or the folder of its path that is not there; `fits.writeto` over an image
-  gives AstroPy's message, with `overwrite=True`; a column a CSV file lacks is answered with those it
-  has; `separation < 5.0`, `start + 5.0`, `BlackBody(temperature=5000.0)` and a plot of quantities
-  with the unit or the `.value` to write; `u.parsecs` with `u.parsec`; `Planck18.age(z)` with
-  `Planck18().age(z)`; and `@dataclass` with `Struct` (roadmap 4.2.19.37).
-- `centroid_sources(data, 120.0, 88.0)` takes single numbers for the place of one source, as
-  Photutils' does ([reference](docs/reference/photutils-centroids.md#the-centroids), roadmap 4.7.67).
-- `sys.exit` ends its path as `return` does: after `if value is None: sys.exit(1)` the value is not
-  `None`, and after `except OSError: sys.exit(1)` what the `try` gave is there. `sys.exit(message)`
-  writes the message to standard error and ends with status 1
-  ([Exit status](docs/reference/files-and-processes.md#exit-status), roadmap 1.7.135).
 - **What an observer's first scripts write**, as in AstroPy: `sin`, `cos` and `tan` of an `Angle`, a
-  `Longitude` or a `Latitude`, and `mean()` of many
-  ([Sines and cosines](docs/reference/angles-and-locations.md#sines-and-cosines)); a site from
-  texts, `EarthLocation(lat="52d09m16s", lon="4d29m01s")`; positions from a table of two columns,
+  `Longitude` or a `Latitude`, and `mean()` of many ([Sines and
+  cosines](docs/reference/angles-and-locations.md#sines-and-cosines)); a site from texts,
+  `EarthLocation(lat="52d09m16s", lon="4d29m01s")`; positions from a table of two columns,
   `SkyCoord(w.calc_footprint(), unit="deg")`; and `a.is_equivalent_frame(b)` (roadmap 4.2.18.60).
-- **`hashlib.md5`**, with Python's name and digests, for finding equal files and not for security,
-  and `sha256` and `sha1` use the processor's own instructions where it has them, several times as
-  fast; `sha512` takes half the time
-  ([reference](docs/reference/hashlib.md), roadmap 1.7.138 and 1.7.146).
-- **A Photutils script with older names is told the newer ones**: the error for `xcentroid`,
-  `npixels`, `nlabels`, `brightest`, `localbkg_width` and the like says `x_centroid` and `n_pixels`,
-  on a class, in a table and in a call. `progress_bar=` and `do_photometry` have a note too
-  ([page](docs/reference/photutils-coverage.md), roadmap 4.7.70).
-- Some 130 names of SciPy that are not in Baryon say what to write instead: `fmin` is
-  `minimize(f, x0, method="Nelder-Mead").x`, `Bounds` a tuple of two arrays, `ShortTimeFFT` is `stft`,
-  and `options={...}` arguments of their own (roadmap 3.20.16).
-- Plots of values over a plane: `quiver` draws arrows, `pcolormesh` colored cells of any sizes, and
-  `contour` and `contourf` take the grids `Array.meshgrid` makes, `Z` alone and a number of levels,
-  `ax.contourf(X, Y, V, 20)`. `ax.colorbar()` shows the bands of `contourf`
-  ([Plotting values over a plane](docs/reference/plot-fields.md), roadmap 3.15.13).
-- Laying plots out: `plt.subplots(2, 1, sharex=True, height_ratios=[3, 1])` puts a fit over its
-  residuals, `ax.axis("equal")` and `ax.set_aspect` keep circles round, `step`, `axvspan`,
-  `axhspan`, `hlines` and `vlines` draw steps, bands and lines, and `legend` takes `title` and
-  `ncols`. Ten more colormaps, `seismic`, `jet` and `Blues` among them, and the pixel marker `","`
-  ([Laying plots out](docs/reference/plot-layout.md), roadmap 3.15.14).
-- A tick at the very end of an axis is drawn when rounding puts it a hair outside, and a legend names
-  what `bar` and `errorbar` drew after the lines, both as matplotlib does (roadmap 3.15.14).
-- `Array.eye`, `identity`, `zeros_like` and `ones_like` make arrays of `bool`, `Array.sign` takes
-  every integer type, and `Array.tile` with a negative count is an error, as in NumPy
-  ([NumPy's functions of arrays](docs/reference/numpy-functions.md), roadmap 1.14.52).
-- **Plots take lists and whole numbers** where scripts give them most:
-  `ax.plot([1, 2, 4], [1, 4, 16])`, `ax.bar(names, counts)`, `ax.hist(counts)`,
-  `ax.imshow(spins)`, `ax.set_xticks([0, 5, 10])`; and `hist` and `stats.histogram` count between
-  edges you give
-  ([Lists and whole numbers](docs/reference/plotting.md#lists-and-whole-numbers), roadmap 3.15.15).
-- An error for a call that no overload takes says how to convert the argument that does not fit:
-  `median([1.0, 2.0])` is told to write `Array([1.0, 2.0])`, and `ax.errorbar(counts, y)` to write
-  `counts.astype(f64)`, where a long list of overloads was printed. A function of one number given
-  an array says what to do as well (roadmap 4.2.19.38).
-- **A `Time` made from a `datetime`**, or from a list of them, as in AstroPy:
-  `Time(datetime(2025, 1, 15, 8))`, with or without a `tzinfo`; and `t.to_datetime(timezone)`, the
-  time on that zone's clock
-  ([To and from `datetime`](docs/reference/astrobaryon-time.md#to-and-from-datetime), roadmap
+- **A `Time` made from a `datetime`**, or from a list of them, as in AstroPy: `Time(datetime(2025,
+  1, 15, 8))`, with or without a `tzinfo`; and `t.to_datetime(timezone)`, the time on that zone's
+  clock ([To and from `datetime`](docs/reference/astrobaryon-time.md#to-and-from-datetime), roadmap
   4.2.18.61).
-- `optimize.curve_fit`, `optimize.least_squares` with `method="lm"` and `LevMarLSQFitter` are faster
-  on many points, with the same results: three parameters fitted to 100,000 points take 15 ms
-  instead of 22. `Array.diff` of a large array takes four fifths of the time (roadmap 3.20.19 and
-  1.14.50).
-- **A `lambda` may read a variable that holds a function**: `each(xs, lambda x: -f(x))`, where `f`
-  is a parameter of the function around it. The call of `f` is direct
-  ([reference](docs/reference/function-types.md#a-lambda), roadmap 1.7.136).
+- **`data, header = fits.getdata(path, header=True)`**, the image and the header of its HDU in one
+  line, as in AstroPy. `getheader` read the header apart
+  ([page](docs/reference/data-files.md#fits-files), roadmap 4.2.5.10).
+- **Positions and angles from a table's columns of text**, as in AstroPy: `SkyCoord(stars.ra,
+  stars.dec, unit=(u.hourangle, u.deg))`, and `Angle`, `Longitude` and `Latitude` of a column. They
+  took lists of texts only ([Arrays of positions](docs/reference/sky-coordinate-arrays.md), roadmap
+  4.2.18.63).
+- `image.arc`, `image.chord`, `image.pieslice` and `image.polygon`, which cover the same pixels as
+  Pillow's `ImageDraw` and take the same colours as `ellipse`. Angles are in degrees, clockwise from
+  the right (roadmap 4.8.62).
+- **Logarithmic colors, and markers with their own sizes and edges**: `norm="log"` in `imshow`,
+  `pcolormesh`, `hist2d` and `scatter`, with the values on the colorbar; `ax.scatter(x, y, s=areas,
+  edgecolors="k", facecolors="none")`. `WCSAxes.scatter_coord` takes the edges too, for a ring on a
+  finder chart. The colorbar of an image drawn with `imshow_norm` shows the image's values, where it
+  showed 0 to 1. A plain `scatter` marker's edge is 1 point wide, as matplotlib's is, where it was
+  1.5 ([Logarithmic colors](docs/reference/plot-fields.md#logarithmic-colors), [Sizes and
+  edges](docs/reference/plotting.md#sizes-and-edges), roadmap 3.15.19).
+- Release builds of small programs with tables or FITS files take less time on four cores, and the
+  programs run as fast as before: one that prints a CSV file builds in 0.6 s where it took 1.4, one
+  that groups it in 1.5 s where it took 3.5, and one that prints a FITS header in 0.9 s where it
+  took 2.6 ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.53).
+- `Table.read` and `Table.write` of `astrobaryon.table` take plain CSV files, by the ending `.csv`
+  or `format="csv"`, and `Table.info` says what is in one. A CSV file holds no units, so a column
+  with a unit, times or positions is an error that names it, where AstroPy drops the unit without a
+  word ([reference](docs/reference/astrobaryon-table.md#plain-csv-files), roadmap 4.2.6.22).
+
+### Photutils-Baryon
+
+- Faster: photometry in circles and rings, with the same digits, since the arcs of an aperture's
+  edge pixels are worked out eight at a time. On one core `aperture_photometry` of 100,000 circles
+  of 4 pixels takes 0.21 s instead of 0.30, where Photutils takes 0.33. `ApertureStats` takes a
+  fifth to a quarter less time and a `SourceCatalog` with its half-light radii a sixth less. A loop
+  of `math.asin` runs eight iterations at once in a release build too, 4.7 nanoseconds an arcsine
+  instead of 8 to 10 (roadmap 4.7.48).
+- Faster: photometry in apertures of every shape, with the same digits. Against 0.5.0 on one core,
+  exact sums in ellipses of 4 pixels and more take a fifth to a half less time, sums by the pixels'
+  centres up to half less, and no combination of shape, size and method takes longer
+  ([times](bench/photutils/README.md#every-shape-size-and-method), roadmap 4.7.68).
+- Photutils-Baryon's lists of sources take an index, a slice, a list of places or a mask, as
+  Photutils' do: `catalog[catalog.kron_flux > 100.0]`, `stats[0]`, `isolist[2:5]`, and
+  `apertures[flux > 100.0]` for every aperture shape; `segm[10:50, 20:80]` cuts a segmentation image
+  ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
+- **DS9 region files.** `regions` reads the region files of SAOImage DS9 into Photutils-Baryon's
+  apertures and writes them, as AstroPy's `regions` package does: `Regions.read("stars.reg")`. A
+  shape that no aperture can hold gives a warning and is listed in `regions.skipped`
+  ([reference](docs/reference/regions.md), roadmap 4.7.35). `SegmentationImage.to_regions` gives the
+  outlines of the detected sources, to look at in DS9.
+- Photutils-Baryon's local backgrounds (`SourceCatalog(..., local_bkg_width=24)`) and
+  `ApertureStats` are faster, with the same results: a catalog of 2,000 sources with local
+  backgrounds takes 0.50 s on one core instead of 1.97. A new benchmark measures a realistic field
+  from raw counts to fitted stars and compares every value with Photutils ([survey
+  field](bench/photutils/survey/README.md), roadmap 4.7.37).
+- `for source in catalog` over a `SourceCatalog` keeps the image around each source, not a copy of
+  the whole one: 0.018 ms a source at any image size, where Photutils takes 0.26 ms
+  ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.36).
+- A second end-to-end benchmark of Photutils-Baryon: nine galaxies, among them one cut by the edge
+  and one behind a masked star, measured by isophotes, profiles, curves of growth and Sérsic fits.
+  The isophotes take 0.16 s on one core where Photutils 3.2.0 takes 3.1 ([galaxy
+  field](bench/photutils/galaxies/README.md), roadmap 4.7.41).
+- Photutils-Baryon's `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and
+  `IterativePSFPhotometry` have `unit`, the name of the unit of the `NDData` or `CCDData` they
+  measured; the numbers stay plain, and `phot.flux * u.electron` makes a quantity
+  ([reference](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors),
+  roadmap 4.7.32).
+- `CentroidQuadratic` takes a box of other rows than columns, `fit_boxsize=(5, 7)`, as Photutils'
+  does ([reference](docs/reference/photutils-centroids.md#for-photutils-users), roadmap 4.7.45).
+- A table of any columns of a Photutils-Baryon catalogue, with units: `DataFrame({"label":
+  catalog.label, "flux": catalog.kron_flux * u.electron})`, which `Table.write` saves for AstroPy
+  ([reference](docs/reference/photutils-catalog.md#choosing-the-tables-columns), roadmap 4.7.44).
+- `SegmentationImage.get_label_mapping` says which sources of one detection became which of another,
+  and `get_overlap_slices` of `BoundingBox` and `ApertureMask` where they lie on an image
+  ([reference](docs/reference/photutils-segmentation.md#segmentationimage), roadmap 4.7.46).
+- Photutils-Baryon measures rectangles, their rings and polygons of up to six corners up to 2.5
+  times as fast, with the same results (roadmap 4.7.50).
+- `find_peaks` takes `wcs=`, a world coordinate system, and gives each peak's position on the sky,
+  and its centroid's with a `centroid_func` ([A position beside each
+  peak](docs/reference/photutils-detection.md#a-position-beside-each-peak), roadmap 4.7.49).
+- **Photutils' everyday arguments as they come**: every pixel aperture and profile takes the centre
+  that `centroid_2dg` gives, the profiles take whole-number radii, `Array.arange(26)`, and
+  `extract_stars` takes `size=25` and the whole-pixel places of `find_peaks`
+  ([profiles](docs/reference/photutils-profiles.md#what-every-profile-shares), roadmap 4.7.53).
+- **Photutils' user guide runs in Baryon.** Every code example was run in both languages, and [one
+  page](docs/reference/photutils-user-guide.md) says how close the numbers are, which lines read
+  differently and which examples are left out. New with it: `circular_footprint` as the `structure`
+  of `binary_dilation`, `binary_erosion`, `binary_opening` and `binary_closing` and as the
+  `footprint` of `make_source_mask`, `SourceGrouper(...)(x, y, return_groups_object=True)`, and a
+  list of `(x, y)` pairs as the `xypos` of `fit_fwhm` and `fit_2dgaussian` (roadmap 4.7.57).
+- Photutils-Baryon measures polygons of more than six corners up to 4 times as fast, with the same
+  results: 100,000 of 16 corners take 0.18 s on four cores, where they took 0.66 and Photutils takes
+  0.51 (roadmap 4.7.60).
+- The calls in the examples of Photutils' own descriptions: `fit_fwhm(data, fit_shape=7)`, a
+  `border_size` of one number, `centroid_func=CentroidQuadratic(fit_boxsize=3)`, lists of flags, and
+  `ShepardIDWInterpolator` along a line ([user
+  guide](docs/reference/photutils-user-guide.md#the-examples-in-the-descriptions), roadmap 4.7.61).
+- **`print` of Photutils' classes** writes Photutils' text: apertures on pixels and on the sky,
+  `SegmentationImage`, `SourceCatalog`, `ApertureStats`, `Background2D`, the star finders, profiles,
+  PSF models and photometry, where it wrote every private field, whole images included
+  ([reference](docs/reference/photutils-printing.md), roadmap 4.7.62).
+- Several apertures in one call: `AperturePhotometry(image, [circle, ring])` measures a list of
+  apertures at the same positions, a row per position and a column per aperture. Every aperture
+  takes its positions as a list, `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)`, and
+  `to_table` gives the results as a `DataFrame`. Aperture photometry uses every core: 100,000
+  circles take 0.12 s on 4 cores, where they took 0.33 s ([Several apertures at
+  once](docs/reference/photutils-aperture.md#several-apertures-at-once), roadmap 4.7.24).
+- `find_peaks` takes `centroid_func=` and `error=`, and gives a centroid beside each peak ([A
+  centroid beside each peak](docs/reference/photutils-detection.md#a-centroid-beside-each-peak),
+  roadmap 4.7.26).
+- `ApertureStats` leaves out or corrects neighbouring sources' light with `segmentation_image=`,
+  `labels=` and `mask_method=`, chooses apertures with `select_id` and `select_ids`, and gives
+  `to_table`, `bbox` and the cutouts `data_cutout`, `data_sum_cutout` and `error_sum_cutout` with
+  their masks. It runs on every core: 100,000 circles take 0.6 s on 4 cores, where Photutils takes
+  1.1 s ([Crowded fields](docs/reference/photutils-aperture-stats.md#crowded-fields), roadmap
+  4.7.25).
+- `SourceCatalog` gives each source's own apertures, to draw or to measure another image in:
+  `kron_aperture`, `make_kron_apertures`, `make_circular_apertures`, `local_background_aperture`,
+  `plot_kron_apertures` and `plot_circular_apertures`. A Kron aperture is always an ellipse, where
+  Photutils gives a circle for a source below the smallest circular radius ([The sources'
+  apertures](docs/reference/photutils-catalog.md#the-sources-apertures), roadmap 4.7.20).
+- `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` take `grow=`, which clips the neighbours of a
+  clipped value too ([Clipping that
+  grows](docs/reference/astrobaryon-stats.md#clipping-that-grows)), in every part of
+  Photutils-Baryon that takes a clipper. The background and RMS estimators take `axis=`;
+  `Background2D` takes `filter_size=3` and draws its boxes with `plot_meshes`; and `LocalBackground`
+  takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4 cores, where
+  Photutils takes 0.20 s with 4 threads ([Background
+  estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
+- `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
+  on one from `model_shapes` ([The box of each
+  source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the kernels of
+  `astrobaryon.convolution` take `"integrate"`, the model integrated over each pixel, with AstroPy's
+  bits for a smooth model: 1,000 stars in boxes of 25 by 25 take 2.8 s on 4 cores. `Gaussian2D` and
+  `Box2D` have `bounding_box` (roadmap 4.7.28).
+- Polygon apertures from corners in an image or on the sky, `PolygonAperture.from_vertices`, and
+  regular ones, `from_regular_polygon`, with their radii, side and angles; `to_polygon` of circles,
+  ellipses and rectangles; `area_overlap`, the area of an aperture that lies on an image; and
+  `BoundingBox.from_float` ([Photutils' polygon
+  apertures](docs/reference/photutils-polygon-apertures.md), roadmap 4.7.29).
+- `PSFPhotometry` and `IterativePSFPhotometry` take `fitter=LevMarLSQFitter()`, and a star finder of
+  your own, a struct with the trait `PSFFinder`, as `finder=` when they are called. Their
+  `results_to_init_params` can keep the stars without a fit and the stars' numbers, and
+  `results_to_model_params` gives the fitted parameters by the model's names ([A fitter or a finder
+  of your own
+  choice](docs/reference/photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice),
+  roadmap 4.7.30).
+- `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and `IterativePSFPhotometry` take an
+  `NDData` or a `CCDData` and use its own mask, errors and world coordinate system ([Images that
+  carry their own mask and
+  errors](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors)). The
+  `theta` of apertures, regular polygons, elliptical curves of growth and Gaussian PSF models can
+  have a unit, as `theta=30.0 * u.deg` (roadmap 4.7.31).
+- `Background2D` and `LocalBackground` take a function of your own as `bkg_estimator=`, and
+  `Background2D` one for the noise as `bkg_rms_estimator=` ([An estimator of your
+  own](docs/reference/photutils-background.md#an-estimator-of-your-own)). `make_kernel` and
+  `make_wiener_kernel` take one as `window=`, and an operator of your own as `penalty=` ([A window
+  or a penalty of your
+  own](docs/reference/photutils-psf-matching.md#a-window-or-a-penalty-of-your-own), roadmap 4.7.34).
+- `RadialProfile` and the curves of growth are 2.5 times as fast in a large image, with the same
+  results: 300 profiles in a 2048 by 2048 image take 1.7 s, where they took 4.3 s
+  ([Profiles](docs/reference/photutils-profiles.md), roadmap 4.7.58).
+- `centroid_sources(data, 120.0, 88.0)` takes single numbers for the place of one source, as
+  Photutils' does ([reference](docs/reference/photutils-centroids.md#the-centroids), roadmap
+  4.7.67).
+- The arguments that follow one that SciPy, matplotlib, Photutils or ccdproc has and Baryon leaves
+  out are by name only in 72 more functions, so the missing one can be added without breaking a
+  program (roadmap 1.14.55).
+
+### Images, a preview
+
+- **Layers, and GIMP's own files.** [`images.layers`](docs/reference/image-layers.md) keeps pictures
+  apart as a list of `Layer` values with places, masks, groups and opacities. `merge_layers` puts
+  them together, `open_layers` reads the XCF files of GIMP 2.8 to 3.2, and `save_layers` writes one
+  that GIMP opens. Saved channels come back as selections and GIMP's paths as `Path` values, both
+  ways (roadmap 4.8.12, 4.8.18).
+- **Moving pictures and frames.** [`images.transforms`](docs/reference/image-transforms.md) scales,
+  rotates, shears, shifts and tilts a picture or an array in one pass, with linear, cubic, Mitchell
+  and Lanczos kernels: `resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)`. NaN counts
+  as missing, `conserve_flux=True` keeps the sums of stars, and the clamp removes the dark rings
+  round them. `Transform.from_points` finds how two lists of the same places differ, and
+  `match_stars` finds which stars of two frames are the same, however the frames are turned, scaled
+  or mirrored, or says that they do not match. `match_frames` finds the shift between frames of the
+  Moon or a planet, which have no stars ([Line up and stack a night's
+  frames](docs/guide/astronomy-align.md), roadmap 4.8.9, 4.9.9.1, 4.9.9.2).
+- `images.stacking.drizzle` puts shifted frames together on a finer grid without resampling them, by
+  the method of Fruchter and Hook. With `color="R"` it takes raw frames of a colour camera and fills
+  in no colours, which made drawn red stars a fifth narrower. The numbers are those of STScI's
+  `drizzle` ([reference](docs/reference/image-drizzle.md), roadmap 4.9.12).
+- `images.stacking.match_levels` works out the scale, the sky level and the weight of each frame of
+  a stack from its stars, its sky and its noise
+  ([reference](docs/reference/image-stacking.md#frames-that-differ), roadmap 4.9.10.6).
+- `images.stacking` has three more rules for throwing out satellites and cosmic rays:
+  `WinsorizedClip()`, the best choice from 8 frames on, `DriftClip()`, for a sky that brightens or
+  fades through the night, and `LinearFitClip()`, a line through the sorted values
+  ([reference](docs/reference/image-stacking.md#throwing-out-what-is-far-off), roadmap 4.9.10.5).
+- **Stacking frames.** [`images.stacking`](docs/reference/image-stacking.md) makes one deep frame of
+  many aligned ones, and leaves out satellites and cosmic rays: `stack(frames, clip=SigmaClip(3.0))`
+  takes the mean or the median at each pixel, with a weight, a scale and an offset for each frame,
+  and says how many frames each pixel used. Given paths of `.npy` or FITS files, compressed ones
+  too, it reads some rows of each at a time, so 100 frames of 4096 by 4096 stack in 450 MB. The
+  numbers are ccdproc's and AstroPy's to the last bit (roadmap 4.9.10).
+- **Paths and vector layers.** [`images.paths`](docs/reference/image-paths.md) has curves through
+  nodes, drawn step by step, as whole shapes or read from SVG text, that fill, stroke with caps,
+  joins and dashes, or select a part of a picture; an outline of a selection comes back as a path.
+  `images.vectors` keeps a path with its fill and pen to change until it is drawn. Previews, like
+  every module of the image library (roadmap 4.8.14).
+- **Brushes, fills and retouching.** [`images.brushes`](docs/reference/image-brushes.md) paints,
+  erases and smudges along a path or as a pen moves, with round, square, diamond or picture tips
+  that follow pressure, speed, tilt and chance. [`images.fills`](docs/reference/image-fills.md) has
+  gradients, patterns and the bucket, [`images.resources`](docs/reference/image-resources.md) reads
+  GIMP's palettes, gradients, patterns and brushes,
+  [`images.retouch`](docs/reference/image-retouch.md) clones, heals, dodges and burns, and
+  [`images.symmetry`](docs/reference/image-symmetry.md) repeats a path (roadmap 4.8.16, 4.8.17).
+- **Text on pictures.** [`images.fonts`](docs/reference/image-text.md) turns text into a path, in
+  the built-in font or any TrueType or OpenType file, with kerning, ligatures and accents, broken
+  into lines or along a curve. Scripts that need shaping, such as Arabic, are an error for now
+  (roadmap 4.8.15).
+- **Noise, patterns and fractals.** [`images.render`](docs/reference/image-render.md) makes Perlin
+  and simplex noise, cells, checkerboards, grids, ripples and the Mandelbrot and Julia sets;
+  `images.flames` draws fractal flames and ferns, and `images.figures` spirograph curves and mazes
+  as paths (roadmap 4.8.11).
+- **Tone mapping and dithering.** Five more functions of `images.filters`, on [a page of their
+  own](docs/reference/image-range.md): `tone_map` brings a wide range of brightness onto a screen,
+  `stress` and `retinex` open dark and bright parts at once, `color_to_grey` keeps colours apart in
+  grey, and `dither` makes do with few colours (roadmap 4.8.6).
+- **Image filters, layers and selections.** Three more modules, previews too, do the work of GIMP's
+  menus: [`images.filters`](docs/reference/image-filters.md) has 31 colour adjustments, 14 blurs and
+  area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
+  other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md) limits
+  both to a part of a picture. [Coming from GIMP](docs/guide/coming-from-gimp.md) names the call for
+  each menu entry (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG, JPEG
+  and TIFF files and older formats, from BMP to Radiance HDR, with Pillow's names, 16-bit colour
+  included, reads GIF animations and DDS textures, keeps palettes, turns photographs upright, and
+  gives their pixels as arrays: `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`,
+  `paste`, `line`, `rectangle` and `ellipse` give Pillow's pixels, `getchannel` and `putalpha` take
+  and give an alpha, and `Image.save_all` writes animated GIFs. A damaged file is an `OSError` that
+  says what is wrong with it. A program's own `images.byn` must be renamed. The module is a preview,
+  whose names and forms may still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13, 4.8.2.3, 4.8.12.3,
+  4.8.19, 4.8.58).
+- **Pillow's tutorial in Baryon.** `images` has `ImageFilter`, `ImageOps`, `ImageEnhance` and
+  `ImageChops`, [with Pillow's results exactly](docs/reference/image-pillow.md), and `Image` has
+  `new`, `split`, `merge`, `blend`, `point`, `filter`, `histogram`, `getbbox`, `getpixel`,
+  `putpixel` and `format`. `save` takes a format, `resize` a box and `paste` a colour. A module's
+  submodule can be imported by name, `from images import filters` (roadmap 4.8.38, 4.8.39).
+- The simple picture calls take a half to a fifth of the time, with the same pixels: `split`,
+  `merge`, `convert`, `point`, `paste`, flips, and most of `ImageOps` and `ImageChops`. The
+  watershed of `images.analysis` and `photutils.segmentation` takes two thirds (roadmap 4.8.45).
+- `Image.open`, `Image.open_all`, `image.save` and `Image.save_all` take a `Path` as well as text
+  ([Opening a file](docs/reference/images.md#opening-a-file), roadmap 4.8.57).
+- **scikit-image's tutorials in Baryon.** The new module
+  [`images.analysis`](docs/reference/image-analysis.md) finds and measures things in pictures with
+  107 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
+  superpixels, spots, lines, circles, peaks, corners, textures, contours, skeletons and
+  `regionprops`, and `resize`, `rotate`, `warp`, `denoise_tv_chambolle`, `denoise_wavelet`,
+  `denoise_nl_means`, `structural_similarity`, `ransac`, `equalize_adapthist`, `match_histograms`,
+  `reconstruction`, `rolling_ball`, `match_template`, `warp_polar`, `phase_cross_correlation` and
+  `estimate_transform`. A guide, [Coming from scikit-image](docs/guide/coming-from-scikit-image.md),
+  does its tutorials' jobs (roadmap 4.8.42 to 4.8.44, 4.8.46, 4.8.47 and 4.8.49 to 4.8.56). The
+  minimum, maximum and grey morphology of `ndimage` over a footprint that is not a square use every
+  core and take several pixels at a time, with the same results.
 - **More of Pillow in `images`** (preview): `image.reduce(2)`, `Image.composite`,
-  `Image.alpha_composite`, `getextrema`, `getcolors`, `convert("RGB", matrix)`,
-  `rotate(30, fillcolor="white")` and `ImageStat.Stat(image)`, with Pillow's results exactly in 8
-  bits. `line`, `rectangle`, `ellipse` and `paste` take a colour as numbers too, `fill=255` on a grey
-  picture and `fill=(255, 0, 0)` on one in colour
-  ([Pillow's filters and tools](docs/reference/image-pillow.md#measures-of-a-picture)).
+  `Image.alpha_composite`, `getextrema`, `getcolors`, `convert("RGB", matrix)`, `rotate(30,
+  fillcolor="white")` and `ImageStat.Stat(image)`, with Pillow's results exactly in 8 bits. `line`,
+  `rectangle`, `ellipse` and `paste` take a colour as numbers too, `fill=255` on a grey picture and
+  `fill=(255, 0, 0)` on one in colour ([Pillow's filters and
+  tools](docs/reference/image-pillow.md#measures-of-a-picture)).
+- `image.text((x, y), "Tycho", fill="white", font=font, anchor="mm")` writes on a picture, with
+  Pillow's arguments and anchors, and `font.getbbox(text)` gives the box around such text ([Image
+  text](docs/reference/image-text.md#writing-on-a-picture)).
+- `from io import BytesIO`: a file in memory, with Python's names. `image.save(memory,
+  format="JPEG")` writes a picture to it and `Image.open(memory)` reads one
+  ([`io`](docs/reference/python-modules.md#io)).
+- **FITS images coded with `HCOMPRESS_1`** read as AstroPy reads them, and `fits.CompImageHDU(data,
+  compression_type="HCOMPRESS_1")` writes AstroPy's bytes. One that asks to be smoothed on reading
+  is still an error ([Compressed images](docs/reference/fits-compressed.md#compressed-images),
+  roadmap 4.2.5.4).
+
+### Windows and controls, a preview
+
+- **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
+  mouse and the keyboard as a list of events ([reference](docs/reference/window.md), roadmap
+  4.6.6.1). A program's own `window.byn` must be renamed. The module is a preview, which a later
+  release may change.
+- **Buttons, sliders, check boxes and text fields**: the `gui` module puts them in a window, and
+  each call says what the person did, `if ui.button("Reset"):`, by mouse or keyboard
+  ([reference](docs/reference/gui.md), roadmap 4.6.10). A program's own `gui.byn` must be renamed.
+  This module is a preview too.
+- **Large pictures, lists and file dialogs in a window**: `ui.canvas` scrolls and zooms a picture of
+  any size and draws only what shows or changed, `ui.list_box` chooses a row, `ui.column` starts a
+  new column, `gui.open_file` and `gui.save_file` ask for a file, and text shows the accented
+  letters of Europe's Latin alphabets ([reference](docs/reference/gui.md#large-pictures), roadmap
+  4.6.10.2). The example [`photo_editor.byn`](docs/examples/photo_editor.byn) uses them all, with
+  layers and undo.
+
+### Faster loops
+
+- A `prange` loop reads where each shared array lies once, not again for every element: copying 10
+  million elements by position takes 0.061 s on one core where it took 0.097, and 0.016 s on four
+  where it took 0.026. Star finding on a 4096 by 4096 image is 13% faster on one core, and aperture
+  photometry 11%. The results are the same (roadmap 1.13.32).
+- Faster: a loop that takes `exp`, `sin` or `cos` of `f64`s and calls only mathematical functions
+  runs eight iterations at once in a release build, with the same bits and with sums still added in
+  order. On x86-64 with fused multiply-add a loop that does little but `exp` takes 0.4 times as long
+  as in 0.4.2, and one of sines about half. Taking a time series from UTC to TDB and folding it
+  takes 0.76 times as long on one core and 0.79 times on four ([In
+  loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
+- Faster: the body of a `prange` loop gets what a `range` loop does, index checks made once and
+  several iterations at once, since it runs a chunk of iterations instead of one. On one core of a
+  2.3 GHz Xeon a loop of `exp` takes 1.6 nanoseconds a number instead of 5.6, and `2.0 * x[i] + 1.0`
+  0.3 instead of 0.9 ([parallel loops](docs/reference/parallel-loops.md), roadmap 2.20). A body with
+  a long loop in a long loop, such as a stencil's, still runs one iteration, which is faster there
+  (roadmap 2.39).
+- Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
+  checks once before it starts, as other loops do (roadmap 1.13.26).
+- Faster: code that works on two or three numbers at a time, such as the state of a small system of
+  equations. The Lorenz system of `docs/examples` takes 0.58 s for 40 million steps where it took
+  0.70, and `special.jv` 20% less time (roadmap 2.36). `aperture_photometry` of circles takes 25%
+  less on one core (roadmap 2.38).
+- Faster: loops in a function that calls itself and passes its arrays on, such as a solver that
+  halves its range, compute several elements at once. One that solves for 400 columns of 400 rows
+  takes 5.8 ms where it took 19.3 (roadmap 2.34).
+- Faster: a loop that converts floats to an integer type, or integers to a narrower one, `astype`
+  included, converts several elements at once in a release build and checks them after its last one:
+  `f32` to `u8`, `u16` and `i32` takes 0.15 to 0.25 times as long, `f64` to them 0.35 to 0.55 times,
+  and three `f32`s to three arrays of `u8` each time round 0.2 times. A value that does not fit
+  stops the program with the same message at the same line
+  ([Conversions](docs/reference/types.md#conversions), roadmap 2.14).
+- Faster: a loop over the pixels of an image, an array whose last dimension holds two to four
+  channels, that names each channel, `out[y, x, 0]` and so on, in a release build: brightening a
+  `u8` image takes 0.65 times as long, turning one to gray 0.65 times and writing `f32` colors as
+  `u8` half as long (roadmap 2.16).
+- Faster: `u8(int(x[i]))`, an integer conversion of a float narrowed at once, in a loop of a release
+  build: 0.55 times as long for `f64`, what `u8(x[i])` takes. Short loops with several conversions
+  side by side, and loops that write `out[i, first + 1]`, convert several elements at once too
+  (roadmap 2.19).
+- Faster: a loop that takes `exp`, `sin` or `cos` behind a test, calls nothing but mathematical
+  functions and reads no array element but those it tests computes eight elements at a time where
+  they pass, and still nothing where none of the eight does, with the same bits. In random order an
+  `exp` takes 2.6 nanoseconds an element where half pass, 5.7 in 0.5.0, and 2.7 where nearly all do,
+  4.7 in 0.5.0; where one in fifty does, 0.9 instead of 0.7. It needs `clang` 17 or newer ([In
+  loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.30).
+- Faster: a loop that takes its `exp`, `sin` or `cos` through a small function of the program, such
+  as `bell(x[i], center, width)`, computes eight elements at a time as if it held the formula
+  itself, with the same bits: 1.7 nanoseconds an element where it took 5.3 ([In
+  loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.29).
+- Faster: a sine and a cosine, with the same bits. One at a time, a sine or a cosine takes 5.0
+  nanoseconds where it took 7.5, and the two of one angle 7.8 where they took 10.9. In a loop that
+  computes eight at a time, the two take 3.2 where they took 5.2, and 3.4 behind a test, where they
+  took 5.3 when half the elements pass and 10.8 when all do. Where only one element in fifty passes
+  they take 1.3 nanoseconds an element, up from 0.8. The larger ERFA routines take 0.75 to 0.85
+  times as long as before ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.31).
+- Faster: a loop that reads another row of the table it writes, `a[i, j] = 0.3 * a[i, j] + 0.7 * a[i
+  - 1, j]`, computes several elements at once, with the same bits: 0.24 nanoseconds an element where
+  it took 0.43, from about 12 elements a row up ([Vector
+  loops](docs/reference/parallel-loops.md#simd), roadmap 2.21).
+- Faster: `a[i, :] = 0.3 * a[i, :] + 0.7 * a[i - 1, :]` and other statements that store a part of an
+  array from other parts of it write straight into it, where each built its result in a new array
+  first: 0.23 nanoseconds an element where it took 0.68, with rows of 24. Parts that share some
+  elements still go through a new array ([Compound
+  assignment](docs/reference/values-and-references.md#compound-assignment), roadmap 2.23).
+- Faster: a loop that indexes with an offset, `row[c + shift]`, makes its index checks once before
+  it starts too, and so can compute several elements at once: 0.07 s where a loop over 2,048 values
+  took 0.20 s. An index out of range stops the program at the same element as before ([Bounds
+  checks](docs/reference/arrays.md#bounds-checks), roadmap 2.15).
+- Faster: the same for an index with a fixed step. Over 2,048 values, a loop that reads `grid[row *
+  width + i]` takes 0.4 times as long, one that reads `a[n - 1 - i]` half, and one that reads `a[i *
+  step]` two thirds (roadmap 2.17).
+- Faster: the index checks of a nest of loops are made once, before the outermost loop, also for an
+  index with the counter of an inner loop, `out[y, x, color]` or `flat[i * width + j]`. A loop over
+  the pixels and colors of an image made them for every pixel; a Gaussian blur of 24 megapixels
+  takes 0.81 times as long on one core (roadmap 2.22).
+- Faster: a loop of powers, `x ** y` or `math.pow`, runs eight iterations at once in a release
+  build, as one of `exp` does, with the same bits: 7.5 nanoseconds a power instead of 13 to 19 on a
+  2.3 GHz Xeon ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.28).
+- Faster: such a loop computes eight at a time too where the test reads one array and the function
+  takes an element of another, `if u[i] < c: total += exp(-x[i])`. Where half the elements of 6
+  million pass it takes 2.0 nanoseconds an element, where it took 6.3, with the same bits; where one
+  in ten or fewer of a short array does, it can take up to half a nanosecond longer ([In
+  loops](docs/reference/array-functions.md#in-loops), roadmap 2.30).
+- Faster: a loop of `math.atan`, `math.atan2` or `math.hypot` runs eight iterations at once in a
+  release build too, with the same bits: about 4 nanoseconds an arctangent instead of 11 to 13, and
+  1.8 a hypotenuse instead of 6 ([In loops](docs/reference/array-functions.md#in-loops), roadmap
+  1.13.42).
+
+### Builds and tools
+
+- **`baryon run` starts an unchanged program at once**: it keeps the program it built in your cache
+  folder and builds again only when the source, the options, the compiler or the tools it uses have
+  changed. The second run of a small script takes 4 ms where it took 0.15 to 1.2 s. The folder holds
+  at most 512 MB and may be deleted at any time ([The kept
+  program](docs/reference/commands.md#the-kept-program), roadmap 2.40).
+- `baryon run tool -- 1 2` starts the program with the arguments after `--`, which it reads in
+  `sys.argv` ([Arguments for the program](docs/reference/commands.md#arguments-for-the-program),
+  roadmap 1.7.86).
+- Faster: a release build keeps its functions private to the program, which lets the compiler fit
+  each to its calls. `zlib.compress` takes 20% less time at level 6 and 16% less at 9, and a program
+  that uses much of the library is 4 to 5% smaller. Build time is the same ([`baryon
+  build`](docs/reference/commands.md#baryon-build), roadmap 2.25).
+- Release builds of programs that use much of the library take a third of the time on four cores,
+  and run as fast: a program that opens, resizes and saves a picture builds in 8 s where it took 28,
+  one with nine Photutils measurements in 13 s where it took 40, and one with AstroBaryon's
+  coordinates, times and FITS tables in 8 s where it took 20. Results are the same to the bit, and
+  the machine code does not depend on the machine's cores ([`baryon
+  build`](docs/reference/commands.md#baryon-build), roadmap 2.32).
+- **Programs that use a wide union compile faster.** An arm of a `match`, or of a method called on a
+  union, for a struct that the program never makes is left out, with whatever only that arm calls. A
+  program that adds two AstroBaryon models compiled every model there is and now compiles those two:
+  0.21 s instead of 0.40 s, and 0.69 s instead of 2.3 s with `--release` ([Unions of
+  structs](docs/reference/structs.md#unions-of-structs), roadmap 4.2.19.3).
+- `baryon run main.byn` says to name the folder that holds the file, `baryon hello` says to write
+  `baryon run hello`, a command called wrongly shows how to call that command, and `baryon --help`
+  gives each command and option a line ([The `baryon`
+  command](docs/reference/commands.md#exit-status), roadmap 1.7.88).
 - Release builds of programs that use a part of the library, such as tables, take less than half the
   time on four cores: a program that reads, groups and joins tables builds in 2.0 s where it took
   4.6, and the example `find_stars.byn` in 1.9 s where it took 4.0. They run as fast as before
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.44).
-- **Labels of PNG and PDF plots draw the signs of formulas**: `"B (W m⁻²)"`, `"1/√N"`, `"λ (Å)"`
-  and `"iħ ∂ψ/∂t"`, whose signs came out as empty boxes. A PDF file holds only the characters it
-  uses, so a small plot takes 5 KB where it took 46
-  ([PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.16).
-- **`data, header = fits.getdata(path, header=True)`**, the image and the header of its HDU in one
-  line, as in AstroPy. `getheader` read the header apart
-  ([page](docs/reference/data-files.md#fits-files), roadmap 4.2.5.10).
-- `image.text((x, y), "Tycho", fill="white", font=font, anchor="mm")` writes on a picture, with
-  Pillow's arguments and anchors, and `font.getbbox(text)` gives the box around such text
-  ([Image text](docs/reference/image-text.md#writing-on-a-picture)).
-- **`defaultdict[str, list[int]](list)`** with its types written in the call, and
-  `defaultdict(set)`; before, the first passed `baryon check` and stopped at the build. The
-  errors for `d.setdefault(k, []).append(x)` and `" ".join("ABC")` say what to write, and
-  `datetime.fromisoformat` takes a sixth of the time, less than Python's (roadmap 1.7.141 and
-  1.7.145).
-- **`argparse.parse_args(Options, args)`** reads a list of arguments instead of the command line, as
-  Python's does, so a tool can have several commands
-  ([Command-line tools](docs/reference/command-line-tools.md), roadmap 1.7.142).
-- `stats.histogram` takes NumPy's `range=`, `density=True`, `weights=` and edges as `bins`, and
-  `integrate.trapezoid` a matrix with `axis=`
-  ([reference](docs/reference/statistics.md#histogram), roadmap 3.23.5).
-- **Special functions take arrays**, as SciPy's: `j1(x)`, `gammaln(x)`, `jv(2, x)` and 130 more,
-  element by element and with no array in between
-  ([reference](docs/reference/special-functions.md), roadmap 3.18.13).
-- **`linalg.solve_banded`**, for matrices of a few diagonals, real or complex, as a step of the heat
-  or the Schrödinger equation needs: three diagonals take half of SciPy's time, eleven about 1.6
-  times it; **`linalg.eigh_tridiagonal`**, all states of a Hamiltonian on a grid or the lowest few
-  with `select="i"`; and **`linalg.eigh(K, M)`**, the
-  frequencies and shapes of vibrating masses
-  ([reference](docs/reference/banded-matrices.md), roadmap 3.10.20).
-- **Positions and angles from a table's columns of text**, as in AstroPy: `SkyCoord(stars.ra,
-  stars.dec, unit=(u.hourangle, u.deg))`, and `Angle`, `Longitude` and `Latitude` of a column. They
-  took lists of texts only
-  ([Arrays of positions](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.18.63).
-- The error for a list, tuple, `dict` or `set` at the top of a file writes the function that takes its
-  place, with its type (roadmap 1.7.143).
-- `from io import BytesIO`: a file in memory, with Python's names. `image.save(memory, format="JPEG")`
-  writes a picture to it and `Image.open(memory)` reads one
-  ([`io`](docs/reference/python-modules.md#io)).
-- `groupby` and `merge` by several columns, by text or by floats, and outer joins, no longer sort the
-  rows, and give the same results. On one core a million rows add up by two texts in 42 ms, from 401
-  in 0.5.0, by an integer and a text in 28 ms, from 283, and join on a text in 32 ms, from 401;
-  four cores halve most of that. `drop_duplicates`, `value_counts`, `unique` and `nunique` are
-  faster on such columns too (roadmap 3.13.45).
-- pandas's methods that walk down a column, on any array of numbers and on a column that may hold
-  `None`: `a.rolling(7).mean()`, and `sum`, `min`, `max`, `median`, `std`, `var` and `count` with
-  `min_periods` and `center`; `shift`, `diff`, `pct_change`, `rank`, `median`, `quantile`, `cummax`,
-  `cummin`, `ffill`, `bfill`, `interpolate`, `between`, `abs` and `tolist`. Inside each group,
-  `df.groupby("key")["a"].transform("sum")`, `cumsum`, `shift`, `rank` and the rest, and
-  `df.groupby("key").cumcount()`, give a column for `df.assign`
-  ([Windows, ranks and steps of a column](docs/reference/column-methods.md), roadmap 3.13.46).
-- **`ax.annotate` labels a point with an arrow**, and `bbox=` puts a text in a box, with matplotlib's
-  styles: `ax.annotate("peak", (3, 2), (6, 4), arrowprops=plt.FancyArrowPatch("->"))`. A dict,
-  matplotlib's form, is an error that writes its keys the new way. A `"\n"` in `ax.text` starts a
-  new line, where it drew an empty box
-  ([Text with an arrow or a box](docs/reference/plot-annotations.md), roadmap 3.15.17).
-- pandas's short forms: `df.nlargest(3, "price")` and `nsmallest`, `df.duplicated("symbol")`,
-  `df["symbol"].value_counts()`, `reset_index(drop=True)` and `reset_index(name="n")` after a
-  grouping, `a.idxmax()`, `a.idxmin()`, `a.corr(b)`, `(a > 1.0).mean()`, `a.clip(lower=0.0)`,
-  `to_csv(path, index=False)`, `ax.bar` with a column of names, and `concat` of a list the program
-  made, `concat([read(path) for path in paths])`
-  ([pandas's short forms](docs/reference/dataframe-operations.md#pandass-short-forms), roadmap
-  3.13.47).
-- About 35 more pandas and NumPy names say what to write here when a program uses them, among them
-  `to_datetime`, `cut`, `map` with a dict, `maximum`, `groupby(...).apply`, and masks joined with
-  `and` in place of `&`. A cell such as `n/a` in a column of numbers names `na_values=`, which
-  reads it as missing (roadmap 3.13.47).
-- **`linalg.lstsq`**, the least squares fit of any sum of curves, with **`linalg.pinv`** and
-  **`linalg.matrix_rank`**
-  ([reference](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
-  roadmap 3.10.21).
-- How a linear system answers, in `signal`: `TransferFunction` with `step`, `impulse`, `lsim`,
-  `bode` and `freqresp`, as in `scipy.signal`; and `linalg.expm`, the exponential of a matrix
-  ([reference](docs/reference/linear-systems.md), roadmap 3.36.7).
+
+### Guides and errors
+
+- The error for a form the compiler cannot build yet says so in plain words, `the compiler cannot
+  handle ... yet`, and that it is a gap in the compiler, not a mistake in the program. It named
+  "lowering", "the LLVM backend" and a roadmap number (roadmap 0.8.31,
+  [#2968](https://github.com/Baryon-Lang/Baryon/pull/2968)).
+- The errors about who owns a value say why, and show the program's own line corrected: `a value has
+  one owner, so once it is moved ...; move a copy: nights.append(stars.copy())`. So do those for a
+  parameter that is only read, a list changed in its own loop, a kept slice, a sum started at `0`
+  and a list filled in a parallel loop. [Coming from Python](docs/guide/coming-from-python.md) shows
+  the ten that come first (roadmap 0.8.36,
+  [#2995](https://github.com/Baryon-Lang/Baryon/pull/2995)).
+- Quotes and dashes copied from a web page or a word processor, a program saved as rich text, and a
+  file called `main.byn.txt` get an error that says what they are and what to do. `baryon run
+  --help` explains `baryon run` (roadmap 0.8.38,
+  [#3065](https://github.com/Baryon-Lang/Baryon/pull/3065)).
+- **An error that nobody catches names the lines it came through**, as Python's traceback does, down
+  to the first `raise`. Before, the program printed only `error: ValueError: ...` and left you to
+  find the place. `baryon run` and `baryon test` do this; a program built with `--release` runs the
+  same code as before and prints the error alone ([Errors](docs/reference/errors.md#main); roadmap
+  0.8.37, [#3022](https://github.com/Baryon-Lang/Baryon/pull/3022)).
+- [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
+  know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
+  against what was drawn, with the Photutils program that prints the same lines (roadmap 4.7.40).
+- A slice, `+` or `*` of a list of structs, arrays or lists is a compile error that shows the copies
+  to write, such as `[stars[i].copy() for i in range(1, len(stars))]`, where the build stopped with
+  "not lowered yet" ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.83).
+- **A Python name Baryon does without says what to use**: `import numpy`, `pandas`, `scipy`,
+  `matplotlib`, `astropy` and fourteen more modules, built-ins such as `isinstance` and
+  `FileNotFoundError`, and calls such as `random.random()` and `plt.xlabel()`
+  ([reference](docs/reference/differences-from-python.md#names-that-look-like-pythons-modules),
+  roadmap 1.7.89).
+- **Type errors show the line that works**, with the program's own names: a list where an array is
+  needed (`Array(x)`), a row of a grid (`a[0, :]`), a shape (`Array.zeros((20, 30))`), a new column
+  (`df.assign(snr=...)`) and text joined to a number. Every unhandled error of a function names one
+  `Raises` that covers them all, and a call that none of many overloads takes says which argument is
+  wrong instead of listing 8,000 characters of signatures (roadmap 1.7.90).
+- [A Photutils script in Baryon](docs/guide/photutils-stars.md), two guide pages: six whole
+  Photutils programs, for [stars](docs/guide/photutils-stars.md) and
+  [galaxies](docs/guide/photutils-galaxies.md), each beside its Baryon version that prints the same
+  lines, with a table of what has to change (roadmap 4.7.55).
+- Some 150 names of NumPy and pandas that Baryon writes another way are answered with what to write:
+  `Array.square(a)` with `a ** 2`, `a.tolist()` with `[x for x in a]`, `df.iloc` with `df[1:3]`, and
+  `np.zeros(3)` with `Array.zeros(3)`. `df * 2.0`, `df > 1.0` and `df["a"] = 5.0` are errors that
+  show the form for one column ([Coming from NumPy](docs/guide/numpy.md#5-coming), roadmap 1.7.99).
+- A guide page sets [NumPy's and pandas's beginner guides](docs/guide/beginner-guides.md) beside
+  Baryon, line by line, with what differs (roadmap 0.8.26).
+- `"{:.2f}".format(x)` and `frozenset(names)`, which Baryon does not have, are errors that show what
+  to write instead: an f-string, and a `set` (roadmap 1.7.106).
+- A guide, [Coming from Pillow](docs/guide/coming-from-pillow.md), and errors that say what to write
+  for some 50 names of Pillow's that `images` does another way, such as `Image.Transpose` and
+  `ImageDraw`. `Image.open_all` lists every picture of an animation or a TIFF file (roadmap 4.8.40,
+  4.8.41).
+- [Baryon Basics](docs/guide/basics/README.md), a book for people who have never programmed: 21
+  chapters from the first program to a simulation of the planets, each with recipes, and with boxes
+  that compare Baryon with Python, and with Rust where a program's memory is the subject. Every
+  program in it is run in CI.
+- A guide page goes through [pandas's ten getting started tutorials](docs/guide/pandas-tutorials.md)
+  line by line. An array with missing values given to a function of plain arrays, such as a plot, is
+  an error that says how to fill it, `column.fillna(nan)`, or leave them out (roadmap 3.13.39).
+- A guide page on [sharing a program you built](docs/guide/sharing-programs.md): which notices to
+  put beside it. Releases up to 0.5.0 left out MINPACK's notice, which `curve_fit` and
+  `least_squares` need; `THIRD-PARTY-NOTICES.md` now has it (roadmap 0.8.28).
+- The errors for the lines of NumPy's quickstart that are written another way show that way: `a[:,
+  j]` and `a[i, j]` with arrays of positions, `c[1, ...]`, `Array(1, 2, 3)`, `Array.fromfunction`,
+  `Array.ix_`, `newaxis`, `a.resize`, `a.view`, `id` and `exp` of complex numbers
+  ([Coming](docs/guide/numpy.md#5-coming), roadmap 1.14.36).
+- A guide page sets each line of NumPy's quickstart beside what you write in Baryon ([NumPy's
+  quickstart, line by line](docs/guide/numpy-quickstart.md), roadmap 0.8.29).
+- `raise ValueError`, the class alone, raises the error built with no arguments, and the built-in
+  errors that hold a message may leave it out
+  ([Errors](docs/reference/errors.md#functions-that-can-fail), roadmap 1.7.121.3).
+- [Choosing how to measure](docs/guide/astronomy-choices.md), a guide page: which point a coordinate
+  names, one sky or a map, five ways to centre a star, widths, matching images of different
+  sharpness, grouping stars, and speed, each program beside its Photutils version. A curve of growth
+  can be read at one size, `growth.calc_radius_at_ee(0.5)` (roadmap 4.7.33).
+- `/` on a value of a type parameter bound by `Number` is an error that names the bound to write,
+  `[T: Float]`, since the quotient of two whole numbers is no `T`. A function that divides complex
+  numbers names their type instead of `T`, `def ratio(a: complex, b: complex) -> complex:`, or
+  multiplies by the inverse, `a * b ** -1`, whose last digits can differ ([What a bound
+  allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
+- **Every unit name is on a page**, [the names of AstroPy's
+  units](docs/reference/astrobaryon-units-names.md), with the prefixes each takes. The daily values
+  of an `IERS_A` table, `ut1_utc_values`, `pm_x` and `pm_y`, and `MJD_ZERO` are private:
+  `table.ut1_utc(...)` and `table.pm_xy(...)` give them (roadmap 4.2.19.19).
+- **A frame class given a position says what to write**: `ICRS(ra=ra, dec=dec)`, which AstroPy
+  takes, was refused for having no parameter `ra`. The error now writes the line that holds the
+  position, `SkyCoord(ra=ra, dec=dec, frame="icrs")`, from the program's own arguments (roadmap
+  4.2.18.37).
+- Errors for lines that Python takes and Baryon does not, such as `if items:`, `a or b`, `[1, "a"]`,
+  `zip(*rows)`, `dict(a=1)` and `@dataclass`, show what to write instead (roadmap 1.7.121.9).
+- Errors that say what to write in a script moved from AstroPy and matplotlib. An error nothing
+  handles names the import it needs, ``write `from astrobaryon.wcs import NoConvergence` ``, where
+  it said "from the module that raises it"; `lw=`, `ls=`, `c=` and `ms=` are answered with the full
+  name, and `plt.figure`, `ax.colorbar(picture)`, `t.write(...)`, `t.colnames`, `QTable`, `Time(...,
+  location=...)` and an `Array[i64, 2]` given for an `Array[f64, 2]` with the line that works
+  (roadmap 4.2.19.32).
+- [Coming from Python](docs/guide/coming-from-python.md), a guide page in the order of Python's
+  official tutorial: each program in Python and in Baryon, printing the same, and what had to change
+  (roadmap 0.8.27, 1.7.121, [#2859](https://github.com/Baryon-Lang/Baryon/pull/2859)).
+- An error for a NumPy name without its import says where that name lives: `np.isnan(a)` shows `from
+  math import isnan`, `np.sum(a)` shows `a.sum(...)`, and `sqrt` or `stats` alone shows its import.
+  `a.ravel()` shows `a.flatten()`, which takes a parameter too, and `Array.mgrid[...]` shows
+  `Array.indices` (roadmap 1.14.46).
+- [Ten everyday astronomy programs](docs/guide/astronomy-examples.md), a guide page of short jobs,
+  each beside its AstroPy version: a night's frames calibrated and stacked, a varying star, a
+  catalog match, an observing plan, a color-magnitude diagram, a color picture, a fitted line, a
+  folded period, a table with units and a cutout (roadmap 4.2.19.36).
+- Errors a beginner in astronomy meets first say what to do. A missing file is followed by the
+  folder it was looked for in, or the folder of its path that is not there; `fits.writeto` over an
+  image gives AstroPy's message, with `overwrite=True`; a column a CSV file lacks is answered with
+  those it has; `separation < 5.0`, `start + 5.0`, `BlackBody(temperature=5000.0)` and a plot of
+  quantities with the unit or the `.value` to write; `u.parsecs` with `u.parsec`; `Planck18.age(z)`
+  with `Planck18().age(z)`; and `@dataclass` with `Struct` (roadmap 4.2.19.37).
+- **A Photutils script with older names is told the newer ones**: the error for `xcentroid`,
+  `npixels`, `nlabels`, `brightest`, `localbkg_width` and the like says `x_centroid` and `n_pixels`,
+  on a class, in a table and in a call. `progress_bar=` and `do_photometry` have a note too
+  ([page](docs/reference/photutils-coverage.md), roadmap 4.7.70).
+- Some 130 names of SciPy that are not in Baryon say what to write instead: `fmin` is `minimize(f,
+  x0, method="Nelder-Mead").x`, `Bounds` a tuple of two arrays, `ShortTimeFFT` is `stft`, and
+  `options={...}` arguments of their own (roadmap 3.20.16).
+- An error for a call that no overload takes says how to convert the argument that does not fit:
+  `median([1.0, 2.0])` is told to write `Array([1.0, 2.0])`, and `ax.errorbar(counts, y)` to write
+  `counts.astype(f64)`, where a long list of overloads was printed. A function of one number given
+  an array says what to do as well (roadmap 4.2.19.38).
+- The error for a list, tuple, `dict` or `set` at the top of a file writes the function that takes
+  its place, with its type (roadmap 1.7.143).
 - A guide page sets [SciPy's user guide](docs/guide/scipy-guide.md) beside Baryon, line by line:
   integration, optimization, interpolation, Fourier transforms, filters, spatial data, statistics,
   images and linear algebra, with what differs (roadmap 0.8.34).
-- **Complex numbers on a GPU** (roadmap 4.5.2): as elements of a `DeviceArray` and in the loops
-  over it, where `+`, `-`, `*`, `/` and `==` give the processor's bits.
-- **Plots look as journals ask**: `ax.tick_params(direction="in", top=True, right=True)`,
-  `ax.minorticks_on()`, `fig.subplots_adjust(hspace=0)`, `ax.legend(frameon=False, fontsize=8)`,
-  `ax.hist(x, histtype="step")`, bars with an `edgecolor`, `ax.text(..., rotation=90)`, star markers
-  `"*"`, and contour `levels` in a list, for `X` and `Y` from `Array.meshgrid` and for `Z` alone too
-  ([Laying plots out](docs/reference/plot-layout.md#ticks), roadmap 3.15.18).
-- `Array.zeros` of less than 2.5 MiB writes its zeros at once again, so that the threads of a `prange`
-  loop do not wait for each other to get its pages: finding and measuring the sources of a 512 by
-  512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
-- Faster on Linux: loops that make arrays of 32 KiB to 2.5 MiB on each pass. A new array gets the
-  memory of a freed one, where the system often had to find and clear its pages again.
-  `b = a + 1.0`, `c = b * a` and `d = c - b` together take 0.4 of the time for 100 by 100 numbers, a
-  third for 300 by 300 and two thirds for 500 by 500, and a list that grows to 200,000 numbers takes
-  a third. Memory that no array uses goes back to the system when arrays take 64 MiB less than they
-  once did ([Layout](docs/reference/arrays.md#layout), roadmap 2.51).
-- **Short `prange` loops, and library calls on small inputs, no longer pay for waking the other
-  cores.** A loop that took one core less than 20 microseconds starts on one core the next time,
-  and a loop that had only tiny iterations hands them out several at a time. On four cores `label` of a
-  32 by 32 image takes 7 microseconds where it took 51, `fft2` of it 10 where it took 36, and 1,000
-  square roots in a `prange` 5 where they took 116, and `affine_transform` of 256 by 256 pixels always
-  2.5 ms where it took 2.5 or 4.1. Results are the same
-  ([reference](docs/reference/parallel-loops.md#prange), roadmap 2.48).
-- `image.arc`, `image.chord`, `image.pieslice` and `image.polygon`, which cover the same pixels as
-  Pillow's `ImageDraw` and take the same colours as `ellipse`. Angles are in degrees, clockwise
-  from the right (roadmap 4.8.62).
-- `levels(photo, gamma=1.2, channel="B")` and `curves(photo, points, channel="B")` change one
-  channel; `selection.bounds()` gives the box that `image.crop` takes; and `Selection.rectangle`
-  and `ellipse` take whole numbers from variables, as in `(60, 20, photo.width - 60, 300)` (roadmap 4.8.63).
-- **Logarithmic colors, and markers with their own sizes and edges**: `norm="log"` in `imshow`,
-  `pcolormesh`, `hist2d` and `scatter`, with the values on the colorbar;
-  `ax.scatter(x, y, s=areas, edgecolors="k", facecolors="none")`. `WCSAxes.scatter_coord` takes the
-  edges too, for a ring on a finder chart. The colorbar of an image drawn with `imshow_norm` shows
-  the image's values, where it showed 0 to 1. A plain `scatter` marker's edge is 1 point wide, as
-  matplotlib's is, where it was 1.5
-  ([Logarithmic colors](docs/reference/plot-fields.md#logarithmic-colors),
-  [Sizes and edges](docs/reference/plotting.md#sizes-and-edges), roadmap 3.15.19).
-- Faster: `df.to_parquet` works on every core and writes the same file. A million orders of eight
-  columns take 0.20 s where they took 0.40 ([Cost](docs/reference/parquet-files.md#cost), roadmap
-  3.14.9).
-- Release builds of small programs with tables or FITS files take less time on four cores, and the
-  programs run as fast as before: one that prints a CSV file builds in 0.6 s where it took 1.4, one
-  that groups it in 1.5 s where it took 3.5, and one that prints a FITS header in 0.9 s where it took
-  2.6
-  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.53).
-- Faster: `DataFrame.read_parquet` reads the columns at once, each on a core of its own. A million
-  orders of eight columns are read in 0.040 s on 4 cores where they took 0.110. It needs room for
-  one more column on each core besides the frame, where it needed one in all
-  ([Cost](docs/reference/parquet-files.md#cost), roadmap 3.14.10).
-- `Array([1, 2.5])` holds floats, as in NumPy: a whole number written before a float used to be an
-  error, though `Array([2.5, 1])` worked. Rows mix too, `Array([[1, 2.5], [3, 4]])`. A whole number
-  that no `f64` holds exactly stays an error there, and so does a plain list `[1, 2.5]`
-  ([From nested lists](docs/reference/arrays.md#from-nested-lists), roadmap 1.14.59).
 - The errors that a program written for 0.5.0 meets show the line to write now: `stars.each()` for
   positions that were a list, `str(t.datetime)` for a time that was text, `leap_second_strict=` for
   the choice that `to_datetime` took first, `.value` for a quantity in a list of numbers, and
-  `DataFrame[ApertureRow]` for `PhotometryTable` (roadmap 0.8.41, [#3128](https://github.com/Baryon-Lang/Baryon/pull/3128)).
-- The [install page](docs/guide/install.md) covers Red Hat Enterprise Linux 9 and its relatives, on
-  which the download runs too, and says what to do on an older Linux or an ARM processor (roadmap
-  0.8.41, [#3128](https://github.com/Baryon-Lang/Baryon/pull/3128)).
-- **`curve_fit` takes SciPy's models**, `def decay(t, A, tau)` with one number for each parameter,
-  up to six of them, with or without `bounds=`, and `p0` may be left out or a list, `p0=[10, 2, 0]`
-  ([reference](docs/reference/optimize.md#fitting-curves), decision 0071, roadmaps 3.20.18 and
-  3.20.20).
-- `Table.read` and `Table.write` of `astrobaryon.table` take plain CSV files, by the ending `.csv` or
-  `format="csv"`, and `Table.info` says what is in one. A CSV file holds no units, so a column with
-  a unit, times or positions is an error that names it, where AstroPy drops the unit without a word
-  ([reference](docs/reference/astrobaryon-table.md#plain-csv-files), roadmap 4.2.6.22).
-- **The `constants` module**: the 155 numbers of `scipy.constants` as plain `f64`s, from `h`, `c`, `k`
-  and `m_e` to `eV` and `light_year`. A program's own `constants.byn` wins over it, and
-  `baryon check` notes that the library has one too ([reference](docs/reference/constants.md),
-  roadmap 3.36.6).
+  `DataFrame[ApertureRow]` for `PhotometryTable` (roadmap 0.8.41,
+  [#3128](https://github.com/Baryon-Lang/Baryon/pull/3128)).
 - An argument passed by position that is by name only gets an error that shows the same call with
   the name put in: write `stats.sem(a, ddof=0)` (roadmap 1.14.54).
-- The arguments that follow one that SciPy, matplotlib, Photutils or ccdproc has and Baryon leaves
-  out are by name only in 72 more functions, so the missing one can be added without breaking a
-  program (roadmap 1.14.55).
-- An array of rank 2 or more unpacks into its rows, `first, second = grid`, and into its columns
-  with `x, y = grid.T`. Each name gets a copy ([Arrays](docs/reference/arrays.md)). So
-  `t, v = Array.loadtxt(path, unpack=True)` gives each name a column of the file, as in NumPy
-  (roadmap 1.14.49).
-- **FITS images coded with `HCOMPRESS_1`** read as AstroPy reads them, and
-  `fits.CompImageHDU(data, compression_type="HCOMPRESS_1")` writes AstroPy's bytes. One that asks
-  to be smoothed on reading is still an error
-  ([Compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.4).
-- A call in SciPy's own order, `ndimage.map_coordinates(image, places, None, 3)`, is told which
-  arguments go by name, and `ax.scatter(x, y, c="crimson")` is told to write `color="crimson"`
-  (roadmap 1.7.150).
-- `Array.zeros` of more than 32 MiB whose size 1 MiB divides, as one of 4096 by 4096 numbers, has
-  its memory cleared when it is made, on every core, so that a `prange` loop that adds into it,
-  `result[i, j] += x`, does not wait for the system: 0.020 s on four cores, 0.042 in 0.5.0
-  ([Layout](docs/reference/arrays.md#layout), roadmap 2.58).
-- Smaller arrays from `Array.zeros` too, of 2.5 MiB or more: the first `prange` loop that adds into
-  one takes 0.5 ms for 640 by 640 numbers on four cores, 0.8 in 0.5.0, and 4.9 for 2048 by 2048, 8.9
-  in 0.5.0. The same holds on a Linux that is set to give no large pages (roadmap 2.59).
-- `a.copy()` of more than about 100 MB, as of an 8192 by 8192 array of `f64`, is as fast as in
-  0.5.0: 0.15 s where it took 0.22 since that change (roadmap 2.60).
 
-### Fixed
+### Known issues
 
-- A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
-  with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
-  ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
-- A list that holds only `None`, `[None, None]`, builds and prints, as does a struct, a tuple or a
-  dict whose type argument is `None`; the build stopped inside the compiler
-  ([#2286](https://github.com/Baryon-Lang/Baryon/issues/2286), found by Neon, roadmap 1.9.1434).
-- `d.get(k)`, `d.get(k, default)` and `d.setdefault(k, default)` work on a dict whose values may be
-  `None`, such as `dict[str, i64 | None]`. A `None` in the dict is found, and is not the default
-  ([#2287](https://github.com/Baryon-Lang/Baryon/issues/2287), found by Neon, roadmap 1.9.1433).
-- `baryon check` names the mistake when a type, a built-in function or a module stands where a value
-  goes, as in `half(i64)`; only the build stopped, with an error about itself
-  ([#2295](https://github.com/Baryon-Lang/Baryon/issues/2295), found by Claude, roadmap 1.9.2146).
-- `baryon check` refuses an attribute that a list, a dict, a function or a class does not have, as
-  `xs.shape` of a list, and a field read off its class, `Gate.n`
-  ([#2337](https://github.com/Baryon-Lang/Baryon/issues/2337), found by Neon, roadmap 1.9.1438).
-- Two enum members with the same value are an error too when one is written with a shift or a bit
-  operator, as `BOTH = READ | WRITE` beside `ALL = 3`, as a tuple, or as a text with an escape
-  ([#2356](https://github.com/Baryon-Lang/Baryon/issues/2356), found by Claude, roadmap 1.9.2157).
-- An `"error"` filter that the body of a `prange` loop sets stops the program also when a `prange`
-  loop of one step calls the function with that loop; an equal warning shown before hid it
-  ([#2350](https://github.com/Baryon-Lang/Baryon/issues/2350), found by Claude, roadmap 1.9.2155).
-- `linalg.eig` keeps the digits of an eigenvector for far more matrices that mix entries near 1 with
-  ones near 1e-160 or subnormal ones, where it could be wrong in every digit, or NaN; what is left
-  fails about as often as in NumPy. `eig` and `eigvals` now set aside rows and columns of zeros as
-  LAPACK does, so the eigenvalues of a triangular or sparse matrix can come in another order than
-  before, more often NumPy's ([#2171](https://github.com/Baryon-Lang/Baryon/issues/2171), found by
-  Neon, roadmap 1.9.1427).
-- `special.sph_harm_y` gives the right sign for an odd order when the polar angle is below 0 or past
-  π ([#2377](https://github.com/Baryon-Lang/Baryon/issues/2377), found by Neon, roadmap 1.9.1439).
-- `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
-  which builds; only the build stopped (roadmap 1.7.32).
-- A FITS header that holds a character past ASCII, such as `é` in a comment, reads with a `?` for each
-  of its bytes, as in AstroPy. A table's header stopped the program with an index out of range, and
-  `fits.getheader` kept the character and then could not read the card's value (issue #2464,
-  roadmap 1.9.2190).
-- Two functions of a class without `self` may share a name when only their first parameter differs,
-  `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
-  ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
-  [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
-- Fixed: two functions of a class, which take no `self`, may share a name when only their first
-  parameter's type differs, as `Image.make` for an `Array[u8, 3]` and for an `Array[u16, 3]`
-  ([#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), roadmap 1.9.2121).
-- Fixed: `special.struve` below its order from about 700 and `special.modstruve` from about 1,600
-  gave 0 or NaN where the value fits an `f64`. Both are now right to orders in the thousands, and
-  `struve` no longer takes seconds at a huge order
-  ([#2315](https://github.com/Baryon-Lang/Baryon/issues/2315), found by Claude, roadmap
-  1.9.2150).
-- A `Final` constant may be computed from those of `math`: with `from math import pi`,
-  `G: Final = 4.0 * pi * pi` is a number in every use, and so is one built with `math.sqrt`
-  ([Constants](docs/reference/types.md#constants)). Before, the line was accepted and each use but
-  `print(G)` stopped the build. Another function of `math`, or `math.sin` without a call, is now
-  an error at the constant instead of at its first use.
-- `math.trunc(x)` in a generic function, where `x` has a `Float` type parameter's type, builds.
-  Before, the build stopped with "clang could not compile the program".
-- A library function with several definitions converts a quantity given in another unit of the kind
-  its parameter names, as other functions do: `search_around_sky(a, b, 10.0 * u.arcsec)` was refused
-  ([#2461](https://github.com/Baryon-Lang/Baryon/issues/2461), roadmap 4.2.18.2).
-- Repeating a list or a text more often than memory holds, `[0.0] * 10**15`, stops the program at
-  once with `out of memory`, where it first filled the memory, and an empty list repeats at once
-  ([Lists](docs/reference/collection-types.md#lists), issue #2524, roadmap 1.9.1441).
-- `Image.rectangle` and `Image.ellipse` with a `fill` and a wrong `outline` raise before they draw, so
-  the picture stays as it was ([Drawing](docs/reference/images.md), issue #2542, roadmap 1.9.1444).
-- `re` refuses the flags that Python refuses, `re.A | re.U` and the flag 4, given with the pattern or
-  written in it, `(?u)` ([Regular expressions](docs/reference/regular-expressions.md), issue #2527,
-  roadmap 1.9.1443).
-- `star in stars`, `stars.count(star)`, `index`, `remove` and `==` on lists and tuples of structs
-  call the struct's `__eq__`, in Python's order; the check passed them and the build stopped. For
-  items no comparison is built for, and for a slice `stars[0:1] = more` of structs that move, the
-  check now says so ([Comparing tuples and
-  lists](docs/reference/collection-types.md#comparing-tuples-and-lists), issue #2525, roadmap
-  1.9.1442).
-- A whole number fits an `f64 | None` parameter of an overloaded function or method,
-  `ax.imshow(z, vmin=-1)`, as it does where there is one definition ([#2578](https://github.com/Baryon-Lang/Baryon/issues/2578)).
-- `d.update(other)` takes dicts of lists, structs and any other value with a copy. `d | e`, `==` of
-  optional structs without an `__eq__`, `len` of a function or of one number with a unit, `sum` of
-  complex numbers and `Fixed([1.0, 2.0])` are errors of the check, which says what to write; each
-  passed it and stopped the build
-  ([#2582](https://github.com/Baryon-Lang/Baryon/issues/2582), found by Claude, roadmap 1.9.2164).
-- `abs` of an array of complex numbers gives the array of their sizes, as in `abs(fft(x))`; it did
-  not build ([#2588](https://github.com/Baryon-Lang/Baryon/issues/2588), found by Claude,
-  roadmap 1.9.2165).
-- `a.min()` and `a.max()` of an array of complex numbers are errors when the program is checked, as
-  `min(z, w)` is; they stopped the build (roadmap 1.7.32).
-- A release build's panic could print no backtrace, or miss a caller, when the compiler joined two
-  checks or two calls into one. The check that failed now always has its line, and a caller whose
-  line is lost is listed at an unknown line
-  ([The backtrace](docs/reference/errors.md#the-backtrace), issue #2531, roadmap 1.9.2161).
-- A bare `return` in a function that gives a union with `None`, such as `Cat | Dog | None`, gives
-  `None`. It left the value unwritten, so the caller could take it for a `Cat` (roadmap 1.7.96;
-  0.5.0 has it).
-- A format specification a float does not take, written on a quantity, is a compile error, as on a
-  float. `f"{q:latex}"` built and then read memory nothing had written, and `f"{q:.2x}"` printed the
-  number as if the specification were not there. A specification on a unit, a text array, an array
-  with missing values or a data frame is a compile error too, as is a unit given to a generic
-  function that prints its argument, which wrote `1.0`
-  ([#2671](https://github.com/Baryon-Lang/Baryon/issues/2671), found by Claude, roadmap 1.9.2176).
-- A percentage too large for an `f64`, with grouping and zeros, as in `f"{1.7e308:023_.1%}"`, pads
-  `inf%` with plain zeros, as Python does (roadmap 1.13.40).
-- A `Fixed` array of thousands of numbers builds in a fraction of a second. The time and memory of
-  a build grew with the square of the length: `Fixed[f64, (8000,)]` took more than a minute, and
-  200,000 numbers more memory than most machines have. An array of up to 256 numbers builds as
-  before ([#2708](https://github.com/Baryon-Lang/Baryon/issues/2708), found by Claude, roadmap
-  1.9.2167).
-- A release build of a program that uses `LombScargle` with an error for each measurement works with
-  Ubuntu's `clang` 15, which crashed on it. `baryon build` compiles a file that `clang` 15 or 16
-  fails on a second time, without the pass at fault. The results are the same to the bit
-  ([#2586](https://github.com/Baryon-Lang/Baryon/issues/2586), found by Neon, roadmap 1.9.1446).
-- `WCS(header)` reads celestial axes in arcseconds, arcminutes, milliarcseconds, radians or turns in
-  degrees, as AstroPy does. Before, `w.pixel_scale_matrix`, `proj_plane_pixel_scales(w)` and
-  `w.wcs.cdelt` were in the header's unit, 3,600 times AstroPy's for arcseconds, and mapping a
-  point raised. A program that divided by 3,600 itself no longer should. A celestial axis in a
-  unit that is not an angle now raises `ValueError` when the header is read
-  ([#2788](https://github.com/Baryon-Lang/Baryon/issues/2788), found by Claude, roadmap
-  4.2.19.25).
-- A sum of quantities in two units, inside an expression that calls a function, converts its right
-  side once: `(heights() + 3.0 * u.km) / second()` multiplied it by 1000 twice
-  ([#2800](https://github.com/Baryon-Lang/Baryon/issues/2800), found by Claude, roadmap 1.9.2192).
-- A `WCS` made from a header whose `DATE-OBS` has no seconds, `2026-01-10 03:04`, or is written
-  `10/01/2026` or `10/01/98 03:04`, has its date, as in AstroPy: `w.wcs.mjdobs` was NaN (roadmap
-  4.2.18.43).
-- The errors for a value that may be `None` in a field or an element suggest code that builds, a
-  `match star.name:` with `case None:` and `case value:`, where they suggested a copy or a name
-  that was refused in turn. `[1.0] if c else None` says to write the type of what it is assigned
-  to ([#2784](https://github.com/Baryon-Lang/Baryon/issues/2784), found by Claude, roadmap 1.9.2191).
-- A tab or a line end inside a text no longer breaks a printed frame: it prints as `\t`, `\n` or
-  `\r`, as in pandas, and so does one in a column's name
-  ([#2840](https://github.com/Baryon-Lang/Baryon/issues/2840), found by Claude, roadmap 1.9.2194).
-- `linalg.norm` of an empty array with a negative `ord` that asks for the smallest value, such as
-  `norm(m, -2)` of a matrix with no rows, panics, where NumPy raises; it gave 0 or `inf`
-  ([#2858](https://github.com/Baryon-Lang/Baryon/issues/2858), found by Claude, roadmap 1.9.2197).
-- In a generic function, arithmetic on arrays of its type parameter can be given to another generic
-  function: `largest(a - b)` was "`largest` does not say what `T` is from its arguments"
-  ([#2833](https://github.com/Baryon-Lang/Baryon/issues/2833), found by Claude, roadmap 1.9.2195).
-- A missing `u16`, `u32` or `u64` in a FITS table that AstroPy wrote is `None`, or a `ValueError`
-  where the field has no `None`; it read as the number 16959 or 999999
-  ([#2834](https://github.com/Baryon-Lang/Baryon/issues/2834), found by Claude, roadmap 1.9.2193).
-- `fits.getheader` of a tile-compressed image gives the image's header, as AstroPy does. It gave that
-  of the table that stores the image, so `NAXIS1` was the length of a table row and
-  `WCS(header).pixel_shape` was wrong, with no error. **A program that read a card of the compression,
-  such as `ZCMPTYPE`, from it now needs `fits.open(name, disable_image_compression=True)`**
-  ([The header of a compressed image](docs/reference/fits-compressed.md#the-header-of-a-compressed-image),
-  [#2830](https://github.com/Baryon-Lang/Baryon/issues/2830), found by Claude, roadmap 4.2.19.26).
-- **Damaged data files raise an error that a program can catch.** Every format that Baryon reads was
-  tried with hundreds of thousands of altered copies. These six were wrong (found by Claude,
-  roadmap 1.9.2196):
-  - an HDF5 or NetCDF file that claims more values than memory holds ended the program
-    ([#2851](https://github.com/Baryon-Lang/Baryon/issues/2851));
-  - an HDF5 chunk with an altered position was read into another place
-    ([#2852](https://github.com/Baryon-Lang/Baryon/issues/2852));
-  - a Parquet page with an empty run of positions read as other values
-    ([#2853](https://github.com/Baryon-Lang/Baryon/issues/2853));
-  - a compressed FITS image without its `ZSCALE`, `ZZERO`, `ZDITHER0` or `ZTILEn` read
-    as other pixels ([#2854](https://github.com/Baryon-Lang/Baryon/issues/2854));
-  - a machine-readable table with a byte range near `2**63` panicked
-    ([#2855](https://github.com/Baryon-Lang/Baryon/issues/2855));
-  - `Table.info` panicked on a FITS table with two columns of one name, which is now a
-    `ValueError`, in `Table.read` too ([#2856](https://github.com/Baryon-Lang/Baryon/issues/2856)).
-- `WCS(header)` of an image of the Digitized Sky Survey uses the survey's own plate solution, as
-  AstroPy does. It used the header's other system, which is only near to it, and gave places up to
-  0.6 arcseconds away in a cutout of 3 arcminutes
-  ([#2862](https://github.com/Baryon-Lang/Baryon/issues/2862), found by Claude, roadmap 1.9.2198).
-- A text or an array of bytes gets the memory that freed large arrays keep before the program ends
-  with "out of memory"; only arrays of numbers did
-  ([#2875](https://github.com/Baryon-Lang/Baryon/issues/2875), found by Claude, roadmap 1.9.2199).
-- **Notices that 0.5.0 lacked**: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) now names the
-  library files that follow Python's and matplotlib's own source, such as those of `argparse`,
-  `base64` and the ticks of `byplot`, with their licenses. A program built with 0.5.0 that you share
-  needs this newer file (roadmap 0.8.30).
-- `centroid_1dg` of an image whose rows or columns all have one sum says so, as Photutils does; it
-  could say "Initial guess is outside of provided bounds"
-  ([#2891](https://github.com/Baryon-Lang/Baryon/issues/2891), found by Claude, roadmap 4.7.63).
-- The Moon and the planets as `get_body` finds them from a place on the Earth stay seen from there
-  in `PrecessedGeocentric`, as in AstroPy. The numbers were those from the Earth's centre, a degree
-  off for the Moon ([#2836](https://github.com/Baryon-Lang/Baryon/issues/2836), found by Claude,
-  roadmap 4.2.18.44).
-- `c.equinox` is `None` for a position in ICRS, Galactic or another frame without an equinox, as in
-  AstroPy, and a `SkyCoord` of many positions has an `equinox` too
-  ([#2837](https://github.com/Baryon-Lang/Baryon/issues/2837), found by Claude, roadmap 4.2.18.44).
-- `star.separation(old)`, with `old` in FK4, no longer depends on an `obstime` that `star`'s frame
-  does not have, as in AstroPy; nor do `position_angle`, `separation_3d` and offsets from `star`. It
-  was 0.13″ off for a `star` observed in 2016. `old.separation(star)`, with `old` in FK4 or
-  FK4NoETerms and no `obstime`, takes `star` at `old`'s equinox, not at `star`'s time: 0.31″
-  ([#2838](https://github.com/Baryon-Lang/Baryon/issues/2838), found by Claude, roadmap 4.2.18.44).
-- `shapiro` tests values of any size. Values spread over less than 1e-19, as fluxes in SI units
-  are, always gave a p-value of 1. Equal values give NaN, as in SciPy 1.18
-  ([#2907](https://github.com/Baryon-Lang/Baryon/issues/2907), found by Claude, roadmap 1.9.2202).
-- `copy()` of a `Fixed` array builds. An operator on a whole array of `Fixed` arrays, which is not
-  built yet, is reported where it stands
-  ([#2908](https://github.com/Baryon-Lang/Baryon/issues/2908), found by Claude, roadmap 1.9.2202).
-- `PSFPhotometry` with a `grouper` gave errors that were too small for stars whose boxes overlap
-  ([#2913](https://github.com/Baryon-Lang/Baryon/issues/2913), found by Claude, roadmap 4.7.64).
-- `find_peaks` leaves out infinite pixels, and finds no peak in an image that is constant but for
-  masked or NaN pixels, where every pixel was one
-  ([#2912](https://github.com/Baryon-Lang/Baryon/issues/2912), found by Claude, roadmap 4.7.64).
-- A model image has the sky of overlapping stars once, as the mean of theirs, where the skies added
-  up
-  ([#2914](https://github.com/Baryon-Lang/Baryon/issues/2914), found by Claude, roadmap 4.7.64),
-  and all of an `ImagePSF` whose `origin` is not its middle
-  ([#2915](https://github.com/Baryon-Lang/Baryon/issues/2915), found by Claude, roadmap 4.7.64).
-- With a `detection_catalog`, `gini` is about the catalog's own image, and a source wholly masked in
-  that image alone keeps its apertures and cutouts
-  ([#2916](https://github.com/Baryon-Lang/Baryon/issues/2916), found by Claude, roadmap 4.7.64).
-- `Background2D` uses a box with exactly `exclude_percentile` percent of its pixels masked for every
-  percentage ([#2917](https://github.com/Baryon-Lang/Baryon/issues/2917), found by Claude, roadmap
-  4.7.64).
-- `special.fresnel` keeps its digits for x from 1e9 to 1e13, where it was off by up to 5e-13
-  ([#2934](https://github.com/Baryon-Lang/Baryon/issues/2934), found by Claude, roadmap 1.9.2205).
-- `special.airy` and `airye` are right far below 0, to x = −1e11: they were off by 1e-9 of their
-  size at −1e8, and by more than their size from about −1e13. Below −1e20, where the phase of the
-  waves is lost, they give NaN
-  ([#2943](https://github.com/Baryon-Lang/Baryon/issues/2943), found by Claude, roadmap 1.9.2206).
-- Isophotes fitted with `integrmode="nearest_neighbor"`, and `EllipseGeometry.find_center`, are no
-  longer half a pixel off
-  ([#2945](https://github.com/Baryon-Lang/Baryon/issues/2945), found by Claude,
-  roadmap 4.7.65).
-- The errors of isophotes no longer count samples that share pixels as independent, which made
-  them too small
-  ([#2946](https://github.com/Baryon-Lang/Baryon/issues/2946), found by Claude,
-  roadmap 4.7.65).
-- `Ellipse.fit_image` ends after two uncertain gradients in a row, not one, fits faint galaxies it
-  gave up on, and leaves a fixed ellipticity of 0 alone
-  ([#2947](https://github.com/Baryon-Lang/Baryon/issues/2947), found by Claude,
-  roadmap 4.7.65).
-- `fix_center`, `fix_pa`, `fix_eps` and `linear` of one `fit_image` no longer hold for the next
-  ([#2948](https://github.com/Baryon-Lang/Baryon/issues/2948), found by Claude,
-  roadmap 4.7.65).
-- `Ellipse` leaves out pixels of NaN and infinity, and a masked central pixel gives an isophote of
-  NaN instead of `IndexError`
-  ([#2949](https://github.com/Baryon-Lang/Baryon/issues/2949), found by Claude,
-  roadmap 4.7.65).
-- `build_ellipse_model` no longer swings round where the position angle passes 0 or 180 degrees,
-  draws the last isophote, and raises `ValueError` for too few isophotes instead of a panic
-  ([#2950](https://github.com/Baryon-Lang/Baryon/issues/2950), found by Claude,
-  roadmap 4.7.65).
-- `WCS` turns `RA` and `DEC` axes that name no projection by `CROTA2`, which it left out, and
-  counts them as celestial, as AstroPy does: `pixel_to_world` gives a `SkyCoord`
-  ([#2938](https://github.com/Baryon-Lang/Baryon/issues/2938), found by Claude, roadmap 4.2.18.51).
-- `WCS` no longer leaves out, without a word, the axes a header describes past `NAXIS`
-  ([#2939](https://github.com/Baryon-Lang/Baryon/issues/2939)) and a lookup-table distortion
-  ([#2940](https://github.com/Baryon-Lang/Baryon/issues/2940)), both found by Claude (roadmap
-  4.2.18.51).
-- `moments` and `moments_central` of a source or an aperture without one good pixel are NaN, as in
-  Photutils 3.2.0, not 0, and such a source has no centroid or shape where `convolved_data` is finite
-  ([#3036](https://github.com/Baryon-Lang/Baryon/issues/3036), found by Claude, roadmap 4.7.72).
-- `PSFPhotometry` no longer raises over errors of 0 or NaN under stars that it does not fit
-  ([#3037](https://github.com/Baryon-Lang/Baryon/issues/3037), found by Claude, roadmap 4.7.72).
-- `ccdproc.subtract_overscan(median=True)` gives the median of a row that holds infinities of both
-  signs, not NaN ([#3038](https://github.com/Baryon-Lang/Baryon/issues/3038), found by Claude, roadmap
-  4.7.72).
-- `stats.wilcoxon` ranks infinities of both signs, as SciPy does, where it gave NaN
-  ([#3039](https://github.com/Baryon-Lang/Baryon/issues/3039), found by Claude, roadmap 4.7.72).
-- The sky, time, cosmology and image coordinates of `astrobaryon` answer unusual inputs as AstroPy
-  does, after more than 80,000 random ones were compared with it (roadmap 4.2.18.64, all found by
-  Claude):
-  - a proper motion at a distance of 0 is NaN in another frame, where it was a number
-    ([#3052](https://github.com/Baryon-Lang/Baryon/issues/3052));
-  - a longitude past 24 hours is wrapped before it is turned into degrees, and `Otot` of a flat
-    model is exactly 1, which changes their last digits
-    ([#3053](https://github.com/Baryon-Lang/Baryon/issues/3053));
-  - `Time` raises `ValueError` for a `unix` or `gps` count its scale cannot hold, where the program
-    stopped ([#3054](https://github.com/Baryon-Lang/Baryon/issues/3054));
-  - `match_to_catalog_3d` raises `IndexError` for positions too far to compare, and `separation_3d`
-    of none is empty ([#3055](https://github.com/Baryon-Lang/Baryon/issues/3055));
-  - `wcs_pix2world`, `wcs_world2pix`, `all_pix2world` and `all_world2pix` take one pixel as two
-    numbers, as their page said ([#3056](https://github.com/Baryon-Lang/Baryon/issues/3056)).
-- `sigma_clipped_stats` with an infinite `mask_value` masks that infinity alone, where it masked
-  every value and gave NaN, and `astrobaryon.stats.histogram` counts the values beside a NaN edge
-  as NumPy does, which the rules `"scott"` and `"freedman"` give for data with a NaN (roadmap
-  4.2.9.10).
-- Fixed: an `i32`, `i64`, `u32` or `u64` was rounded to an `f32` before it was compared with one, so
-  16777217 equalled `f32(16777216.0)`. It is compared in `f64` now, as in NumPy, on single numbers,
-  arrays, tuples and lists. `math.floor`, `ceil` and `trunc` of integer arrays and `abs` of an array
-  of `bool`s build, and `a.dot(b)` of `bool`s is an error of the check (roadmap 1.9.2217).
-- `z.prod()` of complex numbers, whole and along an axis, builds. The check accepted it and the build
-  stopped. The error for `Fixed[f64, (3,)](1.0, 2.0, 3.0)` says to name the type first
-  ([#3079](https://github.com/Baryon-Lang/Baryon/issues/3079), found by Claude, roadmap 1.9.2218).
-- `linalg.eigh` gives orthogonal eigenvectors for a matrix of a low rank, one whose rows repeat such
-  as `Array.ones((100, 100))`. Some were far from orthogonal and from length 1, with no error; the
-  eigenvalues were right. In `f32` it happened from about 30 rows on. Other matrices keep every bit
-  ([#3084](https://github.com/Baryon-Lang/Baryon/issues/3084), found by Claude, roadmap 1.9.2219).
-- `Path.from_svg` reads an arc with a radius of almost nothing, or almost infinite, as a straight
-  line, where it stopped the program
-  ([#3091](https://github.com/Baryon-Lang/Baryon/issues/3091), found by Claude, roadmap 4.8.64).
-- The error for a value after a comparison and `or`, `x in [1, 2] or 5`, no longer tells to write
-  `x in 5`, and for `x == 1 or y == 2 or 3` it writes the nearest question, `y == 3` (roadmap
-  1.7.148).
-- A font size past 1e9 pixels raises `ValueError`; `Font.default(1e19).getbbox("Ag")` stopped the
-  program ([#3068](https://github.com/Baryon-Lang/Baryon/issues/3068), found by Claude, roadmap
-  1.9.2216).
-- `Ellipse(image)` without a `geometry` starts from the middle of the image at 0 degrees, as in
-  Photutils 3.2.0, not half a pixel off at 90 degrees, so a noisy image can give other isophotes
-  (issue #3104, roadmap 1.9.2222).
-- `baryon run`, `baryon test` and `baryon build` work in a temporary folder that is always new and
-  that nobody else may open. On a computer with several users, another user could make the folder
-  first and have their own program started in your name
-  ([#3110](https://github.com/Baryon-Lang/Baryon/issues/3110), found by Claude, roadmap 1.9.2224).
-- **Endless recursion says so.** A function that never stopped calling itself ended the program with a
-  segmentation fault. It now stops with a message that names the function and lists the calls, in a
-  parallel loop too, and a long list of the same call is shortened in every panic
-  ([Too many nested calls](docs/reference/errors.md#too-many-nested-calls), issue #2678, roadmap
-  1.9.2178).
-- A function with more than 4 KB of local arrays, called deep in a parallel loop, could write past
-  the end of its thread's stack into another thread's. Every function now touches its part of the
-  stack in order, so the program stops at the end (memory safety, issue #2677, roadmap 1.9.2177).
-- NaN, infinities and wrong parameters no longer give believable numbers in the SciPy modules:
-  `stats` gives NaN for `trim_mean` and `moment` of data that hold a NaN and for the mean and
-  variance of a distribution whose `scale`, `mu` or `loc` is wrong, `truncnorm` and `f` have their
-  far tails, and `jensenshannon` gives NaN for a row that sums to 0. `lfilter` and `filtfilt` with
-  one number in `a` keep a NaN of the signal to the values it reaches, `deconvolve` refuses a
-  divisor that starts with 0, and `find_simplex` finds a place at 1e200 outside
-  ([#3100](https://github.com/Baryon-Lang/Baryon/issues/3100), found by Claude, roadmap 1.9.2221).
-- `signal.ellip` with `rs` not above `rp` stops with the reason, where it ran for ever, and
-  `griddata(method="nearest")` and `NearestNDInterpolator` give NaN for no points and for places
-  past 1e154, where they stopped the program
-  ([#3101](https://github.com/Baryon-Lang/Baryon/issues/3101), found by Claude, roadmap 1.9.2221).
-- A project from elsewhere can no longer hang `baryon check`, `build`, `run` or the editor through
-  links that lead back to their own folder, a pipe or a device named like a source file, and
-  messages show the control characters of a file they quote instead of sending them to the terminal
-  ([#3120](https://github.com/Baryon-Lang/Baryon/issues/3120), found by Claude, roadmap 1.9.2225).
-- A FITS or NetCDF file that is written again keeps its owner and group where the system allows it,
-  never the bits that run a file as its owner, and `shutil.copy`, `copy2`, `copytree` and `move`
-  keep the copy of a private file private while it is written
-  ([#3122](https://github.com/Baryon-Lang/Baryon/issues/3122), found by Claude, roadmap 1.9.2227).
-- Plots on a logarithmic axis reach 0 as matplotlib's do. Bars and histograms show their real range,
-  where 1, 10 and 100 were drawn alike ([#3112](https://github.com/Baryon-Lang/Baryon/issues/3112));
-  an error bar longer than its value shows its upper half, where it was left out
-  ([#3113](https://github.com/Baryon-Lang/Baryon/issues/3113)); an image's cells lie at their values
-  ([#3114](https://github.com/Baryon-Lang/Baryon/issues/3114)); and `set_ylim(0, 10)` no longer
-  stops the program ([#3115](https://github.com/Baryon-Lang/Baryon/issues/3115)). All found by
-  Claude, roadmap 3.15.20.
-- An infinite pixel in `imshow` and `pcolormesh` is left clear, as NaN is
-  ([#3116](https://github.com/Baryon-Lang/Baryon/issues/3116)), `hist` leaves NaN elements out, a
-  line whose values differ in their last digits alone gets ticks that can be read, and an error
-  below 0 in `errorbar` panics with matplotlib's words, found by Claude, roadmap 3.15.20.
-- Assigning to what is looked up in a file is a compile error that shows how to write it.
-  `ds.variables["temp"] = v`, `ds.dimensions["time"] = d` and `f["run1/temp"] = d` of a NetCDF or
-  HDF5 file **read memory that was never set**; the same by unpacking, `ds.variables["temp"][:] +=
-  1.0`, `f["temp"][...] += 1.0`, `header.comments["EXPTIME"] += " (s)"` and
-  `Array.load("run.npz")["temp"], n = x, 1` did nothing at all. The forms that write a file have not
-  changed ([#3118](https://github.com/Baryon-Lang/Baryon/issues/3118), found by Claude, roadmap
-  1.9.2226).
-- A release build on x86-64 no longer gives NaN from some call on when a program uses only some of
-  the three or more floats that a function returns, as `airy(x)[0]` in a loop could. Earlier
-  releases have this fault too: build such a program again. A debug build and arm64 do not have it
-  ([#3127](https://github.com/Baryon-Lang/Baryon/issues/3127), found by Claude, roadmap 1.9.2228).
-- The marker `"D"` is the square of its size turned by 45 degrees, as matplotlib draws it, where it had
-  half that area ([#3131](https://github.com/Baryon-Lang/Baryon/issues/3131)). Found by Claude, roadmap
-  3.15.21.
-- A package whose folders link to each other so often that they are reached over 10,000 times again is
-  an error that names the folder; `baryon check` and the editor hung
-  ([#3133](https://github.com/Baryon-Lang/Baryon/issues/3133), found by Claude, roadmap 1.9.2229).
-- `read_parquet` of a damaged file whose page is shorter than its levels raises `ValueError`; it
-  ended the program ([#3138](https://github.com/Baryon-Lang/Baryon/issues/3138), found by Claude,
-  roadmap 1.9.2230).
-- `TRFLSQFitter`, `DogBoxLSQFitter`, `PSFPhotometry`, `fit_fwhm`, `centroid_2dg` and the other fits
-  of Photutils give the same answer in every unit of the data. Near 1e-17 they gave back the start,
-  as AstroPy does, and `PSFPhotometry` said that no error was known. `DAOStarFinder` finds the same
-  places in such images, where Photutils is off by up to 1.4 pixels
-  ([#2929](https://github.com/Baryon-Lang/Baryon/issues/2929), found by Claude, roadmap 1.9.2204).
-- A function with several forms takes a list of whole numbers and floats in any order, as one with a
-  single form does: `percentile(x, [2, 50, 97.5])` was an error, and `[2.5, 50, 97.5]` was not
-  ([#3151](https://github.com/Baryon-Lang/Baryon/issues/3151), found by Claude, roadmap
-  1.9.2231).
-- A call runs when only the `.unit` of its result is read: `items.pop().unit` takes the last item
-  and `measure(x).unit` may raise, in `print` and an f-string too. Development builds after 0.5.0
-  skipped the call ([#3184](https://github.com/Baryon-Lang/Baryon/issues/3184), found by Claude,
-  roadmap 3.13.57).
-- A call in the unit given to `.to(...)`, `.to_value(...)` or `Quantity(value, unit)` runs:
-  `q.to(items.pop().unit)` takes the last item and `q.to(measure(x).unit)` may raise. The call was
-  skipped without a word ([#3194](https://github.com/Baryon-Lang/Baryon/issues/3194), found by
-  Claude, roadmap 1.9.2239).
-- `jv`, `yv`, `iv`, `kv`, `hankel1` and `hankel2` of a complex argument are right at large orders.
-  From an order of about 300, with |z| about as large, they could be 0 or have few right digits
-  where the value is an ordinary number: `iv(2000.0, complex(1500.0, 0.0))` was 0 for 2.49e129
-  ([#3212](https://github.com/Baryon-Lang/Baryon/issues/3212)). At an order in the thousands and a
-  |z| of 1,000,000 and more, `jv` lost every digit; it is right now and up to 500 times faster
-  ([#3205](https://github.com/Baryon-Lang/Baryon/issues/3205)). Both found by Claude
-  ([how they work](docs/reference/special-bessel-functions.md#bessel-functions-of-complex-argument),
-  roadmap 1.9.2241).
+- Another user of the computer can swap the folder that `baryon` builds in when `TMPDIR` names a
+  folder that everyone can write to and that lacks the sticky bit. `/tmp` has the bit on every
+  common system (#3167).
+- `units.pop()` on a list of units, in a place that needs only its type, does not run the call
+  (#3190), and `rolling` and `between` of a table's column evaluate named arguments out of order
+  (#3191), as storing a column in a frame of a list computes the index before the value (#3192).
+  It shows only where such an argument is a call that changes or prints something.
+- `df.sum()`, `min` and `max` of a whole table stop the program at a `u64` value or total past
+  9.2e18 (#3174).
+- `special.modstruve` at an order below about -170, with `x` smaller than the size of the order,
+  can lose digits or give a wrong value with no error, as in 0.5.0: `modstruve(-322.0, 221.75)`
+  gives 4.3e8 for -7.3e6. `struve` gives 0 or an infinity at a few orders below -2,000. Orders of
+  0 and above are right (#2546, #3214).
+- The median of a group that holds one value above 9e307 is infinite (#3168).
+- `truncnorm.var` loses digits on a very narrow interval, and `hypergeom.median` can be one off at
+  a tie (#3218). Some SciPy functions take arguments that SciPy refuses (#3217).
+- A function with several forms refuses a list that mixes whole numbers and floats,
+  `minimum=[0, 0.5]`. Write each number with a point (#2777).
+- A few forms pass `baryon check` and then stop the build: a `defaultdict` of lists of a struct
+  with `__del__` (#2936), a generic value called through a `__call__` that changes it (#2903), a
+  trait method's default argument through a type parameter (#2729), and a unit's physical type
+  read from an element of a call's array and kept (#3197).
+- Loops on a GPU have been tested on Mesa's software driver only, not yet on a graphics card.
+
+### Coming in future releases
+
+Already being built for the next releases:
+
+- The full image editor: large pictures in tiles, color management, layers and tools in one
+  window.
+- More of AstroPy. The goal is 75% of the names meant to be built, from 62%.
+- Loops on a GPU with more mathematical functions, tried on real graphics cards.
+- `json`, and more of the small forms of everyday Python.
+- Faster first builds of programs that use much of the library.
+
+[What works and what is coming](docs/reference/status.md) goes through the language and the
+library in 179 rows. 159 of them still name something that a later release adds, often one small
+form. `baryon build` names any such feature that a program uses before its time.
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
