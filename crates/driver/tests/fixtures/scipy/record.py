@@ -205,7 +205,7 @@ def take_arrays_in_math():
     """Lets `math`'s functions take an array, as Baryon's do."""
 
     def either(single, whole):
-        return lambda x: whole(x) if isinstance(x, np.ndarray) else single(x)
+        return lambda x, *base: whole(x) if isinstance(x, np.ndarray) else single(x, *base)
 
     for name in ("sin", "cos", "tan", "exp", "log", "log10", "sqrt"):
         setattr(math, name, either(getattr(math, name), getattr(np, name)))
