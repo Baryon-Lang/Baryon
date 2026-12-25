@@ -222,7 +222,7 @@ else changed the picture in between, not even another layer being chosen. A sele
 is and does not hold back what moves. A layer without anything on it does not move.
 
 The time goes with what is on the layer: about 5 thousandths of a second for a stroke of 600 by 160
-pixels in a picture of 24 million, and most of a second for that whole picture, in a `--release`
+pixels in a picture of 24 million, and about 0.15 seconds for that whole picture, in a `--release`
 build.
 
 ## The whole picture
