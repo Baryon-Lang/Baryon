@@ -14,7 +14,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `colors`, `css_colors`, `cm`, `cm_linear` | Read color names; hold the CSS names; hold the colormaps, and those that run evenly between a few colors |
 | `axes_base`, `artist`, `contour`, `transforms` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; find the ranges an axes shows |
 | `axes_marks`, `aspect` | Hold the methods that draw steps, bands and lines; widen a range so units have one length |
-| `axes_fields`, `mesh`, `quiver`, `axes_extras` | Hold the methods that draw values over a plane; lay out a mesh's cells; work out arrows; list what only some programs draw |
+| `axes_fields`, `insets`, `mesh`, `quiver`, `axes_extras` | Hold the methods that draw values over a plane; frame what an inset shows; lay out a mesh's cells; work out arrows; list what only some programs draw |
 | `figure`, `figure_links`, `axes_draw`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
@@ -108,7 +108,7 @@ moved script is never drawn wrong in silence.
 | `ax.axvline(x=0.0, ymin=0.0, ymax=1.0, ...)` | Draws a line up the axes at `x`, from `ymin` to `ymax` of its height | `Axes.axvline` |
 | `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="")` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out; `y2` may be a number | `Axes.fill_between` |
 | `ax.step(x, y, ...)`, `ax.axvspan(xmin, xmax, ...)`, `ax.axhspan(ymin, ymax, ...)`, `ax.hlines(y, xmin, xmax, ...)`, `ax.vlines(x, ymin, ymax, ...)` | Draws [steps, bands and lines](plot-layout.md#steps-bands-and-lines) between two ends | The same names |
-| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1, and `"\n"` starts a new line; `rotation=90` turns it to read upwards, and `bbox` puts it [in a box](plot-annotations.md#boxes) | `Axes.text` |
+| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1, and `"\n"` starts a new line; `rotation` turns it by degrees anticlockwise, and `bbox` puts it [in a box](plot-annotations.md#boxes) | `Axes.text` |
 | `ax.annotate(text, xy, xytext, arrowprops=plt.FancyArrowPatch("->"))` | Writes `text` at `xytext` with an [arrow](plot-annotations.md) to the point `xy` | `Axes.annotate` |
 | `ax.add_patch(p)` | Draws the [patch](#patches) `p` in data coordinates | `Axes.add_patch` |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws the lines where the `Array[f64, 2]` `Z` crosses each level | `Axes.contour(x, y, Z, ...)` |
@@ -503,6 +503,11 @@ coordinates, as `matplotlib.patches` does, and `ax.add_patch` draws them.
 
 `ax.twiny(top)` puts a second x axis along the top of a plot and `ax.twinx(right)` a second y axis
 along its right edge. [Second axes](plot-second-axes.md) covers them.
+
+### Insets
+
+`ax.inset_axes([0.6, 0.6, 0.35, 0.35], inset)` draws the axes `inset` in a box inside `ax`.
+[Insets](plot-layout.md#insets) covers them.
 
 ### Grids of plots
 

@@ -10,7 +10,7 @@ piece to a `RendererSVG`; `tostring` then gives the file's text. `RendererSVG` h
 take too, so `byplot` lays a figure out once for every format.
 """
 
-from backend_bases import RendererBase
+from backend_bases import RendererBase, turned
 from font import UNITS, Font, approximate_width, curves, empty_font, load
 from math import isfinite
 from markers import corners
@@ -214,23 +214,23 @@ class RendererSVG(Struct, RendererBase):
         )
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,
     ) -> None:
         """Writes `text` with its baseline at `(x, y)`, `size` points tall in DejaVu Sans,
-        anchored at `anchor`: `"start"`, `"middle"` or `"end"`. `rotate` turns it to read
-        upwards, as a y label does. XML's special characters are escaped, so any text is safe.
-        `color` is `"#rrggbb"`.
+        anchored at `anchor`: `"start"`, `"middle"` or `"end"`, and turned about that place
+        by `angle` degrees anticlockwise: 90 for a y label. XML's special characters are escaped, so
+        any text is safe. `color` is `"#rrggbb"`.
         A formula, `$10^{-17}$`, is written letter by letter where `mathtext` puts it, still as text
         a reader can search, but for the large signs and stretched brackets, which are outlines.
         """
         if is_math(text):
-            self._formula(self._lay_out(text, size), x, y, anchor, rotate, color)
+            self._formula(self._lay_out(text, size), x, y, anchor, angle, color)
             return
         shown = plain_text(text)
         place = f'x="{_number(x)}" y="{_number(y)}"'
-        if rotate:
-            place = f'transform="translate({_number(x)} {_number(y)}) rotate(-90)"'
+        if angle != 0.0:
+            place = f'transform="translate({_number(x)} {_number(y)}) rotate({-angle:g})"'
         self.elements.append(
             f'<text {place} font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
             + f'sans-serif" font-size="{size}" text-anchor="{anchor}" fill="{color}">'
@@ -262,15 +262,16 @@ class RendererSVG(Struct, RendererBase):
         return self.formulas.lay_out(text, size, self.font)
 
     def _formula(
-        self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, rotate: bool, color: str
+        self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, angle: f64, color: str
     ) -> None:
         """Draws `line` as `draw_text` describes: one text element, from whose origin, the left end
         of the baseline, each run of letters has its place, then the outlines and rules if any."""
         shift = _shift(anchor, line.width)
-        left = x if rotate else x - shift
-        base = y + shift if rotate else y
-        turn = " rotate(-90)" if rotate else ""
-        start = f'transform="translate({_number(left)} {_number(base)}){turn}" fill="{color}"'
+        turn = turned(angle)
+        left = x + turn.across(-shift, 0.0)
+        base = y + turn.down(-shift, 0.0)
+        spin = f" rotate({-angle:g})" if angle != 0.0 else ""
+        start = f'transform="translate({_number(left)} {_number(base)}){spin}" fill="{color}"'
         text = (
             f'<text {start} font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
             + 'sans-serif">'

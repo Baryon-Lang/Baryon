@@ -28,14 +28,14 @@ from artist import (
 )
 from axes_draw import copied_ticks
 from axes_fields import AxesFields, axes_fields
-from axes_role import Alone, First, Role, Second
+from axes_role import Alone, First, Inset, Role, Second
 from colors import to_hex
 from figure import Figure as Figure
 from figure import save_axes
 from figure import subplots as subplots
 from image import first_color, make_point_values
 from legend import LegendStyle, location_code
-from math import inf
+from math import inf, isfinite
 from patches import Circle as Circle
 from patches import Ellipse as Ellipse
 from patches import Patch as Patch
@@ -58,7 +58,7 @@ class Axes(Struct):
 
     base: Embed[AxesFields]  # what is drawn, and the titles, ranges, scales and ticks
     _legend: LegendStyle  # where the legend goes and how it looks
-    _twins: list[Axes]  # the axes `twinx` and `twiny` attached, in the order attached
+    _twins: list[Axes]  # those `twinx`, `twiny` and `inset_axes` attached, in order
     _role: Role  # whether it stands alone, has others attached, or is attached itself
 
     def scatter(
@@ -434,6 +434,40 @@ class Axes(Struct):
             self.xticks = copied_ticks(right.xticks)
         self._role = First()
         self._twins.append(right)
+
+    def inset_axes(self: InOut[Self], bounds: list[f64], inset: Owned[Axes]) -> None:
+        """Draws `inset`, axes that are already drawn, in a box inside these, over all they show, as
+        matplotlib's `axins = ax.inset_axes(bounds)` does. `bounds` is the box's left, bottom, width
+        and height in parts of these axes' own box: `[0.6, 0.6, 0.37, 0.37]` is near the upper right
+        corner. As for `twiny`, `inset` cannot be used afterwards. Panics when `bounds` is not four
+        finite numbers with a width and a height above 0, or `inset` has axes attached itself."""
+        sound = len(bounds) == 4 and bounds[2] > 0.0 and bounds[3] > 0.0
+        for bound in bounds:
+            sound = sound and isfinite(bound)
+        assert sound, f"inset_axes needs a left, a bottom, a width and a height, not {bounds}"
+        assert len(inset._twins) == 0, "attach every axes to the outer one, not to an inset"
+        inset._role = Inset(bounds.copy(), "", 0.0, 0.0)
+        self._role = First()
+        self._twins.append(inset)
+
+    def indicate_inset_zoom(
+        self: InOut[Self], edgecolor: str = "0.5", alpha: f64 = 0.5, linewidth: f64 = 1.0,
+    ) -> None:
+        """Frames the part of these axes that the last `inset_axes` shows, and joins the frame to it
+        with two lines, as matplotlib's `ax.indicate_inset_zoom(axins)`. Panics without an inset and
+        on an `alpha` outside 0 to 1."""
+        check_alpha(alpha)
+        for k in range(len(self._twins) - 1, -1, -1):
+            bounds: list[f64] = []
+            match self._twins[k]._role:
+                case Inset() as inset:
+                    bounds = inset.bounds.copy()
+                case _:
+                    pass
+            if len(bounds) > 0:
+                self._twins[k]._role = Inset(bounds, to_hex(edgecolor), linewidth, alpha)
+                return
+        assert False, "indicate_inset_zoom needs an inset: call inset_axes first"
 
     def savefig(
         self: Self, fname: str, dpi: f64 = 100.0
