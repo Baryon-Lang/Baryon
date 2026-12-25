@@ -509,6 +509,18 @@ True
     )
 }
 
+/// The rates and densities of 8,200 redshifts, which go through the steps a block at a time on
+/// every core, hold the scalar's bits for ten models and for redshifts no universe has (roadmap
+/// 4.2.8.7).
+#[test]
+fn rates_of_many_redshifts_give_the_scalar_methods_bits() -> io::Result<()> {
+    prints(
+        "cosmology-rates",
+        include_str!("../fixtures/cosmology/rates.byn"),
+        "(0,)\n",
+    )
+}
+
 /// `default_cosmology` gives `Planck18` and each built-in set by its name, and refuses another name
 /// in `AstroPy`'s words.
 #[test]
