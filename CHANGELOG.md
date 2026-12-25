@@ -46,6 +46,9 @@ each may carry new features as well as fixes.
   the folder that the link names, and `rmtree(".")` the one the program runs in, before they
   raised, as in Python. Found by Claude in a review
   ([#3270](https://github.com/Baryon-Lang/Baryon/issues/3270)).
+- `images.stacking.stack` raises `ValueError` for a `SigmaClip` with `grow`, which it ignored
+  without a word: the values beside a clipped one are those of other frames there
+  ([#3223](https://github.com/Baryon-Lang/Baryon/issues/3223), found by Claude, roadmap 4.9.10.8).
 
 ### Tables
 
