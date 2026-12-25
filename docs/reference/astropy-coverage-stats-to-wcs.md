@@ -104,7 +104,7 @@ first part says what each status means and how the list is checked.
 | `TimeJulianEpochString` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeMJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeNumeric` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
-| `TimePlotDate` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimePlotDate` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeString` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeUnique` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeUnix` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
@@ -120,7 +120,7 @@ first part says what each status means and how the list is checked.
 | --- | --- | --- |
 | `BasePeriodogram` | Not provided | A base class: Baryon has no class inheritance, so each periodogram is its own struct |
 | `BaseTimeSeries` | Coming | Roadmap 4.2.15 |
-| `BinnedTimeSeries` | Coming | Roadmap 4.2.15 |
+| `BinnedTimeSeries` | Mapped | A `DataFrame` with [columns of bins](astrobaryon-timeseries.md#making-and-saving-a-series), as `aggregate_downsample` gives them |
 | `BoxLeastSquares` | Mapped | [`BoxLeastSquares`](astrobaryon-bls.md) |
 | `BoxLeastSquaresResults` | Mapped | [`BoxLeastSquaresResults`](astrobaryon-bls.md) |
 | `LombScargleMultiband` | Mapped | [`LombScargleMultiband`](astrobaryon-lombscargle.md#several-filters) |
@@ -298,7 +298,7 @@ first part says what each status means and how the list is checked.
 | `PowerStretch` | Mapped | [`PowerStretch`](astrobaryon-visualization.md) |
 | `Quadrangle` | Mapped | [`Quadrangle`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
 | `RectangularFrame` | Mapped | [`RectangularFrame`](astrobaryon-sky-axes.md#maps-of-the-whole-sky) |
-| `RectangularFrame1D` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `RectangularFrame1D` | Mapped | [`RectangularFrame1D`](astrobaryon-sky-axes.md#a-spectrum) |
 | `SimpleNorm` | Mapped | [`SimpleNorm`](astrobaryon-visualization.md) |
 | `SinhStretch` | Mapped | [`SinhStretch`](astrobaryon-visualization.md) |
 | `SphericalCircle` | Mapped | [`SphericalCircle`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
@@ -342,7 +342,7 @@ first part says what each status means and how the list is checked.
 | `BaseHighLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `BaseLowLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `Celprm` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
-| `DistortionLookupTable` | Coming | Roadmap 3.32: `WCS(header, hdul)` reads a file's tables; one made by hand is not built |
+| `DistortionLookupTable` | Yes | [Lookup tables](astrobaryon-wcs.md#lookup-tables) |
 | `FITSFixedWarning` | Not provided | A warning class: nothing here gives it |
 | `FITSWCSAPIMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `HighLevelWCSMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
@@ -373,8 +373,8 @@ first part says what each status means and how the list is checked.
 | `RETURNS` | Not provided | Docstring templates AstroPy uses to write its own documentation |
 | `SingularMatrixError` | Coming | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
 | `Sip` | Mapped | [`Sip`](astrobaryon-wcs.md) |
-| `SlicedFITSWCS` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
-| `SlicedLowLevelWCS` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `SlicedFITSWCS` | Mapped | [`cube[0]` and `cube[:, y, x]`](astrobaryon-wcs.md#one-plane-or-one-spectrum) give a `WCS` |
+| `SlicedLowLevelWCS` | Mapped | [`cube[0, 10:50, 20:80]`](astrobaryon-wcs.md#one-plane-or-one-spectrum) gives a `WCS` |
 | `TWO_OR_MORE_ARGS` | Not provided | Docstring templates AstroPy uses to write its own documentation |
 | `Tabprm` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
 | `WCS` | Mapped | [`WCS`](astrobaryon-wcs.md) |

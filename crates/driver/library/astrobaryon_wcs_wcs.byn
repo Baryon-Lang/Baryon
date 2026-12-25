@@ -27,11 +27,13 @@ from astrobaryon_wcs_shown import keywords_text
 from astrobaryon_wcs_sip import Sip, inverse_pixels, moved_sip, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
 from astrobaryon_wcs_sky import sky_position, sky_positions
-from astrobaryon_wcs_slice import cut_keywords, cut_sip, cut_tables, cuts
+from astrobaryon_wcs_slice import cut_keywords, cut_sip, cut_tables, cuts, one
 from astrobaryon_wcs_solve import MANY, NoConvergence, failure, focal
 from astrobaryon_wcs_steps import to_offsets, to_world
 from astrobaryon_wcs_sub import sub_keywords
-from astrobaryon_wcs_tables import Tables, header_tables, moved_tables, refuse_tables
+from astrobaryon_wcs_tables import (
+    Tables, has_tables, header_tables, moved_tables, no_tables, refuse_tables,
+)
 from astrobaryon_wcs_types import is_spectral as spectrum_type
 from astrobaryon_wcs_write import wcs_header
 
@@ -61,7 +63,7 @@ class WCS(Struct):
     pixel_shape: tuple[int, int] | None  # `(NAXIS1, NAXIS2)`, None without or for a cube
     _sizes: list[int]  # each `NAXISi` of the header, 0 without
     sip: Sip | None  # the SIP distortion, None without one
-    _tables: Tables | None  # the lookup tables, None without one
+    _tables: Embed[Tables]  # the lookup tables, set as `w.cpdis1 = DistortionLookupTable(...)`
 
     def __init__(
         self, header: fits.Header, *, naxis: int | None = None, key: str = " ",
@@ -76,7 +78,7 @@ class WCS(Struct):
         prm, sip, sizes = header_system(header, naxis, key)
         self.wcs = prm
         self.sip = sip
-        self._tables = None
+        self._tables = no_tables()
         self.pixel_shape = _two(sizes)
         self._sizes = sizes
 
@@ -100,7 +102,7 @@ class WCS(Struct):
         set."""
         self.wcs = Wcsprm(naxis)
         self.sip = None
-        self._tables = None
+        self._tables = no_tables()
         self.pixel_shape = None
         self._sizes = [0] * naxis
 
@@ -192,7 +194,7 @@ class WCS(Struct):
     @property
     def has_distortion(self) -> bool:
         """Whether a distortion is present: the SIP polynomials or a lookup table."""
-        return self.sip is not None or self._tables is not None
+        return self.sip is not None or has_tables(self._tables)
 
     @property
     def array_shape(self) -> tuple[int, int] | None:
@@ -282,13 +284,117 @@ class WCS(Struct):
         """The system of the part `cube[5:9, 10:50, 20:80]` of a cube, as `slice` gives it."""
         return self._part([view[0], view[1], view[2]], True)
 
+    def __getitem__(self, view: int) -> Raises[WCS, ValueError]:
+        """The system of one row of an image, or of one plane of a cube, `w[0]`: an axis with a
+        whole number is left out. Raises `ValueError` as `slice` and `sub`, for a number past the
+        end of its axis, and for one row or column of the sky, each pixel of which has two
+        coordinates."""
+        return self._lower([one(view)], [0])
+
+    def __getitem__(self, view: tuple[int, Span]) -> Raises[WCS, ValueError]:
+        """The system `w[0, :]`, with an axis for each slice."""
+        return self._lower([one(view[0]), view[1]], [0])
+
+    def __getitem__(self, view: tuple[Span, int]) -> Raises[WCS, ValueError]:
+        """The system `w[:, 0]`, with an axis for each slice."""
+        return self._lower([view[0], one(view[1])], [1])
+
+    def __getitem__(self, view: tuple[int, int]) -> Raises[WCS, ValueError]:
+        """The system `w[0, 0]`, with an axis for each slice."""
+        return self._lower([one(view[0]), one(view[1])], [0, 1])
+
+    def __getitem__(self, view: tuple[int, int, int]) -> Raises[WCS, ValueError]:
+        """The system `w[0, 0, 0]`, with an axis for each slice."""
+        return self._lower([one(view[0]), one(view[1]), one(view[2])], [0, 1, 2])
+
+    def __getitem__(self, view: tuple[int, int, Span]) -> Raises[WCS, ValueError]:
+        """The system `w[0, 0, :]`, with an axis for each slice."""
+        return self._lower([one(view[0]), one(view[1]), view[2]], [0, 1])
+
+    def __getitem__(self, view: tuple[int, Span, int]) -> Raises[WCS, ValueError]:
+        """The system `w[0, :, 0]`, with an axis for each slice."""
+        return self._lower([one(view[0]), view[1], one(view[2])], [0, 2])
+
+    def __getitem__(self, view: tuple[int, Span, Span]) -> Raises[WCS, ValueError]:
+        """The system of one plane of a cube, `w[0, :, :]`, the image's at one frequency."""
+        return self._lower([one(view[0]), view[1], view[2]], [0])
+
+    def __getitem__(self, view: tuple[Span, int, int]) -> Raises[WCS, ValueError]:
+        """The system of the spectrum at one pixel of a cube, `w[:, 12, 40]`."""
+        return self._lower([view[0], one(view[1]), one(view[2])], [1, 2])
+
+    def __getitem__(self, view: tuple[Span, int, Span]) -> Raises[WCS, ValueError]:
+        """The system `w[:, 0, :]`, with an axis for each slice."""
+        return self._lower([view[0], one(view[1]), view[2]], [1])
+
+    def __getitem__(self, view: tuple[Span, Span, int]) -> Raises[WCS, ValueError]:
+        """The system `w[:, :, 0]`, with an axis for each slice."""
+        return self._lower([view[0], view[1], one(view[2])], [2])
+
+    def __getitem__(self, view: tuple[Span, Span, Span, Span]) -> Raises[WCS, ValueError]:
+        """The system of a part of a map of four axes, as `slice` gives it."""
+        return self._part([view[0], view[1], view[2], view[3]], True)
+
+    def __getitem__(self, view: tuple[int, Span, Span, Span]) -> Raises[WCS, ValueError]:
+        """The system of the cube in a map of four axes, `w[0, :, :, :]`."""
+        return self._lower([one(view[0]), view[1], view[2], view[3]], [0])
+
+    def __getitem__(self, view: tuple[Span, int, Span, Span]) -> Raises[WCS, ValueError]:
+        """The system `w[:, 0, :, :]`, with an axis for each slice."""
+        return self._lower([view[0], one(view[1]), view[2], view[3]], [1])
+
+    def __getitem__(self, view: tuple[int, int, Span, Span]) -> Raises[WCS, ValueError]:
+        """The system of the image of a radio map of four axes, `w[0, 0, :, :]`."""
+        return self._lower([one(view[0]), one(view[1]), view[2], view[3]], [0, 1])
+
+    def __getitem__(self, view: tuple[int, Span, int, int]) -> Raises[WCS, ValueError]:
+        """The system of the spectrum at one pixel of a map of four axes, `w[0, :, 12, 40]`."""
+        return self._lower([one(view[0]), view[1], one(view[2]), one(view[3])], [0, 2, 3])
+
+    def __getitem__(self, view: tuple[Span, int, int, int]) -> Raises[WCS, ValueError]:
+        """The system `w[:, 0, 0, 0]`, with an axis for each slice."""
+        return self._lower([view[0], one(view[1]), one(view[2]), one(view[3])], [1, 2, 3])
+
+    def _lower(self, view: list[Span], numbers: list[int]) -> Raises[WCS, ValueError]:
+        """The system of the part `view` takes, in an array's order, without the axes of its places
+        `numbers`, where the program wrote a whole number."""
+        count = self.naxis
+        sizes = self._shape()
+        for k in numbers:
+            start = view[k].start
+            if k < count and sizes[count - 1 - k] == 0 and start is not None and start < 0:
+                raise ValueError(
+                    f"Cannot use a negative index for dimension {k} since its size is not known"
+                )
+        part = self._part(view, True)
+        kept = [i + 1 for i in range(count) if count - 1 - i not in numbers]
+        if len(kept) == 0:
+            raise ValueError(
+                "Cannot slice WCS: the resulting WCS should have at least one pixel and one world "
+                "dimension."
+            )
+        for k in numbers:
+            size = sizes[count - 1 - k]
+            if size > 0 and part._sizes[count - 1 - k] == 0:
+                raise ValueError(f"the index of axis {k} is past its end, {size}")
+        lng, lat = sky_axes(self.wcs)
+        if lng >= 0 and (lng + 1 in kept) != (lat + 1 in kept):
+            raise ValueError(
+                "a row or column of the sky has two world coordinates for each pixel; keep both "
+                "axes with `5:6`"
+            )
+        return part.sub(kept)
+
+    def _shape(self) -> list[int]:
+        """How many pixels each axis has, in the order of FITS, 0 where that is not known."""
+        shape = self.pixel_shape
+        if shape is not None:
+            return [shape[0], shape[1]]
+        return self._sizes.copy() if self.naxis != 2 else [0, 0]
+
     def _part(self, view: list[Span], numpy_order: bool) -> Raises[WCS, ValueError]:
         """The system of the part `view` takes, in the order `numpy_order` says."""
-        shape = self.pixel_shape
-        sizes = self._sizes.copy() if self.naxis != 2 else [0, 0]
-        if shape is not None:
-            sizes = [shape[0], shape[1]]
-        taken = cuts(view, sizes, numpy_order)
+        taken = cuts(view, self._shape(), numpy_order)
         made = WCS(naxis=self.naxis)
         made.wcs = cut_keywords(self.wcs, taken)
         made.sip = cut_sip(self.sip, taken)
@@ -409,7 +515,7 @@ class WCS(Struct):
         """The world coordinates of the pixels `(x, y)`, counted from `origin`: 0 as in arrays,
         1 as in FITS. NaN for a pixel outside the projection's domain. Raises `ValueError` for
         a system that cannot transform (see `Wcsprm`). Cost: one pass over the points."""
-        return distorted_to_world(setup(self.wcs), None, None, x, y, origin)
+        return distorted_to_world(setup(self.wcs), None, no_tables(), x, y, origin)
 
     def wcs_pix2world(
         self, x: f64, y: f64, origin: int,

@@ -1,0 +1,44 @@
+"""The `cosmology_default` library file: AstroPy's `default_cosmology`, the cosmology a program takes
+when it names none, and the built-in sets by name (roadmap 4.2.8.5).
+
+Internal to the standard library: `astrobaryon.cosmology` re-exports it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from cosmology_constructors import Planck13, Planck15, Planck18, WMAP1, WMAP3, WMAP5, WMAP7, WMAP9
+from cosmology_model import FLRW
+
+
+class default_cosmology(Struct):
+    """AstroPy's `default_cosmology`, which is `Planck18()`. It cannot be changed for a whole
+    program, as AstroPy's `set` does: hand another cosmology to what needs it."""
+
+    def get() -> FLRW:
+        """The default cosmology, `Planck18()`."""
+        return Planck18()
+
+    def validate(value: str) -> Raises[FLRW, ValueError]:
+        """The built-in set named `value`, such as `"WMAP9"`, for a name a program reads. Raises
+        AstroPy's `ValueError` for any other name."""
+        if value == "Planck13":
+            return Planck13()
+        if value == "Planck15":
+            return Planck15()
+        if value == "Planck18":
+            return Planck18()
+        if value == "WMAP1":
+            return WMAP1()
+        if value == "WMAP3":
+            return WMAP3()
+        if value == "WMAP5":
+            return WMAP5()
+        if value == "WMAP7":
+            return WMAP7()
+        if value == "WMAP9":
+            return WMAP9()
+        raise ValueError(
+            f"Unknown cosmology {value!r}. Valid cosmologies:\n('WMAP1', 'WMAP3', 'WMAP5', 'WMAP7', "
+            + "'WMAP9', 'Planck13', 'Planck15', 'Planck18')"
+        )
