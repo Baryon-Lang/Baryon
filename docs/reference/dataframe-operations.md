@@ -301,10 +301,12 @@ print(df.mean()["b"][0], df["b"].mean())
   pandas. Its `min` and `max` have no value to give and panic, where pandas gives NaN.
 - **To reduce each row**, pandas's `df.mean(axis=1)`, make a matrix of the columns:
   `Array.stack([df["a"], df["b"]], axis=1).mean(axis=1)`.
-- **Cost:** one or two passes over each column, a copy of it for `median`, and a sort of it for
-  `nunique`. A sum, mean, spread or median of a column that may hold `None` copies the values that
-  are there, and from 262,144 rows on every core adds a part: the sum of 8 million `f64 | None`
-  takes 30 ms on four cores and 57 on one, where pandas takes 28.
+- **Cost:** a pass over each column, two for `var` and `std`, a copy of it for `median` and for a
+  sum of floats that hold a NaN, and a sort of it for `nunique`; `count` of whole numbers reads
+  nothing. On one core, 8 million rows of `i32` add up in 2 ms, where pandas takes 4.5, and
+  their `std` takes 9, where pandas takes 40. A sum, mean, spread or median of a column that may
+  hold `None` copies the values that are there, and from 262,144 rows on every core adds a part:
+  the sum of 8 million `f64 | None` takes 30 ms on four cores and 57 on one, where pandas takes 28.
 
 ## Joining
 

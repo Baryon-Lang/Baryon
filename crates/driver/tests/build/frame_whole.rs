@@ -402,3 +402,124 @@ def main():
     pair = DataFrame({\"k\": Array([1, 1]), \"v\": Array([1.7e308, 1.7e308])})
     print(pair.groupby(\"k\").v.median().v)
 ";
+
+/// Reduces columns of every plain type and compares each result with a loop's: one row, a few and
+/// enough for several leaves of the pairwise sum. The first of the unsigned 64-bit numbers is past
+/// the largest `i64`, and the floats are halves, which a loop adds exactly, with and without NaN.
+const PLAIN: &str = r#"
+from math import isnan, nan, sqrt
+
+
+class Row(Struct):
+    a: i8
+    b: i16
+    c: i32
+    d: i64
+    e: u8
+    f: u16
+    g: u32
+    h: u64
+    i: bool
+    j: f32
+    k: f64
+
+
+def value(row: int) -> int:
+    """A number from 0 to 100."""
+    return row * 7919 % 101
+
+
+def table(rows: int, holes: bool) -> DataFrame[Row]:
+    halves = Array([nan if holes and row % 3 == 0 else f64(value(row)) / 2.0 for row in range(rows)])
+    return DataFrame({
+        "a": Array([i8(value(row) - 100) for row in range(rows)]),
+        "b": Array([i16(value(row) - 32768) for row in range(rows)]),
+        "c": Array([i32(value(row) - 2147483648) for row in range(rows)]),
+        "d": Array([value(row) - 50 for row in range(rows)]),
+        "e": Array([u8(value(row) + 155) for row in range(rows)]),
+        "f": Array([u16(value(row) + 65435) for row in range(rows)]),
+        "g": Array([u32(value(row) + 4294967195) for row in range(rows)]),
+        "h": Array([u64(9223372036854775807 if row == 0 else 0) + u64(value(row) + 1) for row in range(rows)]),
+        "i": Array([value(row) > 50 for row in range(rows)]),
+        "j": halves.astype(f32),
+        "k": halves.copy(),
+    })
+
+
+def check(rows: int, holes: bool):
+    df = table(rows, holes)
+    numbers = [value(row) for row in range(rows)]
+    total = sum(numbers)
+    low = df.min()
+    high = df.max()
+    assert low.a[0] == i8(min(numbers) - 100) and high.a[0] == i8(max(numbers) - 100)
+    assert low.b[0] == i16(min(numbers) - 32768) and high.c[0] == i32(max(numbers) - 2147483648)
+    assert low.d[0] == min(numbers) - 50 and high.d[0] == max(numbers) - 50
+    assert low.e[0] == u8(min(numbers) + 155) and high.f[0] == u16(max(numbers) + 65435)
+    assert high.g[0] == u32(max(numbers) + 4294967195)
+    assert low.h[0] == u64(1) + (u64(9223372036854775807) if rows == 1 else u64(min(numbers[1:])))
+    assert high.h[0] == u64(9223372036854775807) + u64(1)
+    assert low.i[0] == (min(numbers) > 50) and high.i[0] == (max(numbers) > 50)
+    totals = df.sum()
+    assert totals.a[0] == total - 100 * rows and totals.b[0] == total - 32768 * rows
+    assert totals.c[0] == total - 2147483648 * rows and totals.d[0] == total - 50 * rows
+    assert totals.e[0] == u64(total + 155 * rows) and totals.f[0] == u64(total + 65435 * rows)
+    assert totals.g[0] == u64(total + 4294967195 * rows)
+    assert totals.h[0] == u64(9223372036854775807) + u64(total + rows)
+    assert totals.i[0] == len([number for number in numbers if number > 50])
+    means = df.mean()
+    assert means.a[0] == f64(total - 100 * rows) / f64(rows)
+    assert means.c[0] == f64(total - 2147483648 * rows) / f64(rows)
+    assert means.g[0] == f64(total + 4294967195 * rows) / f64(rows)
+    assert means.i[0] == f64(totals.i[0]) / f64(rows)
+    counts = df.count()
+    assert counts.a[0] == rows and counts.i[0] == rows
+
+    halves = [half for half in df.k if not isnan(half)]
+    assert counts.j[0] == len(halves) and counts.k[0] == len(halves)
+    assert f64(totals.j[0]) == sum(halves) and totals.k[0] == sum(halves)
+    if len(halves) > 0:
+        assert f64(low.j[0]) == min(halves) and f64(high.j[0]) == max(halves)
+        assert low.k[0] == min(halves) and high.k[0] == max(halves)
+        assert means.k[0] == sum(halves) / f64(len(halves))
+        assert means.j[0] == f32(means.k[0])
+    else:
+        assert isnan(low.k[0]) and isnan(high.j[0]) and isnan(means.k[0])
+    spreads = df.var()
+    roots = df.std()
+    assert rows > 1 or isnan(spreads.a[0]) and isnan(roots.i[0]) and isnan(spreads.k[0])
+    if len(halves) > 1:
+        assert roots.k[0] == sqrt(spreads.k[0]) and spreads.j[0] == f32(spreads.k[0])
+        assert roots.d[0] == sqrt(spreads.d[0])
+    print(rows, len(halves))
+
+
+def main():
+    for holes in [False, True]:
+        for rows in [1, 2, 9, 1000]:
+            check(rows, holes)
+    small = table(9, True)
+    spreads = small.var()
+    middles = small.median()
+    print(spreads.b[0], spreads.k[0], spreads.i[0], middles.a[0], middles.k[0])
+"#;
+
+/// Each plain column is reduced in its own type (roadmap 3.13.54), and the arrays made on the way
+/// are freed.
+#[test]
+fn plain_columns_are_reduced_as_a_loop_does() -> io::Result<()> {
+    let (printed, _) = super::time_columns::run("frame-whole-plain", PLAIN, &[], &[])?;
+    let expected = "\
+1 1
+2 2
+9 9
+1000 1000
+1 0
+2 1
+9 6
+1000 666
+981.2777777777777 266.64166666666665 0.25 -59.0 26.0
+";
+    assert_eq!(printed, expected);
+    Ok(())
+}

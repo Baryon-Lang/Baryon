@@ -14,6 +14,8 @@
 //! 3. Where the order matters, after a NaN or when the answer is a zero, the elements are scanned
 //!    one by one, so the result has the bits of the plain scan.
 //!
+//! After a NaN the rest of the row is not read, since the answer is NaN whatever it holds.
+//!
 //! A row shorter than a stretch starts at step 2, and one shorter than [`SHORT`], or a `Fixed`
 //! array, is only scanned.
 //!
@@ -137,15 +139,16 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether a row of an array of type `ty`, with elements of type `element`, is scanned a
-    /// stretch at a time: one of floats or 64-bit integers, unless the array is `Fixed`. A row
-    /// whose element type is a type parameter is scanned one by one.
+    /// stretch at a time: one of floats, a type parameter that stands for a float type among
+    /// them, or of 64-bit integers, unless the array is `Fixed`.
     pub(crate) fn has_stretches(&self, ty: Type<'db>, element: Type<'db>) -> bool {
         let wide = matches!(
             element.kind(self.db),
             TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() == 64
         );
         let fixed = matches!(ty.kind(self.db), TypeKind::Fixed { .. });
-        (self.is_float(element) || wide) && !fixed
+        let float = self.is_float(element) || self.is_float_parameter(element);
+        (float || wide) && !fixed
     }
 
     /// The `smallest` or largest element of a whole-array expression that has just been computed
@@ -296,7 +299,15 @@ impl<'db> Builder<'db> {
         self.start(search);
         let row = (&element as &dyn Fn(Local) -> Place, best, (test, float));
         self.search_stretch(row, scratch, (first, stop), node);
-        self.terminate(TerminatorKind::Goto(next), node);
+        if float {
+            // Nothing replaces a NaN but another, so the rest of the row changes nothing.
+            let missing = self.temporary(self.boolean_type(), node);
+            let unequal = Rvalue::Binary(BinaryOperator::NotEqual, copy(best), copy(best));
+            self.assign(Place::from(missing), unequal, node);
+            self.branch(copy(missing), (end, next), node);
+        } else {
+            self.terminate(TerminatorKind::Goto(next), node);
+        }
 
         self.start(next);
         self.assign(Place::from(first), Rvalue::Use(copy(stop)), node);
@@ -443,7 +454,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Runs `each` with an index that counts from `first` up to `stop`, not included, by `stride`.
-    fn stretch_loop(
+    pub(crate) fn stretch_loop(
         &mut self,
         (first, stop, stride): (Local, Local, i128),
         node: NodeId,
@@ -472,7 +483,7 @@ impl<'db> Builder<'db> {
 
     /// Ends the block with a branch to the first of `targets` when `left test right` holds, else
     /// to the second.
-    fn branch_if(
+    pub(crate) fn branch_if(
         &mut self,
         (test, left, right): (BinaryOperator, Operand<'db>, &Operand<'db>),
         targets: (BlockId, BlockId),

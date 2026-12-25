@@ -7,6 +7,23 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Changed
+
+- Faster: `df.sum()`, `df.mean()` and the other reductions of a whole `DataFrame`, for its columns
+  of numbers and `bool`s without `None`, with the same bits. Each column is read in its own type,
+  where it was copied to 64 bits first. For 8 million rows on one core the sum of an `i32` column
+  takes 1.8 ms, where it took 16 and pandas takes 4.5; `min` of a `u8` column 0.3, from 16, and
+  pandas 0.35; the mean of an `f32` column 4, from 20, and pandas 8; and `std` of any number type
+  7 to 22, from 26 to 45, and pandas 36 to 63
+  ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column),
+  roadmap 3.13.54).
+- Faster: `a.sum()` of arrays of `i8`, `u8`, `i16` and `u16`, from about 100 elements on, with the
+  same results: 8 million `i16`s take 0.7 ms on one core, where they took 3 to 8
+  ([Sums of integers](docs/reference/array-methods.md#sums-of-integers), roadmap 3.13.54).
+- Faster: `a.astype(f64)` inside a longer expression or straight before a reduction, as in
+  `mask.astype(f64).sum()`, stores no array, and `a.min()` and `a.max()` of floats end at the first
+  NaN ([Converting elements](docs/reference/array-ranges.md#converting-elements), roadmap 3.13.54).
+
 ### Fixed
 
 - `sum`, `min`, `max`, `first` and `last` of a data frame or its groups take `u64` numbers and
