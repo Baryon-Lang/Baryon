@@ -21,6 +21,7 @@ const PARTS: [&str; 17] = [
     "images_shapes",
     "images_solid",
     "images_tables",
+    "images_texts",
     "images_tones",
     "images_xcf",
     "xcf_paths",
