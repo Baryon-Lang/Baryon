@@ -14,6 +14,7 @@ from contour_labels import LevelLabels
 from oval import Oval
 from points import Points
 from quiver import Arrows
+from streamplot import Streams
 from tick_marks import TickStyle
 
 
@@ -34,4 +35,7 @@ class Steps(Struct):
     which: int  # how many `Kind.STEPS` come before it in the axes' artists
 
 
-Extra = Nothing | Arrows | Text | Annotation | StyledTicks | Steps | Points | Anchored | Oval | LevelLabels
+Extra = (
+    Nothing | Arrows | Text | Annotation | StyledTicks | Steps | Points | Anchored | Oval
+    | LevelLabels | Streams
+)

@@ -374,6 +374,7 @@ fn the_examples_of_the_page_run() {
         "flow.svg",
         "depth.svg",
         "vectors.svg",
+        "streams.png",
         "galaxy.png",
     ];
     let programs: Vec<&str> = page
