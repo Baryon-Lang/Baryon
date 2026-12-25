@@ -239,14 +239,23 @@ impl<'db> Builder<'db> {
 
     /// `df["price"] = values` or `df.price = values`: the new array replaces the column, after
     /// a check that it has the frame's number of rows, so the columns keep one length. The
-    /// value is computed first and the old column is dropped, as in any assignment.
+    /// value is computed first, before a call in the target, `frames[at()]["price"]`, and the old
+    /// column is dropped, as in any assignment.
     pub(crate) fn column_store(&mut self, target: NodeId, value: NodeId) {
         let ty = self.ty(target);
+        let new = self.temporary(ty, value);
+        // Dropped if finding the frame raises; moved into the frame otherwise.
+        let guarded = self.runs_code(target);
+        if guarded {
+            self.drop_later(new);
+        }
+        self.write(Place::from(new), ty, value);
         let Some(column) = self.column(target) else {
             return;
         };
-        let new = self.temporary(ty, value);
-        self.write(Place::from(new), ty, value);
+        if guarded {
+            self.forget_temporary(new);
+        }
         let expected = self.column_length(column.clone(), Some(ty), target);
         let found = self.column_length(Place::from(new), Some(ty), target);
         self.same_length(0, expected, found, target);
