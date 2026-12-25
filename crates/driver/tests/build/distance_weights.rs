@@ -44,7 +44,7 @@ from spatial.distance import cdist, euclidean, pdist
 
 
 def main():
-    case = sys.argv[1]
+    case = sys.argv[1].copy()
     a = Array([[1.0, 2.0], [3.0, 5.0]])
     if case == "below":
         print(euclidean(a[0, :], a[1, :], w=Array([1.0, -1.0])))
