@@ -76,6 +76,12 @@ class Canvas(Struct):
         y = [box.y + part * box.height for part in down]
         self._fill(x, y, color)
 
+    def arrow(self: InOut[Self], box: Box, color: int) -> None:
+        """Draws a triangle that fills `box` and points down."""
+        x = [box.x, box.x + box.width, box.x + 0.5 * box.width]
+        y = [box.y, box.y, box.y + box.height]
+        self._fill(x, y, color)
+
     def text_width(self, text: str, size: f64) -> f64:
         """How many pixels wide `text` is at `size` pixels."""
         return self.font.width(text) / 2048.0 * size

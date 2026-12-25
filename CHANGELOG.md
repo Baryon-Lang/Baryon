@@ -359,6 +359,22 @@ each may carry new features as well as fixes.
 - **Selections, an eraser and colours in the example photo editor**: drag a box or an ellipse, and
   the brush, the eraser, Fill and Clear change only what lies in it. The brush can have a soft
   edge, and its colour comes from a palette or from the picture (roadmap 4.6.10.6).
+- **Spin boxes**: `ui.spin_box("Width", width, 0.0, 100.0, 0.5)` is a number to type, or to change
+  in steps with its buttons or the arrow keys; given `int`s it gives an `int`
+  ([reference](docs/reference/gui.md#the-controls), roadmap 4.6.10.7).
+- **Menus and drop-down lists**: `ui.menu("File", ["Open", "Save"])` opens rows of things to do, and
+  `ui.drop_down("Mode", names, mode)` is a list in one line
+  ([reference](docs/reference/gui.md#menus), roadmap 4.6.10.8).
+- **Filters in the example photo editor**: eleven of them from a menu, from Blur to Tiles, change the
+  chosen layer or what is selected of it, and can be undone. A layer can be copied, and a selection
+  turned round or made soft (roadmap 4.6.10.9).
+- **An image editor without its window**: `Editor` of
+  [`images.editing`](docs/reference/image-editing.md) holds a picture in layers, paints, fills and
+  filters it where it is selected, takes every step back and makes it again, and opens and saves
+  GIMP's `.xcf` files. It is a preview, as the image library is (roadmap 4.8.71).
+- **Crop, scale, turn and mirror a picture in layers**: `Editor`'s `crop`, `resize` and `transpose`
+  change every layer in one step to undo. The example photo editor has them in its Edit menu, and
+  selects by colour with a click (roadmap 4.8.75).
 
 ## 1.0.0: programs that keep building
 

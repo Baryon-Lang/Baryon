@@ -73,6 +73,7 @@ All of these are in [`images`](../reference/images.md).
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Copy, Paste | `image.crop(box)`, `image.paste(other, place)` |
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
+| Undo, Redo | `editor.undo()`, `editor.redo()` of an [`Editor`](../reference/image-editing.md), which holds a picture in layers |
 | Fill with FG Color | `image.rectangle(box, fill="red")`, or `fill(image, "red", selection)` |
 | Fill with Pattern | [`fill(image, tiled(pattern, image.size), selection)`](../reference/image-fills.md) |
 

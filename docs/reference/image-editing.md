@@ -1,0 +1,214 @@
+# Image editing
+
+`images.editing` is what an image editor does to a picture, without the editor's window: it holds
+the picture in layers, paints, fills, erases and filters it, everywhere or where it is selected, and
+takes every step back and makes it again. It is a **preview**: [1.0.0 does not
+promise](README.md#what-100-promises) to keep it as it is, and a later release may change its names
+and forms.
+
+Use it for a window of your own, as the example program
+[`photo_editor.byn`](../examples/photo_editor.byn) is one, or for a program that tries changes and
+takes some back. A program that changes pictures one way, without going back, needs only
+[`images`](images.md) and [`images.filters`](image-filters.md).
+
+| Name | What it does |
+| --- | --- |
+| [`Editor.from_image(picture)`](#a-first-edit) | An editor of a picture, with a clear layer above it to paint on |
+| [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf` with its layers, any other as one picture |
+| [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
+| [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time |
+| [`fill(color)`](#a-first-edit) | One colour over the layer |
+| [`replace(image)`](#filters) | Another picture in place of the layer's: how a filter becomes a step |
+| [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
+| [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
+| [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
+| [`choose(layer)`, `add_layer(name)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
+| [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all |
+
+These fields are there to read. Change them only through the methods, or the change is no step.
+
+| Field | What it holds |
+| --- | --- |
+| `size` | The picture's width and height |
+| `layers`, `chosen` | The [`Layer`](image-layers.md) values, the lowest first, each as large as the picture, and which one the methods change |
+| `flat` | The picture that the layers make: `u8`, rows by columns by red, green and blue |
+| `shown` | The same with a dashed line around what is selected, for a window |
+| `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
+
+## A first edit
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.begin()
+    part = editor.paint((100.0, 240.0), (300.0, 240.0), Brush(40.0), "#ffd060")
+    print(part, editor.flat[240, 200, :])
+    editor.paint((300.0, 240.0), (300.0, 400.0), Brush(40.0), "#ffd060")
+    editor.undo()
+    print(editor.flat[240, 200, :], editor.flat[380, 300, :])
+```
+
+```text
+(79, 219, 322, 262) [255 208  96]
+[32 48 64] [32 48 64]
+```
+
+A place is a column and a row, from the upper left corner. All that `paint` does after one `begin`
+is one stroke and one step, so `undo` took both pieces back. Where a stroke crosses itself it gets no
+thicker. A clear colour, `"#00000000"`, erases, in `paint` and in `fill`.
+
+Methods that change pixels give the part of the picture they changed, as its left, top, right and
+bottom, the last two left out, or `(0, 0, 0, 0)` for none. A window that draws only that part again
+stays quick on a large photograph: one touch of a brush on 24 million pixels takes less than 3
+thousandths of a second in a `--release` build.
+
+## A part of the picture
+
+`select` takes any [`Selection`](image-selections.md) as large as the picture. Every change then goes
+only there, and partly where a pixel is partly selected:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    moon = Selection.ellipse(editor.size, (220, 140, 420, 340))
+    editor.select(moon)
+    editor.fill("#f4f0d8")
+    editor.select(~moon)
+    editor.fill("#000010")
+    editor.select(None)
+    print(editor.flat[240, 320, :], editor.flat[10, 10, :])
+```
+
+```text
+[244 240 216] [ 0  0 16]
+```
+
+Selecting is not a step: `undo` leaves the selection as it is.
+
+## Filters
+
+Every [filter](image-filters.md) takes a picture and gives a new one. Give it the picture of the
+chosen layer, whole, so that a blur also sees what lies beyond the selection, and give `replace`
+what comes out:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.filters import gaussian_blur
+from images.selections import Selection
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    photo = Image.new("RGB", (640, 480), "#000000")
+    photo.rectangle((300, 0, 639, 479), fill="#ffffff")
+    editor = Editor.from_image(photo)
+    editor.choose(0)
+    editor.select(Selection.rectangle(editor.size, (0, 0, 640, 240)))
+    editor.replace(gaussian_blur(editor.layers[editor.chosen].image, 8.0))
+    print(editor.flat[100, 299, 0] > 90, editor.flat[400, 299, 0])
+```
+
+```text
+True 0
+```
+
+## Layers
+
+```python
+from images import Image
+from images.editing import Editor
+from images.layers import Blend
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#804020"))
+    editor.fill("#ffffff")
+    look = editor.look()
+    look.mode = Blend.MULTIPLY
+    editor.change_look(look)
+    print(editor.flat[0, 0, :])
+    editor.add_layer("Notes")
+    editor.lower_layer()
+    print([layer.name.copy() for layer in editor.layers], editor.chosen)
+```
+
+```text
+[128  64  32]
+['Picture', 'Notes', 'Paint 1'] 1
+```
+
+`chosen` counts from the lowest layer, 0. A new layer or a copy goes above the chosen one and is
+chosen then. `change_look` changes the opacity, from 0 to 1, the [blend
+mode](image-filters.md#laying-one-picture-on-another) and whether the layer shows. A slider calls it
+many times while it is pulled; calls that follow each other are one step, until `settle`, which a
+window calls when the mouse button goes down.
+
+## The whole picture
+
+`crop`, `resize` and `transpose` take what [`Image`'s methods of these names](images.md) take, change
+every layer, and are steps like any other:
+
+```python
+from images import Image, Transpose
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    moon = Selection.ellipse(editor.size, (220, 140, 420, 340))
+    editor.crop(moon.bounds())
+    print(editor.size)
+    editor.crop((-20, 0, 200, 200))
+    editor.transpose(Transpose.ROTATE_90)
+    print(editor.size)
+    editor.resize((400, 440))
+    editor.undo()
+    print(editor.size)
+```
+
+```text
+(200, 200)
+(200, 220)
+(200, 220)
+```
+
+A side of `crop`'s box beyond the picture adds clear space, here 20 columns on the left. All three
+end the selection, and so does taking them back. Such a step keeps every layer as it was: 96 MB for
+each layer of 24 million pixels.
+
+## Steps
+
+`undo` takes the last step back and chooses the layer it was on, and `redo` makes it again. A new
+step forgets those that were taken back. Without a step both do nothing.
+
+An editor keeps every step. One that changed pixels holds those pixels as they were, 4 bytes for
+each: a brush stroke little, a filter on a whole picture of 24 million pixels 96 MB. For a long run
+of large changes, save the file and open it again.
+
+## Files
+
+`Editor.open` reads the layers of a file whose name ends in `.xcf`, GIMP's own, and any other
+picture as `Image.open` does, with a clear layer above it. `save` writes the layers to a name that
+ends in `.xcf`, and `flat` to any other, in the format its ending names. The steps are not saved.
+
+The editor keeps plain layers with 8 bits for a colour. From a file or a list of layers that holds
+more it makes that: a group becomes one layer, a mask is applied, and saved channels, paths and
+guides are left out. `is_simplified` is `True` then, so a program can say so before it saves over
+such a file.
+
+## Errors
+
+`ValueError` for a picture or a selection of another size, a colour that cannot be read, an opacity
+beyond 0 to 1, a crop or a size without pixels, a layer that does not exist, and for removing the only layer or moving one past the
+end; `OSError` for a file that cannot be read or written. The picture is then as it was.

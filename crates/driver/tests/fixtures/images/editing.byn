@@ -1,0 +1,252 @@
+"""Uses every method of `images.editing`, on small pictures whose pixels are easy to say."""
+
+from images import Image, Transpose
+from images.brushes import Brush
+from images.editing import Editor, Look
+from images.filters import invert
+from images.layers import Blend, Layer, merge_layers, open_layers
+from images.selections import Selection
+from random import Random
+
+
+def pixel(editor: Editor, column: int, row: int) -> str:
+    """The colour of a pixel of the picture."""
+    red, green, blue = editor.flat[row, column, 0], editor.flat[row, column, 1], 0
+    blue = int(editor.flat[row, column, 2])
+    return f"{int(red)},{int(green)},{blue}"
+
+
+def names(editor: Editor) -> str:
+    """The layers by name, the lowest first, with a star at the chosen one."""
+    marks = [("*" if k == editor.chosen else "") for k in range(len(editor.layers))]
+    return " ".join([marks[k] + editor.layers[k].name for k in range(len(editor.layers))])
+
+
+def is_whole(editor: Editor) -> Raises[bool, ValueError]:
+    """Whether the picture, put together a part at a time, is what all its layers make."""
+    whole = merge_layers(editor.layers, editor.size).to_array(u8)
+    return bool((whole[:, :, :3] == editor.flat).all())
+
+
+def pixels() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Changes of pixels, with and without a selection."""
+    editor = Editor.from_image(Image.new("RGB", (40, 30), "#102030"))
+    print(editor.size, names(editor), pixel(editor, 20, 15), editor.can_undo, editor.can_redo)
+    print("no stroke:", editor.paint((5.0, 15.0), (35.0, 15.0), Brush(6.0), "#ffffff"))
+    editor.begin()
+    print("stroke:", editor.paint((5.0, 15.0), (20.0, 15.0), Brush(6.0), "#ffffff"))
+    print("goes on:", editor.paint((20.0, 15.0), (99.0, 15.0), Brush(6.0), "#ffffff"))
+    print("outside:", editor.paint((90.0, 90.0), (99.0, 99.0), Brush(6.0), "#ffffff"))
+    print("far away:", editor.paint((1e300, 1e300), (1e300, 2e300), Brush(6.0), "#ffffff"))
+    print("behind:", editor.paint((-1e300, 5.0), (-1e300, 5.0), Brush(6.0), "#ffffff"))
+    print(pixel(editor, 10, 15), pixel(editor, 30, 15), pixel(editor, 10, 25))
+    print("one step:", editor.undo())
+    print(pixel(editor, 10, 15), pixel(editor, 30, 15), editor.can_undo, editor.can_redo)
+    print("and again:", editor.redo())
+    print(pixel(editor, 10, 15), pixel(editor, 30, 15), editor.can_undo, editor.can_redo)
+
+    editor.select(Selection.rectangle(editor.size, (0, 0, 20, 30)))
+    box = editor.fill("#ff0000")
+    print("fill:", box, pixel(editor, 10, 25), pixel(editor, 30, 25))
+    negative = invert(editor.layers[editor.chosen].image)
+    box = editor.replace(negative)
+    print("filter:", box, pixel(editor, 10, 25), pixel(editor, 30, 15))
+    editor.begin()
+    editor.paint((5.0, 15.0), (35.0, 15.0), Brush(6.0), "#00000000")
+    print("erased:", pixel(editor, 10, 15), pixel(editor, 30, 15))
+    print("line:", int(editor.shown[0, 0, 0]), int(editor.shown[29, 19, 1]), editor.shown[9, 9, :])
+    match editor.selection():
+        case Selection() as chosen:
+            print("selected:", chosen.bounds())
+            editor.select(~chosen)
+        case None:
+            print("nothing is selected")
+    box = editor.fill("#0000ff")
+    print("the rest:", box, pixel(editor, 10, 25), pixel(editor, 30, 25))
+    editor.select(None)
+    print("nothing:", editor.selection() is None, bool((editor.shown == editor.flat).all()))
+    box = editor.fill("#00ff00")
+    print("all:", box, pixel(editor, 10, 25), pixel(editor, 30, 25))
+    steps = 0
+    while editor.can_undo:
+        editor.undo()
+        steps += 1
+    print("steps:", steps, pixel(editor, 10, 15), pixel(editor, 30, 25), is_whole(editor))
+
+
+def layers() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Changes of the layers, and files."""
+    editor = Editor.from_image(Image.new("RGB", (8, 6), "#808080"))
+    editor.fill("#ff0000")
+    editor.add_layer("Top")
+    editor.fill("#0000ff")
+    print(names(editor), pixel(editor, 3, 3))
+    editor.lower_layer()
+    print(names(editor), pixel(editor, 3, 3))
+    editor.copy_layer("Twin")
+    editor.raise_layer()
+    print(names(editor), pixel(editor, 3, 3))
+    editor.remove_layer()
+    print(names(editor), pixel(editor, 3, 3))
+    editor.choose(2)
+    look = editor.look()
+    for part in range(1, 6):
+        look.opacity = 1.0 - 0.1 * float(part)
+        editor.change_look(look)
+    print("faded:", pixel(editor, 3, 3))
+    editor.settle()
+    editor.change_look(Look(1.0, Blend.ADDITION, True, False))
+    print("added:", pixel(editor, 3, 3))
+    editor.undo()
+    print("one back:", pixel(editor, 3, 3))
+    editor.undo()
+    print("two back:", pixel(editor, 3, 3))
+    editor.redo()
+    editor.redo()
+
+    editor.save("kept.xcf")
+    editor.save("flat.png")
+    opened = Editor.open("kept.xcf")
+    print(names(opened), pixel(opened, 3, 3), opened.look().mode.name, opened.is_simplified)
+    print("no step in a file:", opened.can_undo)
+    print(names(Editor.open("flat.png")), bool((opened.flat == editor.flat).all()))
+    while editor.can_undo:
+        editor.undo()
+    print(names(editor), pixel(editor, 3, 3))
+
+    red = Layer(Image.new("RGB", (4, 6), "#ff0000"), at=(2, 0), name="Red")
+    red.mask = Selection.rectangle((4, 6), (0, 0, 2, 6))
+    pair = Layer.group([Layer(Image.new("RGB", (8, 6), "#ffffff")), red], name="Pair")
+    made = Editor.from_layers([pair], (8, 6))
+    print(names(made), pixel(made, 1, 1), pixel(made, 3, 1), pixel(made, 5, 1), made.is_simplified)
+    print(names(Editor.from_layers([], (3, 2))), open_layers("kept.xcf").size)
+
+
+def sizes() -> Raises[None, ValueError]:
+    """Cuts, scales and turns a picture of four colours, and takes all of it back."""
+    corners = Image.new("RGB", (6, 4), "#ff0000")
+    corners.rectangle((3, 0, 5, 1), fill="#00ff00")
+    corners.rectangle((0, 2, 2, 3), fill="#0000ff")
+    editor = Editor.from_image(corners)
+    editor.select(Selection.rectangle(editor.size, (0, 0, 3, 4)))
+    editor.transpose(Transpose.ROTATE_90)
+    print("turned:", editor.size, pixel(editor, 0, 0), pixel(editor, 0, 5), pixel(editor, 3, 5))
+    print("selected still:", editor.selection() is not None)
+    editor.crop((0, 0, 2, 3))
+    print("cut:", editor.size, pixel(editor, 0, 0), pixel(editor, 1, 2))
+    editor.crop((-1, 0, 2, 4))
+    print("wider:", editor.size, pixel(editor, 0, 0), pixel(editor, 1, 0), pixel(editor, 1, 3))
+    editor.resize((9, 8))
+    print("scaled:", editor.size, pixel(editor, 8, 1), names(editor))
+    editor.fill("#ffffff")
+    editor.undo()
+    for _ in range(4):
+        box = editor.undo()
+        print("back:", editor.size, box, is_whole(editor))
+    print(bool((editor.flat == corners.to_array(u8)).all()), names(editor), editor.can_undo)
+    for _ in range(4):
+        editor.redo()
+    print("again:", editor.size, pixel(editor, 8, 1), is_whole(editor))
+
+
+def refusals() -> Raises[None, OSError | RuntimeError]:
+    """What each method refuses, after which the picture is as it was."""
+    try:
+        editor = Editor.from_layers([Layer(Image.new("RGB", (8, 6), "#808080"))], (8, 6))
+        for case in range(11):
+            try:
+                if case == 0:
+                    editor.replace(Image.new("RGB", (6, 8)))
+                elif case == 1:
+                    editor.select(Selection.rectangle((6, 8), (0, 0, 2, 2)))
+                elif case == 2:
+                    editor.choose(1)
+                elif case == 3:
+                    editor.remove_layer()
+                elif case == 4:
+                    editor.raise_layer()
+                elif case == 5:
+                    editor.lower_layer()
+                elif case == 6:
+                    editor.change_look(Look(1.5, Blend.NORMAL, True, False))
+                elif case == 7:
+                    editor.fill("no colour")
+                elif case == 8:
+                    editor.crop((3, 0, 3, 6))
+                elif case == 9:
+                    editor.resize((0, 6))
+                else:
+                    Editor.from_layers([], (0, 5))
+            except ValueError as error:
+                print(case, error)
+        print("no step:", editor.can_undo, names(editor), pixel(editor, 0, 0))
+        Editor.from_image(Image.open("missing.png"))
+    except ValueError as error:
+        print(error)
+    except OSError as error:
+        print("missing file")
+
+
+def many() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Makes 25 random changes 40 times, takes them all back and makes them again. The picture is the
+    same each time, and always what its layers make."""
+    draw = Random(4)
+    wrong = 0
+    for _ in range(40):
+        editor = Editor.from_image(Image.new("RGB", (24, 18), "#406080"))
+        first = editor.flat.copy()
+        for _ in range(25):
+            deed = draw.randrange(12)
+            color = f"#{draw.randrange(1 << 32):08x}"
+            x, y = draw.uniform(-5.0, 29.0), draw.uniform(-5.0, 23.0)
+            if deed < 3:
+                editor.begin()
+                brush = Brush(draw.uniform(1.0, 12.0), hardness=draw.random())
+                for _ in range(3):
+                    ends = (draw.uniform(-5.0, 29.0), draw.uniform(-5.0, 23.0))
+                    editor.paint((x, y), ends, brush, color)
+                    x, y = ends
+            elif deed == 3:
+                box = (min(x, 12.0), min(y, 9.0), max(x, 12.0), max(y, 9.0))
+                editor.select(Selection.ellipse(editor.size, box))
+            elif deed == 4:
+                editor.fill(color)
+            elif deed == 5:
+                editor.replace(invert(editor.layers[editor.chosen].image))
+            elif deed == 6:
+                editor.add_layer("New")
+            elif deed == 7 and len(editor.layers) > 1:
+                editor.remove_layer()
+            elif deed == 8 and editor.chosen > 0:
+                editor.lower_layer()
+            elif deed == 10:
+                editor.transpose(Transpose(draw.randrange(7)))
+            elif deed == 11:
+                columns, rows = editor.size
+                part = (draw.randrange(4) - 1, 0, columns + 1 - draw.randrange(3), rows)
+                if draw.random() < 0.5:
+                    editor.crop(part)
+                else:
+                    editor.resize((columns + 2, rows - 1))
+            elif deed == 9:
+                editor.choose(draw.randrange(len(editor.layers)))
+                mode = Blend(draw.randrange(33))
+                editor.change_look(Look(draw.random(), mode, draw.random() < 0.8, False))
+        last = editor.flat.copy()
+        wrong += 0 if is_whole(editor) else 1
+        while editor.can_undo:
+            editor.undo()
+        wrong += 0 if editor.size == (24, 18) else 1
+        wrong += 0 if bool((editor.flat == first).all()) and is_whole(editor) else 1
+        while editor.can_redo:
+            editor.redo()
+        wrong += 0 if bool((editor.flat == last).all()) and is_whole(editor) else 1
+    print("wrong:", wrong)
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    pixels()
+    layers()
+    sizes()
+    refusals()
+    many()
