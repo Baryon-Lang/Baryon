@@ -1,0 +1,74 @@
+import cmath
+from cmath import exp, inf, nan, polar, rect, sqrt
+
+
+def show(name: str, z: complex128):
+    print(f"{name} {z.real:.11e} {z.imag:.11e}")
+
+
+def every(z: complex128):
+    print("z =", z)
+    show("exp", exp(z))
+    show("log", cmath.log(z))
+    show("log base 2", cmath.log(z, 2.0))
+    show("log10", cmath.log10(z))
+    show("sqrt", sqrt(z))
+    show("cos", cmath.cos(z))
+    show("sin", cmath.sin(z))
+    show("tan", cmath.tan(z))
+    show("cosh", cmath.cosh(z))
+    show("sinh", cmath.sinh(z))
+    show("tanh", cmath.tanh(z))
+    show("acos", cmath.acos(z))
+    show("asin", cmath.asin(z))
+    show("atan", cmath.atan(z))
+    show("acosh", cmath.acosh(z))
+    show("asinh", cmath.asinh(z))
+    show("atanh", cmath.atanh(z))
+    r, phi = polar(z)
+    print(f"polar {r:.11e} {phi:.11e}")
+    show("rect", rect(r, phi))
+
+
+def main():
+    print(sqrt(-1), sqrt(-4.0), sqrt(complex(-1.0, -0.0)), cmath.pi, cmath.e, cmath.tau)
+    for z in [1 + 2j, -0.5 + 0.25j, 3 - 4j, -2.5 - 0.125j, 0.8 + 0.6j, 1e-9 - 1e-9j, -30 + 2j]:
+        every(z)
+    print("large and small")
+    show("exp", exp(709.5 + 0.5j))
+    show("cosh", cmath.cosh(-710 + 1j))
+    show("sinh", cmath.sinh(710 - 2j))
+    show("tanh", cmath.tanh(-710 + 1j))
+    show("log", cmath.log(1e308 + 1e308j))
+    show("log", cmath.log(5e-324 + 1e-320j))
+    show("sqrt", sqrt(1e308 - 1e308j))
+    show("sqrt", sqrt(1e-320 + 1e-321j))
+    show("acos", cmath.acos(-1e308 + 1e308j))
+    show("asinh", cmath.asinh(-1e308 - 1e308j))
+    show("acosh", cmath.acosh(1e308j))
+    show("atanh", cmath.atanh(1e200 + 1j))
+    show("atanh", cmath.atanh(1 + 1e-160j))
+    print("the sides of the cuts")
+    for y in [0.0, -0.0]:
+        z = complex(-2.0, y)
+        show("log", cmath.log(z))
+        show("sqrt", sqrt(z))
+        show("acos", cmath.acos(z))
+        show("acosh", cmath.acosh(z))
+        show("atanh", cmath.atanh(z))
+        show("atan", cmath.atan(complex(y, 2.0)))
+        show("asinh", cmath.asinh(complex(y, 2.0)))
+    print("infinities and NaN")
+    for z in [complex(inf, 1.0), complex(-inf, inf), complex(nan, 0.0), complex(2.0, nan), complex(-inf, nan)]:
+        print(cmath.isfinite(z), cmath.isinf(z), cmath.isnan(z), sqrt(z), cmath.tanh(z))
+        print(cmath.asinh(z), cmath.atanh(z), cmath.acosh(z), cmath.acos(z), cmath.phase(z))
+    print(exp(complex(-inf, nan)), cmath.cosh(complex(inf, 1.0)), cmath.sinh(complex(inf, 4.0)), rect(inf, 1.0))
+    print(cmath.isclose(1 + 1j, 1 + 1.0000000001j), cmath.isclose(1j, 1.1j), cmath.isclose(1j, 1.1j, rel_tol=0.1))
+    print(cmath.isclose(0j, 1e-12j), cmath.isclose(0j, 1e-12j, abs_tol=1e-9), cmath.isclose(complex(inf, 0.0), complex(inf, 0.0)))
+    print("real numbers")
+    half = 0.5
+    show("sqrt", sqrt(half * half - 1.0))
+    show("sqrt", sqrt(-9.0 * half))
+    show("acos", cmath.acos(half * 4.0))
+    show("log", cmath.log(-half))
+    print(cmath.phase(-half), polar(-half), cmath.isnan(half), rect(2, 0))

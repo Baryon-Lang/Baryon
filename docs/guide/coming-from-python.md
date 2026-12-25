@@ -770,7 +770,7 @@ it is here:
 | --- | --- |
 | `os`, `sys`, `shutil`, `glob`, `argparse` | [Files and processes](../reference/files-and-processes.md), [folders of files](../reference/python-modules.md#shutil), [command-line tools](../reference/command-line-tools.md) |
 | `re` | [Regular expressions](../reference/regular-expressions.md) |
-| `math`, `statistics` | [`math`](../reference/array-functions.md#math-functions), [`statistics`](../reference/python-modules.md#statistics) for a list, [`stats`](../reference/statistics.md) for an array |
+| `math`, `cmath`, `statistics` | [`math`](../reference/array-functions.md#math-functions), [`cmath`](../reference/python-modules.md#cmath), [`statistics`](../reference/python-modules.md#statistics) for a list, [`stats`](../reference/statistics.md) for an array |
 | `random` | [`Random(seed)`](../reference/random-numbers.md#random) with Python's own numbers. `random.random()` with no generator is an error: a program names its generator, so a run can be repeated |
 | `datetime` | [`datetime`](../reference/datetime.md) |
 | `collections`, `itertools`, `functools` | [`Counter`, `defaultdict` and `deque`](../reference/collection-types.md), [`itertools`](../reference/python-modules.md#itertools), [`reduce`](../reference/python-modules.md#functools) |

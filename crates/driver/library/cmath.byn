@@ -1,0 +1,443 @@
+"""The standard library's `cmath` (roadmap 1.7.152): Python's maths functions for complex numbers,
+such as the square root of a negative number and the angle of a vector in the plane.
+
+Each works out the real and the imaginary part by a formula that keeps its digits near the places
+where the simple one would lose them, as CPython's do and mostly in its steps (`cmathmodule.c`, see
+`THIRD-PARTY-NOTICES.md`): W. Kahan, "Branch Cuts for Complex Elementary Functions" (1987). Where
+the numbers are so large or so small that a step could be lost, a scaled form takes its place. An
+infinity or NaN gives what the C standard says (Annex G).
+
+Each function of a complex number has a form for a real one, for calls such as
+`sqrt(b * b - 4.0 * a * c)`.
+
+Where Python raises `ValueError` or `OverflowError`, these give an infinity or NaN, as `math` does.
+"""
+
+import math
+
+pi: Final = 3.141592653589793
+e: Final = 2.718281828459045
+tau: Final = 6.283185307179586
+inf: Final = math.inf
+nan: Final = math.nan
+
+# Above `_LARGE` twice a number may be too large, above its root its square may; `_LARGE_POWER`
+# is the logarithm of `_LARGE`, above which a power of `e` may. Below `_SMALL` digits are lost, and
+# below its root a square is.
+_LARGE: Final = 4.49423283715579e307
+_LARGE_ROOT: Final = 6.703903964971298e153
+_LARGE_POWER: Final = 708.3964185322641
+_SMALL: Final = 2.2250738585072014e-308
+_SMALL_ROOT: Final = 1.4916681462400413e-154
+_LOG_2: Final = 0.6931471805599453
+_LOG_10: Final = 2.302585092994046
+
+
+def isfinite(z: complex128) -> bool:
+    """Whether both parts of `z` are finite."""
+    return math.isfinite(z.real) and math.isfinite(z.imag)
+
+
+def isfinite(x: f64) -> bool:
+    """The same of the real number `x`."""
+    return isfinite(complex(x, 0.0))
+
+
+def isinf(z: complex128) -> bool:
+    """Whether a part of `z` is an infinity."""
+    return math.isinf(z.real) or math.isinf(z.imag)
+
+
+def isinf(x: f64) -> bool:
+    """The same of the real number `x`."""
+    return isinf(complex(x, 0.0))
+
+
+def isnan(z: complex128) -> bool:
+    """Whether a part of `z` is NaN."""
+    return math.isnan(z.real) or math.isnan(z.imag)
+
+
+def isnan(x: f64) -> bool:
+    """The same of the real number `x`."""
+    return isnan(complex(x, 0.0))
+
+
+def isclose(
+    a: complex128, b: complex128, *, rel_tol: f64 = 1e-9, abs_tol: f64 = 0.0
+) -> bool:
+    """Whether `a` and `b` are no further apart than `rel_tol` times the larger of their sizes, or
+    than `abs_tol`. An infinity is close only to itself, and NaN to nothing."""
+    assert rel_tol >= 0.0 and abs_tol >= 0.0, "tolerances must be non-negative"
+    if a == b:
+        return True
+    if isinf(a) or isinf(b):
+        return False
+    apart = abs(a - b)
+    return apart <= rel_tol * abs(b) or apart <= rel_tol * abs(a) or apart <= abs_tol
+
+
+def phase(z: complex128) -> f64:
+    """The angle of `z` from the real axis, in radians from -pi to pi."""
+    return math.atan2(z.imag, z.real)
+
+
+def phase(x: f64) -> f64:
+    """The same of the real number `x`."""
+    return phase(complex(x, 0.0))
+
+
+def polar(z: complex128) -> tuple[f64, f64]:
+    """`(r, phi)`: the size of `z` and its angle."""
+    return (math.hypot(z.real, z.imag), phase(z))
+
+
+def polar(x: f64) -> tuple[f64, f64]:
+    """The same of the real number `x`."""
+    return polar(complex(x, 0.0))
+
+
+def rect(r: f64, phi: f64) -> complex128:
+    """The number of size `r` at the angle `phi` radians: the inverse of `polar`."""
+    if phi == 0.0:
+        size = max(-1.0, min(r, 1.0))
+        return complex(r, 0.0 if math.isnan(r) else size * phi)
+    if r == 0.0 and not math.isfinite(phi):
+        return complex(0.0, 0.0)
+    if math.isfinite(r):
+        return complex(r * math.cos(phi), r * math.sin(phi))
+    if math.isnan(r) or not math.isfinite(phi):
+        return complex(abs(r), nan)
+    return complex(r * math.copysign(1.0, math.cos(phi)), r * math.copysign(1.0, math.sin(phi)))
+
+
+def exp(z: complex128) -> complex128:
+    """`e` to the power `z`."""
+    x = z.real
+    y = z.imag
+    if y == 0.0:
+        return complex(math.exp(x), y)
+    if math.isinf(x):
+        if x < 0.0 and not math.isfinite(y):
+            return complex(0.0, 0.0)
+        if not math.isfinite(y):
+            return complex(inf, nan)
+        size = 0.0 if x < 0.0 else inf
+        return complex(math.copysign(size, math.cos(y)), math.copysign(size, math.sin(y)))
+    if x > _LARGE_POWER:
+        size = math.exp(x - 1.0)
+        return complex(size * math.cos(y) * e, size * math.sin(y) * e)
+    size = math.exp(x)
+    return complex(size * math.cos(y), size * math.sin(y))
+
+
+def exp(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return exp(complex(x, 0.0))
+
+
+def _log_size(x: f64, y: f64) -> f64:
+    """The logarithm of the size of `x + y*1j`."""
+    a = max(abs(x), abs(y))
+    b = min(abs(x), abs(y))
+    if a > _LARGE:
+        return math.log(math.hypot(a / 2.0, b / 2.0)) + _LOG_2
+    if a < _SMALL:
+        if a == 0.0:
+            return -inf
+        return math.log(math.hypot(a * 2.0**53, b * 2.0**53)) - 53.0 * _LOG_2
+    size = math.hypot(a, b)
+    if 0.71 <= size <= 1.73:
+        return math.log1p((a - 1.0) * (a + 1.0) + b * b) / 2.0
+    return math.log(size)
+
+
+def log(z: complex128) -> complex128:
+    """The natural logarithm of `z`, its imaginary part from -pi to pi."""
+    if isinf(z):
+        return complex(inf, phase(z))
+    if isnan(z):
+        return complex(nan, nan)
+    return complex(_log_size(z.real, z.imag), phase(z))
+
+
+def log(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return log(complex(x, 0.0))
+
+
+def log(z: complex128, base: complex128) -> complex128:
+    """The logarithm of `z` to `base`."""
+    return log(z) / log(base)
+
+
+def log10(z: complex128) -> complex128:
+    """The logarithm of `z` to base 10."""
+    natural = log(z)
+    return complex(natural.real / _LOG_10, natural.imag / _LOG_10)
+
+
+def log10(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return log10(complex(x, 0.0))
+
+
+def sqrt(z: complex128) -> complex128:
+    """The square root of `z` whose real part is not negative."""
+    x = z.real
+    y = z.imag
+    if math.isinf(y):
+        return complex(inf, y)
+    if math.isinf(x):
+        side = nan if math.isnan(y) else 0.0
+        if x > 0.0:
+            return complex(inf, math.copysign(side, y))
+        return complex(side, math.copysign(inf, y))
+    if x == 0.0 and y == 0.0:
+        return complex(0.0, y)
+    a = abs(x)
+    b = abs(y)
+    if a < _SMALL and b < _SMALL:
+        a *= 2.0**53
+        s = math.sqrt(a + math.hypot(a, b * 2.0**53)) * 2.0**-27
+    else:
+        a /= 8.0
+        s = 2.0 * math.sqrt(a + math.hypot(a, b / 8.0))
+    d = b / (2.0 * s)
+    if x >= 0.0:
+        return complex(s, math.copysign(d, y))
+    return complex(d, math.copysign(s, y))
+
+
+def sqrt(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return sqrt(complex(x, 0.0))
+
+
+def _turned(z: complex128) -> complex128:
+    """`z * 1j`, with the signs of its zeros."""
+    return complex(-z.imag, z.real)
+
+
+def _turned_back(z: complex128) -> complex128:
+    """`z * -1j`, with the signs of its zeros."""
+    return complex(z.imag, -z.real)
+
+
+def cosh(z: complex128) -> complex128:
+    """The hyperbolic cosine of `z`."""
+    x = z.real
+    y = z.imag
+    if y == 0.0:
+        side = 0.0 if math.isnan(x) else math.copysign(1.0, x) * y
+        return complex(math.cosh(x), side)
+    if not math.isfinite(y):
+        size = abs(x) if math.isinf(x) else nan
+        return complex(size, 0.0 if x == 0.0 else nan)
+    if math.isinf(x):
+        size = math.copysign(1.0, x) * math.sin(y)
+        return complex(math.copysign(inf, math.cos(y)), math.copysign(inf, size))
+    if abs(x) > _LARGE_POWER:
+        near = x - math.copysign(1.0, x)
+        return complex(
+            math.cos(y) * math.cosh(near) * e, math.sin(y) * math.sinh(near) * e
+        )
+    return complex(math.cos(y) * math.cosh(x), math.sin(y) * math.sinh(x))
+
+
+def cosh(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return cosh(complex(x, 0.0))
+
+
+def sinh(z: complex128) -> complex128:
+    """The hyperbolic sine of `z`."""
+    x = z.real
+    y = z.imag
+    if y == 0.0:
+        return complex(math.sinh(x), y)
+    if not math.isfinite(y):
+        if x == 0.0:
+            return complex(0.0, nan)
+        return complex(abs(x) if math.isinf(x) else nan, nan)
+    if math.isinf(x):
+        size = math.copysign(1.0, x) * math.cos(y)
+        return complex(math.copysign(inf, size), math.copysign(inf, math.sin(y)))
+    if abs(x) > _LARGE_POWER:
+        near = x - math.copysign(1.0, x)
+        return complex(
+            math.cos(y) * math.sinh(near) * e, math.sin(y) * math.cosh(near) * e
+        )
+    return complex(math.cos(y) * math.sinh(x), math.sin(y) * math.cosh(x))
+
+
+def sinh(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return sinh(complex(x, 0.0))
+
+
+def tanh(z: complex128) -> complex128:
+    """The hyperbolic tangent of `z`."""
+    x = z.real
+    y = z.imag
+    if y == 0.0:
+        return complex(math.tanh(x), y)
+    if abs(x) > _LARGE_POWER:
+        if not math.isfinite(y):
+            return complex(math.copysign(1.0, x), 0.0)
+        side = 4.0 * math.sin(y) * math.cos(y) * math.exp(-2.0 * abs(x))
+        return complex(math.copysign(1.0, x), side)
+    a = math.tanh(x)
+    b = math.tan(y)
+    c = 1.0 / math.cosh(x)
+    d = 1.0 + a * b * (a * b)
+    return complex(a * (1.0 + b * b) / d, b / d * c * c)
+
+
+def tanh(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return tanh(complex(x, 0.0))
+
+
+def cos(z: complex128) -> complex128:
+    """The cosine of `z`."""
+    return cosh(_turned(z))
+
+
+def cos(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return cos(complex(x, 0.0))
+
+
+def sin(z: complex128) -> complex128:
+    """The sine of `z`."""
+    return _turned_back(sinh(_turned(z)))
+
+
+def sin(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return sin(complex(x, 0.0))
+
+
+def tan(z: complex128) -> complex128:
+    """The tangent of `z`."""
+    return _turned_back(tanh(_turned(z)))
+
+
+def tan(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return tan(complex(x, 0.0))
+
+
+def _is_large(z: complex128) -> bool:
+    """Whether `z` is too large for the formulas of the inverse functions: a part is an infinity
+    or near the largest float."""
+    return abs(z.real) > _LARGE or abs(z.imag) > _LARGE
+
+
+def _log_double(z: complex128) -> f64:
+    """The logarithm of twice the size of `z`, which is large."""
+    return math.log(math.hypot(z.real / 2.0, z.imag / 2.0)) + 2.0 * _LOG_2
+
+
+def _signed(size: f64, side: f64) -> f64:
+    """`size` with the sign of `side`, which NaN has none of."""
+    return size if math.isnan(side) else math.copysign(size, side)
+
+
+def acos(z: complex128) -> complex128:
+    """The angle whose cosine is `z`, its real part from 0 to pi."""
+    if _is_large(z):
+        return complex(math.atan2(abs(z.imag), z.real), _signed(_log_double(z), -z.imag))
+    if z.real == 0.0 and math.isnan(z.imag):
+        return complex(pi / 2.0, nan)
+    below = sqrt(complex(1.0 - z.real, -z.imag))
+    above = sqrt(complex(1.0 + z.real, z.imag))
+    side = above.real * below.imag - above.imag * below.real
+    return complex(2.0 * math.atan2(below.real, above.real), math.asinh(side))
+
+
+def acos(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return acos(complex(x, 0.0))
+
+
+def acosh(z: complex128) -> complex128:
+    """The inverse hyperbolic cosine of `z`, its real part not negative."""
+    if _is_large(z):
+        return complex(_log_double(z), phase(z))
+    below = sqrt(complex(z.real - 1.0, z.imag))
+    above = sqrt(complex(z.real + 1.0, z.imag))
+    size = below.real * above.real + below.imag * above.imag
+    return complex(math.asinh(size), 2.0 * math.atan2(below.imag, above.real))
+
+
+def acosh(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return acosh(complex(x, 0.0))
+
+
+def asinh(z: complex128) -> complex128:
+    """The inverse hyperbolic sine of `z`."""
+    if _is_large(z):
+        return complex(_signed(_log_double(z), z.real), math.atan2(z.imag, abs(z.real)))
+    if math.isnan(z.real) and z.imag == 0.0:
+        return z
+    below = sqrt(complex(1.0 + z.imag, -z.real))
+    above = sqrt(complex(1.0 - z.imag, z.real))
+    size = below.real * above.imag - above.real * below.imag
+    side = below.real * above.real - below.imag * above.imag
+    return complex(math.asinh(size), math.atan2(z.imag, side))
+
+
+def asinh(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return asinh(complex(x, 0.0))
+
+
+def atanh(z: complex128) -> complex128:
+    """The inverse hyperbolic tangent of `z`."""
+    if _signed(1.0, z.real) < 0.0:
+        return -atanh(-z)
+    x = z.real
+    y = abs(z.imag)
+    if x > _LARGE_ROOT or y > _LARGE_ROOT:
+        half = math.hypot(x / 2.0, y / 2.0)
+        size = 0.0 if math.isinf(half) else x / 4.0 / half / half
+        side = nan if math.isnan(y) else math.copysign(pi / 2.0, z.imag)
+        return complex(size, side)
+    if x == 0.0 and math.isnan(y):
+        return z
+    if x == 1.0 and y < _SMALL_ROOT:
+        if y == 0.0:
+            return complex(inf, z.imag)
+        size = -math.log(math.sqrt(y) / math.sqrt(math.hypot(y, 2.0)))
+        return complex(size, math.copysign(math.atan2(2.0, -y) / 2.0, z.imag))
+    size = math.log1p(4.0 * x / ((1.0 - x) * (1.0 - x) + y * y)) / 4.0
+    side = math.atan2(-2.0 * z.imag, (1.0 - x) * (1.0 + x) - y * y)
+    return complex(size, -side / 2.0)
+
+
+def atanh(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return atanh(complex(x, 0.0))
+
+
+def asin(z: complex128) -> complex128:
+    """The angle whose sine is `z`, its real part from -pi/2 to pi/2."""
+    return _turned_back(asinh(_turned(z)))
+
+
+def asin(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return asin(complex(x, 0.0))
+
+
+def atan(z: complex128) -> complex128:
+    """The angle whose tangent is `z`, its real part from -pi/2 to pi/2."""
+    return _turned_back(atanh(_turned(z)))
+
+
+def atan(x: f64) -> complex128:
+    """The same of the real number `x`."""
+    return atan(complex(x, 0.0))

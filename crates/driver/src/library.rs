@@ -82,6 +82,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "bz2_encoder",
     "cm",
     "cm_linear",
+    "cmath",
     "collections",
     "colorbar",
     "colors",

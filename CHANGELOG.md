@@ -1224,6 +1224,9 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 - **`csv.writer` and `csv.DictWriter`**, whose files are Python's byte for byte. A row written in
   the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
   line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).
+- **`cmath`**, Python's maths for complex numbers: `sqrt(-1)`, `exp`, `log`, `phase`, `polar`,
+  `rect`, and the trigonometric and hyperbolic functions with their inverses
+  ([`cmath`](docs/reference/python-modules.md#cmath), roadmap 1.7.152).
 - **`itertools`**, with Python's names and answers: `combinations`, `permutations`, `product`,
   `pairwise`, `accumulate`, `groupby`, `chain`, `zip_longest` and eleven more ([Python's everyday
   modules](docs/reference/python-modules.md#itertools), roadmap 1.7.111).
