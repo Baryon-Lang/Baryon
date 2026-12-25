@@ -13,7 +13,7 @@ from math import log, pow
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_parameter import Bounds, Parameter, hold_four, hold_three
 from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
@@ -35,11 +35,16 @@ class PowerLaw1D(Struct, Fittable1DModel):
     x_0: Parameter  # the reference point
     alpha: Parameter  # the index
 
-    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 1.0, alpha: f64 = 1.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, x_0: f64 = 1.0, alpha: f64 = 1.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """A power law with `AstroPy`'s defaults: 1 at 1, index 1."""
         self.amplitude = Parameter("amplitude", amplitude)
         self.x_0 = Parameter("x_0", x_0)
         self.alpha = Parameter("alpha", alpha)
+        if fixed is not None or bounds is not None:
+            hold_three("PowerLaw1D", fixed, bounds, self.amplitude, self.x_0, self.alpha)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -154,12 +159,18 @@ class BrokenPowerLaw1D(Struct, Fittable1DModel):
 
     def __init__(
         self, amplitude: f64 = 1.0, x_break: f64 = 1.0, alpha_1: f64 = 1.0, alpha_2: f64 = 1.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A broken power law with `AstroPy`'s defaults: 1 at a break at 1, both indexes 1."""
         self.amplitude = Parameter("amplitude", amplitude)
         self.x_break = Parameter("x_break", x_break)
         self.alpha_1 = Parameter("alpha_1", alpha_1)
         self.alpha_2 = Parameter("alpha_2", alpha_2)
+        if fixed is not None or bounds is not None:
+            hold_four(
+                "BrokenPowerLaw1D", fixed, bounds, self.amplitude, self.x_break, self.alpha_1,
+                self.alpha_2,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
