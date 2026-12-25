@@ -163,6 +163,11 @@ each may carry new features as well as fixes.
 - `betaincinv`, `betainccinv`, `fdtri` and `kolmogi` are up to 10 times as fast where a step of the
   search landed on the answer, as for shapes of 3,000 and 60,000. Such results move by up to 7 units
   in the last place, on average closer to the exact ones (roadmap 3.18.53).
+- **`special.gamma`, `rgamma` and `gammaln` of a number below 0 are up to twice as fast**, 26 to 33 ns
+  down to −24 where they took 48 to 52, and as fast as SciPy's. A product of exact factors takes the
+  place of the reflection formula, so last bits differ from 0.5.0's; `gammaln` is a third closer to
+  the true value there ([How each is
+  computed](docs/reference/special-gamma-functions.md), roadmap 3.18.54).
 
 ### AstroBaryon
 
