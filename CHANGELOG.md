@@ -495,6 +495,9 @@ each may carry new features as well as fixes.
   `rfft2` and `irfft2` take SciPy's `s=`, `axes=` and `norm=`, and `fftshift` and `ifftshift` take
   `axes=` ([reference](docs/reference/fourier-transforms.md#the-transforms-of-a-matrix), roadmap
   3.10.25).
+- **Spin boxes**: `ui.spin_box("Width", width, 0.0, 100.0, 0.5)` is a number to type, or to change
+  in steps with its buttons or the arrow keys; given `int`s it gives an `int`
+  ([reference](docs/reference/gui.md#the-controls), roadmap 4.6.10.7).
 
 ## 1.0.0: programs that keep building
 
