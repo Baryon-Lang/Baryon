@@ -10,7 +10,7 @@ use super::super::calls::Arguments;
 use super::super::units::Side;
 use database::Definition;
 use syntax::{NodeId, SyntaxKind};
-use types::{Key, Type, TypeKind, Unit, UnitStep};
+use types::{Conversion, Key, Type, TypeKind, Unit, UnitStep};
 
 impl<'db> Body<'db> {
     /// The type of the call `node`, `Quantity(value, unit)` or `Quantity(value, unit=unit)`: the
@@ -149,7 +149,7 @@ impl<'db> Body<'db> {
             Key(node),
             UnitStep {
                 inner: Some(Key(value)),
-                factor: Some((number * factor).to_bits()),
+                conversion: Some(Conversion::scale(number * factor)),
             },
         );
         self.quantity(self.unit_number(), target)

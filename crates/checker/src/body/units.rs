@@ -28,7 +28,7 @@ use super::quantities::equivalencies::measures_light;
 use super::{Body, numbers};
 use crate::units::holds_floats;
 use syntax::{NodeId, Operator};
-use types::{Exponent, Float, Key, Primitive, Type, TypeKind, Unit, UnitStep, Value};
+use types::{Conversion, Exponent, Float, Key, Primitive, Type, TypeKind, Unit, UnitStep, Value};
 
 /// What an operand is to the unit rules.
 pub(super) enum Side<'db> {
@@ -326,15 +326,17 @@ impl<'db> Body<'db> {
         // metres are named, keeps what it reads and multiplies the two factors, so it is still
         // read once (roadmap 1.9.452).
         let before = self.typed.units.get(&Key(from.0)).copied();
-        let factor = before
-            .and_then(|step| step.factor)
-            .map_or(factor, |earlier| f64::from_bits(earlier) * factor);
-        let factor = (factor.to_bits() != 1.0_f64.to_bits()).then_some(factor.to_bits());
+        let next = Conversion::scale(factor);
+        let conversion = before
+            .and_then(|step| step.conversion)
+            .and_then(|earlier| earlier.then(&next))
+            .unwrap_or(next);
+        let conversion = (!conversion.is_identity()).then_some(conversion);
         let inner = before.and_then(|step| step.inner);
-        if factor.is_some() || inner.is_some() {
+        if conversion.is_some() || inner.is_some() {
             self.typed
                 .units
-                .insert(Key(from.0), UnitStep { inner, factor });
+                .insert(Key(from.0), UnitStep { inner, conversion });
         } else {
             self.typed.units.remove(&Key(from.0));
         }

@@ -11,7 +11,7 @@ use super::super::operator_methods::Operand;
 use super::super::units::Side;
 use super::systems::{self, System};
 use syntax::NodeId;
-use types::{Call, Callee, Key, Primitive, Type, TypeKind, Unit};
+use types::{Call, Callee, Conversion, Key, Primitive, Type, TypeKind, Unit};
 
 /// The library file that defines `PhysicalType`, what `unit.physical_type` gives.
 const KIND_FILE: &str = "astrobaryon_units_shown";
@@ -183,7 +183,7 @@ impl<'db> Body<'db> {
         if found.is_some_and(|found| found != ty)
             && let Some(step) = self.typed.units.get_mut(&Key(node))
         {
-            step.factor = Some(factor.to_bits());
+            step.conversion = Some(Conversion::scale(factor));
         }
         ty
     }

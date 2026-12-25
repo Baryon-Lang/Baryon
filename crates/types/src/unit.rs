@@ -13,6 +13,9 @@
 //! and the photon. The arithmetic follows `AstroPy`'s: a scale within a few rounding steps of
 //! one is one, and a rational power of a scale is taken in floating point.
 //!
+//! A magnitude is the logarithm of a flux against a reference, `mag(AB)`, and the unit says which
+//! (decision 0119): the `logarithm` module.
+//!
 //! This module holds no table of named units such as `km` or `pc`: those are library data,
 //! written in whichever form decision 0078 settles. The tests check this arithmetic against
 //! scales and dimensions recorded from `AstroPy` (`tests/fixtures/units/`).
@@ -20,11 +23,14 @@
 use std::fmt;
 
 mod base;
+mod conversion;
 mod exponent;
+mod logarithm;
 mod open;
 mod written;
 
 pub use base::BaseUnit;
+pub use conversion::{Conversion, Curve};
 pub use exponent::Exponent;
 pub use open::OpenUnit;
 pub use written::Unit;

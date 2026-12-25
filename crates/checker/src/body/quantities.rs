@@ -280,7 +280,7 @@ impl<'db> Body<'db> {
                     Key(node),
                     UnitStep {
                         inner: Some(Key(value.0)),
-                        factor: None,
+                        conversion: None,
                     },
                 );
                 Some(number)
@@ -324,14 +324,7 @@ impl<'db> Body<'db> {
             self.different_kinds(node, &unit, &target_unit);
             return Some(self.lowerer.unknown());
         };
-        let changes = factor.to_bits() != 1.0_f64.to_bits();
-        self.typed.units.insert(
-            Key(node),
-            UnitStep {
-                inner: Some(Key(value.0)),
-                factor: changes.then(|| factor.to_bits()),
-            },
-        );
+        self.unit_read(node, value.0, factor);
         Some(if name == "to" {
             self.quantity(number, target_unit)
         } else {
