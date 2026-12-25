@@ -956,6 +956,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "tempfile",
     "text_box",
     "text_lines",
+    "text_methods",
     "text_columns",
     "text_repeats",
     "textwrap",
