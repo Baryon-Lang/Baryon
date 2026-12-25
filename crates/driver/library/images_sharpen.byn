@@ -1,0 +1,163 @@
+"""Internal file of the image library (roadmap 4.8.98): the filters of `images_edges` that set a
+picture against its blur or its neighbours, for pictures of 8 bits. A program cannot import this
+file.
+
+The results are those of `images_edges`, to the last sample, in a fraction of the time and memory:
+the light of 256 samples comes from a table, the blur is never written down as an array of its own,
+and the powers after it are asked for only where a table of steps cannot answer. The samples are
+rows by columns by 1 to 4 channels, the last of 2 or 4 the alpha.
+"""
+
+from images_blur import Border
+from images_colors import encoded, linear
+from images_edges import Edge, edges_among, stressed
+from images_gauss import joined_with_blur
+from images_steps import Steps, encoded_places, nearly_encoded, step_at, steps_of
+from images_tables import (
+    Tables, byte_tables, from_float, load_byte, store_byte, to_byte, to_float, unchanged
+)
+
+
+class _Finish(Struct):
+    """What the last step of a filter needs."""
+
+    amount: f64  # how strong the filter is
+    tables: Tables  # of 8-bit samples and their light
+    numbers: Array[f64, 1]  # the sRGB number of each sample, as a power gives it back
+    places: Array[f64, 1]  # what `nearly_encoded` reads
+    steps: Steps  # the sample for a number, by the filter's own last step
+
+
+def sharpened_bytes(samples: Array[u8, 3], deviation: f64, amount: f64) -> Array[u8, 3]:
+    """`sharpened` without a threshold, for 3 or 4 channels. The light is in 32-bit floats."""
+    exact = byte_tables()
+    light = exact.light.astype(f32).astype(f64)
+    finish = _finish(amount, Tables(light, exact.ends, exact.starts), Steps(Array.zeros(0, i16)))
+    return joined_with_blur(
+        samples, samples, deviation, finish.tables, finish, _single_share, to_float, from_float,
+        _single_share, _sharp, _own_cover,
+    )
+
+
+def high_passed_bytes(samples: Array[u8, 3], deviation: f64, contrast: f64) -> Array[u8, 3]:
+    """`high_passed`."""
+    steps = steps_of(_stressed_byte, (contrast, byte_tables()))
+    finish = _finish(contrast, byte_tables(), steps)
+    return joined_with_blur(
+        samples, samples, deviation, finish.tables, finish, _share, unchanged, unchanged, _share,
+        _high, _half_cover,
+    )
+
+
+def difference_of_bytes(samples: Array[u8, 3], narrow: f64, wide: f64) -> Array[u8, 3]:
+    """`gaussian_difference`. The first blur is kept, as 64-bit floats."""
+    tables = byte_tables()
+    first = joined_with_blur(
+        samples, samples, narrow, tables, tables, _share, unchanged, unchanged, _share, _light,
+        _cover,
+    )
+    return joined_with_blur(
+        samples, first, wide, tables, tables, _share, unchanged, unchanged, unchanged, _less,
+        _first_cover,
+    )
+
+
+def edges_of_bytes(
+    samples: Array[u8, 3], edge: Edge, amount: f64, border: Border
+) -> Array[u8, 3]:
+    """`edges`."""
+    tables = byte_tables()
+    finish = _finish(1.0, byte_tables(), steps_of(_changed_byte, tables))
+    return edges_among(samples, edge, amount, border, finish, _number, _change)
+
+
+def _finish(amount: f64, tables: Owned[Tables], steps: Owned[Steps]) -> _Finish:
+    """The tables for a last step."""
+    numbers = Array.zeros(256, f64)
+    for i in range(256):
+        numbers[i] = encoded(tables.light[i])
+    return _Finish(amount, tables, numbers, encoded_places(), steps)
+
+
+def _sharp(light: f64, alpha: f64, own: u8, own_alpha: f64, finish: _Finish) -> u8:
+    """The sample moved away from the blur."""
+    old = load_byte(own, finish.tables)
+    apart = old - f64(f32(light))
+    return store_byte(f64(f32(old + finish.amount * apart)), finish.tables)
+
+
+def _high(light: f64, alpha: f64, own: u8, own_alpha: f64, finish: _Finish) -> u8:
+    """The sample with the negative of the blur laid over it at half its opacity, stressed."""
+    cover = 0.5 * alpha
+    under = own_alpha * (1.0 - cover)
+    if cover + under == 0.0:
+        return u8(0)
+    below = under * finish.numbers[int(own)]
+    if 0.0 <= light <= 1.0:
+        near = cover * (1.0 - nearly_encoded(light, finish.places)) + below
+        sample = step_at(near / (cover + under), finish.steps)
+        if sample >= 0:
+            return u8(sample)
+    both = cover * (1.0 - encoded(light)) + below
+    return store_byte(stressed(both / (cover + under), finish.amount), finish.tables)
+
+
+def _light(light: f64, alpha: f64, own: u8, own_alpha: f64, tables: Tables) -> f64:
+    """The light of the blur."""
+    return light
+
+
+def _less(light: f64, alpha: f64, own: f64, own_alpha: f64, tables: Tables) -> u8:
+    """What the second blur leaves of the first."""
+    return store_byte(own - light, tables)
+
+
+def _number(sample: u8, finish: _Finish) -> f64:
+    """The sRGB number of `sample`."""
+    return finish.numbers[int(sample)]
+
+
+def _change(change: f64, finish: _Finish) -> u8:
+    """The sample for a `change` of sRGB numbers."""
+    sample = step_at(change, finish.steps)
+    return u8(sample) if sample >= 0 else _changed_byte(change, finish.tables)
+
+
+def _changed_byte(change: f64, tables: Tables) -> u8:
+    """The same, worked out."""
+    return store_byte(linear(change), tables)
+
+
+def _stressed_byte(number: f64, settings: tuple[f64, Tables]) -> u8:
+    """The sample for `number` in High Pass, with its contrast."""
+    return store_byte(stressed(number, settings[0]), settings[1])
+
+
+def _share(sample: u8) -> f64:
+    """An alpha as 0 to 1."""
+    return f64(sample) / 255.0
+
+
+def _single_share(sample: u8) -> f64:
+    """The same, rounded to an `f32`."""
+    return f64(f32(f64(sample) / 255.0))
+
+
+def _own_cover(alpha: f64, own_alpha: f64, finish: _Finish) -> u8:
+    """The alpha as it was."""
+    return to_byte(own_alpha * 255.0)
+
+
+def _half_cover(alpha: f64, own_alpha: f64, finish: _Finish) -> u8:
+    """The alpha under half of the blur."""
+    return to_byte(255.0 * (0.5 * alpha + own_alpha * (1.0 - 0.5 * alpha)))
+
+
+def _cover(alpha: f64, own_alpha: f64, tables: Tables) -> f64:
+    """The alpha of the blur."""
+    return alpha
+
+
+def _first_cover(alpha: f64, own_alpha: f64, tables: Tables) -> u8:
+    """The alpha of the first blur."""
+    return to_byte(255.0 * own_alpha)

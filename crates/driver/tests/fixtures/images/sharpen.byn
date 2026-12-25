@@ -1,0 +1,85 @@
+"""The filters of `images_sharpen` against those of `images_edges`, whose numbers are compared with
+GIMP's elsewhere: every sample has to be the same.
+"""
+
+from images_blur import Border
+from images_edges import Edge, edges, gaussian_difference, high_passed, sharpened
+from images_sharpen import (
+    difference_of_bytes, edges_of_bytes, high_passed_bytes, sharpened_bytes
+)
+from images_tables import byte_tables, store_byte, to_byte
+
+
+def drawn(rows: int, columns: int, channels: int) -> Array[u8, 3]:
+    """A picture whose samples take every value, with steps between them and clear pixels."""
+    samples = Array.zeros((rows, columns, channels), u8)
+    state = rows * 1000 + columns
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                value = (state >> 16) % 256 if row % 2 == 0 else row * 7 + column * channel
+                samples[row, column, channel] = u8(value % 256)
+            if channels % 2 == 0 and column % 5 == 0:
+                samples[row, column, channels - 1] = u8(0)
+    return samples
+
+
+def lit(samples: Array[u8, 3]) -> Array[f64, 3]:
+    """`samples` as red, green, blue and alpha, in light."""
+    rows, columns, channels = samples.shape
+    light = byte_tables().light
+    step = 1 if channels >= 3 else 0
+    result = Array.ones((rows, columns, 4), f64)
+    for row in range(rows):
+        for column in range(columns):
+            for k in range(3):
+                result[row, column, k] = light[int(samples[row, column, k * step])]
+            if channels % 2 == 0:
+                result[row, column, 3] = f64(samples[row, column, channels - 1]) / 255.0
+    return result
+
+
+def apart(fast: Array[u8, 3], light: Array[f64, 3]) -> int:
+    """How many samples of `fast` are not those of `light`."""
+    tables = byte_tables()
+    rows, columns, channels = fast.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    count = 0
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(colors):
+                right = store_byte(light[row, column, channel], tables)
+                count += int(fast[row, column, channel] != right)
+            if colors < channels:
+                right = to_byte(255.0 * light[row, column, 3])
+                count += int(fast[row, column, colors] != right)
+    return count
+
+
+def main() -> None:
+    """Prints how many samples differ, over all pictures, for each filter."""
+    counts = Array.zeros(4, int)
+    samples_seen = 0
+    kinds = [Edge.SOBEL, Edge.PREWITT, Edge.GRADIENT, Edge.ROBERTS, Edge.DIFFERENTIAL, Edge.LAPLACE]
+    borders = [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]
+    for channels in range(1, 5):
+        for rows, columns in [(1, 1), (1, 9), (40, 3), (37, 90)]:
+            picture = drawn(rows, columns, channels)
+            samples_seen += rows * columns * channels
+            light = lit(picture)
+            for radius, amount in [(0.0, 1.0), (0.7, -1.3), (1.0, 0.5), (4.0, 1.0), (30.0, 9.0)]:
+                if channels >= 3:
+                    sharp = sharpened(light.astype(f32), radius, amount, 0.0).astype(f64)
+                    counts[0] += apart(sharpened_bytes(picture, radius, amount), sharp)
+                high = high_passed(light, radius, amount)
+                counts[1] += apart(high_passed_bytes(picture, radius, amount), high)
+                less = gaussian_difference(light, radius, 2.0)
+                counts[2] += apart(difference_of_bytes(picture, radius, 2.0), less)
+            for kind in kinds:
+                for border in borders:
+                    slopes = edges(light, kind, 1.5, border)
+                    counts[3] += apart(edges_of_bytes(picture, kind, 1.5, border), slopes)
+    print(samples_seen, "samples in 16 pictures")
+    for name, count in zip(["unsharp mask", "high pass", "difference", "edge"], counts):
+        print(name, count)

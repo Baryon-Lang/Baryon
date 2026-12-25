@@ -181,13 +181,17 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 
 | Function | Seconds |
 | --- | --- |
+| `unsharp_mask`, `edge`, `high_pass` | 0.4, 0.5, 0.6 |
+| `difference_of_gaussians` | 1.0 |
 | `distance_map`, `hurl`, `spread` | 1.3, 1.4, 1.4 |
-| `unsharp_mask`, `sobel`, `normal_map`, `dilate` | 1.9, 2.1, 2.2, 2.3 |
+| `sobel`, `normal_map`, `dilate` | 2.1, 2.2, 2.3 |
 | `slur`, `noise_reduction`, `pick`, `rgb_noise` | 2.4, 2.7, 2.8, 2.8 |
 | `deinterlace`, `image_gradient`, `laplace` | 3.0, 3.0, 3.3 |
 | `symmetric_nearest_neighbor` with a radius of 1 | 3.4 |
-| `difference_of_gaussians`, `edge`, `high_pass` | 6.0, 6.1, 7.7 |
 | `wavelet_decompose` into 3 sizes | 8.0 |
 
 Most hold the picture as 64-bit floats, twice or more, and need about 3 GB. `wavelet_decompose` into
-3 sizes needs 4.5 GB, and 0.6 GB more for each further size.
+3 sizes needs 4.5 GB, and 0.6 GB more for each further size. For pictures of 8 bits the first two
+lines need less: `edge` 0.3 GB beside the picture, `unsharp_mask` and `high_pass` up to 1 GB, and
+`difference_of_gaussians` 2 GB. They work the powers out once for each of the 256 samples and hold
+no copy of the blur. Pictures of 16 bits and of floats take the longer way.

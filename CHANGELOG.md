@@ -13,6 +13,10 @@ each may carry new features as well as fixes.
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
+- **Sharpening and finding edges in 8-bit pictures**, with the same samples as before. On one core a
+  photograph of 24 million pixels takes 1.2 s in `edge` where it took 17.6, 1.7 s in `high_pass`
+  where it took 13.8, 2.3 s in `difference_of_gaussians` where it took 5.0, and 1.0 s in
+  `unsharp_mask` where it took 1.7, with half the memory or less (roadmap 4.8.98).
 
 ### What may need a change in your program
 
