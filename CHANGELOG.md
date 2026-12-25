@@ -1799,6 +1799,9 @@ documentation 3; tests and tools 10. Found by Neon 12, Claude 139.
   to the true value ([How each is
   computed](docs/reference/special-integrals-and-polynomials.md#exponential-integrals-zeta-and-the-dilogarithm),
   roadmap 3.18.37).
+- **`special.hyp2f1` just below −1 is up to 500 times faster**: from −2 to −1 it sums the series in
+  x/(x − 1), near ½ there, before the one in 1/x, which needs thousands of terms next to −1. A value
+  that took 0.5 ms takes under 1 µs. Last bits there can differ from 0.5.0's (roadmap 3.18.55).
 - **`special.ndtri` is 5 times faster**, and now faster than SciPy's: its fitted formulas need no
   refining step. Its last bits differ from 0.5.0's; `ndtri(0.975)` is 1.9599639845400538, the
   nearest `f64` to the true value, where it was 1.959963984540054, as SciPy gives ([How each is
