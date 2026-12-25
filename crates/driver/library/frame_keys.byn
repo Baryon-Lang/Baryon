@@ -366,8 +366,8 @@ def many_pairs(first: Array[i64, 1], second: Array[i64, 1]) -> bool:
 
 
 def short_runs(keys: Array[i64, 1]) -> bool:
-    """Whether a sample says that most of the `keys` stand in about eight rows or fewer."""
-    return _too_many(keys, len(keys) // 4)
+    """Whether a sample says that most of the `keys` stand in about 32 rows or fewer."""
+    return _too_many(keys, len(keys) // 16)
 
 
 def most_firsts(rows: int) -> int:
