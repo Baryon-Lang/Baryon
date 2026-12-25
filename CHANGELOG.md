@@ -95,6 +95,9 @@ each may carry new features as well as fixes.
   text, whole numbers or `bool`s. An element that is no key gives `None`, as a left join does, where
   pandas gives NaN ([Each value by a dict](docs/reference/column-methods.md#each-value-by-a-dict),
   roadmap 3.13.63).
+- `shift` of a column of text, and `ffill` and `bfill` of one that may hold `None`:
+  `df["day"].shift(1)` ([Missing values](docs/reference/column-methods.md#missing-values), roadmap
+  3.13.67).
 
 ### AstroBaryon
 
