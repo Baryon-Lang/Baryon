@@ -3,7 +3,6 @@
 //! of each kind of column.
 
 use super::{baryon_build, package, stderr};
-use std::fmt::Write as _;
 use std::process::Command;
 
 /// Writes a frame of each number of rows named on the command line to `N.csv`, with a column of
@@ -55,35 +54,31 @@ fn float(value: f64) -> String {
     format!("{value:?}")
 }
 
+/// The line the program writes for row `row`.
+fn line(row: u32) -> String {
+    let gap = |every: u32, cell: &str| {
+        if row.is_multiple_of(every) {
+            String::new()
+        } else {
+            cell.to_owned()
+        }
+    };
+    let word = if row.is_multiple_of(5) {
+        "\"a,b\"".to_owned()
+    } else {
+        format!("w{row}")
+    };
+    let half = gap(11, &float(f64::from(row) / 4.0));
+    let single = float(f64::from(row) / 2.0);
+    let (count, other) = (gap(3, &row.to_string()), gap(9, &half));
+    let (narrow, note) = (gap(13, &single), gap(7, &word));
+    format!("{row},{count},{half},{other},{single},{narrow},{word},{note}\n")
+}
+
 /// The file the program writes for `rows` rows.
 fn expected(rows: u32) -> String {
-    let mut text = "number,count,half,other,single,narrow,word,note\n".to_owned();
-    for row in 0..rows {
-        let gap = |every: u32, cell: &str| {
-            if row.is_multiple_of(every) {
-                String::new()
-            } else {
-                cell.to_owned()
-            }
-        };
-        let word = if row.is_multiple_of(5) {
-            "\"a,b\"".to_owned()
-        } else {
-            format!("w{row}")
-        };
-        let half = gap(11, &float(f64::from(row) / 4.0));
-        let single = float(f64::from(row) / 2.0);
-        writeln!(
-            text,
-            "{row},{},{half},{},{single},{},{word},{}",
-            gap(3, &row.to_string()),
-            gap(9, &half),
-            gap(13, &single),
-            gap(7, &word),
-        )
-        .unwrap();
-    }
-    text
+    let lines: String = (0..rows).map(line).collect();
+    format!("number,count,half,other,single,narrow,word,note\n{lines}")
 }
 
 /// A part holds 4,096 rows and a group 65,536, so the frames have a row less, as many, and a row
