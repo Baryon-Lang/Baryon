@@ -303,10 +303,10 @@ The compiler, or an error when the program runs, says what to write.
 - **A file of your program cannot have the name of a new library module.** Rename a file called
   `bisect.byn`, `ccdproc.byn`, `collections.byn`, `csv.byn`, `datetime.byn`, `enum.byn`,
   `fnmatch.byn`, `functools.byn`, `glob.byn`, `gui.byn`, `heapq.byn`, `images.byn`, `io.byn`,
-  `itertools.byn`, `re.byn`, `regions.byn`, `shutil.byn`, `signal.byn`, `statistics.byn`,
-  `string.byn`, `textwrap.byn` or `window.byn`, and the imports of it; the error names the file. A
-  file called `constants.byn` stays as it is: it wins over the library's module ([Source
-  files](docs/reference/syntax.md#source-files)).
+  `itertools.byn`, `json.byn`, `re.byn`, `regions.byn`, `shutil.byn`, `signal.byn`,
+  `statistics.byn`, `string.byn`, `textwrap.byn` or `window.byn`, and the imports of it; the error
+  names the file. A file called `constants.byn` stays as it is: it wins over the library's module
+  ([Source files](docs/reference/syntax.md#source-files)).
 - **`.std()` and `.var()` of a table's column need `ddof=0` or `ddof=1`.** pandas divides by one less
   than the count, NumPy and AstroPy by the count, and Baryon gave NumPy's number with nothing to
   show it. The error writes both calls for you. Arrays that are not a column keep NumPy's default
@@ -1194,6 +1194,11 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 
 ### Python's modules
 
+- **[`json`](docs/reference/json.md)**, with Python's names. `json.loads(text)` gives a value to
+  read as in Python, `float(data["bands"][0]["mag"])`, and `json.loads(text, list[Star])` reads
+  straight into a program's own structs, checked as it reads. `json.dumps` writes any mix of dicts,
+  lists, numbers and structs, byte for byte as Python does. 200,000 records are read in 0.23 s,
+  where Python takes 0.56 (roadmap 3.29.4).
 - **`float(x)`, `int(x)` and `bool(x)` of a class** call its `__float__`, `__int__` or `__bool__`, as
   in Python ([classes](docs/reference/class-indexing.md), roadmap 3.29.4).
 - **Regular expressions**: the [`re`](docs/reference/regular-expressions.md) module with Python's
@@ -2958,7 +2963,7 @@ Already being built for the next releases:
   window.
 - More of AstroPy. The goal is 75% of the names meant to be built, from 62%.
 - Loops on a GPU with more mathematical functions, tried on real graphics cards.
-- `json`, and more of the small forms of everyday Python.
+- More of the small forms of everyday Python.
 - Faster first builds of programs that use much of the library.
 
 [What works and what is coming](docs/reference/status.md) goes through the language and the

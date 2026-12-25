@@ -403,6 +403,7 @@ mod item_comparisons;
 mod iterable_lists;
 mod iterators;
 mod joining;
+mod json_values;
 mod kept_axes;
 mod lambdas;
 mod lanes;

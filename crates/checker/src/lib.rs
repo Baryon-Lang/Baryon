@@ -196,6 +196,7 @@ mod pillow_names;
 mod properties;
 mod quantity_constants;
 mod receivers;
+mod records;
 mod scipy_names;
 mod shown;
 mod standard_members;
@@ -210,6 +211,7 @@ pub use builtin_functions::is_builtin;
 pub use copies::copier;
 pub use destructors::destructor;
 pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
+pub use records::{RecordType, record_file, record_type, stops_record};
 pub use shown::{message_of, shown_by};
 
 use database::{File, Package};

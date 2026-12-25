@@ -6,7 +6,7 @@ not have yet is a compile error that says so, never a different answer.
 
 Python has chapters of their own for some:
 [`collections`](collection-types.md#counting-with-counter),
-[`csv`](csv-files.md#rows-as-text-the-csv-module), [`re`](regular-expressions.md), [`os` and
+[`csv`](csv-files.md#rows-as-text-the-csv-module), [`json`](json.md), [`re`](regular-expressions.md), [`os` and
 `sys`](files-and-processes.md), [`subprocess`](subprocess.md), [`time`](time.md),
 [`datetime`](datetime.md), [`argparse`](command-line-tools.md) and [`hashlib`](hashlib.md).
 
