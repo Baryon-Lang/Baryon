@@ -94,6 +94,38 @@ A sum here is added from the window's own values, where pandas adds the value th
 running total and takes away the one that leaves, with a correction for what rounding lost. Their
 last digits can differ.
 
+## Weights that fall
+
+`a.ewm(span=10)` stands before `mean`, `sum`, `var` or `std`, and each row gets that of all the rows up
+to it, the newest counting most: each weight is the same fraction of the one after it. An average
+of this kind follows a series sooner than a window of the same length, and needs no window to fill.
+
+```python
+def main() -> None:
+    price = Array([10.0, 11.0, 13.0, 12.0])
+    print(price.ewm(span=3).mean())
+    print(price.ewm(alpha=0.5, adjust=False).mean())
+    print(price.ewm(span=3).std())
+```
+
+This prints:
+
+```text
+[10.         10.66666667 12.         12.        ]
+[10.    10.5   11.75  11.875]
+[       nan 0.70710678 1.58113883 1.03509834]
+```
+
+- One of four numbers says how fast the weights fall, each by `alpha` from one row to the one before:
+  `span` (`alpha = 2 / (span + 1)`), `com` (`1 / (1 + com)`), `halflife`, the rows after which a
+  weight is half, or `alpha` itself. A number out of its range panics with pandas's message.
+- `adjust=False` takes `1 - alpha` times the last result and `alpha` times the new value, and not the
+  weighted mean of all the rows. `sum` does not take it, as in pandas.
+- A missing value, or an infinity, gives the result before it and still ages the weights, or not
+  with `ignore_na=True`. `min_periods` is how many values a row needs.
+- `var` and `std` are those of a sample, and of the values alone with `bias=True`.
+- `times=`, weights by date, is not built, nor are weights inside groups.
+
 ## Inside each group
 
 After `df.groupby(keys)["column"]`, these give a column as long as the frame and in its order, for
@@ -133,14 +165,14 @@ This prints the two best sales of each shop:
 
 ## Cost
 
-For a column of `n` rows, `shift`, `diff`, `pct_change`, `ffill`, `between` and the running
-extremes are one pass. A window's sum, extreme, spread or count takes two to four passes whatever
+For a column of `n` rows, `shift`, `diff`, `pct_change`, `ffill`, `between`, the running extremes
+and `ewm` are one pass. A window's sum, extreme, spread or count takes two to four passes whatever
 its length, and a window's median a search in the sorted window for each row. `rank` sorts the
 column. Inside groups the rows are first put in the order of their groups, on every core, and the
 result is put back.
 
 On a million rows and four cores, in release builds, against pandas 3.1.2: `rank` takes 25 ms and
-pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `interpolate` 2.2 and 23.5, and
+pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `ewm(span=20).mean()` 8 and 14, `interpolate` 2.2 and 23.5, and
 `transform("mean")` 16 and 16. pandas is faster at `shift` (0.8 ms, 1.3 here), at `diff` (1.1 and
 2.2), and at `ffill` and `cumsum` inside groups (9 and 14 ms, 21 and 22 here), where it needs no
 order of the rows.
@@ -153,5 +185,5 @@ order of the rows.
 - `cumsum()` inside groups after an infinity stays that infinity; pandas gives NaN.
 - `median()` and `quantile(q)` that fall on or between infinities can be an infinity where pandas
   gives NaN.
-- `rolling` with `win_type`, `on` or `closed`, `ewm`, `rank(na_option=...)`, `interpolate` by a
+- `rolling` with `win_type`, `on` or `closed`, `rank(na_option=...)`, `interpolate` by a
   curve, and `shift` of a column of text are not built.

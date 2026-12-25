@@ -519,6 +519,7 @@ impl<'db> Builder<'db> {
             "frame_keys",
             "frame_sums",
             "frame_walks",
+            "frame_weights",
             "frame_whole",
             "frame_windows",
             "arrays",

@@ -105,6 +105,7 @@ mod class_items;
 mod classic;
 mod collections;
 mod column_walks;
+mod column_weights;
 mod comparisons;
 mod complex;
 mod complex_arrays;

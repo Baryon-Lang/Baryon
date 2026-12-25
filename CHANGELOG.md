@@ -1593,6 +1593,10 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   of a million rows in 1,000 groups takes 9 ms on four cores, where pandas 3.1.2 takes 76
   ([Reductions as methods](docs/reference/dataframe-operations.md#reductions-as-methods), roadmap
   3.13.61).
+- `a.ewm(span=10).mean()`, and `sum`, `var` and `std`: pandas's reductions with weights that fall
+  from row to row, by `span`, `com`, `halflife` or `alpha`, with `adjust`, `ignore_na`,
+  `min_periods` and `bias`, and pandas's digits. A million rows take 8 ms, where pandas 3.1.2 takes 14
+  ([Weights that fall](docs/reference/column-methods.md#weights-that-fall), roadmap 3.13.62).
 - An array of rank 2 or more unpacks into its rows, `first, second = grid`, and into its columns
   with `x, y = grid.T`. Each name gets a copy ([Arrays](docs/reference/arrays.md)). So `t, v =
   Array.loadtxt(path, unpack=True)` gives each name a column of the file, as in NumPy (roadmap

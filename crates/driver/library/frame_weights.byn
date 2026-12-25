@@ -1,0 +1,140 @@
+"""Reductions of a column with weights that fall by the same factor from each row to the one before
+it, as pandas names them: `a.ewm(span=10).mean()`, `sum`, `var` and `std` (roadmap 3.13.62). The
+compiler calls these functions; a program cannot import this file.
+
+Each gives one `f64` for each row, worked out from the row and what the rows before it left, so a
+row costs the same however slowly the weights fall. NaN is missing, and so is an infinity, as in
+pandas. A missing row repeats the value before it, and still ages the weights unless `skip`, which is
+`ignore_na=True`. A row with fewer than `least` values so far gives NaN.
+
+With `adjust` the weights are 1, `kept`, `kept ** 2` and so on, divided by their sum. Without, each
+result is `kept` times the one before and `1 - kept` times the new value.
+"""
+
+from math import exp, isfinite, log, nan, sqrt
+
+
+def weights_kept(speed: f64, kind: int) -> f64:
+    """The factor from a row's weight to that of the row before, from what `ewm` was given: `kind`
+    is 0 for `com`, 1 for `span`, 2 for `halflife` and 3 for `alpha`. Panics, with pandas's message,
+    for a number that is no such speed."""
+    com = speed
+    if kind == 0:
+        assert speed >= 0.0, "comass must satisfy: comass >= 0"
+    elif kind == 1:
+        assert speed >= 1.0, "span must satisfy: span >= 1"
+        com = (speed - 1.0) / 2.0
+    elif kind == 2:
+        assert speed > 0.0, "halflife must satisfy: halflife > 0"
+        com = 1.0 / (1.0 - exp(log(0.5) / speed)) - 1.0
+    else:
+        assert speed > 0.0 and speed <= 1.0, "alpha must satisfy: 0 < alpha <= 1"
+        com = (1.0 - speed) / speed
+    return 1.0 - 1.0 / (1.0 + com)
+
+
+def _there(value: f64) -> f64:
+    """`value`, or NaN for an infinity."""
+    return value if isfinite(value) else nan
+
+
+def weighted_means(
+    values: Array[f64, 1], kept: f64, least: int, adjust: bool, skip: bool
+) -> Array[f64, 1]:
+    """`ewm(...).mean()`. Cost: one pass."""
+    result = Array.fill((len(values),), nan)
+    fresh = 1.0 if adjust else 1.0 - kept
+    needed = max(least, 1)
+    mean = nan
+    weight = 1.0
+    count = 0
+    for at in range(len(values)):
+        value = _there(values[at])
+        there = value == value
+        count += int(there)
+        if mean != mean:
+            mean = value
+        elif there or not skip:
+            weight *= kept
+            if there:
+                if mean != value:
+                    # Equal values keep their mean to the last digit.
+                    mean = (weight * mean + fresh * value) / (weight + fresh)
+                weight = weight + fresh if adjust else 1.0
+        if count >= needed:
+            result[at] = mean
+    return result
+
+
+def weighted_sums(values: Array[f64, 1], kept: f64, least: int, skip: bool) -> Array[f64, 1]:
+    """`ewm(...).sum()`, where the newest value has the weight 1. Cost: one pass."""
+    result = Array.fill((len(values),), nan)
+    needed = max(least, 1)
+    total = nan
+    count = 0
+    for at in range(len(values)):
+        value = _there(values[at])
+        there = value == value
+        count += int(there)
+        if total != total:
+            total = value
+        elif there or not skip:
+            total *= kept
+            if there:
+                total += value
+        if count >= needed:
+            result[at] = total
+    return result
+
+
+def weighted_spreads(
+    values: Array[f64, 1], kept: f64, least: int, adjust: bool, skip: bool, bias: bool, root: bool
+) -> Array[f64, 1]:
+    """`ewm(...).var()`, or `std()` when `root`: the weighted mean of the squared distances from the
+    weighted mean, and unless `bias` that over what it falls short by on average, which leaves a
+    single value NaN. Cost: one pass."""
+    result = Array.fill((len(values),), nan)
+    fresh = 1.0 if adjust else 1.0 - kept
+    needed = max(least, 1)
+    mean = nan
+    spread = 0.0
+    weight = 1.0
+    # The sums of the weights and of their squares.
+    first = 1.0
+    second = 1.0
+    count = 0
+    for at in range(len(values)):
+        value = _there(values[at])
+        there = value == value
+        count += int(there)
+        if mean != mean:
+            mean = value
+        elif there or not skip:
+            first *= kept
+            second *= kept * kept
+            weight *= kept
+            if there:
+                before = mean
+                if mean != value:
+                    mean = (weight * before + fresh * value) / (weight + fresh)
+                moved = before - mean
+                away = value - mean
+                spread = (weight * (spread + moved * moved) + fresh * (away * away)) / (
+                    weight + fresh
+                )
+                first += fresh
+                second += fresh * fresh
+                weight += fresh
+                if not adjust:
+                    first /= weight
+                    second /= weight * weight
+                    weight = 1.0
+        if count < needed:
+            continue
+        variance = spread
+        if not bias:
+            square = first * first
+            left = square - second
+            variance = square / left * spread if left > 0.0 else nan
+        result[at] = sqrt(variance) if root else variance
+    return result

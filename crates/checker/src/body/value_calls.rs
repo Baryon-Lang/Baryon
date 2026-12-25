@@ -31,6 +31,7 @@ impl<'db> Body<'db> {
         let known = grouped
             .or_else(|| self.text_column_call(node, function, arguments))
             .or_else(|| self.window_call(node, function, arguments))
+            .or_else(|| self.weighted_call(node, function, arguments))
             .or_else(|| self.column_counts(node, function, arguments));
         let found = known.unwrap_or_else(|| self.method_call(node, function, arguments, expected));
         self.forget_early(receiver.as_slice());

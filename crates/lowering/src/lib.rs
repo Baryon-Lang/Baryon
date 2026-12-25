@@ -325,6 +325,7 @@ mod class_items;
 mod class_loops;
 mod collections;
 mod column_walks;
+mod column_weights;
 mod compensated;
 mod complex;
 mod complex_sums;
