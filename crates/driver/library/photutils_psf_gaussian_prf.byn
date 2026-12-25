@@ -10,7 +10,7 @@ from math import pi
 
 from astrobaryon.units import deg as _deg
 from astrobaryon_models_fittable import copied, holding
-from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter, over_pixels
 from photutils_psf_normal import PixelGaussianProfile, RoundPixelProfile
 from photutils_psf_profile import (
     DEGREE, GAUSSIAN_FWHM_TO_SIGMA, BoundingRectangle, PSFModel, at_point, on_grid,
@@ -134,10 +134,10 @@ class GaussianPRF(Struct, PSFModel):
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [
+        return over_pixels([
             copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.x_fwhm),
             copied(self.y_fwhm), copied(self.theta),
-        ]
+        ])
 
     def with_parameters(self, values: Array[f64, 1]) -> GaussianPRF:
         """A copy holding `values`, in the order of `param_names`, with the same constraints,
@@ -270,7 +270,9 @@ class CircularGaussianPRF(Struct, PSFModel):
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.fwhm)]
+        return over_pixels(
+            [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.fwhm)]
+        )
 
     def with_parameters(self, values: Array[f64, 1]) -> CircularGaussianPRF:
         """A copy holding `values`, in the order of `param_names`, with the same constraints,
@@ -390,7 +392,9 @@ class CircularGaussianSigmaPRF(Struct, PSFModel):
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.sigma)]
+        return over_pixels(
+            [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.sigma)]
+        )
 
     def with_parameters(self, values: Array[f64, 1]) -> CircularGaussianSigmaPRF:
         """A copy holding `values`, in the order of `param_names`, with the same constraints,

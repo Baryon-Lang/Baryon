@@ -67,7 +67,7 @@ const FRAMES_REPORTED: &str = r#"error: a column of a `DataFrame` cannot hold `S
    |
 21 | def changes(stars: InOut[DataFrame[Star]], kinds: DataFrame[Kind], gap: DataFrame[Gap]):
    |                                                                                   ^^^ the field `place` would be such a column
-   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `Time`s or `SkyCoord`s, which may not
+   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `datetime`s, `timedelta`s, `Time`s or `SkyCoord`s, which may not
 
 error: expected `SkyCoord[Array[f64, 1]]`, found `Array[f64, 1]`
   --> main.byn:22:19

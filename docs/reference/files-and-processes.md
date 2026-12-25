@@ -141,7 +141,7 @@ and one that leaves `main` is printed in Python's form,
 
 ## Text files
 
-`open(path, mode)` opens a text file and returns a `File`. The mode is written out as a literal:
+`open(path, mode)`, or `path.open(mode)` on a `Path`, opens a text file and returns a `File`. The mode is written out as a literal:
 
 | Mode | Opens the file to | When the file exists | When it does not |
 | --- | --- | --- | --- |
@@ -330,26 +330,35 @@ prints `runs/2026/step_3.csv step_3.csv step_3 .csv runs/2026`, then `-1.5`.
 
 | Python | What it gives |
 | --- | --- |
-| `Path(text)` | the path, from one `str` or `Path` |
+| `Path(text)`, `Path(text, more, ...)` | the path, from one `str` or `Path`, or from several joined as with `/`; `Path()` is `.` |
+| `Path.cwd()`, `Path.home()` | the directory the program runs in; the user's home directory, from the environment variable `HOME` |
 | `path / other` | the two joined; `other` is a `Path` or a `str`, and one that starts with `/` replaces `path` |
 | `path.name`, `path.stem`, `path.suffix` | a `str` |
 | `path.parent` | a `Path` |
+| `path.parts`, `path.parents` | a `list[str]` of its names, `/` first for a path from the root; a `list[Path]` of the directories it is in, the nearest first |
+| `path.suffixes` | a `list[str]` of every suffix, `[".fits", ".gz"]` for `m31.fits.gz` |
 | `path.with_suffix(".png")` | a `Path` with another suffix, `raw/m31.png` for `raw/m31.fits`; `""` removes it |
 | `path.with_name("m42.fits")`, `path.with_stem("m42")` | a `Path` with another name, or another name before the same suffix |
-| `path.joinpath(other)`, `path.is_absolute()` | `path / other`; whether the path starts with `/` |
+| `path.joinpath(other)`, `path.is_absolute()` | `path / other`, with up to three names to join; whether the path starts with `/` |
 | `path.relative_to(folder)` | the `Path` from `folder` to this one, `night1/m31.fits` for `raw/night1/m31.fits` and `raw`; a `ValueError` when it does not start with `folder` |
+| `path.is_relative_to(folder)` | whether `path.relative_to(folder)` gives a path |
+| `path.absolute()`, `path.expanduser()` | the `Path` from `/`, after the directory the program runs in; the `Path` with `$HOME` for a `~` at its start |
+| `path.match(pattern)` | whether the path ends as the pattern says, name by name: `"*.fits"`, `"night*/*.fits"`; one that starts with `/` takes the whole path. A `ValueError` for an empty pattern |
 | `path.exists()`, `path.is_file()`, `path.is_dir()` | a `bool`, following symbolic links; `False` when the system cannot tell |
 | `path.iterdir()` | a `list[Path]` of the directory's entries, in the order the system gives |
 | `path.glob(pattern)` | a `list[Path]` of what is below the directory and [matches the pattern](#finding-files-by-a-pattern), sorted |
 | `path.rglob(pattern)` | `path.glob("**/" + pattern)`: what matches in the directory and every one below it |
+| `path.walk()`, `path.walk(top_down=False)` | every directory from this one down, as [`os.walk`](#walking-through-folders) gives them, each a `Path` with the names of its directories and of its files; a link to a directory is among the files, as in Python, where `os.walk` has it among the directories |
 | `path.rename(target)`, `path.replace(target)` | gives the file or directory another name, replacing a file of that name, and gives the new `Path` |
 | `path.unlink()`, `path.unlink(missing_ok=True)` | removes the file; `missing_ok` accepts one that is not there |
 | `path.touch()`, `path.touch(exist_ok=False)` | makes an empty file; `exist_ok=False` refuses one that is there |
 | `path.mkdir()`, `path.mkdir(parents=True, exist_ok=True)` | makes the directory; `parents` also makes every missing one above it, and `exist_ok` accepts a directory that is there |
+| `path.rmdir()` | removes the directory, which must be empty |
+| `path.open()`, `path.open(mode)` | the [`File`](#text-files) that `open(path, mode)` gives, with the same modes, `encoding=` and `newline=`: `with path.open("w") as out:` |
 | `path.read_text()` | the file's text, a `str` |
 | `path.write_text(text)` | the number of characters written; the file is made or emptied first |
 | `path.read_bytes()`, `path.write_bytes(data)` | the whole file as an `Array[u8, 1]`, which stands where Python has `bytes`; the number of bytes written |
-| `str(path)`, `print(path)`, `f"{path}"` | the text |
+| `str(path)`, `path.as_posix()`, `print(path)`, `f"{path}"` | the text |
 | `path == other`, `path != other` | whether the two texts are equal |
 | `path.copy()` | a new `Path` with the same text |
 
@@ -389,6 +398,17 @@ path does, `open` included:
 | `os.walk(top)`, `os.walk(top, topdown=False)` | [every folder below `top`](#walking-through-folders) |
 | `os.getcwd()` | the directory the program runs in, a `str` |
 
+### Facts of the system
+
+| Python | What it gives |
+| --- | --- |
+| `sys.platform` | `"linux"`, or `"darwin"` on a Mac |
+| `sys.maxsize`, `sys.byteorder` | 9223372036854775807, the largest `int`, and `"little"` |
+| `os.cpu_count()` | how many threads the machine runs at once, an `int`; fewer where the system lets the program use fewer, as in a container, where Python counts them all. It is never `None` |
+| `os.getpid()` | the number the operating system knows the running program by |
+| `os.name`, `os.sep`, `os.linesep`, `os.pathsep` | `"posix"`, `"/"`, `"\n"` and `":"` |
+| `os.curdir`, `os.pardir`, `os.extsep`, `os.devnull` | `"."`, `".."`, `"."` and `"/dev/null"` |
+
 ### `os.path`
 
 `import os` brings `os.path`, whose functions answer what a `Path` does, for programs written with
@@ -417,9 +437,14 @@ print(name, extension)                          # night-3 .csv
 | `os.path.expanduser(path)` | the path with a `~` at its start replaced by `HOME` |
 | `os.path.exists(path)`, `os.path.isfile(path)`, `os.path.isdir(path)` | a `bool`, following symbolic links |
 | `os.path.getsize(path)` | the size in bytes of the file the path names, an `int`; a link is followed to what it names; it can fail with `OSError` |
+| `os.path.getmtime(path)`, `os.path.getatime(path)`, `os.path.getctime(path)` | when the file was last written to, last read, and last had its contents or permissions changed, an `f64` of seconds since 1970 that [`time.localtime`](time.md#dates-and-their-text) takes; each can fail with `OSError` |
+| `os.path.islink(path)` | whether the path is itself a symbolic link |
+| `os.path.relpath(path)`, `os.path.relpath(path, start)` | the path as seen from the directory `start`, or from the one the program runs in: `relpath("/a/b/c", "/a/d")` is `"../b/c"`; it can fail with `OSError`, and with `ValueError` for an empty path |
+| `os.path.commonpath(paths)` | the longest folder or file that holds every path of a list; `ValueError` for an empty list, or one that mixes paths from the root with others |
+| `os.path.commonprefix(texts)` | the characters every text of a list starts with, which may end inside a name |
 
 `~ada`, another user's home directory, is left as it is, and so is `~` when `HOME` is not set.
-Another function of `os.path`, such as `realpath` or `getmtime`, is a compile error that names it.
+Another function of `os.path`, such as `realpath` or `samefile`, is a compile error that names it.
 
 Everything that reads or changes the file system but `exists`, `is_file` and `is_dir` can fail,
 with an `OSError` that carries Python's `errno`, text and file name:

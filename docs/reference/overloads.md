@@ -43,7 +43,8 @@ The rules:
   the overload with that signature.
 - An overload may be generic only when its bound excludes every other overload's argument types,
   as `[T: Float]` excludes `complex128`, so no call fits two. A name has at most one generic
-  overload; a second is an error where it is defined, unless literals tell them apart (below).
+  overload; a second is an error where it is defined, unless literals tell them apart (below) or each
+  takes another kind of class, as `json.loads(text, Star)` and `json.loads(text, list[Star])` do.
 
 Some overloads take an option written as a literal, such as `solve_ivp`'s `method="DOP853"`,
 `quad`'s `weight="cos"` or `gzip.open`'s mode `"rt"`. Their parameter is typed

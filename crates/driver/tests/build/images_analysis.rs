@@ -1,4 +1,4 @@
-//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.47).
+//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.74).
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -67,6 +67,77 @@ fn laying_shapes_gives_scikit_images_results() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, include_str!("../fixtures/images/analysis_fits.txt"));
+    Ok(())
+}
+
+/// So do moments, outlines, brightness along a line, projections and deconvolution, as
+/// `record_analysis_measure.py` recorded it.
+#[test]
+fn measuring_and_projecting_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-measure",
+        include_str!("../fixtures/images/analysis_measure.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_measure.txt")
+    );
+    Ok(())
+}
+
+/// So do areas filled from a point, labels put in order, patches of like colour and `chan_vese`, as
+/// `record_analysis_areas.py` recorded it.
+#[test]
+fn parting_a_picture_gives_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-areas",
+        include_str!("../fixtures/images/analysis_areas.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_areas.txt"));
+    Ok(())
+}
+
+/// So do objects thinned to lines and the filters that find vessels and fibres, as
+/// `record_analysis_lines.py` recorded it.
+#[test]
+fn finding_thin_lines_gives_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-lines",
+        include_str!("../fixtures/images/analysis_lines.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_lines.txt"));
+    Ok(())
+}
+
+/// So do stains, masks and segmentations compared, as
+/// `record_analysis_compare.py` recorded it.
+#[test]
+fn comparing_pictures_gives_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-compare",
+        include_str!("../fixtures/images/analysis_compare.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_compare.txt")
+    );
+    Ok(())
+}
+
+/// So do peaks, hollows, the integral image and blocks made one pixel each, as
+/// `record_analysis_peaks.py` recorded it.
+#[test]
+fn peaks_and_sums_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-peaks",
+        include_str!("../fixtures/images/analysis_peaks.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_peaks.txt"));
     Ok(())
 }
 
@@ -264,12 +335,87 @@ fn mistakes_in_finding_spots_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the functions for moments, outlines, lines, projections and deconvolution.
+#[test]
+fn mistakes_in_measuring_and_projecting_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-measure-errors",
+        include_str!("../fixtures/images/analysis_measure_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_measure_errors.txt")
+    );
+    Ok(())
+}
+
+/// So do the functions that fill, relabel, join and part pictures.
+#[test]
+fn mistakes_in_parting_a_picture_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-areas-errors",
+        include_str!("../fixtures/images/analysis_areas_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_areas_errors.txt")
+    );
+    Ok(())
+}
+
+/// So do the functions that thin objects and find thin lines.
+#[test]
+fn mistakes_in_finding_thin_lines_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-lines-errors",
+        include_str!("../fixtures/images/analysis_lines_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_lines_errors.txt")
+    );
+    Ok(())
+}
+
+/// So do the functions that compare stains, masks and segmentations.
+#[test]
+fn mistakes_in_comparing_pictures_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-compare-errors",
+        include_str!("../fixtures/images/analysis_compare_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_compare_errors.txt")
+    );
+    Ok(())
+}
+
+/// So do the functions that find peaks and shrink pictures.
+#[test]
+fn mistakes_in_finding_peaks_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-peaks-errors",
+        include_str!("../fixtures/images/analysis_peaks_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_peaks_errors.txt")
+    );
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        8,
+        13,
     )
 }

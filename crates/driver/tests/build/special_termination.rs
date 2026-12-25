@@ -300,6 +300,48 @@ def main():
     matches("special-termination-degree", program, &expected)
 }
 
+/// The searches of `betaincinv` and `kolmogi` stop when a step is too small to move the place it
+/// starts from. They bisected on from there instead, 16 and 30 times the time of `betainc` and
+/// `kolmogorov` at these arguments; two or three steps take twice as long (roadmap 3.18.53). Each
+/// time is the best of five.
+#[test]
+fn beta_and_kolmogorov_searches_end_at_the_answer() -> io::Result<()> {
+    let program = "\
+from special import betainc, betaincinv, kolmogi, kolmogorov
+from time import perf_counter
+
+
+def main():
+    times = [1e9, 1e9, 1e9, 1e9]
+    total = 0.0
+    for _ in range(5):
+        marks = [perf_counter()]
+        for i in range(1, 1000):
+            total += betainc(3000.0, 60000.0, 0.0467 + 1.8e-6 * i)
+        marks.append(perf_counter())
+        for i in range(1, 1000):
+            total += betaincinv(3000.0, 60000.0, i / 1000)
+        marks.append(perf_counter())
+        for i in range(1, 1000):
+            total += kolmogorov(3.5 + 0.002 * i)
+        marks.append(perf_counter())
+        for i in range(1, 1000):
+            total += kolmogi(1e-20 * i)
+        marks.append(perf_counter())
+        for i in range(4):
+            times[i] = min(times[i], marks[i + 1] - marks[i])
+    assert total > 0.0
+    for i in range(0, 4, 2):
+        ratio = times[i + 1] / times[i]
+        print(1.0 if ratio < 8.0 else ratio)
+";
+    matches(
+        "special-termination-beta",
+        program,
+        &[(1.0, 0.0), (1.0, 0.0)],
+    )
+}
+
 /// The series' early exit gives NaN where the documentation says so, as `hyp1f1` at x = 1e20,
 /// keeps the infinities the subnormal parameters always gave, and does not fire on ordinary
 /// calls next to them: the last three are mpmath's values.
@@ -362,4 +404,53 @@ def main():
     print(1.0 if inverse < 60.0 * forward else inverse / forward)
 ";
     matches("special-termination-inverse", program, &[(1.0, 0.0)])
+}
+
+/// `hyp2f1` just below −1 takes the series in x/(x − 1), near ½ there. It took the one in 1/x, with
+/// thousands of terms in double-double: 0.5 ms at −1.0177, more than 500 times the time at −0.9
+/// (roadmap 3.18.55). The time is the best of five; the values are mpmath's, on both sides of −2 too.
+#[test]
+fn hyp2f1_just_below_minus_one_is_a_short_series() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+from time import perf_counter
+
+
+def time_at(x: f64) -> f64:
+    best = 1e9
+    total = 0.0
+    for _ in range(5):
+        start = perf_counter()
+        for i in range(100):
+            total += hyp2f1(0.27, 1.21, 1.03, x - 1e-6 * i)
+        best = min(best, perf_counter() - start)
+    assert total > 0.0
+    return best
+
+
+def main():
+    print(hyp2f1(0.27, 1.21, 1.03, -1.0177))
+    print(hyp2f1(2.25, 7.5, 7.6, -1.0452))
+    print(hyp2f1(-3.3, 2.2, 1.5, -1.0001))
+    print(hyp2f1(4.5, 5.25, 5.9, -1.1425))
+    print(hyp2f1(0.5, 0.75, 2.5, -1.999))
+    print(hyp2f1(0.5, 0.75, 2.5, -2.001))
+    print(hyp2f1(0.1, 0.35, -250.3, -1.5))
+    ratio = time_at(-1.0177) / time_at(-0.9)
+    print(1.0 if ratio < 20.0 else ratio)
+";
+    matches(
+        "special-termination-hyp2f1",
+        program,
+        &[
+            (0.804_272_039_876_385_1, 5e-15),
+            (0.203_324_430_417_807_54, 5e-15),
+            (16.954_116_674_309_038, 5e-15),
+            (0.046_009_456_556_065_09, 5e-15),
+            (0.816_964_118_878_879_4, 5e-15),
+            (0.816_844_968_229_378_4, 5e-15),
+            (1.000_210_694_816_418_4, 5e-15),
+            (1.0, 0.0),
+        ],
+    )
 }

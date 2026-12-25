@@ -10,9 +10,10 @@ places and labels the ticks. A logarithmic axis also has minor ticks, shorter an
 to 9 times each power of ten, as matplotlib's `"log"` scale draws them.
 """
 
-from artist import Ticks
+from artist import Slant, Text, Ticks
 from backend_bases import RendererBase
 from math import isfinite, log10
+from text_box import draw_lines, text_box
 from ticker import LogFormatterSciNotation, LogLocator, MaxNLocator, ScalarFormatter
 
 FONT_SIZE: Final = 10.0  # tick labels and the offset text, in points
@@ -38,6 +39,7 @@ class XAxis(Struct):
     log: bool  # whether the scale is logarithmic, as `set_xscale("log")` makes it
     bare: bool = False  # whether the ticks have no labels, as inside a grid that shares them
     outward: tuple[f64, f64] = (1.0, 1.0)  # the parts of major and minor ticks outside the axes
+    slant: Slant = Slant()  # how the labels are turned
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as matplotlib's `get_majorticklocs`: those a
@@ -103,9 +105,13 @@ class XAxis(Struct):
                 edge = self.bottom + down * (length + (TICK_PAD if major else MINOR_PAD))
                 _, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
                 baseline = edge + tall - deep if down > 0.0 else edge - deep
-                if labels[k] != "":
+                if labels[k] != "" and not self.slant.plain():
+                    aligned = "top" if down > 0.0 else "bottom"
+                    box = _slanted(labels[k], at, edge, "center", aligned, self.slant, renderer)
+                    reach = max(reach, box[1]) if down > 0.0 else min(reach, box[0])
+                elif labels[k] != "":
                     label = labels[k].copy()
-                    renderer.draw_text(at, baseline, label, FONT_SIZE, "middle", False, "#000000")
+                    renderer.draw_text(at, baseline, label, FONT_SIZE, "middle", 0.0, "#000000")
                     reach = max(reach, edge + tall) if down > 0.0 else min(reach, edge - tall)
         furthest = reach
         if not self.log and not named:
@@ -113,7 +119,7 @@ class XAxis(Struct):
             if offset != "":
                 furthest = reach + down * (height + OFFSET_PAD)
                 baseline = (furthest if down > 0.0 else reach - OFFSET_PAD) - descent
-                renderer.draw_text(self.right, baseline, offset, FONT_SIZE, "end", False, "#000000")
+                renderer.draw_text(self.right, baseline, offset, FONT_SIZE, "end", 0.0, "#000000")
         return (reach, furthest)
 
 
@@ -132,6 +138,7 @@ class YAxis(Struct):
     log: bool  # whether the scale is logarithmic, as `set_yscale("log")` makes it
     bare: bool = False  # whether the ticks have no labels, as inside a grid that shares them
     outward: tuple[f64, f64] = (1.0, 1.0)  # the parts of major and minor ticks outside the axes
+    slant: Slant = Slant()  # how the labels are turned
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as `XAxis.get_majorticklocs`, with one interval per two font
@@ -196,17 +203,33 @@ class YAxis(Struct):
                 edge = self.left + outward * (length + (TICK_PAD if major else MINOR_PAD))
                 wide, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
                 middle = at + 0.5 * (tall - deep)
-                if labels[k] != "":
+                if labels[k] != "" and not self.slant.plain():
+                    usual = "right" if outward < 0.0 else "left"
+                    box = _slanted(labels[k], edge, at, usual, "center", self.slant, renderer)
+                    reach = min(reach, box[2]) if outward < 0.0 else max(reach, box[3])
+                elif labels[k] != "":
                     label = labels[k].copy()
-                    renderer.draw_text(edge, middle, label, FONT_SIZE, anchor, False, "#000000")
+                    renderer.draw_text(edge, middle, label, FONT_SIZE, anchor, 0.0, "#000000")
                     reach = min(reach, edge - wide) if outward < 0.0 else max(reach, edge + wide)
         if not self.log and not named:
             offset = ScalarFormatter(self.vmin, self.vmax).get_offset(ticks)
             if offset != "":
                 above = self.top - OFFSET_PAD
                 side = "start" if outward < 0.0 else "end"
-                renderer.draw_text(self.left, above, offset, FONT_SIZE, side, False, "#000000")
+                renderer.draw_text(self.left, above, offset, FONT_SIZE, side, 0.0, "#000000")
         return reach
+
+
+def _slanted[R: RendererBase](
+    label: str, x: f64, y: f64, ha: str, va: str, slant: Slant, renderer: InOut[R]
+) -> tuple[f64, f64, f64, f64]:
+    """Writes `label` turned by `slant` at the place `(x, y)`, aligned by `ha`, or the side `slant`
+    names, and `va`. Returns the top, the bottom, the left and the right of what it takes."""
+    side = ha.copy() if slant.side == "" else slant.side.copy()
+    text = Text(x, y, label.copy(), FONT_SIZE, side, va.copy(), "#000000", slant.angle)
+    box = text_box(text, x, y, renderer)
+    draw_lines(text, box, renderer)
+    return (box.top, box.bottom, box.left, box.right)
 
 
 def make_ticks(ticks: Array[f64, 1], labels: list[str]) -> Ticks:
@@ -217,6 +240,15 @@ def make_ticks(ticks: Array[f64, 1], labels: list[str]) -> Ticks:
     for tick in ticks:
         assert isfinite(tick), f"a tick at {tick} is nowhere on an axis"
     return Ticks(ticks.copy(), labels.copy())
+
+
+def make_slant(rotation: f64, ha: str) -> Slant:
+    """The `Slant` of labels turned by `rotation` with the side `ha` at their ticks. Panics on an
+    angle that is not finite and on any other `ha`, where matplotlib raises `ValueError`."""
+    assert isfinite(rotation), f"rotation ({rotation}) is not an angle"
+    known = ha in ["", "left", "center", "right"]
+    assert known, f"{ha!r} is not a horizontal alignment: use 'left', 'center' or 'right'"
+    return Slant(rotation, ha.copy())
 
 
 def names_of(ticks: Ticks | None) -> list[str]:

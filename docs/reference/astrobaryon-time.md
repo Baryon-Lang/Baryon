@@ -91,6 +91,7 @@ it too when the
 | `t.decimalyear`, `t.jyear`, `t.byear` | The decimal, Julian and Besselian year |
 | `t.jyear_str`, `t.byear_str` | The Julian and Besselian year as text, `"J2025.040"`, with `precision` digits |
 | `t.datetime`, `t.to_datetime(timezone=None, leap_second_strict="raise")` | The time as a [`datetime`](datetime.md), rounded to the microsecond ([To and from `datetime`](#to-and-from-datetime)) |
+| `t.ymdhms` | The calendar and clock as numbers, in the time's scale: `t.ymdhms.year`, `month`, `day`, `hour`, `minute` (each an `int`) and `second` (an `f64`, to the nanosecond). For one time; it panics before the year -4799 |
 | `t.scale`, `t.format` | Their names, `"utc"` and `"iso"` |
 | `t.utc`, `t.ut1`, `t.tai`, `t.tt`, `t.tdb`, `t.tcg`, `t.tcb` | The same instant in another scale |
 | `t.to_scale("ut1", table)` | The same, in the scale named, with UT1 − UTC from an Earth orientation table the program read; raises `IERSRangeError` past the table's end |
@@ -150,6 +151,8 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 | `TimeDelta(30.0, format="sec")` | An interval of 30 seconds |
 | `TimeDelta(1.0, 0.25)` | Two numbers whose sum is the interval |
 | `TimeDelta(5.0 * u.min)` | An interval from a quantity in any unit of time, from [`astrobaryon.units`](astrobaryon-units.md), in days; it takes `scale=` too |
+| `TimeDelta("1d 3hr 20min 5.6s")` | An interval from text: any of `yr`, `d`, `hr`, `min` and `s`, in that order, with one sign before them all; a year is 365.25 days |
+| `TimeDelta(timedelta(hours=3))` | An interval from a `timedelta` of the [`datetime`](datetime.md) module |
 | `scale=` | `"tai"`, `"tt"`, `"tdb"`, `"tcg"`, `"tcb"` or `"ut1"`, or `None` (the default) for an interval of no scale |
 
 `d.jd`, `d.sec`, `d.value` (in the interval's own format), `d.scale` (a `str` or `None`),
@@ -160,12 +163,39 @@ another scale: TAI, TT and TCG change to one another, and TDB and TCB to each ot
 AstroPy; an interval in UT1 stays in UT1. An interval cannot be in UTC, whose days differ in
 length; `scale="utc"` raises `ValueError` with AstroPy's message.
 
+`d.quantity_str` writes an interval as such text, whole parts first and seconds to the thousandth,
+and `d.datetime`, or `d.to_datetime()`, is a `timedelta`, to the microsecond. Text that is no
+interval, such as `"3hr 1d"`, raises `ValueError`. An interval made from text or from a `timedelta`
+prints in its own form:
+
+```python
+from datetime import timedelta
+from astrobaryon.time import Time, TimeDelta
+
+
+def main() -> Raises[None, ValueError]:
+    exposure = TimeDelta("1hr 30min")
+    print(exposure, exposure * 3.0, exposure.sec)
+    print((Time("2025-01-16 05:12:30") - Time("2025-01-15 08:00:00")).quantity_str)
+    start = Time("2025-01-15 08:00:00")
+    print(start + exposure, start + timedelta(days=1))
+    print(start.ymdhms.year, start.ymdhms.hour)
+```
+
+```text
+1hr 30min 4hr 30min 5400.0
+21hr 12min 30.0s
+2025-01-15 09:30:00.000 2025-01-16 08:00:00.000
+2025 8
+```
+
 ## Arithmetic and comparisons
 
 | Expression | Result |
 | --- | --- |
 | `t + d`, `d + t`, `t - d` | A `Time` in `t`'s scale and format |
 | `t + 90.0 * u.s`, `t - 2.0 * u.h` | The same, with the quantity as an interval of no scale, as AstroPy takes it |
+| `t + timedelta(hours=1)`, `t - timedelta(hours=1)` | The same, with a `timedelta`, for one time or many |
 | `t1 - t2` | A `TimeDelta` in days, in `t1`'s scale, or TAI when `t1` is in UTC |
 | `d1 + d2`, `d1 - d2` | A `TimeDelta`; raises `ValueError` when the scales cannot meet |
 | `-d`, `d * 2.0`, `2.0 * d`, `d / 2.0` | A `TimeDelta` |
@@ -474,6 +504,8 @@ def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
 | `Time(..., location=site)` | Not taken: give `location=site` to the call that needs it. TDB is taken at the geocentre, at most 2.1 µs from the place's |
 | `TimeDelta(5 * u.min)`, `t + 90 * u.s` | The same, with `5.0` and `90.0` |
 | `d.to(u.s)`, `d.to_value(u.s)` | The same |
+| `TimeDelta("1d 3hr")`, `TimeDelta(timedelta(days=1))`, `d.quantity_str`, `d.datetime` | The same, for one interval; `d.to_value("quantity_str", subfmt="d")` is not built |
+| `t.ymdhms["year"]`, `t.ymdhms.year` | `t.ymdhms.year`, for one time; `Time({"year": 2025, "month": 1})` is `Time("2025-01-01")` |
 | `t.sidereal_time("mean", longitude=site)`, `t.earth_rotation_angle(site)` | The same; a longitude is always given, since a `Time` holds no place |
 | `t.strftime("%H:%M")`, `Time.strptime(text, "%d/%m/%Y")`, `t.isclose(other, 1 * u.s)` | The same, with `1.0`. A year outside 1 to 9999, where AstroPy raises, is written |
 | `print(t)`, `print(d)`, `[t]` | The same text ([What they print](printing-sky-values.md)); no format, `f"{t:…}"`, in either |
@@ -487,9 +519,12 @@ These also differ from AstroPy, each on purpose:
   `t.to_scale` and `t.to_datetime()` raise instead, with the message.
 - **The adding of intervals whose scales cannot meet raises `ValueError`**, with AstroPy's
   message, where AstroPy raises `TypeError`, which Baryon does not have yet.
-- **The supported formats are the eighteen in the table** for a `Time`, and `jd` and `sec` for a
-  `TimeDelta`. An unknown format's message lists only these; AstroPy's also lists
-  `plot_date`, `ymdhms`, `datetime64` and `astropy_time`, which are not built.
+- **The supported formats are the eighteen in the table** for a `Time`, and `jd`, `sec`,
+  `quantity_str` and `datetime` for a `TimeDelta`. An unknown format's message lists only those that
+  read a number; AstroPy's also lists `plot_date`, `datetime64` and `astropy_time`, which are not
+  built, and `ymdhms`, which is read as `t.ymdhms` and is no format to build from.
+- **`d.value` is always a number**, of days for an interval made from text or a `timedelta`, where
+  AstroPy gives the text or the `timedelta`: read `d.quantity_str` or `d.datetime`.
 - **The format `datetime` also reads text**, what `str` or `isoformat()` writes for a `datetime`:
   `Time("2025-01-15 08:00:00.500000", format="datetime")`, with a time of day left out or cut after
   the hour or minute. Time zones are not read. AstroPy takes only `datetime` objects.

@@ -65,6 +65,7 @@ from astrobaryon_models_lines import Const1D as Const1D
 from astrobaryon_models_lines import Linear1D as Linear1D
 from astrobaryon_models_moffat import Const2D as Const2D
 from astrobaryon_models_moffat import Moffat2D as Moffat2D
+from astrobaryon_models_nfw import NFW as NFW
 from astrobaryon_models_parameter import Parameter as Parameter
 from astrobaryon_models_peaks_2d import Lorentz2D as Lorentz2D
 from astrobaryon_models_peaks_2d import RickerWavelet2D as RickerWavelet2D
@@ -86,6 +87,7 @@ from astrobaryon_models_series_2d import Legendre2D as Legendre2D
 from astrobaryon_models_shifts import Multiply as Multiply
 from astrobaryon_models_shifts import Scale as Scale
 from astrobaryon_models_shifts import Shift as Shift
+from astrobaryon_models_spline import Spline1D as Spline1D
 from astrobaryon_models_tabular import Tabular1D as Tabular1D
 from astrobaryon_models_tabular import Tabular2D as Tabular2D
 from astrobaryon_models_voigt import Voigt1D as Voigt1D

@@ -1,0 +1,127 @@
+"""Filters for one tone and its overtones (roadmap 3.36.9): `iirnotch`, `iirpeak` and `iircomb`, and
+`group_delay`, how late a filter passes each frequency. An internal file: a program imports from
+`signal`.
+
+The coefficients follow SciPy 1.18's `_filter_design.py`, whose license is in
+THIRD-PARTY-NOTICES.md, and Orfanidis, "Introduction to Signal Processing" (1996), chapter 11.
+"""
+
+from math import cos, pi, sin, tan
+
+_RATE: Final = "the sampling rate fs must be above 0"
+
+
+def _notch_or_peak(
+    w0: f64, Q: f64, fs: f64, notch: bool
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`iirnotch`, or `iirpeak` where not `notch`."""
+    assert fs > 0.0, _RATE
+    place = 2.0 * w0 / fs
+    assert place >= 0.0 and place <= 1.0, "w0 should be such that 0 < w0 < 1"
+    center = cos(place * pi)
+    gain = 1.0 / (1.0 + tan(place / Q * pi / 2.0))
+    a = Array([1.0, -2.0 * gain * center, 2.0 * gain - 1.0])
+    if notch:
+        return gain * Array([1.0, -2.0 * center, 1.0]), a
+    return (1.0 - gain) * Array([1.0, 0.0, -1.0]), a
+
+
+def iirnotch(w0: f64, Q: f64, fs: f64 = 2.0) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The arrays `b` and `a` of a filter that takes out the frequency `w0` and passes the others,
+    as `scipy.signal.iirnotch`: `b, a = iirnotch(60.0, 30.0, fs=1000.0)` against the hum of the
+    mains. The band it takes out is `w0 / Q` wide between the points 3 decibels down. `w0` is in the
+    units of the sampling rate `fs`, or a part of half that rate where `fs` is not given. Panics
+    unless `w0` is from 0 to half of `fs`."""
+    return _notch_or_peak(w0, Q, fs, True)
+
+
+def iirpeak(w0: f64, Q: f64, fs: f64 = 2.0) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The arrays `b` and `a` of a filter that passes the frequency `w0` and takes out the others,
+    as `scipy.signal.iirpeak`. The arguments are those of `iirnotch`."""
+    return _notch_or_peak(w0, Q, fs, False)
+
+
+def iircomb(
+    w0: f64, Q: f64, ftype: str = "notch", fs: f64 = 2.0, *, pass_zero: bool = False
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The arrays `b` and `a` of a filter for `w0` and all its multiples, as `scipy.signal.iircomb`:
+    `ftype` "notch" takes them out and "peak" passes them alone. Each band is `w0 / Q` wide. With
+    `pass_zero`, a "notch" passes the frequency 0 and takes out those half way between the
+    multiples, and a "peak" does the opposite. Panics unless `w0` is above 0 and below half of the
+    sampling rate `fs`, and divides `fs`, and for another `ftype`."""
+    assert fs > 0.0, _RATE
+    assert w0 > 0.0 and w0 < fs / 2.0, f"w0 must be between 0 and {fs / 2.0} (Nyquist)"
+    notch = ftype.lower() == "notch"
+    assert notch or ftype.lower() == "peak", "ftype must be either notch or peak."
+    order = round(fs / w0)
+    assert abs(w0 - fs / f64(order)) / fs <= 1.0e-14, "fs must be divisible by w0."
+    beta = tan(f64(order) * (2.0 * pi * w0 / fs / Q) / 4.0)
+    first = 1.0 if notch else beta
+    last = 1.0 if notch else -beta
+    sign = 1.0 if notch == pass_zero else -1.0
+    b = Array.zeros(order + 1)
+    a = Array.zeros(order + 1)
+    b[0] = first / (1.0 + beta)
+    b[order] = sign * (last / (1.0 + beta))
+    a[0] = 1.0
+    a[order] = sign * ((1.0 - beta) / (1.0 + beta))
+    return b, a
+
+
+def _delays(b: Array[f64, 1], a: Array[f64, 1], angles: Array[f64, 1]) -> Array[f64, 1]:
+    """The group delay of `(b, a)` in samples at each of `angles`, in radians a sample, and 0 where
+    the response is 0 but for rounding, so that there is nothing to delay."""
+    joined = Array.zeros(len(b) + len(a) - 1)
+    for i in range(len(b)):
+        for j in range(len(a)):
+            joined[i + j] += b[i] * a[len(a) - 1 - j]
+    nothing = 2.0e-15 * abs(joined).sum()
+    delays = Array.zeros(len(angles))
+    for k in range(len(angles)):
+        back = complex(cos(angles[k]), -sin(angles[k]))
+        top = complex(0.0, 0.0)
+        bottom = complex(0.0, 0.0)
+        for i in range(len(joined) - 1, -1, -1):
+            top = top * back + joined[i] * f64(i)
+            bottom = bottom * back + joined[i]
+        if abs(bottom) > nothing:
+            delays[k] = (top / bottom).real - f64(len(a) - 1)
+    return delays
+
+
+def group_delay(
+    system: tuple[Array[f64, 1], Array[f64, 1]],
+    w: int = 512,
+    whole: bool = False,
+    fs: f64 = 6.283185307179586,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The frequencies and by how many samples the filter `system`, the pair `(b, a)`, delays each,
+    as `scipy.signal.group_delay`: `w` frequencies from 0 up to half the sampling rate `fs`, or all
+    of it for `whole`, without the last. They are in radians a sample unless `fs` is given. A
+    frequency that the filter takes out altogether has no delay and gives 0, where SciPy may give
+    what rounding left."""
+    assert fs > 0.0, _RATE
+    last = 2.0 * pi if whole else pi
+    angles = Array.linspace(0.0, last, w, endpoint=False)
+    return angles * (fs / (2.0 * pi)), _delays(system[0], system[1], angles)
+
+
+def group_delay(
+    system: tuple[Array[f64, 1], Array[f64, 1]],
+    w: Array[f64, 1],
+    *,
+    fs: f64 = 6.283185307179586,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`group_delay` at the frequencies `w`, in the units of `fs`."""
+    assert fs > 0.0, _RATE
+    angles = 2.0 * pi * w / fs
+    return angles * (fs / (2.0 * pi)), _delays(system[0], system[1], angles)
+
+
+def group_delay(
+    system: tuple[Array[f64, 1], f64], w: int = 512, *, fs: f64 = 6.283185307179586
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`group_delay` of a filter without feedback, such as `firwin` gives: `(b, 1.0)`."""
+    assert fs > 0.0, _RATE
+    angles = Array.linspace(0.0, pi, w, endpoint=False)
+    return angles * (fs / (2.0 * pi)), _delays(system[0], Array([system[1]]), angles)

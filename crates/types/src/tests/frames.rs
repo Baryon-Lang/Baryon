@@ -199,3 +199,26 @@ fn a_column_of_a_class_is_its_array_form() {
         Some(Type::new(&database, TypeKind::Tuple(vec![many])))
     );
 }
+
+/// A column of a class with no type argument, `datetime`, is an array of its values, which the
+/// frame stores as it is.
+#[test]
+fn a_column_of_a_plain_class_is_an_array_of_it() {
+    let database = Database::default();
+    let element = class(&database, "Moment", false);
+    let array = Type::new(&database, TypeKind::Array { element, rank: 1 });
+    let column = Column {
+        name: "when".to_owned(),
+        element,
+    };
+    assert_eq!(column.array(&database), array);
+    let frame = TypeKind::DataFrame {
+        columns: vec![column],
+        row: None,
+    };
+    let stored = Type::new(&database, frame).frame_storage(&database);
+    assert_eq!(
+        stored,
+        Some(Type::new(&database, TypeKind::Tuple(vec![array])))
+    );
+}

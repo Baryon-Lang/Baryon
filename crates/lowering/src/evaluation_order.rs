@@ -408,6 +408,7 @@ impl<'db> Builder<'db> {
             && !self.is_library_access(node)
             && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_argv(node)
             && self.standard_stream(node).is_none()

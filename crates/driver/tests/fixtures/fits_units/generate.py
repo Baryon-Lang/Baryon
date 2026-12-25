@@ -4,6 +4,7 @@ Run as `python3 generate.py` in an environment with `astropy==8.0.3`. `README.md
 file holds and which test reads it.
 """
 
+import gzip
 import importlib.util
 import warnings
 from pathlib import Path
@@ -13,7 +14,7 @@ from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.table import MaskedColumn, QTable, Table
-from astropy.time import Time
+from astropy.time import Time, TimeDelta
 
 HERE = Path(__file__).parent
 
@@ -24,6 +25,89 @@ UNITS = {
     "count": "ct / s", "mass": "solMass / yr", "root": "Jy(1/2) / Hz(1/2)", "far": "Mpc",
     "energy": "MeV", "force": "dyn", "tone": "Ms", "bright": "mag / arcsec2",
 }
+
+
+def write_several() -> None:
+    """Writes a file with an image and two tables, each HDU with a name but the first, and the same
+    file gzipped."""
+    stars = QTable({"id": np.arange(3), "wide": [1.0, 2.0, 3.0] * u.arcmin})
+    far = QTable({"id": np.arange(10, 12), "wide": [0.5, 0.25] * u.deg})
+    hdus = [fits.PrimaryHDU(), fits.ImageHDU(np.zeros((2, 3), "f4"), name="FLUX")]
+    hdus += [fits.table_to_hdu(stars), fits.table_to_hdu(far)]
+    hdus[2].name = "STARS"
+    hdus[3].name = "GALAXIES"
+    fits.HDUList(hdus).writeto(HERE / "several.fits", overwrite=True)
+    whole = (HERE / "several.fits").read_bytes()
+    (HERE / "several.fits.gz").write_bytes(gzip.compress(whole, mtime=0))
+
+
+def write_counted() -> None:
+    """Writes tables of times that count from a date in their headers, as telescopes write them, and
+    prints the times: AstroPy's sum of the date and the intervals, since its `Table.read` overlooks
+    `MJDREFI`, `TIMEOFFS` and `TIMEZERO`."""
+    seconds = np.array([63072000.5, 473385602.123456, 750000000.000001])
+    days = np.array([1.25, 1000.123456789, 3000.0])
+    leap = np.array([0.0, 86400.5, 86402.0])
+    tables = {
+        "CHANDRA": ("TIME", seconds, "s", {"TIMESYS": "TT", "MJDREF": 50814.0, "TIMEZERO": 0.0}),
+        "NICER": ("TIME", seconds, "s", {
+            "TIMESYS": "TT", "MJDREFI": 56658, "MJDREFF": 7.775925925925930e-04, "TIMEZERO": -1.0,
+        }),
+        "BARY": ("TIME", days, "d", {
+            "TIMESYS": "TDB", "MJDREFI": 57000, "TIMEUNIT": "d", "TIMEOFFS": 0.5, "TIMEZERO": 99.0,
+        }),
+        "GTI": ("START", leap, "s", {"DATEREF": "2016-12-31T00:00:00"}),
+        "PARTS": ("TIME", seconds, "s", {
+            "TIMESYS": "TT", "MJDREF": 50814.0, "TIMEZERI": 100, "TIMEZERF": 0.5, "TCRVL1": 0.0,
+            "TCDLT1": 1.0,
+        }),
+        "SCALED": ("TIME", seconds, "s", {
+            "TIMESYS": "TT", "MJDREF": 50814.0, "TCRVL1": 5.0, "TCDLT1": 2.0, "TCRPX1": 1.0,
+        }),
+        "GPS": ("TIME", seconds, "s", {"TIMESYS": "GPS", "MJDREF": 44244.0}),
+        "MILLI": ("TIME", seconds, "ms", {"TIMESYS": "TT", "MJDREF": 50814.0}),
+    }
+    hdus = [fits.PrimaryHDU()]
+    for name, (column, values, unit, cards) in tables.items():
+        made = fits.Column(column, "D", unit=unit, array=values)
+        hdus.append(fits.BinTableHDU.from_columns([made], name=name))
+        hdus[-1].header.update(cards)
+    fits.HDUList(hdus).writeto(HERE / "counted.fits", overwrite=True)
+
+    after = TimeDelta(seconds, format="sec")
+    nicer = Time(56658, 7.775925925925930e-04, format="mjd", scale="tt")
+    dates = [
+        Time(50814.0, format="mjd", scale="tt") + after,
+        nicer + TimeDelta(-1.0, format="sec") + after,
+        Time(57000, format="mjd", scale="tdb") + TimeDelta(0.5, format="jd") + TimeDelta(days),
+        Time(50814.0, format="mjd", scale="tt") + TimeDelta(100.5, format="sec") + after,
+        Time("2016-12-31T00:00:00", format="fits") + TimeDelta(leap, format="sec"),
+    ]
+    for times in dates:
+        print(times.scale, times.format)
+        for one in times:
+            print(one.iso, repr(float(one.jd1)), repr(float(one.jd2)))
+
+
+def write_far() -> None:
+    """Writes tables whose times count from a date in their headers to a day that no date can name, in
+    the second row or for the header's own date, and one with NaN for a missing time."""
+    tables = {
+        "UTC": ([1.0, 1e17], {"MJDREF": 50814.0}),
+        "TT": ([1.0, -1e17], {"TIMESYS": "TT", "MJDREF": 50814.0}),
+        # A day that has a date but no leap seconds, which ERFA has from 4800 BC on.
+        "EARLY": ([1.0, (-68560.0 - 2450814.5) * 86400.0], {"MJDREF": 50814.0}),
+        "START": ([1.0, 2.0], {"MJDREF": 1e17}),
+        "ADDED": ([1.0, 2.0], {"MJDREF": 50814.0, "TIMEZERO": 1e17}),
+        "MISSING": ([1.0, np.nan], {"MJDREF": 50814.0}),
+    }
+    hdus = [fits.PrimaryHDU()]
+    for name, (values, cards) in tables.items():
+        column = fits.Column(name="TIME", format="D", array=np.array(values), unit="s")
+        hdu = fits.BinTableHDU.from_columns([column], name=name)
+        hdu.header.update(cards)
+        hdus.append(hdu)
+    fits.HDUList(hdus).writeto(HERE / "far.fits", overwrite=True)
 
 
 def write_times() -> None:
@@ -156,7 +240,10 @@ def main() -> None:
     parts.write(HERE / "parts.fits", overwrite=True)
 
     write_times()
+    write_counted()
+    write_far()
     write_positions()
+    write_several()
 
     fits.PrimaryHDU(np.zeros((2, 2))).writeto(HERE / "image.fits", overwrite=True)
 

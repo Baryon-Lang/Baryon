@@ -1,0 +1,156 @@
+"""Objects thinned to lines for the `images.analysis` module (roadmap 4.8.70): scikit-image 0.26.0's
+`thin` (Guo and Hall, "Parallel thinning with two-subiteration algorithms", Communications of the
+ACM 32, 1989) and `medial_axis`.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from images_analysis_levels import checked_pixels
+from ndimage_distance import distance_transform_edt
+from random import default_rng
+
+
+def _halves() -> Array[u8, 1]:
+    """For each way the eight neighbours of a pixel can be set, in which half of a round of `thin`
+    the pixel goes: 1 for the first, 2 for the second, 3 for both and 0 for neither. The neighbours
+    count 1, 2, 4 and so on to 128, against the clock from the one on the right."""
+    result: Array[u8, 1] = Array.zeros(256, dtype=u8)
+    for around in [
+        14, 20, 22, 28, 30, 52, 54, 56, 60, 62, 80, 84, 86, 88, 92, 94, 112, 116, 118, 120, 124,
+        126, 193, 208, 209, 212, 216, 217, 220, 224, 225, 240, 241, 244, 248, 249, 252,
+    ]:
+        result[around] = 1
+    for around in [
+        5, 7, 13, 14, 15, 28, 29, 30, 31, 65, 67, 69, 71, 77, 79, 97, 99, 101, 103, 131, 133, 135,
+        141, 143, 157, 159, 193, 195, 197, 199, 205, 207, 224, 225, 227, 229, 231,
+    ]:
+        result[around] += 2
+    return result
+
+
+def _framed(image: Array[bool, 2]) -> Array[u8, 2]:
+    """The mask as 1 and 0, with a ground of one pixel all round that spares loops the edges."""
+    result: Array[u8, 2] = Array.zeros((image.shape[0] + 2, image.shape[1] + 2), dtype=u8)
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            result[i + 1, j + 1] = u8(1) if image[i, j] else u8(0)
+    return result
+
+
+def thin(image: Array[bool, 2], max_num_iter: int | None = None) -> Array[bool, 2]:
+    """The objects of a mask made thinner by a pixel all round, again and again until they are
+    lines or, if it is given and not 0, `max_num_iter` times. No object breaks or vanishes.
+    `skeletonize` does the same by other rules, and the lines of the two differ a little. Cost: two
+    passes over the picture for each round, and as many rounds as half the widest object is wide."""
+    rows, columns = image.shape
+    now = _framed(image)
+    goes = _halves()
+    turn = 0
+    changed = True
+    while changed and (max_num_iter is None or max_num_iter <= 0 or turn < max_num_iter):
+        changed = False
+        turn += 1
+        for bit in [1, 2]:
+            following = now.copy()
+            for i in range(1, rows + 1):
+                for j in range(1, columns + 1):
+                    if now[i, j] == 0:
+                        continue
+                    around = int(now[i, j + 1]) + 2 * int(now[i - 1, j + 1])
+                    around += 4 * int(now[i - 1, j]) + 8 * int(now[i - 1, j - 1])
+                    around += 16 * int(now[i, j - 1]) + 32 * int(now[i + 1, j - 1])
+                    around += 64 * int(now[i + 1, j]) + 128 * int(now[i + 1, j + 1])
+                    if int(goes[around]) & bit != 0:
+                        following[i, j] = 0
+                        changed = True
+            now = following
+    return now[1:rows + 1, 1:columns + 1] != u8(0)
+
+
+def _around(now: Array[u8, 2], i: int, j: int) -> int:
+    """How the pixels about the one at row `i` and column `j` of a framed mask are set: 1, 2, 4 and
+    so on for each of the nine, row by row, without the one in the middle."""
+    result = int(now[i - 1, j - 1]) + 2 * int(now[i - 1, j]) + 4 * int(now[i - 1, j + 1])
+    result += 8 * int(now[i, j - 1]) + 32 * int(now[i, j + 1])
+    return result + 64 * int(now[i + 1, j - 1]) + 128 * int(now[i + 1, j]) + 256 * int(
+        now[i + 1, j + 1]
+    )
+
+
+def _count(around: int) -> int:
+    """How many of the pixels of `_around` are set."""
+    return sum([around >> k & 1 for k in range(9)])
+
+
+def _holds_together(around: int) -> bool:
+    """Whether a pixel must stay for the ones about it to hang together as they do, or for the end
+    of a line to stay: they are fewer than two, or in more than one part without it."""
+    if _count(around) < 2:
+        return True
+    first = 0
+    while around >> first & 1 == 0:
+        first += 1
+    reached = 1 << first
+    grown = True
+    while grown:
+        grown = False
+        for k in range(9):
+            if around >> k & 1 == 0 or reached >> k & 1 == 1:
+                continue
+            for other in range(9):
+                near = abs(k // 3 - other // 3) <= 1 and abs(k % 3 - other % 3) <= 1
+                if near and reached >> other & 1 == 1:
+                    reached |= 1 << k
+                    grown = True
+                    break
+    return reached != around
+
+
+def medial_axis(
+    image: Array[bool, 2], mask: Array[bool, 2] | None = None, *, rng: int = 0,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The middle lines of the objects of a mask: the pixels as far from the ground on one side as
+    on the other, in lines one pixel wide with a branch to each corner. `distance_transform_edt` of
+    `ndimage` gives their distance from the ground, so half the width of the object there. With a
+    `mask` only its True pixels count, and the others stay as they are in `image`.
+
+    `rng` is the seed of the order pixels that are equally far are looked at in, so a program gives
+    the same on every run, and what scikit-image gives with that number. Raises `ValueError` for a
+    picture without a pixel, a `mask` of another shape and a seed below 0. Cost: a sort of the
+    pixels of the objects, on one core."""
+    rows, columns = image.shape
+    checked_pixels(rows, columns)
+    shown = image.copy()
+    if mask is not None:
+        if mask.shape[0] != rows or mask.shape[1] != columns:
+            raise ValueError(f"the mask must have the shape of the image, not {mask.shape}")
+        shown = image & mask
+    apart = distance_transform_edt(shown)
+    now = _framed(shown)
+    down, along = shown.nonzero()
+    chance = default_rng(rng).permutation(len(down))
+    turns: Array[int, 1] = Array.zeros(len(down), dtype=int)
+    for k in range(len(down)):
+        turns[chance[k]] = k
+    # From the edge inwards, and there from the pixels with the most neighbours to the corners.
+    keys: Array[int, 1] = Array.zeros(len(down), dtype=int)
+    for k in range(len(down)):
+        i, j = down[turns[k]], along[turns[k]]
+        squared = int(round(apart[i, j] * apart[i, j]))
+        keys[k] = squared * 16 + 8 - _count(_around(now, i + 1, j + 1))
+    stays: Array[bool, 1] = Array.zeros(512) != 0.0
+    for around in range(512):
+        stays[around] = around >> 4 & 1 == 0 and _holds_together(around)
+    for place in keys.argsort():
+        i, j = down[turns[place]] + 1, along[turns[place]] + 1
+        if not stays[_around(now, i, j)]:
+            now[i, j] = 0
+    result = now[1:rows + 1, 1:columns + 1] != u8(0)
+    if mask is not None:
+        for i in range(rows):
+            for j in range(columns):
+                if not mask[i, j]:
+                    result[i, j] = image[i, j]
+    return result

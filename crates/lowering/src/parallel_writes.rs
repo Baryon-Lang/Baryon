@@ -172,16 +172,23 @@ impl<'db> Builder<'db> {
     }
 
     /// The targets an assignment's target `target` writes, onto `leaves`: each item of a
-    /// tuple target such as `a[i], b[i] = ...`, however nested, and any other target itself.
+    /// tuple target such as `a[i], b[i] = ...`, however nested, the name behind a star, and any
+    /// other target itself.
     /// A tuple target names no variable of its own, so each item is a write of the variable it
     /// starts from (roadmap 1.9.1038, Neon's issue #1435).
     fn target_leaves(&self, target: NodeId, leaves: &mut Vec<NodeId>) {
-        if self.tree.kind(target) == SyntaxKind::Tuple {
-            for item in self.tree.children_with(target, Role::Item) {
-                self.target_leaves(item, leaves);
+        match self.tree.kind(target) {
+            SyntaxKind::Tuple | SyntaxKind::List => {
+                for item in self.tree.children_with(target, Role::Item) {
+                    self.target_leaves(item, leaves);
+                }
             }
-        } else {
-            leaves.push(target);
+            SyntaxKind::Starred => {
+                if let Some(name) = self.tree.child(target, Role::Value) {
+                    self.target_leaves(name, leaves);
+                }
+            }
+            _ => leaves.push(target),
         }
     }
 

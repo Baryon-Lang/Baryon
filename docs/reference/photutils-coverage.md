@@ -38,11 +38,27 @@ that those were wrong. In these calls it gives what 3.2.0 gives, so 3.1.1 prints
 | The `moments` and `moments_central` of a source or an aperture without one good pixel, all of them masked, NaN, infinite or off the image | 0 | NaN. The centroid and shape of a source are NaN too, also where `convolved_data` is finite |
 | Errors of 0 or NaN under stars that `PSFPhotometry` does not fit, as a group with too few pixels | `ValueError` | The stars have flag 256 and the others are fitted |
 | A box of `Background2D` with exactly `exclude_percentile` percent of its pixels masked | Left out for some percentages, such as 41 | Always used |
+| The `centroid_quad` of a source whose brightest pixel is at the edge of its box, and Baryon 0.5.0's | That pixel, with errors of NaN | The ordinary centroid and its errors. `centroid_quad_fallback` is true in both (roadmap 4.7.74) |
+| Boxes of `Background2D` that are left out, and `ShepardIDWInterpolator` with more than one neighbour, where known values tie for the last place, and Baryon 0.5.0's | One of those that tie | All of them, so that neither the order of the points nor the machine changes the result (roadmap 4.7.74) |
 
-What 3.2.0 adds, renames or decides differently comes after 1.0.0 (roadmap 4.7.66): there a source
-whose brightest pixel is at the edge of its box has its ordinary centroid as `centroid_quad`,
-where 3.1.1 and Baryon give that pixel and `centroid_quad_fallback` is true, and a background box
-filled from its neighbours takes in all that tie for the last place.
+Of what 3.2.0 adds, beside its renamed arguments, Baryon has:
+
+- isophotes with `sigma_clip`, `max_center_shift`, `measure_isophotes`, `make_model_image`,
+  `from_table` and `to_aperture` ([isophotes](photutils-isophote.md));
+- the source catalog's `centroid=`, `aperture_mask_method=`, `segment_flux_area` and covariances of
+  the centroids' errors ([the source catalog](photutils-catalog.md));
+- PSF photometry's [places on the sky](photutils-psf-photometry.md#stars-on-the-sky) and
+  `position_err_covariance_xy`, and `GriddedPSFModel`'s
+  [`make_cutout_model`](photutils-psf.md#a-grid-of-models-and-a-cutout);
+- `photutils.utils`' [`pixel_to_sky_covariance`](photutils-utils.md#errors-of-positions-on-the-sky);
+- `photutils.background`'s `make_morans_i_map` and `make_morans_i_mask`,
+  [a mask of the sources](photutils-background.md#a-mask-of-the-sources-before-the-sky-is-known);
+- `photutils.aperture`'s `PillAperture`, `PillAnnulus`, `SkyPillAperture` and `SkyPillAnnulus`,
+  [apertures for trails](photutils-pill-apertures.md);
+- `photutils.simulation`, [random sources, noise and images](photutils-simulation.md), but for
+  `make_gwcs`.
+
+The rest comes with roadmap 4.7.66.
 
 ## Very faint and very bright images
 
@@ -83,7 +99,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `EllipticalAnnulus` | Mapped | [`EllipticalAnnulus`](photutils-aperture.md) |
 | `EllipticalAperture` | Mapped | [`EllipticalAperture`](photutils-aperture.md) |
 | `EllipticalMaskMixin` | Not provided | A mixin giving `to_mask`: each elliptical aperture has its own `to_mask` |
-| `PixelAperture` | Mapped | A trait the seven pixel apertures have, for [functions that take any](photutils-aperture.md#several-apertures-at-once) |
+| `PixelAperture` | Mapped | A trait the nine pixel apertures have, for [functions that take any](photutils-aperture.md#several-apertures-at-once) |
 | `PixelPositions` | Not provided | A descriptor that checks positions: each aperture checks them in `__init__`, with Photutils' messages |
 | `PolygonAperture` | Mapped | [`PolygonAperture`](photutils-polygon-apertures.md) |
 | `PositiveScalar` | Not provided | A descriptor that checks a size: each aperture checks its sizes in `__init__`, with Photutils' messages |
@@ -93,7 +109,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `RectangularMaskMixin` | Not provided | A mixin giving `to_mask`: each rectangular aperture has its own `to_mask` |
 | `ScalarAngle` | Not provided | A descriptor that checks `theta`: an angle is a number of radians, taken as given |
 | `ScalarAngleOrValue` | Not provided | A descriptor that checks `theta`, as for `ScalarAngle` |
-| `SkyAperture` | Mapped | A trait the seven sky apertures have, as `PixelAperture` |
+| `SkyAperture` | Mapped | A trait the nine sky apertures have, as `PixelAperture` |
 | `SkyCircularAnnulus` | Mapped | [`SkyCircularAnnulus`](photutils-sky-apertures.md) |
 | `SkyCircularAperture` | Mapped | [`SkyCircularAperture`](photutils-sky-apertures.md) |
 | `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord`, of one position or many, or a list of them |
@@ -210,7 +226,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `MEAN` | Mapped | [`MEAN`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `MEDIAN` | Mapped | [`MEDIAN`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `NEAREST_NEIGHBOR` | Mapped | [`NEAREST_NEIGHBOR`](photutils-isophote.md#ellipsesample), an integrator's name |
-| `build_ellipse_model` | Mapped | [`build_ellipse_model`](photutils-isophote.md#build_ellipse_model) |
+| `build_ellipse_model` | Mapped | [`build_ellipse_model`](photutils-isophote.md#make_model_image-and-build_ellipse_model) |
 | `first_and_second_harmonic_function` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits) |
 | `fit_first_and_second_harmonics` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits); gives a `HarmonicFit`, not a pair |
 | `fit_upper_harmonic` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits); gives a `HarmonicFit`, not a pair |
@@ -266,7 +282,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `SourceGroups` | Mapped | [`SourceGroups`](photutils-psf-photometry.md#stars-that-overlap) |
 | `UNIT_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
 | `ZERO_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
-| `decode_psf_flags` | Mapped | [`decode_psf_flags`](photutils-psf-photometry.md#the-table); no `return_bit_values` |
+| `decode_psf_flags` | Mapped | [`decode_psf_flags`](photutils-psf-photometry.md#the-table); `return_bit_values` is written out as `True` or `False` |
 | `extract_stars` | Mapped | [`extract_stars`](photutils-epsf.md#choosing-the-stars); places in a `PSFInitParams` or a `SkyCoord` |
 | `fit_2dgaussian` | Mapped | [`fit_2dgaussian`](photutils-psf-photometry.md#one-star-or-its-width) |
 | `fit_fwhm` | Mapped | [`fit_fwhm`](photutils-psf-photometry.md#one-star-or-its-width) |
@@ -298,10 +314,10 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `SEGMENTATION_FLAGS` | Not provided | Photutils' registry object of flag definitions: [`decode_segmentation_flags`](photutils-catalog.md#making-a-catalog) names the bits |
 | `Segment` | Mapped | [`Segment`](photutils-segmentation.md#segments-and-outlines); `mask` in place of the masked arrays; its `polygon` is an `Outline` |
 | `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `imshow` and `imshow_map` draw on an axes with matplotlib's pixels; `cmap` is a table of RGBA colours; `segm[10:50, 20:80]`; `to_regions` gives [`Regions`](regions.md) |
-| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; `catalog[...]`, `select_label` and `select_labels`; per-source apertures as lists, a Kron one always an ellipse; other columns than `to_table()`'s go in [a `DataFrame` that names them](photutils-catalog.md#choosing-the-tables-columns); `detection_catalog` as Photutils |
+| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; 3.2.0's `centroid=`, `aperture_mask_method=`, `segment_flux_area` and error covariances, not its adaptive moments; `catalog[...]`, `select_label` and `select_labels`; per-source apertures as lists, a Kron one always an ellipse; other columns than `to_table()`'s go in [a `DataFrame` that names them](photutils-catalog.md#choosing-the-tables-columns); `detection_catalog` as Photutils |
 | `SourceFinder` | Mapped | [`SourceFinder`](photutils-segmentation.md#detecting-and-deblending-in-one-call); one thread |
 | `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; the result carries Photutils' [deblending record](photutils-segmentation.md#the-deblending-record) |
-| `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog); names only, no `return_bit_values` |
+| `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog) |
 | `detect_sources` | Mapped | [`detect_sources`](photutils-segmentation.md#detecting-sources); images only |
 | `detect_threshold` | Mapped | [`detect_threshold`](photutils-segmentation.md#detecting-sources); background and error both numbers or both images |
 | `make_2dgaussian_kernel` | Mapped | [`make_2dgaussian_kernel`](photutils-segmentation.md#detecting-and-deblending-in-one-call) |
@@ -315,7 +331,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); the clipper as the second argument; no progress bar |
 | `NoDetectionsWarning` | Mapped | [`NoDetectionsWarning`](photutils-detection.md#for-photutils-users) |
 | `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of: the error for `xcentroid` or `npixels` says to write `x_centroid` or `n_pixels` |
-| `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row, or an array of numbers along a line; equal distances ordered by index |
+| `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row, or an array of numbers along a line; every point as near as the last neighbour is used, as in 3.2.0 |
 | `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |
 | `compute_pixel_area_map` | Mapped | [Pixel areas](photutils-utils.md#pixel-areas); the same warning for a step cut down |

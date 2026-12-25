@@ -5,7 +5,7 @@
 use super::calls::Arguments;
 use super::frame_schema::is_value;
 use super::{Body, relations};
-use crate::frames::{COLUMN_TYPES, column_element, is_column};
+use crate::frames::{COLUMN_TYPES, ColumnClass, column_element, is_column};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Type, TypeKind};
 
@@ -192,10 +192,11 @@ impl<'db> Body<'db> {
                 TypeKind::Optional(item) => *item,
                 _ => item,
             };
+            let dated = ColumnClass::of(self.db, item).is_some_and(ColumnClass::is_plain);
             matches!(
                 item.kind(self.db),
                 TypeKind::Quantity { .. } | TypeKind::Struct(_)
-            )
+            ) && !(dated && listed == Some(item))
         });
         if many {
             let message = format!("a column cannot be made from `{}` yet", self.show(found));

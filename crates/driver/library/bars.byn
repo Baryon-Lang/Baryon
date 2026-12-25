@@ -1,0 +1,35 @@
+"""The `bars` library file: draws the bars that each have a corner, a width and a height of their
+own, from `barh` and from `bar` with `bottom` (decision 0046).
+
+It is internal to the standard library: `axes_draw` and `legend` import it, and a program cannot,
+so a program's own `bars.byn` is never hidden by it.
+"""
+
+from artist import Artist, View
+from backend_bases import RendererBase
+from math import isfinite
+
+
+def draw_bars[R: RendererBase](artist: Artist, view: View, renderer: InOut[R]) -> None:
+    """Draws the bars of `artist`. One with a NaN or infinite side draws nothing, as in
+    matplotlib."""
+    left, bottom, right, top = bar_sides(artist, view)
+    for i in range(len(left)):
+        if isfinite(right[i] - left[i]) and isfinite(bottom[i] - top[i]):
+            renderer.draw_rectangle(
+                left[i], top[i], right[i] - left[i], bottom[i] - top[i], artist.color,
+                artist.alpha, artist.edge, artist.linewidth, True,
+            )
+
+
+def bar_sides(
+    artist: Artist, view: View
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """Where on the page the bars of `artist` start in x and in y and where they end: their left,
+    bottom, right and top, unless a length is below 0 or an axis runs the other way."""
+    count = len(artist.x)
+    return (
+        view.end_x(artist.x), view.end_y(artist.y),
+        view.end_x(artist.x + artist.widths[0:count]),
+        view.end_y(artist.y + artist.widths[count:2 * count]),
+    )

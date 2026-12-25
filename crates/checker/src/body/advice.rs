@@ -79,6 +79,9 @@ impl<'db> Body<'db> {
                 }
             });
         }
+        if let Some(note) = self.json_note(found, &value, Some(wanted)) {
+            return Some(note);
+        }
         if let Some((number, unit)) = self.quantity_parts(found)
             && self.quantity_parts(wanted).is_none()
             && number == wanted

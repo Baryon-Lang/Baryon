@@ -1,0 +1,247 @@
+"""Carlson's symmetric elliptic integral of the third kind for `special` (roadmap 3.18.9):
+`elliprj` of real arguments, by the duplication theorem as the other integrals of
+`special_carlson`, scaled where its arguments lie far apart.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import exp, floor, inf, isinf, isnan, log, nan, pi, sqrt
+from special_carlson import RD_SPREAD, any_infinite, any_nan, carlson_rc, carlson_rf, two_zero
+
+
+_UP: Final = 1.2676506002282294e30  # 2^100, one scaling step of `elliprj`
+_DOWN: Final = 7.888609052210118e-31  # 2^(-100)
+_UP_RESULT: Final = 1.42724769270596e45  # 2^150 = (2^100)^(3/2)
+_DOWN_RESULT: Final = 7.006492321624085e-46  # 2^(-150)
+
+
+def _rj(x: f64, y: f64, z: f64, p: f64) -> f64:
+    """R_J(x, y, z, p) for finite `x`, `y` and `z` of at least 0, at most one of them 0, and
+    finite `p` above 0, by Carlson's duplication, adding at each step 4⁻ⁿ R_C(1, 1 + e)/d with
+    d = (√p + √x)(√p + √y)(√p + √z) and e = (p − x)(p − y)(p − z)/d² in the current arguments.
+
+    1 + e is written as 2√p (p + λ)/d: since p − x = (√p − √x)(√p + √x), e is
+    Π(√p − √x)/Π(√p + √x), and the two products add to 2√p (p + λ). Formed as 1 + e, it
+    cancels when `p` is far below the others and e is near −1, and R_C near its singularity
+    turns that into 180 ULP; formed this way it never subtracts."""
+    mean0 = (x + y + z + 2.0 * p) / 5.0
+    x0 = x
+    y0 = y
+    z0 = z
+    spread = RD_SPREAD * max(
+        max(abs(mean0 - x), abs(mean0 - y)), max(abs(mean0 - z), abs(mean0 - p))
+    )
+    mean = mean0
+    scale = 1.0
+    total = 0.0
+    while spread * scale >= abs(mean) and scale > 0.0:
+        rx = sqrt(x)
+        ry = sqrt(y)
+        rz = sqrt(z)
+        rp = sqrt(p)
+        step = rx * ry + rx * rz + ry * rz
+        d = (rp + rx) * (rp + ry) * (rp + rz)
+        total += scale * carlson_rc(1.0, 2.0 * rp * (p + step) / d) / d
+        x = (x + step) * 0.25
+        y = (y + step) * 0.25
+        z = (z + step) * 0.25
+        p = (p + step) * 0.25
+        mean = (mean + step) * 0.25
+        scale *= 0.25
+    dx = (mean0 - x0) * scale / mean
+    dy = (mean0 - y0) * scale / mean
+    dz = (mean0 - z0) * scale / mean
+    dp = -(dx + dy + dz) / 2.0
+    e2 = dx * dy + dx * dz + dy * dz - 3.0 * dp * dp
+    e3 = dx * dy * dz + 2.0 * e2 * dp + 4.0 * dp * dp * dp
+    e4 = (2.0 * dx * dy * dz + e2 * dp + 3.0 * dp * dp * dp) * dp
+    e5 = dx * dy * dz * dp * dp
+    series = (
+        1.0
+        - 3.0 * e2 / 14.0
+        + e3 / 6.0
+        + 9.0 * e2 * e2 / 88.0
+        - 3.0 * e4 / 22.0
+        - 9.0 * e2 * e3 / 52.0
+        + 3.0 * e5 / 26.0
+    )
+    return scale * series / (mean * sqrt(mean)) + 6.0 * total
+
+
+def _smallest_positive(a: f64, b: f64, c: f64, d: f64) -> f64:
+    """The smallest of four numbers of at least 0 that is above 0, or ∞ if none is."""
+    smallest = inf
+    for value in [a, b, c, d]:
+        if value > 0.0 and value < smallest:
+            smallest = value
+    return smallest
+
+
+def _centring_steps(largest: f64, smallest: f64) -> int:
+    """How many factors of 2^100 (negative: 2^(−100)) bring the geometric middle of `largest` and
+    `smallest` near 1, with the largest kept at most 2^500 and, where that allows it, the
+    smallest at least 2^(−500)."""
+    top = log(largest) / log(2.0)
+    bottom = log(smallest) / log(2.0)
+    shift = -0.5 * (top + bottom)
+    shift = max(shift, -500.0 - bottom)
+    shift = min(shift, 500.0 - top)
+    return int(floor(shift / 100.0 + 0.5))
+
+
+def _held(value: f64) -> bool:
+    """Whether `value` is 0 or a finite normal number: a product that neither overflowed nor lost
+    digits to underflow."""
+    return value == 0.0 or (abs(value) >= 2.2250738585072014e-308 and not isinf(value))
+
+
+def _wide_step(x: f64, y: f64, z: f64, p: f64) -> f64:
+    """R_J(x, y, z, p) for `p` above 0 and arguments too far apart for one power-of-2 scale to
+    hold, by one duplication step in their own units:
+    R_J(x, y, z, p) = 6 R_C(1, c)/d + ¼ R_J((x + λ)/4, (y + λ)/4, (z + λ)/4, (p + λ)/4), with
+    λ = √x√y + √x√z + √y√z, d = (√p + √x)(√p + √y)(√p + √z) and c = 2√p (p + λ)/d. λ is at least
+    the root of the two largest of x, y and z multiplied, so the new arguments lie within the
+    root of the old spread and the next call can scale them. d and c are kept as their three
+    factors, since a product of them can over- or underflow (roadmap 1.9.267)."""
+    rx = sqrt(x)
+    ry = sqrt(y)
+    rz = sqrt(z)
+    rp = sqrt(p)
+    step = rx * ry + rx * rz + ry * rz
+    first = rp + rx
+    second = rp + ry
+    third = rp + rz
+    size = log(2.0) + log(rp) + log(p + step) - log(first) - log(second) - log(third)
+    circular = 0.0
+    if size < -690.0:
+        # R_C(1, c) = ½ log(4/c) + O(c log c).
+        circular = 0.5 * (log(4.0) - size)
+    elif size > 690.0:
+        # R_C(1, c) = π/(2√c) + O(1/c).
+        circular = 0.5 * pi * exp(-0.5 * size)
+    else:
+        ratio = 2.0 * (rp / first) * ((p + step) / third) / second
+        if isinf(ratio) or ratio == 0.0:
+            # A partial quotient over- or underflowed; c itself is in range.
+            ratio = exp(size)
+        circular = carlson_rc(1.0, ratio)
+    # Divided largest, smallest, middle, so that no partial quotient over- or underflows.
+    if first > second:
+        first, second = second, first
+    if second > third:
+        second, third = third, second
+    if first > second:
+        first, second = second, first
+    term = 6.0 * circular / third / first / second
+    rest = elliprj(x * 0.25 + step * 0.25, y * 0.25 + step * 0.25, z * 0.25 + step * 0.25,
+                   p * 0.25 + step * 0.25)
+    return term + 0.25 * rest
+
+
+@elementwise
+def elliprj(x: f64, y: f64, z: f64, p: f64) -> f64:
+    """Carlson's symmetric integral of the third kind,
+    R_J(x, y, z, p) = (3/2) ∫₀^∞ dt / ((t + p) √((t + x)(t + y)(t + z))), as
+    `scipy.special.elliprj` for real arguments. For `p` below 0 it is Cauchy's principal value
+    (Carlson 1995, equation 4.3). NaN when any of `x`, `y` and `z` is below 0 or `p` is 0, where
+    SciPy gives NaN for the infinite integral, ∞ when two of `x`, `y` and `z` are 0, and 0 when
+    any is ∞.
+
+    ```python
+    from special import elliprj
+
+    print(elliprj(1.0, 2.0, 3.0, 4.0))  # 0.2398480997495678
+    ```
+    """
+    if any_nan(x, y, z) or isnan(p) or x < 0.0 or y < 0.0 or z < 0.0:
+        return nan
+    if p == 0.0:
+        return nan
+    if two_zero(x, y, z):
+        return inf
+    if any_infinite(x, y, z) or isinf(p):
+        return 0.0
+    if abs(p) > 1.0e40 * max(x, max(y, z)):
+        # R_J = (3/p) R_F (1 + O(√(max/|p|))), for either sign of p: the iteration's sums of p
+        # with the others round to p and its products overflow, which gave NaN (roadmap 1.9.242
+        # and 1.9.267).
+        return 3.0 / p * carlson_rf(x, y, z)
+    largest = max(max(x, y), max(z, abs(p)))
+    smallest = _smallest_positive(x, y, z, abs(p))
+    if largest > 1.0e100 or smallest < 1.0e-100:
+        # R_J(λx, λy, λz, λp) = λ^(−3/2) R_J(x, y, z, p). With λ a power of 2 every product is
+        # exact; it is chosen to centre the largest and smallest argument on 1, keeping the
+        # largest below 2^500, so that the products of three arguments the principal value
+        # forms, and the product d of three sums, neither overflow nor underflow (roadmap
+        # 1.9.244 and 1.9.267). Arguments more than e^690 apart fit no such scale: a positive
+        # `p` takes one duplication step in their own units, which pulls them together, and
+        # the principal value, whose products are split, works unscaled.
+        wide = log(largest) - log(smallest) > 690.0
+        if wide and p > 0.0:
+            return _wide_step(x, y, z, p)
+        steps = 0 if wide else _centring_steps(largest, smallest)
+        if steps != 0:
+            factor = _UP if steps > 0 else _DOWN
+            for _ in range(abs(steps)):
+                x *= factor
+                y *= factor
+                z *= factor
+                p *= factor
+            value = elliprj(x, y, z, p)
+            back = _UP_RESULT if steps > 0 else _DOWN_RESULT
+            for _ in range(abs(steps)):
+                value *= back
+            return value
+    if p > 0.0:
+        return _rj(x, y, z, p)
+    # Order x ≤ y ≤ z; the principal value takes the largest as z.
+    if x > y:
+        x, y = y, x
+    if y > z:
+        y, z = z, y
+    if x > y:
+        x, y = y, x
+    q = -p
+    total = z + q
+    xy = x * y
+    upper = z * (x + y + q)
+    shifted = (upper - xy) / total
+    pq = shifted * q
+    first = carlson_rf(x, y, z)
+    if _held(xy) and _held(upper) and _held(xy * z) and pq != 0.0 and _held(pq):
+        third = elliprj(x, y, z, shifted)
+        lead = (shifted - z) * third
+        if _held(lead):
+            # Every product is a normal number: Carlson's form as written.
+            value = lead - 3.0 * first
+            value += 3.0 * sqrt(xy * z / (xy + pq)) * carlson_rc(xy + pq, pq)
+            return value / total
+    # Arguments spanning 10³⁰⁰ over- or underflow those products, so each is split:
+    # s = z/(z + q) (x + y + q) − x (y/(z + q)), and
+    # √(xyz/(xy + sq)) R_C(xy + sq, sq) = √z/(√x √y) R_C(1 + r, r)/√(1 + r) with r = sq/(xy),
+    # by R_C's homogeneity of degree −½ (roadmap 1.9.267). R_J(x, y, z, s) goes through
+    # `elliprj`, so that arguments far apart are scaled or stepped.
+    shifted = z / total * (x + y + q) - x * (y / total)
+    third = elliprj(x, y, z, shifted)
+    # Each term is divided by z + q before they are added, as (s − z) R_J alone can overflow.
+    value = (shifted - z) / total * third - 3.0 * first / total
+    if x > 0.0:
+        # r = s q/(x y), by its logarithm where r itself would over- or underflow.
+        size = log(shifted) - log(x) + log(q) - log(y)
+        circular = 0.0
+        if size < -69.0:
+            # R_C(1 + r, r) = ½ log(4/r) + O(r log r).
+            circular = 0.5 * (log(4.0) - size)
+        elif size > 69.0:
+            # R_C(1 + r, r)/√(1 + r) = 1/r + O(r⁻²), and √z/(√x √y)/r = √x √y √z/(s q).
+            circular = sqrt(x) * sqrt(y) / shifted / q * sqrt(x) * sqrt(y)
+        else:
+            ratio = (shifted / x) * (q / y)
+            if isnan(ratio) or isinf(ratio) or ratio == 0.0:
+                # A partial quotient over- or underflowed; pair them the other way.
+                ratio = (shifted / y) * (q / x)
+            if isnan(ratio) or isinf(ratio) or ratio == 0.0:
+                ratio = exp(size)
+            circular = carlson_rc(1.0 + ratio, ratio) / sqrt(1.0 + ratio)
+        return value + 3.0 * circular * (sqrt(z) / total) / sqrt(x) / sqrt(y)
+    return value

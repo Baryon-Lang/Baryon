@@ -52,6 +52,13 @@ impl<'db> Body<'db> {
         )
     }
 
+    /// Whether `node` is `unit.physical_type`, a text made where it is read.
+    pub(in super::super) fn is_physical_type(&self, node: NodeId) -> bool {
+        self.typed.calls.get(&Key(node)).is_some_and(
+            |call| matches!(&call.callee, Callee::Builtin(name) if name == "Unit.physical_type"),
+        )
+    }
+
     /// The type of the call `node` of `value.name(arguments)` for the methods this module knows,
     /// on a quantity or a unit; `None` for any other.
     pub(in super::super) fn unit_method(
