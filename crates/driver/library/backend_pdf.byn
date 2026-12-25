@@ -18,7 +18,7 @@ from backend_bases import RendererBase, Turn, turned
 from colors import to_rgb
 from font import Font, load
 from markers import corners
-from mathtext import Reader, is_math, line_box, reader
+from mathtext import Reader, is_math, line_box, plain_text, reader
 from mathtext_layout import Formula
 from pdf_file import code, number, text_string, write_pdf
 
@@ -171,10 +171,11 @@ class RendererPDF(Struct, RendererBase):
         if is_math(text):
             self._formula(self.formulas.lay_out(text, size, self.font), x, y, anchor, angle, color)
             return
-        shift = _shift(anchor, self.font.width(text) / 2048.0 * size)
+        shown = plain_text(text)
+        shift = _shift(anchor, self.font.width(shown) / 2048.0 * size)
         turn = turned(angle)
         left = x + turn.across(-shift, 0.0)
-        self._text(left, y + turn.down(-shift, 0.0), text, size, turn, color)
+        self._text(left, y + turn.down(-shift, 0.0), shown, size, turn, color)
 
     def get_text_width_height_descent(
         self: InOut[Self], text: str, size: f64
@@ -183,7 +184,8 @@ class RendererPDF(Struct, RendererBase):
         kerning, and the line box `RendererSVG` gives it, as the PNG renderer measures it."""
         if is_math(text):
             return line_box(self.formulas.lay_out(text, size, self.font), size)
-        return (self.font.width(text) / 2048.0 * size, size, 492.0 / 2048.0 * size)
+        shown = plain_text(text)
+        return (self.font.width(shown) / 2048.0 * size, size, 492.0 / 2048.0 * size)
 
     def print_pdf(self: Self) -> Raises[Array[u8, 1], OSError]:
         """The bytes of the PDF file: the page, the font and the images, with the page and
