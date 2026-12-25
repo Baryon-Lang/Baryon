@@ -159,8 +159,8 @@ pub const BUILTINS: [&str; 82] = [
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
 /// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, with
-/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes and
-/// `astrobaryon.visualization.wcsaxes.frame` the shapes of their frame, named as
+/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes, `frame` the shapes of their
+/// frame and `utils` their helpers, named as
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
 /// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
 /// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
@@ -215,7 +215,7 @@ pub const BUILTINS: [&str; 82] = [
 /// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's, and `json` is
 /// roadmap 3.29.4's. `io` is roadmap 4.8.61's file in memory. `cmath` is roadmap 1.7.152's maths
 /// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while.
-pub const STANDARD_MODULES: [&str; 122] = [
+pub const STANDARD_MODULES: [&str; 123] = [
     "math",
     "cmath",
     "random",
@@ -298,6 +298,7 @@ pub const STANDARD_MODULES: [&str; 122] = [
     "astrobaryon.visualization",
     "astrobaryon.visualization.wcsaxes",
     "astrobaryon.visualization.wcsaxes.frame",
+    "astrobaryon.visualization.wcsaxes.utils",
     "astrobaryon.nddata",
     "astrobaryon.timeseries",
     "photutils.datasets",
