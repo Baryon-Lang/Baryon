@@ -8,7 +8,7 @@ processor compares 16 or more bytes in one step. Counting values in a histogram,
 and `images_windows` do for larger areas, goes pixel by pixel.
 """
 
-LEAST_WIDE: Final = 24  # samples of a row from which this is faster than counting bytes
+LEAST_WIDE: Final = 32  # samples of a row from which this is faster than counting bytes
 
 _AT_ONCE: Final = 16  # samples that go through a processor together, at least
 _STRETCH: Final = 1024  # samples of a row that are worked on together, which fast memory holds

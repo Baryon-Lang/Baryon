@@ -4,9 +4,9 @@ pixel in order, with Pillow's results. A program cannot import this file.
 Smallest and largest samples are found along the rows and then down the columns, each line cut into
 pieces as long as the square is wide, so the time does not grow with it (van Herk, "A fast algorithm
 for local minimum and maximum filters", Pattern Recognition Letters 13, 1992; Gil and Werman, 1993).
-Other ranks of 8 and 16 bits are counted: from one pixel to the next only the samples that leave the
-square and those that enter it are counted again (Huang, Yang and Tang, 1979), or, in a small square,
-found as `images_bitwise` says. Floats are sorted in part.
+Other ranks of 8 and 16 bits are counted: from one pixel to the next only the samples that leave
+the square and those that enter it are counted again (Huang, Yang and Tang, 1979). In a small square
+they are found as `images_bitwise` says. Floats are sorted in part.
 """
 
 from images_bitwise import LEAST_WIDE, ranked_bytes, ranked_words
