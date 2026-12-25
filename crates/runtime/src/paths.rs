@@ -13,7 +13,7 @@
 
 use crate::files::{ErrorKind, OsFailure};
 use std::cmp::Ordering;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::{fs, io};
 
@@ -323,11 +323,16 @@ pub(crate) fn remove_directory(path: &str) -> Result<(), OsFailure> {
 /// # Errors
 ///
 /// Fails, removing nothing, when `path` is not a directory or is a symbolic link to one, as
-/// Python's does, since what a link names may be anywhere. Fails with part of the tree removed
-/// when the operating system refuses on the way.
+/// Python's does, since what a link names may be anywhere. A `/` after the link, `link/`, changes
+/// nothing: the system would follow the link there, and Python's removes what it names. Fails
+/// with part of the tree removed when the operating system refuses on the way.
 pub(crate) fn remove_tree(path: &str) -> Result<(), OsFailure> {
     let failed = |error| OsFailure::from_io(&error, path);
-    let metadata = fs::symlink_metadata(path).map_err(failed)?;
+    let named = match path.trim_end_matches('/') {
+        "" => path,
+        named => named,
+    };
+    let metadata = fs::symlink_metadata(named).map_err(failed)?;
     if metadata.is_symlink() {
         let message = "it is a symbolic link, whose directory is not removed through it";
         return Err(OsFailure::new(ErrorKind::Other, message, path));
@@ -339,7 +344,7 @@ pub(crate) fn remove_tree(path: &str) -> Result<(), OsFailure> {
             path,
         ));
     }
-    fs::remove_dir_all(path).map_err(failed)
+    fs::remove_dir_all(named).map_err(failed)
 }
 
 /// What [`copy`] copies, added up: the bytes of a file.
@@ -350,16 +355,20 @@ const COPY_PERMISSIONS: i64 = 2;
 const COPY_TIMES: i64 = 4;
 /// What [`copy`] copies, alone: a symbolic link itself, rather than what it names.
 const COPY_LINK: i64 = 8;
+/// What [`copy`] does, alone: nothing but make sure that a move to another disk may copy.
+const COPY_MOVING: i64 = 16;
 
 /// `shutil.copyfile(source, destination)`, `copy` and `copy2`, by what `what` adds up. Links are
 /// followed, and a file at `destination` is replaced. [`COPY_LINK`] makes `destination` a link to
-/// what the link `source` names, which need not exist, and replaces nothing.
+/// what the link `source` names, which need not exist, and replaces nothing. [`COPY_MOVING`] is
+/// [`prepare_move`].
 ///
 /// # Errors
 ///
 /// Fails, naming the path at fault, when `source` cannot be read or `destination` written. Before
 /// anything is written it fails when the two are one file, which opening it to write would
-/// empty, and when the bytes of a directory are asked for. A link is refused when `source` is
+/// empty, and when the bytes of a directory or a named pipe are asked for: reading a pipe waits
+/// for another program to write to it. A link is refused when `source` is
 /// none, with the system's number `EINVAL`, or when something is at `destination`.
 pub(crate) fn copy(source: &str, destination: &str, what: i64) -> Result<(), OsFailure> {
     let unread = |error| OsFailure::from_io(&error, source);
@@ -368,15 +377,22 @@ pub(crate) fn copy(source: &str, destination: &str, what: i64) -> Result<(), OsF
         let named = fs::read_link(source).map_err(unread)?;
         return std::os::unix::fs::symlink(named, destination).map_err(unwritten);
     }
+    if what == COPY_MOVING {
+        return prepare_move(source, destination);
+    }
     let from = fs::metadata(source).map_err(unread)?;
     if what & COPY_BYTES != 0 {
         if from.is_dir() {
             let message = "is a directory";
             return Err(OsFailure::new(ErrorKind::IsADirectory, message, source));
         }
-        let same = fs::metadata(destination)
-            .is_ok_and(|to| (from.dev(), from.ino()) == (to.dev(), to.ino()));
-        if same {
+        let to = fs::metadata(destination).ok();
+        for (found, path) in [(Some(&from), source), (to.as_ref(), destination)] {
+            if found.is_some_and(|found| found.file_type().is_fifo()) {
+                return Err(OsFailure::new(ErrorKind::Other, "is a named pipe", path));
+            }
+        }
+        if to.is_some_and(|to| same_file(&from, &to)) {
             let message = "the source and the destination are the same file";
             return Err(OsFailure::new(ErrorKind::Other, message, destination));
         }
@@ -401,6 +417,45 @@ pub(crate) fn copy(source: &str, destination: &str, what: i64) -> Result<(), OsF
     }
     if what & COPY_PERMISSIONS != 0 {
         fs::set_permissions(destination, from.permissions()).map_err(unwritten)?;
+    }
+    Ok(())
+}
+
+/// Whether the two are what the system keeps of one file or directory.
+fn same_file(one: &fs::Metadata, other: &fs::Metadata) -> bool {
+    (one.dev(), one.ino()) == (other.dev(), other.ino())
+}
+
+/// Before `shutil.move` copies `source` to `destination` on another disk and removes it, sees that
+/// this does what a rename on one disk does. A symbolic link at `destination` goes, unless
+/// `source` is a directory: written through, the file would land where the link leads.
+///
+/// # Errors
+///
+/// Fails when `destination` is inside the directory `source`, which another disk mounted there
+/// makes possible: the copy would be removed with `source`. Fails when the system refuses.
+fn prepare_move(source: &str, destination: &str) -> Result<(), OsFailure> {
+    let from = fs::symlink_metadata(source).map_err(|error| OsFailure::from_io(&error, source))?;
+    let unwritten = |error| OsFailure::from_io(&error, destination);
+    if !from.is_dir() {
+        let link = fs::symlink_metadata(destination).is_ok_and(|found| found.is_symlink());
+        return if link {
+            fs::remove_file(destination).map_err(unwritten)
+        } else {
+            Ok(())
+        };
+    }
+    let folder = match Path::new(destination).parent() {
+        Some(folder) if folder != Path::new("") => folder,
+        _ => Path::new("."),
+    };
+    let folder = fs::canonicalize(folder).map_err(unwritten)?;
+    let inside = folder
+        .ancestors()
+        .any(|above| fs::metadata(above).is_ok_and(|above| same_file(&from, &above)));
+    if inside {
+        let message = "cannot move a directory into itself";
+        return Err(OsFailure::new(ErrorKind::Other, message, destination));
     }
     Ok(())
 }

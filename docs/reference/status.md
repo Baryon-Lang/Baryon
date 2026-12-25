@@ -106,7 +106,7 @@ checks what it prints.
 | [`string`](python-modules.md#string): the named sets of characters and `capwords` | `Template`, `Formatter` |
 | [`functools.reduce`](python-modules.md#functools) | `cache`, `lru_cache`, `partial`, `cmp_to_key` |
 | [`datetime`](datetime.md): `date`, `time`, `datetime`, `timedelta` and `timezone`, with `strftime`, `strptime`, `fromisoformat` and Python's text for each | `zoneinfo`, a `time` with a `tzinfo`, dates as keys of a `dict` |
-| [`shutil`](python-modules.md#shutil): `copyfile`, `copy`, `copy2`, `copytree`, `move` and `rmtree`; `os.rmdir` | `disk_usage`, `which`, archives |
+| [`shutil`](python-modules.md#shutil): `copyfile`, `copy`, `copy2`, `copytree`, `move` and `rmtree`, `copytree` with `ignore=` and `rmtree` with `ignore_errors=`; `os.rmdir` | `ignore_patterns`, `disk_usage`, `which`, archives |
 | [`textwrap`](python-modules.md#textwrap): `wrap`, `fill`, `shorten`, `dedent`, `indent` and `TextWrapper` with every option | Nothing |
 | [`glob` and `fnmatch`](python-modules.md#glob-and-fnmatch): `glob`, `iglob`, `escape`, `fnmatch`, `fnmatchcase` and `filter` | `root_dir=`, `translate` |
 | [Whole numbers in `math`](array-functions.md#whole-numbers): `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod` | Results past 64 bits |

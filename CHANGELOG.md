@@ -15,6 +15,11 @@ each may carry new features as well as fixes.
   to its own folder; on a Mac it stops and says what to set. `/tmp` was never affected. Found by
   Claude in a search for security faults
   ([#3167](https://github.com/Baryon-Lang/Baryon/issues/3167)).
+- **`shutil.rmtree("link/")` removes nothing.** With a `/` after a symbolic link it emptied the
+  folder that the link names, as Python does. `shutil.move` to another disk no longer writes a file
+  through a link at its destination, and refuses to move a folder into itself; `copy` of a named
+  pipe is an error rather than a wait without end. Found by Claude in a check of links that lead
+  outside a folder ([#3249](https://github.com/Baryon-Lang/Baryon/issues/3249)).
 
 ### AstroBaryon
 
@@ -25,6 +30,12 @@ each may carry new features as well as fixes.
   `to_header(key=)`, axis names and titles (`CNAMEi`, `WCSNAME`), `add_stokes_axis_to_wcs`, and what
   each axis is, `w.world_axis_physical_types` and its kin and `wcs_info_str(w)` ([other
   systems](docs/reference/astrobaryon-wcs.md#the-other-systems-of-a-header), roadmap 4.2.18.66).
+
+### Added
+
+- **`shutil.copytree(..., ignore=...)` and `shutil.rmtree(path, ignore_errors=True)`**, as in
+  Python: leave files out of a copy, and remove a folder that may not be there
+  ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.9.2245).
 
 ## 1.0.0: programs that keep building
 
