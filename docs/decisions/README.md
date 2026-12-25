@@ -141,6 +141,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0107. A program asks its controls what happened, and no control stores a function](0107-a-program-asks-its-controls.md) | Accepted |
 | [0108. A class's `__str__` and `__repr__` say how `print` writes it](0108-a-class-writes-itself.md) | Accepted |
 | [0109. scikit-image's functions are in one module, `images.analysis`](0109-scikit-image-functions-in-one-module.md) | Accepted while the image library is a preview |
+| [0110. What `json.loads` gives](0110-what-json-loads-gives.md) | Accepted |
 | [0112. A list of numbers times a unit is an array with that unit](0112-a-list-beside-a-unit.md) | Accepted |
 | [0113. `_` holds nothing: it takes any value and cannot be read](0113-underscore-holds-nothing.md) | Accepted |
 | [0115. `signal` follows `scipy.signal`](0115-signal-follows-scipy.md) | Accepted |
