@@ -21,6 +21,7 @@ mod complex_arrays;
 mod contains;
 mod from_list;
 mod joining;
+mod numpy_forms;
 mod numpy_functions;
 mod numpy_methods;
 mod order;
@@ -88,7 +89,7 @@ impl<'db> Body<'db> {
             "concatenate" | "stack" | "vstack" | "hstack" | "column_stack" => {
                 return self.array_joined(node, name, arguments);
             }
-            "arange" | "linspace" | "logspace" | "diff" => {
+            "arange" | "linspace" | "logspace" => {
                 return self.array_library(node, "arrays", name, arguments);
             }
             "indices" | "meshgrid" | "interp" => {
