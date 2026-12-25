@@ -363,8 +363,7 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   its rows until it meets one.
 - **This is the inner join**, which `how="inner"` also names: a row with no partner is
   left out. [The other joins](#left-right-and-outer-joins) keep such rows.
-- **pandas's other arguments**, such as `sort=`, `indicator=` and `validate=`, and `how="cross"`, are
-  not built.
+- **pandas's other arguments**, such as `sort=` and `validate=`, and `how="cross"`, are not built.
 - **Cost:** for `n` rows in the two frames together and `k` pairs, about `n + k` steps, on every
   core for the lookups, and one copy of each column of the result. One key of numbers is looked
   up as it is, straight by value when the keys are whole numbers in a range not much wider than
@@ -438,6 +437,30 @@ is all `None`. Give that frame's keys alone, `listings[["symbol"]]`, to keep onl
 also joins frames with columns of times or positions, which cannot hold `None`. A row that repeats stays
 as often as it was: `drop_duplicates` after the join gives the difference of two sets, AstroPy's
 `setdiff`. The rows keep their order.
+
+### Where each row came from
+
+`indicator=True` adds a last column, `_merge`, which says of each row whether both frames had it: `both`,
+`left_only` or `right_only`, as in pandas (roadmap 3.13.66). `indicator="source"` names the column
+`source`:
+
+```python
+listed = trades.merge(listings, on="symbol", how="outer", indicator=True)
+print(listed)
+print(len(listed[listed._merge == "right_only"]), "listed, never traded")
+```
+
+```text
+   symbol  price   lot      _merge
+0       3  410.0    10        both
+1       5  12.25  <NA>   left_only
+2       7  189.5   100        both
+3       8   <NA>     1  right_only
+1 listed, never traded
+```
+
+The column holds texts, where pandas's is a categorical, and works with every `how`. What `indicator=` is
+given is a literal, since the result's type lists its columns.
 
 ## Rows that repeat
 

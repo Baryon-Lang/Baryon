@@ -1522,6 +1522,7 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 - **`merge` with `how="left_anti"` or `"right_anti"`**, from pandas 3, keeps the rows of one frame that
   have no partner in the other ([Rows without a
   partner](docs/reference/dataframe-operations.md#rows-without-a-partner), roadmap 3.13.64).
+  `indicator=True` adds a column that says which frame each row came from (roadmap 3.13.66).
 - **`df.take(rows)`, `df.round(decimals)`, `df.equals(other)` and `df.to_string()`**: rows by
   position, numbers rounded, two frames compared, and the text of a whole frame. The new page
   [Coming from AstroPy's tables](docs/guide/astropy-tables.md) follows AstroPy's guide to data
