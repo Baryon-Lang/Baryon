@@ -8,12 +8,14 @@
 //! of one with every row of the other and takes no key (roadmap 3.13.73). The result's columns are
 //! those of `left`, then those of `right` that are not keys; two columns left with one name are
 //! told apart as pandas tells them, with `_x` for the left one and `_y` for the right one, or
-//! with the two `suffixes=`. The keys are string literals, checked against both frames when compiling,
-//! and a key must have one type in both. `left_on=` and `right_on=` name a key that has two
-//! names ([`frame_join_keys`](super::frame_join_keys)); both of its columns are kept.
+//! with the two `suffixes=`. The keys are string literals, checked against both frames when
+//! compiling, and a key must have one type in both. `left_on=` and `right_on=` name a key that has two
+//! names ([`frame_join_keys`](super::frame_join_keys)); both of its columns are kept. `validate=`
+//! makes a key that repeats a `ValueError` (roadmap 3.13.74).
 
 use super::Body;
 use super::calls::Arguments;
+use super::relations;
 use crate::frames::ColumnClass;
 use syntax::NodeId;
 use types::{Column, Primitive, Type, TypeKind};
@@ -52,9 +54,16 @@ impl<'db> Body<'db> {
                 .map(|&(_, value)| value)
         };
         let how = named(self, "how");
-        let written =
-            ["on", "left_on", "right_on", "suffixes", "indicator"].map(|name| named(self, name));
-        let [on, left_on, right_on, suffixes, indicator] = written;
+        let written = [
+            "on",
+            "left_on",
+            "right_on",
+            "suffixes",
+            "indicator",
+            "validate",
+        ]
+        .map(|name| named(self, name));
+        let [on, left_on, right_on, suffixes, indicator, validate] = written;
         let known = written.iter().flatten().count() + usize::from(how.is_some());
         // The keys are `on=`, or `left_on=` and `right_on=` together, never both forms.
         let cross = how.is_some_and(|how| self.literal_text(how) == Some("cross"));
@@ -102,11 +111,14 @@ impl<'db> Body<'db> {
         let kind = self.join_kind(how);
         let ends = self.join_suffixes(suffixes);
         let marks = self.join_indicator(indicator);
+        let checked = self.join_validate(validate, keyed.is_some());
         let keys = match keyed {
             Some((left_on, right_on)) => self.join_keys([left_on, right_on], [base, right]),
             None => Some(Vec::new()),
         };
-        let (Some(kind), Some(ends), Some(marks), Some(keys)) = (kind, ends, marks, keys) else {
+        let (Some(kind), Some(ends), Some(marks), Some(checked), Some(keys)) =
+            (kind, ends, marks, checked, keys)
+        else {
             return Some(self.lowerer.unknown());
         };
         let mut complete = true;
@@ -120,7 +132,11 @@ impl<'db> Body<'db> {
         if !complete {
             return Some(self.lowerer.unknown());
         }
-        Some(self.joined_columns(node, [left, found], &keys, kind, (&ends, marks)))
+        let joined = self.joined_columns(node, [left, found], &keys, kind, (&ends, marks));
+        if checked && !relations::is_unknown(self.db, joined) {
+            return Some(self.raises_library_error(node, joined, "ValueError"));
+        }
+        Some(joined)
     }
 
     /// The type of the frame a join of kind `kind` of frames with the columns `left` and
