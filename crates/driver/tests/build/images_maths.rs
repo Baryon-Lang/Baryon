@@ -332,6 +332,22 @@ fn each_colour_once_changes_no_sample() -> io::Result<()> {
     Ok(())
 }
 
+/// The medians and other ranks that go by the bits of the samples are those of sorting.
+#[test]
+fn ranks_by_bits_are_those_of_sorting() -> io::Result<()> {
+    let found = printed_beside(
+        "images-bitwise",
+        include_str!("../fixtures/images/bitwise.byn"),
+        &[(
+            "images_bitwise.byn",
+            include_str!("../../library/images_bitwise.byn"),
+        )],
+        &[],
+    )?;
+    assert_eq!(found, "79527 samples, 0 bytes and 0 words wrong\n");
+    Ok(())
+}
+
 /// The filters that follow published rules or our own, not GIMP's, give what those rules say.
 #[test]
 fn own_rules_give_the_numbers_worked_out() -> io::Result<()> {

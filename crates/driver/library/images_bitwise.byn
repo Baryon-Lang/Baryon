@@ -1,0 +1,119 @@
+"""Internal file of the image library (roadmap 4.8.102): the sample at a rank among the pixels
+around each, for small areas and samples of 8 and 16 bits. A program cannot import this file.
+
+A sample is found bit by bit, the largest bit first. With that bit set, are there at most `rank`
+smaller samples in the area? Then the bit stays, or else it goes. That compares every sample of the
+area once for each bit, but the same is done to all pixels of a stretch of a row at once, and a
+processor compares 16 or more bytes in one step. Counting values in a histogram, as `images_ranks`
+and `images_windows` do for larger areas, goes pixel by pixel.
+"""
+
+LEAST_WIDE: Final = 24  # samples of a row from which this is faster than counting bytes
+
+_AT_ONCE: Final = 16  # samples that go through a processor together, at least
+_STRETCH: Final = 1024  # samples of a row that are worked on together, which fast memory holds
+
+
+def ranked_bytes(samples: Array[u8, 3], reaches: Array[int, 1], rank: int) -> Array[u8, 3]:
+    """8-bit `samples`, rows by columns by channels, at least one, each replaced by the one at
+    `rank`, from 0, among those of its channel in the area around it. The area has the odd number of
+    rows `len(reaches)` and goes `reaches[i]` columns to each side in row `i`, no further than it
+    goes up. It has at most 255 pixels in all, since the counters have 8 bits. The edge pixels
+    repeat outwards."""
+    return _ranked(samples, reaches, u8(rank), [u8(1 << (7 - bit)) for bit in range(8)])
+
+
+def ranked_words(samples: Array[u16, 3], reaches: Array[int, 1], rank: int) -> Array[u16, 3]:
+    """The same for 16-bit `samples`, which take four times as long."""
+    return _ranked(samples, reaches, u16(rank), [u16(1 << (15 - bit)) for bit in range(16)])
+
+
+def _ranked[T: Number](
+    samples: Array[T, 3], reaches: Array[int, 1], rank: T, bits: list[T]
+) -> Array[T, 3]:
+    """The samples at `rank`. `bits` are the values of the bits of a sample, the largest first."""
+    rows, columns, channels = samples.shape
+    high, wide = len(reaches), columns * channels
+    edge = high // 2 * channels
+    lines, places = _neighbors(reaches, channels)
+    # What is over at the end of a row would go one by one: that takes longer than some more zeros.
+    filled = (wide + _AT_ONCE - 1) // _AT_ONCE * _AT_ONCE
+    flat = samples.copy().reshape((rows, wide))
+    out: Array[T, 2] = Array.zeros((rows, wide), T)
+    for row in prange(rows):
+        # The rows of the area, with the pixels past either end of them.
+        near: Array[T, 2] = Array.zeros((high, filled + 2 * edge), T)
+        for i in range(high):
+            y = max(0, min(row + i - high // 2, rows - 1))
+            near[i, edge:edge + wide] = flat[y]
+            for x in range(edge):
+                near[i, x] = flat[y, x % channels]
+                near[i, edge + wide + x] = flat[y, wide - channels + x % channels]
+        for start in range(0, filled, _STRETCH):
+            found: Array[T, 1] = Array.zeros(min(_STRETCH, filled - start), T)
+            tried, smaller = found.copy(), found.copy()
+            for bit in bits:
+                _try(found, bit, tried, smaller)
+                _count_smaller(near, lines, places, start, tried, smaller)
+                _keep(smaller, rank, bit, found)
+            last = min(wide, start + _STRETCH)
+            out[row, start:last] = found[:last - start]
+    return out.reshape((rows, columns, channels)).copy()
+
+
+def _neighbors(reaches: Array[int, 1], channels: int) -> tuple[Array[int, 1], Array[int, 1]]:
+    """For each pixel of the area its row and how many samples right of the farthest left it is."""
+    count = 0
+    for reach in reaches:
+        count += 2 * reach + 1
+    lines, places = Array.zeros(count, int), Array.zeros(count, int)
+    at = 0
+    for i in range(len(reaches)):
+        for j in range(-reaches[i], reaches[i] + 1):
+            lines[at], places[at] = i, (len(reaches) // 2 + j) * channels
+            at += 1
+    return lines, places
+
+
+def _try[T: Number](
+    found: Array[T, 1], bit: T, tried: InOut[Array[T, 1]], smaller: InOut[Array[T, 1]]
+) -> None:
+    """Sets `bit` in what was `found` so far, and the counters to 0."""
+    for x in range(len(found)):
+        tried[x] = found[x] + bit
+    smaller.fill(T(0))
+
+
+def _count_smaller[T: Number](
+    near: Array[T, 2], lines: Array[int, 1], places: Array[int, 1], start: int,
+    tried: Array[T, 1], smaller: InOut[Array[T, 1]],
+) -> None:
+    """Adds to `smaller` how many samples in the area of each are below the one `tried` there. The
+    first is `start` samples into its row."""
+    count, size = len(lines), len(tried)
+    # `_ranked` gives `near` room for every place in the area of each of these samples.
+    with unsafe:
+        for at in range(0, count - 3, 4):
+            a, b, c, d = lines[at], lines[at + 1], lines[at + 2], lines[at + 3]
+            e, f = start + places[at], start + places[at + 1]
+            g, h = start + places[at + 2], start + places[at + 3]
+            for x in range(size):
+                most = tried.unchecked[x]
+                first = T(1) if near.unchecked[a, e + x] < most else T(0)
+                second = T(1) if near.unchecked[b, f + x] < most else T(0)
+                third = T(1) if near.unchecked[c, g + x] < most else T(0)
+                fourth = T(1) if near.unchecked[d, h + x] < most else T(0)
+                smaller.unchecked[x] += first + second + (third + fourth)
+        for at in range(count // 4 * 4, count):
+            a, e = lines[at], start + places[at]
+            for x in range(size):
+                most = tried.unchecked[x]
+                smaller.unchecked[x] += T(1) if near.unchecked[a, e + x] < most else T(0)
+
+
+def _keep[T: Number](
+    smaller: Array[T, 1], rank: T, bit: T, found: InOut[Array[T, 1]]
+) -> None:
+    """Sets `bit` in what was `found` wherever at most `rank` samples were `smaller` with it."""
+    for x in range(len(found)):
+        found[x] = found[x] + (bit if smaller[x] <= rank else T(0))

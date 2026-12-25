@@ -5,11 +5,14 @@ Smallest and largest samples are found along the rows and then down the columns,
 pieces as long as the square is wide, so the time does not grow with it (van Herk, "A fast algorithm
 for local minimum and maximum filters", Pattern Recognition Letters 13, 1992; Gil and Werman, 1993).
 Other ranks of 8 and 16 bits are counted: from one pixel to the next only the samples that leave the
-square and those that enter it are counted again (Huang, Yang and Tang, 1979). Floats are sorted in
-part.
+square and those that enter it are counted again (Huang, Yang and Tang, 1979), or, in a small square,
+found as `images_bitwise` says. Floats are sorted in part.
 """
 
+from images_bitwise import LEAST_WIDE, ranked_bytes, ranked_words
+
 _TOGETHER: Final = 64  # the pixels of a row that are gone through down the picture together
+_SMALL: Final = 9  # the widest square whose ranks are found faster by bits than counted
 
 
 def ranked(samples: Array[u8, 3], size: int, rank: int) -> Array[u8, 3]:
@@ -17,6 +20,8 @@ def ranked(samples: Array[u8, 3], size: int, rank: int) -> Array[u8, 3]:
     the square of `size` by `size` pixels around it, `size` odd. The edge pixels repeat outwards."""
     if rank == 0 or rank == size * size - 1:
         return _extremes(samples, size, rank == 0)
+    if size <= _SMALL and samples.shape[1] * samples.shape[2] >= LEAST_WIDE and len(samples) > 0:
+        return ranked_bytes(samples, Array.fill(size, size // 2), rank)
     return _counted(samples, size, rank, 4, _from_byte, _to_byte)
 
 
@@ -24,6 +29,8 @@ def ranked(samples: Array[u16, 3], size: int, rank: int) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
     if rank == 0 or rank == size * size - 1:
         return _extremes(samples, size, rank == 0)
+    if size <= _SMALL and samples.size > 0:
+        return ranked_words(samples, Array.fill(size, size // 2), rank)
     return _counted(samples, size, rank, 8, _from_word, _to_word)
 
 
