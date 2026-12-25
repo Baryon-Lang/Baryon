@@ -9,9 +9,56 @@ keeps its digits. An internal file: a program imports `truncnorm` from `stats`.
 from math import exp, expm1, inf, isnan, log, log1p, nan, pi, sqrt
 from random import Generator
 
-from special import log_ndtr, ndtr, ndtri, roots_legendre
+from special import log_ndtr, ndtr, ndtri
 from stats_densities import positive, squared_scale
 from stats_draws import open_uniforms
+
+_Rule = Fixed[f64, (16,)]  # one half of the 32-point Gauss-Legendre rule, from the middle out
+
+
+def _points() -> _Rule:
+    """The points above 0 of the 32-point Gauss-Legendre rule on -1 to 1, the zeros of the Legendre
+    polynomial of degree 32; the others are their opposites. Computed with mpmath."""
+    return _Rule(
+        0.04830766568773832,
+        0.1444719615827965,
+        0.23928736225213706,
+        0.33186860228212767,
+        0.42135127613063533,
+        0.5068999089322294,
+        0.5877157572407623,
+        0.6630442669302152,
+        0.7321821187402897,
+        0.7944837959679424,
+        0.84936761373257,
+        0.8963211557660521,
+        0.9349060759377397,
+        0.9647622555875064,
+        0.9856115115452684,
+        0.9972638618494816,
+    )
+
+
+def _weights() -> _Rule:
+    """The weights of `_points`, the same for a point and its opposite."""
+    return _Rule(
+        0.0965400885147278,
+        0.09563872007927486,
+        0.09384439908080457,
+        0.09117387869576389,
+        0.08765209300440381,
+        0.08331192422694675,
+        0.07819389578707031,
+        0.0723457941088485,
+        0.06582222277636185,
+        0.058684093478535544,
+        0.050998059262376175,
+        0.04283589802222668,
+        0.03427386291302143,
+        0.02539206530926206,
+        0.01627439473090567,
+        0.007018610009470096,
+    )
 
 
 def _log_mass(a: f64, b: f64) -> f64:
@@ -176,12 +223,31 @@ def _summed(a: f64, b: f64) -> tuple[f64, f64]:
     width = b - a
     if a >= 0.0:
         width = min(width, 90.0 / (a + sqrt(a * a + 90.0)))
-    points, weights = roots_legendre(32)
-    places = width * (points + 1.0) / 2.0
-    shares = weights * exp(-places * (a + places / 2.0))
-    shares = shares / shares.sum()
-    middle = (shares * places).sum()
-    return (a + middle, (shares * (places - middle) ** 2).sum())
+    half = width / 2.0
+    points = _points()
+    weights = _weights()
+    # The share of each pair of points, as far below the middle of the interval as above it.
+    below = _weights()
+    above = _weights()
+    total = 0.0
+    lean = 0.0
+    for at in range(16):
+        apart = half * points[at]
+        below[at] = weights[at] * _fall(a, half - apart)
+        above[at] = weights[at] * _fall(a, half + apart)
+        total += above[at] + below[at]
+        lean += (above[at] - below[at]) * apart
+    lean /= total  # how far the mean is above the middle
+    spread = 0.0
+    for at in range(16):
+        apart = half * points[at]
+        spread += below[at] * (apart + lean) ** 2 + above[at] * (apart - lean) ** 2
+    return (a + (half + lean), spread / total)
+
+
+def _fall(a: f64, u: f64) -> f64:
+    """The density at `a + u` over that at `a`."""
+    return exp(-u * (a + u / 2.0))
 
 
 class truncnorm(Struct, Copy):
