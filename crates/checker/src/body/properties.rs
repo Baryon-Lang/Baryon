@@ -138,7 +138,8 @@ impl<'db> Body<'db> {
     /// that takes it as `InOut`, when it is what a property gives or part of that, as in
     /// `t.values[0] = 2.0`, `t.values.append(2.0)` or `grow(t.values)`, and returns whether it
     /// did. A property gives a new value on every read, so the change would be lost with it. An
-    /// assignment to a whole property is [`property_changed`](Self::property_changed)'s.
+    /// assignment to a whole property is [`property_changed`](Self::property_changed)'s, and what a
+    /// `@cached_property` keeps is the `exclusive` module's.
     pub(super) fn property_value_changed(&mut self, node: NodeId) -> bool {
         let mut place = node;
         while !self.is_property_read(place) {
@@ -153,6 +154,9 @@ impl<'db> Body<'db> {
                 Some(value) if steps => place = value,
                 _ => return false,
             }
+        }
+        if self.is_kept_read(place) {
+            return false;
         }
         let read = self.tree.text(place, self.text);
         let message = format!("`{read}` is a property, so a change to what it gives would be lost");

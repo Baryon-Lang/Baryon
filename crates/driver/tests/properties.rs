@@ -606,7 +606,7 @@ const KEPT: &str = r#"error: the value a `@cached_property` keeps cannot be move
    |
 19 |     kept = box.loud
    |            ^^^^^^^^ moved out here
-   = note: take a copy instead: `box.loud.copy()`
+   = note: take a copy instead: `kept = box.loud.copy()`
 
 error: `box.loud` is a `@cached_property`, so it cannot be changed
   --> main.byn:20:12
@@ -649,7 +649,7 @@ error: `box.loud` cannot be changed while a loop goes over it
    |
 24 |     for x in box.loud:
    |              -------- the loop goes over `box.loud` here
-   = note: loop over the indices instead: `for i in range(len(box.loud)):`"#;
+   = note: loop over a copy instead: `for x in box.loud.copy():`"#;
 
 /// What [`a_kept_property_that_does_not_fit_is_an_error`] reports.
 const UNFIT: &str = r"error: a `Copy` struct cannot have a `@cached_property`
