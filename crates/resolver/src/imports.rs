@@ -149,13 +149,20 @@ impl<'a> Importer<'a> {
             return Ok(self.standard_member_at(standard, member, depth));
         }
         if self.in_library && self.modules.library(module).is_some() {
-            return self.library_at(module, member, depth).ok_or_else(|| {
-                Failure::new(
-                    format!("module `{module}` has no `{member}`"),
-                    "not defined there",
-                    At::Member,
-                )
-            });
+            let found = self.library_at(module, member, depth);
+            // A file written for a struct of the program's (decisions 0096 and 0110) imports the
+            // struct from its module, which may have the name of one of the library's files.
+            let is_program =
+                || ModuleName::from_dotted(module).is_some_and(|name| self.exists(&name));
+            if found.is_some() || !is_program() {
+                return found.ok_or_else(|| {
+                    Failure::new(
+                        format!("module `{module}` has no `{member}`"),
+                        "not defined there",
+                        At::Member,
+                    )
+                });
+            }
         }
         if let Some(submodule) = standard(&format!("{module}.{member}")) {
             return Ok(Definition::Standard {
@@ -170,7 +177,8 @@ impl<'a> Importer<'a> {
                 At::Module,
             ));
         };
-        if member.starts_with('_') {
+        // The file written for a private struct belongs to the struct's module.
+        if member.starts_with('_') && !self.in_library {
             return Err(Failure {
                 message: format!("`{member}` is private to module `{module}`"),
                 label: "private name",

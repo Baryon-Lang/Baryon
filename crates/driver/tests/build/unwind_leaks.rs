@@ -54,7 +54,7 @@ fn a_collection_made_from_an_iterator_is_dropped_when_it_raises() {
 /// # Errors
 ///
 /// When the package cannot be written or a program cannot be started.
-fn memchecked(name: &str, program: &str) -> io::Result<String> {
+pub(super) fn memchecked(name: &str, program: &str) -> io::Result<String> {
     let directory = package(name, &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));

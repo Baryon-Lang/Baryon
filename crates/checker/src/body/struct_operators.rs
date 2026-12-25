@@ -58,7 +58,7 @@ impl<'db> Body<'db> {
         Some(self.no_operator_method(
             node,
             (symbol, "combine"),
-            (left.1, right.1),
+            (left, right),
             (forward, reflected),
         ))
     }
@@ -151,7 +151,7 @@ impl<'db> Body<'db> {
             found = self.comparison_method(("__eq__", "__eq__"), left, right);
         }
         let Some((name, method, operands)) = found else {
-            self.no_operator_method(link, (symbol, "compare"), (left.1, right.1), dunders);
+            self.no_operator_method(link, (symbol, "compare"), (left, right), dunders);
             return Some(boolean);
         };
         let given = self.operator_value(&method.1);
