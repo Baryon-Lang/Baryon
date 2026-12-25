@@ -53,12 +53,9 @@ impl<'db> Body<'db> {
             self.untyped(arguments);
             return Some(self.lowerer.unknown());
         };
-        let added = if let Some(value) = self.transforming(arguments) {
-            self.function_added((node, &name), (base, &keys), &read, arguments, &mut result)
-                .unwrap_or_else(|| {
-                    self.expression(value, None);
-                    false
-                })
+        let added = if self.transforming(arguments).is_some() {
+            let element = self.function_element((node, &name), (base, &keys), &read, arguments);
+            element.is_some_and(|element| self.added(&mut result, &read.0, element, read.1))
         } else {
             self.reductions_added(node, (base, &keys), &read, arguments, &mut result)
         };
@@ -69,24 +66,23 @@ impl<'db> Body<'db> {
         Some(self.frame_of_columns(result))
     }
 
-    /// Adds to `result` the column that the function in `arguments` of the call `node` of `method`
-    /// gives for the values of the column `read`, named with the node that names it, of the frame
-    /// `base` grouped by `keys`. False after a report.
-    fn function_added(
+    /// The type of what the function in `arguments`, given to `method` at `node`, gives for the values
+    /// of the column `read`, named with the node that names it, of the frame `base` grouped by
+    /// `keys`. `None` after a report.
+    pub(super) fn function_element(
         &mut self,
         (node, method): (NodeId, &str),
         (base, keys): (Type<'db>, &[String]),
         (read, at): &(String, NodeId),
         arguments: &Arguments,
-        result: &mut Vec<Column<'db>>,
-    ) -> Option<bool> {
+    ) -> Option<Type<'db>> {
         if keys.contains(read) {
             let message = format!("a grouping cannot reduce `{read}`, one of its keys, yet");
             let hint = "the result already holds each group's value of it";
             self.untyped(arguments);
             self.lowerer
                 .error(*at, &message, "a key, not a value", Some(hint));
-            return Some(false);
+            return None;
         }
         let TypeKind::DataFrame { columns, .. } = base.kind(self.db) else {
             return None;
@@ -103,13 +99,10 @@ impl<'db> Body<'db> {
             );
             self.untyped(arguments);
             self.lowerer.error(node, &message, "not numbers", None);
-            return Some(false);
+            return None;
         }
         let element = self.reduced_by(column, method, arguments)?;
-        if relations::is_unknown(self.db, element) {
-            return Some(false);
-        }
-        Some(self.added(result, read, element, *at))
+        (!relations::is_unknown(self.db, element)).then_some(element)
     }
 
     /// Adds to `result` the columns that `arguments` of the call `node` of `agg` ask for of the

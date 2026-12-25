@@ -1604,6 +1604,8 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   where pandas 3.1.2 takes 5.5 s
   ([Reductions of one column](docs/reference/dataframe-operations.md#reductions-of-one-column),
   roadmap 3.13.75).
+- `df.groupby("shop").agg(spread=("price", spread))`: a function defined with `def` in place of a
+  reduction's name ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.77).
 - `df.groupby("shop")["sold"].transform(lambda s: s - s.mean())`: a function worked out for the values
   of each group, which gives an array as long or one value. Running windows inside groups are
   `transform(lambda s: s.rolling(3).mean())`. A million rows in 100,000 groups take 0.13 s, where
