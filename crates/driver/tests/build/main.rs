@@ -448,6 +448,7 @@ mod several_targets;
 mod shapes;
 mod shown;
 mod shown_holders;
+mod signal_notch;
 mod signed_literals;
 mod sky_altaz;
 mod sky_apertures;

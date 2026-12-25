@@ -5,6 +5,14 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- `signal` has `iirnotch` and `iirpeak`, filters that take out one tone or pass it alone, `iircomb`
+  for the tone and its overtones, and `group_delay`, how late a filter passes each frequency, with
+  SciPy's names and results ([reference](docs/reference/signal-filters.md#one-tone), roadmap 3.36.9).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
