@@ -9,6 +9,7 @@ the mode of the picture given, and its alpha.
 
 from images import Image
 from images_colors import encoded, linear
+from images_distinct import answers, has_few_colors, looked_up_colors
 from images_modes import depth_in
 from images_solid import solid_mode
 from images_tables import (
@@ -67,14 +68,23 @@ def samples_changed[S](
 
 def numbers_changed[S](
     image: Image, settings: S,
-    change: Callable[[tuple[f64, f64, f64], S], tuple[f64, f64, f64]],
+    change: Callable[[tuple[f64, f64, f64], S], tuple[f64, f64, f64]], least: int = 0,
 ) -> Raises[Image, ValueError]:
     """`image` with the red, green and blue of each pixel, sRGB numbers from 0 to 1, put through
     `change`. A grey pixel has three equal ones, and what comes back is weighed into a grey as
-    `Image.convert` does."""
+    `Image.convert` does.
+
+    With a `least` above 0, a picture of 8 bits with at least so many pixels has `change` worked
+    out once for each of its colours, the same samples sooner. That is for a `change` that takes
+    more than about 20 nanoseconds: the slower it is, the lower `least` can be."""
     tables, depth = no_tables(), depth_in(solid_mode(image))
     if depth == 8:
         bytes = image.to_array(u8)
+        if _pays(bytes, least):
+            looked_up_colors(
+                bytes, answers(bytes, settings, tables, number_in_byte, change, byte_for_number)
+            )
+            return Image._of(bytes)
         _change(
             bytes, settings, change, tables, number_in_byte, byte_for_number, unchanged, unchanged
         )
@@ -118,12 +128,17 @@ def largest_changed[S](
 
 def light_changed[S](
     image: Image, settings: S,
-    change: Callable[[tuple[f64, f64, f64], S], tuple[f64, f64, f64]],
+    change: Callable[[tuple[f64, f64, f64], S], tuple[f64, f64, f64]], least: int = 0,
 ) -> Raises[Image, ValueError]:
     """`numbers_changed` on the linear light of each pixel, 0 to 1."""
     depth = depth_in(solid_mode(image))
     if depth == 8:
         bytes, tables = image.to_array(u8), byte_tables()
+        if _pays(bytes, least):
+            looked_up_colors(
+                bytes, answers(bytes, settings, tables, load_byte, change, store_byte)
+            )
+            return Image._of(bytes)
         _change(bytes, settings, change, tables, load_byte, store_byte, encoded, linear)
         return Image._of(bytes)
     if depth == 16:
@@ -133,6 +148,13 @@ def light_changed[S](
     floats, tables = image.to_array(f32), no_tables()
     _change(floats, settings, change, tables, load_float, store_float, encoded, linear)
     return Image._of(floats)
+
+
+def _pays(samples: Array[u8, 3], least: int) -> bool:
+    """Whether to ask once for each colour of a picture, from `least` pixels on, if above 0."""
+    if least == 0 or samples.shape[2] < 3 or samples.shape[0] * samples.shape[1] < least:
+        return False
+    return has_few_colors(samples)
 
 
 def _change[T: Number, S](

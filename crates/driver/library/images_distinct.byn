@@ -1,0 +1,84 @@
+"""Internal file of the image library (roadmap 4.8.101): works something out once for each colour
+that a picture has. A program cannot import this file.
+
+A photograph of 24 million pixels has some hundred thousand colours, and never more than the 16.8
+million that 8 bits can say. A filter that looks at one pixel at a time gives a colour the same
+answer wherever it is. So the picture is gone over twice: once to mark the colours it has, and once
+to look up what was worked out for each. That pays where working it out takes longer than the
+look-up, which reaches past the fast memory now and then: about 10 nanoseconds a pixel.
+"""
+
+from images_tables import Tables
+
+_BANDS: Final = 8  # how many parts of a picture are gone over at once, each with its own marks
+_PAIRS: Final = 65536  # of a red and a green
+
+
+def has_few_colors(samples: Array[u8, 3]) -> bool:
+    """Whether `samples`, rows by columns by three channels or more, repeat their colours enough for
+    `answers` to pay. It looks at every 32nd row. Where at least a tenth of those pixels have a
+    colour that one before had, all rows together have some seven pixels for each colour."""
+    rows, columns, _ = samples.shape
+    marks = Array.zeros(_PAIRS * 4, u64)
+    asked, fresh = 0, 0
+    for row in range(0, rows, 32):
+        for column in range(columns):
+            pair = int(samples[row, column, 0]) * 256 + int(samples[row, column, 1])
+            blue = int(samples[row, column, 2])
+            place, bit = pair * 4 + (blue >> 6), u64(1) << u64(blue & 63)
+            fresh += int(marks[place] & bit == u64(0))
+            marks[place] |= bit
+        asked += columns
+    return 10 * fresh <= 9 * asked
+
+
+def answers[S](
+    samples: Array[u8, 3], settings: S, tables: Tables, load: Callable[[u8, Tables], f64],
+    change: Callable[[tuple[f64, f64, f64], S], tuple[f64, f64, f64]],
+    store: Callable[[f64, Tables], u8],
+) -> Array[u32, 2]:
+    """What `change` makes of the red, green and blue of each pixel of `samples`, which are rows by
+    columns by three channels or more, asked once for each colour. `load` and `store` turn a sample
+    into the numbers of `change` and back, with the `tables`.
+
+    The answer for a colour is at `[red * 256 + green, blue]`: its red, plus 256 times its green,
+    plus 65,536 times its blue. Where the picture has no such colour stands 0. The table has 64 MiB,
+    of which only the parts with colours are ever written."""
+    rows, columns, _ = samples.shape
+    # A bit for each colour, 64 blues in a number.
+    marks = Array.zeros((_BANDS, _PAIRS * 4), u64)
+    for band in prange(_BANDS):
+        for row in range(band * rows // _BANDS, (band + 1) * rows // _BANDS):
+            for column in range(columns):
+                pair = int(samples[row, column, 0]) * 256 + int(samples[row, column, 1])
+                blue = int(samples[row, column, 2])
+                marks[band, pair * 4 + (blue >> 6)] |= u64(1) << u64(blue & 63)
+    table = Array.zeros((_PAIRS, 256), u32)
+    for pair in prange(_PAIRS):
+        for part in range(4):
+            seen = u64(0)
+            for band in range(_BANDS):
+                seen = seen | marks[band, pair * 4 + part]
+            if seen == u64(0):
+                continue
+            red, green = load(u8(pair >> 8), tables), load(u8(pair & 255), tables)
+            for place in range(64):
+                if (seen >> u64(place)) & u64(1) == u64(0):
+                    continue
+                blue = part * 64 + place
+                made = change((red, green, load(u8(blue), tables)), settings)
+                answer = int(store(made[0], tables)) + int(store(made[1], tables)) * 256
+                table[pair, blue] = u32(answer + int(store(made[2], tables)) * 65536)
+    return table
+
+
+def looked_up_colors(samples: InOut[Array[u8, 3]], table: Array[u32, 2]) -> None:
+    """Replaces the red, green and blue of each pixel by its answer in the `table` of `answers`."""
+    rows, columns, _ = samples.shape
+    for row in prange(rows):
+        for column in range(columns):
+            pair = int(samples[row, column, 0]) * 256 + int(samples[row, column, 1])
+            answer = int(table[pair, int(samples[row, column, 2])])
+            samples[row, column, 0] = u8(answer & 255)
+            samples[row, column, 1] = u8((answer >> 8) & 255)
+            samples[row, column, 2] = u8(answer >> 16)

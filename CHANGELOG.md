@@ -17,6 +17,11 @@ each may carry new features as well as fixes.
   photograph of 24 million pixels takes 1.2 s in `edge` where it took 17.6, 1.7 s in `high_pass`
   where it took 13.8, 2.3 s in `difference_of_gaussians` where it took 5.0, and 1.0 s in
   `unsharp_mask` where it took 1.7, with half the memory or less (roadmap 4.8.98).
+- **`hue_saturation`, `color_balance`, `hue_chroma`, `gradient_map`, `palette_map` and
+  `rotate_colors` on large 8-bit pictures**, with the same samples as before: they work out each
+  colour of the picture once. On one core a picture of 24 million pixels takes 0.10 s in
+  `hue_saturation` where it took 0.64, 0.11 s in `color_balance` where it took 0.88, and 0.14 s in
+  `hue_chroma` where it took 3.6 ([Cost](docs/reference/image-colors.md#cost), roadmap 4.8.101).
 
 ### What may need a change in your program
 

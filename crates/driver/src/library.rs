@@ -509,6 +509,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_colors",
     "images_counts",
     "images_depth",
+    "images_distinct",
     "images_dither",
     "images_each",
     "images_each_sample",

@@ -323,10 +323,8 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | | Seconds |
 | --- | --- |
 | `levels`, `curves`, `brightness_contrast`, `exposure`, `posterize`, `invert`, `threshold` | 0.2 to 0.3 |
-| `desaturate`, `sepia`, `saturation`, the mixers, `color_balance`, `color_temperature`, `colorize` | 0.3 to 0.4 |
-| `hue_saturation`, `rotate_colors` | 0.4 to 0.5 |
-| `gradient_map`, `palette_map` | 1 |
-| `hue_chroma` | 1.4 |
+| `desaturate`, `sepia`, `saturation`, the mixers, `color_temperature`, `colorize` | 0.3 to 0.4 |
+| `hue_saturation`, `rotate_colors`, `color_balance`, `gradient_map`, `palette_map`, `hue_chroma` | 0.1 |
 | `color_to_alpha` | 1.8 |
 | `decompose` and `compose` with `Model.LAB` | 2.7 and 2.3 |
 | `white_balance`, `equalize` | 1.3 |
@@ -337,3 +335,11 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 The last four lines work in 64-bit floats and take up to 3.8 GB of memory for such a picture. The
 rest take one more copy of the picture, but for `decompose`, `compose` and `color_to_alpha`, which
 hold it in 32-bit floats.
+
+The six filters of the second line give a colour the same answer wherever it stands. In an 8-bit
+colour picture of 3 million pixels or more (1 million for `hue_chroma`) they work out each colour
+once and look the pixels up, which takes up to 80 MB more memory. A picture that hardly repeats a
+colour, such as one of pure noise, and pictures of 16 bits, floats or greys are worked out pixel by
+pixel. For 24 million pixels that takes 0.2 to 0.3 seconds in `hue_saturation`, `rotate_colors` and
+`color_balance`, 0.8 in `gradient_map` and `palette_map`, and 1.1 in `hue_chroma`. The samples are
+the same either way.
