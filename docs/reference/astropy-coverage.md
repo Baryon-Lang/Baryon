@@ -197,12 +197,12 @@ where.
 | --- | --- | --- |
 | `BaryonComponent` | Not provided | A trait or mixin class: Baryon has no class inheritance, so every model is one `FLRW` struct with all their methods |
 | `CosmoMeta` | Not provided | Machinery for defining a cosmology class: the models are a closed set, each parameter a field of `FLRW` |
-| `Cosmology` | Not provided | A trait or mixin class: Baryon has no class inheritance, so every model is one `FLRW` struct with all their methods |
+| `Cosmology` | Mapped | [`Cosmology.read`](astrobaryon-cosmology.md#cosmologies-in-files); every model is one `FLRW` struct, so no model is a `Cosmology` |
 | `CosmologyError` | Mapped | [`CosmologyError`](astrobaryon-cosmology.md) |
 | `CosmologyFromFormat` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
-| `CosmologyRead` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
+| `CosmologyRead` | Not provided | The machinery behind `Cosmology.read` and `cosmo.write`, which [are built](astrobaryon-cosmology.md#cosmologies-in-files) |
 | `CosmologyToFormat` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
-| `CosmologyWrite` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
+| `CosmologyWrite` | Not provided | The machinery behind `Cosmology.read` and `cosmo.write`, which [are built](astrobaryon-cosmology.md#cosmologies-in-files) |
 | `CriticalDensity` | Not provided | A trait or mixin class: Baryon has no class inheritance, so every model is one `FLRW` struct with all their methods |
 | `CurvatureComponent` | Not provided | A trait or mixin class: Baryon has no class inheritance, so every model is one `FLRW` struct with all their methods |
 | `DarkEnergyComponent` | Not provided | A trait or mixin class: Baryon has no class inheritance, so every model is one `FLRW` struct with all their methods |
