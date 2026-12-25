@@ -12,7 +12,8 @@ from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
 from astrobaryon_table_fits import fits_table_info, table_is_fits
 from astrobaryon_table_stored import read_position
 from astrobaryon_table_text import table_is_text, text_info
-from astrobaryon_table_votable import table_is_votable, votable_info
+from astrobaryon_table_votable import table_is_votable, votable_chosen, votable_info
+from astrobaryon_table_votable_choice import VotableChoice
 from astrobaryon_units_text import unit_source
 from frame_fits import fits_first_table
 from yaml_nodes import MAPPING, SCALAR, YamlNode
@@ -242,12 +243,22 @@ def table_info(
         columns, rows, missing = fits_table_info(path, table)
         return _listed(path, format, columns, rows, missing)
     if table_is_votable(path, format):
-        columns, rows, missing = votable_info(path)
+        columns, rows, missing = votable_info(path, VotableChoice("", -1))
         return _listed(path, format, columns, rows, missing)
     if table_is_text(format):
         columns, rows, missing = text_info(path, format, readme)
         return _listed(path, format, columns, rows, missing)
     columns, rows, missing = _ecsv_info(path, format)
+    return _listed(path, format, columns, rows, missing)
+
+
+def votable_table_info(
+    path: str, format: str, readme: str, id: str, number: int
+) -> Raises[TableInfo, OSError | ValueError]:
+    """`table_info` of one table of a VOTable: the one of the `ID` `id`, or of the number `number`
+    when `id` is empty. Raises what `votable_chosen` and `votable_info` raise."""
+    choice = votable_chosen(path, format, readme, id, number)
+    columns, rows, missing = votable_info(path, choice)
     return _listed(path, format, columns, rows, missing)
 
 

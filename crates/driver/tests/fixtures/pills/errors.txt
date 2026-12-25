@@ -1,0 +1,8 @@
+'length' must be greater than or equal to 'width'
+'length' must be a positive scalar
+'width' must be a positive scalar
+'length_out' must be greater than 'length_in'
+'length_in' must be greater than or equal to 'width_in'
+'length' must be greater than or equal to 'width'
+'length_out' must be greater than 'length_in'
+'length_in' must be greater than or equal to 'width_in'

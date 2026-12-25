@@ -81,12 +81,12 @@ first part says what each status means and how the list is checked.
 | `TimeDatetime64` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeDecimalYear` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDelta` | Mapped | [`TimeDelta`](astrobaryon-time.md) |
-| `TimeDeltaDatetime` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDeltaDatetime` | Not provided | A format class: `TimeDelta` takes a `timedelta`, and `d.datetime` gives one, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDeltaFormat` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeDeltaJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDeltaMissingUnitWarning` | Not provided | A warning class: nothing here gives it |
 | `TimeDeltaNumeric` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
-| `TimeDeltaQuantityString` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDeltaQuantityString` | Not provided | A format class: `TimeDelta` takes the text, `TimeDelta("1d 3hr")`, and `d.quantity_str` gives it, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDeltaSec` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeEpochDate` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeEpochDateString` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
@@ -109,7 +109,7 @@ first part says what each status means and how the list is checked.
 | `TimeUnique` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeUnix` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeUnixTai` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
-| `TimeYMDHMS` | Coming | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeYMDHMS` | Not provided | A format class: `t.ymdhms` gives the numbers, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeYearDayTime` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimezoneInfo` | Not provided | A fixed distance from UTC is `timezone(timedelta(hours=-7))` of the [`datetime`](datetime.md) module, which `t.to_datetime` takes |
 | `update_leap_seconds` | Not provided | A download: AstroBaryon reads its tables offline, from the bundled files or files the settings name ([Settings](astrobaryon-settings.md)) |
@@ -249,9 +249,9 @@ first part says what each status means and how the list is checked.
 | `IERS_A_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `IERS_A_URL_MIRROR` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `IERS_Auto` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
-| `IERS_B` | Coming | Roadmap 4.2.2 |
-| `IERS_B_FILE` | Coming | Roadmap 4.2.2 |
-| `IERS_B_README` | Coming | Roadmap 4.2.2 |
+| `IERS_B` | Mapped | [`IERS_B`](earth-orientation.md#dates-before-1973-and-final-values) |
+| `IERS_B_FILE` | Not provided | The bundled file's name: the release carries no such file, and `IERS_B.read(path)` takes a downloaded one |
+| `IERS_B_README` | Not provided | The bundled file's name: the release carries no such file, and `IERS_B.read(path)` takes a downloaded one |
 | `IERS_B_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `IERS_LEAP_SECOND_FILE` | Coming | Roadmap 4.2.2 |
 | `IERS_LEAP_SECOND_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
@@ -280,7 +280,7 @@ first part says what each status means and how the list is checked.
 | `CoordinateHelper` | Mapped | [`CoordinateHelper`](astrobaryon-sky-axes.md#the-two-coordinates), an element of `ax.coords` |
 | `CoordinateTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `CurvedTransform` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `EllipticalFrame` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `EllipticalFrame` | Mapped | [`EllipticalFrame`](astrobaryon-sky-axes.md#maps-of-the-whole-sky) |
 | `HistEqStretch` | Mapped | [`HistEqStretch`](astrobaryon-visualization.md) |
 | `ImageNormalize` | Mapped | [`ImageNormalize`](astrobaryon-visualization.md) |
 | `LinearMapping` | Mapped | [`LinearMapping`](astrobaryon-visualization.md#colour-images) |
@@ -297,7 +297,7 @@ first part says what each status means and how the list is checked.
 | `PowerDistStretch` | Mapped | [`PowerDistStretch`](astrobaryon-visualization.md) |
 | `PowerStretch` | Mapped | [`PowerStretch`](astrobaryon-visualization.md) |
 | `Quadrangle` | Mapped | [`Quadrangle`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
-| `RectangularFrame` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `RectangularFrame` | Mapped | [`RectangularFrame`](astrobaryon-sky-axes.md#maps-of-the-whole-sky) |
 | `RectangularFrame1D` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
 | `SimpleNorm` | Mapped | [`SimpleNorm`](astrobaryon-visualization.md) |
 | `SinhStretch` | Mapped | [`SinhStretch`](astrobaryon-visualization.md) |
@@ -326,9 +326,9 @@ first part says what each status means and how the list is checked.
 | `make_lupton_rgb` | Mapped | [`make_lupton_rgb`](astrobaryon-visualization.md#colour-images) |
 | `make_rgb` | Mapped | [`make_rgb`](astrobaryon-visualization.md#colour-images) |
 | `quantity_support` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
-| `select_step_degree` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `select_step_hour` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
-| `select_step_scalar` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `select_step_degree` | Mapped | [`select_step_degree`](astrobaryon-sky-axes.md#for-astropy-users), of `astrobaryon.visualization.wcsaxes.utils` |
+| `select_step_hour` | Mapped | [`select_step_hour`](astrobaryon-sky-axes.md#for-astropy-users), of `astrobaryon.visualization.wcsaxes.utils` |
+| `select_step_scalar` | Mapped | [`select_step_scalar`](astrobaryon-sky-axes.md#for-astropy-users), of `astrobaryon.visualization.wcsaxes.utils` |
 | `simple_norm` | Mapped | [`simple_norm`](astrobaryon-visualization.md) |
 | `time_support` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `transform_contour_set_inplace` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |

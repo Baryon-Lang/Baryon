@@ -1,0 +1,39 @@
+0 the image has no pixels
+1 order must be from 0 to 1000, not -1
+2 order must be from 0 to 1000, not 1001
+3 spacing must be finite, not (1.0, nan)
+4 Shape of image moments must be >= `order`
+5 nu must hold the moments up to order 3, at least 4 by 4 numbers
+6 neighborhood must be 4 or 8, not 6
+7 directions must be 2 or 4, not 3
+8 connectivity must be 1 or 2, not 3
+9 the image has no pixels
+10 the ends of the line must be within a billion pixels
+11 linewidth must be 1 or more, not 0
+12 a line of 900000001 by 1000 points would take more than 8 GB; ask for fewer or shrink the picture
+13 spline order not supported
+14 boundary mode not supported
+15 the image has no pixels
+16 the angles of theta must be finite, not inf
+17 theta must have an angle
+18 the image has no pixels
+19 The given ``theta`` does not match the number of projections in ``radon_image``.
+20 Unknown filter: box
+21 Unknown interpolation: square
+22 output_size must be 1 or more, not 0
+23 a picture of 9000000000000000000 by 9000000000000000000 pixels would take more than 8 GB; ask for fewer or shrink the picture
+24 cubic interpolation needs projections of at least 4 numbers
+25 the image has no pixels
+26 the image has no pixels
+27 num_iter must be 0 or more, not -1
+0.0 0.0 0
+(nan, nan) [[2.]] [[2.]]
+0.0 1 [1. 1. 1. 1.]
+[[1.]] (2, 1)
+(1, 1) (2, 2)
+True 1.0
+1.999999999999
+linear 47 0.0
+cubic 47 0.0
+linear 47 0.0
+cubic 47 0.0

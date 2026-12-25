@@ -21,12 +21,19 @@ const MATH: [&str; 21] = [
 ];
 
 /// The functions of `stats`, under `NumPy`'s own names.
-const STATS: [&str; 7] = [
+const STATS: [&str; 14] = [
     "average",
     "corrcoef",
     "cov",
     "histogram",
     "median",
+    "nanmax",
+    "nanmean",
+    "nanmedian",
+    "nanmin",
+    "nanpercentile",
+    "nanstd",
+    "nansum",
     "percentile",
     "quantile",
 ];
@@ -86,16 +93,20 @@ const FUNCTIONS: &Notes = &[
     (&["logical_and"], "write `(a > 1.0) & (a < 2.0)`"),
     (&["logical_or"], "write `(a < 1.0) | (a > 2.0)`"),
     (&["logical_not"], "write `~mask`"),
-    (&["count_nonzero"], "write `(a != 0).sum()`"),
-    (&["array_equal"], "write `(a == b).all()`"),
+    (&["take"], "index with the positions: `a[Array([0, 2])]`"),
     (
-        &["append", "insert"],
-        "an array keeps its length; join two into a new one: `Array.concatenate([a, b])`",
+        &["compress", "extract"],
+        "index with the mask: `a[a > 1.0]`",
     ),
-    (&["delete"], "keep the others with a mask: `a[a != 3.0]`"),
+    (&["transpose"], "write `m.T`"),
+    (&["negative"], "write `-a`"),
     (
-        &["hsplit", "vsplit", "split", "array_split"],
-        "take each part with a slice: `m[:, :2]` for columns and `m[:2, :]` for rows",
+        &["deg2rad"],
+        "it is `radians` of `math`: `from math import radians`, then `radians(a)`",
+    ),
+    (
+        &["rad2deg"],
+        "it is `degrees` of `math`: `from math import degrees`, then `degrees(a)`",
     ),
     (
         &["fromfunction"],
@@ -128,14 +139,6 @@ const FUNCTIONS: &Notes = &[
     (
         &["genfromtxt"],
         "read a table of numbers with `Array.loadtxt(path)`",
-    ),
-    (
-        &["maximum", "fmax"],
-        "choose between them: `Array.where(a > b, a, b)`, or `a.clip(min=0.0)` for a number",
-    ),
-    (
-        &["minimum", "fmin"],
-        "choose between them: `Array.where(a < b, a, b)`, or `a.clip(max=1.0)` for a number",
     ),
     (
         &["trapz", "trapezoid"],
@@ -206,7 +209,8 @@ const ARRAY_CALLS: &Notes = &[
     (
         &["map", "apply"],
         "call the function on the array, `sqrt(a)`, or on each element: \
-         `Array([f(x) for x in a])`; a dict is read the same way: `Array([names[x] for x in a])`",
+         `Array([f(x) for x in a])`; `map` takes a dict for an array of whole numbers, `bool`s or \
+         `str`",
     ),
     (&["tolist", "to_list"], "write `[x for x in a]`"),
     (&["abs"], "`abs` is built in: `abs(a)`"),

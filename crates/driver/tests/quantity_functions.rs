@@ -66,13 +66,13 @@ error: `V` has no CGS form: it reduces to `m2 kg / (A s3)`
 11 |     print((1.0 * u.V).cgs)
    |           ^^^^^^^^^^^^^^^ no such unit in the system"
     );
-    assert_eq!(check("print(u.km.to_string(\"fits\"))"), "\
-error: `to_string` does not write `fits` yet
+    assert_eq!(check("print(u.km.to_string(\"ogip\"))"), "\
+error: `to_string` does not write `ogip` yet
   --> main.byn:11:11
    |
-11 |     print(u.km.to_string(\"fits\"))
+11 |     print(u.km.to_string(\"ogip\"))
    |           ^^^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a unit is written as `generic`, `console`, `unicode`, `latex` or `latex_inline`; `AstroPy`'s formats for files are not built yet");
+   = note: a unit is written as `generic`, `console`, `unicode`, `latex`, `latex_inline` or `fits`; `AstroPy`'s formats for other files are not built yet");
 }
 
 /// The first line of every other message.

@@ -23,7 +23,7 @@ MAD_TO_STD: Final = 1.482602218505602  # 1 / the normal distribution's 0.75 quan
 _MANY: Final = 20000  # values; below it, a copy kept nearly in order gives each median sooner
 
 
-class Clipping(Struct):
+class Clipping(Struct, Copy):
     """A `SigmaClip`'s settings, checked: what both paths read."""
 
     sigma_lower: f64  # the bound below the centre, in standard deviations

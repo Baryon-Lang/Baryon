@@ -1,0 +1,16 @@
+def half(shape: tuple[int, int]) -> tuple[int, int]:
+    return (shape[0] // 2, shape[1] // 2)
+
+
+def main() -> None:
+    a = Array.zeros((2, 3, 4))
+    for i in range(a.ndim):
+        print(a.shape[i], end=" ")
+    print(a.shape[1:], a.shape[:-1], half(a.shape[1:]), a.shape[-1], a.shape[::-1])
+    b = Array.zeros(a.shape[1:])
+    print(b.shape == a.shape[1:], b.sum())
+    rows, columns = a.shape[-2:]
+    print(rows * columns)
+    k = 1
+    print(a.mean(axis=0).shape[k])
+    print(a[0].shape[k], a[:, 0].shape[0:])

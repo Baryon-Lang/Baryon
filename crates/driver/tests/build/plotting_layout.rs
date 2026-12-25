@@ -315,7 +315,14 @@ fn layouts_that_make_no_sense_panic() {
 #[test]
 fn the_examples_of_the_page_run() {
     let page = include_str!("../../../../docs/reference/plot-layout.md");
-    let pictures = ["fit.png", "ticks.svg", "orbit.png", "levels.svg"];
+    let pictures = [
+        "fit.png",
+        "ticks.svg",
+        "stars.svg",
+        "faint.svg",
+        "orbit.png",
+        "levels.svg",
+    ];
     let programs: Vec<&str> = page
         .split("```python\n")
         .skip(1)

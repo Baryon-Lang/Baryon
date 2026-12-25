@@ -1,0 +1,395 @@
+"""`CubicHermiteSpline`, `KroghInterpolator` and `BarycentricInterpolator` for `interpolate`
+(roadmap 3.21.14): the cubics through points with known slopes, and the one polynomial through
+every point, in Newton's form and in the barycentric form.
+
+One polynomial through many evenly spaced points swings far between them (Runge's phenomenon).
+It suits points that crowd towards the ends, such as Chebyshev's, or a dozen points at most;
+`CubicSpline` suits the rest.
+
+`CubicHermiteSpline` and `KroghInterpolator` follow SciPy 1.18's operations in order, so they have
+its bits. SciPy multiplies the factors of a barycentric weight in a random order, so that no partial
+product overflows; here the exponent of the product is kept apart instead, and a program gives the
+same digits on each run. Bad input panics with SciPy's message, where SciPy raises `ValueError`
+(decision 0069 point 5).
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports the classes (decision
+0062); a program cannot import it.
+"""
+
+from interpolate_cubic import check_points, hermite_coefficients
+from interpolate_ppoly import PPoly
+
+
+class CubicHermiteSpline(Struct):
+    """The piecewise cubic through the points `(x[i], y[i])` with the slope `dydx[i]` at each,
+    SciPy's `CubicHermiteSpline(x, y, dydx, axis=0, extrapolate=None)`, called as `s(t)`. Holds
+    one cubic for each of the `len(x) - 1` intervals, a `PPoly` of order 4."""
+
+    # The piecewise cubic, whose fields and methods are the interpolator's own.
+    _poly: Embed[PPoly]
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        dydx: Array[f64, 1],
+        axis: int = 0,
+        extrapolate: bool | None = None,
+    ):
+        """Finds each interval's cubic from the values and slopes at its two ends. `axis` is
+        accepted for SciPy's signature and ignored, since `y` has one dimension. `extrapolate`
+        defaults to `True`.
+
+        Panics with SciPy's message for fewer than two points, arrays of different lengths, a
+        value that is not finite, or `x` not strictly increasing. Costs about 10 operations a
+        point.
+        """
+        assert len(y) == len(dydx), "The shapes of `y` and `dydx` must be identical."
+        check_points(x, y)
+        coefficients = hermite_coefficients(x, y, dydx)
+        self._poly = PPoly(coefficients, x, True if extrapolate is None else extrapolate)
+
+    def __call__(self, x: f64, nu: int = 0, extrapolate: bool | None = None) -> f64:
+        """The interpolant's `nu`-th derivative at `x`, as `PPoly.__call__`."""
+        return self._poly(x, nu, extrapolate)
+
+    def __call__(
+        self, x: Array[f64, 1], nu: int = 0, extrapolate: bool | None = None
+    ) -> Array[f64, 1]:
+        """The `nu`-th derivative at each point of `x`, as `PPoly.__call__` on an array."""
+        return self._poly(x, nu, extrapolate)
+
+
+class KroghInterpolator(Struct):
+    """The one polynomial of lowest degree through the points `(xi[i], yi[i])`, SciPy's
+    `KroghInterpolator(xi, yi, axis=0)`, called as `p(x)`. An `xi` given several times in a row
+    takes the value, then the first derivative, then the second and so on from `yi`. Holds about
+    three numbers a point."""
+
+    # The points.
+    xi: Array[f64, 1]
+    # The values, and the derivatives at repeated points.
+    yi: Array[f64, 1]
+    # How many points there are.
+    n: int
+    # Newton's coefficients, each point's divided difference, and a zero after them.
+    c: Array[f64, 1]
+
+    def __init__(self, xi: Array[f64, 1], yi: Array[f64, 1], axis: int = 0):
+        """Finds the divided differences by Krogh's method. `axis` is accepted for SciPy's
+        signature and ignored, since `yi` has one dimension.
+
+        Panics with SciPy's message when the lengths differ or a point comes back after another
+        one, and when there is no point. Costs `len(xi)`² operations. Past about thirty points
+        the digits are lost to rounding; SciPy warns there.
+        """
+        n = len(xi)
+        assert len(yi) == n, "x and y arrays must be equal in length along interpolation axis."
+        assert n > 0, "at least one point is needed"
+        c: Array[f64, 1] = Array.zeros(n + 1)
+        c[0] = yi[0]
+        differences: Array[f64, 1] = Array.zeros(n)
+        for k in range(1, n):
+            repeats = 0
+            while repeats < k and xi[k - repeats - 1] == xi[k]:
+                repeats += 1
+            differences[0] = yi[k] / _factorial(repeats)
+            for i in range(k - repeats):
+                assert xi[i] != xi[k], "Elements of `xi` can't be equal."
+                # A repeated point differences the next lower derivative, left from the point
+                # before.
+                upper = c[i] if repeats == 0 else differences[i + 1]
+                differences[i + 1] = (upper - differences[i]) / (xi[i] - xi[k])
+            c[k] = differences[k - repeats]
+        self.xi = xi.copy()
+        self.yi = yi.copy()
+        self.n = n
+        self.c = c
+
+    def __call__(self, x: f64) -> f64:
+        """The polynomial at `x`, about 4 operations a point of the data."""
+        product = 1.0
+        value = self.c[0]
+        for k in range(1, self.n):
+            product = (x - self.xi[k - 1]) * product
+            value += product * self.c[k]
+        return value
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The polynomial at each point of `x`, in a new array."""
+        values: Array[f64, 1] = Array.zeros(len(x))
+        for i in range(len(x)):
+            values[i] = self(x[i])
+        return values
+
+    def derivatives(self, x: f64, der: int | None = None) -> Array[f64, 1]:
+        """The value at `x` and the derivatives there, `der` numbers in all: `[0]` is the value,
+        `[1]` the slope and so on. `None` gives as many as there are points, after which every
+        derivative is 0. Panics for a negative `der`. Costs `len(xi)`² operations."""
+        n = self.n
+        count = n if der is None else der
+        assert count >= 0, "Order of derivative cannot be negative"
+        products: Array[f64, 1] = Array.zeros(n)
+        offsets: Array[f64, 1] = Array.zeros(n)
+        found: Array[f64, 1] = Array.zeros(max(count, n + 1))
+        for k in range(n):
+            found[k] = self.c[k]
+        products[0] = 1.0
+        for k in range(1, n):
+            offsets[k - 1] = x - self.xi[k - 1]
+            products[k] = offsets[k - 1] * products[k - 1]
+            found[0] += products[k] * self.c[k]
+        for k in range(1, n):
+            for i in range(1, n - k + 1):
+                products[i] = offsets[k + i - 1] * products[i - 1] + products[i]
+                found[k] += products[i] * found[k + i]
+            found[k] *= _factorial(k)
+        found[n] = 0.0
+        return found[:count].copy()
+
+    def derivatives(self, x: Array[f64, 1], der: int | None = None) -> Array[f64, 2]:
+        """The derivatives at each point of `x`: row `k` holds the `k`-th, as SciPy has them."""
+        count = self.n if der is None else der
+        found: Array[f64, 2] = Array.zeros((count, len(x)))
+        for i in range(len(x)):
+            found[:, i] = self.derivatives(x[i], count)
+        return found
+
+    def derivative(self, x: f64, der: int = 1) -> f64:
+        """The `der`-th derivative at `x`; 0 gives the value."""
+        return self.derivatives(x, der + 1)[der]
+
+    def derivative(self, x: Array[f64, 1], der: int = 1) -> Array[f64, 1]:
+        """The `der`-th derivative at each point of `x`, in a new array."""
+        values: Array[f64, 1] = Array.zeros(len(x))
+        for i in range(len(x)):
+            values[i] = self.derivative(x[i], der)
+        return values
+
+
+class BarycentricInterpolator(Struct):
+    """The one polynomial of lowest degree through the points `(xi[i], yi[i])` in the barycentric
+    form, SciPy's `BarycentricInterpolator(xi, yi, axis=0, *, wi=None)`, called as `p(x)`. It is
+    stable where the points crowd towards the ends, and takes new values or new points without
+    starting over. Holds three numbers a point."""
+
+    # The points.
+    xi: Array[f64, 1]
+    # The values; empty until `set_yi` when none were given.
+    yi: Array[f64, 1]
+    # The weight of each point, 1 / Π (xi[i] − xi[j]) up to a common factor.
+    wi: Array[f64, 1]
+    # How many points there are.
+    n: int
+    # What each difference of points is multiplied by, so that the weights stay near 1.
+    _scale: f64
+
+    def __init__(
+        self,
+        xi: Array[f64, 1],
+        yi: Array[f64, 1] | None = None,
+        axis: int = 0,
+        *,
+        wi: Array[f64, 1] | None = None,
+    ):
+        """Finds the weight of each point, or takes `wi`. `axis` is accepted for SciPy's
+        signature and ignored, since `yi` has one dimension. Without `yi`, give the values to
+        `set_yi` before the first call.
+
+        Panics with SciPy's message when the lengths differ or two points are equal, and when
+        there is no point. Costs `len(xi)`² operations.
+        """
+        n = len(xi)
+        assert n > 0, "at least one point is needed"
+        self.xi = xi.copy()
+        self.n = n
+        # Four over the length of the interval, whose capacity is a quarter of it (Berrut and
+        # Trefethen, "Barycentric Lagrange interpolation", SIAM Review 46, 2004, page 510).
+        self._scale = 4.0 / (xi.max() - xi.min()) if n > 1 else 1.0
+        if wi is None:
+            weights: Array[f64, 1] = Array.zeros(n)
+            for i in range(n):
+                weights[i] = _weight(xi, i, self._scale)
+            self.wi = weights
+        else:
+            assert len(wi) == n, "`wi` must have a weight for each point of `xi`"
+            self.wi = wi.copy()
+        if yi is None:
+            self.yi = Array.zeros(0)
+        else:
+            assert len(yi) == n, "x and y arrays must be equal in length along interpolation axis."
+            self.yi = yi.copy()
+
+    def set_yi(self: InOut[Self], yi: Array[f64, 1], axis: int | None = None):
+        """Takes new values at the same points, without finding the weights again. Panics with
+        SciPy's message when their number is not that of the points."""
+        assert len(yi) == self.n, "x and y arrays must be equal in length along interpolation axis."
+        self.yi = yi.copy()
+
+    def add_xi(self: InOut[Self], xi: Array[f64, 1], yi: Array[f64, 1] | None = None):
+        """Adds the points `xi` with the values `yi`, at `len(xi)` operations for each point held.
+        Panics with SciPy's message when values are given and none were before, or the other way
+        round, and when a new point equals another."""
+        held = len(self.yi) > 0
+        if yi is None:
+            assert not held, "No update to yi provided!"
+        else:
+            assert held, "No previous yi value to update!"
+            assert len(yi) == len(xi), "Data must be of shape (N,)"
+            self.yi = Array.concatenate([self.yi, yi])
+        points = Array.concatenate([self.xi, xi])
+        weights: Array[f64, 1] = Array.zeros(len(points))
+        weights[: self.n] = self.wi
+        for j in range(self.n, len(points)):
+            weights[j] = 1.0
+            for i in range(j):
+                assert points[j] != points[i], "Interpolation points xi must be distinct."
+                apart = self._scale * (points[j] - points[i])
+                weights[i] /= apart
+                weights[j] /= -apart
+        self.xi = points
+        self.wi = weights
+        self.n = len(self.xi)
+
+    def __call__(self, x: f64) -> f64:
+        """The polynomial at `x`, about 4 operations a point of the data; at one of the points
+        exactly its value. Panics when no values were given."""
+        assert len(self.yi) == self.n, "no values yet: give them to `set_yi`"
+        return _barycentric(self.xi, self.wi, self.yi, x)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The polynomial at each point of `x`, in a new array."""
+        assert len(self.yi) == self.n, "no values yet: give them to `set_yi`"
+        values: Array[f64, 1] = Array.zeros(len(x))
+        for i in range(len(x)):
+            values[i] = _barycentric(self.xi, self.wi, self.yi, x[i])
+        return values
+
+    def derivative(self, x: f64, der: int = 1) -> f64:
+        """The `der`-th derivative at `x`; 0 gives the value. Finds the derivative at every point
+        of the data first, `der × len(xi)²` operations, so give many `x` as one array."""
+        return self.derivative(Array([x]), der)[0]
+
+    def derivative(self, x: Array[f64, 1], der: int = 1) -> Array[f64, 1]:
+        """The `der`-th derivative at each point of `x`, in a new array."""
+        assert der >= 0, "Order of derivative cannot be negative"
+        assert len(self.yi) == self.n, "no values yet: give them to `set_yi`"
+        values: Array[f64, 1] = Array.zeros(len(x))
+        if der >= self.n:
+            return values
+        at_points = self.yi.copy()
+        for _ in range(der):
+            at_points = self._slopes(at_points)
+        for i in range(len(x)):
+            values[i] = _barycentric(self.xi, self.wi, at_points, x[i])
+        return values
+
+    def derivatives(self, x: f64, der: int | None = None) -> Array[f64, 1]:
+        """The value at `x` and the derivatives there, `der` numbers in all: `[0]` is the value,
+        `[1]` the slope and so on. `None` gives as many as there are points, after which every
+        derivative is 0."""
+        return self.derivatives(Array([x]), der)[:, 0].copy()
+
+    def derivatives(self, x: Array[f64, 1], der: int | None = None) -> Array[f64, 2]:
+        """The derivatives at each point of `x`: row `k` holds the `k`-th, as SciPy has them."""
+        count = self.n if der is None else der
+        found: Array[f64, 2] = Array.zeros((count, len(x)))
+        for k in range(count):
+            found[k, :] = self.derivative(x, k)
+        return found
+
+    def _slopes(self, values: Array[f64, 1]) -> Array[f64, 1]:
+        """The slope at each point of the polynomial through `values`: Σ (wⱼ/wᵢ) (vⱼ − vᵢ) /
+        (xᵢ − xⱼ) over the other points, Berrut and Trefethen's equations 9.4 and 9.5."""
+        slopes: Array[f64, 1] = Array.zeros(self.n)
+        for i in range(self.n):
+            total = 0.0
+            for j in range(self.n):
+                if j != i:
+                    share = self.wi[j] / self.wi[i] / (self.xi[i] - self.xi[j])
+                    total += share * (values[j] - values[i])
+            slopes[i] = total
+        return slopes
+
+
+def _barycentric(
+    xi: Array[f64, 1], wi: Array[f64, 1], yi: Array[f64, 1], x: f64
+) -> f64:
+    """Σ wᵢ yᵢ / (x − xᵢ) over Σ wᵢ / (x − xᵢ), or `yi[i]` where `x` is `xi[i]`."""
+    above = 0.0
+    below = 0.0
+    for i in range(len(xi)):
+        apart = x - xi[i]
+        if apart == 0.0:
+            return yi[i]
+        share = wi[i] / apart
+        above += share * yi[i]
+        below += share
+    return above / below
+
+
+def _weight(xi: Array[f64, 1], i: int, scale: f64) -> f64:
+    """One over the product of `scale × (xi[i] − xi[j])` over the other points. The product is
+    held between 2^(−500) and 2^500 and its other factors of 2^500 are counted, so it leaves the
+    range of an `f64` only where the weight itself does."""
+    product = 1.0
+    steps = 0
+    for j in range(len(xi)):
+        if j == i:
+            continue
+        assert xi[i] != xi[j], "Interpolation points xi must be distinct."
+        product *= scale * (xi[i] - xi[j])
+        if abs(product) > _HIGH:
+            product *= _LOW
+            steps += 1
+        elif abs(product) < _LOW:
+            product *= _HIGH
+            steps -= 1
+    weight = 1.0 / product
+    for _ in range(abs(steps)):
+        weight *= _LOW if steps > 0 else _HIGH
+    return weight
+
+
+_HIGH: Final = 3.273390607896142e150  # 2^500
+_LOW: Final = 3.054936363499605e-151  # 2^(-500)
+
+
+def _factorial(n: int) -> f64:
+    """n! as an `f64`, exact to 22!, and infinite from 171! on."""
+    value = 1.0
+    for i in range(2, n + 1):
+        value *= float(i)
+    return value
+
+
+def krogh_interpolate(
+    xi: Array[f64, 1], yi: Array[f64, 1], x: f64, der: int = 0, axis: int = 0
+) -> f64:
+    """The one polynomial through the points `(xi[i], yi[i])`, or its `der`-th derivative, at
+    `x`, as `KroghInterpolator` finds it."""
+    polynomial = KroghInterpolator(xi, yi, axis)
+    return polynomial(x) if der == 0 else polynomial.derivative(x, der)
+
+
+def krogh_interpolate(
+    xi: Array[f64, 1], yi: Array[f64, 1], x: Array[f64, 1], der: int = 0, axis: int = 0
+) -> Array[f64, 1]:
+    """The same at each point of `x`, in a new array."""
+    polynomial = KroghInterpolator(xi, yi, axis)
+    return polynomial(x) if der == 0 else polynomial.derivative(x, der)
+
+
+def barycentric_interpolate(
+    xi: Array[f64, 1], yi: Array[f64, 1], x: f64, axis: int = 0, *, der: int = 0
+) -> f64:
+    """The one polynomial through the points `(xi[i], yi[i])`, or its `der`-th derivative, at
+    `x`, as `BarycentricInterpolator` finds it."""
+    return BarycentricInterpolator(xi, yi, axis).derivative(x, der)
+
+
+def barycentric_interpolate(
+    xi: Array[f64, 1], yi: Array[f64, 1], x: Array[f64, 1], axis: int = 0, *, der: int = 0
+) -> Array[f64, 1]:
+    """The same at each point of `x`, in a new array."""
+    return BarycentricInterpolator(xi, yi, axis).derivative(x, der)

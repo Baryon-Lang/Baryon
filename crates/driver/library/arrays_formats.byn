@@ -117,6 +117,23 @@ def _part(before: str, letter: str, flags: str, width: int, precision: int | Non
     return _Part(before.copy(), "f", f"{spec}.{digits}{letter}", "", "", 0)
 
 
+def format_number(format: str, x: f64) -> Raises[str, ValueError]:
+    """`x` written as Python's `format % x` writes it: `"%.2f km"`, `"%d"`. Raises `ValueError` for
+    text that is not a format of one number."""
+    row = _read(format, 1)
+    part = row.parts[0].copy()
+    text = ""
+    if part.letter == "f":
+        text = f"{x:{part.spec}}"
+    elif part.letter != "d":
+        text = f"{f"{x}":{part.spec}}"
+    elif part.least == 0:
+        text = f"{_integer(x):{part.spec}}"
+    else:
+        text = _whole(_integer(x), part)
+    return part.before + text + row.after
+
+
 def _write(out: InOut[File], part: _Part, x: f64) -> Raises[None, OSError | ValueError]:
     """Writes the text before `x` and then `x`, as `part` says."""
     out.write(part.before)

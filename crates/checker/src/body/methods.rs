@@ -92,6 +92,7 @@ impl<'db> Body<'db> {
         let converted = self.standing_quantity(function, (value, base), &callee);
         if let Some(result) = self
             .quantity_to(node, converted, &callee, arguments)
+            .or_else(|| self.date_part_call(node, value, &callee, arguments))
             .or_else(|| self.quantity_or_column(node, (value, base), &callee, arguments))
         {
             return result;
@@ -335,6 +336,9 @@ impl<'db> Body<'db> {
             Some(Definition::Builtin("DataFrame")) if !subscript => {
                 Some(self.frame_function(node, callee, arguments, expected))
             }
+            Some(Definition::Builtin("str")) if !subscript && callee == "maketrans" => {
+                Some(self.maketrans(node, arguments))
+            }
             Some(&Definition::Builtin(owner))
                 if matches!(owner, "Array" | "Fixed" | "list" | "dict" | "tuple" | "str")
                     || Primitive::from_name(owner).is_some() =>
@@ -447,7 +451,7 @@ impl<'db> Body<'db> {
         let callee = self.tree.text(attribute, self.text);
         let package = self.lowerer.package;
         let available = traits::closure(self.db, package, [bound]);
-        let Some((owner, item)) = traits::find_method(self.db, package, &available, callee) else {
+        let Some(found) = traits::find_method(self.db, package, &available, callee) else {
             if callee == "copy" {
                 let receiver = Passed { ..*receiver };
                 return self.parameter_copy(node, base, receiver, arguments);
@@ -463,6 +467,22 @@ impl<'db> Body<'db> {
                 .lowerer
                 .error(function, &message, "not in the trait", Some(&hint));
         };
+        let callee = callee.to_owned();
+        self.call_of_trait(node, &callee, found, *receiver, arguments)
+    }
+
+    /// The call `node`, written as `callee`, of the method `item` that the trait `owner` lists, on
+    /// `receiver`, whose type is a type parameter. The method is that of whatever type implements
+    /// the trait, and so is each default the call leaves out.
+    pub(super) fn call_of_trait(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        (owner, item): (UserTrait, Item<'db>),
+        receiver: Passed<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let base = receiver.ty;
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
             return self.untyped(arguments);
         };
@@ -470,11 +490,10 @@ impl<'db> Body<'db> {
             relations::substitute_signature(self.db, signature, owner.file, &[owner.name], &[base]);
         let receiver = signature.parameters.first().map(|parameter| Passed {
             mode: parameter.mode,
-            ..*receiver
+            ..receiver
         });
-        let callee = callee.to_owned();
         let method = Callee::Method(item);
-        let returns = self.check_call(node, &callee, &signature, receiver, method, arguments);
+        let returns = self.check_call(node, callee, &signature, receiver, method, arguments);
         // The trait's method is generic in the implementing type: each instance substitutes
         // `base` and finds that type's method (`types::Call::type_arguments`).
         if let Some(call) = self.typed.calls.get_mut(&Key(node)) {

@@ -724,7 +724,7 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 
 ### Coming
 
-ASCII tables, `HCOMPRESS_1` tiles [smoothed on reading](fits-compressed.md#compressed-images),
+Writing ASCII tables, `HCOMPRESS_1` tiles [smoothed on reading](fits-compressed.md#compressed-images),
 compressed images of more than three dimensions, memory maps and the header methods [FITS
 headers](fits-headers.md#coming) lists are roadmap 4.2.5's or come later. Each is an error that
 names it, never silently ignored: `getdata` of a table into an array raises `OSError` naming the

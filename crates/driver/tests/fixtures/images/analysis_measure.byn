@@ -1,0 +1,81 @@
+"""Moments, outlines, brightness along a line, projections and deconvolution. The expected text is
+scikit-image 0.26.0's, written by `record_analysis_measure.py`."""
+
+from images.analysis import (
+    centroid, euler_number, iradon, moments, moments_central, moments_hu, moments_normalized,
+    perimeter, perimeter_crofton, profile_line, radon, richardson_lucy,
+)
+
+
+def show(name: str, values: Array[f64, 1]) -> None:
+    """Prints a name and numbers to eight digits, those that are 0 but for rounding as 0."""
+    print(name, " ".join([f"{value if abs(value) > 1e-9 else 0.0:.8g}" for value in values]))
+
+
+def line(values: Array[f64, 2]) -> Array[f64, 1]:
+    """The numbers of a table, row after row."""
+    return Array([values[i, j] for i in range(values.shape[0]) for j in range(values.shape[1])])
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    # A slanted bar with a hole, a small square that touches it at a corner, and a dot.
+    mask: Array[bool, 2] = Array.zeros((30, 34)) != 0.0
+    picture: Array[u8, 2] = Array.zeros((30, 34), u8)
+    for i in range(30):
+        for j in range(34):
+            bar = 6 <= i + j // 3 < 17 and 5 <= j < 26 and not (9 <= i < 12 and 11 <= j < 14)
+            corner = 14 <= i + j // 3 and 26 <= j < 30 and 9 <= i < 13
+            mask[i, j] = bar or corner or (i == 25 and j == 4)
+            level = 20 + (i * 7 + j * 13 + i * j) % 23 + (150 if mask[i, j] else 0)
+            picture[i, j] = u8(level)
+    floats = picture.astype(f64) / 255.0
+
+    show("moments", line(moments(picture)))
+    show("mask", line(moments(mask, 2, spacing=(0.5, 2.0))))
+    show("centroid", Array([centroid(picture)[0], centroid(picture)[1]]))
+    central = moments_central(floats)
+    show("central", line(central))
+    show("about", line(moments_central(picture, (3.0, 4.5), 1)))
+    shares = moments_normalized(central)
+    show("normalized", line(shares)[2:].copy())
+    show("spaced", line(moments_normalized(central, 2, (0.5, 2.0)))[2:].copy())
+    show("hu", moments_hu(shares) * 1.0e6)
+
+    show("perimeter", Array([perimeter(mask), perimeter(mask, 8)]))
+    show("crofton", Array([perimeter_crofton(mask), perimeter_crofton(mask, 2)]))
+    print("euler", euler_number(mask), euler_number(mask, 1), euler_number(picture > 32, 1))
+
+    show("line", profile_line(floats, (2.0, 3.0), (20.0, 27.5)))
+    show("bytes", profile_line(picture, (2.0, 3.0), (12.0, 13.5), linewidth=3))
+    show("upwards", profile_line(floats, (12.5, 30.0), (4.0, 38.0), 4, 3, "constant", 0.5))
+    show("point", profile_line(floats, (4.0, 5.0), (4.0, 5.0), linewidth=2, order=0))
+
+    angles = Array([0.0, 30.0, 45.0, 100.0, 170.5])
+    for circle in [True, False]:
+        sums = radon(floats, angles, circle)
+        print("radon", circle, sums.shape, f"{sums.sum():.6f}")
+        show("  row", sums[sums.shape[0] // 2 + 3, :].copy())
+    whole = radon(picture)
+    print("whole", whole.shape, f"{whole.sum():.6f}")
+    for name in ["ramp", "shepp-logan", "cosine", "hamming", "hann"]:
+        back = iradon(whole, filter_name=name)
+        print(name, back.shape, f"{back.sum():.6f}")
+        show("  row", back[12, 8:14].copy())
+    show("blurred", iradon(whole, filter_name=None)[12, 8:14].copy())
+    sums = radon(floats, angles, False)
+    for way in ["linear", "nearest", "cubic"]:
+        back = iradon(sums, angles, interpolation=way, circle=False)
+        print(way, back.shape, f"{back.sum():.6f}")
+        show("  row", back[14, 8:14].copy())
+    print("size", iradon(sums, angles, 21).shape)
+
+    for size in [5, 9]:
+        psf: Array[f64, 2] = Array.zeros((size, size))
+        for i in range(size):
+            for j in range(size):
+                psf[i, j] = f64(1 + min(i, size - 1 - i) + j)
+        psf = psf / psf.sum()
+        sharp = richardson_lucy(floats, psf, 10)
+        show(f"sharp {size}", sharp[10, 8:16].copy())
+        sharp = richardson_lucy(floats * 9.0, psf, 5, clip=False, filter_epsilon=0.3)
+        show("  counts", sharp[10, 8:16].copy())

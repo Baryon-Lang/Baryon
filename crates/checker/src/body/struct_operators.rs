@@ -58,7 +58,7 @@ impl<'db> Body<'db> {
         Some(self.no_operator_method(
             node,
             (symbol, "combine"),
-            (left.1, right.1),
+            (left, right),
             (forward, reflected),
         ))
     }
@@ -151,7 +151,7 @@ impl<'db> Body<'db> {
             found = self.comparison_method(("__eq__", "__eq__"), left, right);
         }
         let Some((name, method, operands)) = found else {
-            self.no_operator_method(link, (symbol, "compare"), (left.1, right.1), dunders);
+            self.no_operator_method(link, (symbol, "compare"), (left, right), dunders);
             return Some(boolean);
         };
         let given = self.operator_value(&method.1);
@@ -262,6 +262,16 @@ impl<'db> Body<'db> {
             return true;
         }
         let symbol = operator.symbol();
+        if self.dated(target.1).is_some_and(|(_, many)| many) {
+            let message = format!(
+                "`{symbol}=` does not change `{}` in place yet",
+                self.show(target.1)
+            );
+            let hint = format!("write the target twice, as in `x = x {symbol} y`");
+            self.lowerer
+                .error(statement, &message, "not built yet", Some(&hint));
+            return true;
+        }
         let Some(result) = self.struct_binary(statement, operator, target, value) else {
             return true;
         };

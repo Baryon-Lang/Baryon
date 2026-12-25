@@ -67,6 +67,14 @@ def roots(cov: Array[f64, 3], axis: int) -> Array[f64, 1]:
     return found
 
 
+def matrix_entry(matrices: Array[f64, 3], row: int, column: int) -> Array[f64, 1]:
+    """The entry at `row` and `column` of each matrix of `matrices`."""
+    found: Array[f64, 1] = Array.zeros(matrices.shape[0])
+    for k in range(matrices.shape[0]):
+        found[k] = matrices[k, row, column]
+    return found
+
+
 def less_local(measured: Measured, which: int) -> Array[f64, 1]:
     """The smallest (0) or largest (1) value of each source less its local background."""
     found: Array[f64, 1] = Array.zeros(measured.counts.shape[0])

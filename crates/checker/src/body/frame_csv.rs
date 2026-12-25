@@ -306,14 +306,29 @@ impl<'db> Body<'db> {
                     "a column here holds no positions, whose frame would be lost: write their \
                      angles as columns of numbers, `df.assign(ra=df.place.ra.degree)`"
                 }
+                Some(ColumnClass::Moment) => {
+                    "a column of `datetime`s is written by `to_csv` and read by `read_csv` today; \
+                     here make it text first, `df.assign(when=[str(t) for t in df.when])`"
+                }
+                Some(ColumnClass::Span) => {
+                    "a column here holds no spans of time: make it one of numbers, \
+                     `df.assign(hours=df.gap / timedelta(hours=1))`"
+                }
                 None => plain,
             }
         }
     }
 
     /// Whether `read_csv` reads, and `to_csv` writes, a column whose elements are `element`s:
-    /// a float, a whole number, a `bool` or a `str`, or one of them or `None`.
+    /// one that every kind of file takes, or a `datetime`.
     pub(super) fn is_csv_element(&self, element: Type<'db>) -> bool {
+        self.is_plain_element(element)
+            || ColumnClass::of(self.db, element) == Some(ColumnClass::Moment)
+    }
+
+    /// Whether every kind of file takes a column whose elements are `element`s: a float, a whole
+    /// number, a `bool` or a `str`, or one of them or `None`.
+    pub(super) fn is_plain_element(&self, element: Type<'db>) -> bool {
         let element = match element.kind(self.db) {
             TypeKind::Optional(value) => *value,
             _ => element,

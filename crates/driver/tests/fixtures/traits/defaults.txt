@@ -1,0 +1,54 @@
+15 square [0, 1, 2] | 9 square [0, 1, 2] | 3 given [0, 1, 2]
+3 all [4]
+make kept by square
+1 2
+make shown by square
+showing shown by square 2.5
+drop shown by square
+1
+showing here 1.5
+1
+drop here
+bad 9
+8.0 6.0 40 6
+make kept by square
+make kept by square
+1.5 7 holder [] | 1.5 3 holder [] | 1.5 1 given []
+1.5 1 all [4]
+drop kept by holder
+drop given
+0 0
+showing shown by holder None
+drop shown by holder
+2
+showing here 1.5
+2
+drop here
+4 3
+0.5 3.0 50 6
+drop kept by holder
+drop kept by holder
+20 square [0, 1, 2] | 12 square [0, 1, 2] | 4 given [0, 1, 2]
+4 all [4]
+make kept by square
+1 2
+make shown by square
+showing shown by square 2.5
+drop shown by square
+1
+showing here 1.5
+1
+drop here
+bad 9
+8.0 6.0 40 6
+make kept by square
+make kept by square
+8000.0 500.0
+drop kept by square
+drop given
+drop kept by square
+drop kept by square
+drop kept by square
+drop given
+drop kept by square
+drop kept by square

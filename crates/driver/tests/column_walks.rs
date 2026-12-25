@@ -40,7 +40,7 @@ def errors(df: DataFrame[Row], how: str, flag: bool) -> None:
     g = df["a"].rank(method=how)
     h = df["a"].rank(ascending=flag)
     i = df["a"].between("a", "b")
-    j = df["k"].shift(1)
+    j: int = df["k"].shift(1)
     k = df["a"].quantile([0.1, 0.5])
     l = df["a"].cummax(axis=0)
     m = df.groupby("k").transform("mean")
@@ -120,12 +120,11 @@ error: `right` of `between` is a value like the column's, `f64`
 17 |     i = df["a"].between("a", "b")
    |                              ^^^ of another kind
 
-error: the method `shift` is not built for an array of `str` yet
-  --> main.byn:18:9
+error: expected `i64`, found `Array[str | None, 1]`
+  --> main.byn:18:14
    |
-18 |     j = df["k"].shift(1)
-   |         ^^^^^^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
+18 |     j: int = df["k"].shift(1)
+   |              ^^^^^^^^^^^^^^^^ the annotation says `i64`
 
 error: `q` of `quantile` is a number
   --> main.byn:19:26
@@ -311,7 +310,7 @@ error: `ewm` of the groups of a `DataFrame` is not built yet
    |
 14 |     h = df.groupby("k")["a"].ewm(span=2).mean()
    |                              ^^^ not a reduction
-   = note: not built for groups yet: loop over them, `for key, rows in df.groupby("b"):`, and work on a column of each, `rows["a"].quantile(0.9)`
+   = note: work on the values of each group by a function: `df.groupby("b")["a"].transform(lambda s: s.rolling(3).mean())`
 
 error: `Array[f64, 1]` has no method `ewm` taking these arguments
   --> main.byn:15:9
@@ -326,4 +325,223 @@ error: `Array[f64, 1]` has no method `ewm` taking these arguments
 #[test]
 fn weights_of_a_column_are_typed_and_checked() {
     assert_eq!(check_one(WEIGHTS), WEIGHTS_EXPECTED);
+}
+
+/// The program of `maps_of_a_column_are_typed_and_checked`.
+const MAPS: &str = r#"
+def upper(code: str) -> str:
+    return code.upper()
+
+
+def main() -> None:
+    codes = Array(["a", "b"])
+    a: int = codes.map({"a": 1.5})
+    b = codes.map({1: 2})
+    c = codes.map(upper)
+    d = codes.map()
+    e = codes.map({"a": 1}, na_action="ignore")
+    f = codes.map({"a": [1]})
+    g = Array([1.5]).map({1: 2})
+    h = codes.map(lambda code: code.upper())
+"#;
+
+/// The diagnostics of [`MAPS`].
+const MAPS_EXPECTED: &str = r#"error: expected `i64`, found `Array[f64 | None, 1]`
+ --> main.byn:7:14
+  |
+7 |     a: int = codes.map({"a": 1.5})
+  |              ^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`
+
+error: `map` looks up each `str` of the array, found a dict with keys of type `i64`
+ --> main.byn:8:19
+  |
+8 |     b = codes.map({1: 2})
+  |                   ^^^^^^ keys of another type
+
+error: `map` of an array takes a dict, found `Callable[[str], str]`
+ --> main.byn:9:19
+  |
+9 |     c = codes.map(upper)
+  |                   ^^^^^ no dict
+  = note: call a function for each element: `Array([f(x) for x in a])`
+
+error: `map` of an array takes one dict
+  --> main.byn:10:9
+   |
+10 |     d = codes.map()
+   |         ^^^^^^^^^^^ wrong arguments
+   = note: for example `df["code"].map({"a": 1.0, "b": 2.5})`
+
+error: `map` of an array takes one dict
+  --> main.byn:11:9
+   |
+11 |     e = codes.map({"a": 1}, na_action="ignore")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `df["code"].map({"a": 1.0, "b": 2.5})`
+
+error: `map` gives an array of the dict's values, which cannot hold `list[i64]`
+  --> main.byn:12:19
+   |
+12 |     f = codes.map({"a": [1]})
+   |                   ^^^^^^^^^^ values of another type
+   = note: the values are numbers, `bool` or `str`
+
+error: `Array[f64, 1]` has no method `map` taking these arguments
+  --> main.byn:13:9
+   |
+13 |     g = Array([1.5]).map({1: 2})
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^ not defined
+   = note: call the function on the array, `sqrt(a)`, or on each element: `Array([f(x) for x in a])`; `map` takes a dict for an array of whole numbers, `bool`s or `str`
+
+error: `map` of an array takes a dict, found a `lambda`
+  --> main.byn:14:19
+   |
+14 |     h = codes.map(lambda code: code.upper())
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^ no dict
+   = note: call a function for each element: `Array([f(x) for x in a])`"#;
+
+/// `map` with a dict gives an array of its values that may hold `None`. The mistakes: keys of
+/// another type, a function, no argument, pandas's `na_action=`, values no column holds, an array
+/// of floats, which are no keys, and a lambda.
+#[test]
+fn maps_of_a_column_are_typed_and_checked() {
+    assert_eq!(check_one(MAPS), MAPS_EXPECTED);
+}
+
+/// The program of `functions_of_groups_are_typed_and_checked`.
+const FUNCTIONS: &str = r#"
+def centre(values: Array[f64, 1]) -> Array[f64, 1]:
+    return values - values.mean()
+
+
+def risky(values: Array[i64, 1]) -> Raises[i64, ValueError]:
+    return int("1")
+
+
+def halves(values: Array[i64, 1]) -> list[i64]:
+    return [1]
+
+
+def main() -> None:
+    df = DataFrame({"k": Array(["a", "b"]), "n": Array([1, 2]), "x": Array([1.0, 2.0])})
+    gaps: Array[i64 | None, 1] = Array([1, None])
+    a: int = df.groupby("k")["n"].transform(lambda s: s - s.mean())
+    b = df.groupby("k")["x"].transform(lambda s: s / s.std())
+    c = df.groupby("k")["x"].transform(lambda s: s / s.dropna().var())
+    d = df.groupby("k")["n"].transform(centre)
+    e = df.groupby("k")["n"].transform(risky)
+    f = df.groupby("k")["n"].transform(halves)
+    g = df.groupby("k")["n"].transform(lambda s: "one")
+    h = df.groupby("k")["n"].transform(lambda s, t: s)
+    i = df.groupby("k")["n"].transform(lambda s: s.shift(1), 2)
+    j = df.copy().assign(g=gaps).groupby("g")["n"].transform(lambda s: s * 2)
+    k = df.groupby("k")["n"].rolling(2).mean()
+    l = df.groupby("k")["n"].transform(lambda s: s)
+    o = df.groupby("k")["k"].transform(lambda s: s)
+    p = df.groupby("k").transform(lambda s: s - s.mean())
+"#;
+
+/// The diagnostics of [`FUNCTIONS`].
+const FUNCTIONS_EXPECTED: &str = r#"error: expected `i64`, found `Array[f64, 1]`
+  --> main.byn:16:14
+   |
+16 |     a: int = df.groupby("k")["n"].transform(lambda s: s - s.mean())
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`
+
+error: `std` of a table's column needs `ddof=0` or `ddof=1`
+  --> main.byn:17:54
+   |
+17 |     b = df.groupby("k")["x"].transform(lambda s: s / s.std())
+   |                                                      ^^^^^^^ divided by n, or by n - 1?
+   = note: pandas divides by n - 1: `s.std(ddof=1)`; NumPy and AstroPy divide by n: `s.std(ddof=0)`
+
+error: `var` of a table's column needs `ddof=0` or `ddof=1`
+  --> main.byn:18:54
+   |
+18 |     c = df.groupby("k")["x"].transform(lambda s: s / s.dropna().var())
+   |                                                      ^^^^^^^^^^^^^^^^ divided by n, or by n - 1?
+   = note: pandas divides by n - 1: `s.dropna().var(ddof=1)`; NumPy and AstroPy divide by n: `s.dropna().var(ddof=0)`
+
+error: the function of `transform` takes the values of a group, one `Array[i64, 1]`, found `Callable[[Array[f64, 1]], Array[f64, 1]]`
+  --> main.byn:19:40
+   |
+19 |     d = df.groupby("k")["n"].transform(centre)
+   |                                        ^^^^^^ takes something else
+
+error: the function of `transform` gives an array of numbers or `bool`s, or one of them, found `Raises[i64, ValueError]`
+  --> main.byn:20:40
+   |
+20 |     e = df.groupby("k")["n"].transform(risky)
+   |                                        ^^^^^ gives something else
+   = note: for example `lambda s: s - s.mean()` or `lambda s: s.max()`
+
+error: the function of `transform` gives an array of numbers or `bool`s, or one of them, found `list[i64]`
+  --> main.byn:21:40
+   |
+21 |     f = df.groupby("k")["n"].transform(halves)
+   |                                        ^^^^^^ gives something else
+   = note: for example `lambda s: s - s.mean()` or `lambda s: s.max()`
+
+error: the function of `transform` gives an array of numbers or `bool`s, or one of them, found `str`
+  --> main.byn:22:40
+   |
+22 |     g = df.groupby("k")["n"].transform(lambda s: "one")
+   |                                        ^^^^^^^^^^^^^^^ gives something else
+   = note: for example `lambda s: s - s.mean()` or `lambda s: s.max()`
+
+error: this `lambda` takes 2 values, but is called with 1 value
+  --> main.byn:23:40
+   |
+23 |     h = df.groupby("k")["n"].transform(lambda s, t: s)
+   |                                        ^^^^^^^^^^^^^^ another number of values
+   = note: it is called with `(Array[i64, 1])`
+
+error: `transform` takes `func` alone
+  --> main.byn:24:9
+   |
+24 |     i = df.groupby("k")["n"].transform(lambda s: s.shift(1), 2)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+
+error: a key of these groups may be missing, and a row without one has no `i64`
+  --> main.byn:25:62
+   |
+25 |     j = df.copy().assign(g=gaps).groupby("g")["n"].transform(lambda s: s * 2)
+   |                                                              ^^^^^^^^^^^^^^^ no value for a row of no group
+   = note: give floats, which can be NaN, or drop the rows without a key first: `df.dropna(subset=["key"])`
+
+error: `rolling` of the groups of a `DataFrame` is not built yet
+  --> main.byn:26:30
+   |
+26 |     k = df.groupby("k")["n"].rolling(2).mean()
+   |                              ^^^^^^^ not a reduction
+   = note: work on the values of each group by a function: `df.groupby("b")["a"].transform(lambda s: s.rolling(3).mean())`
+
+error: `s` is borrowed from the caller, so it cannot be moved
+  --> main.byn:27:50
+   |
+27 |     l = df.groupby("k")["n"].transform(lambda s: s)
+   |                                                  ^ moved here
+   = note: move a copy instead: `l = df.groupby("k")["n"].transform(lambda s: s.copy())`
+
+error: `transform` of a grouping takes a column of numbers, and `k` holds `str`
+  --> main.byn:28:9
+   |
+28 |     o = df.groupby("k")["k"].transform(lambda s: s)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
+   = note: only numbers are moved inside their groups: a column of numbers that stand for the texts does the work
+
+error: `transform` of a grouping takes one column
+  --> main.byn:29:9
+   |
+29 |     p = df.groupby("k").transform(lambda s: s - s.mean())
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no one column
+   = note: choose it, and give the result a name: `df.assign(new=df.groupby("key")["a"].transform("sum"))`"#;
+
+/// `transform` with a function gives an array of what the function gives. The mistakes: `std` and
+/// `var` with no `ddof`, functions of another array, that can raise, or that give a list or text,
+/// two parameters, an argument more, whole numbers where a key may be missing, windows of the groups
+/// themselves, an array given back without a copy, a column of text, and no column.
+#[test]
+fn functions_of_groups_are_typed_and_checked() {
+    assert_eq!(check_one(FUNCTIONS), FUNCTIONS_EXPECTED);
 }

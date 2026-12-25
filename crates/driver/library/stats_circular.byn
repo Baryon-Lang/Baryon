@@ -1,0 +1,55 @@
+"""Directions, hours of the day and other values that go round (roadmap 3.23.9): `circmean`,
+`circvar` and `circstd` of the `stats` module, as `scipy.stats` has them. An internal file: a
+program imports from `stats`.
+"""
+
+from math import atan2, cos, log, nan, pi, sin, sqrt
+
+
+def _turns(samples: Array[f64, 1], period: f64) -> tuple[f64, f64]:
+    """The sums of the sines and of the cosines of `samples`, a whole turn being `period`."""
+    angles = samples * (2.0 * pi / period)
+    return (sin(angles).sum(), cos(angles).sum())
+
+
+def _length(samples: Array[f64, 1], period: f64) -> f64:
+    """How long the mean of the samples' directions is: 1 where all are the same, 0 where they
+    cancel out. NaN for an empty array."""
+    if len(samples) == 0:
+        return nan
+    sines, cosines = _turns(samples, period)
+    n = f64(len(samples))
+    length = sqrt((sines / n) ** 2 + (cosines / n) ** 2)
+    return 1.0 if length > 1.0 else length
+
+
+def circmean(samples: Array[f64, 1], high: f64 = 6.283185307179586, low: f64 = 0.0) -> f64:
+    """The mean of values that go round from `high` to `low`, as `scipy.stats.circmean`: angles in
+    radians, or `circmean(hours, 24.0)`, so the mean of 23 and 1 is 0 and not 12. From `low` up to
+    `high`. NaN for an empty array and one that holds a NaN."""
+    if len(samples) == 0:
+        return nan
+    period = high - low
+    sines, cosines = _turns(samples, period)
+    return (atan2(sines, cosines) * (period / (2.0 * pi)) - low) % period + low
+
+
+def circvar(samples: Array[f64, 1], high: f64 = 6.283185307179586, low: f64 = 0.0) -> f64:
+    """The variance of values that go round, as `scipy.stats.circvar`: 0 where all are equal and 1
+    where they point evenly every way. NaN for an empty array."""
+    return 1.0 - _length(samples, high - low)
+
+
+def circstd(
+    samples: Array[f64, 1],
+    high: f64 = 6.283185307179586,
+    low: f64 = 0.0,
+    *,
+    normalize: bool = False,
+) -> f64:
+    """The standard deviation of values that go round, as `scipy.stats.circstd`, in their own unit,
+    close to the plain one where they lie close together. `normalize=True` gives it in radians,
+    whatever the unit. NaN for an empty array."""
+    period = high - low
+    spread = sqrt(-2.0 * log(_length(samples, period))) + 0.0
+    return spread if normalize else spread * (period / (2.0 * pi))

@@ -1,0 +1,6 @@
+import json
+
+
+class Point(Struct, json.Record):
+    x: f64
+    y: f64 = 0.0
