@@ -10,7 +10,7 @@ from byplot import Axes
 from math import isfinite
 
 from astrobaryon_models_fittable import copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_parameter import Parameter, over_pixels
 from photutils_psf_plots import plot_grid
 from photutils_psf_profile import BoundingRectangle, PSFModel, at_point, on_grid
 from photutils_psf_spline import SplineStack, cubic_basis, spline_stack
@@ -252,7 +252,7 @@ class GriddedPSFModel(Struct, PSFModel):
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [copied(self.flux), copied(self.x_0), copied(self.y_0)]
+        return over_pixels([copied(self.flux), copied(self.x_0), copied(self.y_0)])
 
     def fit_evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]

@@ -1838,6 +1838,13 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_estimators.byn`](crates/driver/library/photutils_estimators.byn) | The background estimators, from `background/core.py` |
 | [`crates/driver/library/photutils_pill.byn`](crates/driver/library/photutils_pill.byn) | The exact and subpixel overlap of a pill and a pixel, from 3.2.0's `geometry/_pill_overlap.pyx` |
 | [`crates/driver/library/photutils_pills.byn`](crates/driver/library/photutils_pills.byn) | The pill apertures and annuli, from 3.2.0's `aperture/pill.py` |
+| [`crates/driver/library/photutils.simulation.byn`](crates/driver/library/photutils.simulation.byn) | The noise and coordinate system of simulated images, from 3.2.0's `simulation/noise.py` and `simulation/wcs.py` |
+| [`crates/driver/library/photutils_simdraws.byn`](crates/driver/library/photutils_simdraws.byn) | The distributions of simulated sources, from 3.2.0's `simulation/distributions.py` |
+| [`crates/driver/library/photutils_simimage.byn`](crates/driver/library/photutils_simimage.byn) | The simulated images, from 3.2.0's `simulation/images.py` |
+| [`crates/driver/library/photutils_simplaces.byn`](crates/driver/library/photutils_simplaces.byn) | The random places of sources, from 3.2.0's `simulation/_positions.py` |
+| [`crates/driver/library/photutils_simrender.byn`](crates/driver/library/photutils_simrender.byn) | One source integrated over pixels and blurred, from 3.2.0's `simulation/_render.py` |
+| [`crates/driver/library/photutils_simsersic.byn`](crates/driver/library/photutils_simsersic.byn) | `SersicSource`, from 3.2.0's `simulation/models.py` |
+| [`crates/driver/library/photutils_simsources.byn`](crates/driver/library/photutils_simsources.byn) | The tables of simulated sources, from 3.2.0's `simulation/sources.py` |
 | [`crates/driver/library/photutils_rms.byn`](crates/driver/library/photutils_rms.byn) | The background RMS estimators, from `background/core.py` |
 | [`crates/driver/library/photutils_finder.byn`](crates/driver/library/photutils_finder.byn) | `SourceFinder`, from `segmentation/finder.py` |
 | [`crates/driver/library/photutils_gaussians.byn`](crates/driver/library/photutils_gaussians.byn) | The two parameter tables, and `make_model_image`'s drawing of AstroPy's `Gaussian2D` |
@@ -1959,6 +1966,7 @@ were written by Photutils itself.
 | [`crates/driver/tests/fixtures/segment_images/`](crates/driver/tests/fixtures/segment_images/) | The pixels, ticks and labels of label images drawn by Photutils with matplotlib, and the programs that check against them |
 | [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels, finder results and segmentation-masked photometry recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/pills/`](crates/driver/tests/fixtures/pills/) | The pills' sums, weights and messages recorded from Photutils, and the programs that check against them |
+| [`crates/driver/tests/fixtures/simulation/`](crates/driver/tests/fixtures/simulation/) | The simulated sources, noise, images and messages recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/sky_apertures/`](crates/driver/tests/fixtures/sky_apertures/) | The sky apertures carried through 40 systems, circles as ellipses too, and the photometry, the polygons, the catalogs and the pixel areas through 20 of them recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/utils/`](crates/driver/tests/fixtures/utils/) | The Gini coefficients, one-source properties, total errors, footprints, cutouts and interpolations recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/library/photutils_aperstats_results.byn`](crates/driver/library/photutils_aperstats_results.byn) | The measurements of `ApertureStats` and their properties |

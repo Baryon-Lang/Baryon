@@ -1,0 +1,301 @@
+"""One simulated source on the pixels of an image (roadmap 4.7.81), as Photutils 3.2.0 draws it:
+integrated over each pixel, and blurred by a point spread function.
+
+Internal to the standard library, for `photutils.simulation`. Photutils is copyright (c) 2011-2026,
+Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import floor
+from signal import fftconvolve
+
+from astrobaryon_models_fittable import Fittable2DModel
+from photutils_model_image import SourceBox
+
+CORE: Final = 1.5  # the half-width of the square around the centre that is integrated, in pixels
+# How many products cost as much as a sample of a transform, measured on one core.
+TRANSFORM_COST: Final = 300
+HALVINGS: Final = 12  # how often the steps towards the centre are halved, where a galaxy peaks
+
+
+class Cutout(Struct):
+    """What a source adds to the image."""
+
+    box: SourceBox  # the pixels
+    light: Array[f64, 2]  # the flux of each
+
+
+class _Rule(Struct):
+    """The points at which a model is integrated along one axis."""
+
+    nodes: Array[f64, 1]  # the points
+    weights: Array[f64, 1]  # their weights
+    cells: list[int]  # the cell each is in
+
+
+class _Axis(Struct):
+    """One axis of a source sampled finer than the pixels, for the blur."""
+
+    first_cell: int  # the first sample, counted from the centre
+    cells: int  # how many
+    psf: Array[f64, 1]  # where the point spread function is sampled
+    first_pixel: int  # the first pixel of the image that gets light
+    pixels: int  # how many do
+    place: int  # the sample of the blurred source at the first pixel's centre
+
+
+def on_lattice[M: Fittable2DModel](
+    model: M, values: Array[f64, 1], x: Array[f64, 1], y: Array[f64, 1]
+) -> Array[f64, 2]:
+    """The model of the parameter `values` at every pairing of `x`, along a row, and `y`."""
+    rows = len(y)
+    columns = len(x)
+    across: Array[f64, 1] = Array.zeros(rows * columns)
+    down: Array[f64, 1] = Array.zeros(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            across[i * columns + j] = x[j]
+            down[i * columns + j] = y[i]
+    light = model.fit_evaluate(across, down, values)
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        out[i, :] = light[i * columns:(i + 1) * columns]
+    return out
+
+
+def _rule(edges: Array[f64, 1], center: f64) -> _Rule:
+    """The points for the cells between `edges`, four in each piece between the edges and the steps
+    that halve towards `center`."""
+    first = edges[0]
+    last = edges[len(edges) - 1]
+    breaks = [edge for edge in edges]
+    breaks.append(center)
+    step = CORE
+    for _ in range(HALVINGS + 1):
+        breaks.append(center - step)
+        breaks.append(center + step)
+        step *= 0.5
+    # The Gauss-Legendre rule of four points on the interval from 0 to 1.
+    points = [0.06943184420297371, 0.33000947820757187, 0.6699905217924281, 0.9305681557970262]
+    shares = [0.17392742256872679, 0.3260725774312732, 0.3260725774312732, 0.17392742256872679]
+    inside = sorted([place for place in breaks if first <= place <= last])
+    nodes: list[f64] = []
+    weights: list[f64] = []
+    cells: list[int] = []
+    cell = 0
+    for k in range(len(inside) - 1):
+        width = inside[k + 1] - inside[k]
+        if width == 0.0:
+            continue
+        while inside[k] >= edges[cell + 1]:
+            cell += 1
+        for m in range(4):
+            nodes.append(inside[k] + width * points[m])
+            weights.append(width * shares[m])
+            cells.append(cell)
+    return _Rule(Array(nodes), Array(weights), cells)
+
+
+def _integrated[M: Fittable2DModel](
+    model: M, values: Array[f64, 1], x_edges: Array[f64, 1], y_edges: Array[f64, 1],
+    place: tuple[f64, f64],
+) -> Array[f64, 2]:
+    """The integral of the model over each cell between the edges, exact enough for a galaxy that
+    peaks sharply at `place`."""
+    x = _rule(x_edges, place[0])
+    y = _rule(y_edges, place[1])
+    light = on_lattice(model, values, x.nodes, y.nodes)
+    out: Array[f64, 2] = Array.zeros((len(y_edges) - 1, len(x_edges) - 1))
+    for i in range(len(y.nodes)):
+        for j in range(len(x.nodes)):
+            out[y.cells[i], x.cells[j]] += light[i, j] * (x.weights[j] * y.weights[i])
+    return out
+
+
+def integrated_source[M: Fittable2DModel](
+    model: M, values: Array[f64, 1], box: SourceBox, place: tuple[f64, f64], oversample: int
+) -> Cutout:
+    """The source on the pixels of `box`: each the mean of the model at `oversample` points along
+    each side, and the nine around the centre integrated."""
+    rows = box.y_stop - box.y_first
+    columns = box.x_stop - box.x_first
+    offsets = [(f64(k) + 0.5) / f64(oversample) - 0.5 for k in range(oversample)]
+    x: Array[f64, 1] = Array.zeros(columns * oversample)
+    for j in range(columns):
+        for k in range(oversample):
+            x[j * oversample + k] = f64(box.x_first + j) + offsets[k]
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for offset in offsets:
+        y = Array([f64(i) + offset for i in range(box.y_first, box.y_stop)])
+        light = on_lattice(model, values, x, y)
+        for i in range(rows):
+            for j in range(columns):
+                total = 0.0
+                for k in range(oversample):
+                    total += light[i, j * oversample + k]
+                out[i, j] += total
+    out = out / f64(oversample * oversample)
+    x_core = _core_pixels(box.x_first, box.x_stop, place[0])
+    y_core = _core_pixels(box.y_first, box.y_stop, place[1])
+    if len(x_core) > 0 and len(y_core) > 0:
+        x_edges = Array([f64(x_core[0] + k) - 0.5 for k in range(len(x_core) + 1)])
+        y_edges = Array([f64(y_core[0] + k) - 0.5 for k in range(len(y_core) + 1)])
+        core = _integrated(model, values, x_edges, y_edges, place)
+        for i in range(len(y_core)):
+            for j in range(len(x_core)):
+                out[y_core[i] - box.y_first, x_core[j] - box.x_first] = core[i, j]
+    return Cutout(box, out)
+
+
+def _core_pixels(first: int, stop: int, center: f64) -> list[int]:
+    """Those of the pixels from `first` to before `stop` that are the centre's or beside it."""
+    middle = f64(floor(center + 0.5))
+    return [pixel for pixel in range(first, stop) if abs(f64(pixel) - middle) < CORE]
+
+
+def _axis(place: f64, size: int, pixels: int, psf_half: int, oversample: int) -> _Axis:
+    """The samples along one axis for a source of `size` pixels at `place`, in an image of `pixels`,
+    and a point spread function of `psf_half` samples each way. The samples are counted from the
+    source's centre, so that it is sampled alike wherever it is."""
+    finer = f64(oversample)
+    fraction = (-place * finer) % 1.0
+    first = int(round(-place * finer - fraction))  # the sample at the centre of the pixel 0
+    half = int(0.5 * f64(size) * finer)
+    start = max(-half, first - psf_half - 1)
+    stop = min(half, first + (pixels - 1) * oversample + psf_half + 1)
+    count = max(stop - start + 1, 0)
+    psf_count = 2 * psf_half + 2
+    psf = Array([place + (f64(k - psf_half - 1) + fraction) / finer for k in range(psf_count)])
+    origin = start - psf_half - 1
+    samples = count + psf_count - 1
+    pixel = max(0, -((first - origin) // oversample))
+    pixel_stop = min(pixels, (origin + samples - 1 - first) // oversample + 1)
+    return _Axis(
+        start, count, psf, pixel, max(pixel_stop - pixel, 0), first + pixel * oversample - origin,
+    )
+
+
+def _sampled[M: Fittable2DModel](
+    model: M, values: Array[f64, 1], place: tuple[f64, f64], x: _Axis, y: _Axis, oversample: int
+) -> Array[f64, 2]:
+    """The flux of the source in each sample, the ones near the centre integrated."""
+    finer = f64(oversample)
+    across = Array([place[0] + f64(x.first_cell + k) / finer for k in range(x.cells)])
+    down = Array([place[1] + f64(y.first_cell + k) / finer for k in range(y.cells)])
+    light = on_lattice(model, values, across, down) / (finer * finer)
+    x_core = _core_cells(x, oversample)
+    y_core = _core_cells(y, oversample)
+    if len(x_core) == 0 or len(y_core) == 0:
+        return light
+    x_edges = Array([
+        place[0] + (f64(x_core[0] + k) - 0.5) / finer for k in range(len(x_core) + 1)
+    ])
+    y_edges = Array([
+        place[1] + (f64(y_core[0] + k) - 0.5) / finer for k in range(len(y_core) + 1)
+    ])
+    core = _integrated(model, values, x_edges, y_edges, place)
+    for i in range(len(y_core)):
+        for j in range(len(x_core)):
+            light[y_core[i] - y.first_cell, x_core[j] - x.first_cell] = core[i, j]
+    return light
+
+
+def _core_cells(axis: _Axis, oversample: int) -> list[int]:
+    """The samples of `axis` near the centre."""
+    reach = CORE * f64(oversample)
+    stop = axis.first_cell + axis.cells
+    return [cell for cell in range(axis.first_cell, stop) if abs(f64(cell)) <= reach]
+
+
+def blurred_source[M: Fittable2DModel, P: Fittable2DModel](
+    model: M, values: Array[f64, 1], place: tuple[f64, f64], size: tuple[int, int], psf: P,
+    psf_values: Array[f64, 1], psf_half: tuple[int, int], shape: tuple[int, int], oversample: int,
+) -> Cutout | None:
+    """The source of `size`, `(rows, columns)`, blurred by `psf` of the parameters `psf_values`,
+    which put it at `place` too, and with half-sizes of `psf_half` samples; None when no light falls
+    on the image of `shape`."""
+    x = _axis(place[0], size[1], shape[1], psf_half[1], oversample)
+    y = _axis(place[1], size[0], shape[0], psf_half[0], oversample)
+    if x.cells == 0 or y.cells == 0 or x.pixels == 0 or y.pixels == 0:
+        return None
+    flux = _sampled(model, values, place, x, y, oversample)
+    spread = on_lattice(psf, psf_values, x.psf, y.psf)
+    light = _convolved(flux, spread, x, y, oversample)
+    if flux.min() >= 0.0 and spread.min() >= 0.0:
+        # A transform's rounding makes some of the faintest negative.
+        for i in range(y.pixels):
+            for j in range(x.pixels):
+                light[i, j] = max(light[i, j], 0.0)
+    box = SourceBox(
+        0, x.first_pixel, x.first_pixel + x.pixels, y.first_pixel, y.first_pixel + y.pixels,
+    )
+    return Cutout(box, light)
+
+
+def _convolved(
+    flux: Array[f64, 2], spread: Array[f64, 2], x: _Axis, y: _Axis, oversample: int
+) -> Array[f64, 2]:
+    """The convolution of `flux` and `spread` at the pixels' centres, which are one sample in
+    `oversample` along each axis: summed there alone, or by Fourier transforms, which give every
+    sample, where `spread` is so wide that they take less time."""
+    whole_size = (flux.shape[0] + spread.shape[0]) * (flux.shape[1] + spread.shape[1])
+    if x.pixels * y.pixels * spread.size <= TRANSFORM_COST * whole_size:
+        return _summed(flux, spread, x, y, oversample)
+    whole = fftconvolve(flux, spread)
+    light: Array[f64, 2] = Array.zeros((y.pixels, x.pixels))
+    for i in range(y.pixels):
+        for j in range(x.pixels):
+            light[i, j] = whole[y.place + i * oversample, x.place + j * oversample]
+    return light
+
+
+def _summed(
+    flux: Array[f64, 2], spread: Array[f64, 2], x: _Axis, y: _Axis, oversample: int
+) -> Array[f64, 2]:
+    """`_convolved` by its sum. The samples that one sample of `spread` brings to a row of pixels
+    are `oversample` apart, so each row of `flux` is first sorted to put those side by side."""
+    # A row holds, for each remainder of the column by `oversample`, the samples with it, between
+    # enough zeros that no pixel reaches past them.
+    before = (spread.shape[1] - x.place) // oversample + 1
+    before = max(before, 0)
+    reach = max((x.place + (x.pixels - 1) * oversample) // oversample, flux.shape[1] // oversample)
+    width = before + reach + 1
+    sorted_flux: Array[f64, 2] = Array.zeros((flux.shape[0], width * oversample))
+    for k in range(flux.shape[0]):
+        for column in range(flux.shape[1]):
+            at = (column % oversample) * width + before + column // oversample
+            sorted_flux[k, at] = flux[k, column]
+    count = spread.shape[1]
+    starts = [
+        ((x.place - m) % oversample) * width + before + (x.place - m) // oversample
+        for m in range(count)
+    ]
+    light: Array[f64, 2] = Array.zeros((y.pixels, x.pixels))
+    for i in range(y.pixels):
+        center = y.place + i * oversample
+        for m in range(max(center - flux.shape[0] + 1, 0), min(center + 1, spread.shape[0])):
+            row = center - m
+            for n in range(0, count - count % 4, 4):
+                shares = (spread[m, n], spread[m, n + 1], spread[m, n + 2], spread[m, n + 3])
+                _add_four(
+                    light[i, :], shares,
+                    sorted_flux[row, starts[n]:starts[n] + x.pixels],
+                    sorted_flux[row, starts[n + 1]:starts[n + 1] + x.pixels],
+                    sorted_flux[row, starts[n + 2]:starts[n + 2] + x.pixels],
+                    sorted_flux[row, starts[n + 3]:starts[n + 3] + x.pixels],
+                )
+            for n in range(count - count % 4, count):
+                share = spread[m, n]
+                for j in range(x.pixels):
+                    light[i, j] += share * sorted_flux[row, starts[n] + j]
+    return light
+
+
+def _add_four(
+    light: InOut[Array[f64, 1]], shares: tuple[f64, f64, f64, f64], a: Array[f64, 1],
+    b: Array[f64, 1], c: Array[f64, 1], d: Array[f64, 1],
+):
+    """Adds the four rows, each times its share, to `light`."""
+    p, q, r, s = shares
+    for j in range(light.shape[0]):
+        light[j] += p * a[j] + q * b[j] + r * c[j] + s * d[j]

@@ -54,7 +54,9 @@ Of what 3.2.0 adds, beside its renamed arguments, Baryon has:
 - `photutils.background`'s `make_morans_i_map` and `make_morans_i_mask`,
   [a mask of the sources](photutils-background.md#a-mask-of-the-sources-before-the-sky-is-known);
 - `photutils.aperture`'s `PillAperture`, `PillAnnulus`, `SkyPillAperture` and `SkyPillAnnulus`,
-  [apertures for trails](photutils-pill-apertures.md).
+  [apertures for trails](photutils-pill-apertures.md);
+- `photutils.simulation`, [random sources, noise and images](photutils-simulation.md), but for
+  `make_gwcs`.
 
 The rest comes with roadmap 4.7.66.
 

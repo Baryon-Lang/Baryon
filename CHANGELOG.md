@@ -32,6 +32,10 @@ each may carry new features as well as fixes.
 - `PillAperture` and `PillAnnulus`, rectangles with round ends, and `SkyPillAperture` and
   `SkyPillAnnulus` measure the trails of satellites and asteroids, as in Photutils 3.2.0
   ([apertures for trails](docs/reference/photutils-pill-apertures.md), roadmap 4.7.79).
+- **`photutils.simulation`**, new in Photutils 3.2.0: random stars and galaxies from distributions
+  of their fluxes and sizes, images of them blurred by a star's image, noise, and a coordinate
+  system. A seed gives Photutils' own sources
+  ([simulated images](docs/reference/photutils-simulation.md), roadmap 4.7.81).
 
 ### What may need a change in your program
 

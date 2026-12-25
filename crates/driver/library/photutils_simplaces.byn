@@ -1,0 +1,206 @@
+"""Random places for simulated sources (roadmap 4.7.81), as Photutils 3.2.0 draws them: spread
+evenly or by a map of how dense they are, and kept apart where asked.
+
+Internal to the standard library, for `photutils.simulation`. Photutils is copyright (c) 2011-2026,
+Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, isfinite, sqrt
+from random import Generator
+
+BATCHES: Final = 99  # the draws made after the first before giving up
+SMALLEST_BATCH: Final = 1000  # the fewest places in each of them
+
+
+class _Field(Struct):
+    """Where the sources may be."""
+
+    x_range: tuple[f64, f64]  # the smallest and largest x
+    y_range: tuple[f64, f64]  # and y
+    x_first: int  # the first column that a density counts in
+    y_first: int  # and row
+    width: int  # the columns a density counts in, or 0 for places spread evenly
+    totals: Array[f64, 1]  # the running total of the density over those pixels, row by row
+
+
+def density_of(
+    density: Array[f64, 2], shape: tuple[int, int]
+) -> Raises[Array[f64, 2], ValueError]:
+    """`density` over its largest value. Raises `ValueError` with Photutils' messages for another
+    shape than the image's, or a value that is negative or not finite."""
+    rows, columns = shape
+    if density.shape[0] != rows or density.shape[1] != columns:
+        raise ValueError(
+            f"density must have the same shape as the image, ({rows}, {columns}), got "
+            + f"({density.shape[0]}, {density.shape[1]})"
+        )
+    largest = 0.0
+    for i in range(rows):
+        for j in range(columns):
+            if not (isfinite(density[i, j]) and density[i, j] >= 0.0):
+                raise ValueError("density must not contain negative or nonfinite values")
+            largest = max(largest, density[i, j])
+    if largest > 0.0:
+        return density / largest
+    return density.copy()
+
+
+def random_places(
+    count: int, x_range: tuple[f64, f64], y_range: tuple[f64, f64], separation: f64,
+    density: Array[f64, 2] | None, rng: InOut[Generator],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`count` places, a row of x and y each, more than `separation` pixels from each other.
+    `density`, from `density_of`, makes them likelier where it is larger. Raises `ValueError` with
+    Photutils' messages when that many do not fit, or `density` is 0 everywhere."""
+    if count == 0:
+        return Array.zeros((0, 2))
+    field = _field(x_range, y_range, density)
+    if separation > 0.0:
+        return _apart(count, separation, field, rng)
+    return _drawn(count, field, rng)
+
+
+def _field(
+    x_range: tuple[f64, f64], y_range: tuple[f64, f64], density: Array[f64, 2] | None
+) -> Raises[_Field, ValueError]:
+    """The ranges, with the running total of `density` over the pixels whose centres are inside
+    them."""
+    if density is None:
+        return _Field(x_range, y_range, 0, 0, 0, Array.zeros(0))
+    x_first = int(ceil(x_range[0]))
+    y_first = int(ceil(y_range[0]))
+    width = int(ceil(x_range[1])) - x_first
+    height = int(ceil(y_range[1])) - y_first
+    totals: Array[f64, 1] = Array.zeros(width * height)
+    total = 0.0
+    for i in range(height):
+        for j in range(width):
+            total += density[y_first + i, x_first + j]
+            totals[i * width + j] = total
+    if total == 0.0:
+        raise ValueError("density is zero everywhere that sources can be placed")
+    return _Field(x_range, y_range, x_first, y_first, width, totals)
+
+
+def _drawn(
+    count: int, field: _Field, rng: InOut[Generator]
+) -> Raises[Array[f64, 2], ValueError]:
+    """`count` places, however near each other."""
+    places: Array[f64, 2] = Array.zeros((count, 2))
+    if field.width == 0:
+        places[:, 0] = rng.uniform(field.x_range[0], field.x_range[1], count)
+        places[:, 1] = rng.uniform(field.y_range[0], field.y_range[1], count)
+        return places
+    whole = field.totals[len(field.totals) - 1]
+    # The last pixel that adds to the total; a draw rounded up to it must not pass it.
+    last = _first_where(field.totals, whole, True)
+    chosen = rng.random(count)
+    shifts = rng.uniform(-0.5, 0.5, (count, 2))
+    for k in range(count):
+        pixel = min(_first_where(field.totals, chosen[k] * whole, False), last)
+        places[k, 0] = f64(pixel % field.width) + shifts[k, 1] + f64(field.x_first)
+        places[k, 1] = f64(pixel // field.width) + shifts[k, 0] + f64(field.y_first)
+    return places
+
+
+def _first_where(totals: Array[f64, 1], value: f64, equal: bool) -> int:
+    """The first place of the rising `totals` with more than `value`, or as much for `equal`."""
+    low = 0
+    high = len(totals)
+    while low < high:
+        middle = (low + high) // 2
+        if totals[middle] > value or (equal and totals[middle] == value):
+            high = middle
+        else:
+            low = middle + 1
+    return low
+
+
+class _Kept(Struct):
+    """The places kept so far, found by the square of the image that each is in. A square is no
+    smaller than the separation, so what is too near a place is in its own square or beside it."""
+
+    places: Array[f64, 2]  # a row of x and y each
+    count: int  # how many rows are filled
+    corner: tuple[f64, f64]  # the smallest x and y
+    side: f64  # the side of a square
+    columns: int  # how many squares lie beside each other
+    newest: Array[int, 1]  # the place kept last in each square, or -1
+    before: Array[int, 1]  # for each place, the one kept before it in its square, or -1
+
+    def square_of(self, x: f64, y: f64) -> tuple[int, int]:
+        """The column and row of the square that holds a place."""
+        return (int((x - self.corner[0]) / self.side), int((y - self.corner[1]) / self.side))
+
+    def has_near(self, x: f64, y: f64, separation: f64) -> bool:
+        """Whether a kept place is within `separation` of `(x, y)`."""
+        column, row = self.square_of(x, y)
+        rows = len(self.newest) // self.columns
+        for i in range(max(row - 1, 0), min(row + 2, rows)):
+            for j in range(max(column - 1, 0), min(column + 2, self.columns)):
+                at = self.newest[i * self.columns + j]
+                while at >= 0:
+                    dx = self.places[at, 0] - x
+                    dy = self.places[at, 1] - y
+                    if dx * dx + dy * dy <= separation * separation:
+                        return True
+                    at = self.before[at]
+        return False
+
+    def add(self: InOut[Self], candidates: Array[f64, 2], separation: f64) -> int:
+        """Keeps each of `candidates` that is not within `separation` of one kept before it, while
+        there is room; how many."""
+        started = self.count
+        for k in range(candidates.shape[0]):
+            if self.count == self.places.shape[0]:
+                break
+            x = candidates[k, 0]
+            y = candidates[k, 1]
+            if self.has_near(x, y, separation):
+                continue
+            column, row = self.square_of(x, y)
+            square = row * self.columns + column
+            self.places[self.count, 0] = x
+            self.places[self.count, 1] = y
+            self.before[self.count] = self.newest[square]
+            self.newest[square] = self.count
+            self.count += 1
+        return self.count - started
+
+
+def _none_kept(count: int, separation: f64, field: _Field) -> _Kept:
+    """Room for `count` places, with about as many squares or fewer."""
+    width = field.x_range[1] - field.x_range[0]
+    height = field.y_range[1] - field.y_range[0]
+    side = max(separation, sqrt(width * height / f64(count)))
+    columns = int(width / side) + 1
+    rows = int(height / side) + 1
+    nobody: Array[int, 1] = Array.zeros(count, int) - 1
+    corner = (field.x_range[0], field.y_range[0])
+    return _Kept(
+        Array.zeros((count, 2)), 0, corner, side, columns, Array.zeros(rows * columns, int) - 1,
+        nobody,
+    )
+
+
+def _apart(
+    count: int, separation: f64, field: _Field, rng: InOut[Generator]
+) -> Raises[Array[f64, 2], ValueError]:
+    """`count` places more than `separation` from each other: of ten times as many, each is kept
+    unless one kept before it is too near, and more are drawn while places are missing."""
+    kept = _none_kept(count, separation, field)
+    kept.add(_drawn(10 * count, field, rng), separation)
+    batch = max(10 * count, SMALLEST_BATCH)
+    for left in range(BATCHES, -1, -1):
+        if kept.count == count:
+            break
+        added = kept.add(_drawn(batch, field, rng), separation)
+        if max(added, 1) * left < count - kept.count:
+            break  # at this pace the rest would not be placed
+    if kept.count < count:
+        raise ValueError(
+            f"Unable to place {count} sources with a min_separation of {separation} pixels. Only "
+            + f"{kept.count} could be placed. Use a smaller min_separation or fewer sources."
+        )
+    return kept.places.copy()
