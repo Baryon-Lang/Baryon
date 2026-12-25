@@ -158,12 +158,52 @@ from its file: False True 0 255 0 0 True
 a group: True True 255 255 0 0 True
 ";
 
+/// A layer is scaled, turned, slanted and mirrored, whole or as far as it is selected, with its mask,
+/// tried again and again in one step, and taken back.
+#[test]
+fn an_editor_scales_and_turns_a_layer() -> io::Result<()> {
+    let found = printed(
+        "images-editing-turns",
+        include_str!("../fixtures/images/editing_turns.byn"),
+        &[],
+    )?;
+    assert_eq!(found, TURNS);
+    Ok(())
+}
+
+/// What `editing_turns.byn` prints: which part changed, how far a layer is from what it should be
+/// at worst, and whether the picture is what its layers make.
+const TURNS: &str = "\
+(0, 0, 120, 80) (50, 40, 90, 60)
+half a turn: 0
+back: 0 True
+again: 0
+mirror: 0
+twice: (28, 18, 112, 62) True
+gone: True True
+nothing: 0
+turned: (27, 11, 73, 49) True
+soft: [255 208  96 255] 116
+one step: 0
+two steps: 0
+selected: 0 255 255 True
+nothing there: (0, 0, 0, 0) 0
+mask: 1.0 0.0 1.0 0.0
+hidden: (29, 19, 51, 31) True
+mask back: 1.0 0.0 True
+after it: 0
+slanted: True (0, 8, 120, 75)
+horizon: True
+all back: True
+empty: (0, 0, 0, 0) False
+";
+
 /// Each program of the page on editing prints what the page says.
 #[test]
 fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        10,
+        11,
     )
 }

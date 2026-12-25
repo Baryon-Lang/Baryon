@@ -7,7 +7,7 @@ a plot's do. A colour is one number, `0xRRGGBB`.
 """
 
 from backend_bases import turned
-from math import cos, floor, pi, sin
+from math import ceil, cos, floor, hypot, isfinite, pi, sin
 from font import Font, load_latin
 from raster import bounds, coverage, whole_pixel
 
@@ -82,6 +82,47 @@ class Canvas(Struct):
         x = [box.x, box.x + box.width, box.x + 0.5 * box.width]
         y = [box.y, box.y, box.y + box.height]
         self._fill(x, y, color)
+
+    def line(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], width: f64, color: int
+    ) -> None:
+        """Draws a straight line `width` pixels wide, with soft sides. It costs what it covers, not
+        the box round it, so a long slanted one is as quick as a level one."""
+        x0, y0 = start
+        x1, y1 = end
+        if not (isfinite(x0) and isfinite(y0) and isfinite(x1) and isfinite(y1)):
+            return
+        is_steep = abs(y1 - y0) > abs(x1 - x0)
+        if is_steep:
+            x0, y0, x1, y1 = y0, x0, y1, x1
+        if x0 > x1:
+            x0, y0, x1, y1 = x1, y1, x0, y0
+        slope = (y1 - y0) / (x1 - x0) if x1 > x0 else 0.0
+        # How far a pixel is from the line for each pixel it is beside it.
+        near = 1.0 / hypot(1.0, slope)
+        clip = self.clip
+        left, right = max(clip.x, 0.0), min(clip.x + clip.width, float(self.pixels.shape[1]))
+        top, bottom = max(clip.y, 0.0), min(clip.y + clip.height, float(self.pixels.shape[0]))
+        if is_steep:
+            left, top, right, bottom = top, left, bottom, right
+        reach = 0.5 * width + 0.5
+        parts = [float(color >> 16), float(color >> 8 & 0xFF), float(color & 0xFF)]
+        half = 0.5 * width
+        # Whole pixels along the longer way, half the width beyond each end.
+        first = ceil(max(x0 - half, left) - 0.5)
+        last = floor(min(x1 + half, right) - 0.5)
+        for along in range(first, last + 1):
+            middle = y0 + slope * (min(max(float(along) + 0.5, x0), x1) - x0)
+            low = ceil(max(middle - reach / near, top) - 0.5)
+            high = floor(min(middle + reach / near, bottom) - 0.5)
+            for beside in range(low, high + 1):
+                away = abs(float(beside) + 0.5 - middle) * near
+                weight = min(max(reach - away, 0.0), 1.0)
+                row, column = (along, beside) if is_steep else (beside, along)
+                for channel in range(3):
+                    old = float(self.pixels[row, column, channel])
+                    new = old + (parts[channel] - old) * weight
+                    self.pixels[row, column, channel] = u8(floor(new + 0.5))
 
     def text_width(self, text: str, size: f64) -> f64:
         """How many pixels wide `text` is at `size` pixels."""

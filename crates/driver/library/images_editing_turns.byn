@@ -1,0 +1,119 @@
+"""Internal file of the image library (roadmap 4.8.84): scaling, turning, slanting and mirroring
+what is on a layer, for `Editor.transform_layer` of `images.editing`. A program cannot import this
+file.
+"""
+
+from images import Image
+from images.selections import Selection
+from images.transforms import Transform, resample
+from images_editing_masks import applied
+from images_warp import Clamp
+from math import ceil, floor, isfinite
+
+# How much clear space is kept around what is on a layer, in pixels, so that its edge comes out soft
+# where it does not end on whole pixels.
+_AROUND: Final = 2
+
+
+def transformed(
+    image: Image, transform: Transform, selected: Selection | None
+) -> Raises[Image | None, ValueError]:
+    """An "RGBA" `image` after `transform`, as large as before, or `None` when it is empty. Of what
+    is `selected`, as large as the image, only that goes, and lies over what stays."""
+    if is_nothing(transform):
+        return image.copy() if image.getbbox() is not None else None
+    match selected:
+        case Selection() as chosen:
+            shares = chosen.to_array()
+            taken = _sent(applied(image, shares), transform)
+            if taken is None:
+                return None
+            return Image.alpha_composite(applied(image, f32(1.0) - shares), taken)
+        case None:
+            return _sent(image, transform)
+
+
+def is_nothing(transform: Transform) -> bool:
+    """Whether `transform` leaves every place where it is."""
+    matrix = transform.matrix
+    for i in range(3):
+        for j in range(3):
+            if matrix[i, j] != (1.0 if i == j else 0.0):
+                return False
+    return True
+
+
+def _sent(image: Image, transform: Transform) -> Raises[Image | None, ValueError]:
+    """All of `image` after `transform`, or `None` when it is empty. Only the part that is not clear
+    is read, and only the part it goes to is worked out."""
+    filled = image.getbbox()
+    if filled is None:
+        return None
+    left, top, right, bottom = filled
+    left, top, right, bottom = left - _AROUND, top - _AROUND, right + _AROUND, bottom + _AROUND
+    made = Image.new("RGBA", image.size, "#00000000")
+    goal = _goal((left, top, right, bottom), transform, image.size)
+    if goal[0] < goal[2]:
+        way = Transform.shift(f64(left), f64(top)).then(transform)
+        way = way.then(Transform.shift(-f64(goal[0]), -f64(goal[1])))
+        size = (goal[2] - goal[0], goal[3] - goal[1])
+        part = image.crop((left, top, right, bottom))
+        made.paste(_cleaned(resample(part, way, size, clamp=Clamp.BOTH)), (goal[0], goal[1]))
+    return made
+
+
+def _cleaned(image: Image) -> Raises[Image, ValueError]:
+    """`image` with no colour left in its clear pixels, where a sum of next to nothing has one."""
+    pixels = image.to_array(u8)
+    rows, columns, _ = pixels.shape
+    for row in prange(rows):
+        for column in range(columns):
+            if pixels[row, column, 3] == 0:
+                pixels[row, column, :3] = 0
+    return Image.fromarray(pixels)
+
+
+def _goal(
+    box: tuple[int, int, int, int], transform: Transform, size: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """The part of a picture of `size` in which everything of `box` ends, or four zeros when it all
+    ends outside. A perspective that takes a corner past the horizon gets the whole picture."""
+    whole = (0, 0, size[0], size[1])
+    m = transform.matrix
+    x: list[f64] = []
+    y: list[f64] = []
+    for across in [f64(box[0]) - 0.5, f64(box[2]) - 0.5]:
+        for down in [f64(box[1]) - 0.5, f64(box[3]) - 0.5]:
+            if m[2, 0] * across + m[2, 1] * down + m[2, 2] <= 0.0:
+                return whole
+            column, row = transform.apply(across, down)
+            if not (isfinite(column) and isfinite(row)):
+                return whole
+            x.append(min(max(column, -1.0), f64(size[0])))
+            y.append(min(max(row, -1.0), f64(size[1])))
+    left, top = max(floor(min(x)), 0), max(floor(min(y)), 0)
+    right, bottom = min(ceil(max(x)) + 1, size[0]), min(ceil(max(y)) + 1, size[1])
+    return (left, top, right, bottom) if left < right and top < bottom else (0, 0, 0, 0)
+
+
+def transformed_mask(
+    shares: Array[f32, 2], transform: Transform
+) -> Raises[Array[f32, 2], ValueError]:
+    """The numbers of a mask after `transform`. What comes in is as the nearest edge was."""
+    if is_nothing(transform):
+        return shares.copy()
+    made = resample(shares, transform, clamp=Clamp.BOTH)
+    back = transform.inverse()
+    rows, columns = shares.shape
+    for row in prange(rows):
+        for column in range(columns):
+            if isfinite(made[row, column]):
+                continue
+            x, y = back.apply(f64(column), f64(row))
+            if not (isfinite(x) and isfinite(y)):
+                made[row, column] = 1.0  # at the horizon, where the layer has no pixel
+                continue
+            across = round(min(max(x, 0.0), f64(columns - 1)))
+            down = round(min(max(y, 0.0), f64(rows - 1)))
+            made[row, column] = shares[down, across]
+    return made

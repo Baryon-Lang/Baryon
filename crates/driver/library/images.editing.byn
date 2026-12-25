@@ -28,13 +28,15 @@ pixels says which part it was, so a window can draw just that. The example progr
 The layers and the steps are a `Stack`, in `images_editing_stack`. What it takes to turn a step back
 is in the file `images_editing_steps`, what is selected in `images_editing_area`, masks in
 `images_editing_masks`, what a stroke covers in `images_editing_strokes`, pulling a layer about in
-`images_editing_moves`, and what is cut or copied in `images_editing_cutouts`.
+`images_editing_moves`, scaling and turning one in `images_editing_turns`, and what is cut
+or copied in `images_editing_cutouts`.
 """
 
 from images import Image
 from images.brushes import Brush
 from images.layers import Layer, open_layers, save_layers
 from images.selections import Selection
+from images.transforms import Transform
 from images_editing_cutouts import Cutout as Cutout
 from images_editing_masks import (
     MaskPart, applied, image_from, mixed_mask, moved_mask, part_of, put_part, shares_from,
@@ -43,9 +45,10 @@ from images_editing_moves import Move
 from images_editing_steps import (
     Change, Patch, Step, clear_layer, look_of, plain_layer, with_image,
 )
-from images_editing_stack import Stack
+from images_editing_stack import Going, Stack
 from images_editing_steps import Look as Look
 from images_editing_strokes import cover_line
+from images_editing_turns import transformed, transformed_mask
 from images_layered import shares_of
 
 
@@ -151,7 +154,7 @@ class Editor(Struct):
     def begin(self: InOut[Self]) -> None:
         """Begins a stroke on the chosen layer, a new step, which `paint` goes on with."""
         self._record(Step(Change.PAINT, self.chosen, look_of(self.layers[self.chosen])))
-        self._is_painting = True
+        self._going = Going.PAINT
         columns, rows = self.size
         if self.is_on_mask:
             self._mask_base = part_of(self.layers[self.chosen], (0, 0, columns, rows)).before
@@ -174,7 +177,7 @@ class Editor(Struct):
 
         `ValueError` for a colour that cannot be read.
         """
-        if not self._is_painting:
+        if self._going != Going.PAINT:
             return (0, 0, 0, 0)
         box = cover_line(self._cover, start, end, brush)
         return box if box[0] >= box[2] else self._lay(box, color)
@@ -213,7 +216,9 @@ class Editor(Struct):
         if self.is_on_mask:
             return self._replace_mask(image.crop(box), box, same_step)
         made = image.crop(box) if image.mode == "RGBA" else image.convert("RGBA").crop(box)
-        is_first = not (same_step and self._is_replaced and self._done[-1].layer == chosen)
+        is_first = not (
+            same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen
+        )
         if is_first:
             self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
         match self._area.within(box):
@@ -224,12 +229,8 @@ class Editor(Struct):
                 made = selected.apply(self._done[-1].patches[0].before, made)
                 self.layers[chosen].image.paste(made, (left, top))
             case None:
-                # All of it: the two change places, and no pixel is copied.
-                before = self.layers.pop(chosen)
-                self.layers.insert(chosen, with_image(before, made))
-                if is_first:
-                    self._done[-1].patches.append(Patch(0, 0, before.image))
-        self._is_replaced = True
+                self._swap_image(made, is_first)
+        self._going = Going.REPLACE
         return self._refresh(box)
 
     def pixels(self) -> Raises[Image, ValueError]:
@@ -303,17 +304,17 @@ class Editor(Struct):
         chosen = self.chosen
         if by == (0, 0):
             return (0, 0, 0, 0)
-        if not self._is_moving:
+        if self._going != Going.MOVE:
             move = Move.of(self.layers[chosen].image)
             if move.is_empty:
                 return (0, 0, 0, 0)
             self._base = self.layers[chosen].image.copy()
             self._mask_base = shares_of(self.layers[chosen])
             self._move = move
-        is_new = self._is_settled or not self._is_moving
+        is_new = self._is_settled or self._going != Going.MOVE
         if is_new:
             self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
-            self._is_moving = True
+            self._going = Going.MOVE
             self._is_settled = False
         box = self._move.pull(
             self.layers[chosen].image, by, self._base, self._done[-1].patches, is_new
@@ -326,6 +327,58 @@ class Editor(Struct):
             moved = moved_mask(self._mask_base, self._move.right, self._move.down)
             self.layers[chosen].mask = Selection.from_array(moved)
         return box if box[0] >= box[2] else self._refresh(box)
+
+    def transform_layer(
+        self: InOut[Self], transform: Transform, same_step: bool = False
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Scales, turns, slants or mirrors the chosen layer as `transform` says, as one step, and
+        gives the part of the picture that changed. Its mask goes along. When a part is selected,
+        only what is selected of the layer goes, over what stays, and the mask and the selection
+        stay as they are.
+
+        The places that `transform` takes are columns and rows with the middle of a pixel at a whole
+        number, as in `images.transforms`. Edges come out soft. What leaves the picture is cut off.
+
+        With `same_step`, a call that follows another takes its place in the same step, as while a
+        person pulls a handle: each starts from the layer as it was before the first, so nothing is
+        blurred twice and what left the picture comes back. An empty layer stays, and that is no
+        step."""
+        chosen = self.chosen
+        columns, rows = self.size
+        whole = (0, 0, columns, rows)
+        is_first = not (
+            same_step and self._going == Going.TRANSFORM and self._done[-1].layer == chosen
+        )
+        if is_first:
+            made = transformed(self.layers[chosen].image, transform, self._area.within(whole))
+            if made is None:
+                return (0, 0, 0, 0)
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+            if self.layers[chosen].mask is not None and not self._area.is_set:
+                self._done[-1].parts.append(part_of(self.layers[chosen], whole))
+            self._swap_image(made, True)
+        else:
+            made = transformed(
+                self._done[-1].patches[0].before, transform, self._area.within(whole)
+            )
+            if made is None:
+                return (0, 0, 0, 0)
+            self._swap_image(made, False)
+        if len(self._done[-1].parts) > 0:
+            shares = transformed_mask(self._done[-1].parts[0].before, transform)
+            self.layers[chosen].mask = Selection.from_array(shares)
+        self._going = Going.TRANSFORM
+        return self._refresh(whole)
+
+    def _swap_image(
+        self: InOut[Self], image: Owned[Image], keeps: bool
+    ) -> Raises[None, ValueError]:
+        """Puts `image`, as large as the picture, in place of the chosen layer's, which the newest
+        step `keeps` to go back to. No pixel is copied."""
+        before = self.layers.pop(self.chosen)
+        self.layers.insert(self.chosen, with_image(before, image))
+        if keeps:
+            self._done[-1].patches.append(Patch(0, 0, before.image))
 
     def _lay(
         self: InOut[Self], box: tuple[int, int, int, int], color: str
@@ -356,7 +409,7 @@ class Editor(Struct):
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """What `replace` does to the mask of the chosen layer, with the part `box` of an image."""
         chosen = self.chosen
-        if not (same_step and self._is_replaced and self._done[-1].layer == chosen):
+        if not (same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen):
             self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
             self._done[-1].parts.append(part_of(self.layers[chosen], box))
         made = shares_from(image)
@@ -365,5 +418,5 @@ class Editor(Struct):
             chooser = self._area.shares[top:bottom, left:right].copy()
             made = mixed_mask(self._done[-1].parts[0].before, made, chooser)
         put_part(self.layers[chosen], MaskPart(box[0], box[1], made))
-        self._is_replaced = True
+        self._going = Going.REPLACE
         return self._refresh(box)
