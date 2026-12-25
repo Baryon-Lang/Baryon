@@ -222,3 +222,40 @@ plot.pdf written
 "
     );
 }
+
+/// `\$` in a label draws a dollar sign, as in matplotlib, so a price needs no formula: a label with
+/// one such sign draws what the lone sign does in every format, and one with several, or with a
+/// formula too, holds no backslash.
+#[test]
+fn an_escaped_dollar_sign_is_a_dollar_sign() {
+    let program = r#"
+import byplot as plt
+
+
+def drawn(label: str, name: str) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """The file `name` of an axes with `label` as its title and beside both axes."""
+    ax = plt.axes()
+    ax.set_title(label)
+    ax.set_xlabel(label)
+    ax.set_ylabel(label)
+    ax.savefig(name)
+    return Array.fromfile(name, dtype=u8)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name in ["a.svg", "a.png", "a.pdf"]:
+        print((drawn(r"costs \$7", name) == drawn("costs $7", name)).all())
+    ax = plt.axes()
+    ax.set_title(r"\$5 to \$6")
+    ax.set_xlabel(r"\$8 to $9")
+    ax.set_ylabel(r"$x$ at \$3")
+    ax.savefig("plot.svg")
+"#;
+    let (ran, directory) = run("plotting-dollar-signs", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "True\nTrue\nTrue\n");
+    let plot = fs::read_to_string(directory.join("plot.svg")).unwrap();
+    assert!(plot.contains(">$5 to $6</text>"), "{plot}");
+    assert!(plot.contains(">$8 to $9</text>"), "{plot}");
+    assert!(plot.contains('$') && !plot.contains('\\'), "{plot}");
+}

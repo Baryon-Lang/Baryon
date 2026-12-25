@@ -14,7 +14,7 @@ from backend_bases import RendererBase, turned
 from font import UNITS, Font, approximate_width, curves, empty_font, load
 from math import isfinite
 from markers import corners
-from mathtext import Reader, is_math, line_box, reader
+from mathtext import Reader, is_math, line_box, plain_text, reader
 from mathtext_layout import Formula
 from png import encode
 
@@ -227,13 +227,14 @@ class RendererSVG(Struct, RendererBase):
         if is_math(text):
             self._formula(self._lay_out(text, size), x, y, anchor, angle, color)
             return
+        shown = plain_text(text)
         place = f'x="{_number(x)}" y="{_number(y)}"'
         if angle != 0.0:
             place = f'transform="translate({_number(x)} {_number(y)}) rotate({-angle:g})"'
         self.elements.append(
             f'<text {place} font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
             + f'sans-serif" font-size="{size}" text-anchor="{anchor}" fill="{color}">'
-            + f"{_escape(text)}</text>"
+            + f"{_escape(shown)}</text>"
         )
 
     def get_text_width_height_descent(
@@ -251,7 +252,8 @@ class RendererSVG(Struct, RendererBase):
         """
         if is_math(text):
             return line_box(self._lay_out(text, size), size)
-        return (approximate_width(text) * size, size, 492.0 / 2048.0 * size)
+        shown = plain_text(text)
+        return (approximate_width(shown) * size, size, 492.0 / 2048.0 * size)
 
     def _lay_out(self: InOut[Self], text: str, size: f64) -> Formula:
         """The line `text`, with its formulas, laid out by the font's own widths."""
