@@ -80,6 +80,8 @@ each may carry new features as well as fixes.
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
+- `g[1]` and `g[-1]` give a model of a compound one, as in AstroPy
+  ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.14).
 
 ### How much of AstroPy is there
 
