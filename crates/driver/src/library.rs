@@ -767,6 +767,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "signal_fir",
     "signal_iir",
     "signal_iirfilter",
+    "signal_lines",
     "signal_lombscargle",
     "signal_orders",
     "signal_peaks",
