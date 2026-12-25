@@ -212,6 +212,7 @@ mod frame_parquet_decimals;
 mod frame_parquet_dictionary;
 mod frame_parquet_statistics;
 mod frame_parquet_whole;
+mod frame_products;
 mod frame_reshape;
 mod frame_rows;
 mod frame_sort;

@@ -146,7 +146,7 @@ error: `transform` of a grouping takes one column
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no one column
    = note: choose it, and give the result a name: `df.assign(new=df.groupby("key")["a"].transform("sum"))`
 
-error: `func` of `transform` is `"sum"`, `"min"`, `"max"`, `"first"`, `"last"`, `"count"`, `"mean"`, `"var"`, `"std"`, `"median"`, `"size"` or `"nunique"`, written out
+error: `func` of `transform` is `"sum"`, `"min"`, `"max"`, `"first"`, `"last"`, `"count"`, `"mean"`, `"var"`, `"std"`, `"median"`, `"size"`, `"nunique"` or `"prod"`, written out
   --> main.byn:22:40
    |
 22 |     n = df.groupby("k")["a"].transform(how)

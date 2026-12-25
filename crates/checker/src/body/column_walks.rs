@@ -73,9 +73,10 @@ const WINDOW_REDUCTIONS: &str = "a window has `mean`, `sum`, `min`, `max`, `medi
                                  and `count`: `a.rolling(5).mean()`";
 
 /// The methods of one chosen column of a grouping that give a column as long as the frame.
-const GROUP_WALKS: [&str; 11] = [
+const GROUP_WALKS: [&str; 12] = [
     "transform",
     "cumsum",
+    "cumprod",
     "cummax",
     "cummin",
     "cumcount",
@@ -263,7 +264,7 @@ impl<'db> Body<'db> {
         }
         let taken: &[Taken] = match name.as_str() {
             "transform" => &[("func", Takes::Word(&REDUCTIONS), true)],
-            "cumsum" => &[],
+            "cumsum" | "cumprod" => &[],
             _ => parameters(&name)?,
         };
         if !self.walk_arguments(node, &name, taken, whole, arguments) {
@@ -288,13 +289,36 @@ impl<'db> Body<'db> {
                 };
                 self.reduced_element(node, &read, &how)?
             }
-            "cumsum" if integer && !optional => whole,
+            "cumsum" | "cumprod" if integer && !optional => whole,
             "cummax" | "cummin" if !optional => stored,
             _ => float,
         };
         self.walk_recorded(node, &format!("DataFrame.group_{name}"), frame);
         let element = kept(self, element);
         Some(self.line_of(element))
+    }
+
+    /// Takes the `q` of `df.groupby("key").quantile(q)`, the call `node`, out of `arguments` and
+    /// checks it, a number computed when the program runs. False after reporting an argument that
+    /// is not one of pandas's, or not built.
+    pub(super) fn quantile_share(&mut self, node: NodeId, arguments: &mut Arguments) -> bool {
+        let is_numeric =
+            |body: &Self, keyword: NodeId| body.tree.text(keyword, body.text) == "numeric_only";
+        let (numeric, rest) = std::mem::take(&mut arguments.keywords)
+            .into_iter()
+            .partition(|&(keyword, _)| is_numeric(self, keyword));
+        let share = Arguments {
+            positional: std::mem::take(&mut arguments.positional),
+            keywords: rest,
+        };
+        arguments.keywords = numeric;
+        let float = self.wide_float();
+        let taken = &[("q", Takes::Real, false)];
+        let fits = self.walk_arguments(node, "quantile", taken, float, &share);
+        if !fits {
+            self.untyped(arguments);
+        }
+        fits
     }
 
     /// The one column of numbers that `chosen` names of the frame `base`, for the method `name` of

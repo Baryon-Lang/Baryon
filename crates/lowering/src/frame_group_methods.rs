@@ -151,6 +151,8 @@ impl<'db> Builder<'db> {
             let read = columns.iter().find(|column| column.name == *read);
             match read.map(|read| read.element.kind(self.db)) {
                 _ if *how == 10 => true,
+                // The product of a group is worked out from its rows in their order.
+                _ if *how == 12 => false,
                 Some(TypeKind::Primitive(_)) => true,
                 Some(TypeKind::Str) => matches!(*how, 5 | 11),
                 Some(TypeKind::Optional(element)) => match element.kind(self.db) {
