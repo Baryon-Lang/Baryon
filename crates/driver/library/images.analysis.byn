@@ -120,6 +120,10 @@ from images_analysis_regions import regionprops as regionprops
 from images_analysis_regions import regionprops_table as regionprops_table
 from images_analysis_registration import estimate_transform as estimate_transform
 from images_analysis_registration import phase_cross_correlation as phase_cross_correlation
+from images_analysis_ridges import frangi as frangi
+from images_analysis_ridges import hessian as hessian
+from images_analysis_ridges import meijering as meijering
+from images_analysis_ridges import sato as sato
 from images_analysis_segments import probabilistic_hough_line as probabilistic_hough_line
 from images_analysis_skeleton import skeletonize as skeletonize
 from images_analysis_superpixels import slic as slic
@@ -127,6 +131,8 @@ from images_analysis_template import match_template as match_template
 from images_analysis_texture import graycomatrix as graycomatrix
 from images_analysis_texture import graycoprops as graycoprops
 from images_analysis_texture import local_binary_pattern as local_binary_pattern
+from images_analysis_thinning import medial_axis as medial_axis
+from images_analysis_thinning import thin as thin
 from images_analysis_thresholds import apply_hysteresis_threshold as apply_hysteresis_threshold
 from images_analysis_thresholds import threshold_isodata as threshold_isodata
 from images_analysis_thresholds import threshold_li as threshold_li

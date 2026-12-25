@@ -165,6 +165,53 @@ the right one alone is number 1
 patches of like brightness: 3
 ```
 
+### Vessels, fibres and middle lines
+
+| Function | Gives |
+| --- | --- |
+| `sato(image, sigmas=None, black_ridges=True, mode="reflect", cval=0)` | How much each pixel looks like part of a dark line, or of a bright one with `black_ridges=False`. `sigmas` are the widths looked for, about half as wide as the lines, by default 1, 3, 5, 7 and 9 |
+| `frangi(image, sigmas=None, beta=0.5, gamma=None, black_ridges=True, mode="reflect", cval=0)` | The same from 0 to 1, with round spots left out. A larger `beta` lets rounder ones in, and a larger `gamma` leaves out more faint ones |
+| `hessian(image, sigmas=None, beta=0.5, gamma=15, black_ridges=True, mode="reflect", cval=0)` | `frangi` with a fixed `gamma`, and 1 where it gives 0 |
+| `meijering(image, sigmas=None, alpha=None, black_ridges=True, mode="reflect", cval=0)` | The same from 0 to 1 for faint, thin fibres such as nerves, with more of the noise |
+| `thin(image, max_num_iter=None)` | The objects of a mask thinned to lines, or by a pixel all round `max_num_iter` times |
+| `medial_axis(image, mask=None, rng=0)` | The middle lines of a mask, with a branch to each corner. `ndimage.distance_transform_edt` of the mask gives half the width there |
+
+```python
+from images import Image
+from images.analysis import label, medial_axis, sato, thin
+from ndimage import distance_transform_edt
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # Two dark vessels, one thin and one thick, on ground that is brighter on the right.
+    drawing = Image.new("L", (120, 60), "#a0a0a0")
+    drawing.line([(0, 10), (119, 25)], fill="#606060", width=3)
+    drawing.line([(0, 45), (119, 45)], fill="#606060", width=9)
+    image = drawing.to_array(u8)[:, :, 0].copy()
+    for j in range(120):
+        image[:, j] += u8(j // 2)
+
+    vessels = sato(image, [1.0, 2.0, 3.0, 4.0]) > 10.0
+    lines = label(thin(vessels))
+    for number in [1, 2]:
+        print("vessel", number, "has", (lines == number).sum(), "pixels along its middle")
+
+    middle = medial_axis(vessels)
+    apart = distance_transform_edt(vessels)
+    for i in range(60):
+        if middle[i, 60]:
+            print(f"in row {i} the vessel is {2.0 * apart[i, 60] - 1.0:.0f} pixels wide")
+```
+
+It prints:
+
+```text
+vessel 1 has 117 pixels along its middle
+vessel 2 has 112 pixels along its middle
+in row 17 the vessel is 3 pixels wide
+in row 45 the vessel is 9 pixels wide
+```
+
 ## Spots, lines and circles
 
 | Function | Gives |
@@ -553,11 +600,11 @@ spot at row 40.0, column 60.0, 29 pixels around
 
 | scikit-image | Here, all from `images.analysis` |
 | --- | --- |
-| `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `gaussian`, `prewitt`, `roberts`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
+| `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `frangi`, `gaussian`, `hessian`, `meijering`, `prewitt`, `roberts`, `sato`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
 | `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `graycomatrix`, `graycoprops`, `hog`, `local_binary_pattern`, `match_template`, `peak_local_max`, `structure_tensor` |
 | `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `centroid`, `euler_number`, `find_contours`, `label`, `moments`, `moments_central`, `moments_hu`, `moments_normalized`, `perimeter`, `perimeter_crofton`, `profile_line`, `ransac`, `regionprops`, `regionprops_table` |
 | `from skimage.segmentation import ...` | `chan_vese`, `clear_border`, `expand_labels`, `felzenszwalb`, `find_boundaries`, `flood`, `flood_fill`, `join_segmentations`, `mark_boundaries`, `relabel_sequential`, `slic`, `watershed` |
-| `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `flood`, `flood_fill`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
+| `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `flood`, `flood_fill`, `footprint_rectangle`, `medial_axis`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `thin`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
 | `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_adapthist`, `equalize_hist`, `histogram`, `match_histograms`, `rescale_intensity` |
 | `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `lab2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv`, `rgb2lab` |
 | `from skimage.util import ...` | `img_as_float`, `img_as_ubyte`, `invert`, `random_noise` |
@@ -668,6 +715,14 @@ spot at row 40.0, column 60.0, 29 pixels around
   the same size, scikit-image's order among them is not set, and some patches can differ.
 - **`chan_vese`** has no `extended_output`. Give your own surface by name, as in
   `init_level_set=surface`.
+- **`medial_axis`** gives the same on every run, and exactly what scikit-image gives with `rng=0`;
+  without `rng` scikit-image picks another order each time. It has no `return_distance`: call
+  `distance_transform_edt` of `ndimage`.
+- **`sato`, `frangi`, `meijering` and `hessian`** take their widths as a list of floats, such as
+  `[1.0, 2.0]`. Those of 0 or below are a `ValueError`. `beta`, `gamma` and the arguments after
+  them go by name. Where a pixel bends equally up one way and down the other, rounding decides
+  whether `frangi` sees a line there, here as in scikit-image, and the two can differ.
+- **`thin`** goes on to the end for a `max_num_iter` of 0, as in scikit-image.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
 - **Not taken yet:** `mask=` of the edge filters, `markers` as a count, `compactness` and
   `watershed_line` of `watershed`, `footprint` of `peak_local_max`, `spacing` and `offset` of
@@ -695,4 +750,6 @@ hold every result at once. `rolling_ball` compares each pixel with those under t
 angle, and `iradon` takes a step for each angle and pixel. `richardson_lucy` makes two convolutions
 for each round. `flood` looks at each pixel of the area and its neighbours, and
 `felzenszwalb` sorts four numbers for each pixel, both on one core. `chan_vese` passes over the
-picture once for each round.
+picture once for each round. `sato`, `frangi`, `meijering` and `hessian` make ten blurs along
+one axis for each width. `thin` passes over the picture twice for each pixel it takes off, and
+`medial_axis` sorts the pixels of the objects, both on one core.

@@ -1,0 +1,61 @@
+"""What the functions that thin objects and find thin lines refuse, and settings at the ends of
+their range."""
+
+from math import inf, nan
+
+from images.analysis import frangi, hessian, medial_axis, meijering, sato, thin
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, RuntimeError | ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    empty: Array[f64, 2] = Array.zeros((0, 3))
+    mask = image > 2.0
+    match case:
+        case 0:
+            medial_axis(empty > 0.0)
+        case 1:
+            medial_axis(mask, mask[:, :3])
+        case 2:
+            medial_axis(mask, rng=-1)
+        case 3:
+            sato(empty)
+        case 4:
+            sato(image, [1.0, 0.0])
+        case 5:
+            meijering(image, [nan])
+        case 6:
+            meijering(image, [inf])
+        case 7:
+            frangi(image, beta=0.0)
+        case 8:
+            frangi(image, gamma=0.0)
+        case 9:
+            hessian(image, [-1.0])
+        case _:
+            sato(image, mode="around")
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((9, 12))
+    for i in range(9):
+        for j in range(12):
+            image[i, j] = f64((i * j + 2 * j) % 5)
+    for case in range(11):
+        try:
+            refused(case, image)
+            print(case, "raised nothing")
+        except ValueError as error:
+            print(case, "ValueError:", error)
+        except RuntimeError as error:
+            print(case, "RuntimeError:", error)
+
+    # Nothing to thin, everything to thin, and a picture without a line in it.
+    empty: Array[f64, 2] = Array.zeros((0, 3))
+    even: Array[f64, 2] = Array.zeros((9, 12))
+    print("no pixel", thin(empty > 0.0).shape)
+    print("no object", thin(even > 0.0).sum(), medial_axis(even > 0.0).sum())
+    print("all object", thin(even == 0.0).sum(), medial_axis(even == 0.0).sum())
+    print("no round", thin(even == 0.0, 0).sum(), thin(even == 0.0, 1).sum())
+    print("even", sato(even).max(), frangi(even).max(), meijering(even).max(), hessian(even).min())
+    none: list[f64] = []
+    print("no width", sato(image, none).max(), hessian(image, none).min())
