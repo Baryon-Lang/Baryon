@@ -27,6 +27,8 @@ from fits_diff import FITSDiff as FITSDiff
 from fits_diff import HDUDiff as HDUDiff
 from fits_diff_header import HeaderDiff as HeaderDiff
 from fits_diff_print import printdiff as printdiff
+from fits_dump import tabledump as tabledump
+from fits_dump import tableload as tableload
 from fits_files import delval as delval
 from fits_files import setval as setval
 from fits_header_edit import edit_append, edit_find, edit_image, edit_keywords, edit_starts
