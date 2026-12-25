@@ -37,6 +37,9 @@ each may carry new features as well as fixes.
   results. For a picture of 1000 × 1000 on four cores, `local_maxima` takes 5 ms where it took 60,
   `adapted_rand_error` 18 and `variation_of_information` 14 where they took 91, and
   `relabel_sequential` 3.5 where it took 25; scikit-image takes 18, 18, 19 and 24 (roadmap 4.8.80).
+- **`a @ b` where `b` has few columns**, with the same bits: a 2000 × 2000 matrix times one of 4
+  columns takes 2.1 ms on one core where it took 10, and 1.3 on four where it took 2.4. `moments`
+  of a picture takes about half the time (roadmap 3.10.27).
 
 ## 1.0.0: programs that keep building
 

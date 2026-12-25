@@ -30,9 +30,22 @@ pub(crate) struct Kernel<T> {
     functions: [Function<T>; MOST_ACROSS],
 }
 
-/// A kernel's function: the packed panels of `left` and `right`, the tile's first entry, the
+/// Where a kernel reads the elements of `left` for one tile: the one for its row `r` at step `s`
+/// is `r * row + s * step` elements after `data`.
+#[derive(Clone, Copy)]
+pub(super) struct Left<T> {
+    /// The element for the first row at the first step.
+    pub(super) data: *const T,
+    /// The elements from one row of the tile to the next: 1 in a packed panel.
+    pub(super) row: usize,
+    /// The elements from one step to the next: the rows of a tile in a packed panel, and 1 in a
+    /// matrix read where it lies.
+    pub(super) step: usize,
+}
+
+/// A kernel's function: where `left` lies, the packed panel of `right`, the tile's first entry, the
 /// elements from one of its rows to the next, and whether the tile starts from zero.
-type Function<T> = unsafe fn(&[T], &[T], *mut T, usize, bool);
+type Function<T> = unsafe fn(Left<T>, &[T], *mut T, usize, bool);
 
 impl<T> Kernel<T> {
     /// The columns of a whole tile, and of a panel of `right`.
@@ -40,25 +53,27 @@ impl<T> Kernel<T> {
         self.lanes * self.across
     }
 
-    /// Adds the products of a packed panel of `left`, `rows` elements a step, and one of `right`,
+    /// Adds the products of `left`, `rows` elements a step, and a packed panel of `right`,
     /// `across` registers a step, to the tile at `tile`, or writes them there when `start`.
     ///
     /// # Safety
     ///
     /// The tile's `rows` rows of `across` registers, `stride` elements apart, are this thread's
     /// to read and write; with `start` they need not hold anything yet. `across` is from 1 to
-    /// the kernel's own.
+    /// the kernel's own. `left` holds an element for each of the `rows` rows at each step of
+    /// `right`, which nothing writes meanwhile.
     #[allow(unsafe_code, reason = "writes the tile through a pointer")]
     #[inline]
     pub(super) unsafe fn run(
         &self,
-        [left, right]: [&[T]; 2],
+        left: Left<T>,
+        right: &[T],
         across: usize,
         tile: *mut T,
         stride: usize,
         start: bool,
     ) {
-        // SAFETY: the caller's promise for the tile; the kernel was chosen for a processor that
+        // SAFETY: the caller's promise for the tile and `left`; the kernel was chosen for a processor that
         // has its registers.
         unsafe { (self.functions[across - 1])(left, right, tile, stride, start) }
     }
@@ -90,7 +105,7 @@ macro_rules! kernel {
         // On arm64 these registers need no feature, and there these calls are unsafe.
         #[allow(unused_unsafe, reason = "arithmetic is safe where the feature is enabled")]
         unsafe fn $name<const ACROSS: usize>(
-            left: &[$element],
+            left: Left<$element>,
             right: &[$element],
             tile: *mut $element,
             stride: usize,
@@ -108,10 +123,10 @@ macro_rules! kernel {
                     }
                 }
             }
-            let (left, _) = left.as_chunks::<$rows>();
             let (right, _) = right.as_chunks::<$lanes>();
             let (right, _) = right.as_chunks::<ACROSS>();
-            for (left, right) in left.iter().zip(right) {
+            for (step, right) in right.iter().enumerate() {
+                let left_at = left.data.wrapping_add(step * left.step);
                 let mut line = [zero; ACROSS];
                 for (line, elements) in line.iter_mut().zip(right) {
                     // SAFETY: `elements` are as many as the register holds.
@@ -120,8 +135,10 @@ macro_rules! kernel {
                 // Row by row without a loop: LLVM leaves a loop over the rows rolled on arm64, and
                 // the sums would then go through memory at every step.
                 $(
+                    // SAFETY: `left` holds an element for this row at this step.
+                    let element = unsafe { *left_at.wrapping_add($row * left.row) };
                     // SAFETY: as for `zero`.
-                    let element = unsafe { $splat(left[$row]) };
+                    let element = unsafe { $splat(element) };
                     for (sum, line) in sums[$row].iter_mut().zip(line) {
                         // SAFETY: as for `zero`.
                         let product = unsafe { $multiply(element, line) };
@@ -144,7 +161,7 @@ macro_rules! kernel {
 /// The kernels of x86-64.
 #[cfg(target_arch = "x86_64")]
 mod registers {
-    use super::{Element, Kernel};
+    use super::{Element, Kernel, Left};
     use std::arch::x86_64::{
         _mm_add_pd, _mm_add_ps, _mm_loadu_pd, _mm_loadu_ps, _mm_mul_pd, _mm_mul_ps, _mm_set1_pd,
         _mm_set1_ps, _mm_storeu_pd, _mm_storeu_ps, _mm256_add_pd, _mm256_add_ps, _mm256_loadu_pd,
@@ -234,7 +251,7 @@ mod registers {
 /// The kernels of arm64, whose 32 registers of 128 bits every such processor has.
 #[cfg(target_arch = "aarch64")]
 mod registers {
-    use super::{Element, Kernel};
+    use super::{Element, Kernel, Left};
     use std::arch::aarch64::{
         vaddq_f32, vaddq_f64, vdupq_n_f32, vdupq_n_f64, vld1q_f32, vld1q_f64, vmulq_f32, vmulq_f64,
         vst1q_f32, vst1q_f64,
