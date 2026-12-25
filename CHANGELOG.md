@@ -14,6 +14,25 @@ each may carry new features as well as fixes.
   `splev`, `interpn` and `subplots`, which programs for 0.5.0 could pass and 1.0.0 refused
   ([Overloads](docs/reference/overloads.md), roadmap 1.7.159).
 
+### Speed
+
+- **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
+  fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
+  three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
+  ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
+- `linalg.lstsq` and `linalg.eigh_tridiagonal` take little more than NumPy's and SciPy's time for
+  many columns or rows: a fit of 300 curves to 300 points 23 ms on one core where it took 354 (NumPy
+  13), and all vectors of 1000 rows 15 ms where they took 890 (SciPy 12)
+  ([least squares](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
+  [three diagonals](docs/reference/banded-matrices.md), roadmap 3.10.24).
+
+### What may need a change in your program
+
+- `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
+  bit for bit, only to within rounding, which is what the reference promises: compare the two with a
+  tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
+  800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
@@ -3436,6 +3455,11 @@ documentation 3; tests and tools 11. Found by Neon 13, Claude 172.
 - Valgrind can report a jump on an unset value in a release build that is right. A debug build of the
   same program shows none (#3347).
 - Loops on a GPU have been tested on Mesa's software driver only, not yet on a graphics card.
+- A loop on a GPU does not build when it uses a device array that is a field of a struct with a text
+  field too. Keep the array in a variable, or in a struct of arrays alone (#3398).
+- `math.sin` in a loop on a GPU makes the loop take about 45 seconds of processor time to start on
+  Mesa's software driver, once per run of the program. The result is right. The time on a graphics
+  card has not been measured (#3400).
 
 ### Coming in future releases
 
