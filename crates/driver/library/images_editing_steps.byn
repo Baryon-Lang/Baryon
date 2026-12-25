@@ -47,7 +47,7 @@ class Step(Struct):
     change: Change  # what happened
     layer: int  # to which layer; for `RAISE` the lower one of the two
     look: Look  # for `LOOK`, how the layer showed before
-    patches: list[Patch] = []  # for `PAINT`, what was covered, the oldest first
+    patches: list[Patch] = []  # for `PAINT`, what was covered; the last is put back first
     held: list[Layer] = []  # for `REMOVE`, the layer itself, and for `SIZE` all of them
 
 
@@ -89,6 +89,34 @@ def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, Val
     made = Layer(image, name=name, composite=composite)
     show_as(made, look)
     return made
+
+
+def filled_box(image: Image) -> tuple[int, int, int, int]:
+    """The left, top, right and bottom of the pixels of an "RGBA" `image` that hold anything, the
+    last two left out, or four zeros for none. A clear pixel that keeps a colour counts, so that
+    nothing is left behind when the box moves."""
+    pixels = image.to_array(u8)
+    rows, columns, _ = pixels.shape
+    left, top, right, bottom = columns, rows, 0, 0
+    for row in range(rows):
+        for column in range(columns):
+            if (
+                pixels[row, column, 3] != 0 or pixels[row, column, 0] != 0
+                or pixels[row, column, 1] != 0 or pixels[row, column, 2] != 0
+            ):
+                left, right = min(left, column), max(right, column + 1)
+                top, bottom = min(top, row), row + 1
+    return (left, top, right, bottom) if right > 0 else (0, 0, 0, 0)
+
+
+def moved_box(
+    box: tuple[int, int, int, int], by: tuple[int, int], size: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """`box`, moved `by` so far to the right and down, and as much of it as lies in a picture of
+    `size`, or four zeros when nothing does."""
+    left, top = max(box[0] + by[0], 0), max(box[1] + by[1], 0)
+    right, bottom = min(box[2] + by[0], size[0]), min(box[3] + by[1], size[1])
+    return (left, top, right, bottom) if left < right and top < bottom else (0, 0, 0, 0)
 
 
 def draw_outline(

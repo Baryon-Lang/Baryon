@@ -35,12 +35,15 @@ from images.brushes import Brush, Touch
 from images.layers import Layer, merge_layers, open_layers, save_layers
 from images.selections import Selection
 from images_editing_steps import (
-    Change, Patch, Step, clear_layer, draw_outline, is_plain, look_of, plain_layer, show_as,
+    Change, Patch, Step, clear_layer, draw_outline, filled_box, is_plain, look_of, moved_box,
+    plain_layer, show_as,
 )
 from images_editing_steps import Look as Look
 
 # How far from the upper left corner a brush may be, in pixels, as for `Brush.stroke`.
 _FARTHEST: Final = 1.0e9
+# How far a layer may be moved from where it was, in pixels.
+_FARTHEST_MOVE: Final = 1_000_000_000
 
 
 class Editor(Struct):
@@ -57,14 +60,17 @@ class Editor(Struct):
     flat: Array[u8, 3]  # the layers put together: rows, columns, and red, green and blue
     shown: Array[u8, 3]  # the same with a dashed line around what is selected, for a window
     chosen: int  # the layer that the methods change, counted from the lowest, 0
-    _base: Image  # a layer as it was before the newest stroke on it
+    _base: Image  # a layer as it was before the newest stroke on it, or the moves in a row
     _cover: Array[f32, 2]  # how much of each pixel that stroke covers so far, 0 to 1
     _selected: Array[f32, 2]  # how much of each pixel is selected, no rows when nothing is
     _done: list[Step]  # every step, the oldest first
     _undone: list[Step]  # the steps taken back, the last one to make again first
+    _content: tuple[int, int, int, int]  # the part of `_base` that is not clear, while it moves
+    _moved: tuple[int, int]  # how far right and down it lies from its place in `_base`
     is_simplified: bool  # whether the file held more than plain layers with 8 bits for a colour
+    _is_moving: bool  # whether the newest step moved the chosen layer
     _is_painting: bool  # whether the newest step is a stroke that still goes on
-    _is_settled: bool  # whether the next change of a look is a step of its own
+    _is_settled: bool  # whether the next move or change of a look is a step of its own
 
     def __init__(
         self, layers: Owned[list[Layer]], size: tuple[int, int], is_simplified: bool
@@ -81,6 +87,9 @@ class Editor(Struct):
         self._selected = Array.zeros((0, 0), dtype=f32)
         self._done = []
         self._undone = []
+        self._content = (0, 0, 0, 0)
+        self._moved = (0, 0)
+        self._is_moving = False
         self._is_painting = False
         self._is_settled = True
 
@@ -290,6 +299,7 @@ class Editor(Struct):
             raise ValueError(f"there is no layer {layer}: there are {len(self.layers)}")
         if layer != self.chosen:
             self._is_settled = True
+            self._is_moving = False
         self.chosen = layer
 
     def look(self) -> Look:
@@ -307,14 +317,15 @@ class Editor(Struct):
         if not (look.opacity >= 0.0 and look.opacity <= 1.0):
             raise ValueError(f"opacity is 0 to 1, not {look.opacity}")
         chosen = self.chosen
-        if self._is_settled:
+        if self._is_settled or self._is_moving:
             self._record(Step(Change.LOOK, chosen, look_of(self.layers[chosen])))
             self._is_settled = False
         show_as(self.layers[chosen], look)
         self._refresh_all()
 
     def settle(self: InOut[Self]) -> None:
-        """Makes the next `change_look` a step of its own. A window calls it at each press."""
+        """Makes the next `change_look` or `move_layer` a step of its own. A window calls it at each
+        press."""
         self._is_settled = True
 
     def add_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
@@ -370,6 +381,68 @@ class Editor(Struct):
             raise ValueError("the lowest layer has none below it")
         self._swap(lower)
         self.chosen = lower
+
+    def move_layer(
+        self: InOut[Self], by: tuple[int, int]
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Moves what is on the chosen layer by so many pixels to the right and down, and gives the
+        part of the picture that changed. Less than 0 is to the left and up. A selection stays
+        where it is, and does not hold back what moves.
+
+        Calls that follow each other are one step, as while a mouse pulls the layer, until `settle`
+        or another step. What leaves the picture is cut off, but comes back with a later move as
+        long as no other change came between, `settle` or not. An empty layer does not move, and
+        that is no step."""
+        right, down = by
+        chosen = self.chosen
+        if right == 0 and down == 0:
+            return (0, 0, 0, 0)
+        if not self._is_moving:
+            content = filled_box(self.layers[chosen].image)
+            if content[0] >= content[2]:
+                return (0, 0, 0, 0)
+            self._base = self.layers[chosen].image.copy()
+            self._content = content
+            self._moved = (0, 0)
+        before = moved_box(self._content, self._moved, self.size)
+        across = max(min(right, _FARTHEST_MOVE), -_FARTHEST_MOVE) + self._moved[0]
+        along = max(min(down, _FARTHEST_MOVE), -_FARTHEST_MOVE) + self._moved[1]
+        self._moved = (
+            max(min(across, _FARTHEST_MOVE), -_FARTHEST_MOVE),
+            max(min(along, _FARTHEST_MOVE), -_FARTHEST_MOVE),
+        )
+        after = moved_box(self._content, self._moved, self.size)
+        was_there = before[0] < before[2]
+        if self._is_settled or not self._is_moving:
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+            self._is_moving = True
+            self._is_settled = False
+            if was_there:
+                now = self.layers[chosen].image.crop(before)
+                self._done[-1].patches.append(Patch(before[0], before[1], now))
+        elif was_there:
+            # The clear space that the step's last call covered: it is clear again.
+            self._done[-1].patches.pop()
+        if was_there:
+            clear = Image.new("RGBA", (before[2] - before[0], before[3] - before[1]), "#00000000")
+            self.layers[chosen].image.paste(clear, (before[0], before[1]))
+        if after[0] < after[2]:
+            # Turning the step back clears this first and then puts what was there before back.
+            clear = Image.new("RGBA", (after[2] - after[0], after[3] - after[1]), "#00000000")
+            self._done[-1].patches.append(Patch(after[0], after[1], clear))
+            x, y = self._moved
+            source = (after[0] - x, after[1] - y, after[2] - x, after[3] - y)
+            self.layers[chosen].image.paste(self._base.crop(source), (after[0], after[1]))
+        if not was_there:
+            before = after
+        elif after[0] < after[2]:
+            before = (
+                min(before[0], after[0]), min(before[1], after[1]),
+                max(before[2], after[2]), max(before[3], after[3]),
+            )
+        if before[0] >= before[2]:
+            return (0, 0, 0, 0)
+        return self._refresh(before)
 
     def crop(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
         """Cuts the picture to `box`, its left, top, right and bottom, as one step. A side beyond
@@ -431,6 +504,7 @@ class Editor(Struct):
         """Adds a step. What was taken back before it cannot be made again."""
         self._done.append(step)
         self._undone = []
+        self._is_moving = False
         self._is_painting = False
         self._is_settled = True
 
@@ -509,6 +583,7 @@ class Editor(Struct):
     ) -> Raises[tuple[Step, tuple[int, int, int, int]], ValueError]:
         """Takes `step` back. Gives the step that this was in turn, so that turning that one back
         makes `step` again, and the part of the picture that changed. Chooses the step's layer."""
+        self._is_moving = False
         self._is_painting = False
         self._is_settled = True
         layer = step.layer

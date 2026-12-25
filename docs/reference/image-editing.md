@@ -23,6 +23,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
 | [`choose(layer)`, `add_layer(name)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
+| [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all |
 
 These fields are there to read. Change them only through the methods, or the change is no step.
@@ -152,6 +153,44 @@ chosen then. `change_look` changes the opacity, from 0 to 1, the [blend
 mode](image-filters.md#laying-one-picture-on-another) and whether the layer shows. A slider calls it
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
 window calls when the mouse button goes down.
+
+### Moving a layer
+
+`move_layer` moves what is on the chosen layer by so many pixels to the right and down, or to the
+left and up with numbers below 0:
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.begin()
+    editor.paint((100.0, 100.0), (200.0, 100.0), Brush(40.0), "#ffd060")
+    print(editor.move_layer((-300, 0)))
+    print(editor.move_layer((400, 200)))
+    print(editor.flat[100, 150, :], editor.flat[300, 250, :])
+    editor.undo()
+    print(editor.flat[100, 150, :])
+```
+
+```text
+(80, 80, 220, 120)
+(180, 280, 320, 320)
+[32 48 64] [255 208  96]
+[255 208  96]
+```
+
+Like `change_look`, calls that follow each other are one step until `settle`. What leaves the
+picture is cut off, as the whole stroke was here, but a later move brings it back as long as nothing
+else changed the picture in between, not even another layer being chosen. A selection stays where it
+is and does not hold back what moves. A layer without anything on it does not move.
+
+The time goes with what is on the layer: about 5 thousandths of a second for a stroke of 600 by 160
+pixels in a picture of 24 million, and most of a second for that whole picture, in a `--release`
+build.
 
 ## The whole picture
 
