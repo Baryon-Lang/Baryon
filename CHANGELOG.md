@@ -110,6 +110,9 @@ each may carry new features as well as fixes.
 - **`json.load(file, Star)` reads one record from a file.** The call passed the check and then did
   not build. `json.load(file, list[Star])` and `json.loads(text, Star)` were right. Found by Claude
   ([#3354](https://github.com/Baryon-Lang/Baryon/issues/3354)).
+- `rotate` of a 16-bit grey picture with `NEAREST` gives Pillow's pixels. Now and then it took the
+  pixel next to the right one, where a place lay almost on the line between two
+  ([#3345](https://github.com/Baryon-Lang/Baryon/issues/3345), found by Claude, roadmap 4.8.76).
 
 ### Python's modules
 
@@ -230,8 +233,7 @@ each may carry new features as well as fixes.
 - Filters, layers and brushes are faster, with the same pixels. On one core and a photograph of 24
   million 8-bit pixels, `threshold` takes 0.06 s where it took 0.16, `desaturate` 0.10 (0.24),
   `levels` 0.06 (0.11), `with_layer` 0.39 (0.49), a stroke of a brush 0.24 (0.38), `resample` 2.2
-  (3.1) and `rotate` with `BICUBIC` 1.8 (1.9). `rotate` with `NEAREST`, its default, takes about a
-  tenth longer on one core for a picture in `"RGB"`, and less on four (roadmap 4.8.66).
+  (3.1), and `rotate` 0.18 (0.22), or 1.2 (2.1) with `BICUBIC` (roadmap 4.8.66 and 4.8.76).
 - Faster: `DataFrame.read_csv` reads the numbers of columns of `f64` and `i64` while it finds their
   cells, with the same values and the same errors. Ten million rows, 424 MB, take 0.42 s on 4 cores
   where they took 0.56 s, 1.3 s on one core where they took 2.0 s, and a file of a thousand rows

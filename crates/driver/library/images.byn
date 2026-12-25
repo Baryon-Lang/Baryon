@@ -57,14 +57,14 @@ from images_named import color_of
 from images_palette import paletted
 from images_paste import cut, put, put_channel, put_through, repeated
 from images_places import Transform as Transform
-from images_places import mapped, mapping_of
+from images_places import Mapping, mapped, mapping_of
 from images_pillow import byte_as_number, laid_over, mixed, reduced, tallied, word_as_number
 from images_resample import Resampling as Resampling
 from images_resample import divided, fitted, multiplied, part_of, resized, whole_of
 from images_shapes import LONGEST, Span, check_box, check_ellipse, check_outline, check_place
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
-from images_turn import Pivot, moved, rotated, turned
+from images_turn import Pivot, moved, rotation, turned
 
 
 class Filter(Protocol):
@@ -1019,14 +1019,8 @@ class Image(Struct):
         outside = _black(self._depth, (1, 1, self._shape()[2]))
         if fillcolor is not None:
             outside = self._ink(fillcolor)
-        if self._depth == 8:
-            samples = rotated(self._bytes, turn, resample, expand, pivot, outside._bytes)
-            return self._alike(samples)
-        if self._depth == 16:
-            words = rotated(self._words, turn, resample, expand, pivot, outside._words)
-            return _of_words(words)
-        floats = rotated(self._floats, turn, resample, expand, pivot, outside._floats)
-        return _of_floats(floats)
+        size, mapping = rotation(self.size, turn, expand, pivot)
+        return self._looked_up(size, mapping, resample, outside)
 
     def transform(
         self, size: tuple[int, int], method: Transform, data: Array[f64, 1],
@@ -1066,11 +1060,7 @@ class Image(Struct):
         outside = _black(self._depth, (1, 1, self._shape()[2]))
         if fillcolor is not None:
             outside = self._ink(fillcolor)
-        if self._depth == 8:
-            return self._alike(mapped(self._bytes, size, mapping, resample, outside._bytes))
-        if self._depth == 16:
-            return _of_words(mapped(self._words, size, mapping, resample, outside._words))
-        return _of_floats(mapped(self._floats, size, mapping, resample, outside._floats))
+        return self._looked_up(size, mapping, resample, outside)
 
     def transform(
         self, size: tuple[int, int], method: Transform, data: tuple[f64, f64, f64, f64],
@@ -2125,6 +2115,17 @@ class Image(Struct):
     def _alike(self, samples: Owned[Array[u8, 3]]) -> Image:
         """The 8-bit image with other `samples`, and this one's palette if it has one."""
         return _of_indexes(samples, self._palette.copy())
+
+    def _looked_up(
+        self, size: tuple[int, int], mapping: Mapping, resample: Resampling, outside: Image
+    ) -> Image:
+        """The picture of `size` whose pixels lie in this one where `mapping` says. Those that lie
+        outside get the one pixel of `outside`, which has the mode of this image."""
+        if self._depth == 8:
+            return self._alike(mapped(self._bytes, size, mapping, resample, outside._bytes))
+        if self._depth == 16:
+            return _of_words(mapped(self._words, size, mapping, resample, outside._words))
+        return _of_floats(mapped(self._floats, size, mapping, resample, outside._floats))
 
     def _draw_box(
         self: InOut[Self], box: tuple[int, int, int, int], fill: Image | None,
