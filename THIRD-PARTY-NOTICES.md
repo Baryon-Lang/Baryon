@@ -963,6 +963,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_peaks_2d.byn`](crates/driver/library/astrobaryon_models_peaks_2d.byn) | `Lorentz2D` and `RickerWavelet2D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_waves.byn`](crates/driver/library/astrobaryon_models_waves.byn) | `Sine1D`, `Cosine1D` and `Tangent1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_voigt.byn`](crates/driver/library/astrobaryon_models_voigt.byn) | `Voigt1D` of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon.visualization.wcsaxes.utils.byn`](crates/driver/library/astrobaryon.visualization.wcsaxes.utils.byn) | `select_step_degree`, `select_step_hour` and `select_step_scalar` of `astropy/visualization/wcsaxes/utils.py` |
 | [`crates/driver/library/astrobaryon_models_polynomials.byn`](crates/driver/library/astrobaryon_models_polynomials.byn) | `Polynomial1D`, `Chebyshev1D` and `Legendre1D` of `astropy/modeling/polynomial.py` |
 | [`crates/driver/library/astrobaryon_models_polynomial_2d.byn`](crates/driver/library/astrobaryon_models_polynomial_2d.byn) | `Polynomial2D` of `astropy/modeling/polynomial.py`, with its `multivariate_horner` |
 | [`crates/driver/library/astrobaryon_models_series_2d.byn`](crates/driver/library/astrobaryon_models_series_2d.byn) | `Chebyshev2D` and `Legendre2D` of `astropy/modeling/polynomial.py` |

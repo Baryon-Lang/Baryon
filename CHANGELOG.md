@@ -348,6 +348,9 @@ each may carry new features as well as fixes.
 - `NDDataRef`, an image with or without a unit that adds, subtracts, multiplies, divides and slices
   as `CCDData` does; `UnknownUncertainty`; and `uncertainty.represent_as(VarianceUncertainty)`
   ([reference](docs/reference/astrobaryon-nddata.md#images-without-a-unit), roadmap 4.2.15.9).
+- `select_step_degree`, `select_step_hour` and `select_step_scalar` in
+  `astrobaryon.visualization.wcsaxes.utils`, the round steps between the ticks of sky axes (roadmap
+  4.2.10.7).
 
 ## 1.0.0: programs that keep building
 
