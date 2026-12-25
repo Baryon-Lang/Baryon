@@ -80,6 +80,8 @@ def main() -> Raises[None, OSError | ValueError]:
 - `levels`, an array or a list, picks some of `lines.levels`; every line is labelled without it.
 - `fmt` is a format of Python's `%`, or a function from the level to its text:
   `ax.clabel(lines, fmt=percent)`. Without it a label has the decimals that tell the levels apart.
+- A line takes its labels from one call: a second `clabel` on the same line writes over it without a
+  break. Name other `levels` in each call.
 - A label goes on the straightest stretch of a line, not too near another. A line too short for its
   label has none.
 - `inline=False` leaves the line whole, and `inline_spacing` is the room on each side of a label,
