@@ -331,6 +331,10 @@ each may carry new features as well as fixes.
 - [`image.transform(size, method, data, resample, fillcolor)`](docs/reference/images.md#turning) with
   Pillow's `Transform.AFFINE`, `EXTENT`, `PERSPECTIVE` and `QUAD`, and exactly its pixels in 8 bits
   (roadmap 4.8.69).
+- **`Path.parts`, `parents`, `suffixes`, `walk`, `absolute`, `expanduser`, `is_relative_to`,
+  `rmdir` and `as_posix`**, as in Python's `pathlib`
+  ([Paths and directories](docs/reference/files-and-processes.md#paths-and-directories), roadmap
+  1.7.158).
 
 ## 1.0.0: programs that keep building
 
