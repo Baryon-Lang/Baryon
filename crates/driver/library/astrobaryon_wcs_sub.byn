@@ -7,21 +7,24 @@ an element that does would be lost.
 """
 
 from astrobaryon_wcs_prm import Wcsprm, celestial_axes, take_tpv
+from math import nan
 
 
 def sub_keywords(prm: Wcsprm, axes: list[int]) -> Raises[Wcsprm, ValueError]:
-    """The keywords of the axes `axes` of `prm`, counted from 1, in that order. Raises `ValueError`,
+    """The keywords of the axes `axes` of `prm`, counted from 1, in that order, with a new linear
+    axis, which nothing joins, for each 0. Raises `ValueError`,
     with wcslib's messages, for an axis `prm` does not have or one given twice, for a matrix that
     joins one of them to an axis left out, and for one of the two axes on the sky without the
     other."""
     for k in range(len(axes)):
-        if axes[k] < 1 or axes[k] > prm.naxis or axes[k] in axes[:k]:
+        repeated = axes[k] != 0 and axes[k] in axes[:k]
+        if axes[k] < 0 or axes[k] > prm.naxis or repeated:
             raise ValueError("Invalid subimage specification.")
     has_cd = prm.has_cd()
     for axis in axes:
         for other in range(1, prm.naxis + 1):
             if other not in axes:
-                if _joins(prm, has_cd, axis - 1, other - 1):
+                if axis > 0 and _joins(prm, has_cd, axis - 1, other - 1):
                     message = "Non-zero off-diagonal matrix elements excluded from the subimage."
                     raise ValueError(message)
     lng, lat = celestial_axes(prm)
@@ -30,12 +33,21 @@ def sub_keywords(prm: Wcsprm, axes: list[int]) -> Raises[Wcsprm, ValueError]:
     made = Wcsprm(len(axes))
     for k in range(len(axes)):
         i = axes[k] - 1
+        if i < 0:
+            if has_cd:
+                for m in range(len(axes)):
+                    made.cd[k, m] = 1.0 if m == k else 0.0
+            continue
         made.crpix[k] = prm.crpix[i]
         made.cdelt[k] = prm.cdelt[i]
         made.crval[k] = prm.crval[i]
         made.ctype[k] = prm.ctype[i].copy()
         made.cunit[k] = prm.cunit[i].copy()
+        made.cname[k] = prm.cname[i].copy()
         for m in range(len(axes)):
+            if axes[m] == 0:
+                made.cd[k, m] = 0.0 if has_cd else nan
+                continue
             made.pc[k, m] = prm.pc[i, axes[m] - 1]
             made.cd[k, m] = prm.cd[i, axes[m] - 1]
         for axis, number, value in prm.pv:
@@ -53,6 +65,8 @@ def sub_keywords(prm: Wcsprm, axes: list[int]) -> Raises[Wcsprm, ValueError]:
     made.mjdobs = prm.mjdobs
     made.restfrq = prm.restfrq
     made.restwav = prm.restwav
+    made.alt = prm.alt.copy()
+    made.name = prm.name.copy()
     made.specsys = prm.specsys.copy()
     take_tpv(made)
     return made

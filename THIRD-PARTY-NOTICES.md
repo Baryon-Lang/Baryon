@@ -898,6 +898,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_gaussian.byn`](crates/driver/library/astrobaryon_models_gaussian.byn) | `Gaussian1D` and `Gaussian2D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_moffat.byn`](crates/driver/library/astrobaryon_models_moffat.byn) | `Moffat2D` and `Const2D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_wcs_wcs.byn`](crates/driver/library/astrobaryon_wcs_wcs.byn) | The names, arguments and error messages of the `WCS` class of `astropy/wcs/wcs.py`; the projections themselves are written from the FITS WCS papers, not from wcslib |
+| [`crates/driver/library/astrobaryon_wcs_alternate.byn`](crates/driver/library/astrobaryon_wcs_alternate.byn) | `add_stokes_axis_to_wcs` of `astropy/wcs/utils.py` and the names of `find_all_wcs` of `astropy/wcs/wcs.py` |
+| [`crates/driver/library/astrobaryon_wcs_info.byn`](crates/driver/library/astrobaryon_wcs_info.byn) | `CTYPE_TO_UCD1` and `axis_correlation_matrix` of `astropy/wcs/wcsapi/fitswcs.py` and `wcs_info_str` of `astropy/wcs/wcsapi/utils.py` |
+| [`crates/driver/library/astrobaryon_wcs_letters.byn`](crates/driver/library/astrobaryon_wcs_letters.byn) | The error messages for a `key` of `astropy/wcs/wcs.py` |
 | [`crates/driver/library/astrobaryon_wcs_sip.byn`](crates/driver/library/astrobaryon_wcs_sip.byn) | `Sip` and its polynomials, from `astropy/wcs/src/sip.c` and `sip_wrap.c`, and `WCS._read_sip_kw` of `astropy/wcs/wcs.py` |
 | [`crates/driver/library/astrobaryon_wcs_solve.byn`](crates/driver/library/astrobaryon_wcs_solve.byn) | `WCS._all_world2pix` and `NoConvergence` of `astropy/wcs/wcs.py` |
 | [`crates/driver/library/astrobaryon_wcs_sky.byn`](crates/driver/library/astrobaryon_wcs_sky.byn) | `wcs_to_celestial_frame` of `astropy/wcs/utils.py` |

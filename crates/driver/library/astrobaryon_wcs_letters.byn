@@ -1,0 +1,119 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.66): the letter after a keyword,
+`CTYPE1A`, that marks another system of the same header (FITS WCS paper I, section 2.1).
+Internal to `astrobaryon.wcs`.
+
+    header_of_key(header, "A")  # `CTYPE1A` as `CTYPE1`, without the first system's cards
+"""
+
+import fits
+
+
+def _marked(name: str) -> bool:
+    """Whether the keyword `name`, without a letter, is one a letter may follow: that of an axis,
+    `CTYPE1`, of an element of a matrix, `PC1_2`, or of a whole system, `WCSNAME`."""
+    whole = [
+        "WCSAXES", "WCSNAME", "LONPOLE", "LATPOLE", "RADESYS", "EQUINOX", "RESTFRQ", "RESTWAV",
+        "SPECSYS", "SSYSOBS", "VELOSYS", "VELANGL", "ZSOURCE", "SSYSSRC",
+    ]
+    if name in whole:
+        return True
+    if len(name) > 5 and name[5:].isdigit():
+        return name[:5] in [
+            "CRPIX", "CRVAL", "CDELT", "CUNIT", "CTYPE", "CNAME", "CRDER", "CSYER",
+        ]
+    parts = name.split("_")
+    if len(parts) != 2 or len(parts[0]) < 3 or name[:2] not in ["PC", "CD", "PV", "PS"]:
+        return False
+    return parts[0][2:].isdigit() and parts[1].isdigit()
+
+
+def _older(name: str) -> bool:
+    """Whether `name` is a keyword from before letters, which describes the first system only."""
+    if name in ["EPOCH", "RADECSYS", "RESTFREQ", "PLTRAH"]:
+        return True
+    if name.startswith("CROTA") and name[5:].isdigit():
+        return True
+    return len(name) == 8 and name[:4] in ["PC00", "CD00"] and name[5:7] == "00"
+
+
+def _keyword(card: str) -> str:
+    """The keyword of the card `card`, `""` for one without a value."""
+    if len(card) < 9 or card[8:9] != "=":
+        return ""
+    return card[:8].strip()
+
+
+def _letter(name: str) -> str:
+    """The letter the keyword `name` ends with when it marks another system, else `""`."""
+    last = name[len(name) - 1:]
+    if len(name) < 2 or last < "A" or last > "Z" or not _marked(name[: len(name) - 1]):
+        return ""
+    return last.copy()
+
+
+def alternate_keys(header: fits.Header) -> list[str]:
+    """The letter of each system `header` describes, in order, `" "` for the one without. A header
+    whose `NAXIS` stands alone describes that one."""
+    found: list[str] = []
+    counted = False
+    for card in header._cards:
+        name = _keyword(card)
+        if name == "":
+            continue
+        counted = counted or name == "NAXIS"
+        letter = _letter(name)
+        if letter == "" and (_marked(name) or _older(name)):
+            letter = " "
+        if letter != "" and letter not in found:
+            found.append(letter.copy())
+    if len(found) == 0 and counted:
+        return [" "]
+    return sorted(found)
+
+
+def _check_key(key: str) -> Raises[None, ValueError]:
+    """Raises `ValueError`, with AstroPy's message, for a `key` that is not a letter from `A` to
+    `Z`."""
+    if len(key) != 1 or key < "A" or key > "Z":
+        raise ValueError("key must be ' ' or 'A'-'Z'")
+
+
+def header_of_key(header: fits.Header, key: str) -> Raises[fits.Header, KeyError | ValueError]:
+    """`header` with the cards of the system `key` in place of the first one's, or as it is for
+    `" "` or `""`. Raises `ValueError` for a key that is not a letter from `A` to `Z`, and
+    `KeyError` when the header has no such system, with AstroPy's messages."""
+    if key == " " or key == "":
+        return header.copy()
+    _check_key(key)
+    if key not in alternate_keys(header):
+        raise KeyError(f"No WCS with key '{key}' was found in the given header")
+    cards: list[str] = []
+    for card in header._cards:
+        name = _keyword(card)
+        if name != "" and _letter(name) == key:
+            cards.append(f"{name[: len(name) - 1]:<8s}{card[8:]}")
+        elif name == "" or not (_marked(name) or _older(name)):
+            cards.append(card.copy())
+    made = fits.Header()
+    made._cards = cards
+    return made
+
+
+def header_with_key(
+    header: Owned[fits.Header], key: str,
+) -> Raises[fits.Header, ValueError]:
+    """`header`, cards written without a letter, with `key` after each keyword it may follow.
+    Raises `ValueError` for a key that is not a letter from `A` to `Z`."""
+    if key == " ":
+        return header
+    _check_key(key)
+    cards: list[str] = []
+    for card in header._cards:
+        name = _keyword(card)
+        if _marked(name):
+            cards.append(f"{name + key:<8s}{card[8:]}")
+        else:
+            cards.append(card.copy())
+    made = fits.Header()
+    made._cards = cards
+    return made
