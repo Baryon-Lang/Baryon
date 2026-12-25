@@ -1,0 +1,21 @@
+"""Internal file of the `time` module (decision 0062): its clocks in whole nanoseconds. An `int` of
+nanoseconds keeps every digit, where the `f64` of `time.time` is right to about 0.2 microseconds.
+"""
+
+import time as _time
+
+
+def perf_counter_ns() -> int:
+    """`time.perf_counter` in nanoseconds. Only the difference of two readings means anything."""
+    return _time._system_number(0)
+
+
+def monotonic_ns() -> int:
+    """`time.monotonic` in nanoseconds, the same clock as `perf_counter_ns`."""
+    return _time._system_number(0)
+
+
+def time_ns() -> int:
+    """`time.time` in nanoseconds: how many have passed since 1970 began in UTC. It goes back when
+    the computer's clock is set back."""
+    return _time._system_number(1)

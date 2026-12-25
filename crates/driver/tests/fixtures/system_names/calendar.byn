@@ -1,0 +1,22 @@
+"""Moments of `time.localtime` and `gmtime`, their text, and `mktime` back, over the hours in which
+New York's clocks change and over 150 years. The same lines run in Python."""
+
+import time
+
+
+def show(secs: f64) -> Raises[None, ValueError]:
+    t = time.localtime(secs)
+    print(t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec, t.tm_wday, t.tm_yday)
+    print(time.strftime("%Y-%m-%d %H:%M:%S %j %a %b %z", t), t.tm_gmtoff, time.mktime(t))
+    g = time.gmtime(secs)
+    print(time.strftime("%Y-%m-%dT%H:%M:%SZ %U %W %V", g), "|", time.asctime(g), "|", time.ctime(secs))
+
+
+def main() -> Raises[None, ValueError]:
+    for i in range(-20, 20):
+        show(f64(i) * 123456789.987)
+    # March 8 and November 1, 2026: an hour skipped, and one shown twice.
+    for i in range(-4, 5):
+        show(1772953200.0 + f64(i) * 1800.0)
+        show(1793512800.0 + f64(i) * 1800.0)
+    print(time.ctime(0), time.gmtime(86400).tm_mday, time.localtime(86400).tm_hour)
