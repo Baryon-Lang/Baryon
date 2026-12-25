@@ -328,6 +328,9 @@ each may carry new features as well as fixes.
   `ravel_multi_index`, `poly`, `polydiv`, and the windows `hanning`, `hamming`, `blackman`,
   `bartlett` and `kaiser`; `append`, `insert` and `delete` take a list too ([NumPy's functions of
   arrays](docs/reference/numpy-functions.md), roadmap 1.14.66).
+- [`image.transform(size, method, data, resample, fillcolor)`](docs/reference/images.md#turning) with
+  Pillow's `Transform.AFFINE`, `EXTENT`, `PERSPECTIVE` and `QUAD`, and exactly its pixels in 8 bits
+  (roadmap 4.8.69).
 
 ## 1.0.0: programs that keep building
 
