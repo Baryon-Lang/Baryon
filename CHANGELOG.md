@@ -129,6 +129,11 @@ each may carry new features as well as fixes.
   `Ellipse.measure_isophotes` to measure a second band along the first one's ellipses, and
   `make_model_image`, `from_table`, `properties`, `default_columns` and `to_aperture` of an
   `IsophoteList` ([Isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.75).
+- `SourceCatalog` has the choices of Photutils 3.2.0: `centroid=` puts its circles about the
+  windowed or the quadratic centroid, and `aperture_mask_method=` of one call says what to do with
+  neighbours. New are `segment_flux_area` and the covariances of the errors of each kind of
+  centroid, in pixels and on the sky
+  ([the source catalog](docs/reference/photutils-catalog.md), roadmap 4.7.76).
 
 ## 1.0.0: programs that keep building
 
