@@ -288,6 +288,9 @@ each may carry new features as well as fixes.
   `wasserstein_distance`, `percentileofscore`, `binomtest`, `ranksums`, `combine_pvalues` and
   `false_discovery_control`, with SciPy's names and results
   ([reference](docs/reference/sample-measures.md), roadmap 3.23.9).
+- `signal` has `iirnotch` and `iirpeak`, filters that take out one tone or pass it alone, `iircomb`
+  for the tone and its overtones, and `group_delay`, how late a filter passes each frequency, with
+  SciPy's names and results ([reference](docs/reference/signal-filters.md#one-tone), roadmap 3.36.9).
 
 ## 1.0.0: programs that keep building
 
