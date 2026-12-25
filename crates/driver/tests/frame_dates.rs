@@ -350,3 +350,50 @@ error: `visits.when.dt.month` is a property, so a change to what it gives would 
 fn a_wrong_part_of_a_date_names_the_right_one() {
     assert_eq!(check_one(PARTS), NO_PARTS);
 }
+
+/// Calls after `.dt` with more arguments than the part takes, as pandas' `day_name(locale)`.
+const COUNTS: &str = r#"
+from datetime import datetime, timedelta
+
+
+def main() -> Raises[None, ValueError]:
+    days = Array([datetime(2026, 1, 2)])
+    print(days.dt.day_name("fr"), days.dt.normalize(1, 2), days.dt.strftime())
+    print((days - days).dt.total_seconds(1), days.dt.strftime("%Y", 3))
+"#;
+
+/// The diagnostics of [`COUNTS`].
+const WRONG_COUNTS: &str = r#"error: `day_name` takes 0 arguments, found 1
+ --> main.byn:6:11
+  |
+6 |     print(days.dt.day_name("fr"), days.dt.normalize(1, 2), days.dt.strftime())
+  |           ^^^^^^^^^^^^^^^^^^^^^^ too many arguments
+
+error: `normalize` takes 0 arguments, found 2
+ --> main.byn:6:35
+  |
+6 |     print(days.dt.day_name("fr"), days.dt.normalize(1, 2), days.dt.strftime())
+  |                                   ^^^^^^^^^^^^^^^^^^^^^^^ too many arguments
+
+error: `strftime` is missing the argument `date_format`
+ --> main.byn:6:60
+  |
+6 |     print(days.dt.day_name("fr"), days.dt.normalize(1, 2), days.dt.strftime())
+  |                                                            ^^^^^^^^^^^^^^^^^^ missing arguments
+
+error: `total_seconds` takes 0 arguments, found 1
+ --> main.byn:7:11
+  |
+7 |     print((days - days).dt.total_seconds(1), days.dt.strftime("%Y", 3))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ too many arguments
+
+error: `strftime` takes 1 argument, found 2
+ --> main.byn:7:46
+  |
+7 |     print((days - days).dt.total_seconds(1), days.dt.strftime("%Y", 3))
+  |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^ too many arguments"#;
+
+#[test]
+fn a_wrong_number_of_arguments_after_dt_is_reported() {
+    assert_eq!(check_one(COUNTS), WRONG_COUNTS);
+}

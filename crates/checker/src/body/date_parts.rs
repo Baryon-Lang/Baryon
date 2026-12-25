@@ -231,8 +231,8 @@ fn unbuilt_part(class: ColumnClass, name: &str) -> String {
                 .to_owned()
         }
         _ => "`.dt` has `year`, `month`, `day`, `hour`, `minute`, `second`, `weekday`, \
-              `dayofyear`, `quarter`, `day_name()`, `strftime(...)` and more; for anything else go through the \
-              dates, `[t.timestamp() for t in df.when]`"
+              `dayofyear`, `quarter`, `day_name()`, `strftime(...)` and more; for anything else \
+              go through the dates, `[t.timestamp() for t in df.when]`"
             .to_owned(),
     }
 }
