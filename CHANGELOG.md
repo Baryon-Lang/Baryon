@@ -206,6 +206,9 @@ each may carry new features as well as fixes.
 - **`cmath`**, Python's maths for complex numbers: `sqrt(-1)`, `exp`, `log`, `phase`, `polar`,
   `rect`, and the trigonometric and hyperbolic functions with their inverses
   ([`cmath`](docs/reference/python-modules.md#cmath), roadmap 1.7.152).
+- **`hex(n)`, `bin(n)` and `oct(n)`**, and **`int(text, base)`** for the bases 2 to 36 and 0, with
+  Python's answers and errors ([reference](docs/reference/built-in-functions.md#hex-bin-and-oct),
+  roadmap 1.7.154).
 
 ## 1.0.0: programs that keep building
 
