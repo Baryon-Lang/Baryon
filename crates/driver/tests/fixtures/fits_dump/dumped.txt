@@ -1,0 +1,46 @@
+ours.txt True
+table_1.txt True
+ours.cd True
+ours.h True
+again.fits True
+True 32 ColDefs(
+    name = 'target'; format = '8A'
+    name = 'flux'; format = 'E'; unit = 'Jy'
+    name = 'd'; format = 'D'; disp = 'F8.3'
+    name = 'n'; format = '4J'; dim = '(2,2)'
+    name = 'good'; format = 'L'
+    name = 'b'; format = 'B'
+    name = 'i'; format = 'I'; null = -1
+    name = 'k'; format = 'K'
+    name = 'c'; format = 'M'
+    name = 'q"x'; format = '4A'
+)
+"                    1" "                    7" "                 -128" "    0.333333333333333" "                    1-2j"
+" 18446744073709551615" "           4294967295" "                  127" "    -0.00000000000000" "-1.00000001504747e+30-1.00000000317108e-30j"
+v K ""               "km / s"         ""               ""               ""               9223372036854775808
+u J ""               ""               ""               0                ""               2147483648      
+s B ""               ""               ""               ""               ""               -128            
+third D ""               ""               ""               ""               ""               ""              
+c C ""               ""               ""               ""               ""               ""              
+
+
+ fitsdiff: 8.0.3
+ a: back.fits
+ b: unlike.fits
+ Maximum number of different data values to be reported: 10
+ Relative tolerance: 0.0, Absolute tolerance: 0.0
+
+Extension HDU 1:
+
+   Data contains differences:
+     Column third data differs in row 0:
+        a> 0.333333333333333
+        b> 0.3333333333333333
+         ?                  +
+     1 different table data element(s) found (10.00% different).
+
+File 'ours.txt' already exists.  File 'ours.cd' already exists.  If you mean to replace the file(s) then use the argument 'overwrite=True'.
+the HDU is an image and has no columns
+the column 'n' of the format 'J' cannot hold 'x'
+rows.txt, line 2: 1 values, where the columns of rows.cd take 2
+rows.cd, line 1: 2 words, where a column has 8: its name, format, display format, unit, shape, missing number, scale and zero, `""` for one it does not have

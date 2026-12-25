@@ -1,21 +1,34 @@
-//! The example photo editor (`docs/examples/photo_editor.byn`, roadmap 4.6.10.2, 4.6.10.5,
-//! 4.6.10.6, 4.6.10.9
-//! and 4.8.75), used by mouse and keyboard on a screen of the test's own, as `window.rs` makes one.
+//! The example photo editor (`docs/examples/photo_editor`, roadmap 4.6.10.2, 4.6.10.5,
+//! 4.6.10.6, 4.6.10.9, 4.8.75, 4.8.78, 4.8.79, 4.8.82 and 4.8.83), used by mouse and keyboard on
+//! a screen of the test's own, as `window.rs` makes one.
 
 use super::gui::{BACKGROUND, wait_for};
-use super::window::{Screen, build};
+use super::window::{Screen, build_files};
 use std::io;
 use std::process::Command;
 use std::time::Duration;
 
-/// The example's source.
-const EDITOR: &str = include_str!("../../../../docs/examples/photo_editor.byn");
+/// The example's files.
+pub(super) const EDITOR: &[(&str, &str)] = &[
+    (
+        "main.byn",
+        include_str!("../../../../docs/examples/photo_editor/main.byn"),
+    ),
+    (
+        "filters.byn",
+        include_str!("../../../../docs/examples/photo_editor/filters.byn"),
+    ),
+    (
+        "stand_in.byn",
+        include_str!("../../../../docs/examples/photo_editor/stand_in.byn"),
+    ),
+];
 
 /// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
 /// example editor goes on, draws no line to a corner, and holds no brush that no button holds.
 #[test]
 fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
-    let (directory, program) = build("gui-interrupted", EDITOR)?;
+    let (directory, program) = build_files("gui-interrupted", EDITOR)?;
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };
@@ -68,7 +81,7 @@ fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
 /// opens the file again.
 #[test]
 fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
-    let (directory, program) = build("gui-photo-editor", EDITOR)?;
+    let (directory, program) = build_files("gui-photo-editor", EDITOR)?;
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };
@@ -106,7 +119,7 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
 /// again, swaps two layers, and finds both of them in the file it saved.
 #[test]
 fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
-    let (directory, program) = build("gui-photo-layers", EDITOR)?;
+    let (directory, program) = build_files("gui-photo-layers", EDITOR)?;
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };
@@ -160,7 +173,7 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
 /// the palette and from the picture.
 #[test]
 fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
-    let (directory, program) = build("gui-photo-selected", EDITOR)?;
+    let (directory, program) = build_files("gui-photo-selected", EDITOR)?;
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };
@@ -189,7 +202,7 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
         // The palette's lower left corner is black. Fill, and take it back.
         ("mousemove 8 162 click 1", [yellow, sky, black]),
         (
-            "mousemove 118 22 click 1 mousemove 118 97 click 1",
+            "mousemove 118 22 click 1 mousemove 118 169 click 1",
             [black, sky, black],
         ),
         ("key ctrl+z", [yellow, sky, black]),
@@ -214,8 +227,8 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
         ("key ctrl+z", [yellow, sky, yellow]),
         // Nothing but the box is selected, and then all but the box: Clear takes the stroke there.
         (
-            "mousemove 118 22 click 1 mousemove 118 145 click 1 mousemove 118 22 click 1 \
-             mousemove 118 121 click 1",
+            "mousemove 118 22 click 1 mousemove 118 217 click 1 mousemove 118 22 click 1 \
+             mousemove 118 193 click 1",
             [yellow, sky, yellow],
         ),
         // A click ends the selection, so the brush paints everywhere again.
@@ -245,7 +258,7 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
 /// takes that back.
 #[test]
 fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
-    let (directory, program) = build("gui-photo-crop", EDITOR)?;
+    let (directory, program) = build_files("gui-photo-crop", EDITOR)?;
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };
@@ -262,7 +275,7 @@ fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
     let painted = wait_for(&screen, places, [yellow, [19, 30, 78]])?;
     // Select the stroke, and cut to it: what is left lies in the middle of the grey.
     screen.act("mousemove 100 341 click 1 mousemove 500 300 click 1")?;
-    screen.act("mousemove 118 22 click 1 mousemove 118 193 click 1")?;
+    screen.act("mousemove 118 22 click 1 mousemove 118 265 click 1")?;
     let cut = wait_for(&screen, [(500, 300), (620, 360)], [around, yellow])?;
     screen.act("key ctrl+z")?;
     let back = wait_for(&screen, places, painted)?;
@@ -271,5 +284,182 @@ fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
     assert_eq!(painted[0], yellow);
     assert_eq!(cut, [around, yellow]);
     assert_eq!(back, painted);
+    Ok(())
+}
+
+/// The example editor pulls a layer about, and one undo takes the whole pull back.
+#[test]
+fn the_example_photo_editor_moves_a_layer() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-move", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let places = [(500, 300), (500, 400)];
+    let yellow = [255, 208, 96];
+    screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
+    let painted = wait_for(&screen, places, [yellow, [19, 30, 78]])?;
+    // Up and over the upper edge, and then down: nothing of the stroke is lost on the way.
+    screen.act("mousemove 100 365 click 1 mousemove 500 300 mousedown 1 mousemove 500 20")?;
+    screen.act("sleep 0.2 mousemove 510 400 mouseup 1")?;
+    let moved = wait_for(&screen, [places[1], places[1]], [yellow; 2])?;
+    let left = screen.colors([places[0]])?;
+    screen.act("key ctrl+z")?;
+    let back = wait_for(&screen, places, painted)?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(painted[0], yellow);
+    assert_eq!(moved, [yellow; 2]);
+    assert_ne!(left[0], yellow);
+    assert_eq!(back, painted);
+    Ok(())
+}
+
+/// The example editor writes a text of a chosen size on a layer of its own where the button goes
+/// down, pulls it into place, and takes back first the pull and then the text.
+#[test]
+fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-write", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .env("LC_ALL", "C.UTF-8")
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // In the stem of the first letter, a T, before it is pulled and after.
+    let (first, second) = ((507, 340), (487, 390));
+    let yellow = [255, 208, 96];
+    let empty = screen.colors([first, second])?;
+    // The tool, and a size in place of 48.
+    screen.act("mousemove 100 389 click 1 mousemove 100 94 click 1")?;
+    screen.act("key End key BackSpace key BackSpace type 300")?;
+    screen.act("mousemove 450 200 mousedown 1")?;
+    let written = wait_for(&screen, [first, second], [yellow, empty[1]])?;
+    screen.act("mousemove 430 230 mouseup 1")?;
+    let pulled = wait_for(&screen, [first, second], [empty[0], yellow])?;
+    screen.act("key ctrl+z")?;
+    let back = wait_for(&screen, [first, second], written)?;
+    screen.act("key ctrl+z")?;
+    let gone = wait_for(&screen, [first, second], empty)?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(written, [yellow, empty[1]]);
+    assert_eq!(pulled, [empty[0], yellow]);
+    assert_eq!(back, written);
+    assert_eq!(gone, empty);
+    Ok(())
+}
+
+/// What is selected is cut, and pasted on a layer of its own, which is then pulled about.
+#[test]
+fn the_example_photo_editor_cuts_and_pastes() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-paste", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // On the stroke inside the box to be selected, beside it, and below the stroke.
+    let places = [(500, 300), (420, 300), (500, 360)];
+    let yellow = [255, 208, 96];
+    let night = screen.colors([places[0], places[2]])?;
+    screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
+    wait_for(&screen, [places[0]], [yellow])?;
+    // A tool's row in the list turns blue once it is chosen, and only then may the mouse draw.
+    let steps = [
+        // Select a box around the middle of the stroke, and cut it out.
+        (
+            269,
+            "mousemove 460 280 mousedown 1 mousemove 540 320 mouseup 1 key ctrl+x",
+            [night[0], yellow, night[1]],
+        ),
+        (269, "key ctrl+v", [yellow, yellow, night[1]]),
+        // Pull what was pasted down.
+        (
+            365,
+            "mousemove 500 300 mousedown 1 mousemove 500 360 mouseup 1",
+            [night[0], yellow, yellow],
+        ),
+        (
+            365,
+            "key ctrl+z key ctrl+z key ctrl+z",
+            [yellow, yellow, night[1]],
+        ),
+    ];
+    let blue = [38, 102, 204];
+    for (tool, action, expected) in steps {
+        screen.act(&format!("mousemove 60 {tool} click 1"))?;
+        assert_eq!(wait_for(&screen, [(240, tool)], [blue])?, [blue]);
+        screen.act(action)?;
+        let found = wait_for(&screen, places, expected)?;
+        assert_eq!(found, expected, "after {action}");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// A mask hides what was not selected of a layer. Painted black it hides more, and deleted it shows
+/// all of the layer again.
+#[test]
+fn the_example_photo_editor_paints_a_mask() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-mask", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // Two places on the stroke, the first inside the box to be selected.
+    let places = [(500, 300), (420, 300)];
+    let yellow = [255, 208, 96];
+    let night = screen.colors(places)?;
+    screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
+    assert_eq!(wait_for(&screen, places, [yellow; 2])?, [yellow; 2]);
+    let blue = [38, 102, 204];
+    screen.act("mousemove 60 269 click 1")?;
+    assert_eq!(wait_for(&screen, [(240, 269)], [blue])?, [blue]);
+    let steps = [
+        // Layer, Add mask.
+        (
+            "mousemove 460 280 mousedown 1 mousemove 540 320 mouseup 1 \
+             mousemove 204 22 click 1 mousemove 204 169 click 1",
+            [yellow, night[1]],
+        ),
+        // Edit, Clear, which hides what is selected.
+        (
+            "mousemove 118 22 click 1 mousemove 118 193 click 1",
+            [night[0], night[1]],
+        ),
+        ("key ctrl+z", [yellow, night[1]]),
+        // Layer, Delete mask.
+        (
+            "mousemove 204 22 click 1 mousemove 204 217 click 1",
+            [yellow; 2],
+        ),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        let found = wait_for(&screen, places, expected)?;
+        assert_eq!(found, expected, "after {action}");
+    }
+    running.kill()?;
+    running.wait()?;
     Ok(())
 }
