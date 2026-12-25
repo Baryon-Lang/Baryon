@@ -112,8 +112,8 @@ number, such as `-`, not at all. In a text field, the arrow keys, Home, End,
 Backspace and Delete do what they do elsewhere. Shift with a key that moves selects, as does pulling
 the mouse across the text, and Control with A selects all of it. Control with C, X and V copies,
 cuts and pastes, [also from and to other programs](window.md#the-clipboard); on a Mac, Command does.
-A paste becomes one line of at most 10,000 characters. In a list, the arrow keys, Home and End choose a
-row. They do so in a drop-down list too, and Space or Enter opens its rows and those of a menu; there
+A paste becomes one line of at most 10,000 characters. In a list, the arrow keys, Home and End
+choose a row. They do so in a drop-down list too, and Space or Enter opens its rows and those of a menu; there
 the arrow keys go to a row, Space or Enter chooses it, and Escape closes the rows.
 
 ### Controls with the same label
