@@ -1,6 +1,7 @@
 //! Array indices from world coordinate systems and back, what their axes are, and axes dropped and
-//! swapped (roadmap 4.2.18.70), and many points of a cube at once (4.2.18.73), against what `AstroPy` 8.0.3 prints for the headers of
-//! `tests/fixtures/wcs/`, the reference page's example and what is said of an axis there is not.
+//! swapped (roadmap 4.2.18.70), and many points of a cube at once (4.2.18.73), against what
+//! `AstroPy` 8.0.3 prints for the headers of `tests/fixtures/wcs/`, the reference page's example and
+//! what is said of an axis there is not.
 
 use super::examples::prints;
 use super::wcs::fixture_output;
