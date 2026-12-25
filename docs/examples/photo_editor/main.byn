@@ -94,6 +94,11 @@ def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
         editor.remove_mask(apply=deed == 6)
     elif deed == 8 and editor.mask() is not None:
         editor.select(editor.mask())
+    elif deed == 10 and editor.chosen > 0:
+        if editor.layers[editor.chosen - 1].visible and editor.layers[editor.chosen].visible:
+            editor.merge_down()
+    elif deed == 11:
+        editor.flatten()
 
 
 def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
@@ -195,7 +200,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
              "Crop to selection", "Turn left", "Turn right", "Mirror",
              "Upside down", "Half size", "Double size"]
     changes = ["New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
-               "Select by mask", "Scale and turn"]
+               "Select by mask", "Scale and turn", "Merge down", "Flatten"]
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
     while ui.frame():
         scale = ui.view.scale
