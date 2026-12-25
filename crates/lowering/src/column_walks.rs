@@ -8,6 +8,7 @@
 //! and the results put back into the frame's order.
 
 use crate::builder::Builder;
+use crate::group_functions::Parted;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -373,6 +374,14 @@ impl<'db> Builder<'db> {
         };
         if method == "transform" {
             let how = self.walk_given(node, 0, "func")?;
+            if let Some(returns) = self.transforming(how) {
+                let rows = Parted {
+                    order: rows.order,
+                    starts: rows.starts,
+                    count,
+                };
+                return self.transformed_by((values, element), (how, returns), &rows, node);
+            }
             let how = self.written_text(how);
             let how = crate::frame_groups::REDUCTIONS
                 .iter()
@@ -495,13 +504,18 @@ impl<'db> Builder<'db> {
     }
 
     /// A place that holds what a row of no group is given in a column of `element`s: NaN for
-    /// floats. A column of whole numbers has no such row, so its 0 is never read.
-    fn missing_value(&mut self, element: Type<'db>, node: NodeId) -> Place {
+    /// floats. A column of whole numbers or `bool`s has no such row, so its 0 is never read.
+    pub(crate) fn missing_value(&mut self, element: Type<'db>, node: NodeId) -> Place {
         let float = matches!(
             element.kind(self.db),
             TypeKind::Primitive(Primitive::Float(_))
         );
-        let value = if float {
+        let value = if matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool)) {
+            Constant {
+                ty: element,
+                value: ConstantValue::Bool(false),
+            }
+        } else if float {
             Constant {
                 ty: element,
                 value: ConstantValue::Float(f64::NAN.to_bits()),

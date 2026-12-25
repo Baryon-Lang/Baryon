@@ -239,15 +239,12 @@ const GROUPS: &Notes = &[
          `df.groupby(\"b\").agg(low=(\"a\", \"min\"), high=(\"a\", \"max\"))`",
     ),
     (
-        &[
-            "rolling",
-            "expanding",
-            "ewm",
-            "interpolate",
-            "nlargest",
-            "nsmallest",
-            "resample",
-        ],
+        &["rolling", "expanding", "ewm", "interpolate"],
+        "work on the values of each group by a function: \
+         `df.groupby(\"b\")[\"a\"].transform(lambda s: s.rolling(3).mean())`",
+    ),
+    (
+        &["nlargest", "nsmallest", "resample"],
         "not built for groups yet: loop over them, `for key, rows in df.groupby(\"b\"):`, and \
          work on a column of each, `rows[\"a\"].quantile(0.9)`",
     ),

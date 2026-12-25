@@ -394,6 +394,7 @@ mod frame_whole;
 mod frames;
 mod generators;
 mod generics;
+mod group_functions;
 mod h5by;
 mod h5by_deflate;
 mod h5by_writing;

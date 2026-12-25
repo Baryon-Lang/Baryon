@@ -183,6 +183,46 @@ After `df.groupby(keys)["column"]`, these give a column as long as the frame and
 A row whose key is missing is in no group and gets NaN. So after a key that may be missing, a float
 or a `T | None`, whole numbers come as `f64`.
 
+### A function of each group
+
+`transform` also takes a function, a `lambda` or the name of a `def`, for whatever has no name:
+
+```python
+def main() -> None:
+    sales = DataFrame({"shop": Array([1, 2, 1, 1, 2]), "sold": Array([3, 1, 2, 5, 4])})
+    sold = sales.groupby("shop")["sold"].transform(lambda s: s - s.mean())
+    print(sold)
+    print(sales.groupby("shop")["sold"].transform(lambda s: s.rolling(2).mean()))
+    print(sales[sales.groupby("shop")["sold"].transform(lambda s: s == s.max())])
+```
+
+This prints:
+
+```text
+[-0.33333333 -1.5        -1.33333333  1.66666667  1.5       ]
+[nan nan 2.5 3.5 2.5]
+   shop  sold
+0     1     5
+1     2     4
+```
+
+- **The function borrows an array**, the values of one group in the order of their rows, and is called
+  once for each group, in the order of the keys. It gives an array as long, whose elements go back to
+  those rows, or one value, which each row of the group gets: numbers or `bool`s. An array of another
+  length panics.
+- **Running windows inside groups** are written this way. `groupby(...)["a"].rolling(3)` itself is not
+  built: pandas gives its rows in the order of the groups, told apart by an index.
+- **`s` is an array**, so its `mean` and the other reductions are NumPy's, NaN when one value is NaN,
+  where pandas leaves NaN out: write `s.dropna().mean()`. `s.std()` and `s.var()` name `ddof`, as those
+  of a [column](dataframes.md) do.
+- **A column that may hold `None`** reaches the function as floats with NaN. After a key that may be
+  missing, the function gives floats, so that a row of no group can have NaN.
+- The function handles its own errors: one that can raise is refused.
+- **Cost:** one call and two small arrays for each group, and one copy of the column. A million rows
+  in 1,000 groups take 50 ms and in 100,000 groups 130, where pandas 3.1.2 takes 340 ms and 28 s.
+
+### The best rows of each group
+
 The chosen column holds numbers. For the rows with the largest value of each group, sort and take
 the first rows, or keep the rows by their rank:
 
@@ -225,5 +265,5 @@ pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `ewm(span=20).mean()` 8 
 - `cumsum()` inside groups after an infinity stays that infinity; pandas gives NaN.
 - `median()` and `quantile(q)` that fall on or between infinities can be an infinity where pandas
   gives NaN.
-- `rolling` with `win_type`, `on` or `closed`, `rank(na_option=...)`, `interpolate` by a
-  curve, and `shift` of a column of text are not built.
+- `rolling` with `win_type`, `on` or `closed`, `rank(na_option=...)`, and `interpolate` by a
+  curve are not built.

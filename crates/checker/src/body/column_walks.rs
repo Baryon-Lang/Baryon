@@ -268,6 +268,15 @@ impl<'db> Body<'db> {
             let hint = "choose another column: every row of a group has the same key";
             return Some(self.lowerer.error(node, &message, "a key", Some(hint)));
         }
+        if name == "transform"
+            && let Some(element) = self.transformed_by(&column, loose, arguments)
+        {
+            if relations::is_unknown(self.db, element) {
+                return Some(element);
+            }
+            self.walk_recorded(node, "DataFrame.group_transform", frame);
+            return Some(self.line_of(element));
+        }
         let taken: &[Taken] = match name.as_str() {
             "transform" => &[("func", Takes::Word(&REDUCTIONS), true)],
             "cumsum" | "cumprod" => &[],

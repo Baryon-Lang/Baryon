@@ -437,7 +437,7 @@ error: `rolling` of the groups of a `DataFrame` is not built yet
   |
 3 |     print(df.groupby("b").apply(len), df.groupby("b")["a"].rolling(3).mean())
   |                                                            ^^^^^^^ not a reduction
-  = note: not built for groups yet: loop over them, `for key, rows in df.groupby("b"):`, and work on a column of each, `rows["a"].quantile(0.9)`
+  = note: work on the values of each group by a function: `df.groupby("b")["a"].transform(lambda s: s.rolling(3).mean())`
 
 error: a reduction of `agg` is written as a string literal
  --> main.byn:4:37

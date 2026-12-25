@@ -1593,6 +1593,12 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   of a million rows in 1,000 groups takes 9 ms on four cores, where pandas 3.1.2 takes 76
   ([Reductions as methods](docs/reference/dataframe-operations.md#reductions-as-methods), roadmap
   3.13.61).
+- `df.groupby("shop")["sold"].transform(lambda s: s - s.mean())`: a function worked out for the values
+  of each group, which gives an array as long or one value. Running windows inside groups are
+  `transform(lambda s: s.rolling(3).mean())`. A million rows in 100,000 groups take 0.13 s, where
+  pandas 3.1.2 takes 28
+  ([A function of each group](docs/reference/column-methods.md#a-function-of-each-group), roadmap
+  3.13.69).
 - `shift` of a column of text, and `ffill` and `bfill` of one that may hold `None`:
   `df["day"].shift(1)` ([Missing values](docs/reference/column-methods.md#missing-values), roadmap
   3.13.67).

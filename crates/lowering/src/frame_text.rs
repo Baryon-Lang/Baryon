@@ -491,6 +491,7 @@ impl<'db> Builder<'db> {
             "frame_missing",
             "frame_numbers",
             "frame_outer",
+            "frame_group_parts",
             "frame_maps",
             "frame_masks",
             "frame_order",
