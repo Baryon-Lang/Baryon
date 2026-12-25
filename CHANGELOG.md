@@ -17,6 +17,8 @@ each may carry new features as well as fixes.
   `glob.glob(pattern, root_dir=folder)`**, as in Python
   ([Paths and directories](docs/reference/files-and-processes.md#paths-and-directories), roadmap
   1.7.160).
+- **`path.open(mode)`** on a `Path`, for `open(path, mode)`: `with path.open("w") as out:`
+  ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.164).
 
 ## 1.0.0: programs that keep building
 

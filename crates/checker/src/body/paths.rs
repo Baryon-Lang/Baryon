@@ -5,8 +5,8 @@
 //! the path's text. What it does is built into the compiler, so it is checked here rather than
 //! against declared signatures: `Path(text)`, `path / other`, the parts `name`, `stem`, `suffix`
 //! and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`,
-//! `read_text` and `write_text`. Everything that takes a path takes a `str` or a `Path`, as in Python
-//! ([`Body::path_like`]), and everything that can fail has the type `Raises[T, OSError]`.
+//! `open`, `read_text` and `write_text`. Everything that takes a path takes a `str` or a `Path`, as
+//! in Python ([`Body::path_like`]), and everything that can fail has the type `Raises[T, OSError]`.
 
 use super::Body;
 use super::calls::Arguments;
@@ -17,13 +17,14 @@ use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 /// What a `Path` has, for the hint of an error about something it does not have.
 const HAS: &str = "a `Path` has `name`, `stem`, `suffix`, `parent`, `parts`, `parents` and \
                    `suffixes`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, \
-                   `rglob`, `walk`, `mkdir`, `rmdir`, `read_text`, `write_text`, `read_bytes`, \
-                   `write_bytes`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `match`, \
-                   `relative_to`, `is_relative_to`, `is_absolute`, `absolute`, `expanduser`, \
-                   `as_posix`, `rename`, `replace`, `unlink`, `touch` and `copy` (decision 0036)";
+                   `rglob`, `walk`, `mkdir`, `rmdir`, `open`, `read_text`, `write_text`, \
+                   `read_bytes`, `write_bytes`, `with_name`, `with_stem`, `with_suffix`, \
+                   `joinpath`, `match`, `relative_to`, `is_relative_to`, `is_absolute`, \
+                   `absolute`, `expanduser`, `as_posix`, `rename`, `replace`, `unlink`, `touch` \
+                   and `copy` (decision 0036)";
 
 /// The methods of a `Path`, which are called: `path.exists()`.
-const METHODS: [&str; 9] = [
+const METHODS: [&str; 10] = [
     "copy",
     "exists",
     "glob",
@@ -31,6 +32,7 @@ const METHODS: [&str; 9] = [
     "is_dir",
     "iterdir",
     "mkdir",
+    "open",
     "read_text",
     "write_text",
 ];
@@ -258,6 +260,9 @@ impl<'db> Body<'db> {
         }
         if method == "mkdir" {
             return Some(self.path_mkdir(node, value, arguments));
+        }
+        if method == "open" {
+            return Some(self.path_open(node, value, arguments));
         }
         let str = Type::new(self.db, TypeKind::Str);
         // `read_text` and `write_text` take `encoding="utf-8"`, as `open` does.

@@ -141,7 +141,7 @@ and one that leaves `main` is printed in Python's form,
 
 ## Text files
 
-`open(path, mode)` opens a text file and returns a `File`. The mode is written out as a literal:
+`open(path, mode)`, or `path.open(mode)` on a `Path`, opens a text file and returns a `File`. The mode is written out as a literal:
 
 | Mode | Opens the file to | When the file exists | When it does not |
 | --- | --- | --- | --- |
@@ -354,6 +354,7 @@ prints `runs/2026/step_3.csv step_3.csv step_3 .csv runs/2026`, then `-1.5`.
 | `path.touch()`, `path.touch(exist_ok=False)` | makes an empty file; `exist_ok=False` refuses one that is there |
 | `path.mkdir()`, `path.mkdir(parents=True, exist_ok=True)` | makes the directory; `parents` also makes every missing one above it, and `exist_ok` accepts a directory that is there |
 | `path.rmdir()` | removes the directory, which must be empty |
+| `path.open()`, `path.open(mode)` | the [`File`](#text-files) that `open(path, mode)` gives, with the same modes, `encoding=` and `newline=`: `with path.open("w") as out:` |
 | `path.read_text()` | the file's text, a `str` |
 | `path.write_text(text)` | the number of characters written; the file is made or emptied first |
 | `path.read_bytes()`, `path.write_bytes(data)` | the whole file as an `Array[u8, 1]`, which stands where Python has `bytes`; the number of bytes written |
