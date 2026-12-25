@@ -1,6 +1,6 @@
 //! The example photo editor (`docs/examples/photo_editor`, roadmap 4.6.10.2, 4.6.10.5,
-//! 4.6.10.6, 4.6.10.9, 4.8.75, 4.8.78, 4.8.79 and 4.8.82), used by mouse and keyboard on a screen
-//! of the test's own, as `window.rs` makes one.
+//! 4.6.10.6, 4.6.10.9, 4.8.75, 4.8.78, 4.8.79, 4.8.82 and 4.8.83), used by mouse and keyboard on
+//! a screen of the test's own, as `window.rs` makes one.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::window::{Screen, build_files};
@@ -403,6 +403,58 @@ fn the_example_photo_editor_cuts_and_pastes() -> io::Result<()> {
     for (tool, action, expected) in steps {
         screen.act(&format!("mousemove 60 {tool} click 1"))?;
         assert_eq!(wait_for(&screen, [(240, tool)], [blue])?, [blue]);
+        screen.act(action)?;
+        let found = wait_for(&screen, places, expected)?;
+        assert_eq!(found, expected, "after {action}");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// A mask hides what was not selected of a layer. Painted black it hides more, and deleted it shows
+/// all of the layer again.
+#[test]
+fn the_example_photo_editor_paints_a_mask() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-mask", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // Two places on the stroke, the first inside the box to be selected.
+    let places = [(500, 300), (420, 300)];
+    let yellow = [255, 208, 96];
+    let night = screen.colors(places)?;
+    screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
+    assert_eq!(wait_for(&screen, places, [yellow; 2])?, [yellow; 2]);
+    let blue = [38, 102, 204];
+    screen.act("mousemove 60 269 click 1")?;
+    assert_eq!(wait_for(&screen, [(240, 269)], [blue])?, [blue]);
+    let steps = [
+        // Layer, Add mask.
+        (
+            "mousemove 460 280 mousedown 1 mousemove 540 320 mouseup 1 \
+             mousemove 204 22 click 1 mousemove 204 169 click 1",
+            [yellow, night[1]],
+        ),
+        // Edit, Clear, which hides what is selected.
+        (
+            "mousemove 118 22 click 1 mousemove 118 193 click 1",
+            [night[0], night[1]],
+        ),
+        ("key ctrl+z", [yellow, night[1]]),
+        // Layer, Delete mask.
+        (
+            "mousemove 204 22 click 1 mousemove 204 217 click 1",
+            [yellow; 2],
+        ),
+    ];
+    for (action, expected) in steps {
         screen.act(action)?;
         let found = wait_for(&screen, places, expected)?;
         assert_eq!(found, expected, "after {action}");
