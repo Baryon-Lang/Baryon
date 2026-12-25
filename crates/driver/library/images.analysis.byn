@@ -36,6 +36,8 @@ from images_analysis_background import rolling_ball as rolling_ball
 from images_analysis_blobs import blob_dog as blob_dog
 from images_analysis_blobs import blob_doh as blob_doh
 from images_analysis_blobs import blob_log as blob_log
+from images_analysis_blocks import downscale_local_mean as downscale_local_mean
+from images_analysis_blocks import integral_image as integral_image
 from images_analysis_colors import label2rgb as label2rgb
 from images_analysis_colors import mark_boundaries as mark_boundaries
 from images_analysis_contours import find_contours as find_contours
@@ -52,6 +54,10 @@ from images_analysis_edges import prewitt as prewitt
 from images_analysis_edges import roberts as roberts
 from images_analysis_edges import scharr as scharr
 from images_analysis_edges import sobel as sobel
+from images_analysis_extrema import h_maxima as h_maxima
+from images_analysis_extrema import h_minima as h_minima
+from images_analysis_extrema import local_maxima as local_maxima
+from images_analysis_extrema import local_minima as local_minima
 from images_analysis_fits import CircleModel as CircleModel
 from images_analysis_fits import LineModelND as LineModelND
 from images_analysis_fits import RansacModelProtocol as RansacModelProtocol
