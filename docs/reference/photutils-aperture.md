@@ -318,7 +318,8 @@ its NaN centre pixel, and the second aperture runs off the image's right edge.
 `decode_aperture_flags(flags)` names the bits of one flag value, lowest first, or of each value
 of a list or an `Array[int, 1]`, and raises `ValueError` for a negative value. The other bits of
 Photutils' flag table, 512 to 16384, belong to
-[`ApertureStats`](photutils-aperture-stats.md); it names them too.
+[`ApertureStats`](photutils-aperture-stats.md); it names them too. With `return_bit_values=True` it
+gives the bits as numbers: `decode_aperture_flags(10, return_bit_values=True)` is `[2, 8]`.
 
 ### Images that carry their own mask and errors
 
@@ -494,7 +495,8 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `AperturePhotometry(..., segmentation_image=segm, labels=labels, mask_method="mask")` | The same, with `labels` a `list[int]` | `labels` is always a list, even for one position; `.segmentation_image` and `.labels` are not kept on the result |
 | `AperturePhotometry(data, [a1, a2])` | The same; a list of different shapes is declared `list[AnyPixelAperture]` | None: the same shape of result, to the bit |
 | `AperturePhotometry(..., n_threads=4)` | Nothing to pass | Every core is used, with the same bits |
-| `decode_aperture_flags(flags, return_bit_values=True)` | Coming | Test the bits with `&` |
+| `decode_aperture_flags(flags, return_bit_values=True)` | The same | `return_bit_values` is written out as `True` or `False`, since the type of the result depends on it |
+| `phot.decode_flags(return_bit_values=True)` | `decode_aperture_flags(phot.flags, return_bit_values=True)` | A list for each aperture, not a `dict` |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.

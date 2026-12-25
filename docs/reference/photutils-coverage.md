@@ -282,7 +282,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `SourceGroups` | Mapped | [`SourceGroups`](photutils-psf-photometry.md#stars-that-overlap) |
 | `UNIT_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
 | `ZERO_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
-| `decode_psf_flags` | Mapped | [`decode_psf_flags`](photutils-psf-photometry.md#the-table); no `return_bit_values` |
+| `decode_psf_flags` | Mapped | [`decode_psf_flags`](photutils-psf-photometry.md#the-table); `return_bit_values` is written out as `True` or `False` |
 | `extract_stars` | Mapped | [`extract_stars`](photutils-epsf.md#choosing-the-stars); places in a `PSFInitParams` or a `SkyCoord` |
 | `fit_2dgaussian` | Mapped | [`fit_2dgaussian`](photutils-psf-photometry.md#one-star-or-its-width) |
 | `fit_fwhm` | Mapped | [`fit_fwhm`](photutils-psf-photometry.md#one-star-or-its-width) |
@@ -317,7 +317,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; 3.2.0's `centroid=`, `aperture_mask_method=`, `segment_flux_area` and error covariances, not its adaptive moments; `catalog[...]`, `select_label` and `select_labels`; per-source apertures as lists, a Kron one always an ellipse; other columns than `to_table()`'s go in [a `DataFrame` that names them](photutils-catalog.md#choosing-the-tables-columns); `detection_catalog` as Photutils |
 | `SourceFinder` | Mapped | [`SourceFinder`](photutils-segmentation.md#detecting-and-deblending-in-one-call); one thread |
 | `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; the result carries Photutils' [deblending record](photutils-segmentation.md#the-deblending-record) |
-| `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog); names only, no `return_bit_values` |
+| `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog) |
 | `detect_sources` | Mapped | [`detect_sources`](photutils-segmentation.md#detecting-sources); images only |
 | `detect_threshold` | Mapped | [`detect_threshold`](photutils-segmentation.md#detecting-sources); background and error both numbers or both images |
 | `make_2dgaussian_kernel` | Mapped | [`make_2dgaussian_kernel`](photutils-segmentation.md#detecting-and-deblending-in-one-call) |
