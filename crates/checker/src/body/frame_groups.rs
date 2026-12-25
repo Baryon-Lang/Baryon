@@ -245,8 +245,8 @@ impl<'db> Body<'db> {
     }
 
     /// The element type of the column one argument of `agg` gives, `value` being
-    /// `("column", "reduction")` on a frame of type `base` grouped by `keys`. `None` after an
-    /// error.
+    /// `("column", "reduction")`, or a column and a function of the program (roadmap 3.13.77), on a
+    /// frame of type `base` grouped by `keys`. `None` after an error.
     fn group_reduction(
         &mut self,
         value: NodeId,
@@ -265,6 +265,17 @@ impl<'db> Body<'db> {
             return None;
         };
         let name = self.column_name(column, base);
+        let function = Arguments {
+            positional: vec![how],
+            keywords: Vec::new(),
+        };
+        if self.transforming(&function).is_some() {
+            let Some(name) = name else {
+                self.untyped(&function);
+                return None;
+            };
+            return self.function_element((value, "agg"), (base, keys), &(name, column), &function);
+        }
         let how = self.agg_reduction(how)?;
         let name = name?;
         if keys.contains(&name) {
