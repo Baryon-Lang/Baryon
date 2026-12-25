@@ -51,7 +51,7 @@ from fft import fft, fft2, fftshift, ifft, rfft2
 
 
 def main():
-    case = sys.argv[1]
+    case = sys.argv[1].copy()
     a = Array([[1.0, 2.0], [3.0, 4.0]])
     if case == "vector":
         print(fft(a[0, :], axis=1))
