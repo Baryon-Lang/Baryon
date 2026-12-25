@@ -53,6 +53,10 @@ fn stacks_of_layers_match_gimp() -> io::Result<()> {
                 include_str!("../../library/images_tables.byn"),
             ),
             (
+                "images_texts.byn",
+                include_str!("../../library/images_texts.byn"),
+            ),
+            (
                 "images_blend.byn",
                 include_str!("../../library/images_blend.byn"),
             ),
