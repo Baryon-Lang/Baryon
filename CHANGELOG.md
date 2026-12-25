@@ -2006,6 +2006,12 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   `Plummer1D`, `Drude1D`, `Hermite1D`, `RickerWavelet1D`, `RickerWavelet2D`, `Lorentz2D`, `Disk2D`,
   `Ring2D`, `TrapezoidDisk2D`, `Ellipse2D` and `GeneralSersic2D`
   ([Models](docs/reference/astrobaryon-modeling.md#what-it-holds)).
+- **Splines and halos** in `astrobaryon.modeling`: `Spline1D` with `SplineInterpolateFitter`,
+  `SplineSmoothingFitter`, `SplineExactKnotsFitter` and `SplineSplrepFitter`, to the last bit of
+  AstroPy's ([Splines](docs/reference/astrobaryon-modeling.md#splines)); `NFW`, the density and the
+  rotation curve of a dark matter halo
+  ([Halos](docs/reference/astrobaryon-modeling.md#halos-of-dark-matter)); `SLSQPLSQFitter`; and
+  `ellipse_extent` and `poly_map_domain` in `astrobaryon.modeling.utils` (roadmap 4.2.7.9).
 - `astrobaryon.modeling.fitting` gains `SimplexLSQFitter` and `FittingWithOutlierRemoval`, which
   drops the points far from a fit and fits again
   ([Fitting](docs/reference/astrobaryon-fitting.md#dropping-outliers), roadmap 4.2.7.8).

@@ -402,7 +402,7 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `Moffat1D` | Mapped | [`Moffat1D`](astrobaryon-modeling.md) |
 | `Moffat2D` | Mapped | [`Moffat2D`](astrobaryon-modeling.md) |
 | `Multiply` | Mapped | [`Multiply`](astrobaryon-modeling.md) |
-| `NFW` | Coming | Roadmap 4.2.7, with parameters that have units |
+| `NFW` | Mapped | [`NFW`](astrobaryon-modeling.md#halos-of-dark-matter) |
 | `Optimization` | Not provided | A base class: Baryon has no class inheritance, so each fitter runs its own search |
 | `OrthoPolynomialBase` | Not provided | A base class: Baryon has no class inheritance, so each series is its own struct |
 | `Parameter` | Mapped | [`Parameter`](astrobaryon-modeling.md) |
@@ -427,8 +427,8 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `Rotation2D` | Coming | Roadmap 4.2.7.7, with models of several values |
 | `RotationSequence3D` | Coming | Roadmap 4.2.7.7, with models of several values |
 | `SIP` | Coming | Roadmap 4.2.7.7, with models of several values |
-| `SLSQP` | Not provided | The search inside `SLSQPLSQFitter`, not called by itself |
-| `SLSQPLSQFitter` | Coming | Roadmap 4.2.7; `TRFLSQFitter` fits the same models meanwhile |
+| `SLSQP` | Not provided | The search inside [`SLSQPLSQFitter`](astrobaryon-fitting.md#sequential-least-squares); `optimize.minimize` with `method="SLSQP"` runs it on any function |
+| `SLSQPLSQFitter` | Mapped | [`SLSQPLSQFitter`](astrobaryon-fitting.md#sequential-least-squares) |
 | `Scale` | Mapped | [`Scale`](astrobaryon-modeling.md) |
 | `Schechter1D` | Mapped | [`Schechter1D`](astrobaryon-modeling.md) |
 | `Sersic1D` | Mapped | [`Sersic1D`](astrobaryon-modeling.md) |
@@ -440,11 +440,11 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `Sky2PixProjection` | Coming | Roadmap 4.2.7: projections as models, which give two values; [`WCS`](astrobaryon-wcs.md) projects meanwhile |
 | `SmoothlyBrokenPowerLaw1D` | Mapped | [`SmoothlyBrokenPowerLaw1D`](astrobaryon-modeling.md) |
 | `SphericalRotationSequence` | Coming | Roadmap 4.2.7.7, with models of several values |
-| `Spline1D` | Coming | Roadmap 4.2.7; SciPy's splines are in [`interpolate`](interpolation.md) meanwhile |
-| `SplineExactKnotsFitter` | Coming | Roadmap 4.2.7; SciPy's splines are in [`interpolate`](interpolation.md) meanwhile |
-| `SplineInterpolateFitter` | Coming | Roadmap 4.2.7; SciPy's splines are in [`interpolate`](interpolation.md) meanwhile |
-| `SplineSmoothingFitter` | Coming | Roadmap 4.2.7; SciPy's splines are in [`interpolate`](interpolation.md) meanwhile |
-| `SplineSplrepFitter` | Coming | Roadmap 4.2.7; SciPy's splines are in [`interpolate`](interpolation.md) meanwhile |
+| `Spline1D` | Mapped | [`Spline1D`](astrobaryon-modeling.md#splines) |
+| `SplineExactKnotsFitter` | Mapped | [`SplineExactKnotsFitter`](astrobaryon-modeling.md#splines) |
+| `SplineInterpolateFitter` | Mapped | [`SplineInterpolateFitter`](astrobaryon-modeling.md#splines) |
+| `SplineSmoothingFitter` | Mapped | [`SplineSmoothingFitter`](astrobaryon-modeling.md#splines) |
+| `SplineSplrepFitter` | Mapped | [`SplineSplrepFitter`](astrobaryon-modeling.md#splines) |
 | `TRFLSQFitter` | Mapped | [`TRFLSQFitter`](astrobaryon-fitting.md) |
 | `Tabular1D` | Mapped | [`Tabular1D`](astrobaryon-modeling.md#tables-as-models) |
 | `Tabular2D` | Mapped | [`Tabular2D`](astrobaryon-modeling.md#tables-as-models) |
@@ -458,7 +458,7 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `bind_compound_bounding_box` | Not provided | As `ModelBoundingBox` |
 | `compose_models_with_units` | Not provided | Parameters hold plain numbers, so models compose without units |
 | `custom_model` | Not provided | A model of your own is [a struct with a fitting trait](astrobaryon-fitting.md#a-model-of-your-own) |
-| `ellipse_extent` | Coming | Roadmap 4.2.7 |
+| `ellipse_extent` | Mapped | [`ellipse_extent`](astrobaryon-modeling.md#two-helpers) |
 | `fix_inputs` | Mapped | [`fix_inputs`](astrobaryon-modeling.md) |
 | `is_separable` | Coming | Roadmap 4.2.7.7, with models of several values |
 | `leastsquare` | Not provided | The sum a fitter makes small; `((model(x) - y) ** 2).sum()` is that sum |
@@ -466,7 +466,7 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `leastsquare_2d` | Not provided | As `leastsquare` |
 | `leastsquare_3d` | Not provided | As `leastsquare` |
 | `parallel_fit_dask` | Not provided | Dask: fit each model in a [`prange`](parallel-loops.md) loop |
-| `poly_map_domain` | Coming | Roadmap 4.2.7 |
+| `poly_map_domain` | Mapped | [`poly_map_domain`](astrobaryon-modeling.md#two-helpers) |
 | `projcodes` | Coming | Roadmap 4.2.7: projections as models, which give two values; [`WCS`](astrobaryon-wcs.md) projects meanwhile |
 | `separability_matrix` | Coming | Roadmap 4.2.7.7, with models of several values |
 | `tabular_model` | Not provided | It makes a class while the program runs; [`Tabular1D` and `Tabular2D`](astrobaryon-modeling.md#tables-as-models) are there from the start |

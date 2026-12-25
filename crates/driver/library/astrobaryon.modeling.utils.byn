@@ -1,0 +1,51 @@
+"""The `astrobaryon.modeling.utils` module: two helpers of `astropy.modeling.utils` (roadmap
+4.2.7.9), the box around a turned ellipse and the map a polynomial's domain goes through.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from math import atan2, cos, sin, tan
+
+
+def ellipse_extent(a: f64, b: f64, theta: f64) -> Array[f64, 1]:
+    """Half the width and half the height of the box around an ellipse with the semi-axes `a` and
+    `b`, its first turned `theta` radians counterclockwise from x, as AstroPy's
+    `ellipse_extent`: the limits of an image that holds an `Ellipse2D` or a `Disk2D`.
+
+    ```
+    from astrobaryon.modeling.utils import ellipse_extent
+    from math import pi
+
+    dx, dy = ellipse_extent(30.0, 10.0, pi / 4.0)
+    print(f"{dx:.3f} {dy:.3f}")
+    ```
+    """
+    across = atan2(-b * tan(theta), a)
+    dx = a * cos(across) * cos(theta) - b * sin(across) * sin(theta)
+    up = atan2(b, a * tan(theta))
+    dy = b * sin(up) * cos(theta) + a * cos(up) * sin(theta)
+    return Array([abs(dx), abs(dy)])
+
+
+def ellipse_extent(a: f64, b: f64, theta: Quantity[u.rad]) -> Array[f64, 1]:
+    """`ellipse_extent` with `theta` as an angle in any unit."""
+    return ellipse_extent(a, b, theta.value)
+
+
+def poly_map_domain(
+    oldx: Array[f64, 1], domain: tuple[f64, f64], window: tuple[f64, f64],
+) -> Array[f64, 1]:
+    """`oldx` shifted and scaled so that `domain` becomes `window`, as AstroPy's
+    `poly_map_domain`: what `Chebyshev1D` and `Legendre1D` do to their input.
+
+    ```
+    from astrobaryon.modeling.utils import poly_map_domain
+
+    print(poly_map_domain(Array([0.0, 5.0, 10.0]), (0.0, 10.0), (-1.0, 1.0)))
+    ```
+    """
+    scale = (window[1] - window[0]) / (domain[1] - domain[0])
+    offset = (window[0] * domain[1] - window[1] * domain[0]) / (domain[1] - domain[0])
+    return offset + scale * oldx
