@@ -314,11 +314,14 @@ impl<'db> Lowerer<'db> {
     }
 }
 
-/// Whether `ty` is what a quantity's values may be: `f64`, `f32`, or an array of either.
+/// Whether `ty` is what a quantity's values may be: `f64`, `f32`, or an array of either, in the
+/// host's memory or a GPU's.
 pub(crate) fn holds_floats<'db>(db: &'db dyn types::TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
         TypeKind::Primitive(Primitive::Float(_)) => true,
-        TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. } => {
+        TypeKind::Array { element, .. }
+        | TypeKind::Fixed { element, .. }
+        | TypeKind::DeviceArray { element, .. } => {
             matches!(element.kind(db), TypeKind::Primitive(Primitive::Float(_)))
         }
         _ => false,

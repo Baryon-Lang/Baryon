@@ -26,11 +26,11 @@ impl<'db> Body<'db> {
         if let Some(result) = self.struct_binary(node, operator, sides.0, sides.1) {
             return result;
         }
-        if let Some(result) = self.unit_binary(node, operator, sides.0, sides.1) {
-            return result;
-        }
         if self.is_device_array(left_type) || self.is_device_array(right_type) {
             return self.not_on_host(node, &format!("`{}`", operator.symbol()));
+        }
+        if let Some(result) = self.unit_binary(node, operator, sides.0, sides.1) {
+            return result;
         }
         if let Some(refused) = self.frame_operator(node, operator.symbol(), left_type, right_type) {
             return refused;
@@ -204,11 +204,11 @@ impl<'db> Body<'db> {
         if let Some(result) = self.struct_unary(node, operator, operand) {
             return result;
         }
-        if let Some(result) = self.unit_unary(node, operator, operand) {
-            return result;
-        }
         if self.is_device_array(operand) && operator != Operator::Not {
             return self.not_on_host(node, &format!("`{}`", operator.symbol()));
+        }
+        if let Some(result) = self.unit_unary(node, operator, operand) {
+            return result;
         }
         if self.is_text_array(operand) {
             return self.text_array_unbuilt(node, &format!("`{}`", operator.symbol()));

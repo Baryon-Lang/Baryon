@@ -45,6 +45,9 @@ impl<'db> Body<'db> {
         if let Some(list) = self.list_made(name, arguments, &mut types) {
             return list;
         }
+        if let Some(refused) = self.device_builtin(name, &all, &types) {
+            return refused;
+        }
         if let Some(unbuilt) = self.array_builtin_unbuilt(name, &all, &types) {
             return unbuilt;
         }

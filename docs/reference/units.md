@@ -309,7 +309,8 @@ and a list, tuple or dictionary of `T` inside a generic function, `print(values)
 An array with a unit is written in a parallel loop as a plain array is, `total[i] = apart[i]` in
 `for i in prange(n)`, converted to the array's unit ([rules](parallel-loops.md)). A quantity is a
 reduction there as a number is, `total += mass * g * height`, and a loop [on a
-GPU](gpu.md#numbers-with-units) computes with units too.
+GPU](gpu.md#numbers-with-units) computes with units too, over arrays that
+keep theirs there.
 
 A quantity given for a type parameter prints with its unit: `print(x)` and `f"{x}"` with `x: T`
 in a generic function write `2.0 km` when the call gives a `Quantity[u.km]`. Each unit makes an

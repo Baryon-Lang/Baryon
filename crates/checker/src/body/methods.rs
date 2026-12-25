@@ -33,7 +33,7 @@ impl<'db> Body<'db> {
 
     /// `value.method(arguments)` when `value`, of type `base`, is of a class of the standard
     /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, `set`
-    /// and `pop`, or a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
+    /// and `pop`, or a `NetCDF` or HDF5 file's. `None` for any other call.
     fn library_class_method(
         &mut self,
         node: NodeId,
@@ -54,7 +54,6 @@ impl<'db> Body<'db> {
             return Some(result);
         }
         self.float_bits_method(node, (value, base), callee, arguments)
-            .or_else(|| self.device_method(node, (value, base), callee, arguments))
             .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))
             .or_else(|| self.h5by_method(node, (value, base), callee, arguments))
     }
@@ -91,7 +90,8 @@ impl<'db> Body<'db> {
         }
         let converted = self.standing_quantity(function, (value, base), &callee);
         if let Some(result) = self
-            .quantity_to(node, converted, &callee, arguments)
+            .device_method(node, (value, base), &callee, arguments)
+            .or_else(|| self.quantity_to(node, converted, &callee, arguments))
             .or_else(|| self.quantity_or_column(node, (value, base), &callee, arguments))
         {
             return result;

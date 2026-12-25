@@ -12,6 +12,8 @@ each may carry new features as well as fixes.
 - Loops on a GPU compute with units: a quantity can be a variable, an argument, a struct's field
   or a reduction there, with the same result as on the processor
   ([Numbers with units](docs/reference/gpu.md#numbers-with-units)).
+- An array with a unit keeps it on a GPU: `gpu.to_device(distances)` gives a
+  `Quantity[DeviceArray[f64, 1], u.km]`, and `to_host()` gives the array back in kilometres.
 - `total += e` in a `prange` or `simd` loop works when `total` has a unit, and so do `-=`, `*=`,
   `min` and `max`. Each was a compile error that said it was not a reduction.
 - `z += e` and `z -= e` in a `prange` loop work when `z` is a complex number, on the processor and

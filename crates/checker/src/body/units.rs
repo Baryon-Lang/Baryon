@@ -322,6 +322,10 @@ impl<'db> Body<'db> {
             self.different_kinds(node, unit, target);
             return false;
         };
+        if factor.to_bits() != 1.0_f64.to_bits() && self.is_device_array(from.1) {
+            self.other_device_unit(node);
+            return false;
+        }
         // A value that already has a step from this check, such as `a.to(u.km)` given where
         // metres are named, keeps what it reads and multiplies the two factors, so it is still
         // read once (roadmap 1.9.452).

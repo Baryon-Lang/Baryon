@@ -48,7 +48,7 @@ impl<'db> Body<'db> {
             Some((value, unit))
                 if matches!(
                     value.kind(self.db),
-                    TypeKind::Array { .. } | TypeKind::Fixed { .. }
+                    TypeKind::Array { .. } | TypeKind::Fixed { .. } | TypeKind::DeviceArray { .. }
                 ) =>
             {
                 (value, Some(unit))
@@ -275,6 +275,7 @@ impl<'db> Body<'db> {
     ) -> Option<Type<'db>> {
         let (number, unit) = self.quantity_parts(value.1)?;
         match name {
+            "value" if self.is_device_array(value.1) => Some(self.device_numbers(node)),
             "value" => {
                 self.typed.units.insert(
                     Key(node),

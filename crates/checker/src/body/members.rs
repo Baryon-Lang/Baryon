@@ -76,7 +76,8 @@ impl<'db> Body<'db> {
             return ty;
         }
         let own = self.quantity_attribute(node, (value, base), name);
-        if let Some(ty) = own.or_else(|| self.unit_attribute(node, (value, base), name)) {
+        let own = own.or_else(|| self.unit_attribute(node, (value, base), name));
+        if let Some(ty) = own.or_else(|| self.device_attribute(node, base, name)) {
             return ty;
         }
         // `shape`, `size` and `T` of a quantity's array; `T` keeps the unit (0078).
@@ -95,9 +96,6 @@ impl<'db> Body<'db> {
             return ty;
         }
         if let Some(ty) = self.array_attribute(node, base, name) {
-            return ty;
-        }
-        if let Some(ty) = self.device_attribute(node, base, name) {
             return ty;
         }
         if name == "unchecked" {
