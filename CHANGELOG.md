@@ -87,6 +87,9 @@ each may carry new features as well as fixes.
   ([#3192](https://github.com/Baryon-Lang/Baryon/issues/3192), found by Claude, roadmap 1.9.2248).
 - Names in brackets, `[a, b] = pair`, passed `baryon check` and stopped the build. They build in an
   assignment, a `for` loop, a comprehension and inside other names (#3279, found by Claude).
+- The nightly race check no longer reports the runtime's lock around the system's setting for large
+  pages when a `prange` body makes the first long array of zeros
+  ([#3198](https://github.com/Baryon-Lang/Baryon/issues/3198), found by Claude, roadmap 1.9.2254).
 
 ### Python's modules
 
