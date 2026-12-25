@@ -81,22 +81,50 @@ error: a name in JSON is text, found `f64`
 26 |     print(json.dumps(values), json.dumps({"p": Plain(3)}), json.dumps({1.5: 2}))
    |                                                                        ^^^ not text
 
-error: `json.loads` cannot read a `Plain`
-  --> main.byn:28:28
+error: JSON has no form for a value of type `set[i64]`
+  --> main.byn:27:22
    |
-28 |     print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
+27 |     print(json.dumps({1, 2}), json.dumps({"seen": {"a"}}), json.dumps([{"b"}, {"c"}]))
+   |                      ^^^^^^ cannot be written
+   = note: JSON has no sets, as in Python; write the elements as a list, `sorted(names)`
+
+error: JSON has no form for a value of type `set[str]`
+  --> main.byn:27:51
+   |
+27 |     print(json.dumps({1, 2}), json.dumps({"seen": {"a"}}), json.dumps([{"b"}, {"c"}]))
+   |                                                   ^^^^^ cannot be written
+   = note: JSON has no sets, as in Python; write the elements as a list, `sorted(names)`
+
+error: JSON has no form for a value of type `set[str]`
+  --> main.byn:27:72
+   |
+27 |     print(json.dumps({1, 2}), json.dumps({"seen": {"a"}}), json.dumps([{"b"}, {"c"}]))
+   |                                                                        ^^^^^ cannot be written
+   = note: JSON has no sets, as in Python; write the elements as a list, `sorted(names)`
+
+error: JSON has no form for a value of type `set[str]`
+  --> main.byn:27:79
+   |
+27 |     print(json.dumps({1, 2}), json.dumps({"seen": {"a"}}), json.dumps([{"b"}, {"c"}]))
+   |                                                                               ^^^^^ cannot be written
+   = note: JSON has no sets, as in Python; write the elements as a list, `sorted(names)`
+
+error: `json.loads` cannot read a `Plain`
+  --> main.byn:29:28
+   |
+29 |     print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
    |                            ^^^^^ not a record
    = note: name it where the class is declared: `class Plain(Struct, json.Record)`
 
 error: `json.loads` cannot read a `list[i64]`
-  --> main.byn:28:53
+  --> main.byn:29:53
    |
-28 |     print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
+29 |     print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
    |                                                     ^^^^^^^^^ not a record
    = note: a list or a dict of records is read into, `list[Star]`; read anything else as a value, `json.loads(...)` with nothing after the text or the file
 
 error: `Star` is missing the argument `mag`
-  --> main.byn:28:82
+  --> main.byn:29:82
    |
-28 |     print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
+29 |     print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
    |                                                                                  ^^^^^^ missing arguments
