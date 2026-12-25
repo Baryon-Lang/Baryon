@@ -3,7 +3,8 @@
 import this file; `images.editing` re-exports `Look`.
 
 A step keeps what it takes to turn it back, and no more: the parts of a layer that a brush covered,
-the layer that was taken out, or how a layer showed. Turning a step back gives another step, the one
+the layer that was taken out, how a layer showed, or every layer before the picture was cut or
+turned. Turning a step back gives another step, the one
 that makes it again.
 """
 
@@ -19,6 +20,7 @@ class Change(Enum):
     REMOVE = 2  # took a layer out
     RAISE = 3  # swapped a layer with the one above it
     LOOK = 4  # changed how a layer shows, not its pixels
+    SIZE = 5  # cut, scaled, turned or mirrored every layer
 
 
 class Look(Struct, Copy):
@@ -46,7 +48,7 @@ class Step(Struct):
     layer: int  # to which layer; for `RAISE` the lower one of the two
     look: Look  # for `LOOK`, how the layer showed before
     patches: list[Patch] = []  # for `PAINT`, what was covered, the oldest first
-    held: list[Layer] = []  # for `REMOVE`, the layer itself
+    held: list[Layer] = []  # for `REMOVE`, the layer itself, and for `SIZE` all of them
 
 
 def look_of(layer: Layer) -> Look:
