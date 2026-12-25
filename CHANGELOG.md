@@ -5,6 +5,18 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- Missing values and matrices in the statistics. The t-tests, `spearmanr`, `kendalltau`,
+  `linregress`, the tests for a normal sample and `describe`, `sem`, `zscore`, `skew`, `kurtosis`,
+  `iqr`, `mode` and their kin take SciPy's `nan_policy="omit"` and `"raise"`. The t-tests, `sem` and
+  `zscore` take a matrix and `axis=`. `gmean` and `hmean` take `weights=`, `moment` takes `center=`,
+  and `chi2_contingency` takes `lambda_=`, so `"log-likelihood"` is the G-test
+  ([reference](docs/reference/statistical-tests.md#missing-values-and-samples-in-a-matrix), roadmap
+  3.23.8).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
@@ -1652,13 +1664,6 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   `f_oneway`, `linregress`, `pearsonr`, `spearmanr`, `mannwhitneyu`, `wilcoxon`, `ks_2samp`,
   `shapiro`, `chi2_contingency`, `describe` and 28 more
   ([reference](docs/reference/statistical-tests.md), roadmap 3.23.2).
-- Missing values and matrices in the statistics. The t-tests, `spearmanr`, `kendalltau`,
-  `linregress`, the tests for a normal sample and `describe`, `sem`, `zscore`, `skew`, `kurtosis`,
-  `iqr`, `mode` and their kin take SciPy's `nan_policy="omit"` and `"raise"`. The t-tests, `sem` and
-  `zscore` take a matrix and `axis=`. `gmean` and `hmean` take `weights=`, `moment` takes `center=`,
-  and `chi2_contingency` takes `lambda_=`, so `"log-likelihood"` is the G-test
-  ([reference](docs/reference/statistical-tests.md#missing-values-and-samples-in-a-matrix), roadmap
-  3.23.8).
 - A `signal` module with the filters of `scipy.signal`, under SciPy's names: `butter`, `cheby1`,
   `ellip`, `iirdesign`, `firwin`, `lfilter`, `filtfilt`, `sosfiltfilt`, `freqz` and the rest, and
   the 23 windows of `signal.windows` ([reference](docs/reference/signal-filters.md), roadmap 3.36.1
