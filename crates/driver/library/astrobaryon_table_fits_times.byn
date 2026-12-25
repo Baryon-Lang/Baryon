@@ -150,8 +150,9 @@ def fits_counted_kind(cards: list[str], number: int, kind: str) -> str:
     sited = card_value(cards, "OBSGEO-X") != "" or card_value(cards, "OBSGEO-L") != ""
     scaled = card_value(cards, f"TSCAL{number}") != "" or card_value(cards, f"TZERO{number}") != ""
     # A scale of its own for the column, which AstroPy overlooks.
-    step = 1.0 if card_value(cards, f"TCDLT{number}") == "" else _number(cards, f"TCDLT{number}")
-    scaled = scaled or step != 1.0 or _number(cards, f"TCRVL{number}") != 0.0
+    step = f"TCDLT{number}"
+    scaled = scaled or (card_value(cards, step) != "" and _number(cards, step) != 1.0)
+    scaled = scaled or _number(cards, f"TCRVL{number}") != 0.0
     if scale == "" or scale == "local" or scaled or (place == "TOPOCENTER" and sited):
         return ""
     seconds = {"s": 1, "min": 60, "h": 3600, "d": 86400}

@@ -103,7 +103,8 @@ def main() -> Raises[None, OSError | ValueError]:
   Numbers without any of these stay numbers: AstroPy would count days, and the standard seconds.
 - **The scale** is the column's `TCTYPn`, or else the table's `TIMESYS`, or UTC when it has neither, as the
   standard says. In UTC a day with a leap second is a second longer.
-- **`TIMEOFFS`**, or in a file without it `TIMEZERO`, or `TIMEZERI` and `TIMEZERF`, is added to every time, in the unit `TIMEUNIT`, or seconds.
+- **`TIMEOFFS`**, or in a file without it `TIMEZERO`, or `TIMEZERI` and `TIMEZERF`, is added to every
+  time, in the unit `TIMEUNIT`, or seconds.
 - **Any column that counts in a unit of time** can be read so, such as `START` and `STOP` of a table of good
   time intervals. The header does not say which columns are dates and which are lengths of time, like an
   exposure, so the field's type decides.
