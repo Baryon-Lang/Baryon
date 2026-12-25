@@ -350,6 +350,7 @@ All are part of SciPy, under the BSD 3-clause license whose text is given under
 | [`crates/driver/library/interpolate_rbf.byn`](crates/driver/library/interpolate_rbf.byn) | `RBFInterpolator`, from `_rbfinterp.py` |
 | [`crates/driver/library/interpolate_smoothing.byn`](crates/driver/library/interpolate_smoothing.byn) | `make_smoothing_spline` |
 | [`crates/driver/library/interpolate_spalde.byn`](crates/driver/library/interpolate_spalde.byn) | `spalde` and `sproot`, from `dfitpack.c` |
+| [`crates/driver/library/interpolate_through.byn`](crates/driver/library/interpolate_through.byn) | `CubicHermiteSpline` from `_cubic.py`, and `KroghInterpolator`, `BarycentricInterpolator` and their functions from `_polyint.py` |
 | [`crates/driver/library/interpolate_univariate.byn`](crates/driver/library/interpolate_univariate.byn) | `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`, from `_fitpack2.py` |
 
 ## SciPy's ndimage and spatial

@@ -30,6 +30,11 @@ each may carry new features as well as fixes.
 - `signal` has `iirnotch` and `iirpeak`, filters that take out one tone or pass it alone, `iircomb`
   for the tone and its overtones, and `group_delay`, how late a filter passes each frequency, with
   SciPy's names and results ([reference](docs/reference/signal-filters.md#one-tone), roadmap 3.36.9).
+- `interpolate` has `CubicHermiteSpline`, the cubics through points whose slopes you know, and
+  `BarycentricInterpolator` and `KroghInterpolator`, the one polynomial through every point with its
+  derivatives, and `barycentric_interpolate`, `krogh_interpolate` and `pchip_interpolate`, which do
+  the work in one call. The names and results are SciPy's
+  ([reference](docs/reference/interpolation-polynomials.md), roadmap 3.21.14).
 
 ## 1.0.0: programs that keep building
 
