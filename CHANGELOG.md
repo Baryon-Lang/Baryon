@@ -7,6 +7,13 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- `cosmo.write("lcdm.mrt")` writes a cosmology as a machine-readable table of the AAS journals,
+  AstroPy's file byte for byte, and `Cosmology.read` reads one
+  ([Cosmologies in files](docs/reference/astrobaryon-cosmology.md#cosmologies-in-files), roadmap
+  4.2.8.6).
+
 ### Speed
 
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as

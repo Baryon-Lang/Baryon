@@ -266,9 +266,10 @@ def cds_write(
     units: list[str],
     columns: list[list[str]],
     rows: int,
+    explained: list[str] = [],
 ) -> Raises[None, OSError | ValueError]:
     """Writes the machine-readable table `path`, over any file there. The lists are as `ecsv_write`
-    takes them. Raises `OSError` as the operating system does when the file cannot be written, and
+    takes them, and `explained` says what each column is, or is empty. Raises `OSError` as the operating system does when the file cannot be written, and
     `ValueError`, naming the file and the column, for what the format cannot hold; nothing is
     written then."""
     if format.endswith("cds"):
@@ -311,7 +312,8 @@ def cds_write(
         else:
             held.append(_whole(name, texts))
         note = held[at].explained + ("?" if missing else "")
-        held[at].explained = (note + " " if note != "" else "") + "Description of " + name
+        about = explained[at].copy() if len(explained) > 0 else "Description of " + name
+        held[at].explained = (note + " " if note != "" else "") + about
     numbers = [not datatypes[at].startswith("string") for at in range(len(names))]
     lines: list[str] = []
     for row in range(rows):
