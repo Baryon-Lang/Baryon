@@ -1,0 +1,113 @@
+"""Internal file of the image library (roadmap 4.8.71): the steps that an `Editor` of
+`images.editing` can take back, how a layer shows, and the line around a selection. A program cannot
+import this file; `images.editing` re-exports `Look`.
+
+A step keeps what it takes to turn it back, and no more: the parts of a layer that a brush covered,
+the layer that was taken out, how a layer showed, or every layer before the picture was cut or
+turned. Turning a step back gives another step, the one
+that makes it again.
+"""
+
+from images import Image
+from images.layers import Blend, Layer, merge_layers
+
+
+class Change(Enum):
+    """What a step did to the picture."""
+
+    PAINT = 0  # changed pixels of a layer
+    ADD = 1  # put a layer in
+    REMOVE = 2  # took a layer out
+    RAISE = 3  # swapped a layer with the one above it
+    LOOK = 4  # changed how a layer shows, not its pixels
+    SIZE = 5  # cut, scaled, turned or mirrored every layer
+
+
+class Look(Struct, Copy):
+    """How a layer shows. `editor.look()` gives that of the chosen layer, and `editor.change_look`
+    takes it back with some fields changed."""
+
+    opacity: f64  # 0 to 1
+    mode: Blend  # how its colours mix with what is below
+    visible: bool  # whether it shows at all
+    is_older: bool  # whether `mode` mixes as in GIMP 2.8, which only an opened file wants
+
+
+class Patch(Struct):
+    """A part of a layer as it was before a step."""
+
+    left: int  # its left column in the picture
+    top: int  # its upper row
+    before: Image  # its pixels
+
+
+class Step(Struct):
+    """One change of the picture, with what it takes to turn it back."""
+
+    change: Change  # what happened
+    layer: int  # to which layer; for `RAISE` the lower one of the two
+    look: Look  # for `LOOK`, how the layer showed before
+    patches: list[Patch] = []  # for `PAINT`, what was covered, the oldest first
+    held: list[Layer] = []  # for `REMOVE`, the layer itself, and for `SIZE` all of them
+
+
+def look_of(layer: Layer) -> Look:
+    """How `layer` shows."""
+    return Look(layer.opacity, layer.mode, layer.visible, layer.is_older)
+
+
+def show_as(layer: InOut[Layer], look: Look) -> None:
+    """Gives `layer` another look."""
+    layer.opacity = look.opacity
+    layer.mode = look.mode
+    layer.visible = look.visible
+    layer.is_older = look.is_older
+
+
+def clear_layer(size: tuple[int, int], name: str) -> Raises[Layer, ValueError]:
+    """A layer of `size`, a width and a height, with nothing on it."""
+    clear: Array[u8, 3] = Array.zeros((size[1], size[0], 4), dtype=u8)
+    return Layer(Image.fromarray(clear), name=name)
+
+
+def is_plain(layer: Layer) -> bool:
+    """Whether `layer` is one picture without a mask, so that an editor can show all it holds."""
+    return not layer.is_group and layer.mask is None
+
+
+def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, ValueError]:
+    """`layer` as one picture of `size`, a width and a height, with its mask applied, at 8 bits for
+    a colour. A group becomes the picture that its layers make. It shows as `layer` did."""
+    look = look_of(layer)
+    name = layer.name.copy()
+    composite = layer.composite
+    # Alone and seen in full, so that its pixels come out as they are.
+    layer.opacity = 1.0
+    layer.visible = True
+    alone = [layer]
+    image = merge_layers(alone, size).convert("RGBA")
+    made = Layer(image, name=name, composite=composite)
+    show_as(made, look)
+    return made
+
+
+def draw_outline(
+    shown: InOut[Array[u8, 3]], selected: Array[f32, 2], box: tuple[int, int, int, int]
+) -> None:
+    """Draws a dashed black and white line just inside the edge of what is `selected`, on the part
+    of the picture `shown` inside `box`, its left, top, right and bottom."""
+    left, top, right, bottom = box
+    rows, columns = selected.shape
+    wide = max(columns, rows) // 800 + 1  # still a line when all of a large picture is on a screen
+    for row in range(top, bottom):
+        for column in range(left, right):
+            if selected[row, column] < 0.5:
+                continue
+            inside = row >= wide and row + wide < rows
+            inside = inside and column >= wide and column + wide < columns
+            if inside and min(
+                selected[row - wide, column], selected[row + wide, column],
+                selected[row, column - wide], selected[row, column + wide],
+            ) >= 0.5:
+                continue
+            shown[row, column, :] = 255 if (row + column) // (4 * wide) % 2 == 0 else 0

@@ -4,6 +4,7 @@ the sky from pixels and back, from either origin and with or without the distort
 image from another's, and a system made for a frame or fitted to stars.
 """
 
+from astrobaryon_wcs_alternate import add_stokes_axis_to_wcs as add_stokes_axis_to_wcs
 from astrobaryon_wcs_convert import pixel_to_pixel as pixel_to_pixel
 from astrobaryon_wcs_convert import pixel_to_skycoord as pixel_to_skycoord
 from astrobaryon_wcs_convert import skycoord_to_pixel as skycoord_to_pixel

@@ -1,0 +1,93 @@
+//! `images.editing` (roadmap 4.8.71): every method of its `Editor` without a window, undo and redo
+//! of random changes, files, what it refuses, and the reference page's programs.
+
+use super::images::{page_holds, printed};
+use std::io;
+
+/// Changes of pixels and of layers do what they say, are taken back and made again to the last
+/// pixel, and come back from a file. After 25 random changes, 40 times, the picture that was put
+/// together a part at a time is what all its layers make.
+#[test]
+fn an_editor_changes_undoes_and_saves() -> io::Result<()> {
+    let found = printed(
+        "images-editing",
+        include_str!("../fixtures/images/editing.byn"),
+        &[],
+    )?;
+    assert_eq!(found, EDITING);
+    Ok(())
+}
+
+/// What `editing.byn` prints.
+const EDITING: &str = "\
+(40, 30) Picture *Paint 1 16,32,48 False False
+no stroke: (0, 0, 0, 0)
+stroke: (1, 11, 25, 20)
+goes on: (16, 11, 40, 20)
+outside: (0, 0, 0, 0)
+far away: (0, 0, 0, 0)
+behind: (0, 0, 0, 0)
+255,255,255 255,255,255 16,32,48
+one step: (1, 11, 40, 20)
+16,32,48 16,32,48 False True
+and again: (1, 11, 40, 20)
+255,255,255 255,255,255 True False
+fill: (0, 0, 20, 30) 255,0,0 16,32,48
+filter: (0, 0, 20, 30) 0,255,255 255,255,255
+erased: 16,32,48 255,255,255
+line: 255 255 [  0 255 255]
+selected: (0, 0, 20, 30)
+the rest: (20, 0, 40, 30) 0,255,255 0,0,255
+nothing: True True
+all: (0, 0, 40, 30) 0,255,0 0,255,0
+steps: 6 16,32,48 16,32,48 True
+Picture Paint 1 *Top 0,0,255
+Picture *Top Paint 1 255,0,0
+Picture Top Paint 1 *Twin 0,0,255
+Picture Top *Paint 1 255,0,0
+faded: 188,0,188
+added: 255,0,255
+one back: 188,0,188
+two back: 255,0,0
+Picture Top *Paint 1 255,0,255 ADDITION False
+no step in a file: False
+Picture *Paint 1 True
+Picture *Paint 1 128,128,128
+*Pair 255,255,255 255,0,0 255,255,255 True
+*Paint 1 (8, 6)
+turned: (4, 6) 0,255,0 255,0,0 0,0,255
+selected still: False
+cut: (2, 3) 0,255,0 0,255,0
+wider: (3, 4) 0,0,0 0,255,0 0,0,0
+scaled: (9, 8) 0,255,0 Picture *Paint 1
+back: (3, 4) (0, 0, 3, 4) True
+back: (2, 3) (0, 0, 2, 3) True
+back: (4, 6) (0, 0, 4, 6) True
+back: (6, 4) (0, 0, 6, 4) True
+True Picture *Paint 1 False
+again: (9, 8) 0,255,0 True
+0 images do not match
+1 images and selection do not match
+2 there is no layer 1: there are 1
+3 a picture has at least one layer
+4 the highest layer has none above it
+5 the lowest layer has none below it
+6 opacity is 0 to 1, not 1.5
+7 unknown color specifier: 'no colour'
+8 a picture has at least one pixel
+9 height and width must be > 0
+10 a picture has at least one pixel, not 0 by 5
+no step: False * 128,128,128
+missing file
+wrong: 0
+";
+
+/// Each program of the page on editing prints what the page says.
+#[test]
+fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-editing",
+        include_str!("../../../../docs/reference/image-editing.md"),
+        5,
+    )
+}

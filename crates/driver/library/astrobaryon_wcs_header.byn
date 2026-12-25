@@ -17,6 +17,7 @@ import fits
 from math import isnan, nan
 
 from astrobaryon_wcs_dates import date_mjd, mjd_date, whole_date
+from astrobaryon_wcs_letters import header_of_key
 from astrobaryon_wcs_plate import has_plate, plate_sip, plate_wcsprm
 from astrobaryon_wcs_prm import Wcsprm, has_scamp, in_standard_units, reference_frame
 from astrobaryon_wcs_prm import sky_axes, take_ncp, take_tpv, takes_frame
@@ -53,6 +54,8 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
         prm.ctype[i - 1] = name.strip()
         unit: str = header.get(f"CUNIT{i}", "")
         prm.cunit[i - 1] = unit.strip()
+        title: str = header.get(f"CNAME{i}", "")
+        prm.cname[i - 1] = title.strip()
         if prm.cunit[i - 1].lower() in ["deg", "degree", "degrees"]:
             prm.cunit[i - 1] = "deg"
         for j in range(1, naxis + 1):
@@ -89,6 +92,8 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
     _dated(prm, header)
     prm.restfrq = header.get("RESTFRQ", header.get("RESTFREQ", 0.0))
     prm.restwav = header.get("RESTWAV", 0.0)
+    name: str = header.get("WCSNAME", "")
+    prm.name = name.strip()
     system: str = header.get("SPECSYS", "")
     prm.specsys = system.strip()
     if takes_frame(prm):
@@ -101,10 +106,14 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
 
 
 def header_system(
-    header: fits.Header, naxis: int | None,
+    header: fits.Header, naxis: int | None, key: str,
 ) -> Raises[tuple[Wcsprm, Sip | None, list[int]], KeyError | ValueError]:
     """The keywords, the SIP distortion and each axis's `NAXISi`, 0 without, of the system `header`
-    describes, or of its first `naxis` axes."""
+    describes, or of its first `naxis` axes; with a letter for `key`, of the system it marks."""
+    if key != " " and key != "":
+        prm, sip, sizes = header_system(header_of_key(header, key), naxis, " ")
+        prm.alt = key.copy()
+        return (prm, sip, sizes)
     prm = header_wcsprm(header)
     sizes: list[int] = [header.get(f"NAXIS{i + 1}", 0) for i in range(prm.naxis)]
     if naxis is not None:

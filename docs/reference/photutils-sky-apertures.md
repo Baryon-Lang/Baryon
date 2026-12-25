@@ -13,6 +13,7 @@ r_out)`, `SkyEllipticalAperture(positions, a, b, theta=0.0 * u.deg)`,
 `SkyEllipticalAnnulus(positions, a_in, a_out, b_out, b_in=None, theta=0.0 * u.deg)`,
 `SkyRectangularAperture(positions, w, h, theta=0.0 * u.deg)` and
 `SkyRectangularAnnulus(positions, w_in, w_out, h_out, h_in=None, theta=0.0 * u.deg)`.
+[`SkyPillAperture` and `SkyPillAnnulus`](photutils-pill-apertures.md#on-the-sky) are for trails.
 `positions` is one `SkyCoord`, which may [hold many positions](sky-coordinate-arrays.md), or a
 list of them. Sizes are angles, held in arcseconds, and
 `theta` is a position angle, east of north, held in degrees.

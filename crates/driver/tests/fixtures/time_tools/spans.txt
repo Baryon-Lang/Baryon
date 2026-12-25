@@ -1,0 +1,65 @@
+365d 6hr <TimeDelta object: scale='None' format='quantity_str' value=365d 6hr> 365.0 0.25 31557600.0
+3d 14hr 24min <TimeDelta object: scale='None' format='quantity_str' value=3d 14hr 24min> 4.0 -0.3999999999999999 311040.0
+-3d 14hr 24min <TimeDelta object: scale='None' format='quantity_str' value=-3d 14hr 24min> -4.0 0.3999999999999999 -311040.0
+368d 20hr 24min <TimeDelta object: scale='None' format='quantity_str' value=368d 20hr 24min> 369.0 -0.14999999999997726 31868640.000000004
+374d 21hr 18min 48.92s <TimeDelta object: scale='None' format='quantity_str' value=374d 21hr 18min 48.92s> 375.0 -0.11193379629630082 32390328.919999998
+5.0s <TimeDelta object: scale='None' format='quantity_str' value=5.0s> 0.0 5.787037037037037e-05 5.0
+0.0s <TimeDelta object: scale='None' format='quantity_str' value=0.0s> 0.0 0.0 0.0
+Input values did not match the format class quantity_str:
+ValueError: Time delta '' does not match quantity_str format
+Input values did not match the format class quantity_str:
+ValueError: Time delta '1 foo' does not match quantity_str format
+Input values did not match the format class quantity_str:
+ValueError: Time delta '3hr 1d' does not match quantity_str format
+-25min <TimeDelta object: scale='None' format='quantity_str' value=-25min> -0.0 -0.017361111111111112 -1500.0
+30.0s <TimeDelta object: scale='None' format='quantity_str' value=30.0s> 0.0 0.00034722222222222224 30.0
+1d 3hr <TimeDelta object: scale='None' format='quantity_str' value=1d 3hr> 1.0 0.125 97200.0
+Input values did not match the format class quantity_str:
+ValueError: Time delta '-' does not match quantity_str format
+1min <TimeDelta object: scale='None' format='quantity_str' value=1min> 0.0 0.000694443287037037 59.9999
+1d <TimeDelta object: scale='None' format='quantity_str' value=1d> 1.0 -1.1574073921494232e-09 86399.9999
+Input values did not match the format class quantity_str:
+ValueError: Time delta '1h' does not match quantity_str format
+-0.5s <TimeDelta object: scale='None' format='quantity_str' value=-0.5s> -0.0 -5.787037037037037e-06 -0.5
+1d <TimeDelta object: scale='None' format='quantity_str' value=1d> 1.0 0.0 86400.0
+Input values did not match the format class quantity_str:
+ValueError: Time delta '.' does not match quantity_str format
+16min 40.0s <TimeDelta object: scale='None' format='quantity_str' value=16min 40.0s> 0.0 0.011574074074074073 1000.0
+Input values did not match the format class quantity_str:
+ValueError: Time delta '1e' does not match quantity_str format
+Input values did not match the format class quantity_str:
+ValueError: Time delta '1es' does not match quantity_str format
+1d 2min 3.0s <TimeDelta object: scale='None' format='quantity_str' value=1d 2min 3.0s> 1.0 0.0014236111111111112 86523.0
+20d <TimeDelta object: scale='None' format='quantity_str' value=20d> 20.0 0.0 1728000.0
+12min <TimeDelta object: scale='None' format='quantity_str' value=12min> 0.0 0.008333333333333333 720.0
+Input values did not match the format class quantity_str:
+ValueError: Time delta '1d 1d' does not match quantity_str format
+1min <TimeDelta object: scale='None' format='quantity_str' value=1min> 0.0 0.0006944444444444445 60.0
+Input values did not match the format class quantity_str:
+ValueError: Time delta '--1d' does not match quantity_str format
+0.0s <TimeDelta object: scale='None' format='quantity_str' value=0.0s> 0.0 4.6296296296296295e-09 0.0004
+1min <TimeDelta object: scale='None' format='quantity_str' value=1min> 0.0 0.0006944445601851852 60.00001
+Input values did not match the format class quantity_str:
+ValueError: Time delta '1y' does not match quantity_str format
+4509258d 21hr 20min 52.8s <TimeDelta object: scale='None' format='quantity_str' value=4509258d 21hr 20min 52.8s> 4509259.0 -0.11050000041723251 389599968052.8
+2d 6hr 2d 6hr -1d 3hr 3hr 51min 25.714s quantity_str 1d 3hr
+2d 3hr 2.125
+1d 16hr 0.7s
+<TimeDelta object: scale='tai' format='quantity_str' value=2hr> 2hr
+1 day, 3:00:00 <TimeDelta object: scale='None' format='datetime' value=1 day, 3:00:00> 1.0 0.125 97200.0 1d 3hr
+True 1 2 days, 6:00:00
+-1 day, 23:59:59.999999 <TimeDelta object: scale='None' format='datetime' value=-1 day, 23:59:59.999999> -0.0 -1.1574075031717257e-11 -1.000000082740371e-06 -0.0s
+True -1 -1 day, 23:59:59.999998
+-3 days, 0:00:07.333333 <TimeDelta object: scale='None' format='datetime' value=-3 days, 0:00:07.333333> -3.0 8.487653935185185e-05 -259192.666667 -2d 23hr 59min 52.667s
+True -3 -6 days, 0:00:14.666666
+0:00:00 <TimeDelta object: scale='None' format='datetime' value=0:00:00> 0.0 0.0 0.0 0.0s
+True 0 0:00:00
+36400 days, 0:00:00.999999 <TimeDelta object: scale='None' format='datetime' value=36400 days, 0:00:00.999999> 36400.0 1.15740625e-05 3144960000.999999 36400d 1.0s
+True 36400 72800 days, 0:00:01.999998
+8:00:00 0:01:01.500000
+2025-01-15 09:00:00.000 2025-01-15 07:00:00.000 2025-01-16 08:01:09.184
+2016-12-31 23:59:60.000 2017-01-01 00:00:00.000
+['2025-01-15 09:00:00.000' '2024-01-01 01:00:00.000'] ['2025-01-15 07:00:00.000' '2023-12-31 23:00:00.000']
+(2025, 1, 15, 8, 0, 0.0) 2025 0.0 (2025, 1, 15, 8, 1, 9.184)
+(2016, 12, 31, 23, 59, 60.123456789) (12, 3, 4, 5, 6, 7.5)
+(2000, 1, 1, 14, 57, 46.666585207)

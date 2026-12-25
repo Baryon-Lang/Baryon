@@ -1,0 +1,54 @@
+"""What the functions that find peaks and shrink pictures refuse, and settings at the ends of their
+range."""
+
+from math import nan
+
+from images.analysis import (
+    downscale_local_mean, h_maxima, h_minima, integral_image, local_maxima, local_minima,
+)
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    empty: Array[f64, 2] = Array.zeros((0, 3))
+    match case:
+        case 0:
+            local_maxima(empty)
+        case 1:
+            local_minima(image, connectivity=3)
+        case 2:
+            h_maxima(empty, 1.0)
+        case 3:
+            h_maxima(image, 0.0)
+        case 4:
+            h_minima(image, -1.0)
+        case 5:
+            h_maxima(image.astype(u8), nan)
+        case 6:
+            downscale_local_mean(empty, (1, 1))
+        case _:
+            downscale_local_mean(image, (2, 0))
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((9, 12))
+    for i in range(9):
+        for j in range(12):
+            image[i, j] = f64((i * j + 2 * j) % 5)
+    for case in range(8):
+        try:
+            refused(case, image)
+            print(case, "raised nothing")
+        except ValueError as error:
+            print(case, "ValueError:", error)
+
+    # An even picture, one pixel, no pixel, and blocks larger than the picture.
+    even: Array[f64, 2] = Array.zeros((9, 12))
+    empty: Array[f64, 2] = Array.zeros((0, 3))
+    print("even", local_maxima(even).sum(), local_minima(even).sum(), h_maxima(even, 1.0).sum())
+    print("one pixel", local_maxima(image[1:2, 1:2]).sum(), h_minima(image[1:2, 1:2], 1.0).sum())
+    print("one row", local_maxima(image[1:2, :]).sum(),
+          local_maxima(image[1:2, :], allow_borders=False).sum())
+    print("no pixel", integral_image(empty).shape)
+    print("large blocks", downscale_local_mean(image, (20, 30), 1.0),
+          downscale_local_mean(image, (1, 1)).sum() - image.sum())

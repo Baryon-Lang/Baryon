@@ -86,7 +86,7 @@ the spelling to use instead.
 | Augmented assignment `x += e` | yes | Every operator Python has: `+= -= *= /= //= %= **= @= &= \|= ^= <<= >>=` |
 | Tuple assignment `a, b = e` | yes | Evaluates the whole right side before assigning; see [moves](values-and-references.md#tuple-assignment) |
 | `_` as a target, `_ = e`, `a, _ = e`, `for _ in e` | yes | Holds nothing: takes a value of any type, and cannot be read; see [the name `_`](#the-name-_) |
-| Star targets `a, *rest = e` | no | |
+| Star targets `a, *rest = e` | yes | In the outer names of an assignment: `rest` is a new list of the items the other names leave; see [star targets](collection-types.md#star-targets) |
 | `if`, `elif`, `else` | yes | The condition must be a `bool`; see [Types](types.md#bool) |
 | `while` | yes | With [`else`](#else-on-a-loop) or without |
 | `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, over a `dict`, a file and `enumerate` of either, and over a class with `__next__` or `__iter__`, see [iterators](#iterators), or with [`__len__` and `__getitem__`](class-indexing.md#loops). With [`else`](#else-on-a-loop) or without |

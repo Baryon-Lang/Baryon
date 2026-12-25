@@ -1,0 +1,13 @@
+Uncertainties of unknown type cannot be propagated.
+Uncertainties of unknown type cannot be propagated.
+the uncertainties 'std' and 'var' are of two kinds: give both images the same kind
+Can only apply 'add' function to images in the same unit, not '' and 'adu'
+a sum
+operands could not be broadcast together with shapes (2,2) (3,2) 
+an UnknownUncertainty with a unit cannot go with data that has one
+UnknownUncertainty does not support conversion to another uncertainty type.
+UnknownUncertainty does not support conversion from another uncertainty type.
+only a StdDevUncertainty, VarianceUncertainty or InverseVariance can be saved
+only a StdDevUncertainty, VarianceUncertainty or InverseVariance can be saved
+1
+Uncertainties of unknown type cannot be propagated.

@@ -1,0 +1,84 @@
+"""`fixed_point` of `optimize` (roadmap 3.20.21): an `x` that a function gives back unchanged,
+`func(x) == x`.
+
+It follows SciPy 1.18, whose license is in THIRD-PARTY-NOTICES.md, so it has its bits. The
+compiler reads this file for `<std>/optimize.byn`, which re-exports it (decision 0062); a program
+cannot import it.
+"""
+
+
+def _accelerated(method: str) -> bool:
+    """Whether `method` is "del2" rather than "iteration"; panics for any other word."""
+    known = method == "del2" or method == "iteration"
+    assert known, f"`method` must be \"del2\" or \"iteration\", not \"{method}\""
+    return method == "del2"
+
+
+def _jump(p0: f64, p1: f64, p2: f64) -> f64:
+    """Aitken's Δ² estimate of where the sequence `p0`, `p1`, `p2` ends; `p2` where it has."""
+    d = p2 - 2.0 * p1 + p0
+    if d == 0.0:
+        return p2
+    step = p1 - p0
+    return p0 - step * step / d
+
+
+def _change(p: f64, p0: f64) -> f64:
+    """How far `p` is from `p0`, as a part of `p0`; `p` itself where `p0` is 0."""
+    return abs((p - p0) / p0) if p0 != 0.0 else abs(p)
+
+
+def fixed_point[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts] = (),
+    xtol: f64 = 1e-8,
+    maxiter: int = 500,
+    method: str = "del2",
+) -> Raises[f64, RuntimeError]:
+    """An `x` with `func(x, *args) == x`, searched from `x0`, as `scipy.optimize.fixed_point`.
+    "del2" is Steffensen's method, which speeds the repeated calls up by Aitken's Δ², at two
+    calls of `func` a step; "iteration" only repeats `x = func(x)`, which ends where the slope of
+    `func` is below 1 in size. The search stops when a step changes `x` by less than `xtol` of
+    it.
+
+    Raises `RuntimeError` with SciPy's message after `maxiter` steps. Panics for another
+    `method`."""
+    accelerated = _accelerated(method)
+    p0 = x0
+    for _ in range(maxiter):
+        p = func(p0, *args)
+        if accelerated:
+            p = _jump(p0, p, func(p, *args))
+        if _change(p, p0) < xtol:
+            return p
+        p0 = p
+    raise RuntimeError(f"Failed to converge after {maxiter} iterations, value is {p0}")
+
+
+def fixed_point(
+    func: Callable[[Array[f64, 1]], Array[f64, 1]],
+    x0: Array[f64, 1],
+    xtol: f64 = 1e-8,
+    maxiter: int = 500,
+    method: str = "del2",
+) -> Raises[Array[f64, 1], RuntimeError]:
+    """A fixed point of a function of an array, each element sped up on its own, for a function
+    without `args`. The search stops when no element changes by `xtol` of it or more."""
+    accelerated = _accelerated(method)
+    p0 = x0.copy()
+    for _ in range(maxiter):
+        p = func(p0)
+        assert len(p) == len(p0), "`func` must give an array as long as `x0`"
+        if accelerated:
+            p2 = func(p)
+            for i in range(len(p)):
+                p[i] = _jump(p0[i], p[i], p2[i])
+        settled = True
+        for i in range(len(p)):
+            if not _change(p[i], p0[i]) < xtol:
+                settled = False
+        if settled:
+            return p
+        p0 = p
+    raise RuntimeError(f"Failed to converge after {maxiter} iterations, value is {p0}")

@@ -106,6 +106,38 @@ pub extern "C" fn baryon_rt_local_offset(seconds: i64) -> i64 {
     local.ahead
 }
 
+/// A number the operating system knows, chosen by `what`: 0, nanoseconds on the clock of
+/// [`baryon_rt_monotonic_clock`]; 1, nanoseconds since 1970 began in UTC on the system's clock; 2, the
+/// number of the running program, its process id; 3, how many threads the machine runs at once, or
+/// fewer where the system lets the program use fewer. For the library's `time.perf_counter_ns`,
+/// `time.time_ns`, `os.getpid` and `os.cpu_count` (roadmap 1.7.155).
+///
+/// # Example
+///
+/// ```
+/// let start = runtime::baryon_rt_system_number(0);
+/// assert!(runtime::baryon_rt_system_number(0) >= start);
+/// assert!(runtime::baryon_rt_system_number(3) >= 1);
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub extern "C" fn baryon_rt_system_number(what: i64) -> i64 {
+    let nanoseconds = |span: Duration| i64::try_from(span.as_nanos()).unwrap_or(i64::MAX);
+    match what {
+        0 => {
+            let now = Instant::now();
+            nanoseconds(now.duration_since(*ORIGIN.get_or_init(|| now)))
+        }
+        1 => match SystemTime::now().duration_since(UNIX_EPOCH) {
+            Ok(since) => nanoseconds(since),
+            Err(before) => -nanoseconds(before.duration()),
+        },
+        2 => i64::from(std::process::id()),
+        _ => std::thread::available_parallelism()
+            .map_or(1, |count| i64::try_from(count.get()).unwrap_or(i64::MAX)),
+    }
+}
+
 /// Stops the thread that calls it for `seconds`, or a little longer, using no processor time:
 /// `time.sleep(seconds)`. Other threads run on, so inside a parallel loop only one iteration
 /// waits.

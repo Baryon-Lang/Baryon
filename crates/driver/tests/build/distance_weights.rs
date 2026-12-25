@@ -1,0 +1,81 @@
+//! The weights `w=` of `spatial.distance` (roadmap 3.22.12), against `SciPy` 1.18.1, as `scipy.rs`
+//! does it.
+
+use super::examples::prints;
+use super::scipy::matches_scipy;
+use super::{baryon_build, package, panic_report, stderr};
+use std::io;
+use std::process::Command;
+
+/// Every measure that takes weights, by position and by name, of two points and of tables.
+#[test]
+fn weighted_distances_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "distance-weights",
+        include_str!("../fixtures/scipy/distance_weights.byn"),
+        include_str!("../fixtures/scipy/distance_weights.txt"),
+        1e-11,
+    )
+}
+
+/// Where the coordinates that count are all equal there is nothing to correlate: NaN, though their
+/// mean rounds away from them. `SciPy` gives NaN for the first, and NaN, 0 or 1 for the others, by
+/// the rounding of its mean.
+#[test]
+fn equal_values_have_no_correlation() -> io::Result<()> {
+    prints(
+        "distance-weights-equal",
+        "\
+from spatial.distance import cdist, correlation, pdist
+
+
+def main():
+    w = Array([1.5, 0.3, 0.0])
+    a = Array([[0.1, 0.1, 0.7], [0.3, 0.2, 0.2], [0.7, 0.7, 0.1]])
+    print(correlation(Array([0.1, 0.7]), Array([0.3, 0.2]), Array([1.5, 0.0])))
+    print(correlation(a[0, :], a[1, :], w), correlation(a[1, :], a[2, :], w))
+    print(cdist(a, a, \"correlation\", w=w)[0, :], pdist(a, \"correlation\", w=w))
+    print(correlation(Array([0.1, 0.1, 0.1]), a[1, :], Array([1.5, 0.3, 2.2])))
+",
+        "nan\nnan nan\n[nan nan nan] [nan nan nan]\nnan\n",
+    )
+}
+
+/// A weight below 0, weights of another length and a measure that takes none stop with the reason.
+#[test]
+fn wrong_weights_are_refused() -> io::Result<()> {
+    let directory = package("distance-weights-refused", &[("main.byn", REFUSING)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    for (case, message) in [
+        ("below", "Input weights should be all non-negative"),
+        ("length", "`w` must have a weight for each coordinate"),
+        ("table", "`w` must have a weight for each coordinate"),
+        ("metric", "'seuclidean' takes no weights `w=`"),
+    ] {
+        let run = Command::new(&executable).arg(case).output()?;
+        assert_eq!(run.status.code(), Some(101), "{case}");
+        let report = panic_report(&run);
+        let expected = format!("panic: assertion failed: {message}\n");
+        assert!(report.starts_with(&expected), "{case}: {report}");
+    }
+    Ok(())
+}
+
+/// Makes one wrong call, by the program's argument.
+const REFUSING: &str = r#"import sys
+from spatial.distance import cdist, euclidean, pdist
+
+
+def main():
+    case = sys.argv[1].copy()
+    a = Array([[1.0, 2.0], [3.0, 5.0]])
+    if case == "below":
+        print(euclidean(a[0, :], a[1, :], w=Array([1.0, -1.0])))
+    if case == "length":
+        print(euclidean(a[0, :], a[1, :], w=Array([1.0])))
+    if case == "table":
+        print(cdist(a, a, w=Array([1.0])))
+    if case == "metric":
+        print(pdist(a, "seuclidean", w=Array([1.0, 1.0])))
+"#;

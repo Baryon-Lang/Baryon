@@ -1,0 +1,225 @@
+"""Internal file of the `math` module (decision 0062): the functions that take a float apart or put
+one together, the distances of points in space, and `sumprod` (roadmap 1.7.151). A program cannot
+import this file; the compiler calls the function here for `math.frexp(x)`.
+
+An `f64` holds its sign in its highest bit, then 11 bits for its exponent, then 52 for the digits
+after the leading one, so read as a whole number the floats above zero count up from 1, the
+smallest one, to an infinity. An exponent field of 0 marks zero and the subnormal numbers, which
+have no leading one, and 2047 an infinity or NaN.
+"""
+
+from math_integers import LARGEST, times
+from math import copysign, fma, fmod, inf, isfinite, isinf, isnan, nan, sqrt
+
+
+def _field(x: f64) -> int:
+    """The 11 bits of `x` that hold its exponent: 1023 for 1.0."""
+    return int((x._bits() >> 52) & 0x7FF)
+
+
+def _power(e: int) -> f64:
+    """`2.0**e` exactly, for `e` from -1022 to 1023."""
+    return (u64(e + 1023) << 52)._float()
+
+
+def frexp(x: f64) -> tuple[f64, int]:
+    """`(m, e)` with `x == m * 2**e` and `m` from 0.5 up to 1, with the sign of `x`. Zero, an
+    infinity and NaN give themselves and 0."""
+    if x == 0.0 or not isfinite(x):
+        return (x, 0)
+    normal = x
+    lifted = 0
+    if _field(x) == 0:
+        normal = x * 2.0**54
+        lifted = 54
+    m = ((normal._bits() & 0xFFFFFFFFFFFFF) | (u64(1022) << 52))._float()
+    return (copysign(m, x), _field(normal) - 1022 - lifted)
+
+
+def ldexp(x: f64, i: int) -> f64:
+    """`x * 2**i`, rounded once: the inverse of `frexp`. An infinity where it is too large."""
+    if x == 0.0 or not isfinite(x):
+        return x
+    left = max(-2200, min(i, 2200))
+    result = x
+    while left > 1023:
+        result *= 2.0**1023
+        left -= 1023
+    # Each step but the last leaves the number normal, so that it is rounded once.
+    while left < -1022:
+        result *= 2.0**-969
+        left += 969
+    return result * _power(left)
+
+
+def modf(x: f64) -> tuple[f64, f64]:
+    """The part of `x` after the point and the part before it, both with the sign of `x`."""
+    if isnan(x):
+        return (x, x)
+    if isinf(x):
+        return (copysign(0.0, x), x)
+    # From 2**52 up, every float is whole.
+    whole = x if abs(x) >= 2.0**52 else copysign(f64(int(x)), x)
+    return (copysign(x - whole, x), whole)
+
+
+def ulp(x: f64) -> f64:
+    """The distance from `abs(x)` to the next larger float: the value of its last binary digit."""
+    if not isfinite(x):
+        return abs(x)
+    # The digits of a subnormal number are worth what those of the smallest normal ones are.
+    return ldexp(1.0, max(_field(x), 1) - 1075)
+
+
+def _place(x: f64) -> int:
+    """How many floats lie from 0 to `abs(x)`, below zero for a negative `x`."""
+    place = int(x._bits() & 0x7FFFFFFFFFFFFFFF)
+    return -place if x < 0.0 else place
+
+
+def nextafter(x: f64, y: f64, *, steps: int | None = None) -> f64:
+    """The float `steps` floats from `x` towards `y`, or `y` where that is nearer. Without
+    `steps` it is the next one, and a zero keeps the sign of `x`, as in C."""
+    left = 1 if steps is None else steps
+    assert left >= 0, "steps must be a non-negative integer"
+    if left == 0:
+        return x
+    if isnan(x) or isnan(y):
+        return nan
+    if x == y:
+        return y
+    start = _place(x)
+    end = _place(y)
+    # Past zero the way goes on from zero: the whole of it may be more than an `int` holds.
+    if (start < 0 and end > 0) or (start > 0 and end < 0):
+        if left <= abs(start):
+            return copysign(u64(abs(start) - left)._float(), x)
+        left -= abs(start)
+        start = 0
+    if abs(end - start) <= left:
+        return copysign(y, x) if y == 0.0 and steps is None else y
+    place = start + left if end > start else start - left
+    # Between two numbers of one sign no step ends at zero, so the place has the sign.
+    return copysign(u64(abs(place))._float(), f64(place))
+
+
+def remainder(x: f64, y: f64) -> f64:
+    """`x - n * y` with `n` the whole number nearest `x / y`, the even one of two as near: exact,
+    and at most half of `y` in size. NaN where Python raises `ValueError`: `y` zero or `x`
+    infinite."""
+    if isnan(x) or isnan(y) or isinf(x) or y == 0.0:
+        return nan
+    if isinf(y):
+        return x
+    size = abs(x)
+    step = abs(y)
+    m = fmod(size, step)
+    c = step - m
+    r = m
+    if m > c:
+        r = -c
+    elif m == c:
+        r = m - 2.0 * fmod(0.5 * (size - m), step)
+    return copysign(1.0, x) * r
+
+
+def _length(parts: list[f64]) -> f64:
+    """The square root of the sum of the squares of `parts`. The squares are added with twice the
+    digits of an `f64` and the root corrected for its rounding, so the result is the float nearest
+    the true length but for a rare tie of all the digits kept. Where the largest number is so
+    large or so small that a square could be lost, all are first brought near 1 by a power of
+    two."""
+    largest = 0.0
+    undefined = False
+    for part in parts:
+        undefined = undefined or isnan(part)
+        largest = max(largest, abs(part))
+    if isinf(largest):
+        return inf
+    if undefined:
+        return nan
+    if largest == 0.0:
+        return 0.0
+    e = 0 if 2.0**-400 < largest < 2.0**400 else frexp(largest)[1]
+    high = 0.0
+    low = 0.0
+    for part in parts:
+        x = part if e == 0 else ldexp(part, -e)
+        square = x * x
+        total = high + square
+        back = total - high
+        low += (high - (total - back)) + (square - back) + fma(x, x, -square)
+        high = total
+    root = sqrt(high + low)
+    left = fma(-root, root, high) + low
+    length = root + left / (2.0 * root)
+    return length if e == 0 else ldexp(length, e)
+
+
+def dist(p: list[int], q: list[int]) -> f64:
+    """The distance between two points whose coordinates are whole numbers."""
+    return dist([f64(x) for x in p], [f64(x) for x in q])
+
+
+def dist(p: list[f64], q: list[f64]) -> f64:
+    """The distance between the points `p` and `q`, given by their coordinates."""
+    assert len(p) == len(q), "both points must have the same number of dimensions"
+    parts = [a - b for a, b in zip(p, q)]
+    return _length(parts)
+
+
+def hypot(x: f64, y: f64, z: f64) -> f64:
+    """The distance of the point `(x, y, z)` from the origin."""
+    parts = [x, y, z]
+    return _length(parts)
+
+
+def hypot(x: f64, y: f64, z: f64, w: f64) -> f64:
+    """The distance of the point `(x, y, z, w)` from the origin."""
+    parts = [x, y, z, w]
+    return _length(parts)
+
+
+def sumprod(p: list[int], q: list[int]) -> int:
+    """The sum of the products of the whole numbers of `p` and `q` in the same place. A product or
+    a sum past the largest `int` stops the program."""
+    assert len(p) == len(q), "Inputs are not the same length"
+    total = 0
+    for a, b in zip(p, q):
+        product = times(a, b)
+        if product > 0:
+            assert total <= LARGEST - product, "integer overflow in `+`"
+        else:
+            assert total >= -LARGEST - product, "integer overflow in `+`"
+        total += product
+    return total
+
+
+def sumprod(p: list[f64], q: list[f64]) -> f64:
+    """The sum of the products of the floats of `p` and `q` in the same place, kept in three floats
+    as Python keeps it, so that large products that cancel leave the digits of the small ones."""
+    assert len(p) == len(q), "Inputs are not the same length"
+    high = 0.0
+    low = 0.0
+    tiny = 0.0
+    plain = 0.0
+    for x, y in zip(p, q):
+        term = x * y
+        plain += term
+        a, lost = _two_sum(high, term)
+        b, lost_low = _two_sum(low, fma(x, y, -term))
+        c, lost_both = _two_sum(b, lost)
+        high = a
+        low = c
+        tiny += lost_low + lost_both
+    if not isfinite(high):
+        return plain
+    whole, rest = _two_sum(low, high)
+    return tiny + rest + whole
+
+
+def _two_sum(a: f64, b: f64) -> tuple[f64, f64]:
+    """`a + b` rounded, and what the rounding lost."""
+    high = a + b
+    z = high - a
+    return (high, (a - (high - z)) + (b - z))

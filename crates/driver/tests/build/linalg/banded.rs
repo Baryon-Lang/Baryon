@@ -129,21 +129,21 @@ def right(
 def check(name: str, d: Array[f64, 1], e: Array[f64, 1]) -> Raises[None, LinAlgError]:
     n = len(d)
     w, v = eigh_tridiagonal(d, e)
-    # From 65 to 128 rows only `eigh_tridiagonal` divides the matrix.
-    apart = 1e-14 * max(abs(w[0]), abs(w[n - 1])) if 64 < n and n <= 128 else 0.0
-    fine = right(d, e, w, v) and abs(eigvalsh_tridiagonal(d, e) - w).max() <= apart
+    fine = right(d, e, w, v) and (eigvalsh_tridiagonal(d, e) == w).all()
+    # The largest share of the vectors that is found one by one.
+    few_in = 33 if n > 128 else 9
     first = n // 3
-    last = first + max(n // 33, 1) - 1
+    last = first + max(n // few_in, 1) - 1
     few, vectors = eigh_tridiagonal(d, e, select="i", select_range=(first, last))
     fine = fine and len(few) == last - first + 1 and right(d, e, few, vectors)
     fine = fine and abs(few - w[first:last + 1]).max() <= 1e-14 * max(abs(w[0]), abs(w[n - 1]))
     low = w[0] - 1e-3 * (1.0 + abs(w[0]))
     if n > 9:
         # Between two eigenvalues, where counting them has no doubt.
-        high = 0.5 * (w[n // 33] + w[n // 33 + 1])
+        high = 0.5 * (w[n // few_in] + w[n // few_in + 1])
         some, others = eigh_tridiagonal(d, e, select="v", select_range=(low, high))
-        far = w[n // 33 + 1] - w[n // 33] > 1e-9 * abs(w[n - 1])
-        fine = fine and (not far or len(some) == n // 33 + 1) and right(d, e, some, others)
+        far = w[n // few_in + 1] - w[n // few_in] > 1e-9 * abs(w[n - 1])
+        fine = fine and (not far or len(some) == n // few_in + 1) and right(d, e, some, others)
     none, _ = eigh_tridiagonal(d, e, select="v", select_range=(low - 1.0 - abs(low), low))
     if not fine or len(none) != 0:
         print(name, n)
@@ -151,7 +151,7 @@ def check(name: str, d: Array[f64, 1], e: Array[f64, 1]) -> Raises[None, LinAlgE
 
 def main() -> Raises[None, LinAlgError]:
     generator = Philox(3)
-    for n in [1, 2, 3, 50, 64, 65, 100, 200]:
+    for n in [1, 2, 3, 50, 64, 65, 100, 128, 129, 200]:
         d = Array.zeros(n)
         e = Array.zeros(n - 1)
         k = Array.zeros((n, n))

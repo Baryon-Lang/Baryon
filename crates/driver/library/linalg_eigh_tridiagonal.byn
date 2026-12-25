@@ -14,14 +14,16 @@ from linalg_cuppen import divided
 from linalg_symmetric import sort_ascending
 from linalg_tridiagonal import diagonalize
 
-# The most rows of a matrix that is solved by iteration instead of being divided.
-ITERATED: Final = 64
-# The same where the eigenvalues alone are asked for: iteration takes less time up to about here.
-VALUES: Final = 128
+# The most rows of a matrix that is solved by iteration instead of being divided. With the vectors
+# dividing takes less time from about 64 rows, but the eigenvalues alone take less by iteration up to
+# about here, and both must give the same bits.
+ITERATED: Final = 128
 # The most rows of a matrix whose vectors are always all computed.
 SMALL: Final = 64
-# Inverse iteration is used for at most one vector in so many.
-FEW: Final = 32
+# Inverse iteration is used for at most one vector in so many: of a matrix that is solved by
+# iteration, and of one that is divided, whose vectors take less time all together.
+FEW: Final = 8
+FEW_DIVIDED: Final = 32
 # How often inverse iteration solves for each vector. The second solution is as good as rounding
 # allows; the others are for a start that happens to be nearly orthogonal to the vector.
 SOLUTIONS: Final = 4
@@ -52,9 +54,9 @@ def eigh_tridiagonal(
     """The eigenvalues from the first to the second place of `select_range`, both included and
     counted from 0, and their vectors: `select_range=(0, 4)` gives the lowest five.
 
-    Past 64 rows, at most one in 32 of the vectors are found one by one, about `100 * n`
-    operations each and `8 * n` for every pair of them; otherwise all are computed. The two ways
-    agree to within rounding, not to the last bit. Panics when the places are not in order or not in
+    Past 64 rows, at most one in eight of the vectors are found one by one, one in 32 past 128 rows,
+    about `100 * n` operations each and `8 * n` for every pair of them; otherwise all are computed.
+    The two ways agree to within rounding, not to the last bit. Panics when the places are not in order or not in
     the matrix.
     """
     first, last = select_range
@@ -86,8 +88,7 @@ def eigvalsh_tridiagonal[T: Float](
 ) -> Raises[Array[T, 1], LinAlgError]:
     """The eigenvalues of `eigh_tridiagonal(d, e)` in ascending order, without the vectors, as
     `scipy.linalg.eigvalsh_tridiagonal(d, e)`: at most about 25n² operations. The bits are those of
-    `eigh_tridiagonal`, but for matrices of `ITERATED` to `VALUES` rows, which agree to within
-    rounding.
+    `eigh_tridiagonal`.
     """
     w, _ = _eigen(d, e, False)
     return w
@@ -108,7 +109,7 @@ def _eigen[T: Float](
         w[i] = times_power_of_two(d[i], -power)
         if i + 1 < n:
             beside[i] = times_power_of_two(e[i], -power)
-    if n > (ITERATED if vectors else VALUES):
+    if n > ITERATED:
         falling, rows = divided(w, beside, 0, n, vectors)
         for i in range(n):
             w[i] = times_power_of_two(falling[n - 1 - i], power)
@@ -163,7 +164,7 @@ def _selected(
     n = len(d)
     _check_lengths(n, len(e))
     count = stop - first
-    if n <= SMALL or count * FEW > n:
+    if n <= SMALL or count * (FEW_DIVIDED if n > ITERATED else FEW) > n:
         w, v = eigh_tridiagonal(d, e)
         return w[first:stop].copy(), v[:, first:stop].copy()
     power = _power(d, e, 0)

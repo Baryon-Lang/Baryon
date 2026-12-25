@@ -179,8 +179,11 @@ fn file_size_is_written_through_a_pointer() {
     let size = body.push_local(i64, LocalKind::Temporary, span());
     let error = body.push_local(raised, LocalKind::Temporary, span());
     body.push_block(end(TerminatorKind::Call {
-        callee: Callee::Builtin(Builtin::Path(PathMethod::FileSize)),
-        arguments: vec![Argument::Borrow(path.into())],
+        callee: Callee::Builtin(Builtin::Path(PathMethod::FileFact)),
+        arguments: vec![
+            Argument::Borrow(path.into()),
+            Argument::Owned(Operand::Constant(Constant::integer(i64, 1))),
+        ],
         destination: size.into(),
         target: BlockId::new(1),
         error: Some(ErrorEdge {
@@ -204,7 +207,7 @@ bb0:
   %t1 = extractvalue { ptr, i64 } %t0, 0
   %t2 = extractvalue { ptr, i64 } %t0, 1
   %t3 = and i64 %t2, 4611686018427387903
-  %t4 = call zeroext i1 @baryon_rt_path_size(ptr %t1, i64 %t3, ptr %_2, ptr %_3)
+  %t4 = call zeroext i1 @baryon_rt_path_fact(ptr %t1, i64 %t3, i64 1, ptr %_2, ptr %_3)
   br i1 %t4, label %bb2, label %bb1
 bb1:
   ret void
@@ -212,7 +215,7 @@ bb2:
   ret void
 }
 
-declare zeroext i1 @baryon_rt_path_size(ptr, i64, ptr, ptr) nounwind
+declare zeroext i1 @baryon_rt_path_fact(ptr, i64, i64, ptr, ptr) nounwind
 "
     );
 }

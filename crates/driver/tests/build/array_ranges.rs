@@ -134,6 +134,53 @@ def main() -> None:
     );
 }
 
+/// A conversion to floats that a longer expression or a reduction reads gives what the stored
+/// array would (roadmap 3.13.54): every kind of number, views, two dimensions and no elements.
+#[test]
+fn a_conversion_joined_with_its_reader_changes_no_number() -> io::Result<()> {
+    let program = "\
+from math import inf, nan
+
+
+def main():
+    mask = Array([True, False, True, True])
+    print(mask.astype(f64).sum(), mask.astype(f32).sum(), mask.astype(f64).mean())
+    wide = Array([9223372036854775807, -9223372036854775807, 9007199254740993, 16777217, 0])
+    print(wide.astype(f64).sum(), wide.astype(f32).sum(), wide.astype(f64).max())
+    most = Array([u64(9223372036854775807) + u64(9223372036854775807), u64(3)])
+    print(most.astype(f64), most.astype(f32))
+    short = Array([1.5, nan, -0.0, inf, 1e-45, 3.3]).astype(f32)
+    print(1.0 / short.astype(f64)[2], short.astype(f64)[4:], short.astype(f64).sum())
+    grid = Array([[1, 2, 3], [4, 5, 6]])
+    print((grid.T.astype(f64) * 0.5).sum(axis=0), grid[:, 1].astype(f64).var(), grid[:, ::2].astype(f32))
+    print((grid > 2).astype(f64).mean(), grid.astype(f64) @ grid.T.astype(f64))
+    floats = grid.astype(f64)
+    floats = floats + grid.astype(f64) * floats
+    print(floats, grid)
+    print(Array.zeros(0, dtype=i32).astype(f64).sum())
+    bytes = Array([250, 7]).astype(u8)
+    print((bytes.astype(f64) * 2.0).sum(), sum(bytes.astype(f64)), bytes.astype(int).sum())
+";
+    let expected = "\
+3.0 3.0 0.75
+9007199271518208.0 9.007199e+15 9.223372036854776e+18
+[1.84467441e+19 3.00000000e+00] [1.8446744e+19 3.0000000e+00]
+-inf [1.40129846e-45 3.29999995e+00] nan
+[3.  7.5] 2.25 [[1. 3.]
+ [4. 6.]]
+0.6666666666666666 [[14. 32.]
+ [32. 77.]]
+[[ 2.  6. 12.]
+ [20. 30. 42.]] [[1 2 3]
+ [4 5 6]]
+0.0
+514.0 257.0 257
+";
+    let (code, printed, errors) = run("astype-joined", program)?;
+    assert_eq!((code, printed.as_str()), (Some(0), expected), "{errors}");
+    Ok(())
+}
+
 /// A step of zero, a float length that is infinite or not a number, a negative `num`, and an
 /// element the new type cannot hold each panic, where `NumPy` raises an error or wraps.
 #[test]

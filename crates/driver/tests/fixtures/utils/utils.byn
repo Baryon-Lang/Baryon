@@ -1,5 +1,5 @@
 """Checks Photutils-Baryon's `gini`, `data_properties`, `calc_total_error`, `circular_footprint`,
-`CutoutImage` and `ShepardIDWInterpolator` against the results Photutils 3.1.1 recorded in
+`CutoutImage` and `ShepardIDWInterpolator` against the results Photutils 3.2.0 recorded in
 `utils.txt` (see `record.py`): every value to the bit, NaN matching NaN. Prints `done`, or each
 case that differs."""
 

@@ -378,6 +378,9 @@ impl<'db> Builder<'db> {
             });
         }
         changed.sort_by_key(|&(position, ..)| position);
+        if !self.leave_out_defaults(item, &mut passed, node) {
+            return;
+        }
         let mut complete = Vec::with_capacity(passed.len());
         for (position, (argument, parameter)) in passed.into_iter().zip(parameters).enumerate() {
             complete.push(match argument {
@@ -434,6 +437,9 @@ impl<'db> Builder<'db> {
             (self.rows_of_text(argument, ty)).or_else(|| self.list_of_iterable(argument, ty))
         {
             return list;
+        }
+        if let Some(value) = self.json_made(argument, ty) {
+            return value;
         }
         let from = self.ty(argument);
         if !self.converts(from, ty) {
