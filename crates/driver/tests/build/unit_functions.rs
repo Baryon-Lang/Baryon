@@ -134,6 +134,21 @@ fn the_reference_s_functions_example_runs() -> io::Result<()> {
     prints("unit-functions-page", program, shown)
 }
 
+/// Each of 84 units and products has the text `AstroPy` writes for a FITS file, or raises
+/// `ValueError` where `AstroPy` does; and the page's example of a header prints what it shows.
+#[test]
+fn units_have_astropy_s_text_for_fits_files() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/fits.byn");
+    let expected = include_str!("../fixtures/unit_functions/fits.txt");
+    prints("unit-for-fits", program, expected)?;
+    let page = include_str!("../../../../docs/reference/quantity-functions.md");
+    let block = page.split("```python\n").nth(3).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(2).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("unit-for-fits-page", program, shown)
+}
+
 /// A call in the unit given to `to`, `to_value` or `Quantity` runs once, after the value before it
 /// and before what follows, for one number, an array and a library's class, and may raise
 /// (issue #3194).
