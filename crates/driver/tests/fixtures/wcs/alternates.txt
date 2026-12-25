@@ -494,4 +494,7 @@ NAXIS : 100  80  0
 ValueError key must be ' ' or 'A'-'Z'
 ValueError key must be ' ' or 'A'-'Z'
 KeyError "No WCS with key 'Q' was found in the given header"
+ValueError key must be ' ' or 'A'-'Z'
+ValueError key must be ' ' or 'A'-'Z'
+ValueError key must be ' ' or 'A'-'Z'
 0

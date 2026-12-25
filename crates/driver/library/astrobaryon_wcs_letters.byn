@@ -71,14 +71,20 @@ def alternate_keys(header: fits.Header) -> list[str]:
     return sorted(found)
 
 
+def _check_key(key: str) -> Raises[None, ValueError]:
+    """Raises `ValueError`, with AstroPy's message, for a `key` that is not a letter from `A` to
+    `Z`."""
+    if len(key) != 1 or key < "A" or key > "Z":
+        raise ValueError("key must be ' ' or 'A'-'Z'")
+
+
 def header_of_key(header: fits.Header, key: str) -> Raises[fits.Header, KeyError | ValueError]:
     """`header` with the cards of the system `key` in place of the first one's, or as it is for
     `" "` or `""`. Raises `ValueError` for a key that is not a letter from `A` to `Z`, and
     `KeyError` when the header has no such system, with AstroPy's messages."""
     if key == " " or key == "":
         return header.copy()
-    if len(key) != 1 or key < "A" or key > "Z":
-        raise ValueError("key must be ' ' or 'A'-'Z'")
+    _check_key(key)
     if key not in alternate_keys(header):
         raise KeyError(f"No WCS with key '{key}' was found in the given header")
     cards: list[str] = []
@@ -93,10 +99,14 @@ def header_of_key(header: fits.Header, key: str) -> Raises[fits.Header, KeyError
     return made
 
 
-def header_with_key(header: Owned[fits.Header], key: str) -> fits.Header:
-    """`header`, cards written without a letter, with `key` after each keyword it may follow."""
-    if key == " " or key == "":
+def header_with_key(
+    header: Owned[fits.Header], key: str,
+) -> Raises[fits.Header, ValueError]:
+    """`header`, cards written without a letter, with `key` after each keyword it may follow.
+    Raises `ValueError` for a key that is not a letter from `A` to `Z`."""
+    if key == " ":
         return header
+    _check_key(key)
     cards: list[str] = []
     for card in header._cards:
         name = _keyword(card)

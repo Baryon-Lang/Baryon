@@ -111,6 +111,11 @@ def main():
             print("ValueError", e)
         except KeyError as e:
             print("KeyError", e)
+    for bad in ["", "a", "1"]:
+        try:
+            cards(a.to_header(key=bad))
+        except ValueError as e:
+            print("ValueError", e)
     print(len(find_all_wcs(fits.Header())))
 
 

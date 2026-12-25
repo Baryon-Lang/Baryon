@@ -239,7 +239,7 @@ class WCS(Struct):
         `relax` the SIP distortion's too. The keywords end in the letter `key`, or in the system's
         own, `wcs.alt`; `key=" "` leaves it out. The values are written whole and the comments are
         Baryon's own (card 203); see `astrobaryon_wcs_write`. Raises `ValueError` for a system
-        that cannot be set up."""
+        that cannot be set up and a letter that is not from `A` to `Z`."""
         letter = self.wcs.alt.copy() if key is None else key.copy()
         return header_with_key(wcs_header(self.wcs, self.sip, relax), letter)
 

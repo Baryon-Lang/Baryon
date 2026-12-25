@@ -185,8 +185,8 @@ World Dim    0    1
 - **`w.wcs.alt`** is the system's letter, `" "` for the first, and `w.to_header()` writes the cards
   with it. `to_header(key="B")` writes another letter, and `key=" "` none. `w.wcs.name` is the
   system's title, `WCSNAME`, and `w.wcs.cname` each axis's name, `CNAMEi`; both are written too.
-- **A key that is not a letter** from `A` to `Z` raises `ValueError`, and one the header has no
-  card of raises `KeyError`. A card without a letter is no default for a system with one: without a
+- **A key that is not a letter** from `A` to `Z` raises `ValueError`, read or written, and one the
+  header has no card of raises `KeyError`. A card without a letter is no default for a system with one: without a
   `CRPIX1A`, the reference pixel of `A` is 0. `EPOCH`, `RADECSYS`, `CROTAi` and `RESTFREQ` describe
   the first system only, and the dates of the observation all of them.
 - **The SIP distortion** and the lookup tables have no letter: they are of the pixels, and so of
