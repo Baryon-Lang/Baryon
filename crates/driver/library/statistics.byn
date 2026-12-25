@@ -14,6 +14,7 @@ from collections import Counter
 from math import exp, fma, fsum, inf, isfinite, isinf, isnan, log, nan, sqrt
 
 from exact_sums import add, add_product, difference, product, quotient, root
+from statistics_normal import NormalDist as NormalDist
 
 
 class LinearRegression(Struct, Copy):
