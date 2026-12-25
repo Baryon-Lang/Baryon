@@ -5,6 +5,22 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Speed
+
+- **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
+  fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
+  three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
+  ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
+
+### What may need a change in your program
+
+- `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
+  bit for bit, only to within rounding, which is what the reference promises: compare the two with a
+  tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
+  800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
