@@ -129,19 +129,21 @@ def right(
 def check(name: str, d: Array[f64, 1], e: Array[f64, 1]) -> Raises[None, LinAlgError]:
     n = len(d)
     w, v = eigh_tridiagonal(d, e)
-    fine = right(d, e, w, v) and (eigvalsh_tridiagonal(d, e) == w).all()
+    # From 65 to 128 rows only `eigh_tridiagonal` divides the matrix.
+    apart = 1e-14 * max(abs(w[0]), abs(w[n - 1])) if 64 < n and n <= 128 else 0.0
+    fine = right(d, e, w, v) and abs(eigvalsh_tridiagonal(d, e) - w).max() <= apart
     first = n // 3
-    last = first + max(n // 9, 1) - 1
+    last = first + max(n // 33, 1) - 1
     few, vectors = eigh_tridiagonal(d, e, select="i", select_range=(first, last))
     fine = fine and len(few) == last - first + 1 and right(d, e, few, vectors)
     fine = fine and abs(few - w[first:last + 1]).max() <= 1e-14 * max(abs(w[0]), abs(w[n - 1]))
     low = w[0] - 1e-3 * (1.0 + abs(w[0]))
     if n > 9:
         # Between two eigenvalues, where counting them has no doubt.
-        high = 0.5 * (w[n // 9] + w[n // 9 + 1])
+        high = 0.5 * (w[n // 33] + w[n // 33 + 1])
         some, others = eigh_tridiagonal(d, e, select="v", select_range=(low, high))
-        apart = w[n // 9 + 1] - w[n // 9] > 1e-9 * abs(w[n - 1])
-        fine = fine and (not apart or len(some) == n // 9 + 1) and right(d, e, some, others)
+        far = w[n // 33 + 1] - w[n // 33] > 1e-9 * abs(w[n - 1])
+        fine = fine and (not far or len(some) == n // 33 + 1) and right(d, e, some, others)
     none, _ = eigh_tridiagonal(d, e, select="v", select_range=(low - 1.0 - abs(low), low))
     if not fine or len(none) != 0:
         print(name, n)

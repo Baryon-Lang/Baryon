@@ -1,7 +1,8 @@
 """Internal file of `linalg` (decision 0040): `eigh_tridiagonal` and `eigvalsh_tridiagonal`, for a
-symmetric matrix of three diagonals (roadmap 3.10.20).
+symmetric matrix of three diagonals (roadmaps 3.10.20 and 3.10.24).
 
-All vectors at once come from `diagonalize`, the last step of `eigh`. A few of a large matrix come
+All vectors at once come from the last step of `eigh`: `diagonalize` for a small matrix, and divide
+and conquer, LAPACK's `stedc`, for the others. A few of a large matrix come
 in two steps whose time rises with the matrix's length only. Bisection, LAPACK's `stebz`, finds an
 eigenvalue by counting how many lie below a number. Inverse iteration, LAPACK's `stein`, solves with
 the matrix less that eigenvalue, which makes a vector grow along the eigenvalue's own vector.
@@ -9,13 +10,18 @@ the matrix less that eigenvalue, which makes a vector grow along the eigenvalue'
 
 from math import fabs, floor, sqrt
 from linalg_common import LinAlgError, epsilon, scaling_power, times_power_of_two
+from linalg_cuppen import divided
 from linalg_symmetric import sort_ascending
 from linalg_tridiagonal import diagonalize
 
+# The most rows of a matrix that is solved by iteration instead of being divided.
+ITERATED: Final = 64
+# The same where the eigenvalues alone are asked for: iteration takes less time up to about here.
+VALUES: Final = 128
 # The most rows of a matrix whose vectors are always all computed.
 SMALL: Final = 64
 # Inverse iteration is used for at most one vector in so many.
-FEW: Final = 8
+FEW: Final = 32
 # How often inverse iteration solves for each vector. The second solution is as good as rounding
 # allows; the others are for a start that happens to be nearly orthogonal to the vector.
 SOLUTIONS: Final = 4
@@ -31,17 +37,13 @@ def eigh_tridiagonal[T: Float](
     symmetric matrix with the diagonal `d` and the entries `e` beside it, as
     `scipy.linalg.eigh_tridiagonal(d, e)`: `v[:, i]` belongs to `w[i]`.
 
-    About 3n³ multiply-adds, on every core past 64 rows. The Schrödinger equation on a grid is
-    such a matrix; where a few states are enough, `select="i"` finds them in a fraction of the time.
+    At most about 4n³/3 multiply-adds, on every core, past `ITERATED` rows, and often far fewer. The
+    Schrödinger equation on a grid is such a matrix; where a few states are enough, `select="i"`
+    finds them in a fraction of the time.
     Each vector's sign is the algorithm's, as in SciPy, whose signs can differ. Raises `LinAlgError`
     when the iteration does not converge; panics when `e` is not one shorter than `d`.
     """
-    n = len(d)
-    v = Array.zeros((n, n), T)
-    for i in range(n):
-        v[i, i] = 1.0
-    w = _eigen(d, e, v, True)
-    return w, v
+    return _eigen(d, e, True)
 
 
 def eigh_tridiagonal(
@@ -50,7 +52,7 @@ def eigh_tridiagonal(
     """The eigenvalues from the first to the second place of `select_range`, both included and
     counted from 0, and their vectors: `select_range=(0, 4)` gives the lowest five.
 
-    Past 64 rows, at most one in eight of the vectors are found one by one, about `100 * n`
+    Past 64 rows, at most one in 32 of the vectors are found one by one, about `100 * n`
     operations each and `8 * n` for every pair of them; otherwise all are computed. The two ways
     agree to within rounding, not to the last bit. Panics when the places are not in order or not in
     the matrix.
@@ -82,35 +84,45 @@ def eigh_tridiagonal(
 def eigvalsh_tridiagonal[T: Float](
     d: Array[T, 1], e: Array[T, 1],
 ) -> Raises[Array[T, 1], LinAlgError]:
-    """The eigenvalues of `eigh_tridiagonal(d, e)` in ascending order, bit for bit, without the
-    vectors, as `scipy.linalg.eigvalsh_tridiagonal(d, e)`: about 25n² operations.
+    """The eigenvalues of `eigh_tridiagonal(d, e)` in ascending order, without the vectors, as
+    `scipy.linalg.eigvalsh_tridiagonal(d, e)`: at most about 25n² operations. The bits are those of
+    `eigh_tridiagonal`, but for matrices of `ITERATED` to `VALUES` rows, which agree to within
+    rounding.
     """
-    v = Array.zeros((0, 0), T)
-    return _eigen(d, e, v, False)
+    w, _ = _eigen(d, e, False)
+    return w
 
 
 def _eigen[T: Float](
-    d: Array[T, 1], e: Array[T, 1], v: InOut[Array[T, 2]], vectors: bool,
-) -> Raises[Array[T, 1], LinAlgError]:
-    """The eigenvalues in ascending order; with `vectors`, `v` turns from the unit matrix into the
-    vectors, and otherwise it is not read.
-    """
+    d: Array[T, 1], e: Array[T, 1], vectors: bool,
+) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
+    """The eigenvalues in ascending order, and with `vectors` the eigenvectors in columns; without,
+    the second array has no meaning."""
     n = len(d)
     _check_lengths(n, len(e))
     w = Array.zeros(n, T)
-    if n == 0:
-        return w
-    power = _power(d, e, 458)
+    # The entries beside the diagonal, each in the row it begins in.
     beside = Array.zeros(n, T)
+    power = _power(d, e, 458) if n > 0 else 0
     for i in range(n):
         w[i] = times_power_of_two(d[i], -power)
-        if i > 0:
-            beside[i] = times_power_of_two(e[i - 1], -power)
-    diagonalize(v, w, beside, vectors)
+        if i + 1 < n:
+            beside[i] = times_power_of_two(e[i], -power)
+    if n > (ITERATED if vectors else VALUES):
+        falling, rows = divided(w, beside, 0, n, vectors)
+        for i in range(n):
+            w[i] = times_power_of_two(falling[n - 1 - i], power)
+        return w, rows[::-1, :].T.copy()
+    v = Array.zeros((n, n), T)
+    for i in range(n):
+        v[i, i] = 1.0
+    if n > 0:
+        # `diagonalize` reads each entry in the row it ends in.
+        diagonalize(v, w, Array([beside[max(i - 1, 0)] for i in range(n)]), vectors)
     for i in range(n):
         w[i] = times_power_of_two(w[i], power)
     sort_ascending(w, v, vectors)
-    return w
+    return w, v
 
 
 def _check_lengths(diagonal: int, beside: int):

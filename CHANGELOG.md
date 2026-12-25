@@ -142,6 +142,11 @@ each may carry new features as well as fixes.
   results, and of `eigvalsh` past 800 rows, differ from 0.5.0's, and a vector can come out with the
   other sign; the errors are like LAPACK's
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
+- `linalg.lstsq` and `linalg.eigh_tridiagonal`, both new in 1.0.0, take little more than NumPy's and
+  SciPy's time for many columns or rows: a fit of 300 curves to 300 points 23 ms on one core (NumPy
+  13), and all vectors of 1000 rows 15 ms (SciPy 12)
+  ([least squares](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
+  [three diagonals](docs/reference/banded-matrices.md), roadmap 3.10.24).
 
 ### AstroBaryon
 
