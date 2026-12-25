@@ -57,6 +57,13 @@ def write_counted() -> None:
             "TIMESYS": "TDB", "MJDREFI": 57000, "TIMEUNIT": "d", "TIMEOFFS": 0.5, "TIMEZERO": 99.0,
         }),
         "GTI": ("START", leap, "s", {"DATEREF": "2016-12-31T00:00:00"}),
+        "PARTS": ("TIME", seconds, "s", {
+            "TIMESYS": "TT", "MJDREF": 50814.0, "TIMEZERI": 100, "TIMEZERF": 0.5, "TCRVL1": 0.0,
+            "TCDLT1": 1.0,
+        }),
+        "SCALED": ("TIME", seconds, "s", {
+            "TIMESYS": "TT", "MJDREF": 50814.0, "TCRVL1": 5.0, "TCDLT1": 2.0, "TCRPX1": 1.0,
+        }),
         "GPS": ("TIME", seconds, "s", {"TIMESYS": "GPS", "MJDREF": 44244.0}),
         "MILLI": ("TIME", seconds, "ms", {"TIMESYS": "TT", "MJDREF": 50814.0}),
     }
@@ -73,6 +80,7 @@ def write_counted() -> None:
         Time(50814.0, format="mjd", scale="tt") + after,
         nicer + TimeDelta(-1.0, format="sec") + after,
         Time(57000, format="mjd", scale="tdb") + TimeDelta(0.5, format="jd") + TimeDelta(days),
+        Time(50814.0, format="mjd", scale="tt") + TimeDelta(100.5, format="sec") + after,
         Time("2016-12-31T00:00:00", format="fits") + TimeDelta(leap, format="sec"),
     ]
     for times in dates:

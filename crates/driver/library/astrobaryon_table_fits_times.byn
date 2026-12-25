@@ -137,8 +137,8 @@ def fits_counted_kind(cards: list[str], number: int, kind: str) -> str:
 
     The column of an X-ray telescope's events has no card that says it holds times, so this is asked
     only for a column that the program reads as a `Time`. The scale is then `TIMESYS`, or UTC, the
-    standard's default. `TIMEOFFS`, or `TIMEZERO` in files older than the standard's fourth paper,
-    is in the table's `TIMEUNIT`."""
+    standard's default. `TIMEOFFS`, or in files older than the standard's fourth paper `TIMEZERO` or the
+    sum of `TIMEZERI` and `TIMEZERF`, is in the table's `TIMEUNIT`."""
     start = _start(cards)
     named = card_text(card_value(cards, f"TCTYP{number}"))
     if start == "" or kind != "float64":
@@ -149,6 +149,9 @@ def fits_counted_kind(cards: list[str], number: int, kind: str) -> str:
         place = card_text(card_value(cards, "TREFPOS"))
     sited = card_value(cards, "OBSGEO-X") != "" or card_value(cards, "OBSGEO-L") != ""
     scaled = card_value(cards, f"TSCAL{number}") != "" or card_value(cards, f"TZERO{number}") != ""
+    # A scale of its own for the column, which AstroPy overlooks.
+    step = 1.0 if card_value(cards, f"TCDLT{number}") == "" else _number(cards, f"TCDLT{number}")
+    scaled = scaled or step != 1.0 or _number(cards, f"TCRVL{number}") != 0.0
     if scale == "" or scale == "local" or scaled or (place == "TOPOCENTER" and sited):
         return ""
     seconds = {"s": 1, "min": 60, "h": 3600, "d": 86400}
@@ -161,8 +164,12 @@ def fits_counted_kind(cards: list[str], number: int, kind: str) -> str:
         unit = general.copy()
     if general == "":
         general = "s"
-    later = "TIMEOFFS" if card_value(cards, "TIMEOFFS") != "" else "TIMEZERO"
-    added = _number(cards, later)
+    if card_value(cards, "TIMEOFFS") != "":
+        added = _number(cards, "TIMEOFFS")
+    elif card_value(cards, "TIMEZERO") != "":
+        added = _number(cards, "TIMEZERO")
+    else:
+        added = _number(cards, "TIMEZERI") + _number(cards, "TIMEZERF")
     if unit not in seconds or general not in seconds or isnan(added):
         return ""
     parts = start.split(" ")

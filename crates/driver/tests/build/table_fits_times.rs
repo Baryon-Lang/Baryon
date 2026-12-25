@@ -216,7 +216,7 @@ def show(name: str, column: str) -> Raises[None, OSError]:
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    for name in ["CHANDRA", "NICER", "BARY", "GPS", "MILLI"]:
+    for name in ["CHANDRA", "NICER", "BARY", "PARTS", "SCALED", "GPS", "MILLI"]:
         show(name, "TIME")
     show("GTI", "START")
     plain: DataFrame[Plain] = Table.read("counted.fits", hdu="NICER", columns={"time": "TIME"})
@@ -237,6 +237,11 @@ tdb mjd
 2014-12-10 18:00:00.000 2457002.0 0.25
 2017-09-04 14:57:46.667 2458001.0 0.12345678899998802
 2023-02-25 12:00:00.000 2460001.0 0.0
+tt mjd
+2000-01-01 00:01:41.000 2451545.0 -0.4988310185185185
+2013-01-01 00:01:42.623 2456294.0 -0.49881222851850365
+2021-10-07 13:21:40.500 2459495.0 0.05671875001103799
+counted.fits: the column 'TIME' holds float64, not times; read it as that type and make a `Time` of it
 counted.fits: the column 'TIME' holds float64, not times; read it as that type and make a `Time` of it
 counted.fits: the column 'TIME' holds float64, not times; read it as that type and make a `Time` of it
 utc fits
