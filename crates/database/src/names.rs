@@ -215,8 +215,9 @@ pub const BUILTINS: [&str; 82] = [
 /// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's, and `json` is
 /// roadmap 3.29.4's. `io` is roadmap 4.8.61's file in memory. `cmath` is roadmap 1.7.152's maths
 /// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
-/// `html` and `colorsys` are roadmap 1.7.161's.
-pub const STANDARD_MODULES: [&str; 127] = [
+/// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
+/// addresses.
+pub const STANDARD_MODULES: [&str; 128] = [
     "math",
     "cmath",
     "random",
@@ -339,6 +340,7 @@ pub const STANDARD_MODULES: [&str; 127] = [
     "calendar",
     "html",
     "colorsys",
+    "urllib.parse",
     "warnings",
     "bytest",
     "gpu",

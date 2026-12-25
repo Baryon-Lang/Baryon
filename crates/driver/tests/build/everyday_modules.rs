@@ -87,6 +87,18 @@ fn colours_convert_to_pythons_digits() {
     .unwrap();
 }
 
+/// `urllib.parse` over 400 texts of whole, broken and wrong `%` bytes from a fixed sequence, and
+/// queries written and read, with the errors (roadmap 1.7.162).
+#[test]
+fn web_addresses_are_quoted_as_pythons() {
+    prints(
+        "module-urllib-parse",
+        include_str!("../fixtures/everyday_modules/urllib_parse.byn"),
+        include_str!("../fixtures/everyday_modules/urllib_parse.txt"),
+    )
+    .unwrap();
+}
+
 /// A placeholder that does not fit after the indent of the last line panics, where Python raises
 /// `ValueError`, in place of a line longer than the width.
 #[test]
