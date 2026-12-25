@@ -1,0 +1,151 @@
+"""Many positions turned from one frame into another, a step at a time for all of them (roadmap
+4.2.18.74): the same steps as `turned` of `<std>/coordinates_sky_parts.byn` takes for one position,
+by the same operations in the same order, so each position gets the bits it gets alone.
+
+Each loop holds plain numbers and no branch, so the compiler computes eight positions at a time,
+sines and arctangents included, on every core.
+
+The compiler reads this file for the other files of the library; a program cannot import it.
+"""
+
+from astrobaryon_frames import DEG_TO_RAD, FULL_TURN
+from coordinates_dated_paths import Held
+from coordinates_frame_paths import PRECESS, ROTATE, FrameStep
+from erfa import Mat3, Vec3
+from math import atan2, cos, isnan, nan, sin, sqrt
+
+_HeldMany = Held[Array[f64, 1]]
+# Fewer are turned one by one: a loop hands out up to 1,024 pieces, and one of under eight positions
+# takes no eight at a time.
+MANY_POSITIONS: Final = 8192
+
+
+def only_turns(path: list[FrameStep]) -> bool:
+    """Whether every step of `path` is a rotation, which `turned_arrays` takes."""
+    for step in path:
+        if step.kind != ROTATE and step.kind != PRECESS:
+            return False
+    return True
+
+
+def distances_known(h: _HeldMany) -> bool | None:
+    """Whether every position of `h` has a distance, True, or none has, False; None for some of
+    each, or for fewer than `MANY_POSITIONS`, which are moved one by one."""
+    if len(h.distance) < MANY_POSITIONS:
+        return None
+    known = 0
+    for i in range(len(h.distance)):
+        known += int(not isnan(h.distance[i]))
+    if known == len(h.distance):
+        return True
+    return False if known == 0 else None
+
+
+def turned_arrays(h: _HeldMany, path: list[FrameStep], placed: bool) -> _HeldMany:
+    """The positions `h` carried through the rotations of `path`, held in radians after: as vectors
+    where they are `placed`, with a distance each, and else as directions."""
+    if placed:
+        return points_moved(h, [step.matrix for step in path], None)
+    factor = DEG_TO_RAD if h.unit_code == 0 else 1.0
+    lon = h.lon * factor
+    lat = h.lat * factor
+    for step in path:
+        lon, lat = _directions_turned(lon, lat, step.matrix)
+    n = len(lon)
+    return Held(
+        lon, lat, 2, h.distance.copy(), h.length_unit, False, Array.zeros(n), Array.zeros(n),
+        Array.zeros(n),
+    )
+
+
+def positive(theta: f64) -> f64:
+    """The longitude `theta`, from an arctangent, in 0 to 2π, as `wrap_longitude` gives it: a turn
+    more below 0, and 0 where that rounds to a whole turn."""
+    more = theta + FULL_TURN
+    raised = 0.0 if more >= FULL_TURN else more
+    return raised if theta < 0.0 else theta
+
+
+def longitude_of(x: f64, y: f64) -> f64:
+    """The longitude of a vector, in 0 to 2π, as `c2s` and `wrap_longitude` give it."""
+    theta = atan2(y, x)
+    return positive(0.0 if x * x + y * y == 0.0 else theta)
+
+
+def latitude_of(x: f64, y: f64, z: f64) -> f64:
+    """The latitude of a vector, as `c2s` gives it."""
+    phi = atan2(z, sqrt(x * x + y * y))
+    return 0.0 if z == 0.0 else phi
+
+
+def _directions_turned(
+    lon: Array[f64, 1], lat: Array[f64, 1], turn: Mat3
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The directions `lon`, `lat`, in radians, in the frame `turn` rotates into, as `rotate` of
+    `<std>/astrobaryon_frames.byn` turns one."""
+    n = len(lon)
+    out_lon = Array.zeros(n)
+    out_lat = Array.zeros(n)
+    m00, m01, m02 = (turn[0, 0], turn[0, 1], turn[0, 2])
+    m10, m11, m12 = (turn[1, 0], turn[1, 1], turn[1, 2])
+    m20, m21, m22 = (turn[2, 0], turn[2, 1], turn[2, 2])
+    for i in prange(n):
+        level = cos(lat[i])
+        x = cos(lon[i]) * level
+        y = sin(lon[i]) * level
+        z = sin(lat[i])
+        a = 0.0 + m00 * x + m01 * y + m02 * z
+        b = 0.0 + m10 * x + m11 * y + m12 * z
+        c = 0.0 + m20 * x + m21 * y + m22 * z
+        out_lon[i] = longitude_of(a, b)
+        out_lat[i] = latitude_of(a, b, c)
+    return (out_lon, out_lat)
+
+
+def points_moved(h: _HeldMany, turns: list[Mat3], shift: Vec3 | None) -> _HeldMany:
+    """The positions `h`, each with a distance, as vectors turned by each of `turns` and then moved
+    by `shift`, if any, in the unit of their distances."""
+    n = len(h.lon)
+    x, y, z = (h.x.copy(), h.y.copy(), h.z.copy()) if h.is_vector else _vectors(h)
+    for turn in turns:
+        m00, m01, m02 = (turn[0, 0], turn[0, 1], turn[0, 2])
+        m10, m11, m12 = (turn[1, 0], turn[1, 1], turn[1, 2])
+        m20, m21, m22 = (turn[2, 0], turn[2, 1], turn[2, 2])
+        for i in prange(n):
+            a = x[i]
+            b = y[i]
+            c = z[i]
+            x[i] = 0.0 + m00 * a + m01 * b + m02 * c
+            y[i] = 0.0 + m10 * a + m11 * b + m12 * c
+            z[i] = 0.0 + m20 * a + m21 * b + m22 * c
+    if shift is not None:
+        right, up, out = shift
+        for i in prange(n):
+            x[i] += right
+            y[i] += up
+            z[i] += out
+    lon = Array.zeros(n)
+    lat = Array.zeros(n)
+    distance = Array.zeros(n)
+    for i in prange(n):
+        lon[i] = longitude_of(x[i], y[i])
+        lat[i] = latitude_of(x[i], y[i], z[i])
+        distance[i] = sqrt(x[i] * x[i] + y[i] * y[i] + z[i] * z[i])
+    return Held(lon, lat, 2, distance, h.length_unit, True, x, y, z)
+
+
+def _vectors(h: _HeldMany) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """The positions `h`, held as angles, as vectors, as `s2p` makes one."""
+    n = len(h.lon)
+    factor = DEG_TO_RAD if h.unit_code == 0 else 1.0
+    x = Array.zeros(n)
+    y = Array.zeros(n)
+    z = Array.zeros(n)
+    for i in prange(n):
+        lon = h.lon[i] * factor
+        lat = h.lat[i] * factor
+        level = cos(lat)
+        x[i] = h.distance[i] * (cos(lon) * level)
+        y[i] = h.distance[i] * (sin(lon) * level)
+        z[i] = h.distance[i] * sin(lat)
+    return (x, y, z)

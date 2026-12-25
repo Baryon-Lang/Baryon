@@ -6,11 +6,12 @@ without. Each row must hold the bits `from_icrs` gives it. Prints `done`, or how
 from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
-from coordinates_altaz_blocks import altaz_in_blocks, in_blocks
-from coordinates_dated import DatedFrame, altaz_frame, gcrs_frame
+from coordinates_altaz_blocks import in_blocks, moved_in_blocks
+from coordinates_dated import DatedFrame, altaz_frame, cirs_frame
 from coordinates_dated_many import held_at, held_many
 from coordinates_dated_paths import from_icrs
 from coordinates_earth import EarthLocation
+from coordinates_frames import ITRS_FRAME
 from coordinates_lengths import LENGTH_PC
 from math import isnan, nan
 
@@ -63,7 +64,7 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
             lat = lat * 0.017453292519943295
         start = held_many(lon, lat, unit_code, none, LENGTH_PC)
         assert in_blocks(start, group, frames)
-        many = altaz_in_blocks(start, group, frames)
+        many = moved_in_blocks(start, group, frames)
         for i in range(n):
             one = from_icrs(held_at(start, i), frames[int(group[i])])
             found = held_at(many, i)
@@ -76,7 +77,7 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     placed[7] = 10.0
     assert not in_blocks(held_many(lon, lat, 2, placed, LENGTH_PC), group, frames)
     start = held_many(lon, lat, 2, none, LENGTH_PC)
-    frames.append(gcrs_frame(Time("2025-03-01 03:00:00")))
+    frames.append(cirs_frame(Time("2025-03-01 03:00:00"), table, ITRS_FRAME))
     assert not in_blocks(start, group, frames)
     for i in range(n):
         group[i] = i % 23
