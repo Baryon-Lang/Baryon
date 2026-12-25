@@ -255,6 +255,7 @@ is the window around it:
 | Text, Size | In place of the brush's two while the tool is Write: what to write, and how large, in pixels of the picture. The text gets a layer of its own where the button goes down, in the chosen colour, and dragging pulls it into place |
 | The colours | A click chooses one. The square beside them shows the one chosen |
 | The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a box or an ellipse by dragging from corner to corner, pick the colour under the mouse, select what looks like it and hangs together with it, pull the chosen layer about, or write. What is pulled over the edge is cut off, and comes back with another pull unless the picture was changed between |
+| Edit: Cut, Copy and Paste, Ctrl+X, Ctrl+C and Ctrl+V | Take what is selected of the chosen layer, or all of it, and put it on a layer of its own, in this picture or in the next one opened |
 | Edit: Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
 | Edit: Invert selection, Soften selection | Select all that was not selected, or make the edge of the selection soft, as wide as Soften says |
 | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down, Half size, Double size | Change the whole picture, every layer of it |

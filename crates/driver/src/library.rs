@@ -513,6 +513,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_each",
     "images_each_sample",
     "images_edges",
+    "images_editing_area",
+    "images_editing_cutouts",
     "images_editing_moves",
     "images_editing_steps",
     "images_editing_strokes",

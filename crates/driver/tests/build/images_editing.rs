@@ -84,6 +84,15 @@ not after a redo: 0,0,255
 half selected: 188,0,188 188,0,188 True
 another layer: 0,0,255
 another selection: 188,0,188
+copied: (8, 6) (0, 0) False
+cut and pasted: Picture *Pasted Paint 1 255,0,0 True
+pulled: 0,0,0 255,0,0 255,0,0
+one step: Picture *Paint 1 0,0,0
+the other: 255,0,0 False
+half selected: [255   0   0 153]
+elsewhere: Picture Paint 1 *From the first 203,0,170 True
+in the middle: 203,0,170 255,0,0 255,0,0
+nothing there: None
 Picture Paint 1 *Dot 128,128,128 255,0,0 255,0,0
 255,255,255 255,0,0 128,128,128 True
 Picture *Paint 1 128,128,128 128,128,128 False
@@ -109,6 +118,6 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        8,
+        9,
     )
 }
