@@ -224,6 +224,7 @@ mod table_files;
 mod text;
 mod text_arrays;
 mod text_columns;
+mod text_library;
 mod text_tables;
 mod unbuilt_builtins;
 mod unchanging;

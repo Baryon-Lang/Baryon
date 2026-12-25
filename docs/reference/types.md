@@ -301,6 +301,7 @@ These methods work as Python's do. Each reads the text and returns a new value; 
 | `sep.join(pieces)` | The `str`s of the `list[str]` `pieces` with `sep` between each two |
 | `text.removeprefix(prefix)`, `text.removesuffix(suffix)` | The text without `prefix` at its start or `suffix` at its end, if it is there |
 | `text.startswith(prefix)`, `text.endswith(suffix)` | A `bool`. Either takes a tuple too, `name.endswith((".png", ".jpg"))`, and says whether one of its texts matches |
+| `text.startswith(prefix, start, end)`, `text.endswith(suffix, start, end)` | The same for the part of the text between two positions, which follow the rules of `count`'s; `end` may be left out. The prefix is one text here, not a tuple |
 | `text.find(sub)` | The position of the first `sub`, in characters, or -1 |
 | `text.rfind(sub)` | The position of the last `sub`, or -1 |
 | `text.index(sub)`, `text.rindex(sub)` | As `find` and `rfind`, but raises `ValueError` when there is no `sub`, so the call is in a `try`, or in a function that declares the error |
@@ -317,6 +318,11 @@ These methods work as Python's do. Each reads the text and returns a new value; 
 | `text.isdecimal()`, `text.isnumeric()` | The same with fewer characters, only the digits that write numbers in base ten, or with more, `"½"` and `"五"` among them |
 | `text.isspace()` | A `bool`: whether the text has a character and every one is whitespace |
 | `text.islower()`, `text.isupper()` | A `bool`: whether the text has a letter in that case and none in another, so `"ab 1".islower()` is `True` |
+| `text.istitle()` | A `bool`: whether the text has a capital and every word is a capital and then small letters, as `title` writes it |
+| `text.isascii()`, `text.isprintable()` | A `bool`: whether every character is one of the 128 of ASCII, or one that `repr` shows as it is. Both are `True` for an empty text |
+| `text.expandtabs()`, `text.expandtabs(tabsize)` | The text with each tab replaced by spaces up to the next column that `tabsize`, 8 when left out, divides |
+| `text.translate(table)` | The text with each character whose `ord` is in the `dict[int, str]` `table` replaced by the text there |
+| `str.maketrans(x, y)`, `str.maketrans(x, y, z)`, `str.maketrans(pairs)` | A table for `translate`: each character of `x` becomes the one of `y` in its place, and those of `z` go, so `text.translate(str.maketrans("", "", ".,!"))` takes punctuation out. `pairs` is a `dict[str, str]` from characters to texts. It raises `ValueError` when `x` and `y` differ in length. A character of `z` stands in the table as `""`, where Python has `None` |
 | `text.splitlines()`, `text.splitlines(keepends)` | A `list[str]` of the lines, with their line ends when `keepends` is `True`. `"\r\n"` is one line end, and text that ends with one has no empty last line |
 | `text.ljust(width)`, `rjust(width)`, `center(width)` | The text padded with spaces to `width` characters, after it, before it or on both sides; longer text is unchanged |
 | `text.ljust(width, fill)`, `rjust(width, fill)`, `center(width, fill)` | The same, padded with the character `fill`; one that is not a single character panics |

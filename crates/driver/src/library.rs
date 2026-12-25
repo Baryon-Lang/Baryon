@@ -894,6 +894,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "sun_files",
     "text_box",
     "text_lines",
+    "text_methods",
     "text_columns",
     "text_repeats",
     "textwrap",
