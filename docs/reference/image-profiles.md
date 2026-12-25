@@ -62,17 +62,17 @@ Display P3 False
 
 `to_srgb` gives the picture as a screen shows it, for a window, a page of the web or a program that
 does not know profiles. `from_srgb` goes the other way: before you lay a picture from the web on one
-with a profile. `converted` goes from this profile to any other. Alpha stays, and so do 8 or 16 bits.
-A picture of floats is refused.
+with a profile. `converted` goes from this profile to any other. Alpha stays, and so do 8 or 16
+bits. A picture of floats is refused.
 
 White stays white. A colour that the target lacks becomes the nearest one by cutting off red, green
 and blue at their ends, which is the relative colorimetric intent without black point compensation.
 
 ## Into a file
 
-`icc_profile` puts the bytes of a profile into a PNG, JPEG or TIFF file, as Pillow's argument of that
-name does. The samples stay as they are, so convert first, or give the profile they have. Any other
-format raises `ValueError`, since colours without their profile would be wrong: save
+`icc_profile` puts the bytes of a profile into a PNG, JPEG or TIFF file, as Pillow's argument of
+that name does. The samples stay as they are, so convert first, or give the profile they have. Any
+other format raises `ValueError`, since colours without their profile would be wrong: save
 `profile.to_srgb(image)` there. [`save_layers`](image-layers.md) takes it for an `.xcf` file.
 
 A picture forgets its profile: `Image` holds samples alone, and what a filter gives has the profile

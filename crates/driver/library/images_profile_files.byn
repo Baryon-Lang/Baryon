@@ -95,8 +95,8 @@ def check_room(extension: str) -> Raises[None, ValueError]:
     a colour profile."""
     if extension not in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff"]:
         raise ValueError(
-            f"a {extension} file has no room for a colour profile: save PNG, JPEG or TIFF, or "
-            "change the picture to sRGB first, `profile.to_srgb(image)`"
+            f"a {extension} file has no room for a colour profile: use PNG, JPEG or TIFF, or "
+            "`to_srgb` first"
         )
 
 

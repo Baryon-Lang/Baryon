@@ -1,5 +1,5 @@
-//! `images.profiles` (roadmap 4.8.90): colour profiles against Little CMS, in files, damaged, and in
-//! an `Editor`, and the reference page's programs.
+//! `images.profiles` (roadmap 4.8.90): colour profiles against Little CMS, in files, damaged, and
+//! in an `Editor`, and the reference page's programs.
 
 use super::images::{page_holds, printed};
 use super::images_maths::printed_beside;
@@ -38,8 +38,8 @@ xcf Display P3 150000 True
 [255 128   0] (20, 10)
 [255 128   0]
 True
-a .bmp file has no room for a colour profile: save PNG, JPEG or TIFF, or change the picture to sRGB first, `profile.to_srgb(image)`
-a .gif file has no room for a colour profile: save PNG, JPEG or TIFF, or change the picture to sRGB first, `profile.to_srgb(image)`
+a .bmp file has no room for a colour profile: use PNG, JPEG or TIFF, or `to_srgb` first
+a .gif file has no room for a colour profile: use PNG, JPEG or TIFF, or `to_srgb` first
 the colour profile does not fit a picture of mode LA
 floats have no profile: change the picture first, `convert(\"RGB\")`
 damaged: 600 True True
