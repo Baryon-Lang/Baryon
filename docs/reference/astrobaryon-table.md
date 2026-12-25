@@ -168,7 +168,7 @@ bits AstroPy gives it. Two things to know:
   microseconds.
 - **A time that says more than a `Time` holds is a `ValueError`** and is never read without it: a
   missing time, times taken at a place on Earth, times with their own UT1 offsets or stored in two
-  columns (`serialize_method` `"jd1_jd2"`), and the formats `Time` does not have, such as `plot_date`.
+  columns (`serialize_method` `"jd1_jd2"`), and the formats `Time` does not have, such as `datetime64`.
 
 ## Columns of positions
 
