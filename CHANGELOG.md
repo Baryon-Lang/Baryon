@@ -233,6 +233,9 @@ each may carry new features as well as fixes.
 - **`hex(n)`, `bin(n)` and `oct(n)`**, and **`int(text, base)`** for the bases 2 to 36 and 0, with
   Python's answers and errors ([reference](docs/reference/built-in-functions.md#hex-bin-and-oct),
   roadmap 1.7.154).
+- `IERS_B.read(path)` reads the IERS's final Earth orientation values, `eopc04.1962-now`, so UT1
+  works for dates from 1962 ([Earth orientation
+  data](docs/reference/earth-orientation.md#dates-before-1973-and-final-values), roadmap 4.2.2.6).
 
 ## 1.0.0: programs that keep building
 
