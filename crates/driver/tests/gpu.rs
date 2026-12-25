@@ -185,6 +185,45 @@ error: `a` is an array of the host, and this loop runs on a GPU
     );
 }
 
+/// Checks one program with a function per case, as [`check_messages`] does, whose parameters are a
+/// device array `q` and a host array `h` in kilometres, and a device array `d` of plain numbers.
+fn check_unit_messages(cases: &[(&str, String)]) {
+    let mut program = "import gpu
+from astrobaryon import units as u
+from gpu import DeviceArray, DeviceError
+
+
+def metres(d: Quantity[DeviceArray[f64, 1], u.m]) -> None:
+    print(len(d))
+"
+    .to_owned();
+    for (number, (body, _)) in cases.iter().enumerate() {
+        let _ = write!(
+            program,
+            "
+
+def case_{number}(
+    q: InOut[Quantity[DeviceArray[f64, 1], u.km]], h: Quantity[Array[f64, 1], u.km],
+    d: InOut[DeviceArray[f64, 1]],
+) -> Raises[None, DeviceError]:
+    {}
+",
+            body.replace('\n', "\n    ")
+        );
+    }
+    let text = rendered(&program);
+    let found: Vec<&str> = text
+        .split("\n\n")
+        .filter_map(|text| text.lines().next())
+        .collect();
+    let expected: Vec<String> = cases
+        .iter()
+        .filter(|(_, message)| !message.is_empty())
+        .map(|(_, message)| format!("error: {message}"))
+        .collect();
+    assert_eq!(found, expected, "{text}");
+}
+
 /// An array with a unit is copied to the GPU as a plain one is, keeps its unit there, and stays
 /// out of the host's reach. What would make a new array on the GPU, its numbers or another unit,
 /// is refused, since that can fail with nothing in the source to say so (roadmap 4.5.10).
@@ -226,6 +265,15 @@ fn a_device_array_keeps_its_unit() {
             "for i in prange(len(q)):\n    d[i] = q.value[i]",
             numbers.to_owned(),
         ),
+    ];
+    check_unit_messages(&cases);
+}
+
+/// The errors of a plain device array are those of one with a unit, and a copy keeps the unit it
+/// is given, so both sides have the same one.
+#[test]
+fn a_unit_changes_no_other_rule_of_a_device_array() {
+    let cases = [
         (
             "print(q[0])",
             "an element of a `DeviceArray` is only in reach of a `prange` loop".to_owned(),
@@ -262,40 +310,7 @@ fn a_device_array_keeps_its_unit() {
             "`h` is an array of the host, and this loop runs on a GPU".to_owned(),
         ),
     ];
-    let mut program = "import gpu
-from astrobaryon import units as u
-from gpu import DeviceArray, DeviceError
-
-
-def metres(d: Quantity[DeviceArray[f64, 1], u.m]) -> None:
-    print(len(d))
-"
-    .to_owned();
-    for (number, (body, _)) in cases.iter().enumerate() {
-        let _ = write!(
-            program,
-            "
-
-def case_{number}(
-    q: InOut[Quantity[DeviceArray[f64, 1], u.km]], h: Quantity[Array[f64, 1], u.km],
-    d: InOut[DeviceArray[f64, 1]],
-) -> Raises[None, DeviceError]:
-    {}
-",
-            body.replace('\n', "\n    ")
-        );
-    }
-    let text = rendered(&program);
-    let found: Vec<&str> = text
-        .split("\n\n")
-        .filter_map(|text| text.lines().next())
-        .collect();
-    let expected: Vec<String> = cases
-        .iter()
-        .filter(|(_, message)| !message.is_empty())
-        .map(|(_, message)| format!("error: {message}"))
-        .collect();
-    assert_eq!(found, expected, "{text}");
+    check_unit_messages(&cases);
 }
 
 /// Reading a whole array's numbers says what to write instead, in full.
