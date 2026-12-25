@@ -1,0 +1,65 @@
+"""`io.StringIO`: every method, then 3,000 steps of a fixed sequence on texts of characters of one to
+four bytes. The same lines run in Python."""
+
+from io import StringIO
+
+
+def lines() -> None:
+    memory = StringIO("Vega 0.03\nM\u00e4dler \u2609\n\nlast")
+    print(repr(memory.readline()))
+    print(memory.tell())
+    for line in memory:
+        print(repr(line))
+    print(repr(memory.readline()))
+    print(repr(memory.read()))
+    print(memory.tell())
+    with StringIO("a\r\nb\n") as other:
+        print(other.readlines())
+        print(other.readlines())
+
+
+def errors() -> Raises[None, ValueError]:
+    memory = StringIO("abc")
+    try:
+        print(memory.seek(-1))
+    except ValueError as error:
+        print(error)
+    try:
+        print(memory.seek(0, 3))
+    except ValueError as error:
+        print(error)
+    try:
+        print(memory.truncate(-2))
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, ValueError]:
+    lines()
+    errors()
+    parts = ["", "x", "\u00e9", "\u2609\u2609", "\U0001f600", "two\n", "a longer part of text", "\n\n"]
+    memory = StringIO()
+    state = 7
+    for step in range(3000):
+        state = (state * 1103515245 + 12345) % 2147483648
+        choice = state // 65536 % 12
+        count = state // 1048576 % 9
+        if choice < 5:
+            print(memory.write(parts[count % 8]), end=" ")
+        elif choice == 5:
+            print(memory.seek(count * 5), end=" ")
+        elif choice == 6:
+            print(repr(memory.read(count)), end=" ")
+        elif choice == 7:
+            print(repr(memory.readline()), end=" ")
+        elif choice == 8:
+            print(memory.seek(0, 2), end=" ")
+        elif choice == 9 and count < 3:
+            print(memory.truncate(), end=" ")
+        elif choice == 10 and count < 3:
+            print(memory.truncate(count * 9), end=" ")
+        elif choice == 11 and count == 0:
+            print(repr(memory.read()), end=" ")
+            print(memory.seek(0, 1), end=" ")
+        print(memory.tell(), len(memory.getvalue()))
+    print(repr(memory.getvalue()))

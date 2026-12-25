@@ -116,7 +116,7 @@ checks what it prints.
 | [`cmath`](python-modules.md#cmath): `phase`, `polar`, `rect`, `exp`, `log`, `log10`, `sqrt`, the trigonometric and hyperbolic functions and their inverses, `isfinite`, `isinf`, `isnan`, `isclose` and the constants | `infj`, `nanj`; these functions for a complex array |
 | [`heapq`](python-modules.md#heapq): `heappush`, `heappop`, `heapify`, `heappushpop`, `heapreplace`, `nsmallest` and `nlargest`; [`bisect`](python-modules.md#bisect): `bisect`, `bisect_left`, `bisect_right`, `insort`, `insort_left` and `insort_right` | `heapq.merge` |
 | [`urllib.parse`](python-modules.md#urllibparse): `quote`, `quote_plus`, `unquote`, `unquote_plus`, `urlencode`, `parse_qsl` and `parse_qs` | `urlsplit`, `urlparse`, `urljoin`, `doseq=`; `urllib.request` |
-| [`io`](python-modules.md#io), roadmap 4.8.61: `BytesIO` with `read`, `write`, `getvalue`, `seek`, `tell` and `truncate`; `Image.open`, `Image.open_all` and `image.save` take one | `getbuffer`, `readline`, `StringIO` |
+| [`io`](python-modules.md#io), roadmap 4.8.61: `BytesIO` with `read`, `write`, `getvalue`, `seek`, `tell` and `truncate`; `Image.open`, `Image.open_all` and `image.save` take one; roadmap 1.7.163: `StringIO`, the same for text, with `readline`, `readlines` and a `for` loop over its lines | `getbuffer`, `readline` of `BytesIO`, `newline=` |
 
 Integer overflow ([decision 0030](../decisions/0030-integer-overflow.md)): a debug build panics
 on `+`, `-`, `*`, `**`, `+=`, `-=`, `*=`, `**=` and `-x` that overflow, and `--release` wraps. That includes
