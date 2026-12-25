@@ -249,7 +249,8 @@ def _far_series(nu: f64, x: f64, sign: f64) -> tuple[f64, bool]:
     from its integrand's maximum further out, which is −Yᵥ(x): so Hᵥ = Yᵥ + Kᵥ is the expansion
     alone, all of whose terms are positive there, to about its smallest term. It serves where
     x²/4 is above about 40 ν, all but the smallest values of H at a large order, in a few
-    steps."""
+    steps. Near x = ν the terms fall fastest at k = ν/2, where they are of the size of Yᵥ: a sum
+    that settles only past it has gone on to Kᵥ itself, without Yᵥ, and is not taken."""
     half = x / 2.0
     term = sign * _power(half, nu, -1.0, 1.0, 0.5) * _ROOT_PI / pi
     if term == 0.0 or isinf(term):
@@ -257,6 +258,11 @@ def _far_series(nu: f64, x: f64, sign: f64) -> tuple[f64, bool]:
     total = term
     k = 0.0
     for step in range(1000):
+        if sign > 0.0 and k > min(0.5 * nu, nu - 1.5):
+            # Past the middle the sum lacks Yᵥ, as above, and past ν − 1.5 the factor ν − ½ − k
+            # alone makes a term small, or 0 at an order of a whole number and a half (roadmap
+            # 1.9.2240).
+            break
         following = sign * term * (k + 0.5) * (nu - 0.5 - k) / (half * half)
         if following == 0.0:
             return total, True
