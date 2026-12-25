@@ -1,5 +1,7 @@
 """`statistics.NormalDist`: its numbers to 13 digits, since the functions behind them round better
-than Python's. The same lines run in Python."""
+than Python's, and `cdf` to 13 decimals: it is `0.5 * (1.0 + erf(...))`, so a small share keeps the
+last place of the `1.0`, and `erf`'s last bit differs between Linux and macOS. The same lines run in
+Python."""
 
 from statistics import NormalDist
 
@@ -11,7 +13,7 @@ def show(d: NormalDist) -> None:
 def curve(d: NormalDist) -> None:
     for k in range(-8, 9):
         x = d.mean + 0.75 * float(k) * d.stdev
-        print(f"{d.pdf(x):.13g} {d.cdf(x):.13g} {d.zscore(x):.13g}")
+        print(f"{d.pdf(x):.13g} {d.cdf(x):.13f} {d.zscore(x):.13g}")
     for p in [1e-300, 1e-20, 0.001, 0.025, 0.31, 0.5, 0.8, 0.975, 1.0 - 1e-15]:
         print(f"{d.inv_cdf(p):.13g}")
 
