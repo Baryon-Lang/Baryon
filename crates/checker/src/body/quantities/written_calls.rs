@@ -15,7 +15,8 @@ use types::{Key, Type, TypeKind, Unit, UnitStep};
 impl<'db> Body<'db> {
     /// The type of the call `node`, `Quantity(value, unit)` or `Quantity(value, unit=unit)`: the
     /// number, or a new array of the numbers, `value` with that unit, whole numbers made floats
-    /// as `AstroPy` makes them; or the quantity `value` converted to it. With no unit, a number
+    /// as `AstroPy` makes them; or the quantity `value` converted to it. A list is the array of its
+    /// numbers, or of its quantities in the first one's unit. With no unit, a number
     /// has the plain number one and a quantity keeps its own. Reports anything else.
     pub(in super::super) fn quantity_call(
         &mut self,
@@ -42,7 +43,7 @@ impl<'db> Body<'db> {
                 Some("for example `Quantity(5.0, u.km)`, which is `5.0 * u.km`"),
             );
         };
-        let found = self.expression(value, None);
+        let found = self.listed_numbers(value);
         let text = self.tree.kind(value) == SyntaxKind::StringLiteral;
         let written = text.then(|| self.lowerer.quantity_in_text(value));
         let target = match unit {
@@ -58,6 +59,18 @@ impl<'db> Body<'db> {
             };
             let target = target.unwrap_or_else(|| held.clone());
             return self.text_quantity(node, value, (number, &held), target);
+        }
+        if let Some((array, held)) = self.listed_quantities((value, found)) {
+            // Numbers have no unit until they are given one, where quantities keep theirs.
+            let plain = held == Unit::number();
+            let target = target.unwrap_or_else(|| held.clone());
+            let held = if plain { target.clone() } else { held };
+            let Ok(factor) = held.conversion_factor(&target) else {
+                self.different_kinds(node, &held, &target);
+                return self.lowerer.unknown();
+            };
+            self.unit_read(node, value, factor);
+            return self.quantity_type(node, array, Some(target));
         }
         match self.side(found) {
             Side::Quantity(_, held) => {
@@ -83,7 +96,6 @@ impl<'db> Body<'db> {
                     self.show(found)
                 );
                 let hint = match found.kind(self.db) {
-                    TypeKind::List(_) => "make the list an array: `Array([1.0, 2.0]) * u.km`",
                     TypeKind::Str => {
                         "a unit is known when the program is compiled: write the text out here, \
                          `\"15 m / s\"`, or give the number a unit, `15.0 * u.m / u.s`"
