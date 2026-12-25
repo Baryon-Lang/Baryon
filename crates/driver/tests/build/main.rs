@@ -285,6 +285,7 @@ mod integrate_multi;
 mod integrate_validation;
 mod interp1d;
 mod interpolate_arrays;
+mod interpolate_through;
 mod interpolation;
 mod ir_agreement;
 mod isophote;
