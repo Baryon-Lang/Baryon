@@ -7,6 +7,13 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Fixed
+
+- A library function with several versions can again be passed where a `Callable` takes fewer
+  parameters, when the rest have defaults, as any other function can: `fft`, `ifft`, `trapezoid`,
+  `splev`, `interpn` and `subplots`, which programs for 0.5.0 could pass and 1.0.0 refused
+  ([Overloads](docs/reference/overloads.md), roadmap 1.7.159).
+
 ### Speed
 
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as

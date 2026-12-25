@@ -396,6 +396,7 @@ mod optional_text_comparisons;
 mod options_structs;
 mod os_path;
 mod overflow;
+mod overloaded_values;
 mod owned_arguments;
 mod ownership;
 mod ownership_program;
