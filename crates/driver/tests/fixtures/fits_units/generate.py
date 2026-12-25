@@ -95,6 +95,8 @@ def write_far() -> None:
     tables = {
         "UTC": ([1.0, 1e17], {"MJDREF": 50814.0}),
         "TT": ([1.0, -1e17], {"TIMESYS": "TT", "MJDREF": 50814.0}),
+        # A day that has a date but no leap seconds, which ERFA has from 4800 BC on.
+        "EARLY": ([1.0, (-68560.0 - 2450814.5) * 86400.0], {"MJDREF": 50814.0}),
         "START": ([1.0, 2.0], {"MJDREF": 1e17}),
         "ADDED": ([1.0, 2.0], {"MJDREF": 50814.0, "TIMEZERO": 1e17}),
         "MISSING": ([1.0, np.nan], {"MJDREF": 50814.0}),

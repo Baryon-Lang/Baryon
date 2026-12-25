@@ -88,6 +88,7 @@ fn optimize_note(member: &str) -> Option<&'static str> {
             "write `differential_evolution(f, (lower, upper), rng=1)`, which searches the whole \
              box too"
         }
+        "toms748" => "write `brentq(f, a, b)`",
         "broyden1" | "broyden2" | "anderson" | "newton_krylov" | "excitingmixing"
         | "linearmixing" | "diagbroyden" => "write `root(f, x0).x`",
         "OptimizeResult" => {

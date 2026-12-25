@@ -66,8 +66,6 @@ each may carry new features as well as fixes.
 - `images.stacking.stack` raises `ValueError` for a `SigmaClip` with `grow`, which it ignored
   without a word: the values beside a clipped one are those of other frames there
   ([#3223](https://github.com/Baryon-Lang/Baryon/issues/3223), found by Claude, roadmap 4.9.10.8).
-- `timedelta / timedelta` gives Python's last digit for spans of more than 285 years too
-  ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude).
 - One `timedelta` divided by another is rounded as Python rounds it, however long the two are: past
   285 years the last digit could differ
   ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude, roadmap 1.9.2250).
@@ -113,6 +111,25 @@ each may carry new features as well as fixes.
 - `rotate` of a 16-bit grey picture with `NEAREST` gives Pillow's pixels. Now and then it took the
   pixel next to the right one, where a place lay almost on the line between two
   ([#3345](https://github.com/Baryon-Lang/Baryon/issues/3345), found by Claude, roadmap 4.8.76).
+- `hyperu` of `special` keeps its digits for an a below 0 that is not whole with b far from 1, where
+  it could lose every one: `hyperu(-33.07, 138.0, 42.2)` was 13 powers of ten too large. Its
+  stated range now goes down to an a of −150, from −35
+  ([the ranges](docs/reference/special-ranges.md), roadmap 3.18.56).
+- A bytes literal, `b"abc"`, is an error of `baryon check` that says what to write,
+  `"abc".encode()`, where it passed the check and stopped the build. There is no `bytes` type yet
+  ([#3358](https://github.com/Baryon-Lang/Baryon/issues/3358), found by Claude, roadmap 1.9.2257).
+- `df.price.value_counts()` counts the column `price`, as `df["price"].value_counts()` does. For a
+  name longer than one letter it stopped the build or, in a frame that also has a column `ric`,
+  counted that one ([#3371](https://github.com/Baryon-Lang/Baryon/issues/3371), found by Claude,
+  roadmap 1.9.2259).
+- `json.dumps({**settings, "n": 1})` writes the joined dict, where a dict written in the call took no
+  `**` ([#3366](https://github.com/Baryon-Lang/Baryon/issues/3366), found by Claude, roadmap
+  1.9.2258).
+- `json.dumps` of a set is an error that names `sorted(names)`, where it wrote names that hold
+  `[null]` ([#3374](https://github.com/Baryon-Lang/Baryon/issues/3374), found by Claude, roadmap 1.9.2258).
+- `argmax` and `argmin` of an array of dates or spans build, and its `sum`, `prod` and `dot`, which
+  passed the check and stopped the build, are errors that say what to write
+  ([#3373](https://github.com/Baryon-Lang/Baryon/issues/3373), found by Claude).
 
 ### Python's modules
 
@@ -163,6 +180,10 @@ each may carry new features as well as fixes.
   where pandas 3.1.2 takes 5.5 s
   ([Reductions of one column](docs/reference/dataframe-operations.md#reductions-of-one-column),
   roadmap 3.13.75).
+- `df.sort_values` takes pandas's `ignore_index=` and `kind=`, and `df.drop_duplicates` takes
+  `ignore_index=`, so a line written for pandas builds. They change nothing: a frame's rows are always
+  numbered from 0 and its sort is stable
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.76).
 
 ### Numerics: SciPy's modules
 
@@ -447,10 +468,10 @@ each may carry new features as well as fixes.
   derivatives, and `barycentric_interpolate`, `krogh_interpolate` and `pchip_interpolate`, which do
   the work in one call. The names and results are SciPy's
   ([reference](docs/reference/interpolation-polynomials.md), roadmap 3.21.14).
-- `optimize` has `toms748`, a root finder that needs few calls of a slow function, `fixed_point`,
-  `approx_fprime` and `check_grad`, which find a gradient by differences and check one written by
-  hand, and `isotonic_regression`, the closest values that never go down. The names and results
-  are SciPy's, to the last bit ([reference](docs/reference/optimize-tools.md), roadmap 3.20.21).
+- `optimize` has `fixed_point`, `approx_fprime` and `check_grad`, which find a gradient by
+  differences and check one written by hand, and `isotonic_regression`, the closest values that
+  never go down. The names and results are SciPy's, to the last bit
+  ([reference](docs/reference/optimize-tools.md), roadmap 3.20.21).
 - `stats` has eleven more distributions: `cauchy`, `laplace`, `logistic`, `gumbel_r`, `rayleigh`,
   `maxwell`, `halfnorm`, `pareto`, `powerlaw`, `triang` and `loguniform`, with the methods the
   others have and SciPy's results to 12 digits
@@ -549,6 +570,13 @@ each may carry new features as well as fixes.
   `envelope`, `argrelextrema`, `medfilt2d`, `vectorstrength`, `unique_roots`, `max_len_seq` and
   `czt_points`, with SciPy's names and results
   ([reference](docs/reference/signal-spectra.md#close-to-one-frequency), roadmap 3.36.10).
+- **`path.open(mode)`** on a `Path`, for `open(path, mode)`: `with path.open("w") as out:`
+  ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.164).
+- **Any item of a tuple, and slices of one.** `names[i % 3]` reads a tuple of one type at a position
+  that only the running program knows, and `a.shape[1:]`, `t[:-1]` and `t[::-1]` give a new tuple,
+  as in Python. Both passed `baryon check` and then stopped the build
+  ([Positions and slices](docs/reference/collection-types.md#positions-and-slices),
+  [#3357](https://github.com/Baryon-Lang/Baryon/issues/3357), found by Claude, roadmap 1.9.2257).
 
 ## 1.0.0: programs that keep building
 

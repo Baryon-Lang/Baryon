@@ -29,6 +29,8 @@ impl Body<'_> {
         };
         let allowed: &[&str] = if callee == "value_counts" {
             &["normalize", "sort", "ascending", "dropna"]
+        } else if callee == "drop_duplicates" {
+            &["keep", "ignore_index"]
         } else {
             &["keep"]
         };

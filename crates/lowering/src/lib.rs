@@ -408,6 +408,7 @@ mod in_place;
 mod initializers;
 mod integer_checks;
 mod item_comparisons;
+mod items_of_tuples;
 mod iterable_lists;
 mod iterators;
 mod joining;

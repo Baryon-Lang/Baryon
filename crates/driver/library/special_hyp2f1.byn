@@ -300,8 +300,9 @@ def _polynomial(n: f64, b: f64, c: f64, x: f64) -> f64:
 def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
     """F for x below 1, neither a nor b a whole number at most 0, by the first that holds:
     the series in 1 − x near 1 or, after Pfaff's form, far below 0; the series in 1/x below
-    −2, since next to −1 it needs thousands of terms where one in x/(x − 1) needs 60; the least cancelling of the four series in x and x/(x − 1); and the series in 1 − x
-    or 1/(1 − x) again."""
+    −2, since next to −1 it needs thousands of terms where one in x/(x − 1) needs 60; the least
+    cancelling of the four series in x and x/(x − 1); and the series in 1 − x or 1/(1 − x)
+    again."""
     if min(fabs(a), fabs(b)) < _SMALL:  # F − 1 is in proportion to so small an a or b
         tiny = a if fabs(a) < fabs(b) else b
         value = _general(copysign(_SMALL, tiny), b if fabs(a) < fabs(b) else a, c, x)

@@ -1,24 +1,18 @@
-# TOMS 748, fixed points, slopes by differences and rising fits
+# Fixed points, slopes by differences and rising fits
 
-Five functions of the [`optimize`](optimize.md) module (roadmap 3.20.21), under SciPy's names:
+Four functions of the [`optimize`](optimize.md) module (roadmap 3.20.21), under SciPy's names:
 
 | Name | What it does |
 | --- | --- |
-| `toms748(f, a, b, args=(), k=1, xtol=2e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False, disp=True)` | Finds a root of `f` between `a` and `b` |
 | `fixed_point(func, x0, args=(), xtol=1e-8, maxiter=500, method="del2")` | Finds an `x` that `func` gives back: `func(x) == x` |
 | `approx_fprime(xk, f, epsilon=1.4901161193847656e-08)` | The gradient of `f` at `xk` by differences |
 | `check_grad(func, grad, x0, *, epsilon=1.4901161193847656e-08)` | How far a gradient written by hand is from that |
 | `isotonic_regression(y, *, weights=None, increasing=True)` | The closest values to `y` that never go down |
 
 ```python
-from math import cos, exp
+from math import cos
 
-from optimize import approx_fprime, check_grad, fixed_point, isotonic_regression, toms748
-
-
-def cooling(minutes: f64, room: f64) -> f64:
-    """How far a cup of tea is above 60 degrees."""
-    return room + (95.0 - room) * exp(-0.05 * minutes) - 60.0
+from optimize import approx_fprime, check_grad, fixed_point, isotonic_regression
 
 
 def height(x: Array[f64, 1]) -> f64:
@@ -32,8 +26,6 @@ def slope(x: Array[f64, 1]) -> Array[f64, 1]:
 
 
 def main() -> Raises[None, ValueError | RuntimeError]:
-    minutes, info = toms748(cooling, 0.0, 60.0, args=(20.0,), full_output=True)
-    print(f"60 degrees after {minutes:.4f} minutes, {info.function_calls} calls")
     print(f"cos x is x at {fixed_point(cos, 1.0):.10f}")
 
     place = Array([1.0, 2.0])
@@ -47,21 +39,11 @@ def main() -> Raises[None, ValueError | RuntimeError]:
 ```
 
 ```text
-60 degrees after 12.5722 minutes, 10 calls
 cos x is x at 0.7390851332
 slope 4.00000 3.72789
 off by 8.7279
 [1.   2.5  2.5  3.75 3.75 6.  ] [0 1 3 5 6]
 ```
-
-## `toms748`
-
-Algorithm 748 of Alefeld, Potra and Shi keeps a bracket around the root, like
-[`brentq`](optimize.md), and halves it in each iteration at least. Near a simple root of a smooth
-function it needs the fewest calls of the bracketing finders, so choose it where `f` is slow; for a
-quick `f`, `brentq` is as good. `k=2` takes two steps of interpolation in an iteration. `a` must be
-below `b`. The failures and `full_output` are [those of `brentq`](optimize.md#failures), and a value
-that is infinite raises `ValueError` too.
 
 ## `fixed_point`
 
@@ -97,4 +79,4 @@ The results have SciPy's bits. What differs is the calls:
 - Tolerances and limits no search can use, a weight that is not above 0 and an empty `y` panic, where
   SciPy raises `ValueError`, or for the empty `y` `IndexError`
   ([decision 0071](../decisions/0071-optimize-api.md)).
-- `root_scalar` does not take `method="toms748"` yet; call `toms748`.
+- `toms748` is not built: `brentq` finds the same root.

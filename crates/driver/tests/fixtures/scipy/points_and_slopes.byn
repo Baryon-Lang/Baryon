@@ -1,43 +1,8 @@
-"""TOMS 748, fixed points, forward differences and isotonic regression (roadmap 3.20.21)."""
+"""Fixed points, forward differences and isotonic regression (roadmap 3.20.21)."""
 
-from math import atan, cos, exp, log, sin, sqrt
+from math import cos, log, sin, sqrt
 
-from optimize import approx_fprime, check_grad, fixed_point, isotonic_regression, toms748
-
-
-def cubic(x: f64) -> f64:
-    """A root at 2.09."""
-    return x * x * x - 2.0 * x - 5.0
-
-
-def flat(x: f64) -> f64:
-    """A root of ninth order at 1, where the function is tiny."""
-    return (x - 1.0) ** 9
-
-
-def steep(x: f64) -> f64:
-    """Ends whose values are 40 powers of ten apart."""
-    return exp(x) - 1.0
-
-
-def step(x: f64) -> f64:
-    """Almost a jump, at 0.3."""
-    return atan(1e8 * (x - 0.3))
-
-
-def jump(x: f64) -> f64:
-    """A jump at 0.3, where there is no root."""
-    return 1.0 if x > 0.3 else -1e-30
-
-
-def scaled(x: f64, a: f64, b: f64) -> f64:
-    """`a cos x − b x`."""
-    return a * cos(x) - b * x
-
-
-def shifted(x: f64) -> f64:
-    """A root next to the lower end."""
-    return x - 1e-14
+from optimize import approx_fprime, check_grad, fixed_point, isotonic_regression
 
 
 def falling(x: f64) -> f64:
@@ -96,32 +61,6 @@ def fit(y: Array[f64, 1]):
 
 
 def main() -> Raises[None, ValueError | RuntimeError]:
-    for k in [1, 2, 3, 5]:
-        print(toms748(cubic, 2.0, 3.0, k=k))
-        root, info = toms748(cubic, -10.0, 100.0, k=k, full_output=True)
-        print(root, info.iterations, info.function_calls, info.converged, info.flag, info.method)
-        root, info = toms748(flat, -1.0, 4.0, k=k, full_output=True)
-        print(root, info.iterations, info.function_calls)
-        root, info = toms748(steep, -5.0, 90.0, k=k, full_output=True)
-        print(root, info.iterations, info.function_calls)
-        root, info = toms748(step, -1.0, 1.7, k=k, full_output=True)
-        print(root, info.iterations, info.function_calls)
-        root, info = toms748(jump, -1.0, 1.7, k=k, full_output=True)
-        print(root, info.iterations, info.function_calls)
-        root, info = toms748(shifted, 0.0, 3.0, k=k, full_output=True)
-        print(root, info.iterations, info.function_calls)
-        root, info = toms748(scaled, 0.0, 2.0, (3.0, 0.5), k, 1e-6, 1e-9, full_output=True)
-        print(root, info.iterations, info.function_calls)
-    root, info = toms748(jump, -1.0, 1.7, maxiter=3, full_output=True, disp=False)
-    print(root, info.iterations, info.function_calls, info.converged)
-    root, info = toms748(cubic, 2.0, 3.0, full_output=True, maxiter=1, disp=False)
-    print(root, info.iterations, info.function_calls, info.converged)
-    try:
-        print(toms748(cubic, 3.0, 4.0))
-    except ValueError as error:
-        print(error)
-    print(toms748(shifted, 1e-14, 1.0), toms748(shifted, -1.0, 1e-14))
-
     print(fixed_point(falling, 0.5), fixed_point(falling, 0.5, method="iteration"))
     print(fixed_point(root_of, 1.0, (2.0,)), fixed_point(root_of, 1.0, args=(7.0,), xtol=1e-3))
     for value in fixed_point(pair, Array([1.2, 1.3])):

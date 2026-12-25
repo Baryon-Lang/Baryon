@@ -1,6 +1,7 @@
 //! The weights `w=` of `spatial.distance` (roadmap 3.22.12), against `SciPy` 1.18.1, as `scipy.rs`
 //! does it.
 
+use super::examples::prints;
 use super::scipy::matches_scipy;
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
@@ -14,6 +15,29 @@ fn weighted_distances_match_scipy() -> io::Result<()> {
         include_str!("../fixtures/scipy/distance_weights.byn"),
         include_str!("../fixtures/scipy/distance_weights.txt"),
         1e-11,
+    )
+}
+
+/// Where the coordinates that count are all equal there is nothing to correlate: NaN, though their
+/// mean rounds away from them. `SciPy` gives NaN for the first, and NaN, 0 or 1 for the others, by
+/// the rounding of its mean.
+#[test]
+fn equal_values_have_no_correlation() -> io::Result<()> {
+    prints(
+        "distance-weights-equal",
+        "\
+from spatial.distance import cdist, correlation, pdist
+
+
+def main():
+    w = Array([1.5, 0.3, 0.0])
+    a = Array([[0.1, 0.1, 0.7], [0.3, 0.2, 0.2], [0.7, 0.7, 0.1]])
+    print(correlation(Array([0.1, 0.7]), Array([0.3, 0.2]), Array([1.5, 0.0])))
+    print(correlation(a[0, :], a[1, :], w), correlation(a[1, :], a[2, :], w))
+    print(cdist(a, a, \"correlation\", w=w)[0, :], pdist(a, \"correlation\", w=w))
+    print(correlation(Array([0.1, 0.1, 0.1]), a[1, :], Array([1.5, 0.3, 2.2])))
+",
+        "nan\nnan nan\n[nan nan nan] [nan nan nan]\nnan\n",
     )
 }
 

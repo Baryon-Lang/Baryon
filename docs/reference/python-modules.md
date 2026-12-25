@@ -550,8 +550,6 @@ Differences from Python: a `seek` from the position or the end by other than 0 r
 where Python raises `OSError`; `newline=`, a size for `readline` and `print(..., file=memory)` are not
 built, nor are `getbuffer` and `readline` of `BytesIO`.
 
-`getbuffer`, `readline` and `StringIO` are not here yet.
-
 ## `shlex`
 
 A command split into words as a shell splits it, and words made safe for a shell (roadmap 1.7.161).
