@@ -1,16 +1,15 @@
 //! The example photo editor (`docs/examples/photo_editor`, roadmap 4.6.10.2, 4.6.10.5,
-//! 4.6.10.6, 4.6.10.9, 4.8.75, 4.8.78, 4.8.79 and 4.8.81), used by mouse and keyboard on a screen
+//! 4.6.10.6, 4.6.10.9, 4.8.75, 4.8.78 and 4.8.79), used by mouse and keyboard on a screen
 //! of the test's own, as `window.rs` makes one.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::window::{Screen, build_files};
-use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
 use std::time::Duration;
 
 /// The example's files.
-const EDITOR: &[(&str, &str)] = &[
+pub(super) const EDITOR: &[(&str, &str)] = &[
     (
         "main.byn",
         include_str!("../../../../docs/examples/photo_editor/main.byn"),
@@ -18,6 +17,10 @@ const EDITOR: &[(&str, &str)] = &[
     (
         "filters.byn",
         include_str!("../../../../docs/examples/photo_editor/filters.byn"),
+    ),
+    (
+        "stand_in.byn",
+        include_str!("../../../../docs/examples/photo_editor/stand_in.byn"),
     ),
 ];
 
@@ -353,95 +356,5 @@ fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
     assert_eq!(pulled, [empty[0], yellow]);
     assert_eq!(back, written);
     assert_eq!(gone, empty);
-    Ok(())
-}
-
-/// The example editor shows what a filter does while its settings change. Escape puts the layer
-/// back, Enter keeps it as one step, and a layer without anything on it is left alone.
-#[test]
-fn the_example_photo_editor_tries_a_filter() -> io::Result<()> {
-    let (directory, program) = build_files("gui-photo-filter", EDITOR)?;
-    let Some(screen) = Screen::start(&directory)? else {
-        return Ok(());
-    };
-    let mut running = Command::new(program)
-        .current_dir(&*directory)
-        .env("DISPLAY", &screen.name)
-        .spawn()?;
-    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
-    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
-    let place = [(500, 300)];
-    let yellow = [255, 208, 96];
-    // Levels, the first filter, whose first slider is Black: at its end, where White is too, only
-    // the red, which is full, is left.
-    let red = [255, 0, 0];
-    let levels = "mousemove 293 22 click 1 mousemove 293 49 click 1";
-    let steps = [
-        (
-            "mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1",
-            yellow,
-        ),
-        (levels, yellow),
-        ("mousemove 150 222 click 1 key End", red),
-        ("key Home", yellow),
-        ("key End", red),
-        ("key Escape", yellow),
-        (levels, yellow),
-        ("mousemove 150 222 click 1 key End", red),
-        ("key Return", red),
-        ("key ctrl+z", yellow),
-        ("key ctrl+y", red),
-        ("key ctrl+z", yellow),
-        // Curves: the middle of the curve pulled to the bottom takes most of the blue away.
-        ("mousemove 293 22 click 1 mousemove 293 73 click 1", yellow),
-    ];
-    for (action, expected) in steps {
-        screen.act(action)?;
-        let found = wait_for(&screen, place, [expected])?;
-        assert_eq!(found, [expected], "after {action}");
-    }
-    screen.act("mousemove 170 242 mousedown 1 mousemove 170 390 mouseup 1 sleep 0.5")?;
-    let bent = screen.colors(place)?[0];
-    screen.act("key Return key ctrl+z")?;
-    let back = wait_for(&screen, place, [yellow])?;
-    running.kill()?;
-    running.wait()?;
-    assert!(bent[0] > 250 && bent[2] < 20, "{bent:?}");
-    assert_eq!(back, [yellow]);
-    Ok(())
-}
-
-/// Every filter of the example takes each of its settings at either end, and all of them together.
-#[test]
-fn the_example_photo_editor_takes_every_setting() -> io::Result<()> {
-    let main = r#"
-from filters import Filter, Trial, parts_of, settings_of
-from images import Image
-
-
-def main() -> Raises[None, RuntimeError | ValueError]:
-    layer = Image.new("RGBA", (20, 20), "orange")
-    layer.line([(0, 0), (19, 12)], "navy", width=3)
-    tried = 0
-    for number in range(12):
-        filter = Filter(number)
-        settings = settings_of(filter)
-        parts = max(len(parts_of(filter)), 1)
-        count = len(settings) * parts
-        for ends in range(1 << min(count, 9)):
-            trial = Trial.begin(filter, layer)
-            for k in range(count):
-                is_high = (ends >> (k % 9)) & 1 == 1
-                low, high = settings[k % len(settings)].low, settings[k % len(settings)].high
-                trial.values[k] = high if is_high else low
-            tried += 1 if trial.made().size == layer.size else 0
-    print(tried)
-"#;
-    let directory = package("photo-filters", &[("main.byn", main), EDITOR[1]])?;
-    let (built, program) = baryon_build(&directory)?;
-    assert!(built.status.success(), "{}", stderr(&built));
-    let output = Command::new(program).output()?;
-    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "1051\n");
     Ok(())
 }

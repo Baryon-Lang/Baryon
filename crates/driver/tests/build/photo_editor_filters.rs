@@ -1,0 +1,230 @@
+//! The filters of the example photo editor (`docs/examples/photo_editor`, roadmap 4.8.81 and
+//! 4.8.97): the panel in which a person tries one, and the small stand-in for a large picture.
+
+use super::gui::{BACKGROUND, wait_for};
+use super::photo_editor::EDITOR;
+use super::window::{Screen, build_files};
+use super::{baryon_build, package, stderr};
+use std::io;
+use std::process::Command;
+
+/// The example editor shows what a filter does while its settings change. Escape puts the layer
+/// back, Enter keeps it as one step, and a layer without anything on it is left alone.
+#[test]
+fn the_example_photo_editor_tries_a_filter() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-filter", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let place = [(500, 300)];
+    let yellow = [255, 208, 96];
+    // Levels, the first filter, whose first slider is Black: at its end, where White is too, only
+    // the red, which is full, is left.
+    let red = [255, 0, 0];
+    let levels = "mousemove 293 22 click 1 mousemove 293 49 click 1";
+    let steps = [
+        (
+            "mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1",
+            yellow,
+        ),
+        (levels, yellow),
+        ("mousemove 150 222 click 1 key End", red),
+        ("key Home", yellow),
+        ("key End", red),
+        ("key Escape", yellow),
+        (levels, yellow),
+        ("mousemove 150 222 click 1 key End", red),
+        ("key Return", red),
+        ("key ctrl+z", yellow),
+        ("key ctrl+y", red),
+        ("key ctrl+z", yellow),
+        // Curves: the middle of the curve pulled to the bottom takes most of the blue away.
+        ("mousemove 293 22 click 1 mousemove 293 73 click 1", yellow),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        let found = wait_for(&screen, place, [expected])?;
+        assert_eq!(found, [expected], "after {action}");
+    }
+    screen.act("mousemove 170 242 mousedown 1 mousemove 170 390 mouseup 1 sleep 0.5")?;
+    let bent = screen.colors(place)?[0];
+    screen.act("key Return key ctrl+z")?;
+    let back = wait_for(&screen, place, [yellow])?;
+    running.kill()?;
+    running.wait()?;
+    assert!(bent[0] > 250 && bent[2] < 20, "{bent:?}");
+    assert_eq!(back, [yellow]);
+    Ok(())
+}
+
+/// Every filter of the example takes each of its settings at either end, and all of them together.
+#[test]
+fn the_example_photo_editor_takes_every_setting() -> io::Result<()> {
+    let main = r#"
+from filters import Filter, Trial, parts_of, settings_of
+from images import Image
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    layer = Image.new("RGBA", (20, 20), "orange")
+    layer.line([(0, 0), (19, 12)], "navy", width=3)
+    tried = 0
+    for number in range(12):
+        filter = Filter(number)
+        settings = settings_of(filter)
+        parts = max(len(parts_of(filter)), 1)
+        count = len(settings) * parts
+        for ends in range(1 << min(count, 9)):
+            trial = Trial.begin(filter, layer)
+            for k in range(count):
+                is_high = (ends >> (k % 9)) & 1 == 1
+                low, high = settings[k % len(settings)].low, settings[k % len(settings)].high
+                trial.values[k] = high if is_high else low
+            tried += 1 if trial.made().size == layer.size else 0
+    print(tried)
+"#;
+    let directory = package("photo-filters", &[("main.byn", main), EDITOR[1]])?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1051\n");
+    Ok(())
+}
+
+/// The stand-in for a large picture shows what the whole one does, drawn as small, with other layers
+/// and a selection, near or outside: at a quarter of its size and at its own.
+#[test]
+fn the_example_photo_editor_s_stand_in_is_like_the_whole() -> io::Result<()> {
+    let main = r##"
+import gui
+from filters import Filter, Trial
+from images import Image
+from images.editing import Editor
+from images.layers import Blend
+from images.selections import Selection
+from stand_in import StandIn, is_large
+
+
+def farthest(editor: Editor, zoom: f64, x: f64, y: f64, trial: Trial) -> Raises[
+    int, RuntimeError | ValueError
+]:
+    """The most that a colour of the stand-in differs from that of the whole picture drawn as small,
+    64 pixels or more from the edge of the stand-in."""
+    view = gui.view()
+    view.zoom = zoom
+    view.x = x
+    view.y = y
+    view.place = gui.Box(340.0, 8.0, 400.0, 250.0)
+    stand = StandIn.of(editor, view, trial.before)
+    stand.follow(trial)
+    whole = Editor.from_layers([layer.copy() for layer in editor.layers], editor.size)
+    whole.choose(editor.chosen)
+    whole.select(editor.selection())
+    whole.replace(trial.made())
+    left = round(x - stand.view.x * float(stand.step))
+    top = round(y - stand.view.y * float(stand.step))
+    columns, rows = stand.editor.size
+    box = (left, top, left + columns * stand.step, top + rows * stand.step)
+    small = Image.fromarray(whole.flat).crop(box).reduce(stand.step).to_array(u8)
+    most = 0
+    for row in range(64, rows - 64):
+        for column in range(64, columns - 64):
+            for channel in range(3):
+                difference = int(small[row, column, channel])
+                difference -= int(stand.editor.flat[row, column, channel])
+                most = max(most, abs(difference))
+    return most
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    pixels: Array[u8, 3] = Array.zeros((1000, 1600, 3), dtype=u8)
+    for row in range(1000):
+        for column in range(1600):
+            pixels[row, column, 0] = u8(row // 4)
+            pixels[row, column, 1] = u8(column // 7)
+            pixels[row, column, 2] = u8(255 - (row + column) // 11)
+    editor = Editor.from_image(Image.fromarray(pixels))
+    editor.fill("#40a0e080")
+    editor.choose(0)
+    print(is_large(editor))
+    for filter in [Filter.LEVELS, Filter.HUE_AND_SATURATION, Filter.BLUR]:
+        trial = Trial.begin(filter, editor.layers[0].image)
+        trial.values[1 % len(trial.values)] = 30.0
+        for selected in range(3):
+            if selected == 1:
+                editor.select(Selection.ellipse(editor.size, (500, 300, 1100, 800)))
+            elif selected == 2:
+                editor.select(Selection.rectangle(editor.size, (10, 10, 40, 40)))
+            fitted = farthest(editor, 0.25, 0.0, 0.0, trial)
+            near = farthest(editor, 1.0, 703.5, 407.25, trial)
+            print(filter.name, selected, fitted <= 2, near <= 1)
+        editor.select(None)
+"##;
+    let directory = package(
+        "photo-stand-in",
+        &[("main.byn", main), EDITOR[1], EDITOR[2]],
+    )?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    let mut expected = String::from("True\n");
+    for filter in ["LEVELS", "HUE_AND_SATURATION", "BLUR"] {
+        for selected in 0..3 {
+            expected += &format!("{filter} {selected} True True\n");
+        }
+    }
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    Ok(())
+}
+
+/// In a picture of twice the size, a filter's slider shows what it does while the button is still
+/// down, and Keep makes the whole picture so.
+#[test]
+fn the_example_photo_editor_follows_a_slider_on_a_large_picture() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-large", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let place = [(500, 300)];
+    let yellow = [255, 208, 96];
+    let red = [255, 0, 0];
+    let steps = [
+        (
+            "mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1",
+            yellow,
+        ),
+        // Edit, Double size.
+        ("mousemove 118 22 click 1 mousemove 118 337 click 1", yellow),
+        // Filter, Levels, and its slider Black pulled to the end and held there.
+        ("mousemove 293 22 click 1 mousemove 293 49 click 1", yellow),
+        ("mousemove 150 222 mousedown 1 mousemove 260 222", red),
+        ("mousemove 60 222", yellow),
+        ("mousemove 260 222", red),
+        ("mouseup 1", red),
+        ("key Return", red),
+        ("key ctrl+z", yellow),
+        ("key ctrl+y", red),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        let found = wait_for(&screen, place, [expected])?;
+        assert_eq!(found, [expected], "after {action}");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
