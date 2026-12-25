@@ -122,7 +122,8 @@ impl<'db> Body<'db> {
     /// `fits.BinTableHDU.from_columns(columns, header=None, name=None, *, ver=None)`, `AstroPy`'s
     /// class method (roadmap 4.2.19.7): a call of `from_columns` in
     /// `<std>/fits_columns_table.byn`. `fits.TableHDU.from_columns`, of an ASCII table, is one of
-    /// `ascii_from_columns` in `<std>/fits_ascii_write.byn` (roadmap 4.2.5.12). `None` when `function` names something else.
+    /// `ascii_from_columns` in `<std>/fits_ascii_write.byn` (roadmap 4.2.5.12). `None` when
+    /// `function` names something else.
     pub(super) fn fits_from_columns(
         &mut self,
         node: NodeId,

@@ -170,6 +170,7 @@ mod fits_checksum;
 mod fits_columns;
 mod fits_compressed;
 mod fits_diff;
+mod fits_dump;
 mod fits_edges;
 mod fits_files;
 mod fits_gzip;
