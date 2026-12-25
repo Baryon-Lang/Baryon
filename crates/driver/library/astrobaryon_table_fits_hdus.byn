@@ -1,16 +1,18 @@
 """Which HDU of a FITS file `Table.read(path, hdu=...)` and `Table.info(path, hdu=...)` read
 (roadmap 4.2.6.23). A program cannot import this file.
 
-`hdu=` is a number, the first HDU of a file being 0 and the last -1, or a name, what `EXTNAME` says,
-in any case, as in AstroPy. One that is not a table is an error. AstroPy warns and reads another
-table when the file has only one, which its warning says will be an error in a later version.
+`hdu=` is a number, the first HDU of a file being 0, or a name, what `EXTNAME` says, in any case, as
+in AstroPy. A number below 0 counts from the end, -1 being the last HDU, as in `fits.getdata`;
+AstroPy's `Table.read` takes none. An HDU that is not a table is an error. AstroPy warns and reads
+another table when the file has only one, which its warning says will be an error in a later version.
 """
 
 import os
 
 from astrobaryon_table_fits import table_is_fits
-from fits_gzip import gzip_names
+from fits_gzip import gzip_names, gzipped
 from fits_tiles_header import data_bytes, header_at, hdu_name
+from frame_fits import fits_table_hdu
 
 
 def fits_hdu_numbered(
@@ -49,19 +51,21 @@ def _checked(path: str, format: str, readme: str) -> Raises[None, OSError | Valu
 
 
 def _names(path: str) -> Raises[list[str], OSError]:
-    """The name of each HDU of the FITS file `path`, `""` for one without; none for a file that is
-    not FITS. Cost: the headers are read, and in a gzipped file all of it is unzipped."""
+    """The name of each HDU of the FITS file `path`, `""` for one without. Raises `OSError` for a
+    file that is not FITS. Cost: the headers are read, and in a gzipped file all of it is
+    unzipped."""
+    fits_table_hdu(path)  # raises when the file is not FITS
+    if gzipped(path):
+        return gzip_names(path)
     size = os.path.getsize(path)
     names: list[str] = []
     at = 0
     while at + 2880 <= size:
         cards, length = header_at(path, at, size)
-        if len(cards) == 0:
-            break
         names.append(hdu_name(cards))
         left = size - at - length
         data = data_bytes(cards, path)
         if data >= left:
             break
         at += length + (data + 2879) // 2880 * 2880
-    return names if len(names) > 0 else gzip_names(path)
+    return names

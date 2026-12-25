@@ -30,8 +30,9 @@ the file's unit is converted to the field's.
 ## Files of several tables
 
 Archives put several tables in one file, each in an HDU of its own. `hdu=` of `Table.read` and
-`Table.info` chooses one, as in AstroPy (roadmap 4.2.6.23): by its number, the file's first HDU being 0
-and its last -1, or by its name, the card `EXTNAME`, in small letters or capitals. The number or the
+`Table.info` chooses one, as in AstroPy (roadmap 4.2.6.23): by its number, the file's first HDU being 0,
+or by its name, the card `EXTNAME`, in small letters or capitals. A number below 0 counts from the
+file's end, -1 being the last, as in [`fits.getdata`](fits-tables.md), which AstroPy's `Table.read` does not take. The number or the
 name may be one that the program works out. `fits.info(path)` lists them.
 
 ```python

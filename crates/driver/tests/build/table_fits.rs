@@ -315,6 +315,16 @@ def main() -> Raises[None, OSError | ValueError]:
         refused(path, "PRIMARY", -5)
     refused("image.fits", "stars", 0)
     refused("stars.ecsv", "stars", 1)
+    with open("text.fits", "w") as file:
+        file.write("hello")
+    for path in ["text.fits", "long.fits"]:
+        try:
+            rows: DataFrame[Source] = Table.read(path, hdu="stars")
+            print(len(rows))
+        except OSError as error:
+            print(error)
+        with open("long.fits", "w") as file:
+            file.write("hello " * 1000)
     try:
         rows: DataFrame[Source] = Table.read("several.fits", format="votable", hdu=1)
         print(len(rows))
@@ -348,6 +358,8 @@ image.fits: no HDU is named 'stars'; its HDUs have no names
 stars.ecsv: `hdu=` chooses a table of a FITS file
 stars.ecsv: `hdu=` chooses a table of a FITS file
 stars.ecsv: `hdu=` chooses a table of a FITS file
+text.fits: the file is too short to be FITS
+long.fits: the file is cut short inside a header
 several.fits: `hdu=` chooses a table of a FITS file, and the format given is 'votable'
 ";
 
