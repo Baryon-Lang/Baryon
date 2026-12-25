@@ -239,6 +239,7 @@ mod gimp_layers;
 mod gimp_xcf;
 mod gpu;
 mod grid;
+mod group_functions;
 mod growing_types;
 mod gui;
 mod guide;

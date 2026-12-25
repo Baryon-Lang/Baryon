@@ -86,7 +86,7 @@ def shifted_rows(count: int, periods: int) -> Array[i64, 1]:
 
 def nearest_rows(bits: Array[u8, 1], count: int, upward: bool) -> Array[i64, 1]:
     """For each of `count` rows, itself when the validity bitmap `bits` says it has a value, and
-    otherwise the last row above it that has one, or the next below it when `upward`; -1 for none."""
+    otherwise the last row above it that has one, or the next below when `upward`; -1 for none."""
     rows = Array.zeros((count,), i64)
     last = -1
     for step in range(count):
