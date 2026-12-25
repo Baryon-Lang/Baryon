@@ -531,7 +531,9 @@ print(value)
   A frame borrowed from a caller cannot be taken, so a function that changes the columns of
   its parameter copies it, or takes it as `Owned[DataFrame[Trade]]`.
 - **`df[["a", "b"]]` reads the frame and copies** the columns it names, at the cost of one
-  pass over each, so the frame stays as it was.
+  pass over each, so the frame stays as it was. After a call or another choice nothing is copied
+  twice: `trades[trades.volume > 0][["symbol", "price"]]` and
+  `trades.sort_values("price")[["symbol", "price"]]` copy the rows of those two columns alone.
 - **Column names are string literals**, checked when compiling: a name the frame does not
   have is a compile error in all four, also in `rename`, where pandas ignores it. Naming one
   column twice, leaving no columns, and giving two columns one name are compile errors too.
@@ -618,8 +620,9 @@ dtypes: f64(1), f64 | None(1), str(1), str | None(1)
 ## `copy`
 
 `df.copy()` is a new frame with a copy of every column. It costs one pass over the frame's
-memory. Assigning a frame, `other = trades`, moves it instead and copies nothing; `trades` is
-then no longer usable.
+memory. After a call or a choice of rows, `trades[trades.volume > 0].copy()`, it costs nothing more,
+since nothing else holds that frame. Assigning a frame, `other = trades`, moves it instead and copies
+nothing; `trades` is then no longer usable.
 
 ## `round` and `equals`
 

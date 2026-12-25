@@ -262,8 +262,13 @@ impl<'db> Builder<'db> {
         self.replace(column, Operand::Move(Place::from(new)), target);
     }
 
-    /// `df.copy()` into `place`: a new frame holding a copy of each column of `frame`.
+    /// `df.copy()` or `df.reset_index()` into `place`: a new frame holding a copy of each column
+    /// of `frame`, or `frame` itself when nothing else holds it, as in `df[mask].copy()`.
     pub(crate) fn frame_copy(&mut self, place: Place, frame: NodeId, node: NodeId) {
+        if self.is_made_here(frame) {
+            let moved = self.operand(frame);
+            return self.assign(place, Rvalue::Use(moved), node);
+        }
         let ty = self.ty(node);
         let TypeKind::Tuple(arrays) = ty.kind(self.db) else {
             return self.unsupported(node, "`copy` of this value");
