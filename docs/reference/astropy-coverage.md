@@ -150,8 +150,8 @@ where.
 | `SphericalDifferential` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `SphericalRepresentation` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `StaticMatrixTransform` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
-| `StokesCoord` | Coming | Roadmap 4.2.4: spectral and Stokes coordinates |
-| `StokesSymbol` | Coming | Roadmap 4.2.4: spectral and Stokes coordinates |
+| `StokesCoord` | Mapped | [`StokesCoord`](sky-functions.md#stokes-parameters) |
+| `StokesSymbol` | Mapped | [`StokesSymbol`](sky-functions.md#stokes-parameters) |
 | `Supergalactic` | Mapped | [`Supergalactic`](sky-frames.md) |
 | `TEME` | Mapped | [`TEME`](sky-of-date.md) |
 | `TETE` | Mapped | [`TETE`](sky-of-date.md) |
@@ -167,7 +167,7 @@ where.
 | `cartesian_to_spherical` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
 | `concatenate` | Mapped | [`concatenate`](sky-coordinate-arrays.md#joining-positions) |
 | `concatenate_representations` | Coming | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `custom_stokes_symbol_mapping` | Coming | Roadmap 4.2.4: spectral and Stokes coordinates |
+| `custom_stokes_symbol_mapping` | Not provided | It changes a table for the whole program while a `with` runs: [`StokesCoord`](sky-functions.md#stokes-parameters) has the FITS standard's twelve |
 | `frame_transform_graph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `galactocentric_frame_defaults` | Coming | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `get_body` | Mapped | [`get_body`](sky-coordinates.md) |

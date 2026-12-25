@@ -1897,6 +1897,9 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 
 ### AstroBaryon
 
+- `StokesCoord` and `StokesSymbol`: the Stokes parameters of a radio cube's planes by their FITS
+  numbers or letters, `cube[StokesCoord([1, 2, 3, 4]) == "Q"]` ([Stokes
+  parameters](docs/reference/sky-functions.md#stokes-parameters), roadmap 4.2.18.65).
 - `LinearLSQFitter` fits a surface or a line to 1,000 points or more in about half the time: a
   `Polynomial2D(2)` at a million points takes 0.21 s, where it took 0.37. **The last digits of such
   a fit change once**, for closer ones: against exact solutions the typical error is a third of what
