@@ -48,8 +48,8 @@ fn a_name_that_is_not_here_says_which_to_write() {
         "print(signal.oaconvolve(start, start))",
         "print(signal.StateSpace(start, start, start, start))",
         "print(spatial.distance_matrix(start, start))",
-        "print(stats.percentileofscore(start, 1.0))",
-        "print(ndimage.white_tophat(start))",
+        "print(stats.scoreatpercentile(start, 30.0))",
+        "print(ndimage.fourier_uniform(start))",
     ];
     assert_eq!(
         notes(imports, &body),
@@ -61,8 +61,8 @@ fn a_name_that_is_not_here_says_which_to_write() {
             "write `fftconvolve(x, h)`",
             "a system is `TransferFunction(num, den)`; `num, den = zpk2tf(z, p, k)` makes the two from zeros and poles",
             "write `cdist(a, b)`, from `spatial.distance`",
-            "count them: `100.0 * (x <= score).sum() / len(x)`",
-            "write `a - grey_opening(a, size=3)`",
+            "write `quantile(x, 0.3)`, a part of 1 and not of 100",
+            "write `uniform_filter(a, size=3)`",
         ]
     );
 }
