@@ -129,6 +129,14 @@ each may carry new features as well as fixes.
   time on one core and as long on four
   ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.65).
 
+## Unreleased
+
+### Changed
+
+- Choosing rows and then columns, `df[mask][["a", "b"]]` or `df.sort_values("a")[["a", "b"]]`, copies
+  only those columns, and `df[mask].copy()` copies once: about twice as fast on 4 million rows
+  ([columns](docs/reference/dataframes.md#choosing-and-changing-columns), roadmap 3.13.48).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
