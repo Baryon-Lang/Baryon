@@ -197,12 +197,12 @@ where.
 | --- | --- | --- |
 | `BaryonComponent` | Not provided | A trait or mixin class: Baryon has no class inheritance, so every model is one `FLRW` struct with all their methods |
 | `CosmoMeta` | Not provided | Machinery for defining a cosmology class: the models are a closed set, each parameter a field of `FLRW` |
-| `Cosmology` | Not provided | A trait or mixin class: Baryon has no class inheritance, so every model is one `FLRW` struct with all their methods |
+| `Cosmology` | Mapped | [`Cosmology.read`](astrobaryon-cosmology.md#cosmologies-in-files); every model is one `FLRW` struct, so no model is a `Cosmology` |
 | `CosmologyError` | Mapped | [`CosmologyError`](astrobaryon-cosmology.md) |
 | `CosmologyFromFormat` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
-| `CosmologyRead` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
+| `CosmologyRead` | Not provided | The machinery behind `Cosmology.read` and `cosmo.write`, which [are built](astrobaryon-cosmology.md#cosmologies-in-files) |
 | `CosmologyToFormat` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
-| `CosmologyWrite` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
+| `CosmologyWrite` | Not provided | The machinery behind `Cosmology.read` and `cosmo.write`, which [are built](astrobaryon-cosmology.md#cosmologies-in-files) |
 | `CriticalDensity` | Not provided | A trait or mixin class: Baryon has no class inheritance, so every model is one `FLRW` struct with all their methods |
 | `CurvatureComponent` | Not provided | A trait or mixin class: Baryon has no class inheritance, so every model is one `FLRW` struct with all their methods |
 | `DarkEnergyComponent` | Not provided | A trait or mixin class: Baryon has no class inheritance, so every model is one `FLRW` struct with all their methods |
@@ -310,7 +310,7 @@ where.
 | `Section` | Mapped | [`hdu.section`](data-files.md#reading-a-part-of-an-image) |
 | `StreamingHDU` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `TableDataDiff` | Not provided | Holds pairs of values of types known only when the program runs; `fits.HDUDiff`'s [report](fits-compare.md#differences-from-astropy) shows them |
-| `TableHDU` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `TableHDU` | Coming | Roadmap 4.2.5: made in the program; [a file's are read](fits-tables.md#ascii-tables) |
 | `Undefined` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `_CompBinTableHDU` | Not provided | Private: the name starts with `_` |
 | `_bintable_header_to_image_header` | Not provided | Private: the name starts with `_` |
@@ -488,14 +488,14 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `NDData` | Mapped | [`NDData`](astrobaryon-nddata.md#nddata-and-ccddata) |
 | `NDDataArray` | Coming | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `NDDataBase` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
-| `NDDataRef` | Coming | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
+| `NDDataRef` | Mapped | [`NDDataRef`](astrobaryon-nddata.md#images-without-a-unit) |
 | `NDIOMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
 | `NDSlicingMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
 | `NDUncertainty` | Not provided | A base class: Baryon has no class inheritance, so [`Uncertainty`](astrobaryon-nddata.md#uncertainties) is one struct for every kind |
 | `NoOverlapError` | Mapped | [`NoOverlapError`](astrobaryon-nddata.md#cutout2d) |
 | `PartialOverlapError` | Mapped | [`PartialOverlapError`](astrobaryon-nddata.md#cutout2d) |
 | `StdDevUncertainty` | Mapped | [`StdDevUncertainty`](astrobaryon-nddata.md#nddata-and-ccddata) |
-| `UnknownUncertainty` | Coming | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
+| `UnknownUncertainty` | Mapped | [`UnknownUncertainty`](astrobaryon-nddata.md#uncertainties) |
 | `VarianceUncertainty` | Mapped | [`VarianceUncertainty`](astrobaryon-nddata.md#nddata-and-ccddata) |
 | `add_array` | Mapped | [`add_array`](astrobaryon-nddata.md#blocks-and-flags) |
 | `bitfield_to_boolean_mask` | Mapped | [`bitfield_to_boolean_mask`](astrobaryon-nddata.md#blocks-and-flags) |

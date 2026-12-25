@@ -243,3 +243,40 @@ def polymul(a1: Array[f64, 1], a2: Array[f64, 1]) -> Array[f64, 1]:
     if len(a1) == 0 or len(a2) == 0:
         return Array.zeros(max(1, len(a1), len(a2)))
     return convolve(a1[_leading(a1):], a2[_leading(a2):])
+
+
+def polydiv(u: Array[f64, 1], v: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`Array.polydiv(u, v)`: the coefficients of the quotient of two polynomials and of the
+    remainder, as `numpy.polydiv`: `u` is the quotient times `v`, plus the remainder. What the
+    remainder starts with and lies within `1e-8` of 0 is left out. Neither is empty."""
+    assert len(u) > 0 and len(v) > 0, "polydiv takes polynomials of at least one coefficient"
+    steps = len(u) - len(v) + 1
+    scale = 1.0 / v[0]
+    quotient = Array.zeros(max(steps, 1))
+    rest = u.copy()
+    for k in range(steps):
+        factor = scale * rest[k]
+        quotient[k] = factor
+        for i in range(len(v)):
+            rest[k + i] -= factor * v[i]
+    first = 0
+    while first < len(rest) - 1 and abs(rest[first]) <= 1e-8:
+        first += 1
+    return (quotient, rest[first:].copy())
+
+
+def poly(seq_of_zeros: Array[f64, 1]) -> Array[f64, 1]:
+    """`Array.poly(zeros)`: the coefficients of the polynomial that is 0 at each of `zeros`, highest
+    power first and 1, as `numpy.poly`: `Array.roots` the other way round."""
+    result = Array([1.0])
+    for zero in seq_of_zeros:
+        result = convolve(result, Array([1.0, -zero]))
+    return result
+
+
+def poly_complex(seq_of_zeros: Array[complex128, 1]) -> Array[complex128, 1]:
+    """`poly` of complex numbers, such as those `Array.roots` gives."""
+    result = Array([complex(1.0, 0.0)])
+    for zero in seq_of_zeros:
+        result = convolve(result, Array([complex(1.0, 0.0), -zero]))
+    return result

@@ -80,7 +80,8 @@ NaN and infinite data are left out of every property, as if masked, and flagged.
 measures everything when it is made, so reading a property again costs only a copy.
 
 `decode_segmentation_flags(flags)` turns a flag value, or a list or an array of them, into Photutils'
-flag names, and `catalog.decode_flags()` decodes the catalog's own flags by label.
+flag names, and `catalog.decode_flags()` decodes the catalog's own flags by label. With
+`return_bit_values=True` the function gives the bits as numbers.
 
 ## Properties
 
@@ -633,7 +634,8 @@ up to 16 passes over a Gaussian window per source.
 | `catalog[0]`, `catalog[2:5]`, `catalog[[4, 0]]`, `catalog[mask]`, `len(catalog)`, `for source in catalog` | The same | A catalog of one source keeps its arrays and can be indexed, where Photutils raises `TypeError`; `catalog[0]` and a loop keep the image around the source alone, and measuring past it raises `ValueError`; a place past the ends panics |
 | `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError`. `gini`, and the apertures and cutouts of a source masked in this image alone, are [as in Photutils 3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320) |
 | Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-13 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
-| `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
+| `decode_segmentation_flags(flags, return_bit_values=True)` | The same | None |
+| `catalog.decode_flags(return_bit_values=True)` | `decode_segmentation_flags(catalog.flags, return_bit_values=True)` | A list for each source, in the order of `catalog.labels`, not a `dict` |
 | Photutils' warnings | The same | `AstropyUserWarning`, with Photutils' text |
 
 ## Validation

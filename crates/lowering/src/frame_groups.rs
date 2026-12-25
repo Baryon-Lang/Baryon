@@ -429,7 +429,8 @@ impl<'db> Builder<'db> {
 
     /// The place of the array `array`, whose elements are `from`, with its elements as `to`:
     /// `array` itself when the two are one type, and otherwise a new array, dropped when the
-    /// statement ends. Dates and spans become the whole numbers that order them. Cost: one pass, and the new array.
+    /// statement ends. Dates and spans become the whole numbers that order them. Cost: one pass, and
+    /// the new array.
     pub(crate) fn converted(
         &mut self,
         array: Place,

@@ -57,8 +57,8 @@ impl<'db> Body<'db> {
             }
             // pandas's `dates.dt.month`.
             "`dt`" => {
-                "dates are not built yet: take a part of each text, such as the month of an ISO \
-                 date, `Array([day[5:7] for day in days])`"
+                "this is text: read the column as dates, with `when: datetime` in the frame's \
+                 struct, or make it so, `Array([datetime.fromisoformat(day) for day in days])`"
             }
             "the method `apply`" => {
                 "call the function for each element, `Array([f(name) for name in names])`; for what a \

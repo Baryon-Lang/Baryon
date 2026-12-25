@@ -300,6 +300,48 @@ def main():
     matches("special-termination-degree", program, &expected)
 }
 
+/// The searches of `betaincinv` and `kolmogi` stop when a step is too small to move the place it
+/// starts from. They bisected on from there instead, 16 and 30 times the time of `betainc` and
+/// `kolmogorov` at these arguments; two or three steps take twice as long (roadmap 3.18.53). Each
+/// time is the best of five.
+#[test]
+fn beta_and_kolmogorov_searches_end_at_the_answer() -> io::Result<()> {
+    let program = "\
+from special import betainc, betaincinv, kolmogi, kolmogorov
+from time import perf_counter
+
+
+def main():
+    times = [1e9, 1e9, 1e9, 1e9]
+    total = 0.0
+    for _ in range(5):
+        marks = [perf_counter()]
+        for i in range(1, 1000):
+            total += betainc(3000.0, 60000.0, 0.0467 + 1.8e-6 * i)
+        marks.append(perf_counter())
+        for i in range(1, 1000):
+            total += betaincinv(3000.0, 60000.0, i / 1000)
+        marks.append(perf_counter())
+        for i in range(1, 1000):
+            total += kolmogorov(3.5 + 0.002 * i)
+        marks.append(perf_counter())
+        for i in range(1, 1000):
+            total += kolmogi(1e-20 * i)
+        marks.append(perf_counter())
+        for i in range(4):
+            times[i] = min(times[i], marks[i + 1] - marks[i])
+    assert total > 0.0
+    for i in range(0, 4, 2):
+        ratio = times[i + 1] / times[i]
+        print(1.0 if ratio < 8.0 else ratio)
+";
+    matches(
+        "special-termination-beta",
+        program,
+        &[(1.0, 0.0), (1.0, 0.0)],
+    )
+}
+
 /// The series' early exit gives NaN where the documentation says so, as `hyp1f1` at x = 1e20,
 /// keeps the infinities the subnormal parameters always gave, and does not fire on ordinary
 /// calls next to them: the last three are mpmath's values.

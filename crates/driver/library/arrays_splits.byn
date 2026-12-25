@@ -1,0 +1,175 @@
+"""NumPy's functions that cut an array into parts: `Array.split`, `Array.array_split`,
+`Array.hsplit` and `Array.vsplit` (roadmap 1.14.66).
+
+Programs call them through `Array` (decision 0043), and none can import this file. Each gives a
+`list` of new arrays, where NumPy's are views of the one given: together they cost one copy of it.
+The checker picks the function: those ending in `_matrix` for a matrix, and those in `_at` and
+`_listed` for the places to cut at, in an array or a list, and not a number of parts.
+"""
+
+
+def _sizes(size: int, sections: int, equal: bool) -> list[int]:
+    """The places that cut `size` elements into `sections` parts, the first ones one longer when
+    they cannot be alike. Panics when `equal` says that they must be, as NumPy raises."""
+    assert sections > 0, "number sections must be larger than 0."
+    assert not equal or size % sections == 0, (
+        "array split does not result in an equal division"
+    )
+    places: list[int] = []
+    for part in range(1, sections):
+        places.append(part * (size // sections) + min(part, size % sections))
+    return places
+
+
+def _down(axis: int, rank: int) -> bool:
+    """Whether `axis` of an array of `rank` dimensions is the first. Panics on one that the array
+    does not have, where NumPy raises an error."""
+    assert -rank <= axis and axis < rank, (
+        f"axis {axis} is out of bounds for array of dimension {rank}"
+    )
+    return axis % rank == 0
+
+
+def _ends(places: list[int], size: int) -> list[tuple[int, int]]:
+    """Where each part of `size` elements starts and stops, for `places` read as NumPy reads the ends
+    of a slice: a negative one counts from the end, one past the elements is their end, and a part
+    that would stop before it starts is empty."""
+    ends: list[tuple[int, int]] = []
+    start = 0
+    for place in places:
+        stop = max(0, min(size, place + size if place < 0 else place))
+        ends.append((start, max(start, stop)))
+        start = stop
+    ends.append((start, size))
+    return ends
+
+
+def _parts[T: Copy](ary: Array[T, 1], places: list[int]) -> list[Array[T, 1]]:
+    """The parts of `ary` between the `places`, before the first and after the last."""
+    parts: list[Array[T, 1]] = []
+    for start, stop in _ends(places, len(ary)):
+        parts.append(ary[start:stop].copy())
+    return parts
+
+
+def _parts_matrix[T: Copy](
+    ary: Array[T, 2], places: list[int], down: bool
+) -> list[Array[T, 2]]:
+    """The parts of a matrix between the `places`: whole rows when `down`, and whole columns."""
+    parts: list[Array[T, 2]] = []
+    for start, stop in _ends(places, ary.shape[0] if down else ary.shape[1]):
+        parts.append(ary[start:stop, :].copy() if down else ary[:, start:stop].copy())
+    return parts
+
+
+def _list(places: Array[int, 1]) -> list[int]:
+    """The numbers of `places` in a list."""
+    return [place for place in places]
+
+
+def split[T: Copy](
+    ary: Array[T, 1], indices_or_sections: int, axis: int = 0
+) -> list[Array[T, 1]]:
+    """`Array.split(a, n)`: `a` cut into `n` parts of one length, as `numpy.split`. Panics when its
+    length is not a multiple of `n`; `Array.array_split` takes any."""
+    _down(axis, 1)
+    return _parts(ary, _sizes(len(ary), indices_or_sections, True))
+
+
+def split_matrix[T: Copy](
+    ary: Array[T, 2], indices_or_sections: int, axis: int = 0
+) -> list[Array[T, 2]]:
+    """`Array.split(m, n, axis=k)`: a matrix cut into `n` parts with as many rows, or for axis 1
+    with as many columns."""
+    down = _down(axis, 2)
+    size = ary.shape[0] if down else ary.shape[1]
+    return _parts_matrix(ary, _sizes(size, indices_or_sections, True), down)
+
+
+def array_split[T: Copy](
+    ary: Array[T, 1], indices_or_sections: int, axis: int = 0
+) -> list[Array[T, 1]]:
+    """`Array.array_split(a, n)`: `a` cut into `n` parts whose lengths differ by at most one, the
+    longer ones first, as `numpy.array_split`."""
+    _down(axis, 1)
+    return _parts(ary, _sizes(len(ary), indices_or_sections, False))
+
+
+def array_split_matrix[T: Copy](
+    ary: Array[T, 2], indices_or_sections: int, axis: int = 0
+) -> list[Array[T, 2]]:
+    """`array_split` of a matrix, along its rows or for axis 1 along its columns."""
+    down = _down(axis, 2)
+    size = ary.shape[0] if down else ary.shape[1]
+    return _parts_matrix(ary, _sizes(size, indices_or_sections, False), down)
+
+
+def split_at[T: Copy](
+    ary: Array[T, 1], indices_or_sections: Array[int, 1], axis: int = 0
+) -> list[Array[T, 1]]:
+    """`Array.split(a, places)`: `a` cut before the element at each of `places`, so into one part
+    more than there are places. `Array.split(a, Array.flatnonzero(Array.diff(k)) + 1)` cuts where a
+    key `k` changes."""
+    _down(axis, 1)
+    return _parts(ary, _list(indices_or_sections))
+
+
+def split_listed[T: Copy](
+    ary: Array[T, 1], indices_or_sections: list[int], axis: int = 0
+) -> list[Array[T, 1]]:
+    """`split_at` with the places in a list."""
+    _down(axis, 1)
+    return _parts(ary, indices_or_sections)
+
+
+def split_matrix_at[T: Copy](
+    ary: Array[T, 2], indices_or_sections: Array[int, 1], axis: int = 0
+) -> list[Array[T, 2]]:
+    """`split_at` of a matrix, before the rows at the places, or for axis 1 before the columns."""
+    return _parts_matrix(ary, _list(indices_or_sections), _down(axis, 2))
+
+
+def split_matrix_listed[T: Copy](
+    ary: Array[T, 2], indices_or_sections: list[int], axis: int = 0
+) -> list[Array[T, 2]]:
+    """`split_matrix_at` with the places in a list."""
+    return _parts_matrix(ary, indices_or_sections, _down(axis, 2))
+
+
+def hsplit_matrix[T: Copy](ary: Array[T, 2], indices_or_sections: int) -> list[Array[T, 2]]:
+    """`Array.hsplit(m, n)`: a matrix cut into `n` parts with as many columns, as
+    `numpy.hsplit`."""
+    return split_matrix(ary, indices_or_sections, 1)
+
+
+def hsplit_matrix_at[T: Copy](
+    ary: Array[T, 2], indices_or_sections: Array[int, 1]
+) -> list[Array[T, 2]]:
+    """`Array.hsplit(m, places)`: a matrix cut before the columns at `places`."""
+    return split_matrix_at(ary, indices_or_sections, 1)
+
+
+def hsplit_matrix_listed[T: Copy](
+    ary: Array[T, 2], indices_or_sections: list[int]
+) -> list[Array[T, 2]]:
+    """`hsplit_matrix_at` with the places in a list."""
+    return _parts_matrix(ary, indices_or_sections, False)
+
+
+def vsplit_matrix[T: Copy](ary: Array[T, 2], indices_or_sections: int) -> list[Array[T, 2]]:
+    """`Array.vsplit(m, n)`: a matrix cut into `n` parts with as many rows, as `numpy.vsplit`."""
+    return split_matrix(ary, indices_or_sections)
+
+
+def vsplit_matrix_at[T: Copy](
+    ary: Array[T, 2], indices_or_sections: Array[int, 1]
+) -> list[Array[T, 2]]:
+    """`Array.vsplit(m, places)`: a matrix cut before the rows at `places`."""
+    return split_matrix_at(ary, indices_or_sections)
+
+
+def vsplit_matrix_listed[T: Copy](
+    ary: Array[T, 2], indices_or_sections: list[int]
+) -> list[Array[T, 2]]:
+    """`vsplit_matrix_at` with the places in a list."""
+    return _parts_matrix(ary, indices_or_sections, True)

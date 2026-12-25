@@ -29,7 +29,7 @@ fn numpy_functions_say_where_they_are() {
 def main() -> None:
     a = Array([1.0, 2.0])
     print(Array.sum(a), Array.exp(a), Array.square(a), Array.median(a))
-    print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+    print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
 ";
     assert_eq!(
         check_one(program),
@@ -64,23 +64,43 @@ error: `Array` has no function `median`
 error: `Array` has no function `empty`
  --> main.byn:4:11
   |
-4 |     print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+4 |     print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
   |           ^^^^^^^^^^^^^^ not defined
   = note: every new array is filled: `Array.zeros(3)`, or `Array.zeros(a.shape)` for one of another's shape
 
-error: `Array` has no function `hsplit`
+error: `Array` has no function `flipud`
  --> main.byn:4:27
   |
-4 |     print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+4 |     print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
   |                           ^^^^^^^^^^^^^^^^^^ not defined
-  = note: take each part with a slice: `m[:, :2]` for columns and `m[:2, :]` for rows
+  = note: write `m[::-1, :]`
 
 error: `Array` has no function `velocity`
  --> main.byn:4:47
   |
-4 |     print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+4 |     print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
   |                                               ^^^^^^^^^^^^^^^^^ not defined
   = note: arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"
+    );
+}
+
+/// `Array.append` lengthens a line; `NumPy` makes a line of two matrices unless `axis` is given, so
+/// for a matrix the note shows how to join them.
+#[test]
+fn a_matrix_is_joined_and_not_appended_to() {
+    let program = r"
+def main() -> None:
+    m = Array.zeros((2, 2))
+    print(Array.append(m, m))
+";
+    assert_eq!(
+        check_one(program),
+        r"error: `Array.append` takes a line, found `Array[f64, 2]`
+ --> main.byn:3:11
+  |
+3 |     print(Array.append(m, m))
+  |           ^^^^^^^^^^^^^^^^^^ more than one dimension
+  = note: join matrices with `Array.concatenate([a, b])`, or with `axis=1` side by side"
     );
 }
 
@@ -325,7 +345,7 @@ def main() -> None:
   |
 4 |     df["d"] = to_datetime(df["b"])
   |               ^^^^^^^^^^^ not defined in this scope
-  = note: dates are not built yet: keep ISO dates as `str`, which sort by time, and take the month with `Array([day[:7] for day in days])`
+  = note: a date is a `datetime` of the module `datetime`: `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct that `read_csv` reads
 
 error: undefined name `cut`
  --> main.byn:5:11
@@ -437,7 +457,7 @@ error: `rolling` of the groups of a `DataFrame` is not built yet
   |
 3 |     print(df.groupby("b").apply(len), df.groupby("b")["a"].rolling(3).mean())
   |                                                            ^^^^^^^ not a reduction
-  = note: not built for groups yet: loop over them, `for key, rows in df.groupby("b"):`, and work on a column of each, `rows["a"].quantile(0.9)`
+  = note: work on the values of each group by a function: `df.groupby("b")["a"].transform(lambda s: s.rolling(3).mean())`
 
 error: a reduction of `agg` is written as a string literal
  --> main.byn:4:37

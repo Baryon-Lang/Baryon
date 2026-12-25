@@ -18,6 +18,7 @@
 //! `how="left"`, `"right"` and `"outer"` keep the rows that have no partner: `matched_rows` lists
 //! the pairs of the first two and `outer_pairs` those of the last, and the
 //! [`frame_outer`](crate::frame_outer) module builds the columns that then may hold `None`.
+//! `how="cross"` lists every pair (roadmap 3.13.73).
 
 use crate::builder::Builder;
 use crate::frame_outer::Join;
@@ -39,13 +40,7 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self.ty(node);
-        // `on=` names each key once; `left_on=` and `right_on=` name it in each frame.
-        let on = self.keyword_of(node, "on");
-        let sides = (
-            on.or_else(|| self.keyword_of(node, "left_on")),
-            on.or_else(|| self.keyword_of(node, "right_on")),
-        );
-        let (Some(&right), (Some(left_on), Some(right_on))) = (rest.first(), sides) else {
+        let Some(&right) = rest.first() else {
             return self.unsupported(node, "this `merge`");
         };
         let (Some(left_columns), Some(right_columns)) =
@@ -61,7 +56,8 @@ impl<'db> Builder<'db> {
         // The columns of each key in the two frames, the left frame's first.
         let mut keys = Vec::new();
         let mut names = Vec::new();
-        for (key, other) in self.listed(left_on).into_iter().zip(self.listed(right_on)) {
+        let [left_on, right_on] = ["left_on", "right_on"].map(|side| self.key_names(node, side));
+        for (key, other) in left_on.into_iter().zip(right_on) {
             let (Some((left_at, column)), Some((right_at, found))) = (
                 self.named_column(left_columns, key),
                 self.named_column(right_columns, other),
@@ -80,7 +76,12 @@ impl<'db> Builder<'db> {
         }
         let kind = self.join_kind(node);
         let count = self.counted_rows(left, &left_source, node);
-        let rows = self.joined_rows(keys, count, kind, node);
+        let rows = if keys.is_empty() {
+            let others = self.counted_rows(right, &right_source, node);
+            self.crossed_rows([count, others], node)
+        } else {
+            self.joined_rows(keys, count, kind, node)
+        };
         let Some(rows) = rows.and_then(|rows| self.kept_pairs(rows, kind, node)) else {
             return;
         };
@@ -137,6 +138,16 @@ impl<'db> Builder<'db> {
             made.push(Operand::Move(Place::from(marks)));
         }
         self.assign(place, Rvalue::Aggregate(ty, made), node);
+    }
+
+    /// The names of the keys of the `merge` call `node` in one of its frames: those of `on=`, which
+    /// names each key once, or those of `side`, `left_on` or `right_on`. None for `how="cross"`,
+    /// which has no key.
+    fn key_names(&self, node: NodeId, side: &str) -> Vec<NodeId> {
+        self.keyword_of(node, "on")
+            .or_else(|| self.keyword_of(node, side))
+            .map(|names| self.listed(names))
+            .unwrap_or_default()
     }
 
     /// The column `column` of one of the two frames, stored at `from`, in a join of kind `kind`:

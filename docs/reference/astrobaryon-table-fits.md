@@ -8,7 +8,7 @@ rules of [`Table.read`](astrobaryon-table.md#tableread) hold: the struct chooses
 the file's unit is converted to the field's.
 
 - **The table read is the file's first**, as in AstroPy, unless [`hdu=`](#files-of-several-tables)
-  chooses another. An ASCII table is not read yet.
+  chooses another. It may be an [ASCII table](fits-tables.md#ascii-tables).
   A gzipped file, `.fits.gz`, [is](data-files.md#gzipped-files), and is not written yet.
 - **A column's unit is its `TUNITn` card**, `erg s-1 cm-2`. A blank card is no unit, and a field
   `Quantity[u.dimensionless_unscaled]` reads a column without one, since FITS cannot say that a
@@ -78,34 +78,52 @@ Files that other programs wrote are read by the same rules as AstroPy's:
 - **`TRPOSn`, the place the times are for**, such as `BARYCENTER`, is not kept by a `Time`. `Table.info`
   lists it with the file's notes.
 
-These columns are read as numbers with their unit, not as a `Time`, and `Table.info` lists their
-`TCTYPn` with the notes:
+### Times that count from a date
 
-- Times counted from a date in the header, a `MJDREF` other than 0, `MJDREFI` or `DATEREF`, as X-ray
-  telescopes write them. The program below makes times of them. AstroPy adds a `MJDREF` and overlooks a
-  `MJDREFI`, which gives wrong dates.
-- Times in another unit than days, and in the scale `GPS`.
-- Times at a place on Earth, `TOPOCENTER` with the place in `OBSGEO-X`, which a column does not hold.
-  Two numbers in each row are an error then.
-
-This makes times of seconds that count from the Modified Julian date 50814:
+X-ray and gamma-ray telescopes write the seconds since a date that the header gives. A field that is a
+`Time` reads them as times (roadmap 4.2.6.25), and a `Quantity` reads the same column as seconds:
 
 ```python
-from astrobaryon import units as u
 from astrobaryon.table import Table
 from astrobaryon.time import Time
 
 
 class Event(Struct):
-    time: Quantity[u.s]
+    time: Time
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    events: DataFrame[Event] = Table.read("events.fits")
-    days = events.time.to(u.day).value
-    start = Array.fill((len(days),), 50814.0)
-    print(Time(start, days, format="mjd", scale="tt").iso)
+    events: DataFrame[Event] = Table.read("events.fits", columns={"time": "TIME"})
+    print(events.time.iso[0], events.time.scale)
 ```
+
+- **The date** is `MJDREF`, or the sum of `MJDREFI` and `MJDREFF`; without those `JDREF`, `JDREFI` and
+  `JDREFF`; without those the text in `DATEREF`. This is the order of the FITS standard.
+- **The unit** is the column's `TCUNIn` or `TUNITn`, or else the table's `TIMEUNIT`: `s`, `min`, `h` or `d`.
+  Numbers without any of these stay numbers: AstroPy would count days, and the standard seconds.
+- **The scale** is the column's `TCTYPn`, or else the table's `TIMESYS`, or UTC when it has neither, as the
+  standard says. In UTC a day with a leap second is a second longer.
+- **`TIMEOFFS`**, or in a file without it `TIMEZERO`, or `TIMEZERI` and `TIMEZERF`, is added to every
+  time, in the unit `TIMEUNIT`, or seconds.
+- **Any column that counts in a unit of time** can be read so, such as `START` and `STOP` of a table of good
+  time intervals. The header does not say which columns are dates and which are lengths of time, like an
+  exposure, so the field's type decides.
+
+Each time is the date plus an interval, with the bits of AstroPy's `Time(...) + TimeDelta(...)`. AstroPy's
+own `Table.read(path, astropy_native=True)` adds a `MJDREF`, and overlooks `MJDREFI`, `TIMEOFFS` and
+`TIMEZERO`, which gives wrong dates without an error.
+
+### Columns that stay numbers
+
+These columns are read as numbers with their unit, not as a `Time`, and `Table.info` lists their
+`TCTYPn` with the notes:
+
+- Times that count in another unit than those above or in none, or in the scale `GPS`.
+- Seconds in a table whose header gives no date.
+- A column with a scale of its own, a `TSCALn`, a `TZEROn`, a `TCRVLn` other than 0 or a `TCDLTn` other
+  than 1.
+- Times at a place on Earth, `TOPOCENTER` with the place in `OBSGEO-X`, which a column does not hold.
+  Two numbers in each row are an error then.
 
 A missing time is an error that names its row, since a `Time` cannot be missing.
 

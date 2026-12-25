@@ -92,6 +92,7 @@ impl<'db> Body<'db> {
         let converted = self.standing_quantity(function, (value, base), &callee);
         if let Some(result) = self
             .quantity_to(node, converted, &callee, arguments)
+            .or_else(|| self.date_part_call(node, value, &callee, arguments))
             .or_else(|| self.quantity_or_column(node, (value, base), &callee, arguments))
         {
             return result;
