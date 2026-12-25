@@ -500,7 +500,6 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 
 - Columns of times or positions in tables of text at fixed places. Each is an error that says so.
 - In a table of the CDS, columns whose unit is a logarithm, such as `[cm/s2]`.
-- Times in a FITS file that count from a date in its header.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.
