@@ -64,9 +64,9 @@ impl<'db> Builder<'db> {
         self.join(join);
     }
 
-    /// Lowers the `Table.read` call `node` when it says which table of the file it reads, with `hdu=`
-    /// or `table_id=`, and says whether it does. Only a FITS file has HDUs and only a VOTable has
-    /// such `ID`s, so one reader is built. The rest is as for [`Self::table_read_fits`] and
+    /// Lowers the `Table.read` call `node` when it says which table of the file it reads, with
+    /// `hdu=` or `table_id=`, and says whether it does. Only a FITS file has HDUs and only a
+    /// `VOTable` has such `ID`s, so one reader is built. The rest is as for [`Self::table_read_fits`] and
     /// [`Self::table_read_ecsv`].
     pub(crate) fn table_read_chosen(
         &mut self,
@@ -120,12 +120,12 @@ impl<'db> Builder<'db> {
         let given = self.borrow(written);
         if matches!(self.ty(written).kind(self.db), TypeKind::Str) {
             let int = self.int_type();
-            let none = Operand::Constant(Constant::integer(int, -1));
-            return [given, Place::from(self.held(int, none, node))];
+            let unnumbered = Operand::Constant(Constant::integer(int, -1));
+            return [given, Place::from(self.held(int, unnumbered, node))];
         }
         let text = Type::new(self.db, TypeKind::Str);
-        let none = self.table_text_constant("");
-        [Place::from(self.held(text, none, node)), given]
+        let unnamed = self.table_text_constant("");
+        [Place::from(self.held(text, unnamed, node)), given]
     }
 
     /// `Table.read` of the table in the HDU numbered at `hdu` of the FITS file named at `path`, its

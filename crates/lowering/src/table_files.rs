@@ -107,7 +107,7 @@ impl<'db> Builder<'db> {
                 builder.table_read_fits(into, (checked, columns), from, &fields, node);
             },
             |builder| {
-                builder.table_read_ecsv(place, (checked, columns), (&file, None), &fields, node)
+                builder.table_read_ecsv(place, (checked, columns), (&file, None), &fields, node);
             },
         );
     }
@@ -115,7 +115,7 @@ impl<'db> Builder<'db> {
     /// `Table.read` of the ECSV file whose path, `format=` and `readme=` are at `file` into `place`:
     /// the columns `columns` of the frame, as the checker found them `checked`, with `fields` what
     /// the library is told of each. `chosen` is what [`Self::table_id`] gives for a call with
-    /// `table_id=`, which reads a VOTable.
+    /// `table_id=`, which reads a `VOTable`.
     pub(crate) fn table_read_ecsv(
         &mut self,
         place: Place,
