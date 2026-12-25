@@ -6,6 +6,7 @@
 //! been reported by the resolver: it lowers to [`TypeKind::Unknown`] without a second error.
 
 use crate::body::{Holder, key_error};
+use crate::open_units;
 use crate::outline::{Base, Kind, outline};
 use crate::standard_types::named_standard;
 use crate::written_bounds::Bounds;
@@ -36,6 +37,8 @@ pub(crate) struct Lowerer<'db> {
     pub(crate) self_type: Option<Type<'db>>,
     /// The `Name` nodes of the type parameters in scope: the class's, then the function's.
     type_parameters: Vec<NodeId>,
+    /// Those of them that stand for units, `U: Unit` (the `open_units` module).
+    pub(crate) unit_parameters: Vec<NodeId>,
     /// The errors found so far, in the order found.
     pub(crate) diagnostics: Vec<Diagnostic>,
     /// Whether each written type argument of a class is checked against its parameter's bound
@@ -81,6 +84,7 @@ impl<'db> Lowerer<'db> {
     ) -> Self {
         let tree = db.parse(file).tree();
         let mut type_parameters = Vec::new();
+        let mut unit_parameters = Vec::new();
         let self_type = class.map(|class| {
             let entry = outline(db, file).get(class);
             let parameters = match entry.map(|entry| &entry.kind) {
@@ -88,6 +92,9 @@ impl<'db> Lowerer<'db> {
                 _ => Vec::new(),
             };
             type_parameters.extend_from_slice(&parameters);
+            if let Some(entry) = entry {
+                unit_parameters.extend(open_units::unit_parameters(db, file, entry.statement));
+            }
             let arguments = parameters
                 .iter()
                 .map(|&name| Type::new(db, TypeKind::Parameter { file, name }))
@@ -115,6 +122,7 @@ impl<'db> Lowerer<'db> {
         });
         if tree.kind(definition) == SyntaxKind::FunctionDefinition {
             type_parameters.extend(crate::outline::type_parameters(tree, definition));
+            unit_parameters.extend(open_units::unit_parameters(db, file, definition));
         }
         Self {
             db,
@@ -125,6 +133,7 @@ impl<'db> Lowerer<'db> {
             resolution: db.resolve(package, file),
             self_type,
             type_parameters,
+            unit_parameters,
             diagnostics: Vec::new(),
             bounds: Bounds::Unchecked,
             defaulting: Vec::new(),
@@ -233,6 +242,9 @@ impl<'db> Lowerer<'db> {
             Some(Definition::Local(local)) if self.type_parameters.contains(local) => {
                 if subscript.is_some() {
                     return self.no_arguments(node, written);
+                }
+                if self.unit_parameters.contains(local) {
+                    return self.unit_as_type(node, written);
                 }
                 self.type_parameter(*local)
             }
@@ -435,12 +447,15 @@ impl<'db> Lowerer<'db> {
                         _ => self.arity(node, written, expected, found),
                     };
                 }
-                let arguments: Vec<_> = arguments
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|argument| self.lower(argument))
-                    .collect();
-                self.written_bounds(node, written, file, &class.type_parameters, &arguments);
+                let arguments = self.class_arguments(
+                    file,
+                    entry.statement,
+                    &class.type_parameters,
+                    &arguments.unwrap_or_default(),
+                );
+                let parameters = &class.type_parameters;
+                self.written_bounds(node, written, file, parameters, &arguments);
+                self.quantity_fields(node, written, (file, name), parameters, &arguments);
                 self.built(file, name, class.base, arguments)
             }
             Kind::Alias => {

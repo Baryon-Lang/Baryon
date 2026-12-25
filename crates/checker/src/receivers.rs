@@ -16,8 +16,9 @@
 //!   = note: `iso` is defined only for `Box[f64]` and `Box[list[f64]]`
 //! ```
 //!
-//! Not built yet, each a compile error at the receiver: a receiver whose type arguments are
-//! not all written in full, `self: Pair[f64, W]`.
+//! A receiver may write some type arguments and leave the others the class's own parameters,
+//! `self: Position[f64, U]` (decision 0124): the definition then exists for every `U`. Any other
+//! type parameter there is a compile error at the receiver.
 
 use crate::body::relations;
 use crate::lower::Lowerer;
@@ -26,8 +27,9 @@ use syntax::NodeId;
 use types::{Declaration, Item, Nominal, Type, TypeDb, TypeKind};
 
 /// The type arguments the method `method` writes on its receiver, `[f64]` for
-/// `self: Time[f64]`, or `None` when it takes any receiver of its struct. An `__init__`'s
-/// receiver is the struct its signature returns.
+/// `self: Time[f64]`, or `None` when it takes any receiver of its struct. One it leaves open is
+/// the class's own parameter, `U` in `self: Position[f64, U]`. An `__init__`'s receiver is the
+/// struct its signature returns.
 pub(crate) fn receiver_arguments<'db>(
     db: &'db dyn TypeDb,
     method: Item<'db>,
@@ -46,11 +48,10 @@ pub(crate) fn receiver_arguments<'db>(
     let TypeKind::Struct(nominal) = receiver.kind(db) else {
         return None;
     };
-    let written = !nominal.arguments.is_empty()
-        && !nominal
-            .arguments
-            .iter()
-            .any(|&argument| relations::is_open(db, argument));
+    let written = nominal
+        .arguments
+        .iter()
+        .any(|&argument| !relations::is_open(db, argument));
     written.then_some(nominal.arguments.as_slice())
 }
 
@@ -61,8 +62,26 @@ pub(crate) fn receiver_arguments<'db>(
 pub(crate) fn applies<'db>(db: &'db dyn TypeDb, method: Item<'db>, nominal: &Nominal<'db>) -> bool {
     match receiver_arguments(db, method) {
         None => true,
-        Some(written) => nominal.arguments.is_empty() || nominal.arguments == written,
+        Some(written) => {
+            nominal.arguments.is_empty()
+                || (nominal.arguments.iter().zip(written))
+                    .all(|(&given, &written)| given == written || relations::is_open(db, written))
+        }
     }
+}
+
+/// Whether some type of the struct has both the method `first` and the method `second`: for each
+/// type argument, both write the same or one leaves it open.
+pub(crate) fn share_receiver(db: &dyn TypeDb, first: Item<'_>, second: Item<'_>) -> bool {
+    let (Some(first), Some(second)) = (
+        receiver_arguments(db, first),
+        receiver_arguments(db, second),
+    ) else {
+        return true;
+    };
+    (first.iter().zip(second)).all(|(&first, &second)| {
+        first == second || relations::is_open(db, first) || relations::is_open(db, second)
+    })
 }
 
 /// Whether the method `method` of the struct `class` takes a receiver, and the types of the
@@ -157,7 +176,7 @@ fn is_initializer_name(db: &dyn TypeDb, method: Item<'_>) -> bool {
 impl<'db> Lowerer<'db> {
     /// The type of a method's first parameter, written `annotation` and meaning `ty`, when
     /// `first` says it is one: a receiver written as its own struct with type arguments,
-    /// `self: Time[f64]`, must write every one in full. When `receives` says the first parameter,
+    /// `self: Time[f64]`, writes each as a type or as the class's own parameter. When `receives` says the first parameter,
     /// named `name`, is the receiver, as one named `self` or the first of a special method or
     /// property is, it is the struct the method belongs to: any other type, `self: str`, is
     /// an error (roadmap 1.9.949 and 1.9.1036), since a call through a value passes that value
@@ -204,29 +223,31 @@ impl<'db> Lowerer<'db> {
         if written
             .arguments
             .iter()
-            .any(|&argument| relations::is_open(self.db, argument))
+            .zip(&own.arguments)
+            .any(|(&argument, &own)| argument != own && relations::is_open(self.db, argument))
         {
             return self.error(
                 annotation,
-                "a receiver's type arguments are written in full",
-                "a type parameter in the receiver",
+                "a receiver writes a type, or the class's own type parameter in its place",
+                "another type parameter in the receiver",
                 Some(
                     "write `self` alone for every type, or one type, as `self: Box[f64]` \
-                     (decision 0087)",
+                     (decisions 0087 and 0124)",
                 ),
             );
         }
         ty
     }
 
-    /// Whether `ty`, a method's first parameter's type, is its own struct with every type
-    /// argument written, `Time[f64]` in `Time[V]`.
+    /// Whether `ty`, a method's first parameter's type, is its own struct with a type argument
+    /// written, `Time[f64]` in `Time[V]`.
     pub(crate) fn is_written_receiver(&self, ty: Type<'db>) -> bool {
         match (ty.kind(self.db), self.own_struct()) {
             (TypeKind::Struct(written), Some(own)) => {
                 (written.file, written.name) == (own.file, own.name)
                     && ty != self.self_type()
-                    && !relations::is_open(self.db, ty)
+                    && (written.arguments.iter())
+                        .any(|&argument| !relations::is_open(self.db, argument))
             }
             _ => false,
         }

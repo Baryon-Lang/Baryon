@@ -99,11 +99,17 @@ impl<'db> Lowerer<'db> {
                 .then(|| unmet_bound(self.db, bound, ty))
                 .flatten();
             self.error(node, &message, "bound not satisfied", hint.as_deref());
-            if let Bounds::Collected(found) = &mut self.bounds
-                && let Some(error) = self.diagnostics.pop()
-            {
-                found.push(error);
-            }
+            self.collect_bound();
+        }
+    }
+
+    /// Moves the error just reported, one of a written type argument, to those kept apart, when this
+    /// lowerer keeps them so.
+    pub(crate) fn collect_bound(&mut self) {
+        if let Bounds::Collected(found) = &mut self.bounds
+            && let Some(error) = self.diagnostics.pop()
+        {
+            found.push(error);
         }
     }
 }

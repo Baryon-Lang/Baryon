@@ -378,6 +378,7 @@ mod numpy_methods;
 mod numpy_quickstart;
 mod one_pass;
 mod one_way_arguments;
+mod open_units;
 mod openngc;
 mod optimize;
 mod optimize_tools;

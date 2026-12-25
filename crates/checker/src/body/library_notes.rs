@@ -158,6 +158,27 @@ impl<'db> Body<'db> {
                     )
                 })
             }
+            // `Position[f64, kpc]` where `Position[f64, pc]` is named (decision 0124).
+            (TypeKind::Struct(one), TypeKind::Struct(other))
+                if (one.file, one.name) == (other.file, other.name)
+                    && one.arguments != other.arguments =>
+            {
+                let convertible = |(a, b): (&Type<'db>, &Type<'db>)| {
+                    let units = (a.kind(self.db), b.kind(self.db));
+                    let TypeKind::Unit(to) = units.0 else {
+                        return a == b;
+                    };
+                    matches!(units.1, TypeKind::Unit(from) if from.conversion_factor(to).is_ok())
+                };
+                let mut pairs = one.arguments.iter().zip(&other.arguments);
+                pairs.all(convertible).then(|| {
+                    format!(
+                        "a `{}` keeps the unit it was built in: convert its quantities with \
+                         `.to(...)` and build another",
+                        self.class_name(one)
+                    )
+                })
+            }
             (TypeKind::Str, TypeKind::Struct(class)) if !gap => self
                 .module_of(class.file)?
                 .starts_with("datetime")

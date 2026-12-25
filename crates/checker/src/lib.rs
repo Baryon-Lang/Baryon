@@ -187,6 +187,8 @@ mod lower;
 mod matplotlib_names;
 mod method_overloads;
 mod named_units;
+mod open_units;
+mod open_units_shown;
 mod outline;
 mod packs;
 mod padding;
@@ -488,6 +490,7 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
         .chain(padding::padding(db, package, file))
         .chain(shown::check(db, package, file))
         .chain(written_bounds::check(db, package, file))
+        .chain(open_units_shown::check(db, package, file))
         .chain(instances::check(db, package, file))
         .collect()
 }

@@ -26,7 +26,7 @@ use syntax::{NodeId, SyntaxTree};
 /// decision 0072 gives the standard library's declarations of functions the runtime implements.
 /// `next` takes one value from an iterator, as decision 0053's loops do (roadmap 1.7.93).
 /// `Hashable` bounds a type parameter that is the key of a `dict` (roadmap 1.7.94).
-pub const BUILTINS: [&str; 84] = [
+pub const BUILTINS: [&str; 85] = [
     "f64",
     "f32",
     "i64",
@@ -110,6 +110,7 @@ pub const BUILTINS: [&str; 84] = [
     "cut",
     "qcut",
     "Quantity",
+    "Unit",
     "def_unit",
 ];
 

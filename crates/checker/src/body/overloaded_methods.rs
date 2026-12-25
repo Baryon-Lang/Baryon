@@ -297,7 +297,12 @@ impl<'db> Body<'db> {
             | TypeKind::Array { .. }
             | TypeKind::DeviceArray { .. }
             | TypeKind::List(_)
+            | TypeKind::Quantity { .. }
             | TypeKind::Dict { .. } => self.unifies(parameter, argument),
+            // `other: Position[f64, U]` takes one position and not many.
+            TypeKind::Struct(_) if self.lowerer.names_unit_parameter(parameter) => {
+                self.unifies(parameter, argument)
+            }
             _ => true,
         }
     }

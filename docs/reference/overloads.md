@@ -215,5 +215,10 @@ def main():
   every type that names the trait must have.
 - **A mode is kept.** `self: InOut[Moment[list[f64]]]` changes the value in place.
 
-Not built yet, an error at the receiver: a receiver whose type arguments are not all given,
-`self: Pair[f64, B]`.
+A receiver may leave some of the class's type parameters open
+([decision 0124](../decisions/0124-a-class-may-leave-its-unit-open.md)): a definition with
+`self: Pair[f64, B]` exists for a `Pair` whose first type is `f64`, whatever its second is, and an
+`__init__` written that way finds `B` from its arguments. Each place holds a type or the class's own
+parameter of that place, so `self: Pair[B, A]` and `self: Pair[f64, list[B]]` are errors. Definitions
+for `Pair[f64, B]` and `Pair[A, str]` both exist for a `Pair[f64, str]`, so two of one name must
+differ in their parameters.

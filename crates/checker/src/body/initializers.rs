@@ -114,7 +114,7 @@ impl<'db> Body<'db> {
     }
 
     /// The struct this `__init__` builds when it writes its receiver, `self: Box[f64]`
-    /// (decision 0087), with every type argument written.
+    /// (decision 0087), with a type argument written.
     fn written_receiver(&self) -> Option<Nominal<'db>> {
         let built = match self.signature.returns.kind(self.db) {
             TypeKind::Fallible { value, .. } => *value,
@@ -122,7 +122,8 @@ impl<'db> Body<'db> {
         };
         match built.kind(self.db) {
             TypeKind::Struct(nominal)
-                if !nominal.arguments.is_empty() && !relations::is_open(self.db, built) =>
+                if (nominal.arguments.iter())
+                    .any(|&argument| !relations::is_open(self.db, argument)) =>
             {
                 Some(nominal.clone())
             }

@@ -104,11 +104,12 @@ impl<'db> Lowerer<'db> {
         let mut lowerer = Lowerer::new(self.db, self.package, file, None, statement);
         lowerer.defaulting.clone_from(&self.defaulting);
         lowerer.defaulting.push((file, name));
-        let defaults: Vec<Type<'db>> = class
-            .default_types
-            .iter()
-            .map(|&node| lowerer.lower(node))
-            .collect();
+        let defaults = lowerer.class_arguments(
+            file,
+            statement,
+            &class.type_parameters,
+            &class.default_types,
+        );
         let concrete = defaults.iter().all(|&ty| self.concrete(ty));
         (lowerer.diagnostics.is_empty() && concrete).then_some(defaults)
     }
@@ -169,11 +170,12 @@ impl<'db> Lowerer<'db> {
             return;
         }
         self.defaulting.push((self.file, entry.name));
-        let defaults: Vec<Type<'db>> = class
-            .default_types
-            .iter()
-            .map(|&node| self.lower(node))
-            .collect();
+        let defaults = self.class_arguments(
+            self.file,
+            entry.statement,
+            &class.type_parameters,
+            &class.default_types,
+        );
         self.defaulting.clear();
         let written = self.tree.text(entry.name, self.text).to_owned();
         for ((&node, parameter), default) in class

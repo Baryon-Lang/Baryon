@@ -67,7 +67,10 @@ impl<'db> Body<'db> {
             // A bound that is not a trait has had its error; its values count as copies.
             TypeKind::Parameter { file, name } => !matches!(
                 crate::traits::written_bound(self.db, self.lowerer.package, *file, *name),
-                Some(Bound::Other | Bound::Trait(Trait::Copy | Trait::Number | Trait::Float))
+                Some(
+                    Bound::Other
+                        | Bound::Trait(Trait::Copy | Trait::Number | Trait::Float | Trait::Unit)
+                )
             ),
         }
     }

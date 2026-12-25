@@ -21,7 +21,8 @@ impl<'db> Body<'db> {
         parameter: &Parameter<'db>,
         found: Type<'db>,
     ) -> bool {
-        let is_unit = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Unit(_));
+        let is_unit =
+            |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Unit(unit) if !unit.is_open());
         let named = match found.kind(self.db) {
             TypeKind::Tuple(items) => !items.is_empty() && items.iter().all(|&item| is_unit(item)),
             _ => is_unit(found),

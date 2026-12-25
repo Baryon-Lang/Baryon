@@ -13,7 +13,7 @@ use crate::builder::Builder;
 use crate::frames::erase;
 use mir::Argument;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Declaration, Item, Signature, Type, TypeDb, TypeKind};
+use types::{Declaration, Item, OpenUnit, Signature, Type, TypeDb, TypeKind, Unit};
 
 impl<'db> Builder<'db> {
     /// The type parameters a call of `item` gives `type_arguments` for, in the same order: the
@@ -284,6 +284,28 @@ pub(crate) fn replaced<'db>(
     substituted(db, ty, (parameters, arguments), false)
 }
 
+/// `unit` with each unit parameter among `parameters` replaced by the unit `arguments` give for it
+/// (decision 0124), so that a field `x: Quantity[V, U]` prints the unit it has. The checker has
+/// refused a unit that leaves the range units are kept in.
+fn given_unit<'db>(
+    db: &'db dyn TypeDb,
+    unit: &Unit,
+    parameters: &[Type<'db>],
+    arguments: &[Type<'db>],
+) -> Unit {
+    let given = |open: &OpenUnit| {
+        let place = parameters.iter().position(|parameter| {
+            matches!(parameter.kind(db), TypeKind::Parameter { file, name }
+                if (*file, *name) == (open.file(), open.name()))
+        })?;
+        match arguments.get(place)?.kind(db) {
+            TypeKind::Unit(unit) => Some(unit.clone()),
+            _ => None,
+        }
+    };
+    unit.with_open(given).unwrap_or_else(|| unit.clone())
+}
+
 /// `ty` with each of `parameters` replaced by its one of `arguments`. A quantity keeps its unit
 /// when `units` is set, as the text of a struct needs, and otherwise is its number.
 fn substituted<'db>(
@@ -310,11 +332,15 @@ fn substituted<'db>(
         | TypeKind::Unknown => return ty,
         TypeKind::Quantity { value, unit } if units => TypeKind::Quantity {
             value: map(*value),
-            unit: unit.clone(),
+            unit: given_unit(db, unit, parameters, arguments),
         },
+        TypeKind::Unit(unit) if units => {
+            TypeKind::Unit(given_unit(db, unit, parameters, arguments))
+        }
         // A declared type, such as a field's, still names its unit; lowering stores the
         // number (decision 0078).
-        TypeKind::Unit(_) | TypeKind::Quantity { .. } => return erase(db, ty),
+        TypeKind::Quantity { value, .. } => return map(*value),
+        TypeKind::Unit(_) => return erase(db, ty),
         // A bound `*Ts` becomes its types in place (the 0026 amendment).
         TypeKind::Tuple(items) => TypeKind::Tuple(types::spliced(db, list(items))),
         TypeKind::Unpacked(pack) => TypeKind::Unpacked(map(*pack)),

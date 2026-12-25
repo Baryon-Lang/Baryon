@@ -179,6 +179,11 @@ impl<'db> Body<'db> {
     pub(super) fn name(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
         match self.lowerer.definition(node) {
             Some(&Definition::Local(binding)) => {
+                // A unit parameter is a unit, as `u.km` is: `0.0 * U` (decision 0124).
+                if self.lowerer.unit_parameters.contains(&binding) {
+                    let unit = self.lowerer.parameter_unit(node, binding);
+                    return self.unit_type(node, unit);
+                }
                 if let Some(error) = self.mixed_error_read(node, binding) {
                     return error;
                 }

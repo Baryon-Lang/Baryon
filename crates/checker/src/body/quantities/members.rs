@@ -29,6 +29,9 @@ impl<'db> Body<'db> {
             Side::Unit(unit) | Side::Quantity(_, unit) => unit,
             Side::Number | Side::Other => return None,
         };
+        if unit.is_open() && matches!(name, "si" | "cgs" | "physical_type") {
+            return Some(self.unit_unknown(node, &unit));
+        }
         let Some(system) = systems::system(name) else {
             if name != "physical_type" || !matches!(self.side(value.1), Side::Unit(_)) {
                 return None;
@@ -73,6 +76,9 @@ impl<'db> Body<'db> {
             Side::Quantity(_, unit) => (unit, false),
             Side::Number | Side::Other => return None,
         };
+        if unit.is_open() && matches!(name, "decompose" | "is_equivalent" | "to_string") {
+            return Some(self.unit_unknown(node, &unit));
+        }
         let positional = arguments.positional.as_slice();
         let plain = arguments.keywords.is_empty();
         match (name, positional) {
@@ -98,8 +104,11 @@ impl<'db> Body<'db> {
                 Some(self.number_in(node, number, &unit, &target, Some(found)))
             }
             ("is_equivalent", &[target]) if plain => {
-                if self.unit_argument(target, "is_equivalent").is_none() {
+                let Some(target_unit) = self.unit_argument(target, "is_equivalent") else {
                     return Some(self.lowerer.unknown());
+                };
+                if target_unit.is_open() {
+                    return Some(self.unit_unknown(target, &target_unit));
                 }
                 let answer = TypeKind::Primitive(Primitive::Bool);
                 Some(self.unit_answer(node, "Unit.is_equivalent", &[value.0, target], answer))
@@ -107,6 +116,18 @@ impl<'db> Body<'db> {
             ("to_string", _) => Some(self.unit_to_string(node, value, arguments)),
             _ => None,
         }
+    }
+
+    /// Reports a question at `node` that only a known unit answers, asked of `unit`, which a unit
+    /// parameter is in (decision 0124).
+    pub(in super::super) fn unit_unknown(&mut self, node: NodeId, unit: &Unit) -> Type<'db> {
+        let message = format!("the unit `{unit}` is not known inside the generic definition");
+        self.lowerer.error(
+            node,
+            &message,
+            "needs a known unit",
+            Some("the definition is compiled once for every unit; do this where the unit is known"),
+        )
     }
 
     /// The type of `node`, which is `value` in `target`, a unit of the kind of `unit`, its own:
