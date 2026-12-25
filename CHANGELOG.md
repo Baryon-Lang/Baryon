@@ -102,6 +102,9 @@ each may carry new features as well as fixes.
   999 columns the standard allows. With a number such as 2**63 - 1 in a damaged file they ran
   without end and took ever more memory
   ([#3346](https://github.com/Baryon-Lang/Baryon/issues/3346), found by Claude, roadmap 1.9.2256).
+- **`json.load(file, Star)` reads one record from a file.** The call passed the check and then did
+  not build. `json.load(file, list[Star])` and `json.loads(text, Star)` were right. Found by Claude
+  ([#3354](https://github.com/Baryon-Lang/Baryon/issues/3354)).
 
 ### Python's modules
 
