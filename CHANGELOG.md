@@ -489,6 +489,8 @@ each may carry new features as well as fixes.
 - **Six more of scikit-image's functions**, in the same module and with its results:
   `local_maxima`, `local_minima`, `h_maxima` and `h_minima` for the peaks and hollows of a picture,
   `integral_image` for fast sums over rectangles, and `downscale_local_mean` (roadmap 4.8.74).
+- `find_peaks` takes a border of its own for rows and columns, `border=(5, 0)`, and `SourceCatalog`
+  has `copy()` and `properties` ([peaks](docs/reference/photutils-detection.md), roadmap 4.7.83).
 
 ## 1.0.0: programs that keep building
 
