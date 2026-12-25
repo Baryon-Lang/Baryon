@@ -15,7 +15,7 @@ from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable2DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_parameter import Bounds, Parameter, hold_eight, hold_six
 from astrobaryon_models_points import at_grid_2d, at_points_2d
 from astrobaryon_models_text import text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
@@ -44,7 +44,7 @@ class Ellipse2D(Struct, Fittable2DModel):
 
     def __init__(
         self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, a: f64 = 1.0, b: f64 = 1.0,
-        theta: f64 = 0.0,
+        theta: f64 = 0.0, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """An ellipse with `AstroPy`'s defaults: height 1, both half axes 1, not turned, about the
         origin."""
@@ -54,6 +54,11 @@ class Ellipse2D(Struct, Fittable2DModel):
         self.a = Parameter("a", a)
         self.b = Parameter("b", b)
         self.theta = Parameter("theta", theta)
+        if fixed is not None or bounds is not None:
+            hold_six(
+                "Ellipse2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.a, self.b,
+                self.theta,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -193,7 +198,8 @@ class GeneralSersic2D(Struct, Fittable2DModel):
 
     def __init__(
         self, amplitude: f64 = 1.0, r_eff: f64 = 1.0, n: f64 = 4.0, x_0: f64 = 0.0, y_0: f64 = 0.0,
-        ellip: f64 = 0.0, theta: f64 = 0.0, c: f64 = 0.0,
+        ellip: f64 = 0.0, theta: f64 = 0.0, c: f64 = 0.0, fixed: dict[str, bool] | None = None,
+        bounds: Bounds | None = None,
     ):
         """A Sersic profile with `AstroPy`'s defaults: round, brightness 1 at radius 1, index 4, at
         the origin, neither boxy nor disky."""
@@ -205,6 +211,11 @@ class GeneralSersic2D(Struct, Fittable2DModel):
         self.ellip = Parameter("ellip", ellip)
         self.theta = Parameter("theta", theta)
         self.c = Parameter("c", c)
+        if fixed is not None or bounds is not None:
+            hold_eight(
+                "GeneralSersic2D", fixed, bounds, self.amplitude, self.r_eff, self.n, self.x_0,
+                self.y_0, self.ellip, self.theta, self.c,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

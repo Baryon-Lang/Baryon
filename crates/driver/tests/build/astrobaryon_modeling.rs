@@ -2,10 +2,11 @@
 //! derivatives `AstroPy` 8.0.3 recorded in `tests/fixtures/astrobaryon_modeling/`, and the models'
 //! parameters and properties. The models go through `exp`, `sin`, `cos` and `pow`, which Baryon
 //! rounds correctly, so their values are `AstroPy`'s to the last bit, recorded with the same
-//! functions.
+//! functions. Also the coefficients of polynomials by name and the constraints given when a model
+//! is made (roadmap 4.2.7.11).
 
 use super::examples::prints;
-use super::{baryon_build, package, stderr};
+use super::{baryon_build, package, panic_report, stderr};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -82,4 +83,49 @@ fn the_reference_s_models_example_runs() -> io::Result<()> {
     let shown = page.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-models-page", program, shown)
+}
+
+/// Every one of 45 models takes `fixed=` and `bounds=` when it is made, and its parameters print
+/// what `AstroPy` 8.0.3 prints for them, but that its whole bound of
+/// `SmoothlyBrokenPowerLaw1D.amplitude`, `0`, is a float here (roadmap 4.2.7.11).
+#[test]
+fn models_take_constraints_when_made() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_modeling/constraints.byn");
+    let expected = include_str!("../fixtures/astrobaryon_modeling/constraints.txt");
+    prints("astrobaryon-model-constraints", program, expected)
+}
+
+/// Polynomials given their coefficients by name, read by name, and fitted with constraints given
+/// when they were made print what `AstroPy` 8.0.3 prints, fits to six decimals (roadmap 4.2.7.11).
+#[test]
+fn polynomials_name_their_coefficients() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_modeling/keywords.byn");
+    let expected = include_str!("../fixtures/astrobaryon_modeling/keywords.txt");
+    prints("astrobaryon-model-keywords", program, expected)
+}
+
+/// A coefficient past the degree, or a constraint on a parameter the model does not have, stops
+/// the program with `AstroPy`'s words; so do a list and a name together (roadmap 4.2.7.11).
+#[test]
+fn a_model_refuses_names_it_does_not_have() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_modeling/refused.byn");
+    let directory = package("astrobaryon-model-names", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let messages = [
+        "Polynomial1D.__init__() got an unrecognized parameter 'c5'",
+        "Polynomial2D.__init__() got an unrecognized parameter 'c3_3'",
+        "a polynomial of this degree has no attribute 'c7'",
+        "'Legendre1D' object has no attribute 'c4'",
+        "'Gaussian1D' object has no attribute 'sigma'",
+        "give the coefficients as a list or by their names, not both",
+        "the coefficients must number as the parameter names",
+    ];
+    for (number, message) in messages.iter().enumerate() {
+        let ran = Command::new(&executable).arg(number.to_string()).output()?;
+        assert!(!ran.status.success());
+        let report = panic_report(&ran);
+        assert!(report.contains(message), "{report}");
+    }
+    Ok(())
 }

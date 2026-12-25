@@ -90,10 +90,11 @@ Each call takes AstroPy's keywords:
 | `estimate_jacobian` | False | Estimate derivatives by differences even where the model has them |
 | `filter_non_finite` | False | Leave out the points where an input, a value or a weight is NaN or infinite |
 
-A fixed parameter, `model.amplitude.fixed = True`, keeps its value through the fit, and one
-with bounds, `model.amplitude.min` and `max`, stays within them. The standard deviations of the
-Gaussians start with AstroPy's lower bound, the smallest normal `f32`, so a fit never makes one
-zero.
+A fixed parameter, `model.amplitude.fixed = True`, keeps its value through the fit, and one with
+bounds, `model.amplitude.min` and `max`, stays within them. Both may be given when the model is
+made, `Gaussian1D(fixed={"mean": True}, bounds={"amplitude": (0.0, 9.5)})`. The standard deviations
+of the Gaussians start with AstroPy's lower bound, the smallest normal `f32`, so a fit never makes
+one zero.
 
 A fit that meets a residual that is not finite raises `NonFiniteValueError` with AstroPy's
 message: NaN in the data, or parameters that make the model overflow. `TRFLSQFitter` alone raises it for
