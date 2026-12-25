@@ -1,12 +1,14 @@
 """Array functions written in Baryon (decision 0038): `Array.polyfit` and `Array.polyval`, the
-polynomial through or nearest to measured points and its values, with NumPy's names and its order of
-the coefficients, highest power first (roadmap 3.20.8).
+polynomial through or nearest to measured points and its values, `Array.roots`, and `Array.polyder`,
+`polyint`, `polyadd`, `polysub` and `polymul`, which make one polynomial from another, with NumPy's
+names and its order of the coefficients, highest power first (roadmap 3.20.8 and 1.14.64).
 
 The checker sends each call to the function here; a program cannot import this file.
 """
 
 import warnings
 
+from arrays_signals import convolve
 from linalg import LinAlgError, eigvals, inv, svd
 from math import copysign, isfinite, sqrt
 
@@ -184,3 +186,60 @@ def roots(p: Array[f64, 1]) -> Raises[Array[complex128, 1], LinAlgError]:
             companion[i, i - 1] = 1.0
         found[:degree] = eigvals(companion)
     return found
+
+
+def polyder(p: Array[f64, 1], m: int = 1) -> Array[f64, 1]:
+    """`Array.polyder(p, m)`: the coefficients of the derivative of the polynomial `p`, taken `m`
+    times over, as `numpy.polyder`. None are left of a polynomial that is a number. A negative `m`
+    panics, where NumPy raises `ValueError`."""
+    assert m >= 0, "Order of derivative must be positive (see polyint)"
+    result = p.copy()
+    for _ in range(min(m, len(p))):
+        degree = len(result) - 1
+        result = result[:degree] * Array.arange(degree, 0, -1)
+    return result
+
+
+def polyint(p: Array[f64, 1], m: int = 1, k: f64 = 0.0) -> Array[f64, 1]:
+    """`Array.polyint(p, m, k)`: the coefficients of the integral of the polynomial `p`, taken `m`
+    times over, each time with `k` as the constant, as `numpy.polyint`. A negative `m` panics,
+    where NumPy raises `ValueError`."""
+    assert m >= 0, "Order of integral must be positive (see polyder)"
+    result = p.copy()
+    for _ in range(m):
+        count = len(result)
+        longer = Array.fill(count + 1, k)
+        longer[:count] = result / Array.arange(count, 0, -1)
+        result = longer
+    return result
+
+
+def polyadd(a1: Array[f64, 1], a2: Array[f64, 1]) -> Array[f64, 1]:
+    """`Array.polyadd(a1, a2)`: the coefficients of the sum of two polynomials, as `numpy.polyadd`:
+    as many as the longer has."""
+    count = max(len(a1), len(a2))
+    result = Array.zeros(count)
+    result[count - len(a1):] = a1
+    result[count - len(a2):] += a2
+    return result
+
+
+def polysub(a1: Array[f64, 1], a2: Array[f64, 1]) -> Array[f64, 1]:
+    """`Array.polysub(a1, a2)`: the coefficients of `a1` less `a2`, as `numpy.polysub`."""
+    return polyadd(a1, -a2)
+
+
+def _leading(p: Array[f64, 1]) -> int:
+    """The position in `p` of its first coefficient that is not 0, or of its last coefficient."""
+    first = 0
+    while first < len(p) - 1 and p[first] == 0.0:
+        first += 1
+    return first
+
+
+def polymul(a1: Array[f64, 1], a2: Array[f64, 1]) -> Array[f64, 1]:
+    """`Array.polymul(a1, a2)`: the coefficients of the product of two polynomials, without the
+    zeros that either starts with, as `numpy.polymul`. Cost: `len(a1) * len(a2)` products."""
+    if len(a1) == 0 or len(a2) == 0:
+        return Array.zeros(max(1, len(a1), len(a2)))
+    return convolve(a1[_leading(a1):], a2[_leading(a2):])
