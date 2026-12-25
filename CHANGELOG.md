@@ -3443,6 +3443,11 @@ documentation 3; tests and tools 11. Found by Neon 13, Claude 172.
 - Valgrind can report a jump on an unset value in a release build that is right. A debug build of the
   same program shows none (#3347).
 - Loops on a GPU have been tested on Mesa's software driver only, not yet on a graphics card.
+- A loop on a GPU does not build when it uses a device array that is a field of a struct with a text
+  field too. Keep the array in a variable, or in a struct of arrays alone (#3398).
+- `math.sin` in a loop on a GPU makes the loop take about 45 seconds of processor time to start on
+  Mesa's software driver, once per run of the program. The result is right. The time on a graphics
+  card has not been measured (#3400).
 
 ### Coming in future releases
 
