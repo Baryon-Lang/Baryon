@@ -62,12 +62,15 @@ def pair_rows(
     an empty array. The first row of each pair is stored as `-1 - row`. `first_floats` and
     `second_floats` hold the floats that `float_codes` made the numbers of, and nothing for other
     columns. When most values of `first` stand in a few rows, the rows are sorted by it alone and
-    then each value's rows by `second`. Cost: that of `key_order` for each column whose order is not
-    known, or for the first, and a few passes, or a small sample of the rows."""
+    then each value's rows by `second`. Rows that are in the order of both already take no sort.
+    Cost: that of `key_order` for each column whose order is not known, or for the first, and a few
+    passes, or a small sample of the rows."""
     if len(known) == 0:
         if not many_pairs(first, second):
             return no_known_rows()
         every = Array([row for row in range(len(first))])
+        if _pairs_in_order(first, second):
+            return _marked(every, first, second)
         if short_runs(first):
             order = key_order(first, every, first_floats)
             firsts, seconds = _side_by_side(order, first, second)
@@ -79,6 +82,18 @@ def pair_rows(
     order = key_order(first, _rows(known), first_floats)
     firsts, seconds = _side_by_side(order, first, second)
     return _marked(order, firsts, seconds)
+
+
+def _pairs_in_order(first: Array[i64, 1], second: Array[i64, 1]) -> bool:
+    """Whether the rows are in the order of `first` and, where that is equal, of `second` already,
+    as in a table sorted by both. Cost: a pass that ends at the first row that comes before the one
+    above it, in shuffled rows after a few."""
+    for row in range(1, len(first)):
+        if first[row] < first[row - 1]:
+            return False
+        if first[row] == first[row - 1] and second[row] < second[row - 1]:
+            return False
+    return True
 
 
 def _side_by_side(

@@ -5,6 +5,15 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Changed
+
+- Faster: `groupby` by two or more keys, one of them floats, in a table whose rows are in the order
+  of the keys already, with the same results: a `mean` of 300,000 rows, 300 names with 500 times
+  each, takes 12 ms on one core, from 28, and 8 on four, from 16
+  ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.72).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

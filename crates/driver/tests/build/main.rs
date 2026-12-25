@@ -201,6 +201,7 @@ mod frame_middles;
 mod frame_missing;
 mod frame_order;
 mod frame_outer;
+mod frame_pairs;
 mod frame_parquet;
 mod frame_parquet_ahead;
 mod frame_parquet_apache;
