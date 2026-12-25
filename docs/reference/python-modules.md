@@ -116,6 +116,51 @@ sorts a list whose order Python's sort takes advantage of.
 | `stdev` of a list with a NaN or an infinity raises `ValueError` | It is NaN | A NaN in the data shows in the result |
 | `NormalDist`, `kde`, `kde_random` | Not built | `special` has the normal distribution's functions |
 
+## `cmath`
+
+The functions of `math` for [complex numbers](types.md#complex-numbers), with Python's names
+(roadmap 1.7.152):
+
+```python
+import cmath
+
+
+def roots(a: float, b: float, c: float) -> tuple[complex, complex]:
+    side = cmath.sqrt(b * b - 4 * a * c)
+    return ((-b + side) / (2 * a), (-b - side) / (2 * a))
+
+
+def main():
+    print(roots(1.0, 2.0, 5.0))              # ((-1+2j), (-1-2j))
+    print(cmath.sqrt(-1), cmath.phase(1j))   # 1j 1.5707963267948966
+    r, phi = cmath.polar(3 + 4j)
+    print(r, round(cmath.rect(r, phi).real, 9))   # 5.0 3.0
+    print(abs(cmath.exp(1j * cmath.pi) + 1) < 1e-15)   # True
+```
+
+| Function | What it gives |
+| --- | --- |
+| `phase(z)`, `polar(z)`, `rect(r, phi)` | The angle of `z` in radians, its size and angle, and the number with that size and angle |
+| `exp(z)`, `log(z)`, `log(z, base)`, `log10(z)`, `sqrt(z)` | The power of e, the logarithms, and the square root whose real part is not negative |
+| `cos`, `sin`, `tan`, `acos`, `asin`, `atan` | The trigonometric functions and their inverses |
+| `cosh`, `sinh`, `tanh`, `acosh`, `asinh`, `atanh` | The hyperbolic functions and their inverses |
+| `isfinite(z)`, `isinf(z)`, `isnan(z)` | Whether both parts are finite, or either is an infinity or NaN |
+| `isclose(a, b, *, rel_tol=1e-9, abs_tol=0.0)` | Whether two numbers are nearly equal, by the size of their difference |
+| `pi`, `e`, `tau`, `inf`, `nan` | The constants of `math` |
+
+A `float` works too: `cmath.sqrt(-2.5)`; an `int` in a variable is written `cmath.sqrt(float(n))`.
+Results are `complex128`s and agree with Python's to the last digits, 7 units in the last place at
+worst among 10,000 random inputs. Where a function jumps, along the negative real axis for `log` and
+`sqrt`, the sign of a zero says which side a number is on: `cmath.sqrt(complex(-1.0, -0.0))` is
+`-1j`.
+
+Differences from Python:
+
+- Where Python raises `ValueError` or `OverflowError`, these give an infinity or NaN, as `math` does:
+  `cmath.log(0)` is `(-inf+0j)`.
+- `infj` and `nanj` are not here: write `complex(0.0, cmath.inf)`.
+- A function takes one number, not an array.
+
 ## `string`
 
 Named sets of ASCII characters (roadmap 1.7.114): `ascii_letters`, `ascii_lowercase`,
