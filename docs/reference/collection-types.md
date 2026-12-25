@@ -480,7 +480,9 @@ def main():
 - **What makes a value** is `list`, `dict`, `set`, `int`, `float`, `str` or `bool`, for an empty one
   of the values' type, or a function or `lambda` with no parameters: `defaultdict(lambda: 5)`. It is
   called once, when the `defaultdict` is made, and each new key gets a copy of what it gave. Python
-  calls it for each key, which differs only for a function that gives something new each time.
+  calls it for each key, which differs only for a function that gives something new each time. So the
+  values must have a copy: a struct with `__del__`, or a list of them, is an error unless the struct
+  has a `copy` method.
 - **`groups[key]` changes `groups`** when the key is new, though it reads as if it only looked. So a
   parameter that is only read, `groups: defaultdict[str, list[str]]`, cannot be indexed: take
   `InOut[...]`, or ask `key in groups` and `groups.get(key)`, which add nothing. A

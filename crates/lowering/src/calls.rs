@@ -378,6 +378,12 @@ impl<'db> Builder<'db> {
             });
         }
         changed.sort_by_key(|&(position, ..)| position);
+        // Which default a trait's method takes is known once its implementer is: the arguments
+        // left out at the end are added there (`monomorphize::extra_defaults`, issue #2729).
+        if self.is_of_trait(item) {
+            let last = passed.iter().rposition(Option::is_some);
+            passed.truncate(last.map_or(0, |last| last + 1));
+        }
         let mut complete = Vec::with_capacity(passed.len());
         for (position, (argument, parameter)) in passed.into_iter().zip(parameters).enumerate() {
             complete.push(match argument {

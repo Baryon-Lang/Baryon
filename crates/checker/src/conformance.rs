@@ -129,7 +129,8 @@ impl<'db> Classes<'db> {
 
     /// The error for the method `name` of `owner`, `defined`, when it refuses a call that the
     /// method `required` of the trait `trait_name`, named at `base`, takes: it has a parameter
-    /// passed by name only, or by position only, that the trait's method takes the other way.
+    /// passed by name only, or by position only, that the trait's method takes the other way, or
+    /// no default where the trait's has one.
     fn narrower(
         &self,
         (base, trait_name, name): (NodeId, &str, &str),
@@ -138,7 +139,7 @@ impl<'db> Classes<'db> {
     ) -> Option<Diagnostic> {
         let (asked, taken) = (one_way(self.db, method), one_way(self.db, item));
         let mut pairs = required.parameters.iter().zip(&defined.parameters).skip(1);
-        let (parameter, only, mark) = pairs.find_map(|(wanted, found)| {
+        let narrowed = pairs.find_map(|(wanted, found)| {
             let parameter = &found.name;
             if taken.by_name(parameter) && !asked.by_name(&wanted.name) {
                 Some((parameter, "name", "*"))
@@ -147,7 +148,14 @@ impl<'db> Classes<'db> {
             } else {
                 None
             }
-        })?;
+        });
+        let Some((parameter, only, mark)) = narrowed else {
+            return self.without_default(
+                (base, trait_name, name),
+                required,
+                (item, defined, owner),
+            );
+        };
         let owner_name = self.class_name(owner);
         let tree = self.db.parse(item.file(self.db)).tree();
         Some(
@@ -159,6 +167,37 @@ impl<'db> Classes<'db> {
             .with_secondary(tree.span(item.name(self.db)), "defined here")
             .with_note(format!(
                 "it takes `{parameter}` by {only} only: write `{mark}` in the trait's method too"
+            )),
+        )
+    }
+
+    /// The error for the method `name` of `owner`, `defined`, when it has no default for a parameter
+    /// that has one in the method `required` of the trait `trait_name`, named at `base`: a call
+    /// through the trait may leave that argument out, and takes the default of this method.
+    fn without_default(
+        &self,
+        (base, trait_name, name): (NodeId, &str, &str),
+        required: &Signature<'db>,
+        (item, defined, owner): (Item<'db>, &Signature<'db>, &Nominal<'db>),
+    ) -> Option<Diagnostic> {
+        let (_, found) = required
+            .parameters
+            .iter()
+            .zip(&defined.parameters)
+            .find(|(wanted, found)| wanted.default && !found.default)?;
+        let parameter = &found.name;
+        let owner_name = self.class_name(owner);
+        let tree = self.db.parse(item.file(self.db)).tree();
+        Some(
+            Diagnostic::error(format!(
+                "`{owner_name}.{name}` has no default for `{parameter}`, which `{name}` in the \
+                 trait `{trait_name}` has"
+            ))
+            .with_primary(self.tree.span(base), "the trait is named here")
+            .with_secondary(tree.span(item.name(self.db)), "defined here")
+            .with_note(format!(
+                "a call through the trait may leave `{parameter}` out and takes the default of \
+                 `{owner_name}.{name}`: give it one"
             )),
         )
     }

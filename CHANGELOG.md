@@ -5,6 +5,31 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### What may need a change in your program
+
+- A struct's method needs a default for a parameter wherever the method of the trait it implements
+  has one: a call through the trait may leave that argument out, and takes the struct's own default
+  (#2729).
+
+### Fixed
+
+Programs that passed `baryon check` and then stopped the build, or were refused where Python takes
+them, all found by Claude:
+
+- A method called through a type parameter, `shape.area()`, may leave out arguments that have a
+  default, and takes the default of the type that implements the trait, as in Python (#2729).
+- Calling a type parameter's value whose `__call__` takes `self: InOut[Self]` counts as changing
+  it, so a read-only parameter or a parallel loop that shares it is an error in the check
+  (#2903).
+- The physical type of a unit can be kept when it is read from an element of an array that a call
+  returns, `lengths()[1].unit.physical_type` (#3197).
+- A list of whole numbers and floats is a list of floats for a function with several forms, and for
+  `Array(...)`, when its floats are any expression, as `[0, math.pi / 4]` (#2777).
+- A `defaultdict` whose values have no copy, such as lists of a struct with `__del__`, is an error
+  in the check, with what to write in its place (#2936).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

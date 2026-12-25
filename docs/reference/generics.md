@@ -427,6 +427,17 @@ The function is compiled once for each type it is called with, so `body.energy()
 call of `Particle.energy`, which the compiler can inline: no slower than writing the function for
 `Particle` by hand.
 
+A trait's method may give a parameter a default, `def energy(self, scale: f64 = 1.0) -> f64: ...`,
+which says that a call through the trait may leave the argument out. As in Python, the call then
+takes the default of the type that implements the trait, whatever the trait itself wrote. So a
+struct's method must have a default wherever the trait's has one, and a call through the trait that
+leaves an argument out leaves out every argument after it too: only the arguments a call ends with
+are filled in from the implementing type.
+
+A trait may list `__call__`, and `body(x)` then calls the value as a function. One that takes
+`self: InOut[Self]` changes the value it is called on, so the value is an `InOut` parameter or a
+variable of the function, and a [parallel loop](parallel-loops.md) cannot share it.
+
 A trait may list operator methods, such as `__add__`, and a `T` then answers those
 [operators](operators.md#operators-on-a-type-parameter).
 

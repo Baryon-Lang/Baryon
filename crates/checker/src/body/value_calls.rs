@@ -5,8 +5,10 @@
 //! type. A call of an attribute that names no function goes to a method from here.
 
 use super::calls::Arguments;
+use super::exclusive::Passed;
 use super::{Body, relations};
 use crate::passing::one_way;
+use crate::traits::{self, Trait};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Mode, Parameter, Signature, Type, TypeKind};
 
@@ -50,6 +52,36 @@ impl<'db> Body<'db> {
             .then(|| self.tree.child(call, Role::Function))?
             .filter(|&first| self.tree.kind(first) == SyntaxKind::Attribute)?;
         self.tree.child(first, Role::Value)
+    }
+
+    /// The call `node` of `function`, a value of the type parameter `ty` named `callee`: a call of
+    /// the `__call__` that its trait lists, checked as `value.__call__(...)` is, so one that takes
+    /// `self: InOut[Self]` changes the value (issue #2903). Without one, only the type a call of
+    /// the generic function gives says whether its value can be called.
+    fn called_parameter(
+        &mut self,
+        (node, function): (NodeId, NodeId),
+        callee: &str,
+        ty: Type<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let package = self.lowerer.package;
+        let found = match self.trait_of(ty) {
+            Some(Trait::User(bound)) => {
+                let available = traits::closure(self.db, package, [bound]);
+                traits::find_method(self.db, package, &available, "__call__")
+            }
+            _ => None,
+        };
+        let Some(found) = found else {
+            return self.untyped(arguments);
+        };
+        let receiver = Passed {
+            node: function,
+            mode: Mode::Borrow,
+            ty,
+        };
+        self.call_of_trait(node, callee, found, receiver, arguments)
     }
 
     /// A call to a value, such as a `Callable` parameter or a struct with `__call__`. `node` is
@@ -116,6 +148,9 @@ impl<'db> Body<'db> {
                 self.check_call(node, callee, &signature, None, Callee::Value, arguments)
             }
             TypeKind::Struct(_) => self.called_struct((node, function), callee, ty, arguments),
+            TypeKind::Parameter { .. } => {
+                self.called_parameter((node, function), callee, ty, arguments)
+            }
             _ if relations::is_open(self.db, ty)
                 || matches!(ty.kind(self.db), TypeKind::Union(_) | TypeKind::Unknown) =>
             {

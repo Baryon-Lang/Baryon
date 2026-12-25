@@ -9,7 +9,7 @@ use mir::{
     TerminatorKind,
 };
 use source::Span;
-use syntax::{Role, SyntaxKind};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Nominal, TypeDb, TypeKind, TypedBody};
 
 /// A function and the type arguments it is compiled at: none for a function that is not
@@ -477,9 +477,11 @@ fn callable_positions<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Vec<usize> {
         .collect()
 }
 
-/// The parameters of the module-level function `item`, in order, each with the function that
-/// computes its default (decision 0027), for `monomorphize::extra_defaults`. Empty for a method
-/// or anything else: only a module-level function can be passed as a `Callable` (decision 0026).
+/// The parameters of the function `item`, in order, each with the function that computes its
+/// default (decision 0027), for `monomorphize::extra_defaults`: a module-level function may be
+/// passed as a shorter `Callable` (decision 0026), and a method called through a trait without
+/// them. Empty for a function without defaults and for anything else, such as an `__init__`, whose
+/// calls lowering completes.
 fn defaulted_parameters<'db>(
     db: &'db dyn TypeDb,
     item: Item<'db>,
@@ -487,12 +489,31 @@ fn defaulted_parameters<'db>(
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return Vec::new();
     };
+    if !signature
+        .parameters
+        .iter()
+        .any(|parameter| parameter.default)
+    {
+        return Vec::new();
+    }
     let file = item.file(db);
     let tree = db.parse(file).tree();
+    let named = |statement: NodeId| {
+        tree.kind(statement) == SyntaxKind::FunctionDefinition
+            && tree.child(statement, Role::Name) == Some(item.name(db))
+    };
     let Some(function) = tree
         .children_with(tree.root(), Role::Body)
-        .filter(|&statement| tree.kind(statement) == SyntaxKind::FunctionDefinition)
-        .find(|&statement| tree.child(statement, Role::Name) == Some(item.name(db)))
+        .find_map(|statement| {
+            if named(statement) {
+                return Some(statement);
+            }
+            (tree.kind(statement) == SyntaxKind::ClassDefinition).then(|| {
+                tree.children_with(statement, Role::Body)
+                    .find(|&method| named(method))
+            })?
+        })
+        .filter(|_| tree.text(item.name(db), file.source(db).text()) != "__init__")
     else {
         return Vec::new();
     };

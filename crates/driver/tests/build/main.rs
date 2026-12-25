@@ -572,6 +572,7 @@ mod tiff;
 mod time_columns;
 mod time_tools;
 mod timings;
+mod trait_defaults;
 mod traits;
 mod transposes;
 mod try_else;

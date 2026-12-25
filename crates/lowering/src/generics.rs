@@ -141,6 +141,20 @@ impl<'db> Builder<'db> {
         named.then_some((trait_self, receiver))
     }
 
+    /// Whether `item` is a method that a trait lists, whose calls go to the method of the type that
+    /// implements it.
+    pub(crate) fn is_of_trait(&self, item: Item<'db>) -> bool {
+        let file = item.file(self.db);
+        let tree = self.db.parse(file).tree();
+        let class = crate::definition(tree, item.name(self.db)).and_then(|(_, class)| class);
+        class
+            .and_then(|class| tree.child(class, Role::Arguments))
+            .is_some_and(|bases| {
+                tree.children_with(bases, Role::Item)
+                    .any(|base| tree.text(base, file.source(self.db).text()) == "Protocol")
+            })
+    }
+
     /// The types of the fields of the struct `item`, in declaration order, as the struct type
     /// `built` has them; empty when `item` is not a struct. A generic struct's type parameters
     /// are replaced by `built`'s type arguments, so `Slot(1.0, 2.0)` for

@@ -85,6 +85,7 @@ impl<'db> Body<'db> {
         if let Some(call) = self.typed.calls.get_mut(&Key(node)) {
             call.type_arguments = vec![base];
         }
+        self.skipped_default(node, &callee, &signature);
         returns
     }
 

@@ -447,7 +447,7 @@ impl<'db> Body<'db> {
         let callee = self.tree.text(attribute, self.text);
         let package = self.lowerer.package;
         let available = traits::closure(self.db, package, [bound]);
-        let Some((owner, item)) = traits::find_method(self.db, package, &available, callee) else {
+        let Some(found) = traits::find_method(self.db, package, &available, callee) else {
             if callee == "copy" {
                 let receiver = Passed { ..*receiver };
                 return self.parameter_copy(node, base, receiver, arguments);
@@ -463,6 +463,22 @@ impl<'db> Body<'db> {
                 .lowerer
                 .error(function, &message, "not in the trait", Some(&hint));
         };
+        let callee = callee.to_owned();
+        self.call_of_trait(node, &callee, found, *receiver, arguments)
+    }
+
+    /// The call `node`, written as `callee`, of the method `item` that the trait `owner` lists, on
+    /// `receiver`, whose type is a type parameter. The method is that of whatever type implements
+    /// the trait, and so is each default the call leaves out.
+    pub(super) fn call_of_trait(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        (owner, item): (UserTrait, Item<'db>),
+        receiver: Passed<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let base = receiver.ty;
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
             return self.untyped(arguments);
         };
@@ -470,17 +486,51 @@ impl<'db> Body<'db> {
             relations::substitute_signature(self.db, signature, owner.file, &[owner.name], &[base]);
         let receiver = signature.parameters.first().map(|parameter| Passed {
             mode: parameter.mode,
-            ..*receiver
+            ..receiver
         });
-        let callee = callee.to_owned();
         let method = Callee::Method(item);
-        let returns = self.check_call(node, &callee, &signature, receiver, method, arguments);
+        let returns = self.check_call(node, callee, &signature, receiver, method, arguments);
         // The trait's method is generic in the implementing type: each instance substitutes
         // `base` and finds that type's method (`types::Call::type_arguments`).
         if let Some(call) = self.typed.calls.get_mut(&Key(node)) {
             call.type_arguments = vec![base];
         }
+        self.skipped_default(node, callee, &signature);
         returns
+    }
+
+    /// Reports a default that the call `node` of a trait's method leaves out before an argument it
+    /// gives by name, `shape.area(unit=2)`. The type that implements the trait has the default,
+    /// and only those at the end can be added once it is known.
+    pub(super) fn skipped_default(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        signature: &Signature<'db>,
+    ) {
+        let Some(call) = self.typed.calls.get(&Key(node)) else {
+            return;
+        };
+        let given = &call.arguments;
+        let last = given.iter().rposition(Option::is_some).unwrap_or(0);
+        let skipped = given[..last].iter().position(Option::is_none);
+        let Some(parameter) = skipped.and_then(|skipped| signature.parameters.get(skipped)) else {
+            return;
+        };
+        let name = &parameter.name;
+        let message = format!(
+            "`{callee}` is called through a trait without `{name}`, but with an argument after it"
+        );
+        let hint = format!(
+            "the default of `{name}` is that of the type that implements the trait; give `{name}` \
+             here too, or leave out every argument after it"
+        );
+        self.lowerer.error(
+            node,
+            &message,
+            &format!("`{name}` is left out"),
+            Some(&hint),
+        );
     }
 
     /// Checks the arguments of the call of `name` on `base`, a type with no methods, then
