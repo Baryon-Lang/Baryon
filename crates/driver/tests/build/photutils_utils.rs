@@ -1,5 +1,5 @@
 //! Photutils-Baryon's morphology and utilities, `photutils.morphology` and `photutils.utils`
-//! (roadmap 4.7.14), against the results Photutils 3.1.1 recorded in `tests/fixtures/utils/`,
+//! (roadmap 4.7.14), against the results Photutils 3.2.0 recorded in `tests/fixtures/utils/`,
 //! and their errors.
 
 use super::examples::prints;
@@ -45,6 +45,19 @@ fn bad_utility_arguments_raise_their_errors() -> io::Result<()> {
          The number of values must match the number of coordinates.\n\
          All weight values must be nonnegative numbers.\n\
          n_neighbors must be a positive integer\n",
+    )
+}
+
+/// Every known point as near as the last neighbour is used, so the order of the points does not
+/// change a value (roadmap 4.7.66). The numbers are those of Photutils 3.2.0.
+#[test]
+fn equally_near_points_are_all_used() -> io::Result<()> {
+    prints(
+        "photutils-utils-ties",
+        include_str!("../fixtures/utils/ties.byn"),
+        "4 ['35.224334486351', '8.067125096636', '26.432664876075', '52.383203414835'] True\n\
+         6 ['35.761410474078', '11.000788165465', '26.432664876075', '52.383203414835'] True\n\
+         8 ['35.761410474078', '12.753380070094', '26.432664876075', '52.383203414835'] True\n",
     )
 }
 
