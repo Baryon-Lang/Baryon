@@ -2701,6 +2701,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `q.to(items.pop().unit)` takes the last item and `q.to(measure(x).unit)` may raise. The call was
   skipped without a word ([#3194](https://github.com/Baryon-Lang/Baryon/issues/3194), found by
   Claude, roadmap 1.9.2239).
+- `jv`, `yv`, `iv`, `kv`, `hankel1` and `hankel2` of a complex argument are right at large orders.
+  From an order of about 300, with |z| about as large, they could be 0 or have few right digits
+  where the value is an ordinary number: `iv(2000.0, complex(1500.0, 0.0))` was 0 for 2.49e129
+  ([#3212](https://github.com/Baryon-Lang/Baryon/issues/3212)). At an order in the thousands and a
+  |z| of 1,000,000 and more, `jv` lost every digit; it is right now and up to 500 times faster
+  ([#3205](https://github.com/Baryon-Lang/Baryon/issues/3205)). Both found by Claude
+  ([how they work](docs/reference/special-bessel-functions.md#bessel-functions-of-complex-argument),
+  roadmap 1.9.2241).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
