@@ -96,6 +96,18 @@ fn the_parts_of_floats_are_pythons() {
     .unwrap();
 }
 
+/// Every function of `cmath`, near and far from zero, on both sides of the cuts, and with an infinity
+/// or NaN: the expected text is what CPython prints (roadmap 1.7.152).
+#[test]
+fn complex_maths_is_pythons() {
+    prints(
+        "module-cmath",
+        include_str!("../fixtures/everyday_modules/cmath.byn"),
+        include_str!("../fixtures/everyday_modules/cmath.txt"),
+    )
+    .unwrap();
+}
+
 /// A factorial past the largest `int` panics, in a `--release` build too, where a plain `*` wraps.
 #[test]
 fn a_factorial_too_large_panics() -> io::Result<()> {
