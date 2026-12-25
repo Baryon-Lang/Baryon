@@ -1960,7 +1960,8 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 - **VOTable files**: `Table.read("gaia.vot")`, `Table.write` and `Table.info` take the format of the
   Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
   0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2
-  ([reference](docs/reference/votable-files.md), roadmap 4.2.6.6).
+  ([reference](docs/reference/votable-files.md), roadmap 4.2.6.6). `table_id=` chooses one table
+  of a file that has several, by its number or its `ID` (roadmap 4.2.6.24).
 - **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to
   the field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the
   columns. A unit, a time's scale or a position's frame that would be lost is an error

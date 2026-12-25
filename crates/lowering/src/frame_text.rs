@@ -476,6 +476,7 @@ impl<'db> Builder<'db> {
             "astrobaryon_table_ecsv_positions",
             "astrobaryon_table_fits",
             "astrobaryon_table_fits_hdus",
+            "astrobaryon_table_votable",
             "astrobaryon_table_fits_times",
             "astrobaryon_table_fits_positions",
             "astrobaryon_light_curves",
