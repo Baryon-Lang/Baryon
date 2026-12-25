@@ -1,0 +1,121 @@
+"""The spectrum between two frequencies, envelopes, extrema, how well events keep time and other
+measures by `signal` (roadmap 3.36.10). `record.py` records SciPy's lines."""
+
+from math import pi, sin
+from random import default_rng
+from signal import argrelextrema, argrelmin, czt, czt_points, envelope, max_len_seq, medfilt2d
+from signal import unique_roots, vectorstrength, zoom_fft
+
+
+def show(name: str, values: Array[f64, 1]):
+    """Up to 40 of the values, to 11 decimals: the smallest are zero but for rounding."""
+    step = max(len(values) // 40, 1)
+    print(name, len(values), " ".join([f"{value + 10.0:.11f}" for value in values[::step]]))
+
+
+def show_complex(name: str, values: Array[complex128, 1]):
+    """The real and the imaginary parts."""
+    show(name, Array([value.real for value in values]))
+    show(name, Array([value.imag for value in values]))
+
+
+def show_spectra(x: Array[f64, 1], z: Array[complex128, 1]):
+    """Transforms at points of a circle, of a spiral and between two frequencies."""
+    show_complex("czt", czt(x))
+    show_complex("czt", czt(z))
+    for m in [1, 7, 64, 500]:
+        show_complex("czt", czt(x, m))
+        show_complex("zoom", zoom_fft(x, 0.4, m))
+        show_complex("zoom", zoom_fft(z, [0.1, 0.3], m, fs=1.0))
+    w = complex(0.9995, -0.031)
+    a = complex(1.001, 0.02)
+    show_complex("czt", czt(x, 50, w, a))
+    show_complex("czt", czt(z, 211, w, a))
+    show_complex("czt", czt(x, 20, None, a))
+    show_complex("points", czt_points(9))
+    show_complex("points", czt_points(12, w, a))
+    show_complex("points", czt_points(12, None, a))
+    show_complex("zoom", zoom_fft(x, [20.0, 60.0], 41, fs=200.0, endpoint=True))
+    show_complex("zoom", zoom_fft(x, [60.0, 20.0], fs=200.0))
+
+
+def show_envelopes(x: Array[f64, 1]):
+    """Envelopes of every band, length and rest."""
+    for n in [200, 199, 7, 2, 1]:
+        piece = x[0:n].copy()
+        if n > 2:
+            for row in range(2):
+                show("envelope", envelope(piece)[row, :])
+        for row in range(2):
+            show("whole", envelope(piece, (None, None), squared=True)[row, :])
+    for n_out in [300, 150, 151, 64]:
+        for residual in ["lowpass", "all"]:
+            for row in range(2):
+                show(residual, envelope(x, (5, 30), n_out=n_out, residual=residual)[row, :])
+                show(residual, envelope(x, (-4, 40), n_out=n_out, residual=residual)[row, :])
+                show(residual, envelope(x, (3, None), n_out=n_out, residual=residual)[row, :])
+
+
+def show_places(x: Array[f64, 1], image: Array[f64, 2]):
+    """Extrema by a comparison of the program's own, and medians."""
+    steps = Array([2.0, 1.0, 1.0, 3.0, 3.0, 0.0, 1.0, 0.0])
+    for order in [1, 2, 9]:
+        print(argrelextrema(x, lambda one, other: one > other, order=order)[0])
+        print(argrelextrema(x, lambda one, other: one < other, order=order, mode="wrap")[0])
+        print(argrelextrema(steps, lambda one, other: one >= other, order=order)[0])
+    print(len(argrelmin(x)[0]) == len(argrelextrema(x, lambda one, other: one < other)[0]))
+    for result in [medfilt2d(image), medfilt2d(image, 5), medfilt2d(image, (3, 7))]:
+        for i in range(result.shape[0]):
+            show("median", result[i, :])
+
+
+def show_events(events: Array[f64, 1]):
+    """How well events keep to one period and to several."""
+    print(f"{vectorstrength(events, 0.7)[0]:.11f} {vectorstrength(events, 0.7)[1]:.11f}")
+    strength, phase = vectorstrength(events, Array([0.5, 1.0, 1.01, 2.0, 3.7]))
+    show("strength", strength)
+    show("phase", phase)
+
+
+def show_roots():
+    """Roots taken together, by each choice of the one that stands for them."""
+    roots = Array([1.0, 1.0005, 3.0, 0.9995, -2.0, 3.05, 1.0])
+    pair = [complex(1.0, 2.0), complex(1.0, 2.0004)]
+    turned = Array([pair[0], pair[1], complex(1.0, -2.0), complex(0.9997, 2.0)])
+    for rtype in ["min", "max", "avg"]:
+        values, counts = unique_roots(roots, rtype=rtype)
+        show(rtype, values)
+        print(counts)
+        values, counts = unique_roots(roots, 0.1, rtype)
+        show(rtype, values)
+        print(counts)
+        found, times = unique_roots(turned, rtype=rtype)
+        show_complex(rtype, found)
+        print(times)
+
+
+def show_sequences():
+    """Sequences of every register, and from a state, a length and taps of one's own."""
+    for nbits in range(2, 33):
+        length = min(2**nbits - 1, 3000)
+        sequence, state = max_len_seq(nbits, length=length)
+        end = sequence[max(length - 60, 0) :]
+        print(nbits, sequence.sum(), " ".join([str(int(bit)) for bit in end]))
+        print(" ".join([str(int(bit)) for bit in state]))
+    print(max_len_seq(4)[0], max_len_seq(4)[1])
+    print(max_len_seq(5, [1, 0, 0, 3, 0], 12, [2, 4, 2])[0])
+    print(max_len_seq(5, [1, 0, 0, 3, 0], 12, [2, 4, 2])[1])
+    print(len(max_len_seq(3, length=0)[0]))
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(5)
+    x = Array([sin(0.3 * f64(k)) * (1.0 + 0.4 * sin(0.02 * f64(k))) for k in range(200)])
+    x = x + 0.2 * rng.standard_normal(200) + 0.7
+    z = Array([complex(x[k], x[199 - k]) for k in range(150)])
+    show_spectra(x, z)
+    show_envelopes(x)
+    show_places(x, rng.standard_normal((9, 11)))
+    show_events(Array([f64(k) + 0.1 * sin(5.0 * f64(k)) for k in range(80)]))
+    show_roots()
+    show_sequences()

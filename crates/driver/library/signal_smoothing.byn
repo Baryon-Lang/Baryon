@@ -223,6 +223,16 @@ def medfilt(volume: Array[f64, 2], kernel_size: tuple[int, int]) -> Array[f64, 2
     return result
 
 
+def medfilt2d(input: Array[f64, 2], kernel_size: int = 3) -> Array[f64, 2]:
+    """`medfilt` of an image, as `scipy.signal.medfilt2d`."""
+    return medfilt(input, kernel_size)
+
+
+def medfilt2d(input: Array[f64, 2], kernel_size: tuple[int, int]) -> Array[f64, 2]:
+    """The median of the box of pixels about each, of `kernel_size` rows and columns."""
+    return medfilt(input, kernel_size)
+
+
 def _calmed(value: f64, mean: f64, variance: f64, noise: f64) -> f64:
     """Wiener's estimate of a value from the mean and variance about it."""
     return mean if variance < noise else mean + (value - mean) * (1.0 - noise / variance)

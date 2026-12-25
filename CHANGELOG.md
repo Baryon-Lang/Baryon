@@ -5,6 +5,15 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- `signal` has `zoom_fft` and `czt`, the spectrum between two frequencies as finely as asked,
+  `envelope`, `argrelextrema`, `medfilt2d`, `vectorstrength`, `unique_roots`, `max_len_seq` and
+  `czt_points`, with SciPy's names and results
+  ([reference](docs/reference/signal-spectra.md#close-to-one-frequency), roadmap 3.36.10).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

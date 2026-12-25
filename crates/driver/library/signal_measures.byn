@@ -1,0 +1,241 @@
+"""What a signal does besides its spectrum: `envelope`, `argrelextrema`, `vectorstrength`,
+`unique_roots` and `max_len_seq` (roadmap 3.36.10). An internal file: a program imports from
+`signal`.
+
+The steps follow SciPy 1.18's `_signaltools.py`, `_peak_finding.py` and `_max_len_seq.py`, whose
+license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from arrays_steps import roll
+from fft import ifft, irfft, rfft
+from math import atan2, cos, pi, sin
+
+
+def _band(n: int, bp_in: tuple[int | None, int | None]) -> tuple[int, int]:
+    """The first bin of `bp_in` and the one past its last, for a signal of `n` samples."""
+    first, last = bp_in
+    start = -(n // 2) if first is None else first
+    stop = (n + 1) // 2 if last is None else last
+    assert -(n // 2) <= start and start < stop and stop <= (n + 1) // 2, _BAND
+    return start, stop
+
+
+_BAND: Final = "`-n//2 <= bp_in[0] < bp_in[1] <= (n+1)//2` does not hold"
+"""SciPy's message for a band that is empty or past the spectrum."""
+
+
+def _length(n: int, n_out: int | None) -> int:
+    """How many values the envelope has: `n_out`, or as many as the signal's `n`."""
+    assert n > 0, "envelope needs a signal that is not empty"
+    if n_out is None:
+        return n
+    assert n_out > 0, "n_out is not a positive integer or None!"
+    return n_out
+
+
+def _envelope_alone(
+    z: Array[f64, 1], band: tuple[int, int], count: int, squared: bool
+) -> Array[f64, 1]:
+    """The envelope of the bins of `band`, without the rest of the signal."""
+    spectrum = rfft(z)
+    n = len(z)
+    start, stop = band
+    # The bins of the band, moved down so that its first is at 0, which leaves the size as it is.
+    # A real signal's bins below 0 repeat those above, and count for nothing here.
+    lowered = Array.zeros(stop - start, complex128)
+    for bin in range(max(start, 0), stop):
+        lowered[bin - start] = spectrum[bin] if bin == 0 else 2.0 * spectrum[bin]
+    if start == -(n // 2) and n % 2 == 0:
+        lowered[0] = spectrum[n // 2]
+    wave = ifft(lowered, count) * (f64(count) / f64(n))
+    if squared:
+        return Array([value.real * value.real + value.imag * value.imag for value in wave])
+    return abs(wave)
+
+
+def envelope(
+    z: Array[f64, 1],
+    bp_in: tuple[int | None, int | None] = (1, None),
+    *,
+    n_out: int | None = None,
+    squared: bool = False,
+    residual: str = "lowpass",
+) -> Array[f64, 2]:
+    """The envelope of `z` and what is left of it, the two rows of the result, as
+    `scipy.signal.envelope`: the first is how large the wave is at each sample, the second the slow
+    part under it. `bp_in` is the band of bins of the spectrum that make up the wave, all but the
+    mean unless given; the second row holds what lies below the band, or on both sides for
+    `residual` "all". `n_out` resamples both, and `squared` gives the square of the envelope, but
+    not of the rest."""
+    assert residual == "lowpass" or residual == "all", "residual not in ['lowpass', 'all', None]!"
+    n = len(z)
+    count = _length(n, n_out)
+    start, stop = _band(n, bp_in)
+    spectrum = rfft(z)
+    half = (n + 1) // 2
+    for bin in range(half):
+        inside = bin >= start and bin < stop
+        if inside or residual == "lowpass" and (bin >= stop or stop <= 0):
+            spectrum[bin] = complex(0.0, 0.0)
+    # The middle bin of an even length is both the highest and the lowest one.
+    if n % 2 == 0 and start == -half:
+        spectrum[half] = complex(0.0, 0.0)
+    shorter = min(n, count)
+    if count != n and shorter % 2 == 0:
+        spectrum[shorter // 2] = spectrum[shorter // 2] * (2.0 if count < n else 0.5)
+    result = Array.zeros((2, count))
+    result[0, :] = _envelope_alone(z, (start, stop), count, squared)
+    result[1, :] = irfft(spectrum, count) * (f64(count) / f64(n))
+    return result
+
+
+def argrelextrema(
+    data: Array[f64, 1],
+    comparator: Callable[[f64, f64], bool],
+    *,
+    order: int = 1,
+    mode: str = "clip",
+) -> tuple[Array[int, 1]]:
+    """Where `comparator(value, neighbour)` holds for the `order` neighbours on each side, as the
+    only item of a tuple, as `scipy.signal.argrelextrema`. A neighbour past an end is the end's
+    value for `mode` "clip", and the other end's for "wrap"."""
+    assert order >= 1, "Order must be an int >= 1"
+    assert mode == "clip" or mode == "wrap", "mode must be 'clip' or 'wrap'"
+    n = len(data)
+    found: list[int] = []
+    for i in range(n):
+        holds = True
+        for shift in range(1, order + 1):
+            after = (i + shift) % n if mode == "wrap" else min(i + shift, n - 1)
+            before = (i - shift) % n if mode == "wrap" else max(i - shift, 0)
+            if not (comparator(data[i], data[after]) and comparator(data[i], data[before])):
+                holds = False
+                break
+        if holds:
+            found.append(i)
+    return (Array(found),)
+
+
+def vectorstrength(events: Array[f64, 1], period: f64) -> tuple[f64, f64]:
+    """How well the times `events` keep to `period`, from 0 to 1, and the phase they keep to, in
+    radians, as `scipy.signal.vectorstrength`: the size and the angle of the mean of a unit vector
+    turned once a period. NaN for no events."""
+    assert period > 0.0, "periods must be positive"
+    across = 0.0
+    up = 0.0
+    for event in events:
+        angle = 2.0 * pi * (event / period)
+        across += cos(angle)
+        up += sin(angle)
+    count = f64(len(events))
+    return abs(complex(across / count, up / count)), atan2(up, across)
+
+
+def vectorstrength(
+    events: Array[f64, 1], period: Array[f64, 1]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The strength and the phase for each of several periods."""
+    strengths = Array.zeros(len(period))
+    phases = Array.zeros(len(period))
+    for k in range(len(period)):
+        strengths[k], phases[k] = vectorstrength(events, period[k])
+    return strengths, phases
+
+
+def _before(one: complex128, other: complex128) -> bool:
+    """Whether `one` comes first in NumPy's order: by the real part, then by the imaginary."""
+    return one.real < other.real or one.real == other.real and one.imag < other.imag
+
+
+def unique_roots(
+    p: Array[complex128, 1], tol: f64 = 1e-3, rtype: str = "min"
+) -> tuple[Array[complex128, 1], Array[int, 1]]:
+    """The roots `p` with those at most `tol` apart taken as one, and how many each stands for, as
+    `scipy.signal.unique_roots`. `rtype` says which one stands for its group: "min", "max" or
+    "avg"."""
+    highest = rtype == "max" or rtype == "maximum"
+    lowest = rtype == "min" or rtype == "minimum"
+    assert highest or lowest or rtype == "avg" or rtype == "mean", _RTYPE
+    used = Array.fill(len(p), False)
+    roots: list[complex128] = []
+    counts: list[int] = []
+    for i in range(len(p)):
+        if used[i]:
+            continue
+        chosen = p[i]
+        total = complex(0.0, 0.0)
+        count = 0
+        for k in range(i, len(p)):
+            if used[k] or abs(p[k] - p[i]) > tol:
+                continue
+            used[k] = True
+            total += p[k]
+            count += 1
+            if highest and _before(chosen, p[k]) or lowest and _before(p[k], chosen):
+                chosen = p[k]
+        roots.append(chosen if highest or lowest else total / f64(count))
+        counts.append(count)
+    return Array(roots), Array(counts)
+
+
+_RTYPE: Final = (
+    "`rtype` must be one of {'max', 'maximum', 'min', 'minimum', 'avg', 'mean'}"
+)
+"""SciPy's message for another `rtype`."""
+
+
+def unique_roots(
+    p: Array[f64, 1], tol: f64 = 1e-3, rtype: str = "min"
+) -> tuple[Array[f64, 1], Array[int, 1]]:
+    """`unique_roots` of real roots."""
+    roots, counts = unique_roots(p.astype(complex128), tol, rtype)
+    return Array([root.real for root in roots]), counts
+
+
+def _known_taps(nbits: int) -> list[int]:
+    """The taps with which a register of `nbits` bits runs through all its states."""
+    known: list[list[int]] = [
+        [1], [2], [3], [3], [5], [6], [7, 6, 1], [5], [7], [9], [11, 10, 4], [12, 11, 8],
+        [13, 12, 2], [14], [15, 13, 4], [14], [11], [18, 17, 14], [17], [19], [21], [18],
+        [23, 22, 17], [22], [25, 24, 20], [26, 25, 22], [25], [27], [29, 28, 7], [28],
+        [31, 30, 10],
+    ]
+    assert nbits >= 2 and nbits <= 32, "nbits must be between 2 and 32 if taps is None"
+    return known[nbits - 2].copy()
+
+
+def max_len_seq(
+    nbits: int,
+    state: list[int] | None = None,
+    length: int | None = None,
+    taps: list[int] | None = None,
+) -> tuple[Array[int, 1], Array[int, 1]]:
+    """A sequence of zeros and ones that looks random and repeats only after `2**nbits - 1`, and the
+    register's state after it, as `scipy.signal.max_len_seq`. `2.0 * seq - 1.0` has a flat spectrum,
+    so it measures how a system answers. `state` is the `nbits` bits to start from, all ones unless
+    given; the state returned goes on where the sequence ended. `length` gives another number of
+    values, and `taps` other places of the register to add up."""
+    places = _known_taps(nbits) if taps is None else taps.copy()
+    assert len(places) > 0 and min(places) >= 0 and max(places) <= nbits, _TAPS
+    count = 2**nbits - 1 if length is None else length
+    assert count >= 0, "length must be greater than or equal to 0"
+    register = Array.fill(nbits, 1)
+    if state is not None:
+        assert len(state) == nbits, "state must be a 1-D array of size nbits"
+        register = Array([0 if bit == 0 else 1 for bit in state])
+    assert register.sum() > 0, "state must not be all zeros"
+    different = sorted(set(places))
+    sequence = Array.zeros(count, int)
+    first = 0
+    for i in range(count):
+        bit = register[first]
+        sequence[i] = bit
+        for place in different:
+            bit = bit ^ register[(place + first) % nbits]
+        register[first] = bit
+        first = (first + 1) % nbits
+    return sequence, roll(register, -first)
+
+
+_TAPS: Final = "taps must be non-empty with values between zero and nbits (inclusive)"
+"""SciPy's message for taps outside the register."""
