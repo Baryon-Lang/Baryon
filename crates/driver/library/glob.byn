@@ -35,8 +35,8 @@ def _there(root: str, path: str) -> bool:
 def _below(
     root: str, folder: str, folders: bool, hidden: bool, found: InOut[list[str]]
 ) -> None:
-    """Adds to `found` everything inside `folder` of `root`, at any depth, each folder before what is in it;
-    folders alone when `folders`."""
+    """Adds to `found` everything inside `folder` of `root`, at any depth, each folder before
+    what is in it; folders alone when `folders`."""
     for name in _names(root, folder):
         if name.startswith(".") and not hidden:
             continue
@@ -51,8 +51,8 @@ def _below(
 def _step(
     root: str, folder: str, part: str, last: bool, deep: bool, include_hidden: bool
 ) -> list[str]:
-    """The paths in `folder` of `root` that `part`, one part of a pattern, stands for: folders alone unless it
-    is the `last` part."""
+    """The paths in `folder` of `root` that `part`, one part of a pattern, stands for:
+    folders alone unless it is the `last` part."""
     found: list[str] = []
     if part == "":
         if _isdir(_join(root, folder)):
