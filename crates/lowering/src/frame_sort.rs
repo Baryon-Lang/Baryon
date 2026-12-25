@@ -30,12 +30,13 @@ const DAYS: u32 = 0;
 const PART_OF_DAY: u32 = 1;
 
 impl<'db> Builder<'db> {
-    /// The call `node` of `sort_values` on the frame `frame`, into `place`. The checker has
-    /// made sure of the columns named and of `ascending`.
-    pub(crate) fn frame_sort(&mut self, place: Place, frame: NodeId, node: NodeId) {
+    /// The call `call` of `sort_values` on the frame `frame`, into `place`. The checker has
+    /// made sure of the columns named and of `ascending`. `node` is the call, or the
+    /// `[["a", "b"]]` that picks columns of it, and only the columns of `node` are copied.
+    pub(crate) fn frame_sort(&mut self, place: Place, frame: NodeId, call: NodeId, node: NodeId) {
         let written: Vec<NodeId> = self
             .tree
-            .child(node, Role::Arguments)
+            .child(call, Role::Arguments)
             .into_iter()
             .flat_map(|list| self.tree.children_with(list, Role::Item))
             .collect();
