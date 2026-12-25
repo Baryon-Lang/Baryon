@@ -206,7 +206,8 @@ These columns are a `ValueError` that names the column and says why, never read 
 - **Complex numbers**, `C` and `M`: a frame's column does not hold complex numbers yet.
 - **Variable-length arrays**, `P` and `Q`: roadmap 4.2.5.
 
-Writing a frame's table with a header of the program, compressed tables and memory-mapping a table larger than memory are roadmap 4.2.5's.
+Writing a frame's table with a header of the program, compressed tables and memory-mapping a table
+larger than memory are roadmap 4.2.5's.
 
 [`Table.read`](astrobaryon-table-fits.md) reads the same tables with the units of their
 columns, and a column whose name is not a Baryon name, such as `B-V`, by `columns=`.
