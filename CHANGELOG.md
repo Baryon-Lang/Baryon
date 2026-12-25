@@ -1964,7 +1964,9 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 - **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to
   the field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the
   columns. A unit, a time's scale or a position's frame that would be lost is an error
-  ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.7).
+  ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.7). `hdu=` of `Table.read`
+  and `Table.info` chooses one table of a file that has several, by number or by name
+  (roadmap 4.2.6.23).
 - **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time
   and its scale, as AstroPy stores them, and read the dates other programs write
   ([reference](docs/reference/astrobaryon-table-fits.md#times-in-fits-files), roadmap 4.2.6.11).

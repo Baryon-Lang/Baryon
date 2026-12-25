@@ -7,7 +7,8 @@ and of sky positions (roadmap 4.2.6.7, 4.2.6.11 and 4.2.6.14): `Table.read("star
 rules of [`Table.read`](astrobaryon-table.md#tableread) hold: the struct chooses the columns by name and
 the file's unit is converted to the field's.
 
-- **The table read is the file's first**, as in AstroPy. An ASCII table is not read yet.
+- **The table read is the file's first**, as in AstroPy, unless [`hdu=`](#files-of-several-tables)
+  chooses another. An ASCII table is not read yet.
   A gzipped file, `.fits.gz`, [is](data-files.md#gzipped-files), and is not written yet.
 - **A column's unit is its `TUNITn` card**, `erg s-1 cm-2`. A blank card is no unit, and a field
   `Quantity[u.dimensionless_unscaled]` reads a column without one, since FITS cannot say that a
@@ -25,6 +26,35 @@ the file's unit is converted to the field's.
   `10**5 Pa`, `micron` as `um`. A unit it cannot write is a `ValueError`: `u.electron`, which has no
   name there, or a week, 7 days, since a FITS unit's number is a power of 10. AstroPy warns of the
   first and leaves the unit out.
+
+## Files of several tables
+
+Archives put several tables in one file, each in an HDU of its own. `hdu=` of `Table.read` and
+`Table.info` chooses one, as in AstroPy (roadmap 4.2.6.23): by its number, the file's first HDU being 0
+and its last -1, or by its name, the card `EXTNAME`, in small letters or capitals. The number or the
+name may be one that the program works out. `fits.info(path)` lists them.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    id: int
+    width: Quantity[u.arcsec]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    print(Table.info("survey.fits", hdu="STARS"))
+    stars: DataFrame[Star] = Table.read("survey.fits", hdu="STARS")
+    last: DataFrame[Star] = Table.read("survey.fits", hdu=-1)
+    print(len(stars), len(last))
+```
+
+An HDU that is not a binary table, or that the file does not have, is an error: `ValueError`, or
+`OSError` for a number past the file's end. So is `hdu=` for a file that is not FITS. When a file has only one
+table, AstroPy 8.0.3 reads that one whatever `hdu=` says, with a warning that this will be an error in a
+later version.
 
 ## Times in FITS files
 

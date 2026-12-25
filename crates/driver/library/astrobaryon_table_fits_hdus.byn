@@ -1,0 +1,67 @@
+"""Which HDU of a FITS file `Table.read(path, hdu=...)` and `Table.info(path, hdu=...)` read
+(roadmap 4.2.6.23). A program cannot import this file.
+
+`hdu=` is a number, the first HDU of a file being 0 and the last -1, or a name, what `EXTNAME` says,
+in any case, as in AstroPy. One that is not a table is an error. AstroPy warns and reads another
+table when the file has only one, which its warning says will be an error in a later version.
+"""
+
+import os
+
+from astrobaryon_table_fits import table_is_fits
+from fits_gzip import gzip_names
+from fits_tiles_header import data_bytes, header_at, hdu_name
+
+
+def fits_hdu_numbered(
+    path: str, format: str, readme: str, hdu: int
+) -> Raises[int, OSError | ValueError]:
+    """The number `hdu`, for the FITS file `path`; the reader raises when that is no table.
+    `format` and `readme` are what the program wrote as `format=` and `readme=`, empty for none.
+    Raises `ValueError` for a file in another format."""
+    _checked(path, format, readme)
+    return hdu
+
+
+def fits_hdu_named(
+    path: str, format: str, readme: str, hdu: str
+) -> Raises[int, OSError | ValueError]:
+    """The number of the first HDU of the FITS file `path` that is named `hdu`; `PRIMARY` is also
+    the first HDU of a file, whatever its name. `format` and `readme` are as for
+    `fits_hdu_numbered`. Raises `ValueError` when no HDU has the name, and for a file in another
+    format."""
+    _checked(path, format, readme)
+    names = _names(path)
+    wanted = hdu.strip().upper()
+    for at in range(len(names)):
+        if names[at].strip().upper() == wanted or at == 0 and wanted == "PRIMARY":
+            return at
+    known = [f"'{name}'" for name in names if name != ""]
+    held = "its HDUs have no names" if len(known) == 0 else "it has " + ", ".join(known)
+    raise ValueError(f"{path}: no HDU is named '{hdu}'; {held}")
+
+
+def _checked(path: str, format: str, readme: str) -> Raises[None, OSError | ValueError]:
+    """Raises `ValueError` unless the file `path`, of the format `format`, is read as FITS."""
+    if not table_is_fits(path, format, readme):
+        given = "" if format == "" else f", and the format given is '{format}'"
+        raise ValueError(f"{path}: `hdu=` chooses a table of a FITS file{given}")
+
+
+def _names(path: str) -> Raises[list[str], OSError]:
+    """The name of each HDU of the FITS file `path`, `""` for one without; none for a file that is
+    not FITS. Cost: the headers are read, and in a gzipped file all of it is unzipped."""
+    size = os.path.getsize(path)
+    names: list[str] = []
+    at = 0
+    while at + 2880 <= size:
+        cards, length = header_at(path, at, size)
+        if len(cards) == 0:
+            break
+        names.append(hdu_name(cards))
+        left = size - at - length
+        data = data_bytes(cards, path)
+        if data >= left:
+            break
+        at += length + (data + 2879) // 2880 * 2880
+    return names if len(names) > 0 else gzip_names(path)
