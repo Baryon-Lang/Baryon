@@ -28,7 +28,7 @@ fn derivatives_of_pchip_interpolate_have_scipys_bits() -> io::Result<()> {
 }
 
 /// Slopes and curvatures of one curve, at a point and at an array of one.
-const SLOPES: &str = r#"from interpolate import pchip_interpolate
+const SLOPES: &str = r"from interpolate import pchip_interpolate
 
 
 def main():
@@ -37,7 +37,7 @@ def main():
     for der in [1, 2]:
         for at in [1.7, 3.3, 1.6]:
             print(pchip_interpolate(x, y, at, der), pchip_interpolate(x, y, Array([at]), der)[0])
-"#;
+";
 
 /// What `SciPy` 1.18.1 gives for [`SLOPES`].
 const SLOPES_IN_SCIPY: &str = "\
