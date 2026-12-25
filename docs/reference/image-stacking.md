@@ -113,10 +113,10 @@ thrown out.**
 | `LinearFitClip()` | A straight line through the values sorted by size | Doing as another program's linear-fit clipping does |
 
 Each takes `sigma_lower` and `sigma_upper` for a bound of its own on one side. `SigmaClip` is that of
-[`astrobaryon.stats`](astrobaryon-stats.md), without its `grow`: that clips the values beside a clipped
-one too, which here would be those of other frames, so `stack` raises `ValueError` for it. The others
-are of `images.stacking` and raise `ValueError` for a bound that is not above 0. Theirs is 4 spreads
-unless given, and 5 below the line for `LinearFitClip`.
+[`astrobaryon.stats`](astrobaryon-stats.md), without its `grow`: that clips the values beside a
+clipped one too, which here would be those of other frames, so `stack` raises `ValueError` for it.
+The others are of `images.stacking` and raise `ValueError` for a bound that is not above 0. Theirs is
+4 spreads unless given, and 5 below the line for `LinearFitClip`.
 
 **A few frames need another spread than the standard deviation.** One value far off widens the standard
 deviation it is measured by. Among n values one that is far off lies n / √(n - 1) standard deviations from
