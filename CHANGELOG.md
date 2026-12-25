@@ -42,6 +42,10 @@ each may carry new features as well as fixes.
 - The median of a group with one value above 9e307, or any odd count of them, is the value in the
   middle, as in pandas, where it was infinite
   ([#3168](https://github.com/Baryon-Lang/Baryon/issues/3168), found by Claude, roadmap 1.9.2247).
+- **`shutil.rmtree` of a path that ends in `.` or `..` removes nothing.** `rmtree("link/.")` emptied
+  the folder that the link names, and `rmtree(".")` the one the program runs in, before they
+  raised, as in Python. Found by Claude in a review
+  ([#3270](https://github.com/Baryon-Lang/Baryon/issues/3270)).
 
 ### Tables
 

@@ -350,7 +350,15 @@ fn files_and_trees_are_copied_and_removed() {
     assert_eq!(refused.errno, 22);
     symlink(path("tree"), path("shortcut")).unwrap();
     assert!(remove_tree(&path("shortcut")).is_err());
-    assert!(remove_tree(&path("shortcut/")).is_err());
+    for name in [
+        "shortcut/",
+        "shortcut/.",
+        "shortcut/./",
+        "tree/.",
+        "tree/..",
+    ] {
+        assert!(remove_tree(&path(name)).is_err());
+    }
     assert!(scratch.join("tree/inner/all").exists());
     assert!(remove_tree(&path("run.sh")).is_err());
     assert!(remove_directory(&path("tree")).is_err());
