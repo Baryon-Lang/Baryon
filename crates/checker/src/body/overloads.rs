@@ -23,6 +23,7 @@ use super::calls::Arguments;
 use super::literal_overloads::{all_nearest, nearest, picked_by_literal};
 use super::relations::compatible;
 use crate::literals::Value;
+use crate::passing::one_way;
 use database::{File, library_module};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Mode, Primitive, Signature, Type, TypeKind};
@@ -261,30 +262,34 @@ impl<'db> Body<'db> {
             _ => None,
         });
         // Whether `overload` takes what the `Callable` passes and returns what it returns. With
-        // `shorter` it may have further parameters, when each has a default.
-        let has =
-            |overload: NodeId, shorter: bool| {
-                let item = Item::new(self.db, self.lowerer.package, file, overload);
-                let Some((parameters, modes, returns)) = &wanted else {
-                    return false;
-                };
-                let Declaration::Function(signature) = &self.db.declaration(item).declaration
-                else {
-                    return false;
-                };
-                let left_out = signature.parameters.get(parameters.len()..);
-                signature.type_parameters.is_empty()
-                    && signature.returns == *returns
-                    && left_out.is_some_and(|left_out| {
-                        (shorter || left_out.is_empty())
-                            && left_out
-                                .iter()
-                                .all(|parameter| parameter.default && parameter.mode != Mode::InOut)
-                    })
-                    && signature.parameters.iter().zip(parameters).zip(modes).all(
-                        |((parameter, ty), mode)| parameter.ty == *ty && parameter.mode == *mode,
-                    )
+        // `shorter` it may have further parameters, when each has a default, and none that the
+        // `Callable` passes is taken by name only.
+        let has = |overload: NodeId, shorter: bool| {
+            let item = Item::new(self.db, self.lowerer.package, file, overload);
+            let Some((parameters, modes, returns)) = &wanted else {
+                return false;
             };
+            let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+                return false;
+            };
+            let left_out = signature.parameters.get(parameters.len()..);
+            // The parameters after `*` stand last, and a call of a value cannot name them.
+            let by_position = signature.parameters.len() - one_way(self.db, item).count_by_name();
+            signature.type_parameters.is_empty()
+                && signature.returns == *returns
+                && left_out.is_some_and(|left_out| {
+                    (left_out.is_empty() || shorter && parameters.len() <= by_position)
+                        && left_out
+                            .iter()
+                            .all(|parameter| parameter.default && parameter.mode != Mode::InOut)
+                })
+                && signature
+                    .parameters
+                    .iter()
+                    .zip(parameters)
+                    .zip(modes)
+                    .all(|((parameter, ty), mode)| parameter.ty == *ty && parameter.mode == *mode)
+        };
         let fitting = |shorter: bool| -> Vec<NodeId> {
             overloads
                 .iter()

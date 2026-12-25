@@ -219,6 +219,27 @@ def main():
     assert_eq!(check_one(program), "");
 }
 
+/// A parameter after `*` is never one the `Callable` passes, which gives its arguments by position:
+/// `sharex` of `subplots` here (roadmap 1.7.159).
+#[test]
+fn an_overload_is_not_given_a_named_argument_by_position() {
+    let program = r"
+from byplot import Figure, subplots
+
+
+def drawn(new: Callable[[int, int, tuple[f64, f64], bool], Figure]) -> Figure:
+    return new(1, 2, (6.4, 4.8), True)
+
+
+def main():
+    fig = drawn(subplots)
+";
+    assert_eq!(
+        messages(&check_one(program))[0],
+        "error: no overload of `subplots` has the signature this `Callable` needs"
+    );
+}
+
 /// A parameter without a default is never left out.
 #[test]
 fn an_overload_that_needs_more_is_refused() {

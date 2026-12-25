@@ -190,7 +190,7 @@ leaves an overload that requires it unfit, and a keyword it names leaves one wit
 
 ## Amendment, 2026-12-25: an overload with defaults as a value
 
-Roadmap row 1.7.159. STATUSLINE
+Roadmap row 1.7.159. The chief designer chose this on 2026-12-25 ("Yes, let it fit").
 
 Point 5 lets an overloaded name stand for the overload whose signature equals the `Callable`. A
 function without overloads fits more: a `Callable` that takes fewer parameters, when each parameter
@@ -200,12 +200,10 @@ an overload stopped fitting where it had fitted. Of 0.5.0's functions, `fft`, `i
 
 1. **An overload with exactly the `Callable`'s parameters is chosen first**, as before.
 2. **When there is none, an overload whose further parameters all have defaults fits**, on the terms
-   decision 0026 sets for a function without overloads: none of them is `InOut`, and a call through
-   the `Callable` passes the defaults. The parameters and the result keep their exact types.
-3. **When several fit so, it is a compile error.** A call with the `Callable`'s arguments alone would
-   fit the same overloads, so it would be ambiguous too. An overload added to a function therefore
-   cannot take a value's place from it unless it makes plain calls ambiguous, which a 1.x release
-   never does.
+   decision 0026 sets for a function without overloads: none of them is `InOut`, a parameter taken
+   by name only is never one the `Callable` passes, and a call through the `Callable` passes the
+   defaults. The parameters and the result keep their exact types.
+3. **When several fit so, it is a compile error.**
 
 A name read where no `Callable` is expected, `f = trapezoid`, stays an error that lists the
 overloads. The rule accepts programs that were refused, and changes none that built.
