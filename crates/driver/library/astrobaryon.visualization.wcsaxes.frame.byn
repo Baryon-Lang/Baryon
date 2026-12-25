@@ -1,0 +1,11 @@
+"""The `astrobaryon.visualization.wcsaxes.frame` module: the shapes of the frame around a
+`WCSAxes`, with the names of `astropy.visualization.wcsaxes.frame` (roadmap 4.2.10.6).
+
+    from astrobaryon.visualization.wcsaxes import WCSAxes
+    from astrobaryon.visualization.wcsaxes.frame import EllipticalFrame
+
+    ax = WCSAxes(wcs, frame_class=EllipticalFrame)
+"""
+
+from astrobaryon_axes_oval import EllipticalFrame as EllipticalFrame
+from astrobaryon_axes_oval import RectangularFrame as RectangularFrame
