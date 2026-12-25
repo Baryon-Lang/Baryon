@@ -349,7 +349,8 @@ def _gamma_inverse(a: f64, lower: f64, upper: f64) -> f64:
             size = (bend * x) * (bend * x) + a + 1.0
             step, last = halley_step(log(value / target) / slope, bend, size, x)
             following = x - step
-            if last and low < following and following < high:
+            if last and low <= following and following <= high:
+                # On a bound too: a step of 0 leaves `x`, which has just become one (3.18.52).
                 return following
         if not (low <= following and following <= high and isfinite(following)):
             if isinf(high):

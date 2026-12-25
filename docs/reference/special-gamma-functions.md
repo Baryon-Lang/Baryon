@@ -233,7 +233,8 @@ How each is computed:
   leading power of the series, and refine by Halley's method on the logarithm of the smaller
   of the value and its complement, so a target of 1e-300 is reached as surely as 0.5. They stop at
   the step whose own error is below an ULP, after two or three values of P or Iₓ for most
-  arguments (roadmap 3.18.48). `betaincinv` keeps a bracket and bisects whenever a step leaves it.
+  arguments (roadmap 3.18.48 and 3.18.52). `betaincinv` keeps a bracket and bisects whenever a step
+  leaves it.
 
 ### Accuracy in the tails
 
