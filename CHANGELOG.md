@@ -149,6 +149,12 @@ each may carry new features as well as fixes.
   of thirty million in each place takes 4 ms
   ([How close to SciPy](docs/reference/statistical-tests.md#how-close-to-scipy), roadmap 3.23.7).
 
+### Special functions
+
+- `betaincinv`, `betainccinv`, `fdtri` and `kolmogi` are up to 10 times as fast where a step of the
+  search landed on the answer, as for shapes of 3,000 and 60,000. Such results move by up to 7 units
+  in the last place, on average closer to the exact ones (roadmap 3.18.53).
+
 ### AstroBaryon
 
 - `StokesCoord` and `StokesSymbol`: the Stokes parameters of a radio cube's planes by their FITS
