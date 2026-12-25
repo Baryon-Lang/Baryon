@@ -108,13 +108,13 @@ Tab goes to the next control and Shift+Tab to the one before; a blue line shows 
 keyboard. Space or Enter presses a button or turns a check box. The arrow keys move a slider by a
 hundredth of its range, Home and End to its ends. In a spin box, up and down go a step, and what is
 typed counts at once: a number outside the range as the nearest one inside, and a text that is no
-number, such as `-`, not at all. In a text field, the arrow keys, Home, End,
-Backspace and Delete do what they do elsewhere. Shift with a key that moves selects, as does pulling
-the mouse across the text, and Control with A selects all of it. Control with C, X and V copies,
-cuts and pastes, [also from and to other programs](window.md#the-clipboard); on a Mac, Command does.
-A paste becomes one line of at most 10,000 characters. In a list, the arrow keys, Home and End
-choose a row. They do so in a drop-down list too, and Space or Enter opens its rows and those of a menu; there
-the arrow keys go to a row, Space or Enter chooses it, and Escape closes the rows.
+number, such as `-`, not at all. In a text field, the arrow keys, Home, End, Backspace and Delete do
+what they do elsewhere. Shift with a key that moves selects, as does pulling the mouse across the
+text, and Control with A selects all of it. Control with C, X and V copies, cuts and pastes, [also
+from and to other programs](window.md#the-clipboard); on a Mac, Command does. A paste becomes one
+line of at most 10,000 characters. In a list, the arrow keys, Home and End choose a row. They do so
+in a drop-down list too, and Space or Enter opens its rows and those of a menu; there the arrow keys
+go to a row, Space or Enter chooses it, and Escape closes the rows.
 
 ### Controls with the same label
 

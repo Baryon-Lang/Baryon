@@ -140,8 +140,8 @@ What is pasted comes from another program, and may be anything. So:
   that program is busy or still makes the picture, `WindowError` says so, and the person can try
   again.
 
-On Linux a program keeps what it copied and gives it to others while it waits in `events`. It is gone
-when the window closes, unless the desktop runs a clipboard manager. A Mac keeps it after the
+On Linux a program keeps what it copied and gives it to others while it waits in `events`. It is
+gone when the window closes, unless the desktop runs a clipboard manager. A Mac keeps it after the
 program ends.
 
 40 MB go from one program to another in about 0.1 seconds.
