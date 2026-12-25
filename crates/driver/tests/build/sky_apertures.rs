@@ -79,6 +79,17 @@ fn sky_catalog_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// The covariances of the three centroids' errors on the sky are Photutils 3.2.0's in the same
+/// 20 catalogs, and `select_labels` gives each source its own.
+#[test]
+fn sky_error_covariances_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/covariances.byn");
+    let files = ["catalog.txt", "covariances.txt", "systems.fits"];
+    let printed = fixture_output("photutils-sky-covariances", program, &files)?;
+    assert_eq!(printed, "132 covariances compared\n");
+    Ok(())
+}
+
 /// `compute_pixel_areas` and `compute_pixel_area_map`, with each kind of step, give
 /// Photutils' areas through 20 systems within 1e-8 of themselves, and raise its messages.
 #[test]

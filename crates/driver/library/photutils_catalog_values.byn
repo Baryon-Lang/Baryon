@@ -87,6 +87,13 @@ class CatalogValues(Struct):
         return found
 
     @property
+    def segment_flux_area(self) -> Array[f64, 1]:
+        """The count of unmasked pixels each `segment_flux` sums, NaN for a source with none:
+        `segment_flux / segment_flux_area` is its mean surface brightness. Always this catalog's
+        pixels; with a `detection_catalog`, `area` counts that one's."""
+        return area(self.measured.counts)
+
+    @property
     def segment_flux_err(self) -> Array[f64, 1]:
         """The 1-sigma error of each `segment_flux`, from the error image; NaN without one."""
         return self.measured.flux_err.copy()
