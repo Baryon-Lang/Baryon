@@ -134,8 +134,9 @@ How each is measured:
   ellipse, or its window has no positive flux, the source falls back to its isophotal centroid
   and `centroid_win_fallback` is true.
 - **Quadratic centroid.** The peak of the quadratic least-squares fit to the 3 x 3 pixels about
-  the source's brightest pixel. Where the fit has no maximum inside the box the source falls
-  back to its isophotal centroid; where the brightest pixel is on the box's edge, to that pixel.
+  the source's brightest pixel. Where the fit has no maximum inside the box, or that
+  pixel is on the box's edge, the source falls back to its isophotal centroid and its errors, and
+  `centroid_quad_fallback` is true.
 - **Local background.** The sigma-clipped (3 sigma, 20 passes) SExtractor background estimate of
   the annulus, left at 0 where fewer than 10 pixels remain.
 

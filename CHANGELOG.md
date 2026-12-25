@@ -7,6 +7,16 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### What may need a change in your program
+
+- **Left-out boxes of `Background2D` use every known box that ties.** Where known boxes are exactly
+  as near as the tenth, all of them count, as in Photutils 3.2.0; one of them did, so a left-out box
+  and the map around it can move by a few percent. `ShepardIDWInterpolator` does the same, and its
+  result no longer changes with the order of the points. `centroid_quad` of a source whose
+  brightest pixel is at the edge of its box is the ordinary centroid with its errors, not that pixel
+  with errors of NaN
+  ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.74).
+
 ### Fixed
 
 - **A build in a `TMPDIR` that is open to every user of a computer is safe.** Where the folder

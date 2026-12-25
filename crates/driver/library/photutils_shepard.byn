@@ -1,4 +1,4 @@
-"""Photutils-Baryon's `ShepardIDWInterpolator` (roadmap 4.7.14), from Photutils 3.1.1's
+"""Photutils-Baryon's `ShepardIDWInterpolator` (roadmap 4.7.14), from Photutils 3.2.0's
 `utils/interpolation.py`. Internal to `photutils.utils`, which re-exports it; the
 interpolation itself, shared with `Background2D`, is `photutils_idw`'s.
 
@@ -16,9 +16,9 @@ class ShepardIDWInterpolator(Struct):
     known values, each weighted by one over its distance to a power (Shepard 1968). Call it on
     positions to interpolate.
 
-    Equal distances among a position's nearest neighbours are ordered by the known value's
-    index, so the result never depends on how the k-d tree was built (the chief designer,
-    2026-12-14); SciPy's order there is its C++ library's, which Baryon does not copy.
+    Known values as near as the last neighbour are used too, so the result depends neither on the
+    order of the points nor on how the k-d tree was built. With one neighbour, the first of equally
+    near points is taken (the chief designer, 2026-12-14).
 
     ```
     from photutils.utils import ShepardIDWInterpolator
@@ -74,12 +74,13 @@ class ShepardIDWInterpolator(Struct):
         regularization: f64 = 0.0, conf_dist: f64 = CONFUSION_DISTANCE,
     ) -> Raises[Array[f64, 1], ValueError]:
         """The interpolated value at each row of `positions`: the mean of its `n_neighbors`
-        nearest known values weighted by `1 / (distance ** power + regularization)`, times
-        their weights; NaN where no neighbour has weight. A position within `conf_dist` of a
-        known point takes that point's value, unless `conf_dist` is not above 0. With `eps`
-        above 0 the neighbours may be up to `1 + eps` times further than the nearest. Raises
-        `ValueError` with Photutils' message for `n_neighbors` below 1, and for positions of
-        another dimension, which Photutils reshapes. Cost: one k-d tree query per position."""
+        nearest known values, and of any other as near as the last of them, weighted by
+        `1 / (distance ** power + regularization)`, times their weights; NaN where no neighbour has
+        weight. A position within `conf_dist` of a known point takes that point's value, unless
+        `conf_dist` is not above 0. With `eps` above 0 the neighbours may be up to `1 + eps` times
+        further than the nearest. Raises `ValueError` with Photutils' message for `n_neighbors`
+        below 1, and for positions of another dimension, which Photutils reshapes. Cost: one k-d
+        tree query per position."""
         if n_neighbors < 1:
             raise ValueError("n_neighbors must be a positive integer")
         if positions.shape[1] != self.coordinates.shape[1]:

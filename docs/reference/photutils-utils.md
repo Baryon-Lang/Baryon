@@ -152,9 +152,10 @@ on one number or an array of them: `ShepardIDWInterpolator(x, y)(0.4)`.
 
 A position within `conf_dist` of a known point takes that point's value. The neighbours come
 from a k-d tree ([`spatial`](spatial.md)), built once when the interpolator is made: each call
-costs one query per position, about `log n` steps. Where two neighbours lie at exactly the same
-distance, Baryon orders them by their index, so the result never depends on how the tree was
-built; SciPy's order there is its C++ library's (the chief designer, 2026-12-14).
+costs one query per position, about `log n` steps. Every known point exactly as near as the last
+neighbour is used too, as in Photutils 3.2.0, so the order of the points does not change the result.
+With `eps` above 0 none is added, and with `n_neighbors=1` the first of equally near points gives
+the value.
 
 `idw.n_coords` is how many known points there are and `idw.coords_ndim` how many numbers place one.
 `idw.coordinates`, `idw.values` and `idw.weights` are the arguments, and `idw.kdtree` is the tree.
@@ -255,7 +256,7 @@ at the corner of a 5 degree field.
 | `np.asarray(cutout)` | `cutout.data` | The array itself |
 | `idw(position)` of one position or a 1-D one | `idw(Array([[x, y]]))` | Positions always one per row, and the result always an array |
 | `idw(positions)` with the wrong number of columns | `ValueError` | Photutils reshapes them |
-| Ties among a position's nearest neighbours | Ordered by index | See above |
+| Ties among a position's nearest neighbours | Summed in the order of their index | Differs by rounding alone from Photutils 3.2.0; 3.1.1 left out some of the points that tie for the last place |
 | `idw(..., dtype=...)` | Floats | No `dtype` |
 | `ImageDepth(..., rng=1)` | The same | The same apertures and depth |
 | `ImageDepth(..., sigma_clip=None)` | `ImageDepth(radius, None, ...)` | The clipper is the second argument |

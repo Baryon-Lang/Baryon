@@ -4,8 +4,8 @@
 before stars and galaxies are found and measured. It is Photutils-Baryon's port of the
 `Background2D` and `LocalBackground` classes of Photutils 3.1.1's module of the same name, with
 their background and RMS estimators (roadmap 4.7.3 and 4.7.27). Every name and argument is
-Photutils', and every number it gives is Photutils', to the last bit, unless boxes tie for a place
-among the neighbours that fill an empty box (see [Validation](#validation)).
+Photutils', and every number it gives is Photutils 3.2.0's: to the last bit, or within rounding
+where boxes equally near an empty box fill it (see [Validation](#validation)).
 
 ```python
 from photutils.background import Background2D
@@ -37,10 +37,9 @@ pixels 5 sigma above it, and is run in CI.
    `bkg_estimator` and `bkg_rms_estimator` give its background and its noise. These make the
    background mesh and the RMS mesh, one value per box.
 3. **Filling.** A box left out takes the inverse-distance weighted mean of the 10 nearest boxes
-   that were not, found with [`KDTree`](spatial.md). Boxes on a mesh often lie at exactly equal
-   distances; Baryon takes equally near boxes in the order of their index, where Photutils
-   takes them in the order SciPy's tree happens to leave them (the chief designer,
-   2026-12-14). When two boxes tie for the 10th place, the two can fill a box differently.
+   that were not, found with [`KDTree`](spatial.md), and of any others exactly as near as the
+   tenth, as in Photutils 3.2.0. Photutils 3.1.1 and Baryon 0.5.0 took one of those that tie, so a
+   filled box, and the map around it, can differ by a few percent from theirs.
 4. **Filtering.** The meshes are median filtered over `filter_size` boxes, with NaN outside the
    mesh, as [`generic_filter`](ndimage.md) with `nanmedian` does. `filter_size=3` is
    `filter_size=(3, 3)`. With `filter_threshold`, only
@@ -274,7 +273,6 @@ for; Baryon makes them at once.
 | `BackgroundBase`, `BackgroundRMSBase`, subclassing them | `BackgroundEstimator`, `RMSEstimator` | Unions of the given estimators; for one of your own, give a function |
 | `interpolator=BkgZoomInterpolator()`, `BkgIDWInterpolator` | Not provided | Deprecated in Photutils 3.0; the spline is the only resampling |
 | `n_threads=` | Not provided | One thread |
-| A filled box whose 10th and 11th nearest boxes lie at the same distance | The box of lower index is taken | Photutils takes the one SciPy's tree leaves first, so such a fill, and the map around it, can differ by a few percent; without such a tie the maps are Photutils' to the bit |
 | `bkg.plot_meshes(ax=ax, outlines=True, lw=2)` | `bkg.plot_meshes(ax, outlines=True, lw=2.0)` | `ax` must be given; no `alpha` or other matplotlib patch settings |
 | `bkg.background_mesh_masked` | Not provided | Gone from Photutils 3 too |
 | `AstropyUserWarning` for data that hold NaN or infinity | The same | Photutils' text |
@@ -369,7 +367,7 @@ pixel (59, 79): background 139.1320, sky 143.4000
 
 ## Validation
 
-`crates/driver/tests/build/background.rs` checks the port against Photutils 3.1.1 in values that
+`crates/driver/tests/build/background.rs` checks the port against Photutils 3.2.0 in values that
 `tests/fixtures/background/record.py` recorded, in 120 cases: random images of 1 to 90 pixels a
 side with gradients, stars, NaN and infinite pixels, masks and coverage masks; square and
 oblong boxes, some larger than the image; every background and RMS estimator, with and without
@@ -382,13 +380,9 @@ The header of each case says how its distances tie, and the test checks it accor
 - **40 cases with no tied distances** at any filled box: every value agrees to the last bit. Each
   box's statistics take the steps of Photutils' Cython batch statistics in its order, and the
   filling, filtering and resampling are [SciPy's own algorithms](ndimage.md).
-- **34 cases where only boxes among a filled box's 10 nearest tie**: the same 10 are taken,
-  perhaps summed in another order, so values may stray by 1e-14 of themselves.
-- **20 cases where boxes tie for a filled box's 10th place**: another equally near box may be
-  taken, which the filter and the spline carry across the map. The counts must match exactly
-  and every other value must be NaN where Photutils' is and otherwise lie within the range of
-  Photutils' mesh, widened by a tenth of its span. The worst differences seen are 3.6% in the
-  background mesh and 14% in the RMS mesh.
+- **54 cases where some boxes that fill another are equally near it**: the same boxes are taken,
+  but summed in the order of their index rather than of SciPy's tree (the chief designer,
+  2026-12-14), so values may stray by 1e-14 of themselves.
 
 The fixtures were recorded with NumPy and SciPy on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding).
@@ -414,7 +408,7 @@ Three more tests cover the rest. `estimators_along_an_axis_match_photutils` chec
 `record_axis.py` recorded, every estimator along either axis of images and lines, to the last bit.
 `clippers_that_grow_match_photutils` checks 80 cases from `record_grown.py`: maps, rings and
 aperture statistics with a clipper that grows, in images whose every box is measured, since the
-filling's ties are checked above. `plot_meshes_marks_the_measured_boxes` checks the marks against
+filling is checked above. `plot_meshes_marks_the_measured_boxes` checks the marks against
 the centres Photutils marks.
 
 ## Coming
