@@ -3,6 +3,7 @@
 """
 
 from images.selections import Selection
+from images_editing_colors import Colors
 
 
 class Area(Struct):
@@ -61,12 +62,12 @@ class Area(Struct):
         return Selection.from_array(self.shares[top:bottom, left:right].copy())
 
     def show(
-        self, flat: Array[u8, 3], shown: InOut[Array[u8, 3]], box: tuple[int, int, int, int]
-    ) -> None:
-        """Copies the part `box` of `flat` to `shown`, with the line around what is selected."""
-        left, _, right, _ = box
-        for row in prange(box[1], box[3]):
-            shown[row, left:right, :] = flat[row, left:right, :]
+        self, flat: Array[u8, 3], shown: InOut[Array[u8, 3]], colors: Colors,
+        box: tuple[int, int, int, int],
+    ) -> Raises[None, ValueError]:
+        """Copies the part `box` of `flat` to `shown`, turned into what a screen shows by its
+        `colors`, with the line around what is selected."""
+        colors.show(flat, shown, box)
         if self.is_set:
             _draw_outline(shown, self.shares, box)
 

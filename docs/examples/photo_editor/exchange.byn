@@ -25,12 +25,13 @@ class Exchange(Struct):
         return Exchange(None, Array.zeros(0, dtype=u8))
 
     def copy(
-        self: InOut[Self], ui: InOut[gui.Ui], cutout: Owned[Cutout]
+        self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, cutout: Owned[Cutout]
     ) -> Raises[str, OSError | ValueError]:
-        """Keeps `cutout` and offers it to other programs, and gives what to say about it."""
+        """Keeps `cutout`, a part of `editor`, and offers it to other programs, and gives what
+        to say about it."""
         file = BytesIO()
         # Quick to write, and hardly larger: a second for 24 million pixels.
-        cutout.image.save(file, "PNG", compress_level=1)
+        editor.to_screen(cutout.image).save(file, "PNG", compress_level=1)
         self.own = cutout
         self.sent = file.getvalue()
         try:
@@ -47,6 +48,7 @@ class Exchange(Struct):
             if data is not None and not self._is_own(data):
                 picture = Image.open(BytesIO(data), max_pixels=MOST_PIXELS)
                 (width, height), (columns, rows) = picture.size, editor.size
+                picture = editor.from_screen(picture)
                 editor.add_layer(name, picture, ((columns - width) // 2, (rows - height) // 2))
                 return "Its edges are cut off." if width > columns or height > rows else ""
         except gui.WindowError as error:

@@ -1,0 +1,197 @@
+"""Internal file of `images.profiles` (roadmap 4.8.90): the bytes of a colour profile, read and
+written. A program cannot import it.
+
+Source: ICC.1:2022 (International Color Consortium), 7 for the header and the tags, 10 for the types
+of what they hold.
+"""
+
+from images_profile_curves import Curve, formula_curve, power_curve, table_curve
+
+
+def word(data: Array[u8, 1], at: int) -> int:
+    """The number of 4 bytes, the highest first, at byte `at`, which lies inside `data`."""
+    return word16(data, at) << 16 | word16(data, at + 2)
+
+
+def word16(data: Array[u8, 1], at: int) -> int:
+    """That of 2 bytes."""
+    return int(data[at]) << 8 | int(data[at + 1])
+
+
+def fixed(data: Array[u8, 1], at: int) -> f64:
+    """The number with a sign and 16 bits after the point at byte `at`."""
+    found = word(data, at)
+    return f64(found - (1 << 32) if found >= 1 << 31 else found) / 65536.0
+
+
+def tag(data: Array[u8, 1], name: int) -> tuple[int, int]:
+    """Where what the tag `name`, its four letters as a number, stands for starts, and its size,
+    both 0 when the profile lacks it or it lies outside of it."""
+    count = word(data, 128)
+    for k in range(min(count, (len(data) - 132) // 12)):
+        at = 132 + 12 * k
+        if word(data, at) == name:
+            place, size = word(data, at + 4), word(data, at + 8)
+            return (place, size) if place + size <= len(data) else (0, 0)
+    return (0, 0)
+
+
+def curve_in(data: Array[u8, 1], name: int) -> Raises[Curve, ValueError]:
+    """The curve that the tag `name` stands for.
+
+    # Errors
+
+    `ValueError` when it is missing, damaged, or does not rise.
+    """
+    at, size = tag(data, name)
+    if size < 12:
+        raise ValueError("the colour profile has no curves, or is damaged")
+    kind = word(data, at)
+    if kind == 0x63757276:  # "curv"
+        count = word(data, at + 8)
+        if count > (size - 12) // 2:
+            raise ValueError("a curve of the colour profile is cut short")
+        if count == 0:
+            return power_curve(1.0)
+        if count == 1:
+            return formula_curve(0, [f64(word16(data, at + 12)) / 256.0])
+        table = Array.zeros(count, f64)
+        for k in range(count):
+            table[k] = f64(word16(data, at + 12 + 2 * k)) / 65535.0
+        return table_curve(table)
+    formula = word16(data, at + 8)
+    if kind != 0x70617261 or formula > 4:  # "para"
+        raise ValueError("a curve of the colour profile is of an unknown kind")
+    count = [1, 3, 4, 5, 7][formula]
+    if size < 12 + 4 * count:
+        raise ValueError("a curve of the colour profile is cut short")
+    return formula_curve(formula, [fixed(data, at + 12 + 4 * k) for k in range(count)])
+
+
+def name_in(data: Array[u8, 1]) -> str:
+    """What the profile calls itself, its letters beyond ASCII left out, or nothing."""
+    at, size = tag(data, 0x64657363)  # "desc"
+    if size < 12:
+        return ""
+    start, count, wide = at + 12, word(data, at + 8), 1
+    if word(data, at) == 0x6D6C7563:  # "mluc", with the first of its languages
+        if size < 28:
+            return ""
+        start, count, wide = at + word(data, at + 24), word(data, at + 20) // 2, 2
+    if count > len(data) or start + count * wide > len(data):
+        return ""
+    ascii = "".join([chr(k) for k in range(32, 127)])
+    found: list[str] = []
+    for k in range(count):
+        letter = int(data[start + k]) if wide == 1 else word16(data, start + 2 * k)
+        if 32 <= letter < 127:
+            found.append(ascii[letter - 32 : letter - 31])
+    return "".join(found)
+
+
+def primaries_of(corners: list[f64]) -> Array[f64, 2]:
+    """By columns, the XYZ under D50 of the red, green and blue whose places on the chart of
+    colours, x and y of each in turn, are `corners`, and which make D65, the white of a day,
+    together. The white is changed by the Bradford transform (Lam, 1985), as profiles do."""
+    places = Array.zeros((3, 3), f64)
+    for k in range(3):
+        x, y = corners[2 * k], corners[2 * k + 1]
+        places[0, k], places[1, k], places[2, k] = x / y, 1.0, (1.0 - x - y) / y
+    white = Array([0.3127 / 0.3290, 1.0, 0.3583 / 0.3290])
+    shares = inverse(places) @ white
+    for k in range(3):
+        for row in range(3):
+            places[row, k] *= shares[k]
+    return adaptation() @ places
+
+
+def adaptation() -> Array[f64, 2]:
+    """What turns the XYZ of a colour under D65 into those under D50, the white of profiles."""
+    eyes = Array([[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.0389, -0.0685, 1.0296]])
+    before = eyes @ Array([0.3127 / 0.3290, 1.0, 0.3583 / 0.3290])
+    after = eyes @ Array([0.9642, 1.0, 0.8249])
+    scaled = eyes.copy()
+    for row in range(3):
+        for k in range(3):
+            scaled[row, k] *= after[row] / before[row]
+    return inverse(eyes) @ scaled
+
+
+def inverse(m: Array[f64, 2]) -> Array[f64, 2]:
+    """The matrix of 3 by 3 that takes back what `m` does. Endless numbers when nothing can."""
+    made = Array.zeros((3, 3), f64)
+    for row in range(3):
+        for k in range(3):
+            a, b, c, d = (k + 1) % 3, (k + 2) % 3, (row + 1) % 3, (row + 2) % 3
+            made[row, k] = m[a, c] * m[b, d] - m[a, d] * m[b, c]
+    size = m[0, 0] * made[0, 0] + m[0, 1] * made[1, 0] + m[0, 2] * made[2, 0]
+    return made / size
+
+
+def profile_bytes(name: str, primaries: Array[f64, 2], curve: Curve) -> Array[u8, 1]:
+    """The bytes of a profile of version 4 for a screen, `name` in ASCII, with these `primaries` and
+    `curve`."""
+    head = [
+        0, 0, 0x04400000, 0x6D6E7472, 0x52474220, 0x58595A20,  # for a screen, RGB, from XYZ
+        2026 << 16 | 1, 1 << 16, 0, 0x61637370, 0, 0, 0, 0, 0, 0, 0,  # the date, "acsp"
+        _whole(0.9642), _whole(1.0), _whole(0.8249), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]
+    texts = [name.copy(), "No rights reserved"]
+    bodies: list[list[int]] = []
+    for text in texts:
+        letters = [ord(text[k : k + 1]) for k in range(len(text))]
+        if len(letters) % 2 == 1:
+            letters.append(0)
+        body = [0x6D6C7563, 0, 1, 12, 0x656E5553, 2 * len(text), 28]  # "mluc", "enUS"
+        for k in range(0, len(letters), 2):
+            body.append(letters[k] << 16 | letters[k + 1])
+        bodies.append(body)
+    bodies.append([0x58595A20, 0, _whole(0.9642), _whole(1.0), _whole(0.8249)])
+    turned = adaptation()
+    chad = [0x73663332, 0]  # "sf32"
+    for row in range(3):
+        for k in range(3):
+            chad.append(_whole(turned[row, k]))
+    bodies.append(chad)
+    for k in range(3):
+        bodies.append([0x58595A20, 0] + [_whole(primaries[row, k]) for row in range(3)])
+    rising = [0x70617261, 0, 3 << 16]  # "para"
+    for number in [curve.power, curve.scale, curve.shift, curve.slope, curve.start]:
+        rising.append(_whole(number))
+    bodies.append(rising)
+    # Red, green and blue share the one curve, the last body.
+    names = [
+        0x64657363, 0x63707274, 0x77747074, 0x63686164, 0x7258595A, 0x6758595A, 0x6258595A,
+        0x72545243, 0x67545243, 0x62545243,
+    ]
+    table: list[int] = [len(names)]
+    at = 132 + 12 * len(names)
+    places: list[int] = []
+    for body in bodies:
+        places.append(at)
+        at += 4 * len(body)
+    for k in range(len(names)):
+        which = min(k, len(bodies) - 1)
+        table.append(names[k])
+        table.append(places[which])
+        table.append(4 * len(bodies[which]))
+    head[0] = at
+    made: Array[u8, 1] = Array.zeros(at, u8)
+    end = _put(made, 0, head)
+    end = _put(made, end, table)
+    for body in bodies:
+        end = _put(made, end, body)
+    return made
+
+
+def _whole(number: f64) -> int:
+    """`number` as a profile keeps it, with 16 bits after the point, below 0 from 2 ** 32 down."""
+    return round(number * 65536.0) & 0xFFFFFFFF
+
+
+def _put(data: InOut[Array[u8, 1]], at: int, words: list[int]) -> int:
+    """Writes `words`, 4 bytes each, from byte `at` on, and gives where they end."""
+    for k in range(len(words)):
+        for place in range(4):
+            data[at + 4 * k + place] = u8((words[k] >> (24 - 8 * place)) & 255)
+    return at + 4 * len(words)

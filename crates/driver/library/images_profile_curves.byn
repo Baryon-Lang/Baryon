@@ -1,0 +1,113 @@
+"""Internal file of `images.profiles` (roadmap 4.8.90): the curves of a colour profile, which say
+how much light a sample stands for. A program cannot import it.
+
+Source: ICC.1:2022 (International Color Consortium), 10.6 for `curv` and 10.18 for `para`.
+"""
+
+from math import isfinite
+
+
+class Curve(Struct):
+    """How much light, 0 to 1, a sample from 0 to 1 stands for, brighter for a larger one. Without a
+    table it is `(scale * x + shift) ** power + lift` from `start` on, and `slope * x + base` below.
+    """
+
+    table: Array[f64, 1]  # the light at steps as wide as each other, or empty
+    power: f64
+    scale: f64
+    shift: f64
+    slope: f64
+    start: f64
+    lift: f64
+    base: f64
+
+    def light(self, samples: Array[f64, 1]) -> Array[f64, 1]:
+        """The light of each of `samples`."""
+        if len(self.table) > 0:
+            return Array.interp(samples, _steps(len(self.table)), self.table)
+        made = Array.zeros(len(samples), f64)
+        for k in range(len(samples)):
+            x = samples[k]
+            if x >= self.start:
+                made[k] = max(self.scale * x + self.shift, 0.0) ** self.power + self.lift
+            else:
+                made[k] = self.slope * x + self.base
+        return made.clip(0.0, 1.0)
+
+    def samples(self, light: Array[f64, 1]) -> Array[f64, 1]:
+        """The sample, 0 to 1, that stands for each of `light`; the nearest there is for more or
+        less light than any."""
+        if len(self.table) > 0:
+            return Array.interp(light, self.table, _steps(len(self.table)))
+        at_start = max(self.scale * self.start + self.shift, 0.0) ** self.power + self.lift
+        made = Array.zeros(len(light), f64)
+        for k in range(len(light)):
+            y = light[k]
+            if y >= at_start:
+                root = max(y - self.lift, 0.0) ** (1.0 / self.power)
+                made[k] = max((root - self.shift) / self.scale, self.start)
+            elif self.slope > 0.0:
+                made[k] = min((y - self.base) / self.slope, self.start)
+            else:
+                made[k] = self.start
+        return made.clip(0.0, 1.0)
+
+
+def power_curve(power: f64) -> Curve:
+    """The curve `x ** power`."""
+    return Curve(Array.zeros(0, f64), power, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+
+def srgb_curve() -> Curve:
+    """The curve of sRGB (IEC 61966-2-1), which Display P3 has too."""
+    return Curve(
+        Array.zeros(0, f64), 2.4, 1.0 / 1.055, 0.055 / 1.055, 1.0 / 12.92, 0.04045, 0.0, 0.0
+    )
+
+
+def table_curve(table: Array[f64, 1]) -> Raises[Curve, ValueError]:
+    """The curve through the numbers of `table`, 0 to 1.
+
+    # Errors
+
+    `ValueError` when a number is less than the one before it: such a curve cannot be turned round.
+    """
+    for k in range(1, len(table)):
+        if table[k] < table[k - 1]:
+            raise ValueError("a curve of the colour profile falls")
+    if table[len(table) - 1] <= table[0]:
+        raise ValueError("a curve of the colour profile is flat")
+    return Curve(table.copy(), 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+
+def formula_curve(kind: int, numbers: list[f64]) -> Raises[Curve, ValueError]:
+    """The curve of the formula `kind`, 0 to 4, of ICC.1:2022, table 68, with its `numbers` g, a, b,
+    c, d, e and f, as many as it has.
+
+    # Errors
+
+    `ValueError` for numbers that make no rising curve.
+    """
+    g = numbers[0]
+    made = power_curve(g)
+    if kind > 0:
+        a, b = numbers[1], numbers[2]
+        if not (a > 0.0 and isfinite(b / a)):
+            raise ValueError("a curve of the colour profile does not rise")
+        made.scale, made.shift = a, b
+        made.start = -b / a
+    if kind == 2:
+        made.lift = numbers[3]
+        made.base = numbers[3]
+    if kind >= 3:
+        made.slope, made.start = numbers[3], numbers[4]
+    if kind == 4:
+        made.lift, made.base = numbers[5], numbers[6]
+    if not g > 0.0 or made.slope < 0.0:
+        raise ValueError("a curve of the colour profile does not rise")
+    return made
+
+
+def _steps(count: int) -> Array[f64, 1]:
+    """`count` numbers from 0 to 1, as far from each other."""
+    return Array.arange(count).astype(f64) / f64(max(count - 1, 1))

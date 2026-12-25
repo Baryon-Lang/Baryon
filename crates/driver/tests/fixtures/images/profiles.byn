@@ -1,0 +1,99 @@
+"""Compares `images.profiles` with Little CMS, by the files that `record_profiles.py` writes, and
+checks files, bytes that are damaged, and what is refused (roadmap 4.8.90)."""
+
+from random import default_rng
+
+from images import Image
+from images.layers import Layer, save_layers
+from images.profiles import Profile, profile_in
+
+
+def farthest(a: Array[u8, 3], b: Array[u8, 3]) -> int:
+    """The largest difference of a sample."""
+    return int(abs(a.astype(i32) - b.astype(i32)).max())
+
+
+def compared() -> Raises[None, OSError | ValueError]:
+    """Every profile, on the picture, both ways, in 8 and in 16 bits."""
+    held: Array[u8, 2] = Array.load("profiles.npy")
+    samples: Array[u8, 3] = Array.load("profiles_in.npy")
+    to_screen: Array[u8, 4] = Array.load("profiles_to.npy")
+    from_screen: Array[u8, 4] = Array.load("profiles_from.npy")
+    picture = Image.fromarray(samples)
+    deep = Image.fromarray(samples.astype(u16) * u16(257))
+    names = ""
+    far, off, plain = 0, 0, 0
+    for k in range(held.shape[0]):
+        profile = Profile.from_bytes(held[k, :].copy())
+        names += profile.name + ", " if k < 3 else ""
+        plain += 1 if profile.is_srgb else 0
+        shown = profile.to_srgb(picture).to_array(u8)
+        back = profile.from_srgb(picture).to_array(u8)
+        far = max(
+            far, farthest(shown, to_screen[k, :, :, :].copy()),
+            farthest(back, from_screen[k, :, :, :].copy()),
+        )
+        words = profile.to_srgb(deep).to_array(u16)
+        off = max(off, farthest((words // u16(257)).astype(u8), shown))
+    print(names, "far:", far, "16 bits:", off, "sRGB:", plain)
+
+
+def files() -> Raises[None, OSError | ValueError]:
+    """A profile through each kind of file, a long one too, which takes several pieces in JPEG."""
+    wide = Profile.display_p3()
+    long: Array[u8, 1] = Array.zeros(150000, u8)
+    long[: len(wide.data)] = wide.data
+    for k in range(4):
+        long[k] = u8((150000 >> (24 - 8 * k)) & 255)
+    picture = Image.new("RGB", (20, 10), "#ff8000")
+    grey = Image.new("LA", (20, 10), "#808080")
+    for data in [wide.data.copy(), long]:
+        picture.save("a.png", icc_profile=data)
+        picture.save("a.jpg", icc_profile=data)
+        picture.save("a.tif", icc_profile=data)
+        save_layers("a.xcf", [Layer(picture)], (20, 10), icc_profile=data)
+        for ending in ["png", "jpg", "tif", "xcf"]:
+            found = profile_in(f"a.{ending}")
+            if found is not None:
+                is_same = len(found.data) == len(data) and bool((found.data == data).all())
+                print(ending, found.name, len(found.data), is_same)
+    print(Image.open("a.png").to_array(u8)[0, 0, :], Image.open("a.jpg").size)
+    print(Image.open("a.tif").to_array(u8)[0, 0, :])
+    grey.save("a.png")
+    print(profile_in("a.png") is None)
+    for ending in ["bmp", "gif"]:
+        try:
+            picture.save(f"a.{ending}", icc_profile=wide.data)
+        except ValueError as error:
+            print(error)
+    for image in [grey, Image.new("RGB;F", (2, 2))]:
+        try:
+            wide.to_srgb(image)
+        except ValueError as error:
+            print(error)
+
+
+def damaged() -> Raises[None, ValueError]:
+    """Bytes changed at random never end the program."""
+    rng = default_rng(12)
+    dark = Array.zeros((2, 2, 3), u8)
+    fine, refused = 0, 0
+    whole = [Profile.display_p3().data.copy(), Profile.adobe_rgb().data.copy()]
+    for k in range(600):
+        data = whole[k % 2].copy()
+        for _ in range(1 + k % 5):
+            data[int(rng.integers(0, len(data)))] = u8(rng.integers(0, 256))
+        if k % 9 == 0:
+            data = data[: int(rng.integers(0, len(data)))].copy()
+        try:
+            Profile.from_bytes(data).to_srgb(Image.fromarray(dark))
+            fine += 1
+        except ValueError as error:
+            refused += 1
+    print("damaged:", fine + refused, fine > 100, refused > 100)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    compared()
+    files()
+    damaged()

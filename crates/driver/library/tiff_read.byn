@@ -257,6 +257,38 @@ def orientation_in(data: Array[u8, 1], page: int) -> Raises[int, OSError]:
     return orientation if 1 <= orientation <= 8 else 1
 
 
+def profile_in_tiff(data: Array[u8, 1], page: int) -> Raises[Array[u8, 1], OSError]:
+    """The colour profile of the page that starts at byte `page` of `data`; empty without one.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` when the page's tags are damaged.
+    """
+    layout, _ = _layout(data)
+    start, length = _place(data, page, layout, 34675)
+    return data[start : start + length].copy()
+
+
+def _place(
+    data: Array[u8, 1], page: int, layout: _Layout, tag: int
+) -> Raises[tuple[int, int], OSError]:
+    """Where the bytes that the page at byte `page` gives for `tag` start and how many there are, 0
+    and 0 without them, or when they are numbers of another kind."""
+    head, each, offset = (8, 20, 8) if layout.is_wide else (2, 12, 4)
+    for i in range(_entries(data, page, layout)):
+        at = page + head + each * i
+        kind = _number(data, at + 2, 2, layout.is_big)
+        if _number(data, at, 2, layout.is_big) == tag and (kind == 1 or kind == 7):
+            length = _number(data, at + 4, offset, layout.is_big)
+            place = at + 4 + offset
+            if length > offset:
+                place = _number(data, place, offset, layout.is_big)
+            if length > len(data) or place > len(data) - length:
+                raise bad_tiff(f"its tag {tag} is outside the file")
+            return (place, length)
+    return (0, 0)
+
+
 def _is_float(number_type: int, bits: int) -> Raises[bool, OSError]:
     """Whether samples of `number_type`, the tag SampleFormat, are floats, once they are checked to
     be of a type and a size, in `bits`, that is supported."""

@@ -1,0 +1,72 @@
+"""An `Editor` of a picture with a colour profile: what it shows, takes and saves (roadmap 4.8.90).
+"""
+
+from random import default_rng
+
+from images import Image
+from images.editing import Editor
+from images.layers import open_layers, save_layers
+from images.profiles import Profile, profile_in
+from images.selections import Selection
+
+
+def farthest(a: Array[u8, 3], b: Array[u8, 3]) -> int:
+    """The largest difference of a sample."""
+    return int(abs(a.astype(i32) - b.astype(i32)).max())
+
+
+def named(path: str) -> Raises[str, OSError | ValueError]:
+    """What the profile of a file calls itself."""
+    found = profile_in(path)
+    return "none" if found is None else found.name.copy()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wide = Profile.display_p3()
+    samples = default_rng(5).integers(0, 256, (40, 60, 3)).astype(u8)
+    photo = Image.fromarray(samples)
+    photo.save("wide.png", icc_profile=wide.data)
+    editor = Editor.open("wide.png")
+    seen = wide.to_srgb(photo).to_array(u8)
+    print("kept:", farthest(editor.flat, samples), "shown:", farthest(editor.shown, seen))
+    print(editor.is_simplified, editor.can_undo)
+
+    # A colour of the screen shows as itself, or as the nearest.
+    for color in ["#ff8000", "#12345678", "#ffffff"]:
+        ink = editor.ink(color)
+        editor.fill(ink, Selection.rectangle(editor.size, (0, 0, 9, 9)))
+        print(color, ink, [int(editor.shown[4, 4, k]) for k in range(3)])
+        editor.undo()
+    print("after undo:", farthest(editor.shown, seen))
+    clip = Image.new("RGBA", (3, 3), "#ff8000")
+    print(farthest(editor.to_screen(editor.from_screen(clip)).to_array(u8), clip.to_array(u8)))
+
+    # Files with room for the profile carry it, and the others get the colours of a screen.
+    for ending in ["png", "tif", "jpg", "xcf", "bmp"]:
+        editor.save(f"saved.{ending}")
+        again = Editor.open(f"saved.{ending}")
+        far = farthest(again.shown, editor.shown)
+        print(ending, named(f"saved.{ending}"), far if ending != "jpg" else -1, again.is_simplified)
+
+    # A plain picture stays as it is, and so does one whose profile is that of sRGB.
+    photo.save("plain.png", icc_profile=Profile.srgb().data)
+    editor = Editor.open("plain.png")
+    print("sRGB:", farthest(editor.shown, samples), editor.ink("#ff8000"))
+    editor.save("again.png")
+    print(named("again.png"))
+    editor = Editor.from_image(photo)
+    print("without:", editor.profile is None, farthest(editor.shown, samples))
+    editor.save("again.png")
+    print(named("again.png"))
+
+    # A profile that is not read, such as one for ink, is passed over, and the editor says so.
+    odd_data = wide.data.copy()
+    for k, letter in enumerate("CMYK".encode()):
+        odd_data[16 + k] = letter
+    photo.save("odd.png", icc_profile=odd_data)
+    try:
+        print(named("odd.png"))
+    except ValueError as error:
+        print(error)
+    odd = Editor.open("odd.png")
+    print(odd.is_simplified, odd.profile is None, farthest(odd.shown, samples))

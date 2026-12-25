@@ -281,6 +281,7 @@ mod images_layers;
 mod images_maths;
 mod images_paths;
 mod images_pillow;
+mod images_profiles;
 mod images_range;
 mod images_render;
 mod images_retouch;

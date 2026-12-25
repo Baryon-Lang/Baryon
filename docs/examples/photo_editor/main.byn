@@ -140,6 +140,13 @@ def color_at(picture: Array[u8, 3], column: int, row: int) -> str:
     return f"#{int(pixel[0]):02x}{int(pixel[1]):02x}{int(pixel[2]):02x}"
 
 
+def seen_at(editor: Editor, column: int, row: int) -> Raises[str, ValueError]:
+    """The colour that a screen shows of the picture there, without the line around what is
+    selected."""
+    pixel = Image.new("RGB", (1, 1), color_at(editor.flat, column, row))
+    return color_at(editor.to_screen(pixel).to_array(u8), 0, 0)
+
+
 def palette(width: int, height: int) -> Array[u8, 3]:
     """The colours to choose from: greys in the lowest quarter, and above it every hue from left to
     right, from pale to dark."""
@@ -238,7 +245,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 elif tool == Tool.SELECT:
                     selecting.begin(editor, began, event.shift, event.control or event.command)
                 elif tool == Tool.FILL:
-                    changed = filling.fill(editor, began, color)
+                    changed = filling.fill(editor, began, editor.ink(color))
                     last = None
                 elif tool == Tool.WRITE:
                     try:
@@ -266,10 +273,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             if tool == Tool.RETOUCH:
                 changed = retouch.pull(editor, last, tip, brush, lifted)
             elif tool == Tool.PAINT or tool == Tool.ERASE:
-                ink = color.copy() if tool == Tool.PAINT else "#00000000"
+                ink = editor.ink(color) if tool == Tool.PAINT else "#00000000"
                 changed = editor.paint(last, tip, brush, ink)
             elif tool == Tool.PICK:
-                color = color_at(editor.flat, int(tip[0]), int(tip[1]))
+                color = seen_at(editor, int(tip[0]), int(tip[1]))
             elif tool == Tool.MOVE or tool == Tool.WRITE:
                 right, down = round(tip[0] - began[0]), round(tip[1] - began[1])
                 changed = editor.move_layer((right - pulled[0], down - pulled[1]))
@@ -360,12 +367,12 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             else:
                 if is_cut:
                     changed = editor.fill("#00000000")
-                said = exchange.copy(ui, taken)
+                said = exchange.copy(ui, editor, taken)
         elif edit == 4 or shortcut == "v":
             said = exchange.paste(ui, editor)
             everything = True
         elif edit == 5 or edit == 6:
-            changed = editor.fill(color if edit == 5 else "#00000000")
+            changed = editor.fill(editor.ink(color) if edit == 5 else "#00000000")
         elif edit >= 7:
             reshape(editor, edit - 7)
             everything = True
