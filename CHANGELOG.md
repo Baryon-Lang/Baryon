@@ -354,6 +354,8 @@ each may carry new features as well as fixes.
 - `decode_aperture_flags`, `decode_segmentation_flags` and `decode_psf_flags` take
   `return_bit_values=True`, which gives the bits as numbers, and `ApertureStats` has `copy()` and
   `properties` ([statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.82).
+- [`image.rounded_rectangle`](docs/reference/images.md#drawing), with Pillow's arguments and pixels
+  (roadmap 4.8.72).
 
 ## 1.0.0: programs that keep building
 
