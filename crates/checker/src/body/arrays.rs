@@ -353,6 +353,9 @@ impl<'db> Body<'db> {
             }
             _ => return None,
         };
+        if let Some(refused) = self.dated_method_refused(node, name, (base, element), arguments) {
+            return Some(refused);
+        }
         let is_array = matches!(base.kind(self.db), TypeKind::Array { .. });
         if is_array
             && let Some(found) = self.array_only_method(node, name, (base, element), arguments)
