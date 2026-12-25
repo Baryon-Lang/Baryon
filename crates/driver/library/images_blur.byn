@@ -17,6 +17,7 @@ from.
 from math import ceil, cos, floor, radians, sin
 
 from images_gauss import blurred_fine_light
+from images_tables import Tables
 
 
 class Border(Enum):
@@ -51,23 +52,81 @@ def motion_blurred(picture: Array[f64, 3], length: f64, angle: f64) -> Array[f64
     """Linear Motion Blur: the mean along a line of `length` pixels through each one, `angle`
     degrees from the horizontal, clockwise as seen on the screen. Past the edges it is clear, so
     the edges fade. The cost grows with the length: one bilinear sample for each pixel of it."""
+    rows, columns = picture.shape[0], picture.shape[1]
     source = weighed(picture)
-    result = Array.zeros((picture.shape[0], picture.shape[1], 4), f64)
+    result = Array.zeros((rows, columns, 4), f64)
     count = int(ceil(length)) + 1
     along, aside = cos(radians(angle)), sin(radians(angle))
-    for row in prange(picture.shape[0]):
-        for column in range(picture.shape[1]):
+    for row in prange(rows):
+        for column in range(columns):
+            red, green, blue, alpha = 0.0, 0.0, 0.0, 0.0
             for step in range(count):
                 place = length * (step / max(1, count - 1) - 0.5)
                 y, x = row + place * aside, column + place * along
                 top, left = int(floor(y)), int(floor(x))
+                if top < -1 or top >= rows or left < -1 or left >= columns:
+                    continue
                 for corner in range(4):
                     i, j = top + corner // 2, left + corner % 2
-                    if 0 <= i < picture.shape[0] and 0 <= j < picture.shape[1]:
+                    if 0 <= i < rows and 0 <= j < columns:
                         share = (1.0 - abs(y - i)) * (1.0 - abs(x - j)) / count
-                        for channel in range(4):
-                            result[row, column, channel] += share * source[i, j, channel]
+                        red += share * source[i, j, 0]
+                        green += share * source[i, j, 1]
+                        blue += share * source[i, j, 2]
+                        alpha += share * source[i, j, 3]
+            result[row, column, 0], result[row, column, 1] = red, green
+            result[row, column, 2], result[row, column, 3] = blue, alpha
     return unweighed(result)
+
+
+def motion_weights(length: f64, angle: f64) -> Array[f64, 2]:
+    """How much each neighbour of a pixel counts in `motion_blurred`, with the pixel in the
+    middle, for a `length` of up to some hundred pixels."""
+    count = int(ceil(length)) + 1
+    along, aside = cos(radians(angle)), sin(radians(angle))
+    reach = int(ceil(0.5 * length)) + 1
+    weights = Array.zeros((2 * reach + 1, 2 * reach + 1), f64)
+    for step in range(count):
+        place = length * (step / max(1, count - 1) - 0.5)
+        y, x = place * aside, place * along
+        top, left = int(floor(y)), int(floor(x))
+        for corner in range(4):
+            i, j = top + corner // 2, left + corner % 2
+            share = (1.0 - abs(y - i)) * (1.0 - abs(x - j)) / count
+            # At the far ends a corner that does not count can lie outside.
+            if share > 0.0:
+                weights[reach + i, reach + j] += share
+    return weights
+
+
+def motion_pixel(
+    samples: Array[u8, 3], tables: Tables, line: tuple[f64, f64], row: int, column: int
+) -> tuple[f64, f64, f64, f64]:
+    """The pixel at `row` and `column` of `motion_blurred`, to the last digit, for 8-bit `samples`
+    with no clear pixels. `line` is the length and the angle."""
+    rows, columns, channels = samples.shape
+    step_green, step_blue = (1, 2) if channels >= 3 else (0, 0)
+    length, angle = line
+    count = int(ceil(length)) + 1
+    along, aside = cos(radians(angle)), sin(radians(angle))
+    red, green, blue, alpha = 0.0, 0.0, 0.0, 0.0
+    for step in range(count):
+        place = length * (step / max(1, count - 1) - 0.5)
+        y, x = row + place * aside, column + place * along
+        top, left = int(floor(y)), int(floor(x))
+        if top < -1 or top >= rows or left < -1 or left >= columns:
+            continue
+        for corner in range(4):
+            i, j = top + corner // 2, left + corner % 2
+            if 0 <= i < rows and 0 <= j < columns:
+                share = (1.0 - abs(y - i)) * (1.0 - abs(x - j)) / count
+                red += share * tables.light[int(samples[i, j, 0])]
+                green += share * tables.light[int(samples[i, j, step_green])]
+                blue += share * tables.light[int(samples[i, j, step_blue])]
+                alpha += share
+    if alpha > 0.0:
+        return red / alpha, green / alpha, blue / alpha, alpha
+    return 0.0, 0.0, 0.0, 0.0
 
 
 def convolved(

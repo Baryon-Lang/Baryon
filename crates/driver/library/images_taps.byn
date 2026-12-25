@@ -1,0 +1,165 @@
+"""Internal file of the image library (roadmap 4.8.104): weighed means of the light around each
+pixel of an 8-bit picture, for the blurs whose weights are the same at every pixel. A program cannot
+import this file.
+
+Such a blur has an exact way to work out one pixel, in 64 bits. Here the means are sums in 32 bits,
+four or more of them in one step of the processor, and a sum of numbers that are not negative is off
+by no more than its count of steps times the rounding of one. The light of a sample has room for
+thousands of such errors. So nearly every sample is certain, and where the error could tip it to
+the next one, the pixel is worked out the exact way. That is also done for the pixels whose
+neighbours are not all in the picture. So the results are those of the exact way, every one.
+"""
+
+from images_tables import Tables, byte_for_number, store_byte
+
+# The rows that are worked on together, so that their light is looked up about once. A small picture
+# has fewer, to have some for each core.
+_MOST_HIGH: Final = 64
+_LEAST_HIGH: Final = 8
+_STRETCH: Final = 1024  # samples of a row that are summed together, which fast memory holds
+_ROUNDING: Final = 6.0e-8  # the most that one step in 32 bits is off, as a share
+_ELSE: Final = 1.0e-11  # and room for the rounding of the exact way itself
+
+
+class Taps(Struct):
+    """The neighbours of a pixel that count for it."""
+
+    rows: Array[int, 1]  # how far below the pixel each one is
+    columns: Array[int, 1]  # and how far to the right
+    weights: Array[f32, 1]  # above 0, and 1 all together
+    down: int  # how many rows they go up and down at most
+    across: int  # and how many columns to the left and right
+
+
+def taps_of(weights: Array[f64, 2]) -> Taps:
+    """The taps for `weights`, none of them below 0, of odd sides with the pixel in the middle."""
+    rows, columns = Array.zeros(weights.size, int), Array.zeros(weights.size, int)
+    kept = Array.zeros(weights.size, f32)
+    total = weights.sum()
+    count, down, across = 0, 0, 0
+    for i in range(weights.shape[0]):
+        for j in range(weights.shape[1]):
+            if weights[i, j] <= 0.0:
+                continue
+            rows[count], columns[count] = i - weights.shape[0] // 2, j - weights.shape[1] // 2
+            kept[count] = f32(weights[i, j] / total)
+            down, across = max(down, abs(rows[count])), max(across, abs(columns[count]))
+            count += 1
+    return Taps(rows[:count].copy(), columns[:count].copy(), kept[:count].copy(), down, across)
+
+
+def is_opaque(samples: Array[u8, 3]) -> bool:
+    """Whether no pixel of `samples` is clear, not even in part."""
+    rows, columns, channels = samples.shape
+    if channels % 2 == 1:
+        return True
+    for row in range(rows):
+        clear = 0
+        for column in range(columns):
+            clear += 1 if samples[row, column, channels - 1] != u8(255) else 0
+        if clear > 0:
+            return False
+    return True
+
+
+def averaged[S](
+    samples: Array[u8, 3], taps: Taps, tables: Tables, settings: S,
+    exact: Callable[[Array[u8, 3], Tables, S, int, int], tuple[f64, f64, f64, f64]],
+) -> Array[u8, 3]:
+    """`samples`, rows by columns by channels, with the light of each pixel replaced by the mean of
+    those at `taps`. `exact` gives the red, green, blue and alpha of the pixel at a row and column,
+    as light not multiplied by the alpha, for which the taps give all but the last digits. `tables`
+    are those of `byte_tables`. No pixel may be clear, as `is_opaque` says. The more
+    taps there are, the more often the exact way is asked: with 11,000 for one sample in 60."""
+    rows, columns, channels = samples.shape
+    wide = columns * channels
+    together = max(_LEAST_HIGH, min(rows // 16, _MOST_HIGH))
+    bands = Array.zeros(((rows + together - 1) // together, together, wide), u8)
+    first, last = taps.across * channels, wide - taps.across * channels
+    offsets = taps.columns * channels
+    # `_add_up` adds four taps to a sum in one step. The rest is for what comes before and after.
+    share = _ROUNDING * (len(taps.weights) // 4 + 12)
+    lights = tables.light.astype(f32)
+    for band in prange(len(bands)):
+        top = band * together
+        high = min(together, rows - top)
+        light = Array.zeros((high + 2 * taps.down, wide), f32)
+        for i in range(len(light)):
+            row = top + i - taps.down
+            if 0 <= row < rows:
+                for column in range(columns):
+                    for channel in range(channels):
+                        sample = int(samples[row, column, channel])
+                        light[i, column * channels + channel] = lights[sample]
+        for i in range(high):
+            row = top + i
+            is_inside = taps.down <= row < rows - taps.down
+            if is_inside:
+                for start in range(first, last, _STRETCH):
+                    sums = Array.zeros(min(_STRETCH, last - start), f32)
+                    _add_up(light, taps, offsets, i + taps.down, start, sums)
+                    for x in range(len(sums)):
+                        mean = f64(sums[x])
+                        doubt = share * mean + _ELSE
+                        low = store_byte(mean - doubt, tables)
+                        if low == store_byte(mean + doubt, tables):
+                            bands[band, i, start + x] = low
+                        else:
+                            place = start + x
+                            column, channel = place // channels, place % channels
+                            pixel = exact(samples, tables, settings, row, column)
+                            bands[band, i, place] = _sample_of(pixel, channels, channel, tables)
+            for column in range(columns):
+                if is_inside and taps.across <= column < columns - taps.across:
+                    continue
+                pixel = exact(samples, tables, settings, row, column)
+                for channel in range(channels):
+                    place = column * channels + channel
+                    bands[band, i, place] = _sample_of(pixel, channels, channel, tables)
+    out = samples.copy()
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                out[row, column, channel] = bands[
+                    row // together, row % together, column * channels + channel
+                ]
+    return out
+
+
+def _add_up(
+    light: Array[f32, 2], taps: Taps, offsets: Array[int, 1], row: int, start: int,
+    sums: InOut[Array[f32, 1]],
+) -> None:
+    """Adds to `sums` the weighed `light` at the `taps` of the samples of `row` from `start` on.
+    `offsets` are the columns of the taps, in samples."""
+    count, size = len(offsets), len(sums)
+    # `averaged` asks only for samples whose taps are all in the picture.
+    with unsafe:
+        for at in range(0, count - 3, 4):
+            a, b = row + taps.rows[at], row + taps.rows[at + 1]
+            c, d = row + taps.rows[at + 2], row + taps.rows[at + 3]
+            e, f = start + offsets[at], start + offsets[at + 1]
+            g, h = start + offsets[at + 2], start + offsets[at + 3]
+            p, q, r, s = (
+                taps.weights[at], taps.weights[at + 1], taps.weights[at + 2], taps.weights[at + 3]
+            )
+            for x in range(size):
+                first = p * light.unchecked[a, e + x] + q * light.unchecked[b, f + x]
+                second = r * light.unchecked[c, g + x] + s * light.unchecked[d, h + x]
+                sums.unchecked[x] += first + second
+        for at in range(count // 4 * 4, count):
+            a, e, p = row + taps.rows[at], start + offsets[at], taps.weights[at]
+            for x in range(size):
+                sums.unchecked[x] += p * light.unchecked[a, e + x]
+
+
+def _sample_of(
+    pixel: tuple[f64, f64, f64, f64], channels: int, channel: int, tables: Tables
+) -> u8:
+    """The sample of one channel of an exact `pixel`. In a grey picture all three colours are the
+    same."""
+    if channels % 2 == 0 and channel == channels - 1:
+        return byte_for_number(pixel[3], tables)
+    if channel == 0:
+        return store_byte(pixel[0], tables)
+    return store_byte(pixel[1] if channel == 1 else pixel[2], tables)

@@ -348,6 +348,52 @@ fn ranks_by_bits_are_those_of_sorting() -> io::Result<()> {
     Ok(())
 }
 
+/// The motion and lens blurs of pictures of 8 bits, added up in 32 bits, give the samples of the
+/// sums in 64.
+#[test]
+fn sums_of_taps_change_no_sample() -> io::Result<()> {
+    let found = printed_beside(
+        "images-taps",
+        include_str!("../fixtures/images/taps.byn"),
+        &[
+            (
+                "images_blur.byn",
+                include_str!("../../library/images_blur.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_gauss.byn",
+                include_str!("../../library/images_gauss.byn"),
+            ),
+            (
+                "images_lens.byn",
+                include_str!("../../library/images_lens.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_taps.byn",
+                include_str!("../../library/images_taps.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        "17071 samples, 4 pictures opaque, with one clearer pixel False\nmotion 0\nlens 0\n"
+    );
+    Ok(())
+}
+
 /// The filters that follow published rules or our own, not GIMP's, give what those rules say.
 #[test]
 fn own_rules_give_the_numbers_worked_out() -> io::Result<()> {

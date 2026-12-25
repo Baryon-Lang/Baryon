@@ -1,0 +1,77 @@
+"""The motion and lens blurs that `images_taps` adds up in 32 bits, against the exact ways in 64:
+every sample has to be the same.
+"""
+
+from images_blur import motion_blurred, motion_pixel, motion_weights
+from images_lens import lens_blurred, lens_pixel, lens_weights
+from images_tables import byte_tables, store_byte, to_byte
+from images_taps import averaged, is_opaque, taps_of
+
+
+def drawn(rows: int, columns: int, channels: int) -> Array[u8, 3]:
+    """A picture without clear pixels: noise, steps and two values that take turns."""
+    samples = Array.zeros((rows, columns, channels), u8)
+    state = rows * 1000 + columns
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                value = (state >> 16) % 256 if row < rows // 3 else row * 3 + column // 8 * channel
+                if row > 2 * rows // 3:
+                    value = (row + column) % 2 * 255
+                samples[row, column, channel] = u8(value % 256)
+            if channels % 2 == 0:
+                samples[row, column, channels - 1] = u8(255)
+    return samples
+
+
+def lit(samples: Array[u8, 3]) -> Array[f64, 3]:
+    """`samples` as red, green, blue and alpha, in light."""
+    rows, columns, channels = samples.shape
+    light = byte_tables().light
+    step = 1 if channels >= 3 else 0
+    result = Array.ones((rows, columns, 4), f64)
+    for row in range(rows):
+        for column in range(columns):
+            for k in range(3):
+                result[row, column, k] = light[int(samples[row, column, k * step])]
+    return result
+
+
+def apart(fast: Array[u8, 3], light: Array[f64, 3]) -> int:
+    """How many samples of `fast` are not those of `light`."""
+    tables = byte_tables()
+    rows, columns, channels = fast.shape
+    count = 0
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                if channels % 2 == 0 and channel == channels - 1:
+                    right = to_byte(255.0 * light[row, column, 3])
+                else:
+                    right = store_byte(light[row, column, channel], tables)
+                count += int(fast[row, column, channel] != right)
+    return count
+
+
+def main() -> None:
+    """Prints how many samples differ, over all pictures, for each blur."""
+    tables = byte_tables()
+    in_motion, in_lens, seen, opaque = 0, 0, 0, 0
+    for rows, columns, channels in [(1, 1, 1), (9, 30, 2), (70, 41, 3), (33, 60, 4)]:
+        samples = drawn(rows, columns, channels)
+        seen += samples.size
+        opaque += int(is_opaque(samples))
+        light = lit(samples)
+        for line in [(0.0, 0.0), (1.0, 0.0), (10.0, 30.0), (7.3, -100.0), (20.0, 90.0)]:
+            taps = taps_of(motion_weights(line[0], line[1]))
+            fast = averaged(samples, taps, tables, line, motion_pixel)
+            in_motion += apart(fast, motion_blurred(light, line[0], line[1]))
+        for radius in [0.0, 0.5, 1.0, 3.7, 8.0]:
+            fast = averaged(samples, taps_of(lens_weights(radius)), tables, radius, lens_pixel)
+            in_lens += apart(fast, lens_blurred(light, radius, 0.0, 0.0, 1.0))
+    glass = drawn(5, 7, 4)
+    glass[4, 6, 3] = u8(254)
+    print(seen, "samples,", opaque, "pictures opaque, with one clearer pixel", is_opaque(glass))
+    print("motion", in_motion)
+    print("lens", in_lens)

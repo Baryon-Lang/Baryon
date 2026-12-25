@@ -31,6 +31,10 @@ each may carry new features as well as fixes.
   as before. On one core a picture of 24 million pixels takes 0.20 s in `by_color` where it took 9.7
   and 0.32 s in `region` where it took 11 ([Cost](docs/reference/image-selections.md#cost), roadmap
   4.8.103).
+- **`motion_blur` and `lens_blur`** of 8-bit pictures without clear pixels, with the same samples as
+  before. On one core a picture of 24 million pixels takes 0.7 s in `motion_blur` with a length of
+  20 where it took 18, and 1.4 s in `lens_blur` with a radius of 8 where it took 19, with a small
+  part of the memory ([Cost](docs/reference/image-blurs.md#cost), roadmap 4.8.104).
 
 ### What may need a change in your program
 
