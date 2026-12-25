@@ -15,7 +15,9 @@ Internal to the standard library: `astrobaryon.modeling.models` re-exports the p
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon_models_coefficients import Terms1D, terms_1d
+from astrobaryon_models_coefficients import (
+    Terms1D, give_1d, hold_coefficients, named_coefficients,
+)
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
@@ -53,8 +55,8 @@ class Polynomial1D(Struct, Linear1DModel):
         c8: f64 | None = None, c9: f64 | None = None, fixed: dict[str, bool] | None = None,
         bounds: Bounds | None = None,
     ):
-        """A polynomial of `degree` with every coefficient 0 unless `coefficients`
-        gives them from `c0` or the names do, and `AstroPy`'s domain and window (-1, 1) unless given.
+        """A polynomial of `degree` with every coefficient 0 unless `coefficients` gives them from
+        `c0` or the names do, and `AstroPy`'s domain and window (-1, 1) unless given.
 
         Stops the program with `AstroPy`'s message for a negative degree, and for a list of
         coefficients of another length than `degree + 1`."""
@@ -62,11 +64,19 @@ class Polynomial1D(Struct, Linear1DModel):
         self.degree = degree
         self.domain = (-1.0, 1.0) if domain is None else domain
         self.window = (-1.0, 1.0) if window is None else window
-        self.terms = terms_1d(
-            "Polynomial1D", coefficient_names(degree), coefficients,
-            [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9],
-            fixed, bounds,
-        )
+        self.terms = Terms1D(named_coefficients(coefficient_names(degree), coefficients))
+        if fixed is not None or bounds is not None:
+            hold_coefficients(self.terms.coefficients, "Polynomial1D", fixed, bounds)
+        if (
+            c0 is not None or c1 is not None or c2 is not None or c3 is not None or
+            c4 is not None or c5 is not None or c6 is not None or c7 is not None or
+            c8 is not None or c9 is not None
+        ):
+            give_1d(
+                self.terms.coefficients, "Polynomial1D",
+                [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9],
+                coefficients is None,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -217,9 +227,8 @@ class Chebyshev1D(Struct, Linear1DModel):
         c8: f64 | None = None, c9: f64 | None = None, fixed: dict[str, bool] | None = None,
         bounds: Bounds | None = None,
     ):
-        """A Chebyshev series of `degree` with every coefficient 0 unless
-        `coefficients` gives them from `c0` or the names do, no domain unless given, and window (-1, 1) unless
-        given.
+        """A Chebyshev series of `degree` with every coefficient 0 unless `coefficients` gives them
+        from `c0` or the names do, no domain unless given, and window (-1, 1) unless given.
 
         Stops the program with `AstroPy`'s message for a negative degree, and for a list of
         coefficients of another length than `degree + 1`."""
@@ -227,11 +236,19 @@ class Chebyshev1D(Struct, Linear1DModel):
         self.degree = degree
         self.domain = domain
         self.window = (-1.0, 1.0) if window is None else window
-        self.terms = terms_1d(
-            "Chebyshev1D", coefficient_names(degree), coefficients,
-            [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9],
-            fixed, bounds,
-        )
+        self.terms = Terms1D(named_coefficients(coefficient_names(degree), coefficients))
+        if fixed is not None or bounds is not None:
+            hold_coefficients(self.terms.coefficients, "Chebyshev1D", fixed, bounds)
+        if (
+            c0 is not None or c1 is not None or c2 is not None or c3 is not None or
+            c4 is not None or c5 is not None or c6 is not None or c7 is not None or
+            c8 is not None or c9 is not None
+        ):
+            give_1d(
+                self.terms.coefficients, "Chebyshev1D",
+                [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9],
+                coefficients is None,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

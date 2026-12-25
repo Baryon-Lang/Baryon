@@ -13,7 +13,7 @@ from math import exp, log
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
-from astrobaryon_models_parameter import Bounds, Parameter, check_held, held
+from astrobaryon_models_parameter import Bounds, Parameter, check_held
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -40,10 +40,12 @@ class Exponential1D(Struct, Fittable1DModel):
         """An exponential with `AstroPy`'s defaults: 1 at 0, `tau` 1. Stops the program with
         `AstroPy`'s message for a `tau` of 0."""
         assert tau != 0.0, "0 is not an allowed value for tau"
-        self.amplitude = held("amplitude", amplitude, fixed, bounds)
-        self.tau = held("tau", tau, fixed, bounds)
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.tau = Parameter("tau", tau)
         if fixed is not None or bounds is not None:
             check_held("Exponential1D", ["amplitude", "tau"], fixed, bounds)
+            self.amplitude._hold(fixed, bounds)
+            self.tau._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -168,10 +170,12 @@ class Logarithmic1D(Struct, Fittable1DModel):
         """A logarithm with `AstroPy`'s defaults: rise 1, 0 at 1. Stops the program with `AstroPy`'s
         message for a `tau` of 0."""
         assert tau != 0.0, "0 is not an allowed value for tau"
-        self.amplitude = held("amplitude", amplitude, fixed, bounds)
-        self.tau = held("tau", tau, fixed, bounds)
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.tau = Parameter("tau", tau)
         if fixed is not None or bounds is not None:
             check_held("Logarithmic1D", ["amplitude", "tau"], fixed, bounds)
+            self.amplitude._hold(fixed, bounds)
+            self.tau._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -292,9 +296,10 @@ class RedshiftScaleFactor(Struct, Fittable1DModel):
         self, z: f64 = 0.0, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A redshift of 0, `AstroPy`'s default, unless `z` is given."""
-        self.z = held("z", z, fixed, bounds)
+        self.z = Parameter("z", z)
         if fixed is not None or bounds is not None:
             check_held("RedshiftScaleFactor", ["z"], fixed, bounds)
+            self.z._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

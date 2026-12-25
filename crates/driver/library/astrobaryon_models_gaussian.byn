@@ -16,7 +16,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable1DModel, Scaled2DModel, copied, holding
 from astrobaryon_models_parameter import (
-    FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Bounds, Parameter, check_held, held,
+    FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Bounds, Parameter, check_held,
 )
 from astrobaryon_models_text import text_1d, text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
@@ -46,11 +46,14 @@ class Gaussian1D(Struct, Fittable1DModel):
         fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A Gaussian with `AstroPy`'s defaults: height 1 at 0, standard deviation 1."""
-        self.amplitude = held("amplitude", amplitude, fixed, bounds)
-        self.mean = held("mean", mean, fixed, bounds)
-        self.stddev = held("stddev", stddev, fixed, bounds, min=FLOAT_EPSILON)
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.mean = Parameter("mean", mean)
+        self.stddev = Parameter("stddev", stddev, min=FLOAT_EPSILON)
         if fixed is not None or bounds is not None:
             check_held("Gaussian1D", ["amplitude", "mean", "stddev"], fixed, bounds)
+            self.amplitude._hold(fixed, bounds)
+            self.mean._hold(fixed, bounds)
+            self.stddev._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -203,17 +206,23 @@ class Gaussian2D(Struct, Scaled2DModel):
         bounds: Bounds | None = None,
     ):
         """A Gaussian with `AstroPy`'s defaults: height 1 at the origin, round, width 1."""
-        self.amplitude = held("amplitude", amplitude, fixed, bounds)
-        self.x_mean = held("x_mean", x_mean, fixed, bounds)
-        self.y_mean = held("y_mean", y_mean, fixed, bounds)
-        self.x_stddev = held("x_stddev", x_stddev, fixed, bounds, min=FLOAT_EPSILON)
-        self.y_stddev = held("y_stddev", y_stddev, fixed, bounds, min=FLOAT_EPSILON)
-        self.theta = held("theta", theta, fixed, bounds)
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_mean = Parameter("x_mean", x_mean)
+        self.y_mean = Parameter("y_mean", y_mean)
+        self.x_stddev = Parameter("x_stddev", x_stddev, min=FLOAT_EPSILON)
+        self.y_stddev = Parameter("y_stddev", y_stddev, min=FLOAT_EPSILON)
+        self.theta = Parameter("theta", theta)
         if fixed is not None or bounds is not None:
             check_held(
                 "Gaussian2D", ["amplitude", "x_mean", "y_mean", "x_stddev", "y_stddev", "theta"],
                 fixed, bounds,
             )
+            self.amplitude._hold(fixed, bounds)
+            self.x_mean._hold(fixed, bounds)
+            self.y_mean._hold(fixed, bounds)
+            self.x_stddev._hold(fixed, bounds)
+            self.y_stddev._hold(fixed, bounds)
+            self.theta._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

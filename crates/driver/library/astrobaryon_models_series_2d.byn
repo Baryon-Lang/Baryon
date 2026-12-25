@@ -11,7 +11,9 @@ Internal to the standard library: `astrobaryon.modeling.models` re-exports the p
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
-from astrobaryon_models_coefficients import Terms2D, terms_2d
+from astrobaryon_models_coefficients import (
+    Terms2D, give_2d, hold_coefficients, named_coefficients,
+)
 from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
@@ -59,8 +61,8 @@ class Chebyshev2D(Struct, Linear2DModel):
         c3_3: f64 | None = None, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A series of degrees `x_degree` and `y_degree` with every coefficient 0 unless
-        `coefficients` gives them in the order of `param_names` or the names do, no domains unless given, and
-        windows (-1, 1) unless given, in `AstroPy`'s order of arguments.
+        `coefficients` gives them in the order of `param_names` or the names do, no domains unless
+        given, and windows (-1, 1) unless given, in `AstroPy`'s order of arguments.
 
         Stops the program with `AstroPy`'s message for a negative degree, and for a list of
         coefficients of another length than `param_names`."""
@@ -71,12 +73,21 @@ class Chebyshev2D(Struct, Linear2DModel):
         self.x_window = (-1.0, 1.0) if x_window is None else x_window
         self.y_domain = y_domain
         self.y_window = (-1.0, 1.0) if y_window is None else y_window
-        self.terms = terms_2d(
-            "Chebyshev2D", _series_names(x_degree, y_degree), coefficients,
-            [c0_0, c1_0, c2_0, c3_0, c0_1, c1_1, c2_1, c3_1, c0_2, c1_2, c2_2, c3_2, c0_3, c1_3,
-            c2_3, c3_3],
-            fixed, bounds,
-        )
+        self.terms = Terms2D(named_coefficients(_series_names(x_degree, y_degree), coefficients))
+        if fixed is not None or bounds is not None:
+            hold_coefficients(self.terms.coefficients, "Chebyshev2D", fixed, bounds)
+        if (
+            c0_0 is not None or c1_0 is not None or c2_0 is not None or c3_0 is not None or
+            c0_1 is not None or c1_1 is not None or c2_1 is not None or c3_1 is not None or
+            c0_2 is not None or c1_2 is not None or c2_2 is not None or c3_2 is not None or
+            c0_3 is not None or c1_3 is not None or c2_3 is not None or c3_3 is not None
+        ):
+            give_2d(
+                self.terms.coefficients, "Chebyshev2D",
+                [c0_0, c1_0, c2_0, c3_0, c0_1, c1_1, c2_1, c3_1, c0_2, c1_2, c2_2, c3_2, c0_3,
+                c1_3, c2_3, c3_3],
+                coefficients is None,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -253,8 +264,8 @@ class Legendre2D(Struct, Linear2DModel):
         c3_3: f64 | None = None, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A series of degrees `x_degree` and `y_degree` with every coefficient 0 unless
-        `coefficients` gives them in the order of `param_names` or the names do, no domains unless given, and
-        windows (-1, 1) unless given, in `AstroPy`'s order of arguments.
+        `coefficients` gives them in the order of `param_names` or the names do, no domains unless
+        given, and windows (-1, 1) unless given, in `AstroPy`'s order of arguments.
 
         Stops the program with `AstroPy`'s message for a negative degree, and for a list of
         coefficients of another length than `param_names`."""
@@ -265,12 +276,21 @@ class Legendre2D(Struct, Linear2DModel):
         self.x_window = (-1.0, 1.0) if x_window is None else x_window
         self.y_domain = y_domain
         self.y_window = (-1.0, 1.0) if y_window is None else y_window
-        self.terms = terms_2d(
-            "Legendre2D", _series_names(x_degree, y_degree), coefficients,
-            [c0_0, c1_0, c2_0, c3_0, c0_1, c1_1, c2_1, c3_1, c0_2, c1_2, c2_2, c3_2, c0_3, c1_3,
-            c2_3, c3_3],
-            fixed, bounds,
-        )
+        self.terms = Terms2D(named_coefficients(_series_names(x_degree, y_degree), coefficients))
+        if fixed is not None or bounds is not None:
+            hold_coefficients(self.terms.coefficients, "Legendre2D", fixed, bounds)
+        if (
+            c0_0 is not None or c1_0 is not None or c2_0 is not None or c3_0 is not None or
+            c0_1 is not None or c1_1 is not None or c2_1 is not None or c3_1 is not None or
+            c0_2 is not None or c1_2 is not None or c2_2 is not None or c3_2 is not None or
+            c0_3 is not None or c1_3 is not None or c2_3 is not None or c3_3 is not None
+        ):
+            give_2d(
+                self.terms.coefficients, "Legendre2D",
+                [c0_0, c1_0, c2_0, c3_0, c0_1, c1_1, c2_1, c3_1, c0_2, c1_2, c2_2, c3_2, c0_3,
+                c1_3, c2_3, c3_3],
+                coefficients is None,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

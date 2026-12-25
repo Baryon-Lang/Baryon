@@ -13,7 +13,7 @@ from math import log, pow
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
-from astrobaryon_models_parameter import Bounds, Parameter, check_held, held
+from astrobaryon_models_parameter import Bounds, Parameter, check_held
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -39,11 +39,14 @@ class PowerLaw1D(Struct, Fittable1DModel):
         fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A power law with `AstroPy`'s defaults: 1 at 1, index 1."""
-        self.amplitude = held("amplitude", amplitude, fixed, bounds)
-        self.x_0 = held("x_0", x_0, fixed, bounds)
-        self.alpha = held("alpha", alpha, fixed, bounds)
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.alpha = Parameter("alpha", alpha)
         if fixed is not None or bounds is not None:
             check_held("PowerLaw1D", ["amplitude", "x_0", "alpha"], fixed, bounds)
+            self.amplitude._hold(fixed, bounds)
+            self.x_0._hold(fixed, bounds)
+            self.alpha._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -170,15 +173,19 @@ class BrokenPowerLaw1D(Struct, Fittable1DModel):
         fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A broken power law with `AstroPy`'s defaults: 1 at a break at 1, both indexes 1."""
-        self.amplitude = held("amplitude", amplitude, fixed, bounds)
-        self.x_break = held("x_break", x_break, fixed, bounds)
-        self.alpha_1 = held("alpha_1", alpha_1, fixed, bounds)
-        self.alpha_2 = held("alpha_2", alpha_2, fixed, bounds)
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_break = Parameter("x_break", x_break)
+        self.alpha_1 = Parameter("alpha_1", alpha_1)
+        self.alpha_2 = Parameter("alpha_2", alpha_2)
         if fixed is not None or bounds is not None:
             check_held(
                 "BrokenPowerLaw1D", ["amplitude", "x_break", "alpha_1", "alpha_2"],
                 fixed, bounds,
             )
+            self.amplitude._hold(fixed, bounds)
+            self.x_break._hold(fixed, bounds)
+            self.alpha_1._hold(fixed, bounds)
+            self.alpha_2._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

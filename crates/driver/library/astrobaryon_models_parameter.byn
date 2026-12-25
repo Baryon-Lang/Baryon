@@ -70,19 +70,16 @@ class Parameter(Struct):
         """The lower and upper bounds, as `AstroPy`'s `bounds`."""
         return (self.min, self.max)
 
-
-def held(
-    name: str, value: f64, fixed: dict[str, bool] | None, bounds: Bounds | None,
-    min: f64 | None = None,
-) -> Parameter:
-    """The parameter `name` of a model made with `fixed=` and `bounds=`, held and bounded as they
-    say: a pair given for it takes the place of `min`, the model's own lower bound, as in
-    `AstroPy` (roadmap 4.2.7.11)."""
-    low = min
-    high: f64 | None = None
-    if bounds is not None and name in bounds:
-        low, high = bounds[name]
-    return Parameter(name, value, fixed is not None and fixed.get(name, False), low, high)
+    def _hold(self: InOut, fixed: dict[str, bool] | None, bounds: Bounds | None) -> None:
+        """Holds and bounds the parameter as the `fixed=` and `bounds=` of its model's `__init__`
+        say: a pair given for it takes the place of the model's own bounds, as in `AstroPy`. A
+        model calls it only when one of the two is given (roadmap 4.2.7.11)."""
+        if fixed is not None:
+            self.fixed = fixed.get(self.name, False)
+        if bounds is not None and self.name in bounds:
+            low, high = bounds[self.name]
+            self.min = low
+            self.max = high
 
 
 def check_held(

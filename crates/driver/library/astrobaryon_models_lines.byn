@@ -11,7 +11,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
-from astrobaryon_models_parameter import Bounds, Parameter, check_held, held
+from astrobaryon_models_parameter import Bounds, Parameter, check_held
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -34,9 +34,10 @@ class Const1D(Struct, Linear1DModel):
         bounds: Bounds | None = None,
     ):
         """A constant, 1 unless given."""
-        self.amplitude = held("amplitude", amplitude, fixed, bounds)
+        self.amplitude = Parameter("amplitude", amplitude)
         if fixed is not None or bounds is not None:
             check_held("Const1D", ["amplitude"], fixed, bounds)
+            self.amplitude._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -160,10 +161,12 @@ class Linear1D(Struct, Linear1DModel):
         bounds: Bounds | None = None,
     ):
         """A line with `AstroPy`'s defaults: slope 1 through the origin."""
-        self.slope = held("slope", slope, fixed, bounds)
-        self.intercept = held("intercept", intercept, fixed, bounds)
+        self.slope = Parameter("slope", slope)
+        self.intercept = Parameter("intercept", intercept)
         if fixed is not None or bounds is not None:
             check_held("Linear1D", ["slope", "intercept"], fixed, bounds)
+            self.slope._hold(fixed, bounds)
+            self.intercept._hold(fixed, bounds)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

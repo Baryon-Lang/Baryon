@@ -12,7 +12,7 @@ Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-N
 """
 
 from astrobaryon_models_fittable import copied
-from astrobaryon_models_parameter import Bounds, Parameter, check_held, held
+from astrobaryon_models_parameter import Bounds, Parameter, check_held
 
 
 class Terms1D(Struct):
@@ -166,48 +166,46 @@ def coefficient(coefficients: list[Parameter], name: str) -> Parameter:
     return copied(coefficients[at])
 
 
-def terms_1d(
-    model: str, names: list[str], values: list[f64] | None, given: list[f64 | None],
-    fixed: dict[str, bool] | None, bounds: Bounds | None,
-) -> Terms1D:
-    """The coefficients `names` of a new `model`: `values` or 0, with those of `given`, `c0` and
-    on, in their place, held and bounded by `fixed` and `bounds`."""
-    parameters = _parameters(model, names, values, fixed, bounds)
-    for n in range(len(given)):
-        value = given[n]
-        if value is not None:
-            _give(parameters, model, f"c{n}", value, values is None)
-    return Terms1D(parameters)
+def named_coefficients(names: list[str], values: list[f64] | None) -> list[Parameter]:
+    """The parameters `names` of a new polynomial, holding `values`, or 0 without them. Stops the
+    program for `values` of another length."""
+    if values is None:
+        return [Parameter(name, 0.0) for name in names]
+    assert len(values) == len(names), "the coefficients must number as the parameter names"
+    return [Parameter(names[i], values[i]) for i in range(len(names))]
 
 
-def terms_2d(
-    model: str, names: list[str], values: list[f64] | None, given: list[f64 | None],
-    fixed: dict[str, bool] | None, bounds: Bounds | None,
-) -> Terms2D:
-    """As `terms_1d` of a series in two variables, whose `given` are `c0_0` to `c3_0`, then `c0_1`
-    and on to `c3_3`."""
-    parameters = _parameters(model, names, values, fixed, bounds)
-    for n in range(len(given)):
-        value = given[n]
-        if value is not None:
-            _give(parameters, model, f"c{n % 4}_{n // 4}", value, values is None)
-    return Terms2D(parameters)
-
-
-def _parameters(
-    model: str, names: list[str], values: list[f64] | None, fixed: dict[str, bool] | None,
+def hold_coefficients(
+    parameters: InOut[list[Parameter]], model: str, fixed: dict[str, bool] | None,
     bounds: Bounds | None,
-) -> list[Parameter]:
-    """The parameters `names`, holding `values`, or 0 without them. Stops the program for `values`
-    of another length, and where `fixed` or `bounds` names a coefficient the degree has not."""
-    if values is not None:
-        assert len(values) == len(names), "the coefficients must number as the parameter names"
-    if fixed is not None or bounds is not None:
-        check_held(model, names, fixed, bounds)
-    out: list[Parameter] = []
-    for i in range(len(names)):
-        out.append(held(names[i], 0.0 if values is None else values[i], fixed, bounds))
-    return out
+) -> None:
+    """Holds and bounds the coefficients of a new `model` as its `fixed=` and `bounds=` say. Stops
+    the program where they name a coefficient the degree does not have."""
+    check_held(model, [parameter.name.copy() for parameter in parameters], fixed, bounds)
+    for i in range(len(parameters)):
+        parameters[i]._hold(fixed, bounds)
+
+
+def give_1d(
+    parameters: InOut[list[Parameter]], model: str, given: list[f64 | None], alone: bool,
+) -> None:
+    """Gives the coefficients of a new `model` those of `given`, `c0` and on, that have a value;
+    `alone` says that no list gave the coefficients too."""
+    for n in range(len(given)):
+        value = given[n]
+        if value is not None:
+            _give(parameters, model, f"c{n}", value, alone)
+
+
+def give_2d(
+    parameters: InOut[list[Parameter]], model: str, given: list[f64 | None], alone: bool,
+) -> None:
+    """As `give_1d` for a series in two variables, whose `given` are `c0_0` to `c3_0`, then `c0_1`
+    and on to `c3_3`."""
+    for n in range(len(given)):
+        value = given[n]
+        if value is not None:
+            _give(parameters, model, f"c{n % 4}_{n // 4}", value, alone)
 
 
 def _give(
