@@ -29,6 +29,10 @@ impl Builder<'_> {
                 self.next_or_default(place, (iterator, default), node);
                 return true;
             }
+            ("cut" | "qcut", _) => {
+                self.frame_bins(place.clone(), name, node);
+                return true;
+            }
             ("divmod", &[left, right]) => {
                 self.quotient_and_remainder(place.clone(), (left, right), node);
                 return true;
