@@ -21,6 +21,8 @@ each may carry new features as well as fixes.
 - A plot label with two dollar signs, such as `"$5 to $6"`, is now read as a formula, as in
   matplotlib. Write `r"\$5 to \$6"` for the signs themselves. The powers of ten beside a
   logarithmic axis move by up to 0.8 points, to where matplotlib draws them.
+- Contour lines start where matplotlib's do, which moves the dashes of negative levels. The lines
+  themselves stay where they were.
 
 ### Fixed
 
@@ -524,6 +526,11 @@ each may carry new features as well as fixes.
 - Insets in plots: `ax.inset_axes([0.5, 0.5, 0.45, 0.4], inset)` draws the axes `inset` in a box
   inside `ax`, and `ax.indicate_inset_zoom()` frames the part they show
   ([Insets](docs/reference/plot-layout.md#insets)).
+- `ax.clabel(ax.contour(X, Y, Z), fmt="%.1f")` writes each contour line's level on it, as
+  matplotlib does. `contour` returns its lines, whose `levels` are its levels
+  ([The level on each line](docs/reference/plot-fields.md#the-level-on-each-line)).
+- `ax.contourf(X, Y, Z, levels, extend="both")` fills what lies past the levels too, and the
+  colorbar has a point at that end ([Values over a plane](docs/reference/plot-fields.md)).
 
 ## 1.0.0: programs that keep building
 

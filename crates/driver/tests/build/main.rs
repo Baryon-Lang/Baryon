@@ -425,6 +425,7 @@ mod photutils_user_guide;
 mod photutils_utils;
 mod plotting;
 mod plotting_annotate;
+mod plotting_clabel;
 mod plotting_colors;
 mod plotting_contour;
 mod plotting_edges;
