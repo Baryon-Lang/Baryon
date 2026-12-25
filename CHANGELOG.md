@@ -1593,6 +1593,11 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   of a million rows in 1,000 groups takes 9 ms on four cores, where pandas 3.1.2 takes 76
   ([Reductions as methods](docs/reference/dataframe-operations.md#reductions-as-methods), roadmap
   3.13.61).
+- `cut(ages, [0, 18, 65], labels=False)` and `qcut(prices, 4, labels=False)` give the number of the
+  interval each value lies in, pandas's functions, and `None` for a value in none. A program with its
+  own function or variable of either name keeps it. pandas's default, which names the intervals in a
+  column of categories, is an error that shows `map` with a dict
+  ([Intervals](docs/reference/column-methods.md#intervals), roadmap 3.13.71).
 - `df.groupby("shop")["sold"].transform(lambda s: s - s.mean())`: a function worked out for the values
   of each group, which gives an array as long or one value. Running windows inside groups are
   `transform(lambda s: s.rolling(3).mean())`. A million rows in 100,000 groups take 0.13 s, where

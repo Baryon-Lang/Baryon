@@ -363,6 +363,7 @@ mod fits_update;
 mod float_powers;
 mod formatted;
 mod frame_beside;
+mod frame_bins;
 mod frame_choice;
 mod frame_counts;
 mod frame_csv;

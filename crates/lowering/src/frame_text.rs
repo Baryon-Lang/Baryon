@@ -492,6 +492,7 @@ impl<'db> Builder<'db> {
             "frame_numbers",
             "frame_outer",
             "frame_group_parts",
+            "frame_bins",
             "frame_maps",
             "frame_masks",
             "frame_order",

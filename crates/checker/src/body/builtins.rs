@@ -17,6 +17,9 @@ impl<'db> Body<'db> {
         if name == "concat" {
             return self.frame_concat(node, arguments);
         }
+        if matches!(name, "cut" | "qcut") {
+            return self.frame_bins(node, name, arguments);
+        }
         if let Some(ty) = self.keyword_builtin(node, name, arguments) {
             return ty;
         }

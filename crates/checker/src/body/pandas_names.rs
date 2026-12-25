@@ -208,8 +208,7 @@ const CONVERTERS: &Notes = &[
     ),
     (
         &["cut", "qcut"],
-        "not built yet: write a function that names the bin of one value, then \
-         `Array([bin(x) for x in a])`",
+        "it is built in, with no prefix: `cut(df[\"age\"], [0, 18, 120], labels=False)`",
     ),
     (
         &["get_dummies"],
