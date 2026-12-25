@@ -50,6 +50,31 @@ def main():
 `Wn` is a band edge in half-cycles a sample, so 1 is the fastest a sampled signal can hold. With
 `fs`, the sampling rate, it is in the rate's units instead. A band has two: `[5.0, 20.0]`.
 
+## Many signals at once
+
+`lfilter`, `filtfilt`, `sosfilt` and `sosfiltfilt` take a matrix too, and filter each row. With
+`axis=0` they filter each column, as for a table with a row for each time and a column for each
+detector:
+
+```python
+from random import default_rng
+from signal import butter, sosfiltfilt
+
+
+def main() -> Raises[None, ValueError]:
+    detectors = default_rng(1).normal(size=(1000, 4))
+    sos = butter(4, 0.1, output="sos")
+    smooth = sosfiltfilt(sos, detectors, axis=0)
+    print(smooth.shape, smooth.std() < detectors.std())
+```
+
+```text
+(1000, 4) True
+```
+
+`lfilter` with `zi=` then takes and gives a matrix of states, a row for each row of the signals or
+with `axis=0` a column for each column. A matrix costs as much as its signals one after another.
+
 ## Three forms of a filter
 
 `output` is `"ba"`, `"sos"` or `"zpk"`, and is written as text in the call, because the result's
@@ -75,8 +100,8 @@ about 1,600 lines. What is left is in the last bits of the roots.
 
 ## Differences from SciPy
 
-- A signal is an `Array[f64, 1]`: there is no `axis=`, so filter each row in a loop. Complex
-  signals are not built.
+- `lfilter`, `filtfilt`, `sosfilt` and `sosfiltfilt` take one signal or a matrix of them. `sosfilt`
+  takes `zi=` for one signal only. Complex signals and arrays of three axes are not built.
 - A bad argument panics with the message that SciPy raises.
 - `freqz` takes one filter at a time, and the design functions take a `list` of two edges where
   SciPy also takes a tuple.

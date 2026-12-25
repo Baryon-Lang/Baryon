@@ -364,7 +364,7 @@ def filters(image: Array[f64, 2], near: Array[bool, 2]) -> Raises[None, RuntimeE
 
 def lines(a: Array[f64, 1]) -> Raises[None, LinAlgError | RuntimeError]:
     print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
-    print(signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", "median")[1])
+    print(signal.csd(a, a, 1.0, "hann", 8, 4, 8, "constant", True, "density", "median")[1])
     print(newton(cube, 1.0, ()))
     print(Array.polyfit(a, a, 1, 0.1, a))
     print(LogLocator([1.0], 9).tick_values(1.0, 1e3))
@@ -421,12 +421,12 @@ error: no overload of `stats.wilcoxon` takes these arguments
    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `zero_method` stands after `*` in the definition: if you mean it, write `stats.wilcoxon(a, zero_method="pratt")`
 
-error: no overload of `signal.welch` takes these arguments
+error: no overload of `signal.csd` takes these arguments
   --> main.byn:24:11
    |
-24 |     print(signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", "median")[1])
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-   = note: `average` stands after `*` in the definition: if you mean it, write `signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", average="median")`
+24 |     print(signal.csd(a, a, 1.0, "hann", 8, 4, 8, "constant", True, "density", "median")[1])
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `average` stands after `*` in the definition: if you mean it, write `signal.csd(a, a, 1.0, "hann", 8, 4, 8, "constant", True, "density", average="median")`
 
 error: no overload of `newton` takes these arguments
   --> main.byn:25:11
@@ -463,7 +463,7 @@ error: no overload of `ModeEstimatorBackground` takes these arguments
 /// then, so the note lists the names; it was a list of every definition, or missing.
 #[test]
 fn a_call_in_the_order_of_scipy_is_told_the_names() {
-    let program = r#"
+    let program = r"
 import ndimage
 import signal
 import stats
@@ -480,12 +480,12 @@ def none(*, x: f64) -> f64:
 def look(a: Array[f64, 1], image: Array[f64, 2]) -> Raises[None, RuntimeError]:
     print(stats.sem(a, 0, 1))
     print(ndimage.map_coordinates(image, image, None, 3))
-    print(signal.sosfiltfilt(image, a, -1, "odd", 3))
+    print(signal.argrelmax(a, 0, 3))
     print(one(1.0, 2.0, 3.0), none(1.0, 2.0))
-"#;
+";
     assert_eq!(
         check_one(program),
-        r#"error: `stats.sem` takes 2 arguments, found 3
+        r"error: `stats.sem` takes 2 arguments, found 3
   --> main.byn:15:11
    |
 15 |     print(stats.sem(a, 0, 1))
@@ -499,12 +499,12 @@ error: no overload of `ndimage.map_coordinates` takes these arguments
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: it takes 2 values by position, and any other by name: `order=`, `mode=`, `cval=` and `prefilter=`
 
-error: `signal.sosfiltfilt` takes 4 arguments, found 5
+error: `signal.argrelmax` takes 2 arguments, found 3
   --> main.byn:17:11
    |
-17 |     print(signal.sosfiltfilt(image, a, -1, "odd", 3))
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ too many arguments
-   = note: it takes 2 values by position, and any other by name: `padtype=` and `padlen=`
+17 |     print(signal.argrelmax(a, 0, 3))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^ too many arguments
+   = note: it takes one value by position, and any other by name: `order=`
 
 error: `one` takes 2 arguments, found 3
   --> main.byn:18:11
@@ -518,7 +518,7 @@ error: `none` takes 1 argument, found 2
    |
 18 |     print(one(1.0, 2.0, 3.0), none(1.0, 2.0))
    |                               ^^^^^^^^^^^^^^ too many arguments
-   = note: it takes every value by name: `x=`"#
+   = note: it takes every value by name: `x=`"
     );
 }
 
