@@ -6,8 +6,9 @@ in `cosmology_constructors`, each return an `FLRW`, since Baryon has no inherita
 these methods (a prototype departure, in the transition guide). Each method calls the cosmology
 core, `cosmology_flrw`, `cosmology_densities` and `cosmology_integrals`, and puts AstroPy's unit
 on the result, so the value has the core's bits. A method that integrates raises the core's
-`IntegrationError` where SciPy's `quad` would warn (decision 0065). The distances and times
-also take an array of redshifts and run under `prange`, through `cosmology_arrays`.
+`IntegrationError` where SciPy's `quad` would warn (decision 0065). Every method
+of one redshift also takes an array of them and runs under `prange`, through `cosmology_arrays`
+and `cosmology_arrays_each`.
 
 The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
 """
@@ -49,6 +50,7 @@ from cosmology_arrays import comoving_transverse_distance_array as _transverse_a
 from cosmology_arrays import distances as _distances, distmod_array as _distmod_array
 from cosmology_arrays import lookback_time_array as _lookback_time_array
 from cosmology_arrays import luminosity_distance_array as _luminosity_distance_array
+from cosmology_arrays_each import each as _each, each_integral as _each_integral
 
 
 class Distances(Struct, Copy):
@@ -98,11 +100,13 @@ class FLRW(Struct):
     def write(
         self, path: str, format: str = "", overwrite: bool = False,
     ) -> Raises[None, OSError | ValueError]:
-        """Writes the model to the ECSV file `path`, as AstroPy's `Cosmology.write` does, which
-        reads it: a table of one row, with the class's name in its header. `Cosmology.read(path)`
-        gives the model back, with every digit. Raises `OSError` for a file that is there already
-        unless `overwrite`, or that cannot be written, and `ValueError` for a name that does not end
-        in `.ecsv` without `format="ascii.ecsv"`, or for another format."""
+        """Writes the model to the ECSV file `path`, or with `format="ascii.mrt"` or a name that
+        ends in `.mrt` to a machine-readable table of the AAS journals, as AstroPy's
+        `Cosmology.write` does, which reads it: a table of one row, with the class's name.
+        `Cosmology.read(path)` gives the model back, with every digit. Raises `OSError` for a file
+        that is there already unless `overwrite`, or that cannot be written, and `ValueError` for a
+        path that ends in neither without `format=`, for another format, and for a model's name that
+        a machine-readable table cannot hold."""
         cosmology_write(self._model, self.name, path, format, overwrite)
 
     @property
@@ -212,73 +216,148 @@ class FLRW(Struct):
         """The scale factor at redshift `z`, `1 / (1 + z)`."""
         return _scale_factor(z)
 
+    def scale_factor(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """The scale factor at each redshift of `z`."""
+        return 1.0 / (1.0 + z)
+
     def Om(self, z: f64) -> f64:
         """The matter density parameter at redshift `z`: dark matter and baryons."""
         return _Om(self._model, z)
+
+    def Om(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`Om` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _Om)
 
     def Ob(self, z: f64) -> f64:
         """The baryon density parameter at redshift `z`."""
         return _Ob(self._model, z)
 
+    def Ob(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`Ob` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _Ob)
+
     def Odm(self, z: f64) -> f64:
         """The dark matter density parameter at redshift `z`."""
         return _Odm(self._model, z)
+
+    def Odm(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`Odm` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _Odm)
 
     def Ok(self, z: f64) -> f64:
         """The curvature density parameter at redshift `z`."""
         return _Ok(self._model, z)
 
+    def Ok(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`Ok` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _Ok)
+
     def Ode(self, z: f64) -> f64:
         """The dark energy density parameter at redshift `z`."""
         return _Ode(self._model, z)
+
+    def Ode(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`Ode` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _Ode)
 
     def Ogamma(self, z: f64) -> f64:
         """The photon density parameter at redshift `z`."""
         return _Ogamma(self._model, z)
 
+    def Ogamma(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`Ogamma` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _Ogamma)
+
     def Onu(self, z: f64) -> f64:
         """The neutrino density parameter at redshift `z`."""
         return _Onu(self._model, z)
+
+    def Onu(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`Onu` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _Onu)
 
     def Otot(self, z: f64) -> f64:
         """The total density parameter at redshift `z`."""
         return _Otot(self._model, z)
 
+    def Otot(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`Otot` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _Otot)
+
     def efunc(self, z: f64) -> f64:
         """`E(z) = H(z) / H0`, the expansion rate at redshift `z` over today's."""
         return _efunc(self._model, z)
+
+    def efunc(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`efunc` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _efunc)
 
     def inv_efunc(self, z: f64) -> f64:
         """`1 / E(z)`, the integrand of the comoving distance."""
         return _inv_efunc(self._model, z)
 
+    def inv_efunc(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`inv_efunc` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _inv_efunc)
+
     def w(self, z: f64) -> f64:
         """The dark energy equation of state at redshift `z`: its pressure over its density."""
         return _w(self._model, z)
+
+    def w(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`w` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _w)
 
     def de_density_scale(self, z: f64) -> f64:
         """The dark energy density at redshift `z` over today's."""
         return _de_density_scale(self._model, z)
 
+    def de_density_scale(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`de_density_scale` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _each(self._model, z, _de_density_scale)
+
     def nu_relative_density(self, z: f64) -> f64:
         """The neutrino density over the photon density at redshift `z`."""
         return _nu_relative_density(self._model, z)
+
+    def nu_relative_density(self, z: Array[f64, 1]) -> Array[f64, 1]:
+        """`nu_relative_density` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _each(self._model, z, _nu_relative_density)
 
     def H(self, z: f64) -> Quantity[u.km / u.s / u.Mpc]:
         """The Hubble parameter at redshift `z`, `H0 E(z)`."""
         return _H(self._model, z) * (u.km / u.s / u.Mpc)
 
+    def H(self, z: Array[f64, 1]) -> Quantity[Array[f64, 1], u.km / u.s / u.Mpc]:
+        """`H` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _H) * (u.km / u.s / u.Mpc)
+
     def critical_density(self, z: f64) -> Quantity[u.g / u.cm ** 3]:
         """The critical density at redshift `z`."""
         return _critical_density(self._model, z) * (u.g / u.cm ** 3)
+
+    def critical_density(self, z: Array[f64, 1]) -> Quantity[Array[f64, 1], u.g / u.cm ** 3]:
+        """`critical_density` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _each(self._model, z, _critical_density) * (u.g / u.cm ** 3)
 
     def Tcmb(self, z: f64) -> Quantity[u.K]:
         """The CMB temperature at redshift `z`."""
         return _Tcmb(self._model, z) * (u.K)
 
+    def Tcmb(self, z: Array[f64, 1]) -> Quantity[Array[f64, 1], u.K]:
+        """`Tcmb` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _Tcmb) * u.K
+
     def Tnu(self, z: f64) -> Quantity[u.K]:
         """The neutrino temperature at redshift `z`."""
         return _Tnu(self._model, z) * (u.K)
+
+    def Tnu(self, z: Array[f64, 1]) -> Quantity[Array[f64, 1], u.K]:
+        """`Tnu` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _each(self._model, z, _Tnu) * u.K
 
     def comoving_distance(self, z: f64) -> Raises[Quantity[u.Mpc], IntegrationError]:
         """The line-of-sight comoving distance to redshift `z`."""
@@ -352,6 +431,13 @@ class FLRW(Struct):
         """The lookback time to redshift `z` times `c`."""
         return _lookback_distance(self._model, z) * (u.Mpc)
 
+    def lookback_distance(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.Mpc], IntegrationError]:
+        """`lookback_distance` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _each_integral(self._model, z, _lookback_distance) * u.Mpc
+
     def age(self, z: f64) -> Raises[Quantity[u.Gyr], IntegrationError]:
         """The age of the universe at redshift `z`."""
         return _age(self._model, z) * (u.Gyr)
@@ -364,9 +450,21 @@ class FLRW(Struct):
         """The absorption distance to redshift `z`, a pure number (Bahcall and Peebles 1969)."""
         return _absorption_distance(self._model, z)
 
+    def absorption_distance(self, z: Array[f64, 1]) -> Raises[Array[f64, 1], IntegrationError]:
+        """`absorption_distance` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _each_integral(self._model, z, _absorption_distance)
+
     def comoving_volume(self, z: f64) -> Raises[Quantity[u.Mpc ** 3], IntegrationError]:
         """The comoving volume of the whole sky out to redshift `z`."""
         return _comoving_volume(self._model, z) * (u.Mpc ** 3)
+
+    def comoving_volume(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.Mpc ** 3], IntegrationError]:
+        """`comoving_volume` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _each_integral(self._model, z, _comoving_volume) * (u.Mpc ** 3)
 
     def differential_comoving_volume(
         self, z: f64,
@@ -374,15 +472,36 @@ class FLRW(Struct):
         """The comoving volume per unit redshift per steradian at redshift `z`."""
         return _differential_comoving_volume(self._model, z) * (u.Mpc ** 3 / u.sr)
 
+    def differential_comoving_volume(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.Mpc ** 3 / u.sr], IntegrationError]:
+        """`differential_comoving_volume` at each redshift of `z`, in parallel, each element with
+        the scalar's bits."""
+        return _each_integral(self._model, z, _differential_comoving_volume) * (u.Mpc ** 3 / u.sr)
+
     def kpc_comoving_per_arcmin(
         self, z: f64,
     ) -> Raises[Quantity[u.kpc / u.arcmin], IntegrationError]:
         """The comoving size one arcminute covers at redshift `z`."""
         return _kpc_comoving_per_arcmin(self._model, z) * (u.kpc / u.arcmin)
 
+    def kpc_comoving_per_arcmin(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.kpc / u.arcmin], IntegrationError]:
+        """`kpc_comoving_per_arcmin` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _each_integral(self._model, z, _kpc_comoving_per_arcmin) * (u.kpc / u.arcmin)
+
     def kpc_proper_per_arcmin(self, z: f64) -> Raises[Quantity[u.kpc / u.arcmin], IntegrationError]:
         """The proper size one arcminute covers at redshift `z`."""
         return _kpc_proper_per_arcmin(self._model, z) * (u.kpc / u.arcmin)
+
+    def kpc_proper_per_arcmin(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.kpc / u.arcmin], IntegrationError]:
+        """`kpc_proper_per_arcmin` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _each_integral(self._model, z, _kpc_proper_per_arcmin) * (u.kpc / u.arcmin)
 
     def arcsec_per_kpc_comoving(
         self, z: f64,
@@ -390,9 +509,23 @@ class FLRW(Struct):
         """The angle one comoving kiloparsec covers at redshift `z`."""
         return _arcsec_per_kpc_comoving(self._model, z) * (u.arcsec / u.kpc)
 
+    def arcsec_per_kpc_comoving(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.arcsec / u.kpc], IntegrationError]:
+        """`arcsec_per_kpc_comoving` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _each_integral(self._model, z, _arcsec_per_kpc_comoving) * (u.arcsec / u.kpc)
+
     def arcsec_per_kpc_proper(self, z: f64) -> Raises[Quantity[u.arcsec / u.kpc], IntegrationError]:
         """The angle one proper kiloparsec covers at redshift `z`."""
         return _arcsec_per_kpc_proper(self._model, z) * (u.arcsec / u.kpc)
+
+    def arcsec_per_kpc_proper(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.arcsec / u.kpc], IntegrationError]:
+        """`arcsec_per_kpc_proper` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _each_integral(self._model, z, _arcsec_per_kpc_proper) * (u.arcsec / u.kpc)
 
     def angular_diameter_distance_z1z2(
         self, z1: f64, z2: f64,

@@ -134,7 +134,7 @@ def main() -> Raises[None, OSError]:
     print(header["OBJECT"])
     header["AXES"] = [1, 2]
     fits.writeto("out.fits", [1.0, 2.0])
-    fits.tabledump("in.fits")
+    fits.register_hdu("in.fits")
 
 def careless(header: fits.Header) -> None:
     name: str = header["OBJECT"]
@@ -175,11 +175,11 @@ error: `fits.writeto` writes an `Array` of integers or floats, found `list[f64]`
   |                              ^^^^^^^^^^ cannot be written as a FITS image
   = note: a FITS image holds integers or floats, such as `Array[f32, 2]`
 
-error: the `fits` module has no function `tabledump` yet
+error: the `fits` module has no function `register_hdu` yet
   --> main.byn:10:5
    |
-10 |     fits.tabledump("in.fits")
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+10 |     fits.register_hdu("in.fits")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
    = note: `fits.open`, `getdata`, `getheader`, `getval`, `setval`, `writeto`, `append` and `update` read and write files; the rest is roadmap 4.2.5's
 
 error: reading a header value can fail with `KeyError`, which is not handled here

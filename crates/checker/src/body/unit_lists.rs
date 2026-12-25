@@ -6,6 +6,10 @@
 //! floats; a list written out may mix whole numbers and fractions, `[1, 2.5]`. A list of lists
 //! gives an array of rank 2 or more, whose lists must have one length at each depth, as in
 //! `Array([[1.0], [2.0]])`.
+//!
+//! `Quantity([1, 2], u.m)` and `u.h.to(u.s, [1, 2])` take a list the same way, and `Quantity`
+//! takes one of quantities, `[60.0 * u.s, 1.0 * u.min]`, each converted to the first one's unit
+//! (roadmap 3.35.14).
 
 use super::operator_methods::Operand;
 use super::{Body, numbers, relations};
@@ -49,6 +53,63 @@ impl<'db> Body<'db> {
             (list_type, unit)
         } else {
             (unit, list_type)
+        })
+    }
+
+    /// The type of `node` where a list of numbers makes an array: that of any other expression, but
+    /// for a list written out, whose whole numbers and fractions may be mixed, `[1, 2.5]`.
+    pub(super) fn listed_numbers(&mut self, node: NodeId) -> Type<'db> {
+        let depth = (self.tree.kind(node) == SyntaxKind::List)
+            .then(|| self.written_depth(node))
+            .flatten();
+        match depth {
+            Some(depth) => self.written_numbers(node, depth),
+            None => self.expression(node, None),
+        }
+    }
+
+    /// The array that the list `list` holds the numbers of and the unit they are in: the plain
+    /// number one, or for a list of quantities the first one's, to which the others written out
+    /// with it are converted. `None` when `list` is no list, and an unknown type after reporting
+    /// why it gives no array.
+    pub(super) fn listed_quantities(&mut self, list: Operand<'db>) -> Option<(Type<'db>, Unit)> {
+        let parts = match list.1.kind(self.db) {
+            TypeKind::List(item) => self.quantity_parts(*item),
+            _ => None,
+        };
+        let Some((value, unit)) = parts else {
+            return Some((self.listed_array(list)?, Unit::number()));
+        };
+        if !self.items_in(list.0, &unit) {
+            return Some((self.lowerer.unknown(), unit));
+        }
+        let numbers = Type::new(self.db, TypeKind::List(value));
+        Some((self.listed_array((list.0, numbers))?, unit))
+    }
+
+    /// Converts each quantity written out in the list `list` to `unit`, and returns whether every
+    /// item could be: `false` after reporting one of another kind or one with no unit.
+    fn items_in(&mut self, list: NodeId, unit: &Unit) -> bool {
+        if self.tree.kind(list) != SyntaxKind::List {
+            return true;
+        }
+        let items: Vec<NodeId> = self.tree.children_with(list, Role::Item).collect();
+        items.into_iter().all(|item| {
+            let Some(&found) = self.typed.expressions.get(&Key(item)) else {
+                return false;
+            };
+            if let Some((_, held)) = self.quantity_parts(found) {
+                return self.converts(item, (item, found), &held, unit);
+            }
+            if !relations::is_unknown(self.db, found) {
+                let message = format!(
+                    "a list of quantities holds quantities, found `{}`",
+                    self.show(found)
+                );
+                let hint = "give the number its unit, such as `2.0 * u.m`";
+                self.lowerer.error(item, &message, "no unit", Some(hint));
+            }
+            false
         })
     }
 
@@ -142,7 +203,7 @@ impl<'db> Body<'db> {
 
     /// The array that the list `list` gives beside a unit, or an unknown type after reporting why
     /// it gives none. `None` when `list` is no list.
-    fn listed_array(&mut self, list: Operand<'db>) -> Option<Type<'db>> {
+    pub(super) fn listed_array(&mut self, list: Operand<'db>) -> Option<Type<'db>> {
         let (node, ty) = list;
         // A list with an error of its own is reported once.
         if relations::is_unknown(self.db, ty) {

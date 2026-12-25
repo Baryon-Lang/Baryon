@@ -1,0 +1,59 @@
+import fits
+from pathlib import Path
+
+
+def same(ours: str, theirs: str) -> Raises[None, OSError]:
+    read = Path(ours).read_bytes()
+    expected = Path(theirs).read_bytes()
+    print(ours, len(read) == len(expected) and (read == expected).all())
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    fits.tabledump("table.fits", "ours.txt", "ours.cd", "ours.h")
+    fits.tabledump("table.fits")
+    same("ours.txt", "table.txt")
+    same("table_1.txt", "table.txt")
+    same("ours.cd", "table.cd")
+    same("ours.h", "table.h")
+    fits.tableload("table.txt", "table.cd", "table.h").writeto("again.fits", overwrite=True)
+    same("again.fits", "table.fits")
+    plain = fits.tableload("table.txt", "table.cd")
+    print(plain.name == "", len(plain.header), plain.columns)
+    large = Array([0, 9223372036854775807]).astype(u64) * u64(2) + u64(1)
+    unlike = fits.BinTableHDU.from_columns([
+        fits.Column(name="v", format="K", unit="km / s", bzero=2.0**63, array=large),
+        fits.Column(name="u", format="J", null=0, bzero=2147483648.0, array=[7, 4294967295]),
+        fits.Column(name="s", format="B", bzero=-128.0, array=[-128, 127]),
+        fits.Column(name="third", format="D", array=[1.0 / 3.0, -0.0]),
+        fits.Column(name="c", format="C", array=Array([1.0 - 2.0j, -1e30 - 1e-30j])),
+    ])
+    unlike.writeto("unlike.fits", overwrite=True)
+    fits.tabledump("unlike.fits", "unlike.txt", "unlike.cd", "unlike.h", overwrite=True)
+    print(Path("unlike.txt").read_text() + Path("unlike.cd").read_text())
+    fits.tableload("unlike.txt", "unlike.cd", "unlike.h").writeto("back.fits", overwrite=True)
+    changed = fits.FITSDiff("back.fits", "unlike.fits")
+    print(changed.report())
+    try:
+        fits.tabledump("table.fits", "ours.txt", "ours.cd")
+    except OSError as error:
+        print(error)
+    try:
+        fits.tabledump("table.fits", "new.txt", ext=0)
+    except ValueError as error:
+        print(error.message)
+    Path("rows.txt").write_text('"1" 2.5\n\n"x" 3\n')
+    Path("rows.cd").write_text('n J "" "" "" "" "" ""\nx D "" "" "" "" "" ""\n')
+    try:
+        fits.tableload("rows.txt", "rows.cd")
+    except ValueError as error:
+        print(error.message)
+    Path("rows.txt").write_text("1 2.5\n1\n")
+    try:
+        fits.tableload("rows.txt", "rows.cd")
+    except ValueError as error:
+        print(error.message)
+    Path("rows.cd").write_text("n J\n")
+    try:
+        fits.tableload("rows.txt", "rows.cd")
+    except ValueError as error:
+        print(error.message)

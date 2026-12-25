@@ -29,7 +29,8 @@ SCALES = ["tai", "tcb", "tcg", "tdb", "tt", "utc"]
 
 ALLOWED = (
     "['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'galexsec', 'gps', "
-    "'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'stardate', 'unix', 'unix_tai', 'yday']"
+    "'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'plot_date', 'stardate', "
+    "'unix', 'unix_tai', 'yday']"
 )
 """The formats `Time` reads, as its error for another lists them (roadmap 4.2.2.3)."""
 

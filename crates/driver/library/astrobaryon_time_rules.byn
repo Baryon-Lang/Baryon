@@ -38,6 +38,7 @@ FITS: Final = 14  # the `fits` format, text such as `2000-01-01T00:00:00.000`
 DATETIME: Final = 15  # the `datetime` format, as text such as `2000-01-01 00:00:00`
 GALEXSEC: Final = 16  # the `galexsec` format, GALEX's seconds from 1980-01-06 in UTC
 STARDATE: Final = 17  # the `stardate` format, units of 0.397766856 days from 2318-07-05 in TAI
+PLOT_DATE: Final = 18  # the `plot_date` format, Matplotlib's days from 1970 in UTC
 SEC: Final = 1  # a `TimeDelta`'s `sec` format; its `jd` format is `JD`
 QUANTITY_STR: Final = 2  # its `quantity_str` format, text such as `1d 3hr`
 SPAN: Final = 3  # its `datetime` format, a `timedelta`
@@ -163,7 +164,7 @@ def format_names() -> list[str]:
     return [
         "jd", "mjd", "iso", "isot", "unix", "unix_tai", "gps", "cxcsec", "decimalyear", "jyear",
         "byear", "jyear_str", "byear_str", "yday", "fits", "datetime", "galexsec",
-        "stardate",
+        "stardate", "plot_date",
     ]
 
 
@@ -188,8 +189,8 @@ def known_formats() -> str:
     """The formats a `Time` reads, sorted as AstroPy lists them in its error."""
     return (
         "['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'galexsec', "
-        + "'gps', 'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'stardate', 'unix', "
-        + "'unix_tai', 'yday']"
+        + "'gps', 'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'plot_date', 'stardate', "
+        + "'unix', 'unix_tai', 'yday']"
     )
 
 

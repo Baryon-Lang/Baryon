@@ -1,0 +1,40 @@
+"""The `cosmology_arrays_each` library file: any function of a cosmology and a redshift, on an array
+of redshifts, for the methods of `FLRW` beyond the distances and times of `cosmology_arrays`
+(roadmap 4.2.8.4).
+
+Each element is the scalar function at that redshift, so it has the scalar's bits, whatever the
+number of threads.
+
+It is internal to the standard library, under the public `astrobaryon.cosmology` module; see
+`cosmology_flrw`.
+"""
+
+from integrate import IntegrationError
+from cosmology_flrw import FLRW
+
+
+def each(model: FLRW, z: Array[f64, 1], value: Callable[[FLRW, f64], f64]) -> Array[f64, 1]:
+    """`value(model, z)` at each redshift of `z`, under `prange`."""
+    out = Array.zeros(len(z))
+    for i in prange(len(z)):
+        out[i] = value(model, z[i])
+    return out
+
+
+def each_integral(
+    model: FLRW, z: Array[f64, 1],
+    value: Callable[[FLRW, f64], Raises[f64, IntegrationError]],
+) -> Raises[Array[f64, 1], IntegrationError]:
+    """`each` for a `value` that integrates. Raises the `IntegrationError` of the first redshift
+    where it misses its tolerance."""
+    n = len(z)
+    out = Array.zeros(n)
+    failed = n
+    for i in prange(n):
+        try:
+            out[i] = value(model, z[i])
+        except IntegrationError:
+            failed = min(failed, i)
+    if failed < n:
+        value(model, z[failed])
+    return out
