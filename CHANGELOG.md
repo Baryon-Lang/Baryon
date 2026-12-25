@@ -103,6 +103,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- `H`, `critical_density`, `efunc`, `inv_efunc`, `Om`, `Ob` and `Odm` of a cosmology take an array
+  of redshifts several at a time: `Planck18().H(z)` takes 24 ms for a million on one core and 9 on
+  four, where one redshift after the other took 74 and 18
+  ([Cost](docs/reference/astrobaryon-cosmology.md#cost), roadmap 4.2.8.7).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's

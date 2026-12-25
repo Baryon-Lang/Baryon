@@ -286,6 +286,12 @@ def _e_squared(model: FLRW, z: f64) -> f64:
         Or = shape.Ogamma0 + shape.Ogamma0 * _massive_relative_density(shape, model.nu_y, z)
     else:
         Or = shape.Ogamma0 + model.Onu0
+    return e_squared_with(model, z, Or)
+
+
+def e_squared_with(model: FLRW, z: f64, Or: f64) -> f64:
+    """`E(z)²` with `Or`, the density today of the photons and neutrinos as they are at `z`."""
+    shape = model.shape
     zp1 = z + 1.0
     match shape.dark_energy:
         case DarkEnergy.LAMBDA:
