@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### What may need a change in your program
 
+- **A `defaultdict` whose values cannot be copied is an error in the check**, such as one of a class
+  with `__del__`, also where the program only stores into it (#2936). Give the class a method
+  `copy`, or use a plain `dict`.
 - **Left-out boxes of `Background2D` use every known box that ties.** Where known boxes are exactly
   as near as the tenth, all of them count, as in Photutils 3.2.0; one of them did, so a left-out box
   and the map around it can move by a few percent. `ShepardIDWInterpolator` does the same, and its
@@ -16,8 +19,9 @@ each may carry new features as well as fixes.
   brightest pixel is at the edge of its box is the ordinary centroid with its errors, not that pixel
   with errors of NaN
   ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.74).
-- **A file of your own called `shlex.byn`, `calendar.byn`, `html.byn` or `colorsys.byn`** has the
-  name of a standard module now. Rename the file, and the imports of it; the error names the file.
+- **A file of your own called `calendar.byn`, `cmath.byn`, `colorsys.byn`, `html.byn`, `json.byn`,
+  `shlex.byn` or `tempfile.byn`** has the name of a standard module now. Rename the file, and the
+  imports of it; the error names the file.
 - A plot label with two dollar signs, such as `"$5 to $6"`, is now read as a formula, as in
   matplotlib. Write `r"\$5 to \$6"` for the signs themselves. The powers of ten beside a
   logarithmic axis move by up to 0.8 points, to where matplotlib draws them.
@@ -130,6 +134,9 @@ each may carry new features as well as fixes.
 - `argmax` and `argmin` of an array of dates or spans build, and its `sum`, `prod` and `dot`, which
   passed the check and stopped the build, are errors that say what to write
   ([#3373](https://github.com/Baryon-Lang/Baryon/issues/3373), found by Claude).
+- `special.betainc` and `betaincc` keep about one more digit where one shape is far larger than the
+  other: `betaincc(751.5, 1e15, 8.3078e-13)` was 1e-13 off. No slower
+  ([the ranges](docs/reference/special-ranges.md), roadmap 3.18.57).
 
 ### Python's modules
 
