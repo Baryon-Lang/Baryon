@@ -4,6 +4,7 @@
 //! overloaded constructor and method for every kind of value under Valgrind.
 
 use super::examples::prints;
+use std::io;
 
 /// `Time` with three constructors, one raising, one with a default left out or given by
 /// keyword, and a method for a number of days, an integer and a label, called on an instance
@@ -341,4 +342,46 @@ def main():
     let expected = "int 1 -1.0 None\nint 1 2.0 255\nstr a 2.0\nstr a 2.5\nstr a None\nint or None, \
                     float or None, float, byte or None\n";
     prints("overloads-optional-literals", program, expected).unwrap();
+}
+
+/// Whole numbers beside floats that are not literals make a list of floats, for a method with
+/// several forms and for `Array(...)`, at any depth (issue #2777).
+#[test]
+fn whole_numbers_beside_computed_floats_pick_the_list_of_floats() -> io::Result<()> {
+    prints(
+        "mixed-list-overloads",
+        r#"
+import math
+
+
+class Sorter(Struct):
+    def kind(self, x: list[f64], k: int) -> str:
+        return f"floats {x}"
+
+    def kind(self, x: list[str], k: int) -> str:
+        return f"texts {x}"
+
+    def kind(self, x: list[list[f64]], k: int) -> str:
+        return f"rows {x}"
+
+    def maybe(self, x: list[f64] | None = None) -> str:
+        return f"maybe {x}"
+
+    def maybe(self, x: str) -> str:
+        return x.copy()
+
+
+def main():
+    s = Sorter()
+    half = 0.5
+    print(s.kind([0, half], 1), s.kind([-1, math.sqrt(4.0), 3], 1))
+    print(s.kind([[0, 1], [half, 1]], 1), s.kind(["a"], 1))
+    print(s.maybe([0, half * 2.0]), s.maybe(x=[0, 0.5]))
+    print(Array([0, half]), Array([[1, half], [2, 3]]).shape)
+"#,
+        "floats [0.0, 0.5] floats [-1.0, 2.0, 3.0]\n\
+         rows [[0.0, 1.0], [0.5, 1.0]] texts ['a']\n\
+         maybe [0.0, 1.0] maybe [0.0, 0.5]\n\
+         [0.  0.5] (2, 2)\n",
+    )
 }

@@ -193,7 +193,8 @@ start = Array([1, 2.5])  # Array[f64, 1]: [1.  2.5]
 grid = Array([[1, 2.5], [3, 4]])  # Array[f64, 2]
 ```
 
-This is for numbers written in the call. A whole number held in a variable is converted by hand,
+The whole numbers are written in the call; the floats may be any expression,
+`Array([0, math.pi / 2])`. A whole number held in a variable is converted by hand,
 `Array([f64(n), 2.5])`. A whole number first in the list that no `f64` holds exactly, such as
 `9007199254740993`, is an error where NumPy rounds it, and a plain list `[1, 2.5]` is still an
 error: a list holds one type.

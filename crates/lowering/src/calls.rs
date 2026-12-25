@@ -378,6 +378,9 @@ impl<'db> Builder<'db> {
             });
         }
         changed.sort_by_key(|&(position, ..)| position);
+        if !self.leave_out_defaults(item, &mut passed, node) {
+            return;
+        }
         let mut complete = Vec::with_capacity(passed.len());
         for (position, (argument, parameter)) in passed.into_iter().zip(parameters).enumerate() {
             complete.push(match argument {
