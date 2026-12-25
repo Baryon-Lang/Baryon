@@ -458,6 +458,11 @@ each may carry new features as well as fixes.
 - **`urllib.parse`** (roadmap 1.7.162): `quote`, `unquote`, `urlencode`, `parse_qs` and more, text
   written into a web address and read out of one, with Python's names and answers
   ([Python's everyday modules](docs/reference/python-modules.md#urllibparse)).
+- A `WCS` gives array indices, `row, column = w.world_to_array_index(star)`, says what its axes
+  are, `is_celestial`, `has_spectral` and their kin, and drops, swaps and sorts them: `dropaxis`,
+  `swapaxes`, `reorient_celestial_first` ([World coordinate
+  systems](docs/reference/astrobaryon-wcs.md#array-indices-and-the-order-of-the-axes), roadmap
+  4.2.18.70).
 
 ## 1.0.0: programs that keep building
 
