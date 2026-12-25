@@ -22,9 +22,7 @@ from astrobaryon_models_parameter import Bounds, Parameter
 from astrobaryon_models_series_tables import (
     chebyshev_step, legendre_step, products_of, terms_along, turned,
 )
-from astrobaryon_models_series_terms import (
-    chebyshev_terms, legendre_terms, series_steps, series_sum,
-)
+from astrobaryon_models_series_terms import legendre_cached_step, series_values
 from astrobaryon_models_text import text_series_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
@@ -136,16 +134,11 @@ class Chebyshev2D(Struct, Linear2DModel):
     ) -> Array[f64, 1]:
         """The series of the coefficient `values`, not the model's, at each point, mapped from
         the domains to the windows first, as `AstroPy`'s `evaluate` with its `imhorner`."""
-        steps = series_steps(self.x_degree, self.y_degree)
-        x_window = window_of(self.x_domain, self.x_window)
-        y_window = window_of(self.y_domain, self.y_window)
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            terms = chebyshev_terms(
-                x_window.mapped(x[k]), y_window.mapped(y[k]), self.x_degree, self.y_degree
-            )
-            out[k] = series_sum(terms, values, steps)
-        return out
+        windows = (
+            window_of(self.x_domain, self.x_window), window_of(self.y_domain, self.y_window),
+        )
+        degrees = (self.x_degree, self.y_degree)
+        return series_values(x, y, windows, degrees, values, chebyshev_step)
 
     def fit_deriv(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
         """The derivatives with respect to each coefficient at each point, not mapped, as
@@ -337,16 +330,11 @@ class Legendre2D(Struct, Linear2DModel):
     ) -> Array[f64, 1]:
         """The series of the coefficient `values`, not the model's, at each point, mapped from
         the domains to the windows first, as `AstroPy`'s `evaluate` with its `imhorner`."""
-        steps = series_steps(self.x_degree, self.y_degree)
-        x_window = window_of(self.x_domain, self.x_window)
-        y_window = window_of(self.y_domain, self.y_window)
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            terms = legendre_terms(
-                x_window.mapped(x[k]), y_window.mapped(y[k]), self.x_degree, self.y_degree
-            )
-            out[k] = series_sum(terms, values, steps)
-        return out
+        windows = (
+            window_of(self.x_domain, self.x_window), window_of(self.y_domain, self.y_window),
+        )
+        degrees = (self.x_degree, self.y_degree)
+        return series_values(x, y, windows, degrees, values, legendre_cached_step)
 
     def fit_deriv(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
         """The derivatives with respect to each coefficient at each point, not mapped, as

@@ -22,7 +22,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
 from astrobaryon_models_parameter import Bounds, Parameter
-from astrobaryon_models_series_terms import chebyshev_sum, coefficient_names, horner
+from astrobaryon_models_series_terms import chebyshev_sum, coefficient_names, horner, sums_at
 from astrobaryon_models_series_tables import chebyshev_step, power_step, terms_along, turned
 from astrobaryon_models_text import text_series
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
@@ -116,11 +116,7 @@ class Polynomial1D(Struct, Linear1DModel):
     def evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
         """The polynomial of the coefficient `values`, not the model's, at each point of `x`,
         mapped from the domain to the window first, as `AstroPy`'s `evaluate`."""
-        window = window_of(self.domain, self.window)
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = horner(window.mapped(x[k]), values)
-        return out
+        return sums_at(x, window_of(self.domain, self.window), values, horner)
 
     def fit_deriv(self, x: Array[f64, 1]) -> Array[f64, 2]:
         """The derivatives with respect to each coefficient at each point of `x`, not mapped,
@@ -282,11 +278,7 @@ class Chebyshev1D(Struct, Linear1DModel):
     def evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
         """The series of the coefficient `values`, not the model's, at each point of `x`,
         mapped from the domain to the window first, as `AstroPy`'s `evaluate`."""
-        window = window_of(self.domain, self.window)
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = chebyshev_sum(window.mapped(x[k]), values)
-        return out
+        return sums_at(x, window_of(self.domain, self.window), values, chebyshev_sum)
 
     def fit_deriv(self, x: Array[f64, 1]) -> Array[f64, 2]:
         """The derivatives with respect to each coefficient at each point of `x`, not mapped,
