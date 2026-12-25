@@ -37,6 +37,7 @@ class Kind(Enum):
     POINTS = 14  # the markers of a `scatter` with sizes or edges of their own, from `points`
     BASED = 15  # bars from bases of their own, from `bar(bottom=)`; `x` and `y` are a corner
     LEVEL = 16  # the same lying on their side, from `barh`
+    STREAMS = 17  # nothing: the points of `streamplot`'s lines, whose grid's box `widths` holds
     STEPS = 13  # the outline of `hist`'s bars together, which hold the range as `BARS` do
 
 
@@ -55,7 +56,7 @@ class Artist(Struct):
     x: Array[f64, 1]  # the x of each point, or the left edge of each bar
     y: Array[f64, 1]  # the y of each point, or the top of each bar, whose base is 0
     widths: Array[f64, 1]  # each bar's width, and for `BASED` and `LEVEL` then each one's height; a
-    # contour's grid box, x0, x1, y0, y1; else empty
+    # contour's or a flow's grid box, x0, x1, y0, y1; else empty
     color: str  # an SVG color, `#rrggbb`
     linewidth: f64  # a line's or an edge's width in points; 0 for no line
     dashes: list[f64]  # a line's on and off lengths in points; empty for a solid line

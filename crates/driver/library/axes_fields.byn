@@ -4,7 +4,7 @@ contours, meshes of cells and arrows, as matplotlib's `axes/_axes.py` has them (
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_fields.byn` is never hidden by it.
 
-`byplot`'s `Axes` embeds an `AxesFields`, which embeds the `AxesContours` of contour
+`axes_streams`'s `AxesStreams` embeds an `AxesFields`, which embeds the `AxesContours` of contour
 lines, which embeds the `AxesBars` of bars, which embeds the `AxesMarks` of lines, titles, ranges
 and ticks.
 """
