@@ -116,8 +116,8 @@ def is_alike(
     for row in range(small.shape[0]):
         for column in range(small.shape[1]):
             for channel in range(3):
-                a, b = int(small[row, column, channel]), int(stand.editor.flat[row, column, channel])
-                most = max(most, abs(a - b))
+                shown = int(stand.editor.flat[row, column, channel])
+                most = max(most, abs(int(small[row, column, channel]) - shown))
     x0, y0 = center(small)
     x1, y1 = center(stand.editor.flat)
     print("step", stand.step, len(stand.view.lines))
