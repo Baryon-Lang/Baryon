@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Photometry in exact rectangles, rectangular rings and polygons takes about half to two thirds of
+  the time**, with the same digits: 100,000 rectangles in 0.35 s on one core where they took 0.58
+  ([benchmark](bench/photutils/README.md#rectangles-and-polygons-by-the-column), roadmap 4.7.84).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's

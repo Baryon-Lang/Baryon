@@ -13,17 +13,20 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import asin, sin, sqrt
 
+from photutils_cornerfracs import polygon_fractions, rectangle_fractions
 from photutils_ellipse import ellipse_overlap_exact, ellipse_overlap_subpixel
 from photutils_geometry import CorePieces, circle_overlap_exact, circle_overlap_subpixel
 from photutils_geometry import core_pieces
 from photutils_photometry import CIRCLE, CIRCULAR_ANNULUS, ELLIPSE, ELLIPTICAL_ANNULUS, Grid
-from photutils_photometry import Shape, pixel_frac
+from photutils_photometry import POLYGON, RECTANGLE, RECTANGULAR_ANNULUS, Shape, pixel_frac
+from photutils_rectangle import BLOCK
 
 _CROSSED: Final = -1.0  # marks a pixel the edge may cross, whose fraction needs the geometry
 _BATCH: Final = 64  # the pixels, and the arcs, worked out together
 _STRIP: Final = 2048  # the pixels of a strip, whose fractions stay in the nearest cache
 _CIRCLE_FEW: Final = 4  # up to so many pixels, exact circles are faster one by one
 _ELLIPSE_FEW: Final = 9  # the same for exact ellipses
+_CORNERS_FEW: Final = 4  # the same for exact rectangles and polygons
 _FEW: Final = 25  # up to so many pixels, sampling them is faster one by one
 
 
@@ -63,7 +66,7 @@ def box_fractions(
     columns = max(box.x1 - box.x0, 0)
     rows = max(box.y1 - box.y0, 0)
     out: Array[f64, 1] = Array.zeros(rows * columns)
-    if _round(shape):
+    if _in_strips(shape, use_exact):
         hole: Array[f64, 1] = Array.zeros(rows * columns if has_hole(shape) else 0)
         strip_fractions(out, hole, shape, grid, box, use_exact, subpixels)
         return out
@@ -76,7 +79,7 @@ def box_fractions(
 
 
 def _round(shape: Shape) -> bool:
-    """Whether `strip_fractions` knows `shape`: a circle, an ellipse or an annulus of either."""
+    """Whether `shape` is a circle, an ellipse or an annulus of either."""
     code = shape.code
     return (
         code == CIRCLE or code == CIRCULAR_ANNULUS or code == ELLIPSE
@@ -84,20 +87,34 @@ def _round(shape: Shape) -> bool:
     )
 
 
+def _in_strips(shape: Shape, use_exact: bool) -> bool:
+    """Whether `strip_fractions` knows `shape`: those of `_round`, and exact rectangles, their
+    annuli and polygons."""
+    code = shape.code
+    straight = code == RECTANGLE or code == RECTANGULAR_ANNULUS or code == POLYGON
+    return _round(shape) or (use_exact and straight)
+
+
 def has_hole(shape: Shape) -> bool:
     """Whether `shape` is an annulus `strip_fractions` needs a `hole` for."""
-    return shape.code == CIRCULAR_ANNULUS or shape.code == ELLIPTICAL_ANNULUS
+    code = shape.code
+    return (
+        code == CIRCULAR_ANNULUS or code == ELLIPTICAL_ANNULUS or code == RECTANGULAR_ANNULUS
+    )
 
 
 def strip_rows(shape: Shape, box: Box, use_exact: bool, subpixels: int) -> int:
     """How many rows of `box` `strip_fractions` should find at a time, few enough for their
     fractions to stay in the nearest cache; 0 where `pixel_frac` of one pixel after another is
-    faster: rectangles, polygons, and a few pixels, fewer when each is exact."""
-    if not _round(shape):
+    faster: pills, rectangles and polygons that are sampled, and a few pixels, fewer when each is
+    exact."""
+    if not _in_strips(shape, use_exact):
         return 0
     columns = max(box.x1 - box.x0, 1)
     rows = max(box.y1 - box.y0, 1)
     exact = _CIRCLE_FEW if shape.code == CIRCLE else _ELLIPSE_FEW
+    if not _round(shape):
+        exact = _CORNERS_FEW
     if rows * columns <= (exact if use_exact else _FEW):
         return 0
     return min(max(_STRIP // columns, 1), rows)
@@ -107,16 +124,27 @@ def strip_fractions(
     out: InOut[Array[f64, 1]], hole: InOut[Array[f64, 1]], shape: Shape, grid: Grid, box: Box,
     use_exact: bool, subpixels: int,
 ):
-    """Writes the fractions of the pixels `box` of `grid` inside `shape`, a circle, an ellipse or
-    an annulus of either, into `out`, one row after another. An annulus needs a `hole` as long as
-    `out`; the others do not read it."""
+    """Writes the fractions of the pixels `box` of `grid` inside `shape`, one that `strip_rows`
+    gives rows for, into `out`, one row after another. An annulus needs a `hole` as long as `out`;
+    the others do not read it."""
+    columns = box.x1 - box.x0
+    rows = box.y1 - box.y0
     if shape.code == CIRCLE:
         _circle(out, grid, box, shape.params[0], use_exact, subpixels)
         return
     if shape.code == ELLIPSE:
         _ellipse(out, grid, box, shape.params, 0, 2, use_exact, subpixels)
         return
-    if shape.code == CIRCULAR_ANNULUS:
+    if shape.code == POLYGON:
+        polygon_fractions(out, grid, box.x0, box.y0, rows, columns, shape.params)
+        return
+    if shape.code == RECTANGLE:
+        rectangle_fractions(out, grid, box.x0, box.y0, rows, columns, shape.params, 2)
+        return
+    if shape.code == RECTANGULAR_ANNULUS:
+        rectangle_fractions(out, grid, box.x0, box.y0, rows, columns, shape.params, 2)
+        rectangle_fractions(hole, grid, box.x0, box.y0, rows, columns, shape.params, 2 + BLOCK)
+    elif shape.code == CIRCULAR_ANNULUS:
         _circle(out, grid, box, shape.params[1], use_exact, subpixels)
         _circle(hole, grid, box, shape.params[0], use_exact, subpixels)
     else:
