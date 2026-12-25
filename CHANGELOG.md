@@ -62,6 +62,12 @@ each may carry new features as well as fixes.
   `save_layers` write a profile with `icc_profile` (roadmap 4.8.90). An `Editor` shows a photograph
   in its true colours and [keeps its profile](docs/reference/image-editing.md#colours), and so does
   the example photo editor.
+- **Camera notes**: `exif_in` of the new module [`images.exif`](docs/reference/image-exif.md) reads
+  when, how and where a photograph was taken, `without_place` takes the place out, and `Image.save`
+  writes the notes into JPEG and PNG files with `exif` (roadmap 4.8.91).
+- **A JPEG file as it will be**: the example photo editor asks for the quality before it saves one,
+  shows the picture at that quality and the size of the file, and asks what of the camera's notes
+  goes along. `Editor.save` has `quality`, `notes` and `place` for that (roadmap 4.8.91).
 - `Editor.save` of `images.editing` keeps what is clear in PNG, TIFF and other files with room for
   it, where it laid the picture on black ([reference](docs/reference/image-editing.md#files),
   roadmap 4.8.100).
@@ -171,6 +177,8 @@ each may carry new features as well as fixes.
   `flat` for a photograph in more vivid colours than sRGB, and `save` writes the profile into PNG,
   JPEG, TIFF and `.xcf` files. A window that drew `flat` draws `shown`, or converts it with
   `to_screen` (roadmap 4.8.90).
+- `Editor.save` writes the camera's notes of the file that was opened into JPEG and PNG files, but
+  not the place, where 1.0.0 wrote none. `notes=False` leaves them out (roadmap 4.8.91).
 
 ## 1.0.0: programs that keep building
 

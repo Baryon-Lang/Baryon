@@ -35,6 +35,7 @@ as colours in `images_editing_colors`, and saving in `images_editing_files`.
 """
 
 from images import Image
+from images.exif import exif_in
 from images.layers import Layer, open_layers
 from images.profiles import Profile, profile_in
 from images.selections import Selection
@@ -127,7 +128,8 @@ class Editor(Struct):
         or any picture that `Image.open` reads, with a clear layer above it.
 
         The colour profile of the file becomes `profile`: `flat` and the layers keep their samples,
-        and `shown` has the colours they mean.
+        and `shown` has the colours they mean. The notes of a camera in a PNG or JPEG file become
+        `exif`.
 
         `is_simplified` says whether the file holds more than the editor keeps: the groups, more
         than 8 bits for a colour, saved channels, paths or guides of an `.xcf` file, or a colour
@@ -147,6 +149,10 @@ class Editor(Struct):
         if not path.lower().endswith(".xcf"):
             editor = Editor.from_image(Image.open(path), profile)
             editor.is_simplified = not is_known
+            try:
+                editor._painter._stack._colors.exif = exif_in(path)
+            except ValueError as error:
+                pass  # damaged notes are none
             return editor
         if profile is not None and profile.is_grey:
             profile = None  # the layers here have colours
@@ -161,7 +167,9 @@ class Editor(Struct):
         editor.is_simplified = editor.is_simplified or extras > 0 or is_deeper
         return editor
 
-    def save(self, path: str) -> Raises[None, OSError | ValueError]:
+    def save(
+        self, path: str, quality: int = 75, notes: bool = True, place: bool = False
+    ) -> Raises[None, OSError | ValueError]:
         """Saves the layers when the name ends in `.xcf`, and otherwise the picture they make, in
         the format that the ending names, as `Image.save` does.
 
@@ -169,13 +177,17 @@ class Editor(Struct):
         clear all through. The others have no room for that and get `flat`, on black.
 
         The `profile` goes into `.xcf`, PNG, TIFF and JPEG files. For any other the colours are
-        turned into sRGB.
+        turned into sRGB. The notes in `exif` go into PNG and JPEG files, changed to say that the
+        picture is upright and how large it is, and without the camera's small copy of it.
+        Where the photograph was taken goes along only with `place`, and nothing without `notes`.
+        `quality` is that of a JPEG file, 1 to 100.
 
         # Errors
 
-        `OSError` when the file cannot be written, and `ValueError` for an ending of no format.
+        `OSError` when the file cannot be written, and `ValueError` for an ending of no format
+        or a quality outside 1 to 100.
         """
-        write(path, self.layers, self.flat, self._painter._stack._colors)
+        write(path, self.layers, self.flat, self._painter._stack._colors, quality, notes, place)
 
     def fill(
         self: InOut[Self], color: str, area: Selection | None = None

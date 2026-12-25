@@ -43,6 +43,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | `flat` | The picture that the layers make, on black where they are clear: `u8`, rows by columns by red, green and blue |
 | `shown` | The same [in the colours of a screen](#colours), with a dashed line around what is selected, for a window |
 | `profile` | What the samples [mean as colours](#colours), or `None` for sRGB |
+| `exif` | The [notes of its camera](image-exif.md), or `None` |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
 
 ## A first edit
@@ -647,6 +648,13 @@ BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only what is 
 The others, such as JPEG, have no room for that and get `flat`, on black. A picture with nothing
 clear in it is saved without an alpha. The `profile` goes into PNG, TIFF, JPEG and `.xcf` files, and
 for any other the colours are turned into sRGB. The steps are not saved.
+
+The [notes of the camera](image-exif.md) in a PNG or JPEG file become `exif`, and `save` writes them
+into PNG and JPEG files, put right for the picture as it is now and without the camera's small copy
+of it. Where the photograph was taken goes along only with `place=True`, and nothing with
+`notes=False`.
+`quality=90` is that of a JPEG file, 1 to 100, and 75 without it. An `.xcf` file does not get the
+notes.
 
 The editor keeps plain layers, with a mask or without, and 8 bits for a colour. From a file or a
 list of layers that holds more it makes that: a group becomes one layer, and saved channels, paths

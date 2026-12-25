@@ -1,0 +1,109 @@
+"""The notes that a camera writes into a photograph: when and with what it was taken, how, and
+sometimes where (roadmap 4.8.91).
+
+```python
+from images import Image
+from images.exif import Exif, exif_in
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    exif = exif_in("photo.jpg")
+    if exif is not None:
+        for name, value in exif.tags().items():
+            print(name, value)
+        image = Image.open("photo.jpg")
+        notes = exif.for_picture(image.size).without_place()
+        image.save("shared.jpg", exif=notes.data)
+```
+
+Exif (CIPA DC-008) is laid out as a small TIFF file inside the picture's. An `Exif` holds its bytes,
+which a program can read, tidy and write into another file. What is not known here is kept as it is.
+
+The notes can say more than a person wants to share: the place, and a small copy of the picture from
+before it was cut or painted over. `without_place` takes out the one and `for_picture` the other.
+"""
+
+from images_exif_files import exif_of
+from images_exif_tags import (
+    HEIGHT, MORE, ORIENTATION, PLACE, WIDTH, drop, entries, first_list, linked, names, put_number,
+    text_of, wipe, without_thumbnail,
+)
+
+
+class Exif(Struct):
+    """The notes of one photograph. `exif_in` reads them, and its methods give new ones."""
+
+    data: Array[u8, 1]  # the bytes, as a small TIFF file
+
+    def from_bytes(data: Array[u8, 1]) -> Raises[Exif, ValueError]:
+        """The notes in `data`, a small TIFF file, with the letters `Exif` and two bytes of 0 before
+        it or without them.
+
+        # Errors
+
+        `ValueError` when it is no such file, or its first list of notes lies outside it.
+        """
+        start = 6 if len(data) >= 6 and data[0] == 0x45 and data[1] == 0x78 else 0
+        held = data[start:].copy()
+        if first_list(held) == 0:
+            raise ValueError("these are no notes of a camera, or they are damaged")
+        return Exif(held)
+
+    def get(self, name: str) -> str | None:
+        """What the notes say for `name`, such as `"Model"` or `"DateTimeOriginal"`, as text, or
+        `None`."""
+        found = self.tags()
+        return found[name].copy() if name in found else None
+
+    def tags(self) -> dict[str, str]:
+        """Every note that has a name here, by the name that Exif gives it, as text. A fraction such
+        as `1/250` stays one, and one that is damaged is left out."""
+        found: dict[str, str] = {}
+        first = first_list(self.data)
+        for start in [first, linked(self.data, MORE), linked(self.data, PLACE)]:
+            known = names(start != first and start == linked(self.data, PLACE))
+            for entry in entries(self.data, start):
+                for tag, name in known:
+                    if entry.tag == tag:
+                        text = text_of(self.data, entry)
+                        if text != "":
+                            found[name.copy()] = text
+        return found
+
+    @property
+    def has_place(self) -> bool:
+        """Whether the notes say where the photograph was taken."""
+        return linked(self.data, PLACE) > 0
+
+    def without_place(self) -> Exif:
+        """The same notes without the place, its numbers wiped out."""
+        made = self.data.copy()
+        at = linked(made, PLACE)
+        drop(made, PLACE)
+        if at != first_list(made) and at != linked(made, MORE):
+            wipe(made, at)
+        return Exif(made)
+
+    def for_picture(self, size: tuple[int, int]) -> Exif:
+        """The same notes for the picture as `Image.open` gives it, or what became of it: upright,
+        of `size`, a width and a height, and without the small copy of the picture as it was."""
+        made = self.data.copy()
+        put_number(made, first_list(made), ORIENTATION, 1)
+        more = linked(made, MORE)
+        if more > 0:
+            put_number(made, more, WIDTH, size[0])
+            put_number(made, more, HEIGHT, size[1])
+        return Exif(without_thumbnail(made))
+
+
+def exif_in(path: str) -> Raises[Exif | None, OSError | ValueError]:
+    """The notes of the JPEG or PNG file at `path`, or `None` for one without, or of another format.
+
+    # Errors
+
+    `OSError` when the file cannot be read, and `ValueError` when the notes are damaged.
+    """
+    data = exif_of(Array.fromfile(path, u8))
+    if len(data) == 0:
+        return None
+    return Exif.from_bytes(data)
