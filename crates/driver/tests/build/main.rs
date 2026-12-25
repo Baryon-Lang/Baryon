@@ -230,6 +230,7 @@ mod frame_rows;
 mod frame_sort;
 mod frame_stack;
 mod frame_taken;
+mod frame_text_order;
 mod frame_units;
 mod frame_whole;
 mod frames;
