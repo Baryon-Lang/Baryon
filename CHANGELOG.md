@@ -113,6 +113,10 @@ each may carry new features as well as fixes.
 - `rotate` of a 16-bit grey picture with `NEAREST` gives Pillow's pixels. Now and then it took the
   pixel next to the right one, where a place lay almost on the line between two
   ([#3345](https://github.com/Baryon-Lang/Baryon/issues/3345), found by Claude, roadmap 4.8.76).
+- `hyperu` of `special` keeps its digits for an a below 0 that is not whole with b far from 1, where
+  it could lose every one: `hyperu(-33.07, 138.0, 42.2)` was 13 powers of ten too large. Its
+  stated range now goes down to an a of −150, from −35
+  ([the ranges](docs/reference/special-ranges.md), roadmap 3.18.56).
 
 ### Python's modules
 
