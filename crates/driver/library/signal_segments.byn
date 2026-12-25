@@ -155,7 +155,8 @@ def averaged(
     average: str,
 ) -> Array[complex128, 1]:
     """The average over all segments of the transform of `y` times the conjugate of that of `x`,
-    scaled to power."""
+    scaled to power. Panics for an `fs` that is not above 0."""
+    assert fs > 0.0, f"Sampling frequency fs={fs} must be positive!"
     n = max(len(x), len(y))
     first = x.copy()
     second = y.copy()

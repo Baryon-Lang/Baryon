@@ -90,6 +90,7 @@ def freqz_sos(
     fs: f64 = 6.283185307179586,
 ) -> tuple[Array[f64, 1], Array[complex128, 1]]:
     """`freqz` for second-order sections, as `scipy.signal.freqz_sos`."""
+    assert sos.shape[1] == 6, "sos array must be shape (n_sections, 6)"
     assert sos.shape[0] > 0, "Cannot compute frequencies with no sections"
     angles = _spaced(worN, whole, False)
     return angles * (fs / (2.0 * pi)), _sections_at(sos, angles)
@@ -99,6 +100,7 @@ def freqz_sos(
     sos: Array[f64, 2], worN: Array[f64, 1], *, fs: f64 = 6.283185307179586
 ) -> tuple[Array[f64, 1], Array[complex128, 1]]:
     """`freqz_sos` at the frequencies `worN`, in the units of `fs`."""
+    assert sos.shape[1] == 6, "sos array must be shape (n_sections, 6)"
     assert sos.shape[0] > 0, "Cannot compute frequencies with no sections"
     angles = 2.0 * pi * worN / fs
     return angles * (fs / (2.0 * pi)), _sections_at(sos, angles)

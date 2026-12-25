@@ -227,6 +227,7 @@ def sosfilt(
 def sosfilt_zi(sos: Array[f64, 2]) -> Array[f64, 2]:
     """The state in which the sections answer a steady 1 with their steady value from the first
     sample, as `scipy.signal.sosfilt_zi`."""
+    assert sos.shape[1] == 6, "sos array must be shape (n_sections, 6)"
     state = Array.zeros((sos.shape[0], 2))
     scale = 1.0
     for section in range(sos.shape[0]):
