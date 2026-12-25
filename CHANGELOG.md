@@ -36,6 +36,12 @@ each may carry new features as well as fixes.
   sections without six columns in `freqz_sos`, `sosfilt_zi`, `sos2tf` and `sos2zpk`, a negative
   `rtol` of `pinv`, and an unknown `zero_method` of `wilcoxon`
   ([#3217](https://github.com/Baryon-Lang/Baryon/issues/3217), found by Claude, roadmap 1.9.2244).
+- `sum`, `min`, `max`, `first` and `last` of a data frame or its groups take `u64` numbers and
+  totals up to 1.8e19, as pandas does, where one past 9.2e18 stopped the program
+  ([#3174](https://github.com/Baryon-Lang/Baryon/issues/3174), found by Claude, roadmap 1.9.2247).
+- The median of a group with one value above 9e307, or any odd count of them, is the value in the
+  middle, as in pandas, where it was infinite
+  ([#3168](https://github.com/Baryon-Lang/Baryon/issues/3168), found by Claude, roadmap 1.9.2247).
 
 ### Tables
 

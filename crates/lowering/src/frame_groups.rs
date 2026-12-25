@@ -220,8 +220,9 @@ impl<'db> Builder<'db> {
 
     /// The place of a new array holding one value for each group of `groups`: the values of
     /// `read`, a column's place and its column, reduced the way `how` numbers, as the column
-    /// `new` of the result. Integers are reduced as `i64` where the result is an integer and
-    /// as `f64` where it is a mean, a spread or a median; floats always as `f64`.
+    /// `new` of the result. Integers are reduced as [`Builder::whole_through`] says
+    /// where the result is an integer and as `f64` where it is a mean, a spread or a median; floats
+    /// always as `f64`.
     pub(crate) fn group_column(
         &mut self,
         groups: &Groups,
@@ -236,8 +237,8 @@ impl<'db> Builder<'db> {
             |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)));
         let whole = !is_float(column.element) && !is_float(new.element);
         let (function, through) = match (whole, groups.gaps) {
-            (true, false) => ("group_integers", int),
-            (true, true) => ("group_present_integers", int),
+            (true, false) => ("group_integers", self.whole_through(column.element)),
+            (true, true) => ("group_present_integers", self.whole_through(column.element)),
             (false, _) => ("group_floats", float),
         };
         let values = self.converted(values, column.element, through, node);
@@ -282,7 +283,8 @@ impl<'db> Builder<'db> {
             (function, vec![values, order, starts, Place::from(code)])
         };
         let array = self.array_of(through);
-        let reduced = self.frame_call(function, Vec::new(), arguments, array, node)?;
+        let types = if whole { vec![through] } else { Vec::new() };
+        let reduced = self.frame_call(function, types, arguments, array, node)?;
         if through == new.element {
             return Some(Place::from(reduced));
         }
@@ -404,13 +406,22 @@ impl<'db> Builder<'db> {
             } else {
                 "group_integers"
             };
-            let counts = self.frame_call(function, Vec::new(), arguments, positions, node)?;
+            let counts = self.frame_call(function, vec![int], arguments, positions, node)?;
             return Some(Place::from(counts));
         }
         let rows = self.frame_call("group_rows", Vec::new(), arguments, positions, node)?;
         self.drop_later(rows);
         let taken = self.taken_column(values, column, Place::from(rows), node)?;
         Some(Place::from(taken))
+    }
+
+    /// The type a column of `element`s, whole numbers or `bool`s, is reduced as where the result is
+    /// whole: `u64` as it is, since no signed number holds every `u64`, and any other as `i64`.
+    pub(crate) fn whole_through(&self, element: Type<'db>) -> Type<'db> {
+        match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Integer(Integer::U64)) => element,
+            _ => self.int_type(),
+        }
     }
 
     /// The place of the array `array`, whose elements are `from`, with its elements as `to`:

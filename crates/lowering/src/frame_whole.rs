@@ -137,24 +137,29 @@ impl<'db> Builder<'db> {
         let values = stored.clone().project(Projection::Field(VALUES));
         let bits = stored.project(Projection::Field(VALIDITY));
         let floats = is_float(element) || is_float(given);
-        let through = if floats {
-            self.float_type()
-        } else {
-            self.int_type()
+        let through = match (floats, how) {
+            (true, _) => self.float_type(),
+            (false, 5) => self.int_type(),
+            (false, _) => self.whole_through(element),
         };
-        let (function, arguments) = if how == 5 && !floats {
-            ("whole_gap_count", vec![bits.clone(), Place::from(count)])
+        let (function, arguments, types) = if how == 5 && !floats {
+            let arguments = vec![bits.clone(), Place::from(count)];
+            ("whole_gap_count", arguments, Vec::new())
         } else {
-            let function = if floats {
-                "whole_gap_floats"
+            let (function, types) = if floats {
+                ("whole_gap_floats", Vec::new())
             } else {
-                "whole_gap_integers"
+                ("whole_gap_integers", vec![through])
             };
             let values = self.converted(values, element, through, node);
-            (function, vec![values, bits.clone(), Place::from(code)])
+            (
+                function,
+                vec![values, bits.clone(), Place::from(code)],
+                types,
+            )
         };
         let array = self.array_of(through);
-        let mut reduced = self.frame_call(function, Vec::new(), arguments, array, node)?;
+        let mut reduced = self.frame_call(function, types, arguments, array, node)?;
         if through != given {
             self.drop_later(reduced);
             reduced = self.converted_new(&Place::from(reduced), given, node);
@@ -173,8 +178,8 @@ impl<'db> Builder<'db> {
 
     /// The place of a new array of one value: the numbers or `bool`s of `read`, a column's
     /// place and its column, reduced the way the local `how` numbers, as the column `new` of
-    /// the result. Whole numbers are reduced as `i64` where the result is whole, and otherwise
-    /// as `f64`, as [`Builder::frame_agg`] reduces them.
+    /// the result. Whole numbers are reduced as [`Builder::whole_through`] says where the result
+    /// is whole, and otherwise as `f64`, as [`Builder::frame_agg`] reduces them.
     fn whole_column(
         &mut self,
         (values, column): (Place, &Column<'db>),
@@ -184,16 +189,17 @@ impl<'db> Builder<'db> {
     ) -> Option<Place> {
         let is_float =
             |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)));
-        let (function, through) = if is_float(column.element) || is_float(new.element) {
+        let (function, through, types) = if is_float(column.element) || is_float(new.element) {
             let float = TypeKind::Primitive(Primitive::Float(Float::F64));
-            ("whole_floats", Type::new(self.db, float))
+            ("whole_floats", Type::new(self.db, float), Vec::new())
         } else {
-            ("whole_integers", self.int_type())
+            let through = self.whole_through(column.element);
+            ("whole_integers", through, vec![through])
         };
         let values = self.converted(values, column.element, through, node);
         let array = self.array_of(through);
         let arguments = vec![values, Place::from(how)];
-        let reduced = self.frame_call(function, Vec::new(), arguments, array, node)?;
+        let reduced = self.frame_call(function, types, arguments, array, node)?;
         if through == new.element {
             return Some(Place::from(reduced));
         }
