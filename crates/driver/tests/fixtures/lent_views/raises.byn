@@ -1,0 +1,87 @@
+def part(a: InOut[Array[f64, 1]], stop: i64) -> Raises[None, ValueError]:
+    for i in range(len(a)):
+        if i == stop:
+            raise ValueError("stopped")
+        a[i] = -1.0
+
+
+def outer(a: InOut[Array[f64, 1]]) -> Raises[None, ValueError]:
+    a[0] = 50.0
+    part(a[1:], 2)
+    a[0] = 60.0
+
+
+def block(m: InOut[Array[f64, 2]]) -> Raises[None, ValueError]:
+    m[0, 0] = -2.0
+    part(m[1, :], 1)
+
+
+def caught(a: InOut[Array[f64, 1]], stop: i64):
+    try:
+        part(a, stop)
+    except ValueError:
+        a[len(a) - 1] = 99.0
+
+
+def replaces(a: InOut[Array[f64, 1]], new: bool) -> Raises[None, ValueError]:
+    a[0] = -3.0
+    if new:
+        a = a.copy() * 2.0
+    a[1] = -4.0
+    raise ValueError("late")
+
+
+def main():
+    a = Array.arange(8) * 1.0
+    try:
+        part(a, 2)
+    except ValueError:
+        print("whole", a)
+    a = Array.arange(8) * 1.0
+    try:
+        part(a[2:7], 2)
+    except ValueError:
+        print("range", a)
+    a = Array.arange(8) * 1.0
+    try:
+        part(a[::2], 2)
+    except ValueError:
+        print("step", a)
+    a = Array.arange(8) * 1.0
+    try:
+        outer(a[2:])
+    except ValueError:
+        print("nested", a)
+    for new in [False, True]:
+        a = Array.arange(8) * 1.0
+        try:
+            replaces(a[2:5], new)
+        except ValueError:
+            print("replaces", new, a)
+    m = Array.zeros((3, 4))
+    try:
+        part(m[1, :], 2)
+    except ValueError:
+        print("row", m)
+    try:
+        block(m[1:, 1:])
+    except ValueError:
+        print("block", m)
+    try:
+        part(m[:, 3], 2)
+    except ValueError:
+        print("column", m)
+    try:
+        part(m.reshape(12), 5)
+    except ValueError:
+        print("reshape", m)
+    m = Array.zeros((6, 4))
+    for i in prange(6):
+        caught(m[i, :], i)
+    print("prange", m)
+    for i in prange(6):
+        try:
+            part(m[i, 1:], i % 3)
+        except ValueError:
+            m[i, 0] = f64(i)
+    print("prange catches", m)

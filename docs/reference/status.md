@@ -135,7 +135,7 @@ out of a function, including through a `raise`.
 | Moves, copies, and [`.copy()`](copy-types.md#what-copy-makes) of a `str`, an `Array`, a list, a `dict` and a struct, of every part they hold | `.copy()` of a tuple, a `T \| None` and a union by name |
 | `InOut` and `Owned` parameters, including `InOut` arrays and whole-array arithmetic on them | An `InOut` argument whose variable has type `None`, which has no storage to change: the checker reports it as not built yet; declare the variable optional |
 | The [exclusivity check](values-and-references.md#the-exclusivity-check) of each call, and [one statement, one change](values-and-references.md#one-statement-one-change): a use of a variable next to a call in the same statement that changes or moves it is a compile error; two calls that each change it run left to right (decision 0075) | |
-| [Slices](values-and-references.md#slices) passed to a read-only parameter, which borrows them in place, or to an `InOut` one, which works on a copy written back after the call; assigned into with `=` and `+=` | Binding a slice to a name, which the reference leaves to Phase 3 |
+| [Slices](values-and-references.md#slices) passed to a read-only parameter, which borrows them in place, or to an `InOut` one, which writes a range, a row or a reshape where it lies, and works on a copy written back after the call for one that skips elements; assigned into with `=` and `+=` | Binding a slice to a name, which the reference leaves to Phase 3 |
 
 ## Arrays
 

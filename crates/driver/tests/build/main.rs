@@ -305,6 +305,7 @@ mod late_conversions;
 mod least_squares;
 mod least_squares_edges;
 mod lent_conditionals;
+mod lent_views;
 mod library_stops;
 mod library_warnings;
 mod library_wrong_results;

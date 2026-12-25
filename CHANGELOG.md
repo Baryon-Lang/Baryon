@@ -198,6 +198,12 @@ each may carry new features as well as fixes.
 
 ### Changed
 
+- **A slice given to a function that changes it is no longer copied in and back.** `fill(m[i, :])`,
+  `fill(a[2:5])` and `fill(a.reshape(8, 8))` write the array where it lies, so a call costs the same
+  for a slice of any size: 64 rows of a 64 MB array took 16 ms and take less than 0.01 ms. A view
+  that skips elements, such as a column, is still copied, and so is any slice given to a function
+  that may give its parameter a whole new array
+  ([page](docs/reference/values-and-references.md#slices), roadmap 1.9.2261).
 - Filters, layers and brushes are faster, with the same pixels. On one core and a photograph of 24
   million 8-bit pixels, `threshold` takes 0.06 s where it took 0.16, `desaturate` 0.10 (0.24),
   `levels` 0.06 (0.11), `with_layer` 0.39 (0.49), a stroke of a brush 0.24 (0.38), `resample` 2.2
