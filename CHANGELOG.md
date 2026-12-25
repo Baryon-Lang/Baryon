@@ -12,6 +12,13 @@ each may carry new features as well as fixes.
 - Formulas in plot labels: `ax.set_ylabel(r"$F_\lambda$ [erg s$^{-1}$]")` draws what stands between
   dollar signs as matplotlib does, in SVG, PNG and PDF files
   ([Formulas in labels](docs/reference/plot-formulas.md)).
+- Text in plots at any angle: `rotation=` in `ax.text` and `ax.annotate` takes any number of
+  degrees, and `ax.tick_params(axis="x", rotation=45)` and
+  `ax.set_xticks(ticks, names, rotation=45, ha="right")` slant the names along an axis
+  ([Ticks](docs/reference/plot-layout.md#ticks)).
+- Insets in plots: `ax.inset_axes([0.5, 0.5, 0.45, 0.4], inset)` draws the axes `inset` in a box
+  inside `ax`, and `ax.indicate_inset_zoom()` frames the part they show
+  ([Insets](docs/reference/plot-layout.md#insets)).
 
 ### What may need a change in your program
 

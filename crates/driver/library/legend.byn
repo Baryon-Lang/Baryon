@@ -112,7 +112,7 @@ def draw_legend[R: RendererBase](
     if title != "":
         middle = left + 0.5 * width
         baseline = above + over - 5.0 * em - beneath
-        renderer.draw_text(middle, baseline, title, FONT_SIZE, "middle", False, "#000000")
+        renderer.draw_text(middle, baseline, title, FONT_SIZE, "middle", 0.0, "#000000")
         above += over
     k = 0
     for column in range(columns):
@@ -124,7 +124,7 @@ def draw_legend[R: RendererBase](
             _draw_sample(artists, order[k], start, middle, em, renderer)
             label = artists[order[k]].label.copy()
             renderer.draw_text(
-                start + 28.0 * em, baseline, label, size, "start", False, "#000000"
+                start + 28.0 * em, baseline, label, size, "start", 0.0, "#000000"
             )
             top = baseline + falls[k] + 5.0 * em
             k += 1

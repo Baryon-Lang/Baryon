@@ -11,7 +11,7 @@ the boxes into the grid's edges and gaps.
 
 import warnings
 
-from backend_bases import RendererBase
+from backend_bases import RendererBase, turned
 from font import Font, load
 from math import inf, isfinite
 from mathtext import Reader, is_math, line_box, reader
@@ -125,10 +125,10 @@ class Extent(Struct, RendererBase):
             self.include(x, y, x + width, y + height)
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,
     ) -> None:
-        """Counts the layout box of `text`, turned to read upwards when `rotate` is true."""
+        """Counts the layout box of `text`, turned by `angle` degrees."""
         width, height, descent = self.get_text_width_height_descent(text, size)
         before = 0.0  # how much of the width lies before the anchor
         if anchor == "middle":
@@ -136,10 +136,12 @@ class Extent(Struct, RendererBase):
         elif anchor == "end":
             before = width
         above = height - descent
-        if rotate:
-            self.include(x - above, y + before - width, x + descent, y + before)
-        else:
-            self.include(x - before, y - above, x - before + width, y + descent)
+        turn = turned(angle)
+        for along in [-before, width - before]:
+            for up in [-descent, above]:
+                across = x + turn.across(along, up)
+                down = y + turn.down(along, up)
+                self.include(across, down, across, down)
 
     def get_text_width_height_descent(
         self: InOut[Self], text: str, size: f64

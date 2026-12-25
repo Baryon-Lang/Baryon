@@ -8,6 +8,8 @@ legends in columns. This page continues [Plotting](plotting.md), which covers th
 | --- | --- | --- |
 | `plt.subplots(nrows, ncols, figsize, *, sharex=False, sharey=False, height_ratios=[], width_ratios=[])` | A grid whose axes share x, y or both, with rows and columns of the sizes you give | `pyplot.subplots` |
 | `ax.axis("equal")`, `ax.set_aspect("equal")` | Makes a unit of x and of y the same length, by widening a range or by narrowing the box | `Axes.axis`, `Axes.set_aspect` |
+| `ax.tick_params(axis="x", *, rotation=45.0)`, `ax.set_xticks(ticks, labels, *, rotation=45.0, ha="right")`, `ax.set_yticks(...)` | Turns the numbers or names at the ticks | `Axes.tick_params`, `Axes.set_xticks` |
+| `ax.inset_axes(bounds, inset)`, `ax.indicate_inset_zoom(edgecolor="0.5", alpha=0.5, linewidth=1.0)` | Draws the axes `inset` in a box inside these; frames what the last one shows | `Axes.inset_axes`, `Axes.indicate_inset_zoom` |
 | `ax.axis("off")`, `ax.set_axis_off()` | Hides the box, the ticks and the labels; `ax.axis("on")` shows them | `Axes.axis`, `Axes.set_axis_off` |
 | `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, label="", alpha=1.0)` | Draws level steps | `Axes.step` |
 | `ax.axvspan(xmin, xmax, ymin=0.0, ymax=1.0, color="C0", alpha=1.0, label="")`, `ax.axhspan(ymin, ymax, ...)` | Fills a band up, or across, the axes | `Axes.axvspan`, `Axes.axhspan` |
@@ -79,6 +81,59 @@ ones or `"both"`, and `axis` the `"x"` or the `"y"` axis. What a call leaves out
 has them always. Other settings of matplotlib's `tick_params`, such as `length` and `labelsize`, are
 not offered, and neither are `top` and `right` numbers. A [second axis](plot-second-axes.md) keeps its
 ticks outside.
+
+Names too long to stand side by side fit when they are slanted:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fig = plt.subplots()
+    fig.axes[0].bar(["Betelgeuse", "Aldebaran", "Proxima Centauri"], Array([5.8, 0.4, 0.1]))
+    fig.axes[0].tick_params(axis="x", rotation=30)
+    fig.tight_layout()
+    fig.savefig("stars.svg")
+```
+
+`rotation` is in degrees anticlockwise, and each name stays centred under its tick. `tight_layout`
+makes room for them below the plot. To have the end of a name at its tick, give the ticks and names
+yourself:
+`ax.set_xticks([0, 1, 2], names, rotation=45, ha="right")`.
+
+## Insets
+
+A small plot inside a plot shows a part of it larger, or something else beside it. Draw it as axes
+of its own, then give it to the plot:
+
+```python
+from math import exp
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(0.0, 10.0, 500)
+    y = exp(-x) + 0.02 * exp(-50.0 * (x - 6.0) ** 2)
+    ax = plt.axes()
+    ax.plot(x, y)
+    inset = plt.axes()
+    inset.plot(x, y)
+    inset.set_xlim(5.5, 6.5)
+    inset.set_ylim(0.0, 0.03)
+    ax.inset_axes([0.45, 0.45, 0.5, 0.5], inset)
+    ax.indicate_inset_zoom(edgecolor="black")
+    ax.savefig("faint.svg")
+```
+
+- `[0.45, 0.45, 0.5, 0.5]` is the left, the bottom, the width and the height of the box, in parts of
+  the outer box. Its numbers and labels lie outside it.
+- `indicate_inset_zoom` frames what the last inset shows and joins it to the frame. Leave it out for
+  an inset that shows something else.
+- matplotlib's `axins = ax.inset_axes(bounds)` makes the axes and `ax.indicate_inset_zoom(axins)`
+  names them. In Baryon a value has one owner, so the inset is drawn first and given to the plot, as
+  [second axes](plot-second-axes.md) are, and cannot be used afterwards.
+- An inset lies over the legend, and cannot have axes attached itself.
 
 ## Units of one length
 

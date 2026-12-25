@@ -11,6 +11,7 @@ y, each a number from 0 to 4095 less 1024; a point off the curve, a quadratic cu
 point, is preceded by `~`, as TrueType marks it. Units are the font's: 2048 to the em, y up.
 """
 
+from backend_bases import Turn
 from math import ceil, isfinite, nan, sqrt
 from dejavu_sans import characters, glyphs, kerning
 from dejavu_sans_latin import characters as latin_characters, glyphs as latin_glyphs
@@ -60,12 +61,12 @@ class Font(Struct):
         return total
 
     def outline(
-        self: Self, text: str, size: f64, x: f64, y: f64, rotate: bool
+        self: Self, text: str, size: f64, x: f64, y: f64, turn: Turn
     ) -> tuple[list[f64], list[f64]]:
         """The outline of `text` with the left end of its baseline at `(x, y)`, `size` units of
         the caller tall, y growing downwards, as polygons for `raster.fill`: the curves cut into
-        lines no more than a tenth of a unit from them, a NaN after each contour. `rotate`
-        turns the text to read upwards. Costs a few points a curve."""
+        lines no more than a tenth of a unit from them, a NaN after each contour. `turn`
+        turns the text about that end. Costs a few points a curve."""
         xs: list[f64] = []
         ys: list[f64] = []
         scale = size / UNITS
@@ -79,16 +80,12 @@ class Font(Struct):
             last = place
         for k in range(len(xs)):
             along = xs[k]
-            if rotate:
-                xs[k] = x - ys[k]
-                ys[k] = y - along
-            else:
-                xs[k] = x + along
-                ys[k] = y - ys[k]
+            xs[k] = x + turn.across(along, ys[k])
+            ys[k] = y + turn.down(along, ys[k])
         return (xs, ys)
 
     def letter_outline(
-        self: Self, place: int, size: f64, tall: f64, x: f64, y: f64, rotate: bool
+        self: Self, place: int, size: f64, tall: f64, x: f64, y: f64, turn: Turn
     ) -> tuple[list[f64], list[f64]]:
         """The outline of the one character at `place`, as `outline` gives it, `tall` times its own
         height."""
@@ -98,8 +95,8 @@ class Font(Struct):
         for k in range(len(xs)):
             along = xs[k]
             up = tall * ys[k]
-            xs[k] = x - up if rotate else x + along
-            ys[k] = y - along if rotate else y - up
+            xs[k] = x + turn.across(along, up)
+            ys[k] = y + turn.down(along, up)
         return (xs, ys)
 
 
