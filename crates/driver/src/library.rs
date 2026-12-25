@@ -362,6 +362,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "gui_controls",
     "gui_files",
     "gui_input",
+    "gui_popup",
     "gui_view",
     "gzip",
     "gzip_header",
