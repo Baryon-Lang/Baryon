@@ -708,6 +708,11 @@ writes on it:
   Their outline is at most 46340 pixels wide.
 - `image.polygon(points, fill, outline, width)` joins the last point to the first. A wide outline
   lies inside the shape. For smooth edges and curves draw a [`Path`](image-paths.md).
+- `image.regular_polygon((x, y, radius), n_sides, rotation, fill, outline, width)` draws the polygon
+  of `n_sides` equal sides whose corners lie on the circle around `(x, y)`: 3 for a triangle, 6 for
+  a hexagon. Its lowest side is level, and `rotation` turns it, in degrees counterclockwise. A
+  colour given as numbers is named: `fill=(255, 0, 0)`. A centre held in whole numbers is written
+  `float(x)`.
 
 A colour is best written as text: one of the 148 CSS names, `"#f80"`, `"#ff8800"`, `"rgb(255, 136,
 0)"`, or with alpha `"#ff880080"` or `"rgba(255, 136, 0, 128)"`. It is changed to the mode of the
@@ -968,6 +973,7 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   neither opaque nor turned with `NEAREST`. The one of `transform` is the same.
 - **`rounded_rectangle` draws every shape.** Pillow raises an error when some corners are straight and
   the round ones fill a side.
+- **`regular_polygon` takes the circle as three numbers**, `(x, y, radius)`, not `((x, y), radius)`.
 - **There is no `show`.** Save the picture and open the file in a viewer.
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
@@ -988,7 +994,8 @@ for the others. It saves each in the 8 modes PNG holds and opens it again. All 6
 are changed to the other types and back. Pictures of noise are resized with every filter, turned,
 cropped and pasted in 619 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
 ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses
-and 821 arcs, chords, slices of a pie and polygons, which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
+and 821 arcs, chords, slices of a pie and polygons, which reach past every side, cover exactly Pillow's pixels, as
+400 polygons of equal sides do, and every colour name gives Pillow's
 samples. JPEG and TIFF files with each of the eight notes are turned as Pillow turns them, and TIFF
 gives all 12 modes back exactly. 424 files of the older formats, written byte by byte from their
 specifications, open as the pictures they were made from. `getchannel` and `putalpha` are compared
