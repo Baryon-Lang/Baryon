@@ -260,7 +260,7 @@ def refused():
             message = message[: message.index("[")] + (
                 "['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', "
                 "'galexsec', 'gps', 'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', "
-                "'stardate', 'unix', 'unix_tai', 'yday']")
+                "'plot_date', 'stardate', 'unix', 'unix_tai', 'yday']")
         format_text = "None" if format is None else quoted(format)
         scale_text = "None" if scale is None else quoted(scale)
         lines.append(f"text_refused({quoted(value)}, {format_text}, {scale_text}, "

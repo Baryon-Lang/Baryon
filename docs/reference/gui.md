@@ -242,7 +242,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 `photo` stays sharp and `edited` is made from it each time, so moving the slider back takes the blur
 away again.
 
-[`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, for
+[`photo_editor`](../examples/photo_editor/main.byn) among the example programs is a larger one, for
 pictures in layers. What it does to a picture is [`images.editing`](image-editing.md), and the program
 is the window around it:
 
@@ -252,23 +252,27 @@ is the window around it:
 | File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP. Any other name saves what the window shows |
 | Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
 | Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent |
+| Text, Size | In place of the brush's two while the tool is Write: what to write, and how large, in pixels of the picture. The text gets a layer of its own where the button goes down, in the chosen colour, and dragging pulls it into place |
 | The colours | A click chooses one. The square beside them shows the one chosen |
-| The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a box or an ellipse by dragging from corner to corner, pick the colour under the mouse, or select what looks like it and hangs together with it |
+| The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a box or an ellipse by dragging from corner to corner, pick the colour under the mouse, select what looks like it and hangs together with it, pull the chosen layer about, or write. What is pulled over the edge is cut off, and comes back with another pull unless the picture was changed between |
+| Edit: Cut, Copy and Paste, Ctrl+X, Ctrl+C and Ctrl+V | Take what is selected of the chosen layer, or all of it, and put it on a layer of its own, in this picture or in the next one opened |
 | Edit: Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
-| Edit: Invert selection, Soften selection | Select all that was not selected, or make the edge of the selection soft, more with a higher Filter strength |
+| Edit: Invert selection, Soften selection | Select all that was not selected, or make the edge of the selection soft, as wide as Soften says |
 | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down, Half size, Double size | Change the whole picture, every layer of it |
 | Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
-| Filter | Eleven filters for the chosen layer: Blur, Sharpen, Remove specks, Brighten, Darken, More contrast, More color, Grey, Negative, Edges and Tiles |
-| The Filter slider | How strong the next filter is, in percent. Grey and Negative have no strength |
+| Layer: Add mask, Apply mask, Delete mask, Select by mask | Hide what is not selected of the layer without losing it; clear what the mask hides, or show all of it again; select what the mask shows |
+| Change its mask, for a layer that has one | While it is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer and black hides it |
+| Filter | Twelve filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges and Tiles. Negative and Grey act at once; the others show their settings |
+| A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second |
+| Soften | How wide Soften selection makes the edge, in pixels of the picture |
 | Show this layer, Opacity, Blending | Whether and how strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below |
 
 Once a part of the picture is selected, a dashed line runs around it, and the brush, the eraser, Fill,
 Clear and the filters change that part alone. A click with a selecting tool ends the selection. The
 line is not saved, and selecting is not a step that Undo takes back.
 
-An `.xcf` file may hold more than the editor can show. It makes one plain layer of each group,
-applies the masks, has 8 bits for a colour, and leaves out saved channels, paths and guides. It then
-says "Opened as plain layers."; save such a picture under a new name to keep the file as it was.
+An `.xcf` file may hold more than the editor can show. It makes one plain layer of each group, has 8
+bits for a colour, and leaves out saved channels, paths and guides. It then says "Opened as plain layers."; save such a picture under a new name to keep the file as it was.
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).
 
