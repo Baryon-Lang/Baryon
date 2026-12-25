@@ -1,0 +1,21 @@
+import sys
+
+from astrobaryon.modeling.models import Gaussian1D, Legendre1D, Polynomial1D, Polynomial2D
+
+
+def main():
+    case = sys.argv[1].copy()
+    if case == "0":
+        print(Polynomial1D(1, c5=1.0).degree)
+    elif case == "1":
+        print(Polynomial2D(1, c3_3=1.0).degree)
+    elif case == "2":
+        print(Polynomial1D(1).c7)
+    elif case == "3":
+        print(Legendre1D(1, fixed={"c4": True}).degree)
+    elif case == "4":
+        print(Gaussian1D(bounds={"sigma": (0, 1)}))
+    elif case == "5":
+        print(Polynomial1D(1, coefficients=[1.0, 2.0], c1=4.0).degree)
+    else:
+        print(Polynomial1D(2, coefficients=[1.0, 2.0]).degree)

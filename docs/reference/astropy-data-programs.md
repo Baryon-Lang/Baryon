@@ -349,7 +349,7 @@ def main() -> Raises[None, OSError | ValueError | KeyError | fitting.NonFiniteVa
         wavelength = table["wavelength"].copy()
         flux = table["flux"].copy()
 
-    continuum = models.Polynomial1D(1, coefficients=[1.0, 0.0])
+    continuum = models.Polynomial1D(1, c0=1.0, c1=0.0)
     halpha = models.Gaussian1D(amplitude=3, mean=6564, stddev=2)
     nii = models.Gaussian1D(amplitude=1, mean=6585, stddev=2)
     start = continuum + halpha + nii
@@ -399,7 +399,6 @@ rms 0.0540, reduced chi2 1.194
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
 | `table["wavelength"]` | `table: DataFrame[Point] = hdul["SPECTRUM"].data`, then `table["wavelength"]` | A struct names the columns read and their types ([tables](fits-tables.md)) |
-| `Polynomial1D(1, c0=1.0, c1=0.0)` | `Polynomial1D(1, coefficients=[1.0, 0.0])` | One list of coefficients ([polynomials](astrobaryon-modeling.md)) |
 | `start.mean_1.bounds = (6555, 6575)` | `mean = start.parameter("mean_1")`, its `min` and `max`, then `set_parameter` | A compound's parameters are found by name at run time ([compound models](astrobaryon-modeling.md#compound-models)) |
 | `start.stddev_2.tied = lambda ...` | `width.tied = True`, and `tied=same_width` in the call | The fitter takes the function ([tied parameters](astrobaryon-fitting.md#tied-parameters)) |
 | `fit["halpha"]` | A `Gaussian1D` of `fit.value("mean_1")` and the others | Models have no names; `fit.submodel(1)` gives the leaf as a union of every model |
