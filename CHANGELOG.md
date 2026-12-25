@@ -42,6 +42,10 @@ each may carry new features as well as fixes.
 - The median of a group with one value above 9e307, or any odd count of them, is the value in the
   middle, as in pandas, where it was infinite
   ([#3168](https://github.com/Baryon-Lang/Baryon/issues/3168), found by Claude, roadmap 1.9.2247).
+- `df.price.value_counts()` counts the column `price`, as `df["price"].value_counts()` does. For a
+  name longer than one letter it stopped the build or, in a frame that also has a column `ric`,
+  counted that one ([#3371](https://github.com/Baryon-Lang/Baryon/issues/3371), found by Claude,
+  roadmap 1.9.2259).
 
 ### Tables
 
