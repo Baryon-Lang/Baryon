@@ -200,6 +200,9 @@ each may carry new features as well as fixes.
   `DataFrame`, and `gap: timedelta` one of spans of time. They print as pandas' do, compare, subtract,
   sort and filter, and are keys of `groupby` and `merge`; `read_csv` and `to_csv` hold a column of
   `datetime` ([Columns of dates](docs/reference/dataframes.md#columns-of-dates)).
+- `unit.to_string("fits")` writes a unit as a FITS header holds it, `erg s-1 cm-2`, and raises
+  `ValueError` for one FITS cannot write, as AstroPy does
+  ([reference](docs/reference/quantity-functions.md#units-and-quantities-as-text), roadmap 3.35.11).
 
 ## 1.0.0: programs that keep building
 
