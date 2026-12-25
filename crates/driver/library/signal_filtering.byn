@@ -5,6 +5,8 @@ The recurrence is SciPy's, the transposed direct form II, and the padding of `fi
 SciPy 1.18's `_signaltools.py`, whose license is in THIRD-PARTY-NOTICES.md.
 """
 
+from signal_lines import along_rows, check_axis, each_line
+
 
 def _run(
     b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 1], state: InOut[Array[f64, 1]]
@@ -41,34 +43,84 @@ def _run(
     return y
 
 
-def lfilter(b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 1]) -> Array[f64, 1]:
+def lfilter(
+    b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 1], axis: int = -1
+) -> Array[f64, 1]:
     """`x` through the filter `(b, a)`, as `scipy.signal.lfilter`: each value of the result is
     `b[0] x[n] + b[1] x[n-1] + ... - a[1] y[n-1] - a[2] y[n-2] - ...`, over `a[0]`. The filter
     starts at rest. Costs a multiply and an add for each coefficient and value."""
+    check_axis(axis)
     state = Array.zeros(max(len(a), len(b)) - 1)
     return _run(b, a, x, state)
 
 
 def lfilter(
-    b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 1], *, zi: Array[f64, 1]
+    b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 1], axis: int = -1, *, zi: Array[f64, 1]
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """`lfilter` started from the state `zi`, with the state it ends in: give that to the next call
     to filter a long signal piece by piece."""
+    check_axis(axis)
     state = zi.copy()
     y = _run(b, a, x, state)
     return y, state
 
 
-def lfilter(b: Array[f64, 1], a: f64, x: Array[f64, 1]) -> Array[f64, 1]:
-    """`lfilter` for a filter without feedback, such as `firwin` gives: `lfilter(taps, 1.0, x)`."""
-    return lfilter(b, Array([a]), x)
+def lfilter(
+    b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 2], axis: int = -1
+) -> Array[f64, 2]:
+    """`lfilter` of each row of `x`, or with `axis=0` of each column."""
+    return each_line(x, axis, lambda line: lfilter(b, a, line))
 
 
 def lfilter(
-    b: Array[f64, 1], a: f64, x: Array[f64, 1], *, zi: Array[f64, 1]
+    b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 2], axis: int = -1, *, zi: Array[f64, 2]
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """`lfilter` of each row of `x` from the state in the same row of `zi`, or with `axis=0` of each
+    column from the state in the same column."""
+    rows = along_rows(axis)
+    count = x.shape[0] if rows else x.shape[1]
+    order = max(len(a), len(b)) - 1
+    assert zi.shape == ((count, order) if rows else (order, count)), _STATES
+    y = Array.zeros(x.shape)
+    states = zi.copy()
+    for i in range(count):
+        state = zi[i, :].copy() if rows else zi[:, i].copy()
+        line = _run(b, a, x[i, :].copy() if rows else x[:, i].copy(), state)
+        if rows:
+            y[i, :] = line
+            states[i, :] = state
+        else:
+            y[:, i] = line
+            states[:, i] = state
+    return y, states
+
+
+_STATES: Final = "`zi` must have max(len(a), len(b)) - 1 values for each signal, along `axis`"
+"""What `lfilter` says of states that do not fit the signals."""
+
+
+def lfilter(b: Array[f64, 1], a: f64, x: Array[f64, 1], axis: int = -1) -> Array[f64, 1]:
+    """`lfilter` for a filter without feedback, such as `firwin` gives: `lfilter(taps, 1.0, x)`."""
+    return lfilter(b, Array([a]), x, axis)
+
+
+def lfilter(
+    b: Array[f64, 1], a: f64, x: Array[f64, 1], axis: int = -1, *, zi: Array[f64, 1]
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """`lfilter` for a filter without feedback, from the state `zi`."""
-    return lfilter(b, Array([a]), x, zi=zi)
+    return lfilter(b, Array([a]), x, axis, zi=zi)
+
+
+def lfilter(b: Array[f64, 1], a: f64, x: Array[f64, 2], axis: int = -1) -> Array[f64, 2]:
+    """`lfilter` of each row or column for a filter without feedback."""
+    return lfilter(b, Array([a]), x, axis)
+
+
+def lfilter(
+    b: Array[f64, 1], a: f64, x: Array[f64, 2], axis: int = -1, *, zi: Array[f64, 2]
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """`lfilter` of each row or column for a filter without feedback, from the states `zi`."""
+    return lfilter(b, Array([a]), x, axis, zi=zi)
 
 
 def lfiltic(
@@ -147,7 +199,7 @@ def filtfilt(
     b: Array[f64, 1],
     a: Array[f64, 1],
     x: Array[f64, 1],
-    *,
+    axis: int = -1,
     padtype: str = "odd",
     padlen: int | None = None,
 ) -> Array[f64, 1]:
@@ -156,6 +208,7 @@ def filtfilt(
     values at each end first, three times the filter's length unless given, turned about its last
     value for `padtype` "odd", mirrored for "even", or that value again for "constant". Panics for
     a signal no longer than that."""
+    check_axis(axis)
     edge = 3 * max(len(a), len(b))
     if padlen is not None:
         edge = padlen
@@ -172,12 +225,36 @@ def filtfilt(
     b: Array[f64, 1],
     a: f64,
     x: Array[f64, 1],
-    *,
+    axis: int = -1,
     padtype: str = "odd",
     padlen: int | None = None,
 ) -> Array[f64, 1]:
     """`filtfilt` for a filter without feedback, such as `firwin` gives."""
-    return filtfilt(b, Array([a]), x, padtype=padtype, padlen=padlen)
+    return filtfilt(b, Array([a]), x, axis, padtype, padlen)
+
+
+def filtfilt(
+    b: Array[f64, 1],
+    a: Array[f64, 1],
+    x: Array[f64, 2],
+    axis: int = -1,
+    padtype: str = "odd",
+    padlen: int | None = None,
+) -> Array[f64, 2]:
+    """`filtfilt` of each row of `x`, or with `axis=0` of each column."""
+    return each_line(x, axis, lambda line: filtfilt(b, a, line, -1, padtype, padlen))
+
+
+def filtfilt(
+    b: Array[f64, 1],
+    a: f64,
+    x: Array[f64, 2],
+    axis: int = -1,
+    padtype: str = "odd",
+    padlen: int | None = None,
+) -> Array[f64, 2]:
+    """`filtfilt` of each row or column for a filter without feedback."""
+    return filtfilt(b, Array([a]), x, axis, padtype, padlen)
 
 
 def _run_sections(
@@ -207,21 +284,28 @@ def _run_sections(
     return y
 
 
-def sosfilt(sos: Array[f64, 2], x: Array[f64, 1]) -> Array[f64, 1]:
+def sosfilt(sos: Array[f64, 2], x: Array[f64, 1], axis: int = -1) -> Array[f64, 1]:
     """`x` through a filter of second-order sections, as `scipy.signal.sosfilt`. It keeps its digits
     where `lfilter` with the same filter as `(b, a)` loses them, from an order of about 8."""
+    check_axis(axis)
     state = Array.zeros((sos.shape[0], 2))
     return _run_sections(sos, x, state)
 
 
 def sosfilt(
-    sos: Array[f64, 2], x: Array[f64, 1], *, zi: Array[f64, 2]
+    sos: Array[f64, 2], x: Array[f64, 1], axis: int = -1, *, zi: Array[f64, 2]
 ) -> tuple[Array[f64, 1], Array[f64, 2]]:
     """`sosfilt` started from the state `zi`, a row of two for each section, with the state it ends
     in."""
+    check_axis(axis)
     state = zi.copy()
     y = _run_sections(sos, x, state)
     return y, state
+
+
+def sosfilt(sos: Array[f64, 2], x: Array[f64, 2], axis: int = -1) -> Array[f64, 2]:
+    """`sosfilt` of each row of `x`, or with `axis=0` of each column."""
+    return each_line(x, axis, lambda line: sosfilt(sos, line))
 
 
 def sosfilt_zi(sos: Array[f64, 2]) -> Array[f64, 2]:
@@ -239,10 +323,15 @@ def sosfilt_zi(sos: Array[f64, 2]) -> Array[f64, 2]:
 
 
 def sosfiltfilt(
-    sos: Array[f64, 2], x: Array[f64, 1], *, padtype: str = "odd", padlen: int | None = None
+    sos: Array[f64, 2],
+    x: Array[f64, 1],
+    axis: int = -1,
+    padtype: str = "odd",
+    padlen: int | None = None,
 ) -> Array[f64, 1]:
     """`x` through second-order sections forwards and then backwards, as
     `scipy.signal.sosfiltfilt`: `filtfilt` for a filter that `output="sos"` designed."""
+    check_axis(axis)
     # A section of first order adds one value to the filter's length and not two.
     short = min((sos[:, 2] == 0.0).sum(), (sos[:, 5] == 0.0).sum())
     edge = 3 * (2 * sos.shape[0] + 1 - short)
@@ -255,3 +344,14 @@ def sosfiltfilt(
     state = steady * forward[len(forward) - 1]
     backward = _run_sections(sos, forward[::-1].copy(), state)
     return _middle(backward, edge)
+
+
+def sosfiltfilt(
+    sos: Array[f64, 2],
+    x: Array[f64, 2],
+    axis: int = -1,
+    padtype: str = "odd",
+    padlen: int | None = None,
+) -> Array[f64, 2]:
+    """`sosfiltfilt` of each row of `x`, or with `axis=0` of each column."""
+    return each_line(x, axis, lambda line: sosfiltfilt(sos, line, -1, padtype, padlen))

@@ -120,6 +120,14 @@ each may carry new features as well as fixes.
   `df["day"].shift(1)` ([Missing values](docs/reference/column-methods.md#missing-values), roadmap
   3.13.67).
 
+### Numerics: SciPy's modules
+
+- Many signals at once: `lfilter`, `filtfilt`, `sosfilt`, `sosfiltfilt`, `savgol_filter`, `detrend`,
+  `hilbert`, `resample`, `resample_poly`, `decimate`, `welch` and `periodogram` take a matrix, and
+  SciPy's `axis=` says whether a signal is a row or a column. `lfilter` takes a matrix of states as
+  `zi=`, and `resample_poly` takes `cval=`
+  ([reference](docs/reference/signal-filters.md#many-signals-at-once), roadmap 3.36.8).
+
 ### AstroBaryon
 
 - `StokesCoord` and `StokesSymbol`: the Stokes parameters of a radio cube's planes by their FITS
