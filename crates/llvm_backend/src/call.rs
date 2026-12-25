@@ -283,7 +283,12 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::Exit => self.system_exit(arguments),
             Builtin::MonotonicClock => self.clock(false, arguments, destination, target),
             Builtin::WallClock => self.clock(true, arguments, destination, target),
-            Builtin::LocalOffset => self.local_offset(arguments, destination, target),
+            Builtin::LocalOffset => {
+                self.number_of_number("baryon_rt_local_offset", arguments, destination, target)
+            }
+            Builtin::SystemNumber => {
+                self.number_of_number("baryon_rt_system_number", arguments, destination, target)
+            }
             Builtin::Sleep => self.sleep(arguments, target),
             Builtin::Sort => self.list_sort(arguments, target, false),
             Builtin::RoundDigits => self.round_digits(arguments, destination, target),

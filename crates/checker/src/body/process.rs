@@ -150,7 +150,9 @@ impl<'db> Body<'db> {
             ("time", clock) if super::clock::is_clock(clock) => {
                 self.clock_call(node, clock, arguments)
             }
-            ("time", "_local_offset") if self.in_library() => self.local_offset_call(arguments),
+            ("time", "_local_offset" | "_system_number") if self.in_library() => {
+                self.number_of_number_call(arguments)
+            }
             ("time", "sleep") => self.sleep_call(node, arguments),
             ("os.path", member) => self.os_path_call(node, member, arguments),
             ("time", _) => self.missing_member(node, (module, member), arguments),
@@ -221,13 +223,15 @@ impl<'db> Body<'db> {
             }
             "os.path" => {
                 "`os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, \
-                 `abspath`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir` and `getsize` \
-                 (decision 0036)"
+                 `abspath`, `relpath`, `commonpath`, `commonprefix`, `isabs`, `expanduser`, \
+                 `exists`, `isfile`, `isdir`, `islink`, `getsize`, `getmtime`, `getatime` and \
+                 `getctime` (decision 0036)"
             }
             _ => {
-                "so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has \
-                 `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, \
-                 `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)"
+                "so far `sys` has `argv`, `exit`, `stdin`, `stdout`, `stderr`, `platform`, \
+                 `maxsize` and `byteorder`, and `os` has `environ`, `getenv`, `listdir`, `walk`, \
+                 `remove`, `rename`, `mkdir`, `makedirs`, `rmdir`, `getcwd`, `getpid`, \
+                 `cpu_count`, `name`, `sep`, `linesep`, `path` and `ErrorKind` (decision 0036)"
             }
         };
         self.lowerer.error(node, &message, "not built", Some(built))

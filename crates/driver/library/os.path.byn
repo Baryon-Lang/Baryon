@@ -10,6 +10,10 @@ built into the compiler and the runtime, as the rest of `os` is.
 """
 
 import os
+from os_path_facts import commonpath as commonpath, commonprefix as commonprefix
+from os_path_facts import getatime as getatime, getctime as getctime, getmtime as getmtime
+from os_path_facts import islink as islink, relpath as relpath
+from os_system import sep as sep
 from pathlib import Path
 
 

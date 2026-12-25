@@ -331,8 +331,8 @@ fn(_1: Path) -> None {
     );
 }
 
-/// `os.path.getsize(path)` is one call that borrows the path's text, gives an `int` and has an
-/// error edge that raises the `OSError`.
+/// `os.path.getsize(path)` is one call that borrows the path's text and takes 0, the number of the
+/// size among the facts of a file, gives an `int` and has an error edge that raises the `OSError`.
 #[test]
 fn getsize_is_a_call_that_can_fail() {
     let program = "\
@@ -351,7 +351,7 @@ fn(_1: Path) -> i64 {
     let _2: Raises[None, OSError];
 
     bb0: {
-        _0 = call os.path.getsize(_1.0) -> [return: bb2, error _2: bb1];
+        _0 = call os.path.getsize(_1.0, owned 0_i64) -> [return: bb2, error _2: bb1];
     }
 
     bb1: {
