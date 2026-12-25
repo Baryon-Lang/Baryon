@@ -6,6 +6,7 @@
 //! every digit is compared on every platform.
 
 use super::examples::prints;
+use super::time_columns::run;
 use super::{baryon_build, package, stderr};
 use std::io;
 
@@ -29,6 +30,21 @@ fn magnitudes_convert_through_equivalencies() -> io::Result<()> {
         include_str!("../fixtures/magnitudes/through.byn"),
         include_str!("../fixtures/magnitudes/through.txt"),
     )
+}
+
+/// `AstroPy`'s own table of magnitudes and gravities, and a table of the CDS with `[cm/s2]`, are
+/// read, written and read again with what they count from; a format that cannot say it, and a
+/// field that counts from something else, are errors.
+#[test]
+fn magnitudes_keep_their_reference_in_files() -> io::Result<()> {
+    let (output, _) = run(
+        "magnitudes-tables",
+        include_str!("../fixtures/magnitudes/tables.byn"),
+        &["magnitudes/qtable.ecsv", "magnitudes/gravity.mrt"],
+        &[],
+    )?;
+    assert_eq!(output, include_str!("../fixtures/magnitudes/tables.txt"));
+    Ok(())
 }
 
 /// What would need a unit no value has, a factor the compiler does not know, or a conversion

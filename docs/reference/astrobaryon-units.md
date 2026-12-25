@@ -298,9 +298,13 @@ Three things differ from AstroPy:
 | `20 * u.ABmag == 20 * u.STmag` is `False` | A compile error | As for every two quantities of different kinds |
 | `star.to(u.mag(u.Jy))` raises ten to the magnitude and takes the logarithm again | Adds a constant | One rounding in place of three, so the sixteenth digit can differ |
 
-Not built yet: `"mag(AB)"` in
-[a unit's text](#units-as-text); and magnitudes with their reference in tables, FITS and text
-files. A FITS file has no way to write such a unit, so `to_string("fits")` raises `ValueError`.
+In text the unit is `"mag(AB)"`, both in a program, `u.Unit("mag(AB)")`, and as the `unit=` of an
+`NDData`. ECSV and VOTable files keep it, and read what AstroPy wrote there; a table of the CDS
+has `[cm/s2]` for `u.dex(u.cm / u.s ** 2)`, read and written. A file is read in the unit that its
+column has: `mag(AB)` into a field of `u.STmag` is a `ValueError`, so read it as it is and convert
+it. FITS, CSV and fixed-width files have no way to say what a magnitude counts from, so writing
+one there is an error. AstroPy hides the unit in a comment of a FITS file, which other programs do
+not see, and Baryon does not read it: declare such a column as a plain number.
 
 ## Imperial units
 

@@ -26,7 +26,8 @@ from astrobaryon_table_text_write import text_write
 from astrobaryon_table_votable import no_objects, table_is_votable
 from astrobaryon_table_votable_objects import votable_objects
 from astrobaryon_table_votable_write import votable_write
-from astrobaryon_units_text import unit_factor
+from astrobaryon_table_columns import column_factor
+from astrobaryon_units_logarithm import logarithm_parts
 from frame_csv import csv_there
 from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, scalar, shared
 from yaml_writer import yaml_lines
@@ -63,13 +64,17 @@ def ecsv_gaps(cells: list[str], bits: Array[u8, 1]) -> list[str]:
 def unit_written(unit: str, scale: float, bases: str) -> Raises[str, ValueError]:
     """How the file names the unit AstroPy writes as `unit`, which is `scale` times the
     irreducible units `bases`: that name when it means the unit to a reader too, and the scale and
-    irreducible units for one the program defined itself, `1.7 m`, which no reader would know."""
+    irreducible units for one the program defined itself, `1.7 m`, which no reader would know. Raises
+    `ValueError` for a magnitude of such a unit, `mag(star)`: its zero point has no other name."""
     try:
-        factor = unit_factor(unit, scale, bases)
+        factor = column_factor(unit, unit, scale, bases)
     except ValueError:
         factor = None
     if factor is not None and abs(factor - 1.0) < 1e-12:
         return unit.copy()
+    if logarithm_parts(unit)[0] != "":
+        message = f"the unit '{unit}' counts from a unit the program defined, which no file can say"
+        raise ValueError(message + "; convert the column to a flux")
     return f"{scale} {bases}".strip()
 
 
