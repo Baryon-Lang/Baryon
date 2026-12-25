@@ -1,4 +1,4 @@
-//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.73).
+//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.74).
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -125,6 +125,19 @@ fn comparing_pictures_gives_scikit_images_results() -> io::Result<()> {
         found,
         include_str!("../fixtures/images/analysis_compare.txt")
     );
+    Ok(())
+}
+
+/// So do peaks, hollows, the integral image and blocks made one pixel each, as
+/// `record_analysis_peaks.py` recorded it.
+#[test]
+fn peaks_and_sums_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-peaks",
+        include_str!("../fixtures/images/analysis_peaks.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_peaks.txt"));
     Ok(())
 }
 
@@ -382,12 +395,27 @@ fn mistakes_in_comparing_pictures_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the functions that find peaks and shrink pictures.
+#[test]
+fn mistakes_in_finding_peaks_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-peaks-errors",
+        include_str!("../fixtures/images/analysis_peaks_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_peaks_errors.txt")
+    );
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        12,
+        13,
     )
 }
