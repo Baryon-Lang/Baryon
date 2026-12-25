@@ -1,0 +1,56 @@
+class Row(Struct):
+    v: f64
+    t: str
+
+
+def at(text: str, x: int) -> int:
+    """`x`, once `text` is printed."""
+    print(text, end=" ")
+    return x
+
+
+def word(text: str) -> str:
+    """`text`, once it is printed."""
+    print(text, end=" ")
+    return text.copy()
+
+
+def column(text: str) -> Array[f64, 1]:
+    """A column, once `text` is printed."""
+    print(text, end=" ")
+    return Array([1.0, 2.0])
+
+
+def wrong(x: int) -> Raises[int, ValueError]:
+    """`x`, unless it is negative."""
+    if x < 0:
+        raise ValueError("negative")
+    return x
+
+
+def main():
+    v = Array([1.0, 2.0, 3.0])
+    print(v.rolling(min_periods=at("periods", 1), window=at("window", 2)).mean())
+    print(v.rolling(window=at("window", 2), min_periods=at("periods", 1)).sum())
+    print(v.rolling(at("window", 2)).std(ddof=at("ddof", 0)))
+    print(v.between(right=at("right", 3), left=at("left", 2)))
+    print(v.between(at("left", 2), at("right", 3)))
+    names = Array(["a", "b", "c"])
+    print(names.between(right=word("c"), left=word("b")))
+    frames = [DataFrame([Row(1.0, "a"), Row(2.0, "b")])]
+    frames[at("index", 0)]["v"] = column("value")
+    print(frames[0].v)
+    frames[at("index", 0)].v = column("value") * 2.0
+    print(frames[0].v)
+    frames[at("index", 0)]["t"] = Array([word("p"), word("q")])
+    print(frames[0].t)
+    named = {"a": DataFrame([Row(1.0, "a"), Row(2.0, "b")])}
+    named[word("a")]["v"] = column("value")
+    print(named["a"].v)
+    try:
+        frames[wrong(-1)]["v"] = column("value")
+    except ValueError as error:
+        print(error.message)
+    df = DataFrame([Row(1.0, "a"), Row(2.0, "b")])
+    df["v"] = df.v + 1.0
+    print(df.v)
