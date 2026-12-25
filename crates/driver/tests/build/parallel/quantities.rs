@@ -9,7 +9,7 @@ use std::io;
 fn a_quantity_reduces_as_its_number_does() -> io::Result<()> {
     prints(
         "parallel-quantities",
-        r#"from astrobaryon import units as u
+        r"from astrobaryon import units as u
 
 
 def with_units(a: Array[f64, 1]) -> tuple[f64, f64, f64, f64, f64]:
@@ -66,7 +66,7 @@ def main():
     print(time)
     total, left, low, high, grown = with_units(whole)
     print(total * u.km, low, high, grown > 2.0)
-"#,
+",
         "True True\n421.0 min\n1.507 km 0.001 4.0 True\n",
     )
 }

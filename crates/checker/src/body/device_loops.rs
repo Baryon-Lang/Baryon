@@ -159,6 +159,8 @@ impl<'db> Body<'db> {
             // Its fields, each with the struct's type arguments, are checked where the body uses
             // them, and all of them once the loop is compiled.
             | TypeKind::Struct(_)
+            // The compiled program does not hold a unit, and holds a quantity as its number.
+            | TypeKind::Unit(_)
             | TypeKind::Unknown
             | TypeKind::Parameter { .. }
             | TypeKind::Function { .. }
@@ -182,8 +184,6 @@ impl<'db> Body<'db> {
             TypeKind::Optional(_) | TypeKind::Union(_) => {
                 "a value of one of several types on a GPU is not built yet"
             }
-            // The compiled program holds a quantity as its number, and a unit not at all.
-            TypeKind::Unit(_) => return None,
             TypeKind::Quantity { value, .. } => return self.not_on_device(*value),
             TypeKind::Unpacked(_) => "`*args` cannot be used there",
         })
