@@ -99,7 +99,7 @@ def show_sequences():
     for nbits in range(2, 33):
         length = min(2**nbits - 1, 3000)
         sequence, state = max_len_seq(nbits, length=length)
-        end = sequence[max(length - 60, 0) :]
+        end = sequence[max(length - 60, 0) :].copy()
         print(nbits, sequence.sum(), " ".join([str(int(bit)) for bit in end]))
         print(" ".join([str(int(bit)) for bit in state]))
     print(max_len_seq(4)[0], max_len_seq(4)[1])
