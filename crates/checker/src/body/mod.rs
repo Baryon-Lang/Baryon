@@ -225,6 +225,7 @@ mod text;
 mod text_arrays;
 mod text_columns;
 mod text_tables;
+mod tuple_joining;
 mod unbuilt_builtins;
 mod unchanging;
 mod unhandled;
