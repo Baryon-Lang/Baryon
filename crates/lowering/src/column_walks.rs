@@ -355,16 +355,7 @@ impl<'db> Builder<'db> {
             self.drop_later(made);
             return self.put_back((Place::from(made), int), &rows, given, node);
         }
-        let function = self.tree.child(node, Role::Function)?;
-        let chosen = self.tree.child(function, Role::Value)?;
-        let (position, column) = if self.tree.kind(chosen) == SyntaxKind::Subscript {
-            self.named_column(columns, self.tree.child(chosen, Role::Index)?)?
-        } else {
-            let name = self.text_of(self.tree.child(chosen, Role::Attribute)?);
-            (0_u32..)
-                .zip(columns)
-                .find(|(_, column)| column.name == name)?
-        };
+        let (position, column) = self.walked_choice(columns, node)?;
         let stored = source.project(Projection::Field(position));
         let float = self.float_type();
         // A column that may hold `None` is read as pandas's column with NaN.

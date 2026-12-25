@@ -8,8 +8,8 @@
 
 use crate::builder::Builder;
 use mir::{Argument, Builtin, Local, Operand, Place, Rvalue};
-use syntax::NodeId;
-use types::{Type, TypeKind};
+use syntax::{NodeId, Role, SyntaxKind};
+use types::{Column, Type, TypeKind};
 
 /// The rows of a frame in the order of their groups.
 pub(crate) struct Parted {
@@ -94,5 +94,23 @@ impl<'db> Builder<'db> {
         let function = if whole { "ones_placed" } else { "parts_placed" };
         let result = self.array_of(given);
         self.frame_call(function, vec![given], read, result, node)
+    }
+
+    /// The column of a grouping that the call `node` works on, `["a"]` or `.a` before its method,
+    /// with its place among `columns`. `None` when it has none.
+    pub(crate) fn walked_choice(
+        &self,
+        columns: &'db [Column<'db>],
+        node: NodeId,
+    ) -> Option<(u32, &'db Column<'db>)> {
+        let function = self.tree.child(node, Role::Function)?;
+        let chosen = self.tree.child(function, Role::Value)?;
+        if self.tree.kind(chosen) == SyntaxKind::Subscript {
+            return self.named_column(columns, self.tree.child(chosen, Role::Index)?);
+        }
+        let name = self.text_of(self.tree.child(chosen, Role::Attribute)?);
+        (0_u32..)
+            .zip(columns)
+            .find(|(_, column)| column.name == name)
     }
 }
