@@ -1990,6 +1990,11 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   `LuptonAsinhStretch`, `LuptonAsinhZscaleStretch`, `LinearMapping`, `AsinhMapping` and
   `AsinhZScaleMapping`, written as PNG files with `filename=`; and `hist`, a histogram drawn with
   bins fitted to the data ([reference](docs/reference/astrobaryon-visualization.md#colour-images)).
+- More of `astropy.visualization.wcsaxes`: `SphericalCircle` and `Quadrangle` draw a circle or a
+  box of the sky as it lies on the image, `add_beam` and `add_scalebar` put a telescope's beam and
+  a scale bar in a corner, and `ax.get_transform(frame)`, `WCSPixel2WorldTransform` and
+  `WCSWorld2PixelTransform` turn many positions between sky and pixels
+  ([reference](docs/reference/astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar), roadmap 4.2.10.5).
 - **`LombScargleMultiband`** in `astrobaryon.timeseries` finds the period of a star observed through
   several filters, fitting one signal the filters share and a correction for each, with AstroPy's
   `flexible` and `fast` methods ([Several
