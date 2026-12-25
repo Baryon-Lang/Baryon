@@ -7,14 +7,22 @@
 
 use super::super::Body;
 use super::super::calls::Arguments;
+use super::super::operator_methods::Operand;
 use super::super::units::Side;
 use database::Definition;
 use syntax::{NodeId, SyntaxKind};
 use types::{Conversion, Key, Type, TypeKind, Unit, UnitStep};
 
+/// Whether `name` is a built-in name whose call makes a quantity or a unit.
+pub(in super::super) fn makes_unit(name: &str) -> bool {
+    matches!(
+        name,
+        "Quantity" | "Unit" | "def_unit" | "Magnitude" | "Dex" | "Decibel" | "LogQuantity"
+    )
+}
+
 impl<'db> Body<'db> {
-    /// The type of the call `node` of `name`, one of the built-in names that make a quantity or a
-    /// unit: `Quantity`, `Unit`, `def_unit`, or a class of logarithms, `Magnitude`.
+    /// The type of the call `node` of `name`, one of the names [`makes_unit`] knows.
     pub(in super::super) fn unit_made(
         &mut self,
         node: NodeId,
@@ -31,7 +39,8 @@ impl<'db> Body<'db> {
 
     /// The type of the call `node`, `Quantity(value, unit)` or `Quantity(value, unit=unit)`: the
     /// number, or a new array of the numbers, `value` with that unit, whole numbers made floats
-    /// as `AstroPy` makes them; or the quantity `value` converted to it. With no unit, a number
+    /// as `AstroPy` makes them; or the quantity `value` converted to it. A list is the array of its
+    /// numbers, or of its quantities in the first one's unit. With no unit, a number
     /// has the plain number one and a quantity keeps its own. Reports anything else.
     fn quantity_call(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         let unit = match (
@@ -54,7 +63,7 @@ impl<'db> Body<'db> {
                 Some("for example `Quantity(5.0, u.km)`, which is `5.0 * u.km`"),
             );
         };
-        let found = self.expression(value, None);
+        let found = self.listed_numbers(value);
         let text = self.tree.kind(value) == SyntaxKind::StringLiteral;
         let written = text.then(|| self.lowerer.quantity_in_text(value));
         let target = match unit {
@@ -71,6 +80,13 @@ impl<'db> Body<'db> {
             let target = target.unwrap_or_else(|| held.clone());
             return self.text_quantity(node, value, (number, &held), target);
         }
+        if let Some((array, held)) = self.listed_quantities((value, found)) {
+            // Numbers have no unit until they are given one, where quantities keep theirs.
+            let plain = held == Unit::number();
+            let target = target.unwrap_or_else(|| held.clone());
+            let held = if plain { target.clone() } else { held };
+            return self.list_in_unit(node, (value, array), &held, target);
+        }
         match self.side(found) {
             Side::Quantity(_, held) => {
                 let target = target.unwrap_or_else(|| held.clone());
@@ -86,7 +102,6 @@ impl<'db> Body<'db> {
                     self.show(found)
                 );
                 let hint = match found.kind(self.db) {
-                    TypeKind::List(_) => "make the list an array: `Array([1.0, 2.0]) * u.km`",
                     TypeKind::Str => {
                         "a unit is known when the program is compiled: write the text out here, \
                          `\"15 m / s\"`, or give the number a unit, `15.0 * u.m / u.s`"
@@ -97,6 +112,23 @@ impl<'db> Body<'db> {
                     .error(value, &message, "not a number", Some(hint))
             }
         }
+    }
+
+    /// The type of the call `node`, the array `value` of the numbers or quantities a list holds, in
+    /// `held`, converted to `target`.
+    pub(super) fn list_in_unit(
+        &mut self,
+        node: NodeId,
+        value: Operand<'db>,
+        held: &Unit,
+        target: Unit,
+    ) -> Type<'db> {
+        let Ok(conversion) = held.conversion(&target) else {
+            self.different_kinds(node, held, &target);
+            return self.lowerer.unknown();
+        };
+        self.unit_read(node, value.0, conversion);
+        self.quantity_type(node, value.1, Some(target))
     }
 
     /// The type of the call `node`, the plain number or array `value` of type `found` with the unit

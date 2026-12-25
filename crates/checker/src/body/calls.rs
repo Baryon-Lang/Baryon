@@ -3,6 +3,7 @@
 //! of a value, such as a `Callable` parameter, in `value_calls`.
 
 use super::exclusive::Passed;
+use super::quantities::written_calls::makes_unit;
 use super::{Body, relations};
 use crate::outline::{Base, Kind, outline};
 use database::{Definition, File, library_module};
@@ -67,10 +68,9 @@ impl<'db> Body<'db> {
                 ty
             }
             Some(Definition::Builtin("set")) => self.set_call(node, &arguments, expected),
-            Some(Definition::Builtin(
-                name @ ("Quantity" | "Unit" | "def_unit" | "Magnitude" | "Dex" | "Decibel"
-                | "LogQuantity"),
-            )) => self.unit_made(node, name, &arguments),
+            Some(Definition::Builtin(name)) if makes_unit(name) => {
+                self.unit_made(node, name, &arguments)
+            }
             Some(Definition::Builtin("next")) => self.next_call(node, &arguments),
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
             Some(Definition::Standard {

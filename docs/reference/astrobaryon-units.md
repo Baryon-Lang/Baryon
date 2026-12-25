@@ -340,11 +340,11 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | `u.Quantity[u.km]` in an annotation | The same, or `Quantity[u.km]` |
 | `u.def_unit("furlong", 201.168 * u.m)` | The same, at module level or [in a function](units.md#defining-units) |
 | `u.Quantity(5.0, u.km)`, `u.Quantity(q, u.m)` | The same ([Making one with `Quantity`](units.md#making-one-with-quantity)) |
-| `u.Quantity([1, 2], u.m)` | `Array([1.0, 2.0]) * u.m` |
+| `u.Quantity([1, 2], u.m)`, `u.Quantity([60 * u.s, 1 * u.min])` | The same |
 | `Angle(1.0, u.deg)`, `Distance(8.2, u.kpc)`, `CCDData(image, unit=u.adu)`, `SkyCoord(text, unit=(u.hourangle, u.deg))` | The same | A unit is given to the `unit` of these classes; a function of your own takes a quantity |
 | `u.Unit("km / s")`, `q.to("m / s")`, `u.Quantity("15 m / s")` | The same, for text written in the program ([Units written as text](units.md#units-written-as-text)) |
 | `u.Unit(name)`, where the running program finds the text | Coming (roadmap 4.2.3) |
-| `q.si`, `q.cgs`, `q.decompose()`, `unit.to_string("latex")`, `f"{q:latex}"` | The same ([Functions of quantities](quantity-functions.md)) |
+| `q.si`, `q.cgs`, `q.decompose()`, `q.decompose(bases=[u.cm, u.g, u.s])`, `unit.to_string("latex")`, `f"{q:latex}"` | The same ([Functions of quantities](quantity-functions.md)) |
 | `np.sin(30 * u.deg)`, `np.exp(-h * nu / (k_B * T))`, `np.sqrt(area)` | `math.sin(30 * u.deg)` and so on, for one value or an array |
 | `q.to(u.GHz, equivalencies=u.spectral())` and AstroPy's other equivalencies | The same, checked when the program runs ([Equivalencies](#equivalencies)) |
 | `np.trapezoid(flux, nu)` | [`integrate.trapezoid(flux, nu)`](integration.md#the-rules), in the product of the units |

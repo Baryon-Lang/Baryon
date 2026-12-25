@@ -289,6 +289,8 @@ def main() -> Raises[None, KeyError | ValueError]:
 - **`w.celestial`** takes the longitude and the latitude, in the header's order.
 - **`w.sub([1, 2])`** takes the axes named, counted from 1 as in FITS, in that order, and
   **`w.sub(2)`** the first two. `WCS(header, naxis=2)` does it at once.
+- **`cube[0]`** and **`radio[0, 0]`** are the image's too, and `cube[:, 12, 40]` is the spectrum's at
+  one pixel: [a whole number takes out its axis](#one-plane-or-one-spectrum).
 - An axis that the matrix joins to one left out, one of the two on the sky without the other, and an
   axis that is not there raise `ValueError`. So does a header of more than two axes with a SIP
   distortion, unless `naxis=2` is given, as in AstroPy.
@@ -332,11 +334,45 @@ def main() -> Raises[None, ValueError]:
   1.5 old pixels further on than the pixel itself. AstroPy does the same.
 - A bound counted from the end, `w[:, -100:]`, needs `pixel_shape`: without it a negative start
   raises `ValueError`. A step below 1 raises it too.
-- A single row or column, `w[5, :]`, is a compile error: the system of one axis cut across the sky
-  has two world coordinates for each pixel. Take a plane out of a cube with
-  [`celestial`](#cubes-and-radio-images).
 - The SIP polynomials and [lookup tables](#lookup-tables) are cut with the image.
 - **Cost:** a copy of the keywords and of the tables, whatever the image's size.
+
+### One plane or one spectrum
+
+A whole number in a slice takes its axis out, as it does of an array, so the system fits the part of
+the cube that the same index gives (AstroPy's `SlicedFITSWCS`, roadmap 3.32.2):
+
+```python
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, ValueError]:
+    cube = WCS(naxis=3)
+    cube.wcs.ctype = ["RA---TAN", "DEC--TAN", "FREQ"]
+    cube.wcs.crpix = Array([150.5, 100.5, 1.0])
+    cube.wcs.crval = Array([201.25, 12.5, 1.4e9])
+    cube.wcs.cdelt = Array([-0.001, 0.001, 2.5e5])
+    image = cube[3, 10:50, 20:80]  # the system of data[3, 10:50, 20:80]
+    print(image.world_axis_physical_types, image.pixel_to_world_values(0.0, 0.0))
+    spectrum = cube[:, 12, 40]  # the system of data[:, 12, 40]
+    print(spectrum.world_axis_physical_types, spectrum.pixel_to_world_values(4.0))
+```
+
+```text
+['pos.eq.ra', 'pos.eq.dec'] (201.38259804126125, 12.410467868178248)
+['em.freq'] 1401000000.0
+```
+
+- **Up to four axes**: `cube[0]`, `cube[0, :, :]` and every other mix for three; `radio[0, 0]`,
+  `radio[0, 0, :, :]`, `radio[0, :, :, :]`, `radio[:, 0, :, :]`, `radio[0, :, y, x]` and
+  `radio[:, 0, y, x]` for four.
+- **The axis must stand by itself.** One row or column of the sky, `image[5, :]`, has two world
+  coordinates for each pixel, and so has an axis the matrix joins to another: both raise
+  `ValueError`. AstroPy gives a system of one pixel axis and two world axes. `image[5:6, :]` keeps
+  both. A number for every axis raises it too, as in AstroPy, and one past the end of its axis.
+- The result is a `WCS`, so it can be written with `to_header`, which AstroPy's cannot. What the axis
+  taken out said, such as the frequency of the plane, is not kept: ask the cube for it.
+- `w.slice(...)` takes slices alone.
 
 ## Array indices and the order of the axes
 
@@ -614,6 +650,38 @@ so `pix2foc` has AstroPy's bits. A pixel past the table's edge takes the edge's 
 - `Cutout2D` moves the tables with the corner of the cutout, so its pixels keep their places on the
   sky ([differences](#for-astropy-users)).
 
+A table can also be made by hand, from a flat field's or a calibration star's shifts say, and set
+on any `WCS` of two axes. `w.cpdis1` and `w.cpdis2` are the tables of `CPDISi`, `w.det2im1` and
+`w.det2im2` those of `D2IMDISi`, each `None` without one:
+
+```python
+from astrobaryon.wcs import WCS, DistortionLookupTable
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    shifts: Array[f32, 2] = Array([[0.0, 0.5], [0.0, 0.5]])
+    table = DistortionLookupTable(shifts, (1.0, 1.0), (1.0, 1.0), (100.0, 100.0))
+    print(table.get_offset(51.0, 1.0))
+    w.cpdis1 = table
+    x, y = w.pix2foc(Array([51.0, 101.0]), Array([1.0, 60.0]), 1)
+    print(x)
+    w.cpdis1 = None
+    print(w.has_distortion)
+```
+
+```text
+0.25
+[ 51.25 101.5 ]
+False
+```
+
+`DistortionLookupTable(data, crpix, crval, cdelt)` takes the shifts in pixels as an `Array[f32, 2]`,
+a row for each row of the image, then three `(x, y)` pairs: the table's reference element, counted
+from 1, the image pixel it stands for, counted from 1, and the pixels from one element to the next.
+`get_offset(x, y)` is the shift at one 1-based pixel. A table without elements panics when it is
+looked up, and a `WCS` of three axes with one raises `ValueError`.
+
 ### The distortion of survey cameras
 
 Images from DECam, PTF and many other wide-field cameras, solved with SCAMP, carry the *TPV*
@@ -747,7 +815,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `from astropy.wcs import WCS` | `from astrobaryon.wcs import WCS` | None |
 | `WCS(header)`, `WCS(header, naxis=2)`, `WCS(naxis=2)` | The same | `pixel_shape` is None for more, and `naxis=2` gives the two axes' where AstroPy gives every axis's |
 | `w.celestial`, `w.sub([1, 2])`, `w.sub(2)` | The same | No `WCSSUB_` flags; `celestial` without celestial axes raises `ValueError`, where AstroPy gives a system of no axes |
-| `w[10:50, 20:80]`, `w[::2, ::2]`, `w.slice(view, numpy_order=True)` | The same | Slices only: no whole number, `...` or bound that is not whole. A step below 0 raises `ValueError`, not `NotImplementedError` |
+| `w[10:50, 20:80]`, `w[::2, ::2]`, `w.slice(view, numpy_order=True)` | The same | No `...` or bound that is not whole. A step below 0 raises `ValueError`, not `NotImplementedError` |
 | `w.dropaxis(2)`, `w.swapaxes(0, 1)`, `w.reorient_celestial_first()` | The same | An axis there is not raises `ValueError`, not `IndexError`; so do dropping the only axis and having none to put first, where AstroPy gives a system of no axes |
 | `w.world_to_array_index(c)`, `w.array_index_to_world(i, j)` and the `_values` | The same | The indices are `int`, or arrays of them; one, two or three axes |
 | `w.has_spectral`, `w.is_spectral` | The same | AstroPy says False until it has set the system up, as `has_celestial` or a mapped point does |
@@ -774,7 +842,8 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `TPV`, and `TAN` with `PVi_5` or higher | The same | Not without `PVi_1`, with `CDELTi` other than 1 or with the latitude first |
 | The plate solution of a Digitized Sky Survey image | The same positions | AstroPy keeps the polynomial inside wcslib; here it is `w.sip`, so `wcs_pix2world` and `to_header()` leave it out as they do any distortion, and `all_pix2world` and `to_header(relax=True)` hold it |
 | `Cutout2D` of an image with lookup tables | The cutout's pixels keep their positions | AstroPy moves `CRPIX` and SIP and leaves the tables where they were, so a cutout's pixels take the shifts of others, wrong by up to twice the tables' size |
-| `WCS(header, hdul)`, `minerr=` | The same, from an open `HDUList` | `cpdis1`, `det2im1` and `DistortionLookupTable` are not fields: the tables are read, not built by hand |
+| `WCS(header, hdul)`, `minerr=` | The same, from an open `HDUList` | |
+| `DistortionLookupTable(...)`, `w.cpdis1`, `w.cpdis2`, `w.det2im1`, `w.det2im2` | The same | `data` is an `Array[f32, 2]`, as AstroPy's must be |
 | `minerr` above `CPERRi` | The table is left out | AstroPy raises `ValueError` or `MemoryError`: it leaves the cards to wcslib, which refuses them |
 | One `D2IMDISi` table without the other | `all_world2pix` goes back through it | AstroPy's `has_distortion` asks for both, so its way back leaves the one out |
 | `w.pixel_to_world(x_array, y_array)` | The same | None; `.each()` gives a list |
@@ -873,7 +942,9 @@ Arrays of 200,000 points give the same bits on one core and on four, and the bit
 
 `tests/fixtures/wcs/slices.py` had AstroPy cut 13 images, nine of them with lookup tables, and a cube
 14 and 5 ways each, with steps, bounds from the end and bounds past it; the sizes, the keywords and
-the places of the pixels are the same to ten decimals.
+the places of the pixels are the same to ten decimals. `tests/fixtures/wcs/planes.py` had it take
+planes, spectra and cubes out of a cube, a map of four axes and a cube whose first axis is the
+spectrum, 38 ways: the kinds of axes, the units and the places are the same.
 
 `tests/fixtures/wcs/indices.py` had AstroPy name the axes of 43 systems, drop and swap those of
 images and a cube, and turn places a little under half a pixel from the middles of pixels into array

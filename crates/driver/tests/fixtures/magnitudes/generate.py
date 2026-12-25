@@ -64,6 +64,9 @@ u.LogUnit(u.AB)
 seen
 u.LogQuantity(100.0 * u.m)
 u.LogQuantity(20.0, u.ABmag)
+u.Magnitude([1.0, 2.0] * u.Jy)
+[20.0, 21.0] * u.ABmag
+u.Magnitude([1, 2], u.ABmag)
 u.Magnitude(20.0)
 u.Magnitude(20.0, u.ABmag)
 u.Magnitude(100.0 * u.ct, u.mag(u.ct))
@@ -88,6 +91,9 @@ sun.to(u.L_sun)
 round(star.si, 9)
 round(star.cgs, 9)
 round(star.decompose(), 9)
+round(star.decompose(bases=[u.cm, u.g, u.s]), 9)
+u.mag(u.m / u.s).decompose(bases=[u.cm, u.s])
+u.Unit("km").decompose()
 star.physical
 seen.physical
 (faint - star).physical

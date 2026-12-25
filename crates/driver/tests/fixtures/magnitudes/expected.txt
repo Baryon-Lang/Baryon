@@ -31,6 +31,9 @@ dex(AB)
 -2.5 mag(ct / s)
 2.0 dex(m)
 20.0 mag(AB)
+[-0.         -0.75257499] mag(Jy)
+[20. 21.] mag(AB)
+[1. 2.] mag(AB)
 20.0 mag
 20.0 mag(AB)
 -5.0 mag(ct)
@@ -55,6 +58,9 @@ dex(AB)
 76.1 mag(kg / s2)
 68.6 mag(g / s2)
 76.1 mag(kg / s2)
+68.6 mag(g / s2)
+mag(100 cm / s)
+1000 m
 1e-08 AB
 10.0 ct / s
 0.25118864315095796

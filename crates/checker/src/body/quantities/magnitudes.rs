@@ -90,8 +90,13 @@ impl<'db> Body<'db> {
                 .lowerer
                 .error(node, &message, "wrong arguments", Some(&hint));
         };
-        let found = self.expression(value, None);
+        let found = self.listed_numbers(value);
+        let listed = self.listed_quantities((value, found));
         let held = match self.side(found) {
+            _ if listed.is_some() => listed
+                .as_ref()
+                .map(|(_, held)| held.clone())
+                .filter(|held| *held != Unit::number()),
             Side::Quantity(_, held) => Some(held),
             Side::Number => None,
             _ if matches!(found.kind(self.db), TypeKind::Unknown) => return found,
@@ -136,6 +141,10 @@ impl<'db> Body<'db> {
                 None => plain,
             },
         };
+        if let Some((array, _)) = listed {
+            let held = held.unwrap_or_else(|| target.clone());
+            return self.list_in_unit(node, (value, array), &held, target);
+        }
         match held {
             Some(held) => self.quantity_in(node, (value, found), &held, target),
             None => self.number_with_unit(node, value, target, found),
