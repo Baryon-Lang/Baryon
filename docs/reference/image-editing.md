@@ -385,8 +385,8 @@ pixel at a whole number, so the corner of the box above is at 99.5.
 A mask goes along with its layer. When a part of the picture is selected, only that part of the
 layer goes, over what stays, and the mask and the selection stay where they are. Edges come out
 soft. What leaves the picture is cut off. It gives the part that changed, and an empty layer is no
-step. On 4 cores a layer of a million pixels takes about @1, and one of 24 million @2: the example
-editor shows a small stand-in while the mouse pulls.
+step. On 4 cores a layer of a million pixels takes less than a tenth of a second, and one of 24
+million about 2 seconds: the example editor shows a small stand-in while the mouse pulls.
 
 ## The whole picture
 
