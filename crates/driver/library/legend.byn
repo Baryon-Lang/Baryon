@@ -76,23 +76,32 @@ def draw_legend[R: RendererBase](
     _, row, descent = renderer.get_text_width_height_descent("0", size)
     starts: list[f64] = []  # where each column starts, from the left of the first
     inside = 0.0
+    tallest = 0.0  # the tallest column, with the gaps between its rows
+    rises: list[f64] = []  # how far each row's baseline lies below the row's top
+    falls: list[f64] = []  # and how far the row reaches below its baseline
     k = 0
     for column in range(columns):
         starts.append(inside)
         widest = 0.0
+        tall = -5.0 * em
         for _ in range(rows if column < longer else rows - 1):
             label = artists[order[k]].label.copy()
-            width, _, _ = renderer.get_text_width_height_descent(label, size)
+            width, line, below = renderer.get_text_width_height_descent(label, size)
             widest = max(widest, width)
+            rises.append(line - below)
+            falls.append(below)
+            tall += line + 5.0 * em
             k += 1
+        tallest = max(tallest, tall)
         inside += 28.0 * em + widest + (20.0 * em if column < columns - 1 else 0.0)
     heading = 0.0
     over = 0.0  # what the title takes, with the gap under it
+    beneath = 0.0
     if title != "":
-        heading, over, _ = renderer.get_text_width_height_descent(title, FONT_SIZE)
+        heading, over, beneath = renderer.get_text_width_height_descent(title, FONT_SIZE)
         over += 5.0 * em
     width = 2.0 * 4.0 * em + max(inside, heading)
-    height = 2.0 * 4.0 * em + over + f64(rows) * row + f64(rows - 1) * 5.0 * em
+    height = 2.0 * 4.0 * em + over + tallest
     code = location_code(style.loc)
     if code == 0:
         code = _best(artists, view, width, height)
@@ -102,20 +111,22 @@ def draw_legend[R: RendererBase](
     above = top + 4.0 * em
     if title != "":
         middle = left + 0.5 * width
-        baseline = above + (over - 5.0 * em) * (1.0 - 492.0 / 2048.0)
+        baseline = above + over - 5.0 * em - beneath
         renderer.draw_text(middle, baseline, title, FONT_SIZE, "middle", False, "#000000")
         above += over
     k = 0
     for column in range(columns):
-        for line in range(rows if column < longer else rows - 1):
+        top = above
+        for _ in range(rows if column < longer else rows - 1):
             start = left + 0.5 * (width - inside) + starts[column]
-            middle = above + f64(line) * (row + 5.0 * em) + 0.5 * row
+            baseline = top + rises[k]
+            middle = baseline + descent - 0.5 * row
             _draw_sample(artists, order[k], start, middle, em, renderer)
-            baseline = middle + 0.5 * row - descent
             label = artists[order[k]].label.copy()
             renderer.draw_text(
                 start + 28.0 * em, baseline, label, size, "start", False, "#000000"
             )
+            top = baseline + falls[k] + 5.0 * em
             k += 1
 
 

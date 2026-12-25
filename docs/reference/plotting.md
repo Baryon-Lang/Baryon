@@ -76,7 +76,7 @@ A matplotlib script changes in two places:
 | `ax.plot(t, x, lw=2, c="r", ls=":", ms=3)`, `ax.scatter(x, y, c="r")` | `linewidth=2`, `color="r"`, `linestyle=":"`, `markersize=3` | Each argument has one name; `scatter`'s `c` is an array of values |
 | `ax.hist(x, facecolor="g")`, `ax.axis([0, 6, 0, 20])` | `color="g"`; `ax.axis((0, 6, 0, 20))` | One name again; four limits are a tuple |
 | `arrowprops=dict(...)` in `ax.annotate`, `bbox=dict(...)` | `arrowprops=plt.FancyArrowPatch(...)`, `bbox=plt.FancyBboxPatch(...)` | The keys are [arguments](plot-annotations.md), so a wrong one is a compile error |
-| `ax.text(1, 2, r"$\mu=115$")` | `ax.text(1, 2, "µ=115")` | Mathtext is not read; Greek letters are written as themselves |
+| `ax.set_xlabel(r"$\lambda$ [$\mu$m]")` | The same | [Formulas](plot-formulas.md) are laid out as matplotlib lays them; `\mathbf` and a few others raise |
 | `ax.errorbar(x, y, yerr=None)`, `ax.errorbar(x, y, xerr=0.1)` | leave `yerr` out; `ax.errorbar(x, y, 0.0, 0.1)` | An array argument that may be absent is an empty array by default |
 | `ax.imshow(z, cmap=ListedColormap(table))` | `ax.imshow(z, cmap=table)` | The table of colors is the colormap |
 | `ax.imshow(z, norm=LogNorm(1, 1000))` | `ax.imshow(z, norm="log", vmin=1, vmax=1000)` | matplotlib takes this form too |
