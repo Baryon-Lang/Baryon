@@ -27,6 +27,10 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         include_str!("../../../../docs/examples/photo_editor/retouch.byn"),
     ),
     (
+        "selecting.byn",
+        include_str!("../../../../docs/examples/photo_editor/selecting.byn"),
+    ),
+    (
         "stand_in.byn",
         include_str!("../../../../docs/examples/photo_editor/stand_in.byn"),
     ),
@@ -216,7 +220,7 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
         ("key ctrl+z", [yellow, sky, black]),
         // Pick the stroke's colour.
         (
-            "mousemove 100 317 click 1 mousemove 500 300 click 1",
+            "mousemove 100 293 click 1 mousemove 500 300 click 1",
             [yellow, sky, yellow],
         ),
         // Erase along the stroke, and take it back.
@@ -235,13 +239,12 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
         ("key ctrl+z", [yellow, sky, yellow]),
         // Nothing but the box is selected, and then all but the box: Clear takes the stroke there.
         (
-            "mousemove 118 22 click 1 mousemove 118 217 click 1 mousemove 118 22 click 1 \
-             mousemove 118 193 click 1",
+            "key ctrl+i mousemove 118 22 click 1 mousemove 118 193 click 1",
             [yellow, sky, yellow],
         ),
         // A click ends the selection, so the brush paints everywhere again.
         (
-            "mousemove 100 293 click 1 mousemove 500 400 click 1 mousemove 100 221 click 1",
+            "mousemove 100 269 click 1 mousemove 500 400 click 1 mousemove 100 221 click 1",
             [yellow, sky, yellow],
         ),
         (
@@ -282,8 +285,10 @@ fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
     screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
     let painted = wait_for(&screen, places, [yellow, [19, 30, 78]])?;
     // Select the stroke, and cut to it: what is left lies in the middle of the grey.
-    screen.act("mousemove 100 341 click 1 mousemove 500 300 click 1")?;
-    screen.act("mousemove 118 22 click 1 mousemove 118 265 click 1")?;
+    // The tool Select, its shape One colour, and Edit, Crop to selection.
+    screen.act("mousemove 100 269 click 1 mousemove 100 58 click 1 mousemove 100 157 click 1")?;
+    screen.act("mousemove 500 300 click 1")?;
+    screen.act("mousemove 118 22 click 1 mousemove 118 217 click 1")?;
     let cut = wait_for(&screen, [(500, 300), (620, 360)], [around, yellow])?;
     screen.act("key ctrl+z")?;
     let back = wait_for(&screen, places, painted)?;
@@ -313,7 +318,7 @@ fn the_example_photo_editor_moves_a_layer() -> io::Result<()> {
     screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
     let painted = wait_for(&screen, places, [yellow, [19, 30, 78]])?;
     // Up and over the upper edge, and then down: nothing of the stroke is lost on the way.
-    screen.act("mousemove 100 365 click 1 mousemove 500 300 mousedown 1 mousemove 500 20")?;
+    screen.act("mousemove 100 317 click 1 mousemove 500 300 mousedown 1 mousemove 500 20")?;
     screen.act("sleep 0.2 mousemove 510 400 mouseup 1")?;
     let moved = wait_for(&screen, [places[1], places[1]], [yellow; 2])?;
     let left = screen.colors([places[0]])?;
@@ -348,7 +353,7 @@ fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
     let yellow = [255, 208, 96];
     let empty = screen.colors([first, second])?;
     // The tool, and a size in place of 48.
-    screen.act("mousemove 100 389 click 1 mousemove 100 94 click 1")?;
+    screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
     screen.act("key End key BackSpace key BackSpace type 300")?;
     screen.act("mousemove 450 200 mousedown 1")?;
     let written = wait_for(&screen, [first, second], [yellow, empty[1]])?;
@@ -397,12 +402,12 @@ fn the_example_photo_editor_cuts_and_pastes() -> io::Result<()> {
         (269, "key ctrl+v", [yellow, yellow, night[1]]),
         // Pull what was pasted down.
         (
-            365,
+            317,
             "mousemove 500 300 mousedown 1 mousemove 500 360 mouseup 1",
             [night[0], yellow, yellow],
         ),
         (
-            365,
+            317,
             "key ctrl+z key ctrl+z key ctrl+z",
             [yellow, yellow, night[1]],
         ),

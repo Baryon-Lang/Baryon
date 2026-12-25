@@ -1,0 +1,219 @@
+"""The tool Select of the photo editor: boxes, ellipses, free lines and areas of one colour, joined
+to what is selected already or taken from it, and what can be done to a selection.
+
+While the mouse pulls, the shape is only lines over the picture. What it selects is worked out once,
+when the button goes up, so that a large picture does not hold the mouse back.
+"""
+
+import gui
+import math
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+class Shape(Enum):
+    """What a pull selects, in the order of the list."""
+
+    BOX = 0  # from corner to corner
+    ELLIPSE = 1  # the ellipse in such a box
+    FREE_LINE = 2  # what the mouse goes round
+    ONE_COLOUR = 3  # what looks like the place of a click and hangs together with it
+
+
+class Way(Enum):
+    """What happens to what was selected before, in the order of the list."""
+
+    ALONE = 0  # it goes
+    MORE = 1  # both are selected: Shift
+    LESS = 2  # the new one is taken from it: Control
+    SHARED = 3  # what is in both stays selected: Shift and Control
+
+
+class Change(Enum):
+    """What the menu beside the shape does to what is selected, in its order."""
+
+    ALL = 0
+    NOTHING = 1
+    INVERT = 2
+    SOFTEN = 3
+    GROW = 4
+    SHRINK = 5
+    BORDER = 6
+
+
+class Selecting(Struct):
+    """The settings of the tool, and the pull that goes on."""
+
+    shape: Shape
+    way: Way
+    width: f64  # how far Soften, Grow, Shrink and Border reach, in pixels of the picture
+    trail: list[tuple[f64, f64]]  # where the mouse was in this pull, one place after another
+    joins: Way  # what this pull does, by the keys held when it began
+    moves: bool  # whether it moves what is selected in place of selecting more
+
+    def first() -> Selecting:
+        """Boxes, each in place of the last."""
+        return Selecting(Shape.BOX, Way.ALONE, 12.0, [], Way.ALONE, False)
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor]
+    ) -> Raises[bool, ValueError]:
+        """Shows the settings, and gives whether the menu changed what is selected."""
+        shapes = [Shape(k).name.replace("_", " ").capitalize() for k in range(4)]
+        self.shape = Shape(max(ui.drop_down("Shape", shapes, self.shape.value), 0))
+        ui.beside()
+        changes = [Change(k).name.capitalize() for k in range(7)]
+        change = ui.menu("Change", changes)
+        ways = ["Alone", "And more", "But less", "Only in both"]
+        self.way = Way(max(ui.drop_down("Selects", ways, self.way.value), 0))
+        if change >= 0:
+            self.change(editor, Change(change))
+        return change >= 0
+
+    def change(
+        self, editor: InOut[Editor], change: Change
+    ) -> Raises[None, ValueError]:
+        """Does what the menu says to what is selected. Without one only `ALL` does anything."""
+        if change == Change.ALL:
+            columns, rows = editor.size
+            editor.select(Selection.rectangle(editor.size, (0, 0, columns, rows)))
+            return
+        match editor.selection():
+            case Selection() as now:
+                match change:
+                    case Change.INVERT:
+                        editor.select(~now)
+                    case Change.SOFTEN:
+                        editor.select(now.feather(0.25 * self.width, continues=True))
+                    case Change.GROW:
+                        editor.select(now.grow(self.width))
+                    case Change.SHRINK:
+                        editor.select(now.shrink(self.width, continues=True))
+                    case Change.BORDER:
+                        editor.select(now.border(0.5 * self.width, continues=True))
+                    case _:
+                        editor.select(None)
+            case None:
+                pass
+
+    def begin(
+        self: InOut[Self], editor: Editor, place: tuple[f64, f64], shift: bool, control: bool
+    ) -> Raises[None, ValueError]:
+        """Begins a pull at `place`. In what is selected already it moves that, unless it is to
+        select more or less. Keys held win over the list."""
+        self.trail = [place]
+        self.joins = self.way
+        if shift or control:
+            self.joins = Way.SHARED if shift and control else Way.MORE if shift else Way.LESS
+        self.moves = False
+        if self.joins == Way.ALONE:
+            match editor.selection():
+                case Selection() as now:
+                    self.moves = _is_in(now, place)
+                case None:
+                    pass
+
+    def end(self: InOut[Self], editor: InOut[Editor]) -> Raises[None, RuntimeError | ValueError]:
+        """Selects what the pull went round, or moves what was selected. A click without a pull ends
+        the selection, but for an area of one colour, which a click selects."""
+        first, last = self.trail[0], self.trail[-1]
+        right, down = round(last[0] - first[0]), round(last[1] - first[1])
+        is_click = right == 0 and down == 0 and len(self.trail) < 4
+        before = editor.selection()
+        trail = self.trail.copy()
+        self.trail = []
+        if self.moves and not is_click:
+            match before:
+                case Selection() as now:
+                    editor.select(_moved(now, right, down))
+                case None:
+                    pass
+            return
+        if is_click and self.shape != Shape.ONE_COLOUR:
+            if self.joins == Way.ALONE:
+                editor.select(None)
+            return
+        found = self._found(editor, trail)
+        match before:
+            case Selection() as now:
+                match self.joins:
+                    case Way.ALONE:
+                        editor.select(found)
+                    case Way.MORE:
+                        editor.select(now | found)
+                    case Way.LESS:
+                        editor.select(now - found)
+                    case Way.SHARED:
+                        editor.select(now & found)
+            case None:
+                # Nothing selected means everything, and less than that is the rest.
+                editor.select(~found if self.joins == Way.LESS else found)
+
+    def _found(
+        self, editor: Editor, trail: list[tuple[f64, f64]]
+    ) -> Raises[Selection, RuntimeError | ValueError]:
+        """What the shape selects along `trail`."""
+        match self.shape:
+            case Shape.BOX:
+                return Selection.rectangle(editor.size, _box(trail[0], trail[-1]))
+            case Shape.ELLIPSE:
+                return Selection.ellipse(editor.size, _box(trail[0], trail[-1]))
+            case Shape.FREE_LINE:
+                return Selection.polygon(editor.size, trail)
+            case Shape.ONE_COLOUR:
+                columns, rows = editor.size
+                column = min(max(math.floor(trail[0][0]), 0), columns - 1)
+                row = min(max(math.floor(trail[0][1]), 0), rows - 1)
+                return Selection.region(Image.fromarray(editor.flat), (column, row))
+
+    def lines(self) -> list[tuple[f64, f64, f64, f64]]:
+        """The shape so far, for `gui.View.lines`."""
+        if len(self.trail) < 2 or (self.shape == Shape.ONE_COLOUR and not self.moves):
+            return []
+        first, last = self.trail[0], self.trail[-1]
+        if self.moves:
+            return [(first[0], first[1], last[0], last[1])]
+        corners = self.trail.copy()
+        if self.shape != Shape.FREE_LINE:
+            left, top, right, bottom = _box(first, last)
+            corners = [(left, top), (right, top), (right, bottom), (left, bottom)]
+            if self.shape == Shape.ELLIPSE:
+                corners = []
+                for k in range(64):
+                    angle = math.tau * float(k) / 64.0
+                    across, along = 0.5 * math.cos(angle), 0.5 * math.sin(angle)
+                    x = 0.5 * (left + right) + across * (right - left)
+                    corners.append((x, 0.5 * (top + bottom) + along * (bottom - top)))
+        count = len(corners)
+        return [
+            (corners[k][0], corners[k][1], corners[(k + 1) % count][0], corners[(k + 1) % count][1])
+            for k in range(count)
+        ]
+
+
+def _box(first: tuple[f64, f64], last: tuple[f64, f64]) -> tuple[f64, f64, f64, f64]:
+    """The left, top, right and bottom of the box between two places."""
+    left, right = min(first[0], last[0]), max(first[0], last[0])
+    return (left, min(first[1], last[1]), right, max(first[1], last[1]))
+
+
+def _is_in(selection: Selection, place: tuple[f64, f64]) -> bool:
+    """Whether the pixel at `place` is at least half selected."""
+    shares = selection.to_array()
+    rows, columns = shares.shape
+    column, row = math.floor(place[0]), math.floor(place[1])
+    return 0 <= column < columns and 0 <= row < rows and shares[row, column] >= f32(0.5)
+
+
+def _moved(selection: Selection, right: int, down: int) -> Raises[Selection, ValueError]:
+    """`selection`, so many pixels further to the right and down. What leaves the picture goes."""
+    before = selection.to_array()
+    rows, columns = before.shape
+    after: Array[f32, 2] = Array.zeros((rows, columns), dtype=f32)
+    for row in prange(rows):
+        for column in range(columns):
+            y, x = row - down, column - right
+            if 0 <= y < rows and 0 <= x < columns:
+                after[row, column] = before[y, x]
+    return Selection.from_array(after)
