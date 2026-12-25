@@ -4,8 +4,8 @@ compiler calls these functions; a program cannot import this file.
 
 Each gives one `f64` for each row, worked out from the row and what the rows before it left, so a
 row costs the same however slowly the weights fall. NaN is missing, and so is an infinity, as in
-pandas. A missing row repeats the value before it, and still ages the weights unless `skip`, which is
-`ignore_na=True`. A row with fewer than `least` values so far gives NaN.
+pandas. A missing row repeats the value before it, and still ages the weights unless `skip`, which
+is `ignore_na=True`. A row with fewer than `least` values so far gives NaN.
 
 With `adjust` the weights are 1, `kept`, `kept ** 2` and so on, divided by their sum. Without, each
 result is `kept` times the one before and `1 - kept` times the new value.

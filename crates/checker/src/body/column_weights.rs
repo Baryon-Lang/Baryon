@@ -104,8 +104,15 @@ impl<'db> Body<'db> {
             self.lowerer.error(
                 weights,
                 "`ewm` takes one of `com`, `span`, `halflife` and `alpha`",
-                if speeds == 0 { "none is given" } else { "more than one is given" },
-                Some("`a.ewm(span=10)` weighs as a mean over about 10 rows; the others say the same in other numbers"),
+                if speeds == 0 {
+                    "none is given"
+                } else {
+                    "more than one is given"
+                },
+                Some(
+                    "`a.ewm(span=10)` weighs as a mean over about 10 rows; the others say the same \
+                     in other numbers",
+                ),
             );
             return false;
         }
