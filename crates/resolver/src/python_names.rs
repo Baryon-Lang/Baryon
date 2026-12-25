@@ -183,8 +183,9 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
         "read_csv" => "write `DataFrame.read_csv(path)`",
         "read_parquet" => "write `DataFrame.read_parquet(path)`",
         "to_datetime" | "date_range" => {
-            "dates are not built yet: keep ISO dates as `str`, which sort by time, and take the \
-             month with `Array([day[:7] for day in days])`"
+            "a date is a `datetime` of the module `datetime`: \
+             `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the \
+             struct that `read_csv` reads"
         }
         "to_numeric" => "read each text as a number: `Array([float(text) for text in texts])`",
         "cut" | "qcut" => {
