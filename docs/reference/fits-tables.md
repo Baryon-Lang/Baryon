@@ -110,11 +110,33 @@ handles both or declares them:
 | Error | When |
 | --- | --- |
 | `OSError` | The file cannot be read, is not FITS, is cut short, has no HDU `ext`, or has a header that does not say what the standard requires; the kind is `INVALID_DATA` for all but the first |
-| `ValueError` | The HDU is an image or an ASCII table, not a binary table; the table has no column of a field's name (the message lists its columns); a column holds a type its field does not read; a value is missing where the field cannot hold `None`; a whole number is outside its field's range; a text is not UTF-8 |
+| `ValueError` | The HDU is an image, not a table; the characters of an [ASCII table's](#ascii-tables) number are none; the table has no column of a field's name (the message lists its columns); a column holds a type its field does not read; a value is missing where the field cannot hold `None`; a whole number is outside its field's range; a text is not UTF-8 |
 
 Each message starts with the file's path and names the column, and a row where one is at
 fault: `catalog.fits: column 'HIP', row 3: the value is missing, and the column's type has no
 None`.
+
+## ASCII tables
+
+The oldest FITS catalogues are ASCII tables, `XTENSION = 'TABLE'`: each row is a line of characters,
+`TBCOLn` says where a column starts in it, and `TFORMn` how it is written, `A8`, `I6`, `F10.5`,
+`E15.7` or `D25.17`. `fits.getdata`, `hdu.data` of `fits.open`, `Table.read` and `Table.info` read
+one as they read a binary table, from a gzipped file too (roadmap 4.2.5.11). The columns have
+AstroPy's types:
+
+| `TFORMn` | A field reads it as |
+| --- | --- |
+| `Aw` | `str` |
+| `Iw`, up to 4 wide, up to 9, wider | 16-bit, 32-bit and 64-bit whole numbers, so any type they fit, or a float |
+| `Fw.d`, `Ew.d`, `Dw.d` | `f64` |
+
+A number that is blank, or is written as `TNULLn` says, is missing. In a column of whole numbers
+AstroPy's `getdata` gives 0 for one. A number without a decimal point is read as it stands, as in
+AstroPy, though the standard lets `F10.5` put a point before the last five digits. A column that is
+not asked for is not parsed, so an error in it does no harm.
+
+**Cost:** the table's rows are held in memory, and 300,000 rows of three numbers take 0.13 s, about
+half of AstroPy's time and 15 times as long as the same rows in a binary table.
 
 ## Writing a table
 
@@ -184,7 +206,7 @@ These columns are a `ValueError` that names the column and says why, never read 
 - **Complex numbers**, `C` and `M`: a frame's column does not hold complex numbers yet.
 - **Variable-length arrays**, `P` and `Q`: roadmap 4.2.5.
 
-Writing a table's header from the program, ASCII tables (`XTENSION = 'TABLE'`), compressed
+Writing a table's header from the program, writing an ASCII table, compressed
 tables and memory-mapping a table larger than memory are roadmap 4.2.5's.
 
 [`Table.read`](astrobaryon-table-fits.md) reads the same tables with the units of their

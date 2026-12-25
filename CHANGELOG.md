@@ -328,6 +328,9 @@ each may carry new features as well as fixes.
 - **`tempfile.mkdtemp`, `gettempdir` and `gettempprefix`**: a folder of its own for a program's
   temporary files, which no other user can enter
   ([`tempfile`](docs/reference/python-modules.md#tempfile), roadmap 1.7.157).
+- ASCII tables, the FITS tables of older catalogues: `fits.getdata`, `hdu.data`, `Table.read` and
+  `Table.info` read them as they read binary ones, twice as fast as AstroPy
+  ([reference](docs/reference/fits-tables.md#ascii-tables), roadmap 4.2.5.11).
 
 ## 1.0.0: programs that keep building
 
