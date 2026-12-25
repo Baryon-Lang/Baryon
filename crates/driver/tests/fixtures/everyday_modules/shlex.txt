@@ -1,0 +1,777 @@
+['cp', '-r', 'my notes', '$HOME/a "b"', 'out put', '']
+plain-1.fits 'two words' 'it'"'"'s' ''
+'é' 'a
+b' echo 'a b' '$x' 'é'"'"''
+[] ' #ab	'
+True
+No escaped character '\'
+True
+['a', 'ab##b'] 'a	'"'"'ab##b'"'"''
+True
+[] '	'
+True
+No closing quotation 'aéb'"'"'éa'
+True
+No closing quotation 'é#a'"'"'a	 "#'
+True
+['b'] '	b'
+True
+No closing quotation '"	 béé'"'"'\b'
+True
+No closing quotation 'béaé'"'"'
+	#'
+True
+['é', '"'] '
+é
+\"'
+True
+No closing quotation ' '"'"'b'
+True
+['\t\n\\\nébb'] '"	
+\
+"ébb'
+True
+[] '# \ 
+#ab'
+True
+['é\\é', 'é'] 'é\\\é
+é
+'
+True
+['b'] b
+True
+No closing quotation '
+ba"'
+True
+No closing quotation 'é
+"#\a
+\ é'
+True
+[] '
+'
+True
+[] ''
+True
+No closing quotation '" '"'"''
+True
+['b'] '#
+b 
+#'
+True
+[' #\t##'] '" #	"#\#'
+True
+['b'] ' b '
+True
+[''] ''"'"''"'"''
+True
+[] ''
+True
+['é', 'a', '#'] 'é ""a #'
+True
+['éé ', 'éa'] '\éé\ 	éa'
+True
+['####b'] '	####b
+'
+True
+['bé'] '#a'"'"'b'"'"'
+ b\é'
+True
+[] ''
+True
+['a'] a
+True
+No closing quotation ' 	b\éab'"'"'é'
+True
+No closing quotation ' "\é\
+'
+True
+['b'] b
+True
+No closing quotation '
+
+
+"b b'
+True
+No closing quotation '\"
+ 	a'"'"'	\ 	'
+True
+[] ''
+True
+['b', " '"] '"b"	\ \'"'"''
+True
+["'é"] '		\'"'"'é'"'"''"'"'#'
+True
+No closing quotation ''"'"''"'"'	
+\aa"
+"'"'"''
+True
+No closing quotation 'é\
+\\b'"'"'b'"'"'
+'"'"''
+True
+No closing quotation ''"'"'
+ééa'
+True
+['bb'] '\bb#'"'"'
+ '
+True
+['b#', '#b'] '\b#
+#b'
+True
+['a', 'é', 'éé'] '   a é
+ éé
+'
+True
+[' ', 'aab'] '\ 		 aab	 '
+True
+["a'"] ''"'"''"'"'a"'"'"'"'
+True
+No closing quotation ''"'"'é\"	# a'
+True
+['\né'] '\
+é	#	 	 		'
+True
+[] ''
+True
+['éa'] ' éa   
+'
+True
+['b', 'a\t', 'b'] 'b	a\			
+b'
+True
+No closing quotation 'a'"'"''"'"'"ab	
+'
+True
+['ab', 'é', 'é'] 'ab
+\é	é	'
+True
+No closing quotation '"
+	'
+True
+['\t"\t'] '
+	'"'"'	"	'"'"'
+'
+True
+[] '#b'
+True
+No closing quotation '
+\b'"'"'#b'
+True
+No closing quotation '"b '
+True
+No closing quotation '\ " 
+'"'"'b#
+ '"'"''
+True
+[] '#	'
+True
+No closing quotation '\#'"'"'\\b'
+True
+['a\t', 'a'] '\a\	
+
+a#\	é'
+True
+No closing quotation '	bb'"'"''
+True
+['b'] b
+True
+['a '] '"a "'
+True
+[] '#"'
+True
+No escaped character ' 		é
+\'
+True
+No closing quotation '"'
+True
+[] ''
+True
+[] ' #b"ab"bé'"'"'b'
+True
+No escaped character 'b
+a\'
+True
+[] '#"é a	'"'"'b'
+True
+No closing quotation '"a'
+True
+No closing quotation ''"'"'"'
+True
+No closing quotation '"	'"'"'"
+	 "\a'
+True
+['aaa'] 'aaa	'
+True
+['\t\n', 'b#'] ''"'"'	
+'"'"'
+b#
+'
+True
+[] '#	"'"'"''"'"'\'"'"' '
+True
+No closing quotation '\a ab"'
+True
+['ab'] ' ab#	"'
+True
+No closing quotation ''"'"'"a
+  "
+a'
+True
+No escaped character '\\	\'
+True
+No closing quotation 'a"'"'"''
+True
+['a#b'] ' a\#b'
+True
+No closing quotation '"	'"'"''"'"'	ab'
+True
+['b'] 'b #é'
+True
+[] ''
+True
+No closing quotation 'a""'"'"'bé'
+True
+No closing quotation ' é#\
+ "é'
+True
+['a'] ' a	#	 		éa'
+True
+No closing quotation 'é'"'"'baa \b#
+'
+True
+No closing quotation 'aa	'"'"'
+"a
+'
+True
+[] '	'
+True
+No closing quotation 'b	b
+"b"'"'"''
+True
+No closing quotation ''"'"''"'"'
+
+#b
+"aé'"'"''
+True
+['é'] 'é'
+True
+['"'] '\"'
+True
+['éé a\na\nb'] '"éé a
+a
+"b'
+True
+['\n"\t"\n\n\nb\t'] ''"'"'
+"	"
+
+
+b	'"'"''
+True
+No closing quotation 'b
+a"'
+True
+No closing quotation 'b	
+"#'"'"''"'"''
+True
+['é'] 'é'
+True
+[] ' '
+True
+["\\ é\tb'"] '	"\ é	"b\'"'"'
+'
+True
+['#a', 'a', '#'] '#a a
+
+#'
+True
+[] ' #\#'
+True
+['ba\\'] 'b\a\\'
+True
+No closing quotation 'b'"'"'a""\'
+True
+['#'] '#'
+True
+No closing quotation 'éb\#"a'
+True
+No closing quotation 'ba" '
+True
+No closing quotation '"#	'
+True
+No closing quotation ''"'"'\#a#'
+True
+No closing quotation '	'"'"'ba#
+é '
+True
+No closing quotation '"
+a	  
+#\"'
+True
+[''] '""#'"'"''
+True
+['#b'] '
+	#b'
+True
+['b'] ' b'
+True
+[] '	
+	'
+True
+['\n'] '
+\
+'
+True
+['b'] ' 	'"'"''"'"'b '
+True
+No escaped character '	b\'"'"'\'
+True
+No closing quotation 'é'"'"'a#'
+True
+[] '#	'"'"'#"\'
+True
+[] ''
+True
+No closing quotation '"é\ 		'"'"''
+True
+No closing quotation '"'
+True
+[] '##
+'
+True
+No closing quotation '"a a#
+'
+True
+No closing quotation '
+ab#	
+
+'"'"'b'
+True
+[] '  	'
+True
+No closing quotation 'b
+b	aa '"'"'éa'
+True
+No closing quotation '" "	#bbb"	'
+True
+No closing quotation ''"'"'#"'"'"'éaa	"'
+True
+No closing quotation '"\'"'"'
+	'"'"'	'
+True
+['a'] 'a#"'
+True
+[] ''
+True
+[] ''
+True
+['#b'] '
+#b'
+True
+['#\\'] ''"'"'#\'"'"''
+True
+No closing quotation 'a\#\#'"'"'a'
+True
+No closing quotation '	b'"'"'
+'
+True
+No closing quotation '"'"'"''"'"''
+True
+No closing quotation ''"'"'""bé
+é'
+True
+No closing quotation ''"'"'
+'
+True
+['aé'] 'aé #a'"'"''
+True
+[] ''
+True
+['b'] ' #aa #
+\b'
+True
+[] ' '
+True
+No closing quotation ''"'"' 	
+a'
+True
+['#\\'] '#\\
+'
+True
+['ba'] ba
+True
+No closing quotation '"'
+True
+No escaped character '\'
+True
+No closing quotation 'b	'"'"'#\"'
+True
+No closing quotation 'ba
+'"'"'\	'
+True
+['\\\\\na#'] ''"'"'\\
+a#'"'"''
+True
+No closing quotation '#a#a
+ba"'"'"'b'
+True
+['\\\\éa"'] '\\"\éa"\"'
+True
+['aéba'] 'aéba'
+True
+['b'] 'b
+
+'
+True
+No closing quotation '"#
+ 
+ '
+True
+[] ''
+True
+No closing quotation '" é'"'"'\\
+\éb	'
+True
+No closing quotation '# '"'"''
+True
+No escaped character 'ba
+		\'
+True
+['#b'] '#b'
+True
+No closing quotation '"'
+True
+['bb#\n\n '] 'b'"'"'b#
+
+ '"'"' '
+True
+No closing quotation '
+é'"'"'	b"'
+True
+No escaped character '"é"\'
+True
+No closing quotation '"'"'"'
+'"'"''
+True
+[''] ''"'"''"'"''
+True
+No closing quotation '"é'
+True
+['b#'] '\b#'
+True
+['\t\t'] ''"'"'		'"'"''
+True
+No closing quotation 'b
+aba
+'"'"'
+\a'
+True
+['ba'] ''"'"'ba'"'"''
+True
+No closing quotation 'é'"'"'b\	 
+é"'
+True
+["abéé'a\\"] 'abéé\'"'"'a\\ '
+True
+[] ''
+True
+No closing quotation '"aé'
+True
+['a\\#\\ é"ba'] ''"'"'a\#\ é"b'"'"'a'
+True
+['b'] '	
+b#b#	'
+True
+['b'] '	b'
+True
+[] ' #"#""#a"é'
+True
+["##a'"] '##a\'"'"''
+True
+[] '#'"'"'a# #'
+True
+['b'] b
+True
+['é\n', 'a'] 'é\
+  a'
+True
+[] ''
+True
+[] ' #béé\	 '
+True
+['"'] '\"'
+True
+[] '	 '
+True
+['b'] b
+True
+No closing quotation '
+'"'"'" a
+'
+True
+['aé#bé'] 'aé#bé'
+True
+No closing quotation ' '"'"'é#é'"'"'
+ é'"'"'a'
+True
+['#b'] '	 #\b '
+True
+No closing quotation ''"'"'a	'
+True
+['ab#é', '#'] 'a\b#é
+	"#"'
+True
+No closing quotation ''"'"'##\
+	
+ a'
+True
+[] ''
+True
+No closing quotation '
+
+'"'"'
+é
+ 
+#'
+True
+['b'] b
+True
+['#'] '\#'
+True
+['b', 'a'] 'b
+		a'
+True
+[] ''
+True
+['b\tba', '#', 'a'] ' b\	ba	# a'
+True
+['é'] 'é'
+True
+No closing quotation 'b'"'"' 
+" '"'"'b\é"'
+True
+['é'] '\é'
+True
+No closing quotation '
+ "	'
+True
+No escaped character ''"'"'é"é	'"'"'\'
+True
+No closing quotation 'a'"'"' # '
+True
+['\\# b', 'a\n'] '"\# "b	a\
+'
+True
+No closing quotation '	éb"	#\"'
+True
+['é', '\\b'] '\é \\b'
+True
+No closing quotation ''"'"' éa"	"'
+True
+['éaa'] 'é\aa'
+True
+No closing quotation ' "é'
+True
+No closing quotation '##	\a 
+'"'"'éa'
+True
+[] ''
+True
+[] ''
+True
+[] ''
+True
+No closing quotation '\"b	\	'"'"'#é'
+True
+No closing quotation 'é '"'"'\'
+True
+No closing quotation '
+  a'"'"' 
+bb'
+True
+['#aa', 'éé'] ' "#"aa	\éé'
+True
+No closing quotation 'é	
+'"'"' aa'
+True
+[] ''
+True
+['a'] 'a# '"'"' aba'
+True
+[' #', 'é', '#'] '	'"'"' #'"'"'	é	#'
+True
+['ba', 'a'] ' 	"b"a
+	a'
+True
+No closing quotation '#
+b
+ '"'"''
+True
+No closing quotation '"'
+True
+No escaped character 'ab\'
+True
+['a'] '"a"	#	""'"'"'b	'
+True
+[] ''
+True
+No closing quotation '"'"'"''
+True
+No closing quotation ''"'"' \'"'"'#\é'"'"'#	
+'
+True
+['aa'] '	aa#'"'"'é"'
+True
+['#éé'] '#éé'
+True
+['é'] 'é'
+True
+['a'] ' a'
+True
+[] ''
+True
+['b'] b
+True
+[' aaa', 'ab'] ' \ aaa ab'
+True
+["abé'", 'b#b'] 'abé\'"'"'	b#b'"'"''"'"''
+True
+['baa'] baa
+True
+["b\nb b'\\"] 'b"
+b b'"'"'"\\'
+True
+['a"a'] '"a\""a'
+True
+No closing quotation '\\é	
+"éa#a#'
+True
+No closing quotation 'b\
+a	é'"'"'b'
+True
+[" #a\t'aa"] '" #a	'"'"'"aa'
+True
+['b'] '
+b
+ 
+'
+True
+['\té '] '\	"é "'"'"''"'"'
+'
+True
+['bb'] bb
+True
+['b\\b##'] '	b\\b##'
+True
+['b'] 'b#a\'"'"'""#		 '
+True
+No closing quotation ''"'"'
+ 	éé'
+True
+['aé\t', ' '] 'a\é\	 
+	\ '
+True
+No closing quotation '
+"é'"'"' \
+'
+True
+No closing quotation ''"'"'	'"'"'""é  '"'"'\'
+True
+No closing quotation '	\ '"'"'\'"'"'"b '
+True
+['b#  ""#"'] 'b'"'"'#  ""#"'"'"''
+True
+['b'] b
+True
+No closing quotation ''"'"'#
+a'
+True
+[] ''
+True
+['a'] '#'"'"'	"
+a'
+True
+No closing quotation '"é'
+True
+[] '#a'"'"'#éé#'"'"'é'"'"' '
+True
+No closing quotation 'b
+#\"b#'"'"'# '
+True
+['a'] '#
+
+a'
+True
+['#', 'a#', 'ba'] '#	 \a#
+ba'
+True
+[' '] '	'"'"' '"'"''
+True
+No closing quotation '\bé
+	'"'"'
+	'
+True
+[] ''
+True
+No closing quotation '\	\#
+'"'"' #	b'
+True
+['éa'] 'é\a""##aab#'
+True
+["éb'"] '\é"b'"'"'"'
+True
+['  b'] '#	'"'"'#
+'"'"'  b'"'"'
+'
+True
+No closing quotation '	'"'"' \#
+"	 
+'
+True
+No closing quotation ''"'"'"#"#'
+True
+["a\\'\n"] ' 
+a"\'"'"'"\
+
+'
+True
+No closing quotation 'éb\ "#'
+True
+[] ''
+True
+['é'] 'é'
+True
+['éa'] ' 	\éa'
+True
+['ab""ébé '] 'a'"'"'b""ébé '"'"''
+True
+No escaped character '
+\'
+True
+No closing quotation ''"'"'#'
+True
+No closing quotation ' ééb	"'"'"'
+'
+True
+['\tb\nb\tb"#'] ''"'"'	b
+b	b"#'"'"' '
+True
+['a'] '
+	a
+
+ 
+'
+True
+[] '
+ 	'
+True
+No escaped character 'a \
+é
+"
+\'
+True
+[] '#b \aa'
+True
+No closing quotation 'a\b	
+
+ a'"'"''
+True

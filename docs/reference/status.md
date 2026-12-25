@@ -110,6 +110,7 @@ checks what it prints.
 | [`tempfile`](python-modules.md#tempfile): `mkdtemp`, `gettempdir` and `gettempprefix` | `TemporaryDirectory`, `NamedTemporaryFile` |
 | [`textwrap`](python-modules.md#textwrap): `wrap`, `fill`, `shorten`, `dedent`, `indent` and `TextWrapper` with every option | Nothing |
 | [`glob` and `fnmatch`](python-modules.md#glob-and-fnmatch): `glob`, `iglob`, `escape`, `fnmatch`, `fnmatchcase` and `filter` | `translate` |
+| [`shlex`](python-modules.md#shlex): `split`, `quote` and `join`; [`calendar`](python-modules.md#calendar): months and years as text, `monthrange`, `weekday`, `isleap` and more; [`html.escape`](python-modules.md#html); [`colorsys`](python-modules.md#colorsys) | `calendar.month_name`, `HTMLCalendar`, `html.unescape` |
 | [Whole numbers in `math`](array-functions.md#whole-numbers): `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod` | Results past 64 bits |
 | [Parts of a float](array-functions.md#parts-of-a-float) and [points](array-functions.md#distances-and-sums-of-products) in `math`: `frexp`, `ldexp`, `modf`, `ulp`, `nextafter`, `remainder`, `dist`, `sumprod`, and `hypot` of up to four numbers | These for arrays, and passed as functions |
 | [`cmath`](python-modules.md#cmath): `phase`, `polar`, `rect`, `exp`, `log`, `log10`, `sqrt`, the trigonometric and hyperbolic functions and their inverses, `isfinite`, `isinf`, `isnan`, `isclose` and the constants | `infj`, `nanj`; these functions for a complex array |
