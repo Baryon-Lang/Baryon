@@ -9,13 +9,15 @@ use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Whether `node` is a slice of a tuple, or an item of one at a position that is no constant:
-    /// both are new values, where `t[0]` names a place in `t`.
+    /// both are new values, where `t[0]` names a place in `t`. Asks for the checker's type: a text
+    /// array and a frame are stored as tuples too.
     pub(crate) fn is_copied_from_tuple(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::Subscript
             && self
                 .tree
                 .child(node, Role::Value)
-                .is_some_and(|value| matches!(self.ty(value).kind(self.db), TypeKind::Tuple(_)))
+                .and_then(|value| self.typed.expression(value))
+                .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Tuple(_)))
             && self
                 .tree
                 .child(node, Role::Index)
