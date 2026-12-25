@@ -838,6 +838,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | --- | --- |
 | [`crates/driver/library/astrobaryon.time.byn`](crates/driver/library/astrobaryon.time.byn) | The `Time` class of `astropy/time/core.py`: its constructors, format and scale attributes, arithmetic and comparisons |
 | [`crates/driver/library/astrobaryon_time_delta.byn`](crates/driver/library/astrobaryon_time_delta.byn) | The `TimeDelta` class of `astropy/time/core.py`: its constructors, attributes, arithmetic and comparisons |
+| [`crates/driver/library/astrobaryon_time_spans.byn`](crates/driver/library/astrobaryon_time_spans.byn) | The formats `TimeDeltaQuantityString` and `TimeDeltaDatetime` of `astropy/time/formats.py` |
+| [`crates/driver/library/astrobaryon_time_calendar.byn`](crates/driver/library/astrobaryon_time_calendar.byn) | The reading of a time in the format `TimeYMDHMS` of `astropy/time/formats.py` |
 | [`crates/driver/library/astrobaryon_time_choices.byn`](crates/driver/library/astrobaryon_time_choices.byn) | The guessing of a format and the default scale of each format, from `Time._get_time_fmt` in `astropy/time/core.py` and `_default_scale` in `formats.py` |
 | [`crates/driver/library/astrobaryon_time_counts.byn`](crates/driver/library/astrobaryon_time_counts.byn) | The `unix`, `unix_tai`, `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str` and `byear_str` formats of `astropy/time/formats.py` |
 | [`crates/driver/library/astrobaryon_time_texts.byn`](crates/driver/library/astrobaryon_time_texts.byn) | The `yday`, `fits` and `datetime` formats of `astropy/time/formats.py`, with the day-of-year fast parser of `astropy/time/src/parse_times.c` |
