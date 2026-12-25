@@ -81,7 +81,7 @@ def fft(
     norm: str | None = None,
 ) -> Array[complex128, 2]:
     """`fft` of every row of a matrix, or of every column with `axis=0`, as `numpy.fft.fft`
-    does: 32 lines at a time on every core, several times faster than a call for each.
+    does: 32 lines at a time on every core, 1.5 times as fast as a call for each when large.
 
     # Examples
 
