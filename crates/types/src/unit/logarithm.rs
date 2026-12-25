@@ -134,19 +134,24 @@ impl Unit {
         self.with_reference((!reference.is_unscaled_number()).then(|| reference.clone()))
     }
 
-    /// The unit `self` with the references of `self` and `other` joined by `operation`.
+    /// The unit `self` with the references of `self` and `other` joined by `operation`; `other`
+    /// when it alone has a reference, as in `AstroPy`: `1 * u.dex + 20 * u.ABmag` is in `mag(AB)`.
     fn joined(&self, other: &Self, operation: fn(&Self, &Self) -> Option<Self>) -> Option<Self> {
         let one = Self::number();
         let reference = operation(
             self.reference().unwrap_or(&one),
             other.reference().unwrap_or(&one),
         )?;
-        let own = [self, other]
+        let (first, second) = match (self.reference(), other.reference()) {
+            (None, Some(_)) => (other, self),
+            _ => (self, other),
+        };
+        let own = [first, second]
             .map(Self::without_reference)
             .into_iter()
             .find(Self::takes_reference);
         if reference.is_unscaled_number() {
-            return Some(self.without_reference());
+            return Some(first.without_reference());
         }
         own.map(|plain| plain.referred_to(&reference))
     }
@@ -222,7 +227,13 @@ mod tests {
         assert_eq!(shown(ab_mag.logarithms_added(&mag)), text("mag(AB)"));
         assert_eq!(shown(mag.logarithms_added(&ab_mag)), text("mag(AB)"));
         assert_eq!(shown(prefixed.logarithms_added(&ab_mag)), text("mag(AB)"));
-        assert_eq!(shown(dex.logarithms_added(&ab_mag)), text("dex(AB)"));
+        // The side that has a reference keeps its function, on the right too (`AstroPy`'s answer).
+        assert_eq!(shown(dex.logarithms_added(&ab_mag)), text("mag(AB)"));
+        assert_eq!(shown(ab_mag.logarithms_added(&dex)), text("mag(AB)"));
+        assert_eq!(
+            shown(dex.logarithms_subtracted(&ab_mag)),
+            text("mag(1 / AB)")
+        );
         assert_eq!(shown(ab_mag.logarithms_added(&ab_mag)), text("mag(AB2)"));
         assert_eq!(
             shown(ab_mag.logarithms_subtracted(&flux_mag)),
