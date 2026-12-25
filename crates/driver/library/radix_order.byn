@@ -11,9 +11,20 @@ A pass of a radix sort deals the keys into 256 piles by 8 of their bits. Passes 
 sort them; a few passes for the highest bits that differ leave almost every key in its place,
 since few of `n` keys share those, and one walk moves the others. The positions of a thousand
 floats take 7 microseconds on one core of a 2.3 GHz Xeon, where a merge sort took 34.
+
+More than 65,536 keys are first dealt into parts that fit in the processor's cache, by which of
+16,384 equal steps from the smallest key to the largest each lies in. The keys of one part lie
+evenly enough for one pass into about as many piles as keys and the walk.
 """
 
 from math import copysign
+
+# Up to this many numbers are sorted at once, on one core, and more in parts, on every core.
+_AT_ONCE: Final = 65536
+
+# How many steps the way from the smallest key to the largest is cut into to find the parts. A float
+# twice as large as another is at least four steps on.
+_STEPS: Final = 16384
 
 
 def float_keys(values: Array[f64, 1], ascending: bool) -> Array[u64, 1]:
@@ -130,6 +141,52 @@ def _passes(keys: InOut[Array[u64, 1]], order: InOut[Array[i64, 1]], digits: int
         order[:] = spare
 
 
+def _shift(wide: u64, steps: int) -> u64:
+    """How many bits to leave out of a number up to `wide` for it to be below `steps`."""
+    shift = u64(0)
+    while wide >> shift >= u64(steps):
+        shift += u64(1)
+    return shift
+
+
+def _spread(keys: InOut[Array[u64, 1]], order: InOut[Array[i64, 1]]) -> bool:
+    """`_sorted` for a part of many keys, in one pass: the way from the smallest key to the largest
+    is cut into at least as many equal steps as there are keys, each key goes to the pile of its
+    step, and `_inserted` does the rest. `False`, with equal keys in their order still, when too
+    many keys share a step, as when most are equal. Memory: a copy of both arrays and a counter for
+    each step."""
+    count = len(keys)
+    low = min(keys)
+    steps = 64
+    while steps < count:
+        steps *= 2
+    shift = _shift(max(keys) - low, steps)
+    places = Array.zeros(steps + 1, i64)
+    for key in keys:
+        places[int((key - low) >> shift) + 1] += 1
+    pairs = 0
+    for step in range(steps):
+        here = places[step + 1]
+        pairs += here * (here - 1)
+        places[step + 1] += places[step]
+    # Evenly spread keys give at most `count`, and `_inserted` gives up at 16 times that.
+    if pairs > 8 * count:
+        return False
+    from_keys = keys.copy()
+    from_order = order.copy()
+    moved = len(order) > 0
+    with unsafe:  # every step is below `steps`, and `places` counted these very keys
+        for at in range(count):
+            key = from_keys.unchecked[at]
+            step = int((key - low) >> shift)
+            place = places.unchecked[step]
+            keys.unchecked[place] = key
+            if moved:
+                order.unchecked[place] = from_order.unchecked[at]
+            places.unchecked[step] = place + 1
+    return _inserted(keys, order)
+
+
 def _turned[T: Number](values: InOut[Array[T, 1]]):
     """Puts `values` in the opposite order."""
     last = len(values) - 1
@@ -178,11 +235,10 @@ def _sorted(keys: InOut[Array[u64, 1]], order: InOut[Array[i64, 1]]):
         _passes(keys, order, (high + 7) // 8, 0)
 
 
-def _before(keys: Array[u64, 1], held: int, key: u64) -> int:
-    """How many of the first `held` of `keys`, which are sorted, are below `key`. Cost: `log2 n`
-    comparisons."""
+def _before(keys: Array[u64, 1], key: u64) -> int:
+    """How many of `keys`, which are sorted, are below `key`. Cost: `log2 n` comparisons."""
     low = 0
-    high = held
+    high = len(keys)
     while low < high:
         middle = (low + high) // 2
         if keys[middle] < key:
@@ -192,25 +248,80 @@ def _before(keys: Array[u64, 1], held: int, key: u64) -> int:
     return low
 
 
-def _cuts(keys: Array[u64, 2], held: Array[i64, 1]) -> Array[i64, 2]:
-    """Where each part begins in each sorted row of `keys`, of which row `i` holds `held[i]`: as
-    many parts as rows. Every key of a part is below those of the next, and equal keys are in one
-    part.
+def _cuts(keys: list[Array[u64, 1]]) -> Array[i64, 2]:
+    """Where each part begins in each of `keys`, all sorted: as many parts as there are arrays.
+    Every key of a part is below those of the next, and equal keys are in one part.
 
-    The keys that divide the parts are picked from a sample, 32 of each row at even steps, so the
+    The keys that divide the parts are picked from a sample, 32 of each array at even steps, so the
     parts are about equal unless one key is much repeated."""
-    rows = keys.shape[0]
+    rows = len(keys)
     samples = Array.zeros(rows * 32, u64)
     for row in range(rows):
         for at in range(32):
-            samples[row * 32 + at] = keys[row, (2 * at + 1) * held[row] // 64]
+            samples[row * 32 + at] = keys[row][(2 * at + 1) * len(keys[row]) // 64]
     nothing: Array[i64, 1] = Array.zeros(0, i64)
     _sorted(samples, nothing)
     cuts: Array[i64, 2] = Array.zeros((rows, rows + 1), i64)
     for row in prange(rows):
         for part in range(1, rows):
-            cuts[row, part] = _before(keys[row, :], held[row], samples[32 * part])
-        cuts[row, rows] = held[row]
+            cuts[row, part] = _before(keys[row], samples[32 * part])
+        cuts[row, rows] = len(keys[row])
+    return cuts
+
+
+def _parts_of(keys: list[Array[u64, 1]], low: u64, shift: u64, parts: int) -> Array[i64, 1]:
+    """The part of each of the `_STEPS` steps of `2 ** shift` from the key `low` up, so that at most
+    `parts` parts, one after the other, hold about as many keys each. One key in 16 says how many
+    lie in each step. An empty array when a part would hold more than an eighth of them, as when one
+    key is far from all the others: too much for one core while the others wait."""
+    seen = Array.zeros(_STEPS, i64)
+    looked = 0
+    for piece in range(len(keys)):
+        for at in range(piece % 16, len(keys[piece]), 16):
+            seen[int((keys[piece][at] - low) >> shift)] += 1
+            looked += 1
+    result = Array.zeros(_STEPS, i64)
+    part = 0
+    held = 0
+    for step in range(_STEPS):
+        if held > 0 and (held + seen[step] // 2) * parts > looked and part < parts - 1:
+            part += 1
+            held = 0
+        result[step] = part
+        held += seen[step]
+        if held * 8 > looked:
+            return Array.zeros(0, i64)
+    return result
+
+
+def _shared(
+    keys: InOut[Array[u64, 1]],
+    order: InOut[Array[i64, 1]],
+    low: u64,
+    shift: u64,
+    part_of: Array[i64, 1],
+) -> Array[i64, 1]:
+    """Puts `keys`, and `order` with them unless it is empty, in the order of their parts, which
+    `_parts_of` gave as `part_of`, those of one part as they come. Gives where each part begins, and
+    last where the keys end. Memory: a copy of both arrays."""
+    places = Array.zeros(part_of[_STEPS - 1] + 2, i64)
+    for key in keys:
+        places[part_of[int((key - low) >> shift)] + 1] += 1
+    for part in range(1, len(places)):
+        places[part] += places[part - 1]
+    cuts = places.copy()
+    from_keys = keys.copy()
+    from_order = order.copy()
+    moved = len(order) > 0
+    with unsafe:  # `places` counted these very keys, whose steps the loop above read with checks
+        for at in range(len(from_keys)):
+            key = from_keys.unchecked[at]
+            part = part_of.unchecked[int((key - low) >> shift)]
+            place = places.unchecked[part]
+            keys.unchecked[place] = key
+            if moved:
+                order.unchecked[place] = from_order.unchecked[at]
+            places.unchecked[part] = place + 1
     return cuts
 
 
@@ -224,31 +335,43 @@ def _in_parts[T: Number](
     or all of them when `start` is empty: the sorted keys, and the positions `start` moved with
     them, each in parts that follow one another.
 
-    Pieces of 65,536, which fit in the processor's cache, are sorted first. `_cuts` divides the
-    keys into parts of about that size, and each part is gathered from every piece, in the order of
-    the pieces, and sorted."""
+    The keys are made in pieces of 65,536, and `_shared` deals each piece into the parts that
+    `_parts_of` chose. Where that finds no even parts the pieces are sorted, and `_cuts` divides
+    them. Each part is then gathered from every piece, in the order of the pieces, and sorted."""
     moved = len(start) > 0
     count = len(start) if moved else len(column)
     size = 65536
     pieces = (count + size - 1) // size
-    keys: Array[u64, 2] = Array.zeros((pieces, size), u64)
-    order: Array[i64, 2] = Array.zeros((pieces, size if moved else 0), i64)
-    held: Array[i64, 1] = Array.zeros(pieces, i64)
+    keys: list[Array[u64, 1]] = [Array.zeros(0, u64) for piece in range(pieces)]
+    order: list[Array[i64, 1]] = [Array.zeros(0, i64) for piece in range(pieces)]
+    lows = Array.zeros(pieces, u64)
+    highs = Array.zeros(pieces, u64)
     for piece in prange(pieces):
         base = piece * size
         end = min(base + size, count)
         piece_rows = start[base:end].copy() if moved else start.copy()
         values = Array([column[at] for at in piece_rows]) if moved else column[base:end].copy()
         piece_keys = keys_of(values, ascending)
-        _sorted(piece_keys, piece_rows)
-        keys[piece, : end - base] = piece_keys
-        if moved:
-            order[piece, : end - base] = piece_rows
-        held[piece] = end - base
-    cuts = _cuts(keys, held)
-    sorted_keys: list[Array[u64, 1]] = [Array.zeros(0, u64) for part in range(pieces)]
-    sorted_rows: list[Array[i64, 1]] = [Array.zeros(0, i64) for part in range(pieces)]
-    for part in prange(pieces):
+        lows[piece] = min(piece_keys)
+        highs[piece] = max(piece_keys)
+        keys[piece] = piece_keys
+        order[piece] = piece_rows
+    low = min(lows)
+    shift = _shift(max(highs) - low, _STEPS)
+    part_of = _parts_of(keys, low, shift, min(max(count // 8192, 16), 256))
+    even = len(part_of) > 0
+    parts = part_of[_STEPS - 1] + 1 if even else pieces
+    cuts: Array[i64, 2] = Array.zeros((pieces, parts + 1), i64)
+    if even:
+        for piece in prange(pieces):
+            cuts[piece, :] = _shared(keys[piece], order[piece], low, shift, part_of)
+    else:
+        for piece in prange(pieces):
+            _sorted(keys[piece], order[piece])
+        cuts = _cuts(keys)
+    sorted_keys: list[Array[u64, 1]] = [Array.zeros(0, u64) for part in range(parts)]
+    sorted_rows: list[Array[i64, 1]] = [Array.zeros(0, i64) for part in range(parts)]
+    for part in prange(parts):
         total = 0
         for piece in range(pieces):
             total += cuts[piece, part + 1] - cuts[piece, part]
@@ -256,13 +379,14 @@ def _in_parts[T: Number](
         part_rows = Array.zeros(total if moved else 0, i64)
         at = 0
         for piece in range(pieces):
-            low = cuts[piece, part]
-            high = cuts[piece, part + 1]
-            part_keys[at : at + high - low] = keys[piece, low:high]
+            first = cuts[piece, part]
+            last = cuts[piece, part + 1]
+            part_keys[at : at + last - first] = keys[piece][first:last]
             if moved:
-                part_rows[at : at + high - low] = order[piece, low:high]
-            at += high - low
-        _sorted(part_keys, part_rows)
+                part_rows[at : at + last - first] = order[piece][first:last]
+            at += last - first
+        if total <= 32 or not even or not _spread(part_keys, part_rows):
+            _sorted(part_keys, part_rows)
         sorted_keys[part] = part_keys
         sorted_rows[part] = part_rows
     return (sorted_keys, sorted_rows)
@@ -286,13 +410,13 @@ def ordered_by_bits[T: Number](
     keys_of: Callable[[Array[T, 1], bool], Array[u64, 1]],
 ) -> Array[i64, 1]:
     """The positions `start` put in the order of the values of `column` they name, whose keys
-    `keys_of` gives; the sort is stable. Up to 100,000 are sorted at once, on one core, and more on
+    `keys_of` gives; the sort is stable. Up to 65,536 are sorted at once, on one core, and more on
     every core: to divide them does twice the work.
 
-    Cost: three to five passes over the positions, twice for more than 100,000, and four arrays of
+    Cost: three to five passes over the positions, twice for more than 65,536, and four arrays of
     `n` numbers. Numbers of which many share their highest bits take up to nine passes."""
     count = len(start)
-    if count <= 100000:
+    if count <= _AT_ONCE:
         order = start.copy()
         keys = keys_of(Array([column[at] for at in start]), ascending)
         _sorted(keys, order)
@@ -312,7 +436,7 @@ def sorted_by_bits(values: Array[f64, 1]) -> Array[f64, 1] | None:
     if lost > 0:
         return None
     nothing: Array[i64, 1] = Array.zeros(0, i64)
-    if count <= 100000:
+    if count <= _AT_ONCE:
         keys = float_keys(values, True)
         _sorted(keys, nothing)
         return float_values(keys)
