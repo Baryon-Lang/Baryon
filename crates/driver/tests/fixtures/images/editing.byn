@@ -37,6 +37,8 @@ def pixels() -> Raises[None, OSError | RuntimeError | ValueError]:
     print("stroke:", editor.paint((5.0, 15.0), (20.0, 15.0), Brush(6.0), "#ffffff"))
     print("goes on:", editor.paint((20.0, 15.0), (99.0, 15.0), Brush(6.0), "#ffffff"))
     print("outside:", editor.paint((90.0, 90.0), (99.0, 99.0), Brush(6.0), "#ffffff"))
+    print("far away:", editor.paint((1e300, 1e300), (1e300, 2e300), Brush(6.0), "#ffffff"))
+    print("behind:", editor.paint((-1e300, 5.0), (-1e300, 5.0), Brush(6.0), "#ffffff"))
     print(pixel(editor, 10, 15), pixel(editor, 30, 15), pixel(editor, 10, 25))
     print("one step:", editor.undo())
     print(pixel(editor, 10, 15), pixel(editor, 30, 15), editor.can_undo, editor.can_redo)

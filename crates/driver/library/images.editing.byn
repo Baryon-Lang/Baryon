@@ -39,6 +39,9 @@ from images_editing_steps import (
 )
 from images_editing_steps import Look as Look
 
+# How far from the upper left corner a brush may be, in pixels, as for `Brush.stroke`.
+_FARTHEST: Final = 1.0e9
+
 
 class Editor(Struct):
     """A picture in layers, and what it takes to undo and redo.
@@ -182,7 +185,7 @@ class Editor(Struct):
 
         Where a stroke crosses itself its soft edge does not add up. Marks that a brush scatters
         farther than half its `size` are cut off. Without `begin`, or after any other step, it does
-        nothing.
+        nothing, and so it does for a place more than 1e9 pixels away.
 
         # Errors
 
@@ -192,7 +195,9 @@ class Editor(Struct):
         radius = 0.5 * brush.size
         x0, y0 = start
         x1, y1 = end
-        if not self._is_painting or not math.isfinite(x0 + y0 + x1 + y1):
+        is_near = abs(x0) <= _FARTHEST and abs(y0) <= _FARTHEST
+        is_near = is_near and abs(x1) <= _FARTHEST and abs(y1) <= _FARTHEST
+        if not self._is_painting or not is_near:
             return (0, 0, 0, 0)
         left = max(math.floor(max(min(x0, x1) - radius, -1.0)) - 1, 0)
         top = max(math.floor(max(min(y0, y1) - radius, -1.0)) - 1, 0)
