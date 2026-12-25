@@ -148,6 +148,9 @@ impl<'db> Body<'db> {
                 "a class that names `json.Record` can be written: `class Star(Struct, \
                  json.Record)`"
             }
+            TypeKind::Dict { .. } if found.set_item(self.db).is_some() => {
+                "JSON has no sets, as in Python; write the elements as a list, `sorted(names)`"
+            }
             _ => {
                 "JSON holds text, numbers, `bool`, `None`, lists, tuples, dicts whose keys are \
                  text or whole numbers, and classes that name `json.Record`"
@@ -257,6 +260,8 @@ impl<'db> Body<'db> {
     /// Whether lowering makes a `json.Value`, the type `value`, from a value of type `ty`.
     fn json_holds(&self, ty: Type<'db>, value: Type<'db>) -> bool {
         match ty.kind(self.db) {
+            // A `set` is stored as a dict with no values, and JSON has no form for one.
+            TypeKind::Dict { .. } if ty.set_item(self.db).is_some() => false,
             TypeKind::Str | TypeKind::None => true,
             TypeKind::Primitive(primitive) => !matches!(primitive, Primitive::Complex(_)),
             TypeKind::Optional(inner) | TypeKind::List(inner) => self.json_holds(*inner, value),

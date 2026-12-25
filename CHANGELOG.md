@@ -21,6 +21,8 @@ each may carry new features as well as fixes.
 - `json.dumps({**settings, "n": 1})` writes the joined dict, where a dict written in the call took no
   `**` ([#3366](https://github.com/Baryon-Lang/Baryon/issues/3366), found by Claude, roadmap
   1.9.2258).
+- `json.dumps` of a set is an error that names `sorted(names)`, where it wrote names that hold
+  `[null]` ([#3374](https://github.com/Baryon-Lang/Baryon/issues/3374), found by Claude, roadmap 1.9.2258).
 - `(2, 3) + (4,)` and `(0,) * 3` passed `baryon check` and stopped the build. They build
   (#3302, found by Claude).
 
