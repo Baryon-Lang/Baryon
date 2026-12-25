@@ -259,3 +259,22 @@ fn writes_stop_at_the_first_failure() {
         assert!(cards(&held).unwrap().len() >= 150);
     }
 }
+
+/// Pieces follow one another in a file that the first one makes, and one that fails is cut off
+/// again, also when part of it reached the disk.
+#[test]
+fn a_piece_is_added_whole_or_not_at_all() {
+    let path = std::env::temp_dir().join(format!("baryon-fits-after-{}", std::process::id()));
+    let path = path.to_str().unwrap().to_owned();
+    let _ = fs::remove_file(&path);
+    write_after(&path, |writer| writer.write_all(b"one")).unwrap();
+    write_after(&path, |writer| writer.write_all(b" two")).unwrap();
+    let failure = write_after(&path, |writer| {
+        writer.write_all(&vec![7; 3 * BUFFER])?;
+        writer.write_all(b"part")?;
+        Err(io::Error::from(io::ErrorKind::StorageFull))
+    });
+    assert!(failure.is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"one two");
+    fs::remove_file(&path).unwrap();
+}
