@@ -2935,19 +2935,16 @@ leave it out.
 | --- | --- | --- | --- |
 | Built, not merged | `coordinates` | 11: `CartesianRepresentation`, `SphericalRepresentation`, `PhysicsSphericalRepresentation`, `CylindricalRepresentation`, `RadialRepresentation`, `WGS84GeodeticRepresentation`, `GRS80GeodeticRepresentation`, `WGS72GeodeticRepresentation`, `CartesianDifferential`, `RadialDifferential`, `concatenate_representations` | built on a branch, row 4.2.18.71, with open units (3.35.12) |
 | Can be built now | `wcs` | 6: `HighLevelWCSWrapper`, `SlicedLowLevelWCS`, `SlicedFITSWCS`, `sanitize_slices`, `high_level_objects_to_values`, `values_to_high_level_objects` | the shared WCS interface and its slices |
-| Can be built now | `coordinates` | 2: `SpectralCoord`, `SpectralQuantity` | a wavelength, frequency or energy with its Doppler shifts, on open units |
-| Can be built now | `cosmology` | 3: `with_redshift`, `redshift_distance`, `redshift_hubble` | conversions between redshift, distance and the Hubble parameter |
 | Can be built now | `cosmology` | 3: `default_cosmology`, `read_mrt`, `write_mrt` | the default set, and a cosmology in a machine-readable table |
 | Can be built now | `table` | 2: `join_distance`, `join_skycoord` | joining rows whose values or positions are near each other |
 | Can be built now | `io.fits` | 7: `TableHDU`, `GroupsHDU`, `Group`, `GroupData`, `StreamingHDU`, `tabledump`, `tableload` | text tables made in the program, random groups, a file written piece by piece, tables as text |
 | Can be built now | `wcs` | 4: `validate`, `validate_physical_types`, `obsgeo_to_frame`, `DistortionLookupTable` | checking a header, the observer's place, a distortion table made by hand |
 | Can be built now | `wcs` | 5: `Auxprm`, `Celprm`, `Prjprm`, `Tabprm`, `Wtbarr` | the parts of wcslib's structure, to read |
-| Can be built now | `time` | 5: `STANDARD_TIME_SCALES`, `TIME_SCALES`, `TIME_DELTA_SCALES`, `TIME_FORMATS`, `TIME_DELTA_FORMATS` | lists of names |
-| Can be built now | `utils.iers` | 2: `LeapSeconds`, `IERS_LEAP_SECOND_FILE` | the table of leap seconds |
 | Can be built now | `timeseries` | 1: `BinnedTimeSeries` | a light curve in bins |
 | Can be built now | `nddata` | 2: `Covariance`, `FlagCollection` | the covariance of an image's pixels, named flags |
 | Can be built now | `coordinates` | 2: `CustomBarycentricEcliptic`, `uniform_spherical_random_volume` | an ecliptic of a chosen tilt, random points in a ball |
 | Can be built now | `visualization` | 1: `RectangularFrame1D` | the frame of a spectrum's plot |
+| Waits for a decision | `coordinates` | 2: `SpectralCoord`, `SpectralQuantity` | a wavelength, frequency or energy with its Doppler shifts: whether a method may take a unit, as `.to(u.km / u.s)` does |
 | Waits for a decision | `coordinates` | 6: `SphericalDifferential`, `SphericalCosLatDifferential`, `UnitSphericalDifferential`, `UnitSphericalCosLatDifferential`, `PhysicsSphericalDifferential`, `CylindricalDifferential` | changes of angles: whether a class may convert between its open units |
 | Waits for a decision | `units` | 8: `LogQuantity`, `LogUnit`, `Magnitude`, `MagUnit`, `Dex`, `DexUnit`, `Decibel`, `DecibelUnit` | magnitudes and other logarithmic quantities: the five questions of proposed record 0119 |
 | Waits for a decision | `modeling` | 14: `Mapping`, `Identity`, `Rotation2D`, `AffineTransformation2D`, `RotateCelestial2Native`, `RotateNative2Celestial`, `EulerAngleRotation`, `RotationSequence3D`, `SphericalRotationSequence`, `SIP`, `InverseSIP`, `is_separable`, `separability_matrix`, `projcodes` | models that give several values: their form, put off on 2026-12-23 |
@@ -2973,8 +2970,12 @@ leave it out.
 | Better left out | `io.fits` | 2: `register_hdu`, `unregister_hdu` | as for `cosmology` |
 | Better left out | `coordinates` | 2: `CoordinateMatchResult`, `CoordinateSearchResult` | the results are tuples, which 1.0.0's programs unpack |
 | Better left out | `coordinates` | 2: `RepresentationMapping`, `galactocentric_frame_defaults` | frames of one's own, and a default changed for the whole program |
+| Better left out | `cosmology` | 3: `with_redshift`, `redshift_distance`, `redshift_hubble` | each would build the whole cosmology into every program that converts a unit; `cosmo.H(z)` and `cosmo.z_at_value(...)` do the same |
+| Better left out | `time` | 5: `STANDARD_TIME_SCALES`, `TIME_SCALES`, `TIME_DELTA_SCALES`, `TIME_FORMATS`, `TIME_DELTA_FORMATS` | lists of names; a scale or format that does not exist is an error while the program builds |
+| Better left out | `utils.iers` | 2: `LeapSeconds`, `IERS_LEAP_SECOND_FILE` | the table of leap seconds is built in, so there is no file to choose |
 
-That is 11 built, 45 that can be built, 30 that wait for a decision, 1 that waits for AstroPy and 85 better left out.
+That is 11 built, 33 that can be built, 32 that wait for a decision, 1 that waits for AstroPy and 95
+better left out.
 
 ## Releases
 
