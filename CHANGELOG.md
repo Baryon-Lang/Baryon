@@ -20,6 +20,12 @@ each may carry new features as well as fixes.
   through a link at its destination, and refuses to move a folder into itself; `copy` of a named
   pipe is an error rather than a wait without end. Found by Claude in a check of links that lead
   outside a folder ([#3249](https://github.com/Baryon-Lang/Baryon/issues/3249)).
+- `special.modstruve` keeps its digits at orders below about -170 with x below the size of the
+  order, where it could be wrong in every digit: `modstruve(-322.0, 221.75)` was 4.3e8 for -7.3e6.
+  `struve` no longer gives 0 or an infinity at a few orders below -2,000
+  ([#3214](https://github.com/Baryon-Lang/Baryon/issues/3214),
+  [#2546](https://github.com/Baryon-Lang/Baryon/issues/2546), found by Claude and Neon, roadmap
+  1.9.2242).
 
 ### AstroBaryon
 
