@@ -16,6 +16,8 @@ from linalg_tridiagonal import diagonalize
 
 # The most rows of a matrix that is solved by iteration instead of being divided.
 ITERATED: Final = 64
+# The same where the eigenvalues alone are asked for: iteration takes less time up to about here.
+VALUES: Final = 128
 # The most rows of a matrix whose vectors are always all computed.
 SMALL: Final = 64
 # Inverse iteration is used for at most one vector in so many.
@@ -82,8 +84,10 @@ def eigh_tridiagonal(
 def eigvalsh_tridiagonal[T: Float](
     d: Array[T, 1], e: Array[T, 1],
 ) -> Raises[Array[T, 1], LinAlgError]:
-    """The eigenvalues of `eigh_tridiagonal(d, e)` in ascending order, bit for bit, without the
-    vectors, as `scipy.linalg.eigvalsh_tridiagonal(d, e)`: at most about 25n² operations.
+    """The eigenvalues of `eigh_tridiagonal(d, e)` in ascending order, without the vectors, as
+    `scipy.linalg.eigvalsh_tridiagonal(d, e)`: at most about 25n² operations. The bits are those of
+    `eigh_tridiagonal`, but for matrices of `ITERATED` to `VALUES` rows, which agree to within
+    rounding.
     """
     w, _ = _eigen(d, e, False)
     return w
@@ -104,7 +108,7 @@ def _eigen[T: Float](
         w[i] = times_power_of_two(d[i], -power)
         if i + 1 < n:
             beside[i] = times_power_of_two(e[i], -power)
-    if n > ITERATED:
+    if n > (ITERATED if vectors else VALUES):
         falling, rows = divided(w, beside, 0, n, vectors)
         for i in range(n):
             w[i] = times_power_of_two(falling[n - 1 - i], power)

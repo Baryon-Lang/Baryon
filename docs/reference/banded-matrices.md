@@ -114,7 +114,8 @@ def eigvalsh_tridiagonal[T: Float](d: Array[T, 1], e: Array[T, 1]) -> Raises[Arr
 
 `w, v = eigh_tridiagonal(d, e)` gives the eigenvalues `w`, in ascending order, and the unit
 eigenvectors, the columns of `v`, of the symmetric matrix with `d` on its diagonal and `e`, one
-shorter, on both sides of it. `eigvalsh_tridiagonal(d, e)` gives `w` alone, with the same bits.
+shorter, on both sides of it. `eigvalsh_tridiagonal(d, e)` gives `w` alone, with the same bits
+except from 65 to 128 rows, where each takes the faster way and the two agree to within rounding.
 
 - `select="i", select_range=(0, 4)` gives only the eigenvalues in places 0 to 4, the lowest five, and
   their vectors. `select="v", select_range=(low, high)` gives those above `low` and up to `high`,
