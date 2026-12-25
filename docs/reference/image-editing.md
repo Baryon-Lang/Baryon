@@ -24,7 +24,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
 | [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
-| [`add_mask()`, `edit_mask(on)`, `remove_mask(applies)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
+| [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all |
 
@@ -298,7 +298,7 @@ False [255 128  64]
 | `add_mask()` | A mask from what is selected. One that was there goes |
 | `edit_mask(on=True)` | Which of the two the other methods change |
 | `remove_mask()` | Takes the mask away: all of the layer shows |
-| `remove_mask(applies=True)` | Takes it away and clears what it hid |
+| `remove_mask(apply=True)` | Takes it away and clears what it hid |
 | `mask()` | A copy of the mask as a [`Selection`](image-selections.md), or `None`. `select(mask())` selects what shows |
 | `pixels()` | A copy of what is being changed, the layer's image or its mask as greys: what to give a filter |
 

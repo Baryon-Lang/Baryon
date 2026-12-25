@@ -71,7 +71,7 @@ def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
     elif deed == 5:
         editor.add_mask()
     elif deed == 6 or deed == 7:
-        editor.remove_mask(applies=deed == 6)
+        editor.remove_mask(apply=deed == 6)
     elif deed == 8 and editor.mask() is not None:
         editor.select(editor.mask())
 

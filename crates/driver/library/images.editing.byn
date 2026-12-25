@@ -254,14 +254,14 @@ class Editor(Struct):
                 pass
         self._put_in(layer)
 
-    def remove_mask(self: InOut[Self], applies: bool = False) -> Raises[None, ValueError]:
-        """Takes the mask of the chosen layer away, so that all of the layer shows again. When it
-        `applies`, what the mask hid is cleared. Without a mask it does nothing."""
+    def remove_mask(self: InOut[Self], apply: bool = False) -> Raises[None, ValueError]:
+        """Takes the mask of the chosen layer away, so that all of the layer shows again. To
+        `apply` it also clears what the mask hid. Without a mask it does nothing."""
         if self.layers[self.chosen].mask is None:
             return
         shares = shares_of(self.layers[self.chosen])
         self._change_mask(None)
-        if applies:
+        if apply:
             whole = self.layers[self.chosen].image.copy()
             self.layers[self.chosen].image = applied(whole, shares)
             self._done[-1].patches.append(Patch(0, 0, whole))

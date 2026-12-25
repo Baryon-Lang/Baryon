@@ -63,7 +63,7 @@ def taking_away() -> Raises[None, ValueError]:
     editor.select(Selection.rectangle(editor.size, (2, 0, 6, 6)))
     editor.add_mask()
     editor.select(None)
-    editor.remove_mask(applies=True)
+    editor.remove_mask(apply=True)
     print("applied:", editor.layers[1].mask is None, editor.layers[1].image.getbbox(), shows(editor))
     editor.undo()
     editor.remove_mask()

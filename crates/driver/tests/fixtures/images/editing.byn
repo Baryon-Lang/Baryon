@@ -342,7 +342,7 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
             elif deed == 14:
                 editor.edit_mask(draw.random() < 0.7)
             elif deed == 15:
-                editor.remove_mask(applies=draw.random() < 0.5)
+                editor.remove_mask(apply=draw.random() < 0.5)
             elif deed == 10:
                 editor.transpose(Transpose(draw.randrange(7)))
             elif deed == 11:
