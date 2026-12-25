@@ -1,8 +1,8 @@
 //! pandas's exponentially weighted reductions of a column (roadmap 3.13.62):
 //! `a.ewm(span=10).mean()`, `sum`, `var` and `std`.
 //!
-//! The loops are in the library's `<std>/frame_weights.byn`, which take the column as `f64`s with NaN
-//! where nothing is there.
+//! The loops are in the library's `<std>/frame_weights.byn`, which take the column as `f64`s with
+//! NaN where nothing is there.
 
 use crate::builder::Builder;
 use mir::{Constant, Local, Operand, Place, Rvalue};

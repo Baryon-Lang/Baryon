@@ -1,5 +1,5 @@
-"""The `median`, `quantile` and `nunique` of `groupby`, on every core, written in Baryon (decision 0045,
-roadmap 3.13.33).
+"""The `median`, `quantile` and `nunique` of `groupby`, on every core, written in Baryon
+(decision 0045, roadmap 3.13.33).
 
 The compiler calls these functions; a program cannot import this file. Both need the values of a
 group side by side, but not in order. When the rows are grouped by one column of whole numbers that

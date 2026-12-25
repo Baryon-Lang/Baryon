@@ -172,10 +172,10 @@ column. Inside groups the rows are first put in the order of their groups, on ev
 result is put back.
 
 On a million rows and four cores, in release builds, against pandas 3.1.2: `rank` takes 25 ms and
-pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `ewm(span=20).mean()` 8 and 14, `interpolate` 2.2 and 23.5, and
-`transform("mean")` 16 and 16. pandas is faster at `shift` (0.8 ms, 1.3 here), at `diff` (1.1 and
-2.2), and at `ffill` and `cumsum` inside groups (9 and 14 ms, 21 and 22 here), where it needs no
-order of the rows.
+pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `ewm(span=20).mean()` 8 and 14,
+`interpolate` 2.2 and 23.5, and `transform("mean")` 16 and 16. pandas is faster at `shift` (0.8 ms,
+1.3 here), at `diff` (1.1 and 2.2), and at `ffill` and `cumsum` inside groups (9 and 14 ms, 21 and
+22 here), where it needs no order of the rows.
 
 ## Differences from pandas
 
