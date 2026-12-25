@@ -30,7 +30,8 @@ The layers and the steps are a `Stack`, in `images_editing_stack`, and strokes o
 `images_editing_steps`, what a finished one keeps in `images_editing_tiles`, what is selected in
 `images_editing_area`, masks in `images_editing_masks`, what a stroke covers in
 `images_editing_strokes`, pulling a layer about in `images_editing_moves`, scaling and turning one
-in `images_editing_turns`, and what is cut or copied in `images_editing_cutouts`. """
+in `images_editing_turns`, and what is cut or copied in `images_editing_cutouts`.
+"""
 
 from images import Image
 from images.layers import Layer, open_layers, save_layers
