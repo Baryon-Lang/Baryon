@@ -372,6 +372,12 @@ pub fn implementation<'db>(
             let required =
                 body::relations::substitute_signature(db, required, file, &[class], &[implementor]);
             let (item, _) = embed::matching_overload(db, package, &owner, item, &required);
+            // A class function takes no receiver, so its first argument steps into no field.
+            let receives = required
+                .parameters
+                .first()
+                .is_some_and(|first| first.ty == implementor);
+            let path = if receives { path } else { Vec::new() };
             Some((item, path, owner.arguments))
         }
         _ => None,
