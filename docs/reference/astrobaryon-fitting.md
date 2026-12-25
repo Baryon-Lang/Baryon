@@ -494,22 +494,24 @@ rectangle. One whose rectangle can be wider or narrower names `Scaled2DModel` an
 
 Each step of either fitter calls the model once on every point. `LevMarLSQFitter` calls the
 derivatives once per accepted step, or the model once more per free parameter where differences
-estimate them, and factors the points-by-parameters Jacobian, about 2mn² operations for m points
-and n parameters: a fit of `Gaussian2D` to a 25 by 25 cutout factors 625 by 6 numbers per step and
-takes 5 to 10 steps. `TRFLSQFitter` also decomposes that matrix by its singular values each step, a
-few times the cost. From 1,000 points on it first factors the matrix to a square one of n by n, as
-LAPACK does, which costs as much as a step of `LevMarLSQFitter`. `DogBoxLSQFitter` costs what
-`TRFLSQFitter` does, and `LMLSQFitter` what `LevMarLSQFitter` does. `LinearLSQFitter` calls the
-model once and makes one singular value decomposition. Below 1,000 points it decomposes the
-points-by-coefficients matrix; from there on it first factors it to a square one as `TRFLSQFitter`
-does, then reads the points once more, on every core, to take that step's rounding out of the
-solution. A `Polynomial2D(2)` fitted to a million points takes 0.21 s on one core and 0.19 on four,
-where AstroPy takes 0.27. Points that do not settle every coefficient cost the decomposition of the
-whole matrix, several times as much. `SimplexLSQFitter` calls the model about twice per step, and
-takes hundreds of steps. `FittingWithOutlierRemoval` costs a fit for each time it clips, and one
-more. `Sersic2D` works its values out on every core from 4,000 points on: a fit to 60,000 pixels
-takes about 0.1 s on four cores. The data are copied once per fit, and a grid is flattened into
-lines of points.
+estimate them, and factors the points-by-parameters Jacobian, about 2mn² operations for m points and
+n parameters: a fit of `Gaussian2D` to a 25 by 25 cutout factors 625 by 6 numbers per step and takes
+5 to 10 steps. `TRFLSQFitter` also decomposes that matrix by its singular values each step, a few
+times the cost. From 1,000 points on it first factors the matrix to a square one of n by n, as
+LAPACK does, which costs as much as a step of `LevMarLSQFitter`; from 8,192 points on it does so a
+block of 4,096 points at a time, on every core. `TRFLSQFitter` fits a `Gaussian2D` to an image of a
+million pixels in 0.69 s on one core and 0.37 on four, where AstroPy takes 1.75. `DogBoxLSQFitter`
+costs what `TRFLSQFitter` does, and `LMLSQFitter` what `LevMarLSQFitter` does. `LinearLSQFitter`
+calls the model once and makes one singular value decomposition. Below 1,000 points it decomposes
+the points-by-coefficients matrix; from there on it first factors it to a square one as
+`TRFLSQFitter` does, then reads the points once more, on every core, to take that step's rounding
+out of the solution. A `Polynomial2D(2)` fitted to a million points takes 0.10 s on one core and
+0.06 on four, where AstroPy takes 0.27, and a `Chebyshev1D(5)` 0.09 and 0.035 (AstroPy 0.13). Points
+that do not settle every coefficient cost the decomposition of the whole matrix, several times as
+much. `SimplexLSQFitter` calls the model about twice per step, and takes hundreds of steps.
+`FittingWithOutlierRemoval` costs a fit for each time it clips, and one more. `Sersic2D` works its
+values out on every core from 4,000 points on: a fit to 60,000 pixels takes about 0.1 s on four
+cores. The data are copied once per fit, and a grid is flattened into lines of points.
 
 ## For AstroPy users
 

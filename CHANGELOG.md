@@ -14,6 +14,13 @@ each may carry new features as well as fixes.
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
 
+- **Fits of many points use every core**: `TRFLSQFitter` fits a Gaussian to an image of a million
+  pixels in 0.37 s on four cores and 0.69 on one, where it took 1.04 on either, and
+  `LinearLSQFitter` a Chebyshev series through a million points in 0.035 s and 0.09, where it took
+  0.15. A fit to a thousand points takes a fifth less time on one core. The last digits of fits of 8,192 points or more change once, those of `least_squares` and
+  `curve_fit` too, with errors as small as before
+  ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.19).
+
 ### What may need a change in your program
 
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal

@@ -13,11 +13,10 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
 from astrobaryon_models_series_terms import coefficient_names
+from astrobaryon_models_series_tables import turned
 from astrobaryon_models_text import text_series
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
-from astrobaryon_models_windows import (
-    low_high, mapped_all, named_coefficients, turned, window_of,
-)
+from astrobaryon_models_windows import low_high, mapped_all, named_coefficients, window_of
 
 
 class Hermite1D(Struct, Linear1DModel):

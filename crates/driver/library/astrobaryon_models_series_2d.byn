@@ -16,13 +16,16 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Linear2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_series_tables import (
+    chebyshev_step, legendre_step, products_of, terms_along, turned,
+)
 from astrobaryon_models_series_terms import (
-    chebyshev_rows, chebyshev_terms, legendre_rows, legendre_terms, series_steps, series_sum,
+    chebyshev_terms, legendre_terms, series_steps, series_sum,
 )
 from astrobaryon_models_text import text_series_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
-    low_high, mapped_all, named_coefficients, raveled, turned, window_of,
+    low_high, mapped_all, named_coefficients, raveled, window_of,
 )
 
 
@@ -125,14 +128,12 @@ class Chebyshev2D(Struct, Linear2DModel):
         """The derivatives with respect to each coefficient at each point, not mapped, as
         `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient, each the
         product of `Ti(x)` and `Tj(y)` from `AstroPy`'s `_chebderiv1d`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], len(self.coefficients)))
-        for k in range(x.shape[0]):
-            along = chebyshev_rows(x[k], self.x_degree)
-            across = chebyshev_rows(y[k], self.y_degree)
-            for j in range(self.y_degree + 1):
-                for i in range(self.x_degree + 1):
-                    out[k, j * (self.x_degree + 1) + i] = along[i] * across[j]
-        return out
+        return turned(self._terms(x, y))
+
+    def _terms(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
+        """`fit_deriv` with one row per coefficient."""
+        along = terms_along(x, self.x_degree, chebyshev_step, True)
+        return products_of(along, terms_along(y, self.y_degree, chebyshev_step, True))
 
     def with_parameters(self, values: Array[f64, 1]) -> Chebyshev2D:
         """A copy holding the coefficient `values`, with the same degrees, domains, windows and
@@ -187,7 +188,7 @@ class Chebyshev2D(Struct, Linear2DModel):
         self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
     ) -> Array[f64, 2] | None:
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
-        return turned(self.fit_deriv(x, y))
+        return self._terms(x, y)
 
     def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Chebyshev2D, ValueError]:
         """A copy with the range of `x` and of `y` as its domains where it has none, as
@@ -308,14 +309,12 @@ class Legendre2D(Struct, Linear2DModel):
         """The derivatives with respect to each coefficient at each point, not mapped, as
         `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient, each the
         product of `Pi(x)` and `Pj(y)` from `AstroPy`'s `_legendderiv1d`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], len(self.coefficients)))
-        for k in range(x.shape[0]):
-            along = legendre_rows(x[k], self.x_degree)
-            across = legendre_rows(y[k], self.y_degree)
-            for j in range(self.y_degree + 1):
-                for i in range(self.x_degree + 1):
-                    out[k, j * (self.x_degree + 1) + i] = along[i] * across[j]
-        return out
+        return turned(self._terms(x, y))
+
+    def _terms(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
+        """`fit_deriv` with one row per coefficient."""
+        along = terms_along(x, self.x_degree, legendre_step, True)
+        return products_of(along, terms_along(y, self.y_degree, legendre_step, True))
 
     def with_parameters(self, values: Array[f64, 1]) -> Legendre2D:
         """A copy holding the coefficient `values`, with the same degrees, domains, windows and
@@ -370,7 +369,7 @@ class Legendre2D(Struct, Linear2DModel):
         self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
     ) -> Array[f64, 2] | None:
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
-        return turned(self.fit_deriv(x, y))
+        return self._terms(x, y)
 
     def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Legendre2D, ValueError]:
         """A copy with the range of `x` and of `y` as its domains where it has none, as

@@ -78,14 +78,23 @@ def _combined(along: Array[f64, 1], s: Array[f64, 1], vh: Array[f64, 2]) -> Arra
 
 
 def _missed(lhs: Array[f64, 2], rhs: Array[f64, 1], found: Array[f64, 1]) -> Array[f64, 1]:
-    """The sum of the squares of what `lhs @ found` leaves of `rhs`, as an array of one."""
-    total = 0.0
-    for i in range(len(rhs)):
-        miss = rhs[i]
-        for j in range(len(found)):
-            miss -= lhs[i, j] * found[j]
-        total += miss * miss
-    return Array([total])
+    """The sum of the squares of what `lhs @ found` leaves of `rhs`, as an array of one, added up a
+    block of rows at a time."""
+    count = len(rhs)
+    blocks = (count + _BLOCK - 1) // _BLOCK
+    parts: Array[f64, 1] = Array.zeros(blocks)
+    for b in prange(blocks):
+        total = 0.0
+        for i in range(b * _BLOCK, min((b + 1) * _BLOCK, count)):
+            miss = rhs[i]
+            for j in range(len(found)):
+                miss -= lhs[i, j] * found[j]
+            total += miss * miss
+        parts[b] = total
+    whole = 0.0
+    for b in range(blocks):
+        whole += parts[b]
+    return Array([whole])
 
 
 def _directions(

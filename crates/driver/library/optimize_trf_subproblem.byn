@@ -10,6 +10,9 @@ import math
 from optimize_minpack import EPSILON
 from optimize_trf_bounds import in_bounds, step_size_to_bound
 
+MANY_ROWS: Final = 16384  # a Jacobian of fewer rows is not worth sharing out between the cores
+_BLOCK: Final = 4096  # the rows added up together, whatever the number of cores
+
 
 def norm2(vec: Array[f64, 1]) -> f64:
     """Overflow-safe Euclidean 2-norm matching OpenBLAS `dnrm2` inside `[1e-150, 1e150]` and
@@ -78,7 +81,14 @@ def mat_vec(matrix: Array[f64, 2], vector: Array[f64, 1]) -> Array[f64, 1]:
     rows = matrix.shape[0]
     cols = len(vector)
     out = Array.zeros(rows)
-    for i in range(rows):
+    if rows < MANY_ROWS:
+        for i in range(rows):
+            total = 0.0
+            for j in range(cols):
+                total += matrix[i, j] * vector[j]
+            out[i] = total
+        return out
+    for i in prange(rows):
         total = 0.0
         for j in range(cols):
             total += matrix[i, j] * vector[j]
@@ -87,13 +97,25 @@ def mat_vec(matrix: Array[f64, 2], vector: Array[f64, 1]) -> Array[f64, 1]:
 
 
 def mat_t_vec(matrix: Array[f64, 2], vector: Array[f64, 1]) -> Array[f64, 1]:
-    """Transposed matrix-vector product `matrix.T @ vector`, read row by row as it is stored."""
+    """Transposed matrix-vector product `matrix.T @ vector`, read row by row as it is stored, and
+    added up a block of rows at a time on every core where they are many."""
     rows = matrix.shape[0]
     cols = matrix.shape[1]
     out = Array.zeros(cols)
-    for i in range(rows):
+    if rows < MANY_ROWS:
+        for i in range(rows):
+            for j in range(cols):
+                out[j] += matrix[i, j] * vector[i]
+        return out
+    blocks = (rows + _BLOCK - 1) // _BLOCK
+    parts: Array[f64, 2] = Array.zeros((blocks, cols))
+    for b in prange(blocks):
+        for i in range(b * _BLOCK, min((b + 1) * _BLOCK, rows)):
+            for j in range(cols):
+                parts[b, j] += matrix[i, j] * vector[i]
+    for b in range(blocks):
         for j in range(cols):
-            out[j] += matrix[i, j] * vector[i]
+            out[j] += parts[b, j]
     return out
 
 
