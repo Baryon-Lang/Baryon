@@ -567,8 +567,8 @@ error: `*=` gives `Quantity[Array[f64, 1], m]`, but the target has type `list[f6
 }
 
 /// `Quantity(value, unit)` and `def_unit(name, unit)` in a function (roadmap 3.35.3) say what they
-/// take: a number or a quantity of the unit's kind, never a unit's text alone or a list, and a unit made of
-/// constants.
+/// take: a number, a quantity of the unit's kind or a list of either, never a unit's text alone or a
+/// list of texts, and a unit made of constants.
 #[test]
 fn a_quantity_or_a_unit_that_cannot_be_made_is_reported() {
     let program = r#"
@@ -580,7 +580,7 @@ def main():
     print(Quantity(1.0, 2.0))
     print(Quantity())
     print(Quantity("m / s"))
-    print(Quantity([1.0, 2.0], u.m))
+    print(Quantity(["a", "b"], u.m))
     print(Quantity(2.0 * u.km, u.s))
     print(def_unit("smoot"))
     print(def_unit("odd", n * u.m))
@@ -609,12 +609,11 @@ error: `m / s` is not a number and a unit
   |                    ^^^^^^^ no number at its start
   = note: for example `u.Quantity("15 m / s")`, which is `15.0 * u.m / u.s`
 
-error: `Quantity` takes a number, an array of numbers or a quantity, found `list[f64]`
+error: a list beside a unit holds numbers, found `str`
  --> main.byn:9:20
   |
-9 |     print(Quantity([1.0, 2.0], u.m))
-  |                    ^^^^^^^^^^ not a number
-  = note: make the list an array: `Array([1.0, 2.0]) * u.km`
+9 |     print(Quantity(["a", "b"], u.m))
+  |                    ^^^^^^^^^^ not a list of numbers
 
 error: `km` and `s` are different kinds of unit
   --> main.byn:10:11
@@ -649,5 +648,75 @@ error: `def_unit` takes the unit the name stands for
 13 |     print(def_unit("odd", 3.0))
    |                           ^^^ not a unit
    = note: for example `def_unit("furlong", 201.168 * u.m)`"#
+    );
+}
+
+/// A list given to `Quantity` holds numbers, or quantities of one kind, and the units of
+/// `decompose(bases=...)` measure each base unit there is (roadmap 3.35.14).
+#[test]
+fn a_list_of_quantities_and_base_units_say_what_they_hold() {
+    let program = r#"
+import units as u
+
+
+def main():
+    print(Quantity([1 * u.m, 2 * u.s]))
+    print(Quantity([1 * u.m, 2.0]))
+    print(Quantity([1 * u.m], u.s))
+    print((1 * u.m / u.s).decompose(bases=[u.km]))
+    print((1 * u.m).decompose(bases=[u.m / u.s]))
+    print((1 * u.m).decompose(bases=u.m))
+    print((1 * u.m).decompose(base=[u.m]))
+"#;
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `s` and `m` are different kinds of unit
+ --> main.byn:5:30
+  |
+5 |     print(Quantity([1 * u.m, 2 * u.s]))
+  |                              ^^^^^^^ cannot be converted
+  = note: `s` reduces to `s` and `m` to `m`
+
+error: a list of quantities holds quantities, found `f64`
+ --> main.byn:6:30
+  |
+6 |     print(Quantity([1 * u.m, 2.0]))
+  |                              ^^^ no unit
+  = note: give the number its unit, such as `2.0 * u.m`
+
+error: `m` and `s` are different kinds of unit
+ --> main.byn:7:11
+  |
+7 |     print(Quantity([1 * u.m], u.s))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^ cannot be converted
+  = note: `m` reduces to `m` and `s` to `s`
+
+error: `m / s` has `s` in it, which none of `bases` measures
+ --> main.byn:8:43
+  |
+8 |     print((1 * u.m / u.s).decompose(bases=[u.km]))
+  |                                           ^^^^^^ a base unit is missing
+  = note: add a unit of its kind, such as `u.s`
+
+error: `m / s` is not a unit of one base kind
+ --> main.byn:9:38
+  |
+9 |     print((1 * u.m).decompose(bases=[u.m / u.s]))
+  |                                      ^^^^^^^^^ made of several
+  = note: each of `bases` is a unit of length, mass, time, current, temperature, amount, light or angle, such as `u.cm`
+
+error: `bases` is a list of units, written out
+  --> main.byn:10:37
+   |
+10 |     print((1 * u.m).decompose(bases=u.m))
+   |                                     ^^^ not such a list
+   = note: for example `bases=[u.cm, u.g, u.s]` or `bases=u.cgs.bases`
+
+error: `decompose` takes the units to write a value in, `bases`
+  --> main.byn:11:11
+   |
+11 |     print((1 * u.m).decompose(base=[u.m]))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `q.decompose(bases=[u.cm, u.g, u.s])`"
     );
 }

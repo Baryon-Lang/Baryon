@@ -168,3 +168,21 @@ fn a_call_that_gives_a_unit_runs() -> io::Result<()> {
     let expected = include_str!("../fixtures/unit_functions/unit_calls.txt");
     prints("unit-calls", program, expected)
 }
+
+/// `Quantity` of a list of numbers or of quantities, `unit.to` of a list, `decompose(bases=...)`
+/// and the unit of an empty text or of a number print what `AstroPy` prints (roadmap 3.35.14).
+#[test]
+fn lists_and_chosen_base_units_print_what_astropy_prints() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/lists.byn");
+    let expected = include_str!("../fixtures/unit_functions/lists.txt");
+    prints("unit-lists", program, expected)
+}
+
+/// The calls in a list given to `Quantity` or to `unit.to` run once each, in the order written,
+/// with the call that gives the unit (roadmap 3.35.14).
+#[test]
+fn a_list_given_a_unit_runs_its_calls_once() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/list_calls.byn");
+    let expected = include_str!("../fixtures/unit_functions/list_calls.txt");
+    prints("unit-list-calls", program, expected)
+}

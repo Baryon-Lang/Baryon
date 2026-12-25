@@ -7,6 +7,13 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- `u.Quantity([1, 2.5], u.m)` and `u.h.to(u.s, [1, 2])` take a list, and `u.Quantity` a list of
+  quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
+  writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
+  ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+
 ### Fixed
 
 - A library function with several versions can again be passed where a `Callable` takes fewer
