@@ -1,0 +1,178 @@
+"""The messages of `photutils.simulation` for calls that make no sense, as Photutils 3.2.0 words
+them, in `errors.txt` (see `record.py`)."""
+
+from astrobaryon import units as u
+from math import nan
+from photutils.psf import (
+    AiryDiskPRF, CircularGaussianPRF, CircularGaussianSigmaPRF, GaussianPRF, GriddedPSFModel,
+    ImagePSF, MoffatPRF, PSFModel,
+)
+from photutils.simulation import (
+    Distribution, LogNormal, LogUniform, Normal, PowerLaw, SersicSource, Uniform,
+    apply_poisson_noise, make_galaxy_sources, make_gaussian_noise, make_image, make_random_image,
+    make_source_models, make_sources, make_wcs,
+)
+
+
+def _distributions():
+    """Bounds and widths that are out of order or out of range."""
+    try:
+        print(Uniform(2.0, 1.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(Uniform(nan, 1.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(LogUniform(0.0, 1.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(PowerLaw(1.0, 2.0, index=nan))
+    except ValueError as error:
+        print(error)
+    try:
+        print(Normal(1.0, -1.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(Normal(1.0, 1.0, lower=2.0, upper=2.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(Normal(1.0, 0.0, lower=2.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(LogNormal(-1.0, 1.0))
+    except ValueError as error:
+        print(error)
+
+
+def _refused(
+    count: int, params: dict[str, Distribution] = {}, density: Array[f64, 2] | None = None,
+    apart: f64 = 0.0, border: tuple[int, int] = (0, 0), rows: int = 10,
+):
+    """The message of one call of `make_sources`."""
+    try:
+        sources = make_sources(
+            count, shape=(rows, 20), params=params, density=density, min_separation=apart,
+            border=border, rng=1,
+        )
+        print(len(sources["x"]))
+    except ValueError as error:
+        print(error)
+
+
+def _drawn(sources: dict[str, Array[f64, 1]], shape: tuple[int, int] = (10, 20)):
+    """The message of one call of `make_image`."""
+    try:
+        print(make_image(shape, CircularGaussianPRF(), sources).sum())
+    except ValueError as error:
+        print(error)
+
+
+def _random(params: dict[str, Distribution], fwhm: f64 = 1.0):
+    """The message of one call of `make_random_image`."""
+    try:
+        image, _ = make_random_image(
+            (10, 20), CircularGaussianPRF(fwhm=fwhm), 3, params=params, rng=1,
+        )
+        print(image.sum())
+    except ValueError as error:
+        print(error)
+
+
+def _twice[M: PSFModel](star: M):
+    """The messages for a model that is averaged over the pixel already, averaged or blurred
+    again."""
+    sources = {"x": Array([5.0]), "y": Array([5.0])}
+    try:
+        print(make_image((10, 20), star, sources, oversample=3).sum())
+    except ValueError as error:
+        print(error)
+    try:
+        print(make_image((10, 20), star, sources, model_shape=(3, 3), oversample=1).sum())
+    except ValueError as error:
+        print(error)
+    try:
+        print(make_image((10, 20), star, sources, psf_model=CircularGaussianPRF()).sum())
+    except ValueError as error:
+        print(error)
+
+
+def _over_pixels() -> Raises[None, ValueError]:
+    """Every model of `photutils.psf` that is averaged over the pixel, and an `oversample` of 0."""
+    _twice(AiryDiskPRF())
+    _twice(GaussianPRF())
+    _twice(CircularGaussianPRF())
+    _twice(CircularGaussianSigmaPRF())
+    _twice(MoffatPRF())
+    flat: Array[f64, 2] = Array.zeros((5, 5)) + 0.04
+    _twice(ImagePSF(flat.copy()))
+    grid: Array[f64, 3] = Array.zeros((1, 5, 5)) + 0.04
+    _twice(GriddedPSFModel(grid, Array([[0.0, 0.0]]), oversampling=1))
+    sources = {"x": Array([5.0]), "y": Array([5.0])}
+    try:
+        print(make_image((10, 20), SersicSource(), sources, oversample=0).sum())
+    except ValueError as error:
+        print(error)
+
+
+def _others():
+    """Noise, coordinate systems, galaxies and models."""
+    try:
+        print(make_gaussian_noise((0, 3), sigma=1.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(make_gaussian_noise((3, 3), sigma=-1.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(make_gaussian_noise((3, 3), sigma=Array.zeros((3, 4))))
+    except ValueError as error:
+        print(error)
+    try:
+        print(apply_poisson_noise(Array.zeros((3, 3)) - 1.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(make_wcs((3, 3), pixel_scale=0.0 * u.arcsec).wcs.crpix)
+    except ValueError as error:
+        print(error)
+    try:
+        print(make_galaxy_sources(3, flux=Uniform(-2.0, -1.0), rng=1)["flux"])
+    except ValueError as error:
+        print(error)
+    try:
+        print(len(make_source_models(SersicSource(), {"other": Array([1.0])})))
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints every message."""
+    _distributions()
+    _refused(-1)
+    _refused(3, params={"x": Uniform(0.0, 1.0)})
+    _refused(3, border=(5, 0))
+    _refused(3, border=(-1, 0))
+    _refused(3, density=Array.zeros((3, 3)))
+    _refused(3, density=Array.zeros((10, 20)))
+    _refused(3, density=Array.zeros((10, 20)) - 1.0)
+    _refused(100, apart=5.0)
+    _refused(3, apart=-1.0)
+    _refused(3, rows=0)
+    here = Array([1.0])
+    _drawn({"x": here.copy()})
+    _drawn({"x": here.copy(), "y": here.copy(), "x_0": here.copy()})
+    _drawn({"x": here.copy(), "y": here.copy()}, (0, 3))
+    _drawn({"x": here.copy(), "y": here.copy(), "fwhm": -1.0 * here})
+    _random({"x_0": Uniform(0.0, 1.0)})
+    _random({"size": Uniform(0.0, 1.0)})
+    _random({"fwhm": Uniform(-2.0, -1.0)})
+    _random({}, 5.0)
+    _others()
+    _over_pixels()

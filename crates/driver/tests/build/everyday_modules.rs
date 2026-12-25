@@ -2,7 +2,7 @@
 
 use super::examples::prints;
 use super::{BARYON, baryon_build, build_runtime, package, panic_report, stderr};
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::Command;
 use std::{fs, io};
@@ -37,6 +37,64 @@ fn textwrap_breaks_lines_where_python_does() {
         "module-textwrap",
         include_str!("../fixtures/everyday_modules/textwrap.byn"),
         include_str!("../fixtures/everyday_modules/textwrap.txt"),
+    )
+    .unwrap();
+}
+
+/// `shlex` over 300 texts of quotes, backslashes, comments and spaces from a fixed sequence, with
+/// the errors, and `join` read back by `split` (roadmap 1.7.161).
+#[test]
+fn shlex_splits_commands_as_python_does() {
+    prints(
+        "module-shlex",
+        include_str!("../fixtures/everyday_modules/shlex.byn"),
+        include_str!("../fixtures/everyday_modules/shlex.txt"),
+    )
+    .unwrap();
+}
+
+/// `calendar`'s months and years as text in seven layouts, and its facts of years before 1 and
+/// after 2000 (roadmap 1.7.161).
+#[test]
+fn calendars_are_laid_out_as_pythons() {
+    prints(
+        "module-calendar",
+        include_str!("../fixtures/everyday_modules/calendar.byn"),
+        include_str!("../fixtures/everyday_modules/calendar.txt"),
+    )
+    .unwrap();
+}
+
+/// `html.escape` with and without the quotes (roadmap 1.7.161).
+#[test]
+fn html_escape_keeps_text_from_being_a_tag() {
+    prints(
+        "module-html",
+        include_str!("../fixtures/everyday_modules/html.byn"),
+        include_str!("../fixtures/everyday_modules/html.txt"),
+    )
+    .unwrap();
+}
+
+/// `colorsys`'s six conversions of 125 colours, digit for digit (roadmap 1.7.161).
+#[test]
+fn colours_convert_to_pythons_digits() {
+    prints(
+        "module-colorsys",
+        include_str!("../fixtures/everyday_modules/colorsys.byn"),
+        include_str!("../fixtures/everyday_modules/colorsys.txt"),
+    )
+    .unwrap();
+}
+
+/// `urllib.parse` over 400 texts of whole, broken and wrong `%` bytes from a fixed sequence, and
+/// queries written and read, with the errors (roadmap 1.7.162).
+#[test]
+fn web_addresses_are_quoted_as_pythons() {
+    prints(
+        "module-urllib-parse",
+        include_str!("../fixtures/everyday_modules/urllib_parse.byn"),
+        include_str!("../fixtures/everyday_modules/urllib_parse.txt"),
     )
     .unwrap();
 }
@@ -83,17 +141,51 @@ fn whole_number_maths_is_exact() {
     .unwrap();
 }
 
-/// A result past the largest `int` panics, in a `--release` build too, where a plain `*` wraps.
+/// The functions of `math` that take a float apart, the distances of points and `sumprod`, at the
+/// ends of what an `f64` holds: the expected text is what CPython prints, with an infinity or NaN
+/// where it raises (roadmap 1.7.151).
+#[test]
+fn the_parts_of_floats_are_pythons() {
+    prints(
+        "module-math-parts",
+        include_str!("../fixtures/everyday_modules/math_parts.byn"),
+        include_str!("../fixtures/everyday_modules/math_parts.txt"),
+    )
+    .unwrap();
+}
+
+/// Every function of `cmath`, near and far from zero, on both sides of the cuts, and with an infinity
+/// or NaN: the expected text is what CPython prints (roadmap 1.7.152).
+#[test]
+fn complex_maths_is_pythons() {
+    prints(
+        "module-cmath",
+        include_str!("../fixtures/everyday_modules/cmath.byn"),
+        include_str!("../fixtures/everyday_modules/cmath.txt"),
+    )
+    .unwrap();
+}
+
+/// A factorial past the largest `int` panics, in a `--release` build too, where a plain `*` wraps.
 #[test]
 fn a_factorial_too_large_panics() -> io::Result<()> {
-    let program = "\
-from math import factorial
+    overflows("large-factorial", "factorial", "factorial(21)", "`*`")
+}
 
+/// So does `sumprod`, whether a product or a sum is too large (roadmap 1.7.151).
+#[test]
+fn a_sum_of_products_too_large_panics() -> io::Result<()> {
+    let call = "sumprod([4611686018427387904, 1], [4, 1])";
+    overflows("large-product", "sumprod", call, "`*`")?;
+    let call = "sumprod([4611686018427387904, 1], [1, 4611686018427387904])";
+    overflows("large-sum-of-products", "sumprod", call, "`+`")
+}
 
-def main():
-    print(factorial(21))
-";
-    let directory = package("large-factorial", &[("main.byn", program)])?;
+/// Checks that a `--release` build of a program that prints `call`, of `function` of `math`, panics
+/// for an overflow in `operator`.
+fn overflows(name: &str, function: &str, call: &str, operator: &str) -> io::Result<()> {
+    let program = format!("from math import {function}\n\n\ndef main():\n    print({call})\n");
+    let directory = package(name, &[("main.byn", &program)])?;
     build_runtime();
     let executable = directory.join("release");
     let output = Command::new(BARYON)
@@ -106,7 +198,9 @@ def main():
     assert!(!ran.status.success());
     let report = panic_report(&ran);
     assert!(
-        report.starts_with("panic: assertion failed: integer overflow"),
+        report.starts_with(&format!(
+            "panic: assertion failed: integer overflow in {operator}"
+        )),
         "{report}"
     );
     Ok(())
@@ -171,6 +265,35 @@ fn shutil_does_not_follow_a_link_out() -> io::Result<()> {
         String::from_utf8_lossy(&ran.stdout),
         include_str!("../fixtures/everyday_modules/shutil_links.txt")
     );
+    Ok(())
+}
+
+/// `tempfile` makes folders for the program's user alone, in `TMPDIR` and where it is told, under
+/// names of their own, and leaves nothing of its search behind (roadmap 1.7.157). Python prints the
+/// same lines for the same program.
+#[test]
+fn tempfile_makes_private_folders() -> io::Result<()> {
+    let program = include_str!("../fixtures/everyday_modules/tempfile.byn");
+    let directory = package("module-tempfile", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let scratch = directory.join("scratch");
+    fs::create_dir(&scratch)?;
+    let ran = Command::new(&executable)
+        .env("TMPDIR", &scratch)
+        .current_dir(&directory)
+        .output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/everyday_modules/tempfile.txt")
+    );
+    let made = fs::read_dir(&scratch)?.collect::<io::Result<Vec<_>>>()?;
+    assert_eq!(made.len(), 2);
+    for folder in made {
+        let access = folder.metadata()?.permissions().mode();
+        assert_eq!(access & 0o777, 0o700, "{}", folder.path().display());
+    }
     Ok(())
 }
 

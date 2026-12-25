@@ -1,0 +1,294 @@
+"""Tables of simulated sources (roadmap 4.7.81): Photutils 3.2.0's `make_sources`,
+`make_galaxy_sources` and `make_source_models`, and how a model's parameters find their columns. A
+table is a `dict` with a column of numbers under each name, a row for each source.
+
+Internal to the standard library: `photutils.simulation` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, pow
+from random import Generator, default_rng
+from statistics import median
+
+from astrobaryon_models_fittable import FittableModel
+from photutils_simdraws import Distribution, LogNormal, PowerLaw, Uniform, positive_or_zero
+from photutils_simplaces import density_of, random_places
+
+
+def make_sources(
+    n_sources: int, *, shape: tuple[int, int] | None = None,
+    params: dict[str, Distribution] = {}, density: Array[f64, 2] | None = None,
+    min_separation: f64 = 0.0, border: tuple[int, int] = (0, 0), rng: int | None = None,
+) -> Raises[dict[str, Array[f64, 1]], ValueError]:
+    """A table of `n_sources` random sources, as Photutils' `make_sources`: their places in an image
+    of `shape`, `(rows, columns)`, under `"x"` and `"y"`, and a column for each name of `params`,
+    drawn from its distribution.
+
+    ```
+    from photutils.simulation import LogNormal, PowerLaw, make_sources
+
+
+    def main() -> Raises[None, ValueError]:
+        sources = make_sources(
+            100, shape=(500, 500), rng=0, min_separation=10.0,
+            params={"flux": PowerLaw(100.0, 1e5, index=-2.0), "x_fwhm": LogNormal(3.0, 0.1)},
+        )
+        sources["y_fwhm"] = 2.0 * sources["x_fwhm"]
+        print(len(sources["x"]), sources["flux"].min() >= 100.0)
+    ```
+
+    - `shape`: without one the table has no places.
+    - `density`: an image of `shape`, such as `galaxy(x, y)` of a model on a grid; sources are
+      likelier where it is larger. Its scale does not matter.
+    - `min_separation`: every two sources are farther apart than this many pixels.
+    - `border`: the rows and the columns along each edge that hold no source.
+    - `rng`: a seed gives the same sources each time, None others.
+
+    A column that is one number, or follows from others, is put in the table afterwards, as above.
+    Raises `ValueError` with Photutils' messages for a parameter named `x`, `y` or `id`, a border
+    that leaves no room, a density that is negative or 0 everywhere, and sources that do not fit."""
+    draws = default_rng(rng)
+    return sources_from(n_sources, shape, params, density, min_separation, border, draws)
+
+
+def sources_from(
+    n_sources: int, shape: tuple[int, int] | None, params: dict[str, Distribution],
+    density: Array[f64, 2] | None, min_separation: f64, border: tuple[int, int],
+    rng: InOut[Generator],
+) -> Raises[dict[str, Array[f64, 1]], ValueError]:
+    """`make_sources` with the generator `rng`: the places first, then each of `params` in order."""
+    if n_sources < 0:
+        raise ValueError(f"n_sources must be a nonnegative integer, got {n_sources}")
+    if density is not None and shape is None:
+        raise ValueError("density requires shape")
+    for name in params:
+        if name == "id" or (shape is not None and (name == "x" or name == "y")):
+            raise ValueError(
+                f"params cannot contain '{name}' because it is the name of the ID or a position "
+                + "column"
+            )
+    sources: dict[str, Array[f64, 1]] = {}
+    if shape is not None:
+        places = _places(n_sources, shape, density, min_separation, border, rng)
+        sources["x"] = places[:, 0].copy()
+        sources["y"] = places[:, 1].copy()
+    for name, distribution in params.items():
+        values = distribution.sample(shape=n_sources, rng=rng)
+        for value in values:
+            if not isfinite(value):
+                noun = "value" if n_sources == 1 else "values"
+                raise ValueError(f"params['{name}'] must return {n_sources} finite {noun}")
+        sources[name.copy()] = values
+    return sources
+
+
+def _places(
+    count: int, shape: tuple[int, int], density: Array[f64, 2] | None, min_separation: f64,
+    border: tuple[int, int], rng: InOut[Generator],
+) -> Raises[Array[f64, 2], ValueError]:
+    """The places of `count` sources, a row of x and y each."""
+    check_pair("shape", shape, 1)
+    check_pair("border", border, 0)
+    positive_or_zero(min_separation, "min_separation")
+    if 2 * border[0] >= shape[0] or 2 * border[1] >= shape[1]:
+        raise ValueError("border is too large for the given shape")
+    x_range = (f64(border[1]) - 0.5, f64(shape[1] - border[1]) - 0.5)
+    y_range = (f64(border[0]) - 0.5, f64(shape[0] - border[0]) - 0.5)
+    if density is None:
+        return random_places(count, x_range, y_range, min_separation, None, rng)
+    scaled = density_of(density, shape)
+    return random_places(count, x_range, y_range, min_separation, scaled, rng)
+
+
+def check_pair(name: str, pair: tuple[int, int], least: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` with Photutils' message for a side under `least`."""
+    if pair[0] < least or pair[1] < least:
+        raise ValueError(f"{name} must be >= {least}, got ({pair[0]}, {pair[1]})")
+
+
+def make_galaxy_sources(
+    n_sources: int, *, shape: tuple[int, int] | None = None, flux: Distribution | None = None,
+    density: Array[f64, 2] | None = None, min_separation: f64 = 0.0,
+    border: tuple[int, int] = (0, 0), rng: int | None = None,
+) -> Raises[dict[str, Array[f64, 1]], ValueError]:
+    """A table of `n_sources` random galaxies for `SersicSource`, as Photutils'
+    `make_galaxy_sources`: `make_sources` with the fluxes of `flux`, `PowerLaw(100.0, 1e5,
+    index=-2.0)` for None, and a radius, index, ellipticity and angle for each. Brighter galaxies
+    are larger; four in five are disks (`n` 1), the others elliptical (`n` 4).
+
+    ```
+    from photutils.simulation import SersicSource, make_galaxy_sources, make_image
+
+
+    def main() -> Raises[None, ValueError]:
+        galaxies = make_galaxy_sources(20, shape=(200, 200), rng=0)
+        image = make_image((200, 200), SersicSource(), galaxies)
+        print(image.max() > 0.0)
+    ```
+
+    Raises what `make_sources` raises, and `ValueError` for a `flux` that is not above 0."""
+    draws = default_rng(rng)
+    fluxes: Distribution = PowerLaw(100.0, 1e5, index=-2.0)
+    if flux is not None:
+        fluxes = flux
+    params: dict[str, Distribution] = {
+        "flux": fluxes, "r_eff": LogNormal(1.2, 0.3), "n": Uniform(0.0, 1.0),
+        "ellip": Uniform(0.0, 0.8), "theta": Uniform(0.0, 180.0),
+    }
+    sources = sources_from(n_sources, shape, params, density, min_separation, border, draws)
+    if n_sources == 0:
+        return sources
+    drawn = sources["flux"].copy()
+    for value in drawn:
+        if value <= 0.0:
+            raise ValueError("The galaxy fluxes must be positive")
+    middle = median([value for value in drawn])
+    for k in range(n_sources):
+        sources["r_eff"][k] *= pow(drawn[k] / middle, 0.3)
+        sources["n"][k] = 4.0 if sources["n"][k] < 0.2 else 1.0
+    return sources
+
+
+class SourceColumns(Struct):
+    """A table's values set out for a model."""
+
+    names: list[str]  # the model's parameters
+    columns: list[str]  # the column of each, or "" for one that keeps the model's value
+    values: Array[f64, 2]  # a row for each source, of every parameter
+
+
+def position_names(
+    names: list[str], x_name: str | None, y_name: str | None
+) -> Raises[tuple[str, str], ValueError]:
+    """The two of a model's parameters, `names`, that say where it is: those given, or `x_0` or
+    `x_mean`, and `y_0` or `y_mean`. Raises `ValueError` with Photutils' messages for a model
+    without them, one name for both, and a name that is no parameter."""
+    x = _position_name(names, "x", x_name)
+    y = _position_name(names, "y", y_name)
+    if x == y:
+        raise ValueError("x_name and y_name must be different")
+    for axis, name in [("x", x.copy()), ("y", y.copy())]:
+        if name not in names:
+            raise ValueError(
+                f"{axis}_name='{name}' is not a parameter of model, whose parameters are "
+                + tuple_text(names)
+            )
+    return (x, y)
+
+
+def _position_name(
+    names: list[str], axis: str, given: str | None
+) -> Raises[str, ValueError]:
+    """The parameter for one axis."""
+    if given is not None:
+        return given.copy()
+    for ending in ["_0", "_mean"]:
+        if axis + ending in names:
+            return axis + ending
+    raise ValueError(
+        f"model has no parameter named {axis}_0 or {axis}_mean. Use {axis}_name to input the name "
+        + f"of its {axis} position parameter. Its parameters are {tuple_text(names)}."
+    )
+
+
+def tuple_text(names: list[str]) -> str:
+    """`names` as Python prints a tuple of them."""
+    quoted = [f"'{name}'" for name in names]
+    return "(" + ", ".join(quoted) + (",)" if len(names) == 1 else ")")
+
+
+def source_columns[M: FittableModel](
+    model: M, sources: dict[str, Array[f64, 1]], places: tuple[str, str], needed: bool,
+    column_map: dict[str, str] | None,
+) -> Raises[SourceColumns, ValueError]:
+    """The values of `model`'s parameters for each of `sources`: from the column of the parameter's
+    name, from `"x"` and `"y"` for `places`, or from where `column_map` says. `needed` is whether
+    the places must be there. Raises `ValueError` with Photutils' messages for a name that is not
+    found, or two columns for one place, and for columns of different lengths."""
+    parameters = model.fit_parameters()
+    names = [parameter.name.copy() for parameter in parameters]
+    given: dict[str, str] = {} if column_map is None else column_map.copy()
+    for name, column in given.items():
+        if name not in names:
+            raise ValueError(f"key \"{name}\" not in model parameter names")
+        if column not in sources:
+            raise ValueError(f"value \"{column}\" not in sources column names")
+    columns: list[str] = []
+    for name in names:
+        if name in given:
+            columns.append(given[name].copy())
+        elif name == places[0]:
+            columns.append(_place_column(sources, "x", name, needed))
+        elif name == places[1]:
+            columns.append(_place_column(sources, "y", name, needed))
+        elif name in sources:
+            columns.append(name.copy())
+        else:
+            columns.append("")
+    count = -1
+    for name, numbers in sources.items():
+        if count < 0:
+            count = len(numbers)
+        if len(numbers) != count:
+            raise ValueError(f"sources has {len(numbers)} values of '{name}' for {count} sources")
+    count = max(count, 0)
+    values: Array[f64, 2] = Array.zeros((count, len(names)))
+    for p in range(len(names)):
+        if columns[p] == "":
+            values[:, p] = parameters[p].value
+        else:
+            values[:, p] = sources[columns[p]]
+    return SourceColumns(names, columns, values)
+
+
+def _place_column(
+    sources: dict[str, Array[f64, 1]], axis: str, name: str, needed: bool
+) -> Raises[str, ValueError]:
+    """The column of a place: `axis`, or the parameter's own `name`."""
+    short = axis in sources
+    own = name != axis and name in sources
+    if short and own:
+        raise ValueError(
+            f"sources has both '{axis}' and '{name}' columns. Remove one of them or use column_map "
+            + f"to select the column for the {axis} positions."
+        )
+    if needed and not (short or own):
+        raise ValueError(
+            f"sources must have a column named '{axis}' or '{name}' for the {axis} positions"
+        )
+    if short:
+        return axis.copy()
+    return name.copy() if own else ""
+
+
+def make_source_models[M: FittableModel](
+    model: M, sources: dict[str, Array[f64, 1]], *, x_name: str | None = None,
+    y_name: str | None = None, column_map: dict[str, str] | None = None,
+) -> Raises[list[M], ValueError]:
+    """A copy of `model` for each of `sources`, with the source's values, as Photutils'
+    `make_source_models`. A parameter takes the column of its own name, or the one `column_map`
+    gives for it; `"x"` and `"y"` are the place, `x_0` and `y_0` or `x_mean` and `y_mean` unless
+    `x_name` and `y_name` say otherwise. Other columns are not read.
+
+    ```
+    from photutils.psf import CircularGaussianPRF
+    from photutils.simulation import make_source_models
+
+
+    def main() -> Raises[None, ValueError]:
+        sources = {"x": Array([5.0, 9.0]), "y": Array([4.0, 2.0]), "flux": Array([10.0, 20.0])}
+        stars = make_source_models(CircularGaussianPRF(fwhm=2.5), sources)
+        print(len(stars), stars[1].x_0.value, stars[1].fwhm.value)
+    ```
+
+    Raises `ValueError` with Photutils' message when no column belongs to a parameter."""
+    names = [parameter.name.copy() for parameter in model.fit_parameters()]
+    places = ("", "")
+    if "x" in sources or "y" in sources:
+        places = position_names(names, x_name, y_name)
+    table = source_columns(model, sources, places, False, column_map)
+    if all([column == "" for column in table.columns]):
+        raise ValueError("No matching model parameter names found in sources")
+    values = table.values
+    return [model.with_parameters(values[k, :].copy()) for k in range(values.shape[0])]

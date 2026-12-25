@@ -15,8 +15,8 @@ cores and every run.
 NumPy calls LAPACK, which adds in its own order, so the last bits of a result can differ from
 NumPy's; the tests compare to 12 significant digits.
 
-Every `linalg` function takes `f64` matrices, and all but `lstsq`, `pinv`, `matrix_rank` and `expm`
-take `f32` ones too and compute in that type: an `f32` matrix gives an `f32` result, at half the
+Every `linalg` function takes `f64` matrices, and all but `lstsq`, `pinv`, `matrix_rank`, `expm` and
+[those with SciPy's names alone](matrix-factors.md) take `f32` ones too and compute in that type: an `f32` matrix gives an `f32` result, at half the
 memory and with about seven significant digits, as NumPy's `float32` does, and `eig` of an `f32`
 matrix gives `complex64`. Most functions are [generic](generics.md#generics) over `T: Float`; the
 rest have one overload for each type ([decision 0067](../decisions/0067-library-overloading.md)).
@@ -30,7 +30,9 @@ and `eigvals` do not take complex matrices yet, and no function takes `complex64
 I.78).
 
 Matrices of a few diagonals, and the frequencies of masses joined by springs, have
-[a page of their own](banded-matrices.md).
+[a page of their own](banded-matrices.md). So have SciPy's `solve_triangular`, `cho_factor`,
+`cho_solve`, `lu`, `null_space`, `orth`, `polar` and the matrices that a few numbers spell out, such
+as `toeplitz`: [Triangles, Cholesky factors, null spaces and patterned matrices](matrix-factors.md).
 
 The matrix product is the operator [`@`](array-methods.md#the-matrix-product), not a function.
 
@@ -553,14 +555,18 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_lstsq` | `lstsq`, `pinv` and `matrix_rank`, by singular values |
 | `linalg_expm` | `expm` |
 | `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
+| `linalg_patterns` | `block_diag`, `toeplitz`, `hankel`, `circulant`, `companion`, `hilbert` and `hadamard` |
+| `linalg_spaces` | `orth`, `null_space` and `polar`, by singular values |
+| `linalg_triangular` | `solve_triangular`, `cho_factor`, `cho_solve` and `lu` |
 | `linalg_schur` | The shifted double QR iteration and back-substitution that `eig` ends with |
 
 ## `fft`
 
 ```python
-def fft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
-def fft(x: Array[f64, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
-def ifft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def fft(x: Array[complex128, 1], n=None, axis=-1, norm=None) -> Array[complex128, 1]: ...
+def fft(x: Array[complex128, 2], n=None, axis=-1, norm=None) -> Array[complex128, 2]: ...
+def ifft(x: Array[complex128, 1], n=None, axis=-1, norm=None) -> Array[complex128, 1]: ...
+def ifft(x: Array[complex128, 2], n=None, axis=-1, norm=None) -> Array[complex128, 2]: ...
 def rfft(x: Array[f64, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
 def irfft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[f64, 1]: ...
 def fftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]: ...
@@ -568,8 +574,8 @@ def rfftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]: ...
 ```
 
 The module `fft` holds the discrete Fourier transform and its inverse, with NumPy's names and
-its default scaling, `norm="backward"`. The other scales, `n`, `fftshift` and the cosine and sine
-transforms are on [Cosine transforms, lengths and shifts](fourier-transforms.md):
+its default scaling, `norm="backward"`. `fft` and `ifft` take real numbers too. The other scales,
+`n`, `axis`, `fftshift` and the cosine and sine transforms are on [Cosine transforms, lengths and shifts](fourier-transforms.md):
 
 - `fft(x)[k]` is the sum over `j` of `x[j] * exp(-2πi jk / n)`, not scaled.
 - `ifft(x)` is the same sum with `+2πi`, divided by n, so `ifft(fft(x))` gives back `x` up to
@@ -633,21 +639,20 @@ multiplication, and the rest are those mirrored, so the error stays within a few
 place of the largest entry, as NumPy's does. Bluestein's
 algorithm scales an input above 2⁵⁰⁰ by a power of two, so values up to the largest `f64` work.
 
-Differences from NumPy: `ifft` takes a `complex128` array; there is no `axis`; an empty input
-panics, where NumPy raises `ValueError`.
+Differences from NumPy: `rfft` and `irfft` take a vector and have no `axis`; an empty input panics, where NumPy raises `ValueError`.
 
 ## `fft.fft2` and the other two-dimensional transforms
 
 ```python
-def fft2(x: Array[complex128, 2]) -> Array[complex128, 2]: ...
-def fft2(x: Array[f64, 2]) -> Array[complex128, 2]: ...
-def ifft2(x: Array[complex128, 2]) -> Array[complex128, 2]: ...
-def rfft2(x: Array[f64, 2]) -> Array[complex128, 2]: ...
-def irfft2(x: Array[complex128, 2], s: tuple[int, int] | None = None) -> Array[f64, 2]: ...
+def fft2(x: Array[complex128, 2], s=None, axes=(-2, -1), norm=None) -> Array[complex128, 2]: ...
+def ifft2(x: Array[complex128, 2], s=None, axes=(-2, -1), norm=None) -> Array[complex128, 2]: ...
+def rfft2(x: Array[f64, 2], s=None, axes=(-2, -1), norm=None) -> Array[complex128, 2]: ...
+def irfft2(x: Array[complex128, 2], s=None, axes=(-2, -1), norm=None) -> Array[f64, 2]: ...
 ```
 
 The transforms of a matrix, such as an image or a field on a grid, with NumPy's names and
-scaling. `fft2(x)` is `fft` of each row, then of each column of the result; `ifft2` inverts it,
+scaling; `fft2` and `ifft2` take real numbers too, and [the page on
+lengths](fourier-transforms.md#the-transforms-of-a-matrix) has `s`, `axes` and `norm`. `fft2(x)` is `fft` of each row, then of each column of the result; `ifft2` inverts it,
 divided by the number of entries. `rfft2(x)` transforms a real m × n array and keeps n // 2 + 1
 columns, the rest being complex conjugates; `irfft2(x, s)` turns it back into a real array of
 shape `s`, which defaults to `x`'s rows and 2 * (columns - 1) columns, as for `irfft`. Each side can have any length, a power

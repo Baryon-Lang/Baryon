@@ -16,7 +16,7 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
 /// The methods of a column that give its own elements, some or all of them.
-const SAME_ELEMENTS: [&str; 4] = ["astype", "copy", "dropna", "fillna"];
+pub(super) const SAME_ELEMENTS: [&str; 4] = ["astype", "copy", "dropna", "fillna"];
 
 impl<'db> Body<'db> {
     /// Reports the call `node` of the method `name` on `receiver`, of type `base`, when it is
@@ -41,16 +41,25 @@ impl<'db> Body<'db> {
             return None;
         }
         self.untyped(arguments);
+        Some(self.spread_unsaid(node, receiver, name))
+    }
+
+    /// Reports the call `node` of `name`, `std` or `var`, on `receiver`, a column's elements,
+    /// which does not name `ddof`, and gives the unknown type.
+    pub(super) fn spread_unsaid(
+        &mut self,
+        node: NodeId,
+        receiver: NodeId,
+        name: &str,
+    ) -> Type<'db> {
         let message = format!("`{name}` of a table's column needs `ddof=0` or `ddof=1`");
         let column = self.tree.text(receiver, self.text);
         let hint = format!(
             "pandas divides by n - 1: `{column}.{name}(ddof=1)`; NumPy and AstroPy divide by n: \
              `{column}.{name}(ddof=0)`"
         );
-        Some(
-            self.lowerer
-                .error(node, &message, "divided by n, or by n - 1?", Some(&hint)),
-        )
+        self.lowerer
+            .error(node, &message, "divided by n, or by n - 1?", Some(&hint))
     }
 
     /// Whether `node` is written as a column of a frame, `df.price` or `df["price"]`, or as the

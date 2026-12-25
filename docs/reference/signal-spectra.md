@@ -79,6 +79,11 @@ each side.
 | `resample_poly(x, up, down)`, `decimate(x, q)` | Another rate by a filter: for one that does not repeat |
 | `hilbert(x)` | The analytic signal: `abs(z)` of its values is the envelope of the wave |
 
+`savgol_filter`, `detrend`, `resample`, `resample_poly`, `decimate`, `hilbert`, `welch` and
+`periodogram` take a matrix too, with a signal in each row, or in each column with `axis=0`. As in
+SciPy, `resample` and `resample_poly` go down the columns unless told otherwise:
+`resample(x, 100, axis=1)` gives each row 100 samples.
+
 ## Convolution
 
 `convolve(a, b, mode)` and `correlate(a, b, mode)` take two signals or two images and choose
@@ -100,10 +105,14 @@ for a high degree: at degree 11 of 51 samples SciPy keeps 4 decimals, where Bary
 
 - `find_peaks` takes the least value of each condition, not a pair of least and greatest. Choose
   from the result: `peaks[found.prominences <= 0.6]`.
-- Signals are `Array[f64, 1]`, with no `axis=` and no complex values.
+- `csd`, `coherence`, `spectrogram`, `stft` and the peak functions take one signal at a time, without
+  `axis=`, and so do `welch` and `periodogram` with a `window` that is not a name. No function takes
+  complex values.
 - `ShortTimeFFT` is not built: `stft`, `istft` and `spectrogram` do its work. For the complex values
   of `spectrogram(mode="complex")` take `stft`; `mode="phase"` is not built.
 - Give the window of `spectrogram` by keyword, `window="hann"`.
+- `resample` takes `axis` by keyword, and with a matrix `window` is a name. `resample_poly` with a
+  matrix takes `window` as a name and a parameter.
 - `resample_poly` pads with a constant, not by `padtype="median"` or `"line"`.
 - `lombscargle` has no `normalize="amplitude"`.
 - Not built: `cspline2d` and its relatives, `find_peaks_cwt`, `czt`, `zoom_fft`, `envelope`,

@@ -416,3 +416,42 @@ nan inf inf
 ",
     )
 }
+
+/// `NDDataRef` has `AstroPy` 8.0.3's pixels, unit, uncertainty, mask and cards for every operation
+/// on images with and without a unit and with each kind of uncertainty, a slice and an unknown
+/// uncertainty kept as it is; `represent_as` turns each kind into each other as `AstroPy` does
+/// (roadmap 4.2.15.9).
+#[test]
+fn images_without_a_unit_match_astropy() -> io::Result<()> {
+    prints(
+        "astrobaryon-nddataref",
+        include_str!("../fixtures/nddata/ref.byn"),
+        include_str!("../fixtures/nddata/ref.txt"),
+    )
+}
+
+/// An uncertainty of an unknown kind is refused where something would have to be worked out from
+/// it or a file would hold it, and so are units and shapes that do not go together.
+#[test]
+fn what_nddataref_refuses_says_why() -> io::Result<()> {
+    prints(
+        "astrobaryon-nddataref-errors",
+        include_str!("../fixtures/nddata/ref_errors.byn"),
+        include_str!("../fixtures/nddata/ref_errors.txt"),
+    )
+}
+
+/// The reference page's `NDDataRef` example runs and prints the output the page shows.
+#[test]
+fn the_nddata_page_s_nddataref_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-nddata.md");
+    let section = page.split("### Images without a unit").nth(1);
+    let block = section.unwrap_or_default().split("```python\n").nth(1);
+    let (program, after) = block
+        .unwrap_or_default()
+        .split_once("```")
+        .unwrap_or_default();
+    let shown = after.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("astrobaryon-nddataref-page", program, shown)
+}

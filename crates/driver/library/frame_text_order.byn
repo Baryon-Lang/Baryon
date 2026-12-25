@@ -1,0 +1,94 @@
+"""The order of texts, for the keys of a frame's `sort_values`, `groupby` and `merge` (roadmap
+3.13.70, decision 0045), written in Baryon.
+
+`text_order` sorts texts by their bytes, for `<std>/frame_keys.byn`; a program cannot import this
+file. Texts are sorted by six bytes at a time, read as one whole number, and what a group of texts
+begins with together, as file paths and addresses do, is passed over first. A column of text comes
+as the two arrays that store it: the bytes of its texts end to end, and where each starts in them,
+one element more than there are texts.
+"""
+
+from frame_order import ordered_integers
+
+
+def text_word(data: Array[u8, 1], at: int) -> u64:
+    """The 8 bytes of `data` from `at` as one number, the first byte lowest. The caller makes sure
+    that they are there."""
+    with unsafe:
+        low = (
+            u64(data.unchecked[at]) | (u64(data.unchecked[at + 1]) << u64(8))
+            | (u64(data.unchecked[at + 2]) << u64(16)) | (u64(data.unchecked[at + 3]) << u64(24))
+        )
+        high = (
+            u64(data.unchecked[at + 4]) | (u64(data.unchecked[at + 5]) << u64(8))
+            | (u64(data.unchecked[at + 6]) << u64(16)) | (u64(data.unchecked[at + 7]) << u64(24))
+        )
+        return low | (high << u64(32))
+
+
+def _packed(data: Array[u8, 1], begin: int, end: int) -> i64:
+    """The first six of bytes `begin` to `end` of `data` and how many there are, 7 for more than
+    six, as a number below `2 ** 51`. Of two texts the one that comes first has the smaller number,
+    and two texts with one number are equal unless both have more than six bytes."""
+    number = 0
+    for at in range(begin, begin + 6):
+        number = (number << 8) | (int(data[at]) if at < end else 0)
+    return (number << 3) | min(end - begin, 7)
+
+
+def _alike(
+    data: Array[u8, 1], offsets: Array[i64, 1], rows: Array[i64, 1], part: Array[i64, 1], known: int
+) -> int:
+    """How many bytes the texts that `rows` has at the places `part`, at least one, all begin with
+    when they are known to share the first `known`. Cost: each of those bytes once for each text,
+    eight at a time, and only a few texts when they share no more than is known."""
+    first = offsets[rows[part[0]]]
+    alike = offsets[rows[part[0]] + 1] - first
+    for at in part:
+        if alike == known:
+            return known
+        row = rows[at]
+        begin = offsets[row]
+        length = min(alike, offsets[row + 1] - begin)
+        alike = min(known, length)
+        while alike + 8 <= length:
+            if text_word(data, begin + alike) != text_word(data, first + alike):
+                break
+            alike += 8
+        while alike < length and data[begin + alike] == data[first + alike]:
+            alike += 1
+    return alike
+
+
+def text_order(
+    data: Array[u8, 1], offsets: Array[i64, 1], rows: Array[i64, 1]
+) -> Array[i64, 1]:
+    """The positions of `rows` in the order of the texts they name, by their bytes, which is the
+    order of Python's `<`. What all the texts begin with is passed over, and they are sorted by the
+    next six bytes as numbers. Those that are alike so far are sorted among themselves in the same
+    way. Cost: about `n` steps for each six bytes in which some texts of a group that begins alike
+    differ, and one for each eight in which they do not."""
+    count = len(rows)
+    order = Array([at for at in range(count)])
+    if count < 2:
+        return order
+    # Each part of `order` still to be sorted, and how many bytes its texts are known to share.
+    parts: list[tuple[int, int, int]] = [(0, count, 0)]
+    while len(parts) > 0:
+        low, high, known = parts.pop()
+        held = order[low:high].copy()
+        depth = _alike(data, offsets, rows, held, known)
+        keys = Array.zeros(high - low, dtype=i64)
+        for at in range(len(held)):
+            row = rows[held[at]]
+            keys[at] = _packed(data, offsets[row] + depth, offsets[row + 1])
+        turn = ordered_integers(keys, Array.arange(0, high - low, 1), True)
+        start = low
+        for at in range(low, high):
+            order[at] = held[turn[at - low]]
+            key = keys[turn[at - low]]
+            if at + 1 == high or keys[turn[at + 1 - low]] != key:
+                if at > start and key & 7 == 7:
+                    parts.append((start, at + 1, depth + 6))
+                start = at + 1
+    return order

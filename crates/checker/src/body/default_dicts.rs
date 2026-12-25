@@ -21,6 +21,7 @@
 use super::Body;
 use super::calls::Arguments;
 use super::operator_methods::Method;
+use crate::copies::no_copy;
 use database::{Definition, File, library_module};
 use syntax::{NodeId, SyntaxKind};
 use types::{Mode, Nominal, Primitive, Type, TypeKind};
@@ -67,6 +68,19 @@ impl<'db> Body<'db> {
         else {
             return;
         };
+        // Each missing key starts with a copy of the first value (issue #2936).
+        if let Some(why) = no_copy(self.db, self.lowerer.package, value) {
+            let message = format!(
+                "a `defaultdict` copies the value a new key starts with, and `{}` has no copy",
+                self.show(value)
+            );
+            let hint = format!(
+                "{}; or use a `dict`, and `if key not in d:` before `d[key] = ...`",
+                why.note(self.db)
+            );
+            self.lowerer
+                .error(factory, &message, "a value with no copy", Some(&hint));
+        }
         let Some(&Definition::Builtin(name)) = self.lowerer.definition(factory) else {
             return;
         };

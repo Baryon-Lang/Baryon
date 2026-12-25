@@ -44,6 +44,9 @@ impl<'db> Body<'db> {
         skip: usize,
         arguments: &Arguments,
     ) -> Result<Method<'db>, Type<'db>> {
+        if let Some(chosen) = self.json_method(candidates, skip, arguments) {
+            return Ok(chosen);
+        }
         let (given, failed) = self.given(arguments);
         let unknown = given
             .iter()

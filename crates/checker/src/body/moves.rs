@@ -161,12 +161,14 @@ impl<'db> Body<'db> {
     pub(super) fn reads_new_value(&self, node: NodeId, ty: Type<'db>) -> bool {
         match self.tree.kind(node) {
             // The parts of a `Path`, such as `path.name`, even of a path a loop borrows (roadmap
-            // 1.9.31); a property, computed on every read (decision 0083); and a quantity's
-            // `value`, a copy of its number (decision 0078).
+            // 1.9.31); a property, computed on every read (decision 0083); a quantity's `value`, a
+            // copy of its number (decision 0078); and a unit's `physical_type`, which its type
+            // tells, even that of an element (issue #3197).
             SyntaxKind::Attribute => {
                 self.is_path_part(node)
                     || self.is_property_read(node)
                     || self.typed.units.contains_key(&Key(node))
+                    || self.is_physical_type(node)
             }
             SyntaxKind::Subscript => {
                 // `df[i]` is a new struct, `a[mask]` a new array, and `header["OBJECT"]` a call

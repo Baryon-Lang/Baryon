@@ -1,4 +1,4 @@
-"""Photutils-Baryon's `IsophoteList` (roadmap 4.7.13), as Photutils 3.1.1's `IsophoteList` in
+"""Photutils-Baryon's `IsophoteList` (roadmap 4.7.13), as Photutils 3.2.0's `IsophoteList` in
 `isophote/isophote.py`: the isophotes `Ellipse.fit_image` fits, sorted by semimajor axis, with
 each measured quantity gathered into an array. Internal to the standard library:
 `photutils.isophote` re-exports it.
@@ -7,11 +7,14 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import isnan
+from math import isfinite, isinf, isnan, nan
 
 from astrobaryon.units import deg as _deg
+from photutils_isogeometry import EllipseGeometry
+from photutils_isomodel import build_ellipse_model
 from photutils_isoresult import Isophote, IsophoteRow, table_row
-from photutils_isosample import copied
+from photutils_isosample import copied, sampling
+from photutils_isotext import isophote_brief, six_digits
 from photutils_places import chosen_places
 
 
@@ -31,6 +34,61 @@ class IsophoteList(Struct):
     def __init__(self, iso_list: Owned[list[Isophote]]):
         """A list of the isophotes in `iso_list`."""
         self.isophotes = iso_list
+
+    def from_table(
+        table: DataFrame[IsophoteRow], *, step: f64 = 0.1, linear_growth: bool = False,
+    ) -> Raises[IsophoteList, ValueError]:
+        """The isophotes of a table that `to_table` made, a row each and in its order, as
+        Photutils' `from_table`: read back from a file, they draw a model with `make_model_image`
+        or lead `Ellipse.measure_isophotes` along an image. What the table does not hold is NaN,
+        `valid` is True, and there are no samples. `step` and `linear_growth` set the ring that
+        `measure_isophotes` reads.
+
+        `ValueError`, naming the column and the first bad row, for a `sma` that is negative, an
+        `ellipticity` outside 0 to 1, 1 left out, a place or an angle that is not finite, or an
+        infinite error of an angle; and for a `step` that is not finite and above 0.
+
+        ```
+        table: DataFrame[IsophoteRow] = DataFrame.read_csv("isophotes.csv")
+        isolist = IsophoteList.from_table(table)
+        ```
+        """
+        if not (step > 0.0 and isfinite(step)):
+            raise ValueError(f"step must be a positive finite number, got {step}")
+        found: list[Isophote] = []
+        for k in range(len(table)):
+            row = table[k]
+            _check_row(row, k)
+            found.append(_isophote_of(row, step, linear_growth))
+        return IsophoteList(found)
+
+    def __repr__(self) -> str:
+        """How many isophotes there are and from which semimajor axis to which, as Photutils
+        3.2.0 writes it."""
+        words = [("n_isophotes", f"{len(self.isophotes)}")]
+        if len(self.isophotes) > 0:
+            axes = self.sma
+            words.append(("min_sma", six_digits(axes.min())))
+            words.append(("max_sma", six_digits(axes.max())))
+        return isophote_brief("IsophoteList", words)
+
+    def __str__(self) -> str:
+        """What `print` shows: its table, as in Photutils."""
+        return f"{self.to_table()}"
+
+    def make_model_image(
+        self, shape: tuple[int, int], *, fill_value: f64 = 0.0, high_harmonics: bool = False,
+        sma_interval: f64 = 0.1,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """A model image of `shape` rows and columns drawn from these isophotes, as Photutils
+        3.2.0's `make_model_image`: `build_ellipse_model`, which that version deprecates, with
+        `fill_value` for its `fill`. The same errors.
+
+        ```
+        residual = image - isolist.make_model_image(image.shape)
+        ```
+        """
+        return build_ellipse_model(shape, self, fill_value, high_harmonics, sma_interval)
 
     def __len__(self) -> int:
         """How many isophotes there are."""
@@ -113,7 +171,21 @@ class IsophoteList(Struct):
         return DataFrame(rows)
 
     def get_names(self) -> list[str]:
-        """The names of the properties, as Photutils' `get_names`: each is one quantity gathered
+        """`properties`, by the name it had before Photutils 3.2.0."""
+        return self.properties
+
+    @property
+    def default_columns(self) -> list[str]:
+        """The names of the columns of `to_table`."""
+        return [
+            "sma", "intensity", "intensity_err", "ellipticity", "ellipticity_err", "orientation",
+            "orientation_err", "x_center", "x_center_err", "y_center", "y_center_err", "gradient",
+            "gradient_err", "gradient_rel_err", "n_data", "n_discarded", "n_iter", "stop_code",
+        ]
+
+    @property
+    def properties(self) -> list[str]:
+        """The names of the properties, as Photutils' `properties`: each is one quantity gathered
         from every isophote, such as `sma` or `intensity`, in the order this struct defines them."""
         return [
             "sma", "intensity", "intensity_err", "ellipticity", "ellipticity_err", "orientation",
@@ -315,6 +387,53 @@ class IsophoteList(Struct):
     def b4_err(self) -> Array[f64, 1]:
         """Each `b4` error."""
         return _gather(self, 28)
+
+
+def _check_row(row: IsophoteRow, index: int) -> Raises[None, ValueError]:
+    """`ValueError` for a row of a table that is no ellipse, with Photutils' messages."""
+    _require(
+        isfinite(row.sma) and row.sma >= 0.0, "sma", "finite, nonnegative values", index, row.sma,
+    )
+    _require(
+        row.ellipticity >= 0.0 and row.ellipticity < 1.0, "ellipticity",
+        "finite values that are at least 0 and less than 1", index, row.ellipticity,
+    )
+    _require(isfinite(row.orientation), "orientation", "finite values", index, row.orientation)
+    _require(
+        not isinf(row.orientation_err), "orientation_err", "finite or NaN values", index,
+        row.orientation_err,
+    )
+    _require(isfinite(row.x_center), "x_center", "finite values", index, row.x_center)
+    _require(isfinite(row.y_center), "y_center", "finite values", index, row.y_center)
+
+
+def _require(
+    holds: bool, name: str, wanted: str, index: int, value: f64,
+) -> Raises[None, ValueError]:
+    """`ValueError` unless `value`, column `name` of row `index`, is as `wanted`."""
+    if not holds:
+        raise ValueError(
+            f"The '{name}' column must contain {wanted}. The value in row {index} is {value}."
+        )
+
+
+def _isophote_of(row: IsophoteRow, step: f64, linear_growth: bool) -> Isophote:
+    """The isophote of a checked row, without samples."""
+    geometry = EllipseGeometry(
+        row.x_center, row.y_center, row.sma, row.ellipticity, row.orientation * _deg, step=step,
+        linear_growth=linear_growth,
+    )
+    return Isophote(
+        state=sampling(geometry, None, "bilinear"), rms=nan, pixel_stddev=nan,
+        gradient_err=row.gradient_err, gradient_rel_err=row.gradient_rel_err, sector_area=nan,
+        total_flux_ellipse=nan, total_flux_circle=nan, n_pixels_ellipse=nan, n_pixels_circle=nan,
+        a3=nan, b3=nan, a4=nan, b4=nan, a3_err=nan, b3_err=nan, a4_err=nan, b4_err=nan,
+        intensity=row.intensity, intensity_err=row.intensity_err, gradient=row.gradient,
+        x_center_err=row.x_center_err, y_center_err=row.y_center_err,
+        orientation_err=row.orientation_err * _deg, ellipticity_err=row.ellipticity_err,
+        n_iter=row.n_iter, stop_code=row.stop_code, n_data=row.n_data, n_discarded=row.n_discarded,
+        valid=True, central=row.sma == 0.0,
+    )
 
 
 def _gather(isolist: IsophoteList, field: int) -> Array[f64, 1]:

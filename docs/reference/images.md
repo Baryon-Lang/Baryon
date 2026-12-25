@@ -11,8 +11,9 @@ files and a dozen older formats. [Pillow's filters and tools](image-pillow.md) h
 `ImageOps`, `ImageEnhance`, `ImageChops` and `ImageStat`, [Image filters and
 layers](image-filters.md) has the adjustments, blurs and blend modes, [Image layers and GIMP
 files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and [Image
-selections](image-selections.md) limits them to a part of a picture. [Image paths](image-paths.md)
-has curves to fill and to draw along, [Image text](image-text.md) letters, [Image
+selections](image-selections.md) limits them to a part of a picture. [Image
+editing](image-editing.md) joins these for an image editor, with undo and redo. [Image
+paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md) letters, [Image
 brushes](image-brushes.md) a pencil, a paintbrush and an eraser, and [Image fills](image-fills.md)
 gradients and patterns, which [Image resources](image-resources.md) also reads from files. [Image
 retouching](image-retouch.md) repairs a picture with its own parts, and [Image
@@ -520,8 +521,44 @@ centre:
   `BILINEAR` takes a mean of four and `BICUBIC` a cubic through sixteen. The other filters raise
   `ValueError`.
 
-To shear, tilt, or join a turn with a shift and a scale, use
-[`images.transforms`](image-transforms.md).
+`image.transform(size, method, data, resample, fillcolor)` makes a picture of `size` whose pixels are
+looked up in this one. `method` and the numbers of `data`, a tuple or an array, say where:
+
+| Method | Numbers | The new pixel at `x`, `y` comes from |
+| --- | --- | --- |
+| `Transform.AFFINE` | `(a, b, c, d, e, f)` | `a * x + b * y + c`, `d * x + e * y + f`: shifts, turns, scales and shears |
+| `Transform.PERSPECTIVE` | `(a, b, c, d, e, f, g, h)` | The same two, each divided by `g * x + h * y + 1` |
+| `Transform.EXTENT` | `(left, upper, right, lower)` | The part of the old picture between these edges, stretched to fill the new one |
+| `Transform.QUAD` | The upper left, lower left, lower right and upper right corner, `x` and `y` of each | The part of the old picture between these corners, stretched the same way |
+
+`resample` and `fillcolor` are those of `rotate`, and places count from the corner of the picture, as
+there. The formula leads from the new picture back to the old one, so `(1, 0, 5, 0, 1, 0)` moves the
+picture 5 pixels to the left. To write down where the picture goes instead, to join steps, to
+straighten a page from its corners, or to shrink with every pixel weighed, use
+[`images.transforms`](image-transforms.md). It has a `Transform` of its own, a struct, so a program
+that needs both writes `from images import Transform as Method`.
+
+```python
+from images import Image, Resampling, Transform
+
+
+def main() -> Raises[None, ValueError]:
+    pixels: Array[u8, 2] = Array.zeros((60, 80), u8)
+    pixels[20:40, 30:50] = u8(200)
+    picture = Image.fromarray(pixels)
+    shear = (1.0, 0.5, -15.0, 0.0, 1.0, 0.0)
+    sheared = picture.transform(picture.size, Transform.AFFINE, shear, Resampling.BICUBIC)
+    print(sheared.getbbox())
+    part = picture.transform((100, 100), Transform.EXTENT, (30, 20, 50, 40))
+    print(part.size, part.getextrema())
+```
+
+It prints:
+
+```text
+(25, 20, 55, 40)
+(100, 100) [(200, 200)]
+```
 
 ```python
 from images import Image, Resampling, Transpose
@@ -658,6 +695,10 @@ writes on it:
 - `image.rectangle(box, fill, outline, width)` takes the left, upper, right and lower edge. Unlike
   in `crop`, all four are part of the shape. `fill` colours the whole and `outline` a border
   `width` pixels wide. With neither, the border is white.
+- `image.rounded_rectangle(box, radius, fill, outline, width, corners=...)` draws the same with round
+  corners, each a quarter of a circle of `radius` pixels, or of half the shorter side when that is
+  less. `corners=(True, True, False, False)` rounds only the upper two: they are named from the
+  upper left one clockwise.
 - `image.ellipse(box, fill, outline, width)` draws the ellipse that touches the four edges, a
   circle when the box is square. It is at most 46340 pixels wide and high.
 - `image.arc(box, start, end, fill, width)` draws a part of the outline of that ellipse, from one
@@ -924,19 +965,20 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   `putpixel` takes a list, a tuple or a number. `getextrema` and `getcolors` give lists likewise,
   for grey too, and `getcolors` puts the most frequent colour first, where Pillow promises no order.
 - **A clear `fillcolor` of `rotate` is what was asked for.** Pillow changes its colours when it is
-  neither opaque nor turned with `NEAREST`.
+  neither opaque nor turned with `NEAREST`. The one of `transform` is the same.
+- **`rounded_rectangle` draws every shape.** Pillow raises an error when some corners are straight and
+  the round ones fill a side.
 - **There is no `show`.** Save the picture and open the file in a viewer.
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
 has no `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
 `reducing_gap=None`, which can differ by a few steps from what `thumbnail` gives there without it;
-`reduce` has no `box`; there is no `transform`, for which
-[`images.transforms`](image-transforms.md#coming-from-pillow) has another form; `getchannel` takes a
-channel's name, not its number; `point` takes a function, not a table; `format` stays with the
-picture that `open` gives, and the ones made from it have `None`, as in Pillow; pixels come from
-`image.to_array(u8)` rather than `numpy.asarray(image)`; a transparent colour becomes an alpha
-channel, where Pillow puts it in `image.info`; and `fromarray` raises `ValueError`, not `TypeError`,
-for too many channels.
+`reduce` has no `box`; `transform` has no `Transform.MESH`, so each part of a mesh is a call with
+`QUAD` and a `paste`; `getchannel` takes a channel's name, not its number; `point` takes a function,
+not a table; `format` stays with the picture that `open` gives, and the ones made from it have
+`None`, as in Pillow; pixels come from `image.to_array(u8)` rather than `numpy.asarray(image)`; a
+transparent colour becomes an alpha channel, where Pillow puts it in `image.info`; and `fromarray`
+raises `ValueError`, not `TypeError`, for too many channels.
 
 ## How it is checked
 

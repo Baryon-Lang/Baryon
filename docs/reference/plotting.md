@@ -13,8 +13,8 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | --- | --- |
 | `colors`, `css_colors`, `cm`, `cm_linear` | Read color names; hold the CSS names; hold the colormaps, and those that run evenly between a few colors |
 | `axes_base`, `artist`, `contour`, `transforms` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; find the ranges an axes shows |
-| `axes_marks`, `aspect` | Hold the methods that draw steps, bands and lines; widen a range so units have one length |
-| `axes_fields`, `mesh`, `quiver`, `axes_extras` | Hold the methods that draw values over a plane; lay out a mesh's cells; work out arrows; list what only some programs draw |
+| `axes_marks`, `axes_bars`, `bars`, `aspect` | Hold the methods that draw steps, bands and lines, and bars and stems; draw bars that start anywhere; widen a range so units have one length |
+| `axes_fields`, `axes_contours`, `contour_labels`, `insets`, `mesh`, `quiver`, `axes_extras` | Hold the methods that draw values over a plane, and contour lines; place the labels on those; frame what an inset shows; lay out a mesh's cells; work out arrows; list what only some programs draw |
 | `figure`, `figure_links`, `axes_draw`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
@@ -76,7 +76,7 @@ A matplotlib script changes in two places:
 | `ax.plot(t, x, lw=2, c="r", ls=":", ms=3)`, `ax.scatter(x, y, c="r")` | `linewidth=2`, `color="r"`, `linestyle=":"`, `markersize=3` | Each argument has one name; `scatter`'s `c` is an array of values |
 | `ax.hist(x, facecolor="g")`, `ax.axis([0, 6, 0, 20])` | `color="g"`; `ax.axis((0, 6, 0, 20))` | One name again; four limits are a tuple |
 | `arrowprops=dict(...)` in `ax.annotate`, `bbox=dict(...)` | `arrowprops=plt.FancyArrowPatch(...)`, `bbox=plt.FancyBboxPatch(...)` | The keys are [arguments](plot-annotations.md), so a wrong one is a compile error |
-| `ax.text(1, 2, r"$\mu=115$")` | `ax.text(1, 2, "µ=115")` | Mathtext is not read; Greek letters are written as themselves |
+| `ax.set_xlabel(r"$\lambda$ [$\mu$m]")` | The same | [Formulas](plot-formulas.md) are laid out as matplotlib lays them; `\mathbf` and a few others raise |
 | `ax.errorbar(x, y, yerr=None)`, `ax.errorbar(x, y, xerr=0.1)` | leave `yerr` out; `ax.errorbar(x, y, 0.0, 0.1)` | An array argument that may be absent is an empty array by default |
 | `ax.imshow(z, cmap=ListedColormap(table))` | `ax.imshow(z, cmap=table)` | The table of colors is the colormap |
 | `ax.imshow(z, norm=LogNorm(1, 1000))` | `ax.imshow(z, norm="log", vmin=1, vmax=1000)` | matplotlib takes this form too |
@@ -100,6 +100,7 @@ moved script is never drawn wrong in silence.
 | `ax.scatter(x, y, c=values, cmap="viridis", vmin=None, vmax=None, *, norm="log", ...)` | Colors each marker [by its value](#markers-colored-by-a-value) | `Axes.scatter`, with an array as `c` |
 | `ax.scatter(x, y, s=areas, edgecolors="k", linewidths=None, facecolors="", ...)` | Gives each marker [its own size](#sizes-and-edges), and all of them an edge of one color | `Axes.scatter` |
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0, *, edgecolor="", linewidth=1.0)` | Draws a bar from 0 to `height[i]` centred on each `x[i]`, with an edge when `edgecolor` is given; `x` may be names, a list or a column of `str`, each written under its bar | `Axes.bar` |
+| `ax.barh(y, width, ...)`, `ax.bar(x, height, ..., bottom=...)`, `ax.stem(x, y, ...)` | Draws [level bars, bars on top of others and stems](plot-bars.md) | The same names |
 | `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
@@ -108,7 +109,7 @@ moved script is never drawn wrong in silence.
 | `ax.axvline(x=0.0, ymin=0.0, ymax=1.0, ...)` | Draws a line up the axes at `x`, from `ymin` to `ymax` of its height | `Axes.axvline` |
 | `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="")` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out; `y2` may be a number | `Axes.fill_between` |
 | `ax.step(x, y, ...)`, `ax.axvspan(xmin, xmax, ...)`, `ax.axhspan(ymin, ymax, ...)`, `ax.hlines(y, xmin, xmax, ...)`, `ax.vlines(x, ymin, ymax, ...)` | Draws [steps, bands and lines](plot-layout.md#steps-bands-and-lines) between two ends | The same names |
-| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1, and `"\n"` starts a new line; `rotation=90` turns it to read upwards, and `bbox` puts it [in a box](plot-annotations.md#boxes) | `Axes.text` |
+| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1, and `"\n"` starts a new line; `rotation` turns it by degrees anticlockwise, and `bbox` puts it [in a box](plot-annotations.md#boxes) | `Axes.text` |
 | `ax.annotate(text, xy, xytext, arrowprops=plt.FancyArrowPatch("->"))` | Writes `text` at `xytext` with an [arrow](plot-annotations.md) to the point `xy` | `Axes.annotate` |
 | `ax.add_patch(p)` | Draws the [patch](#patches) `p` in data coordinates | `Axes.add_patch` |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws the lines where the `Array[f64, 2]` `Z` crosses each level | `Axes.contour(x, y, Z, ...)` |
@@ -489,7 +490,7 @@ def main() -> Raises[None, OSError | ValueError]:
 
 [Plotting values over a plane](plot-fields.md) has the other forms, 2-D `X` and `Y`, `Z` alone and
 a number of levels, the colorbar of `contourf`, colored cells with `pcolormesh` and arrows with
-`quiver`. Contour labels (`clabel`) and `extend` are not offered.
+`quiver`, the level written on each line with `clabel`, and bands past the last level.
 A file holds one path a level: about 15 bytes a point of a line, and up to 60 a cell a filled
 band covers in part; whole cells in a row are merged into one rectangle.
 
@@ -503,6 +504,11 @@ coordinates, as `matplotlib.patches` does, and `ax.add_patch` draws them.
 
 `ax.twiny(top)` puts a second x axis along the top of a plot and `ax.twinx(right)` a second y axis
 along its right edge. [Second axes](plot-second-axes.md) covers them.
+
+### Insets
+
+`ax.inset_axes([0.6, 0.6, 0.35, 0.35], inset)` draws the axes `inset` in a box inside `ax`.
+[Insets](plot-layout.md#insets) covers them.
 
 ### Grids of plots
 

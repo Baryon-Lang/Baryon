@@ -28,8 +28,8 @@ const METHODS: &str = "`split`, `rsplit`, `splitlines`, `partition`, `rpartition
                        `startswith`, `endswith`, `find`, `rfind`, `index`, `rindex`, `count`, \
                        `replace`, `lower`, `upper`, `title`, `capitalize`, `swapcase`, \
                        `ljust`, `rjust`, `center`, `zfill`, `isalpha`, `isalnum`, `isdigit`, \
-                       `isdecimal`, `isnumeric`, `isspace`, `islower`, `isupper`, `encode` \
-                       and `copy`";
+                       `isdecimal`, `isnumeric`, `isspace`, `islower`, `isupper`, `istitle`, \
+                       `isascii`, `isprintable`, `expandtabs`, `translate`, `encode` and `copy`";
 
 impl<'db> Body<'db> {
     /// The call `text.name(arguments)` on a `str`, `function` being `text.name` and `receiver`
@@ -42,6 +42,9 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Type<'db> {
+        if let Some(result) = self.library_text_method(node, receiver, name, arguments) {
+            return result;
+        }
         let text = receiver.ty;
         let given = arguments.positional.len() + arguments.keywords.len();
         let int = Type::new(

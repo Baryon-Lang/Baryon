@@ -43,14 +43,17 @@ mod calls;
 mod captures;
 mod cell_rows;
 mod choice_advice;
+mod class_conversions;
 mod class_functions;
 mod class_hints;
 mod class_items;
 mod class_loops;
+mod class_overloads;
 mod class_patterns;
 mod class_values;
 mod clock;
 mod collections;
+mod column_maps;
 mod column_spread;
 mod column_walks;
 mod column_weights;
@@ -58,6 +61,8 @@ mod comparable;
 mod complex;
 mod conditionals;
 mod csv_marks;
+mod date_parts;
+mod dates;
 mod default_calls;
 mod default_dicts;
 mod deletes;
@@ -93,6 +98,7 @@ mod float_bits;
 mod flow;
 mod formatted;
 mod frame_agg_forms;
+mod frame_bins;
 mod frame_building;
 mod frame_csv;
 mod frame_describe;
@@ -121,6 +127,7 @@ mod function_instances;
 mod function_notes;
 mod generators;
 mod generics;
+mod group_functions;
 mod h5by;
 mod h5by_membership;
 mod h5by_storage;
@@ -135,6 +142,7 @@ mod integrate;
 mod item_equality;
 mod iterable_lists;
 mod joining;
+mod json_values;
 mod kept_copies;
 mod keys;
 mod keyword_overloads;
@@ -211,6 +219,7 @@ mod slice_values;
 mod sort_keys;
 mod source_order;
 mod spread_calls;
+mod star_targets;
 mod start;
 mod statement_exclusive;
 mod statements;
@@ -225,7 +234,9 @@ mod table_files;
 mod text;
 mod text_arrays;
 mod text_columns;
+mod text_library;
 mod text_tables;
+mod tuple_joining;
 mod unbuilt_builtins;
 mod unchanging;
 mod unhandled;
@@ -385,6 +396,8 @@ struct Body<'db> {
     mistyped_captures: BTreeSet<NodeId>,
     /// The tuple displays read as lists: those `Array(...)` is given (the `arrays` module).
     listed_tuples: BTreeSet<NodeId>,
+    /// Each `x.dt` that a name follows, until its type is found (the `date_parts` module).
+    accessors: BTreeSet<NodeId>,
     /// The generator expressions whose value the program keeps: those `next` is given (the
     /// `generators` module). `sum`, `any` and `all` only read theirs.
     taken_generators: BTreeSet<NodeId>,

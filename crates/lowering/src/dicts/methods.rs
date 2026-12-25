@@ -184,21 +184,53 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// `d.update(other)`: sets each key of `other` in `d` to a copy of its value, in `other`'s
+    /// `d.update(other)` and `d |= other`: sets each key of `other` in `d` to a copy of its value, in `other`'s
     /// order, so a key already in `d` keeps its place and takes the new value, and a new key
     /// goes last, as in Python. `other` is borrowed; the checker rejects `d.update(d)`.
     ///
     /// Cost: one lookup per entry of `other`.
-    fn dict_update(&mut self, dict: NodeId, other: NodeId, node: NodeId) {
+    pub(crate) fn dict_update(&mut self, dict: NodeId, other: NodeId, node: NodeId) {
         let ty = self.ty(dict);
-        let Some((key, value)) = self.dict_types(ty, node) else {
-            return;
-        };
         let Some(target) = self.changed_place(dict) else {
             return;
         };
         let source = self.borrow(other);
-        self.each_entry(&source, node, &mut |builder, position| {
+        self.add_entries(&target, &source, ty, node);
+    }
+
+    /// `left | right` on two dicts, a new `dict`, into `place`: the entries of `left`, then those
+    /// of `right` as [`dict_update`](Self::dict_update) sets them.
+    ///
+    /// Cost: a copy of `left`, and one lookup per entry of `right`.
+    pub(crate) fn dicts_joined(
+        &mut self,
+        place: Place,
+        (left, right): (NodeId, NodeId),
+        node: NodeId,
+    ) {
+        let ty = self.ty(node);
+        let (left, right) = (self.borrow(left), self.borrow(right));
+        let made = self.built_copy_of(left, ty, node);
+        self.add_entries(&made, &right, ty, node);
+        self.assign(place, Rvalue::Use(Operand::Move(made)), node);
+    }
+
+    /// Sets each key of the `dict` at `source` in the one at `target`, both of type `ty`, to a copy
+    /// of its value. The two may be one `dict`, as in `d |= d`: every key is there already, so it
+    /// does not grow while it is gone over.
+    ///
+    /// Cost: one lookup per entry of `source`.
+    pub(super) fn add_entries(
+        &mut self,
+        target: &Place,
+        source: &Place,
+        ty: Type<'db>,
+        node: NodeId,
+    ) {
+        let Some((key, value)) = self.dict_types(ty, node) else {
+            return;
+        };
+        self.each_entry(source, node, &mut |builder, position| {
             let key_copy = builder.entry_copy(entry(source.clone(), position, 0), key, node);
             let owned = builder.temporary(key, node);
             builder.assign(
@@ -207,7 +239,7 @@ impl<'db> Builder<'db> {
                 node,
             );
             let value_copy = builder.entry_copy(entry(source.clone(), position, 1), value, node);
-            builder.set_entry(&target, owned, Operand::Move(value_copy), node);
+            builder.set_entry(target, owned, Operand::Move(value_copy), node);
             if builder.needs_drop(key) {
                 // The key moved into a new entry, or is dropped here when the entry was there.
                 builder.push(StatementKind::Drop(Place::from(owned)), node);

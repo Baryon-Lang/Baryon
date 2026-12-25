@@ -1,0 +1,125 @@
+"""The ticks of a map of the whole sky (roadmap 4.2.10.6): where the latitude crosses the ellipse
+around the map and the longitude the line across its middle, as AstroPy 8.0.3's `EllipticalFrame`
+marks them. Internal to `astrobaryon.visualization.wcsaxes`; the library file `oval` draws what
+this one finds. AstroPy's frame has a third line, upright through the middle, which it marks only
+when a program asks for it.
+"""
+
+from math import cos, isnan, pi, sin
+
+from astrobaryon_axes_ticks import Crossing, EDGE_POINTS, crossings
+from astrobaryon_wcs_wcs import WCS
+from oval import OvalTick
+
+# The step at which a coordinate's change is read, over the width shown: AstroPy's is two pixels
+# of the page, whose axes are 496 wide.
+STEP: Final = 0.004
+
+
+class FrameKind(Enum):
+    """The shapes a `WCSAxes` frame has, where AstroPy has a class for each."""
+
+    RECTANGLE = 0
+    ELLIPSE = 1
+
+
+def RectangularFrame() -> FrameKind:
+    """The rectangle of any plot, as AstroPy's `RectangularFrame`: a `WCSAxes`'s `frame_class`
+    unless told otherwise."""
+    return FrameKind.RECTANGLE
+
+
+def EllipticalFrame() -> FrameKind:
+    """The ellipse around a map of the whole sky, as AstroPy's `EllipticalFrame`. Pass it to
+    `WCSAxes` by its name, `frame_class=EllipticalFrame`, as AstroPy's class is passed."""
+    return FrameKind.ELLIPSE
+
+
+class Spine(Struct):
+    """A line that ticks stand on: the ellipse, or the line across its middle."""
+
+    x: Array[f64, 1]  # its points, in pixels
+    y: Array[f64, 1]  # its points
+    world: Array[f64, 1]  # the coordinate marked on it at each, in degrees
+
+
+def spine(
+    wcs: WCS, view: tuple[f64, f64, f64, f64], axis: int, longitude: bool,
+) -> Raises[Spine, ValueError]:
+    """The line coordinate `axis` is marked on around the pixels `view`: for a `longitude` the one
+    across, from the left, and else the ellipse, from its right end counterclockwise."""
+    x0, x1, y0, y1 = view
+    middle_x = 0.5 * (x1 + x0)
+    middle_y = 0.5 * (y1 + y0)
+    part = Array.linspace(0.0, 1.0, EDGE_POINTS)
+    x = Array.fill(EDGE_POINTS, middle_x)
+    y = Array.fill(EDGE_POINTS, middle_y)
+    for k in range(EDGE_POINTS):
+        if longitude:
+            x[k] = x0 + part[k] * (x1 - x0)
+        else:
+            turn = 2.0 * pi * part[k]
+            x[k] += (middle_x - x0) * cos(turn)
+            y[k] += (middle_y - y0) * sin(turn)
+    world = _coordinate(wcs, x, y, axis)
+    return Spine(x, y, world)
+
+
+def places(line: Spine, ticks: list[f64], longitude: bool) -> list[Crossing]:
+    """Where the coordinate takes each of the values `ticks` along `line`, `along` counting its
+    points."""
+    return crossings(Array.arange(float(EDGE_POINTS)), line.world, ticks, longitude)
+
+
+def oval_ticks(
+    wcs: WCS, view: tuple[f64, f64, f64, f64], line: Spine, axis: int, found: list[Crossing],
+    texts: list[str], longitude: bool,
+) -> Raises[list[OvalTick], ValueError]:
+    """The ticks `found` of coordinate `axis` along `line`, labelled `texts`."""
+    count = len(found)
+    x: Array[f64, 1] = Array.zeros(count)
+    y: Array[f64, 1] = Array.zeros(count)
+    along: list[tuple[f64, f64]] = []
+    for k in range(count):
+        i = min(int(found[k].along), EDGE_POINTS - 2)
+        part = found[k].along - float(i)
+        across = line.x[i + 1] - line.x[i]
+        up = line.y[i + 1] - line.y[i]
+        x[k] = line.x[i] + part * across
+        y[k] = line.y[i] + part * up
+        along.append((across, up))
+    x0, x1, _, _ = view
+    step = STEP * (x1 - x0)
+    right = _slopes(wcs, x, y, (step, 0.0), axis, longitude)
+    above = _slopes(wcs, x, y, (0.0, step), axis, longitude)
+    out: list[OvalTick] = []
+    for k in range(count):
+        across, up = along[k]
+        out.append(OvalTick(x[k], y[k], across, up, right[k], above[k], texts[k].copy()))
+    return out
+
+
+def _slopes(
+    wcs: WCS, x: Array[f64, 1], y: Array[f64, 1], step: tuple[f64, f64], axis: int,
+    longitude: bool,
+) -> Raises[Array[f64, 1], ValueError]:
+    """How much coordinate `axis` changes from each of the pixels `(x, y)` over a `step`, or from the
+    other side where a step leaves the sky, NaN where both do."""
+    here = _coordinate(wcs, x, y, axis)
+    there = _coordinate(wcs, x + step[0], y + step[1], axis)
+    back = _coordinate(wcs, x - step[0], y - step[1], axis)
+    out: Array[f64, 1] = Array.zeros(len(x))
+    for k in range(len(x)):
+        change = here[k] - back[k] if isnan(there[k]) else there[k] - here[k]
+        if longitude:
+            change = (change + 180.0) % 360.0 - 180.0
+        out[k] = change
+    return out
+
+
+def _coordinate(
+    wcs: WCS, x: Array[f64, 1], y: Array[f64, 1], axis: int,
+) -> Raises[Array[f64, 1], ValueError]:
+    """Coordinate `axis` at each of the pixels `(x, y)`."""
+    first, second = wcs.pixel_to_world_values(x, y)
+    return first if axis == 0 else second

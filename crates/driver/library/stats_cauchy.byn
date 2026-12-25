@@ -1,0 +1,276 @@
+"""The Cauchy distribution of the `stats` module, `scipy.stats.cauchy` (roadmap 3.23.10).
+
+The functions above the class are the standard distribution, with `loc` 0 and `scale` 1; the
+class shifts and scales them. An internal file: a program imports `cauchy` from `stats`.
+"""
+
+from math import atan2, inf, log, log1p, nan, pi, sqrt, tan
+from random import Generator
+
+from stats_densities import log_of, positive
+from stats_draws import open_uniforms
+
+
+@elementwise
+def _pdf(z: f64) -> f64:
+    """The standard density, `1 / (pi (1 + z**2))`."""
+    return 1.0 / (pi * (1.0 + z * z))
+
+
+@elementwise
+def _logpdf(z: f64) -> f64:
+    """The logarithm of the standard density, finite where `z**2` is too large for an `f64`."""
+    size = abs(z)
+    if size > 1.0e100:
+        return -log(pi) - 2.0 * log(size) if size < inf else -inf
+    return -log(pi) - log1p(z * z)
+
+
+@elementwise
+def _sf(z: f64) -> f64:
+    """The probability of a standard value above `z`, with all its digits far out too."""
+    return atan2(1.0, z) / pi
+
+
+@elementwise
+def _cdf(z: f64) -> f64:
+    """The probability of a standard value of at most `z`."""
+    return _sf(-z)
+
+
+@elementwise
+def _logsf(z: f64) -> f64:
+    """The logarithm of `_sf`."""
+    return log_of(_sf(z), _cdf(z))
+
+
+@elementwise
+def _logcdf(z: f64) -> f64:
+    """The logarithm of `_cdf`."""
+    return log_of(_cdf(z), _sf(z))
+
+
+@elementwise
+def _ppf(q: f64) -> f64:
+    """The standard value whose `_cdf` is `q`, `tan(pi (q - 1/2))`, taken from the nearer end so
+    that a `q` near 0 or 1 keeps its digits."""
+    if not (q >= 0.0 and q <= 1.0):
+        return nan
+
+    if q == 0.0 or q == 1.0:
+        return -inf if q == 0.0 else inf
+    if q < 0.25:
+        return -1.0 / tan(pi * q)
+    return 1.0 / tan(pi * (1.0 - q)) if q > 0.75 else tan(pi * (q - 0.5))
+
+
+@elementwise
+def _isf(q: f64) -> f64:
+    """The standard value whose `_sf` is `q`."""
+    return 0.0 - _ppf(q)
+
+
+class cauchy(Struct, Copy):
+    """The Cauchy distribution, a peak at `loc` with tails so heavy that it has no mean and no
+    variance: the shape of a spectral line broadened by the life of its state, which physics calls
+    the Lorentz profile.
+
+    `cauchy(loc, scale)` fixes the parameters, and its methods take what is left, `cauchy(loc,
+    scale).cdf(x)`. Each method can also be called on the class with the parameters after its own
+    argument, as in SciPy: `cauchy.cdf(x, loc, scale)`. A number gives a number and an array gives
+    an array, element by element. A parameter outside its range gives NaN.
+    """
+
+    loc: f64 = 0.0
+    """Where the peak is, the median."""
+    scale: f64 = 1.0
+    """Half the width of the peak at half its height, above 0."""
+
+    def pdf(self, x: f64) -> f64:
+        """The density at `x`, as `scipy.stats.cauchy.pdf`."""
+        return _pdf((x - self.loc) / positive(self.scale)) / self.scale
+
+    def pdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`pdf` of each element of `x`."""
+        return _pdf((x - self.loc) / positive(self.scale)) / self.scale
+
+    def pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`pdf` with the parameters given in the call: `cauchy.pdf(x, loc, scale)`."""
+        return _pdf((x - loc) / positive(scale)) / scale
+
+    def pdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`pdf` of each element of `x`, with the parameters given in the call."""
+        return _pdf((x - loc) / positive(scale)) / scale
+
+    def logpdf(self, x: f64) -> f64:
+        """The natural logarithm of the density at `x`, as `scipy.stats.cauchy.logpdf`."""
+        return _logpdf((x - self.loc) / positive(self.scale)) - log(self.scale)
+
+    def logpdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`."""
+        return _logpdf((x - self.loc) / positive(self.scale)) - log(self.scale)
+
+    def logpdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logpdf` with the parameters given in the call: `cauchy.logpdf(x, loc, scale)`."""
+        return _logpdf((x - loc) / positive(scale)) - log(scale)
+
+    def logpdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`, with the parameters given in the call."""
+        return _logpdf((x - loc) / positive(scale)) - log(scale)
+
+    def cdf(self, x: f64) -> f64:
+        """The probability of a value of at most `x`, as `scipy.stats.cauchy.cdf`."""
+        return _cdf((x - self.loc) / positive(self.scale))
+
+    def cdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`cdf` of each element of `x`."""
+        return _cdf((x - self.loc) / positive(self.scale))
+
+    def cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`cdf` with the parameters given in the call: `cauchy.cdf(x, loc, scale)`."""
+        return _cdf((x - loc) / positive(scale))
+
+    def cdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`cdf` of each element of `x`, with the parameters given in the call."""
+        return _cdf((x - loc) / positive(scale))
+
+    def logcdf(self, x: f64) -> f64:
+        """The logarithm of `cdf(x)`, as `scipy.stats.cauchy.logcdf`."""
+        return _logcdf((x - self.loc) / positive(self.scale))
+
+    def logcdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`."""
+        return _logcdf((x - self.loc) / positive(self.scale))
+
+    def logcdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logcdf` with the parameters given in the call: `cauchy.logcdf(x, loc, scale)`."""
+        return _logcdf((x - loc) / positive(scale))
+
+    def logcdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`, with the parameters given in the call."""
+        return _logcdf((x - loc) / positive(scale))
+
+    def sf(self, x: f64) -> f64:
+        """The probability of a value above `x`, exact where `1 - cdf(x)` has no digits left, as
+        `scipy.stats.cauchy.sf`."""
+        return _sf((x - self.loc) / positive(self.scale))
+
+    def sf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`sf` of each element of `x`."""
+        return _sf((x - self.loc) / positive(self.scale))
+
+    def sf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`sf` with the parameters given in the call: `cauchy.sf(x, loc, scale)`."""
+        return _sf((x - loc) / positive(scale))
+
+    def sf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`sf` of each element of `x`, with the parameters given in the call."""
+        return _sf((x - loc) / positive(scale))
+
+    def logsf(self, x: f64) -> f64:
+        """The logarithm of `sf(x)`, as `scipy.stats.cauchy.logsf`."""
+        return _logsf((x - self.loc) / positive(self.scale))
+
+    def logsf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logsf` of each element of `x`."""
+        return _logsf((x - self.loc) / positive(self.scale))
+
+    def logsf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logsf` with the parameters given in the call: `cauchy.logsf(x, loc, scale)`."""
+        return _logsf((x - loc) / positive(scale))
+
+    def logsf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logsf` of each element of `x`, with the parameters given in the call."""
+        return _logsf((x - loc) / positive(scale))
+
+    def ppf(self, q: f64) -> f64:
+        """The value whose `cdf` is `q`, as `scipy.stats.cauchy.ppf`."""
+        return self.loc + positive(self.scale) * _ppf(q)
+
+    def ppf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`ppf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _ppf(q)
+
+    def ppf(q: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`ppf` with the parameters given in the call: `cauchy.ppf(q, loc, scale)`."""
+        return loc + positive(scale) * _ppf(q)
+
+    def ppf(q: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`ppf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _ppf(q)
+
+    def isf(self, q: f64) -> f64:
+        """The value whose `sf` is `q`, as `scipy.stats.cauchy.isf`."""
+        return self.loc + positive(self.scale) * _isf(q)
+
+    def isf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`isf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _isf(q)
+
+    def isf(q: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`isf` with the parameters given in the call: `cauchy.isf(q, loc, scale)`."""
+        return loc + positive(scale) * _isf(q)
+
+    def isf(q: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`isf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _isf(q)
+
+    def mean(self) -> f64:
+        """The mean, as `scipy.stats.cauchy.mean`."""
+        return nan
+
+    def mean(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The mean with the parameters given in the call."""
+        return cauchy(loc, scale).mean()
+
+    def var(self) -> f64:
+        """The variance, as `scipy.stats.cauchy.var`."""
+        return nan
+
+    def var(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The variance with the parameters given in the call."""
+        return cauchy(loc, scale).var()
+
+    def std(self) -> f64:
+        """The standard deviation, as `scipy.stats.cauchy.std`."""
+        return sqrt(self.var())
+
+    def std(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The standard deviation with the parameters given in the call."""
+        return cauchy(loc, scale).std()
+
+    def median(self) -> f64:
+        """The median, as `scipy.stats.cauchy.median`."""
+        return self.ppf(0.5)
+
+    def median(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The median with the parameters given in the call."""
+        return cauchy(loc, scale).median()
+
+    def stats(self) -> tuple[f64, f64]:
+        """The mean and the variance, as `scipy.stats.cauchy.stats` gives by default."""
+        return (self.mean(), self.var())
+
+    def stats(loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """The mean and the variance with the parameters given in the call."""
+        return cauchy(loc, scale).stats()
+
+    def interval(self, confidence: f64) -> tuple[f64, f64]:
+        """The two ends of the range about the median that holds a value with probability
+        `confidence`, with the same chance on each side."""
+        return (self.ppf((1.0 - confidence) / 2.0), self.ppf((1.0 + confidence) / 2.0))
+
+    def interval(confidence: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """`interval` with the parameters given in the call."""
+        return cauchy(loc, scale).interval(confidence)
+
+    def rvs(self, size: int, random_state: InOut[Generator]) -> Array[f64, 1]:
+        """`size` values drawn at random: `ppf` of each number the generator `random_state` draws.
+        """
+        return self.ppf(open_uniforms(size, random_state))
+
+    def rvs(
+        loc: f64 = 0.0, scale: f64 = 1.0, *, size: int, random_state: InOut[Generator]
+    ) -> Array[f64, 1]:
+        """`rvs` with the parameters given in the call."""
+        return cauchy(loc, scale).rvs(size, random_state)

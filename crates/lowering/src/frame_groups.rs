@@ -381,6 +381,9 @@ impl<'db> Builder<'db> {
                 self.drop_later(ranks);
                 Place::from(ranks)
             }
+            1 | 2 if let Some(dated) = self.dated(column.element) => {
+                self.dated_ranks(values.clone(), dated, node)?
+            }
             1 | 2 => self.text_codes(values.clone(), node)?,
             5 => {
                 let count = vec![Place::from(groups.count)];
@@ -426,7 +429,8 @@ impl<'db> Builder<'db> {
 
     /// The place of the array `array`, whose elements are `from`, with its elements as `to`:
     /// `array` itself when the two are one type, and otherwise a new array, dropped when the
-    /// statement ends. Cost: one pass, and the new array.
+    /// statement ends. Dates and spans become the whole numbers that order them. Cost: one pass, and
+    /// the new array.
     pub(crate) fn converted(
         &mut self,
         array: Place,
@@ -436,6 +440,11 @@ impl<'db> Builder<'db> {
     ) -> Place {
         if from == to {
             return array;
+        }
+        if let Some(dated) = self.dated(from) {
+            return self
+                .dated_ranks(array.clone(), dated, node)
+                .unwrap_or(array);
         }
         let new = self.converted_new(&array, to, node);
         self.drop_later(new);

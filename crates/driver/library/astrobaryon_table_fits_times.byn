@@ -6,15 +6,19 @@ AstroPy writes a `Time` as two `f64`s in each row, whose sum is the Julian date,
 the card `TCTYPn`, so a time keeps every bit. A FITS file has no place for the format and the
 precision that a `Time` prints in, so those come back as `jd` and 3, as in AstroPy.
 
-`fits_time_kind` says from a table's header which columns hold times, `fits_times` makes one of what
+Other programs count times from a date that the header gives, as X-ray telescopes do: seconds in a
+column `TIME`, and the date in `MJDREFI` and `MJDREFF` (roadmap 4.2.6.25).
+
+`fits_time_kind` says from a table's header which columns hold times, and `fits_counted_kind` how a
+column counts that a program reads as times. `fits_times` makes one of what
 `<std>/frame_fits_columns.byn` read, and `fits_put_times` gives one as `<std>/frame_fits_write.byn`
 writes it. The compiler calls the last two.
 """
 
-from astrobaryon.time import Time
+from astrobaryon.time import Time, TimeDelta
 from frame_fits import card_plain, card_text, card_value, column_form
 from frame_fits_columns import FitsRead, fits_at, fits_code
-from math import isnan
+from math import isnan, nan
 
 
 def _scale(cards: list[str], number: int) -> str:
@@ -22,11 +26,21 @@ def _scale(cards: list[str], number: int) -> str:
     say that the column holds times. `TCTYPn` names the scale, or is `TIME` for the table's own,
     `TIMESYS`. A column with a reference position, or counted in days, has that scale too."""
     named = card_text(card_value(cards, f"TCTYP{number}"))
-    system = card_text(card_value(cards, "TIMESYS"))
     place = card_text(card_value(cards, f"TRPOS{number}"))
     days = card_text(card_value(cards, f"TCUNI{number}")) == "d"
     if named == "TIME" or (named == "" and (place != "" or days)):
-        named = "UTC" if system == "" else system
+        named = _system(cards)
+    return _scale_named(named)
+
+
+def _system(cards: list[str]) -> str:
+    """The table's own scale as `TIMESYS` names it, or UTC, the standard's default."""
+    system = card_text(card_value(cards, "TIMESYS"))
+    return "UTC" if system == "" else system
+
+
+def _scale_named(named: str) -> str:
+    """The scale that a FITS file calls `named`, in small letters; empty for one `Time` has not."""
     older = {"TDT": "tt", "ET": "tt", "GMT": "utc", "UT": "utc", "IAT": "tai"}
     if named in older:
         return older[named].copy()
@@ -80,6 +94,106 @@ def fits_time_kind(cards: list[str], number: int, kind: str) -> str:
         return ""
     format = _counted_from(cards)
     return "" if format == "" else f"{format} {scale} 3"
+
+
+def _number(cards: list[str], key: str) -> float:
+    """The number in the card `key`, 0 without one and NaN for a card that holds something else."""
+    field = card_value(cards, key)
+    if field == "":
+        return 0.0
+    try:
+        return float(card_plain(field).replace("D", "E"))
+    except ValueError:
+        return nan
+
+
+def _start(cards: list[str]) -> str:
+    """The date that a table's times count from, as a format and two numbers whose sum is the date,
+    `mjd 50814 0.000742870370370`, or a date as text, `fits 1998-01-01 0`; empty without one. The
+    FITS standard's order: `MJDREF` before `JDREF` before `DATEREF`, and the two parts of a number,
+    when both are there, before the whole."""
+    for key in ["MJDREF", "JDREF"]:
+        whole, fraction = card_value(cards, key + "I"), card_value(cards, key + "F")
+        single = card_value(cards, key)
+        if whole == "" and fraction == "" and single == "":
+            continue
+        form = "mjd" if key == "MJDREF" else "jd"
+        if single != "" and (whole == "" or fraction == ""):
+            first, second = _number(cards, key), 0.0
+        else:
+            first, second = _number(cards, key + "I"), _number(cards, key + "F")
+        return "" if isnan(first + second) else f"{form} {first} {second}"
+    date = card_text(card_value(cards, "DATEREF")).strip()
+    return "" if date == "" or " " in date else f"fits {date} 0"
+
+
+def fits_counted_kind(cards: list[str], number: int, kind: str) -> str:
+    """What `fits_times` needs to read column `number` of the table whose header is `cards`, of the
+    type `kind` as `Table` names it, as times that count from a date in the header: the format,
+    scale and precision, then the two numbers of that date, the length in seconds of the unit the
+    column counts in, and the seconds to add to each, `mjd tt 3 50814 0.0007428703 1 0`. Empty when
+    the header does not say from when, in which unit or in which scale the column counts, or says
+    that its times are at a place on Earth.
+
+    The column of an X-ray telescope's events has no card that says it holds times, so this is asked
+    only for a column that the program reads as a `Time`. The scale is then `TIMESYS`, or UTC, the
+    standard's default. `TIMEOFFS`, or in files older than the standard's fourth paper `TIMEZERO` or the
+    sum of `TIMEZERI` and `TIMEZERF`, is in the table's `TIMEUNIT`."""
+    start = _start(cards)
+    named = card_text(card_value(cards, f"TCTYP{number}"))
+    if start == "" or kind != "float64":
+        return ""
+    scale = _scale(cards, number) if named != "" else _scale_named(_system(cards))
+    place = card_text(card_value(cards, f"TRPOS{number}"))
+    if place == "":
+        place = card_text(card_value(cards, "TREFPOS"))
+    sited = card_value(cards, "OBSGEO-X") != "" or card_value(cards, "OBSGEO-L") != ""
+    scaled = card_value(cards, f"TSCAL{number}") != "" or card_value(cards, f"TZERO{number}") != ""
+    # A scale of its own for the column, which AstroPy overlooks.
+    step = f"TCDLT{number}"
+    scaled = scaled or (card_value(cards, step) != "" and _number(cards, step) != 1.0)
+    scaled = scaled or _number(cards, f"TCRVL{number}") != 0.0
+    if scale == "" or scale == "local" or scaled or (place == "TOPOCENTER" and sited):
+        return ""
+    seconds = {"s": 1, "min": 60, "h": 3600, "d": 86400}
+    general = card_text(card_value(cards, "TIMEUNIT")).strip()
+    unit = card_text(card_value(cards, f"TCUNI{number}")).strip()
+    if unit == "":
+        unit = card_text(card_value(cards, f"TUNIT{number}")).strip()
+    if unit == "":
+        # AstroPy counts days without a unit and the standard seconds, so neither is guessed.
+        unit = general.copy()
+    if general == "":
+        general = "s"
+    if card_value(cards, "TIMEOFFS") != "":
+        added = _number(cards, "TIMEOFFS")
+    elif card_value(cards, "TIMEZERO") != "":
+        added = _number(cards, "TIMEZERO")
+    else:
+        added = _number(cards, "TIMEZERI") + _number(cards, "TIMEZERF")
+    if unit not in seconds or general not in seconds or isnan(added):
+        return ""
+    parts = start.split(" ")
+    count = f"{seconds[unit]} {added * float(seconds[general])}"
+    return f"{parts[0]} {scale} 3 {parts[1]} {parts[2]} {count}"
+
+
+def _counted_times(
+    parts: list[str], counts: Array[f64, 1]
+) -> Raises[Time[Array[f64, 1]], ValueError]:
+    """The times of a column that holds the numbers `counts`, with `parts` what
+    `fits_counted_kind` gives. As in AstroPy, each is the date plus an interval, so a day of UTC
+    with a leap second is longer."""
+    if parts[0] == "fits":
+        start = Time(parts[3], format="fits", scale=parts[1])
+    else:
+        start = Time(float(parts[3]), float(parts[4]), format=parts[0], scale=parts[1])
+    added = float(parts[6])
+    if added != 0.0:
+        start = start + TimeDelta(added, format="sec")
+    if parts[5] == "86400":
+        return start + TimeDelta(counts, format="jd")
+    return start + TimeDelta(counts * float(parts[5]), format="sec")
 
 
 def fits_time_values(
@@ -136,8 +250,10 @@ def fits_times(
             raise ValueError(message)
     parts = kinds[column].split(" ")
     try:
-        if parts[0] == "fits":
+        if parts[0] == "fits" and len(parts) == 3:
             return Time(texts, format="fits", scale=parts[1], precision=int(parts[2]))
+        if len(parts) > 3:
+            return _counted_times(parts, first)
         return Time(first, second, format=parts[0], scale=parts[1])
     except ValueError as error:
         raise ValueError(f"{path}: column '{name}': {error.message}")

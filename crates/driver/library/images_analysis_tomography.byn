@@ -1,0 +1,244 @@
+"""Pictures from projections for the `images.analysis` module (roadmap 4.8.67): scikit-image
+0.26.0's `radon` and `iradon`, the steps of a CT scanner, by filtered back projection (Kak and
+Slaney, "Principles of Computerized Tomographic Imaging", IEEE Press, 1988, chapter 3).
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fft import fft, ifft
+from images_analysis_levels import check_room, checked_pixels, img_as_float
+from images_analysis_sampling import sampled
+from interpolate_cubic import CubicSpline
+from math import ceil, cos, floor, inf, nan, pi, sin, sqrt
+
+
+def _checked_angles(angles: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless there is an angle and all are finite."""
+    if len(angles) == 0:
+        raise ValueError("theta must have an angle")
+    for angle in angles:
+        if not abs(angle) < inf:
+            raise ValueError(f"the angles of theta must be finite, not {angle}")
+
+
+def _square(image: Array[f64, 2], circle: bool) -> Raises[Array[f64, 2], ValueError]:
+    """The part of a picture `radon` turns: with `circle` the square in its middle, and otherwise
+    the whole picture on a square of 0 so large that no turn takes a pixel out of it."""
+    rows, columns = image.shape
+    least = min(rows, columns)
+    if circle:
+        top, left = (rows - least + 1) // 2, (columns - least + 1) // 2
+        return image[top : top + least, left : left + least].copy()
+    side = int(ceil(sqrt(2.0) * f64(max(rows, columns))))
+    check_room(side, side, "the turned picture")
+    result: Array[f64, 2] = Array.zeros((side, side))
+    top, left = side // 2 - rows // 2, side // 2 - columns // 2
+    result[top : top + rows, left : left + columns] = image
+    return result
+
+
+def radon(
+    image: Array[f64, 2], theta: Array[f64, 1] | None = None, circle: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The projections of a picture, as a CT scanner measures them: column `k` holds the sums of
+    brightness along the lines that lie at `theta[k]` degrees, by default at each whole degree from
+    0 to 179. The picture turns about the pixel at half its rows and columns, which lands in the
+    middle row of the result. With `circle` only the square in the middle of the picture is used,
+    and what lies outside its circle should be 0; without it the result is large enough for the
+    whole picture. Raises `ValueError` for a picture without a pixel and for angles that are not
+    finite. Cost: four pixels read for each pixel and angle."""
+    checked_pixels(image.shape[0], image.shape[1])
+    angles = Array.arange(180).astype(f64) if theta is None else theta.copy()
+    _checked_angles(angles)
+    picture = _square(image, circle)
+    side = picture.shape[0]
+    middle = f64(side // 2)
+    check_room(len(angles), side, f"{len(angles)} projections")
+    result: Array[f64, 2] = Array.zeros((side, len(angles)))
+    for k in range(len(angles)):
+        turn = angles[k] * (pi / 180.0)
+        a, b = cos(turn), sin(turn)
+        way: Array[f64, 2] = Array([
+            [a, b, -middle * (a + b - 1.0)], [-b, a, -middle * (a - b - 1.0)], [0.0, 0.0, 1.0],
+        ])
+        turned = sampled(picture, way, (side, side), 1, "constant", 0.0)
+        for i in range(side):
+            for j in range(side):
+                result[j, k] += turned[i, j]
+    return result
+
+
+def radon(
+    image: Array[u8, 2], theta: Array[f64, 1] | None = None, circle: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return radon(img_as_float(image), theta, circle)
+
+
+def _filter(size: int, name: str | None) -> Raises[Array[f64, 1], ValueError]:
+    """What each frequency of a projection padded to `size`, an even number, is multiplied by."""
+    if name is None:
+        return Array.ones(size)
+    # The ramp made from its own transform leaves no bias (Kak and Slaney, equation 61).
+    ramp: Array[f64, 1] = Array.zeros(size)
+    ramp[0] = 0.25
+    for i in range(1, size, 2):
+        n = f64(min(i, size - i))
+        ramp[i] = -1.0 / (pi * n) ** 2.0
+    spectrum = fft(ramp)
+    result: Array[f64, 1] = Array.zeros(size)
+    for i in range(size):
+        # The place of this frequency when they are sorted from the lowest to the highest.
+        place = f64((i + size // 2) % size)
+        weight = 1.0
+        if name == "shepp-logan":
+            omega = pi * f64(i if i < size // 2 else i - size) / f64(size)
+            weight = 1.0 if i == 0 else sin(omega) / omega
+        elif name == "cosine":
+            weight = sin(place * (pi / f64(size)))
+        elif name == "hamming":
+            weight = 0.54 - 0.46 * cos(2.0 * pi * place / f64(size - 1))
+        elif name == "hann":
+            weight = 0.5 - 0.5 * cos(2.0 * pi * place / f64(size - 1))
+        elif name != "ramp":
+            raise ValueError(f"Unknown filter: {name}")
+        result[i] = 2.0 * spectrum[i].real * weight
+    return result
+
+
+def _filtered(
+    radon_image: Array[f64, 2], before: int, side: int, filter_name: str | None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The projections of `radon_image`, one in each row now, with `before` zeros in front and
+    `side` numbers in all, each through the filter."""
+    size = 64
+    while size < 2 * side:
+        size *= 2
+    weights = _filter(size, filter_name)
+    result: Array[f64, 2] = Array.zeros((radon_image.shape[1], side))
+    for k in range(radon_image.shape[1]):
+        line: Array[f64, 1] = Array.zeros(size)
+        for i in range(radon_image.shape[0]):
+            line[before + i] = radon_image[i, k]
+        waves = fft(line)
+        for i in range(size):
+            waves[i] = waves[i] * weights[i]
+        back = ifft(waves)
+        for i in range(side):
+            result[k, i] = back[i].real
+    return result
+
+
+def _between(line: Array[f64, 1], place: f64, nearest: bool) -> f64:
+    """The number `place` steps from the middle of `line`, 0 outside it: that of the nearest
+    entry, the lower of two as near, or a blend of the two about it."""
+    middle = len(line) // 2
+    last = len(line) - 1
+    if not (place >= f64(-middle) and place <= f64(last - middle)):
+        return 0.0
+    if nearest:
+        below = int(floor(place))
+        return line[below + middle + (1 if place > f64(below) + 0.5 else 0)]
+    if last == 0:
+        return line[0]
+    low = min(int(floor(place)) + middle, last - 1)
+    return line[low] + (line[low + 1] - line[low]) * (place - f64(low - middle))
+
+
+def iradon(
+    radon_image: Array[f64, 2], theta: Array[f64, 1] | None = None,
+    output_size: int | None = None, filter_name: str | None = "ramp",
+    interpolation: str = "linear", circle: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The picture whose projections are the columns of `radon_image`, as `radon` gives them. Column
+    `k` was taken at `theta[k]` degrees, by default evenly spaced from 0 to below 180.
+
+    `filter_name` undoes the blur of laying projections over each other: `"ramp"`, or against noise
+    `"shepp-logan"`, `"cosine"`, `"hamming"` or `"hann"`, each softer; None leaves the blur in.
+    `interpolation` is `"linear"`, `"nearest"` or `"cubic"`. The picture has `output_size` rows and
+    columns, by default those of the picture `radon` was given. With `circle` it is 0 outside its
+    circle; give it as `radon` had it.
+
+    Raises `ValueError` for projections without a number, a `theta` that does not fit them, another
+    filter or interpolation and an `output_size` below 1. Cost: a Fourier transform for each angle,
+    and a step for each angle and pixel, the rows shared among the cores."""
+    checked_pixels(radon_image.shape[0], radon_image.shape[1])
+    count = radon_image.shape[1]
+    angles: Array[f64, 1] = Array.zeros(count)
+    if theta is None:
+        for k in range(count):
+            angles[k] = f64(k) * (180.0 / f64(count))
+    else:
+        if len(theta) != count:
+            raise ValueError(
+                "The given ``theta`` does not match the number of projections in ``radon_image``."
+            )
+        angles = theta.copy()
+    _checked_angles(angles)
+    if interpolation not in ["linear", "nearest", "cubic"]:
+        raise ValueError(f"Unknown interpolation: {interpolation}")
+    long = radon_image.shape[0]
+    side = int(ceil(sqrt(2.0) * f64(long))) if circle else long
+    size = long if circle else int(sqrt(f64(long) ** 2.0 / 2.0))
+    if output_size is not None:
+        size = output_size
+    if size < 1:
+        raise ValueError(f"output_size must be 1 or more, not {size}")
+    check_room(size, size, f"a picture of {size} by {size} pixels")
+    check_room(4 * side, count, f"{count} projections")
+    lines = _filtered(radon_image, side // 2 - long // 2 if circle else 0, side, filter_name)
+    if interpolation == "cubic":
+        return _laid_smooth(lines, angles, size, circle)
+    turns_down: Array[f64, 1] = Array.zeros(count)
+    turns_along: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        turns_down[k] = sin(angles[k] * (pi / 180.0))
+        turns_along[k] = cos(angles[k] * (pi / 180.0))
+    radius = size // 2
+    nearest = interpolation == "nearest"
+    result: Array[f64, 2] = Array.zeros((size, size))
+    for i in prange(size):
+        for j in range(size):
+            down, along = i - radius, j - radius
+            if circle and down * down + along * along > radius * radius:
+                continue
+            total = 0.0
+            for k in range(count):
+                place = f64(along) * turns_along[k] - f64(down) * turns_down[k]
+                total += _between(lines[k, :], place, nearest)
+            result[i, j] = total * pi / f64(2 * count)
+    return result
+
+
+def _laid_smooth(
+    lines: Array[f64, 2], angles: Array[f64, 1], size: int, circle: bool,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`iradon` with a cubic spline through each filtered projection, a row of `lines`. One that
+    holds NaN or infinity, which no spline goes through, makes NaN of every pixel it reaches."""
+    side = lines.shape[1]
+    if side < 4:
+        raise ValueError("cubic interpolation needs projections of at least 4 numbers")
+    radius = size // 2
+    places = Array.arange(side).astype(f64) - f64(side // 2)
+    result: Array[f64, 2] = Array.zeros((size, size))
+    for k in range(len(angles)):
+        line = lines[k, :].copy()
+        whole = True
+        for value in line:
+            whole = whole and abs(value) < inf
+        if not whole:
+            line = places.copy()
+        curve = CubicSpline(places, line)
+        turn = angles[k] * (pi / 180.0)
+        a, b = cos(turn), sin(turn)
+        for i in range(size):
+            for j in range(size):
+                down, along = i - radius, j - radius
+                if circle and down * down + along * along > radius * radius:
+                    continue
+                place = f64(along) * a - f64(down) * b
+                if place >= places[0] and place <= places[side - 1]:
+                    result[i, j] += curve(place) if whole else nan
+    return result * (pi / f64(2 * len(angles)))

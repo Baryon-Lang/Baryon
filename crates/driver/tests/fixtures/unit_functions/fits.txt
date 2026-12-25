@@ -1,0 +1,84 @@
+m
+km
+Angstrom
+um
+kpc
+AU
+lyr
+min
+h
+d
+none
+yr
+Myr
+MHz
+deg
+arcmin
+arcsec
+mas
+10**-6 arcsec
+sr
+g
+solMass
+solLum
+none
+J
+erg
+keV
+N
+Pa
+10**5 Pa
+mJy
+uJy
+K
+G
+T
+C
+Ohm
+count
+ph
+adu
+none
+pix
+beam
+mag
+none
+none
+none
+Ry
+barn
+none
+voxel
+bin
+10**-2
+none
+cm g s-2
+g cm-1 s-1
+cm2 s-1
+cm s-2
+kyr
+daN
+chan
+none
+R
+s-1
+none
+none
+
+erg s-1 cm-2
+erg Angstrom-1 s-1 cm-2
+km Mpc-1 s-1
+none
+m(1/2)
+Jy beam-1
+mas yr-1
+m2 kg s-2
+m3 kg-1 s-2
+Jy km s-1
+10**5 Pa s-1
+W Hz-1 m-2
+solMass yr-1
+ph s-1 cm-2
+pc(1/4)
+none
+mag arcsec-2

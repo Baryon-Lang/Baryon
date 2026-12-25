@@ -185,7 +185,12 @@ impl<'db> Lowerer<'db> {
         ) else {
             return Vec::new();
         };
-        let path = fields_file(module, self.tree.text(name, self.text));
+        self.written_functions(&fields_file(module, self.tree.text(name, self.text)))
+    }
+
+    /// The functions of the file named `path`, which the application wrote for a struct; empty
+    /// when it wrote none.
+    pub(crate) fn written_functions(&self, path: &str) -> Vec<Item<'db>> {
         let Some(&file) = self
             .package
             .files(self.db)

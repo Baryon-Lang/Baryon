@@ -466,7 +466,7 @@ x.vot: the table's rows are not well formed: line 1, column 82
 x.vot: the table's rows are not well formed: line 1, column 82
 x.vot: the table's rows are not well formed: line 2, column 9
 x.vot: the text of a cell cannot be read: reference to invalid character number
-x.vot: the file holds 2 tables, and `Table` reads one
+x.vot: the file holds 2 tables; choose one with `table_id=`: 0 to 1
 x.vot: the table has no column 'x'; it has no columns
 read []
 x.vot: the column 'x' has the datatype 'decimal'

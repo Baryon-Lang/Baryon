@@ -21,6 +21,7 @@ mod complex_arrays;
 mod contains;
 mod from_list;
 mod joining;
+mod numpy_forms;
 mod numpy_functions;
 mod numpy_methods;
 mod order;
@@ -88,17 +89,17 @@ impl<'db> Body<'db> {
             "concatenate" | "stack" | "vstack" | "hstack" | "column_stack" => {
                 return self.array_joined(node, name, arguments);
             }
-            "arange" | "linspace" | "logspace" | "diff" => {
+            "arange" | "linspace" | "logspace" => {
                 return self.array_library(node, "arrays", name, arguments);
             }
-            "indices" | "meshgrid" | "interp" => {
+            "indices" | "meshgrid" | "interp" | "geomspace" => {
                 return self.array_library(node, "arrays_grids", name, arguments);
             }
             "sort" | "flip" | "searchsorted" | "unique" => {
                 return self.array_ordered(node, name, arguments);
             }
             "where" => return self.array_where(node, arguments),
-            "unravel_index" => {
+            "unravel_index" | "ravel_multi_index" => {
                 return self.array_library(node, "arrays_positions", name, arguments);
             }
             _ => {}
@@ -329,6 +330,9 @@ impl<'db> Body<'db> {
             return Some(mask);
         }
         if let Some(array) = self.array_replace(node, base, name, arguments) {
+            return Some(array);
+        }
+        if let Some(array) = self.array_map(node, base, name, arguments) {
             return Some(array);
         }
         let nothing = Type::new(self.db, TypeKind::None);

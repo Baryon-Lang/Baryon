@@ -345,7 +345,7 @@ def text_shown(column: Array[str, 1]) -> str:
             words.append("...")
         else:
             words.append(_quoted(column[at]))
-    return _wrapped(words)
+    return wrapped(words)
 
 
 def text_optional_shown(values: Array[str, 1], bits: Array[u8, 1]) -> str:
@@ -364,10 +364,10 @@ def text_optional_shown(values: Array[str, 1], bits: Array[u8, 1]) -> str:
             words.append(_quoted(values[at]))
         else:
             words.append("None")
-    return _wrapped(words)
+    return wrapped(words)
 
 
-def _wrapped(words: list[str]) -> str:
+def wrapped(words: list[str]) -> str:
     """`words` with a space between two, the whole in brackets. A line holds at most 75
     characters and the next starts under the first word."""
     text = ""

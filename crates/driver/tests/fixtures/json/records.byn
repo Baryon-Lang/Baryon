@@ -1,0 +1,84 @@
+import json
+
+
+class Band(Struct, json.Record):
+    name: str
+    mag: float
+
+
+class Star(Struct, json.Record):
+    """A star of a catalog, with a field of every type JSON holds."""
+
+    name: str
+    ra: float
+    count: int = 3
+    small: u8 = 7
+    good: bool = True
+    period: float | None = None
+    bands: list[Band] = []
+    tags: dict[str, list[int]] = {}
+    notes: str | None = None
+    extra: json.Value | None = None
+
+    def faint(self) -> bool:
+        return all(band.mag > 6.0 for band in self.bands)
+
+
+VEGA: Final = """{"ra": 279.2, "name": "Vega", "other": [1, {"x": "}"}], "bands": [{"mag": 0, "name": "V"}],
+    "tags": {"a": [1, 2]}, "notes": null, "extra": {"x": [1]}}"""
+
+
+def told(text: str) -> None:
+    try:
+        print(json.loads(text, Star))
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    star = json.loads(VEGA, Star)
+    print(star, star.faint())
+    print(json.dumps(star))
+    print(json.dumps({"star": star, "bands": star.bands}, indent=1))
+    print(json.loads('[{"name": "V", "mag": 1}, {"mag": 2.5, "name": "B"}]', list[Band]))
+    print(json.loads('{"x": {"name": "V", "mag": 1}, "y\\n": {"mag": 2, "name": "B"}}', dict[str, Band]))
+    print(json.loads("[]", list[Band]), json.loads("{}", dict[str, Band]))
+    # Through a file, as a value and as structs.
+    with open("bands.json", "w") as file:
+        json.dump(star.bands, file)
+    with open("bands.json") as file:
+        print(json.load(file))
+    with open("bands.json") as file:
+        print(json.load(file, list[Band]))
+    with open("star.json", "w") as file:
+        json.dump(star, file)
+    with open("star.json") as file:
+        print(json.load(file, Star))
+    with open("bands.json", "w") as file:
+        json.dump({"V": star.bands[0]}, file)
+    with open("bands.json") as file:
+        print(json.load(file, dict[str, Band]))
+    with open("bands.json") as file:
+        try:
+            print(json.load(file, Star))
+        except ValueError as error:
+            print(error)
+    # What does not fit, with its place.
+    told('{"ra": 1, "name": "x", "name": "y", "period": 2, "n\\u0061me": "z"}')
+    told("[]")
+    told("{")
+    told('{"ra": 1}')
+    told('{"ra": 1, "name": 3}')
+    told('{"ra": null}')
+    told('{"bands": [{"mag": 3, "name": "V"}, {"mag": "x"}]}')
+    told('{"bands": [{"mag": 3}]}')
+    told('{"small": 256}')
+    told('{"count": 1.5}')
+    told('{"good": 1}')
+    told('{"tags": {"a b": [1, 2, tru]}}')
+    told('{"tags": {"a b": [1, 2, true]}}')
+    told('{"ra": 1, "name": "x"} x')
+    try:
+        print(json.loads('[{"name": "V", "mag": 1}, {"name": "B"}]', list[Band]))
+    except ValueError as error:
+        print(error)
