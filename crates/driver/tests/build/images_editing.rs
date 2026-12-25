@@ -66,6 +66,36 @@ back: (4, 6) (0, 0, 4, 6) True
 back: (6, 4) (0, 0, 6, 4) True
 True Picture *Paint 1 False
 again: (9, 8) 0,255,0 True
+nothing there: (0, 0, 0, 0) False
+moved: (1, 1, 6, 4) 128,128,128 255,0,0
+farther: (3, 2, 9, 4) 128,128,128 255,0,0
+not at all: (0, 0, 0, 0)
+one step: (1, 1, 9, 4) 255,0,0 128,128,128
+again: (1, 1, 9, 4) 128,128,128 255,0,0 True
+cut: (0, 1, 4, 3) 255,0,0 255,0,0
+gone: (0, 1, 2, 3) 128,128,128
+back: (1, 1, 4, 3) 128,128,128
+three steps: 255,0,0 255,0,0 True
+cut for good: 128,128,128 255,0,0
+a step of its own: 255,0,0 True
+the last try: 0,0,255
+one step: 128,128,128 False
+not after a redo: 0,0,255
+half selected: 188,0,188 188,0,188 True
+another layer: 0,0,255
+another selection: 188,0,188
+copied: (8, 6) (0, 0) False
+cut and pasted: Picture *Pasted Paint 1 255,0,0 True
+pulled: 0,0,0 255,0,0 255,0,0
+one step: Picture *Paint 1 0,0,0
+the other: 255,0,0 False
+half selected: [255   0   0 153]
+elsewhere: Picture Paint 1 *From the first 203,0,170 True
+in the middle: 203,0,170 255,0,0 255,0,0
+nothing there: None
+Picture Paint 1 *Dot 128,128,128 255,0,0 255,0,0
+255,255,255 255,0,0 128,128,128 True
+Picture *Paint 1 128,128,128 128,128,128 False
 0 images do not match
 1 images and selection do not match
 2 there is no layer 1: there are 1
@@ -82,12 +112,58 @@ missing file
 wrong: 0
 ";
 
+/// A layer's mask is made from a selection, painted, filtered, moved, turned, applied, taken away
+/// and saved, and every step of it is taken back. A half clear lowest layer shows black (#3429).
+#[test]
+fn an_editor_changes_masks() -> io::Result<()> {
+    let found = printed(
+        "images-editing-masks",
+        include_str!("../fixtures/images/editing_masks.byn"),
+        &[],
+    )?;
+    assert_eq!(found, MASKS);
+    Ok(())
+}
+
+/// What `editing_masks.byn` prints: the red of four places in a row, and whether the picture is
+/// what its layers make.
+const MASKS: &str = "\
+no mask: False 255 255 255 255 True
+still none: False 255 255 255 255 True
+from a selection: True 255 255 0 0 True
+painted: 0 255 0 255 True
+negative: 255 0 255 0 True [255, 255, 255, 255]
+half: 188 188 188 188 True [255, 0, 0, 255]
+hidden: 0 0 0 0 True
+back: True 255 255 0 0 True
+no mask: False True 255 255 255 255 True
+again: True 0 0 0 0 True
+applied: True (2, 0, 6, 6) 0 255 255 0 True
+taken away: (0, 0, 8, 6) 255 255 255 255 True
+selected: (2, 0, 6, 6)
+the mask copied: (4, 6) [255, 255, 255, 255]
+moved: 0 255 255 0 True
+and back over the edge: 255 255 0 0 True
+one back: False 0 255 255 0 True
+two back: 255 255 0 0 True
+copied: True 255 255 0 0 True
+mirrored: 0 0 255 255 True
+cut: 0 255 255 0 True
+larger: (16, 12) 0 0 250 255 True
+all back: (8, 6) 2 0 0 0 0 True
+half of the lowest: 188 188 188 188 True
+none of it on the left: 0 0 188 188 True
+opened: False True 0 255 0 0 True
+from its file: False True 0 255 0 0 True
+a group: True True 255 255 0 0 True
+";
+
 /// Each program of the page on editing prints what the page says.
 #[test]
 fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        5,
+        10,
     )
 }

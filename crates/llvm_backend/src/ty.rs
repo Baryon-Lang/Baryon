@@ -37,7 +37,7 @@ pub(crate) struct Types<'a, 'db> {
     /// What each struct or enum declares, with its type arguments substituted.
     pub(crate) declared: &'a dyn Fn(&Nominal<'db>) -> Declared<'db>,
     /// The name of each struct or enum and of its fields or members.
-    pub(crate) names: &'a dyn Fn(&Nominal<'db>) -> ClassNames,
+    pub(crate) names: &'a dyn Fn(&Nominal<'db>) -> ClassNames<'db>,
     /// The `__del__` of each struct whose class has one (decision 0063).
     pub(crate) destructor: &'a dyn Fn(&Nominal<'db>) -> Option<crate::Destructor<'db>>,
     /// The `copy` method of each struct whose class defines one, by its symbol.
@@ -114,6 +114,8 @@ impl<'db> Types<'_, 'db> {
                 Ok(crate::complex::structure(complex.part()))
             }
             TypeKind::Str => Ok(TEXT.to_owned()),
+            // Only the text of a struct has one, for the unit it writes (`ClassNames::written`).
+            TypeKind::Quantity { value, .. } => self.value(*value),
             TypeKind::None => Ok("{}".to_owned()),
             // A lambda is the variables it reads, as a tuple of them (the decision 0026 amendment
             // of 2026-12-23).
