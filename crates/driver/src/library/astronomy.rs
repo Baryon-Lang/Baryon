@@ -337,6 +337,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_isopixels",
     "photutils_isoresult",
     "photutils_isosample",
+    "photutils_isotext",
     "photutils_labels",
     "photutils_local",
     "photutils_markers",

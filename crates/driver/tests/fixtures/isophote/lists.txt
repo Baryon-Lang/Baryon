@@ -1,0 +1,35 @@
+<EllipseGeometry(x_center=20.0, y_center=20.5, sma=10.0, ellipticity=0.4, orientation=30.0 deg)>
+<photutils.isophote.EllipseGeometry>
+x_center: 20.0
+y_center: 20.5
+sma: 10.0
+ellipticity: 0.4
+orientation: 30.0 deg
+10.0 6.0 [[20.  20.5]]
+<EllipseSample(sma=8.0, x_center=20.5, y_center=20.5, ellipticity=0.2, orientation=0.0 deg, step=0.1, linear_growth=False, integration_mode='bilinear', sigma_clip=None)>
+<photutils.isophote.EllipseSample>
+sma: 8.0
+x_center: 20.5
+y_center: 20.5
+ellipticity: 0.2
+orientation: 0.0 deg
+step: 0.1
+linear_growth: False
+integration_mode: 'bilinear'
+sigma_clip: None
+2.5 3 3.0 0
+2.0 4
+<IsophoteList(n_isophotes=34, min_sma=0.0, max_sma=11.0)> <Isophote(sma=0.762777, intensity=858.329, ellipticity=0.40891, orientation=179.747 deg, x_center=19.9909, y_center=19.9982, stop_code=0)> <Isophote(sma=0.0, intensity=998.521, ellipticity=0.0, orientation=0.0 deg, x_center=19.9928, y_center=19.9987, stop_code=0)>
+<IsophoteList(n_isophotes=0)>
+3.186308 1.666286
+['sma', 'intensity', 'intensity_err', 'ellipticity', 'ellipticity_err', 'orientation', 'orientation_err', 'x_center', 'x_center_err', 'y_center', 'y_center_err', 'rms', 'pixel_stddev', 'gradient', 'gradient_err', 'gradient_rel_err', 'sector_area', 'n_data', 'n_discarded', 'n_iter', 'valid', 'stop_code', 'total_flux_ellipse', 'total_flux_circle', 'n_pixels_ellipse', 'n_pixels_circle', 'a3', 'b3', 'a4', 'b4', 'a3_err', 'b3_err', 'a4_err', 'b4_err']
+['sma', 'intensity', 'intensity_err', 'ellipticity', 'ellipticity_err', 'orientation', 'orientation_err', 'x_center', 'x_center_err', 'y_center', 'y_center_err', 'gradient', 'gradient_err', 'gradient_rel_err', 'n_data', 'n_discarded', 'n_iter', 'stop_code']
+model 74335.053928 True
+34 True nan nan 10 0.1
+again 74335.053928
+True 34 [0 4 4]
+253.601864 172.301668 6.992859
+nan 0
+linear 47.913348
+held 20.0 20.5 30.000000 0.274251
+near 19.981190 20.250709 0

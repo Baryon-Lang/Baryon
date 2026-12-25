@@ -7,6 +7,14 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- `photutils.isophote` has what Photutils 3.2.0 added: `sigma_clip=` in every fit and sample,
+  `max_center_shift=` to keep a neighbour's light from pulling the centres away,
+  `Ellipse.measure_isophotes` to measure a second band along the first one's ellipses, and
+  `make_model_image`, `from_table`, `properties`, `default_columns` and `to_aperture` of an
+  `IsophoteList` ([Isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.75).
+
 ### What may need a change in your program
 
 - **Left-out boxes of `Background2D` use every known box that ties.** Where known boxes are exactly
