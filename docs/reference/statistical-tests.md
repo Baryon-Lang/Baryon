@@ -83,7 +83,7 @@ holds NaN, gives NaN, as in SciPy.
 ## How close to SciPy
 
 The recorded tests agree with SciPy 1.18's to 1 part in 10^12, and the Kolmogorov-Smirnov p-values
-to 1 in 10^11. Three things differ:
+to 1 in 10^11. Four things differ:
 
 - `shapiro`'s p-value comes from a published fit that is good to a few digits. SciPy computes it in
   single precision and Baryon in double, so the two agree to about 6 digits or more. It is the
@@ -94,6 +94,9 @@ to 1 in 10^11. Three things differ:
   to the product of the two sizes.
 - Where the largest distance of `ks_2samp` is reached in several places, `statistic_location` is the
   first of them. SciPy's rounding picks one.
+- `fisher_exact` keeps its digits for large counts. For four counts of about a thousand million,
+  SciPy's p-value is right to 6 digits and Baryon's to 12. The time grows with the square root of
+  the counts: a table of thirty million in each place takes about 4 ms.
 
 ## Coming
 

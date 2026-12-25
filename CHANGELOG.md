@@ -1648,6 +1648,9 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   `expon`, `t`, `chi2`, `f`, `gamma`, `beta`, `lognorm`, `weibull_min`, `binom` and `poisson`, as
   `norm.cdf(1.96)`, `t.ppf(0.975, df=9)` or `norm(loc=178.0, scale=7.0).sf(190.0)`
   ([reference](docs/reference/probability-distributions.md), roadmap 3.23.1).
+- `stats.fisher_exact` of large counts leaves out the tables too unlikely to change the sum, so one
+  of thirty million in each place takes 4 ms
+  ([How close to SciPy](docs/reference/statistical-tests.md#how-close-to-scipy), roadmap 3.23.7).
 - The tests of `scipy.stats` in `stats`, with SciPy's names, arguments and results: `ttest_ind`,
   `f_oneway`, `linregress`, `pearsonr`, `spearmanr`, `mannwhitneyu`, `wilcoxon`, `ks_2samp`,
   `shapiro`, `chi2_contingency`, `describe` and 28 more
