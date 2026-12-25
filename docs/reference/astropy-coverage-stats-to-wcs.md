@@ -373,8 +373,8 @@ first part says what each status means and how the list is checked.
 | `RETURNS` | Not provided | Docstring templates AstroPy uses to write its own documentation |
 | `SingularMatrixError` | Coming | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
 | `Sip` | Mapped | [`Sip`](astrobaryon-wcs.md) |
-| `SlicedFITSWCS` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
-| `SlicedLowLevelWCS` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `SlicedFITSWCS` | Mapped | [`cube[0]` and `cube[:, y, x]`](astrobaryon-wcs.md#one-plane-or-one-spectrum) give a `WCS` |
+| `SlicedLowLevelWCS` | Mapped | [`cube[0, 10:50, 20:80]`](astrobaryon-wcs.md#one-plane-or-one-spectrum) gives a `WCS` |
 | `TWO_OR_MORE_ARGS` | Not provided | Docstring templates AstroPy uses to write its own documentation |
 | `Tabprm` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
 | `WCS` | Mapped | [`WCS`](astrobaryon-wcs.md) |
