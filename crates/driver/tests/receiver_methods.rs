@@ -264,3 +264,33 @@ error: `Image` defines `make` twice with the same parameter types
    = note: each definition of a method takes different parameter types, so the compiler can pick one by its arguments (decision 0086)"
     );
 }
+
+/// A class function whose first parameter is another generic struct is no method for one receiver
+/// type: that struct is an argument, which chooses among the definitions as any other does (issue
+/// #3407).
+#[test]
+fn a_class_function_may_take_another_generic_struct() {
+    let program = r"
+class Point[V](Struct, Copy):
+    x: V
+    y: V
+
+
+@default_types(f64)
+class Polar[V](Struct, Copy):
+    r: V
+
+    def of(point: Point[f64]) -> Polar[f64]:
+        return Polar(point.x + point.y)
+
+    def of(point: Point[int]) -> Polar[int]:
+        return Polar(point.x * point.y)
+
+
+def main():
+    real: Polar[f64] = Polar.of(Point(1.5, 2.0))
+    whole: Polar[int] = Polar.of(Point(3, 4))
+    print(real, whole)
+";
+    assert_eq!(check(program), "");
+}

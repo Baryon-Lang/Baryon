@@ -382,3 +382,16 @@ def main() -> None:
     );
     Ok(())
 }
+
+/// Positions written as texts and as numbers in a frame given as an object, one and many, a
+/// longitude beside a quantity, a motion beside one text, a list of positions and an FK4 frame at
+/// a time written as text, with what each refuses (roadmap 4.2.18.75).
+#[test]
+fn positions_are_written_every_way_the_guide_shows() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-ways",
+        include_str!("../fixtures/sky_guide/ways.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/ways.txt"));
+    Ok(())
+}

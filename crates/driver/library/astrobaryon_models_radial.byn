@@ -19,6 +19,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_points import at_grid, at_grid_2d, at_points, at_points_2d
 from astrobaryon_models_text import text_1d, text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -70,7 +71,10 @@ class AiryDisk2D(Struct, Fittable2DModel):
 
     def __call__(self, x: f64, y: f64) -> f64:
         """The disk at `(x, y)`."""
-        return _airy(x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.radius.value)
+        return _airy(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value,
+            self.radius.value / AIRY_ZERO_OVER_PI,
+        )
 
     def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
         """The disk at each point `(x[k], y[k])`."""
@@ -80,24 +84,20 @@ class AiryDisk2D(Struct, Fittable2DModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The disk at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _airy(
-                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
-                    self.radius.value,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _airy,
+            (
+                self.amplitude.value, self.x_0.value, self.y_0.value,
+                self.radius.value / AIRY_ZERO_OVER_PI,
+            ),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, radius: f64,
     ) -> Array[f64, 1]:
         """The disk of the parameters given, not the model's, at each point, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _airy(x[k], y[k], amplitude, x_0, y_0, radius)
-        return out
+        return at_points_2d(x, y, _airy, (amplitude, x_0, y_0, radius / AIRY_ZERO_OVER_PI))
 
     def __add__(self, other: Operand2D) -> CompoundModel2D:
         """The compound model `self + other`, as `AstroPy`'s."""
@@ -201,23 +201,14 @@ class Sersic1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The profile at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
         bn = _half_light(self.n.value)
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _sersic1d(
-                    x[i, j], self.amplitude.value, self.r_eff.value, self.n.value, bn
-                )
-        return out
+        return at_grid(x, _sersic1d, (self.amplitude.value, self.r_eff.value, self.n.value, bn))
 
     def evaluate(self, x: Array[f64, 1], amplitude: f64, r_eff: f64, n: f64) -> Array[f64, 1]:
         """The profile of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
         bn = _half_light(n)
-        for k in range(x.shape[0]):
-            out[k] = _sersic1d(x[k], amplitude, r_eff, n, bn)
-        return out
+        return at_points(x, _sersic1d, (amplitude, r_eff, n, bn))
 
     def __add__(self, other: Operand1D) -> CompoundModel1D:
         """The compound model `self + other`, as `AstroPy`'s."""
@@ -328,8 +319,8 @@ class Sersic2D(Struct, Fittable2DModel):
         along = cos(self.theta.value)
         across = sin(self.theta.value)
         return _sersic2d(
-            x, y, self.amplitude.value, self.r_eff.value, self.n.value, self.x_0.value,
-            self.y_0.value, self.ellip.value, bn, along, across,
+            x, y, self.amplitude.value, self.r_eff.value, 1.0 / self.n.value, self.x_0.value,
+            self.y_0.value, (1.0 - self.ellip.value) * self.r_eff.value, bn, along, across,
         )
 
     def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
@@ -341,17 +332,16 @@ class Sersic2D(Struct, Fittable2DModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The profile at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
         bn = _half_light(self.n.value)
         along = cos(self.theta.value)
         across = sin(self.theta.value)
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _sersic2d(
-                    x[i, j], y[i, j], self.amplitude.value, self.r_eff.value, self.n.value,
-                    self.x_0.value, self.y_0.value, self.ellip.value, bn, along, across,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _sersic2d,
+            (
+                self.amplitude.value, self.r_eff.value, 1.0 / self.n.value, self.x_0.value,
+                self.y_0.value, (1.0 - self.ellip.value) * self.r_eff.value, bn, along, across,
+            ),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, r_eff: f64, n: f64, x_0: f64,
@@ -359,25 +349,26 @@ class Sersic2D(Struct, Fittable2DModel):
     ) -> Array[f64, 1]:
         """The profile of the parameters given, not the model's, at each point, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
         bn = _half_light(n)
         along = cos(theta)
         across = sin(theta)
-        # Radii, powers and exponentials each in a loop of their own, which can be vectorized.
+        short = (1.0 - ellip) * r_eff
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        # Radii, powers and exponentials each in a loop of their own, eight at a time.
         if x.shape[0] < _MANY_POINTS:
             for k in range(x.shape[0]):
-                out[k] = _scaled_radius(x[k], y[k], r_eff, x_0, y_0, ellip, along, across)
+                out[k] = _scaled_radius(x[k], y[k], r_eff, x_0, y_0, short, along, across)
             for k in range(x.shape[0]):
                 out[k] = pow(out[k], 1.0 / n)
             for k in range(x.shape[0]):
-                out[k] = amplitude * exp(-bn * (out[k] - 1.0))
+                out[k] = _light_at(out[k], amplitude, bn)
             return out
         for k in prange(x.shape[0]):
-            out[k] = _scaled_radius(x[k], y[k], r_eff, x_0, y_0, ellip, along, across)
+            out[k] = _scaled_radius(x[k], y[k], r_eff, x_0, y_0, short, along, across)
         for k in prange(x.shape[0]):
             out[k] = pow(out[k], 1.0 / n)
         for k in prange(x.shape[0]):
-            out[k] = amplitude * exp(-bn * (out[k] - 1.0))
+            out[k] = _light_at(out[k], amplitude, bn)
         return out
 
     def __add__(self, other: Operand2D) -> CompoundModel2D:
@@ -443,12 +434,12 @@ class Sersic2D(Struct, Fittable2DModel):
 
 
 
-def _airy(x: f64, y: f64, amplitude: f64, x_0: f64, y_0: f64, radius: f64) -> f64:
+def _airy(x: f64, y: f64, amplitude: f64, x_0: f64, y_0: f64, unit: f64) -> f64:
     """`AstroPy`'s `amplitude * (2.0 * j1(rt) / rt)**2`, `rt = pi * r`, or `amplitude` at the
-    middle, where `r` is 0."""
+    middle, where `r` is 0; `unit` is `radius / AIRY_ZERO_OVER_PI`, found once per call."""
     dx = x - x_0
     dy = y - y_0
-    r = sqrt((dx * dx) + (dy * dy)) / (radius / AIRY_ZERO_OVER_PI)
+    r = sqrt((dx * dx) + (dy * dy)) / unit
     if not r > 0.0:
         return 1.0 * amplitude
     rt = pi * r
@@ -468,22 +459,29 @@ def _sersic1d(x: f64, amplitude: f64, r_eff: f64, n: f64, bn: f64) -> f64:
 
 
 def _sersic2d(
-    x: f64, y: f64, amplitude: f64, r_eff: f64, n: f64, x_0: f64, y_0: f64, ellip: f64, bn: f64,
-    along: f64, across: f64,
+    x: f64, y: f64, amplitude: f64, r_eff: f64, power: f64, x_0: f64, y_0: f64, short: f64,
+    bn: f64, along: f64, across: f64,
 ) -> f64:
-    """`AstroPy`'s `amplitude * exp(-bn * (z**(1 / n) - 1))`, `z` as `_scaled_radius` gives it."""
-    z = _scaled_radius(x, y, r_eff, x_0, y_0, ellip, along, across)
-    return amplitude * exp(-bn * (pow(z, 1.0 / n) - 1.0))
+    """`AstroPy`'s `amplitude * exp(-bn * (z**(1 / n) - 1))`, `z` as `_scaled_radius` gives it and
+    `power` for `1 / n`."""
+    z = _scaled_radius(x, y, r_eff, x_0, y_0, short, along, across)
+    return _light_at(pow(z, power), amplitude, bn)
+
+
+def _light_at(power: f64, amplitude: f64, bn: f64) -> f64:
+    """A Sersic profile's `amplitude * exp(-bn * (z**(1 / n) - 1))` from `power`, `z**(1 / n)`."""
+    return amplitude * exp(-bn * (power - 1.0))
 
 
 def _scaled_radius(
-    x: f64, y: f64, r_eff: f64, x_0: f64, y_0: f64, ellip: f64, along: f64, across: f64,
+    x: f64, y: f64, r_eff: f64, x_0: f64, y_0: f64, short: f64, along: f64, across: f64,
 ) -> f64:
     """The elliptical radius in units of `r_eff`, with `NumPy`'s `**2.0` a
-    product and `**0.5` a square root; `along` and `across` are the cosine and sine of `theta`,
-    found once per call as `bn` is."""
+    product and `**0.5` a square root. `short`, the half-light radius along the minor axis
+    `(1 - ellip) * r_eff`, and `along` and `across`, the cosine and sine of `theta`, are found once
+    per call as `bn` is."""
     dx = x - x_0
     dy = y - y_0
     major = abs(dx * along + dy * across) / r_eff
-    minor = abs(-dx * across + dy * along) / ((1.0 - ellip) * r_eff)
+    minor = abs(-dx * across + dy * along) / short
     return sqrt((major * major) + (minor * minor))

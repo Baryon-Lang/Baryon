@@ -1,0 +1,329 @@
+"""Internal file of the image library (roadmap 4.8.71): the layers of an `Editor` of
+`images.editing`, the picture they make, what is selected, and the steps so far. A program cannot
+import this file; it reaches all of this through its `Editor`, which adds what changes pixels.
+"""
+
+from images import Image, Transpose
+from images.layers import Layer
+from images.selections import Selection
+from images_editing_area import Area
+from images_editing_masks import copied_mask
+from images_editing_steps import (
+    Change, Look, Step, changed_layer, exchange, look_of, put_together, show_as, turn_back,
+)
+
+
+class Stack(Struct):
+    """Layers of one size, one of them chosen, that can go back to what they were."""
+
+    layers: list[Layer]  # the lowest first, each in mode "RGBA" and as large as the picture
+    flat: Array[u8, 3]  # the layers put together: rows, columns, and red, green and blue
+    shown: Array[u8, 3]  # the same with a dashed line around what is selected, for a window
+    chosen: int  # the layer that the methods change, counted from the lowest, 0
+    _area: Area  # what is selected
+    _done: list[Step]  # every step, the oldest first
+    _undone: list[Step]  # the steps taken back, the last one to make again first
+    is_on_mask: bool  # whether changes of pixels go to that layer's mask instead of its image
+    _is_moving: bool  # whether the newest step moved the chosen layer
+    _is_replaced: bool  # whether the newest step is of `replace`, and the selection is the same
+    _is_painting: bool  # whether the newest step is a stroke that still goes on
+    _is_settled: bool  # whether the next move or change of a look is a step of its own
+
+    def of(layers: Owned[list[Layer]], size: tuple[int, int]) -> Stack:
+        """`layers`, at least one, the highest chosen, and no step yet. The picture is black until
+        `_refresh_all`."""
+        columns, rows = size
+        chosen = len(layers) - 1
+        return Stack(
+            layers, Array.zeros((rows, columns, 3), dtype=u8),
+            Array.zeros((rows, columns, 3), dtype=u8), chosen, Area.everywhere(), [], [], False,
+            False, False, False, True,
+        )
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """The picture's width and height."""
+        return (self.flat.shape[1], self.flat.shape[0])
+
+    @property
+    def can_undo(self) -> bool:
+        """Whether there is a step to take back."""
+        return len(self._done) > 0
+
+    @property
+    def can_redo(self) -> bool:
+        """Whether there is a step to make again."""
+        return len(self._undone) > 0
+
+    def selection(self) -> Raises[Selection | None, ValueError]:
+        """What is selected, or `None` when nothing is and every change goes everywhere."""
+        return self._area.selection()
+
+    def select(self: InOut[Self], selection: Selection | None) -> Raises[None, ValueError]:
+        """Keeps what follows to `selection`. `None`, or one with no pixel at least half selected,
+        ends that. It is no step: `undo` leaves it as it is.
+
+        # Errors
+
+        `ValueError` when `selection` is not as large as the picture.
+        """
+        self._area = Area.of(selection, self.size)
+        self._is_replaced = False
+        columns, rows = self.size
+        self._area.show(self.flat, self.shown, (0, 0, columns, rows))
+
+    def choose(self: InOut[Self], layer: int) -> Raises[None, ValueError]:
+        """Chooses the layer that the other methods change, counted from the lowest, 0. A stroke
+        that goes on stays on its own layer.
+
+        # Errors
+
+        `ValueError` when there is no such layer.
+        """
+        if layer < 0 or layer >= len(self.layers):
+            raise ValueError(f"there is no layer {layer}: there are {len(self.layers)}")
+        if layer != self.chosen:
+            self._is_settled = True
+            self._is_moving = False
+            self.is_on_mask = False
+        self.chosen = layer
+
+    def look(self) -> Look:
+        """How the chosen layer shows."""
+        return look_of(self.layers[self.chosen])
+
+    def change_look(self: InOut[Self], look: Look) -> Raises[None, ValueError]:
+        """Makes the chosen layer show as `look` says. Calls that follow each other are one step,
+        as while a slider is pulled, until `settle` or another step.
+
+        # Errors
+
+        `ValueError` when the opacity is not from 0 to 1.
+        """
+        if not (look.opacity >= 0.0 and look.opacity <= 1.0):
+            raise ValueError(f"opacity is 0 to 1, not {look.opacity}")
+        chosen = self.chosen
+        if self._is_settled or self._is_moving:
+            self._record(Step(Change.LOOK, chosen, look_of(self.layers[chosen])))
+            self._is_settled = False
+        show_as(self.layers[chosen], look)
+        self._refresh_all()
+
+    def settle(self: InOut[Self]) -> None:
+        """Makes the next `change_look` or `move_layer` a step of its own. A window calls it at each
+        press."""
+        self._is_settled = True
+
+    def copy_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
+        """Puts a copy of the chosen layer above it, and chooses the copy."""
+        look = self.look()
+        copied = Layer(
+            self.layers[self.chosen].image, mask=copied_mask(self.layers[self.chosen]), name=name,
+            composite=self.layers[self.chosen].composite,
+        )
+        show_as(copied, look)
+        self._put_in(copied)
+
+    def remove_layer(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Takes the chosen layer out, and chooses the one below it.
+
+        # Errors
+
+        `ValueError` when it is the only one.
+        """
+        if len(self.layers) == 1:
+            raise ValueError("a picture has at least one layer")
+        step = Step(Change.REMOVE, self.chosen, self.look())
+        step.held.append(self.layers.pop(self.chosen))
+        self._record(step)
+        self.is_on_mask = False
+        self.chosen = max(self.chosen - 1, 0)
+        self._refresh_all()
+
+    def raise_layer(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Swaps the chosen layer with the one above it. It stays the chosen one.
+
+        # Errors
+
+        `ValueError` when it is the highest.
+        """
+        lower = self.chosen
+        if lower + 1 == len(self.layers):
+            raise ValueError("the highest layer has none above it")
+        self._swap(lower)
+        self.chosen = lower + 1
+
+    def lower_layer(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Swaps the chosen layer with the one below it. It stays the chosen one.
+
+        # Errors
+
+        `ValueError` when it is the lowest.
+        """
+        lower = self.chosen - 1
+        if lower < 0:
+            raise ValueError("the lowest layer has none below it")
+        self._swap(lower)
+        self.chosen = lower
+
+    def crop(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
+        """Cuts the picture to `box`, its left, top, right and bottom, as one step. A side beyond
+        the picture adds clear space there instead. This ends a selection, as `resize` and
+        `transpose` do. `selection.bounds()` is the box of what is selected.
+
+        # Errors
+
+        `ValueError` when no pixel is left.
+        """
+        left, top, right, bottom = box
+        if right <= left or bottom <= top:
+            raise ValueError("a picture has at least one pixel")
+        self._change_all(lambda image: image.crop(box))
+
+    def resize(self: InOut[Self], size: tuple[int, int]) -> Raises[None, ValueError]:
+        """Scales the picture to `size`, a width and a height, as `Image.resize` does, as one step.
+
+        # Errors
+
+        `ValueError` when a side is less than 1.
+        """
+        self._change_all(lambda image: image.resize(size))
+
+    def transpose(self: InOut[Self], method: Transpose) -> Raises[None, ValueError]:
+        """Turns the picture by quarters or mirrors it, as `Image.transpose` does, as one step."""
+        self._change_all(lambda image: image.transpose(method))
+
+    def add_mask(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Gives the chosen layer a mask, which hides what is not selected, or nothing when nothing
+        is selected. The methods that change pixels then change the mask, until `edit_mask(False)`:
+        white shows the layer, black or a clear colour hides it, and greys do in part. A mask that
+        was there goes. `select(mask())` selects what a mask shows."""
+        columns, rows = self.size
+        mask = self._area.within((0, 0, columns, rows))
+        if mask is None:
+            mask = Selection.from_array(Array.fill((rows, columns), f32(1.0)))
+        self._change_mask(mask)
+
+    def mask(self) -> Selection | None:
+        """A copy of the mask of the chosen layer, or `None` when it has none."""
+        return copied_mask(self.layers[self.chosen])
+
+    def edit_mask(self: InOut[Self], is_on_mask: bool = True) -> None:
+        """Makes the methods that change pixels change the mask of the chosen layer, or its image
+        again. It stays the image for a layer without a mask."""
+        has_mask = self.layers[self.chosen].mask is not None
+        if self.is_on_mask != (is_on_mask and has_mask):
+            self.is_on_mask = not self.is_on_mask
+            self._is_replaced = False
+
+    def undo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Takes the last step back, chooses the layer it was on, and gives the part it changed.
+        Without a step it does nothing."""
+        if len(self._done) == 0:
+            return (0, 0, 0, 0)
+        step = self._done.pop()
+        back, box = self._turn_back(step)
+        self._undone.append(back)
+        return box
+
+    def redo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Makes the step again that `undo` took back last, and gives the part it changed. A new
+        step forgets what was taken back."""
+        if len(self._undone) == 0:
+            return (0, 0, 0, 0)
+        step = self._undone.pop()
+        back, box = self._turn_back(step)
+        self._done.append(back)
+        return box
+
+    def _record(self: InOut[Self], step: Owned[Step]) -> None:
+        """Adds a step. What was taken back before it cannot be made again."""
+        self._done.append(step)
+        self._undone = []
+        self._is_moving = False
+        self._is_painting = False
+        self._is_replaced = False
+        self._is_settled = True
+
+    def _put_in(self: InOut[Self], layer: Owned[Layer]) -> Raises[None, ValueError]:
+        """Puts `layer` above the chosen one as a step, and chooses it."""
+        self.chosen += 1
+        self.is_on_mask = False
+        self._record(Step(Change.ADD, self.chosen, look_of(layer)))
+        self.layers.insert(self.chosen, layer)
+        # Even a clear layer shows when it is the lowest: the next one then has a layer to mix with.
+        self._refresh_all()
+
+    def _change_mask(self: InOut[Self], mask: Owned[Selection | None]) -> Raises[None, ValueError]:
+        """Gives the chosen layer another `mask`, or none, as a step."""
+        chosen = self.chosen
+        step = Step(Change.MASK, chosen, look_of(self.layers[chosen]))
+        step.mask = copied_mask(self.layers[chosen])
+        self._record(step)
+        self.is_on_mask = mask is not None
+        self.layers[chosen].mask = mask
+        self._refresh_all()
+
+    def _change_all(
+        self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]]
+    ) -> Raises[None, ValueError]:
+        """Does `change` to each layer and its mask, all to one size, as a step."""
+        layers: list[Layer] = []
+        for layer in self.layers:
+            layers.append(changed_layer(layer, change))
+        step = Step(Change.SIZE, self.chosen, self.look())
+        exchange(self.layers, layers)
+        self._fit()
+        step.held = layers
+        self._record(step)
+        self._refresh_all()
+
+    def _fit(self: InOut[Self]) -> None:
+        """Takes the size of the layers. Nothing is selected then, since what was selected had the
+        old shape."""
+        columns, rows = self.layers[0].image.size
+        self.flat = Array.zeros((rows, columns, 3), dtype=u8)
+        self.shown = Array.zeros((rows, columns, 3), dtype=u8)
+        self._area = Area.everywhere()
+
+    def _swap(self: InOut[Self], lower: int) -> Raises[None, ValueError]:
+        """Swaps the layer `lower` with the one above it as a step."""
+        self._record(Step(Change.RAISE, lower, look_of(self.layers[lower])))
+        above = self.layers.pop(lower + 1)
+        self.layers.insert(lower, above)
+        self._refresh_all()
+
+    def _turn_back(
+        self: InOut[Self], step: Owned[Step]
+    ) -> Raises[tuple[Step, tuple[int, int, int, int]], ValueError]:
+        """Takes `step` back. Gives the step that this was in turn, so that turning that one back
+        makes `step` again, and the part of the picture that changed. Chooses the step's layer."""
+        self._is_moving = False
+        self._is_painting = False
+        self._is_replaced = False
+        self._is_settled = True
+        is_resized = step.change == Change.SIZE
+        # The mask again when that is what the step changed, but not when the layer moved with it.
+        is_of_mask = step.change == Change.MASK or len(step.parts) > 0 and len(step.patches) == 0
+        self.chosen = step.layer
+        back, box = turn_back(self.layers, step)
+        self.chosen = min(self.chosen, len(self.layers) - 1)
+        self.is_on_mask = is_of_mask and self.layers[self.chosen].mask is not None
+        if is_resized:
+            self._fit()
+        if box[0] < box[2]:
+            self._refresh(box)
+        return (back, box)
+
+    def _refresh(
+        self: InOut[Self], box: tuple[int, int, int, int]
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Puts the layers together again in the part `box` of the picture, and gives `box`."""
+        put_together(self.flat, self.layers, box)
+        self._area.show(self.flat, self.shown, box)
+        return box
+
+    def _refresh_all(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Puts the whole picture together again, after more than a few pixels changed."""
+        columns, rows = self.size
+        self._refresh((0, 0, columns, rows))
