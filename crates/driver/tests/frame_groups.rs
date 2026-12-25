@@ -200,14 +200,14 @@ error: `agg` has no reduction `total`
    |
 12 |     k = trades.groupby("symbol").agg(n=("price", "total"))
    |                                                  ^^^^^^^ not a reduction
-   = note: it has `sum`, `min`, `max`, `first`, `last`, `count`, `mean`, `var`, `std`, `median`, `size`, `nunique`
+   = note: it has `sum`, `min`, `max`, `first`, `last`, `count`, `mean`, `var`, `std`, `median`, `size`, `nunique`, `prod`
 
 error: a reduction of `agg` is written as a string literal
   --> main.byn:13:50
    |
 13 |     l = trades.groupby("symbol").agg(n=("price", name))
    |                                                  ^^^^ not a string literal
-   = note: one of `sum`, `min`, `max`, `first`, `last`, `count`, `mean`, `var`, `std`, `median`, `size`, `nunique`
+   = note: one of `sum`, `min`, `max`, `first`, `last`, `count`, `mean`, `var`, `std`, `median`, `size`, `nunique`, `prod`
 
 error: `symbol` is a column the rows are grouped by
   --> main.byn:14:41
