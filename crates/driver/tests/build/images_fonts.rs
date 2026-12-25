@@ -93,7 +93,7 @@ fn the_text_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-text",
         include_str!("../../../../docs/reference/image-text.md"),
-        6,
+        7,
     )
 }
 
