@@ -75,6 +75,10 @@ How each is computed:
   left of Re z = 0.1, plus the multiple of 2πi that keeps the branch; and the recurrence
   elsewhere. On the real axis it is `gammaln`, with −π⌈−x⌉ i on the cut from above and its
   negative from below, by the sign of the zero, as SciPy gives.
+- **`beta`, `betaln` and `poch` below 0** use the reflection formula on the whole quotient of
+  gammas, not on each: what is left is `beta` or `poch` at arguments above 0 times sines of exact
+  arguments. The logarithms of Γ, a million each at −1e5, would cancel and take the digits with
+  them: SciPy's `beta(-5000.5, 5002.25)` is 7e-12 off.
 - **`betaln` and `poch` with large arguments** take the difference of two log-gamma values
   from Stirling's series directly, as a `log1p`, so `betaln(1.0, 1e300)` and `poch(1e10, 0.5)`
   keep their digits instead of subtracting two numbers near 700.
