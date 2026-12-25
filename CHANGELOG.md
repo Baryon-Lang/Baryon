@@ -57,6 +57,13 @@ each may carry new features as well as fixes.
 - `hdu=` of `Table.read` and `Table.info` chooses one table of a FITS file that has several, by
   number or by name ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.23).
 
+### Windows and controls, a preview
+
+- **The example photo editor keeps its layers**: a name that ends in `.xcf` saves them, for the
+  editor and for GIMP, and Open reads such a file. Each layer has an opacity and one of 33 blend
+  modes, layers can be deleted, raised and lowered, and every step can be undone and made again
+  ([reference](docs/reference/gui.md#a-small-photo-editor), roadmap 4.6.10.5).
+
 ### Added
 
 - **`shutil.copytree(..., ignore=...)` and `shutil.rmtree(path, ignore_errors=True)`**, as in

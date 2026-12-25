@@ -378,6 +378,7 @@ mod parameter_copies;
 mod partial_index;
 mod parts;
 mod paths;
+mod photo_editor;
 mod photutils;
 mod photutils_depth;
 mod photutils_epsf;
