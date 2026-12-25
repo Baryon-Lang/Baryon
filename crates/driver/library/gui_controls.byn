@@ -8,7 +8,7 @@ the shapes and letters `gui_canvas`'s, and the part of a large picture that show
 import math
 import window
 from gui_canvas import Box, Canvas, canvas, changed_rows
-from gui_input import Input, edited, first_letters, no_input
+from gui_input import Input, edited, first_letters, no_input, number_in, words_of
 from gui_view import View
 from window import Event, EventKind, Window, WindowError
 
@@ -24,7 +24,7 @@ _EDGE: Final = 0x9EA3AD  # around a text field or an empty check box
 _LINE: Final = 28.0  # how high a control is
 _GAP: Final = 8.0  # between controls, and between them and the window's edge
 _TEXT: Final = 14.0  # how high text is
-_TRACK: Final = 180.0  # how wide a slider and a text field are
+_TRACK: Final = 180.0  # how wide a slider, a text field and a spin box are
 
 
 class Role(Enum):
@@ -37,6 +37,7 @@ class Role(Enum):
     SLIDER = 4  # a number between two others
     TEXT_FIELD = 5  # a line of text to edit
     LIST = 6  # rows of text, one of them chosen
+    SPIN_BOX = 7  # a number to type or to change in steps
 
 
 class Control(Struct):
@@ -64,6 +65,9 @@ class Ui(Struct):
     _seen: dict[str, int]  # how many controls of each name this turn has had
     _scrolls: dict[str, f64]  # how many pixels each list box is scrolled down
     _cursor: int  # where in the focused text field the next character goes
+    _typed_in: str  # the spin box that has the keyboard, by name, or empty
+    _typed: str  # its text, which may be a number half typed
+    _typed_value: f64  # the number it gave last
     _left: f64  # where the next control starts
     _top: f64  # the top of this line
     _bottom: f64  # the bottom of this line's highest control
@@ -301,32 +305,76 @@ class Ui(Struct):
         box = self._place(named + _TRACK * scale, _LINE * scale)
         field = Box(box.x + named, box.y, _TRACK * scale, box.height)
         inside = Box(field.x + 8.0 * scale, field.y, field.width - 16.0 * scale, field.height)
-        letters = [letter.copy() for letter in value]
-        self._used(name, field)
-        now = value.copy()
-        start = inside.x  # where the text starts, left of the field when it is too long for it
-        focused = self._input.focus == name
-        if focused:
-            now, self._cursor = edited(letters, self._cursor, self._input.key, self._input.typed)
-            before = self._width(first_letters(now, self._cursor))
-            start = inside.x + min(inside.width - before, 0.0)
-            if self._input.pressed:
-                size = _TEXT * scale
-                self._cursor = self._canvas.letters_before(now, size, self._input.x - start)
-        self._outline(name, field)
-        self._canvas.rectangle(field, 4.0 * scale, _EDGE)
-        self._canvas.rectangle(_inset(field, scale), 3.0 * scale, _FIELD)
+        now = self._edited(name, field, value)
         self._write(label, box.x, box, _INK)
-        self._canvas.clip = inside
-        self._write(now, start, field, _INK)
-        self._canvas.clip_nothing()
-        if focused:
-            at = start + self._width(first_letters(now, self._cursor))
-            self._canvas.rectangle(Box(at, field.y + 6.0 * scale, scale, 16.0 * scale), 0.0, _INK)
         if self._fresh and now != value:
             self._again = True
-        self.controls.append(Control(label.copy(), now.copy(), box, Role.TEXT_FIELD, focused))
+        self.controls.append(
+            Control(label.copy(), now.copy(), box, Role.TEXT_FIELD, self._input.focus == name)
+        )
         return now
+
+    def spin_box(
+        self: InOut[Self], label: str, value: f64, low: f64, high: f64, step: f64 = 1.0,
+        key: str = ""
+    ) -> f64:
+        """A number from `low` to `high` to type, or to change by `step` with the buttons beside it
+        or the up and down arrow keys. Gives the number it has now, so the program writes
+        `width = ui.spin_box("Width", width, 0.0, 100.0, 0.5)`. What is typed counts at once, moved
+        into the range when it lies outside, and a text that is no number changes nothing. `key` is
+        as in `button`."""
+        scale = self.view.scale
+        name = self._name(Role.SPIN_BOX, label, key)
+        named = self._width(label) + 12.0 * scale
+        box = self._place(named + _TRACK * scale, _LINE * scale)
+        side = 28.0 * scale  # how wide a button is
+        gap = 4.0 * scale
+        field = Box(box.x + named, box.y, _TRACK * scale - 2.0 * (side + gap), box.height)
+        less = Box(field.x + field.width + gap, box.y, side, box.height)
+        more = Box(less.x + side + gap, box.y, side, box.height)
+        now = min(max(value, low), high)
+        turns = 0.0
+        for place, words, way in [(less, "-", -1.0), (more, "+", 1.0)]:
+            over = place.holds(self._input.x, self._input.y)
+            if over and self._input.pressed:
+                self._input.focus = name.copy()
+                turns += way
+            self._canvas.rectangle(place, 5.0 * scale, _HOVER if over else _FACE)
+            self._write(words, place.x + 0.5 * (side - self._width(words)), place, _INK)
+        if self._input.focus == name:
+            turns += 1.0 if self._input.key == "up" else 0.0
+            turns -= 1.0 if self._input.key == "down" else 0.0
+        text = words_of(now)
+        # A number half typed, such as "-" or "1.", stays as it is while the box has the keyboard.
+        if self._typed_in == name and self._typed_value == value and turns == 0.0:
+            text = self._typed.copy()
+        elif turns != 0.0:
+            # The number shown is the one meant, so that the last digits of steps do not add up.
+            now = number_in(words_of(now + turns * step), now, low, high)
+            text = words_of(now)
+            self._cursor = 1000000000  # after the text
+        typed = self._edited(name, field, text)
+        if typed != text:
+            now = number_in(typed, now, low, high)
+        self._write(label, box.x, box, _INK)
+        focused = self._input.focus == name
+        if focused:
+            self._typed_in = name.copy()
+            self._typed = typed.copy()
+            self._typed_value = now
+        elif self._typed_in == name:
+            self._typed_in = ""
+            self._again = True  # to show the number in place of what was typed
+        if self._fresh and now != value:
+            self._again = True
+        self.controls.append(Control(label.copy(), words_of(now), box, Role.SPIN_BOX, focused))
+        return now
+
+    def spin_box(
+        self: InOut[Self], label: str, value: int, low: int, high: int, step: int = 1, key: str = ""
+    ) -> int:
+        """The same for a whole number."""
+        return round(self.spin_box(label, float(value), float(low), float(high), float(step), key))
 
     def list_box(
         self: InOut[Self], label: str, rows: list[str], chosen: int, width: f64 = 0.0,
@@ -463,6 +511,34 @@ class Ui(Struct):
             self._again = True
         return used
 
+    def _edited(self: InOut[Self], name: str, field: Box, value: str) -> str:
+        """Draws the line of text `value` in `field`, with the cursor when the control `name` has
+        the keyboard, and gives the text after what was typed in this turn."""
+        scale = self.view.scale
+        inside = Box(field.x + 8.0 * scale, field.y, field.width - 16.0 * scale, field.height)
+        letters = [letter.copy() for letter in value]
+        self._used(name, field)
+        now = value.copy()
+        start = inside.x  # where the text starts, left of the field when it is too long for it
+        focused = self._input.focus == name
+        if focused:
+            now, self._cursor = edited(letters, self._cursor, self._input.key, self._input.typed)
+            before = self._width(first_letters(now, self._cursor))
+            start = inside.x + min(inside.width - before, 0.0)
+            if self._input.pressed:
+                size = _TEXT * scale
+                self._cursor = self._canvas.letters_before(now, size, self._input.x - start)
+        self._outline(name, field)
+        self._canvas.rectangle(field, 4.0 * scale, _EDGE)
+        self._canvas.rectangle(_inset(field, scale), 3.0 * scale, _FIELD)
+        self._canvas.clip = inside
+        self._write(now, start, field, _INK)
+        self._canvas.clip_nothing()
+        if focused:
+            at = start + self._width(first_letters(now, self._cursor))
+            self._canvas.rectangle(Box(at, field.y + 6.0 * scale, scale, 16.0 * scale), 0.0, _INK)
+        return now
+
     def _width(self, text: str) -> f64:
         """How many pixels wide `text` is in a control."""
         return self._canvas.text_width(text, _TEXT * self.view.scale)
@@ -504,6 +580,9 @@ def open_ui(title: str, width: int, height: int) -> Raises[Ui, WindowError]:
         _seen={},
         _scrolls={},
         _cursor=0,
+        _typed_in="",
+        _typed="",
+        _typed_value=0.0,
         _left=0.0,
         _top=0.0,
         _bottom=0.0,
