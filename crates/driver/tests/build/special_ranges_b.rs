@@ -153,9 +153,7 @@ fn incomplete_functions_and_distributions() -> io::Result<()> {
 }
 
 /// Elliptic integrals and functions at both ends of their stated ranges (roadmap 3.18.28): 8
-/// ULP of the value, 16 of the larger of the value and 1 for `ellipj`. An `ellipj` that takes its
-/// half periods off in plain `f64`s is 5e-9 off at u = 4e7 and right nowhere at 1e15; the
-/// Carlson rows from 1e-208 on gave 0, NaN or half their digits before the arguments were scaled.
+/// ULP of the value, 16 of the larger of the value and 1 for `ellipj`.
 #[test]
 fn elliptic() -> io::Result<()> {
     corners_hold(
@@ -200,6 +198,19 @@ fn elliptic() -> io::Result<()> {
             ),
             ("elliprj(1e-300, 1e300, 1.0, 1e-300)", 3.0, 1.8e-15),
             ("elliprj(1e300, 1e300, 1e300, 1e300)", 0.0, 0.0),
+        ],
+    )
+}
+
+/// Elliptic integrals and functions at the far ends that row 3.18.28 added, with the same
+/// tolerances. An `ellipj` that takes its half periods off in plain `f64`s is 5e-9 off at
+/// u = 4e7 and has no digit right at 1e15. The Carlson rows gave 0, NaN or half their digits
+/// before the arguments were scaled.
+#[test]
+fn elliptic_far_ends() -> io::Result<()> {
+    corners_hold(
+        "special-ranges-elliptic-far",
+        &[
             ("ellipkinc(1e15, 0.7)", 1_321_217_206_769_961.8, 1.8e-15),
             ("ellipeinc(1e15, 0.7)", 790_472_034_321_195.0, 1.8e-15),
             (

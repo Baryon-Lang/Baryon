@@ -78,14 +78,14 @@ pub(super) fn tolerance(name: &str, want: f64, first: f64) -> f64 {
         "beta" | "binom" | "comb" => 8.0 + 2.0 * want.abs().ln().abs(),
         "yn" | "loggamma_re" | "loggamma_im" => 32.0,
         _ if name.starts_with("cbessel_") || name.starts_with("wofz_") => 16.0,
-        "ellipj_sn" | "ellipj_cn" | "ellipj_dn" | "ellipj_ph" => 16.0,
         "lpmv" => 64.0,
         "eval_legendre" | "eval_chebyt" | "eval_chebyu" | "eval_hermite" | "eval_hermitenorm"
         | "eval_laguerre" | "eval_genlaguerre" | "eval_jacobi" | "eval_gegenbauer"
         | "sph_harm_y_re" | "sph_harm_y_im" => 8.0 * (first.abs() + 1.0),
         "j0" | "j1" | "jn" | "y0" | "y1" | "i0" | "i1" | "i0e" | "i1e" | "k0" | "k1" | "k0e"
         | "k1e" | "kn" | "exp1" | "expi" | "expn" | "si" | "ci" | "shi" | "chi" | "fresnel_s"
-        | "fresnel_c" | "zeta" | "zetac" | "hurwitz" | "spence" => 16.0,
+        | "fresnel_c" | "zeta" | "zetac" | "hurwitz" | "spence" | "ellipj_sn" | "ellipj_cn"
+        | "ellipj_dn" | "ellipj_ph" => 16.0,
         _ if name.starts_with("mathieu_mod") => 32.0,
         "pro_cv" | "obl_cv" | "pro_cv_seq" | "obl_cv_seq" => 64.0,
         _ if name.starts_with("pro_ang1") || name.starts_with("obl_ang1") => 16.0,
