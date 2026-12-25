@@ -1,10 +1,9 @@
 //! Photutils-Baryon's background estimation, `photutils.background` (roadmap 4.7.3), against the
-//! `Background2D` results Photutils 3.1.1 recorded in `tests/fixtures/background/`, and Photutils'
+//! `Background2D` results Photutils 3.2.0 recorded in `tests/fixtures/background/`, and Photutils'
 //! errors. Each box's statistics, the mesh filling, filtering and resampling take Photutils' steps
-//! in its order, so every value is Photutils' to the last bit, except where equally near boxes tie
-//! in the filling, which `background.byn` checks more loosely as each case's `ties` says; the
-//! spline filter under the resampling goes through `pow`, which Baryon rounds correctly on every
-//! platform.
+//! in its order, so every value is Photutils' to the last bit, or within 1e-14 where a box is
+//! filled from others that are equally near, which each case's `ties` says; the spline filter under
+//! the resampling goes through `pow`, which Baryon rounds correctly on every platform.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
