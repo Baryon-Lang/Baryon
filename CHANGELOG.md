@@ -127,6 +127,13 @@ each may carry new features as well as fixes.
   SciPy's `axis=` says whether a signal is a row or a column. `lfilter` takes a matrix of states as
   `zi=`, and `resample_poly` takes `cval=`
   ([reference](docs/reference/signal-filters.md#many-signals-at-once), roadmap 3.36.8).
+- Missing values and matrices in the statistics. The t-tests, `spearmanr`, `kendalltau`,
+  `linregress`, the tests for a normal sample and `describe`, `sem`, `zscore`, `skew`, `kurtosis`,
+  `iqr`, `mode` and their kin take SciPy's `nan_policy="omit"` and `"raise"`. The t-tests, `sem` and
+  `zscore` take a matrix and `axis=`. `gmean` and `hmean` take `weights=`, `moment` takes `center=`,
+  and `chi2_contingency` takes `lambda_=`, so `"log-likelihood"` is the G-test
+  ([reference](docs/reference/statistical-tests.md#missing-values-and-samples-in-a-matrix), roadmap
+  3.23.8).
 
 ### AstroBaryon
 

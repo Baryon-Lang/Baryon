@@ -1,0 +1,73 @@
+"""The geometric and the harmonic mean of the `stats` module, as `scipy.stats` has them (roadmap
+3.23.2 and 3.23.8). An internal file: a program imports from `stats`.
+"""
+
+from math import exp, inf, isnan, log, nan
+
+from stats_missing import check_axis, kept
+
+
+def gmean(
+    a: Array[f64, 1],
+    axis: int | None = 0,
+    *,
+    weights: Array[f64, 1] | None = None,
+    nan_policy: str = "propagate",
+) -> f64:
+    """The geometric mean of `a`, as `scipy.stats.gmean`: the `n`th root of the product of its `n`
+    values, computed from their logarithms. 0 where a value is 0 and NaN where one is negative.
+    `weights` counts each value as often as its weight says. Panics where there are not as many of
+    them, and for a `nan_policy` beside them."""
+    check_axis(axis)
+    if weights is not None:
+        _check_weights(a, weights, nan_policy)
+        logarithms = 0.0
+        for i in range(len(a)):
+            if isnan(a[i]) or a[i] < 0.0:
+                return nan
+            logarithms += weights[i] * (log(a[i]) if a[i] > 0.0 else -inf)
+        return exp(logarithms / weights.sum())
+    if nan_policy != "propagate":
+        return gmean(kept(a, nan_policy))
+    total = 0.0
+    for i in range(len(a)):
+        if isnan(a[i]) or a[i] < 0.0:
+            return nan
+        total += log(a[i]) if a[i] > 0.0 else -inf
+    return exp(total / f64(len(a)))
+
+
+def hmean(
+    a: Array[f64, 1],
+    axis: int | None = 0,
+    *,
+    weights: Array[f64, 1] | None = None,
+    nan_policy: str = "propagate",
+) -> f64:
+    """The harmonic mean of `a`, as `scipy.stats.hmean`: `n` over the sum of `1 / a`, the mean of
+    speeds over equal distances. 0 where a value is 0 and NaN where one is negative. `weights`
+    counts each value as often as its weight says, as for `gmean`: the distances, where they
+    differ."""
+    check_axis(axis)
+    if weights is not None:
+        _check_weights(a, weights, nan_policy)
+        inverses = 0.0
+        for i in range(len(a)):
+            if isnan(a[i]) or a[i] < 0.0:
+                return nan
+            inverses += weights[i] / a[i] if a[i] > 0.0 else inf
+        return weights.sum() / inverses
+    if nan_policy != "propagate":
+        return hmean(kept(a, nan_policy))
+    total = 0.0
+    for i in range(len(a)):
+        if isnan(a[i]) or a[i] < 0.0:
+            return nan
+        total += 1.0 / a[i] if a[i] > 0.0 else inf
+    return f64(len(a)) / total
+
+
+def _check_weights(a: Array[f64, 1], weights: Array[f64, 1], nan_policy: str):
+    """Panics unless `a` has a weight for each value, and none is to be left out."""
+    assert len(weights) == len(a), "`weights` must have as many values as `a`"
+    assert nan_policy == "propagate", "`weights` and a `nan_policy` cannot be used together"

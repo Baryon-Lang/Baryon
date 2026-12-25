@@ -49,7 +49,7 @@ nothing to find: no difference between the means, or no relation between the two
 | Do two series go together? | `pearsonr`, `spearmanr`, `kendalltau`, and `linregress` for the line itself |
 | Do the values follow this distribution? Do two samples share one? | `ks_1samp(x, cdf)`, `ks_2samp(a, b)` |
 | Is the sample normal? | `shapiro`, `normaltest`, `skewtest`, `kurtosistest`, `jarque_bera` |
-| Do the counts fit? Are the rows and columns of a table related? | `chisquare(f_obs, f_exp)`, `chi2_contingency(observed)`, `fisher_exact(table)` |
+| Do the counts fit? Are the rows and columns of a table related? | `chisquare(f_obs, f_exp)`, `chi2_contingency(observed)`, with `lambda_="log-likelihood"` the G-test, `fisher_exact(table)` |
 
 Most take `alternative`, `"two-sided"`, `"less"` or `"greater"`, as SciPy's do. `kstest(x, "norm")`,
 `"expon"` or `"uniform"` is `ks_1samp` with that distribution, `args=(loc, scale)`, and
@@ -74,6 +74,39 @@ print(result.statistic, result.pvalue)
 once. `skew`, `kurtosis`, `moment`, `sem`, `zscore`, `iqr`, `mode`, `trim_mean`, `gmean`, `hmean`
 and `rankdata` give one of them each.
 
+`gmean` and `hmean` take `weights=`, how often each value counts, and `moment` takes `center=`.
+
+## Missing values and samples in a matrix
+
+NaN stands for a missing value. By default a sample that holds one gives NaN. `nan_policy="omit"`
+leaves the NaNs out, and in a test of pairs the whole pair; `nan_policy="raise"` stops the program
+with "The input contains nan values". The t-tests, `spearmanr`, `kendalltau`, `linregress`, the tests
+for a normal sample and the functions of one sample take it.
+
+`ttest_1samp`, `ttest_ind`, `ttest_rel`, `sem` and `zscore` also take a matrix. Each column is a
+sample, or with `axis=1` each row, and the result holds an array for each number:
+
+```python
+from math import nan
+from stats import sem, ttest_rel, zscore
+
+
+def main():
+    # A row for each patient; one was not measured after the second drug.
+    before = Array([[5.1, 4.9], [6.0, 5.2], [5.5, 6.1], [4.8, 5.0], [6.3, 5.8]])
+    after = Array([[4.6, 5.0], [5.1, 5.1], [5.2, nan], [4.1, 5.2], [5.6, 5.7]])
+    tested = ttest_rel(before, after, axis=0, nan_policy="omit")
+    print(tested.pvalue.round(4))
+    print(sem(after, nan_policy="omit").round(3))
+    print(zscore(before, axis=1)[0, :])
+```
+
+```text
+[0.0037 0.7608]
+[0.26  0.155]
+[ 1. -1.]
+```
+
 ## Arguments out of range
 
 An argument no call should have, such as an `alternative` of `"bigger"` or paired samples of
@@ -83,7 +116,7 @@ holds NaN, gives NaN, as in SciPy.
 ## How close to SciPy
 
 The recorded tests agree with SciPy 1.18's to 1 part in 10^12, and the Kolmogorov-Smirnov p-values
-to 1 in 10^11. Three things differ:
+to 1 in 10^11. Four things differ:
 
 - `shapiro`'s p-value comes from a published fit that is good to a few digits. SciPy computes it in
   single precision and Baryon in double, so the two agree to about 6 digits or more. It is the
@@ -95,10 +128,13 @@ to 1 in 10^11. Three things differ:
 - Where the largest distance of `ks_2samp` is reached in several places, `statistic_location` is the
   first of them. SciPy's rounding picks one.
 
+- `chi2_contingency` takes `lambda_` by name and not as a number. For a table with a 0 the
+  "freeman-tukey" statistic is a number, where SciPy gives NaN.
+
 ## Coming
 
-`axis=`, `nan_policy=` and `keepdims=`: the functions take rank-1 `Array[f64, 1]`s, and a test of
-each column is a loop over the columns. The tests of several samples take up to six. `ttest_ind`'s
-`trim` and `method`, `chi2_contingency`'s `lambda_`, `power_divergence`, `fisher_exact` of larger
-tables, `tukey_hsd`, `anderson` and `cramervonmises` are not there. `kstest` by name knows three
+A matrix in the functions that are not named above: test each column in a loop. Their `axis` is 0, -1
+or `None`, which mean the same for one sample. `nan_policy=` in the tests of ranks and of several
+samples, and `keepdims=`. The tests of several samples take up to six. `ttest_ind`'s
+`trim` and `method`, `power_divergence`, `fisher_exact` of larger tables, `tukey_hsd`, `anderson` and `cramervonmises` are not there. `kstest` by name knows three
 distributions; for another pass its `cdf` to `ks_1samp` in a function of your own, as above.
