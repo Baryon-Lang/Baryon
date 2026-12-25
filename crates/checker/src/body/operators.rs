@@ -89,6 +89,9 @@ impl<'db> Body<'db> {
         if let Some(result) = self.joined_or_repeated(operator, left, right) {
             return result;
         }
+        if let Some(result) = self.tuples_joined(node, operator, left, right) {
+            return result;
+        }
         if self.adds_generic_arrays(operator, left, right) {
             return left;
         }

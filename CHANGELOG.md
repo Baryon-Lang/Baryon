@@ -90,6 +90,8 @@ each may carry new features as well as fixes.
 - The nightly race check no longer reports the runtime's lock around the system's setting for large
   pages when a `prange` body makes the first long array of zeros
   ([#3198](https://github.com/Baryon-Lang/Baryon/issues/3198), found by Claude, roadmap 1.9.2254).
+- `(2, 3) + (4,)` and `(0,) * 3` passed `baryon check` and stopped the build. They build
+  (#3302, found by Claude).
 
 ### Python's modules
 
@@ -365,6 +367,9 @@ each may carry new features as well as fixes.
 - **Selections, an eraser and colours in the example photo editor**: drag a box or an ellipse, and
   the brush, the eraser, Fill and Clear change only what lies in it. The brush can have a soft
   edge, and its colour comes from a palette or from the picture (roadmap 4.6.10.6).
+- Two dicts join as in Python: `a | b`, `a |= b` and `{**a, "k": 1}`, for values that are copied
+  unasked, such as numbers and texts
+  ([dictionaries](docs/reference/collection-types.md#dictionaries)).
 
 ## 1.0.0: programs that keep building
 
