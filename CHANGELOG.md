@@ -507,6 +507,9 @@ Each entry ends with the issues it closes and who found them.
 
 #### Wrong results
 
+- `images.stacking.stack` raises `ValueError` for a `SigmaClip` with `grow`, which it ignored without a
+  word: the values beside a clipped one are those of other frames there
+  ([#3223](https://github.com/Baryon-Lang/Baryon/issues/3223), found by Claude, roadmap 4.9.10.8).
 - An `"error"` filter that the body of a `prange` loop sets stops the program also when a `prange`
   loop of one step calls the function with that loop; an equal warning shown before hid it
   ([#2350](https://github.com/Baryon-Lang/Baryon/issues/2350), found by Claude, roadmap 1.9.2155).
