@@ -1,0 +1,93 @@
+"""What the functions that compare stains, masks and segmentations refuse, and settings at the ends
+of their range."""
+
+from math import nan
+
+from images.analysis import (
+    adapted_rand_error, blur_effect, hausdorff_distance, intersection_coeff, manders_coloc_coeff,
+    manders_overlap_coeff, normalized_mutual_information, pearson_corr_coeff, shannon_entropy,
+    variation_of_information,
+)
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, RuntimeError | ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    empty: Array[f64, 2] = Array.zeros((0, 3))
+    part = image[:, :3].copy()
+    mask = image > 2.0
+    nowhere = image > 99.0
+    labels = image.astype(int)
+    match case:
+        case 0:
+            pearson_corr_coeff(image, part)
+        case 1:
+            pearson_corr_coeff(empty, empty)
+        case 2:
+            pearson_corr_coeff(image[:1, :1], image[:1, :1])
+        case 3:
+            pearson_corr_coeff(image, image, nowhere)
+        case 4:
+            manders_coloc_coeff(-image, mask)
+        case 5:
+            manders_coloc_coeff(image, mask, part > 0.0)
+        case 6:
+            manders_overlap_coeff(-image, image)
+        case 7:
+            manders_overlap_coeff(image, -image)
+        case 8:
+            intersection_coeff(mask, part > 0.0)
+        case 9:
+            hausdorff_distance(mask, mask, "middle")
+        case 10:
+            hausdorff_distance(mask, part > 0.0)
+        case 11:
+            adapted_rand_error(labels, part.astype(int))
+        case 12:
+            adapted_rand_error(labels, labels - 1)
+        case 13:
+            adapted_rand_error(labels, labels, alpha=1.5)
+        case 14:
+            variation_of_information(empty.astype(int), empty.astype(int))
+        case 15:
+            normalized_mutual_information(image, image, bins=0)
+        case 16:
+            normalized_mutual_information(image, image * nan)
+        case 17:
+            normalized_mutual_information(empty, image)
+        case 18:
+            shannon_entropy(empty)
+        case 19:
+            shannon_entropy(image, 1.0)
+        case 20:
+            blur_effect(part)
+        case _:
+            blur_effect(image, 0)
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((9, 12))
+    for i in range(9):
+        for j in range(12):
+            image[i, j] = f64((i * j + 2 * j) % 5)
+    for case in range(22):
+        try:
+            refused(case, image)
+            print(case, "raised nothing")
+        except ValueError as error:
+            print(case, "ValueError:", error)
+        except RuntimeError as error:
+            print(case, "RuntimeError:", error)
+
+    # Pictures without light, without contrast, and without a pixel that counts.
+    even: Array[f64, 2] = Array.zeros((9, 12))
+    nothing = even > 0.0
+    r, p = pearson_corr_coeff(even, image)
+    print("even", r, p, manders_coloc_coeff(even, nothing), manders_overlap_coeff(even, image))
+    print("nowhere", intersection_coeff(nothing, image > 2.0), hausdorff_distance(nothing, nothing),
+          hausdorff_distance(nothing, image > 2.0))
+    ground = even.astype(int)
+    print("ground", adapted_rand_error(ground, ground), variation_of_information(ground, ground),
+          variation_of_information(ground, ground, ignore_labels=[0]))
+    print("same", adapted_rand_error(ground, ground, ignore_labels=[]))
+    print("shades", normalized_mutual_information(even, even), shannon_entropy(even),
+          normalized_mutual_information(image, image), blur_effect(even))

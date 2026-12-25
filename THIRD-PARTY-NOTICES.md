@@ -2779,7 +2779,7 @@ PERFORMANCE OF THIS SOFTWARE.
 ## scikit-image
 
 `images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 to
-4.8.56, 4.8.67, 4.8.68, 4.8.70): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
+4.8.56, 4.8.67, 4.8.68, 4.8.70, 4.8.73): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
 whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
 | File | Holds |
@@ -2827,6 +2827,8 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_trees.byn`](crates/driver/library/images_analysis_trees.byn) | `felzenszwalb` |
 | [`crates/driver/library/images_analysis_ridges.byn`](crates/driver/library/images_analysis_ridges.byn) | `sato`, `frangi`, `meijering` and `hessian` |
 | [`crates/driver/library/images_analysis_thinning.byn`](crates/driver/library/images_analysis_thinning.byn) | `thin` and `medial_axis` |
+| [`crates/driver/library/images_analysis_agreement.byn`](crates/driver/library/images_analysis_agreement.byn) | `adapted_rand_error`, `variation_of_information`, `normalized_mutual_information`, `shannon_entropy` and `blur_effect` |
+| [`crates/driver/library/images_analysis_overlap.byn`](crates/driver/library/images_analysis_overlap.byn) | `pearson_corr_coeff`, `manders_coloc_coeff`, `manders_overlap_coeff`, `intersection_coeff` and `hausdorff_distance` |
 
 ```text
 Files: *

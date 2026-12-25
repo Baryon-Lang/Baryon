@@ -596,13 +596,70 @@ along row 40: 0.2 0.2 0.2 0.2 0.2 0.3 0.6 0.3 0.2 0.2 0.8
 spot at row 40.0, column 60.0, 29 pixels around
 ```
 
+## Stains, masks and segmentations compared
+
+| Function | Gives |
+| --- | --- |
+| `pearson_corr_coeff(image0, image1, mask=None)` | How two stains rise and fall together, from -1 to 1, and the p-value. With a `mask` only its True pixels count, here and in the next three |
+| `manders_coloc_coeff(image0, image1_mask, mask=None)` | The share of the light of `image0` that lies where the mask of the other stain is True |
+| `manders_overlap_coeff(image0, image1, mask=None)` | How well the light of the two overlaps, from 0 to 1 |
+| `intersection_coeff(image0_mask, image1_mask, mask=None)` | The share of the pixels of one mask that are in the other |
+| `hausdorff_distance(image0, image1, method="standard")` | How many pixels apart two masks are at worst, or by the mean way with `method="modified"` |
+| `adapted_rand_error(image_true, image_test, ignore_labels=None, alpha=0.5)` | How wrong a segmentation is, from 0 to 1, its precision and its recall. Pixels labelled 0 in the true one do not count, unless `ignore_labels` says others |
+| `variation_of_information(image0, image1, ignore_labels=None)` | Two numbers in bits: how much the second one cuts the objects of the first, and how much it joins them |
+| `normalized_mutual_information(image0, image1, bins=100)` | How well one picture foretells the other, from 1 to 2, even if they show a thing in other shades |
+| `shannon_entropy(image, base=2)` | How much a pixel tells, in bits |
+| `blur_effect(image, h_size=11)` | How blurred a grey or colour picture is, from 0 to 1 |
+
+```python
+from images import Image
+from images.analysis import (
+    adapted_rand_error, blur_effect, gaussian, hausdorff_distance, label, manders_coloc_coeff,
+    pearson_corr_coeff, variation_of_information,
+)
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # Two stains of the same three cells, the second a little to the right.
+    red = Image.new("L", (90, 40), 0)
+    green = Image.new("L", (90, 40), 0)
+    for x in [18, 45, 72]:
+        red.ellipse((x - 9, 11, x + 9, 29), fill="#c8c8c8")
+        green.ellipse((x - 5, 11, x + 13, 29), fill="#a0a0a0")
+    first = gaussian(red.to_array(u8)[:, :, 0].copy(), 1.0)
+    second = gaussian(green.to_array(u8)[:, :, 0].copy(), 1.0)
+    r, _ = pearson_corr_coeff(first, second)
+    share = manders_coloc_coeff(first, second > 0.3)
+    print(f"correlation {r:.2f}, {100.0 * share:.0f}% of the red light in the green cells")
+    print(f"at most {hausdorff_distance(first > 0.4, second > 0.3):.1f} pixels apart")
+
+    # A segmentation that takes the last two cells for one.
+    true = label(first > 0.4)
+    found = true.copy()
+    found[true == 3] = 2
+    wrong, _, _ = adapted_rand_error(true, found)
+    adds = variation_of_information(true, found)
+    print(f"error {wrong:.2f}, {adds[0]:.2f} bits cut and {adds[1]:.2f} bits joined")
+
+    print(f"blur {blur_effect(first):.2f}, and {blur_effect(gaussian(first, 3.0)):.2f} out of focus")
+```
+
+It prints:
+
+```text
+correlation 0.74, 72% of the red light in the green cells
+at most 4.0 pixels apart
+error 0.25, 0.00 bits cut and 0.15 bits joined
+blur 0.51, and 0.82 out of focus
+```
+
 ## Where each name went
 
 | scikit-image | Here, all from `images.analysis` |
 | --- | --- |
 | `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `frangi`, `gaussian`, `hessian`, `meijering`, `prewitt`, `roberts`, `sato`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
 | `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `graycomatrix`, `graycoprops`, `hog`, `local_binary_pattern`, `match_template`, `peak_local_max`, `structure_tensor` |
-| `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `centroid`, `euler_number`, `find_contours`, `label`, `moments`, `moments_central`, `moments_hu`, `moments_normalized`, `perimeter`, `perimeter_crofton`, `profile_line`, `ransac`, `regionprops`, `regionprops_table` |
+| `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `blur_effect`, `centroid`, `euler_number`, `find_contours`, `intersection_coeff`, `label`, `manders_coloc_coeff`, `manders_overlap_coeff`, `moments`, `moments_central`, `moments_hu`, `moments_normalized`, `pearson_corr_coeff`, `perimeter`, `perimeter_crofton`, `profile_line`, `ransac`, `regionprops`, `regionprops_table`, `shannon_entropy` |
 | `from skimage.segmentation import ...` | `chan_vese`, `clear_border`, `expand_labels`, `felzenszwalb`, `find_boundaries`, `flood`, `flood_fill`, `join_segmentations`, `mark_boundaries`, `relabel_sequential`, `slic`, `watershed` |
 | `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `flood`, `flood_fill`, `footprint_rectangle`, `medial_axis`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `thin`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
 | `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_adapthist`, `equalize_hist`, `histogram`, `match_histograms`, `rescale_intensity` |
@@ -613,7 +670,7 @@ spot at row 40.0, column 60.0, 29 pixels around
 | `from skimage.registration import ...` | `phase_cross_correlation` |
 | `from skimage.filters.rank import ...` | `median`, `minimum` and `maximum` are `median_filter`, `minimum_filter` and `maximum_filter` of [`ndimage`](ndimage.md), `mean` its `uniform_filter`, over a square or, but for the last, a `footprint`. Within a footprint of the edge they differ: scikit-image leaves out what lies past it, `ndimage` fills it in. `equalize` and `enhance_contrast` have no twin, and `equalize_adapthist` does their work |
 | `from skimage.draw import ...` | `circle_perimeter`. For the rest draw on an [`Image`](images.md#drawing): `line`, `rectangle`, `ellipse`, `polygon` |
-| `from skimage.metrics import ...` | `mean_squared_error`, `normalized_root_mse`, `peak_signal_noise_ratio`, `structural_similarity` |
+| `from skimage.metrics import ...` | `adapted_rand_error`, `hausdorff_distance`, `mean_squared_error`, `normalized_mutual_information`, `normalized_root_mse`, `peak_signal_noise_ratio`, `structural_similarity`, `variation_of_information` |
 | `from skimage.restoration import ...` | `ball_kernel`, `denoise_nl_means`, `denoise_tv_chambolle`, `denoise_wavelet`, `ellipsoid_kernel`, `estimate_sigma`, `richardson_lucy`, `rolling_ball` |
 | `from skimage import data` | No sample pictures come with Baryon: open your own |
 | `from scipy import ndimage as ndi` | [`ndimage`](ndimage.md) |
@@ -723,6 +780,11 @@ spot at row 40.0, column 60.0, 29 pixels around
   them go by name. Where a pixel bends equally up one way and down the other, rounding decides
   whether `frangi` sees a line there, here as in scikit-image, and the two can differ.
 - **`thin`** goes on to the end for a `max_num_iter` of 0, as in scikit-image.
+- **`manders_overlap_coeff`** takes bytes as the numbers they are. scikit-image squares them as
+  bytes, which goes past 255 and gives a wrong share, so give it floats to compare.
+- **`adapted_rand_error` and `variation_of_information`** have no `table`.
+- **`hausdorff_distance`** wants two masks of one shape, and **`blur_effect`** takes the worse of the
+  two directions, with no other `reduce_func`.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
 - **Not taken yet:** `mask=` of the edge filters, `markers` as a count, `compactness` and
   `watershed_line` of `watershed`, `footprint` of `peak_local_max`, `spacing` and `offset` of
@@ -752,4 +814,6 @@ for each round. `flood` looks at each pixel of the area and its neighbours, and
 `felzenszwalb` sorts four numbers for each pixel, both on one core. `chan_vese` passes over the
 picture once for each round. `sato`, `frangi`, `meijering` and `hessian` make ten blurs along
 one axis for each width. `thin` passes over the picture twice for each pixel it takes off, and
-`medial_axis` sorts the pixels of the objects, both on one core.
+`medial_axis` sorts the pixels of the objects, both on one core. `hausdorff_distance` makes two distance transforms, `shannon_entropy`
+sorts a picture of floats, and `adapted_rand_error` and `variation_of_information` look up each pixel
+in a dictionary, on one core.
