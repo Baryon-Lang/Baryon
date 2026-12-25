@@ -108,6 +108,50 @@ def blurred_fine_light(samples: Array[f64, 3], across: f64, down: f64, cut: f64)
     )
 
 
+def joined_with_blur[U: Number, B: Number, R: Number, S](
+    samples: Array[u8, 3], owns: Array[U, 3], deviation: f64, tables: Tables, settings: S,
+    number: Callable[[u8], f64], pack: Callable[[f64], B], unpack: Callable[[B], f64],
+    share: Callable[[U], f64], join: Callable[[f64, f64, U, f64, S], R],
+    cover: Callable[[f64, f64, S], R],
+) -> Array[R, 3]:
+    """The pixels of `owns` joined with those of the 8-bit `samples`, blurred as by
+    `blurred_bytes` with `deviation` both ways, before the light is rounded into samples. It is for
+    filters that set a picture against its blur, of which no array is made for them.
+
+    `tables` give the light of `samples`. For each colour `join` takes the light and the alpha of
+    the blur, the number in `owns` and the alpha there, and `settings`. `cover` takes the two alphas
+    and gives the new one. `number` and `share` change an alpha of `samples` and of `owns` into 0 to
+    1. Without an alpha both are 1. `pack` and `unpack` are as in `_blurred`."""
+    rows, columns, channels = samples.shape
+    if rows == 0 or columns == 0:
+        return Array.zeros((rows, columns, channels), R)
+    colors = channels - 1 if channels % 2 == 0 else channels
+    kernel = _kernel(deviation, 0.0)
+    reach = kernel.reach
+    bands = _across(samples, kernel, tables, 1.0, number, load_byte, pack)
+    strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), R)
+    for strip in prange(strips.shape[0]):
+        first = strip * _WIDTH
+        line = _down(bands, kernel, first, (rows, columns, channels), unpack)
+        for row in range(rows):
+            for column in range(min(_WIDTH, columns - first)):
+                place = column * channels
+                alpha, own_alpha = 1.0, 1.0
+                if colors < channels:
+                    alpha = line[reach + row, place + colors]
+                    own_alpha = share(owns[row, first + column, colors])
+                    strips[strip, row, place + colors] = cover(alpha, own_alpha, settings)
+                for channel in range(colors):
+                    light = line[reach + row, place + channel]
+                    if colors < channels:
+                        light = light / alpha if alpha > 0.0 else 0.0
+                    own = owns[row, first + column, channel]
+                    strips[strip, row, place + channel] = join(
+                        light, alpha, own, own_alpha, settings
+                    )
+    return _laid_out(strips, columns, channels)
+
+
 def _blurred[T: Number, B: Number](
     samples: Array[T, 3], kernels: tuple[_Kernel, _Kernel], tables: Tables,
     white: f64, number: Callable[[T], f64], load: Callable[[T, Tables], f64],
@@ -121,9 +165,38 @@ def _blurred[T: Number, B: Number](
     if rows == 0 or columns == 0:
         return samples.copy()
     colors = channels - 1 if channels % 2 == 0 else channels
-    # The light, in bands of some rows each, in which all numbers of a column lie together.
+    bands = _across(samples, kernels[0], tables, white, number, load, pack)
+    strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), T)
+    reach = kernels[1].reach
+    for strip in prange(strips.shape[0]):
+        first = strip * _WIDTH
+        count = min(_WIDTH, columns - first)
+        line = _down(bands, kernels[1], first, (rows, columns, channels), unpack)
+        # Without an alpha all numbers of a row are treated alike, in one loop, which is faster.
+        for row in range(rows if colors == channels else 0):
+            for place in range(count * channels):
+                strips[strip, row, place] = store(line[reach + row, place], tables)
+        for row in range(rows if colors < channels else 0):
+            for column in range(count):
+                place = column * channels
+                alpha = line[reach + row, place + colors]
+                for channel in range(colors):
+                    value = line[reach + row, place + channel] / alpha if alpha > 0.0 else 0.0
+                    strips[strip, row, place + channel] = store(value, tables)
+                strips[strip, row, place + colors] = nearest(alpha * white)
+    return _laid_out(strips, columns, channels)
+
+
+def _across[T: Number, B: Number](
+    samples: Array[T, 3], kernel: _Kernel, tables: Tables, white: f64,
+    number: Callable[[T], f64], load: Callable[[T, Tables], f64], pack: Callable[[f64], B],
+) -> Array[B, 3]:
+    """The light of `samples`, times its alpha, blurred along the rows: in bands of some rows each,
+    in which all numbers of a column lie together."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
     bands = Array.zeros(((rows + _WIDTH - 1) // _WIDTH, columns, _WIDTH * channels), B)
-    reach = kernels[0].reach
+    reach = kernel.reach
     for band in prange(bands.shape[0]):
         first = band * _WIDTH
         count = min(_WIDTH, rows - first)
@@ -138,44 +211,46 @@ def _blurred[T: Number, B: Number](
                 for channel in range(colors):
                     value = load(samples[first + row, column, channel], tables)
                     line[reach + column, place + channel] = value * alpha
-        _pass(line, kernels[0])
+        _pass(line, kernel)
         for column in range(columns):
             for place in range(count * channels):
                 bands[band, column, place] = pack(line[reach + column, place])
-    strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), T)
-    reach = kernels[1].reach
-    for strip in prange(strips.shape[0]):
-        first = strip * _WIDTH
-        count = min(_WIDTH, columns - first)
-        line = Array.zeros((rows + 2 * reach, count * channels), f64)
-        # Band by band, since what a strip needs of one band lies together in it.
-        for band in range(bands.shape[0]):
-            for row in range(min(_WIDTH, rows - band * _WIDTH)):
-                place = reach + band * _WIDTH + row
-                for column in range(count):
-                    for channel in range(channels):
-                        light = bands[band, first + column, row * channels + channel]
-                        line[place, column * channels + channel] = unpack(light)
-        _pass(line, kernels[1])
-        # Without an alpha all numbers of a row are treated alike, in one loop, which is faster.
-        for row in range(rows if colors == channels else 0):
-            for place in range(count * channels):
-                strips[strip, row, place] = store(line[reach + row, place], tables)
-        for row in range(rows if colors < channels else 0):
+    return bands
+
+
+def _down[B: Number](
+    bands: Array[B, 3], kernel: _Kernel, first: int, shape: tuple[int, int, int],
+    unpack: Callable[[B], f64],
+) -> Array[f64, 2]:
+    """The strip of `bands` whose first column is `first`, blurred down the columns: rows, with
+    `kernel.reach` more at either end, by the numbers of one row. `shape` is that of the picture."""
+    rows, columns, channels = shape
+    count, reach = min(_WIDTH, columns - first), kernel.reach
+    line = Array.zeros((rows + 2 * reach, count * channels), f64)
+    # Band by band, since what a strip needs of one band lies together in it.
+    for band in range(bands.shape[0]):
+        for row in range(min(_WIDTH, rows - band * _WIDTH)):
+            place = reach + band * _WIDTH + row
             for column in range(count):
-                place = column * channels
-                alpha = line[reach + row, place + colors]
-                for channel in range(colors):
-                    value = line[reach + row, place + channel] / alpha if alpha > 0.0 else 0.0
-                    strips[strip, row, place + channel] = store(value, tables)
-                strips[strip, row, place + colors] = nearest(alpha * white)
-    out = Array.zeros((rows, columns * channels), T)
+                for channel in range(channels):
+                    light = bands[band, first + column, row * channels + channel]
+                    line[place, column * channels + channel] = unpack(light)
+    _pass(line, kernel)
+    return line
+
+
+def _laid_out[T: Number](strips: Array[T, 3], columns: int, channels: int) -> Array[T, 3]:
+    """`strips` side by side, as rows by `columns` by `channels`."""
+    rows = strips.shape[1]
+    out = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
         for strip in range(strips.shape[0]):
-            first = strip * _WIDTH * channels
-            for place in range(min(_WIDTH * channels, columns * channels - first)):
-                out[row, first + place] = strips[strip, row, place]
-    return out.reshape((rows, columns, channels)).copy()
+            first = strip * _WIDTH
+            for column in range(min(_WIDTH, columns - first)):
+                for channel in range(channels):
+                    made = strips[strip, row, column * channels + channel]
+                    out[row, first + column, channel] = made
+    return out
 
 
 def _pass(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:

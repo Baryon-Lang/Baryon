@@ -14,6 +14,7 @@ from images_edges import (
 from images_maps import Metric, distance_map as distances_in, normal_map as normals_of
 from images_maps import spread_by_one
 from images_modes import channels_in, depth_in, mode_name
+from images_sharpen import difference_of_bytes, edges_of_bytes, high_passed_bytes
 from images_solid import solid_mode
 from images_tables import from_byte, from_float, from_word
 from images_whole import closed, opened
@@ -41,6 +42,8 @@ def high_pass(
     """
     check_radius(radius)
     check_finite(contrast)
+    if depth_in(solid_mode(image)) == 8:
+        return Image._of(high_passed_bytes(image.to_array(u8), radius, contrast))
     return closed(image, high_passed(opened(image, True, 4), radius, contrast), True)
 
 
@@ -64,6 +67,8 @@ def difference_of_gaussians(
     """
     check_radius(narrow, "narrow")
     check_radius(wide, "wide")
+    if depth_in(solid_mode(image)) == 8:
+        return Image._of(difference_of_bytes(image.to_array(u8), narrow, wide))
     return closed(image, gaussian_difference(opened(image, True, 4), narrow, wide), True)
 
 
@@ -88,6 +93,8 @@ def edge(
     check_finite(amount)
     if amount < 0.0:
         raise ValueError("amount must be >= 0")
+    if depth_in(solid_mode(image)) == 8:
+        return Image._of(edges_of_bytes(image.to_array(u8), algorithm, amount, border))
     return closed(image, edges(opened(image, True, 4), algorithm, amount, border), True)
 
 
