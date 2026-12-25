@@ -49,15 +49,17 @@ def painted(
     width, height = stroke.size
     if width != image.width or height != image.height:
         raise ValueError("images and selection do not match")
-    mask = stroke.to_array()
-    box = box_of(mask)
-    if box[2] == 0:
-        return image.copy()
     paint = Array.zeros((1, 1, 4), f32)
     for k in range(4):
         paint[0, 0, k] = f32(samples[k] / 255.0)
     how = How(False, mode, usual_composite(mode), opacity)
-    part = mixed(image.crop(box), Image.fromarray(paint), part_of(mask, box), how)
+    if image.mode.startswith("RGB"):
+        # `mixed` leaves alone what the stroke does not reach, so there is nothing to cut out.
+        return mixed(image, Image._of(paint), stroke._mask, how)
+    box = box_of(stroke._mask)
+    if box[2] == 0:
+        return image.copy()
+    part = mixed(image.crop(box), Image._of(paint), part_of(stroke._mask, box), how)
     return put_back(image, part, box)
 
 
@@ -76,7 +78,7 @@ def cleared(image: Image, stroke: Selection) -> Raises[Image, ValueError]:
     for row in prange(samples.shape[0]):
         for column in range(columns):
             samples[row, column, 3] *= f32(1.0) - mask[row, column]
-    return put_back(image.convert(mode), Image.fromarray(samples), box)
+    return put_back(image.convert(mode), Image._of(samples), box)
 
 
 def smudged(

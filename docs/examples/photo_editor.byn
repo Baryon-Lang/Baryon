@@ -1,116 +1,167 @@
-"""A small photo editor: layers, a brush, undo, zooming, and dialogs to open and save.
+"""A small photo editor: layers, brushes, selections, filters, undo and redo, and files.
 
 Run it with a picture's path, or without one to paint on an empty night sky. The wheel scrolls,
 Control and the wheel zoom, and dragging with the middle button moves the picture. Control and Z
-take a stroke back, Control and O open a picture, and Control and S save one.
+take the last change back, Control and Y make it again, Control and O open a picture, and Control
+and S save one. A name that ends in `.xcf` keeps the layers, for this program and for GIMP; any
+other holds what the window shows.
 
+Drag with the left button to use the tool chosen in the list. Once a part of the picture is
+selected, the brush, Fill, Clear and the filters change that part alone; a click with a selecting
+tool ends it.
+
+What it does to a picture is `Editor` of `images.editing`; this file is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
 together only the pixels under it.
 """
 
-import math
 import sys
 import gui
-from images import Image
-from images.layers import Layer, merge_layers
+from images import Image, Transpose
+from images.brushes import Brush
+from images.editing import Editor
+from images.filters import (
+    Edge, brightness_contrast, desaturate, edge, gaussian_blur, invert, median_blur, pixelize,
+    saturation, unsharp_mask,
+)
+from images.layers import Blend
+from images.selections import Selection
 
 
-class Patch(Struct):
-    """A part of a layer as it was before the brush touched it."""
+class Tool(Enum):
+    """What the left button does in the picture."""
 
-    layer: int  # which layer
-    left: int  # its left column in the picture
-    top: int  # its top row
-    before: Image  # its pixels
-
-
-class Editor(Struct):
-    """A picture in layers, and what it takes to undo."""
-
-    layers: list[Layer]  # the lowest first, each as large as the picture
-    flat: Array[u8, 3]  # the layers put together, which is what the window shows
-    history: list[Patch]  # every part the brush changed, the oldest first
-    strokes: list[int]  # how long `history` was when each stroke began
-
-    def paint(
-        self: InOut[Self], layer: int, start: tuple[f64, f64], end: tuple[f64, f64], radius: f64
-    ) -> Raises[gui.Box, ValueError]:
-        """Draws from `start` to `end` on `layer` and gives the part of the picture it changed."""
-        rows, columns, _ = self.flat.shape
-        x0, y0 = start
-        x1, y1 = end
-        left = max(math.floor(min(x0, x1) - radius) - 1, 0)
-        top = max(math.floor(min(y0, y1) - radius) - 1, 0)
-        right = min(math.ceil(max(x0, x1) + radius) + 2, columns)
-        bottom = min(math.ceil(max(y0, y1) + radius) + 2, rows)
-        if left >= right or top >= bottom:
-            return gui.Box(0.0, 0.0, 0.0, 0.0)
-        before = self.layers[layer].image.crop((left, top, right, bottom))
-        self.history.append(Patch(layer, left, top, before))
-        # Dots closer together than their radius look like a line.
-        dots = math.ceil(math.hypot(x1 - x0, y1 - y0) / (0.3 * radius)) + 1
-        for dot in range(dots):
-            part = float(dot + 1) / float(dots)
-            x = x0 + (x1 - x0) * part
-            y = y0 + (y1 - y0) * part
-            edges = (
-                round(x - radius), round(y - radius), round(x + radius), round(y + radius)
-            )
-            self.layers[layer].image.ellipse(edges, fill="#ffd060")
-        return self.refresh(left, top, right, bottom)
-
-    def undo(self: InOut[Self]) -> Raises[gui.Box | None, ValueError]:
-        """Takes the last stroke back and gives the part of the picture it changed, or `None` when
-        there is no stroke."""
-        if len(self.strokes) == 0:
-            return None
-        rows, columns, _ = self.flat.shape
-        left, top, right, bottom = columns, rows, 0, 0
-        begun = self.strokes.pop()
-        while len(self.history) > begun:
-            patch = self.history.pop()
-            self.layers[patch.layer].image.paste(patch.before, (patch.left, patch.top))
-            left = min(left, patch.left)
-            top = min(top, patch.top)
-            right = max(right, patch.left + patch.before.width)
-            bottom = max(bottom, patch.top + patch.before.height)
-        if left >= right:
-            return None
-        return self.refresh(left, top, right, bottom)
-
-    def refresh(
-        self: InOut[Self], left: int, top: int, right: int, bottom: int
-    ) -> Raises[gui.Box, ValueError]:
-        """Puts the layers together again in one part of the picture, and gives that part."""
-        parts: list[Layer] = []
-        for layer in self.layers:
-            piece = layer.image.crop((left, top, right, bottom))
-            parts.append(Layer(piece, opacity=layer.opacity, visible=layer.visible))
-        merged = merge_layers(parts, (right - left, bottom - top)).to_array(u8)
-        self.flat[top:bottom, left:right, :] = merged[:, :, :3]
-        width = float(right - left)
-        return gui.Box(float(left), float(top), width, float(bottom - top))
-
-    def refresh_all(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Puts the whole picture together again, after a layer was hidden or faded."""
-        rows, columns, _ = self.flat.shape
-        self.refresh(0, 0, columns, rows)
-
-    def add_layer(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Adds a clear layer on top."""
-        rows, columns, _ = self.flat.shape
-        clear: Array[u8, 3] = Array.zeros((rows, columns, 4), dtype=u8)
-        self.layers.append(Layer(Image.fromarray(clear), name=f"Paint {len(self.layers)}"))
+    PAINT = 0  # lay the colour on the chosen layer
+    ERASE = 1  # make the chosen layer clear
+    BOX = 2  # select a rectangle, from corner to corner
+    ELLIPSE = 3  # select the ellipse in such a rectangle
+    PICK = 4  # take the colour under the mouse
+    ALIKE = 5  # select what has about the colour under the mouse and hangs together with it
 
 
-def edit(picture: Image) -> Raises[Editor, ValueError]:
-    """An editor of `picture`, with one clear layer above it to paint on."""
-    flat: Array[u8, 3] = Array.zeros((picture.height, picture.width, 3), dtype=u8)
-    layers = [Layer(picture.convert("RGBA"), name="Picture")]
-    editor = Editor(layers=layers, flat=flat, history=[], strokes=[])
-    editor.add_layer()
-    editor.refresh_all()
-    return editor
+class Filter(Enum):
+    """What the Filter menu does to the chosen layer, in its order."""
+
+    BLUR = 0
+    SHARPEN = 1
+    REMOVE_SPECKS = 2
+    BRIGHTEN = 3
+    DARKEN = 4
+    MORE_CONTRAST = 5
+    MORE_COLOR = 6
+    GREY = 7
+    NEGATIVE = 8
+    EDGES = 9
+    TILES = 10
+
+
+def filtered(
+    image: Image, filter: Filter, strength: f64
+) -> Raises[Image, RuntimeError | ValueError]:
+    """`image` after `filter`, with a `strength` from 0 to 100."""
+    part = 0.01 * strength
+    match filter:
+        case Filter.BLUR:
+            return gaussian_blur(image, 20.0 * part)
+        case Filter.SHARPEN:
+            return unsharp_mask(image, 3.0, 2.0 * part)
+        case Filter.REMOVE_SPECKS:
+            return median_blur(image, 1 + int(9.0 * part))
+        case Filter.BRIGHTEN:
+            return brightness_contrast(image, brightness=part)
+        case Filter.DARKEN:
+            return brightness_contrast(image, brightness=-part)
+        case Filter.MORE_CONTRAST:
+            return brightness_contrast(image, contrast=part)
+        case Filter.MORE_COLOR:
+            return saturation(image, 1.0 + 2.0 * part)
+        case Filter.GREY:
+            return desaturate(image)
+        case Filter.NEGATIVE:
+            return invert(image)
+        case Filter.EDGES:
+            return edge(image, Edge.SOBEL, 4.0 * part)
+        case Filter.TILES:
+            side = 2 + int(62.0 * part)
+            return pixelize(image, (side, side))
+
+
+def named(name: str) -> str:
+    """The `name` of a member of an enum as people write it: `HARD_LIGHT` as "Hard light"."""
+    return name.replace("_", " ").capitalize()
+
+
+def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
+    """Does what the row `deed` of the Layer menu says, where that is possible."""
+    if deed == 0:
+        editor.add_layer(f"Paint {len(editor.layers)}")
+    elif deed == 1:
+        name = f"{editor.layers[editor.chosen].name} copy"
+        editor.copy_layer(name)
+    elif deed == 2 and len(editor.layers) > 1:
+        editor.remove_layer()
+    elif deed == 3 and editor.chosen + 1 < len(editor.layers):
+        editor.raise_layer()
+    elif deed == 4 and editor.chosen > 0:
+        editor.lower_layer()
+
+
+def select(
+    editor: InOut[Editor], start: tuple[f64, f64], end: tuple[f64, f64], tool: Tool
+) -> Raises[None, ValueError]:
+    """Selects the box between two places or the ellipse in it."""
+    x0, y0 = start
+    x1, y1 = end
+    box = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+    if tool == Tool.BOX:
+        found = Selection.rectangle(editor.size, box)
+    else:
+        found = Selection.ellipse(editor.size, box)
+    editor.select(found)
+
+
+def select_alike(
+    editor: InOut[Editor], column: int, row: int
+) -> Raises[None, RuntimeError | ValueError]:
+    """Selects the pixels that look like the one at a place and hang together with it."""
+    columns, rows = editor.size
+    place = (min(max(column, 0), columns - 1), min(max(row, 0), rows - 1))
+    found = Selection.region(Image.fromarray(editor.flat), place)
+    editor.select(found)
+
+
+def change_selection(
+    editor: InOut[Editor], strength: f64, turns: bool
+) -> Raises[None, ValueError]:
+    """Selects what was not selected when it `turns`, and otherwise makes the edge of what is
+    selected soft, over up to 40 pixels with more `strength`. Nothing selected means everything."""
+    match editor.selection():
+        case Selection() as now:
+            editor.select(~now if turns else now.feather(0.1 * strength, continues=True))
+        case None:
+            pass
+
+
+def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
+    """Cuts, turns or scales the whole picture, as the last seven rows of the Edit menu say."""
+    if deed == 0:
+        match editor.selection():
+            case Selection() as chosen:
+                editor.crop(chosen.bounds())
+            case None:
+                pass
+    elif deed <= 4:
+        turns = [
+            Transpose.ROTATE_90, Transpose.ROTATE_270, Transpose.FLIP_LEFT_RIGHT,
+            Transpose.FLIP_TOP_BOTTOM,
+        ]
+        editor.transpose(turns[deed - 1])
+    else:
+        width, height = editor.size
+        if deed == 5:
+            editor.resize((max(width // 2, 1), max(height // 2, 1)))
+        elif 4 * width * height <= 100_000_000:
+            editor.resize((2 * width, 2 * height))
 
 
 def night() -> Raises[Image, ValueError]:
@@ -123,27 +174,69 @@ def night() -> Raises[Image, ValueError]:
     return Image.fromarray(sky)
 
 
+def color_at(picture: Array[u8, 3], column: int, row: int) -> str:
+    """The colour of the pixel nearest to a place, as `#rrggbb`."""
+    rows, columns, _ = picture.shape
+    pixel = picture[min(max(row, 0), rows - 1), min(max(column, 0), columns - 1), :].copy()
+    return f"#{int(pixel[0]):02x}{int(pixel[1]):02x}{int(pixel[2]):02x}"
+
+
+def palette(width: int, height: int) -> Array[u8, 3]:
+    """The colours to choose from: greys in the lowest quarter, and above it every hue from left to
+    right, from pale to dark."""
+    colors: Array[u8, 3] = Array.zeros((height, width, 3), dtype=u8)
+    for row in range(height):
+        down = float(row) / (0.75 * float(height))
+        for column in range(width):
+            along = float(column) / float(width - 1)
+            for channel in range(3):
+                hue = (6.0 * along + 2.0 * float(channel)) % 6.0
+                full = min(max(abs(hue - 3.0) - 1.0, 0.0), 1.0)
+                pale = 1.0 - 2.0 * down * (1.0 - full) if down < 0.5 else full * 2.0 * (1.0 - down)
+                colors[row, column, channel] = u8(255.0 * (along if down >= 1.0 else pale))
+    return colors
+
+
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
-    editor = edit(Image.open(sys.argv[1]) if len(sys.argv) > 1 else night())
+    editor = Editor.open(sys.argv[1]) if len(sys.argv) > 1 else Editor.from_image(night())
+    said = "Opened as plain layers." if editor.is_simplified else ""
     ui = gui.open("Baryon photo editor", 1100, 720)
     view = gui.view()
     radius = 8.0
-    chosen = 1  # the layer the brush paints on
+    soft = 0.0  # how much of the brush is soft edge, in percent
+    color = "#ffd060"
+    colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
+    tool = Tool.PAINT
+    tools = ["Paint", "Erase", "Select a box", "Select an ellipse", "Pick a colour",
+             "Select alike"]
+    began = (0.0, 0.0)  # where the left button went down in the picture
+    blends = [named(Blend(k).name) for k in range(33)]
+    filters = [named(Filter(k).name) for k in range(11)]
+    strength = 30.0  # of a filter, in percent
+    edits = ["Undo", "Redo", "Fill", "Clear", "Invert selection", "Soften selection",
+             "Crop to selection", "Turn left", "Turn right", "Mirror", "Upside down", "Half size",
+             "Double size"]
+    changes = ["New", "Copy", "Delete", "Raise", "Lower"]
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
-    said = ""
     while ui.frame():
-        nothing = gui.Box(0.0, 0.0, 0.0, 0.0)
-        changed: gui.Box | None = nothing
+        scale = ui.view.scale
+        size = editor.size
+        changed = (0, 0, 0, 0)  # the part of the picture to draw again
+        everything = False  # whether that is all of it
         shortcut = ""
         lifted = False
         tip: tuple[f64, f64] | None = None  # where the brush went in this turn
         for event in ui.events:
+            if event.kind == gui.EventKind.PRESS or event.kind == gui.EventKind.KEY_PRESS:
+                editor.settle()
             if event.kind == gui.EventKind.KEY_PRESS and (event.control or event.command):
                 shortcut = event.key.copy()
             elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
                 last = (view.column(event.x), view.row(event.y))
                 tip = last
-                editor.strokes.append(len(editor.history))
+                began = (view.column(event.x), view.row(event.y))
+                if tool == Tool.PAINT or tool == Tool.ERASE:
+                    editor.begin()
             elif event.kind == gui.EventKind.MOVE:
                 tip = (view.column(event.x), view.row(event.y))
             elif event.kind == gui.EventKind.RELEASE and event.button == 1:
@@ -153,49 +246,107 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 lifted = True  # another window has the keyboard, and may get the release
         # All the movements of a turn make one line of the brush.
         if last is not None and tip is not None:
-            changed = editor.paint(chosen, last, tip, radius)
+            if tool == Tool.PAINT or tool == Tool.ERASE:
+                brush = Brush(2.0 * radius, hardness=1.0 - 0.01 * soft)
+                ink = color.copy() if tool == Tool.PAINT else "#00000000"
+                changed = editor.paint(last, tip, brush, ink)
+            elif tool == Tool.PICK:
+                color = color_at(editor.flat, int(tip[0]), int(tip[1]))
+            elif tool == Tool.ALIKE:
+                if lifted:
+                    select_alike(editor, int(began[0]), int(began[1]))
+                    everything = True
+            else:
+                select(editor, began, tip, tool)
+                everything = True
             last = tip
-        if lifted or shortcut in ["o", "s", "z"]:
+        if lifted or shortcut in ["o", "s", "y", "z"]:
             last = None  # a dialog, too, would take the release for itself
 
-        if ui.button("Open") or shortcut == "o":
-            path = gui.open_file(ui, "Open a picture", endings=[".png", ".jpg", ".jpeg", ".bmp"])
+        asked = ui.menu("File", ["Open", "Save as"])
+        ui.beside()
+        edit = ui.menu("Edit", edits)
+        ui.beside()
+        change = ui.menu("Layer", changes)
+        ui.beside()
+        filter = ui.menu("Filter", filters)
+        if asked == 0 or shortcut == "o":
+            endings = [".png", ".jpg", ".jpeg", ".bmp", ".xcf"]
+            path = gui.open_file(ui, "Open a picture", endings=endings)
             if path is not None:
                 try:
-                    editor = edit(Image.open(path))
+                    editor = Editor.open(path)
+                    said = "Opened as plain layers." if editor.is_simplified else ""
                     view = gui.view()
-                    chosen = 1
-                    changed = None
-                    said = ""
+                    everything = True
                 except (OSError, ValueError) as error:
                     said = "That file does not open."
-        ui.beside()
-        if ui.button("Save as") or shortcut == "s":
+        if asked == 1 or shortcut == "s":
             path = gui.save_file(ui, "Save the picture as", "picture.png")
             if path is not None:
                 try:
-                    Image.fromarray(editor.flat).save(path)
+                    editor.save(path)
                     said = "Saved."
                 except (OSError, ValueError) as error:
                     said = "It was not saved."
-        ui.beside()
-        if ui.button("Undo") or shortcut == "z":
-            undone = editor.undo()
-            changed = nothing if undone is None else undone
+        if edit == 0 or shortcut == "z":
+            changed = editor.undo()
+        elif edit == 1 or shortcut == "y":
+            changed = editor.redo()
+        elif edit == 2 or edit == 3:
+            changed = editor.fill(color if edit == 2 else "#00000000")
+        elif edit >= 6:
+            reshape(editor, edit - 6)
+            everything = True
+        elif edit >= 4:
+            change_selection(editor, strength, edit == 4)
+            everything = True
+        elif change >= 0:
+            arrange(editor, change)
+            everything = True
+        elif filter >= 0:
+            made = filtered(editor.layers[editor.chosen].image, Filter(filter), strength)
+            changed = editor.replace(made)
         radius = ui.slider("Brush", radius, 1.0, 60.0)
-        names = [layer.name.copy() for layer in editor.layers]
-        chosen = max(ui.list_box("Layers", names, chosen, width=250.0 * ui.view.scale), 0)
-        shown = ui.check_box("Show this layer", editor.layers[chosen].visible)
-        if shown != editor.layers[chosen].visible:
-            editor.layers[chosen].visible = shown
-            editor.refresh_all()
-            changed = None
-        if ui.button("New layer"):
-            editor.add_layer()
-            chosen = len(editor.layers) - 1
+        soft = ui.slider("Soft", soft, 0.0, 100.0)
+        place = ui.picture("Colours", colors)
+        for event in ui.events:
+            if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
+                color = color_at(colors, int(event.x - place.x), int(event.y - place.y))
         ui.beside()
+        sample = Image.new("RGB", (int(32.0 * scale), int(48.0 * scale)), color)
+        ui.picture("The chosen colour", sample.to_array(u8))
+        strength = ui.slider("Filter", strength, 0.0, 100.0)
+        tool = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 146.0 * scale))
+
+        count = len(editor.layers)
+        # The list shows the highest layer first, as it lies on the others.
+        names = [editor.layers[count - 1 - k].name.copy() for k in range(count)]
+        row = ui.list_box("Layers", names, count - 1 - editor.chosen, 250.0 * scale, 122.0 * scale)
+        editor.choose(count - 1 - max(row, 0))
+        look = editor.look()
+        visible = ui.check_box("Show this layer", look.visible)
+        percent = 100.0 * look.opacity
+        faded = ui.slider("Opacity", percent, 0.0, 100.0)
+        mode = ui.drop_down("Blending", blends, look.mode.value)
+        if visible != look.visible or faded != percent or mode != look.mode.value:
+            if faded != percent:
+                look.opacity = 0.01 * faded
+            if mode != look.mode.value:
+                look.mode = Blend(mode)
+                look.is_older = False
+            look.visible = visible
+            editor.change_look(look)
+            everything = True
         if ui.button("Whole picture"):
             view.fit()
         ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
         ui.column()
-        ui.canvas("The picture", editor.flat, view, changed=changed)
+        if editor.size != size:
+            view = gui.view()  # the old one may show a place that is gone
+        left, top, right, bottom = changed
+        part: gui.Box | None = None
+        if not everything:
+            width, height = float(right - left), float(bottom - top)
+            part = gui.Box(float(left), float(top), width, height)
+        ui.canvas("The picture", editor.shown, view, changed=part)

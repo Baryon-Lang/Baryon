@@ -486,7 +486,7 @@ impl<'db> Body<'db> {
 
     /// Reports `method`, named `name` and called at `node`, as returning something other than
     /// `wanted`.
-    fn wrong_result(
+    pub(super) fn wrong_result(
         &mut self,
         node: NodeId,
         name: &str,

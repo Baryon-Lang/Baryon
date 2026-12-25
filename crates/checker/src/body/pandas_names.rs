@@ -37,7 +37,8 @@ const READ_CSV: &Notes = &[
     ),
     (
         &["parse_dates", "date_format", "dayfirst"],
-        "dates are not built yet: read the column as `str`, whose ISO dates sort by time",
+        "the frame's struct says which columns hold dates, `when: datetime`, in ISO 8601; read \
+         others as `str` and convert each with `datetime.strptime`",
     ),
     (
         &["delimiter"],
@@ -118,8 +119,8 @@ const METHODS: &Notes = &[
     ),
     (
         &["resample"],
-        "dates are not built yet: group by a column that holds the day or the month, as in \
-         `df.groupby(\"month\")[\"a\"].max()`",
+        "group by a column that holds the day or the month, as in \
+         `df.assign(month=df.when.dt.month).groupby(\"month\")[\"a\"].max()`",
     ),
     (
         &["stack", "wide_to_long"],
@@ -198,8 +199,9 @@ const FUNCTIONS: &Notes = &[
 const CONVERTERS: &Notes = &[
     (
         &["to_datetime", "date_range", "Timestamp"],
-        "dates are not built yet: keep ISO dates as `str`, which sort by time, and take the month \
-         with `Array([day[:7] for day in days])`",
+        "a date is a `datetime` of the module `datetime`: \
+         `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct \
+         that `read_csv` reads",
     ),
     (
         &["to_numeric"],
@@ -208,8 +210,7 @@ const CONVERTERS: &Notes = &[
     ),
     (
         &["cut", "qcut"],
-        "not built yet: write a function that names the bin of one value, then \
-         `Array([bin(x) for x in a])`",
+        "it is built in, with no prefix: `cut(df[\"age\"], [0, 18, 120], labels=False)`",
     ),
     (
         &["get_dummies"],
@@ -239,16 +240,12 @@ const GROUPS: &Notes = &[
          `df.groupby(\"b\").agg(low=(\"a\", \"min\"), high=(\"a\", \"max\"))`",
     ),
     (
-        &[
-            "quantile",
-            "rolling",
-            "expanding",
-            "ewm",
-            "interpolate",
-            "nlargest",
-            "nsmallest",
-            "resample",
-        ],
+        &["rolling", "expanding", "ewm", "interpolate"],
+        "work on the values of each group by a function: \
+         `df.groupby(\"b\")[\"a\"].transform(lambda s: s.rolling(3).mean())`",
+    ),
+    (
+        &["nlargest", "nsmallest", "resample"],
         "not built for groups yet: loop over them, `for key, rows in df.groupby(\"b\"):`, and \
          work on a column of each, `rows[\"a\"].quantile(0.9)`",
     ),
@@ -288,12 +285,11 @@ pub(super) fn read_csv_note(name: &str) -> Option<&'static str> {
 }
 
 /// The names in [`GROUPS`], for [`Body::group_unbuilt`].
-const GROUP_NAMES: [&str; 12] = [
+const GROUP_NAMES: [&str; 11] = [
     "apply",
     "pipe",
     "filter",
     "describe",
-    "quantile",
     "rolling",
     "expanding",
     "ewm",

@@ -1,0 +1,29 @@
+"""How the classes of `photutils.isophote` print (roadmap 4.7.66), the text of Photutils 3.2.0's
+`str` and `repr`: a name and a value for each thing shown, floats to six significant digits.
+Internal to the standard library.
+
+    isophote_brief("IsophoteList", [("n_isophotes", "0")])  # <IsophoteList(n_isophotes=0)>
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def six_digits(value: f64) -> str:
+    """`value` to six significant digits, written as Python writes that float: `20.0`, not
+    `20`."""
+    try:
+        return f"{float(f'{value:.6g}')}"
+    except ValueError:
+        return f"{value}"
+
+
+def isophote_brief(name: str, words: list[tuple[str, str]]) -> str:
+    """The one line of `repr`: `<name(word=text, ...)>`."""
+    return f"<{name}(" + ", ".join([word + "=" + text for word, text in words]) + ")>"
+
+
+def isophote_long(name: str, words: list[tuple[str, str]]) -> str:
+    """The lines of `str`: the class in angle brackets, then one for each word."""
+    lines = [word + ": " + text for word, text in words]
+    return f"<photutils.isophote.{name}>\n" + "\n".join(lines)

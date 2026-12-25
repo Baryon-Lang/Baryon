@@ -1,12 +1,13 @@
-"""The `ndimage` module: SciPy's image processing, with `scipy.ndimage`'s names (roadmap 3.22.1
-and 3.22.4).
+"""The `ndimage` module: SciPy's image processing, with `scipy.ndimage`'s names (roadmap 3.22).
 
 Filters smooth and sharpen images: `correlate` and `convolve` weight each pixel's neighbours,
 `gaussian_filter` and `uniform_filter` average them, `maximum_filter` and `minimum_filter` take
 their extremes, `median_filter` their middle and `generic_filter` hands them to any function;
 `sobel` and `laplace` find edges. The `binary_` and `grey_` functions grow, shrink and clean the
 patches of a mask or an image. `label` numbers the groups of touching pixels, `find_objects` gives
-where each lies, `sum_labels` adds each one's pixels and `center_of_mass` says where they balance.
+where each lies, `sum_labels` adds each one's pixels and `center_of_mass` says where they balance;
+`mean`, `median`, `maximum`, `extrema` and their kin measure each one. The top hats keep what is
+smaller than a box.
 `zoom`, `shift`, `rotate` and `affine_transform` resample an image. Every result has SciPy 1.18's
 bits, except where `docs/reference/ndimage.md` says otherwise. Images are two-dimensional arrays;
 the `1d` and rank filters also take a line.
@@ -21,6 +22,12 @@ from ndimage_derivatives import laplace as laplace
 from ndimage_derivatives import prewitt as prewitt
 from ndimage_derivatives import sobel as sobel
 from ndimage_distance import distance_transform_edt as distance_transform_edt
+from ndimage_extremes import extrema as extrema
+from ndimage_extremes import maximum as maximum
+from ndimage_extremes import maximum_position as maximum_position
+from ndimage_extremes import median as median
+from ndimage_extremes import minimum as minimum
+from ndimage_extremes import minimum_position as minimum_position
 from ndimage_filters import convolve as convolve
 from ndimage_filters import convolve1d as convolve1d
 from ndimage_filters import correlate as correlate
@@ -57,5 +64,12 @@ from ndimage_rotation import rotate as rotate
 from ndimage_rotation import shift as shift
 from ndimage_splines import spline_filter as spline_filter
 from ndimage_splines import spline_filter1d as spline_filter1d
+from ndimage_statistics import mean as mean
+from ndimage_statistics import standard_deviation as standard_deviation
+from ndimage_statistics import variance as variance
+from ndimage_tophat import black_tophat as black_tophat
+from ndimage_tophat import morphological_gradient as morphological_gradient
+from ndimage_tophat import morphological_laplace as morphological_laplace
+from ndimage_tophat import white_tophat as white_tophat
 from ndimage_transform import affine_transform as affine_transform
 from ndimage_transform import zoom as zoom

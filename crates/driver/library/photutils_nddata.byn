@@ -38,6 +38,14 @@ class ImageParts(Struct):
             case wcs:
                 return _wcs_copy(wcs)
 
+    def celestial(self) -> Raises[WCS | None, ValueError]:
+        """A copy of the world coordinate system when it gives places on the sky, or None."""
+        match self.wcs:
+            case None:
+                return None
+            case wcs:
+                return _wcs_copy(wcs) if wcs.has_celestial else None
+
 
 def image_parts(image: AnyImage, every_kind: bool) -> Raises[ImageParts, ValueError]:
     """The parts of `image`. Its errors are those of a `StdDevUncertainty`; those of another kind
@@ -63,8 +71,11 @@ def _unit_text(unit: str | None) -> str:
     return unit.copy()
 
 
-def _errors(uncertainty: Uncertainty | None, every_kind: bool) -> Array[f64, 2] | None:
-    """The standard deviations `uncertainty` gives, as `image_parts` says."""
+def _errors(
+    uncertainty: Uncertainty | None, every_kind: bool
+) -> Raises[Array[f64, 2] | None, ValueError]:
+    """The standard deviations `uncertainty` gives, as `image_parts` says. Raises
+    `ValueError` for an unknown uncertainty that is wanted."""
     if uncertainty is None:
         return None
     out = uncertainty.array.copy()
@@ -72,6 +83,10 @@ def _errors(uncertainty: Uncertainty | None, every_kind: bool) -> Array[f64, 2] 
         return out
     if not every_kind:
         return None
+    if uncertainty.uncertainty_type == "unknown":
+        raise ValueError(
+            "UnknownUncertainty does not support conversion to another uncertainty type."
+        )
     inverse = uncertainty.uncertainty_type == "ivar"
     for i in range(out.shape[0]):
         for j in range(out.shape[1]):

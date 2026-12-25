@@ -5,8 +5,8 @@
 //! the path's text. What it does is built into the compiler, so it is checked here rather than
 //! against declared signatures: `Path(text)`, `path / other`, the parts `name`, `stem`, `suffix`
 //! and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`,
-//! `read_text` and `write_text`. Everything that takes a path takes a `str` or a `Path`, as in Python
-//! ([`Body::path_like`]), and everything that can fail has the type `Raises[T, OSError]`.
+//! `open`, `read_text` and `write_text`. Everything that takes a path takes a `str` or a `Path`, as
+//! in Python ([`Body::path_like`]), and everything that can fail has the type `Raises[T, OSError]`.
 
 use super::Body;
 use super::calls::Arguments;
@@ -15,14 +15,16 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 
 /// What a `Path` has, for the hint of an error about something it does not have.
-const HAS: &str = "a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, \
-                   `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, \
-                   `with_name`, `with_stem`, `with_suffix`, `joinpath`, `relative_to`, \
-                   `is_absolute`, `rename`, `replace`, `unlink`, `touch`, `rglob`, `read_bytes`, \
-                   `write_bytes` and `copy` (decision 0036)";
+const HAS: &str = "a `Path` has `name`, `stem`, `suffix`, `parent`, `parts`, `parents` and \
+                   `suffixes`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, \
+                   `rglob`, `walk`, `mkdir`, `rmdir`, `open`, `read_text`, `write_text`, \
+                   `read_bytes`, `write_bytes`, `with_name`, `with_stem`, `with_suffix`, \
+                   `joinpath`, `match`, `relative_to`, `is_relative_to`, `is_absolute`, \
+                   `absolute`, `expanduser`, `as_posix`, `rename`, `replace`, `unlink`, `touch` \
+                   and `copy` (decision 0036)";
 
 /// The methods of a `Path`, which are called: `path.exists()`.
-const METHODS: [&str; 9] = [
+const METHODS: [&str; 10] = [
     "copy",
     "exists",
     "glob",
@@ -30,27 +32,44 @@ const METHODS: [&str; 9] = [
     "is_dir",
     "iterdir",
     "mkdir",
+    "open",
     "read_text",
     "write_text",
 ];
 
 /// The methods of a `Path` that the library's `pathlib` file writes in Baryon, from the built-in
 /// ones and the functions of `os`. They are checked and called as any struct's methods are.
-const WRITTEN: [&str; 13] = [
+const WRITTEN: [&str; 20] = [
+    "absolute",
+    "as_posix",
+    "expanduser",
     "is_absolute",
+    "is_relative_to",
     "joinpath",
+    "match",
     "read_bytes",
     "relative_to",
     "rename",
     "replace",
     "rglob",
+    "rmdir",
     "touch",
     "unlink",
+    "walk",
     "with_name",
     "with_stem",
     "with_suffix",
     "write_bytes",
 ];
+
+/// The attributes of a `Path` that the library's `pathlib` file computes, which are read as any
+/// struct's properties are.
+const PROPERTIES: [&str; 3] = ["parents", "parts", "suffixes"];
+
+/// Whether `name` is an attribute of a `Path` that the library's `pathlib` file computes.
+pub(super) fn is_path_property(name: &str) -> bool {
+    PROPERTIES.contains(&name)
+}
 
 impl<'db> Body<'db> {
     /// The type `pathlib.Path`, when the package has the library's `pathlib` file, as every
@@ -123,19 +142,22 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// `Path(text)`: one path, a `str` or another `Path`.
+    /// `Path(text)`: one path, a `str` or another `Path`; `Path(text, more, ...)`, them joined; and
+    /// `Path()`, the current directory.
     pub(super) fn path_new(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
-        let (&[text], true) = (&arguments.positional[..], arguments.keywords.is_empty()) else {
+        if !arguments.keywords.is_empty() {
             self.untyped(arguments);
             return self.lowerer.error(
                 node,
-                "`Path` takes one path",
+                "`Path` takes paths alone",
                 "wrong arguments",
-                Some("join more with `/`: `Path(\"runs\") / name / \"out.csv\"`"),
+                Some("for example `Path(\"runs\", name, \"out.csv\")`"),
             );
-        };
-        self.path_like(text);
-        self.record_path(node, "pathlib.Path", &[text]);
+        }
+        for &text in &arguments.positional {
+            self.path_like(text);
+        }
+        self.record_path(node, "pathlib.Path", &arguments.positional);
         self.path_type().unwrap_or_else(|| self.lowerer.unknown())
     }
 
@@ -238,6 +260,9 @@ impl<'db> Body<'db> {
         }
         if method == "mkdir" {
             return Some(self.path_mkdir(node, value, arguments));
+        }
+        if method == "open" {
+            return Some(self.path_open(node, value, arguments));
         }
         let str = Type::new(self.db, TypeKind::Str);
         // `read_text` and `write_text` take `encoding="utf-8"`, as `open` does.
@@ -360,6 +385,8 @@ impl<'db> Body<'db> {
             // What `shutil` is made of, for the standard library alone.
             "_remove_tree" if library => (1..=1, nothing, ""),
             "_copy" if library => (3..=3, nothing, ""),
+            // What `os.path.getmtime` and `islink` are made of.
+            "_fact" if library => (2..=2, self.int_type(), ""),
             "getcwd" => (0..=0, str, "os.getcwd()"),
             _ => return None,
         };
@@ -379,7 +406,7 @@ impl<'db> Body<'db> {
         // The paths are checked before `exist_ok=`, as the call computes them first (roadmap
         // 1.9.1143).
         for (position, &path) in arguments.positional.iter().enumerate() {
-            if position == 2 {
+            if position == 2 || (member == "_fact" && position == 1) {
                 self.expression(path, Some(self.int_type()));
             } else {
                 self.path_like(path);

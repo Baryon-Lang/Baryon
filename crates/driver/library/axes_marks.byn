@@ -13,6 +13,7 @@ from artist import (
     Artist, Kind, Text, check_alpha, count_of, dashes, drawn_size, histogram_bars, uneven,
 )
 from axes_base import AxesBase, axes_base
+from axis import make_slant
 from axes_extras import Steps, StyledTicks
 from colors import to_hex
 from math import inf, isfinite, nan
@@ -35,9 +36,9 @@ class AxesMarks(Struct):
         `"baseline"`, `"bottom"`, `"center"` or `"top"` at `y`. The text is not clipped to the
         axes and leaves the range shown alone. It is black unless `color` says otherwise. A size
         below 1 is drawn at 1, as matplotlib draws it. Text at a NaN or infinite `x` or `y`
-        draws nothing, as in matplotlib. `rotation=90` turns it to read upwards, and `ha` and `va`
-        then place it as turned. Panics on any other `ha`, `va` or `rotation`, or a NaN or infinite
-        `fontsize`."""
+        draws nothing, as in matplotlib. `rotation` turns it by so many degrees
+        anticlockwise, 90 to read upwards, and `ha` and `va` then place the upright box around it.
+        Panics on any other `ha` or `va`, or a NaN or infinite `fontsize` or `rotation`."""
         self._extras.append(checked_text(x, y, s, fontsize, ha, va, color, rotation))
 
     def text(
@@ -202,97 +203,6 @@ class AxesMarks(Struct):
         at = Array([x])
         self.vlines(at, ymin, ymax, colors, linestyles, label, linewidth=linewidth, alpha=alpha)
 
-    def bar(
-        self: InOut[Self], x: Array[f64, 1], height: Array[f64, 1], width: f64 = 0.8,
-        color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        edgecolor: str = "", linewidth: f64 = 1.0,
-    ) -> None:
-        """Draws a bar from 0 to `height[i]` centred on each `x[i]`, `width` wide, as
-        matplotlib's `bar`, at opacity `alpha`; a negative height hangs below 0. With `edgecolor`
-        each has an edge `linewidth` points wide, which `alpha` leaves opaque. A bar whose
-        place, height or width is NaN or infinite draws nothing, as in matplotlib. Copies its
-        arguments. Panics when `x` and `height` differ in length, `color` is not a color or
-        `alpha` is outside 0 to 1."""
-        assert len(x) == len(height), uneven("bar", "height", len(x), len(height))
-        check_alpha(alpha)
-        hue = self._color(color, False)
-        edge = "none" if edgecolor == "" else to_hex(edgecolor)
-        self.artists.append(
-            Artist(
-                Kind.BARS, x - 0.5 * width, height.copy(), Array.fill(len(x), width),
-                hue, drawn_size(linewidth) if edge != "none" else 0.0, [], "", 0.0, label.copy(),
-                alpha, turn=1, edge=edge,
-            )
-        )
-
-    def bar(
-        self: InOut[Self], x: list[str], height: Array[f64, 1], width: f64 = 0.8,
-        color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        edgecolor: str = "", linewidth: f64 = 1.0,
-    ) -> None:
-        """`bar` over named categories, as matplotlib draws them: the first name at 0, the next
-        at 1 and so on, each written under its bar. A name used in an earlier call on these axes
-        keeps its place, so two sets of bars line up."""
-        self.bar(
-            self._places(x), height, width, color, label, alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
-        )
-
-    def bar(
-        self: InOut[Self], x: list[str], height: list[f64], width: f64 = 0.8,
-        color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        edgecolor: str = "", linewidth: f64 = 1.0,
-    ) -> None:
-        """`bar` of numbers in a list over named categories."""
-        self.bar(
-            x, Array(height), width, color, label, alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
-        )
-
-    def bar(
-        self: InOut[Self], x: list[str], height: Array[i64, 1], width: f64 = 0.8,
-        color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        edgecolor: str = "", linewidth: f64 = 1.0,
-    ) -> None:
-        """`bar` of whole numbers, such as counts, over named categories."""
-        self.bar(
-            x, height.astype(f64), width, color, label, alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
-        )
-
-    def bar(
-        self: InOut[Self], x: list[f64], height: list[f64], width: f64 = 0.8,
-        color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        edgecolor: str = "", linewidth: f64 = 1.0,
-    ) -> None:
-        """`bar` of numbers in lists."""
-        self.bar(
-            Array(x), Array(height), width, color, label, alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
-        )
-
-    def bar(
-        self: InOut[Self], x: Array[i64, 1], height: Array[f64, 1], width: f64 = 0.8,
-        color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        edgecolor: str = "", linewidth: f64 = 1.0,
-    ) -> None:
-        """`bar` over whole numbers."""
-        self.bar(
-            x.astype(f64), height, width, color, label, alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
-        )
-
-    def bar(
-        self: InOut[Self], x: Array[str, 1], height: Array[f64, 1], width: f64 = 0.8,
-        color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        edgecolor: str = "", linewidth: f64 = 1.0,
-    ) -> None:
-        """`bar` over the names in a column of text, as `bar` of a list of names draws them."""
-        self.bar(
-            [name.copy() for name in x], height, width, color, label, alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
-        )
-
     def hist(
         self: InOut[Self], x: Array[f64, 1], bins: int = 10, color: str = "", label: str = "",
         density: bool = False, alpha: f64 = 1.0, *,
@@ -420,6 +330,17 @@ class AxesMarks(Struct):
         if labelleft is not None and axis != "x":
             self._bare_y = not labelleft
 
+    def tick_params(self: InOut[Self], axis: str = "both", *, rotation: f64) -> None:
+        """Turns the numbers or names at the ticks by `rotation` degrees anticlockwise, as
+        matplotlib's `tick_params(axis="x", rotation=45)`: names too long to stand side by side fit
+        so. Each stays centred on its tick; `set_xticks(..., rotation=45, ha="right")` puts its end
+        there instead. Panics on an `axis` that is not `"x"`, `"y"` or `"both"`."""
+        assert axis in ["both", "x", "y"], "tick_params's axis must be 'x', 'y' or 'both'"
+        if axis != "y":
+            self._slant_x = make_slant(rotation, self._slant_x.side)
+        if axis != "x":
+            self._slant_y = make_slant(rotation, self._slant_y.side)
+
     def minorticks_on(self: InOut[Self]) -> None:
         """Draws minor ticks on even axes too, four or three between two numbers, as matplotlib's
         `minorticks_on`. A logarithmic axis always has them."""
@@ -465,10 +386,9 @@ def checked_text(
     assert fontsize < inf, f"fontsize ({fontsize}) is not a size"
     up = va == "baseline" or va == "bottom" or va == "center" or va == "top"
     assert up, f"{va!r} is not a vertical alignment: 'baseline', 'bottom', 'center' or 'top'"
-    turned = rotation == 90.0
-    assert turned or rotation == 0.0, f"text is turned by 0 or 90 degrees, not {rotation}"
+    assert isfinite(rotation), f"rotation ({rotation}) is not an angle"
     size = max(fontsize, 1.0)
-    return Text(x, y, text.copy(), size, ha.copy(), va.copy(), to_hex(color), turned)
+    return Text(x, y, text.copy(), size, ha.copy(), va.copy(), to_hex(color), rotation)
 
 
 def _band(

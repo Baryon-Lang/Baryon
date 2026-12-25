@@ -1,0 +1,100 @@
+"""`approx_fprime` and `check_grad` of `optimize` (roadmap 3.20.21): the gradient of a function by
+forward differences, and how far a gradient written by hand is from it.
+
+They follow SciPy 1.18, whose license is in THIRD-PARTY-NOTICES.md, so they have its bits. The
+compiler reads this file for `<std>/optimize.byn`, which re-exports them (decision 0062); a
+program cannot import it.
+"""
+
+from math import sqrt
+
+
+_ROOT_EPSILON: Final = 1.4901161193847656e-08  # √ε, the step that balances the two errors
+
+
+def _step(x: f64, epsilon: f64) -> f64:
+    """The step SciPy takes from `x`: `epsilon`, or √ε of the size of `x` where `epsilon` is lost
+    in the rounding of `x`."""
+    if (x + epsilon) - x != 0.0:
+        return epsilon
+    return (_ROOT_EPSILON if x >= 0.0 else -_ROOT_EPSILON) * max(1.0, abs(x))
+
+
+def _gradient(
+    xk: Array[f64, 1], f: Callable[[Array[f64, 1]], f64], epsilon: Array[f64, 1]
+) -> Array[f64, 1]:
+    """The gradient of `f` at `xk`, with a step for each coordinate."""
+    assert len(epsilon) == len(xk), "`epsilon` must be one number or as long as `xk`"
+    base = f(xk)
+    slopes: Array[f64, 1] = Array.zeros(len(xk))
+    point = xk.copy()
+    for i in range(len(xk)):
+        point[i] = xk[i] + _step(xk[i], epsilon[i])
+        slopes[i] = (f(point) - base) / (point[i] - xk[i])
+        point[i] = xk[i]
+    return slopes
+
+
+def _jacobian(
+    xk: Array[f64, 1], f: Callable[[Array[f64, 1]], Array[f64, 1]], epsilon: Array[f64, 1]
+) -> Array[f64, 2]:
+    """The Jacobian of `f` at `xk`, with a step for each coordinate."""
+    assert len(epsilon) == len(xk), "`epsilon` must be one number or as long as `xk`"
+    base = f(xk)
+    slopes: Array[f64, 2] = Array.zeros((len(base), len(xk)))
+    point = xk.copy()
+    for i in range(len(xk)):
+        point[i] = xk[i] + _step(xk[i], epsilon[i])
+        slopes[:, i] = (f(point) - base) / (point[i] - xk[i])
+        point[i] = xk[i]
+    return slopes
+
+
+def approx_fprime(
+    xk: Array[f64, 1],
+    f: Callable[[Array[f64, 1]], f64],
+    epsilon: f64 = 1.4901161193847656e-08,
+) -> Array[f64, 1]:
+    """The gradient of `f` at `xk` by forward differences, as `scipy.optimize.approx_fprime`:
+    `(f(xk + epsilon) − f(xk)) / epsilon` along each coordinate. About half the digits of `f`
+    are right at the default step, 1.5e-8. Costs `len(xk) + 1` calls of `f`."""
+    return _gradient(xk, f, Array.zeros(len(xk)) + epsilon)
+
+
+def approx_fprime(
+    xk: Array[f64, 1], f: Callable[[Array[f64, 1]], f64], epsilon: Array[f64, 1]
+) -> Array[f64, 1]:
+    """The gradient with a step of its own for each coordinate."""
+    return _gradient(xk, f, epsilon)
+
+
+def approx_fprime(
+    xk: Array[f64, 1],
+    f: Callable[[Array[f64, 1]], Array[f64, 1]],
+    epsilon: f64 = 1.4901161193847656e-08,
+) -> Array[f64, 2]:
+    """The Jacobian of an `f` that gives an array: row `j` is the gradient of its value `j`."""
+    return _jacobian(xk, f, Array.zeros(len(xk)) + epsilon)
+
+
+def approx_fprime(
+    xk: Array[f64, 1], f: Callable[[Array[f64, 1]], Array[f64, 1]], epsilon: Array[f64, 1]
+) -> Array[f64, 2]:
+    """The Jacobian with a step of its own for each coordinate."""
+    return _jacobian(xk, f, epsilon)
+
+
+def check_grad(
+    func: Callable[[Array[f64, 1]], f64],
+    grad: Callable[[Array[f64, 1]], Array[f64, 1]],
+    x0: Array[f64, 1],
+    *,
+    epsilon: f64 = 1.4901161193847656e-08,
+) -> f64:
+    """How far the gradient `grad` is from `approx_fprime(x0, func, epsilon)` at `x0`: the root of
+    the sum of the squares of the differences, as `scipy.optimize.check_grad` in all directions.
+    A right gradient gives about 1e-7 of its size; a wrong one, about its size."""
+    slopes = grad(x0)
+    assert len(slopes) == len(x0), "`grad` must give one number for each of `x0`"
+    apart = slopes - approx_fprime(x0, func, epsilon)
+    return sqrt((apart * apart).sum())

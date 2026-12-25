@@ -1,0 +1,55 @@
+lower must not be larger than upper
+lower must be a finite number, got nan
+lower must be a finite positive number, got 0.0
+index must be a finite number, got nan
+sigma must be a finite nonnegative number, got -1.0
+lower must be smaller than upper
+mean must be within the bounds if sigma is zero
+median must be a finite positive number, got -1.0
+n_sources must be a nonnegative integer, got -1
+params cannot contain 'x' because it is the name of the ID or a position column
+border is too large for the given shape
+border must be >= 0, got (-1, 0)
+density must have the same shape as the image, (10, 20), got (3, 3)
+density is zero everywhere that sources can be placed
+density must not contain negative or nonfinite values
+Unable to place 100 sources with a min_separation of 5.0 pixels. Only 9 could be placed. Use a smaller min_separation or fewer sources.
+min_separation must be a finite nonnegative number, got -1.0
+shape must be >= 1, got (0, 20)
+sources must have a column named 'y' or 'y_0' for the y positions
+sources has both 'x' and 'x_0' columns. Remove one of them or use column_map to select the column for the x positions.
+shape must be >= 1, got (0, 3)
+0.0
+params cannot contain 'x_0' because the source positions are randomly generated
+'size' is not a parameter of model, whose parameters are ('flux', 'x_0', 'y_0', 'fwhm')
+The values of 'fwhm' must be within the bounds (1.1754943508222875e-38, None) of the model parameter. To draw random values, use a distribution with limits, e.g., Normal(mean, sigma, lower=lower)
+The default border of (12, 12), which is set from the model shape (24, 24), leaves no room for sources in an image of shape (10, 20). Input a smaller model_shape or a border.
+shape must be >= 1, got (0, 3)
+sigma must be a finite nonnegative number, got -1.0
+sigma must be a number or a 2D array with the input shape (3, 3), but it has shape (3, 4)
+data must not contain any negative values
+pixel_scale must be a finite positive number, got 0.0
+The galaxy fluxes must be positive
+No matching model parameter names found in sources
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so it cannot be convolved with psf_model. To render stars, input the PSF model as model without psf_model.
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so it cannot be convolved with psf_model. To render stars, input the PSF model as model without psf_model.
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so it cannot be convolved with psf_model. To render stars, input the PSF model as model without psf_model.
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so it cannot be convolved with psf_model. To render stars, input the PSF model as model without psf_model.
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so it cannot be convolved with psf_model. To render stars, input the PSF model as model without psf_model.
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so it cannot be convolved with psf_model. To render stars, input the PSF model as model without psf_model.
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so oversample cannot be used
+model is already integrated over the pixels, so it cannot be convolved with psf_model. To render stars, input the PSF model as model without psf_model.
+oversample must be a positive integer, got 0

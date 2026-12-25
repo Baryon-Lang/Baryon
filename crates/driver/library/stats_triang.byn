@@ -1,0 +1,292 @@
+"""The triangular distribution of the `stats` module, `scipy.stats.triang` (roadmap 3.23.10).
+
+The functions above the class are the standard distribution, with `loc` 0 and `scale` 1; the
+class shifts and scales them. An internal file: a program imports `triang` from `stats`.
+"""
+
+from math import inf, isnan, log, nan, sqrt
+from random import Generator
+
+from stats_densities import log_of, positive, squared_scale
+from stats_draws import open_uniforms
+
+
+@elementwise
+def _pdf(z: f64, c: f64) -> f64:
+    """The standard density, which rises in a line from 0 at 0 to 2 at `c` and falls in a line to 0
+    at 1."""
+    if not (c >= 0.0 and c <= 1.0) or isnan(z):
+        return nan
+
+    if z < 0.0 or z > 1.0:
+        return 0.0
+    if z < c:
+        return 2.0 * z / c
+    return 2.0 if z == c else 2.0 * (1.0 - z) / (1.0 - c)
+
+
+@elementwise
+def _logpdf(z: f64, c: f64) -> f64:
+    """The logarithm of the standard density."""
+    density = _pdf(z, c)
+    return -inf if density == 0.0 else log(density)
+
+
+@elementwise
+def _cdf(z: f64, c: f64) -> f64:
+    """The probability of a standard value of at most `z`."""
+    if not (c >= 0.0 and c <= 1.0):
+        return nan
+
+    if z <= 0.0 or z >= 1.0:
+        return 0.0 if z <= 0.0 else 1.0
+    return z * z / c if z < c else 1.0 - (1.0 - z) * (1.0 - z) / (1.0 - c)
+
+
+@elementwise
+def _sf(z: f64, c: f64) -> f64:
+    """The probability of a standard value above `z`."""
+    return _cdf(1.0 - z, 1.0 - c)
+
+
+@elementwise
+def _logcdf(z: f64, c: f64) -> f64:
+    """The logarithm of `_cdf`."""
+    return log_of(_cdf(z, c), _sf(z, c))
+
+
+@elementwise
+def _logsf(z: f64, c: f64) -> f64:
+    """The logarithm of `_sf`."""
+    return log_of(_sf(z, c), _cdf(z, c))
+
+
+@elementwise
+def _ppf(q: f64, c: f64) -> f64:
+    """The standard value whose `_cdf` is `q`."""
+    if not (c >= 0.0 and c <= 1.0 and q >= 0.0 and q <= 1.0):
+        return nan
+    return sqrt(c * q) if q < c else 1.0 - sqrt((1.0 - c) * (1.0 - q))
+
+
+@elementwise
+def _isf(q: f64, c: f64) -> f64:
+    """The standard value whose `_sf` is `q`."""
+    return 1.0 - _ppf(q, 1.0 - c)
+
+
+def _mean(c: f64) -> f64:
+    """The mean of the standard distribution."""
+    return (1.0 + c) / 3.0 if c >= 0.0 and c <= 1.0 else nan
+
+
+def _variance(c: f64) -> f64:
+    """The variance of the standard distribution."""
+    return (1.0 - c + c * c) / 18.0 if c >= 0.0 and c <= 1.0 else nan
+
+
+class triang(Struct, Copy):
+    """The triangular distribution from `loc` to `loc + scale` with its peak at `loc + c * scale`:
+    what to use when a smallest, a largest and a most likely value are all that is known.
+
+    `triang(c)` fixes the parameters, and its methods take what is left, `triang(c).cdf(x)`. Each
+    method can also be called on the class with the parameters after its own argument, as in SciPy:
+    `triang.cdf(x, c)`. A number gives a number and an array gives an array, element by element. A
+    parameter outside its range gives NaN.
+    """
+
+    c: f64
+    """Where the peak is, as a share of the way from the smallest value to the largest, 0 to 1."""
+    loc: f64 = 0.0
+    """The smallest value."""
+    scale: f64 = 1.0
+    """The largest value less the smallest, above 0."""
+
+    def pdf(self, x: f64) -> f64:
+        """The density at `x`, as `scipy.stats.triang.pdf`."""
+        return _pdf((x - self.loc) / positive(self.scale), self.c) / self.scale
+
+    def pdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`pdf` of each element of `x`."""
+        return _pdf((x - self.loc) / positive(self.scale), self.c) / self.scale
+
+    def pdf(x: f64, c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`pdf` with the parameters given in the call: `triang.pdf(x, c, loc, scale)`."""
+        return _pdf((x - loc) / positive(scale), c) / scale
+
+    def pdf(x: Array[f64, 1], c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`pdf` of each element of `x`, with the parameters given in the call."""
+        return _pdf((x - loc) / positive(scale), c) / scale
+
+    def logpdf(self, x: f64) -> f64:
+        """The natural logarithm of the density at `x`, as `scipy.stats.triang.logpdf`."""
+        return _logpdf((x - self.loc) / positive(self.scale), self.c) - log(self.scale)
+
+    def logpdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`."""
+        return _logpdf((x - self.loc) / positive(self.scale), self.c) - log(self.scale)
+
+    def logpdf(x: f64, c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logpdf` with the parameters given in the call: `triang.logpdf(x, c, loc, scale)`."""
+        return _logpdf((x - loc) / positive(scale), c) - log(scale)
+
+    def logpdf(x: Array[f64, 1], c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`, with the parameters given in the call."""
+        return _logpdf((x - loc) / positive(scale), c) - log(scale)
+
+    def cdf(self, x: f64) -> f64:
+        """The probability of a value of at most `x`, as `scipy.stats.triang.cdf`."""
+        return _cdf((x - self.loc) / positive(self.scale), self.c)
+
+    def cdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`cdf` of each element of `x`."""
+        return _cdf((x - self.loc) / positive(self.scale), self.c)
+
+    def cdf(x: f64, c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`cdf` with the parameters given in the call: `triang.cdf(x, c, loc, scale)`."""
+        return _cdf((x - loc) / positive(scale), c)
+
+    def cdf(x: Array[f64, 1], c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`cdf` of each element of `x`, with the parameters given in the call."""
+        return _cdf((x - loc) / positive(scale), c)
+
+    def logcdf(self, x: f64) -> f64:
+        """The logarithm of `cdf(x)`, as `scipy.stats.triang.logcdf`."""
+        return _logcdf((x - self.loc) / positive(self.scale), self.c)
+
+    def logcdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`."""
+        return _logcdf((x - self.loc) / positive(self.scale), self.c)
+
+    def logcdf(x: f64, c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logcdf` with the parameters given in the call: `triang.logcdf(x, c, loc, scale)`."""
+        return _logcdf((x - loc) / positive(scale), c)
+
+    def logcdf(x: Array[f64, 1], c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`, with the parameters given in the call."""
+        return _logcdf((x - loc) / positive(scale), c)
+
+    def sf(self, x: f64) -> f64:
+        """The probability of a value above `x`, exact where `1 - cdf(x)` has no digits left, as
+        `scipy.stats.triang.sf`."""
+        return _sf((x - self.loc) / positive(self.scale), self.c)
+
+    def sf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`sf` of each element of `x`."""
+        return _sf((x - self.loc) / positive(self.scale), self.c)
+
+    def sf(x: f64, c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`sf` with the parameters given in the call: `triang.sf(x, c, loc, scale)`."""
+        return _sf((x - loc) / positive(scale), c)
+
+    def sf(x: Array[f64, 1], c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`sf` of each element of `x`, with the parameters given in the call."""
+        return _sf((x - loc) / positive(scale), c)
+
+    def logsf(self, x: f64) -> f64:
+        """The logarithm of `sf(x)`, as `scipy.stats.triang.logsf`."""
+        return _logsf((x - self.loc) / positive(self.scale), self.c)
+
+    def logsf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logsf` of each element of `x`."""
+        return _logsf((x - self.loc) / positive(self.scale), self.c)
+
+    def logsf(x: f64, c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logsf` with the parameters given in the call: `triang.logsf(x, c, loc, scale)`."""
+        return _logsf((x - loc) / positive(scale), c)
+
+    def logsf(x: Array[f64, 1], c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logsf` of each element of `x`, with the parameters given in the call."""
+        return _logsf((x - loc) / positive(scale), c)
+
+    def ppf(self, q: f64) -> f64:
+        """The value whose `cdf` is `q`, as `scipy.stats.triang.ppf`."""
+        return self.loc + positive(self.scale) * _ppf(q, self.c)
+
+    def ppf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`ppf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _ppf(q, self.c)
+
+    def ppf(q: f64, c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`ppf` with the parameters given in the call: `triang.ppf(q, c, loc, scale)`."""
+        return loc + positive(scale) * _ppf(q, c)
+
+    def ppf(q: Array[f64, 1], c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`ppf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _ppf(q, c)
+
+    def isf(self, q: f64) -> f64:
+        """The value whose `sf` is `q`, as `scipy.stats.triang.isf`."""
+        return self.loc + positive(self.scale) * _isf(q, self.c)
+
+    def isf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`isf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _isf(q, self.c)
+
+    def isf(q: f64, c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`isf` with the parameters given in the call: `triang.isf(q, c, loc, scale)`."""
+        return loc + positive(scale) * _isf(q, c)
+
+    def isf(q: Array[f64, 1], c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`isf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _isf(q, c)
+
+    def mean(self) -> f64:
+        """The mean, as `scipy.stats.triang.mean`."""
+        return self.loc + positive(self.scale) * _mean(self.c)
+
+    def mean(c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The mean with the parameters given in the call."""
+        return triang(c, loc, scale).mean()
+
+    def var(self) -> f64:
+        """The variance, as `scipy.stats.triang.var`."""
+        return squared_scale(self.loc, self.scale) * _variance(self.c)
+
+    def var(c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The variance with the parameters given in the call."""
+        return triang(c, loc, scale).var()
+
+    def std(self) -> f64:
+        """The standard deviation, as `scipy.stats.triang.std`."""
+        return sqrt(self.var())
+
+    def std(c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The standard deviation with the parameters given in the call."""
+        return triang(c, loc, scale).std()
+
+    def median(self) -> f64:
+        """The median, as `scipy.stats.triang.median`."""
+        return self.ppf(0.5)
+
+    def median(c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The median with the parameters given in the call."""
+        return triang(c, loc, scale).median()
+
+    def stats(self) -> tuple[f64, f64]:
+        """The mean and the variance, as `scipy.stats.triang.stats` gives by default."""
+        return (self.mean(), self.var())
+
+    def stats(c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """The mean and the variance with the parameters given in the call."""
+        return triang(c, loc, scale).stats()
+
+    def interval(self, confidence: f64) -> tuple[f64, f64]:
+        """The two ends of the range about the median that holds a value with probability
+        `confidence`, with the same chance on each side."""
+        return (self.ppf((1.0 - confidence) / 2.0), self.ppf((1.0 + confidence) / 2.0))
+
+    def interval(confidence: f64, c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """`interval` with the parameters given in the call."""
+        return triang(c, loc, scale).interval(confidence)
+
+    def rvs(self, size: int, random_state: InOut[Generator]) -> Array[f64, 1]:
+        """`size` values drawn at random: `ppf` of each number the generator `random_state` draws,
+        as SciPy draws them."""
+        return self.ppf(open_uniforms(size, random_state))
+
+    def rvs(
+        c: f64, loc: f64 = 0.0, scale: f64 = 1.0, *, size: int, random_state: InOut[Generator]
+    ) -> Array[f64, 1]:
+        """`rvs` with the parameters given in the call."""
+        return triang(c, loc, scale).rvs(size, random_state)

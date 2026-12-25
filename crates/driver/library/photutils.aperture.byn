@@ -1,8 +1,8 @@
-"""Photutils-Baryon's `photutils.aperture` (roadmap 4.7.4): circular, elliptical and
-rectangular apertures and annuli, polygon apertures, their masks and bounding boxes, aperture
+"""Photutils-Baryon's `photutils.aperture` (roadmap 4.7.4): circular, elliptical and rectangular
+apertures and annuli, polygons, pills for trails, their masks and bounding boxes, aperture
 photometry with `aperture_photometry` or `AperturePhotometry` and its quality flags, and their
-outlines drawn with `byplot`, as Photutils 3.1.1 has them. The sums come from the same pixels
-in the same order as Photutils' batch driver, so they agree to the bit.
+outlines drawn with `byplot`, as Photutils 3.1.1 has them. The sums come from the same pixels in
+the same order as Photutils' batch driver, so they agree to the bit.
 
 ```
 from photutils.aperture import CircularAperture, aperture_photometry
@@ -27,6 +27,8 @@ from photutils_apflags import decode_aperture_flags as decode_aperture_flags
 from photutils_apstable import ApertureStatsRow as ApertureStatsRow
 from photutils_ellipticals import EllipticalAnnulus as EllipticalAnnulus
 from photutils_ellipticals import EllipticalAperture as EllipticalAperture
+from photutils_pills import PillAnnulus as PillAnnulus
+from photutils_pills import PillAperture as PillAperture
 from photutils_polyaperture import PolygonAperture as PolygonAperture
 from photutils_boxes import RectangularAnnulus as RectangularAnnulus
 from photutils_boxes import RectangularAperture as RectangularAperture
@@ -45,6 +47,8 @@ from photutils_skyapertures import SkyEllipticalAnnulus as SkyEllipticalAnnulus
 from photutils_skyapertures import SkyEllipticalAperture as SkyEllipticalAperture
 from photutils_skyboxes import SkyRectangularAnnulus as SkyRectangularAnnulus
 from photutils_skyboxes import SkyRectangularAperture as SkyRectangularAperture
+from photutils_skypills import SkyPillAnnulus as SkyPillAnnulus
+from photutils_skypills import SkyPillAperture as SkyPillAperture
 from photutils_skypolygon import SkyPolygonAperture as SkyPolygonAperture
 from photutils_sums import aperture_sums
 

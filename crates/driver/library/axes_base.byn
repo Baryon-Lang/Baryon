@@ -10,10 +10,10 @@ adds the methods that draw other data.
 """
 
 from artist import (
-    Artist, Kind, Ticks, check_alpha, dashes, drawn_size, plot_format, uneven,
+    Artist, Kind, Slant, Ticks, check_alpha, dashes, drawn_size, plot_format, uneven,
 )
 from axes_extras import Extra
-from axis import make_ticks
+from axis import make_slant, make_ticks
 from colors import to_hex
 from figure import is_log
 from math import inf, isfinite
@@ -45,18 +45,21 @@ class AxesBase(Struct):
     line_colors: int  # how many colors of the cycle `plot` has taken
     patch_colors: int  # how many `scatter`, `bar` and `hist` have taken, from their own cycle
     categories: list[str]  # the names given as x, each at its place in the list
+    _rows: list[str]  # the names given as y, by `barh`
     grid_x: GridLines | None  # the lines drawn up from the x axis's ticks, `None` for none
     grid_y: GridLines | None  # the lines drawn across from the y axis's ticks, `None` for none
     xticks: Ticks | None  # the x axis's ticks when `set_xticks` fixes them
     yticks: Ticks | None  # the y axis's ticks when `set_yticks` fixes them
     _aspect: f64  # how long a unit of y is, in units of x; 0 for as the box has it
+    _outward: tuple[tuple[f64, f64], tuple[f64, f64]]  # how much of a major and of a minor tick is
+    # outside the axes, for the x axis and for the y axis
+    _slant_x: Slant  # how the x axis's numbers or names are turned
+    _slant_y: Slant  # how the y axis's are
     _turned_x: bool  # whether an x range that follows the data runs the other way round
     _turned_y: bool  # whether a y range that follows the data runs the other way round
     xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
     ylog: bool  # whether the y axis is logarithmic
     _fit_box: bool  # whether the box is narrowed to give `_aspect`, or the range shown widened
-    _outward: tuple[tuple[f64, f64], tuple[f64, f64]]  # how much of a major and of a minor tick is
-    # outside the axes, for the x axis and for the y axis
     _hidden: bool  # whether `axis("off")` hides the box, the ticks and the labels
     _bare_x: bool  # whether the x axis's ticks have no numbers
     _bare_y: bool  # whether the y axis's ticks have no numbers
@@ -124,7 +127,7 @@ class AxesBase(Struct):
         markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
     ) -> None:
         """`plot` over named categories, as `bar` places them."""
-        at = self._places(x)
+        at = self._places(x, True)
         self.plot(at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
 
     def plot(
@@ -356,6 +359,37 @@ class AxesBase(Struct):
         """`set_yticks` at whole numbers."""
         self.yticks = make_ticks(ticks.astype(f64), labels)
 
+    def set_xticks(
+        self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = [], *, rotation: f64,
+        ha: str = "",
+    ) -> None:
+        """`set_xticks` with the labels turned by `rotation` degrees anticlockwise, and the side
+        `ha`, `"left"`, `"center"` or `"right"`, of each at its tick: `"right"` suits slanted
+        names."""
+        self.xticks = make_ticks(ticks, labels)
+        self._slant_x = make_slant(rotation, ha)
+
+    def set_xticks(
+        self: InOut[Self], ticks: list[f64], labels: list[str] = [], *, rotation: f64, ha: str = "",
+    ) -> None:
+        """The same at the numbers of a list."""
+        self.set_xticks(Array(ticks), labels, rotation=rotation, ha=ha)
+
+    def set_yticks(
+        self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = [], *, rotation: f64,
+        ha: str = "",
+    ) -> None:
+        """`set_yticks` with the labels turned by `rotation` degrees anticlockwise, and the side
+        `ha`, `"left"`, `"center"` or `"right"`, of each at its tick."""
+        self.yticks = make_ticks(ticks, labels)
+        self._slant_y = make_slant(rotation, ha)
+
+    def set_yticks(
+        self: InOut[Self], ticks: list[f64], labels: list[str] = [], *, rotation: f64, ha: str = "",
+    ) -> None:
+        """The same at the numbers of a list."""
+        self.set_yticks(Array(ticks), labels, rotation=rotation, ha=ha)
+
     def axis(self: InOut[Self], limits: tuple[f64, f64, f64, f64]) -> None:
         """Shows x from `limits[0]` to `limits[1]` and y from `limits[2]` to `limits[3]`, as
         matplotlib's `axis((xmin, xmax, ymin, ymax))`: `set_xlim` and `set_ylim` in one call."""
@@ -424,23 +458,27 @@ class AxesBase(Struct):
         if axis != "x":
             self.grid_y = lines if visible else None
 
-    def _places(self: InOut[Self], names: list[str]) -> Array[f64, 1]:
-        """Where each of `names` falls on the x axis, as matplotlib places text given as x: the
-        first name ever given at 0, each new one at the next whole number, and a name given
-        before where it was. The x axis is then ticked at every name. Costs one look through the
-        names known for each one given."""
+    def _places(self: InOut[Self], names: list[str], along_x: bool) -> Array[f64, 1]:
+        """Where each of `names` falls on the x axis, or on the y axis, as matplotlib places text
+        given for numbers: the first name ever given at 0, each new one at the next whole number,
+        and a name given before where it was. The axis is then ticked at every name. Costs one look
+        through the names known for each one given."""
+        known = self.categories.copy() if along_x else self._rows.copy()
         places = Array.zeros(len(names))
         for i in range(len(names)):
             place = 0
-            while place < len(self.categories) and self.categories[place] != names[i]:
+            while place < len(known) and known[place] != names[i]:
                 place += 1
-            if place == len(self.categories):
-                self.categories.append(names[i].copy())
+            if place == len(known):
+                known.append(names[i].copy())
             places[i] = f64(place)
-        every = Array.zeros(len(self.categories))
-        for i in range(len(every)):
-            every[i] = f64(i)
-        self.xticks = make_ticks(every, self.categories)
+        ticks = make_ticks(Array([f64(i) for i in range(len(known))]), known)
+        if along_x:
+            self.xticks = ticks
+            self.categories = known
+        else:
+            self.yticks = ticks
+            self._rows = known
         return places
 
     def _color(self: InOut[Self], color: str, line: bool) -> str:
@@ -459,8 +497,9 @@ class AxesBase(Struct):
 def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
-        [], [], "", 12.0, "", "", None, None, 0, 0, [], None, None, None, None, 0.0, False, False,
-        False, False, True, ((1.0, 1.0), (1.0, 1.0)), False, False, False, False, False,
+        [], [], "", 12.0, "", "", None, None, 0, 0, [], [], None, None, None, None, 0.0,
+        ((1.0, 1.0), (1.0, 1.0)), Slant(), Slant(), False, False, False, False, True, False, False,
+        False, False, False,
     )
 
 

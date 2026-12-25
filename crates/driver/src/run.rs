@@ -47,14 +47,14 @@ pub(crate) fn run(
         return Ok(code);
     }
     let scratch = scratch::create("run")?;
-    let program = scratch.join(PROGRAM);
+    let program = scratch.path().join(PROGRAM);
     let profile = options.profile;
     let built = compile_files(files, started, root, &program, options, |session, root| {
         session
             .compile_parts(root, profile, parts(profile))
             .map(|modules| (modules, Vec::new()))
     });
-    let ran = built.and_then(|built| match built {
+    built.and_then(|built| match built {
         Ok(_) => {
             if let Some((programs, inputs)) = keeping
                 && inputs.still_hold(&directory, options)
@@ -64,9 +64,7 @@ pub(crate) fn run(
             start(&program).map_err(|error| format!("{}: {error}", program.display()))
         }
         Err(code) => Ok(code),
-    });
-    let _ = fs::remove_dir_all(&scratch);
-    ran
+    })
 }
 
 /// The exit status `baryon run` ends with for a program that ended with `status`.

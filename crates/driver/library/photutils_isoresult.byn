@@ -10,9 +10,10 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import cos, nan, sin
 
 from astrobaryon.units import deg as _deg
+from photutils_ellipticals import EllipticalAperture
 from photutils_isogeometry import EllipseGeometry, duplicate
 from photutils_isosample import Sampling
-
+from photutils_isotext import isophote_brief, six_digits
 
 
 class Isophote(Struct):
@@ -87,6 +88,37 @@ class Isophote(Struct):
     def y_center(self) -> f64:
         """The centre's y, pixels."""
         return self.state.geometry.y_center
+
+    @property
+    def step(self) -> f64:
+        """The step of the fit, which sets the ring about the ellipse: pixels where
+        `linear_growth`, else a fraction of `sma`."""
+        return self.state.geometry.step
+
+    @property
+    def linear_growth(self) -> bool:
+        """Whether `step` is in pixels."""
+        return self.state.geometry.linear_growth
+
+    def __repr__(self) -> str:
+        """The isophote on one line, as Photutils 3.2.0 writes it: its numbers to six digits."""
+        words = [
+            ("sma", six_digits(self.sma)), ("intensity", six_digits(self.intensity)),
+            ("ellipticity", six_digits(self.ellipticity)),
+            ("orientation", six_digits(self.orientation.value) + " deg"),
+            ("x_center", six_digits(self.x_center)), ("y_center", six_digits(self.y_center)),
+            ("stop_code", f"{self.stop_code}"),
+        ]
+        return isophote_brief("Isophote", words)
+
+    def __str__(self) -> str:
+        """What `print` shows: its table, as in Photutils."""
+        return f"{self.to_table()}"
+
+    def to_aperture(self) -> Raises[EllipticalAperture, ValueError]:
+        """The isophote's ellipse as an `EllipticalAperture`, to measure or draw it. `ValueError`
+        for the central pixel, which is no ellipse."""
+        return self.state.geometry.to_aperture()
 
     @property
     def geometry(self) -> EllipseGeometry:
