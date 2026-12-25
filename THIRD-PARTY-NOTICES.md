@@ -2779,7 +2779,7 @@ PERFORMANCE OF THIS SOFTWARE.
 ## scikit-image
 
 `images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 to
-4.8.56, 4.8.67): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
+4.8.56, 4.8.67, 4.8.68): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
 whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
 | File | Holds |
@@ -2822,6 +2822,9 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_moments.byn`](crates/driver/library/images_analysis_moments.byn) | `centroid` and the moments |
 | [`crates/driver/library/images_analysis_outline.byn`](crates/driver/library/images_analysis_outline.byn) | `perimeter`, `perimeter_crofton`, `euler_number` and `profile_line` |
 | [`crates/driver/library/images_analysis_tomography.byn`](crates/driver/library/images_analysis_tomography.byn) | `radon` and `iradon` |
+| [`crates/driver/library/images_analysis_active.byn`](crates/driver/library/images_analysis_active.byn) | `chan_vese` |
+| [`crates/driver/library/images_analysis_flood.byn`](crates/driver/library/images_analysis_flood.byn) | `flood`, `flood_fill`, `relabel_sequential` and `join_segmentations` |
+| [`crates/driver/library/images_analysis_trees.byn`](crates/driver/library/images_analysis_trees.byn) | `felzenszwalb` |
 
 ```text
 Files: *

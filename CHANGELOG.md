@@ -474,6 +474,10 @@ each may carry new features as well as fixes.
   known blur, `profile_line` reads the brightness along a line, `perimeter`, `perimeter_crofton`
   and `euler_number` measure a whole mask, and `centroid`, `moments`, `moments_central`,
   `moments_normalized` and `moments_hu` say where a shape is and how it spreads (roadmap 4.8.67).
+- **Six of scikit-image's functions that part a picture**, in the same module and with its results:
+  `flood` and `flood_fill` fill an area from a point, `felzenszwalb` finds patches of like colour,
+  `chan_vese` finds objects with blurred edges, and `relabel_sequential` and `join_segmentations`
+  put labels in order and lay two sets of them over each other (roadmap 4.8.68).
 
 ## 1.0.0: programs that keep building
 

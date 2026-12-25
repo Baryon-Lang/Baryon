@@ -1,4 +1,4 @@
-//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.67).
+//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.68).
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -83,6 +83,19 @@ fn measuring_and_projecting_give_scikit_images_results() -> io::Result<()> {
         found,
         include_str!("../fixtures/images/analysis_measure.txt")
     );
+    Ok(())
+}
+
+/// So do areas filled from a point, labels put in order, patches of like colour and `chan_vese`, as
+/// `record_analysis_areas.py` recorded it.
+#[test]
+fn parting_a_picture_gives_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-areas",
+        include_str!("../fixtures/images/analysis_areas.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_areas.txt"));
     Ok(())
 }
 
@@ -295,12 +308,27 @@ fn mistakes_in_measuring_and_projecting_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the functions that fill, relabel, join and part pictures.
+#[test]
+fn mistakes_in_parting_a_picture_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-areas-errors",
+        include_str!("../fixtures/images/analysis_areas_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_areas_errors.txt")
+    );
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        9,
+        10,
     )
 }

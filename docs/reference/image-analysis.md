@@ -122,6 +122,49 @@ fills holes.
 | `label2rgb(label, image=None, colors=None, alpha=0.3, bg_label=0, bg_color=(0, 0, 0))` | A colour picture of the objects, as floats |
 | `mark_boundaries(image, label_img, color=(1, 1, 0), mode="outer", background_label=0)` | The picture with the objects outlined, as floats |
 
+### Areas and patches
+
+| Function | Gives |
+| --- | --- |
+| `flood(image, seed_point, connectivity=2, tolerance=None)` | A mask of what a paint bucket fills from the row and column `seed_point`: the pixels that hang together with it and have its level, or one within `tolerance` |
+| `flood_fill(image, seed_point, new_value, connectivity=2, tolerance=None)` | The picture, labels or mask with that area painted in `new_value` |
+| `relabel_sequential(label_field, offset=1)` | The labels numbered without gaps from `offset`, and two dictionaries: the new number of each old one, and the old number of each new one |
+| `join_segmentations(s1, s2)` | Two labelled pictures laid over each other: a number for each pair of labels that meet |
+| `felzenszwalb(image, scale=1, sigma=0.8, min_size=20)` | Labels from 0 up that part a grey or colour picture into patches of like colour, as large as the picture's own detail makes them. A larger `scale` gives fewer. 0 is a patch here, not the ground |
+| `chan_vese(image, mu=0.25, lambda1=1, lambda2=1, tol=1e-3, max_num_iter=500, dt=0.5, init_level_set="checkerboard")` | A mask that parts a grey picture in two, by an outline that moves until each side is as even as it gets. It finds objects with blurred or broken edges. Which side is True depends on the start: `"disk"`, `"small disk"` or a surface of your own, above 0 inside |
+
+```python
+from images import Image
+from images.analysis import chan_vese, felzenszwalb, flood_fill, gaussian, label, relabel_sequential
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # Two cells out of focus, the right one with a hole.
+    drawing = Image.new("L", (60, 40), "#303030")
+    drawing.ellipse((6, 8, 26, 30), fill="#b0b0b0")
+    drawing.ellipse((34, 10, 54, 28), fill="#b0b0b0")
+    drawing.ellipse((40, 15, 48, 23), fill="#303030")
+    image = gaussian(drawing.to_array(u8)[:, :, 0].copy(), 1.5)
+
+    cells = chan_vese(image, mu=0.1, init_level_set=image - image.mean())
+    print(label(cells).max(), "cells of", cells.sum(), "pixels")
+    print("without the hole", flood_fill(cells, (19, 44), True).sum())
+
+    labels = label(cells)
+    right = flood_fill(labels, (19, 16), 0)
+    print("the right one alone is number", relabel_sequential(right)[0].max())
+    print("patches of like brightness:", felzenszwalb(image, scale=1000.0).max() + 1)
+```
+
+It prints:
+
+```text
+2 cells of 645 pixels
+without the hole 690
+the right one alone is number 1
+patches of like brightness: 3
+```
+
 ## Spots, lines and circles
 
 | Function | Gives |
@@ -513,8 +556,8 @@ spot at row 40.0, column 60.0, 29 pixels around
 | `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `gaussian`, `prewitt`, `roberts`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
 | `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `graycomatrix`, `graycoprops`, `hog`, `local_binary_pattern`, `match_template`, `peak_local_max`, `structure_tensor` |
 | `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `centroid`, `euler_number`, `find_contours`, `label`, `moments`, `moments_central`, `moments_hu`, `moments_normalized`, `perimeter`, `perimeter_crofton`, `profile_line`, `ransac`, `regionprops`, `regionprops_table` |
-| `from skimage.segmentation import ...` | `clear_border`, `expand_labels`, `find_boundaries`, `mark_boundaries`, `slic`, `watershed` |
-| `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
+| `from skimage.segmentation import ...` | `chan_vese`, `clear_border`, `expand_labels`, `felzenszwalb`, `find_boundaries`, `flood`, `flood_fill`, `join_segmentations`, `mark_boundaries`, `relabel_sequential`, `slic`, `watershed` |
+| `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `flood`, `flood_fill`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
 | `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_adapthist`, `equalize_hist`, `histogram`, `match_histograms`, `rescale_intensity` |
 | `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `lab2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv`, `rgb2lab` |
 | `from skimage.util import ...` | `img_as_float`, `img_as_ubyte`, `invert`, `random_noise` |
@@ -616,6 +659,15 @@ spot at row 40.0, column 60.0, 29 pixels around
   than those named, where scikit-image takes the default.
 - **`richardson_lucy`** takes floats only, because scikit-image does not scale bytes to 0 to 1 and
   then cuts them off at 1: write `img_as_float(image)`.
+- **`flood` and `flood_fill`** take no `footprint` and give a new picture, without `in_place`.
+  `tolerance` is for pictures of bytes and floats. A `seed_point` outside the picture is a
+  `ValueError`.
+- **`relabel_sequential`** gives dictionaries for its two maps, and **`join_segmentations`** no
+  `return_mapping`.
+- **`felzenszwalb`** takes the steps between pixels from the smallest up. Where many are of exactly
+  the same size, scikit-image's order among them is not set, and some patches can differ.
+- **`chan_vese`** has no `extended_output`. Give your own surface by name, as in
+  `init_level_set=surface`.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
 - **Not taken yet:** `mask=` of the edge filters, `markers` as a count, `compactness` and
   `watershed_line` of `watershed`, `footprint` of `peak_local_max`, `spacing` and `offset` of
@@ -641,4 +693,6 @@ hold every result at once. `rolling_ball` compares each pixel with those under t
 `hough_circle` for each pixel of each circle. `ransac` measures every point for each try, and
 `probabilistic_hough_line` counts like `hough_line` but on one core. `radon` turns the picture once for each
 angle, and `iradon` takes a step for each angle and pixel. `richardson_lucy` makes two convolutions
-for each round.
+for each round. `flood` looks at each pixel of the area and its neighbours, and
+`felzenszwalb` sorts four numbers for each pixel, both on one core. `chan_vese` passes over the
+picture once for each round.
