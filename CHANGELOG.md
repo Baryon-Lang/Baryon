@@ -98,6 +98,10 @@ each may carry new features as well as fixes.
 - **`shutil.copytree(..., ignore=...)` and `shutil.rmtree(path, ignore_errors=True)`**, as in
   Python: leave files out of a copy, and remove a folder that may not be there
   ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.9.2245).
+- Maps of the whole sky in an oval frame, as Mollweide and Hammer-Aitoff maps are shown:
+  `WCSAxes(wcs, frame_class=EllipticalFrame)`, with `EllipticalFrame` and `RectangularFrame` in
+  `astrobaryon.visualization.wcsaxes.frame`, AstroPy's module
+  ([reference](docs/reference/astrobaryon-sky-axes.md#maps-of-the-whole-sky), roadmap 4.2.10.6).
 
 ## 1.0.0: programs that keep building
 

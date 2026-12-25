@@ -186,3 +186,99 @@ fn the_page_s_shapes_are_drawn() -> io::Result<()> {
     assert_eq!(drawn.lines().filter_map(white_box).count(), 1);
     Ok(())
 }
+
+/// Three maps of the whole sky in an oval frame, two projections centered and one that is not and
+/// whose edge cuts the pole off, have `AstroPy`'s ticks and labels, and no others: ticks within a
+/// hundredth of a point, labels within half a point. Writing a map twice writes the same file,
+/// and `RectangularFrame` is the frame a map has without one.
+#[test]
+fn oval_frames_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_sky_axes/ovals.byn");
+    let directory = package("astrobaryon-sky-axes-ovals", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let read = |name: &str| fs::read_to_string(directory.join(format!("{name}.svg")));
+    let recorded = include_str!("../fixtures/astrobaryon_sky_axes/ovals.txt");
+    for (name, titles) in [("galactic", 0), ("radec", 2), ("half", 0)] {
+        let drawn = read(name)?;
+        let ticks: Vec<Vec<f64>> = drawn.lines().filter_map(tick).collect();
+        let labels: Vec<(f64, f64, &str)> = drawn.lines().filter_map(label).collect();
+        let (mut marked, mut named) = (0, 0);
+        for line in recorded.lines() {
+            let words: Vec<&str> = line.split(' ').collect();
+            if words[1] != name {
+                continue;
+            }
+            let places: Vec<f64> = words[2..]
+                .iter()
+                .filter_map(|word| word.parse().ok())
+                .collect();
+            if words[0] == "tick" {
+                marked += 1;
+                let same = |ours: &Vec<f64>| {
+                    ours.iter()
+                        .zip(&places)
+                        .all(|(place, expected)| (place - expected).abs() < 0.01)
+                };
+                assert!(ticks.iter().any(same), "{line} is not in {ticks:?}");
+            } else {
+                named += 1;
+                // An SVG file places the baseline, 2.6 points under the middle of a digit. The
+                // raised h of an hour lifts the middle of AstroPy's label by another 1.2.
+                let raised = if words[4].ends_with('ʰ') { 1.2 } else { 0.0 };
+                let same = |ours: &(f64, f64, &str)| {
+                    ours.2 == words[4]
+                        && (ours.0 - places[0]).abs() < 0.5
+                        && (ours.1 - 2.6 + raised - places[1]).abs() < 0.5
+                };
+                assert!(labels.iter().any(same), "{line} is not in {labels:?}");
+            }
+        }
+        assert_eq!((ticks.len(), labels.len()), (marked, named + titles));
+    }
+    assert_eq!(read("first")?, read("galactic")?);
+    assert_eq!(read("rectangle")?, read("usual")?);
+    Ok(())
+}
+
+/// The two ends of the tick an SVG line draws, or `None` for a line that draws none: a tick is the
+/// only open black outline of two points.
+fn tick(line: &str) -> Option<Vec<f64>> {
+    let (path, style) = line.strip_prefix("<path d=\"M")?.split_once('"')?;
+    if !style.contains("fill=\"none\" stroke=\"#000000\"") {
+        return None;
+    }
+    let ends: Vec<f64> = path
+        .split([' ', 'L'])
+        .filter_map(|place| place.parse().ok())
+        .collect();
+    (ends.len() == 4).then_some(ends)
+}
+
+/// The place and the text of a level text of an SVG file, or `None` for any other line.
+fn label(line: &str) -> Option<(f64, f64, &str)> {
+    let (x, rest) = line.strip_prefix("<text x=\"")?.split_once("\" y=\"")?;
+    let (y, rest) = rest.split_once('"')?;
+    let text = rest.split_once('>')?.1.strip_suffix("</text>")?;
+    Some((x.parse().ok()?, y.parse().ok()?, text))
+}
+
+/// The reference page's map of the whole sky is drawn, with its names and labels.
+#[test]
+fn the_page_s_whole_sky_is_drawn() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-sky-axes.md");
+    let block = page.split("```python\n").nth(3).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let directory = package("astrobaryon-sky-axes-oval-page", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let drawn = fs::read_to_string(directory.join("sky.svg"))?;
+    for text in [">270°<", ">−60°<", ">Galactic longitude<"] {
+        assert!(drawn.contains(text), "{text}");
+    }
+    Ok(())
+}

@@ -29,6 +29,7 @@ from image import draw_image, point_colors
 from legend import draw_legend
 from math import isfinite, log10
 from mesh import draw_mesh, draw_warped
+from oval import Oval, draw_oval
 from points import Points, draw_points
 from quiver import Arrows, draw_arrows
 from steps import draw_steps
@@ -371,6 +372,8 @@ def _draw_one[R: RendererBase](
                 draw_annotation(note, view, renderer)
             case Anchored() as held:
                 draw_anchored(held, view, renderer)
+            case Oval() as oval:
+                draw_oval(oval, view, renderer)
             case _:
                 pass
     if ax._legend.loc != "":
