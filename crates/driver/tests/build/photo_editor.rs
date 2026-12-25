@@ -21,6 +21,9 @@ const EDITOR: &[(&str, &str)] = &[
     ),
 ];
 
+/// The paper of the chart that Levels and Curves show.
+const CHART: [u8; 3] = [250, 250, 250];
+
 /// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
 /// example editor goes on, draws no line to a corner, and holds no brush that no button holds.
 #[test]
@@ -399,9 +402,20 @@ fn the_example_photo_editor_tries_a_filter() -> io::Result<()> {
         screen.act(action)?;
         let found = wait_for(&screen, place, [expected])?;
         assert_eq!(found, [expected], "after {action}");
+        if action.contains("mousemove 293 22") {
+            // The picture looks the same with the panel, so wait for the panel's chart itself.
+            assert_eq!(wait_for(&screen, [(60, 90)], [CHART])?, [CHART]);
+        }
     }
-    screen.act("mousemove 170 242 mousedown 1 mousemove 170 390 mouseup 1 sleep 0.5")?;
-    let bent = screen.colors(place)?[0];
+    screen.act("mousemove 170 242 mousedown 1 mousemove 170 390 mouseup 1")?;
+    let mut bent = screen.colors(place)?[0];
+    for _ in 0..500 {
+        if bent[2] < 20 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        bent = screen.colors(place)?[0];
+    }
     screen.act("key Return key ctrl+z")?;
     let back = wait_for(&screen, place, [yellow])?;
     running.kill()?;
