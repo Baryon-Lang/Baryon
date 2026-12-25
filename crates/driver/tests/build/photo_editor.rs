@@ -263,7 +263,7 @@ fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
     // Select the stroke, and cut to it: what is left lies in the middle of the grey.
     screen.act("mousemove 100 341 click 1 mousemove 500 300 click 1")?;
     screen.act("mousemove 118 22 click 1 mousemove 118 193 click 1")?;
-    let cut = wait_for(&screen, [(500, 300), (715, 360)], [around, yellow])?;
+    let cut = wait_for(&screen, [(500, 300), (620, 360)], [around, yellow])?;
     screen.act("key ctrl+z")?;
     let back = wait_for(&screen, places, painted)?;
     running.kill()?;
