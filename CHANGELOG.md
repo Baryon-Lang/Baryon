@@ -416,6 +416,9 @@ each may carry new features as well as fixes.
   the other separators; `sys.platform`, `maxsize` and `byteorder`; `time.time_ns`,
   `perf_counter_ns`, `monotonic_ns`, `localtime`, `gmtime`, `mktime`, `strftime`, `ctime` and
   `asctime`.
+- Rarer methods of [`str`](docs/reference/types.md#indexing-slicing-and-methods): `expandtabs`,
+  `translate` with a table from `str.maketrans`, `istitle`, `isascii` and `isprintable`, and
+  `startswith` and `endswith` between two positions.
 
 ## 1.0.0: programs that keep building
 
