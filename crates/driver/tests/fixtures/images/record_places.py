@@ -75,8 +75,16 @@ def calls(count: int, seed: int) -> list[tuple]:
     return found
 
 
+def turns() -> int:
+    """The sum of the CRC-32s of the 16-bit grey picture turned by every 5 degrees, the number that
+    `places.byn` prints for its own."""
+    words = Image.fromarray(np.asarray(pattern("L")).astype(np.uint16) * 251)
+    turned = [words.rotate(angle, expand=angle % 2 == 0) for angle in range(0, 360, 5)]
+    return sum(zlib.crc32(np.asarray(picture).tobytes()) for picture in turned)
+
+
 def main() -> None:
-    """Writes the list."""
+    """Writes the list, and prints the sum of `turns`."""
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 400
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 48
     with open("places.txt", "w", encoding="ascii") as file:
@@ -91,6 +99,7 @@ def main() -> None:
             words = " ".join(repr(float(number)) for number in data)
             check = zlib.crc32(made.tobytes())
             print(mode, method, filter, color, width, height, words, "=", check, file=file)
+    print(turns())
 
 
 main()

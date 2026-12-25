@@ -246,7 +246,8 @@ fn sizes_turns_crops_and_pastes_are_pillows() -> io::Result<()> {
     Ok(())
 }
 
-/// `Image.transform` gives Pillow's pixels by every method, filter and 8-bit mode; the other depths
+/// `Image.transform` gives Pillow's pixels by every method, filter and 8-bit mode, and `rotate` those
+/// of a 16-bit grey picture, whose checksums add up to the second line; the other depths
 /// and a palette keep theirs, and a wrong call says what is wrong.
 #[test]
 fn transformed_pictures_are_pillows() -> io::Result<()> {
@@ -257,6 +258,7 @@ fn transformed_pictures_are_pillows() -> io::Result<()> {
     )?;
     let expected = "\
 411 pictures are Pillow's
+164463178048
 True
 True
 True
