@@ -203,11 +203,26 @@ def _weighed(kind: int, u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1]) ->
     return total / size if kind == 8 or kind == 9 else total
 
 
+def _one_value(u: Array[f64, 1], w: Array[f64, 1]) -> bool:
+    """Whether the coordinates of `u` that count, those with a weight above 0, are all equal."""
+    found: f64 | None = None
+    for k in range(len(u)):
+        if w[k] > 0.0:
+            if found is None:
+                found = u[k]
+            elif u[k] != found:
+                return False
+    return True
+
+
 def _weighed_angle(
     u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1], centered: bool
 ) -> f64:
     """1 less the cosine of the angle between the points, seen from their weighted means when
-    `centered`."""
+    `centered`. Values that are all equal have no spread, and give NaN: their mean can round, which
+    would leave a direction made of the rounding error alone."""
+    if centered and (_one_value(u, w) or _one_value(v, w)):
+        return nan
     whole = w.sum()
     u_center = (u * w).sum() / whole if centered else 0.0
     v_center = (v * w).sum() / whole if centered else 0.0

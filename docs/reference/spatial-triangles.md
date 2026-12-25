@@ -161,6 +161,8 @@ cloud far from 0, and the measures to 12 decimals. For a million random points o
   has `point_region` -1.
 - A mistake SciPy calls `QhullError` is a `ValueError`: fewer than three points, or all on one line.
 - `vertex_neighbor_vertices` is a call, and `mahalanobis` needs `VI=`.
+- `correlation` with `w=` is NaN where the values that count are all equal. SciPy gives NaN, 0 or 1
+  there, by the rounding of their mean.
 - Not built: `add_points`, `furthest_site`, `qhull_options`, `HalfspaceIntersection`,
   `SphericalVoronoi`, `geometric_slerp`, `spatial.transform`, the plots such as `voronoi_plot_2d`,
   and the measures of booleans, such as `"jaccard"`.
