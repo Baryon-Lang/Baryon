@@ -1,5 +1,5 @@
-//! The functions of `docs/reference/numpy-functions.md` (roadmap 1.14.47), `Array.eye`, `Array.roll`,
-//! `Array.gradient` and the others: each prints what `NumPy` 2.5.5 prints for the same arguments,
+//! The functions of `docs/reference/numpy-functions.md` (roadmap 1.14.47 and 1.14.63), `Array.eye`,
+//! `Array.roll`, `Array.gradient` and the others: each prints what `NumPy` 2.5.5 prints for the same arguments,
 //! the page's examples run, and arguments that cannot be are panics with `NumPy`'s messages.
 
 use super::examples::prints;
@@ -36,6 +36,29 @@ def main() -> None:
     )
 }
 
+/// Numbers that lie close together, which `isin` looks up in a table, and numbers far apart, which
+/// it looks up in an ordered array, are found alike, and a long `convolve`, taken in pieces, adds
+/// every product.
+#[test]
+fn long_arrays_give_what_short_ones_do() -> io::Result<()> {
+    let program = "\
+def main() -> None:
+    a = Array.arange(10000) % 7
+    near = Array.isin(a, Array([2, 5]))
+    far = Array.isin(a, Array([2, 5, 1 << 62]))
+    print(near.sum(), (near == far).all())
+    b = Array.arange(5000)
+    long = Array.convolve(b, Array([1, 2, 3]))
+    print(len(long), (long[2:5000] == 6 * b[2:] - 8).all(), long[5000], long[5001])
+    print((Array.correlate(b, Array([3, 2, 1]), \"full\") == long).all())
+";
+    prints(
+        "numpy-functions-long",
+        program,
+        "2857 True\n5002 True 24992 14997\nTrue\n",
+    )
+}
+
 /// The examples on the page print what it shows.
 #[test]
 fn the_examples_of_the_page_run() -> io::Result<()> {
@@ -47,7 +70,7 @@ fn the_examples_of_the_page_run() -> io::Result<()> {
             .collect()
     };
     let (programs, outputs) = (blocks("```python\n"), blocks("```text\n"));
-    assert_eq!((programs.len(), outputs.len()), (2, 2));
+    assert_eq!((programs.len(), outputs.len()), (3, 3));
     for (index, (program, output)) in programs.iter().zip(outputs).enumerate() {
         prints(&format!("numpy-functions-example-{index}"), program, output)?;
     }
@@ -83,6 +106,21 @@ fn arguments_that_cannot_be_panic_as_numpy_raises() -> io::Result<()> {
             "roll-axis",
             "Array.roll(Array.eye(2), 1, 2)",
             "axis 2 is out of bounds for array of dimension 2",
+        ),
+        (
+            "digitize-order",
+            "Array.digitize(a, Array([1.0, 3.0, 2.0]))",
+            "bins must be monotonically increasing or decreasing",
+        ),
+        (
+            "convolve-empty",
+            "Array.convolve(a, a[:0])",
+            "v cannot be empty",
+        ),
+        (
+            "correlate-mode",
+            "Array.correlate(a, a, \"both\")",
+            "mode must be one of 'valid', 'same', or 'full' (got 'both')",
         ),
         (
             "isclose-shapes",

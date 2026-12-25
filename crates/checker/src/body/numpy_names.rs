@@ -130,14 +130,6 @@ const FUNCTIONS: &Notes = &[
         "read a table of numbers with `Array.loadtxt(path)`",
     ),
     (
-        &["maximum", "fmax"],
-        "choose between them: `Array.where(a > b, a, b)`, or `a.clip(min=0.0)` for a number",
-    ),
-    (
-        &["minimum", "fmin"],
-        "choose between them: `Array.where(a < b, a, b)`, or `a.clip(max=1.0)` for a number",
-    ),
-    (
         &["trapz", "trapezoid"],
         "it is in `integrate`: `from integrate import trapezoid`, then `trapezoid(y, x)`",
     ),

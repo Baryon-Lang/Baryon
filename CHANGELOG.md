@@ -1426,6 +1426,10 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 - `Array.eye`, `identity`, `zeros_like` and `ones_like` make arrays of `bool`, `Array.sign` takes
   every integer type, and `Array.tile` with a negative count is an error, as in NumPy ([NumPy's
   functions of arrays](docs/reference/numpy-functions.md), roadmap 1.14.52).
+- **NumPy's `maximum`, `isin`, `convolve` and ten more, through `Array`**: `maximum`, `minimum`,
+  `fmax`, `fmin`, `nan_to_num`, `isin`, `intersect1d`, `union1d`, `setdiff1d`, `setxor1d`,
+  `digitize`, `convolve` and `correlate`, with NumPy's results ([NumPy's functions of
+  arrays](docs/reference/numpy-functions.md), roadmap 1.14.63).
 - `Array.zeros` of less than 2.5 MiB writes its zeros at once again, so that the threads of a
   `prange` loop do not wait for each other to get its pages: finding and measuring the sources of a
   512 by 512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
