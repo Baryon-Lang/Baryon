@@ -16,6 +16,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable1DModel, Scaled2DModel, copied, holding
 from astrobaryon_models_parameter import FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Parameter
+from astrobaryon_models_points import at_grid, at_grid_2d, at_points, at_points_2d
 from astrobaryon_models_text import text_1d, text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -74,23 +75,14 @@ class Gaussian1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The Gaussian at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _gaussian1d(
-                    x[i, j], self.amplitude.value, self.mean.value, self.stddev.value,
-                )
-        return out
+        return at_grid(x, _gaussian1d, (self.amplitude.value, self.mean.value, self.stddev.value))
 
     def evaluate(
         self, x: Array[f64, 1], amplitude: f64, mean: f64, stddev: f64,
     ) -> Array[f64, 1]:
         """The Gaussian of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _gaussian1d(x[k], amplitude, mean, stddev)
-        return out
+        return at_points(x, _gaussian1d, (amplitude, mean, stddev))
 
     def fit_deriv(
         self, x: Array[f64, 1], amplitude: f64, mean: f64, stddev: f64,
@@ -244,14 +236,9 @@ class Gaussian2D(Struct, Scaled2DModel):
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The Gaussian at each point of a grid, such as the `x` and `y` of `mgrid`."""
         shape = _shape(self.x_stddev.value, self.y_stddev.value, self.theta.value)
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _gaussian2d(
-                    x[i, j], y[i, j], self.amplitude.value, self.x_mean.value,
-                    self.y_mean.value, shape,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _gaussian2d, (self.amplitude.value, self.x_mean.value, self.y_mean.value, shape),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_mean: f64, y_mean: f64,
@@ -260,10 +247,7 @@ class Gaussian2D(Struct, Scaled2DModel):
         """The Gaussian of the parameters given, not the model's, at each point, as
         `AstroPy`'s `evaluate`."""
         shape = _shape(x_stddev, y_stddev, theta)
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _gaussian2d(x[k], y[k], amplitude, x_mean, y_mean, shape)
-        return out
+        return at_points_2d(x, y, _gaussian2d, (amplitude, x_mean, y_mean, shape))
 
     def fit_deriv(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_mean: f64, y_mean: f64,
