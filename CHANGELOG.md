@@ -7,6 +7,11 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- `t.plot_date` and `Time(20103.5, format="plot_date")`, the days from 1970 at which Matplotlib
+  places dates ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.7).
+
 ### Speed
 
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
