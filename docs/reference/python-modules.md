@@ -483,7 +483,7 @@ and `hi`. The items are of any type that `<` orders, as for `heapq`.
 
 ## `io`
 
-`BytesIO` is a file that lies in memory. It serves where a file on disk would only be a way station,
+`BytesIO` is a file of bytes that lies in memory. It serves where a file on disk would only be a way station,
 such as for [a picture](images.md#opening-a-file) that goes over a network.
 
 ```python
@@ -514,7 +514,41 @@ the file once: `print(memory.tell(), memory.read())` is an error, so write two s
 costs a copy of the bytes, and now and then one of the whole file as it grows, about two copies of
 each byte in all.
 
-`getbuffer`, `readline` and `StringIO` are not here yet.
+`StringIO` is a text file in memory (roadmap 1.7.163), for text that is put together piece by piece or
+that a program reads as if from a file:
+
+```python
+from io import StringIO
+
+
+def main() -> Raises[None, ValueError]:
+    report = StringIO()
+    for name, magnitude in [("Vega", 0.03), ("Deneb", 1.25)]:
+        report.write(f"{name:8}{magnitude:5.2f}\n")
+    print(report.getvalue(), end="")
+    report.seek(0)
+    for line in report:
+        print(line.split()[0])            # Vega, then Deneb
+```
+
+| Call | What it does |
+| --- | --- |
+| `StringIO()`, `StringIO(initial_value)` | An empty file, or one that holds a text, at its beginning |
+| `write(s)` | Puts text at the position, and gives how many characters |
+| `read(size=-1)` | The next `size` characters, or all the rest |
+| `readline()`, `readlines()` | The rest of the line with its `\n`, or a list of all the lines left |
+| `for line in memory:` | Goes over the lines that are left |
+| `getvalue()` | All the text, wherever the position is |
+| `seek(offset, whence=0)`, `tell()` | Moves the position, and gives it, in characters |
+| `truncate(pos=None)` | Cuts the text off after `pos` characters, or at the position |
+
+As in Python, a write to `StringIO("text")` begins at the beginning, over what is there: `seek(0, 2)`
+goes to the end first. Writing and reading a million short lines takes as long as in Python. `tell`,
+`seek(offset)` and `truncate` count characters from the beginning, so their time grows with the text.
+
+Differences from Python: a `seek` from the position or the end by other than 0 raises `ValueError`
+where Python raises `OSError`; `newline=`, a size for `readline` and `print(..., file=memory)` are not
+built, nor are `getbuffer` and `readline` of `BytesIO`.
 
 ## `shlex`
 
