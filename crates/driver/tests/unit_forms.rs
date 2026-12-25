@@ -655,7 +655,7 @@ error: `def_unit` takes the unit the name stands for
 /// `decompose(bases=...)` measure each base unit there is (roadmap 3.35.14).
 #[test]
 fn a_list_of_quantities_and_base_units_say_what_they_hold() {
-    let program = r#"
+    let program = r"
 import units as u
 
 
@@ -667,7 +667,7 @@ def main():
     print((1 * u.m).decompose(bases=[u.m / u.s]))
     print((1 * u.m).decompose(bases=u.m))
     print((1 * u.m).decompose(base=[u.m]))
-"#;
+";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
         r"error: `s` and `m` are different kinds of unit
