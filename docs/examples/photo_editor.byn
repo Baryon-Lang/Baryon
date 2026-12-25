@@ -8,7 +8,8 @@ other holds what the window shows.
 
 Drag with the left button to use the tool chosen in the list. Once a part of the picture is
 selected, the brush, Fill, Clear and the filters change that part alone; a click with a selecting
-tool ends it. Move the layer pulls the chosen layer about.
+tool ends it. Move the layer pulls the chosen layer about. Write puts the text beside it on a layer
+of its own where the button goes down, and dragging then pulls it into place.
 
 What it does to a picture is `Editor` of `images.editing`; this file is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -24,6 +25,7 @@ from images.filters import (
     Edge, brightness_contrast, desaturate, edge, gaussian_blur, invert, median_blur, pixelize,
     saturation, unsharp_mask,
 )
+from images.fonts import Font
 from images.layers import Blend
 from images.selections import Selection
 
@@ -38,6 +40,7 @@ class Tool(Enum):
     PICK = 4  # take the colour under the mouse
     ALIKE = 5  # select what has about the colour under the mouse and hangs together with it
     MOVE = 6  # pull the chosen layer about
+    WRITE = 7  # put a text on a layer of its own, and pull that
 
 
 class Filter(Enum):
@@ -119,6 +122,21 @@ def select(
     else:
         found = Selection.ellipse(editor.size, box)
     editor.select(found)
+
+
+def write(
+    editor: InOut[Editor], text: str, size: f64, color: str, column: int, row: int
+) -> Raises[None, OSError | ValueError]:
+    """Puts `text` on a layer of its own, with its upper left corner at a place."""
+    font = Font.default(size)
+    _, _, right, bottom = font.getbbox(text)
+    columns, rows = editor.size
+    # As large as the text, but no larger than the picture, which would cut it off anyway.
+    room = (min(int(right) + 2, columns), min(int(bottom) + 2, rows))
+    # Clear, but of the same colour, so that the soft edges of the letters are not dark.
+    written = Image.new("RGBA", room, color + "00")
+    written.text((0, 0), text, color, font)
+    editor.add_layer(text, written, (column, row))
 
 
 def select_alike(
@@ -209,9 +227,11 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
     tool = Tool.PAINT
     tools = ["Paint", "Erase", "Select a box", "Select an ellipse", "Pick a colour",
-             "Select alike", "Move the layer"]
+             "Select alike", "Move the layer", "Write"]
     began = (0.0, 0.0)  # where the left button went down in the picture
     pulled = (0, 0)  # how far right and down it has pulled the layer since
+    text = "Text"  # what the tool Write puts on a layer
+    letters = 48.0  # how large its letters are, in pixels of the picture
     blends = [named(Blend(k).name) for k in range(33)]
     filters = [named(Filter(k).name) for k in range(11)]
     strength = 30.0  # of a filter, in percent
@@ -240,6 +260,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 pulled = (0, 0)
                 if tool == Tool.PAINT or tool == Tool.ERASE:
                     editor.begin()
+                elif tool == Tool.WRITE and text.strip() != "":
+                    try:
+                        write(editor, text, letters, color, round(began[0]), round(began[1]))
+                        said = ""
+                    except (OSError, ValueError) as error:
+                        said = "That text cannot be written."
+                        last = None
+                    everything = True
             elif event.kind == gui.EventKind.MOVE:
                 tip = (view.column(event.x), view.row(event.y))
             elif event.kind == gui.EventKind.RELEASE and event.button == 1:
@@ -255,7 +283,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 changed = editor.paint(last, tip, brush, ink)
             elif tool == Tool.PICK:
                 color = color_at(editor.flat, int(tip[0]), int(tip[1]))
-            elif tool == Tool.MOVE:
+            elif tool == Tool.MOVE or tool == Tool.WRITE:
                 right, down = round(tip[0] - began[0]), round(tip[1] - began[1])
                 changed = editor.move_layer((right - pulled[0], down - pulled[1]))
                 pulled = (right, down)
@@ -314,8 +342,12 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         elif filter >= 0:
             made = filtered(editor.layers[editor.chosen].image, Filter(filter), strength)
             changed = editor.replace(made)
-        radius = ui.slider("Brush", radius, 1.0, 60.0)
-        soft = ui.slider("Soft", soft, 0.0, 100.0)
+        if tool == Tool.WRITE:
+            text = ui.text_field("Text", text)
+            letters = ui.spin_box("Size", letters, 4.0, 1000.0)
+        else:
+            radius = ui.slider("Brush", radius, 1.0, 60.0)
+            soft = ui.slider("Soft", soft, 0.0, 100.0)
         place = ui.picture("Colours", colors)
         for event in ui.events:
             if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
@@ -324,7 +356,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         sample = Image.new("RGB", (int(32.0 * scale), int(48.0 * scale)), color)
         ui.picture("The chosen colour", sample.to_array(u8))
         strength = ui.slider("Filter", strength, 0.0, 100.0)
-        tool = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 170.0 * scale))
+        tool = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 194.0 * scale))
 
         count = len(editor.layers)
         # The list shows the highest layer first, as it lies on the others.

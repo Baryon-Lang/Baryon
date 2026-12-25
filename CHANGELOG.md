@@ -35,6 +35,9 @@ each may carry new features as well as fixes.
 - **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).
+- **Write on a picture**: the example photo editor puts a text of any size on a layer of its own,
+  and `Editor.add_layer(name, image, at)` does so with any picture
+  ([reference](docs/reference/image-editing.md#a-picture-or-a-text-as-a-layer), roadmap 4.8.79).
 
 ## 1.0.0: programs that keep building
 
