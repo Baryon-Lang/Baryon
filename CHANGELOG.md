@@ -73,6 +73,15 @@ each may carry new features as well as fixes.
   writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
   ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
 
+### How much of AstroPy is there
+
+- 403 of AstroPy's 919 public names are built, 14 more than in 1.0.0, and 64 are to come. That is 86%
+  of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names that
+  were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's 69%;
+  counted as before, 72% are there. The names left out are mostly error classes, base classes and
+  inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what to
+  use instead (roadmap 4.2.11.2).
+
 ### Fixed
 
 - A library function with several versions can again be passed where a `Callable` takes fewer
