@@ -166,7 +166,8 @@ where SciPy 1.18's `f.isf(1e-20, 3, 10)` is infinite. `truncnorm` works with log
 30 standard deviations out keeps its digits. For `t` with a million degrees of freedom
 `cdf` is right to about 11 digits. The eleven from `cauchy` to `loguniform` agree to 12 digits, and
 `logcdf` and `logsf` of `laplace`, `logistic`, `maxwell`, `halfnorm`, `rayleigh` and `gumbel_r` stay
-finite where SciPy's logarithm of a probability of 0 is minus infinity.
+finite where SciPy's logarithm of a probability of 0 is minus infinity. At its left end, with `a`
+below 1, `powerlaw.pdf` is infinite, the limit there, where SciPy gives 0.
 
 Each method costs what its special function costs, from a few nanoseconds for `expon` and `norm` to
 about a microsecond for `ppf` of `beta`, `gamma` or `f`; `ppf` of `binom`, `poisson` and `hypergeom`
