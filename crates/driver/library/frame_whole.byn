@@ -160,10 +160,10 @@ def _present_floats(column: Array[f64, 1], bits: Array[u8, 1]) -> list[f64]:
 
 
 def whole_gap_floats(column: Array[f64, 1], bits: Array[u8, 1], how: int) -> Array[f64, 1]:
-    """`whole_sums` and the others for a column that may hold `None`, by its validity bitmap `bits`, with the
-    bits `group_floats` of `<std>/frame_groups.byn` gives one group of every row. Cost: a pass over
-    the column, and a copy of the values that are there for all but the count, `min` and `max`. From
-    `LONG` rows on, sums, means and spreads are worked out on every core."""
+    """`whole_sums` and the others for a column that may hold `None`, by its validity bitmap
+    `bits`, with the bits `group_floats` of `<std>/frame_groups.byn` gives one group of every row.
+    Cost: a pass over the column, and a copy of the values that are there for all but the count,
+    `min` and `max`. From `LONG` rows on, sums, means and spreads are worked out on every core."""
     rows = len(column)
     if how == 1 or how == 2:
         return Array([_furthest(column, bits, how == 2)])
