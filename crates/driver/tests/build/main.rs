@@ -146,6 +146,7 @@ mod expression_extremes;
 mod extreme_arguments;
 mod extremes;
 mod fft;
+mod fft_axis;
 mod fft_lines;
 mod fft_long;
 mod fft_powers;

@@ -1668,6 +1668,10 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   `ifftshift`, `next_fast_len` and `prev_fast_len`; `fft` and `fft2` take real numbers, and the
   transforms of a vector take `n` and `norm` ([reference](docs/reference/fourier-transforms.md),
   roadmap 3.36.4).
+- `fft` and `ifft` of a matrix transform each row, or each column with `axis=0`; `fft2`, `ifft2`,
+  `rfft2` and `irfft2` take SciPy's `s=`, `axes=` and `norm=`, and `fftshift` and `ifftshift` take
+  `axes=` ([reference](docs/reference/fourier-transforms.md#the-transforms-of-a-matrix), roadmap
+  3.10.25).
 - `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
   an `affine_transform` with a full matrix run on every core, with the same bits ([ndimage's
   cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
