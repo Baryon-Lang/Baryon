@@ -8,6 +8,9 @@ from special import chdtrc
 from stats_densities import binomial_probability
 from stats_results import SignificanceResult, side
 
+# The most tables with the same sums that are gone through one by one: a search costs more there.
+SHORT: Final = 30
+
 
 class Chi2ContingencyResult(Struct):
     """What `chi2_contingency` gives."""
@@ -98,7 +101,13 @@ def fisher_exact(table: Array[int, 2], alternative: str = "two-sided") -> Signif
     likely = f64(drawn + 1) * (f64(first + 1) / f64(first + second + 2))
     middle = min(max(int(likely), low), high)
     total = 0.0
-    if way == 0:
+    if high - low < SHORT:
+        here = _hypergeometric(a, first, second, drawn) * (1.0 + 1.0e-14)
+        for k in range(low, high + 1):
+            chance = _hypergeometric(k, first, second, drawn)
+            if chance <= here if way == 0 else (k - a) * way >= 0:
+                total += chance
+    elif way == 0:
         here = _hypergeometric(a, first, second, drawn) * (1.0 + 1.0e-14)
         step = 1 if a >= middle else -1
         total = _tail(a, high if step == 1 else low, first, second, drawn)
