@@ -41,6 +41,52 @@ fn textwrap_breaks_lines_where_python_does() {
     .unwrap();
 }
 
+/// `shlex` over 300 texts of quotes, backslashes, comments and spaces from a fixed sequence, with
+/// the errors, and `join` read back by `split` (roadmap 1.7.161).
+#[test]
+fn shlex_splits_commands_as_python_does() {
+    prints(
+        "module-shlex",
+        include_str!("../fixtures/everyday_modules/shlex.byn"),
+        include_str!("../fixtures/everyday_modules/shlex.txt"),
+    )
+    .unwrap();
+}
+
+/// `calendar`'s months and years as text in seven layouts, and its facts of years before 1 and
+/// after 2000 (roadmap 1.7.161).
+#[test]
+fn calendars_are_laid_out_as_pythons() {
+    prints(
+        "module-calendar",
+        include_str!("../fixtures/everyday_modules/calendar.byn"),
+        include_str!("../fixtures/everyday_modules/calendar.txt"),
+    )
+    .unwrap();
+}
+
+/// `html.escape` with and without the quotes (roadmap 1.7.161).
+#[test]
+fn html_escape_keeps_text_from_being_a_tag() {
+    prints(
+        "module-html",
+        include_str!("../fixtures/everyday_modules/html.byn"),
+        include_str!("../fixtures/everyday_modules/html.txt"),
+    )
+    .unwrap();
+}
+
+/// `colorsys`'s six conversions of 125 colours, digit for digit (roadmap 1.7.161).
+#[test]
+fn colours_convert_to_pythons_digits() {
+    prints(
+        "module-colorsys",
+        include_str!("../fixtures/everyday_modules/colorsys.byn"),
+        include_str!("../fixtures/everyday_modules/colorsys.txt"),
+    )
+    .unwrap();
+}
+
 /// A placeholder that does not fit after the indent of the last line panics, where Python raises
 /// `ValueError`, in place of a line longer than the width.
 #[test]

@@ -16,6 +16,8 @@ each may carry new features as well as fixes.
   brightest pixel is at the edge of its box is the ordinary centroid with its errors, not that pixel
   with errors of NaN
   ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.74).
+- **A file of your own called `shlex.byn`, `calendar.byn`, `html.byn` or `colorsys.byn`** has the
+  name of a standard module now. Rename the file, and the imports of it; the error names the file.
 
 ### Fixed
 
@@ -437,6 +439,10 @@ each may carry new features as well as fixes.
   `null_space`, `orth`, `polar`, and the matrices `block_diag`, `toeplitz`, `hankel`, `circulant`,
   `companion`, `hilbert` and `hadamard` ([reference](docs/reference/matrix-factors.md), roadmap
   3.10.26).
+- **`shlex`, `calendar`, `html` and `colorsys`** (roadmap 1.7.161): a command split into words and
+  quoted as a shell reads it, months and years printed as calendars, `escape` for a page of HTML,
+  and colours between RGB, HSV, HLS and YIQ, with Python's names and answers
+  ([Python's everyday modules](docs/reference/python-modules.md#shlex)).
 
 ## 1.0.0: programs that keep building
 
