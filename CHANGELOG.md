@@ -69,6 +69,12 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar), roadmap 4.2.10.5).
 - `hdu=` of `Table.read` and `Table.info` chooses one table of a FITS file that has several, by
   number or by name ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.23).
+- **Splines and halos** in `astrobaryon.modeling`: `Spline1D` with `SplineInterpolateFitter`,
+  `SplineSmoothingFitter`, `SplineExactKnotsFitter` and `SplineSplrepFitter`, to the last bit of
+  AstroPy's ([Splines](docs/reference/astrobaryon-modeling.md#splines)); `NFW`, the density and the
+  rotation curve of a dark matter halo
+  ([Halos](docs/reference/astrobaryon-modeling.md#halos-of-dark-matter)); `SLSQPLSQFitter`; and
+  `ellipse_extent` and `poly_map_domain` in `astrobaryon.modeling.utils` (roadmap 4.2.7.9).
 
 ### Windows and controls, a preview
 

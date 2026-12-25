@@ -5,7 +5,8 @@
 solve for a model linear in its parameters (roadmap 4.2.7.3), `DogBoxLSQFitter` and `LMLSQFitter`,
 `least_squares` by its other two methods (roadmap 4.2.19.14), and `SimplexLSQFitter`, SciPy's
 Nelder-Mead search; `FittingWithOutlierRemoval` runs any of them, clips the points far from
-the model and fits the rest again (roadmap 4.2.7.8).
+the model and fits the rest again (roadmap 4.2.7.8). `SLSQPLSQFitter` runs SciPy's
+`fmin_slsqp`, and four spline fitters fit a `Spline1D` (roadmap 4.2.7.9).
 
 A fitter is called on a model and the data, `fitter(model, x, y)` for a model of one input and
 `fitter(model, x, y, z)` for one of two, and gives a copy of the model holding the fitted values,
@@ -37,6 +38,11 @@ from astrobaryon_fitting_runs import (
 )
 from astrobaryon_fitting_simplex import SimplexFitInfo as SimplexFitInfo
 from astrobaryon_fitting_simplex import SimplexLSQFitter as SimplexLSQFitter
+from astrobaryon_fitting_slsqp import SLSQPLSQFitter as SLSQPLSQFitter
+from astrobaryon_models_spline import SplineExactKnotsFitter as SplineExactKnotsFitter
+from astrobaryon_models_spline import SplineInterpolateFitter as SplineInterpolateFitter
+from astrobaryon_models_spline import SplineSmoothingFitter as SplineSmoothingFitter
+from astrobaryon_models_spline import SplineSplrepFitter as SplineSplrepFitter
 from astrobaryon_fitting_linear import LinearFitInfo as LinearFitInfo
 from astrobaryon_fitting_linear import linear_1d, linear_2d
 from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, Linear1DModel
