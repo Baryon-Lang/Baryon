@@ -208,6 +208,34 @@ def main():
     matches("special-far-ends-beta", program, &expected)
 }
 
+/// The incomplete beta function with one shape far larger than the other, against mpmath at 60
+/// digits, where logarithms of the size of the smaller shape or of log B cancelled and cost up
+/// to 1e-13 (roadmap 3.18.57).
+#[test]
+fn incomplete_beta_with_one_shape_far_larger() -> io::Result<()> {
+    let program = "\
+from special import betaincc
+
+
+def main():
+    print(betaincc(592.25, 1000000000.0, 6.2137e-07))
+    print(betaincc(751.5, 1000000000000000.0, 8.3078e-13))
+    print(betaincc(9.4, 8611.5, 0.0023))
+    print(betaincc(6.25, 35266.5, 0.0001925))
+    print(betaincc(4.25, 175.75, 0.0276))
+    print(betaincc(2788.5, 9.25, 0.9917))
+";
+    let expected = [
+        (0.116_794_985_759_365_48, 4e-15),
+        (0.002_490_984_466_264_929, 4e-15),
+        (0.003_305_571_185_083_025_5, 4e-15),
+        (0.365_818_500_958_272_06, 4e-15),
+        (0.312_377_299_699_415_1, 4e-15),
+        (0.999_679_500_654_995_8, 4e-15),
+    ];
+    matches("special-far-ends-beta-lopsided", program, &expected)
+}
+
 /// `mathieu_a` of order 0 at a tiny q, whose value −q²/2 is below every `f64`, and the
 /// `mathieu_cem` that is 1/√2 there: 2e-300 and 0 before, from the 1e-300 that stands for a
 /// pivot of 0 (roadmap 1.9.2090, issue #2082).
