@@ -36,6 +36,9 @@ each may carry new features as well as fixes.
   of their fluxes and sizes, images of them blurred by a star's image, noise, and a coordinate
   system. A seed gives Photutils' own sources
   ([simulated images](docs/reference/photutils-simulation.md), roadmap 4.7.81).
+- `decode_aperture_flags`, `decode_segmentation_flags` and `decode_psf_flags` take
+  `return_bit_values=True`, which gives the bits as numbers, and `ApertureStats` has `copy()` and
+  `properties` ([statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.82).
 
 ### What may need a change in your program
 
