@@ -365,8 +365,8 @@ def main():
 
 | Function | What it gives |
 | --- | --- |
-| `glob(pathname, *, recursive=False, include_hidden=False)` | The paths that match, as a `list[str]`; an empty list when none does |
-| `iglob(pathname, *, recursive=False, include_hidden=False)` | The same list |
+| `glob(pathname, *, root_dir=None, recursive=False, include_hidden=False)` | The paths that match, as a `list[str]`; an empty list when none does. With `root_dir` they are looked for in that folder and start there |
+| `iglob(pathname, *, root_dir=None, recursive=False, include_hidden=False)` | The same list |
 | `escape(pathname)` | The pattern that matches that very name, for a name with `*`, `?` or `[` in it |
 | `fnmatch(name, pat)` | Whether all of `name` matches `pat` |
 | `fnmatchcase(name, pat)` | The same |
@@ -385,7 +385,7 @@ fastest. For the files of a [`Path`](files-and-processes.md#paths-and-directorie
 | Python | Baryon | Why |
 | --- | --- | --- |
 | `iglob` gives an iterator | It gives the list | The list of names is made either way |
-| `root_dir=`, `dir_fd=` | Not built | Join the folder to the pattern |
+| `dir_fd=` | Not built | `root_dir=` names the folder |
 | `fnmatch` ignores the case of letters on Windows | It tells `A` from `a` | One answer on every system |
 | `fnmatch.translate`, `fnmatch.filterfalse`, `glob.translate` | Not built | Write a [regular expression](regular-expressions.md), or a comprehension with `not fnmatch(...)` |
 
