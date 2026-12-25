@@ -66,8 +66,6 @@ each may carry new features as well as fixes.
 - `images.stacking.stack` raises `ValueError` for a `SigmaClip` with `grow`, which it ignored
   without a word: the values beside a clipped one are those of other frames there
   ([#3223](https://github.com/Baryon-Lang/Baryon/issues/3223), found by Claude, roadmap 4.9.10.8).
-- `timedelta / timedelta` gives Python's last digit for spans of more than 285 years too
-  ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude).
 - One `timedelta` divided by another is rounded as Python rounds it, however long the two are: past
   285 years the last digit could differ
   ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude, roadmap 1.9.2250).
