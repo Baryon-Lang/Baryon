@@ -84,6 +84,12 @@ impl<'db> Builder<'db> {
             TypeKind::List(element) => (*element, 1, true),
             _ => (self.element(ty), self.rank(ty), false),
         };
+        if let Some(dated) = self.dated(element)
+            && rank == 1
+            && !list
+        {
+            return self.dated_extreme(place, smallest, (source, ty, dated), node);
+        }
         let float = self.is_float(element) || self.is_float_parameter(element);
         if !float && !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
             let name = if smallest { "min" } else { "max" };
