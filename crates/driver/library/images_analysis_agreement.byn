@@ -31,14 +31,18 @@ def _table(
     down: Array[f64, 1] = Array.zeros(first.max() + 1)
     across: Array[f64, 1] = Array.zeros(second.max() + 1)
     pairs: dict[tuple[int, int], int] = {}
+    # Neighbours nearly always share both labels, so a run of pixels takes one look, not each.
     for i in range(first.shape[0]):
-        for j in range(first.shape[1]):
-            one, other = first[i, j], second[i, j]
-            if left_out[one]:
+        start = 0
+        for j in range(1, first.shape[1] + 1):
+            one, other = first[i, start], second[i, start]
+            if j < first.shape[1] and first[i, j] == one and second[i, j] == other:
                 continue
-            down[one] += 1.0
-            across[other] += 1.0
-            pairs[(one, other)] = pairs.get((one, other), 0) + 1
+            if not left_out[one]:
+                down[one] += f64(j - start)
+                across[other] += f64(j - start)
+                pairs[(one, other)] = pairs.get((one, other), 0) + j - start
+            start = j
     return down, across, pairs
 
 
@@ -54,8 +58,8 @@ def adapted_rand_error(
 
     Pixels whose true label is in `ignore_labels` do not count: those of the ground, 0, unless
     given. NaN where there is no pair. Raises `ValueError` for shapes that differ, pictures without
-    a pixel, a label below 0 and an `alpha` outside 0 to 1. Cost: one look in a dictionary for each
-    pixel."""
+    a pixel, a label below 0 and an `alpha` outside 0 to 1. Cost: a few passes, and one look in a
+    dictionary for each run of pixels that share both labels."""
     ground: list[int] = [0]
     if ignore_labels is not None:
         ground = ignore_labels.copy()
