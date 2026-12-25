@@ -1,0 +1,119 @@
+"""A small stand-in for a large picture, which follows a filter's slider at once.
+
+Whole, a photograph of 24 million pixels takes a part of a second for each try of a filter, and some
+filters take seconds. The window shows a million pixels of it or so. While a person pulls a slider,
+the filter works on what the window shows, as small as it is shown; `main.byn` puts the whole
+picture in its place when the mouse lets go.
+"""
+
+import gui
+import math
+from filters import Trial
+from images import Image
+from images.editing import Editor
+from images.layers import Layer
+from images.selections import Selection
+
+# How many pixels a picture has at most that needs no stand-in.
+_ENOUGH: Final = 1_500_000
+# How much more than the window shows is kept on each side, in pixels of the window, since a blur
+# also takes in what lies beyond the edge.
+_MARGIN: Final = 64.0
+
+
+def is_large(editor: Editor) -> bool:
+    """Whether the picture is too large to work on whole at every movement of the mouse."""
+    columns, rows = editor.size
+    return columns * rows > _ENOUGH
+
+
+class StandIn(Struct):
+    """What a window shows of a picture, drawn small, with all its layers."""
+
+    editor: Editor  # the layers, each of its pixels standing for `step` by `step` of the picture's
+    view: gui.View  # shows it where, and as large as, the picture was
+    before: Image  # the chosen layer before the filter
+    step: int
+    seen: tuple[f64, f64, f64, gui.Box]  # the zoom, corner and place it was made for
+    is_still: bool  # whether all that is selected lies outside, so that nothing here changes
+
+    def of(editor: Editor, view: gui.View, before: Image) -> Raises[StandIn, ValueError]:
+        """What `view` shows of the picture of `editor`, whose chosen layer was `before`."""
+        columns, rows = editor.size
+        step = max(math.floor(1.0 / view.zoom), 1)
+        margin = _MARGIN / view.zoom
+        # The corner lies on a multiple of `step`, so that a pixel stands for the same ones wherever
+        # the picture was scrolled to.
+        left = max(math.floor(view.x - margin), 0) // step * step
+        top = max(math.floor(view.y - margin), 0) // step * step
+        right = min(math.ceil(view.x + view.place.width / view.zoom + margin), columns)
+        bottom = min(math.ceil(view.y + view.place.height / view.zoom + margin), rows)
+        box = (left, top, right, bottom)
+        small = before.crop(box).reduce(step)
+        layers: list[Layer] = []
+        for k, layer in enumerate(editor.layers):
+            if k == editor.chosen:
+                made = Layer(small, composite=layer.composite)
+            elif layer.visible:
+                made = Layer(layer.image.crop(box).reduce(step), composite=layer.composite)
+            else:
+                made = Layer(Image.new("RGBA", (1, 1)))
+            made.opacity = layer.opacity
+            made.mode = layer.mode
+            made.is_older = layer.is_older
+            made.visible = layer.visible
+            layers.append(made)
+        stand = Editor.from_layers(layers, small.size)
+        stand.choose(editor.chosen)
+        is_still = False
+        match editor.selection():
+            case Selection() as chosen:
+                stand.select(Selection.from_array(_reduced(chosen.to_array(), box, step)))
+                is_still = stand.selection() is None
+            case None:
+                pass
+        shown = gui.view()
+        shown.zoom = view.zoom * float(step)
+        shown.x = (view.x - float(left)) / float(step)
+        shown.y = (view.y - float(top)) / float(step)
+        return StandIn(stand, shown, small, step, _seen(view), is_still)
+
+    def fits(self, view: gui.View) -> bool:
+        """Whether `view` still shows the part of the picture that this was made for."""
+        zoom, x, y, place = self.seen
+        same = zoom == view.zoom and x == view.x and y == view.y
+        return same and place.width == view.place.width and place.height == view.place.height
+
+    def follow(self: InOut[Self], trial: Trial) -> Raises[None, RuntimeError | ValueError]:
+        """Shows what `trial` does with its settings as they are now."""
+        if self.is_still:
+            return
+        self.editor.replace(trial.made_of(self.before, float(self.step)), same_step=True)
+
+
+def _seen(view: gui.View) -> tuple[f64, f64, f64, gui.Box]:
+    """What part of the picture `view` shows, and where."""
+    return (view.zoom, view.x, view.y, view.place)
+
+
+def _reduced(
+    selected: Array[f32, 2], box: tuple[int, int, int, int], step: int
+) -> Array[f32, 2]:
+    """The part `box` of how much of each pixel is selected, with the mean of every `step` by
+    `step`, fewer at the right and lower edge."""
+    left, top, right, bottom = box
+    across = (right - left + step - 1) // step
+    along = (bottom - top + step - 1) // step
+    small: Array[f32, 2] = Array.zeros((along, across), dtype=f32)
+    for row in prange(along):
+        first = top + row * step
+        last = min(first + step, bottom)
+        for column in range(across):
+            start = left + column * step
+            end = min(start + step, right)
+            total = 0.0
+            for y in range(first, last):
+                for x in range(start, end):
+                    total += f64(selected[y, x])
+            small[row, column] = f32(total / float((last - first) * (end - start)))
+    return small
