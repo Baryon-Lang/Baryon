@@ -286,7 +286,10 @@ fn rounded_rectangles_are_pillows() -> io::Result<()> {
     let found = printed(
         "images-rounded",
         include_str!("../fixtures/images/rounded.byn"),
-        &[("rounded.txt", include_str!("../fixtures/images/rounded.txt"))],
+        &[(
+            "rounded.txt",
+            include_str!("../fixtures/images/rounded.txt"),
+        )],
     )?;
     let expected = "\
 644 shapes cover Pillow's pixels
