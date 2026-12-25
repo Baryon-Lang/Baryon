@@ -254,8 +254,8 @@ class Formula(Struct):
     def stretched(
         self: InOut[Self], letter: str, height: f64, depth: f64, font: Font, math: Font
     ) -> Box:
-        """`letter` drawn taller, when it is too short, but no wider, to reach `height` above the baseline and
-        `depth` below it."""
+        """`letter` drawn taller, when it is too short, but no wider, to reach `height` above the
+        baseline and `depth` below it."""
         box = self.letter(letter, False, font, math)
         tall = box.height + box.depth
         if tall >= height + depth - 0.2 * X_HEIGHT:
