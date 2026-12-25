@@ -8,6 +8,7 @@ smallest one, to an infinity. An exponent field of 0 marks zero and the subnorma
 have no leading one, and 2047 an infinity or NaN.
 """
 
+from math_integers import LARGEST, times
 from math import copysign, fma, fmod, inf, isfinite, isinf, isnan, nan, sqrt
 
 
@@ -76,10 +77,12 @@ def _place(x: f64) -> int:
     return -place if x < 0.0 else place
 
 
-def nextafter(x: f64, y: f64, *, steps: int = 1) -> f64:
-    """The float `steps` floats from `x` towards `y`, or `y` where that is nearer."""
-    assert steps >= 0, "steps must be a non-negative integer"
-    if steps == 0:
+def nextafter(x: f64, y: f64, *, steps: int | None = None) -> f64:
+    """The float `steps` floats from `x` towards `y`, or `y` where that is nearer. Without
+    `steps` it is the next one, and a zero keeps the sign of `x`, as in C."""
+    left = 1 if steps is None else steps
+    assert left >= 0, "steps must be a non-negative integer"
+    if left == 0:
         return x
     if isnan(x) or isnan(y):
         return nan
@@ -87,15 +90,14 @@ def nextafter(x: f64, y: f64, *, steps: int = 1) -> f64:
         return y
     start = _place(x)
     end = _place(y)
-    left = steps
     # Past zero the way goes on from zero: the whole of it may be more than an `int` holds.
-    if (start < 0) != (end < 0) and start != 0:
+    if (start < 0 and end > 0) or (start > 0 and end < 0):
         if left <= abs(start):
             return copysign(u64(abs(start) - left)._float(), x)
         left -= abs(start)
         start = 0
     if abs(end - start) <= left:
-        return y
+        return copysign(y, x) if y == 0.0 and steps is None else y
     place = start + left if end > start else start - left
     # Between two numbers of one sign no step ends at zero, so the place has the sign.
     return copysign(u64(abs(place))._float(), f64(place))
@@ -154,6 +156,11 @@ def _length(parts: list[f64]) -> f64:
     return length if e == 0 else ldexp(length, e)
 
 
+def dist(p: list[int], q: list[int]) -> f64:
+    """The distance between two points whose coordinates are whole numbers."""
+    return dist([f64(x) for x in p], [f64(x) for x in q])
+
+
 def dist(p: list[f64], q: list[f64]) -> f64:
     """The distance between the points `p` and `q`, given by their coordinates."""
     assert len(p) == len(q), "both points must have the same number of dimensions"
@@ -174,11 +181,17 @@ def hypot(x: f64, y: f64, z: f64, w: f64) -> f64:
 
 
 def sumprod(p: list[int], q: list[int]) -> int:
-    """The sum of the products of the whole numbers of `p` and `q` in the same place."""
+    """The sum of the products of the whole numbers of `p` and `q` in the same place. A product or
+    a sum past the largest `int` stops the program."""
     assert len(p) == len(q), "Inputs are not the same length"
     total = 0
     for a, b in zip(p, q):
-        total += a * b
+        product = times(a, b)
+        if product > 0:
+            assert total <= LARGEST - product, "integer overflow in `+`"
+        else:
+            assert total >= -LARGEST - product, "integer overflow in `+`"
+        total += product
     return total
 
 

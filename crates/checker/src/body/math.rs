@@ -102,6 +102,7 @@ impl<'db> Body<'db> {
             let message = match arities {
                 [1] => format!("`{member}` takes one number"),
                 [1, 2] => format!("`{member}` takes one or two numbers"),
+                [2] if member == "hypot" => "`hypot` takes two to four numbers".to_owned(),
                 [2] => format!("`{member}` takes two numbers"),
                 _ => format!("`{member}` takes three numbers"),
             };

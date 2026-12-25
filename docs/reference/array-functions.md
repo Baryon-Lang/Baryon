@@ -184,7 +184,7 @@ apart, step from one float to the next, and give the same bits as Python's (road
 | `ldexp(m, e)` | `m * 2**e`, rounded once; an infinity where Python raises `OverflowError` |
 | `modf(x)` | The part of `x` after the point and the part before it, both floats with the sign of `x` |
 | `ulp(x)` | The value of the last binary digit of `x`: the gap to the next larger float |
-| `nextafter(x, y, steps=1)` | The float that many floats from `x` on the way to `y`, never past `y` |
+| `nextafter(x, y)`, `nextafter(x, y, steps=n)` | The next float from `x` on the way to `y`, or the one `n` floats on, never past `y` |
 | `remainder(x, y)` | What is left of `x` after the nearest whole number of `y`s, so from `-y / 2` to `y / 2`; NaN where Python raises `ValueError` |
 
 ```python
@@ -203,10 +203,10 @@ functions yet.
 ### Distances and sums of products
 
 `hypot` takes two to four numbers, and `dist(p, q)` two points with any number of coordinates, each
-a list or a tuple of floats. Neither overflows on the way to a result that fits. `sumprod(p, q)`
-adds the products of two lists of `int`s or of floats of one length. The floats' sum is kept in
-three floats, as Python's is, so large products that cancel leave the small ones whole; it takes
-about 4 ns an item. `a @ b` of two arrays is faster and adds plainly.
+a list or a tuple, all `int`s or all floats. Neither overflows on the way to a result that fits.
+`sumprod(p, q)` adds the products of two lists of `int`s or of floats of one length. The floats' sum
+is kept in three floats, as Python's is, so large products that cancel leave the small ones whole;
+it takes about 4 ns an item. `a @ b` of two arrays is faster and adds plainly.
 
 ```python
 from math import dist, hypot, sumprod
@@ -218,7 +218,8 @@ def main():
     print(sumprod([1e16, 1.0, -1e16], [1.0, 1.0, 1.0]))               # 1.0
 ```
 
-Points or lists of different lengths panic, where Python raises `ValueError`.
+Points or lists of different lengths panic, where Python raises `ValueError`, and so does a sum of
+`int`s past 64 bits, in a `--release` build too.
 
 ### Constants, precision and arrays
 

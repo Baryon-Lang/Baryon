@@ -95,17 +95,26 @@ fn the_parts_of_floats_are_pythons() {
     .unwrap();
 }
 
-/// A result past the largest `int` panics, in a `--release` build too, where a plain `*` wraps.
+/// A factorial past the largest `int` panics, in a `--release` build too, where a plain `*` wraps.
 #[test]
 fn a_factorial_too_large_panics() -> io::Result<()> {
-    let program = "\
-from math import factorial
+    overflows("large-factorial", "factorial", "factorial(21)", "`*`")
+}
 
+/// So does `sumprod`, whether a product or a sum is too large (roadmap 1.7.151).
+#[test]
+fn a_sum_of_products_too_large_panics() -> io::Result<()> {
+    let call = "sumprod([4611686018427387904, 1], [4, 1])";
+    overflows("large-product", "sumprod", call, "`*`")?;
+    let call = "sumprod([4611686018427387904, 1], [1, 4611686018427387904])";
+    overflows("large-sum-of-products", "sumprod", call, "`+`")
+}
 
-def main():
-    print(factorial(21))
-";
-    let directory = package("large-factorial", &[("main.byn", program)])?;
+/// Checks that a `--release` build of a program that prints `call`, of `function` of `math`, panics
+/// for an overflow in `operator`.
+fn overflows(name: &str, function: &str, call: &str, operator: &str) -> io::Result<()> {
+    let program = format!("from math import {function}\n\n\ndef main():\n    print({call})\n");
+    let directory = package(name, &[("main.byn", &program)])?;
     build_runtime();
     let executable = directory.join("release");
     let output = Command::new(BARYON)
@@ -118,7 +127,9 @@ def main():
     assert!(!ran.status.success());
     let report = panic_report(&ran);
     assert!(
-        report.starts_with("panic: assertion failed: integer overflow"),
+        report.starts_with(&format!(
+            "panic: assertion failed: integer overflow in {operator}"
+        )),
         "{report}"
     );
     Ok(())

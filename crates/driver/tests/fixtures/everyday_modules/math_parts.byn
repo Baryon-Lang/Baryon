@@ -21,3 +21,7 @@ def main():
     print(math.dist([0.1, 0.2, 0.3], [0.7, 0.8, 0.9]))
     print(sumprod([1, 2, 3], [4, 5, 6]), sumprod([0.1] * 10, [1.0] * 10), sumprod([1e16, 1.0, -1e16], [1.0, 1.0, 1.0]))
     print(math.sumprod([10.0, 20.0], [0.5, 0.25]), sumprod([math.inf, 1.0], [1.0, 2.0]))
+    print(nextafter(-small, 0.0), nextafter(small, -0.0), nextafter(-small, 0.0, steps=1), nextafter(-2.5e-323, 0.0, steps=5), nextafter(-small, 0.0, steps=9))
+    print(dist((0, 0), (3, 4)), dist([1, 2, 3], [4, 5, 6]), dist([-2], [7]))
+    print(sumprod([4611686018427387903, 1], [2, 1]), sumprod([-4611686018427387903, 5], [2, 1]))
+    print(sumprod([3037000500, -3037000500], [3037000499, 3037000499]))
