@@ -491,6 +491,10 @@ each may carry new features as well as fixes.
   `integral_image` for fast sums over rectangles, and `downscale_local_mean` (roadmap 4.8.74).
 - `find_peaks` takes a border of its own for rows and columns, `border=(5, 0)`, and `SourceCatalog`
   has `copy()` and `properties` ([peaks](docs/reference/photutils-detection.md), roadmap 4.7.83).
+- `fft` and `ifft` of a matrix transform each row, or each column with `axis=0`; `fft2`, `ifft2`,
+  `rfft2` and `irfft2` take SciPy's `s=`, `axes=` and `norm=`, and `fftshift` and `ifftshift` take
+  `axes=` ([reference](docs/reference/fourier-transforms.md#the-transforms-of-a-matrix), roadmap
+  3.10.25).
 
 ## 1.0.0: programs that keep building
 
