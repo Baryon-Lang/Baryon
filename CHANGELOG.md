@@ -886,7 +886,8 @@ Each entry ends with the issues it closes and who found them.
   that did not compile do (#2951). The race check reports a lock still held at a panic (#2299), an
   array view in an f-string no longer stops a debug build of the compiler (#2383), the AstroBaryon
   benchmark builds (#2362), and tests of windows, the photo editor and kept programs no longer fail
-  by chance (#3152, #3154, #3158, #3166, #3175, #3187). Found by Claude but for the first.
+  by chance (#3152, #3154, #3158, #3166, #3175, #3187). The release's own test builds the examples
+  that open a window without running them (#3220). Found by Claude but for the first.
 - **Notices that 0.5.0 lacked**: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) now names the
   library files that follow Python's and matplotlib's own source, such as those of `argparse`,
   `base64` and the ticks of `byplot`, with their licenses. A program built with 0.5.0 that you share
@@ -894,9 +895,9 @@ Each entry ends with the issues it closes and who found them.
 
 ### Bugs fixed
 
-This release fixes 150 bugs, each named with who found it at the end of its entry under Fixed:
+This release fixes 151 bugs, each named with who found it at the end of its entry under Fixed:
 memory safety 8; wrong results 81; crashes, hangs and leaks 29; compile errors and messages 20;
-documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
+documentation 3; tests and tools 10. Found by Neon 12, Claude 139.
 
 ### Language and built-ins
 
