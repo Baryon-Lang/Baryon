@@ -130,6 +130,27 @@ def flood_fill(
     return _painted(image, area, new_value)
 
 
+def _labels_in_use(labels: Array[int, 2]) -> tuple[list[int], Array[int, 1]]:
+    """The numbers in a labelled picture without one below 0, in the order they are met, and a
+    table with room for each of them. A lookup there takes a tenth of the time of one in a
+    dictionary. Numbers far larger than the picture has pixels get no table, but one of length 0."""
+    largest = labels.max()
+    if largest > 4 * labels.shape[0] * labels.shape[1] + 1024:
+        far: dict[int, bool] = {}
+        for i in range(labels.shape[0]):
+            for j in range(labels.shape[1]):
+                far[labels[i, j]] = True
+        return [label for label in far], Array.zeros(0, dtype=int)
+    table: Array[int, 1] = Array.zeros(largest + 1, dtype=int)
+    found: list[int] = []
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            if table[labels[i, j]] == 0:
+                table[labels[i, j]] = 1
+                found.append(labels[i, j])
+    return found, table
+
+
 def relabel_sequential(
     label_field: Array[int, 2], offset: int = 1,
 ) -> Raises[tuple[Array[int, 2], dict[int, int], dict[int, int]], ValueError]:
@@ -143,23 +164,26 @@ def relabel_sequential(
         raise ValueError("Offset must be strictly positive.")
     if label_field.min() < 0:
         raise ValueError("Cannot relabel array that contains negative values.")
+    found, table = _labels_in_use(label_field)
     forward: dict[int, int] = {}
-    for i in range(label_field.shape[0]):
-        for j in range(label_field.shape[1]):
-            forward[label_field[i, j]] = 0
+    for old in found:
+        forward[old] = 0
     backward: dict[int, int] = {}
     following = offset
-    for old in sorted([key for key in forward]):
+    for old in sorted(found):
         fresh = 0
         if old != 0:
             fresh = following
             following += 1
         forward[old] = fresh
         backward[fresh] = old
+        if old < len(table):
+            table[old] = fresh
     result = label_field.copy()
     for i in range(result.shape[0]):
         for j in range(result.shape[1]):
-            result[i, j] = forward[result[i, j]]
+            old = result[i, j]
+            result[i, j] = table[old] if len(table) > 0 else forward[old]
     return result, forward, backward
 
 

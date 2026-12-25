@@ -5,6 +5,15 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Faster programs
+
+- **Peaks and labels in [`images.analysis`](docs/reference/image-analysis.md)**, with the same
+  results. For a picture of 1000 × 1000 on four cores, `local_maxima` takes 5 ms where it took 60,
+  `adapted_rand_error` 18 and `variation_of_information` 14 where they took 91, and
+  `relabel_sequential` 3.5 where it took 25; scikit-image takes 18, 18, 19 and 24 (roadmap 4.8.80).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

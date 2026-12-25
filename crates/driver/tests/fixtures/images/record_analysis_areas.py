@@ -41,6 +41,13 @@ fresh, forward, backward = relabel_sequential(labels, 5)
 out.append(f"relabelled {fresh[12, 2:26]}")
 for old in (0, 7, 19, 40):
     out.append(f"{old} {forward[old]} {backward[forward[old]]}")
+# Labels up to the largest there is.
+far = labels.copy()
+far[:, 3] = 9223372036854775807 - np.arange(24) % 2
+near, forward, backward = relabel_sequential(far)
+out.append(f"far {near[10:14, 2:14]} {len(np.unique(far))}")
+largest = 9223372036854775807
+out.append(f"{forward[largest]} {backward[forward[largest - 1]]} {backward[1]}")
 halves = np.where(i < 12, 6, 2)
 out.append(f"joined {join_segmentations(labels, halves)[10:14, 12]}")
 out.append(str(join_segmentations(labels, halves)[12]))
