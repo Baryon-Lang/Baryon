@@ -193,6 +193,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "cosmology_closed",
     "cosmology_compare",
     "cosmology_constructors",
+    "cosmology_default",
     "cosmology_densities",
     "cosmology_files",
     "cosmology_flat",

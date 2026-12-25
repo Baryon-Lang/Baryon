@@ -5,6 +5,13 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- `default_cosmology.get()` and `default_cosmology.validate("WMAP9")` in `astrobaryon.cosmology`
+  ([Cosmology](docs/reference/astrobaryon-cosmology.md#making-a-cosmology), roadmap 4.2.8.5).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

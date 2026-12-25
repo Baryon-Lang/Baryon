@@ -120,7 +120,7 @@ first part says what each status means and how the list is checked.
 | --- | --- | --- |
 | `BasePeriodogram` | Not provided | A base class: Baryon has no class inheritance, so each periodogram is its own struct |
 | `BaseTimeSeries` | Coming | Roadmap 4.2.15 |
-| `BinnedTimeSeries` | Coming | Roadmap 4.2.15 |
+| `BinnedTimeSeries` | Mapped | A `DataFrame` with [columns of bins](astrobaryon-timeseries.md#making-and-saving-a-series), as `aggregate_downsample` gives them |
 | `BoxLeastSquares` | Mapped | [`BoxLeastSquares`](astrobaryon-bls.md) |
 | `BoxLeastSquaresResults` | Mapped | [`BoxLeastSquaresResults`](astrobaryon-bls.md) |
 | `LombScargleMultiband` | Mapped | [`LombScargleMultiband`](astrobaryon-lombscargle.md#several-filters) |
