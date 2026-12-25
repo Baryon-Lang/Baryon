@@ -38,11 +38,10 @@ that those were wrong. In these calls it gives what 3.2.0 gives, so 3.1.1 prints
 | The `moments` and `moments_central` of a source or an aperture without one good pixel, all of them masked, NaN, infinite or off the image | 0 | NaN. The centroid and shape of a source are NaN too, also where `convolved_data` is finite |
 | Errors of 0 or NaN under stars that `PSFPhotometry` does not fit, as a group with too few pixels | `ValueError` | The stars have flag 256 and the others are fitted |
 | A box of `Background2D` with exactly `exclude_percentile` percent of its pixels masked | Left out for some percentages, such as 41 | Always used |
+| The `centroid_quad` of a source whose brightest pixel is at the edge of its box, and Baryon 0.5.0's | That pixel, with errors of NaN | The ordinary centroid and its errors. `centroid_quad_fallback` is true in both (roadmap 4.7.74) |
+| Boxes of `Background2D` that are left out, and `ShepardIDWInterpolator` with more than one neighbour, where known values tie for the last place, and Baryon 0.5.0's | One of those that tie | All of them, so that neither the order of the points nor the machine changes the result (roadmap 4.7.74) |
 
-What 3.2.0 adds, renames or decides differently comes after 1.0.0 (roadmap 4.7.66): there a source
-whose brightest pixel is at the edge of its box has its ordinary centroid as `centroid_quad`,
-where 3.1.1 and Baryon give that pixel and `centroid_quad_fallback` is true, and a background box
-filled from its neighbours takes in all that tie for the last place.
+What else 3.2.0 adds comes with roadmap 4.7.66.
 
 ## Very faint and very bright images
 
@@ -315,7 +314,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); the clipper as the second argument; no progress bar |
 | `NoDetectionsWarning` | Mapped | [`NoDetectionsWarning`](photutils-detection.md#for-photutils-users) |
 | `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of: the error for `xcentroid` or `npixels` says to write `x_centroid` or `n_pixels` |
-| `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row, or an array of numbers along a line; equal distances ordered by index |
+| `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row, or an array of numbers along a line; every point as near as the last neighbour is used, as in 3.2.0 |
 | `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |
 | `compute_pixel_area_map` | Mapped | [Pixel areas](photutils-utils.md#pixel-areas); the same warning for a step cut down |
