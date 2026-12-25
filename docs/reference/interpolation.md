@@ -14,6 +14,9 @@ The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with 
   spline takes a value (roadmap 3.21.10).
 - [`bisplrep` and `SmoothBivariateSpline`](smooth-surfaces.md), a smooth surface near scattered
   readings (roadmap 3.21.11).
+- [`CubicHermiteSpline`, `BarycentricInterpolator` and `KroghInterpolator`](interpolation-polynomials.md),
+  the cubics through points with known slopes, and one polynomial through every point (roadmap
+  3.21.14).
 - [FITPACK's `splrep` and `splev`](fitpack-splines.md), which fit a smoothing spline with as few
   knots as the data allow and evaluate it, with the same fit as an object in
   `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4).
