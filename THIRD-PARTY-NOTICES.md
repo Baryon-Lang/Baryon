@@ -50,6 +50,7 @@ arrays of bytes. The parser of regular expressions comes from Python too, under 
 | `crates/driver/library/datetime_calendar.byn` | The day numbers and ISO weeks of `_pydatetime.py`, and its messages |
 | `crates/driver/library/datetime_parsing.byn` | The checks and defaults of `_strptime.py`, and its messages |
 | [`crates/driver/library/math.byn`](crates/driver/library/math.byn) | The partial sums and last rounding of `math_fsum`, and `math_isclose_impl`, from `Modules/mathmodule.c` |
+| [`crates/driver/library/math_parts.byn`](crates/driver/library/math_parts.byn) | `remainder`, and `sumprod` with its sums kept in three floats, from `Modules/mathmodule.c` |
 | `crates/driver/library/random_mersenne.byn` | `Random`: how `random.py` makes whole numbers, picks, samples and each distribution of the bits |
 | `crates/driver/library/statistics.byn` | The steps of `quantiles`, `median_grouped`, `correlation` and `linear_regression`, from `statistics.py` |
 | `crates/driver/library/textwrap.byn` | How `textwrap.py` fills lines, breaks long words, ends the last line and finds the common margin |
