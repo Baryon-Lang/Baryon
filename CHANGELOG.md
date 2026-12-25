@@ -299,6 +299,9 @@ each may carry new features as well as fixes.
 - A `WCS` is sliced as its image is, `w[10:50, 20:80]`, `w[::2, ::2]` or `w.slice(...)`, with the
   distortion cut to match ([World coordinate
   systems](docs/reference/astrobaryon-wcs.md#part-of-an-image), roadmap 4.2.18.69).
+- `cosmo.write("lcdm.ecsv")` and `Cosmology.read("lcdm.ecsv")` write a cosmology to a file and read
+  it back, in AstroPy's format ([Cosmologies in
+  files](docs/reference/astrobaryon-cosmology.md#cosmologies-in-files), roadmap 4.2.8.3).
 
 ## 1.0.0: programs that keep building
 
