@@ -9,3 +9,4 @@
 
 from astrobaryon_axes_oval import EllipticalFrame as EllipticalFrame
 from astrobaryon_axes_oval import RectangularFrame as RectangularFrame
+from astrobaryon_axes_oval import RectangularFrame1D as RectangularFrame1D

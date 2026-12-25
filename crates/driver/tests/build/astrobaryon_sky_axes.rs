@@ -32,14 +32,33 @@ fn measured(line: &str) -> Option<(f64, f64, Vec<&str>)> {
 /// edges, and its ticks and grid lines within [`TOLERANCE`].
 #[test]
 fn ticks_labels_and_grids_match_astropy() -> io::Result<()> {
-    let program = include_str!("../fixtures/astrobaryon_sky_axes/ticks.byn");
-    let directory = package("astrobaryon-sky-axes", &[("main.byn", program)])?;
+    same_ticks(
+        "astrobaryon-sky-axes",
+        include_str!("../fixtures/astrobaryon_sky_axes/ticks.byn"),
+        include_str!("../fixtures/astrobaryon_sky_axes/ticks.txt"),
+    )
+}
+
+/// Plots over fifteen systems of one axis, wavelengths, frequencies, velocities and others, forward
+/// and backward and in other units, have `AstroPy`'s names, labels and ticks.
+#[test]
+fn spectra_match_astropy() -> io::Result<()> {
+    same_ticks(
+        "astrobaryon-spectrum-axes",
+        include_str!("../fixtures/astrobaryon_sky_axes/spectra.byn"),
+        include_str!("../fixtures/astrobaryon_sky_axes/spectra.txt"),
+    )
+}
+
+/// Runs `program` as the package `name` and compares what it prints with `recorded`, line by line,
+/// each place within [`TOLERANCE`].
+fn same_ticks(name: &str, program: &str, recorded: &str) -> io::Result<()> {
+    let directory = package(name, &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
-    let recorded = include_str!("../fixtures/astrobaryon_sky_axes/ticks.txt");
     assert_eq!(printed.lines().count(), recorded.lines().count());
     for (ours, theirs) in printed.lines().zip(recorded.lines()) {
         match (measured(ours), measured(theirs)) {
@@ -50,6 +69,46 @@ fn ticks_labels_and_grids_match_astropy() -> io::Result<()> {
             }
             _ => assert_eq!(ours, theirs),
         }
+    }
+    Ok(())
+}
+
+/// A plot over one axis is the same plot after it is written; digits after the point are those of the
+/// unit asked for; energies in joules, far below 1, have ticks; and a unit, a format or a frame that
+/// does not fit raises `ValueError`.
+#[test]
+fn spectra_keep_and_raise() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_sky_axes/spectra_behaviour.byn");
+    let directory = package(
+        "astrobaryon-spectrum-axes-behaviour",
+        &[("main.byn", program)],
+    )?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/astrobaryon_sky_axes/spectra_behaviour.txt")
+    );
+    Ok(())
+}
+
+/// The reference page's spectrum is drawn, with its name and labels.
+#[test]
+fn the_page_s_spectrum_is_drawn() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-sky-axes.md");
+    let section = page.split("## A spectrum\n").nth(1).unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let directory = package("astrobaryon-spectrum-axes-page", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let drawn = fs::read_to_string(directory.join("spectrum.svg"))?;
+    for text in [">6500<", ">6600<", ">Wavelength (Å)<", ">Flux<"] {
+        assert!(drawn.contains(text), "{text}");
     }
     Ok(())
 }

@@ -7,6 +7,13 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- `WCSAxes` of a system of one axis plots a spectrum with its wavelengths, frequencies or velocities
+  below it, AstroPy's `RectangularFrame1D`, and `ax.coords[0].set_format_unit("Angstrom")` writes
+  them in any unit of their kind ([A spectrum](docs/reference/astrobaryon-sky-axes.md#a-spectrum),
+  roadmap 4.2.10.8).
+
 ### Speed
 
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
