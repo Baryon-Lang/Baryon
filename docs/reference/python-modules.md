@@ -92,7 +92,6 @@ def main():
 | `quantiles(xs, n=4, method="exclusive")` | The `n - 1` values that cut the data into `n` equal parts |
 | `covariance(x, y)`, `correlation(x, y, *, method="linear")` | How two lists vary together; `method="ranked"` for Spearman's |
 | `linear_regression(x, y, *, proportional=False)` | The `slope` and `intercept` of the line of least squares |
-
 | `NormalDist(mu=0.0, sigma=1.0)` | [The normal distribution as a value](#normaldist) |
 
 They take a list, or whatever `list` makes one of, such as a `range`, an array or `d.values()`.
