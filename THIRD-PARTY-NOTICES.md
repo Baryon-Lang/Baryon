@@ -2727,7 +2727,7 @@ PERFORMANCE OF THIS SOFTWARE.
 ## scikit-image
 
 `images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 to
-4.8.56): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
+4.8.56, 4.8.67): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
 whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
 | File | Holds |
@@ -2766,6 +2766,10 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_texture.byn`](crates/driver/library/images_analysis_texture.byn) | `graycomatrix`, `graycoprops` and `local_binary_pattern` |
 | [`crates/driver/library/images_analysis_warps.byn`](crates/driver/library/images_analysis_warps.byn) | Transforms, `warp`, `rotate`, `resize` and `rescale` |
 | [`crates/driver/library/images_analysis_wavelets.byn`](crates/driver/library/images_analysis_wavelets.byn) | `denoise_wavelet` and `estimate_sigma` |
+| [`crates/driver/library/images_analysis_deblur.byn`](crates/driver/library/images_analysis_deblur.byn) | `richardson_lucy` |
+| [`crates/driver/library/images_analysis_moments.byn`](crates/driver/library/images_analysis_moments.byn) | `centroid` and the moments |
+| [`crates/driver/library/images_analysis_outline.byn`](crates/driver/library/images_analysis_outline.byn) | `perimeter`, `perimeter_crofton`, `euler_number` and `profile_line` |
+| [`crates/driver/library/images_analysis_tomography.byn`](crates/driver/library/images_analysis_tomography.byn) | `radon` and `iradon` |
 
 ```text
 Files: *

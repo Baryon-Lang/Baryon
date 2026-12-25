@@ -449,25 +449,82 @@ It prints:
 2 (4, 25, 25, 43) 294.0 0.942
 ```
 
+### Whole masks and pictures
+
+These measure a mask or a picture as it is, without labels.
+
+| Function | Gives |
+| --- | --- |
+| `perimeter(image, neighborhood=4)` | The length of the outlines in a mask, holes included, along the middles of the border pixels |
+| `perimeter_crofton(image, directions=4)` | The same by counting how often lines cross them, nearer to the length of the shape that was drawn |
+| `euler_number(image, connectivity=2)` | The number of objects in a mask less the number of their holes |
+| `centroid(image, spacing=(1, 1))` | The row and the column where the brightness balances |
+| `moments(image, order=3, spacing=(1, 1))` | The sums of brightness times row to the power `p` times column to the power `q`, at `[p, q]` |
+| `moments_central(image, center=None, order=3, spacing=(1, 1))` | The same about the middle, or about `center`, so that they stay when the object moves |
+| `moments_normalized(mu, order=3, spacing=(1, 1))` | Those of `moments_central` made to stay when the object grows too |
+| `moments_hu(nu)` | Seven numbers made of those of `moments_normalized`, which stay when the object turns as well: a way to tell shapes apart |
+| `profile_line(image, src, dst, linewidth=1, order=1, mode="reflect", cval=0)` | The brightness along the line from the row and column `src` to `dst`, one number for each step of about a pixel; with a `linewidth` the mean across that many pixels |
+
+## Projections and blur
+
+| Function | Gives |
+| --- | --- |
+| `radon(image, theta=None, circle=True)` | The projections of a picture, as a CT scanner takes them: a column for each angle of `theta`, in degrees, by default 0 to 179. With `circle` the picture should be 0 outside the circle that fits in it |
+| `iradon(radon_image, theta=None, output_size=None, filter_name="ramp", interpolation="linear", circle=True)` | The picture back from its projections. For noisy ones take a softer `filter_name`: `"shepp-logan"`, `"cosine"`, `"hamming"` or `"hann"`. `interpolation` is also `"nearest"` or `"cubic"` |
+| `richardson_lucy(image, psf, num_iter=50, clip=True, filter_epsilon=None)` | The picture sharpened by taking out a known blur: `psf` is what the blur makes of one bright point, and adds up to 1. More rounds sharpen more, noise too. Give `clip=False` for brightness past 1, such as counts of photons |
+
+```python
+from images import Image
+from images.analysis import centroid, iradon, perimeter_crofton, profile_line, radon
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # A head as a scanner sees it: a skull, and a bright spot inside.
+    drawing = Image.new("L", (101, 101), 0)
+    drawing.ellipse((15, 10, 85, 90), fill="#ffffff")
+    drawing.ellipse((20, 15, 80, 85), fill="#333333")
+    drawing.ellipse((56, 36, 64, 44), fill="#999999")
+    head = drawing.to_array(u8)[:, :, 0].copy()
+
+    scan = radon(head)
+    print("one row for each line, one column for each degree:", scan.shape)
+    found = iradon(scan, filter_name="hann")
+    across = profile_line(found, (40.0, 30.0), (40.0, 80.0), linewidth=3)
+    print("along row 40:", " ".join([f"{level:.1f}" for level in across[0:51:5]]))
+
+    spot = found[30:51, 50:71] > 0.4
+    row, column = centroid(spot)
+    print(f"spot at row {row + 30.0:.1f}, column {column + 50.0:.1f}, "
+          f"{perimeter_crofton(spot):.0f} pixels around")
+```
+
+It prints:
+
+```text
+one row for each line, one column for each degree: (101, 180)
+along row 40: 0.2 0.2 0.2 0.2 0.2 0.3 0.6 0.3 0.2 0.2 0.8
+spot at row 40.0, column 60.0, 29 pixels around
+```
+
 ## Where each name went
 
 | scikit-image | Here, all from `images.analysis` |
 | --- | --- |
 | `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `gaussian`, `prewitt`, `roberts`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
 | `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `graycomatrix`, `graycoprops`, `hog`, `local_binary_pattern`, `match_template`, `peak_local_max`, `structure_tensor` |
-| `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `find_contours`, `label`, `ransac`, `regionprops`, `regionprops_table` |
+| `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `centroid`, `euler_number`, `find_contours`, `label`, `moments`, `moments_central`, `moments_hu`, `moments_normalized`, `perimeter`, `perimeter_crofton`, `profile_line`, `ransac`, `regionprops`, `regionprops_table` |
 | `from skimage.segmentation import ...` | `clear_border`, `expand_labels`, `find_boundaries`, `mark_boundaries`, `slic`, `watershed` |
 | `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
 | `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_adapthist`, `equalize_hist`, `histogram`, `match_histograms`, `rescale_intensity` |
 | `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `lab2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv`, `rgb2lab` |
 | `from skimage.util import ...` | `img_as_float`, `img_as_ubyte`, `invert`, `random_noise` |
 | `from skimage.io import imread, imsave` | `Image.open(path).to_array(u8)` and `Image.fromarray(pixels).save(path)` of [`images`](images.md) |
-| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `warp_polar`, `estimate_transform`, `hough_circle`, `hough_circle_peaks`, `hough_line`, `hough_line_peaks`, `probabilistic_hough_line`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
+| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `warp_polar`, `estimate_transform`, `hough_circle`, `hough_circle_peaks`, `hough_line`, `hough_line_peaks`, `iradon`, `probabilistic_hough_line`, `radon`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
 | `from skimage.registration import ...` | `phase_cross_correlation` |
 | `from skimage.filters.rank import ...` | `median`, `minimum` and `maximum` are `median_filter`, `minimum_filter` and `maximum_filter` of [`ndimage`](ndimage.md), `mean` its `uniform_filter`, over a square or, but for the last, a `footprint`. Within a footprint of the edge they differ: scikit-image leaves out what lies past it, `ndimage` fills it in. `equalize` and `enhance_contrast` have no twin, and `equalize_adapthist` does their work |
 | `from skimage.draw import ...` | `circle_perimeter`. For the rest draw on an [`Image`](images.md#drawing): `line`, `rectangle`, `ellipse`, `polygon` |
 | `from skimage.metrics import ...` | `mean_squared_error`, `normalized_root_mse`, `peak_signal_noise_ratio`, `structural_similarity` |
-| `from skimage.restoration import ...` | `ball_kernel`, `denoise_nl_means`, `denoise_tv_chambolle`, `denoise_wavelet`, `ellipsoid_kernel`, `estimate_sigma`, `rolling_ball` |
+| `from skimage.restoration import ...` | `ball_kernel`, `denoise_nl_means`, `denoise_tv_chambolle`, `denoise_wavelet`, `ellipsoid_kernel`, `estimate_sigma`, `richardson_lucy`, `rolling_ball` |
 | `from skimage import data` | No sample pictures come with Baryon: open your own |
 | `from scipy import ndimage as ndi` | [`ndimage`](ndimage.md) |
 
@@ -549,6 +606,16 @@ It prints:
 - **`regionprops_table`** gives floats in every column and has no `extra_properties`.
 - **`rgb2lab` and `lab2rgb`** know the light D65 at 2 degrees only, scikit-image's own default, and
   `lab2rgb` gives no warning for colours outside sRGB.
+- **`radon`** gives no warning when the picture is not 0 outside the circle, and neither it nor
+  `iradon` has `preserve_range`: floats are taken as they are.
+- **`profile_line`** takes the mean across the line, with no other `reduce_func`, and grey pictures
+  only. A picture of bytes has each point rounded to a whole number first, as in scikit-image.
+- **`moments_central`** without a `center` leaves the entries whose `p + q` is past `order` 0, as
+  scikit-image does. `spacing` is always two numbers. `perimeter`, `perimeter_crofton` and
+  `euler_number` take masks: write `labels > 0` for a labelled picture. They refuse settings other
+  than those named, where scikit-image takes the default.
+- **`richardson_lucy`** takes floats only, because scikit-image does not scale bytes to 0 to 1 and
+  then cuts them off at 1: write `img_as_float(image)`.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
 - **Not taken yet:** `mask=` of the edge filters, `markers` as a count, `compactness` and
   `watershed_line` of `watershed`, `footprint` of `peak_local_max`, `spacing` and `offset` of
@@ -572,4 +639,6 @@ hold every result at once. `rolling_ball` compares each pixel with those under t
 31,000 for a `radius` of 100. `match_template` makes three Fourier transforms. `local_binary_pattern` blends `P` neighbours for each pixel, and
 `graycomatrix` passes over the picture once for each step. `hough_line` counts each pixel of the mask for each angle, and
 `hough_circle` for each pixel of each circle. `ransac` measures every point for each try, and
-`probabilistic_hough_line` counts like `hough_line` but on one core.
+`probabilistic_hough_line` counts like `hough_line` but on one core. `radon` turns the picture once for each
+angle, and `iradon` takes a step for each angle and pixel. `richardson_lucy` makes two convolutions
+for each round.

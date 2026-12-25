@@ -5,6 +5,17 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- **Twelve more of scikit-image's functions** in
+  [`images.analysis`](docs/reference/image-analysis.md), with its results: `radon` and `iradon`
+  make a CT scanner's projections and the picture back from them, `richardson_lucy` takes out a
+  known blur, `profile_line` reads the brightness along a line, `perimeter`, `perimeter_crofton`
+  and `euler_number` measure a whole mask, and `centroid`, `moments`, `moments_central`,
+  `moments_normalized` and `moments_hu` say where a shape is and how it spreads (roadmap 4.8.67).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
