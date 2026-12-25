@@ -7,6 +7,7 @@ A two-input model added to the library joins every union and function here. Inte
 standard library: `astrobaryon.modeling.models` re-exports the unions.
 """
 
+from astrobaryon_models_airy import AiryDisk2D
 from astrobaryon_models_arcs import ArcCosine1D, ArcSine1D, ArcTangent1D
 from astrobaryon_models_bends import Schechter1D, SmoothlyBrokenPowerLaw1D
 from astrobaryon_models_boxes import Box1D, Trapezoid1D
@@ -30,7 +31,7 @@ from astrobaryon_models_polynomial_2d import Polynomial2D
 from astrobaryon_models_polynomials import Chebyshev1D, Polynomial1D
 from astrobaryon_models_powerlaws import BrokenPowerLaw1D, PowerLaw1D
 from astrobaryon_models_profiles import Lorentz1D, Moffat1D
-from astrobaryon_models_radial import AiryDisk2D, Sersic1D, Sersic2D
+from astrobaryon_models_radial import Sersic1D, Sersic2D
 from astrobaryon_models_series_2d import Chebyshev2D, Legendre2D
 from astrobaryon_models_shifts import Multiply, Scale, Shift
 from astrobaryon_models_tree import Tree

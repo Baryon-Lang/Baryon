@@ -70,7 +70,9 @@ class Parameter(Struct):
         """The lower and upper bounds, as `AstroPy`'s `bounds`."""
         return (self.min, self.max)
 
-    def _hold(self: InOut, fixed: dict[str, bool] | None, bounds: Bounds | None) -> None:
+    def _hold(
+        self: InOut[Self], fixed: dict[str, bool] | None, bounds: Bounds | None,
+    ) -> None:
         """Holds and bounds the parameter as the `fixed=` and `bounds=` of its model's `__init__`
         say: a pair given for it takes the place of the model's own bounds, as in `AstroPy`. A
         model calls it only when one of the two is given (roadmap 4.2.7.11)."""

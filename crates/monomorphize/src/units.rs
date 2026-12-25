@@ -9,7 +9,9 @@
 //! instance holds.
 //!
 //! A value is found by its local: a parameter or a variable of type `T`. A field of type `T`
-//! read through a struct is printed without its unit, as a list of quantities is.
+//! read through a struct is printed without its unit, as a list of quantities is. A `T` that is a
+//! struct with quantities among its fields needs nothing here: the struct's own declaration names
+//! their units, and the backend writes them.
 
 use mir::{Argument, Body, Callee, Constant, ConstantValue, Operand, Piece, Place, Rvalue};
 use mir::{StatementKind, TerminatorKind};

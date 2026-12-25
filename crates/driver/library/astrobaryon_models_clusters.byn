@@ -14,6 +14,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import FLOAT_EPSILON, Bounds, Parameter, check_held
+from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -79,21 +80,12 @@ class KingProjectedAnalytic1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The profile at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _king(
-                    x[i, j], self.amplitude.value, self.r_core.value, self.r_tide.value,
-                )
-        return out
+        return at_grid(x, _king, (self.amplitude.value, self.r_core.value, self.r_tide.value))
 
     def evaluate(self, x: Array[f64, 1], amplitude: f64, r_core: f64, r_tide: f64) -> Array[f64, 1]:
         """The profile of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _king(x[k], amplitude, r_core, r_tide)
-        return out
+        return at_points(x, _king, (amplitude, r_core, r_tide))
 
     def fit_deriv(
         self, x: Array[f64, 1], amplitude: f64, r_core: f64, r_tide: f64,
@@ -219,19 +211,12 @@ class Plummer1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The density at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _plummer1d(x[i, j], self.mass.value, self.r_plum.value)
-        return out
+        return at_grid(x, _plummer1d, (self.mass.value, self.r_plum.value))
 
     def evaluate(self, x: Array[f64, 1], mass: f64, r_plum: f64) -> Array[f64, 1]:
         """The density of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _plummer1d(x[k], mass, r_plum)
-        return out
+        return at_points(x, _plummer1d, (mass, r_plum))
 
     def fit_deriv(self, x: Array[f64, 1], mass: f64, r_plum: f64) -> Array[f64, 2]:
         """The derivatives of the density of the parameters given with respect to each parameter,

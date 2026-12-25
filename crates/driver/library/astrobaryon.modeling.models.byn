@@ -18,6 +18,7 @@ but for `AiryDisk2D` and the Sersic profiles, which go through Baryon's own `j1`
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon_models_airy import AiryDisk2D as AiryDisk2D
 from astrobaryon_models_arcs import ArcCosine1D as ArcCosine1D
 from astrobaryon_models_arcs import ArcSine1D as ArcSine1D
 from astrobaryon_models_arcs import ArcTangent1D as ArcTangent1D
@@ -79,7 +80,6 @@ from astrobaryon_models_powerlaws import BrokenPowerLaw1D as BrokenPowerLaw1D
 from astrobaryon_models_powerlaws import PowerLaw1D as PowerLaw1D
 from astrobaryon_models_profiles import Lorentz1D as Lorentz1D
 from astrobaryon_models_profiles import Moffat1D as Moffat1D
-from astrobaryon_models_radial import AiryDisk2D as AiryDisk2D
 from astrobaryon_models_radial import Sersic1D as Sersic1D
 from astrobaryon_models_radial import Sersic2D as Sersic2D
 from astrobaryon_models_series_2d import Chebyshev2D as Chebyshev2D

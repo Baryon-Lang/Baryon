@@ -12,6 +12,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Bounds, Parameter, check_held
+from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -70,19 +71,12 @@ class Box1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The box at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _box1d(x[i, j], self.amplitude.value, self.x_0.value, self.width.value)
-        return out
+        return at_grid(x, _box1d, (self.amplitude.value, self.x_0.value, self.width.value))
 
     def evaluate(self, x: Array[f64, 1], amplitude: f64, x_0: f64, width: f64) -> Array[f64, 1]:
         """The box of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _box1d(x[k], amplitude, x_0, width)
-        return out
+        return at_points(x, _box1d, (amplitude, x_0, width))
 
     def __add__(self, other: Operand1D) -> CompoundModel1D:
         """The compound model `self + other`, as `AstroPy`'s."""
@@ -196,24 +190,17 @@ class Trapezoid1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The trapezoid at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _trapezoid1d(
-                    x[i, j], self.amplitude.value, self.x_0.value, self.width.value,
-                    self.slope.value,
-                )
-        return out
+        return at_grid(
+            x, _trapezoid1d,
+            (self.amplitude.value, self.x_0.value, self.width.value, self.slope.value),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], amplitude: f64, x_0: f64, width: f64, slope: f64,
     ) -> Array[f64, 1]:
         """The trapezoid of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _trapezoid1d(x[k], amplitude, x_0, width, slope)
-        return out
+        return at_points(x, _trapezoid1d, (amplitude, x_0, width, slope))
 
     def __add__(self, other: Operand1D) -> CompoundModel1D:
         """The compound model `self + other`, as `AstroPy`'s."""

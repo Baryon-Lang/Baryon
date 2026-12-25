@@ -14,6 +14,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Bounds, Parameter, check_held
+from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -75,19 +76,12 @@ class Drude1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The Drude profile at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _drude1d(x[i, j], self.amplitude.value, self.x_0.value, self.fwhm.value)
-        return out
+        return at_grid(x, _drude1d, (self.amplitude.value, self.x_0.value, self.fwhm.value))
 
     def evaluate(self, x: Array[f64, 1], amplitude: f64, x_0: f64, fwhm: f64) -> Array[f64, 1]:
         """The Drude profile of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _drude1d(x[k], amplitude, x_0, fwhm)
-        return out
+        return at_points(x, _drude1d, (amplitude, x_0, fwhm))
 
     def fit_deriv(self, x: Array[f64, 1], amplitude: f64, x_0: f64, fwhm: f64) -> Array[f64, 2]:
         """The derivatives of the Drude profile of the parameters given with respect to each
@@ -210,21 +204,12 @@ class RickerWavelet1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The wavelet at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _ricker1d(
-                    x[i, j], self.amplitude.value, self.x_0.value, self.sigma.value,
-                )
-        return out
+        return at_grid(x, _ricker1d, (self.amplitude.value, self.x_0.value, self.sigma.value))
 
     def evaluate(self, x: Array[f64, 1], amplitude: f64, x_0: f64, sigma: f64) -> Array[f64, 1]:
         """The wavelet of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _ricker1d(x[k], amplitude, x_0, sigma)
-        return out
+        return at_points(x, _ricker1d, (amplitude, x_0, sigma))
 
     def __add__(self, other: Operand1D) -> CompoundModel1D:
         """The compound model `self + other`, as `AstroPy`'s."""

@@ -13,6 +13,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Bounded2DModel, Linear2DModel, copied, holding
 from astrobaryon_models_parameter import Bounds, Parameter, check_held
+from astrobaryon_models_points import at_grid_2d, at_points_2d
 from astrobaryon_models_text import text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -87,14 +88,13 @@ class Box2D(Struct, Bounded2DModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The box at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _box2d(
-                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
-                    self.x_width.value, self.y_width.value,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _box2d,
+            (
+                self.amplitude.value, self.x_0.value, self.y_0.value, self.x_width.value,
+                self.y_width.value,
+            ),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, x_width: f64,
@@ -102,10 +102,7 @@ class Box2D(Struct, Bounded2DModel):
     ) -> Array[f64, 1]:
         """The box of the parameters given, not the model's, at each point, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _box2d(x[k], y[k], amplitude, x_0, y_0, x_width, y_width)
-        return out
+        return at_points_2d(x, y, _box2d, (amplitude, x_0, y_0, x_width, y_width))
 
     def __add__(self, other: Operand2D) -> CompoundModel2D:
         """The compound model `self + other`, as `AstroPy`'s."""
@@ -231,23 +228,16 @@ class Planar2D(Struct, Linear2DModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The plane at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _planar2d(
-                    x[i, j], y[i, j], self.slope_x.value, self.slope_y.value, self.intercept.value,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _planar2d, (self.slope_x.value, self.slope_y.value, self.intercept.value),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], slope_x: f64, slope_y: f64, intercept: f64,
     ) -> Array[f64, 1]:
         """The plane of the parameters given, not the model's, at each point, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _planar2d(x[k], y[k], slope_x, slope_y, intercept)
-        return out
+        return at_points_2d(x, y, _planar2d, (slope_x, slope_y, intercept))
 
     def fit_deriv(
         self, x: Array[f64, 1], y: Array[f64, 1], slope_x: f64, slope_y: f64, intercept: f64,

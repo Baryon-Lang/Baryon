@@ -12,6 +12,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
 from astrobaryon_models_parameter import Bounds, Parameter, check_held
+from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -63,19 +64,12 @@ class Const1D(Struct, Linear1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """`amplitude` at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _const1d(x[i, j], self.amplitude.value)
-        return out
+        return at_grid(x, _const1d, (self.amplitude.value,))
 
     def evaluate(self, x: Array[f64, 1], amplitude: f64) -> Array[f64, 1]:
         """`amplitude` of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _const1d(x[k], amplitude)
-        return out
+        return at_points(x, _const1d, (amplitude,))
 
     def fit_deriv(self, x: Array[f64, 1], amplitude: f64) -> Array[f64, 2]:
         """The derivatives of the constant of the parameters given with respect to
@@ -199,19 +193,12 @@ class Linear1D(Struct, Linear1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The line at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _linear1d(x[i, j], self.slope.value, self.intercept.value)
-        return out
+        return at_grid(x, _linear1d, (self.slope.value, self.intercept.value))
 
     def evaluate(self, x: Array[f64, 1], slope: f64, intercept: f64) -> Array[f64, 1]:
         """The line of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _linear1d(x[k], slope, intercept)
-        return out
+        return at_points(x, _linear1d, (slope, intercept))
 
     def fit_deriv(self, x: Array[f64, 1], slope: f64, intercept: f64) -> Array[f64, 2]:
         """The derivatives of the line of the parameters given with respect to
