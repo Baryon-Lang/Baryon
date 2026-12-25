@@ -997,6 +997,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "time_calendar",
     "time_clocks",
     "transforms",
+    "urllib.parse",
     "warnings",
     "window",
     "xbm_files",

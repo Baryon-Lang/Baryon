@@ -443,6 +443,9 @@ each may carry new features as well as fixes.
   quoted as a shell reads it, months and years printed as calendars, `escape` for a page of HTML,
   and colours between RGB, HSV, HLS and YIQ, with Python's names and answers
   ([Python's everyday modules](docs/reference/python-modules.md#shlex)).
+- **`urllib.parse`** (roadmap 1.7.162): `quote`, `unquote`, `urlencode`, `parse_qs` and more, text
+  written into a web address and read out of one, with Python's names and answers
+  ([Python's everyday modules](docs/reference/python-modules.md#urllibparse)).
 
 ## 1.0.0: programs that keep building
 
