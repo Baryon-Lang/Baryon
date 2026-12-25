@@ -17,12 +17,14 @@ from astrobaryon_axes_locator import (
 from astrobaryon_axes_ticks import (
     Crossing, coordinate_ranges, crossings, edge_world, grid_line, within,
 )
+from astrobaryon_axes_shapes import WCSWorld2PixelTransform
 from astrobaryon_wcs_prm import setup
 from astrobaryon_wcs_wcs import WCS
 from axes_draw import shown_range
 from axis import make_ticks
 from byplot import Axes, axes
 from colors import to_hex
+from coordinates_frames import frame_code
 from coordinates_sky import SkyCoord
 
 
@@ -131,6 +133,16 @@ class WCSAxes(Struct):
         AstroPy's `ax.grid()` and `ax.coords.grid()`."""
         self.coords[0].grid(draw_grid, color=color, linestyle=linestyle, linewidth=linewidth)
         self.coords[1].grid(draw_grid, color=color, linestyle=linestyle, linewidth=linewidth)
+
+    def get_transform(self, frame: str) -> Raises[WCSWorld2PixelTransform, ValueError]:
+        """The way from positions in `frame`, degrees, to the plot's pixels, as AstroPy's: any
+        frame `SkyCoord` takes by name, `"icrs"`, `"fk5"` or `"galactic"`, or `"world"` for the
+        system's own coordinates. `SphericalCircle` and `Quadrangle` take it. Raises `ValueError`
+        for a name that is none, `"pixel"` among them: pixels need no transform here."""
+        if frame == "world":
+            return WCSWorld2PixelTransform(self.wcs.copy())
+        _ = frame_code(frame)
+        return WCSWorld2PixelTransform(self.wcs.copy(), frame.copy())
 
     def scatter_coord(
         self: InOut[Self], coordinates: SkyCoord[Array[f64, 1]], s: f64 = 36.0, color: str = "",
