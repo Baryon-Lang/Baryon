@@ -1,0 +1,59 @@
+"""How well two stains, masks and segmentations agree, and how much a picture tells. The expected
+text is scikit-image 0.26.0's, written by `record_analysis_compare.py`."""
+
+from images.analysis import (
+    adapted_rand_error, blur_effect, hausdorff_distance, intersection_coeff, manders_coloc_coeff,
+    manders_overlap_coeff, normalized_mutual_information, pearson_corr_coeff, shannon_entropy,
+    variation_of_information,
+)
+from math import e
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    # Two stains that overlap in part, and two ways to part the picture into objects.
+    red: Array[u8, 2] = Array.zeros((24, 36), u8)
+    green: Array[u8, 2] = Array.zeros((24, 36), u8)
+    true: Array[int, 2] = Array.zeros((24, 36), dtype=int)
+    test: Array[int, 2] = Array.zeros((24, 36), dtype=int)
+    colors: Array[u8, 3] = Array.zeros((24, 36, 3), u8)
+    for i in range(24):
+        for j in range(36):
+            near = max(0, 120 - (i - 11) ** 2 - (j - 14) ** 2)
+            red[i, j] = u8(10 + near + (i * 7 + j * 13 + i * j) % 9)
+            green[i, j] = u8(5 + max(0, 100 - (i - 13) ** 2 - (j - 18) ** 2) + (i * 5 + j * 3) % 7)
+            true[i, j] = (3 * (i // 8) + j // 12) * (0 if (i + j) % 11 == 0 else 1)
+            test[i, j] = (4 * (i // 7) + j // 11) * 5
+            colors[i, j, 0] = red[i, j]
+            colors[i, j, 1] = green[i, j]
+            colors[i, j, 2] = u8(3 * i + j)
+    left: Array[bool, 2] = Array.zeros((24, 36)) != 0.0
+    left[:, :18] = True
+    light = red.astype(f64) / 255.0
+    other = green.astype(f64) / 255.0
+
+    r, p = pearson_corr_coeff(red, green)
+    print(f"pearson {r:.10g} {p:.10g}")
+    r, p = pearson_corr_coeff(light, other, left)
+    print(f"  left {r:.10g} {p:.10g}")
+    print(f"manders {manders_coloc_coeff(red, green > 60):.10g}",
+          f"{manders_coloc_coeff(light, green > 60, left):.10g}")
+    print(f"overlap {manders_overlap_coeff(red, green):.10g}",
+          f"{manders_overlap_coeff(light, other, left):.10g}")
+    print(f"share {intersection_coeff(red > 60, green > 60):.10g}",
+          f"{intersection_coeff(red > 60, green > 60, left):.10g}")
+    print(f"apart {hausdorff_distance(red > 60, green > 60):.10g}",
+          f"{hausdorff_distance(red > 60, green > 60, 'modified'):.10g}")
+
+    wrong, precision, recall = adapted_rand_error(true, test)
+    print(f"rand {wrong:.10g} {precision:.10g} {recall:.10g}")
+    wrong, precision, recall = adapted_rand_error(true, test, ignore_labels=[1, 4], alpha=0.2)
+    print(f"  weighed {wrong:.10g} {precision:.10g} {recall:.10g}")
+    adds = variation_of_information(true, test)
+    print(f"variation {adds[0]:.10g} {adds[1]:.10g}")
+    adds = variation_of_information(true, test, ignore_labels=[0])
+    print(f"  ignoring {adds[0]:.10g} {adds[1]:.10g}")
+    print(f"mutual {normalized_mutual_information(red, green):.10g}",
+          f"{normalized_mutual_information(light, other[:20, :30], bins=16):.10g}")
+
+    print(f"entropy {shannon_entropy(red):.10g} {shannon_entropy(light, e):.10g}")
+    print(f"blur {blur_effect(red):.10g} {blur_effect(other, 5):.10g} {blur_effect(colors):.10g}")
