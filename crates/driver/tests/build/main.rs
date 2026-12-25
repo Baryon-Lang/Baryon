@@ -353,6 +353,7 @@ mod one_pass;
 mod one_way_arguments;
 mod openngc;
 mod optimize;
+mod optimize_tools;
 mod optional_arguments;
 mod optional_arithmetic;
 mod optional_arrays;

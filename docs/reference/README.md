@@ -216,6 +216,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Gradients, equations and assignment](optimize-methods.md) | `minimize` by BFGS, conjugate gradients, Newton-CG and, with constraints, SLSQP, `nnls`, `root` and `fsolve` for systems of equations, and `linear_sum_assignment` |
 | [Linear programs](optimize-programs.md) | `linprog` and `milp`: the least cost under limits that are sums, with whole numbers where you ask for them, their speed, and what differs from SciPy |
 | [Searches of a whole box](optimize-global.md) | `differential_evolution`, `dual_annealing`, `basinhopping` and `brute` for a function with many valleys: which to use, their settings, and what differs from SciPy |
+| [Fixed points, slopes by differences and rising fits](optimize-tools.md) | `fixed_point`, `approx_fprime`, `check_grad` and `isotonic_regression` of the `optimize` module, with SciPy's bits |
 | [Differences from `scipy.optimize`](optimize-differences.md) | Every signature, error-handling, and measured numerical accuracy difference between `optimize` and SciPy 1.18.1 |
 
 ### Files, data and plots
