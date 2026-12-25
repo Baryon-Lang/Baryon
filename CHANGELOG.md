@@ -282,6 +282,12 @@ each may carry new features as well as fixes.
 - `IERS_B.read(path)` reads the IERS's final Earth orientation values, `eopc04.1962-now`, so UT1
   works for dates from 1962 ([Earth orientation
   data](docs/reference/earth-orientation.md#dates-before-1973-and-final-values), roadmap 4.2.2.6).
+- `stats` has 17 more functions of `scipy.stats`, for samples that a mean and a standard deviation
+  mislead about: `median_abs_deviation`, `sigmaclip`, `theilslopes`, `siegelslopes`,
+  `binned_statistic`, `circmean`, `circstd`, `circvar`, `variation`, `gstd`, `entropy`,
+  `wasserstein_distance`, `percentileofscore`, `binomtest`, `ranksums`, `combine_pvalues` and
+  `false_discovery_control`, with SciPy's names and results
+  ([reference](docs/reference/sample-measures.md), roadmap 3.23.9).
 
 ## 1.0.0: programs that keep building
 
