@@ -95,6 +95,16 @@ each may carry new features as well as fixes.
   Python: leave files out of a copy, and remove a folder that may not be there
   ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.9.2245).
 
+## Unreleased
+
+### Changed
+
+- Faster: `groupby`, `drop_duplicates` and `unique` by a key the rows are in order of already, with
+  the same results: with 300,000 rows of 150,000 floats on one core, `unique` takes 1.5 ms, from 6,
+  and a `mean` 6, from 14. For shuffled floats in 30,000 to 100,000 groups a `mean` takes half the
+  time on one core and as long on four
+  ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.65).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
