@@ -69,7 +69,7 @@ error: `Path` has no method `chmod`
    |
 19 |     path.chmod()
    |     ^^^^^^^^^^^^ not defined
-   = note: a `Path` has `name`, `stem`, `suffix`, `parent`, `parts`, `parents` and `suffixes`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `rglob`, `walk`, `mkdir`, `rmdir`, `read_text`, `write_text`, `read_bytes`, `write_bytes`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `match`, `relative_to`, `is_relative_to`, `is_absolute`, `absolute`, `expanduser`, `as_posix`, `rename`, `replace`, `unlink`, `touch` and `copy` (decision 0036)
+   = note: a `Path` has `name`, `stem`, `suffix`, `parent`, `parts`, `parents` and `suffixes`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `rglob`, `walk`, `mkdir`, `rmdir`, `open`, `read_text`, `write_text`, `read_bytes`, `write_bytes`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `match`, `relative_to`, `is_relative_to`, `is_absolute`, `absolute`, `expanduser`, `as_posix`, `rename`, `replace`, `unlink`, `touch` and `copy` (decision 0036)
 
 error: `exists` takes no arguments
   --> main.byn:20:5
@@ -160,7 +160,7 @@ error: `Path` has no attribute `_text`
    |
 14 |     return path._text
    |            ^^^^^^^^^^ not defined
-   = note: a `Path` has `name`, `stem`, `suffix`, `parent`, `parts`, `parents` and `suffixes`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `rglob`, `walk`, `mkdir`, `rmdir`, `read_text`, `write_text`, `read_bytes`, `write_bytes`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `match`, `relative_to`, `is_relative_to`, `is_absolute`, `absolute`, `expanduser`, `as_posix`, `rename`, `replace`, `unlink`, `touch` and `copy` (decision 0036)
+   = note: a `Path` has `name`, `stem`, `suffix`, `parent`, `parts`, `parents` and `suffixes`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `rglob`, `walk`, `mkdir`, `rmdir`, `open`, `read_text`, `write_text`, `read_bytes`, `write_bytes`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `match`, `relative_to`, `is_relative_to`, `is_absolute`, `absolute`, `expanduser`, `as_posix`, `rename`, `replace`, `unlink`, `touch` and `copy` (decision 0036)
 
 error: `path.read_text` can fail with `OSError`, which is not handled here
   --> main.byn:18:5
