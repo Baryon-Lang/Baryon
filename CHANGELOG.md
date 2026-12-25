@@ -185,6 +185,10 @@ each may carry new features as well as fixes.
 - Faster: `a.astype(f64)` inside a longer expression or straight before a reduction, as in
   `mask.astype(f64).sum()`, stores no array, and `a.min()` and `a.max()` of floats end at the first
   NaN ([Converting elements](docs/reference/array-ranges.md#converting-elements), roadmap 3.13.54).
+- Faster: `df.groupby(keys)["a"].transform("sum")` and the other reductions given back to each row
+  no longer sort the rows, with the same results: 8 million rows in 1,000 groups take 55 ms on four
+  cores, from 320, and a mean 47 from 300 ([Cost](docs/reference/column-methods.md#cost), roadmap
+  3.13.55).
 
 ### Added
 
