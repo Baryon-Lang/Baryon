@@ -71,8 +71,11 @@ def main():
 3.0 4.0 1.7
 ```
 
-Any model of [the models page](astrobaryon-modeling.md) stands on either side of `&`, and so do its
-compounds: `Gaussian1D() + Const1D() & Shift(1.0)`.
+The models of [the models page](astrobaryon-modeling.md) stand on either side of `&`, and so do
+their compounds: `Gaussian1D() + Const1D() & Shift(1.0)`. The exceptions are the tables and splines
+`Tabular1D`, `Tabular2D` and `Spline1D`, the physical models `NFW` and `BlackBody`, and a model of
+your own: call each beside the transform. A table's call can raise `ValueError`, for a point
+outside it, which a transform's call does not.
 
 ## Their types
 
@@ -153,6 +156,7 @@ A program that uses none of this runs as before.
 | `model[1]`, `model.offset_0` | Not provided | `param_names` and `parameters` read them |
 | `Rotation2D(1.0) + Rotation2D(2.0)` | `Rotation2D(1.0) \| Identity(2)` first | A transform takes arithmetic, a rotation alone does not |
 | `MyModel() & Shift(1.0)` | Not provided | `&` joins the library's models |
+| `Shift(1.0) & Tabular1D(...)`, and `Tabular2D`, `Spline1D`, `NFW` and `BlackBody` | Not provided | Call each beside the transform: `wavelength = table(row)` |
 | `RotateNative2Celestial`, `EulerAngleRotation`, `SIP`, `is_separable` and their like | Not provided yet | Roadmap 4.2.7.13. [`WCS`](astrobaryon-wcs.md) turns pixels into the sky with projections and SIP |
 
 ## Tests

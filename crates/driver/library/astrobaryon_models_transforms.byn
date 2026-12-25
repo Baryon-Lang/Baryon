@@ -225,7 +225,8 @@ class Transform2(Struct):
     def main() -> Raises[None, RuntimeError]:
         to_sky = Shift(-1024.0) & Shift(-1024.0) | Rotation2D(30.0) | Scale(0.05) & Scale(0.05)
         x, y = to_sky(1100.0, 900.0)
-        column, row = to_sky.inverse(x, y)
+        to_pixel = to_sky.inverse
+        column, row = to_pixel(x, y)
         print(round(column, 6), round(row, 6))
     ```
 
