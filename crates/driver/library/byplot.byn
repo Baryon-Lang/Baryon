@@ -209,7 +209,8 @@ class Axes(Struct):
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
     ) -> None:
         """`scatter` over named categories, as `bar` places them."""
-        self.scatter(self._places(x), y, s, color, marker, label, alpha, c, cmap, vmin, vmax)
+        at = self._places(x, True)
+        self.scatter(at, y, s, color, marker, label, alpha, c, cmap, vmin, vmax)
 
     def scatter(
         self: InOut[Self], x: list[f64], y: list[f64], s: f64 = 36.0, color: str = "",
