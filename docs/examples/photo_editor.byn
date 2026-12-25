@@ -8,7 +8,7 @@ other holds what the window shows.
 
 Drag with the left button to use the tool chosen in the list. Once a part of the picture is
 selected, the brush, Fill, Clear and the filters change that part alone; a click with a selecting
-tool ends it.
+tool ends it. Move the layer pulls the chosen layer about.
 
 What it does to a picture is `Editor` of `images.editing`; this file is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -37,6 +37,7 @@ class Tool(Enum):
     ELLIPSE = 3  # select the ellipse in such a rectangle
     PICK = 4  # take the colour under the mouse
     ALIKE = 5  # select what has about the colour under the mouse and hangs together with it
+    MOVE = 6  # pull the chosen layer about
 
 
 class Filter(Enum):
@@ -208,8 +209,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
     tool = Tool.PAINT
     tools = ["Paint", "Erase", "Select a box", "Select an ellipse", "Pick a colour",
-             "Select alike"]
+             "Select alike", "Move the layer"]
     began = (0.0, 0.0)  # where the left button went down in the picture
+    pulled = (0, 0)  # how far right and down it has pulled the layer since
     blends = [named(Blend(k).name) for k in range(33)]
     filters = [named(Filter(k).name) for k in range(11)]
     strength = 30.0  # of a filter, in percent
@@ -235,6 +237,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 last = (view.column(event.x), view.row(event.y))
                 tip = last
                 began = (view.column(event.x), view.row(event.y))
+                pulled = (0, 0)
                 if tool == Tool.PAINT or tool == Tool.ERASE:
                     editor.begin()
             elif event.kind == gui.EventKind.MOVE:
@@ -252,6 +255,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 changed = editor.paint(last, tip, brush, ink)
             elif tool == Tool.PICK:
                 color = color_at(editor.flat, int(tip[0]), int(tip[1]))
+            elif tool == Tool.MOVE:
+                right, down = round(tip[0] - began[0]), round(tip[1] - began[1])
+                changed = editor.move_layer((right - pulled[0], down - pulled[1]))
+                pulled = (right, down)
             elif tool == Tool.ALIKE:
                 if lifted:
                     select_alike(editor, int(began[0]), int(began[1]))
@@ -317,7 +324,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         sample = Image.new("RGB", (int(32.0 * scale), int(48.0 * scale)), color)
         ui.picture("The chosen colour", sample.to_array(u8))
         strength = ui.slider("Filter", strength, 0.0, 100.0)
-        tool = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 146.0 * scale))
+        tool = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 170.0 * scale))
 
         count = len(editor.layers)
         # The list shows the highest layer first, as it lies on the others.
