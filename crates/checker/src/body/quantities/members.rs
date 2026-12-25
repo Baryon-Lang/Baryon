@@ -94,12 +94,11 @@ impl<'db> Body<'db> {
                 let Some(target) = self.unit_argument(target, "to") else {
                     return Some(self.lowerer.unknown());
                 };
-                let found = match self.tree.kind(number) {
-                    SyntaxKind::List => self.listed_numbers(number),
-                    _ => {
-                        let float = self.unit_number();
-                        self.expression(number, Some(float))
-                    }
+                let found = if self.tree.kind(number) == SyntaxKind::List {
+                    self.listed_numbers(number)
+                } else {
+                    let float = self.unit_number();
+                    self.expression(number, Some(float))
                 };
                 let found = match found.kind(self.db) {
                     TypeKind::List(_) => self.listed_array((number, found)).unwrap_or(found),
