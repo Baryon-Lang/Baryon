@@ -22,3 +22,8 @@ def main() -> Raises[None, ValueError]:
             print(calendar.month(2026, bad))
         except ValueError as error:
             print(error)
+    for year in [1999, 12025]:
+        try:
+            print(int(calendar.weekday(year, 2, 29)))
+        except ValueError as error:
+            print(error)

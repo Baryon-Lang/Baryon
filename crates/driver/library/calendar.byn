@@ -52,7 +52,7 @@ def weekday(year: int, month: int, day: int) -> Raises[int, ValueError]:
 
     Raises `ValueError` when there is no such day.
     """
-    check_date(2000 + year % 400, month, day)
+    check_date(year if 1 <= year <= 9999 else 2000 + year % 400, month, day)
     return (_first_weekday(year, month) + day - 1) % 7
 
 
