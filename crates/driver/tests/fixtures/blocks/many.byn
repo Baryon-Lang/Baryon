@@ -1,0 +1,28 @@
+"""Histograms of 300,000 elements, which every core counts, and an equalization of as many: prints
+what NumPy 2.5 and AstroPy 8.0.3 print for the same calls (roadmap 4.2.9.11)."""
+
+from astrobaryon.stats import histogram as fitted
+from astrobaryon.visualization import HistEqStretch
+from math import nan
+from stats import histogram
+
+
+def main() -> Raises[None, ValueError]:
+    n = 300000
+    x = Array.zeros(n)
+    weights = Array.zeros(n)
+    for i in range(n):
+        x[i] = f64(i * 7919 % 100003) * f64(i * 31 % 1009) * 1e-6
+        weights[i] = f64(i % 97) * 0.01
+    counts, edges = histogram(x, 6)
+    print(counts, edges)
+    print(histogram(x, 5, range=(10.0, 20.0))[0])
+    print(histogram(x, Array([0.0, 1.0, 1.0, 10.0, 50.0, 90.0]))[0])
+    print(histogram(x, 3, weights=weights)[0])
+    print(histogram(x, 40000)[0][:8])
+    for rule in ["scott", "freedman"]:
+        counts, edges = fitted(x, rule)
+        print(rule, len(counts), counts[:5], edges[1])
+    x[250000] = nan
+    print(fitted(x, Array([0.0, 1.0, 10.0]))[0], fitted(x, Array([0.0, nan, 10.0]))[0])
+    print(HistEqStretch(x)(Array([-0.5, 0.0, 0.001, 0.25, 0.5, 0.99, 1.0, 2.0])))

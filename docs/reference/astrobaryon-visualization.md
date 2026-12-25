@@ -207,8 +207,9 @@ steps, and fits at most `max_iterations` lines through them. From 262,144 pixels
 from an image where it lies, unless a value is not finite: its limits and an `AsinhStretch` of a
 2048 by 2048 image take 0.11 s on one core and 0.03 on four, where AstroPy takes 0.04. One core is
 slower than AstroPy because NumPy computes several `asinh` at a time and Baryon one, whose last
-digits differ. `HistEqStretch` sorts its data once and finds each value by bisection: 0.25 s for a
-2048 by 2048 image, where AstroPy takes 0.08 s.
+digits differ. `HistEqStretch` sorts its data once, on every core, and finds each value by bisection
+among the points of one of 65,536 equal spans: making it from a 2048 by 2048 image and stretching
+another takes 0.33 s on one core and 0.13 on four, where AstroPy takes 0.36.
 
 ## For AstroPy users
 
