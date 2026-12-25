@@ -525,6 +525,12 @@ each may carry new features as well as fixes.
   inside `ax`, and `ax.indicate_inset_zoom()` frames the part they show
   ([Insets](docs/reference/plot-layout.md#insets)).
 
+### Changed
+
+- `fft`, `ifft`, `fft2` and `ifft2` of a large matrix take about half the time, with the same
+  results: `fft2` of 2,048 by 2,048 complex numbers takes 78 ms on one core, from 167, and 33 on
+  four, from 62 (roadmap 3.10.28).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

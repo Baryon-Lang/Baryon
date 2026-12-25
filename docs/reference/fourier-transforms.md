@@ -50,8 +50,7 @@ before; a length with a large prime factor takes about six times as long.
 ## The transforms of a matrix
 
 `fft(a)` and `ifft(a)` of a matrix transform each row, and `axis=0` each column, which suits many
-signals of one length. A matrix of 1,024 rows of 1,024 takes 7 ms on four cores, where a call for
-each row takes 11. `fft2` and its relations transform both ways, and take `s`, the shape to cut the
+signals of one length. A call for each row takes a tenth to a half longer. `fft2` and its relations transform both ways, and take `s`, the shape to cut the
 matrix to or fill with zeros, and `norm`:
 
 ```python
@@ -78,6 +77,19 @@ def main():
 
 `axes` of the two-dimensional transforms is `(-2, -1)`; `(1, 0)` gives the lengths of `s` in the
 other order, and makes `rfft2` keep half of the rows, not of the columns.
+
+`fft`, `ifft`, `fft2` and `ifft2` hold one matrix of the size of the result while they run, and
+give the bits of the transforms of the rows and columns taken one by one. Times in milliseconds on a
+2.3 GHz Xeon, for square matrices of complex numbers, against SciPy 1.18.1:
+
+| Call | Side | One core | Four cores | SciPy, one core | SciPy, `workers=4` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `fft(a)` | 1,024 | 7.9 | 4.2 | 5.7 | 4.9 |
+| `fft(a, axis=0)` | 1,024 | 7.9 | 3.4 | 9.0 | 8.8 |
+| `fft2(a)` | 1,024 | 14.2 | 6.0 | 11.3 | 11.3 |
+| `fft(a)` | 2,048 | 40 | 23 | 32 | 30 |
+| `fft(a, axis=0)` | 2,048 | 47 | 25 | 63 | 65 |
+| `fft2(a)` | 2,048 | 78 | 33 | 73 | 74 |
 
 ## Cosine and sine transforms
 

@@ -18,6 +18,55 @@ fn transforms_of_matrices_match_scipy() -> io::Result<()> {
     )
 }
 
+/// Matrices whose rows and columns fill their groups of lines and leave some empty, on both sides
+/// of one group, each against the transforms of its vectors, bit for bit.
+#[test]
+fn matrices_of_every_size_transform_as_their_vectors() -> io::Result<()> {
+    let directory = package("fft-in-place", &[("main.byn", SIZES)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output()?;
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "196 matrices, 0 wrong\n"
+    );
+    Ok(())
+}
+
+/// Counts the entries of `fft`, `ifft` and `fft2` of a matrix that differ from the transforms of
+/// its rows and columns taken one by one.
+const SIZES: &str = r#"from fft import fft, fft2, ifft
+
+
+def main():
+    sizes = [1, 2, 7, 8, 16, 29, 31, 32, 33, 37, 48, 64, 67, 100]
+    wrong = 0
+    count = 0
+    for m in sizes:
+        for n in sizes:
+            a = Array.zeros((m, n), complex128)
+            for i in range(m):
+                for j in range(n):
+                    a[i, j] = complex(1.0 / (1 + (i * 7 + j * 3) % 11), 0.1 * ((i + j * j) % 5))
+            rows = fft(a)
+            back = ifft(a)
+            for i in range(m):
+                line = fft(a[i, :])
+                inverse = ifft(a[i, :])
+                for j in range(n):
+                    wrong += int(rows[i, j] != line[j]) + int(back[i, j] != inverse[j])
+            columns = fft(a, axis=0)
+            both = fft2(a)
+            for j in range(n):
+                line = fft(a[:, j])
+                twice = fft(rows[:, j])
+                for i in range(m):
+                    wrong += int(columns[i, j] != line[i]) + int(both[i, j] != twice[i])
+            count += 1
+    print(count, "matrices,", wrong, "wrong")
+"#;
+
 /// An axis a vector or a matrix does not have, one axis named twice and a length of 0 stop with
 /// the reason.
 #[test]
