@@ -324,7 +324,9 @@ pub(crate) fn remove_directory(path: &str) -> Result<(), OsFailure> {
 ///
 /// Fails, removing nothing, when `path` is not a directory or is a symbolic link to one, as
 /// Python's does, since what a link names may be anywhere. A `/` after the link, `link/`, changes
-/// nothing: the system would follow the link there, and Python's removes what it names. Fails
+/// nothing: the system would follow the link there, and Python's removes what it names. Nor is
+/// anything removed for a path that ends in `.` or `..`: the system removes no directory by such a
+/// name, so Python's empties it, or what the link in `link/.` names, and then fails. Fails
 /// with part of the tree removed when the operating system refuses on the way.
 pub(crate) fn remove_tree(path: &str) -> Result<(), OsFailure> {
     let failed = |error| OsFailure::from_io(&error, path);
@@ -332,6 +334,10 @@ pub(crate) fn remove_tree(path: &str) -> Result<(), OsFailure> {
         "" => path,
         named => named,
     };
+    if matches!(named.rsplit('/').next(), Some("." | "..")) {
+        let message = "a directory is not removed by a name that ends in `.` or `..`";
+        return Err(OsFailure::new(ErrorKind::Other, message, path));
+    }
     let metadata = fs::symlink_metadata(named).map_err(failed)?;
     if metadata.is_symlink() {
         let message = "it is a symbolic link, whose directory is not removed through it";
