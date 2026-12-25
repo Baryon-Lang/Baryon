@@ -58,8 +58,16 @@ def series_values(
     on every core."""
     n = x.shape[0]
     steps = series_steps(degrees[0], degrees[1])
+    if n <= _BLOCK:
+        alone: Array[f64, 1] = Array.zeros(n)
+        if n == 1:
+            place = (windows[0].mapped(x[0]), windows[1].mapped(y[0]))
+            alone[0] = _series_point(place, degrees, values, steps, step)
+        else:
+            _series_block(x, y, windows, degrees, values, steps, step, alone)
+        return alone
     count = (n + _BLOCK - 1) // _BLOCK
-    out: Array[f64, 2] = Array.zeros((count, min(n, _BLOCK)))
+    out: Array[f64, 2] = Array.zeros((count, _BLOCK))
     if count < _MANY_BLOCKS:
         for b in range(count):
             start = b * _BLOCK
@@ -93,7 +101,8 @@ def _series_block(
     The rows of `terms` are `AstroPy`'s `_fcache`, the polynomials in `x` and then those in `y`.
     `values` read backward are its `invlex_coeff`, with three zeros after. Each partial sum
     `r[k]`, a row of `held`, is the term `k - 1` times the running coefficient plus the sums below
-    it, and the result adds them all in order to the last coefficient."""
+    it, and the result adds them all in order to the last coefficient. `out` holds those sums on the
+    way."""
     size = x.shape[0]
     across = degrees[0] + 1
     width = across + degrees[1] + 1
@@ -101,18 +110,17 @@ def _series_block(
     _filled(terms, 0, x, windows[0], degrees[0], step)
     _filled(terms, across, y, windows[1], degrees[1], step)
     held: Array[f64, 2] = Array.zeros((width + 2, size))
-    total: Array[f64, 1] = Array.zeros(size)
     count = values.shape[0]
     r0 = values[count - 1]
     for n in range(1, count + 3):
         k = steps[n - 1]
         for p in range(size):
-            total[p] = 0.0
+            out[p] = 0.0
         for i in range(1, k + 1):
             for p in range(size):
-                total[p] += held[i, p]
+                out[p] += held[i, p]
         for p in range(size):
-            held[k, p] = terms[k - 1, p] * (r0 + total[p])
+            held[k, p] = terms[k - 1, p] * (r0 + out[p])
         r0 = values[count - 1 - n] if n < count else 0.0
         for i in range(1, k):
             for p in range(size):
@@ -122,6 +130,42 @@ def _series_block(
     for i in range(1, width + 2):
         for p in range(size):
             out[p] += held[i, p]
+
+
+def _series_point(
+    place: tuple[f64, f64], degrees: tuple[int, int], values: Array[f64, 1], steps: list[int],
+    step: Callable[[f64, f64, f64, f64], f64],
+) -> f64:
+    """`_series_block` at one point, mapped already: the same steps without a loop over points in
+    each, which would cost one point half as much again."""
+    across = degrees[0] + 1
+    width = across + degrees[1] + 1
+    terms: Array[f64, 1] = Array.zeros(width)
+    terms[0] = 1.0
+    terms[across] = 1.0
+    if degrees[0] > 0:
+        terms[1] = place[0]
+    if degrees[1] > 0:
+        terms[across + 1] = place[1]
+    for i in range(2, across):
+        terms[i] = step(f64(i), place[0], terms[i - 1], terms[i - 2])
+    for i in range(2, degrees[1] + 1):
+        terms[across + i] = step(f64(i), place[1], terms[across + i - 1], terms[across + i - 2])
+    held: Array[f64, 1] = Array.zeros(width + 2)
+    count = values.shape[0]
+    r0 = values[count - 1]
+    for n in range(1, count + 3):
+        k = steps[n - 1]
+        total = 0.0
+        for i in range(1, k + 1):
+            total += held[i]
+        held[k] = terms[k - 1] * (r0 + total)
+        r0 = values[count - 1 - n] if n < count else 0.0
+        for i in range(1, k):
+            held[i] = 0.0
+    for i in range(1, width + 2):
+        r0 += held[i]
+    return r0
 
 
 def _filled(
