@@ -4,8 +4,8 @@
 //!
 //! - Every array it uses is on the GPU: an `Array` of the host is an error, and so is a value
 //!   that holds one.
-//! - It holds numbers, `bool`, `Fixed` arrays, enums, and tuples and structs of those. Text,
-//!   lists, dicts, new arrays, files and `print` are errors.
+//! - It holds numbers, with a unit or without, `bool`, `Fixed` arrays, enums, and tuples and
+//!   structs of those. Text, lists, dicts, new arrays, files and `print` are errors.
 //! - It catches nothing: there is no `try` in it.
 //! - It takes no `accumulate=` (the `accumulate` module).
 //! - The loop itself can fail with `DeviceError`, as a call can.
@@ -103,6 +103,17 @@ impl<'db> Body<'db> {
                 "copy it before the loop with `gpu.to_device(a)`, and use the copy here",
             ));
         }
+        if let TypeKind::Quantity { value, .. } = ty.kind(self.db)
+            && let TypeKind::Array { .. } = value.kind(self.db)
+        {
+            let name = self.tree.text(node, self.text);
+            return Some((
+                format!("`{name}` is an array of the host, and this loop runs on a GPU"),
+                "not on the GPU",
+                "copy its numbers before the loop with `gpu.to_device(a.value)`, and give each \
+                 one its unit here, `d[i] * u.km`",
+            ));
+        }
         let refused = self.not_on_device(ty)?;
         Some((
             format!(
@@ -137,8 +148,8 @@ impl<'db> Body<'db> {
     }
 
     /// Why a value of type `ty` cannot be on a GPU, as the end of a sentence, or `None` when it
-    /// can: numbers, `bool`, `Fixed` arrays, enums, device arrays, and tuples and structs of
-    /// those. A type parameter's value and an unknown one pass: the backend sees the type that
+    /// can: numbers and quantities, `bool`, `Fixed` arrays, enums, device arrays, and tuples and
+    /// structs of those. A type parameter's value and an unknown one pass: the backend sees the type that
     /// takes its place.
     pub(super) fn not_on_device(&self, ty: Type<'db>) -> Option<&'static str> {
         Some(match ty.kind(self.db) {
@@ -171,9 +182,9 @@ impl<'db> Body<'db> {
             TypeKind::Optional(_) | TypeKind::Union(_) => {
                 "a value of one of several types on a GPU is not built yet"
             }
-            TypeKind::Unit(_) | TypeKind::Quantity { .. } => {
-                "quantities on a GPU are not built yet; use the number, `.value`"
-            }
+            // The compiled program holds a quantity as its number, and a unit not at all.
+            TypeKind::Unit(_) => return None,
+            TypeKind::Quantity { value, .. } => return self.not_on_device(*value),
             TypeKind::Unpacked(_) => "`*args` cannot be used there",
         })
     }

@@ -2,6 +2,7 @@
 //! thread pool, arrays written at each iteration's own elements, and reductions combined in a
 //! fixed order, so the result is the same on every run.
 
+mod quantities;
 mod writes;
 
 use super::examples::prints;

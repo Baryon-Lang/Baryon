@@ -210,7 +210,7 @@ it does not check yet.
 
 | Works today | Coming |
 | --- | --- |
-| `prange` with the same arguments as `range`, its inferred reductions and their reproducible combine; `accumulate=` of array variables and of struct fields such as `atoms.forces`, adding into elements and their lanes, and into slices such as `forces[j, :] += f` | |
+| `prange` with the same arguments as `range`, its inferred reductions, of quantities too, and their reproducible combine; `accumulate=` of array variables and of struct fields such as `atoms.forces`, adding into elements and their lanes, and into slices such as `forces[j, :] += f` | |
 | `simd(range(...))`, which asks LLVM to vectorize the loop; a float sum or product in one adds into 8 fixed lanes, so it gives the same bits on every machine | A `simd` loop that sums complex numbers runs unvectorized (roadmap idea I.37); an error when LLVM cannot vectorize a `simd` loop, such as one whose bounds checks it cannot move out of the loop (roadmap 3.7); until then such a loop runs unvectorized |
 
 `baryon check` applies every rule of the chapter, so a `prange` loop that breaks one is reported
@@ -221,7 +221,7 @@ today, before it can be built.
 | Works today | Coming |
 | --- | --- |
 | [`gpu.device`, `gpu.to_device`, `gpu.zeros`, `gpu.zeros_like` and `gpu.copy_into`](gpu.md#making-and-copying-arrays), `d.to_host()`, `d.copy()`, `len(d)`, `d.shape`, `d.size` and [slices](gpu.md#making-and-copying-arrays) passed to a call, on Linux through Vulkan 1.2; elements of every number type, complex numbers included, `bool`, `Fixed` arrays, enums, and `Copy` structs of those; device arrays as variables, parameters, struct fields, items of a list and `DeviceArray[f64, 1] \| None` | Metal on macOS (roadmap 4.5.6) and CUDA (4.5.7), so on macOS the first use of `gpu` raises `DeviceError`; choosing the GPU with a `--gpu` option; a slice of a device array passed as `InOut` or taken in a loop, and its `.T` and `reshape`; `d + 1.0`, `d.sum()` and the other whole-array operations on the device (4.5.3) |
-| [`prange` loops over device arrays](gpu.md#loops-on-the-gpu): `+`, `-`, `*`, `/`, `//` and `%`, comparisons, conversions, `abs`, `min`, `max`, `math.sqrt`, `math.fmod`, `math.copysign` and `math.fabs`, `math.exp` and `math.sin` of an `f64`, `if`, `for` over `range`, `while`, calls to functions and generic functions, structs, tuples and `Fixed` arrays, `assert`, bounds and overflow checks, and reductions; complex numbers with `+`, `-`, `*`, `/`, `==`, `real`, `imag`, `conjugate()` and `complex(re, im)` | `**`, `abs` of a complex number, and the other functions of `math`; quantities with units, optionals and unions; `random` in the body; `accumulate=`. The build reports each at its line, or the checker does |
+| [`prange` loops over device arrays](gpu.md#loops-on-the-gpu): `+`, `-`, `*`, `/`, `//` and `%`, comparisons, conversions, `abs`, `min`, `max`, `math.sqrt`, `math.fmod`, `math.copysign` and `math.fabs`, `math.exp` and `math.sin` of an `f64`, `if`, `for` over `range`, `while`, calls to functions and generic functions, structs, tuples and `Fixed` arrays, `assert`, bounds and overflow checks, and reductions; complex numbers with `+`, `-`, `*`, `/`, `==`, `real`, `imag`, `conjugate()` and `complex(re, im)`; [quantities](gpu.md#numbers-with-units), which are numbers with units | `**`, `abs` of a complex number, and the other functions of `math`; optionals and unions; an array with a unit; `random` in the body; `accumulate=`. The build reports each at its line, or the checker does |
 
 ## Windows
 
