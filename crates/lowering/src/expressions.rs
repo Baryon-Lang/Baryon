@@ -72,6 +72,9 @@ impl<'db> Builder<'db> {
             SyntaxKind::Subscript if self.is_text_subscript(node) => {
                 self.text_subscript(place, node);
             }
+            SyntaxKind::Subscript if self.is_copied_from_tuple(node) => {
+                self.copy_from_tuple(place, ty, node);
+            }
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
@@ -146,6 +149,7 @@ impl<'db> Builder<'db> {
         if self.unit_step(node).is_none()
             && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_text_subscript(node)
             && let Some(place) = self.place(node)
@@ -176,6 +180,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
         ) && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_computed(node)
             && !self.is_text_subscript(node)
@@ -442,6 +447,7 @@ impl<'db> Builder<'db> {
             && self.named_constant(node).is_none()
             && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_text_subscript(node)
             && let Some(place) = self.place(node)
