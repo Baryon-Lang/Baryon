@@ -157,10 +157,6 @@ fn signal_note(member: &str) -> Option<&'static str> {
             "write `abs(hilbert(x))`, which is SciPy's with `bp_in=(None, None)`; its default \
              leaves out the mean, as `abs(hilbert(x - x.mean()))`"
         }
-        "iirnotch" | "iircomb" => {
-            "write `iirfilter(2, Wn=[0.4, 0.6], btype=\"bandstop\", ftype=\"butter\")`"
-        }
-        "iirpeak" => "write `iirfilter(2, Wn=[0.4, 0.6], btype=\"bandpass\", ftype=\"butter\")`",
         "remez" | "firls" => "write `firwin(101, 0.3)`, or `firwin2` for a shape of your own",
         "hann" | "hamming" | "blackman" | "kaiser" | "tukey" | "boxcar" | "bartlett" => {
             "windows are in `signal.windows`: `from signal.windows import hann`"
@@ -189,20 +185,9 @@ fn stats_note(member: &str) -> Option<&'static str> {
         "bernoulli" => "write `binom(1, p)`",
         "randint" => "write `rng.integers(0, 10, size=n)`, with `default_rng` from `random`",
         "scoreatpercentile" => "write `quantile(x, 0.3)`, a part of 1 and not of 100",
-        "percentileofscore" => "count them: `100.0 * (x <= score).sum() / len(x)`",
-        "median_abs_deviation" => "write `median(abs(x - median(x)))`",
         "tmean" | "tvar" | "tstd" | "tmin" | "tmax" | "tsem" => {
             "choose the values first: `x[(x >= low) & (x <= high)].mean()`"
         }
-        "sigmaclip" => {
-            "write `kept = sigma_clip(x, sigma=4.0, cenfunc=\"mean\", maxiters=None)`, from \
-             `astrobaryon.stats`, then `kept[isfinite(kept)]`: a rejected value is NaN there"
-        }
-        "entropy" => {
-            "write `entr(p / p.sum()).sum()`, or `rel_entr(p / p.sum(), q / q.sum()).sum()`, from \
-             `special`"
-        }
-        "ranksums" => "write `mannwhitneyu(x, y)`, the same test with ties",
         "anderson" | "cramervonmises" => {
             "write `shapiro(x)` to test for a normal distribution, or `ks_1samp(x, cdf)` for \
              another"
@@ -211,7 +196,7 @@ fn stats_note(member: &str) -> Option<&'static str> {
         "tukey_hsd" | "dunnett" => {
             "write `ttest_ind(a, b).pvalue` for each pair, times the number of pairs"
         }
-        "relfreq" | "cumfreq" | "binned_statistic" => {
+        "relfreq" | "cumfreq" => {
             "write `histogram(x, bins=10)`, whose counts and edges give the rest"
         }
         _ => return None,
@@ -221,21 +206,11 @@ fn stats_note(member: &str) -> Option<&'static str> {
 /// The note for a member of `scipy.ndimage`.
 fn ndimage_note(member: &str) -> Option<&'static str> {
     Some(match member {
-        "white_tophat" => "write `a - grey_opening(a, size=3)`",
-        "black_tophat" => "write `grey_closing(a, size=3) - a`",
-        "morphological_gradient" => "write `grey_dilation(a, size=3) - grey_erosion(a, size=3)`",
         "geometric_transform" => {
             "make an array of the places to read and write `map_coordinates(a, places)`"
         }
         "sum" => "it has a longer name: `sum_labels`",
-        "mean"
-        | "minimum"
-        | "maximum"
-        | "standard_deviation"
-        | "variance"
-        | "median"
-        | "extrema"
-        | "labeled_comprehension" => "choose the pixels first: `a[labels == 2].mean()`",
+        "labeled_comprehension" => "choose the pixels first: `a[labels == 2].mean()`",
         "distance_transform_bf" => "write `distance_transform_edt(a)`, the same distances",
         "distance_transform_cdt" => {
             "`distance_transform_edt(a)` gives straight distances; steps along the pixels are not \

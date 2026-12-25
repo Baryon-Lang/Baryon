@@ -19,10 +19,10 @@ which and what the channels are. Black is 0 in every number type, and white is 2
 how samples stand for light: those of an sRGB file stay sRGB.
 
 `images_depth` changes a sample's number type and `images_modes` the channels, `images_resample`
-makes a picture larger or smaller, `images_turn` turns one, `images_paste` cuts and joins pictures,
-`images_shapes` says which pixels a shape covers, and `images_named` reads a colour. `images_files`
-picks the reader and the writer of a file; `gif_write` writes the pictures of an animation, and
-`images_palette` picks their colours.
+makes a picture larger or smaller, `images_turn` turns one, `images_places` reads one at the
+places a formula gives, `images_paste` cuts and joins pictures, `images_shapes` says which pixels a
+shape covers, and `images_named` reads a colour. `images_files` picks the reader and the writer of a
+file; `gif_write` writes the pictures of an animation, and `images_palette` picks their colours.
 """
 
 from io import BytesIO
@@ -31,8 +31,8 @@ from os import ErrorKind
 from pathlib import Path
 
 from gif_write import GifFrame, gif_file
-from images_arcs import arc_spans, check_angles, check_corners, chord_spans
-from images_arcs import outlined_polygon, pie_spans
+from images_arcs import arc_spans, check_angles, check_corners, check_radius, chord_spans
+from images_arcs import outlined_polygon, pie_spans, rounded_spans
 from images_counts import box_of, counted
 from images_depth import (
     from_byte,
@@ -56,10 +56,12 @@ from images_modes import one_channel, picked, regrouped, with_alpha
 from images_named import color_of
 from images_palette import paletted
 from images_paste import cut, put, put_channel, put_through, repeated
+from images_places import Transform as Transform
+from images_places import mapped, mapping_of
 from images_pillow import byte_as_number, laid_over, mixed, reduced, tallied, word_as_number
 from images_resample import Resampling as Resampling
 from images_resample import divided, fitted, multiplied, part_of, resized, whole_of
-from images_shapes import Span, check_box, check_ellipse, check_outline, check_place
+from images_shapes import LONGEST, Span, check_box, check_ellipse, check_outline, check_place
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
 from images_turn import Pivot, moved, rotated, turned
@@ -1026,6 +1028,77 @@ class Image(Struct):
         floats = rotated(self._floats, turn, resample, expand, pivot, outside._floats)
         return _of_floats(floats)
 
+    def transform(
+        self, size: tuple[int, int], method: Transform, data: Array[f64, 1],
+        resample: Resampling = Resampling.NEAREST, fillcolor: str | None = None,
+    ) -> Raises[Image, ValueError]:
+        """A picture of `size`, a width and a height, whose pixels are looked up in this one at the
+        places that `method` finds from the numbers `data`. Places are in pixels from the upper left
+        corner, so the middle of the first pixel is at (0.5, 0.5).
+
+        - `Transform.AFFINE` takes six, `a` to `f`: the new pixel at `x`, `y` comes from
+          `a * x + b * y + c`, `d * x + e * y + f`.
+        - `Transform.PERSPECTIVE` takes eight, and divides both of these by `g * x + h * y + 1`.
+        - `Transform.EXTENT` takes four, the left, upper, right and lower edge of the part that
+          fills the new picture. An edge may lie inside a pixel, and two the wrong way round mirror.
+        - `Transform.QUAD` takes eight, the four corners of that part: upper left, lower left, lower
+          right and upper right, each `x` and `y`.
+
+        `resample` and `fillcolor` are as in `rotate`: `NEAREST`, `BILINEAR` or `BICUBIC`, and the
+        colour of what comes from outside, black or transparent without one. 8-bit results are
+        Pillow's exactly. No filter widens when the picture shrinks, so fine patterns can turn into
+        false ones; `images.transforms.resample` weighs every pixel.
+
+        # Errors
+
+        `ValueError` for a side below 0, another count of numbers than `method` takes, one that is
+        not finite, another filter, or a colour that cannot be read.
+        """
+        if size[0] < 0 or size[1] < 0:
+            raise ValueError("Width and height must be >= 0")
+        check_place(size[0], size[1], 0)
+        if resample != Resampling.NEAREST and resample != Resampling.BILINEAR:
+            if resample != Resampling.BICUBIC:
+                raise ValueError("transform takes Resampling.NEAREST, BILINEAR or BICUBIC")
+        mapping = mapping_of(method, data, size)
+        if self._has_palette() and (resample != Resampling.NEAREST or fillcolor is not None):
+            return self._colored().transform(size, method, data, resample, fillcolor)
+        outside = _black(self._depth, (1, 1, self._shape()[2]))
+        if fillcolor is not None:
+            outside = self._ink(fillcolor)
+        if self._depth == 8:
+            return self._alike(mapped(self._bytes, size, mapping, resample, outside._bytes))
+        if self._depth == 16:
+            return _of_words(mapped(self._words, size, mapping, resample, outside._words))
+        return _of_floats(mapped(self._floats, size, mapping, resample, outside._floats))
+
+    def transform(
+        self, size: tuple[int, int], method: Transform, data: tuple[f64, f64, f64, f64],
+        resample: Resampling = Resampling.NEAREST, fillcolor: str | None = None,
+    ) -> Raises[Image, ValueError]:
+        """The same with the four numbers of `EXTENT` in a tuple."""
+        numbers = Array([data[0], data[1], data[2], data[3]])
+        return self.transform(size, method, numbers, resample, fillcolor)
+
+    def transform(
+        self, size: tuple[int, int], method: Transform, data: tuple[f64, f64, f64, f64, f64, f64],
+        resample: Resampling = Resampling.NEAREST, fillcolor: str | None = None,
+    ) -> Raises[Image, ValueError]:
+        """The same with the six numbers of `AFFINE` in a tuple."""
+        numbers = Array([data[0], data[1], data[2], data[3], data[4], data[5]])
+        return self.transform(size, method, numbers, resample, fillcolor)
+
+    def transform(
+        self, size: tuple[int, int], method: Transform,
+        data: tuple[f64, f64, f64, f64, f64, f64, f64, f64],
+        resample: Resampling = Resampling.NEAREST, fillcolor: str | None = None,
+    ) -> Raises[Image, ValueError]:
+        """The same with the eight numbers of `PERSPECTIVE` or `QUAD` in a tuple."""
+        numbers = Array(
+            [data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7]]
+        )
+        return self.transform(size, method, numbers, resample, fillcolor)
+
     def offset(self, xoffset: int, yoffset: int) -> Image:
         """The picture moved `xoffset` columns to the right and `yoffset` rows down, or the other
         way when negative. What leaves on one side comes back on the opposite one."""
@@ -1079,6 +1152,15 @@ class Image(Struct):
         left, top = (0, 0) if box is None else box
         check_place(left, top, 0)
         self._drop_palette()
+        if mask is None and not im._has_palette() and im.mode == self.mode:
+            # Nothing to convert, so no copy is needed.
+            if self._depth == 8:
+                put(self._bytes, im._bytes, left, top)
+            elif self._depth == 16:
+                put(self._words, im._words, left, top)
+            else:
+                put(self._floats, im._floats, left, top)
+            return
         added = im.convert(self.mode)
         if mask is None:
             if self._depth == 8:
@@ -1288,6 +1370,88 @@ class Image(Struct):
         """Its outline alone, with red, green, blue and alpha."""
         check_box(xy, width)
         self._draw_box(xy, None, self._ink(outline), width, rectangle_spans)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64 = 0.0,
+        fill: str | None = None, outline: str | None = None, width: int = 1,
+        *, corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Draws the rectangle `xy` with round corners, each a quarter of a circle of `radius`
+        pixels, or of half the shorter side when that is less. `corners` says which are round: upper
+        left, upper right, lower right and lower left, all of them without it. The other arguments
+        are those of `rectangle`. The edge is not smoothed.
+
+        # Errors
+
+        `ValueError` as for `rectangle`, for a radius below 0, and for one of 23170 pixels or
+        more in a rectangle that large.
+        """
+        inside: Image | None = None
+        rim: Image | None = None
+        if fill is not None:
+            inside = self._ink(fill)
+        if outline is not None:
+            rim = self._ink(outline)
+        elif fill is None:
+            rim = self._ink("white")
+        self._draw_rounded(xy, radius, corners, inside, rim, width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        fill: int, outline: int | None = None, width: int = 1,
+        *, corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_rounded(xy, radius, corners, self._ink(fill), rim, width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        *, outline: int, width: int = 1,
+        corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with the one sample of a grey picture's colour."""
+        self._draw_rounded(xy, radius, corners, None, self._ink(outline), width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        fill: tuple[int, int, int], outline: tuple[int, int, int] | None = None, width: int = 1,
+        *, corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_rounded(xy, radius, corners, self._ink(fill), rim, width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        *, outline: tuple[int, int, int], width: int = 1,
+        corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green and blue, opaque in a mode with alpha."""
+        self._draw_rounded(xy, radius, corners, None, self._ink(outline), width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        fill: tuple[int, int, int, int], outline: tuple[int, int, int, int] | None = None,
+        width: int = 1, *, corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_rounded(xy, radius, corners, self._ink(fill), rim, width)
+
+    def rounded_rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], radius: f64,
+        *, outline: tuple[int, int, int, int], width: int = 1,
+        corners: tuple[bool, bool, bool, bool] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green, blue and alpha."""
+        self._draw_rounded(xy, radius, corners, None, self._ink(outline), width)
 
     def ellipse(
         self: InOut[Self], xy: tuple[int, int, int, int], fill: str | None = None,
@@ -1991,6 +2155,24 @@ class Image(Struct):
         self._draw_shape(
             fill, outline, [] if fill is None else spans(box, angles, None, size),
             [] if outline is None else spans(box, angles, width, size),
+        )
+
+    def _draw_rounded(
+        self: InOut[Self], box: tuple[int, int, int, int], radius: f64,
+        corners: tuple[bool, bool, bool, bool] | None, fill: Image | None, outline: Image | None,
+        width: int,
+    ) -> Raises[None, ValueError]:
+        """The same for a rectangle with round corners, all four when `corners` is `None`."""
+        check_box(box, width)
+        check_radius(radius)
+        across = min(f64(box[2] - box[0]), f64(box[3] - box[1]), radius * 2.0)
+        if across >= f64(LONGEST):
+            raise ValueError(f"a round corner is part of a circle less than {LONGEST} pixels wide")
+        rounds = (True, True, True, True) if corners is None else corners
+        size = (self.height, self.width)
+        self._draw_shape(
+            fill, outline, [] if fill is None else rounded_spans(box, radius, rounds, None, size),
+            [] if outline is None else rounded_spans(box, radius, rounds, width, size),
         )
 
     def _draw_polygon(

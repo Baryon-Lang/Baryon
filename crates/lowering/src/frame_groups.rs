@@ -18,16 +18,17 @@
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
-use mir::{BinaryOperator, Constant, Local, Operand, Place, Projection, Rvalue};
+use mir::{BinaryOperator, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
 use types::{Column, Float, Integer, Primitive, Type, TypeKind};
 
 /// The reductions of `agg`, each at the number the library's `group_floats` and
-/// `group_integers` know it by. The last two, `size` and `nunique`, are counted by the
-/// [`frame_group_counts`](crate::frame_group_counts) module.
-pub(crate) const REDUCTIONS: [&str; 12] = [
+/// `group_integers` know it by. `size` and `nunique` are counted by the
+/// [`frame_group_counts`](crate::frame_group_counts) module, and `prod` and `quantile`, which is a
+/// method alone, have library functions of their own.
+pub(crate) const REDUCTIONS: [&str; 14] = [
     "sum", "min", "max", "first", "last", "count", "mean", "var", "std", "median", "size",
-    "nunique",
+    "nunique", "prod", "quantile",
 ];
 
 /// The rows of a frame sorted into groups: what each reduction reads.
@@ -49,6 +50,8 @@ pub(crate) struct Groups {
     /// Whether `order` holds only the first row of each group, which is all that the library's
     /// `frame_sums.byn` needs of it (roadmap 3.13.28).
     pub(crate) firsts: bool,
+    /// The place of the fraction that `quantile` was given, an `f64`, for that reduction alone.
+    pub(crate) share: Option<Place>,
 }
 
 impl<'db> Builder<'db> {
@@ -77,9 +80,11 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "this reduction of a grouping");
         };
         let unsorted = self.needs_no_sort(columns, &reductions);
-        let Some(groups) = self.groups(count, &keys, unsorted, node) else {
+        let share = self.quantile_share(&reductions, node);
+        let Some(mut groups) = self.groups(count, &keys, unsorted, node) else {
             return;
         };
+        groups.share = share;
         let positions = self.positions_type();
         let arguments = vec![Place::from(groups.order), Place::from(groups.starts)];
         let Some(firsts) = self.frame_call("group_keys", Vec::new(), arguments, positions, node)
@@ -136,6 +141,25 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Aggregate(ty, made), node);
     }
 
+    /// The place of the fraction the call `node` gives `quantile`, when that is its reduction: 0.5
+    /// when it is left out. `None` for the other `reductions`.
+    fn quantile_share(
+        &mut self,
+        reductions: &[(NodeId, String, i128)],
+        node: NodeId,
+    ) -> Option<Place> {
+        reductions.first().filter(|(.., how)| *how == 13)?;
+        let float = self.float_type();
+        let share = match self.walk_given(node, 0, "q") {
+            Some(share) => self.operand_as(share, float),
+            None => Operand::Constant(Constant {
+                ty: float,
+                value: ConstantValue::Float(0.5_f64.to_bits()),
+            }),
+        };
+        Some(Place::from(self.held(float, share, node)))
+    }
+
     /// The `count` rows of a frame sorted into groups by `keys`, each a key column's place
     /// and its column: rows with a missing key left out, the rest sorted by the keys, and the
     /// start of each group found. When `unsorted` says that no reduction needs the rows in order,
@@ -190,13 +214,15 @@ impl<'db> Builder<'db> {
             gaps: false,
             key: Some(key),
             firsts: unsorted,
+            share: None,
         })
     }
 
     /// The place of a new array holding one value for each group of `groups`: the values of
     /// `read`, a column's place and its column, reduced the way `how` numbers, as the column
-    /// `new` of the result. Integers are reduced as `i64` where the result is an integer and
-    /// as `f64` where it is a mean, a spread or a median; floats always as `f64`.
+    /// `new` of the result. Integers are reduced as [`Builder::whole_through`] says
+    /// where the result is an integer and as `f64` where it is a mean, a spread or a median; floats
+    /// always as `f64`.
     pub(crate) fn group_column(
         &mut self,
         groups: &Groups,
@@ -211,8 +237,8 @@ impl<'db> Builder<'db> {
             |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)));
         let whole = !is_float(column.element) && !is_float(new.element);
         let (function, through) = match (whole, groups.gaps) {
-            (true, false) => ("group_integers", int),
-            (true, true) => ("group_present_integers", int),
+            (true, false) => ("group_integers", self.whole_through(column.element)),
+            (true, true) => ("group_present_integers", self.whole_through(column.element)),
             (false, _) => ("group_floats", float),
         };
         let values = self.converted(values, column.element, through, node);
@@ -228,6 +254,17 @@ impl<'db> Builder<'db> {
         let taken = groups.key.clone().filter(|_| groups.firsts);
         let (function, arguments) = if how == 9 {
             ("group_medians", self.side_by_side(groups, values, node))
+        } else if how == 12 {
+            let function = if whole {
+                "group_whole_products"
+            } else {
+                "group_products"
+            };
+            (function, vec![values, order, starts])
+        } else if how == 13 {
+            let mut read = self.side_by_side(groups, values, node);
+            read.push(groups.share.clone()?);
+            ("group_quantiles", read)
         } else if let Some(key) = keyed {
             let firsts = Place::from(self.held_flag(groups.firsts, node));
             let read = vec![values, key, order, starts, firsts, Place::from(code)];
@@ -246,7 +283,8 @@ impl<'db> Builder<'db> {
             (function, vec![values, order, starts, Place::from(code)])
         };
         let array = self.array_of(through);
-        let reduced = self.frame_call(function, Vec::new(), arguments, array, node)?;
+        let types = if whole { vec![through] } else { Vec::new() };
+        let reduced = self.frame_call(function, types, arguments, array, node)?;
         if through == new.element {
             return Some(Place::from(reduced));
         }
@@ -343,6 +381,9 @@ impl<'db> Builder<'db> {
                 self.drop_later(ranks);
                 Place::from(ranks)
             }
+            1 | 2 if let Some(dated) = self.dated(column.element) => {
+                self.dated_ranks(values.clone(), dated, node)?
+            }
             1 | 2 => self.text_codes(values.clone(), node)?,
             5 => {
                 let count = vec![Place::from(groups.count)];
@@ -368,7 +409,7 @@ impl<'db> Builder<'db> {
             } else {
                 "group_integers"
             };
-            let counts = self.frame_call(function, Vec::new(), arguments, positions, node)?;
+            let counts = self.frame_call(function, vec![int], arguments, positions, node)?;
             return Some(Place::from(counts));
         }
         let rows = self.frame_call("group_rows", Vec::new(), arguments, positions, node)?;
@@ -377,9 +418,19 @@ impl<'db> Builder<'db> {
         Some(Place::from(taken))
     }
 
+    /// The type a column of `element`s, whole numbers or `bool`s, is reduced as where the result is
+    /// whole: `u64` as it is, since no signed number holds every `u64`, and any other as `i64`.
+    pub(crate) fn whole_through(&self, element: Type<'db>) -> Type<'db> {
+        match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Integer(Integer::U64)) => element,
+            _ => self.int_type(),
+        }
+    }
+
     /// The place of the array `array`, whose elements are `from`, with its elements as `to`:
     /// `array` itself when the two are one type, and otherwise a new array, dropped when the
-    /// statement ends. Cost: one pass, and the new array.
+    /// statement ends. Dates and spans become the whole numbers that order them. Cost: one pass, and
+    /// the new array.
     pub(crate) fn converted(
         &mut self,
         array: Place,
@@ -389,6 +440,11 @@ impl<'db> Builder<'db> {
     ) -> Place {
         if from == to {
             return array;
+        }
+        if let Some(dated) = self.dated(from) {
+            return self
+                .dated_ranks(array.clone(), dated, node)
+                .unwrap_or(array);
         }
         let new = self.converted_new(&array, to, node);
         self.drop_later(new);

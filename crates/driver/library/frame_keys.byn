@@ -360,8 +360,10 @@ def _few(rows: int) -> int:
 def _few_unsorted(rows: int) -> int:
     """`_few` where no sort of the rows follows once each has a close number. The passes after it
     then read the columns in the order they lie in, so a hash table pays for up to half as many
-    keys as rows while it fits in the processor's cache, which it does for 60,000."""
-    return max(_few(rows), min(rows // 2, 60000))
+    keys as rows. Measured with four million rows: up to 100,000 keys, half of the limit
+    (`_too_many`), it takes about half the time of a sort on one core and as long on four; for a
+    million keys a sort on four cores takes half the time of the table."""
+    return max(_few(rows), min(rows // 2, 200000))
 
 
 def _most_held(most: int, rows: int) -> int:
@@ -457,7 +459,9 @@ def first_keys(keys: Array[i64, 1]) -> Array[i64, 1]:
     sample says that more than about a quarter of the keys are different and a sort costs less.
     Where it says fewer the hash table is finished, even when it meets many rare keys that the
     sample missed: the rows need no numbers, so it still costs less than a sort. Cost: a pass
-    through a hash table."""
+    through a hash table, or one over the keys when they are in order."""
+    if _in_order(keys):
+        return Array([row for row in range(len(keys)) if row == 0 or keys[row] != keys[row - 1]])
     most = len(keys) // 2 + 256
     if _too_many(keys, most):
         return Array.zeros(0, dtype=i64)
@@ -470,9 +474,9 @@ def close_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
     key is from the smallest when they are that close already. `floats` says that `float_codes`
     of `<std>/frames.byn` gave the keys.
 
-    Cost: two passes for keys that are close. For others a pass through a hash table and a sort
-    of the different keys, or a sort of every row when more are different than about a quarter in
-    tables of up to 100,000 rows and a twelfth in large ones."""
+    Cost: two passes for keys that are close or in order. For others a pass through a hash table
+    and a sort of the different keys, or a sort of every row when more are different than about a
+    quarter in tables of up to 400,000 rows and a twelfth in large ones."""
     return _closer(keys, floats, False, _few_unsorted(len(keys)))
 
 
@@ -485,8 +489,18 @@ def few_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
 
 def group_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
     """`few_numbers` for groups that are reduced without a sort of the rows once their keys are
-    close: it numbers up to about a quarter as many different keys as rows, or 30,000."""
+    close: it numbers up to about a quarter as many different keys as rows, or 100,000."""
     return _closer(keys, floats, True, _few_unsorted(len(keys)))
+
+
+def _in_order(keys: Array[i64, 1]) -> bool:
+    """Whether each of `keys` is at least the one before it, as in a table that was sorted by
+    them. Rows of one key are then neighbours, and need neither a sort nor a hash table. Cost: a
+    pass that ends at the first key smaller than the one before, in shuffled keys after a few."""
+    for row in range(1, len(keys)):
+        if keys[row] < keys[row - 1]:
+            return False
+    return True
 
 
 def _closer(keys: Array[i64, 1], floats: bool, few: bool, most: int) -> Array[i64, 1]:
@@ -502,6 +516,13 @@ def _closer(keys: Array[i64, 1], floats: bool, few: bool, most: int) -> Array[i6
             return result
         for row in prange(rows):
             result[row] = keys[row] - low
+        return result
+    if _in_order(keys):
+        number = 0
+        for row in range(1, rows):
+            if keys[row] != keys[row - 1]:
+                number += 1
+            result[row] = number
         return result
     many = _too_many(keys, most)
     if few and many:

@@ -6,7 +6,7 @@ not have yet is a compile error that says so, never a different answer.
 
 Python has chapters of their own for some:
 [`collections`](collection-types.md#counting-with-counter),
-[`csv`](csv-files.md#rows-as-text-the-csv-module), [`re`](regular-expressions.md), [`os` and
+[`csv`](csv-files.md#rows-as-text-the-csv-module), [`json`](json.md), [`re`](regular-expressions.md), [`os` and
 `sys`](files-and-processes.md), [`subprocess`](subprocess.md), [`time`](time.md),
 [`datetime`](datetime.md), [`argparse`](command-line-tools.md) and [`hashlib`](hashlib.md).
 
@@ -116,6 +116,51 @@ sorts a list whose order Python's sort takes advantage of.
 | `stdev` of a list with a NaN or an infinity raises `ValueError` | It is NaN | A NaN in the data shows in the result |
 | `NormalDist`, `kde`, `kde_random` | Not built | `special` has the normal distribution's functions |
 
+## `cmath`
+
+The functions of `math` for [complex numbers](types.md#complex-numbers), with Python's names
+(roadmap 1.7.152):
+
+```python
+import cmath
+
+
+def roots(a: float, b: float, c: float) -> tuple[complex, complex]:
+    side = cmath.sqrt(b * b - 4 * a * c)
+    return ((-b + side) / (2 * a), (-b - side) / (2 * a))
+
+
+def main():
+    print(roots(1.0, 2.0, 5.0))              # ((-1+2j), (-1-2j))
+    print(cmath.sqrt(-1), cmath.phase(1j))   # 1j 1.5707963267948966
+    r, phi = cmath.polar(3 + 4j)
+    print(r, round(cmath.rect(r, phi).real, 9))   # 5.0 3.0
+    print(abs(cmath.exp(1j * cmath.pi) + 1) < 1e-15)   # True
+```
+
+| Function | What it gives |
+| --- | --- |
+| `phase(z)`, `polar(z)`, `rect(r, phi)` | The angle of `z` in radians, its size and angle, and the number with that size and angle |
+| `exp(z)`, `log(z)`, `log(z, base)`, `log10(z)`, `sqrt(z)` | The power of e, the logarithms, and the square root whose real part is not negative |
+| `cos`, `sin`, `tan`, `acos`, `asin`, `atan` | The trigonometric functions and their inverses |
+| `cosh`, `sinh`, `tanh`, `acosh`, `asinh`, `atanh` | The hyperbolic functions and their inverses |
+| `isfinite(z)`, `isinf(z)`, `isnan(z)` | Whether both parts are finite, or either is an infinity or NaN |
+| `isclose(a, b, *, rel_tol=1e-9, abs_tol=0.0)` | Whether two numbers are nearly equal, by the size of their difference |
+| `pi`, `e`, `tau`, `inf`, `nan` | The constants of `math` |
+
+A `float` works too: `cmath.sqrt(-2.5)`; an `int` in a variable is written `cmath.sqrt(float(n))`.
+Results are `complex128`s and agree with Python's to the last digits, 7 units in the last place at
+worst among 10,000 random inputs. Where a function jumps, along the negative real axis for `log` and
+`sqrt`, the sign of a zero says which side a number is on: `cmath.sqrt(complex(-1.0, -0.0))` is
+`-1j`.
+
+Differences from Python:
+
+- Where Python raises `ValueError` or `OverflowError`, these give an infinity or NaN, as `math` does:
+  `cmath.log(0)` is `(-inf+0j)`.
+- `infj` and `nanj` are not here: write `complex(0.0, cmath.inf)`.
+- A function takes one number, not an array.
+
 ## `string`
 
 Named sets of ASCII characters (roadmap 1.7.114): `ascii_letters`, `ascii_lowercase`,
@@ -221,9 +266,20 @@ def main() -> Raises[None, OSError]:
 | `copyfile(src, dst)` | Copies the contents of a file to the file `dst` |
 | `copy(src, dst)` | Copies a file and who may read, write and run it, to `dst`, or into it when it is a folder |
 | `copy2(src, dst)` | As `copy`, and when the file was last read and changed |
-| `copytree(src, dst, *, symlinks=False, dirs_exist_ok=False)` | Copies a folder with everything in it to a new folder `dst`, or adds to one that exists. A symbolic link gives a copy of what it names, or with `symlinks=True` a link to the same |
-| `move(src, dst)` | Moves a file or a folder to `dst`, or into it when it is a folder; to another disk, copies, links as links, and then removes |
-| `rmtree(path)` | Removes a folder and everything in it, for good. Of a link inside, only the link goes |
+| `copytree(src, dst, symlinks=False, ignore=..., *, dirs_exist_ok=False)` | Copies a folder with everything in it to a new folder `dst`, or adds to one that exists. A symbolic link gives a copy of what it names, or with `symlinks=True` a link to the same. `ignore` is called with each folder and the names in it, and gives those to leave out |
+| `move(src, dst)` | Moves a file or a folder to `dst`, or into it when it is a folder; to another disk, copies, links as links, and then removes. A link to a file at `dst` is replaced, not followed |
+| `rmtree(path, ignore_errors=False)` | Removes a folder and everything in it, for good. Of a link inside, only the link goes, and a `path` that is itself a link is refused. With `ignore_errors=True` it raises nothing, for a folder that may not be there |
+
+To copy a folder without some of its files, name them by a pattern of [`fnmatch`](#glob-and-fnmatch):
+
+```python
+import shutil
+from fnmatch import filter
+
+
+def main() -> Raises[None, OSError]:
+    shutil.copytree("runs", "backup", ignore=lambda folder, names: set(filter(names, "*.tmp")))
+```
 
 A path is a `str` or a [`Path`](files-and-processes.md#paths-and-directories). Each that makes something gives its
 path as a `str`. Each raises [`OSError`](files-and-processes.md#errors-oserror) when the system
@@ -234,8 +290,53 @@ refuses, with the `kind` that says why.
 | `copytree` goes on past a file it cannot copy, then raises an error listing all | It stops at the first | One error, raised where it happened |
 | `copytree(symlinks=True)` and `move` to another disk keep when a link was made | The new link has the time it was made | Few programs read it |
 | `copyfile(a, a)` raises `SameFileError` | It raises `OSError`; the file stays as it was | `OSError` is the one error of files |
-| `rmtree(path, ignore_errors=True)`, `copytree(ignore=...)` | Not built | Write the `try`, or a loop over `os.listdir` |
+| `rmtree("link/")` and `rmtree("link/.")` empty the folder the link names, then raise, and `rmtree(".")` empties the folder the program runs in | It raises and removes nothing | What a link names may be anywhere |
+| `move` of a file to another disk, onto a link to a file, writes to what the link names | It replaces the link | So does a move on one disk, in Python too |
+| `rmtree(path, ignore_errors=True)` goes on past what it cannot remove | It ends there, and raises nothing | |
+| `ignore_patterns("*.tmp")` | Not built | It gives a function that holds data; write the `lambda` above |
 | `disk_usage`, `which`, `make_archive`, `unpack_archive`, `get_terminal_size` | Not built | Add them to the roadmap's ideas when a program needs one |
+
+## `tempfile`
+
+A folder for files that are needed for a while (roadmap 1.7.157):
+
+```python
+import os
+import shutil
+import tempfile
+
+
+def main() -> Raises[None, OSError]:
+    folder = tempfile.mkdtemp(prefix="stack-")   # /tmp/stack-k3v_9ab2
+    try:
+        path = os.path.join(folder, "frame.txt")
+        with open(path, "w") as out:
+            out.write("12.5\n")
+        print(os.path.getsize(path))             # 5
+    finally:
+        shutil.rmtree(folder)
+```
+
+| Function | What it does |
+| --- | --- |
+| `mkdtemp(suffix=None, prefix=None, dir=None)` | Makes a new, empty folder in `dir`, a `str` or a `Path`, or in `gettempdir()`, and gives its full path. The name is `prefix` or `tmp`, eight random characters and `suffix` |
+| `gettempdir()` | The first folder in which a new one can be made: what the environment variables `TMPDIR`, `TEMP` and `TMP` name, `/tmp`, `/var/tmp`, `/usr/tmp`, then the folder the program runs in |
+| `gettempprefix()` | `"tmp"` |
+
+**Safe where others write too.** `/tmp` is open to every user of a computer. The folder is made for
+its owner alone from its first moment, so no other user can read, write or enter it, and a name that
+is taken, by a link too, is never used. The random characters come from the operating system. A
+name made up by the program, such as `/tmp/work`, has none of this.
+
+**The program removes the folder.** Nothing else does: `finally` runs on every way out but a panic.
+
+Both raise [`OSError`](files-and-processes.md#errors-oserror) when the system refuses.
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `gettempdir()` looks once and remembers | It looks at each call, which makes and removes a folder | No value lives outside the program's variables |
+| `TemporaryDirectory()` | Not built | `with` gives the name after `as` to the object itself, and Python gives it the folder's path ([decision 0053](../decisions/0053-with-and-for-on-user-classes.md)). Write `mkdtemp`, `try` and `finally` |
+| `NamedTemporaryFile`, `TemporaryFile`, `mkstemp` | Not built | A file in a folder of `mkdtemp` is as private |
 
 ## `glob` and `fnmatch`
 
@@ -264,8 +365,8 @@ def main():
 
 | Function | What it gives |
 | --- | --- |
-| `glob(pathname, *, recursive=False, include_hidden=False)` | The paths that match, as a `list[str]`; an empty list when none does |
-| `iglob(pathname, *, recursive=False, include_hidden=False)` | The same list |
+| `glob(pathname, *, root_dir=None, recursive=False, include_hidden=False)` | The paths that match, as a `list[str]`; an empty list when none does. With `root_dir` they are looked for in that folder and start there |
+| `iglob(pathname, *, root_dir=None, recursive=False, include_hidden=False)` | The same list |
 | `escape(pathname)` | The pattern that matches that very name, for a name with `*`, `?` or `[` in it |
 | `fnmatch(name, pat)` | Whether all of `name` matches `pat` |
 | `fnmatchcase(name, pat)` | The same |
@@ -284,7 +385,7 @@ fastest. For the files of a [`Path`](files-and-processes.md#paths-and-directorie
 | Python | Baryon | Why |
 | --- | --- | --- |
 | `iglob` gives an iterator | It gives the list | The list of names is made either way |
-| `root_dir=`, `dir_fd=` | Not built | Join the folder to the pattern |
+| `dir_fd=` | Not built | `root_dir=` names the folder |
 | `fnmatch` ignores the case of letters on Windows | It tells `A` from `a` | One answer on every system |
 | `fnmatch.translate`, `fnmatch.filterfalse`, `glob.translate` | Not built | Write a [regular expression](regular-expressions.md), or a comprehension with `not fnmatch(...)` |
 

@@ -77,7 +77,8 @@ def stack(
 
     `ValueError` when there are no frames or their shapes differ; when `weights`, `scales` or
     `offsets` have another length than `frames` or hold a number that is not finite, a weight below
-    0 or no weight above 0; and when `weights` are given for the median.
+    0 or no weight above 0; when `weights` are given for the median; and for a `SigmaClip` with
+    `grow`.
     """
     plan = _plan(len(frames), method, clip, weights, scales, offsets)
     return _stacked(frames, plan, _same)
@@ -438,6 +439,8 @@ def _plan(
     clipping = SigmaClip()._clipping()
     match clip:
         case SigmaClip() as sigma:
+            if sigma.grow > 0.0:
+                raise ValueError("a stack takes no grow: the frames before and after are not near")
             rule = Rule.SIGMA
             clipping = sigma._clipping()
         case WinsorizedClip() as winsorized:

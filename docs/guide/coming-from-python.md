@@ -768,9 +768,9 @@ it is here:
 
 | The tour | In Baryon |
 | --- | --- |
-| `os`, `sys`, `shutil`, `glob`, `argparse` | [Files and processes](../reference/files-and-processes.md), [folders of files](../reference/python-modules.md#shutil), [command-line tools](../reference/command-line-tools.md) |
+| `os`, `sys`, `shutil`, `tempfile`, `glob`, `argparse` | [Files and processes](../reference/files-and-processes.md), [folders of files](../reference/python-modules.md#shutil), [command-line tools](../reference/command-line-tools.md) |
 | `re` | [Regular expressions](../reference/regular-expressions.md) |
-| `math`, `statistics` | [`math`](../reference/array-functions.md#math-functions), [`statistics`](../reference/python-modules.md#statistics) for a list, [`stats`](../reference/statistics.md) for an array |
+| `math`, `cmath`, `statistics` | [`math`](../reference/array-functions.md#math-functions), [`cmath`](../reference/python-modules.md#cmath), [`statistics`](../reference/python-modules.md#statistics) for a list, [`stats`](../reference/statistics.md) for an array |
 | `random` | [`Random(seed)`](../reference/random-numbers.md#random) with Python's own numbers. `random.random()` with no generator is an error: a program names its generator, so a run can be repeated |
 | `datetime` | [`datetime`](../reference/datetime.md) |
 | `collections`, `itertools`, `functools` | [`Counter`, `defaultdict` and `deque`](../reference/collection-types.md), [`itertools`](../reference/python-modules.md#itertools), [`reduce`](../reference/python-modules.md#functools) |
@@ -779,7 +779,8 @@ it is here:
 | `timeit`, `perf_counter` | [`time.perf_counter()`](../reference/time.md), and `baryon run --release` for the speed that counts |
 | `doctest`, `unittest` | functions marked `@test`, run by [`baryon test`](../reference/tests.md) |
 | `csv`, `xml` | [`csv`](../reference/csv-files.md#rows-as-text-the-csv-module) row by row, [`DataFrame.read_csv`](../reference/csv-files.md) for a whole table, [XML](../reference/xml.md) |
-| `json`, `urllib`, `smtplib`, `sqlite3`, `logging`, `threading` | not here yet; a loop over many cores is [`prange`](../reference/parallel-loops.md) |
+| `json` | [JSON](../reference/json.md): `json.loads(text)` gives a value to read as in Python, `float(data["mag"])`, or a struct of your own |
+| `urllib`, `smtplib`, `sqlite3`, `logging`, `threading` | not here yet; a loop over many cores is [`prange`](../reference/parallel-loops.md) |
 
 ## 9. The ten errors you will meet first
 

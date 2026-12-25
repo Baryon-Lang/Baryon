@@ -1,0 +1,32 @@
+import json
+
+
+class Plain(Struct):
+    x: int
+
+    # A method of this name does not make a record.
+    def to_json(self) -> str:
+        return "x"
+
+
+class Star(Struct, json.Record):
+    mag: float
+
+
+def main() -> Raises[None, ValueError]:
+    data = json.loads('{"mag": 3, "name": "Vega"}')
+    # What a value is taken for is said by the program.
+    print(data["mag"] + 1, "a " + data["name"], data["mag"] * 1.5, data["mag"] < 4.0)
+    print(data is None, data["mag"] is not None)
+    show(data["mag"])
+    if data["mag"] or not data["name"]:
+        pass
+    # What JSON has no form for.
+    values = Array([1.0, 2.0])
+    print(json.dumps(values), json.dumps({"p": Plain(3)}), json.dumps({1.5: 2}))
+    # Classes that are no records.
+    print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
+
+
+def show(mag: float):
+    print(mag)

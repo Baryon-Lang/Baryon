@@ -39,7 +39,7 @@ The last form, Python's `repr`, is what a list, a field of another class and `f"
 
 | Class | `print` writes |
 | --- | --- |
-| The seven apertures on pixels and the seven on the sky | The class, the positions and each size with its unit |
+| The nine apertures on pixels and the nine on the sky | The class, the positions and each size with its unit |
 | `ApertureStats`, `SourceCatalog` | How many positions or sources there are, and the catalog's labels |
 | `AperturePhotometry` | `method`, `subpixels` and `mask_method` |
 | `SegmentationImage`, `Segment` | The shape and the labels; the label, the slices and the area |
@@ -48,6 +48,8 @@ The last form, Python's `repr`, is what a list, a field of another class and `f"
 | `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth`, `EnsquaredCurveOfGrowth` | The centre, how many radii there are and whether it is normalized |
 | `SourceGroups`, `CutoutImage`, `STDPSFGrid` | How many stars and groups; the shape; what the file holds |
 | The nine PSF and PRF models, `ImagePSF`, `GriddedPSFModel` | `<CircularGaussianPRF(flux=1., x_0=0., y_0=0., fwhm=2.7)>` |
+| `EllipseGeometry`, `EllipseSample` | The ellipse and how it is sampled, a line each, as Photutils 3.2.0 writes them |
+| `Isophote`, `IsophoteList` | Their [table](photutils-isophote.md#isophote-and-isophotelist); on one line, the ellipse, or how many isophotes there are and between which axes |
 | The windows of `photutils.psf_matching` | The call that makes one, `TukeyWindow(alpha=0.4)` |
 
 To read a value in a program, use the property, `stars.positions` or `segm.n_labels`, not the text.

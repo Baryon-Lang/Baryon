@@ -1,8 +1,10 @@
 """What a unit or a quantity is called in text the compiler cannot write alone (roadmap
 3.35.1): `unit.physical_type`, and `f"{distance:latex}"`, whose number only the running program
-knows. A program cannot import this file.
+knows; and `unit.to_string("fits")`, which some units have no answer to (roadmap 3.35.11). A
+program cannot import this file.
 """
 
+from astrobaryon_units_fits import fits_unit
 from astrobaryon_units_physical import physical_type
 
 
@@ -80,3 +82,9 @@ def in_latex(number: str, unit: str) -> str:
     if unit.removeprefix("\\mathrm{").startswith("{}^"):
         return "$" + _number(number) + unit + "$"
     return "$" + _number(number) + " \\; " + unit + "$"
+
+
+def unit_in_header(text: str) -> Raises[str, ValueError]:
+    """How a FITS file writes the unit AstroPy writes as `text`, `unit.to_string("fits")`. Raises
+    `ValueError` for a unit that FITS has no way to write, such as a week."""
+    return fits_unit(text)

@@ -129,12 +129,15 @@ The results agree with SciPy 1.18's to about 1 part in 10^13 for everyday parame
 Catherine Loader's formulas, which keep their digits for large parameters: `poisson.pmf(100000,
 100000.0)` is right to 13 digits. For the F distribution a small `q` in `isf` keeps its digits too,
 where SciPy 1.18's `f.isf(1e-20, 3, 10)` is infinite. `truncnorm` works with logarithms, so a cut
-30 standard deviations out keeps its digits. For `t` with a million degrees of freedom
+30 standard deviations out keeps its digits, and so do `mean` and `var` on an interval however
+narrow, where SciPy 1.18's can lose them all. For `t` with a million degrees of freedom
 `cdf` is right to about 11 digits.
 
 Each method costs what its special function costs, from a few nanoseconds for `expon` and `norm` to
 about a microsecond for `ppf` of `beta`, `gamma` or `f`; `ppf` of `binom`, `poisson` and `hypergeom`
-halves a range until one number is left, about 20 calls of `cdf`. `cdf` of `hypergeom` adds up the
+halves a range until one number is left, about 20 calls of `cdf`. Where exactly half
+of the probability lies at or below one number, `median` gives that number, whatever the last digit
+of `cdf`. `cdf` of `hypergeom` adds up the
 shorter tail, a few hundred terms for numbers in the thousands.
 
 ## Tests

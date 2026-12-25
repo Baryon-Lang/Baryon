@@ -1,7 +1,8 @@
 """NumPy's functions that make an array from another or from a size: `Array.zeros_like`,
 `Array.ones_like`, `Array.full_like`, `Array.eye`, `Array.identity`, `Array.diag`,
 `Array.fill_diagonal`, `Array.trace`, `Array.triu`, `Array.tril`, `Array.outer`, `Array.kron`,
-`Array.tile` and `Array.repeat` (roadmap 1.14.47).
+`Array.tile` and `Array.repeat` (roadmap 1.14.47), `Array.cross` (roadmap 1.14.65), and
+`Array.tri`, `Array.vander` and `Array.rot90` (roadmap 1.14.66).
 
 Programs call them through `Array`, as every NumPy function on arrays is called (decision 0043),
 and none can import this file. The checker picks the function by the rank of the array given and
@@ -144,6 +145,62 @@ def eye_mask(N: int, M: int | None = None, k: int = 0) -> Array[bool, 2]:
     return result
 
 
+def tri(N: int, M: int | None = None, k: int = 0) -> Array[f64, 2]:
+    """`Array.tri(N, M, k)`: the matrix of `N` rows and `M` columns, `N` when it is left out, with
+    ones on its diagonal `k` and below it and zeros above, as `numpy.tri`."""
+    return tri_typed(N, M, k, dtype=f64)
+
+
+def tri_typed[T: Number](
+    N: int, M: int | None = None, k: int = 0, *, dtype: type[T],
+) -> Array[T, 2]:
+    """`tri` with elements of type `T`."""
+    columns = N if M is None else M
+    result = Array.zeros((N, columns), T)
+    for i in range(N):
+        for j in range(max(0, min(columns, i + k + 1))):
+            result[i, j] = T(1)
+    return result
+
+
+def tri_mask(N: int, M: int | None = None, k: int = 0) -> Array[bool, 2]:
+    """`Array.tri(N, M, k, dtype=bool)`: `True` on the diagonal `k` and below it: the mask of the
+    lower half of a matrix, such as one of correlations."""
+    columns = N if M is None else M
+    return Array([[j <= i + k for j in range(columns)] for i in range(N)])
+
+
+def vander[T: Number](
+    x: Array[T, 1], N: int | None = None, increasing: bool = False
+) -> Array[T, 2]:
+    """`Array.vander(x, N)`: the matrix of the powers of each number of `x`, a row of `N` for each,
+    `len(x)` when it is left out, as `numpy.vander`: from `x ** (N - 1)` down to 1, or with
+    `increasing` from 1 up. Times the coefficients of a polynomial it gives its values."""
+    count = len(x) if N is None else N
+    assert count >= 0, "negative dimensions are not allowed"
+    result = Array.zeros((len(x), count), T)
+    for i in range(len(x)):
+        power = T(1)
+        for j in range(count):
+            result[i, j if increasing else count - 1 - j] = power
+            if j + 1 < count:
+                power *= x[i]
+    return result
+
+
+def rot90[T: Copy](m: Array[T, 2], k: int = 1) -> Array[T, 2]:
+    """`Array.rot90(m, k)`: a matrix or an image turned by `k` quarters of a turn, against the clock
+    as it is printed, as `numpy.rot90`. A negative `k` turns the other way."""
+    quarters = k % 4
+    if quarters == 1:
+        return m[:, ::-1].T.copy()
+    if quarters == 2:
+        return m[::-1, ::-1].copy()
+    if quarters == 3:
+        return m[::-1, :].T.copy()
+    return m.copy()
+
+
 def identity(n: int) -> Array[f64, 2]:
     """`Array.identity(n)`: the identity matrix of `n` rows, as `numpy.identity`."""
     return eye(n)
@@ -209,6 +266,40 @@ def tril[T: Number](m: Array[T, 2], k: int = 0) -> Array[T, 2]:
     for i in range(m.shape[0]):
         for j in range(max(0, i + k + 1), m.shape[1]):
             result[i, j] = T(0)
+    return result
+
+
+def _three(first: int, second: int) -> None:
+    """Panics unless both vectors of a cross product have three elements, where NumPy raises
+    `ValueError`."""
+    assert first == 3 and second == 3, (
+        "Both input arrays must be (arrays of) 3-dimensional vectors, but they are "
+        f"{first} and {second} dimensional instead."
+    )
+
+
+def cross[T: Number](a: Array[T, 1], b: Array[T, 1]) -> Array[T, 1]:
+    """`Array.cross(a, b)`: the vector product of two vectors of three elements, at right angles to
+    both, as `numpy.cross`: a torque, or an angular momentum."""
+    _three(len(a), len(b))
+    return Array([
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ])
+
+
+def cross_matrix[T: Number](a: Array[T, 2], b: Array[T, 2]) -> Array[T, 2]:
+    """`Array.cross` of two matrices of as many rows, each a vector: the product of each pair."""
+    _three(a.shape[1], b.shape[1])
+    assert a.shape[0] == b.shape[0], (
+        f"cross of {a.shape[0]} vectors and {b.shape[0]}, which must be as many"
+    )
+    result = Array.zeros(a.shape, T)
+    for i in range(a.shape[0]):
+        result[i, 0] = a[i, 1] * b[i, 2] - a[i, 2] * b[i, 1]
+        result[i, 1] = a[i, 2] * b[i, 0] - a[i, 0] * b[i, 2]
+        result[i, 2] = a[i, 0] * b[i, 1] - a[i, 1] * b[i, 0]
     return result
 
 

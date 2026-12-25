@@ -96,7 +96,7 @@ def draw_legend[R: RendererBase](
     code = location_code(style.loc)
     if code == 0:
         code = _best(artists, view, width, height)
-    left, top = _corner(code, view, width, height, 5.0 * em)
+    left, top = corner_of(code, view, width, height, 5.0 * em)
     if style.framed:
         renderer.draw_rectangle(left, top, width, height, "#ffffff", 0.8, "#cccccc", 1.0, False)
     above = top + 4.0 * em
@@ -201,7 +201,7 @@ def _draw_errors[R: RendererBase](
             renderer.draw_markers(ends_x, ends_y, cap, size, hue, 1.0, 1.0, False, [])
 
 
-def _corner(
+def corner_of(
     code: int, view: View, width: f64, height: f64, inset: f64 = 5.0
 ) -> tuple[f64, f64]:
     """The top left corner of a legend `width` by `height` points at matplotlib's location
@@ -232,7 +232,7 @@ def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
     best = 1
     least = -1
     for code in range(1, 11):
-        left, top = _corner(code, view, width, height)
+        left, top = corner_of(code, view, width, height)
         right = left + width
         bottom = top + height
         badness = 0

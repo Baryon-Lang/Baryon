@@ -1,0 +1,102 @@
+error: `+` cannot combine `Value` and `i64`
+  --> main.byn:19:11
+   |
+19 |     print(data["mag"] + 1, "a " + data["name"], data["mag"] * 1.5, data["mag"] < 4.0)
+   |           ^^^^^^^^^^^^^^^ no such operation
+   = note: a `json.Value` holds whatever the text held; say what you expect: `int(data["mag"])`
+
+error: `+` cannot combine `str` and `Value`
+  --> main.byn:19:28
+   |
+19 |     print(data["mag"] + 1, "a " + data["name"], data["mag"] * 1.5, data["mag"] < 4.0)
+   |                            ^^^^^^^^^^^^^^^^^^^ no such operation
+   = note: a `json.Value` holds whatever the text held; say what you expect: `str(data["name"])`
+
+error: `*` cannot combine `Value` and `f64`
+  --> main.byn:19:49
+   |
+19 |     print(data["mag"] + 1, "a " + data["name"], data["mag"] * 1.5, data["mag"] < 4.0)
+   |                                                 ^^^^^^^^^^^^^^^^^ no such operation
+   = note: a `json.Value` holds whatever the text held; say what you expect: `float(data["mag"])`
+
+error: `<` cannot compare `Value` and `f64`
+  --> main.byn:19:79
+   |
+19 |     print(data["mag"] + 1, "a " + data["name"], data["mag"] * 1.5, data["mag"] < 4.0)
+   |                                                                               ^^^^^^ no such operation
+   = note: a `json.Value` holds whatever the text held; say what you expect: `float(data["mag"])`
+
+error: a `json.Value` is never `None` itself
+  --> main.byn:20:15
+   |
+20 |     print(data is None, data["mag"] is not None)
+   |               ^^^^^^^^ always the same answer
+   = note: ask for JSON's `null`: `data.is_null()`
+
+error: a `json.Value` is never `None` itself
+  --> main.byn:20:36
+   |
+20 |     print(data is None, data["mag"] is not None)
+   |                                    ^^^^^^^^^^^^ always the same answer
+   = note: ask for JSON's `null`: `data["mag"].is_null()`
+
+error: `mag` has type `f64`, found `Value`
+  --> main.byn:21:10
+   |
+21 |     show(data["mag"])
+   |          ^^^^^^^^^^^ type `Value`
+   = note: a `json.Value` holds whatever the text held; say what you expect: `float(data["mag"])`
+
+error: `or` needs `bool` operands, found `Value`
+  --> main.byn:22:8
+   |
+22 |     if data["mag"] or not data["name"]:
+   |        ^^^^^^^^^^^ not a `bool`
+   = note: write the test, `bool(data["mag"])`, or choose a value: `data["mag"] if bool(data["mag"]) else other`
+
+error: `not` does not apply to `Value`
+  --> main.byn:22:23
+   |
+22 |     if data["mag"] or not data["name"]:
+   |                       ^^^^^^^^^^^^^^^^ no such operation
+   = note: write the test: `not bool(data["name"])`
+
+error: JSON has no form for a value of type `Array[f64, 1]`
+  --> main.byn:26:22
+   |
+26 |     print(json.dumps(values), json.dumps({"p": Plain(3)}), json.dumps({1.5: 2}))
+   |                      ^^^^^^ cannot be written
+   = note: write its numbers as a list, `[x for x in values]`
+
+error: JSON has no form for a value of type `Plain`
+  --> main.byn:26:48
+   |
+26 |     print(json.dumps(values), json.dumps({"p": Plain(3)}), json.dumps({1.5: 2}))
+   |                                                ^^^^^^^^ cannot be written
+   = note: a class that names `json.Record` can be written: `class Star(Struct, json.Record)`
+
+error: a name in JSON is text, found `f64`
+  --> main.byn:26:72
+   |
+26 |     print(json.dumps(values), json.dumps({"p": Plain(3)}), json.dumps({1.5: 2}))
+   |                                                                        ^^^ not text
+
+error: `json.loads` cannot read a `Plain`
+  --> main.byn:28:28
+   |
+28 |     print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
+   |                            ^^^^^ not a record
+   = note: name it where the class is declared: `class Plain(Struct, json.Record)`
+
+error: `json.loads` cannot read a `list[i64]`
+  --> main.byn:28:53
+   |
+28 |     print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
+   |                                                     ^^^^^^^^^ not a record
+   = note: a list or a dict of records is read into, `list[Star]`; read anything else as a value, `json.loads(...)` with nothing after the text or the file
+
+error: `Star` is missing the argument `mag`
+  --> main.byn:28:82
+   |
+28 |     print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
+   |                                                                                  ^^^^^^ missing arguments

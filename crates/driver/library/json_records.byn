@@ -1,0 +1,271 @@
+"""Internal file of `json` (roadmap 3.29.4): reading JSON text straight into a program's structs. A
+program cannot import this file; it uses the names `json.byn` gives.
+
+A struct that names `Record` gets `from_json` and `to_json` from the compiler, which writes them
+with the functions here: `read_float(reader)` for a field that is a `float`, and
+`Band.from_json(reader)` for one that is another record. No `Value` is made on the way, so many
+records take only the memory of their fields.
+"""
+
+from argparse_text import quoted
+from json_read import Reader
+from json_value import Value
+
+
+class Record(Protocol):
+    """A struct that JSON can hold: `class Star(Struct, json.Record)`. The compiler writes the two
+    functions. A field may be a `str`, a `bool`, a number, a `json.Value`, another record, and a
+    `list[T]`, a `dict[str, T]` or a `T | None` of these."""
+
+    def from_json(reader: InOut[Reader]) -> Raises[Self, ValueError]:
+        """The struct whose object is next. A name the struct has no field for is passed over, and
+        one that is missing takes the field's default, or raises when it has none."""
+        ...
+
+    def to_json(self) -> Value:
+        """The struct as an object, its fields in the order they are declared."""
+        ...
+
+
+def _found(reader: InOut[Reader]) -> str:
+    """What the next value is, for an error message."""
+    match chr(reader.skip_spaces()):
+        case "\"":
+            return "a text"
+        case "{":
+            return "an object"
+        case "[":
+            return "a list"
+        case "t" | "f":
+            return "a `bool`"
+        case "n":
+            return "null"
+        case _:
+            return "a number"
+
+
+def _wrong(reader: InOut[Reader], wanted: str) -> ValueError:
+    """The error for the next value, which is not `wanted`; the one of the JSON itself when the
+    value is broken."""
+    found = _found(reader)
+    start = reader.at
+    try:
+        skip_value(reader)
+    except ValueError as error:
+        return error
+    return reader.failed(f"{place(reader, start)}expected {wanted}, found {found}", start)
+
+
+def place(reader: Reader, end: int) -> str:
+    """Where the byte `end` is in the lists and objects of the text, `stars[3].mag: `, or `""` at
+    the top. It reads the text again from the start, so a program pays only for an error."""
+    steps: list[str] = []
+    counts: list[int] = []
+    at = 0
+    while at < end:
+        byte = reader.byte(at)
+        if byte == 34:
+            start = at
+            at += 1
+            while reader.byte(at) != 34:
+                at += 2 if reader.byte(at) == 92 else 1
+            end_of_name = at
+            after = at + 1
+            while after < end and reader.byte(after) <= 32:
+                after += 1
+            if after < end and reader.byte(after) == 58 and len(steps) > 0:
+                try:
+                    steps[-1] = _step(reader.data[start + 1 : end_of_name].decode())
+                except ValueError:
+                    steps[-1] = "..."
+        elif byte == 91 or byte == 123:
+            steps.append("[0]" if byte == 91 else "")
+            counts.append(0 if byte == 91 else -1)
+        elif byte == 93 or byte == 125:
+            steps.pop()
+            counts.pop()
+        elif byte == 44 and counts[-1] >= 0:
+            counts[-1] += 1
+            steps[-1] = f"[{counts[-1]}]"
+        at += 1
+    whole = "".join(steps).removeprefix(".")
+    return "" if whole == "" else whole + ": "
+
+
+def _step(name: str) -> str:
+    """How `place` writes the step to `name` in an object."""
+    if name.replace("_", "a").isalnum():
+        return "." + name
+    return "[" + quoted(name) + "]"
+
+
+def open_object(reader: InOut[Reader]) -> Raises[int, ValueError]:
+    """Moves into the object that is next, and gives where it starts."""
+    if reader.skip_spaces() != 123:
+        raise _wrong(reader, "an object")
+    reader.enter()
+    return reader.at - 1
+
+
+def open_list(reader: InOut[Reader]) -> Raises[None, ValueError]:
+    """Moves into the list that is next."""
+    if reader.skip_spaces() != 91:
+        raise _wrong(reader, "a list")
+    reader.enter()
+
+
+def next_item(reader: InOut[Reader], turn: int) -> Raises[bool, ValueError]:
+    """Moves to the next item of a list, of which `turn` were read, and says whether there is one;
+    past the end of the list when there is none."""
+    return _goes_on(reader, turn, 93, "Illegal trailing comma before end of array")
+
+
+def next_name(reader: InOut[Reader], turn: int) -> Raises[bool, ValueError]:
+    """Moves past the next name of an object, of which `turn` were read, and says whether there is
+    one; past the end of the object when there is none. `field_named` and `name_read` tell the name."""
+    if not _goes_on(reader, turn, 125, "Illegal trailing comma before end of object"):
+        return False
+    if reader.byte(reader.at) != 34:
+        raise reader.failed("Expecting property name enclosed in double quotes", reader.at)
+    reader.start = reader.at + 1
+    end = reader.start
+    while True:
+        byte = reader.byte(end)
+        if byte == 34 or byte == 92 or byte < 32 or byte > 127:
+            break
+        end += 1
+    reader.spelled = ""
+    if reader.byte(end) == 34:
+        reader.end = end
+        reader.at = end + 1
+    else:
+        spelled = reader.text()
+        reader.spelled = spelled
+        reader.end = -1
+    if reader.skip_spaces() != 58:
+        raise reader.failed("Expecting ':' delimiter", reader.at)
+    reader.at += 1
+    return True
+
+
+def _goes_on(
+    reader: InOut[Reader], turn: int, close: int, trailing: str
+) -> Raises[bool, ValueError]:
+    """Moves past the comma before the next part of a list or an object, of which `turn` were
+    read, or past `close`, and says which."""
+    byte = reader.skip_spaces()
+    if byte == close:
+        reader.at += 1
+        reader.depth -= 1
+        return False
+    if turn > 0:
+        if byte != 44:
+            raise reader.failed("Expecting ',' delimiter", reader.at)
+        comma = reader.at
+        reader.at += 1
+        if reader.skip_spaces() == close:
+            raise reader.failed(trailing, comma)
+    return True
+
+
+def field_named(reader: Reader, fields: list[str], expected: int) -> int:
+    """The place in `fields` of the name `next_name` moved past, or -1. The one at `expected` is
+    looked at first, since most files have the names in one order."""
+    if expected < len(fields) and _names(reader, fields[expected]):
+        return expected
+    for at in range(len(fields)):
+        if _names(reader, fields[at]):
+            return at
+    return -1
+
+
+def _names(reader: Reader, name: str) -> bool:
+    """Whether `name` is the one `next_name` moved past."""
+    if reader.end < 0:
+        return reader.spelled == name
+    size = reader.end - reader.start
+    if size != len(name):
+        return False
+    for k in range(size):
+        if reader.byte(reader.start + k) != ord(name[k]):
+            return False
+    return True
+
+
+def name_read(reader: Reader) -> Raises[str, ValueError]:
+    """The name `next_name` moved past."""
+    if reader.end < 0:
+        return reader.spelled.copy()
+    return reader.data[reader.start : reader.end].decode()
+
+
+def skip_value(reader: InOut[Reader]) -> Raises[None, ValueError]:
+    """Moves past the next value."""
+    reader.value()
+
+
+def takes_null(reader: InOut[Reader]) -> bool:
+    """Moves past `null` when it is next, and says whether it was."""
+    return reader.skip_spaces() == 110 and reader.takes("null")
+
+
+def read_text(reader: InOut[Reader]) -> Raises[str, ValueError]:
+    """The text that is next."""
+    if reader.skip_spaces() != 34:
+        raise _wrong(reader, "a text")
+    return reader.text()
+
+
+def read_truth(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """The `true` or `false` that is next."""
+    reader.skip_spaces()
+    if reader.takes("true"):
+        return True
+    if reader.takes("false"):
+        return False
+    raise _wrong(reader, "`true` or `false`")
+
+
+def read_float(reader: InOut[Reader]) -> Raises[float, ValueError]:
+    """The number that is next."""
+    byte = reader.skip_spaces()
+    if byte == 34 or byte == 91 or byte == 123 or byte == 110 or byte == 116 or byte == 102:
+        raise _wrong(reader, "a number")
+    start = reader.at
+    _, end = reader.number_ends()
+    if end > start:
+        reader.at = end
+        return float(reader.data[start:end].decode())
+    value = reader.value()
+    return float(value)
+
+
+def read_whole(reader: InOut[Reader]) -> Raises[int, ValueError]:
+    """The number without a fraction and an exponent that is next."""
+    byte = reader.skip_spaces()
+    start = reader.at
+    if byte == 45 or 48 <= byte <= 57:
+        value = reader.value()
+        if value.kind == "int":
+            return int(value)
+        reader.at = start
+        raise reader.failed(f"{place(reader, start)}expected a whole number, found {value}", start)
+    raise _wrong(reader, "a whole number")
+
+
+def read_whole_within(
+    reader: InOut[Reader], low: int, high: int, name: str
+) -> Raises[int, ValueError]:
+    """The whole number from `low` to `high`, the range of the type `name`, that is next."""
+    reader.skip_spaces()
+    start = reader.at
+    number = read_whole(reader)
+    if low <= number <= high:
+        return number
+    raise reader.failed(f"{place(reader, start)}{number} does not fit `{name}`", start)
+
+
+def missing_name(reader: Reader, start: int, name: str, class_name: str) -> ValueError:
+    """The error for an object from `start` on without `name`, which `class_name` has no default
+    for."""
+    return reader.failed(f"{place(reader, start)}no {quoted(name)}, which `{class_name}` needs", start)
