@@ -82,6 +82,19 @@ fn whole_number_maths_is_exact() {
     .unwrap();
 }
 
+/// The functions of `math` that take a float apart, the distances of points and `sumprod`, at the
+/// ends of what an `f64` holds: the expected text is what CPython prints, with an infinity or NaN
+/// where it raises (roadmap 1.7.151).
+#[test]
+fn the_parts_of_floats_are_pythons() {
+    prints(
+        "module-math-parts",
+        include_str!("../fixtures/everyday_modules/math_parts.byn"),
+        include_str!("../fixtures/everyday_modules/math_parts.txt"),
+    )
+    .unwrap();
+}
+
 /// A result past the largest `int` panics, in a `--release` build too, where a plain `*` wraps.
 #[test]
 fn a_factorial_too_large_panics() -> io::Result<()> {

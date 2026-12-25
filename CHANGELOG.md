@@ -1224,6 +1224,9 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 - **`csv.writer` and `csv.DictWriter`**, whose files are Python's byte for byte. A row written in
   the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
   line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).
+- **The rest of `math`**: `frexp`, `ldexp`, `modf`, `ulp`, `nextafter`, `remainder`, `dist`,
+  `sumprod`, and `hypot` of three or four numbers, with the bits Python gives
+  ([parts of a float](docs/reference/array-functions.md#parts-of-a-float), roadmap 1.7.151).
 - **`itertools`**, with Python's names and answers: `combinations`, `permutations`, `product`,
   `pairwise`, `accumulate`, `groupby`, `chain`, `zip_longest` and eleven more ([Python's everyday
   modules](docs/reference/python-modules.md#itertools), roadmap 1.7.111).

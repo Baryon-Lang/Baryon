@@ -136,7 +136,7 @@ for real numbers, with Python's names:
 
 | Kind | Functions |
 | --- | --- |
-| Powers and roots | `sqrt(x)`, `cbrt(x)`, `pow(x, y)`, `hypot(x, y)` |
+| Powers and roots | `sqrt(x)`, `cbrt(x)`, `pow(x, y)`, [`hypot(x, y)`](#distances-and-sums-of-products) |
 | Exponentials and logarithms | `exp(x)`, `exp2(x)`, `expm1(x)`, `log(x)`, `log(x, base)`, `log2(x)`, `log10(x)`, `log1p(x)` |
 | Trigonometry, in radians | `sin(x)`, `cos(x)`, `tan(x)`, `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)`, `degrees(x)`, `radians(x)` |
 | Hyperbolic functions | `sinh(x)`, `cosh(x)`, `tanh(x)`, `asinh(x)`, `acosh(x)`, `atanh(x)` |
@@ -144,6 +144,8 @@ for real numbers, with Python's names:
 | Sign, remainder and fused multiply-add | `fabs(x)`, `copysign(x, y)`, `fmod(x, y)`, `fma(x, y, z)` |
 | Rounding to an `int` | `floor(x)`, `ceil(x)`, `trunc(x)` |
 | [Whole numbers](#whole-numbers) | `gcd(a, b)`, `lcm(a, b)`, `factorial(n)`, `comb(n, k)`, `perm(n, k)`, `isqrt(n)`, and `prod(values)` |
+| [Parts of a float](#parts-of-a-float) | `frexp(x)`, `ldexp(m, e)`, `modf(x)`, `ulp(x)`, `nextafter(x, y)`, `remainder(x, y)` |
+| [Points and lists](#distances-and-sums-of-products) | `hypot(x, y, z)`, `dist(p, q)`, `sumprod(p, q)` |
 | Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)`, [`isclose(a, b)`](#nearly-equal-numbers) |
 
 `expm1(x)` and `log1p(x)` stay accurate when `x` is close to zero, where `exp(x) - 1` and
@@ -170,6 +172,53 @@ An `int` has 64 bits, so a result past 9223372036854775807 panics, in a `--relea
 Python's grows: 20 is the largest `n` whose factorial fits, and `gamma(n + 1.0)` is near it above
 that. A negative argument panics where Python raises `ValueError`. `math.prod` takes a list of
 `int`s or floats, with `start=`; an array has the method `a.prod()`.
+
+### Parts of a float
+
+A float is a number from 0.5 up to 1, its *mantissa*, times a power of two. These functions take it
+apart, step from one float to the next, and give the same bits as Python's (roadmap 1.7.151):
+
+| Call | Gives |
+| --- | --- |
+| `frexp(x)` | `(m, e)`, a float and an `int`, with `x == m * 2**e` |
+| `ldexp(m, e)` | `m * 2**e`, rounded once; an infinity where Python raises `OverflowError` |
+| `modf(x)` | The part of `x` after the point and the part before it, both floats with the sign of `x` |
+| `ulp(x)` | The value of the last binary digit of `x`: the gap to the next larger float |
+| `nextafter(x, y, steps=1)` | The float that many floats from `x` on the way to `y`, never past `y` |
+| `remainder(x, y)` | What is left of `x` after the nearest whole number of `y`s, so from `-y / 2` to `y / 2`; NaN where Python raises `ValueError` |
+
+```python
+from math import frexp, nextafter, remainder, ulp
+
+
+def main():
+    print(frexp(10.0), ulp(1.0))          # (0.625, 4) 2.220446049250313e-16
+    print(nextafter(1.0, 2.0))            # 1.0000000000000002
+    print(remainder(350.0, 360.0))        # -10.0
+```
+
+They take one `f64` at a time, not an array, and only a call uses them: they cannot be passed as
+functions yet.
+
+### Distances and sums of products
+
+`hypot` takes two to four numbers, and `dist(p, q)` two points with any number of coordinates, each
+a list or a tuple of floats. Neither overflows on the way to a result that fits. `sumprod(p, q)`
+adds the products of two lists of `int`s or of floats of one length. The floats' sum is kept in
+three floats, as Python's is, so large products that cancel leave the small ones whole; it takes
+about 4 ns an item. `a @ b` of two arrays is faster and adds plainly.
+
+```python
+from math import dist, hypot, sumprod
+
+
+def main():
+    print(hypot(1.0, 2.0, 2.0), dist((1.0, 1.0), (4.0, 5.0)))         # 3.0 5.0
+    print(sumprod([3, 2, 5], [10, 20, 30]))                           # 220
+    print(sumprod([1e16, 1.0, -1e16], [1.0, 1.0, 1.0]))               # 1.0
+```
+
+Points or lists of different lengths panic, where Python raises `ValueError`.
 
 ### Constants, precision and arrays
 
