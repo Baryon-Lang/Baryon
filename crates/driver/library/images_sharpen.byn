@@ -19,9 +19,9 @@ from images_tables import (
 
 
 # From how many pixels on the tables of `edges_of_bytes` and `high_passed_bytes` save more time than
-# they take to fill.
-LEAST_FOR_EDGES: Final = 256
-LEAST_FOR_HIGH_PASS: Final = 2048
+# they take to fill, on one core and on four.
+LEAST_FOR_EDGES: Final = 1024
+LEAST_FOR_HIGH_PASS: Final = 8192
 
 
 class _Finish(Struct):

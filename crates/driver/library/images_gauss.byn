@@ -248,15 +248,13 @@ def _down[B: Number](
 def _laid_out[T: Number](strips: Array[T, 3], columns: int, channels: int) -> Array[T, 3]:
     """`strips` side by side, as rows by `columns` by `channels`."""
     rows = strips.shape[1]
-    out = Array.zeros((rows, columns, channels), T)
+    out = Array.zeros((rows, columns * channels), T)
     for row in prange(rows):
         for strip in range(strips.shape[0]):
-            first = strip * _WIDTH
-            for column in range(min(_WIDTH, columns - first)):
-                for channel in range(channels):
-                    made = strips[strip, row, column * channels + channel]
-                    out[row, first + column, channel] = made
-    return out
+            first = strip * _WIDTH * channels
+            for place in range(min(_WIDTH * channels, columns * channels - first)):
+                out[row, first + place] = strips[strip, row, place]
+    return out.reshape((rows, columns, channels)).copy()
 
 
 def _pass(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
