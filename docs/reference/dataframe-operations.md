@@ -172,10 +172,9 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   are.
 - **The types are pandas'**, with one exception. The `median` of an `f32` column is always an `f32`
   here; pandas gives a `float64` when the mean of two middle values needs more digits.
-- **The sum of an unsigned column is a `u64`**, as in pandas, but is added as an `i64`: a value or a
-  sum of 2⁶³, about 9.2 × 10¹⁸, or more stops the program, where pandas goes on to 2⁶⁴. Past 2⁶⁴ a
-  release build can wrap round with no error, as pandas does. For numbers so large sum a column of
-  floats, `column.astype(f64)`.
+- **The sum of an unsigned column is a `u64`**, as in pandas, right up to 2⁶⁴, about 1.8 × 10¹⁹.
+  Past that a release build wraps round with no error, as pandas does, and a debug build stops the
+  program. For numbers so large sum a column of floats, `column.astype(f64)`.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`

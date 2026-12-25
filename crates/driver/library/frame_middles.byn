@@ -94,8 +94,10 @@ def _middle(values: InOut[Array[f64, 1]]) -> f64:
     count = len(values)
     if count == 0:
         return nan
-    if count <= 2:
-        return (values[0] + values[count - 1]) / 2.0
+    if count == 1:
+        return values[0]
+    if count == 2:
+        return (values[0] + values[1]) / 2.0
     want = count // 2
     low = 0
     high = count - 1
@@ -127,11 +129,11 @@ def _middle(values: InOut[Array[f64, 1]]) -> f64:
         else:
             break
     above = values[want]
-    below = above
-    if count % 2 == 0:
-        below = values[0]
-        for at in range(1, want):
-            below = max(below, values[at])
+    if count % 2 == 1:
+        return above
+    below = values[0]
+    for at in range(1, want):
+        below = max(below, values[at])
     return (below + above) / 2.0
 
 
@@ -140,7 +142,9 @@ def _sorted_middle(values: Array[f64, 1]) -> f64:
     stands there when equal values keep their order. `values` holds at least one."""
     ordered = sorted([value for value in values])
     count = len(ordered)
-    return (ordered[(count - 1) // 2] + ordered[count // 2]) / 2.0
+    if count % 2 == 1:
+        return ordered[count // 2]
+    return (ordered[count // 2 - 1] + ordered[count // 2]) / 2.0
 
 
 def _sorted_different(values: Array[f64, 1]) -> int:

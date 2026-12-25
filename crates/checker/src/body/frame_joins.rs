@@ -4,9 +4,9 @@
 //! columns hold the same values: an inner join. `how="left"`, `"right"` and `"outer"` also
 //! keep the rows of one frame or both that have no partner, and the other frame's columns
 //! then may hold `None`. `"left_anti"` and `"right_anti"` keep only such rows of one frame, and
-//! their columns are those of `"left"` and `"right"` (roadmap 3.13.64). Its columns are those of `left`, then those
-//! of `right` that are not keys; two columns left with one name are told apart as pandas
-//! tells them, with `_x` for the left one and `_y` for the right one, or with the two
+//! their columns are those of `"left"` and `"right"` (roadmap 3.13.64). Its columns are those of
+//! `left`, then those of `right` that are not keys; two columns left with one name are told apart
+//! as pandas tells them, with `_x` for the left one and `_y` for the right one, or with the two
 //! `suffixes=`. The keys are string literals, checked against both frames when compiling,
 //! and a key must have one type in both. `left_on=` and `right_on=` name a key that has two
 //! names ([`frame_join_keys`](super::frame_join_keys)); both of its columns are kept.
