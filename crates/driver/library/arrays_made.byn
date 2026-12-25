@@ -155,8 +155,8 @@ def tri_typed[T: Number](
     N: int, M: int | None = None, k: int = 0, *, dtype: type[T],
 ) -> Array[T, 2]:
     """`tri` with elements of type `T`."""
-    columns = N if M is None else M
-    result = Array.zeros((N, columns), T)
+    columns = max(0, N if M is None else M)
+    result = Array.zeros((max(0, N), columns), T)
     for i in range(N):
         for j in range(max(0, min(columns, i + k + 1))):
             result[i, j] = T(1)
@@ -166,8 +166,12 @@ def tri_typed[T: Number](
 def tri_mask(N: int, M: int | None = None, k: int = 0) -> Array[bool, 2]:
     """`Array.tri(N, M, k, dtype=bool)`: `True` on the diagonal `k` and below it: the mask of the
     lower half of a matrix, such as one of correlations."""
-    columns = N if M is None else M
-    return Array([[j <= i + k for j in range(columns)] for i in range(N)])
+    columns = max(0, N if M is None else M)
+    result = Array.fill((max(0, N), columns), False)
+    for i in range(N):
+        for j in range(max(0, min(columns, i + k + 1))):
+            result[i, j] = True
+    return result
 
 
 def vander[T: Number](
