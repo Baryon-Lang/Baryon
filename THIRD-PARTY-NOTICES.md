@@ -414,7 +414,9 @@ The exact distribution of Kendall's tau, `_kendall_p_exact` of SciPy 1.18.1's
 `scipy/stats/_mstats_basic.py`, and the choice between methods and the Pelz-Good series of its
 `scipy/stats/_ksstats.py`, and the steps and constants of `shapiro` from its
 `scipy/stats/_ansari_swilk_statistics.pyx`, ported to Baryon for the `stats` module (roadmap
-3.23.2), with the resampling of its `scipy/stats/_resampling.py` (roadmap 3.23.3). They are part of SciPy, under the BSD 3-clause license whose text is given under
+3.23.2), with the resampling of its `scipy/stats/_resampling.py` (roadmap 3.23.3),
+and the measures, slopes and p-values listed below (roadmap 3.23.9). They are part of SciPy, under
+the BSD 3-clause license whose text is given under
 [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 
 | File | Holds |
@@ -424,6 +426,12 @@ The exact distribution of Kendall's tau, `_kendall_p_exact` of SciPy 1.18.1's
 | [`crates/driver/library/stats_kolmogorov.byn`](crates/driver/library/stats_kolmogorov.byn) | `two_sided` and `_pelz_good`, from `_select_and_clip_prob`, `_kolmogn` and `_kolmogn_PelzGood` |
 | [`crates/driver/library/stats_normality.byn`](crates/driver/library/stats_normality.byn) | `shapiro`, from `swilk` |
 | [`crates/driver/library/stats_resampling.byn`](crates/driver/library/stats_resampling.byn) | The order of the draws and the p-values of `permutation_test` and `monte_carlo_test`, from `scipy/stats/_resampling.py` |
+| [`crates/driver/library/stats_binned.byn`](crates/driver/library/stats_binned.byn) | The edges and the choice of bin of `binned_statistic`, from `scipy/stats/_binned_statistic.py` |
+| [`crates/driver/library/stats_binomtest.byn`](crates/driver/library/stats_binomtest.byn) | The p-value and the intervals of `binomtest`, from `scipy/stats/_binomtest.py` |
+| [`crates/driver/library/stats_circular.byn`](crates/driver/library/stats_circular.byn) | `circmean`, `circvar` and `circstd`, from `scipy/stats/_morestats.py` |
+| [`crates/driver/library/stats_measures.byn`](crates/driver/library/stats_measures.byn) | The formulas of `median_abs_deviation`, `sigmaclip`, `gstd`, `wasserstein_distance` and `percentileofscore` from `scipy/stats/_stats_py.py`, of `variation` from `_variation.py` and of `entropy` from `_entropy.py` |
+| [`crates/driver/library/stats_pvalues.byn`](crates/driver/library/stats_pvalues.byn) | `combine_pvalues` and `false_discovery_control`, from `scipy/stats/_stats_py.py` and `_morestats.py` |
+| [`crates/driver/library/stats_slopes.byn`](crates/driver/library/stats_slopes.byn) | `theilslopes` and `siegelslopes`, from `scipy/stats/_correlation.py` |
 | [`crates/driver/tests/fixtures/scipy/`](crates/driver/tests/fixtures/scipy/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
 ## Boost.Math's Bessel functions
