@@ -246,9 +246,9 @@ where.
 | `hyp2f1` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
 | `io` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
 | `littleh` | Mapped | [`littleh`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
-| `mrt_identify` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
+| `mrt_identify` | Mapped | A path that ends in `.mrt` needs no `format=` ([Cosmologies in files](astrobaryon-cosmology.md#cosmologies-in-files)) |
 | `quad` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
-| `read_mrt` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
+| `read_mrt` | Mapped | [`Cosmology.read("lcdm.mrt")`](astrobaryon-cosmology.md#cosmologies-in-files) |
 | `readwrite_registry` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
 | `realizations` | Not provided | The list and module of built-in sets: each set is a function of `astrobaryon.cosmology`, `Planck18()` |
 | `redshift` | Mapped | [`redshift`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
@@ -267,7 +267,7 @@ where.
 | `with_H0` | Mapped | [`with_H0`](astrobaryon-cosmology.md#little-h-and-redshift-as-a-unit) |
 | `with_redshift` | Coming | Roadmap 4.2.3: equivalencies |
 | `wpwaCDM` | Mapped | [`wpwaCDM`](astrobaryon-cosmology.md) |
-| `write_mrt` | Coming | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
+| `write_mrt` | Mapped | [`cosmo.write("lcdm.mrt")`](astrobaryon-cosmology.md#cosmologies-in-files) |
 | `z_at_value` | Not provided | A function taking a bound method: Baryon cannot pass one yet, so it is a method, `cosmo.z_at_value("age", 2.0 * u.Gyr)` ([For AstroPy users](astrobaryon-cosmology.md#for-astropy-users)) |
 
 ## `astropy.io.fits`
