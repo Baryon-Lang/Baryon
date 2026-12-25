@@ -107,6 +107,9 @@ each may carry new features as well as fixes.
 - **A filter's slider on a large photograph**: the example photo editor works on what the window
   shows while the mouse holds the slider. On 24 million pixels a change of the colours shows after
   2 to 30 thousandths of a second instead of 200 to 500 (roadmap 4.8.97).
+- Models of `astrobaryon.modeling` at many points, as an image or a long spectrum, use every core: a
+  1000 by 1000 `Moffat2D` image takes 3.7 ms on four cores where 1.0.0 took 13. A black body from
+  wavelengths takes a quarter less time on one core too.
 
 ### What may need a change in your program
 
