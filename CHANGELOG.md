@@ -478,6 +478,9 @@ each may carry new features as well as fixes.
   `flood` and `flood_fill` fill an area from a point, `felzenszwalb` finds patches of like colour,
   `chan_vese` finds objects with blurred edges, and `relabel_sequential` and `join_segmentations`
   put labels in order and lay two sets of them over each other (roadmap 4.8.68).
+- **Six of scikit-image's functions for thin lines**, in the same module and with its results:
+  `sato`, `frangi`, `meijering` and `hessian` find blood vessels, fibres, cracks and rivers, and
+  `thin` and `medial_axis` reduce an object to its middle line (roadmap 4.8.70).
 
 ## 1.0.0: programs that keep building
 
