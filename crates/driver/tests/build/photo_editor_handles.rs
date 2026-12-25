@@ -1,5 +1,5 @@
-//! Scaling and turning a layer by handles in the example photo editor (`docs/examples/photo_editor`,
-//! roadmap 4.8.84): in its window, and with the small stand-in for a large picture.
+//! Scaling and turning a layer by handles in the example photo editor
+//! (`docs/examples/photo_editor`, roadmap 4.8.84): in its window, and with the small stand-in for a large picture.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
