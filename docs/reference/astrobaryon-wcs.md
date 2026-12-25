@@ -685,11 +685,12 @@ Each point costs a few trigonometric functions each way; a system is made ready 
 Mapping pixels makes one pass over the arrays, 256 points at a time so that a release build computes
 their sines and arctangents [eight at once](array-functions.md#in-loops), and on every core from
 2,000 points on: a million pixels to the sky take 0.06 s on one core and 0.03 on four, and back the
-same, where AstroPy takes 0.10 and 0.11. A few points cost about 0.2 to 1 µs each. A SIP distortion
-adds its polynomials once per point to the sky, and once per point and step of the iteration back,
-and so does a lookup table its four values: a million pixels of an image of Hubble's Advanced
-Camera, with SIP and three tables, take 0.12 s to the sky and 0.51 back on one core, where AstroPy
-takes 0.25 and 0.78.
+same, where AstroPy takes 0.10 and 0.11. The points of a spectrum or a cube go the same way: a
+million of a cube's take 0.12 s on one core and 0.06 on four, where AstroPy takes 0.13. A few points
+cost about 0.2 to 1 µs each. A SIP distortion adds its polynomials once per point to the sky, and
+once per point and step of the iteration back, and so does a lookup table its four values: a million
+pixels of an image of Hubble's Advanced Camera, with SIP and three tables, take 0.12 s to the sky
+and 0.51 back on one core, where AstroPy takes 0.25 and 0.78.
 
 ## Writing a header
 

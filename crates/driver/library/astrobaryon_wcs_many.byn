@@ -14,7 +14,7 @@ from astrobaryon_wcs_project import SIN, TAN, distance, height, is_zenithal
 from astrobaryon_wcs_shapes import to_native, to_plane
 from astrobaryon_wcs_sip import Sip
 from astrobaryon_wcs_sphere import Pole, beside, celestial, native_of, wrapped
-from astrobaryon_wcs_steps import Setup, to_offsets, to_world
+from astrobaryon_wcs_steps import Setup, plane_of, to_offsets, to_world, world_of
 from astrobaryon_wcs_tables import Tables, moved
 from astrobaryon_wcs_tpv import bent, unbent
 from astrobaryon_wcs_trig import R2D, atan2d, cosd, sind
@@ -194,6 +194,13 @@ def _worlds(ready: Setup, x: InOut[Array[f64, 1]], y: InOut[Array[f64, 1]]):
         v = y[k] - ready.crpix[1]
         x[k] = ready.matrix[0, 0] * u + ready.matrix[0, 1] * v
         y[k] = ready.matrix[1, 0] * u + ready.matrix[1, 1] * v
+    _plane_to_sky(ready, x, y)
+
+
+def _plane_to_sky(ready: Setup, x: InOut[Array[f64, 1]], y: InOut[Array[f64, 1]]):
+    """Turns every point `(x, y)` the matrix gives into its world coordinates in axis order, as
+    `world_of` does for axes on the sky."""
+    n = x.shape[0]
     if ready.has_tpv:
         for k in range(n):
             point = bent(ready.tpv, x[k], y[k])
@@ -219,6 +226,18 @@ def _pixels(
             first[k] = u + ready.crpix[0] - shift
             second[k] = v + ready.crpix[1] - shift
         return
+    _sky_to_plane(ready, first, second)
+    for k in range(n):
+        x = first[k]
+        y = second[k]
+        first[k] = ready.inverse[0, 0] * x + ready.inverse[0, 1] * y + ready.crpix[0] - shift
+        second[k] = ready.inverse[1, 0] * x + ready.inverse[1, 1] * y + ready.crpix[1] - shift
+
+
+def _sky_to_plane(ready: Setup, first: InOut[Array[f64, 1]], second: InOut[Array[f64, 1]]):
+    """Turns every pair of world coordinates in axis order into its point of the plane before the
+    matrix, as `plane_of` does for axes on the sky."""
+    n = first.shape[0]
     if ready.lng == 1:
         _native_all(ready.rotation, second, first)
         _to_plane(ready, second, first)
@@ -228,11 +247,6 @@ def _pixels(
     if ready.has_tpv:
         for k in range(n):
             first[k], second[k] = unbent(ready.tpv, first[k], second[k])
-    for k in range(n):
-        x = first[k]
-        y = second[k]
-        first[k] = ready.inverse[0, 0] * x + ready.inverse[0, 1] * y + ready.crpix[0] - shift
-        second[k] = ready.inverse[1, 0] * x + ready.inverse[1, 1] * y + ready.crpix[1] - shift
 
 
 def _joined(blocks: Owned[Array[f64, 2]], count: int) -> Array[f64, 1]:
@@ -323,4 +337,53 @@ def pixels_of(
             x[block, :size] = first[start:start + size]
             y[block, :size] = second[start:start + size]
             _pixels(ready, x[block, :size], y[block, :size], shift)
+    return (_joined(x, n), _joined(y, n))
+
+
+def _between_plane_and_sky(
+    ready: Setup, first: InOut[Array[f64, 1]], second: InOut[Array[f64, 1]], to_sky: bool,
+):
+    """Turns every pair by `_plane_to_sky`, or by `_sky_to_plane` where not `to_sky`; fewer than
+    `FEW` one at a time."""
+    if first.shape[0] < FEW:
+        for k in range(first.shape[0]):
+            if to_sky:
+                first[k], second[k] = world_of(ready, first[k], second[k])
+            else:
+                first[k], second[k] = plane_of(ready, first[k], second[k])
+    elif to_sky:
+        _plane_to_sky(ready, first, second)
+    else:
+        _sky_to_plane(ready, first, second)
+
+
+def plane_and_sky(
+    ready: Setup, first: Array[f64, 1], second: Array[f64, 1], to_sky: bool,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The two axes on the sky of a system of any number: the world coordinates in axis order of the
+    points `(first, second)` its matrix gives, or the other way where not `to_sky`. Cost: as
+    `worlds_of`."""
+    n = first.shape[0]
+    if n <= BLOCK:
+        u = first.copy()
+        v = second.copy()
+        _between_plane_and_sky(ready, u, v, to_sky)
+        return (u, v)
+    count = (n + BLOCK - 1) // BLOCK
+    x = Array.zeros((count, BLOCK))
+    y = Array.zeros((count, BLOCK))
+    if count < MANY:
+        for block in range(count):
+            start = block * BLOCK
+            size = min(BLOCK, n - start)
+            x[block, :size] = first[start:start + size]
+            y[block, :size] = second[start:start + size]
+            _between_plane_and_sky(ready, x[block, :size], y[block, :size], to_sky)
+    else:
+        for block in prange(count):
+            start = block * BLOCK
+            size = min(BLOCK, n - start)
+            x[block, :size] = first[start:start + size]
+            y[block, :size] = second[start:start + size]
+            _between_plane_and_sky(ready, x[block, :size], y[block, :size], to_sky)
     return (_joined(x, n), _joined(y, n))

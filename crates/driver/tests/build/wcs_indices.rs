@@ -1,5 +1,5 @@
 //! Array indices from world coordinate systems and back, what their axes are, and axes dropped and
-//! swapped (roadmap 4.2.18.70), against what `AstroPy` 8.0.3 prints for the headers of
+//! swapped (roadmap 4.2.18.70), and many points of a cube at once (4.2.18.73), against what `AstroPy` 8.0.3 prints for the headers of
 //! `tests/fixtures/wcs/`, the reference page's example and what is said of an axis there is not.
 
 use super::examples::prints;
@@ -83,4 +83,53 @@ fn axes_that_are_not_there_say_so() -> io::Result<()> {
          (-9223372036854775808, -9223372036854775808)\n\
          [                  -1 -9223372036854775808] [                  -1 -9223372036854775808]\n",
     )
+}
+
+/// A cube's points, 9 one at a time, 300 in blocks and 4,001 on every core, hold the bits each point
+/// has alone, with the axes on the sky in either order and a matrix that joins them, NaN among them
+/// (roadmap 4.2.18.73).
+#[test]
+fn many_points_of_a_cube_map_as_each_does_alone() -> io::Result<()> {
+    let program = r#"import fits
+from astrobaryon.wcs import WCS
+
+
+def cube(sky: str, first: int, second: int, other: int) -> Raises[WCS, KeyError | ValueError]:
+    header = fits.Header()
+    header["NAXIS"] = 3
+    names, values = ["RA---" + sky, "DEC--" + sky, "FREQ"], [180.1, -30.2, 1.42e9]
+    steps, middles = [-0.05, 0.05, 1.0e5], [257.0, 301.0, 1.0]
+    places = [first, second, other]
+    for k in range(3):
+        header[f"CTYPE{places[k]}"] = names[k].copy()
+        header[f"CRVAL{places[k]}"] = values[k]
+        header[f"CDELT{places[k]}"] = steps[k]
+        header[f"CRPIX{places[k]}"] = middles[k]
+    header["PC1_2"] = 0.1
+    header["PC3_1"] = -0.2
+    return WCS(header)
+
+
+def strayed(many: f64, alone: f64) -> int:
+    return int(many != alone and not (many != many and alone != alone))
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    for count in [9, 300, 4001]:
+        place = Array.arange(f64(count))
+        x, y, z = (place * 37.3) % 1400.0, (place * 91.7) % 1400.0, place % 97.0
+        x[1], y[2], z[3], x[4] = 256.0, 300.0, 0.0, float("nan")
+        strays = 0
+        for sky in ["SIN", "TAN", "CAR"]:
+            for w in [cube(sky, 1, 2, 3), cube(sky, 3, 1, 2)]:
+                a, b, c = w.pixel_to_world_values(x, y, z)
+                p, q, r = w.world_to_pixel_values(a, b, c)
+                for k in range(0, count, 1 + count // 300):
+                    d, e, f = w.pixel_to_world_values(x[k], y[k], z[k])
+                    strays += strayed(a[k], d) + strayed(b[k], e) + strayed(c[k], f)
+                    s, t, v = w.world_to_pixel_values(d, e, f)
+                    strays += strayed(p[k], s) + strayed(q[k], t) + strayed(r[k], v)
+        print(count, strays)
+"#;
+    prints("wcs-cube-many", program, "9 0\n300 0\n4001 0\n")
 }

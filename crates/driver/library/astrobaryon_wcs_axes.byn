@@ -3,15 +3,19 @@ of axes, a spectrum's one or a cube's three or four. Internal to `astrobaryon.wc
 
 The matrix joins all the axes. After it the two on the sky go through their projection, and each of
 the others is its own: the reference value plus the intermediate coordinate. An axis whose point is
-NaN leaves the others alone, unless the matrix joins them.
+NaN leaves the others alone, unless the matrix joins them. Many points go through each step together,
+on every core.
 """
 
 from math import isfinite, nan
 
+from astrobaryon_wcs_many import plane_and_sky
 from astrobaryon_wcs_prm import Wcsprm, celestial_axes, copied, linear_matrix, normalized, setup
-from astrobaryon_wcs_steps import Setup, plane_of, world_of
+from astrobaryon_wcs_steps import Setup
 from astrobaryon_wcs_sub import sub_keywords
 from astrobaryon_wcs_types import axis_kind, check_linear
+
+MANY_ROWS: Final = 2048  # points; below it, starting the threads costs more than they save
 
 
 class Axes(Struct):
@@ -88,15 +92,28 @@ def _inverted(matrix: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
     return right
 
 
-def _times(matrix: Array[f64, 2], values: Array[f64, 1], out: InOut[Array[f64, 1]]):
-    """Puts `matrix` times `values` in `out`. An element of 0 joins nothing, so a NaN stays with the
-    axes it belongs to."""
-    for i in range(values.shape[0]):
-        total = 0.0
-        for j in range(values.shape[0]):
-            if matrix[i, j] != 0.0:
-                total += matrix[i, j] * values[j]
-        out[i] = total
+def _middle_at(ready: Axes, points: Array[f64, 2], k: int, i: int, shift: f64) -> f64:
+    """Axis `i` of the intermediate world coordinates of pixel `k` of `points`, which `shift` turns
+    1-based; for an axis that is not on the sky the world coordinate itself, which adds the
+    reference value. An element of 0 of the matrix joins nothing, so a NaN stays with the axes it
+    belongs to."""
+    total = 0.0
+    for j in range(ready.crpix.shape[0]):
+        if ready.matrix[i, j] != 0.0:
+            total += ready.matrix[i, j] * (points[k, j] + shift - ready.crpix[j])
+    if ready.lng >= 0 and (i == ready.lng or i == ready.lat):
+        return total
+    return ready.crval[i] + total
+
+
+def _pixel_at(ready: Axes, middle: Array[f64, 2], k: int, i: int, shift: f64) -> f64:
+    """Axis `i` of the pixel of row `k` of the intermediate world coordinates `middle`, counted so
+    that `shift` turns it 1-based."""
+    total = 0.0
+    for j in range(ready.crpix.shape[0]):
+        if ready.inverse[i, j] != 0.0:
+            total += ready.inverse[i, j] * middle[k, j]
+    return total + ready.crpix[i] - shift
 
 
 def _check_shape(points: Array[f64, 2], count: int) -> Raises[None, ValueError]:
@@ -110,44 +127,53 @@ def points_to_world(
     ready: Axes, points: Array[f64, 2], origin: int,
 ) -> Raises[Array[f64, 2], ValueError]:
     """The world coordinates of each row of `points`, a pixel counted from `origin`. Cost: one pass
-    over the points, and the square of the number of axes for each."""
+    over the points, and the square of the number of axes for each, on every core for `MANY_ROWS`
+    or more."""
     count = ready.crpix.shape[0]
     _check_shape(points, count)
-    out: Array[f64, 2] = Array.zeros((points.shape[0], count))
-    offsets: Array[f64, 1] = Array.zeros(count)
-    middle: Array[f64, 1] = Array.zeros(count)
+    rows = points.shape[0]
+    out: Array[f64, 2] = Array.zeros((rows, count))
     shift = 1.0 - float(origin)
-    for k in range(points.shape[0]):
-        for i in range(count):
-            offsets[i] = points[k, i] + shift - ready.crpix[i]
-        _times(ready.matrix, offsets, middle)
-        for i in range(count):
-            out[k, i] = ready.crval[i] + middle[i]
-        if ready.lng >= 0:
-            first, second = min(ready.lng, ready.lat), max(ready.lng, ready.lat)
-            out[k, first], out[k, second] = world_of(ready.sky, middle[first], middle[second])
+    if rows < MANY_ROWS:
+        for k in range(rows):
+            for i in range(count):
+                out[k, i] = _middle_at(ready, points, k, i, shift)
+    else:
+        for k in prange(rows):
+            for i in range(count):
+                out[k, i] = _middle_at(ready, points, k, i, shift)
+    if ready.lng >= 0:
+        first, second = min(ready.lng, ready.lat), max(ready.lng, ready.lat)
+        found = plane_and_sky(ready.sky, out[:, first], out[:, second], True)
+        out[:, first] = found[0]
+        out[:, second] = found[1]
     return out
 
 
 def world_to_points(
     ready: Axes, world: Array[f64, 2], origin: int,
 ) -> Raises[Array[f64, 2], ValueError]:
-    """The pixels, counted from `origin`, of each row of world coordinates `world`."""
+    """The pixels, counted from `origin`, of each row of world coordinates `world`. Cost: as
+    `points_to_world`."""
     count = ready.crpix.shape[0]
     _check_shape(world, count)
-    out: Array[f64, 2] = Array.zeros((world.shape[0], count))
-    offsets: Array[f64, 1] = Array.zeros(count)
-    middle: Array[f64, 1] = Array.zeros(count)
+    rows = world.shape[0]
+    middle = world - ready.crval
+    if ready.lng >= 0:
+        first, second = min(ready.lng, ready.lat), max(ready.lng, ready.lat)
+        found = plane_and_sky(ready.sky, world[:, first], world[:, second], False)
+        middle[:, first] = found[0]
+        middle[:, second] = found[1]
+    out: Array[f64, 2] = Array.zeros((rows, count))
     shift = 1.0 - float(origin)
-    for k in range(world.shape[0]):
-        for i in range(count):
-            middle[i] = world[k, i] - ready.crval[i]
-        if ready.lng >= 0:
-            first, second = min(ready.lng, ready.lat), max(ready.lng, ready.lat)
-            middle[first], middle[second] = plane_of(ready.sky, world[k, first], world[k, second])
-        _times(ready.inverse, middle, offsets)
-        for i in range(count):
-            out[k, i] = offsets[i] + ready.crpix[i] - shift
+    if rows < MANY_ROWS:
+        for k in range(rows):
+            for i in range(count):
+                out[k, i] = _pixel_at(ready, middle, k, i, shift)
+    else:
+        for k in prange(rows):
+            for i in range(count):
+                out[k, i] = _pixel_at(ready, middle, k, i, shift)
     return out
 
 
