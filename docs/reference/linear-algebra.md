@@ -259,11 +259,11 @@ def eigh(a: Array[complex128, 2]) -> Raises[tuple[Array[f64, 1], Array[complex12
 def eigvalsh(a: Array[complex128, 2]) -> Raises[Array[f64, 1], LinAlgError]: ...
 ```
 
-`w, v = eigh(a)` gives the eigenvalues of a symmetric matrix in ascending order and, as the
-columns of `v`, their unit eigenvectors: `a @ v[:, i]` is `w[i] * v[:, i]`. `eigvalsh(a)` gives
-`w` alone. The two give the same `w`, bit for bit. Both read only `a`'s lower triangle, as NumPy does, so a matrix that rounding made
-slightly unsymmetric is still treated as symmetric. Use them for normal modes, the inertia
-tensor, a Hamiltonian, or a covariance matrix's principal axes.
+`w, v = eigh(a)` gives the eigenvalues of a symmetric matrix in ascending order and, as the columns
+of `v`, their unit eigenvectors: `a @ v[:, i]` is `w[i] * v[:, i]`. `eigvalsh(a)` gives `w` alone.
+The two give the same `w` to within rounding. Both read only `a`'s lower triangle, as NumPy does, so
+a matrix that rounding made slightly unsymmetric is still treated as symmetric. Use them for normal
+modes, the inertia tensor, a Hamiltonian, or a covariance matrix's principal axes.
 
 The algorithm reduces `a` to a tridiagonal matrix with Householder reflections, then finds its
 eigenvalues by the implicit QL iteration, EISPACK's `tred2` and `tql2`: about 9n³ multiply-adds,
