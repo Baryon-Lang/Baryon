@@ -65,6 +65,8 @@ a turn that computes for a second leaves the buttons dead for a second.
 | `ui.spin_box(label, value, low, high, step=1.0)` | The number it has now, typed or changed in steps, always from `low` to `high`. For an `int`, give it `int`s and it gives an `int` |
 | `ui.text_field(label, value)` | The text it holds now |
 | `ui.list_box(label, rows, chosen)` | The place of the chosen row now, -1 for none; `rows` is a `list[str]` |
+| `ui.drop_down(label, rows, chosen)` | The same as `list_box` in one line: the rows open under it to choose another |
+| `ui.menu(label, rows)` | The place of the row in the turn in which it was chosen, -1 in every other; a button that opens rows of things to do |
 | `ui.picture(label, picture)` | The `Box` it was drawn in; `picture` is an `Array[u8, 3]`, and `label` says what it shows for a person who cannot see it |
 | `ui.canvas(label, picture, view)` | Nothing; shows a part of a large picture, which the person [scrolls and zooms](#large-pictures) |
 
@@ -82,6 +84,24 @@ if ui.button("Redo"):
 A button counts as pressed when the mouse is let go over it, so a person who pressed the wrong one
 can slide off it.
 
+### Menus
+
+A menu gives a number once, so what it does stands beside it:
+
+```python
+done = ui.menu("Edit", ["Undo", "Redo", "Clear"])
+if done == 0:
+    undo(history)
+elif done == 1:
+    redo(history)
+elif done == 2:
+    clear(picture)
+```
+
+While rows are open, the mouse and the keyboard are theirs: no other control answers, and
+`ui.events` leaves out what was for them. A press beside them only closes them. Rows that do not fit
+below their control open above it where there is more room, and scroll.
+
 ### The keyboard
 
 Tab goes to the next control and Shift+Tab to the one before; a blue line shows which one has the
@@ -90,7 +110,8 @@ hundredth of its range, Home and End to its ends. In a spin box, up and down go 
 typed counts at once: a number outside the range as the nearest one inside, and a text that is no
 number, such as `-`, not at all. In a text field, the arrow keys, Home, End,
 Backspace and Delete do what they do elsewhere. In a list, the arrow keys, Home and End choose a
-row.
+row. They do so in a drop-down list too, and Space or Enter opens its rows and those of a menu; there
+the arrow keys go to a row, Space or Enter chooses it, and Escape closes the rows.
 
 ### Controls with the same label
 
@@ -252,7 +273,7 @@ says "Opened as plain layers."; save such a picture under a new name to keep the
   other character, such as Cyrillic or Chinese, shows as an empty box, though a text field holds it
   correctly.
 - A text field has no selection, copying or pasting yet.
-- No menus, colours of the program's own or controls that scroll apart from lists and
+- No menus inside menus, colours of the program's own or controls that scroll apart from lists and
   canvases yet.
 - A screen reader is not told about the controls yet. What it needs, each control's role, label,
   value, place and whether it has the keyboard, is in `ui.controls` after the controls were named.
