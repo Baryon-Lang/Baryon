@@ -71,8 +71,9 @@ All of these are in [`images`](../reference/images.md).
 | Open | `Image.open("a.png")`: PNG, JPEG, TIFF, GIF, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
 | Export As | `image.save("b.jpg", quality=90)`, by the extension; `Image.save_all` for an animated GIF |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
-| Copy, Paste | `image.crop(box)`, `image.paste(other, place)` |
+| Cut, Copy, Paste | `image.crop(box)`, `image.paste(other, place)`; with layers `editor.cut()`, `editor.copied()` and `editor.paste(cutout)` of an [`Editor`](../reference/image-editing.md#cut-copy-and-paste) |
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
+| Move tool, on a layer | `editor.move_layer((right, down))` of an [`Editor`](../reference/image-editing.md#moving-a-layer) |
 | Undo, Redo | `editor.undo()`, `editor.redo()` of an [`Editor`](../reference/image-editing.md), which holds a picture in layers |
 | Fill with FG Color | `image.rectangle(box, fill="red")`, or `fill(image, "red", selection)` |
 | Fill with Pattern | [`fill(image, tiled(pattern, image.size), selection)`](../reference/image-fills.md) |
@@ -109,7 +110,7 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Transform > Arbitrary Rotation | `image.rotate(angle)` |
 | Transform > Offset | `image.offset(across, down)` |
 | Merge Down, layer modes, opacity | [`with_layer(image, layer, Blend.SCREEN, opacity=0.4)`](../reference/image-filters.md#laying-one-picture-on-another) |
-| Layer mask | `with_layer(..., selection=mask)` |
+| Layer mask | `with_layer(..., selection=mask)`; to paint on one, `editor.add_mask()` of an [`Editor`](../reference/image-editing.md#masks) |
 | Layer groups, several layers | [`merge_layers([Layer(below), Layer(above, opacity=0.5)], size)`](../reference/image-layers.md) |
 | Transparency > Add, Remove Alpha Channel | `image.convert("RGBA")`, `image.convert("RGB")` |
 | Transparency > Color to Alpha | `color_to_alpha(image, "white")` |

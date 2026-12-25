@@ -1,0 +1,74 @@
+import fits
+from math import inf, nan
+
+
+class Wide(Struct):
+    d: f64
+    e: f64
+    b: int
+    i: int
+    u: int
+    k: int
+    l: str
+    s: str
+
+
+class Floats(Struct):
+    e: f64
+    d: f64
+
+
+class Row(Struct):
+    target: str
+    flux: f64
+    counts: i32 | None
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    columns = [
+        fits.Column(name="target", format="A8", array=["M31", "M33", "verylongname"]),
+        fits.Column(name="flux", format="F8.3", unit="Jy", array=[1.5, -0.25, 33.33333]),
+        fits.Column(name="counts", format="I6", null=-2, disp="I6", array=[1, -2, 333]),
+    ]
+    table = fits.TableHDU.from_columns(columns, name="catalog")
+    print(table.columns)
+    held: DataFrame[Row] = table.data
+    print(held)
+    fits.HDUList([fits.PrimaryHDU(), table]).writeto("ascii.fits", overwrite=True)
+    with fits.open("ascii.fits") as hdul:
+        print(hdul["CATALOG"].columns.formats, hdul[1].columns["flux"].start)
+        rows: DataFrame[Row] = hdul[1].data
+        print(rows)
+    numbers = Array([1.5, -0.25, 1e10, nan, inf, 1.23456789012345678e-120])
+    wide = fits.TableHDU.from_columns([
+        fits.Column(name="e", format="E15.7", array=numbers),
+        fits.Column(name="d", format="D25.17", array=numbers),
+        fits.Column(name="f", format="F20.2", start=45, array=numbers[:1]),
+        fits.Column(name="t", format="A3", start=70, array=["a"]),
+    ])
+    wide.writeto("wide.fits", overwrite=True)
+    large = Array([7, 9223372036854775807]).astype(u64) * u64(2)
+    binary = fits.BinTableHDU.from_columns([
+        fits.Column(name="d", format="D", array=[1.5, 2.0]),
+        fits.Column(name="e", format="E", array=[0.1, 2.0]),
+        fits.Column(name="b", format="B", array=[7, 255]),
+        fits.Column(name="i", format="I", array=[7, -32768]),
+        fits.Column(name="u", format="J", bzero=2147483648.0, array=[7, 4294967295]),
+        fits.Column(name="k", format="K", array=[7, -9223372036854775807]),
+        fits.Column(name="l", format="L", array=[True, False]),
+        fits.Column(name="v", format="K", bzero=2.0**63, array=large),
+        fits.Column(name="s", format="5A", array=["xy", "z"]),
+    ])
+    binary.writeto("binary.fits", overwrite=True)
+    with fits.open("binary.fits") as hdul:
+        copied = fits.TableHDU.from_columns(hdul[1].columns)
+        copied.writeto("copied.fits", overwrite=True)
+        print(copied.columns)
+    with fits.open("copied.fits") as hdul:
+        whole: DataFrame[Wide] = hdul[1].data
+        print(whole)
+    with fits.open("wide.fits") as hdul:
+        floats: DataFrame[Floats] = hdul[1].data
+        print(floats)
+    back = fits.BinTableHDU.from_columns(columns, name="catalog")
+    back.writeto("back.fits", overwrite=True)

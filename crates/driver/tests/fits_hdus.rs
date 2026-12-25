@@ -412,3 +412,23 @@ error: a property cannot be assigned
    = note: assign `ccd.meta`, which it copies"#
     );
 }
+
+/// An ASCII table is made of columns, not of a frame.
+#[test]
+fn an_ascii_table_is_made_of_columns() {
+    let program = r"
+import fits
+
+def main():
+    print(fits.TableHDU([1.0]))
+";
+    assert_eq!(
+        check_one(program),
+        r"error: `fits.TableHDU` is made of columns
+ --> main.byn:4:11
+  |
+4 |     print(fits.TableHDU([1.0]))
+  |           ^^^^^^^^^^^^^^^^^^^^ not made this way
+  = note: write `fits.TableHDU.from_columns(columns)`, of a list of `fits.Column`s or of `hdu.columns`"
+    );
+}

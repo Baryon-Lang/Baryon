@@ -132,7 +132,7 @@ impl<'db> Function<'_, '_, 'db> {
         &mut self,
         value: &str,
         ty: Type<'db>,
-        names: &ClassNames,
+        names: &ClassNames<'db>,
     ) -> Result<(), Unsupported> {
         let place = |field: &str| names.members.iter().position(|name| name == field);
         let (Some(errno), Some(filename)) = (place("errno"), place("filename")) else {

@@ -15,6 +15,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_points import at_grid_2d, at_points_2d
 from astrobaryon_models_text import text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -89,14 +90,13 @@ class Moffat2D(Struct, Fittable2DModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The profile at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _moffat(
-                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
-                    self.gamma.value, self.alpha.value,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _moffat,
+            (
+                self.amplitude.value, self.x_0.value, self.y_0.value, self.gamma.value,
+                self.alpha.value,
+            ),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64,
@@ -104,10 +104,7 @@ class Moffat2D(Struct, Fittable2DModel):
     ) -> Array[f64, 1]:
         """The profile of the parameters given, not the model's, at each point, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _moffat(x[k], y[k], amplitude, x_0, y_0, gamma, alpha)
-        return out
+        return at_points_2d(x, y, _moffat, (amplitude, x_0, y_0, gamma, alpha))
 
     def fit_deriv(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64,
