@@ -871,6 +871,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "stats_ks",
     "stats_lines",
     "stats_lognorm",
+    "stats_means",
+    "stats_missing",
     "stats_nan",
     "stats_norm",
     "stats_normality",

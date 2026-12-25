@@ -216,8 +216,9 @@ error: `x` and `ddof` of `f` are passed by name only
 }
 
 /// `SciPy`, ccdproc and Python have an argument that these ten library functions leave out, so the
-/// ones after it are by name only (decision 0123). All ten calls were accepted and set another
-/// argument than the original's: `sem(a, 0)` is along axis 0 in `SciPy` and set `ddof` here.
+/// ones after it are by name only (decision 0123). The calls of the last eight were accepted and
+/// set another argument than the original's; `sem` and `describe`, which were the first two, have
+/// their `axis` now, and `trim_mean` and `linregress` stand for them.
 #[test]
 fn library_functions_take_what_follows_a_left_out_argument_by_name() {
     let program = r#"
@@ -235,7 +236,7 @@ def area(x: f64) -> f64:
 
 
 def spectrum(a: Array[f64, 1], z: Array[complex128, 2]) -> Raises[None, OSError]:
-    print(stats.sem(a, 0), stats.describe(a, (0), False).variance)
+    print(stats.trim_mean(a, 0.1, 0, "omit"), stats.linregress(a, a, "less", (0), "omit").slope)
     print(cumulative_trapezoid(a, None, 1.0, 0.0))
     print(signal.istft(z, 1.0, "hann", None, None, None, False)[1])
     print(lzma.compress(Array.zeros(9, u8), 1))
@@ -256,19 +257,19 @@ def rays(frame: Array[f64, 2]) -> Raises[None, IntegrationError | ValueError]:
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `ddof` of `stats.sem` is passed by name only
-  --> main.byn:15:24
+        r#"error: `nan_policy` of `stats.trim_mean` is passed by name only
+  --> main.byn:15:38
    |
-15 |     print(stats.sem(a, 0), stats.describe(a, (0), False).variance)
-   |                        ^ passed by position
-   = note: `ddof` stands after `*` in the definition: if you mean it, write `stats.sem(a, ddof=0)`
+15 |     print(stats.trim_mean(a, 0.1, 0, "omit"), stats.linregress(a, a, "less", (0), "omit").slope)
+   |                                      ^^^^^^ passed by position
+   = note: `nan_policy` stands after `*` in the definition: if you mean it, write `stats.trim_mean(a, 0.1, 0, nan_policy="omit")`
 
-error: `ddof` and `bias` of `stats.describe` are passed by name only
-  --> main.byn:15:47
+error: `axis` and `nan_policy` of `stats.linregress` are passed by name only
+  --> main.byn:15:79
    |
-15 |     print(stats.sem(a, 0), stats.describe(a, (0), False).variance)
-   |                                               ^ passed by position
-   = note: `ddof` and `bias` stand after `*` in the definition: if you mean them, write `stats.describe(a, ddof=(0), bias=False)`
+15 |     print(stats.trim_mean(a, 0.1, 0, "omit"), stats.linregress(a, a, "less", (0), "omit").slope)
+   |                                                                               ^ passed by position
+   = note: `axis` and `nan_policy` stand after `*` in the definition: if you mean them, write `stats.linregress(a, a, "less", axis=(0), nan_policy="omit")`
 
 error: `initial` of `cumulative_trapezoid` is passed by name only
   --> main.byn:16:46
@@ -363,7 +364,7 @@ def filters(image: Array[f64, 2], near: Array[bool, 2]) -> Raises[None, RuntimeE
 
 
 def lines(a: Array[f64, 1]) -> Raises[None, LinAlgError | RuntimeError]:
-    print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
+    print(stats.gmean(a, 0, a), stats.wilcoxon(a, "pratt").pvalue)
     print(signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", "median")[1])
     print(newton(cube, 1.0, ()))
     print(Array.polyfit(a, a, 1, 0.1, a))
@@ -407,18 +408,18 @@ error: no overload of `zoom` takes these arguments
    |           ^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `order` stands after `*` in the definition: if you mean it, write `zoom(image, 2.0, order=1)`
 
-error: `fisher` of `stats.kurtosis` is passed by name only
+error: `weights` of `stats.gmean` is passed by name only
   --> main.byn:23:29
    |
-23 |     print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
-   |                             ^^^^^ passed by position
-   = note: `fisher` stands after `*` in the definition: if you mean it, write `stats.kurtosis(a, fisher=False)`
+23 |     print(stats.gmean(a, 0, a), stats.wilcoxon(a, "pratt").pvalue)
+   |                             ^ passed by position
+   = note: `weights` stands after `*` in the definition: if you mean it, write `stats.gmean(a, 0, weights=a)`
 
 error: no overload of `stats.wilcoxon` takes these arguments
-  --> main.byn:23:37
+  --> main.byn:23:33
    |
-23 |     print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
-   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+23 |     print(stats.gmean(a, 0, a), stats.wilcoxon(a, "pratt").pvalue)
+   |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `zero_method` stands after `*` in the definition: if you mean it, write `stats.wilcoxon(a, zero_method="pratt")`
 
 error: no overload of `signal.welch` takes these arguments
@@ -458,7 +459,7 @@ error: no overload of `ModeEstimatorBackground` takes these arguments
     );
 }
 
-/// `SciPy`'s own order has an argument that the library leaves out: `sem(a, axis, ddof)` and
+/// `SciPy`'s own order has an argument that the library leaves out: `shapiro(x, axis, nan_policy, keepdims)` and
 /// `map_coordinates(input, coordinates, output, order)`. No value can be matched with its name
 /// then, so the note lists the names; it was a list of every definition, or missing.
 #[test]
@@ -478,19 +479,19 @@ def none(*, x: f64) -> f64:
 
 
 def look(a: Array[f64, 1], image: Array[f64, 2]) -> Raises[None, RuntimeError]:
-    print(stats.sem(a, 0, 1))
+    print(stats.shapiro(a, 0, "omit", True))
     print(ndimage.map_coordinates(image, image, None, 3))
     print(signal.sosfiltfilt(image, a, -1, "odd", 3))
     print(one(1.0, 2.0, 3.0), none(1.0, 2.0))
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `stats.sem` takes 2 arguments, found 3
+        r#"error: `stats.shapiro` takes 3 arguments, found 4
   --> main.byn:15:11
    |
-15 |     print(stats.sem(a, 0, 1))
-   |           ^^^^^^^^^^^^^^^^^^ too many arguments
-   = note: it takes one value by position, and any other by name: `ddof=`
+15 |     print(stats.shapiro(a, 0, "omit", True))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ too many arguments
+   = note: it takes one value by position, and any other by name: `axis=` and `nan_policy=`
 
 error: no overload of `ndimage.map_coordinates` takes these arguments
   --> main.byn:16:11

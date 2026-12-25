@@ -25,6 +25,7 @@ from stats_kde import gaussian_kde as gaussian_kde
 from stats_ks import ks_1samp as ks_1samp, ks_2samp as ks_2samp, kstest as kstest
 from stats_lines import stack_medians
 from stats_lognorm import lognorm as lognorm
+from stats_means import gmean as gmean, hmean as hmean
 from stats_nan import nanmax as nanmax, nanmean as nanmean, nanmedian as nanmedian
 from stats_nan import nanmin as nanmin, nanpercentile as nanpercentile, nanstd as nanstd
 from stats_nan import nansum as nansum
@@ -38,7 +39,7 @@ from stats_resampling import ResamplingResult as ResamplingResult
 from stats_resampling import monte_carlo_test as monte_carlo_test
 from stats_resampling import permutation_test as permutation_test
 from stats_select import quantile_of, unmoved_median, unmoved_quantile
-from stats_shape import describe as describe, gmean as gmean, hmean as hmean, iqr as iqr
+from stats_shape import describe as describe, iqr as iqr
 from stats_shape import kurtosis as kurtosis, mode as mode, moment as moment, sem as sem
 from stats_shape import skew as skew, trim_mean as trim_mean, zscore as zscore
 from stats_t import t as t
