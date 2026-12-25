@@ -15,8 +15,10 @@ from linalg_cuppen import symmetric_eigen
 from linalg_factor import cholesky
 from linalg_tridiagonal import diagonalize, tridiagonalize
 
-# The most rows of a matrix whose eigenvalues are found by iteration.
+# The most rows of a matrix whose eigenvalues and eigenvectors are found by iteration.
 SMALL: Final = 96
+# The same where the eigenvalues alone are asked for: iteration takes less time up to about here.
+VALUES: Final = 800
 
 
 def eigh[T: Float](a: Array[T, 2]) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
@@ -62,16 +64,16 @@ def eigh(
 
 def eigvalsh[T: Float](a: Array[T, 2]) -> Raises[Array[T, 1], LinAlgError]:
     """The eigenvalues of a symmetric matrix `a` in ascending order, as `numpy.linalg.eigvalsh`:
-    the `w` of `eigh(a)`, bit for bit. It leaves out the eigenvectors, whose work is most of
-    `eigh`'s: about 4n³/3 multiply-adds.
+    the `w` of `eigh(a)`, bit for bit up to `SMALL` rows and to within rounding past them. It leaves
+    out the eigenvectors, whose work is most of `eigh`'s: about 4n³/3 multiply-adds.
     """
     w, _ = _eigen(a, False)
     return w
 
 
 def eigvalsh(a: Array[f64, 2], b: Array[f64, 2]) -> Raises[Array[f64, 1], LinAlgError]:
-    """The eigenvalues of `eigh(a, b)` in ascending order, bit for bit, without the vectors, as
-    `scipy.linalg.eigvalsh(a, b)`.
+    """The eigenvalues of `eigh(a, b)` in ascending order, without the vectors, as
+    `scipy.linalg.eigvalsh(a, b)`: bit for bit up to `SMALL` rows, to within rounding past them.
     """
     w, _ = _generalized(a, b, False)
     return w
@@ -130,7 +132,7 @@ def _eigen[T: Float](
                 v[i, j] = times_power_of_two(v[i, j], -power)
     d = Array.zeros(n, T)
     e = Array.zeros(n, T)
-    if n > SMALL:
+    if n > (SMALL if vectors else VALUES):
         falling, columns = symmetric_eigen(v, vectors)
         for i in range(n):
             d[i] = times_power_of_two(falling[n - 1 - i], power)

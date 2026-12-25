@@ -82,11 +82,12 @@ def check_eigh[T: Float](a: Array[T, 2], epsilon: T) -> Raises[bool, LinAlgError
     limit = epsilon * T(40 + n)
     w, v = eigh(a)
     alone = eigvalsh(a)
+    size = max(abs(w[0]), abs(w[n - 1]))
     fine = True
     for k in range(n):
-        fine = fine and w[k] == alone[k] and (k == 0 or w[k] >= w[k - 1])
+        fine = fine and abs(w[k] - alone[k]) <= limit * size
+        fine = fine and (k == 0 or w[k] >= w[k - 1] and alone[k] >= alone[k - 1])
     fine = fine and abs(v.T @ v - unit(n, limit / limit)).max() <= limit
-    size = max(abs(w[0]), abs(w[n - 1]))
     return fine and abs((v * w) @ v.T - a).max() <= limit * size
 
 
@@ -115,6 +116,15 @@ def main() -> Raises[None, LinAlgError]:
             if not check_eigh(b.astype(f32), f32(1.1920929e-07)):
                 print("eigh f32", kind, n)
                 wrong += 1
+    # So many rows that the eigenvalues alone are found by dividing too.
+    large = Array.zeros((810, 810))
+    for i in range(810):
+        for j in range(i + 1):
+            large[i, j] = generator.uniform() - 0.5
+            large[j, i] = large[i, j]
+    if not check_eigh(large, 2.220446049250313e-16):
+        print("eigh", 810)
+        wrong += 1
     print(wrong)
 "#;
     prints("linalg-divided", program, "0\n")
