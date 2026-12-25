@@ -702,7 +702,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `from astropy.wcs import WCS` | `from astrobaryon.wcs import WCS` | None |
 | `WCS(header)`, `WCS(header, naxis=2)`, `WCS(naxis=2)` | The same | `pixel_shape` is None for more, and `naxis=2` gives the two axes' where AstroPy gives every axis's |
 | `w.celestial`, `w.sub([1, 2])`, `w.sub(2)` | The same | No `WCSSUB_` flags; `celestial` without celestial axes raises `ValueError`, where AstroPy gives a system of no axes |
-| `w.dropaxis(2)`, `w.swapaxes(0, 1)`, `w.reorient_celestial_first()` | The same | An axis there is not raises `ValueError`, not `IndexError`; without an axis to put first, `ValueError` where AstroPy gives a system of no axes |
+| `w.dropaxis(2)`, `w.swapaxes(0, 1)`, `w.reorient_celestial_first()` | The same | An axis there is not raises `ValueError`, not `IndexError`; so do dropping the only axis and having none to put first, where AstroPy gives a system of no axes |
 | `w.world_to_array_index(c)`, `w.array_index_to_world(i, j)` and the `_values` | The same | The indices are `int`, or arrays of them; one, two or three axes |
 | `w.has_spectral`, `w.is_spectral` | The same | AstroPy says False until it has set the system up, as `has_celestial` or a mapped point does |
 | `w.spectral` | The same | Without a spectral axis it raises `ValueError`, where AstroPy gives a system of no axes |

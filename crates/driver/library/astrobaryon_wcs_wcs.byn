@@ -268,9 +268,11 @@ class WCS(Struct):
 
     def dropaxis(self, dropax: int) -> Raises[WCS, ValueError]:
         """The system without the axis `dropax`, counted from 0 in the order of FITS, as AstroPy's
-        `dropaxis`; -1 is the last. Raises `ValueError` as `sub`, and for an axis there is not,
-        where AstroPy raises `IndexError`."""
+        `dropaxis`; -1 is the last. Raises `ValueError` as `sub`, for the only axis of a system,
+        and for an axis there is not, where AstroPy raises `IndexError`."""
         dropped = self._axis(dropax)
+        if self.naxis == 1:
+            raise ValueError("the only axis of a system cannot be dropped")
         return self.sub([i + 1 for i in range(self.naxis) if i != dropped])
 
     def swapaxes(self, ax0: int, ax1: int) -> Raises[WCS, ValueError]:

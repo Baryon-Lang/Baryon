@@ -59,6 +59,10 @@ def main() -> Raises[None, ValueError]:
         print(w.swapaxes(0, 5).naxis)
     except ValueError as e:
         print(e)
+    try:
+        print(WCS(naxis=1).dropaxis(0).naxis)
+    except ValueError as e:
+        print(e)
     print(w.world_to_array_index_values(180.0, 0.0))
     rows, columns = w.world_to_array_index_values(Array([0.0, 180.0]), Array([0.0, 0.0]))
     print(rows, columns)
@@ -75,6 +79,7 @@ fn axes_that_are_not_there_say_so() -> io::Result<()> {
          axis -3 is out of range for a system of 2 axes\n\
          Unmatched celestial axes.\n\
          axis 5 is out of range for a system of 2 axes\n\
+         the only axis of a system cannot be dropped\n\
          (-9223372036854775808, -9223372036854775808)\n\
          [                  -1 -9223372036854775808] [                  -1 -9223372036854775808]\n",
     )
