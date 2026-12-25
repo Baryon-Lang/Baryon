@@ -5,6 +5,15 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- **The example photo editor keeps its layers**: a name that ends in `.xcf` saves them, for the
+  editor and for GIMP, and Open reads such a file. Each layer has an opacity and one of 33 blend
+  modes, layers can be deleted, raised and lowered, and every step can be undone and made again
+  ([reference](docs/reference/gui.md#a-small-photo-editor), roadmap 4.6.10.5).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
@@ -2659,10 +2668,6 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   letters of Europe's Latin alphabets ([reference](docs/reference/gui.md#large-pictures), roadmap
   4.6.10.2). The example [`photo_editor.byn`](docs/examples/photo_editor.byn) uses them all, with
   layers and undo.
-- **The example photo editor keeps its layers**: a name that ends in `.xcf` saves them, for the
-  editor and for GIMP, and Open reads such a file. Each layer has an opacity and one of 33 blend
-  modes, layers can be deleted, raised and lowered, and every step can be undone and made again
-  ([reference](docs/reference/gui.md#a-small-photo-editor), roadmap 4.6.10.5).
 
 ### Faster loops
 
