@@ -463,6 +463,9 @@ each may carry new features as well as fixes.
   `swapaxes`, `reorient_celestial_first` ([World coordinate
   systems](docs/reference/astrobaryon-wcs.md#array-indices-and-the-order-of-the-axes), roadmap
   4.2.18.70).
+- The measures of `spatial.distance`, `cdist` and `pdist` take SciPy's weights `w=`, and
+  `correlation` takes `centered=`
+  ([reference](docs/reference/spatial-triangles.md#distances), roadmap 3.22.12).
 
 ## 1.0.0: programs that keep building
 
