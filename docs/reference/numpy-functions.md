@@ -1,9 +1,10 @@
 # NumPy's functions of arrays
 
 The functions a script in physics or data analysis reaches for beside arithmetic, under NumPy's
-names and with its results (roadmap 1.14.47, 1.14.63 and 1.14.64). `np.roll(a, 1)` is `Array.roll(a, 1)`, as every NumPy
-function on [arrays](arrays.md) is called through `Array`. Each gives a new array, and costs one
-pass over it, unless the table says otherwise. `T` is any type of number, `complex128` included.
+names and with its results (roadmap 1.14.47 and 1.14.63 to 1.14.65). `np.roll(a, 1)` is
+`Array.roll(a, 1)`, as every NumPy function on [arrays](arrays.md) is called through `Array`. Each
+gives a new array, and costs one pass over it, unless the table says otherwise. `T` is any type of
+number, `complex128` included.
 
 | Call | Result |
 | --- | --- |
@@ -33,6 +34,14 @@ pass over it, unless the table says otherwise. `T` is any type of number, `compl
 | `Array.digitize(x, bins, right=True)` | The bin each number of `x` falls in: `i` where `bins[i - 1] <= x < bins[i]`, or with `right` where `bins[i - 1] < x <= bins[i]` |
 | `Array.convolve(a, v, mode)` | The sums of `a[i] * v[k - i]`: all of them, `"full"`, or `"same"` or `"valid"` |
 | `Array.correlate(a, v, mode)` | The sums of `a[k + i] * v[i]`, with the conjugate of a complex `v`: `"valid"`, or `"same"` or `"full"` |
+| `Array.append(a, values)`, `Array.insert(a, i, values)` | A line with `values`, a number or a line, after its last element or before its element `i` |
+| `Array.delete(a, i)`, `Array.delete(m, i, axis=k)` | A line without its element `i`, or a matrix without its row or its column `i`; an array for `i` leaves out several |
+| `Array.count_nonzero(a)`, `Array.count_nonzero(m, axis=k)` | How many elements are not zero, or not `False`: in all, or in each column or row |
+| `Array.flatnonzero(a)`, `Array.argwhere(a)` | Where they are: positions in one line, or a row with the position of each |
+| `Array.array_equal(a, b, equal_nan=True)` | Whether two arrays have one shape and equal elements; with `equal_nan` a NaN equals a NaN |
+| `Array.cross(a, b)` | The vector product of two vectors of three elements, or of each pair of rows of two matrices |
+| `Array.geomspace(start, stop, num, endpoint=True)` | `num` numbers from `start` to `stop`, each the same multiple of the one before |
+| `Array.unwrap(p, discont, axis=k, period=2 * pi)` | Angles without jumps: whole turns are added until no step is longer than half a turn |
 | `Array.roots(p)` | Where the polynomial `p`, highest power first, is 0 |
 | `Array.polyder(p, m)`, `Array.polyint(p, m, k)` | The coefficients of the `m`-th derivative of `p`, or of its integral with `k` as the constant |
 | `Array.polyadd(p, q)`, `Array.polysub(p, q)`, `Array.polymul(p, q)` | The coefficients of the sum, the difference and the product of two polynomials |
@@ -158,6 +167,42 @@ def main() -> None:
 [1.5 1.5 1.5 2.5]
 ```
 
+## An example: a phase that runs on
+
+A measured phase lies between -pi and pi, so it jumps by a turn while the wave goes on steadily.
+`unwrap` takes the jumps out, and the slope of what is left is the frequency. The torque of a force
+is a cross product, and `argwhere` lists the hot pixels of an image.
+
+```python
+from math import cos, pi, sin
+
+
+def main() -> None:
+    t = Array.linspace(0.0, 1.0, 9)
+    turns = 2.0 * pi * 3.2 * t
+    wave = cos(turns) + 1j * sin(turns)
+    phase = Array.angle(wave)
+    print((phase / pi).round(2))
+    print((Array.unwrap(phase) / pi).round(2))
+    print((Array.gradient(Array.unwrap(phase), t) / (2.0 * pi)).round(6))
+
+    arm, force = Array([0.0, 2.0, 0.0]), Array([10.0, 0.0, 5.0])
+    print(Array.cross(arm, force))
+    image = Array([[1, 9, 2], [8, 1, 1]])
+    print(Array.argwhere(image > 5), Array.count_nonzero(image > 5, axis=0))
+    print(Array.insert(Array.geomspace(1.0, 100.0, 3), 0, 0.0))
+```
+
+```text
+[ 0.   0.8 -0.4  0.4 -0.8 -0.   0.8 -0.4  0.4]
+[0.  0.8 1.6 2.4 3.2 4.  4.8 5.6 6.4]
+[3.2 3.2 3.2 3.2 3.2 3.2 3.2 3.2 3.2]
+[ 10.   0. -20.]
+[[0 1]
+ [1 0]] [1 1 0]
+[  0.   1.  10. 100.]
+```
+
 ## What differs from NumPy
 
 - `Array.roots` always gives complex numbers, since a type is known before the program runs; NumPy
@@ -176,11 +221,19 @@ def main() -> None:
   `bincount`, is a mistake in the program: it panics with NumPy's message.
 - What is given to `maximum`, `minimum`, `fmax`, `fmin`, `isin`, a function of sets, `digitize`,
   `convolve` or `correlate` holds one type of number, where NumPy converts: write
-  `Array.maximum(counts.astype(f64), 2.5)` ([`astype`](array-ranges.md#converting-elements)). `isin` takes a
-  number, a line or a matrix and looks in a line; `return_indices` of `intersect1d` is not built.
+  `Array.maximum(counts.astype(f64), 2.5)`
+  ([`astype`](array-ranges.md#converting-elements)). `isin` takes a number, a line or a matrix and
+  looks in a line; `return_indices` of `intersect1d` is not built.
 - The last bits of a float sum of `convolve` or `correlate` can differ from NumPy's, which depend on
   the machine.
 - The counts of `repeat` are an array, `Array([3, 1])`, and not a list. `k` of `polyint` is one
   number for every constant.
+- `append` and `insert` take a line of numbers or `bool`s and not of text, and `insert` one place.
+  Each call copies the array, as in NumPy, so a loop that adds one element at a time fills a `list`
+  and makes the array at the end: `Array(readings)`. `Array.concatenate` joins matrices.
+- `count_nonzero`, `flatnonzero`, `argwhere` and `array_equal` take one or two dimensions, `unwrap`
+  `f64` of one or two, and `cross` vectors of three elements, two lines or two matrices.
+  `array_equal` of a line and a matrix is a compile error, where NumPy gives `False`.
+- `geomspace` takes two ends on one side of zero, and no complex ones.
 - Not built yet: `prepend` and `append` of `diff`, `roll` along three axes at once, `repeat`, `tile`
   and `pad` of three dimensions, and the modes of `pad` that work out a border, such as `"mean"`.
