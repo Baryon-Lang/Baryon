@@ -242,7 +242,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 `photo` stays sharp and `edited` is made from it each time, so moving the slider back takes the blur
 away again.
 
-[`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, for
+[`photo_editor`](../examples/photo_editor/main.byn) among the example programs is a larger one, for
 pictures in layers. What it does to a picture is [`images.editing`](image-editing.md), and the program
 is the window around it:
 
@@ -256,11 +256,12 @@ is the window around it:
 | The colours | A click chooses one. The square beside them shows the one chosen |
 | The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a box or an ellipse by dragging from corner to corner, pick the colour under the mouse, select what looks like it and hangs together with it, pull the chosen layer about, or write. What is pulled over the edge is cut off, and comes back with another pull unless the picture was changed between |
 | Edit: Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
-| Edit: Invert selection, Soften selection | Select all that was not selected, or make the edge of the selection soft, more with a higher Filter strength |
+| Edit: Invert selection, Soften selection | Select all that was not selected, or make the edge of the selection soft, as wide as Soften says |
 | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down, Half size, Double size | Change the whole picture, every layer of it |
 | Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
-| Filter | Eleven filters for the chosen layer: Blur, Sharpen, Remove specks, Brighten, Darken, More contrast, More color, Grey, Negative, Edges and Tiles |
-| The Filter slider | How strong the next filter is, in percent. Grey and Negative have no strength |
+| Filter | Twelve filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges and Tiles. Negative and Grey act at once; the others show their settings |
+| A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes |
+| Soften | How wide Soften selection makes the edge, in pixels of the picture |
 | Show this layer, Opacity, Blending | Whether and how strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below |
 
 Once a part of the picture is selected, a dashed line runs around it, and the brush, the eraser, Fill,

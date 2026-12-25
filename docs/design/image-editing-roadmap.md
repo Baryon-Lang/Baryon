@@ -101,7 +101,7 @@ default (the chief designer, 2026-12-09, card 147; row 4.8.27).
 
 ## From the example editor to everyday use
 
-The example [`photo_editor.byn`](../examples/photo_editor.byn) and
+The example [`photo_editor`](../examples/photo_editor/main.byn) and
 [`images.editing`](../reference/image-editing.md) under it already open, paint, select, filter,
 layer, move, write, crop, scale, undo and save. This list is what still stands between them and the
 everyday work people do in GIMP. The order is a judgement, from GIMP's own tutorials and menus and

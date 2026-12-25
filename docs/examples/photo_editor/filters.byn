@@ -1,0 +1,299 @@
+"""The Filter menu of the photo editor: what each filter does, the settings it takes, and the panel
+in which a person tries them on the picture before keeping one.
+
+A `Trial` holds the layer as it was and the settings so far. Whenever one changes, `made` gives the
+layer anew from the old one, so no change is laid on another.
+"""
+
+import gui
+import math
+from images import Image
+from images.filters import (
+    Edge, brightness_contrast, color_balance, curves, desaturate, edge, gaussian_blur,
+    hue_saturation, invert, levels, median_blur, pixelize, unsharp_mask,
+)
+
+
+class Filter(Enum):
+    """What the Filter menu does to the chosen layer, in its order."""
+
+    LEVELS = 0
+    CURVES = 1
+    BRIGHTNESS_AND_CONTRAST = 2
+    HUE_AND_SATURATION = 3
+    COLOUR_BALANCE = 4
+    BLUR = 5
+    SHARPEN = 6
+    REMOVE_SPECKS = 7
+    NEGATIVE = 8
+    GREY = 9
+    EDGES = 10
+    TILES = 11
+
+
+class Setting(Struct):
+    """A number that a person sets with a slider."""
+
+    label: str  # beside the slider
+    low: f64  # the least it can be
+    high: f64  # the most
+    start: f64  # what changes nothing, or a good first try
+
+
+def settings_of(filter: Filter) -> list[Setting]:
+    """The settings of `filter`, in the order of the panel, none for one that has no choice."""
+    match filter:
+        case Filter.LEVELS:
+            return [
+                Setting("Black", 0.0, 100.0, 0.0), Setting("Middle", -100.0, 100.0, 0.0),
+                Setting("White", 0.0, 100.0, 100.0),
+            ]
+        case Filter.BRIGHTNESS_AND_CONTRAST:
+            return [
+                Setting("Brightness", -100.0, 100.0, 0.0), Setting("Contrast", -100.0, 100.0, 0.0),
+            ]
+        case Filter.HUE_AND_SATURATION:
+            return [
+                Setting("Hue", -180.0, 180.0, 0.0), Setting("Colour", -100.0, 100.0, 0.0),
+                Setting("Light", -100.0, 100.0, 0.0),
+            ]
+        case Filter.COLOUR_BALANCE:
+            return [
+                Setting("Red", -100.0, 100.0, 0.0), Setting("Green", -100.0, 100.0, 0.0),
+                Setting("Blue", -100.0, 100.0, 0.0),
+            ]
+        case Filter.BLUR:
+            return [Setting("Radius", 0.0, 60.0, 4.0)]
+        case Filter.SHARPEN:
+            return [Setting("Radius", 0.5, 20.0, 3.0), Setting("Amount", 0.0, 3.0, 0.6)]
+        case Filter.REMOVE_SPECKS:
+            return [Setting("Radius", 1.0, 10.0, 2.0)]
+        case Filter.EDGES:
+            return [Setting("Amount", 0.0, 4.0, 1.0)]
+        case Filter.TILES:
+            return [Setting("Side", 2.0, 100.0, 16.0)]
+        case _:
+            return []
+
+
+def parts_of(filter: Filter) -> list[str]:
+    """The parts of the picture that `filter` has settings of their own for, none for one that
+    treats the whole picture alike."""
+    if filter == Filter.LEVELS or filter == Filter.CURVES:
+        return ["All colours", "Red", "Green", "Blue"]
+    if filter == Filter.COLOUR_BALANCE:
+        return ["Dark parts", "Middle", "Light parts"]
+    return []
+
+
+def channel_of(part: int) -> str | None:
+    """The channel that a `part` of Levels and Curves changes, `None` for all colours."""
+    if part == 0:
+        return None
+    return "R" if part == 1 else "G" if part == 2 else "B"
+
+
+class Trial(Struct):
+    """A filter that a person tries on a layer, with its settings so far."""
+
+    before: Image  # the layer as it was, in mode "RGBA"
+    counts: list[int]  # how many of its pixels have each value: 256 numbers a channel
+    values: list[f64]  # the settings, those of the first part first
+    points: list[list[tuple[f64, f64]]]  # for Curves, the points of each part's curve
+    part: int  # which part the panel shows
+    pulled: int  # the point of the curve that the mouse holds, -1 for none
+    filter: Filter
+    is_shown: bool  # whether the picture shows what the filter does
+
+    def begin(filter: Filter, layer: Image) -> Raises[Trial, ValueError]:
+        """The first try of `filter` on `layer`, in mode "RGBA"."""
+        values: list[f64] = []
+        points: list[list[tuple[f64, f64]]] = []
+        for _ in range(max(len(parts_of(filter)), 1)):
+            for setting in settings_of(filter):
+                values.append(setting.start)
+            points.append([(0.0, 0.0), (1.0, 1.0)])
+        # Only what can be seen counts.
+        counts = layer.histogram(mask=layer.getchannel("A"))
+        return Trial(layer.copy(), counts, values, points, 0, -1, filter, True)
+
+    def made(self) -> Raises[Image, RuntimeError | ValueError]:
+        """The layer after the filter with the settings as they are."""
+        image = self.before.copy()
+        if not self.is_shown:
+            return image
+        v = self.values.copy()
+        match self.filter:
+            case Filter.LEVELS:
+                # Each colour by itself first, and then all of them.
+                for part in [1, 2, 3, 0]:
+                    black, middle, white = v[3 * part], v[3 * part + 1], v[3 * part + 2]
+                    if black != 0.0 or middle != 0.0 or white != 100.0:
+                        low, high = 0.01 * black, 0.01 * white
+                        if low == high:  # a hard step, with no shade between black and white
+                            low = max(high - 0.001, 0.0)
+                            high = low + 0.001
+                        gamma = 5.0 ** (0.01 * middle)
+                        image = levels(image, low, high, gamma, channel=channel_of(part))
+            case Filter.CURVES:
+                for part in [1, 2, 3, 0]:
+                    if self.points[part] != [(0.0, 0.0), (1.0, 1.0)]:
+                        image = curves(image, self.points[part], channel_of(part))
+            case Filter.BRIGHTNESS_AND_CONTRAST:
+                return brightness_contrast(image, 0.01 * v[0], 0.01 * v[1])
+            case Filter.HUE_AND_SATURATION:
+                return hue_saturation(image, v[0], 0.01 * v[1], 0.01 * v[2])
+            case Filter.COLOUR_BALANCE:
+                parts = [(0.01 * v[k], 0.01 * v[k + 1], 0.01 * v[k + 2]) for k in [0, 3, 6]]
+                return color_balance(image, parts[0], parts[1], parts[2])
+            case Filter.BLUR:
+                return gaussian_blur(image, v[0])
+            case Filter.SHARPEN:
+                return unsharp_mask(image, v[0], v[1])
+            case Filter.REMOVE_SPECKS:
+                return median_blur(image, round(v[0]))
+            case Filter.NEGATIVE:
+                return invert(image)
+            case Filter.GREY:
+                return desaturate(image)
+            case Filter.EDGES:
+                return edge(image, Edge.SOBEL, v[0])
+            case Filter.TILES:
+                return pixelize(image, (round(v[0]), round(v[0])))
+        return image
+
+    def panel(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[bool, RuntimeError | ValueError]:
+        """Shows the settings for this turn, and gives whether one of them changed."""
+        changed = False
+        parts = parts_of(self.filter)
+        if len(parts) > 0:
+            self.part = max(ui.drop_down("For", parts, self.part), 0)
+        scale = ui.view.scale
+        wide, high = int(324.0 * scale), int(120.0 * scale)
+        if self.filter == Filter.LEVELS:
+            ui.picture("How many pixels are dark and light", self.chart(wide, high))
+        elif self.filter == Filter.CURVES:
+            chart = self.chart(wide, wide)
+            self.draw_curve(chart, scale)
+            place = ui.picture("The curve", chart)
+            changed = self.pull(ui, place)
+        settings = settings_of(self.filter)
+        for k, setting in enumerate(settings):
+            at = self.part * len(settings) + k
+            now = ui.slider(setting.label, self.values[at], setting.low, setting.high)
+            if now != self.values[at]:
+                self.values[at] = now
+                changed = True
+        if self.filter == Filter.LEVELS and ui.button("Auto"):
+            self.stretch()
+            changed = True
+        is_shown = ui.check_box("Show it on the picture", self.is_shown)
+        if is_shown != self.is_shown:
+            self.is_shown = is_shown
+            changed = True
+        if changed:
+            ui.again()  # the chart was drawn before the mouse changed it
+        return changed
+
+    def stretch(self: InOut[Self]) -> None:
+        """Sets the black and the white of the chosen part's levels so that a two-hundredth of the
+        pixels lies beyond each."""
+        counts = self.seen()
+        total = sum(counts)
+        low, high = 0, 255
+        below, above = counts[0], counts[255]
+        while low < 255 and 200 * below < total:
+            low += 1
+            below += counts[low]
+        while high > 0 and 200 * above < total:
+            high -= 1
+            above += counts[high]
+        if low < high:
+            self.values[3 * self.part] = float(low) / 2.55
+            self.values[3 * self.part + 2] = float(high) / 2.55
+
+    def seen(self) -> list[int]:
+        """How many pixels have each of the 256 values in the chosen part, all colours together in
+        the first."""
+        first, last = (0, 3) if self.part == 0 else (self.part - 1, self.part)
+        found = [0 for _ in range(256)]
+        for channel in range(first, last):
+            for value in range(256):
+                found[value] += self.counts[256 * channel + value]
+        return found
+
+    def chart(self, width: int, height: int) -> Array[u8, 3]:
+        """A picture of `seen`, dark on the left. Heights are square roots, so that a few pixels
+        show beside many."""
+        chart: Array[u8, 3] = Array.fill((height, width, 3), u8(250))
+        counts = self.seen()
+        most = max(max(counts), 1)
+        for column in range(width):
+            count = counts[column * 256 // width]
+            tall = int(float(height) * math.sqrt(float(count) / float(most)))
+            chart[height - tall:, column, :] = 170
+        return chart
+
+    def draw_curve(
+        self, chart: InOut[Array[u8, 3]], scale: f64
+    ) -> Raises[None, ValueError]:
+        """Draws the chosen part's curve and its points on `chart`."""
+        rows, columns, _ = chart.shape
+        # The curve itself says where it goes: it is given every shade there is.
+        shades: Array[u8, 2] = Array.zeros((1, columns), u8)
+        for column in range(columns):
+            shades[0, column] = u8(column * 255 // (columns - 1))
+        bent = curves(Image.fromarray(shades), self.points[self.part]).to_array(u8)
+        drawn = Image.fromarray(chart)
+        for quarter in range(1, 4):
+            along = quarter * columns // 4
+            drawn.line([(along, 0), (along, rows)], "#d0d0d0")
+            drawn.line([(0, along), (columns, along)], "#d0d0d0")
+        line = [
+            (x, (rows - 1) * (255 - int(bent[0, x, 0])) // 255) for x in range(columns)
+        ]
+        drawn.line(line, "#1c1e22", width=max(round(1.5 * scale), 1))
+        reach = round(4.0 * scale)
+        for x, y in self.points[self.part]:
+            column, row = round(x * float(columns - 1)), round((1.0 - y) * float(rows - 1))
+            drawn.ellipse((column - reach, row - reach, column + reach, row + reach), "#2666cc")
+        chart[:, :, :] = drawn.to_array(u8)
+
+    def pull(self: InOut[Self], ui: gui.Ui, place: gui.Box) -> bool:
+        """Lets the mouse pull a point of the curve shown at `place`, or set a new one where there
+        is none. A point pulled past its neighbour, or out of the box, goes. Gives whether the curve
+        changed."""
+        changed = False
+        part = self.part
+        for event in ui.events:
+            along = (event.x - place.x) / place.width
+            up = 1.0 - (event.y - place.y) / place.height
+            if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
+                near = 0.05
+                self.pulled = -1
+                for k in range(len(self.points[part])):
+                    x, y = self.points[part][k]
+                    if math.hypot(x - along, y - up) < near:
+                        near = math.hypot(x - along, y - up)
+                        self.pulled = k
+                if self.pulled < 0:
+                    at = 0
+                    while at < len(self.points[part]) and self.points[part][at][0] < along:
+                        at += 1
+                    self.points[part].insert(at, (along, up))
+                    self.pulled = at
+                    changed = True
+            elif event.kind == gui.EventKind.MOVE and self.pulled >= 0:
+                changed = True
+                k, count = self.pulled, len(self.points[part])
+                low = self.points[part][k - 1][0] if k > 0 else -1.0
+                high = self.points[part][k + 1][0] if k + 1 < count else 2.0
+                is_out = up < -0.1 or up > 1.1 or along <= low or along >= high
+                if is_out and count > 2:
+                    self.points[part].pop(k)
+                    self.pulled = -1
+                elif not is_out:
+                    self.points[part][k] = (min(max(along, 0.0), 1.0), min(max(up, 0.0), 1.0))
+            elif event.kind == gui.EventKind.RELEASE or event.kind == gui.EventKind.BLUR:
+                self.pulled = -1
+        return changed
