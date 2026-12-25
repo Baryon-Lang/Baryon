@@ -1,169 +1,97 @@
 //! The fewest digits that read back as a float, chosen as Python's `repr` chooses them.
 //!
-//! Rust's `{:e}` gives the fewest significant digits that read back as the same value, and every
-//! place the runtime writes a float as text starts from it: `print`, f-strings and printed
-//! arrays. When two strings of that length both read back and lie equally far from
-//! the value, Rust takes the upper one, while Python's `repr` and `NumPy` take the one whose last
-//! digit is even. `1125899906842624.25` lies halfway between `...4.2` and `...4.3`: Rust writes
-//! `...4.3`, Python `...4.2`. The same happens to an `f32` such as `45635.3125`, often enough
-//! (about 1 in 300 random values) that printed `f32` arrays disagreed with `NumPy`.
+//! Every place the runtime writes a float as text starts from these digits: `print`, f-strings,
+//! printed arrays and files. Of the numbers with the fewest digits that read back as the value,
+//! Python's `repr` and `NumPy` take the nearest, and of two equally near the one whose last digit
+//! is even. `1125899906842624.25` lies halfway between `...4.2` and `...4.3`, and Python writes
+//! `...4.2`, where Rust's own `{:e}` writes `...4.3`. The same happens to about 1 in 300 `f32`
+//! values, such as `45635.3125`.
 //!
-//! [`shortest`] keeps Rust's length and takes the correctly rounded digits of that length, which
-//! Rust's `{:.Ne}` rounds halves to even, whenever they read back. They are then the closest
-//! string of the fewest digits, with ties to even, which is exactly Python's choice. When they do
-//! not read back, which happens only next to a power of two where the values below are closer
-//! together, the other candidate is the only one that does, and it is Rust's.
-//!
-//! A tie needs the value to lie exactly halfway between two strings of the fewest digits, which
-//! [`Binary::may_tie`] decides from the value's bits in a few integer operations. Only then is
-//! the value formatted a second time and parsed, so almost every value costs one `{:e}`.
+//! [`decimal`] finds them in a few multiplications of whole numbers, about a fifth of the time that
+//! formatting with `{:e}` and testing for such a tie took before.
 
-use std::fmt::{LowerExp, Write};
-use std::str::FromStr;
+mod schubfach;
 
-/// A binary floating-point type whose exact value [`shortest`] can test for a tie.
+pub(crate) use schubfach::{Decimal, Digits};
+use schubfach::{Parts, fewest};
+use std::fmt::LowerExp;
+
+/// A binary floating-point type whose exact value the shortest digits are worked out from.
 pub(crate) trait Binary: Copy {
-    /// The value as `odd * 2^power`, `odd` an odd whole number, or `None` for zero, an infinity
-    /// or NaN.
-    fn odd_parts(self) -> Option<(u64, i32)>;
+    /// The value without its sign, or `None` for an infinity or NaN.
+    fn parts(self) -> Option<Parts>;
 
-    /// Whether the value can lie exactly halfway between two strings of `digits` significant
-    /// digits whose first digit stands for `10^exponent`: whether it is an odd multiple of
-    /// `5 * 10^(exponent - digits)`. That needs `odd * 2^power` to hold exactly that power of
-    /// two, so `power == exponent - digits`, and, where that is not negative, `odd` to be a
-    /// multiple of `5^(power + 1)`.
-    fn may_tie(self, digits: i32, exponent: i32) -> bool {
-        let Some((odd, power)) = self.odd_parts() else {
-            return false;
-        };
-        if power != exponent - digits {
-            return false;
-        }
-        match u32::try_from(power + 1) {
-            Ok(times) => 5_u64.checked_pow(times).is_some_and(|five| odd % five == 0),
-            Err(_) => true,
-        }
-    }
+    /// Whether the value has a minus sign, `-0.0` included.
+    fn is_negative(self) -> bool;
 }
 
 impl Binary for f64 {
-    fn odd_parts(self) -> Option<(u64, i32)> {
-        if self == 0.0 || !self.is_finite() {
-            return None;
-        }
+    fn parts(self) -> Option<Parts> {
         let bits = self.to_bits();
         let stored = i32::try_from((bits >> 52) & 0x7ff).unwrap_or(0);
         let fraction = bits & ((1 << 52) - 1);
-        let (whole, power) = if stored == 0 {
-            (fraction, -1074)
-        } else {
-            (fraction | (1 << 52), stored - 1075)
-        };
-        let zeros = whole.trailing_zeros();
-        Some((whole >> zeros, power + i32::try_from(zeros).unwrap_or(0)))
+        match stored {
+            0x7ff => None,
+            0 => Some(Parts {
+                whole: fraction,
+                power: -1074,
+                uneven: false,
+            }),
+            _ => Some(Parts {
+                whole: fraction | (1 << 52),
+                power: stored - 1075,
+                uneven: fraction == 0 && stored > 1,
+            }),
+        }
+    }
+
+    fn is_negative(self) -> bool {
+        self.is_sign_negative()
     }
 }
 
 impl Binary for f32 {
-    fn odd_parts(self) -> Option<(u64, i32)> {
-        if self == 0.0 || !self.is_finite() {
-            return None;
-        }
+    fn parts(self) -> Option<Parts> {
         let bits = self.to_bits();
         let stored = i32::try_from((bits >> 23) & 0xff).unwrap_or(0);
         let fraction = u64::from(bits & ((1 << 23) - 1));
-        let (whole, power) = if stored == 0 {
-            (fraction, -149)
-        } else {
-            (fraction | (1 << 23), stored - 150)
-        };
-        let zeros = whole.trailing_zeros();
-        Some((whole >> zeros, power + i32::try_from(zeros).unwrap_or(0)))
+        match stored {
+            0xff => None,
+            0 => Some(Parts {
+                whole: fraction,
+                power: -149,
+                uneven: false,
+            }),
+            _ => Some(Parts {
+                whole: fraction | (1 << 23),
+                power: stored - 150,
+                uneven: fraction == 0 && stored > 1,
+            }),
+        }
+    }
+
+    fn is_negative(self) -> bool {
+        self.is_sign_negative()
     }
 }
 
-/// `value` in Rust's `{:e}` form, with the fewest digits that read back as `value`, a tie between
-/// two such strings going to the even last digit as in Python's `repr`. `inf` and `NaN` are
+/// The fewest digits that read back as `value` without its sign, as a number, or `None` for an
+/// infinity or NaN. It allocates nothing: f-strings and the CSV writer use it for every float.
+pub(crate) fn decimal<T: Binary>(value: T) -> Option<Decimal> {
+    value.parts().map(fewest)
+}
+
+/// [`decimal`]'s digits in the form Rust's `{:e}` has, such as `-1.5e-7`, with `inf` and `NaN`
 /// written as `{:e}` writes them.
-///
-/// It formats `value` once, and a second time with a parse only when the value lies exactly
-/// halfway between two strings of the fewest digits, which [`Binary::may_tie`] decides.
-pub(crate) fn shortest<T>(value: T) -> String
-where
-    T: Binary + LowerExp + FromStr + PartialEq,
-{
-    shortest_with(value, str::to_owned)
-}
-
-/// [`shortest`]'s text handed to `use_text`, formatted on the stack: no allocation, unless the
-/// value is a tie. The plain f-string and CSV paths use it for every float they write.
-pub(crate) fn shortest_with<T, R>(value: T, use_text: impl FnOnce(&str) -> R) -> R
-where
-    T: Binary + LowerExp + FromStr + PartialEq,
-{
-    let mut held = Held::default();
-    if write!(held, "{value:e}").is_err() {
-        return use_text(&tied(value, format!("{value:e}")));
-    }
-    let fewest = held.text();
-    let Some((mantissa, exponent)) = fewest.split_once('e') else {
-        return use_text(fewest);
+pub(crate) fn shortest<T: Binary + LowerExp>(value: T) -> String {
+    let Some(decimal) = decimal(value) else {
+        return format!("{value:e}");
     };
-    let digits = mantissa.bytes().filter(u8::is_ascii_digit).count();
-    let (Ok(count), Ok(exponent)) = (i32::try_from(digits), exponent.parse::<i32>()) else {
-        return use_text(fewest);
-    };
-    if value.may_tie(count, exponent) {
-        use_text(&tied(value, fewest.to_owned()))
-    } else {
-        use_text(fewest)
-    }
-}
-
-/// `fewest`, or the correctly rounded string of as many digits when it differs and reads back
-/// as `value`: the choice between two strings of the fewest digits at a tie.
-fn tied<T: LowerExp + FromStr + PartialEq + Copy>(value: T, fewest: String) -> String {
-    let Some((mantissa, _)) = fewest.split_once('e') else {
-        return fewest;
-    };
-    let digits = mantissa.bytes().filter(u8::is_ascii_digit).count();
-    let nearest = format!("{value:.*e}", digits.saturating_sub(1));
-    if nearest != fewest && nearest.parse::<T>().is_ok_and(|read| read == value) {
-        nearest
-    } else {
-        fewest
-    }
-}
-
-/// Room on the stack for a float's `{:e}` text, the longest of which, an `f64` such as
-/// `-2.2250738585072014e-308`, takes 24 bytes. Writing past it fails, and the caller formats
-/// on the heap instead.
-#[derive(Default)]
-struct Held {
-    /// The bytes written so far.
-    bytes: [u8; 32],
-    /// How many of `bytes` hold text.
-    length: usize,
-}
-
-impl Held {
-    /// The text written so far.
-    fn text(&self) -> &str {
-        std::str::from_utf8(&self.bytes[..self.length]).unwrap_or("")
-    }
-}
-
-impl Write for Held {
-    fn write_str(&mut self, text: &str) -> std::fmt::Result {
-        let end = self.length + text.len();
-        let room = self
-            .bytes
-            .get_mut(self.length..end)
-            .ok_or(std::fmt::Error)?;
-        room.copy_from_slice(text.as_bytes());
-        self.length = end;
-        Ok(())
-    }
+    let digits = Digits::of(decimal.digits);
+    let (first, rest) = digits.text().split_at(1);
+    let sign = if value.is_negative() { "-" } else { "" };
+    let point = if rest.is_empty() { "" } else { "." };
+    format!("{sign}{first}{point}{rest}e{}", decimal.first_exponent())
 }
 
 #[cfg(test)]
@@ -172,8 +100,8 @@ mod tests {
     use std::fmt::LowerExp;
     use std::str::FromStr;
 
-    /// The rule without the tie test: both candidates formatted, the nearer parsed, for every
-    /// value. [`shortest`] must agree with it everywhere.
+    /// The same rule by Rust's formatting: `{:e}` for the count of digits, and the correctly
+    /// rounded number of as many digits where that reads back. [`shortest`] must agree everywhere.
     fn reference<T: Copy + LowerExp + FromStr + PartialEq>(value: T) -> String {
         let fewest = format!("{value:e}");
         let Some((mantissa, _)) = fewest.split_once('e') else {
@@ -197,7 +125,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tie_test_changes_no_value() {
+    fn every_value_has_the_digits_of_the_reference() {
         let mut state = 0x9e37_79b9_7f4a_7c15;
         for _ in 0..400_000 {
             let bits = next(&mut state);
@@ -205,6 +133,19 @@ mod tests {
             assert_eq!(shortest(wide), reference(wide), "{bits:#x}");
             let narrow = f32::from_bits(u32::try_from(bits >> 32).unwrap_or(0));
             assert_eq!(shortest(narrow), reference(narrow), "{bits:#x}");
+        }
+        // The powers of two, below which floats lie closer together, and their neighbours.
+        for stored in 0..2047_u64 {
+            for step in -2..=2_i64 {
+                let wide = f64::from_bits((stored << 52).saturating_add_signed(step));
+                assert_eq!(shortest(wide), reference(wide), "{stored} {step}");
+            }
+        }
+        for stored in 0..255_u32 {
+            for step in -2..=2_i32 {
+                let narrow = f32::from_bits((stored << 23).saturating_add_signed(step));
+                assert_eq!(shortest(narrow), reference(narrow), "{stored} {step}");
+            }
         }
         // Values with few decimal digits, where ties live: k / 2^j and k * 2^j for small k.
         for whole in 1..2_000_u32 {

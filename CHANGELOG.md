@@ -95,6 +95,12 @@ each may carry new features as well as fixes.
   Python: leave files out of a copy, and remove a folder that may not be there
   ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.9.2245).
 
+### Changed
+
+- Floats turn into text in about 0.4 of the time, with the same digits as before: `f"{x}"`
+  takes 77 ns, where it took 211. `to_csv` writes a million rows of three number columns in 0.28 s on
+  one core, where it took 0.48 (roadmap 1.13.45).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

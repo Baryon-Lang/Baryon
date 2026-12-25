@@ -22,6 +22,7 @@
 
 mod printable;
 
+use crate::shortest::{Decimal, Digits};
 use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -174,31 +175,44 @@ pub(crate) fn float32_is_scientific(value: f32) -> bool {
 /// after a whole number otherwise. `inf` and `NaN` are written `inf` and `nan`.
 fn place(shortest: &str, scientific: impl Fn(i32) -> bool) -> String {
     let mut text = String::with_capacity(shortest.len() + 8);
-    place_into(&mut text, shortest, scientific);
-    text
-}
-
-/// [`place`], appending to `text` without a buffer of its own, for callers that build one text
-/// from many numbers.
-pub(crate) fn place_into(text: &mut String, shortest: &str, scientific: impl Fn(i32) -> bool) {
     let (sign, unsigned) = match shortest.strip_prefix('-') {
         Some(rest) => ("-", rest),
         None => ("", shortest),
     };
+    text.push_str(sign);
     let Some((mantissa, exponent)) = unsigned.split_once('e') else {
         // `inf` and `NaN`, which have no exponent.
-        text.push_str(sign);
         text.push_str(&unsigned.to_lowercase());
-        return;
+        return text;
     };
     let Ok(exponent) = exponent.parse::<i32>() else {
-        text.push_str(shortest);
-        return;
+        text.push_str(unsigned);
+        return text;
     };
     // `d` or `d.ddd`: the first digit, then the rest after the point.
     let (first, rest) = mantissa.split_at(1);
     let rest = rest.strip_prefix('.').unwrap_or(rest);
-    text.push_str(sign);
+    place_digits(&mut text, first, rest, exponent, scientific);
+    text
+}
+
+/// The number `decimal`, which has no sign, added to `text` in the form [`place`] has. It needs no
+/// buffer of its own, for callers that build one text from many numbers.
+pub(crate) fn decimal_into(text: &mut String, decimal: Decimal, scientific: impl Fn(i32) -> bool) {
+    let digits = Digits::of(decimal.digits);
+    let (first, rest) = digits.text().split_at(1);
+    place_digits(text, first, rest, decimal.first_exponent(), scientific);
+}
+
+/// Adds the number to `text` whose digits are `first` and `rest`, the first one standing for
+/// `10^exponent`.
+fn place_digits(
+    text: &mut String,
+    first: &str,
+    rest: &str,
+    exponent: i32,
+    scientific: impl Fn(i32) -> bool,
+) {
     if scientific(exponent) {
         text.push_str(first);
         if !rest.is_empty() {

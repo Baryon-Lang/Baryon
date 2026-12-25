@@ -14,7 +14,7 @@ mod layout;
 pub(crate) mod parsing;
 
 use self::layout::{number, pad, sign};
-use crate::shortest::{shortest, shortest_with};
+use crate::shortest::{decimal, shortest};
 use crate::{complex, print};
 use std::fmt::Write as _;
 
@@ -170,13 +170,11 @@ pub(crate) fn float(value: f64, single: bool, spec: &FormatSpec) -> String {
             )]
             let value = magnitude as f32;
             let scientific = print::float32_is_scientific(value);
-            shortest_with(value, |digits| {
-                print::place_into(&mut text, digits, |_| scientific);
-            });
-        } else {
-            shortest_with(magnitude, |digits| {
-                print::place_into(&mut text, digits, |exponent| !(-4..16).contains(&exponent));
-            });
+            if let Some(decimal) = decimal(value) {
+                print::decimal_into(&mut text, decimal, |_| scientific);
+            }
+        } else if let Some(decimal) = decimal(magnitude) {
+            print::decimal_into(&mut text, decimal, |exponent| !(-4..16).contains(&exponent));
         }
         return text;
     }
