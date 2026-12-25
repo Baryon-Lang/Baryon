@@ -79,6 +79,7 @@ impl<'db> Builder<'db> {
                         gaps: false,
                         key: None,
                         firsts: false,
+                        share: None,
                     };
                     match column.element.kind(self.db) {
                         _ if method == "nunique" => self.group_distinct(&groups, read, node),

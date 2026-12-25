@@ -101,6 +101,8 @@ After `df.groupby(keys)["column"]`, these give a column as long as the frame and
 
 - `transform("sum")`: each row gets its group's reduction. The names are those of
   [`agg`](dataframe-operations.md#grouping).
+- `cumprod()`: the product of the group's values so far, with a missing value left out, as an `i64`
+  for whole numbers.
 - `cumsum()`, `cummax()`, `cummin()`, `shift()`, `diff()`, `pct_change()`, `rank()`, `ffill()` and
   `bfill()`: the method above, which never looks past the end of the group.
 - `df.groupby(keys).cumcount()`: how many rows of its group stand above each row. It takes no

@@ -177,6 +177,8 @@ impl<'db> Builder<'db> {
                 ("joined_rows", Vec::new())
             }
             "cumsum" if element == int => ("summed_whole_rows", Vec::new()),
+            "cumprod" if element == int => ("whole_products_so_far", Vec::new()),
+            "cumprod" => ("products_so_far", Vec::new()),
             "cumsum" => ("summed_rows", Vec::new()),
             _ => return None,
         };
@@ -407,7 +409,7 @@ impl<'db> Builder<'db> {
         }
         let through = match method {
             "cummax" | "cummin" => element,
-            "cumsum" if whole => int,
+            "cumsum" | "cumprod" if whole => int,
             _ => float,
         };
         let values = self.converted(values, element, through, node);
@@ -476,8 +478,9 @@ impl<'db> Builder<'db> {
         let is_float =
             |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)));
         let counted = matches!(how, 5 | 10 | 11);
-        if is_float(given) && (counted || (how <= 4 && !is_float(column.element))) {
-            return if counted || how == 0 {
+        if is_float(given) && (counted || (matches!(how, 0..=4 | 12) && !is_float(column.element)))
+        {
+            return if counted || matches!(how, 0 | 12) {
                 self.int_type()
             } else {
                 column.element
@@ -519,7 +522,7 @@ impl<'db> Builder<'db> {
 
     /// The value given to the parameter `name` of the call `call`, at `position` or by name. `None`
     /// when it is left out, or `None` is written.
-    fn walk_given(&self, call: NodeId, position: usize, name: &str) -> Option<NodeId> {
+    pub(crate) fn walk_given(&self, call: NodeId, position: usize, name: &str) -> Option<NodeId> {
         let (positional, _) = self.call_arguments(call);
         let given = positional
             .get(position)

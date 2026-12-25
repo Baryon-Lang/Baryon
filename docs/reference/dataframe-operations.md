@@ -109,6 +109,7 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
 | Reduction | The value for a group | Its type |
 | --- | --- | --- |
 | `"sum"` | The sum of the values | `i64` for integers and `bool`, `u64` for unsigned integers; the column's type for floats |
+| `"prod"` | The product of the values | The same as `"sum"` |
 | `"min"`, `"max"` | The least and the greatest value | The column's type |
 | `"first"`, `"last"` | The first and the last value, in the frame's order | The column's type |
 | `"count"` | How many values there are | `i64` |
@@ -141,7 +142,7 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
 - **NaN is left out, as in pandas.** A row whose key is NaN belongs to no group. A NaN
   value is skipped by every reduction but `size`, so `count` counts the values that are
   numbers and `nunique` the different numbers. A
-  group with no numbers has the sum 0, the count 0, and NaN for the rest; `var` and `std`
+  group with no numbers has the sum 0, the product 1, the count 0, and NaN for the rest; `var` and `std`
   of one value are NaN.
 - **`None` is left out too**, in a [column that may hold `None`](missing-values.md#in-a-dataframe):
   a row whose key is `None` belongs to no group, and `agg` reduces the values that are there.
@@ -165,7 +166,8 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   the `nunique` of a column of whole numbers, `bool`s or text that may hold `None`, and one key of
   whole numbers that lie far apart, such as long identifiers, when more than one row in 64 brings a
   new one. A column that is not `f64` or `i64` is converted to one of them first, which copies it,
-  and one that may hold `None` is copied once more. A `median` or a `nunique` also copies its column,
+  and one that may hold `None` is copied once more. A `prod` sorts the rows by the
+  numbers of their keys. A `median`, a `quantile` or a `nunique` also copies its column,
   to put the values of each group side by side. The digits do not depend on how many cores there
   are.
 - **The types are pandas'**, with one exception. The `median` of an `f32` column is always an `f32`
@@ -244,8 +246,13 @@ does.
   out, to leave the columns of `str` out, as in pandas, or choose the columns. `min`, `max`,
   `first`, `last`, `count` and `nunique` reduce text as they do in `agg`. pandas joins the
   texts for `sum`, and raises for `mean` when the line runs.
-- **`numeric_only=`** is taken by `sum`, `mean`, `min`, `max`, `first`, `last`, `std`, `var`
-  and `median`, the methods that take it in pandas. `count`, `nunique` and `size` take no
+- **`quantile(q=0.5)`** is a method alone, since it takes a number. In
+  `trades.groupby("symbol")["price"].quantile(0.9)` each symbol has the price below which nine
+  tenths of its prices lie, on the line between two of them. It is an `f64` for every column of numbers, and one of `bool` is a compile
+  error, as pandas raises. `q` is one number from 0 to 1; another stops the program with pandas's
+  message. Several at once, and `interpolation=`, are not built.
+- **`numeric_only=`** is taken by `sum`, `prod`, `mean`, `min`, `max`, `first`, `last`, `std`,
+  `var`, `median` and `quantile`, the methods that take it in pandas. `count`, `nunique` and `size` take no
   arguments, and no method takes any other.
 - **A key cannot be chosen yet.** `trades.groupby("symbol")["symbol"].max()` is a compile
   error for now, where pandas reduces the key as any column: the result already holds the
