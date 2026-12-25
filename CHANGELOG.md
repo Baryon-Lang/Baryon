@@ -179,6 +179,8 @@ each may carry new features as well as fixes.
   `to_screen` (roadmap 4.8.90).
 - `Editor.save` writes the camera's notes of the file that was opened into JPEG and PNG files, but
   not the place, where 1.0.0 wrote none. `notes=False` leaves them out (roadmap 4.8.91).
+- `Image.open` turns a PNG file upright when a camera's note in it says how it lies, as it does a
+  JPEG file. `upright=False` gives it as stored (roadmap 4.8.91).
 
 ## 1.0.0: programs that keep building
 

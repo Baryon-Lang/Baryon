@@ -168,7 +168,8 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 says how to turn it. `Image.open` turns it, as every photo viewer does, so the width and the height
 can be swapped against Pillow, which turns TIFF files but not JPEG. `Image.open("photo.jpg",
 upright=False)` gives the picture as stored; use it when places or masks were made with Pillow for
-the same file. The note counts in JPEG and TIFF files. A saved picture has no note and needs none.
+the same file. The note counts in JPEG, PNG and TIFF files. A saved picture has no note and needs
+none.
 
 **A picture over 178,956,970 pixels is refused**, the size at which Pillow refuses one too, before
 any memory is taken for it: a small file can hold an enormous picture, and one from a stranger could
@@ -924,8 +925,8 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
 - **An animation is saved by `Image.save_all(fp, frames, ...)`**, where Pillow has
   `frames[0].save(fp, save_all=True, append_images=frames[1:], ...)`. Each frame keeps its own table
   of colours and covers the whole picture.
-- **JPEG photographs are turned upright**, as TIFF files are, where Pillow needs
-  `ImageOps.exif_transpose` for JPEG. The width and the height can then be swapped against
+- **JPEG and PNG photographs are turned upright**, as TIFF files are, where Pillow needs
+  `ImageOps.exif_transpose` for both. The width and the height can then be swapped against
   Pillow's; `upright=False` leaves them.
 - **The limit on the size is an argument**, `max_pixels`, where Pillow has the global
   `Image.MAX_IMAGE_PIXELS`. **A page of a TIFF file or a picture of an animation is one too**,

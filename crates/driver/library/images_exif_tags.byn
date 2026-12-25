@@ -10,6 +10,9 @@ from math import gcd
 ORIENTATION: Final = 0x0112
 MORE: Final = 0x8769  # where the list of how the photograph was taken lies
 PLACE: Final = 0x8825  # and that of where
+MAKER: Final = 0x927C  # what a maker writes in a form of its own
+PACKET: Final = 0x02BC  # notes in another form, XMP
+PREVIEWS: Final = 0x014A  # where lists of other sizes of the picture lie
 WIDTH: Final = 0xA002
 HEIGHT: Final = 0xA003
 
@@ -70,13 +73,19 @@ def entries(data: Array[u8, 1], start: int) -> list[Entry]:
 
 def _size_of(kind: int) -> int:
     """How many bytes a value of `kind` takes, or 0 for an unknown one."""
-    return [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8][kind] if kind <= 12 else 0
+    return [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4][kind] if kind <= 13 else 0
+
+
+def _is_long(kind: int) -> bool:
+    """Whether a value of `kind` is a whole number of 4 bytes, which can say where a list lies: 13
+    is a kind that TIFF has for nothing else."""
+    return kind == 4 or kind == 13
 
 
 def linked(data: Array[u8, 1], tag: int) -> int:
     """Where the list starts that the note `tag` of the first one names, or 0 without one."""
     for entry in entries(data, first_list(data)):
-        if entry.tag == tag and entry.kind == 4 and entry.count == 1:
+        if entry.tag == tag and _is_long(entry.kind) and entry.count == 1:
             return _checked(data, word(data, entry.place, 4))
     return 0
 
@@ -141,18 +150,50 @@ def wipe(data: InOut[Array[u8, 1]], start: int) -> None:
         data[start : start + 2 + 12 * word(data, start, 2)] = 0
 
 
+def _slots(data: Array[u8, 1], tag: int) -> list[int]:
+    """Where each note `tag` of the first list and of the one about the photograph starts, however
+    odd its kind and its count are."""
+    found: list[int] = []
+    for start in [first_list(data), linked(data, MORE)]:
+        if start > 0:
+            for at in range(start + 2, start + 2 + 12 * word(data, start, 2), 12):
+                if word(data, at, 2) == tag and at not in found:
+                    found.append(at)
+    return found
+
+
+def has(data: Array[u8, 1], tag: int) -> bool:
+    """Whether one of the two lists has a note `tag`, be it damaged."""
+    return len(_slots(data, tag)) > 0
+
+
 def drop(data: InOut[Array[u8, 1]], tag: int) -> None:
-    """Takes the note `tag` out of the first list; those after it move up."""
-    start = first_list(data)
-    for entry in entries(data, start):
-        if entry.tag == tag:
-            count = word(data, start, 2)
-            end = start + 6 + 12 * count  # after the place of the next list
-            rest = data[entry.at + 12 : end].copy()
-            data[entry.at : end - 12] = rest
-            data[end - 12 : end] = 0
-            put(data, start, 2, count - 1)
-            return
+    """Takes every note `tag` out of the two lists, and writes 0 over its values, and over the list
+    that one of `PLACE` names. The notes after it move up."""
+    for _ in range(len(_slots(data, tag))):
+        slots = _slots(data, tag)
+        if len(slots) == 0:
+            return  # the values of the last one lay over the list
+        at = slots[0]
+        size = word(data, at + 4, 4) * _size_of(word(data, at + 2, 2))
+        place = word(data, at + 8, 4)
+        if tag == PLACE:
+            named = word(data, place, 4) if size > 4 and place + 4 <= len(data) else 0
+            for each in [place, named]:  # an odd note can mean either
+                target = _checked(data, each)
+                if target != first_list(data) and target != linked(data, MORE):
+                    wipe(data, target)
+        first, more = first_list(data), linked(data, MORE)
+        start = more if more > 0 and more < at < more + 2 + 12 * word(data, more, 2) else first
+        count = word(data, start, 2)
+        end = start + 6 + 12 * count  # after the place of the next list
+        if size > 4 and 8 <= place and place + size <= len(data):
+            if place >= end or place + size <= start:
+                data[place : place + size] = 0
+        rest = data[at + 12 : end].copy()
+        data[at : end - 12] = rest
+        data[end - 12 : end] = 0
+        put(data, start, 2, count - 1)
 
 
 def without_thumbnail(data: Owned[Array[u8, 1]]) -> Array[u8, 1]:
@@ -165,7 +206,7 @@ def without_thumbnail(data: Owned[Array[u8, 1]]) -> Array[u8, 1]:
     put(data, link, 4, 0)
     place, size = 0, 0
     for entry in entries(data, second):
-        if entry.count == 1 and (entry.kind == 3 or entry.kind == 4):
+        if entry.count == 1 and (entry.kind == 3 or _is_long(entry.kind)):
             value = word(data, entry.place, 2 if entry.kind == 3 else 4)
             if entry.tag == 0x0201 or entry.tag == 0x0111:
                 place = value

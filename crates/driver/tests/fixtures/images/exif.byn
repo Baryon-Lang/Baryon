@@ -64,6 +64,33 @@ def edited() -> Raises[None, OSError | ValueError]:
     print(told("kept.png"))
 
 
+def odd() -> Raises[None, OSError | ValueError]:
+    """The place stays in no file, whatever kind of number says where it lies, and the maker's own
+    notes go. A PNG file with a note to turn it opens upright."""
+    exif = exif_in("exif_low.jpg")
+    if exif is None:
+        return
+    at = 0  # where the note of the place starts
+    while not (exif.data[at] == 0x25 and exif.data[at + 1] == 0x88):
+        at += 1
+    for kind, count in [(4, 1), (13, 1), (9, 1), (99, 1), (4, 2)]:
+        data = exif.data.copy()
+        data[at + 2] = u8(kind)
+        data[at + 4] = u8(count)
+        changed = Exif(data)
+        shared = changed.without_place()
+        seconds = holds(shared.data, [0x88, 0x0B, 0, 0])
+        print(kind, count, changed.has_place, shared.has_place, seconds, shared.get("Model"))
+    secret = [115, 101, 99, 114, 101, 116]
+    parts = [exif.copy(), exif.for_picture((16, 24)), exif.without_place()]
+    print("the maker's:", [holds(part.data, secret) for part in parts])
+    Image.new("RGB", (24, 16), "#ff8000").save("lying.png", exif=exif.data)
+    print(Image.open("lying.png").size, Image.open("lying.png", upright=False).size)
+    editor = Editor.open("lying.png")
+    editor.save("kept.png")
+    print(editor.size, Image.open("kept.png").size, told("kept.png")[:60])
+
+
 def damaged() -> Raises[None, OSError | ValueError]:
     """Bytes changed at random never end the program."""
     rng = default_rng(13)
@@ -90,4 +117,5 @@ def damaged() -> Raises[None, OSError | ValueError]:
 def main() -> Raises[None, OSError | ValueError]:
     read()
     edited()
+    odd()
     damaged()

@@ -12,7 +12,8 @@ use std::process::Command;
 use std::time::Duration;
 
 /// Notes in both orders of bytes say the same, go into a file upright and without the small copy,
-/// leave out the place when asked, and an editor keeps them. Damaged ones never stop a program.
+/// leave out the place when asked, however oddly it is noted, and an
+/// editor keeps them. Damaged ones never stop a program.
 #[test]
 fn camera_notes_are_read_tidied_and_written() -> io::Result<()> {
     let found = printed_beside(
@@ -46,6 +47,14 @@ a .bmp file has no room for a camera's notes: use PNG or JPEG
 Make Baryon Optics; Model B1; Orientation 1; DateTime 2026:12:25 18:30:00; ExposureTime 1/250; FNumber 2.8; ISOSpeedRatings 400; ExifVersion 0232; DateTimeOriginal 2026:12:25 18:29:59; ExposureBiasValue -1/3; FocalLength 50; ExifImageWidth 10; ExifImageHeight 12; LensModel 50mm f/2; GPSLatitudeRef N; GPSLatitude 48, 51, 29.52; GPSLongitudeRef E; GPSLongitude 2, 17, 40.21; GPSAltitude 35
 True False
 none
+4 1 True False False B1
+13 1 True False False B1
+9 1 True False False B1
+99 1 True False False B1
+4 2 True False False B1
+the maker's: [True, False, False]
+(16, 24) (24, 16)
+(16, 24) (16, 24) Make Baryon Optics; Model B1; Orientation 1; DateTime 2026:1
 damaged: 2000 True True
 ";
 

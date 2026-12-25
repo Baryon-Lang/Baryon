@@ -21,12 +21,13 @@ which a program can read, tidy and write into another file. What is not known he
 
 The notes can say more than a person wants to share: the place, and a small copy of the picture from
 before it was cut or painted over. `without_place` takes out the one and `for_picture` the other.
+Both take out what the camera's maker writes in a form of its own, where either can stand again.
 """
 
 from images_exif_files import exif_of
 from images_exif_tags import (
-    HEIGHT, MORE, ORIENTATION, PLACE, WIDTH, drop, entries, first_list, linked, names, put_number,
-    text_of, wipe, without_thumbnail,
+    HEIGHT, MAKER, MORE, ORIENTATION, PACKET, PLACE, PREVIEWS, WIDTH, drop, entries, first_list,
+    has, linked, names, put_number, text_of, without_thumbnail,
 )
 
 
@@ -73,26 +74,28 @@ class Exif(Struct):
     @property
     def has_place(self) -> bool:
         """Whether the notes say where the photograph was taken."""
-        return linked(self.data, PLACE) > 0
+        return has(self.data, PLACE)
 
     def without_place(self) -> Exif:
-        """The same notes without the place, its numbers wiped out."""
+        """The same notes without the place, its numbers wiped out. The maker's own notes and those
+        in the form called XMP go too, as either can say it again."""
         made = self.data.copy()
-        at = linked(made, PLACE)
-        drop(made, PLACE)
-        if at != first_list(made) and at != linked(made, MORE):
-            wipe(made, at)
+        for tag in [PLACE, MAKER, PACKET]:
+            drop(made, tag)
         return Exif(made)
 
     def for_picture(self, size: tuple[int, int]) -> Exif:
         """The same notes for the picture as `Image.open` gives it, or what became of it: upright,
-        of `size`, a width and a height, and without the small copy of the picture as it was."""
+        of `size`, a width and a height, and without the small copy of the picture as it was. The
+        maker's own notes go too, as they can hold a larger one."""
         made = self.data.copy()
         put_number(made, first_list(made), ORIENTATION, 1)
         more = linked(made, MORE)
         if more > 0:
             put_number(made, more, WIDTH, size[0])
             put_number(made, more, HEIGHT, size[1])
+        drop(made, MAKER)
+        drop(made, PREVIEWS)
         return Exif(without_thumbnail(made))
 
 

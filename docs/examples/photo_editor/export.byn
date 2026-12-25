@@ -1,5 +1,5 @@
-"""What the photo editor asks before it saves a JPEG file, or a photograph with a camera's notes: how
-good the picture is to be, how large the file then is, and what of the notes goes along.
+"""What the photo editor asks before it saves a JPEG file, or a photograph with a camera's notes:
+how good the picture is to be, how large the file then is, and what of the notes goes along.
 """
 
 import gui

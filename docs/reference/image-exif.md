@@ -4,8 +4,8 @@
 how, and sometimes where. It is a **preview**: [1.0.0 does not promise](README.md#what-100-promises)
 to keep it as it is, and a later release may change its names and forms.
 
-These notes are called **Exif**, after the standard that cameras follow. `Image.save` leaves them out
-unless you hand them over, so a picture tells nobody more than it shows. Pillow does the same.
+These notes are called **Exif**, after the standard that cameras follow. `Image.save` leaves them
+out unless you hand them over, so a picture tells nobody more than it shows. Pillow does the same.
 
 | Name | What it does |
 | --- | --- |
@@ -59,36 +59,41 @@ True False {'Model': 'B1'}
 ```
 
 `for_picture` puts right what no longer holds. A camera held upright writes the picture lying down
-with a note to turn it; `Image.open` has turned it already, so the note must go back to 1, or the
-next program turns it again. The width and height in the notes become those of the picture.
+with a note to turn it; `Image.open` has turned a JPEG or PNG file already, so the note must go back
+to 1, or the next program turns it again. The width and height in the notes become those of the
+picture.
 
 - `exif_in` raises `ValueError` for notes that are damaged from the start. A single damaged one is
   left out of `tags()`.
 - `Image.save` raises `ValueError` for a format other than JPEG and PNG, and for more notes than a
   JPEG file has room for, about 65,000 bytes.
-- Notes that Baryon has no name for, such as those of one camera maker, are kept as they are.
+- Notes that Baryon has no name for are kept as they are, but for the maker's own, below.
 
 ## Names
 
 The names are those of the standard and of Pillow's `ExifTags`: `Make`, `Model`, `LensModel`,
 `DateTimeOriginal`, `ExposureTime`, `FNumber`, `ISOSpeedRatings`, `FocalLength`, `GPSLatitude` and
-others. Every value is text. A fraction such as an exposure of `1/250` second stays a fraction, and a
-place is three numbers: degrees, minutes and seconds.
+others. Every value is text. A fraction such as an exposure of `1/250` second stays a fraction, and
+a place is three numbers: degrees, minutes and seconds.
 
 | Pillow | Baryon |
 | --- | --- |
 | `image.getexif()` | `exif_in(path)`, which reads the notes and not the picture |
 | `exif[0x0110]`, or by `ExifTags.TAGS` | `exif.get("Model")` |
 | `image.save(path, exif=exif)` | `image.save(path, exif=exif.data)` |
-| `ImageOps.exif_transpose(image)` | `Image.open` does it |
+| `ImageOps.exif_transpose(image)` | `Image.open` does it, for PNG files too |
 
 ## What they give away
 
 A photograph from a phone often says where it was taken, to a few metres. `without_place` takes that
-out and writes zeros over its numbers. The notes also hold a small copy of the photograph from before
-anyone cut it or painted something over; `for_picture` takes that out. Notes in the maker's own form
-are not looked into: to be sure that nothing goes along, save without `exif`.
+out and writes zeros over its numbers. The notes also hold a small copy of the photograph from
+before anyone cut it or painted something over; `for_picture` takes that out.
 
-An [`Editor`](image-editing.md#files) reads the notes of what it opens, and `editor.save` writes them
-tidied in this way, without the place. `editor.save(path, place=True)` keeps the place too, and
+What a camera's maker writes in a form of its own can hold either once more: a larger copy, or the
+place. Both methods take that out, and `without_place` also the notes in the form called XMP. Where
+all of it matters, write `exif.data` as it was read. To be sure that nothing goes along, save
+without `exif`.
+
+An [`Editor`](image-editing.md#files) reads the notes of what it opens, and `editor.save` writes
+them tidied in this way, without the place. `editor.save(path, place=True)` keeps the place too, and
 `editor.save(path, notes=False)` leaves out everything.
