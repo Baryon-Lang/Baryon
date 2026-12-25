@@ -278,6 +278,9 @@ each may carry new features as well as fixes.
   of the keys already, with the same results: a `mean` of 300,000 rows, 300 names with 500 times
   each, takes 12 ms on one core, from 28, and 8 on four, from 16
   ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.72).
+- `cdist` and `pdist` with weights take about a third of the time on one core, and half on four,
+  for `"euclidean"`, `"sqeuclidean"`, `"cityblock"` and `"chebyshev"`, with the same results
+  (roadmap 3.22.13).
 
 ### Added
 
@@ -468,12 +471,6 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/spatial-triangles.md#distances), roadmap 3.22.12).
 - `z += e` and `z -= e` in a `prange` loop work when `z` is a complex number, on the processor and
   on a GPU, where the build stopped.
-
-### Changed
-
-- `cdist` and `pdist` with weights take about a third of the time on one core, and half on four,
-  for `"euclidean"`, `"sqeuclidean"`, `"cityblock"` and `"chebyshev"`, with the same results
-  (roadmap 3.22.13).
 
 ## 1.0.0: programs that keep building
 
