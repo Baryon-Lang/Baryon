@@ -1,0 +1,133 @@
+"""The exact fractions of a whole box of pixels inside a rectangle or a polygon of a
+Photutils-Baryon aperture (roadmap 4.7.84), the same to the bit as `pixel_frac` of
+`photutils_photometry.byn` gives pixel by pixel. Internal to `photutils.aperture`.
+
+The pixels no side crosses are settled in plain loops along each row, which the processor runs
+several pixels at a time. The others are taken one column after another: their polygon is cut to
+the column once, and then to each pixel's bottom and top.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from photutils_clipping import ColumnCut, cut_area, cut_column
+from photutils_photometry import Grid
+from photutils_rectangle import BOX_X, BOX_Y, CORNER_X, CORNER_Y, HALF_HEIGHT, HALF_WIDTH
+
+_CROSSED: Final = -1.0  # marks a pixel a side may cross
+
+
+def rectangle_fractions(
+    out: InOut[Array[f64, 1]], grid: Grid, x0: int, y0: int, rows: int, columns: int,
+    p: Array[f64, 1], at: int,
+):
+    """Writes the exact fractions of `rows` rows of `columns` pixels, from column `x0` and row `y0`
+    on, inside the rectangle that `rect_block` stored in `p` from `at`, whose angle has the cosine
+    `p[0]` and the sine `p[1]`. Each is `rect_frac`'s of `<std>/photutils_rectangle.byn`."""
+    cos_theta = p[0]
+    sin_theta = p[1]
+    dx = grid.dx
+    dy = grid.dy
+    margin = grid.pixel_radius
+    half_width = p[at + HALF_WIDTH]
+    half_height = p[at + HALF_HEIGHT]
+    box_x = p[at + BOX_X]
+    box_y = p[at + BOX_Y]
+    left = grid.gxmin
+    first = x0 - grid.ixmin
+    for i in range(rows):
+        row = i * columns
+        pymin = grid.gymin + float(y0 + i - grid.iymin) * dy
+        beside = pymin + dy <= -box_y or pymin >= box_y
+        pycen = pymin + 0.5 * dy
+        for j in range(columns):
+            pxmin = left + float(first + j) * dx
+            pxcen = pxmin + 0.5 * dx
+            along = abs(pxcen * cos_theta + pycen * sin_theta)
+            across = abs(-pxcen * sin_theta + pycen * cos_theta)
+            settled = 1.0 if along <= half_width - margin and across <= half_height - margin else (
+                _CROSSED
+            )
+            settled = 0.0 if along >= half_width + margin or across >= half_height + margin else (
+                settled
+            )
+            out[row + j] = 0.0 if beside or pxmin + dx <= -box_x or pxmin >= box_x else settled
+    corner_x = at + CORNER_X
+    corner_y = at + CORNER_Y
+    _cross(
+        out, grid, x0, y0, rows, columns, p[corner_x:corner_x + 4], p[corner_y:corner_y + 4],
+    )
+
+
+def polygon_fractions(
+    out: InOut[Array[f64, 1]], grid: Grid, x0: int, y0: int, rows: int, columns: int,
+    p: Array[f64, 1],
+):
+    """Writes the exact fractions of `rows` rows of `columns` pixels, from column `x0` and row `y0`
+    on, inside the polygon that `polygon_shape` of `<std>/photutils_photometry.byn` stored in `p`.
+    Each is `polygon_pixel_frac`'s of `<std>/photutils_polygon.byn`."""
+    count = int(p[0])
+    if p[1 + 2 * count] == 1.0:
+        _settle(out, grid, x0, y0, rows, columns, count, p[2 + 2 * count:2 + 5 * count])
+    else:
+        for k in range(rows * columns):
+            out[k] = _CROSSED
+    _cross(out, grid, x0, y0, rows, columns, p[1:1 + count], p[1 + count:1 + 2 * count])
+
+
+def _settle(
+    out: InOut[Array[f64, 1]], grid: Grid, x0: int, y0: int, rows: int, columns: int, count: int,
+    sides: Array[f64, 1],
+):
+    """Writes the fractions of the pixels whose centre is further than half a pixel's diagonal from
+    every one of a convex polygon's `count` sides, 1 inside and 0 outside, and `_CROSSED` for the
+    others. `sides` holds the sides' normals, as `convex_edge_normals` finds them."""
+    dx = grid.dx
+    dy = grid.dy
+    pixels = rows * columns
+    x: Array[f64, 1] = Array.zeros(pixels)  # the centre of each pixel
+    y: Array[f64, 1] = Array.zeros(pixels)
+    whole: Array[f64, 1] = Array.zeros(pixels)  # and its share of a pixel, 1 but for rounding
+    for i in range(rows):
+        pymin = grid.gymin + float(y0 + i - grid.iymin) * dy
+        pymax = pymin + dy
+        for j in range(columns):
+            pxmin = grid.gxmin + float(x0 + j - grid.ixmin) * dx
+            pxmax = pxmin + dx
+            x[i * columns + j] = 0.5 * (pxmin + pxmax)
+            y[i * columns + j] = 0.5 * (pymin + pymax)
+            whole[i * columns + j] = (pxmax - pxmin) * (pymax - pymin) / (dx * dy)
+    # How far each centre lies inside the side it is least inside of.
+    for i in range(pixels):
+        out[i] = sides[0] * x[i] + sides[count] * y[i] - sides[2 * count]
+    for k in range(1, count):
+        normal_x = sides[k]
+        normal_y = sides[count + k]
+        c = sides[2 * count + k]
+        for i in range(pixels):
+            d = normal_x * x[i] + normal_y * y[i] - c
+            out[i] = d if d < out[i] else out[i]
+    margin = grid.pixel_radius
+    for i in range(pixels):
+        settled = whole[i] if out[i] > margin else _CROSSED
+        out[i] = 0.0 if out[i] < -margin else settled
+
+
+def _cross(
+    out: InOut[Array[f64, 1]], grid: Grid, x0: int, y0: int, rows: int, columns: int,
+    xs: Array[f64, 1], ys: Array[f64, 1],
+):
+    """Writes the fractions of the pixels marked `_CROSSED` in `out`: the share of each inside the
+    polygon with the corners `xs`, `ys`."""
+    cut = ColumnCut()
+    for j in range(columns):
+        is_cut = False
+        for i in range(rows):
+            if out[i * columns + j] != _CROSSED:
+                continue
+            if not is_cut:
+                pxmin = grid.gxmin + float(x0 + j - grid.ixmin) * grid.dx
+                cut_column(cut, xs, ys, pxmin, pxmin + grid.dx)
+                is_cut = True
+            pymin = grid.gymin + float(y0 + i - grid.iymin) * grid.dy
+            out[i * columns + j] = cut_area(cut, pymin, pymin + grid.dy) / (grid.dx * grid.dy)

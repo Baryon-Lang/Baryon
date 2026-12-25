@@ -77,8 +77,8 @@ deblend           0.158     0.118     0.228      1.3  agree
 catalog           0.404     0.286     0.675      1.4  agree
 catalog_all       0.770     0.317     0.868      2.4  agree
 apertures         0.336     0.064     0.222      5.3  agree
-rectangles        0.361     0.129     0.470      2.8  agree
-polygons          0.509     0.180     0.647      2.8  agree
+rectangles        0.360     0.096     0.345      3.7  agree
+polygons          0.621     0.132     0.455      4.7  agree
 psf_alone         1.963     0.149     0.185     13.1  agree
 psf_groups        1.954     0.160     0.188     12.2  agree
 ```
@@ -86,8 +86,8 @@ psf_groups        1.954     0.160     0.188     12.2  agree
 The machine is shared, so a case can move by 20% from run to run, and Photutils' fits by half.
 `catalog`, `catalog_all` and `apertures` were timed on 2026-12-24 with the arcs of roadmap 4.7.48,
 in the same minutes as without them: 0.71, 0.94 and 0.30 s on one core. `rectangles` and `polygons`
-were timed the night before with the clipping of 4.7.60. Before it `polygons` took 2.59 s on one core and 0.66 on four, and
-before 4.7.50 `rectangles` took 1.8 and 0.55. On 2 and
+were timed on 2026-12-25 with roadmap 4.7.84, beside Photutils 3.2.0. Baryon 1.0.0 took 0.583 and
+0.690 s on one core in the same minutes, 0.160 and 0.190 s on four. On 2 and
 3 cores Baryon takes 0.523 and 0.356 s for `catalog`, 0.564 and 0.454 s for `catalog_all`;
 Photutils runs on one core.
 
@@ -97,8 +97,9 @@ What they say:
   AstroPy's fitter, written in Python, once for each star, and Baryon a compiled one.
 - **Finding stars and measuring the background are 2 to 4 times faster** on 4 cores, and ahead on
   one core too.
-- **Apertures are 5 times faster** on 4 cores and circles 1.5 times on one, where Photutils'
-  compiled code does the same work one edge pixel at a time.
+- **Apertures are 4 to 5 times faster** on 4 cores. On one core circles are 1.5 times faster,
+  polygons 1.4 times and rectangles level, where Photutils' compiled code does the same work one
+  edge pixel at a time.
 - **Detecting and deblending are level.** Photutils does these in compiled code too. On one core
   `deblend` is 1.4 times slower.
 - **`catalog` is slower on one core and faster on four**, for about 18,000 sources. Photutils
@@ -111,7 +112,9 @@ What they say:
 `aperture_photometry` on one core, its time over that of Baryon 0.5.0, whose digits it gives
 (roadmap 4.7.48 and 4.7.68). Below 1 is faster. `r` is the radius or the longer half-width in
 pixels, `subpixel` takes 5 by 5 samples, and the rows of 0.4 and 2 pixels time 10,000 apertures.
-Measured on 2026-12-24, each the fastest of 20 runs taken in turns.
+Measured on 2026-12-24, each the fastest of 20 runs taken in turns, before roadmap
+4.7.84, which makes exact rectangles, their rings and polygons faster again
+([below](#rectangles-and-polygons-by-the-column)).
 
 | r | Method | Circle | Its ring | Ellipse | Its ring | Rectangle | Its ring | Polygon |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -139,19 +142,45 @@ saves. And the table is filled a column at a time, which saves every aperture 25
 
 ### Polygons by their corners
 
-20,000 regular polygons 4 pixels from the centre, in milliseconds, before and after roadmap 4.7.60,
-which clips each edge pixel in one pass over the corners with no memory asked for:
+20,000 regular polygons 4 pixels from the centre, in milliseconds, before and after roadmap 4.7.84.
+Measured on 2026-12-25 beside Photutils 3.2.0, which runs on one core:
 
 | Corners | Photutils | Before, 1 core | After, 1 core | Before, 4 cores | After, 4 cores |
 | --- | --- | --- | --- | --- | --- |
-| 6 | 55 | 101 | 93 | 28 | 24 |
-| 7 | 61 | 349 | 99 | 109 | 27 |
-| 12 | 75 | 431 | 116 | 119 | 30 |
-| 50 | 225 | 809 | 284 | 213 | 74 |
-| 500 | 2,412 | 4,110 | 2,801 | 1,095 | 738 |
+| 6 | 49 | 99 | 51 | 24 | 12 |
+| 7 | 54 | 106 | 56 | 27 | 14 |
+| 12 | 70 | 127 | 69 | 29 | 17 |
+| 50 | 230 | 312 | 180 | 76 | 44 |
+| 500 | 2,535 | 2,958 | 1,401 | 766 | 354 |
 
 The weights are the same to the last bit before and after. With more than 128 corners the few left
 in a pixel's column are kept in lists, since there are often too many for the fixed arrays.
+
+### Rectangles and polygons by the column
+
+Two things make an exact rectangle or polygon faster since roadmap 4.7.84. The pixels no side
+crosses are settled in plain loops along each row, several in each instruction. And the shape is cut
+to a column of pixels once, then to the bottom and top of each pixel in it, where each pixel used to
+be cut from the whole shape. The time of 4,000 apertures over that of Baryon 1.0.0, on one core,
+with the same sums to the last bit:
+
+| Aperture | Time |
+| --- | --- |
+| Rectangle, 1 by 1 pixel | 0.98 |
+| Rectangle, 2 by 2 | 0.69 |
+| Rectangle, 4 by 3 | 0.59 |
+| Rectangle, 9 by 5, with errors and a mask | 0.58 |
+| Rectangle, 60 by 30 | 0.56 |
+| Frame, 6 by 4.8 inside 10 by 8 | 0.55 |
+| Triangle, 1 pixel from its centre | 0.90 |
+| Hexagon, 3 pixels, with errors and a mask | 0.67 |
+| Regular polygon of 100 corners, 8 pixels | 0.58 |
+| Regular polygon of 400 corners, 12 pixels | 0.45 |
+| Star of 9 points, 6 pixels | 0.33 |
+| Star of 80 points, 6 pixels | 0.50 |
+
+A box of four pixels or fewer is still asked for one pixel at a time: preparing its rows costs more
+than it saves.
 
 ### Why one core is slower
 

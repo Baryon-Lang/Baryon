@@ -169,7 +169,7 @@ def _to_the_left[C: Corners](
         out.add(px, py)
 
 
-def _clipped[C: Corners](source: C, bound: f64, sign: f64, out: InOut[C]):
+def _clipped[S: Corners, C: Corners](source: S, bound: f64, sign: f64, out: InOut[C]):
     """Writes `source` clipped at the height `bound` into `out`, one step of Sutherland and
     Hodgman's method as Photutils' `_clip_against_axis`, keeping the side above when `sign` is 1 and
     the one below when it is -1."""
@@ -191,12 +191,73 @@ def _clipped[C: Corners](source: C, bound: f64, sign: f64, out: InOut[C]):
         sc = pc
 
 
+class ColumnCut(Struct):
+    """A polygon clipped to the left and right sides of a column of pixels, by `cut_column`, and
+    room for the clips that `cut_area` makes for a pixel of it. Used again for the next column, it
+    asks for memory only where a column holds more corners than `KEPT`."""
+
+    is_few: bool  # whether `few` holds the polygon, else `many`
+    few: FewCorners  # its corners
+    many: ManyCorners  # them all, where they are more than `KEPT`
+    above: FewCorners  # room for the part above a pixel's bottom
+    inside: FewCorners  # and for the part of that below its top
+
+    def __init__(self):
+        """A column without a polygon."""
+        self.is_few = True
+        self.few = FewCorners()
+        self.many = ManyCorners()
+        self.above = FewCorners()
+        self.inside = FewCorners()
+
+
+def cut_column(
+    cut: InOut[ColumnCut], xs: Array[f64, 1], ys: Array[f64, 1], pxmin: f64, pxmax: f64,
+):
+    """Clips the polygon with the corners `xs`, `ys` to the column from `pxmin` to `pxmax`."""
+    cut.is_few = len(xs) <= WORTH_TRYING
+    if cut.is_few:
+        cut.few.empty()
+        _column(xs, ys, pxmin, pxmax, cut.few)
+        cut.is_few = cut.few.count <= KEPT
+    if not cut.is_few:
+        cut.many = ManyCorners()
+        _column(xs, ys, pxmin, pxmax, cut.many)
+
+
+def cut_area(cut: InOut[ColumnCut], pymin: f64, pymax: f64) -> f64:
+    """The area of the polygon inside the column's pixel from `pymin` to `pymax`: `cut` clipped to
+    its bottom and its top, then the shoelace formula."""
+    if cut.is_few:
+        if cut.few.count == 0:
+            return 0.0
+        cut.above.empty()
+        _clipped(cut.few, pymin, 1.0, cut.above)
+        if cut.above.count <= KEPT:
+            cut.inside.empty()
+            _clipped(cut.above, pymax, -1.0, cut.inside)
+            if cut.inside.count <= KEPT:
+                return _area(cut.inside)
+        return _area_of_many(cut.few, pymin, pymax)
+    return _area_of_many(cut.many, pymin, pymax)
+
+
+def _area_of_many[C: Corners](column: C, pymin: f64, pymax: f64) -> f64:
+    """`cut_area` of `column` for a clip that can leave any number of corners."""
+    above = ManyCorners()
+    _clipped(column, pymin, 1.0, above)
+    inside = ManyCorners()
+    _clipped(above, pymax, -1.0, inside)
+    return _area(inside)
+
+
 def polygon_pixel_overlap(
     pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, xs: Array[f64, 1], ys: Array[f64, 1],
 ) -> f64:
     """The area inside the pixel of the polygon with the corners `xs`, `ys`: the polygon clipped to
     the pixel's left, right, bottom and top sides in turn, then the shoelace formula, as Photutils'
-    function of the same name."""
+    function of the same name. Pixels of one column share their `cut_column` instead; one pixel by
+    itself needs less room than a `ColumnCut` has, and clearing that takes time."""
     if len(xs) <= WORTH_TRYING:
         corners = FewCorners()
         _column(xs, ys, pxmin, pxmax, corners)
@@ -212,11 +273,7 @@ def polygon_pixel_overlap(
                     return _area(corners)
     many = ManyCorners()
     _column(xs, ys, pxmin, pxmax, many)
-    many_above = ManyCorners()
-    _clipped(many, pymin, 1.0, many_above)
-    inside = ManyCorners()
-    _clipped(many_above, pymax, -1.0, inside)
-    return _area(inside)
+    return _area_of_many(many, pymin, pymax)
 
 
 def _area[C: Corners](corners: C) -> f64:
