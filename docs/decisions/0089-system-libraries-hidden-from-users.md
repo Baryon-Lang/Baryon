@@ -1,8 +1,8 @@
 # 0089. The standard library may call system and GPU vendor libraries, hidden from users
 
 Status: Accepted
-Date: 2026-12-13 (point 3 added 2026-12-23)
-Roadmap: D.30, 4.5.2, 4.6.1
+Date: 2026-12-13 (points 3 and 4 added 2026-12-23, point 5 on 2026-12-25)
+Roadmap: D.30, 4.5.2, 4.6.1, 4.8.99
 
 ## Context
 
@@ -51,6 +51,20 @@ two points below, so the answer approves them.
    every Linux desktop accepts it, a Wayland one through XWayland. `<std>/window.byn` reaches it
    through a few functions declared with `@builtin`
    ([0072](0072-builtin-declarations.md)), which take numbers, a `str` and arrays.
+
+5. **Windows may use the system's clipboard** (accepted by the chief designer on 2026-12-25, for the
+   preview). `Window` copies and pastes text and PNG pictures through the same libraries as point 4,
+   and no new one. Baryon reads the clipboard only when the program asks for what is on it. As
+   programs in other languages can, a program may ask at any time; Baryon shows no question to the
+   person. What is pasted comes from another program and is not trusted:
+   - At most 256 MB are read, in pieces that are counted as they come.
+   - On Linux another program has one second from the question to the last byte. A Mac's system
+     answers itself, and has a limit of its own.
+   - The runtime hands over plain bytes. Text is checked to be UTF-8, and pictures are read by
+     Baryon's own PNG reader, which in the photo editor takes at most 64 million pixels.
+
+   GitHub's Mac tests the Mac side. Wayland's own protocol is not used: there it goes through
+   XWayland, and that has not been tried.
 
 How calls that the standard library declares in Baryon are kept safe is not decided here. No row
 needs them before the graphics rows (4.6), and they come to the chief designer by card.

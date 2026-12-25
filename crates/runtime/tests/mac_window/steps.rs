@@ -12,9 +12,10 @@
 
 use crate::system::{self, Found, all, find};
 use runtime::{
-    WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close, baryon_rt_window_next,
-    baryon_rt_window_open, baryon_rt_window_scale, baryon_rt_window_set_title,
-    baryon_rt_window_show,
+    WindowBytes, WindowCopied, WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close,
+    baryon_rt_window_copy, baryon_rt_window_next, baryon_rt_window_open, baryon_rt_window_paste,
+    baryon_rt_window_scale, baryon_rt_window_set_title, baryon_rt_window_show,
+    baryon_rt_window_take,
 };
 use std::time::Instant;
 
@@ -157,6 +158,7 @@ pub(crate) fn run() {
         input(&mut report, window, found, scale);
         real_input(&mut report, window, found, scale);
         second_window(&mut report, window, scale);
+        clipboard(&mut report, window);
         size_and_close(&mut report, window, found, scale);
     } else {
         report.step("find the window by its title", false, "no such window");
@@ -313,6 +315,43 @@ fn second_window(report: &mut Report, first: i64, scale: f64) {
     let told = format!("{of_first:?} and {of_second:?}");
     report.step("two windows", right, &told);
     baryon_rt_window_close(second);
+}
+
+/// What the clipboard holds as `kind`, 0 for text and 1 for a PNG file, or the number that says
+/// why there is none.
+fn pasted(window: i64, kind: i64) -> Result<Vec<u8>, i64> {
+    let length = baryon_rt_window_paste(window, kind);
+    let mut bytes = vec![0; usize::try_from(length).map_err(|_| length)?];
+    let mut header = WindowBytes {
+        data: bytes.as_mut_ptr(),
+        length,
+        stride: 1,
+    };
+    // SAFETY: the header describes the bytes above, and nothing else uses them.
+    unsafe { baryon_rt_window_take(window, &raw mut header) };
+    Ok(bytes)
+}
+
+/// The clipboard: a text, then a picture in its place, come back whole.
+fn clipboard(report: &mut Report, window: i64) {
+    let picture: Vec<u8> = (0..=250).cycle().take(3_000_001).collect();
+    for (name, kind, bytes) in [
+        ("text", 0, "Größe 😀".as_bytes()),
+        ("picture", 1, &picture[..]),
+    ] {
+        let header = WindowCopied {
+            data: bytes.as_ptr(),
+            length: i64::try_from(bytes.len()).unwrap_or(0),
+            stride: 1,
+        };
+        // SAFETY: the header describes the bytes above, which the call only reads.
+        let copied = unsafe { baryon_rt_window_copy(window, kind, &raw const header) };
+        let (found, other) = (pasted(window, kind), pasted(window, 1 - kind));
+        let right = copied == 1 && found.as_deref() == Ok(bytes) && other == Err(-1);
+        let found = found.map(|found| found.len());
+        let told = format!("{copied} {found:?} {other:?}");
+        report.step(&format!("clipboard, a {name}"), right, &told);
+    }
 }
 
 /// A new size and the close button.

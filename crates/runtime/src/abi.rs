@@ -205,9 +205,10 @@ pub use warnings::{
     baryon_rt_warnings_restore, baryon_rt_warnings_save,
 };
 pub use window::{
-    WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close, baryon_rt_window_next,
-    baryon_rt_window_open, baryon_rt_window_scale, baryon_rt_window_set_title,
-    baryon_rt_window_show,
+    WindowBytes, WindowCopied, WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close,
+    baryon_rt_window_copy, baryon_rt_window_next, baryon_rt_window_open, baryon_rt_window_paste,
+    baryon_rt_window_scale, baryon_rt_window_set_title, baryon_rt_window_show,
+    baryon_rt_window_take,
 };
 
 use crate::Location;

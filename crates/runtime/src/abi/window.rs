@@ -26,7 +26,7 @@
 #![allow(unsafe_code, reason = "exported to compiled code")]
 
 use super::strings::text;
-use crate::window::{Event, EventKind, Picture, open};
+use crate::window::{Content, Event, EventKind, NoPaste, Picture, open};
 
 /// The most pixels on a side of a window, as X11 has it.
 const LARGEST: i64 = 32767;
@@ -62,6 +62,30 @@ pub struct WindowPicture {
 pub struct WindowNumbers {
     /// The first element.
     pub data: *mut f64,
+    /// How many there are.
+    pub length: i64,
+    /// How many elements apart they are.
+    pub stride: i64,
+}
+
+/// The header of an `Array[u8, 1]` that compiled code lends.
+#[repr(C)]
+#[derive(Debug)]
+pub struct WindowCopied {
+    /// The first element.
+    pub data: *const u8,
+    /// How many there are.
+    pub length: i64,
+    /// How many elements apart they are.
+    pub stride: i64,
+}
+
+/// The same that compiled code lends for writing.
+#[repr(C)]
+#[derive(Debug)]
+pub struct WindowBytes {
+    /// The first element.
+    pub data: *mut u8,
     /// How many there are.
     pub length: i64,
     /// How many elements apart they are.
@@ -211,4 +235,88 @@ fn described(event: Event) -> [f64; 6] {
         detail,
         modifiers,
     ]
+}
+
+/// What the clipboard is asked for by the number `content`: 0 is text and 1 the bytes of a PNG
+/// file.
+fn content(content: i64) -> Option<Content> {
+    match content {
+        0 => Some(Content::Text),
+        1 => Some(Content::Png),
+        _ => None,
+    }
+}
+
+/// Puts `bytes` on the clipboard in the name of `window`: UTF-8 text for a `kind` of 0, a PNG file
+/// for 1. Gives 1, 0 when the system refused or the window is not open, and -1 when the bytes do
+/// not lie side by side, as in a view with steps, and nothing was done.
+///
+/// Cost: a copy of the bytes. On Linux they are gone when the window closes.
+///
+/// # Safety
+///
+/// `bytes` points to the header of an `Array[u8, 1]` whose elements are readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_window_copy(
+    window: i64,
+    kind: i64,
+    bytes: *const WindowCopied,
+) -> i64 {
+    // SAFETY: the caller guarantees the header.
+    let header = unsafe { &*bytes };
+    let length = usize::try_from(header.length).unwrap_or(0);
+    if length > 1 && header.stride != 1 {
+        return -1;
+    }
+    let bytes = if length == 0 {
+        Vec::new()
+    } else {
+        // SAFETY: the caller guarantees the elements, which lie side by side.
+        unsafe { std::slice::from_raw_parts(header.data, length) }.to_vec()
+    };
+    let Some(content) = content(kind) else {
+        return 0;
+    };
+    open::with(window, |window| window.copy(content, bytes))
+        .unwrap_or(false)
+        .into()
+}
+
+/// Reads what the clipboard holds as `kind`, as in [`baryon_rt_window_copy`], and gives how many
+/// bytes that is, for [`baryon_rt_window_take`] to hand over. Below 0 there is none: -1 when it
+/// holds nothing of the kind, -2 when that is more than 256 MB, and -3 when the program that has
+/// it did not give it within a second.
+///
+/// The bytes come from another program and may be anything.
+#[unsafe(no_mangle)]
+pub extern "C" fn baryon_rt_window_paste(window: i64, kind: i64) -> i64 {
+    let pasted = content(kind)
+        .ok_or(NoPaste::Nothing)
+        .and_then(|content| open::paste(window, content));
+    match pasted {
+        Ok(length) => i64::try_from(length).unwrap_or(NoPaste::TooLarge as i64),
+        Err(fault) => fault as i64,
+    }
+}
+
+/// Writes what [`baryon_rt_window_paste`] read last in `window` to `bytes` and forgets it.
+///
+/// # Panics
+///
+/// When `bytes` holds another number of elements than that gave, or not side by side.
+///
+/// # Safety
+///
+/// `bytes` points to the header of an `Array[u8, 1]` that nothing else uses.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_window_take(window: i64, bytes: *mut WindowBytes) {
+    // SAFETY: the caller guarantees the header.
+    let header = unsafe { &*bytes };
+    let pasted = open::take(window);
+    assert_eq!(usize::try_from(header.length), Ok(pasted.len()));
+    if !pasted.is_empty() {
+        assert!(pasted.len() == 1 || header.stride == 1);
+        // SAFETY: the array has as many elements, side by side, and nothing else uses it.
+        unsafe { std::ptr::copy_nonoverlapping(pasted.as_ptr(), header.data, pasted.len()) };
+    }
 }

@@ -50,6 +50,8 @@ opened it. It has:
 | `set_title(title)` | Names the window |
 | `show(picture, left=0, top=0)` | Draws a picture |
 | `events(wait=math.inf)` | What happened since the last call |
+| `copy_text(text)`, `copy_png(data)` | Put a text or a picture on [the clipboard](#the-clipboard) |
+| `pasted_text()`, `pasted_png()` | What another program, or this one, put there |
 
 ## Showing pixels
 
@@ -104,13 +106,54 @@ if event.kind == window.EventKind.KEY_PRESS and event.control and event.key == "
 After `BLUR`, a key that was down is not reported when it comes up. A program that tracks held keys
 forgets them all then.
 
+## The clipboard
+
+`view.copy_text(text)` puts a text on the clipboard that all programs share, and
+`view.pasted_text()` gives the text there, or `None` when it holds none. A picture goes as the bytes
+of a PNG file, the form that image editors and web browsers give and take. `images` makes and reads
+them:
+
+```python
+from io import BytesIO
+from images import Image
+
+file = BytesIO()
+photo.save(file, "PNG")
+view.copy_png(file.getvalue())
+
+data = view.pasted_png()
+if data is None:
+    print("no picture was copied")
+else:
+    photo = Image.open(BytesIO(data))
+```
+
+A copy takes the place of what was there, text or picture. A program reads the clipboard only in the
+two `pasted_` calls, so call them when the person asks to paste, not in every turn of the loop.
+
+What is pasted comes from another program, and may be anything. So:
+
+- Text is checked to be UTF-8, and `Image.open` checks a picture. Its `max_pixels` keeps a small
+  file that claims a huge picture from filling the memory.
+- More than 256 MB raises `WindowError`.
+- On Linux the program that copied has to answer. If all of it has not come within a second, as when
+  that program is busy or still makes the picture, `WindowError` says so, and the person can try
+  again.
+
+On Linux a program keeps what it copied and gives it to others while it waits in `events`. It is
+gone when the window closes, unless the desktop runs a clipboard manager. A Mac keeps it after the
+program ends.
+
+40 MB go from one program to another in about 0.1 seconds.
+
 ## Limits
 
 - A Mac opens windows on the program's first thread only, so `window.open` inside `prange` raises
   `WindowError` there.
 - `events` on one window does not wake for another. A program with several windows calls it on each
   with a short `wait`.
-- Pressure and tilt of a tablet's pen, the clipboard, files dropped on a window and mouse cursors of
+- The clipboard carries text and PNG pictures, not formatted text, files or other kinds of pictures.
+- Pressure and tilt of a tablet's pen, files dropped on a window and mouse cursors of
   the program's own are not there yet.
 - On Linux, a program whose screen goes away, such as when the desktop session ends, ends at once
   with the exit status 1. Nothing is raised and no `__del__` runs, so save work as it is done, not

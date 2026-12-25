@@ -40,6 +40,9 @@ each may carry new features as well as fixes.
   areas of one colour. Shift adds to what is selected, Control takes from it, a pull inside moves
   it, and a menu lets it grow or shrink ([reference](docs/reference/gui.md#large-pictures), roadmap
   4.8.86).
+- **The clipboard**: `Window.copy_text`, `copy_png`, `pasted_text` and `pasted_png` of `window`
+  exchange text and pictures with other programs, on Linux and on a Mac
+  ([reference](docs/reference/window.md#the-clipboard), roadmap 4.8.99).
 - Every method of a cosmology that takes a redshift also takes an array of them, `cosmo.H(z)`,
   `cosmo.critical_density(z)` and `cosmo.comoving_volume(z)` among them, as in AstroPy
   ([Many redshifts at once](docs/reference/astrobaryon-cosmology.md#many-redshifts-at-once),

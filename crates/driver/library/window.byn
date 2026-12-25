@@ -27,7 +27,8 @@ import math
 
 
 class WindowError(Exception):
-    """No window could be opened: the machine has no screen, or none Baryon can draw on."""
+    """No window could be opened, because the machine has no screen or none Baryon can draw on, or
+    the clipboard did not work."""
 
     message: str  # what is missing, in a sentence
 
@@ -124,6 +125,71 @@ class Window(Struct):
             found.append(event)
             kind = _next(self._handle, 0.0, self._numbers)
         return found
+
+    def copy_text(self: InOut[Self], text: str) -> Raises[None, WindowError]:
+        """Puts `text` on the clipboard, in place of what was there, for this and other programs to
+        paste.
+
+        On Linux the program that copied keeps the data and gives it to others while it waits in
+        `events`, so it is gone when the window closes, unless the desktop has a program that keeps
+        what is copied. A Mac keeps it.
+
+        Raises `WindowError` when the system refuses.
+        """
+        self._copy(0, text.encode())
+
+    def copy_png(self: InOut[Self], data: Array[u8, 1]) -> Raises[None, WindowError]:
+        """Puts a picture on the clipboard, given as the bytes of a PNG file, which most programs
+        paste. `image.save(file, "PNG")` with a `BytesIO` makes them. Otherwise as `copy_text`."""
+        self._copy(1, data)
+
+    def pasted_text(self: InOut[Self]) -> Raises[str | None, WindowError]:
+        """The text on the clipboard, or `None` when it holds none. A program reads the clipboard
+        only here and in `pasted_png`, so call them when the person asks to paste.
+
+        Another program wrote the text, so it may be anything, line ends and control characters
+        too.
+
+        Raises `WindowError` for text that is not UTF-8, for more than 256 MB, and on Linux when
+        the program that has it does not give it within a second.
+        """
+        data = self._paste(0)
+        if data is None:
+            return None
+        try:
+            return data.decode()
+        except ValueError:
+            raise WindowError("the clipboard's text is not UTF-8")
+
+    def pasted_png(self: InOut[Self]) -> Raises[Array[u8, 1] | None, WindowError]:
+        """The picture on the clipboard as the bytes of a PNG file, or `None` when it holds none.
+        `Image.open` reads them from a `BytesIO`, and checks them: another program wrote them.
+
+        Raises `WindowError` as `pasted_text` does.
+        """
+        return self._paste(1)
+
+    def _copy(self: InOut[Self], kind: int, data: Array[u8, 1]) -> Raises[None, WindowError]:
+        """Puts `data` on the clipboard: 0 is the kind of text and 1 of a PNG file."""
+        done = _copy(self._handle, kind, data)
+        if done < 0:
+            # A view with steps, which the runtime does not read.
+            done = _copy(self._handle, kind, data.copy())
+        if done != 1:
+            raise WindowError("the system did not take what was copied")
+
+    def _paste(self: InOut[Self], kind: int) -> Raises[Array[u8, 1] | None, WindowError]:
+        """What is on the clipboard as `kind`, as in `_copy`."""
+        length = _paste(self._handle, kind)
+        if length == -2:
+            raise WindowError("the clipboard holds more than 256 MB")
+        if length == -3:
+            raise WindowError("the program that has what was copied did not give it in a second")
+        if length < 0:
+            return None
+        data: Array[u8, 1] = Array.zeros(length, dtype=u8)
+        _take(self._handle, data)
+        return data
 
     def _event(self, kind: int) -> Event:
         """The event of `kind`, a position in `EventKind`, that `_numbers` describes."""
@@ -278,4 +344,24 @@ def _show(handle: int, picture: Array[u8, 3], left: int, top: int) -> int:
 def _next(handle: int, wait: f64, numbers: InOut[Array[f64, 1]]) -> int:
     """Waits at most `wait` seconds for an event, writes its x, y, across, down, detail and
     modifiers, and gives its kind, 0 for none."""
+    ...
+
+
+@builtin
+def _copy(handle: int, kind: int, data: Array[u8, 1]) -> int:
+    """Puts bytes on the clipboard, text for a kind of 0 and a PNG file for 1. Gives 1, 0 when the
+    system refuses, and -1 for a view with steps, which it does not read."""
+    ...
+
+
+@builtin
+def _paste(handle: int, kind: int) -> int:
+    """Reads the clipboard and gives how many bytes `_take` hands over, or a number below 0: -1
+    without anything of the kind, -2 for more than 256 MB, -3 after a second without an answer."""
+    ...
+
+
+@builtin
+def _take(handle: int, data: InOut[Array[u8, 1]]) -> None:
+    """Writes what `_paste` read into an array of that length."""
     ...

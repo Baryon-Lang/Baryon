@@ -88,11 +88,11 @@ pub(super) struct Any {
     /// Which event it is.
     pub(super) kind: c_int,
     /// How many requests the server had handled.
-    serial: c_ulong,
+    pub(super) serial: c_ulong,
     /// Whether another program sent it.
-    sent: c_int,
+    pub(super) sent: c_int,
     /// The connection it came by.
-    display: Handle,
+    pub(super) display: Handle,
     /// The window it is for.
     pub(super) window: Id,
 }
@@ -109,7 +109,7 @@ pub(super) struct Pointer {
     /// A window inside this one.
     child: Id,
     /// When, in milliseconds.
-    time: c_ulong,
+    pub(super) time: c_ulong,
     /// From the window's left edge.
     pub(super) x: c_int,
     /// From its top edge.
@@ -175,6 +175,55 @@ pub(super) struct Message {
     pub(super) data: [c_long; 5],
 }
 
+/// A property that was written or deleted: `XPropertyEvent`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Property {
+    /// What every event has.
+    any: Any,
+    /// Which property.
+    pub(super) name: Id,
+    /// When, in milliseconds.
+    time: c_ulong,
+    /// 0 for written, 1 for deleted.
+    pub(super) state: c_int,
+}
+
+/// Another program asks for what this one copied: `XSelectionRequestEvent`, whose own window is
+/// the one that copied.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Request {
+    /// What every event has.
+    any: Any,
+    /// The window that wants it.
+    pub(super) requester: Id,
+    /// Which clipboard.
+    pub(super) selection: Id,
+    /// In what form.
+    pub(super) form: Id,
+    /// The property to put it in, or 0.
+    pub(super) property: Id,
+    /// When it was asked, in milliseconds.
+    pub(super) time: c_ulong,
+}
+
+/// The answer to such a request: `XSelectionEvent`, whose own window is the one that asked.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Answer {
+    /// What every event has.
+    pub(super) any: Any,
+    /// Which clipboard.
+    pub(super) selection: Id,
+    /// In what form.
+    pub(super) form: Id,
+    /// The property it is in, or 0 when there is no such thing.
+    pub(super) property: Id,
+    /// When it was asked, in milliseconds.
+    pub(super) time: c_ulong,
+}
+
 /// Any event: `XEvent`.
 #[repr(C)]
 pub(super) union Report {
@@ -188,6 +237,12 @@ pub(super) union Report {
     pub(super) exposed: Exposed,
     /// A message from the window manager.
     pub(super) message: Message,
+    /// A property written or deleted.
+    pub(super) property: Property,
+    /// A program that wants what was copied.
+    pub(super) request: Request,
+    /// The answer to a request.
+    pub(super) answer: Answer,
     /// The room every event has.
     pub(super) room: [c_long; 24],
 }
@@ -247,6 +302,27 @@ functions! {
             unsafe extern "C" fn(
                 Handle, Id, Id, Id, c_int, c_int, *const u8, c_int,
             ) -> c_int,
+        /// Reads a property of a window, or a part of it, and may delete it.
+        property: c"XGetWindowProperty" =>
+            unsafe extern "C" fn(
+                Handle, Id, Id, c_long, c_long, c_int, Id,
+                *mut Id, *mut c_int, *mut c_ulong, *mut c_ulong, *mut *mut u8,
+            ) -> c_int,
+        /// Deletes a property of a window.
+        delete_property: c"XDeleteProperty" => unsafe extern "C" fn(Handle, Id, Id) -> c_int,
+        /// Frees what Xlib handed out.
+        free: c"XFree" => unsafe extern "C" fn(Handle) -> c_int,
+        /// Says that a window has what was copied last.
+        own_selection: c"XSetSelectionOwner" =>
+            unsafe extern "C" fn(Handle, Id, Id, c_ulong) -> c_int,
+        /// Which window has what was copied last, or 0.
+        selection_owner: c"XGetSelectionOwner" => unsafe extern "C" fn(Handle, Id) -> Id,
+        /// Asks that window for it.
+        convert: c"XConvertSelection" =>
+            unsafe extern "C" fn(Handle, Id, Id, Id, Id, c_ulong) -> c_int,
+        /// Sends an event to another program's window.
+        send_event: c"XSendEvent" =>
+            unsafe extern "C" fn(Handle, Id, c_int, c_long, *mut Report) -> c_int,
         /// Makes a held key repeat without coming up each time.
         repeat: c"XkbSetDetectableAutoRepeat" =>
             unsafe extern "C" fn(Handle, c_int, *mut c_int) -> c_int,
@@ -331,6 +407,18 @@ mod tests {
         assert_eq!(offset_of!(Exposed, x), 40);
         assert_eq!(
             (offset_of!(Message, kind), offset_of!(Message, data)),
+            (40, 56)
+        );
+        assert_eq!(
+            (offset_of!(Property, name), offset_of!(Property, state)),
+            (40, 56)
+        );
+        assert_eq!(
+            (offset_of!(Request, requester), offset_of!(Request, time)),
+            (40, 72)
+        );
+        assert_eq!(
+            (offset_of!(Answer, selection), offset_of!(Answer, property)),
             (40, 56)
         );
     }
