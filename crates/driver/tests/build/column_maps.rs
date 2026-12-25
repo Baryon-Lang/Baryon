@@ -1,4 +1,5 @@
-//! pandas's `Series.map` with a dict (roadmap 3.13.63), built and run: `codes.map({"a": 1.5})`.
+//! pandas's `Series.map` with a dict (roadmap 3.13.63), built and run: `codes.map({"a": 1.5})`,
+//! and `shift`, `ffill` and `bfill` of a column of text (roadmap 3.13.67).
 
 use super::time_columns::run;
 
@@ -62,4 +63,48 @@ const PRINTED: &str = "[2.0 1.5 None 9.0 1.5]
 fn each_element_is_looked_up_in_the_dict() {
     let (printed, _) = run("column_maps", PROGRAM, &[], &[]).unwrap();
     assert_eq!(printed, PRINTED);
+}
+
+/// The program of `texts_are_moved_and_carried_down_a_column`.
+const TEXTS: &str = r#"def main() -> None:
+    names = Array(["ant", "", "cat", "dåg", "eel"])
+    print(names.shift(1), names.shift(-2), names.shift(), names.shift(0))
+    print(names.shift(9), names.shift(-9), names.shift(periods=4))
+    print(names.shift(9223372036854775807), names.shift(-9223372036854775807))
+    gaps: Array[str | None, 1] = Array([None, "a", None, None, "b", None])
+    print(gaps.shift(2))
+    print(gaps.ffill())
+    print(gaps.bfill())
+    print(gaps.ffill().bfill())
+    none = gaps[2:4].copy()
+    print(none.ffill(), none.bfill())
+    print(names[0:0].shift(1))
+    print((names == names.shift(1).fillna("")).sum())
+    df = DataFrame({"day": Array(["mon", "tue", "wed"]), "sold": Array([3, 5, 4])})
+    print(df.assign(before=df["day"].shift(1)))
+"#;
+
+/// What [`TEXTS`] prints: pandas's texts, with `None` where pandas 3.1.2 has NaN.
+const TEXTS_PRINTED: &str = "[None 'ant' '' 'cat' 'dåg'] ['cat' 'dåg' 'eel' None None] [None 'ant' '' 'cat' 'dåg'] ['ant' '' 'cat' 'dåg' 'eel']
+[None None None None None] [None None None None None] [None None None None 'ant']
+[None None None None None] [None None None None None]
+[None None None 'a' None None]
+[None 'a' 'a' 'a' 'b' 'b']
+['a' 'a' 'b' 'b' 'b' None]
+['a' 'a' 'a' 'a' 'b' 'b']
+[None None] [None None]
+[]
+0
+   day  sold before
+0  mon     3   <NA>
+1  tue     5    mon
+2  wed     4    tue
+";
+
+/// Steps of either sign, past the ends and too large to add to a row; gaps at the ends and between,
+/// a column of nothing but gaps, and an empty one.
+#[test]
+fn texts_are_moved_and_carried_down_a_column() {
+    let (printed, _) = run("column_text_walks", TEXTS, &[], &[]).unwrap();
+    assert_eq!(printed, TEXTS_PRINTED);
 }

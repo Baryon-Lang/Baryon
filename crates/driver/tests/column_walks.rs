@@ -40,7 +40,7 @@ def errors(df: DataFrame[Row], how: str, flag: bool) -> None:
     g = df["a"].rank(method=how)
     h = df["a"].rank(ascending=flag)
     i = df["a"].between("a", "b")
-    j = df["k"].shift(1)
+    j: int = df["k"].shift(1)
     k = df["a"].quantile([0.1, 0.5])
     l = df["a"].cummax(axis=0)
     m = df.groupby("k").transform("mean")
@@ -119,13 +119,6 @@ error: `right` of `between` is a value like the column's, `f64`
    |
 17 |     i = df["a"].between("a", "b")
    |                              ^^^ of another kind
-
-error: the method `shift` is not built for an array of `str` yet
-  --> main.byn:18:9
-   |
-18 |     j = df["k"].shift(1)
-   |         ^^^^^^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: `q` of `quantile` is a number
   --> main.byn:19:26

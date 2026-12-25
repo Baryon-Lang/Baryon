@@ -1593,6 +1593,9 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   of a million rows in 1,000 groups takes 9 ms on four cores, where pandas 3.1.2 takes 76
   ([Reductions as methods](docs/reference/dataframe-operations.md#reductions-as-methods), roadmap
   3.13.61).
+- `shift` of a column of text, and `ffill` and `bfill` of one that may hold `None`:
+  `df["day"].shift(1)` ([Missing values](docs/reference/column-methods.md#missing-values), roadmap
+  3.13.67).
 - `df["sex"].map({"male": 0, "female": 1})`: what a dict holds for each element of a column of
   text, whole numbers or `bool`s. An element that is no key gives `None`, as a left join does, where
   pandas gives NaN ([Each value by a dict](docs/reference/column-methods.md#each-value-by-a-dict),

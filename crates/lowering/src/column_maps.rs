@@ -3,9 +3,12 @@
 //! The library's `<std>/frame_maps.byn` numbers the dict's entries and finds the number of each
 //! element, -1 for one that is no key; the values are then taken at those positions as a left
 //! join takes a column, so a missing one is `None`.
+//!
+//! `shift`, `ffill` and `bfill` of a column of text (roadmap 3.13.67) take the texts at the rows the
+//! library works out, in the same way.
 
 use crate::builder::Builder;
-use mir::{Operand, Place, Rvalue};
+use mir::{Constant, Local, Operand, Place, Rvalue};
 use syntax::NodeId;
 use types::{Integer, Primitive, Type, TypeKind};
 
@@ -60,6 +63,47 @@ impl<'db> Builder<'db> {
             &Place::from(rows),
             node,
         )
+    }
+
+    /// The new array of `array.method(...)`, the call `node`, for a column of text and `method` one of
+    /// `shift`, `ffill` and `bfill`. `None` when the library is missing. Cost: one pass for the rows
+    /// and one for the texts.
+    pub(crate) fn text_walked(
+        &mut self,
+        method: &str,
+        array: NodeId,
+        node: NodeId,
+    ) -> Option<Local> {
+        let (int, positions) = (self.int_type(), self.positions_type());
+        let (values, bits) = self.column_parts(array)?;
+        let count = self.text_array_length(&values, node);
+        let count = Place::from(self.held(int, count, node));
+        let rows = if method == "shift" {
+            let periods = match self.walk_given(node, 0, "periods") {
+                Some(periods) => self.operand_as(periods, int),
+                None => Operand::Constant(Constant::integer(int, 1)),
+            };
+            let periods = Place::from(self.held(int, periods, node));
+            self.frame_call(
+                "shifted_rows",
+                Vec::new(),
+                vec![count, periods],
+                positions,
+                node,
+            )?
+        } else {
+            let upward = Place::from(self.held_flag(method == "bfill", node));
+            let read = vec![bits.clone()?, count, upward];
+            self.frame_call("nearest_rows", Vec::new(), read, positions, node)?
+        };
+        self.drop_later(rows);
+        let text = Type::new(self.db, TypeKind::Str);
+        let given = Type::new(self.db, TypeKind::Optional(text));
+        let element = if bits.is_some() { given } else { text };
+        let from = self.borrow(array);
+        let rows = Place::from(rows);
+        let whole = self.gap_column(from, (element, given), &rows, node)?;
+        Some(self.held(self.ty(node), whole, node))
     }
 
     /// The keys of the dict `changes`, whole numbers or `bool`s, as an array of `i64`.
