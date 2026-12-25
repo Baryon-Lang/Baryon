@@ -32,7 +32,10 @@ How each is computed:
   relative precision near its zeros at 1 and 2. From there to 160 it is x − 2 or x times a
   number near the middle of the range plus such a ratio, in three pieces, and beyond, Stirling's
   formula, whose remainder is a polynomial of 6 terms in 1/x².
-- **Below 0**, the reflection formula Γ(x) Γ(−x) = −π / (x sin(πx)). The sine is taken of x
+- **From −24 to 0**, 1/Γ(x) is the product x (x + 1) ⋯ z / Γ(1 + z), with z the distance from the
+  nearest whole number. No factor is rounded, so nothing is lost next to a pole, and there is no
+  sine to compute.
+- **Below −24**, the reflection formula Γ(x) Γ(−x) = −π / (x sin(πx)). The sine is taken of x
   reduced modulo 2 first, so it is exact at whole and half numbers and keeps its precision far
   from 0, where `sin(pi * x)` loses every digit.
 - **`psi`** from 1 to 3 is the distance from its zero at 1.4616, carried as two `f64`s, times a
