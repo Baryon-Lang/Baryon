@@ -206,8 +206,8 @@ These columns are a `ValueError` that names the column and says why, never read 
 - **Complex numbers**, `C` and `M`: a frame's column does not hold complex numbers yet.
 - **Variable-length arrays**, `P` and `Q`: roadmap 4.2.5.
 
-Writing a table's header from the program, writing an ASCII table, compressed
-tables and memory-mapping a table larger than memory are roadmap 4.2.5's.
+Writing a frame's table with a header of the program, compressed tables and memory-mapping a table
+larger than memory are roadmap 4.2.5's.
 
 [`Table.read`](astrobaryon-table-fits.md) reads the same tables with the units of their
 columns, and a column whose name is not a Baryon name, such as `B-V`, by `columns=`.
@@ -278,8 +278,8 @@ It prints:
 
 | Code | Gives | Does |
 | --- | --- | --- |
-| `fits.Column(name, format, unit="", *, null=None, disp="", dim="", bzero=0.0, array=...)` | `fits.Column` | a column and its cells. `array` is a list or an `Array` of numbers, `bool`s or text, or a rank-2 `Array` of numbers with a row for each cell; without it the column has no rows |
-| `column.name`, `.unit`, `.disp`, `.dim`, `.null` | `str`, and `int` or None | what the column's cards say, `""` for none. They can be set |
+| `fits.Column(name, format, unit="", *, null=None, disp="", dim="", bzero=0.0, start=None, array=...)` | `fits.Column` | a column and its cells. `array` is a list or an `Array` of numbers, `bool`s or text, or a rank-2 `Array` of numbers with a row for each cell; without it the column has no rows |
+| `column.name`, `.unit`, `.disp`, `.dim`, `.null`, `.start` | `str`, and for the last two `int` or None | what the column's cards say, `""` for none. They can be set |
 | `column.format`, `.bzero`, `.bscale` | `str`, and `f64` or None | how its cells are stored. They cannot be set |
 | `fits.ColDefs(columns)` | `fits.ColDefs` | a list of columns with AstroPy's names on it |
 | `columns.names`, `.formats`, `.units` | `list[str]` | one for each column |
@@ -318,10 +318,117 @@ What differs from AstroPy:
   the first with 32768.
 - `dim` must be the shape of the format's count.
 - **Not built yet:** columns of bits (`X`) and of rows of different lengths (`P`, `Q`), text of
-  several strings in a cell, `bscale=`, ASCII tables, `nrows=` and `fill=`. `hdu.columns` names such
+  several strings in a cell, `bscale=`, `ascii=`, `nrows=` and `fill=`. `hdu.columns` names such
   columns of a file, and `from_columns` of one raises `ValueError`.
 
 **Cost:** each column copies its cells once and `from_columns` once more.
+
+## Making an ASCII table
+
+`fits.TableHDU.from_columns` makes an [ASCII table](#ascii-tables) of a list of `fits.Column`s, or of
+the columns of another table, for a program or a journal that asks for one (roadmap 4.2.5.12).
+Elsewhere a binary table is better: it is smaller, 15 times as fast to read, and keeps every digit.
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | ValueError | fits.VerifyError]:
+    table = fits.TableHDU.from_columns([
+        fits.Column(name="target", format="A8", array=["M31", "M33"]),
+        fits.Column(name="flux", format="F8.3", unit="Jy", array=[1.5, 0.25]),
+        fits.Column(name="counts", format="I6", start=20, array=[120, 7]),
+    ], name="CATALOG")
+    table.writeto("catalog.fits", overwrite=True)
+    print(table.columns)
+```
+
+It prints:
+
+```text
+ColDefs(
+    name = 'target'; format = 'A8'; start = 1
+    name = 'flux'; format = 'F8.3'; unit = 'Jy'; start = 9
+    name = 'counts'; format = 'I6'; start = 20
+)
+```
+
+| Format | A value is written as |
+| --- | --- |
+| `A8` | text of up to 8 characters |
+| `I6` | a whole number, at the right end of 6 characters |
+| `F8.3` | a number with 3 digits after the point |
+| `F` | as `F16.7` |
+| `E15.7`, `D25.17` | a number with a power of ten, `1.5000000E+00` or `1.50000000000000000D+00` |
+| `L`, `B` or `I`, `J`, `K`, `E`, `D` | what holds every value of the binary format: `A1`, `I10`, `I11`, `I21`, `E15.7`, `D25.17` |
+
+- **`start`** is the character of a row the column starts at, counted from 1. Without it a column
+  follows the one before it at once.
+- **`null=-1`** says that -1 stands for a missing number.
+- **A number wider than its format** raises `ValueError` with AstroPy's message, `Value '123456.00'
+  does not fit into the output's itemsize of 6.`
+- **NaN and infinity** are written `nan` and `inf`, as AstroPy writes them, and both read them. The
+  FITS standard has no text for them, so another program may not.
+- `fits.TableHDU.from_columns` takes `header`, `name` and `ver` as `fits.BinTableHDU.from_columns`
+  does, which in turn makes a binary table of columns with these formats.
+
+For `F` alone AstroPy writes `TFORM1 = 'F'`, which gives no width, and six digits after the point.
+Where AstroPy stops with an error or writes other numbers, Baryon writes the table: columns of
+binary formats without a `null`, unsigned numbers, and a file's columns with one. Unsigned numbers past
+2⁶³ are written, but neither reads them back. A column that starts before the end of the one before
+it is a `ValueError`; AstroPy warns and writes one over the other.
+
+**Cost:** 300,000 rows of three numbers take 0.20 s to make and write, against AstroPy's 0.45 s, the
+same bytes, built with `--release` on a four-core Linux x86-64 container.
+
+## A table as text files to edit
+
+`fits.tabledump` writes a binary table as text files that an editor can change, and `fits.tableload`
+makes a table of them again (roadmap 4.2.5.13):
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    stars = fits.BinTableHDU.from_columns([
+        fits.Column(name="target", format="4A", array=["M31", "M33"]),
+        fits.Column(name="mag", format="E", array=[3.5, 5.75]),
+    ])
+    stars.writeto("stars.fits", overwrite=True)
+    fits.tabledump("stars.fits", "stars.txt", "stars.cd", "stars.h", overwrite=True)
+    with open("stars.txt") as file:
+        print(file.read())
+    edited = fits.tableload("stars.txt", "stars.cd", "stars.h")
+    edited.writeto("edited.fits", overwrite=True)
+```
+
+It prints:
+
+```text
+"M31 " "     3.50000000000000"
+"M33 " "     5.75000000000000"
+
+```
+
+| Code | Does |
+| --- | --- |
+| `fits.tabledump(filename, datafile=None, cdfile=None, hfile=None, ext=1, overwrite=False)` | writes the rows to `datafile`, which is `stars_1.txt` of `stars.fits` when left out, and the columns to `cdfile` and the header to `hfile` when they are given. A file already there that is not empty raises `OSError` unless `overwrite` |
+| `fits.tableload(datafile, cdfile, hfile=None)` | gives the `fits.HDU` of the table. Without `hfile` it has only the cards that say how the table is laid out |
+
+- **The data file** has a line for each row and the values apart by spaces. Quotes are needed only
+  around a text with a space in it. `1` and `0` stand for `True` and `False`.
+- **The file of columns** has a line for each: the name, format, display format, unit, shape, missing
+  number, scale and zero, with `""` for one it does not have.
+- **A float has 15 digits**, as AstroPy writes it, so a `D` column can lose its last one or two.
+- **Not built yet:** columns of bits, of rows of different lengths and of scaled numbers raise
+  `ValueError`.
+
+The files are AstroPy's byte for byte, but for three things that AstroPy's `tableload` fails on: a
+unit with a space is in quotes, the missing number 0 is written, and a complex number with a negative
+imaginary part is `1-2j`, not `1+-2j`, which is read too. AstroPy's `tableload` writes `False` as a
+missing value and gives each column an empty `TDIM` card; Baryon's does neither, and it reads
+unsigned numbers, which AstroPy's cannot.
 
 ## For AstroPy users
 
@@ -336,6 +443,7 @@ What differs from AstroPy:
 | `Table.write("bright.fits")`, `fits.writeto(path, fits_rec)` | `fits.writeto("bright.fits", frame)` | The same bytes, except an `i8` column, a missing `bool` and a missing whole number, below; a `header` goes to `fits.BinTableHDU` |
 | `BinTableHDU(table, header, name="STARS")` | `fits.BinTableHDU(frame, header, name="STARS")` | A `DataFrame` ([Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus)) |
 | `fits.Column`, `fits.ColDefs`, `BinTableHDU.from_columns`, `hdu.columns` | The same names | [Tables made of columns](#tables-made-of-columns) |
+| `TableHDU.from_columns` | The same name | [Making an ASCII table](#making-an-ascii-table) |
 
 The worked example is [`observing_list.byn`](../examples/observing_list.byn), which reads a
 table AstroPy wrote into a frame and prints the values AstroPy reads, side by side with its

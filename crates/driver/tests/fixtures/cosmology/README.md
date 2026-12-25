@@ -40,4 +40,5 @@ recorded values.
 
 [`files.py`](files.py) wrote `files.txt`, the files AstroPy writes for the ten models of
 [`files.byn`](files.byn) and what it reads back from them, and `planck18.ecsv`, its file of
-`Planck18`: `venv/bin/python -W ignore files.py`.
+`Planck18`: `venv/bin/python -W ignore files.py`. [`mrt.py`](mrt.py) did the same for the
+machine-readable tables of [`mrt.byn`](mrt.byn), `mrt.txt` and `planck18.mrt`.

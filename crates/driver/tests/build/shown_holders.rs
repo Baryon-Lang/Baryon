@@ -182,8 +182,8 @@ def main():
 
 /// A quantity keeps its unit wherever it is held: in a list, a tuple, a dict, a struct's field,
 /// the field of a generic struct, and any of these inside another, with a `None` beside it and a
-/// `str` in quotes. A quantity whose unit is the plain number one has none to write, and a struct
-/// that holds itself writes numbers alone, as the reference says.
+/// `str` in quotes. A quantity whose unit is the plain number one has none to write. A struct
+/// that holds itself, which the backend writes, keeps them too (issue #3435).
 #[test]
 fn held_quantities_keep_their_units() {
     let program = r#"
@@ -233,7 +233,7 @@ def main():
         &format!("{star} [{star}] {{'star': {star}}}"),
         "Star(name='b', away=1000.0 pc, speed=2.0 km / s, steps=[])",
         "Pair(first=3.0 km, second=[1.]) Pair(first='s', second=[1.])",
-        "Tree(size=1.0, parts=[Tree(size=2.0, parts=[])])",
+        "Tree(size=1.0 m, parts=[Tree(size=2.0 m, parts=[])])",
         "",
     ];
     assert_eq!(stdout, expected.join("\n"));
@@ -308,4 +308,71 @@ said 1.0 m Said(q=1.0 m)
 a named one a named one
 ";
     assert_eq!(stdout, expected);
+}
+
+/// A struct that holds quantities is written with their units wherever only the instance of a
+/// generic function knows its type, with `print`, an f-string and `str`, alone and in a list, as it
+/// is written outside one; and so is a struct that holds structs of its own class (issue #3435).
+const FIELDS_IN_GENERICS: &str = r#"
+from astrobaryon import units as u
+
+
+class Star(Struct):
+    away: Quantity[u.pc]
+    fluxes: list[Quantity[u.Jy]]
+    shift: Quantity[u.mas] | None
+    parts: dict[str, Quantity[u.km / u.s]]
+    pair: tuple[Quantity[u.s], int]
+    track: Quantity[Array[f64, 1], u.m]
+    ratio: Quantity[u.dimensionless_unscaled]
+
+
+class Tree(Struct):
+    mass: Quantity[u.kg]
+    kids: list[Tree]
+
+
+def show[T](value: T):
+    print(value)
+    print(f"{value}", str(value) == f"{value!r}")
+
+
+def main():
+    parts = {"radial": 2.0 * u.km / u.s}
+    track = Array([1.0, 2.0]) * u.m
+    one = Star(
+        3.0 * u.pc, [1.0 * u.Jy, 2.5 * u.Jy], None, parts, (1.5 * u.s, 2), track, 0.5 * u.one
+    )
+    print(one)
+    show(one)
+    one.shift = 4.0 * u.mas
+    show([one])
+    tree = Tree(2.0 * u.kg, [Tree(1.0 * u.kg, [])])
+    print(tree)
+    show(tree)
+"#;
+
+#[test]
+fn fields_keep_their_units_in_generic_functions() {
+    let (code, printed, report) = run("shown-fields-in-generics", FIELDS_IN_GENERICS).unwrap();
+    let star = |shift: &str| {
+        format!(
+            "Star(away=3.0 pc, fluxes=[1.0 Jy, 2.5 Jy], shift={shift}, \
+             parts={{'radial': 2.0 km / s}}, pair=(1.5 s, 2), track=[1. 2.] m, ratio=0.5)"
+        )
+    };
+    let (one, moved) = (star("None"), star("4.0 mas"));
+    let tree = "Tree(mass=2.0 kg, kids=[Tree(mass=1.0 kg, kids=[])])";
+    let expected = [
+        one.clone(),
+        one.clone(),
+        format!("{one} True"),
+        format!("[{moved}]"),
+        format!("[{moved}] True"),
+        tree.to_owned(),
+        tree.to_owned(),
+        format!("{tree} True"),
+    ];
+    assert_eq!(printed.lines().collect::<Vec<_>>(), expected);
+    assert_eq!((code, report.as_str()), (Some(0), ""));
 }

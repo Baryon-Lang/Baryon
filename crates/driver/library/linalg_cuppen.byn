@@ -37,7 +37,7 @@ def symmetric_eigen[T: Float](
     e = Array.zeros(n, T)
     factors = Array.zeros(n, T)
     _reduce(a, d, e, factors)
-    values, rows = _divided(d, e, 0, n, vectors)
+    values, rows = divided(d, e, 0, n, vectors)
     if not vectors:
         return values, rows
     columns = rows.T.copy()
@@ -93,7 +93,7 @@ def _reduce[T: Float](
     d[n - 1] = a[n - 1, n - 1]
 
 
-def _divided[T: Float](
+def divided[T: Float](
     d: Array[T, 1], e: Array[T, 1], first: int, stop: int, vectors: bool,
 ) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
     """The eigenvalues, falling, and in rows the eigenvectors of rows `first` to `stop` of the
@@ -109,15 +109,15 @@ def _divided[T: Float](
     upper[middle - first - 1] -= fabs(tie)
     lower = d[middle:stop].copy()
     lower[0] -= fabs(tie)
-    top, top_rows = _divided(upper, e[first:middle].copy(), 0, middle - first, vectors)
-    bottom, bottom_rows = _divided(lower, e[middle:stop].copy(), 0, stop - middle, vectors)
+    top, top_rows = divided(upper, e[first:middle].copy(), 0, middle - first, vectors)
+    bottom, bottom_rows = divided(lower, e[middle:stop].copy(), 0, stop - middle, vectors)
     return _joined(top, top_rows, bottom, bottom_rows, tie, vectors)
 
 
 def _leaf[T: Float](
     d: Array[T, 1], e: Array[T, 1], first: int, stop: int, vectors: bool,
 ) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
-    """`_divided` of a few rows, by the implicit QL iteration."""
+    """`divided` of a few rows, by the implicit QL iteration."""
     count = stop - first
     values = Array.zeros(count, T)
     beside = Array.zeros(count, T)
