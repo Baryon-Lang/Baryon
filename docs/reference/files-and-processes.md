@@ -389,6 +389,17 @@ path does, `open` included:
 | `os.walk(top)`, `os.walk(top, topdown=False)` | [every folder below `top`](#walking-through-folders) |
 | `os.getcwd()` | the directory the program runs in, a `str` |
 
+### Facts of the system
+
+| Python | What it gives |
+| --- | --- |
+| `sys.platform` | `"linux"`, or `"darwin"` on a Mac |
+| `sys.maxsize`, `sys.byteorder` | 9223372036854775807, the largest `int`, and `"little"` |
+| `os.cpu_count()` | how many threads the machine runs at once, an `int`; fewer where the system lets the program use fewer, as in a container, where Python counts them all. It is never `None` |
+| `os.getpid()` | the number the operating system knows the running program by |
+| `os.name`, `os.sep`, `os.linesep`, `os.pathsep` | `"posix"`, `"/"`, `"\n"` and `":"` |
+| `os.curdir`, `os.pardir`, `os.extsep`, `os.devnull` | `"."`, `".."`, `"."` and `"/dev/null"` |
+
 ### `os.path`
 
 `import os` brings `os.path`, whose functions answer what a `Path` does, for programs written with
@@ -417,9 +428,14 @@ print(name, extension)                          # night-3 .csv
 | `os.path.expanduser(path)` | the path with a `~` at its start replaced by `HOME` |
 | `os.path.exists(path)`, `os.path.isfile(path)`, `os.path.isdir(path)` | a `bool`, following symbolic links |
 | `os.path.getsize(path)` | the size in bytes of the file the path names, an `int`; a link is followed to what it names; it can fail with `OSError` |
+| `os.path.getmtime(path)`, `os.path.getatime(path)`, `os.path.getctime(path)` | when the file was last written to, last read, and last had its contents or permissions changed, an `f64` of seconds since 1970 that [`time.localtime`](time.md#dates-and-their-text) takes; each can fail with `OSError` |
+| `os.path.islink(path)` | whether the path is itself a symbolic link |
+| `os.path.relpath(path)`, `os.path.relpath(path, start)` | the path as seen from the directory `start`, or from the one the program runs in: `relpath("/a/b/c", "/a/d")` is `"../b/c"`; it can fail with `OSError`, and with `ValueError` for an empty path |
+| `os.path.commonpath(paths)` | the longest folder or file that holds every path of a list; `ValueError` for an empty list, or one that mixes paths from the root with others |
+| `os.path.commonprefix(texts)` | the characters every text of a list starts with, which may end inside a name |
 
 `~ada`, another user's home directory, is left as it is, and so is `~` when `HOME` is not set.
-Another function of `os.path`, such as `realpath` or `getmtime`, is a compile error that names it.
+Another function of `os.path`, such as `realpath` or `samefile`, is a compile error that names it.
 
 Everything that reads or changes the file system but `exists`, `is_file` and `is_dir` can fail,
 with an `OSError` that carries Python's `errno`, text and file name:

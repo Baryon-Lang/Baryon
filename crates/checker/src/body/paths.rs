@@ -360,6 +360,8 @@ impl<'db> Body<'db> {
             // What `shutil` is made of, for the standard library alone.
             "_remove_tree" if library => (1..=1, nothing, ""),
             "_copy" if library => (3..=3, nothing, ""),
+            // What `os.path.getmtime` and `islink` are made of.
+            "_fact" if library => (2..=2, self.int_type(), ""),
             "getcwd" => (0..=0, str, "os.getcwd()"),
             _ => return None,
         };
@@ -379,7 +381,7 @@ impl<'db> Body<'db> {
         // The paths are checked before `exist_ok=`, as the call computes them first (roadmap
         // 1.9.1143).
         for (position, &path) in arguments.positional.iter().enumerate() {
-            if position == 2 {
+            if position == 2 || (member == "_fact" && position == 1) {
                 self.expression(path, Some(self.int_type()));
             } else {
                 self.path_like(path);

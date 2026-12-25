@@ -5,6 +5,18 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- Small names of [`os` and `sys`](docs/reference/files-and-processes.md#facts-of-the-system),
+  [`os.path`](docs/reference/files-and-processes.md#ospath) and
+  [`time`](docs/reference/time.md#dates-and-their-text): `os.path.getmtime`, `getatime`, `getctime`,
+  `islink`, `relpath`, `commonpath` and `commonprefix`; `os.cpu_count`, `getpid`, `name`, `sep` and
+  the other separators; `sys.platform`, `maxsize` and `byteorder`; `time.time_ns`,
+  `perf_counter_ns`, `monotonic_ns`, `localtime`, `gmtime`, `mktime`, `strftime`, `ctime` and
+  `asctime`.
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

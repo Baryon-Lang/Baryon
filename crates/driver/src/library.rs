@@ -26,10 +26,21 @@ mod astronomy;
 
 /// Every standard-library file (decision 0038): each file's path under
 /// [`database::LIBRARY_ROOT`] and its text, compiled into the driver so every package has them;
-/// the general files of [`GENERAL`], then `AstroBaryon`'s and `Photutils-Baryon`'s.
+/// the general files of [`GENERAL`], that of [`PLATFORM`], then `AstroBaryon`'s and `Photutils-Baryon`'s.
 pub(crate) fn files() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    GENERAL.iter().chain(astronomy::ASTRONOMY)
+    GENERAL.iter().chain(PLATFORM).chain(astronomy::ASTRONOMY)
 }
+
+/// The file behind `sys.platform`, which differs by the operating system the compiler is built for,
+/// the one its programs run on (roadmap 1.7.155).
+const PLATFORM: &[(&str, &str)] = &[(
+    "<std>/sys_platform.byn",
+    if cfg!(target_os = "macos") {
+        include_str!("../library/sys_platform_darwin.byn")
+    } else {
+        include_str!("../library/sys_platform_linux.byn")
+    },
+)];
 
 /// The general standard library's files: every library file but `AstroBaryon`'s and
 /// `Photutils-Baryon`'s, which [`astronomy::ASTRONOMY`] lists.
@@ -708,6 +719,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "os",
     "os.path",
     "os_files",
+    "os_path_facts",
+    "os_system",
     "parquet_lz4",
     "parquet_snappy",
     "patches",
@@ -892,6 +905,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "style_text",
     "subprocess",
     "sun_files",
+    "sys",
     "text_box",
     "text_lines",
     "text_columns",
@@ -907,6 +921,9 @@ const GENERAL: &[(&str, &str)] = library! {
     "tiff_samples",
     "tiff_write",
     "tight_layout",
+    "time",
+    "time_calendar",
+    "time_clocks",
     "transforms",
     "warnings",
     "window",

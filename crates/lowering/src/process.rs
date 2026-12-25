@@ -301,6 +301,10 @@ impl<'db> Builder<'db> {
                 let seconds = Argument::Owned(self.operand(*seconds));
                 self.call_builtin(Builtin::LocalOffset, vec![seconds], place, node);
             }
+            (("time", "_system_number"), [what]) => {
+                let what = Argument::Owned(self.operand(*what));
+                self.call_builtin(Builtin::SystemNumber, vec![what], place, node);
+            }
             (("time", "sleep"), [seconds]) => {
                 let seconds = Argument::Owned(self.operand(*seconds));
                 self.call_builtin(Builtin::Sleep, vec![seconds], place, node);

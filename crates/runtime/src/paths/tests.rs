@@ -217,11 +217,11 @@ fn gives_the_size_of_a_file() {
     let (empty, full) = (join(&directory, "empty"), join(&directory, "full"));
     fs::write(&empty, "").unwrap();
     fs::write(&full, "énergie\n").unwrap();
-    assert_eq!(file_size(&empty).unwrap(), 0);
-    assert_eq!(file_size(&full).unwrap(), 9);
-    assert!(file_size(&directory).is_ok());
+    assert_eq!(file_fact(&empty, 0).unwrap(), 0);
+    assert_eq!(file_fact(&full, 0).unwrap(), 9);
+    assert!(file_fact(&directory, 0).is_ok());
     let none = join(&directory, "none");
-    let failure = file_size(&none).unwrap_err();
+    let failure = file_fact(&none, 0).unwrap_err();
     assert_eq!(
         (failure.kind, failure.errno, failure.filename.as_str()),
         (ErrorKind::FileNotFound, 2, none.as_str())
@@ -355,4 +355,21 @@ fn files_and_trees_are_copied_and_removed() {
     remove_tree(&path("tree")).unwrap();
     assert!(!scratch.join("tree").exists() && scratch.join("run.sh").exists());
     fs::remove_dir_all(&scratch).unwrap();
+}
+
+/// The times of a file count nanoseconds since 1970, and only the link itself is a link.
+#[test]
+fn gives_the_times_of_a_file_and_whether_it_is_a_link() {
+    let directory = scratch("facts");
+    let (file, link) = (join(&directory, "file"), join(&directory, "link"));
+    fs::write(&file, "x").unwrap();
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    for what in 1..=3 {
+        // 2026-01-01 00:00:00 UTC.
+        assert!(file_fact(&file, what).unwrap() > 1_767_225_600_000_000_000);
+    }
+    assert_eq!(file_fact(&file, 1).unwrap(), file_fact(&link, 1).unwrap());
+    assert_eq!(file_fact(&file, 4).unwrap(), 0);
+    assert_eq!(file_fact(&link, 4).unwrap(), 1);
+    fs::remove_dir_all(&directory).unwrap();
 }

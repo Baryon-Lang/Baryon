@@ -330,7 +330,7 @@ error: `os.chdir` is not in Baryon yet
    |
 21 |     os.chdir("x")
    |     ^^^^^^^^^^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)"#
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout`, `stderr`, `platform`, `maxsize` and `byteorder`, and `os` has `environ`, `getenv`, `listdir`, `walk`, `remove`, `rename`, `mkdir`, `makedirs`, `rmdir`, `getcwd`, `getpid`, `cpu_count`, `name`, `sep`, `linesep`, `path` and `ErrorKind` (decision 0036)"#
     );
 }
 
@@ -401,6 +401,6 @@ error: `os.path.realpath` is not in Baryon yet
    |
 14 |     os.path.realpath("a")
    |     ^^^^^^^^^^^^^^^^^^^^^ not built
-   = note: `os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, `abspath`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir` and `getsize` (decision 0036)"#
+   = note: `os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, `abspath`, `relpath`, `commonpath`, `commonprefix`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir`, `islink`, `getsize`, `getmtime`, `getatime` and `getctime` (decision 0036)"#
     );
 }
