@@ -168,6 +168,9 @@ each may carry new features as well as fixes.
   place of the reflection formula, so last bits differ from 0.5.0's; `gammaln` is a third closer to
   the true value there ([How each is
   computed](docs/reference/special-gamma-functions.md), roadmap 3.18.54).
+- **`special.hyp2f1` just below −1 is up to 500 times faster**: from −2 to −1 it sums the series in
+  x/(x − 1), near ½ there, before the one in 1/x, which needs thousands of terms next to −1. A value
+  that took 0.5 ms takes under 1 µs. Last bits there can differ from 0.5.0's (roadmap 3.18.55).
 
 ### AstroBaryon
 
