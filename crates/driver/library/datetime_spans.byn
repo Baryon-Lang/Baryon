@@ -20,6 +20,30 @@ def _to_even(numerator: int, denominator: int) -> int:
     return quotient
 
 
+def _share(numerator: int, denominator: int) -> f64:
+    """`numerator / denominator` rounded once, as Python divides two whole numbers. Past `_EXACT` an
+    `f64` need not hold them, so a long division finds the first 55 bits of the result or more, and
+    a last bit that says whether anything is left. Cost: 60 steps or so past `_EXACT`, else one
+    division."""
+    if abs(numerator) < _EXACT and abs(denominator) < _EXACT or denominator == 0:
+        return f64(numerator) / f64(denominator)
+    size = u64(abs(denominator))
+    quotient = u64(abs(numerator)) // size
+    rest = u64(abs(numerator)) % size
+    scale = 1.0
+    while quotient < u64(4 * _EXACT) and (quotient > u64(0) or rest > u64(0)):
+        rest = rest * u64(2)
+        quotient = quotient * u64(2)
+        if rest >= size:
+            rest = rest - size
+            quotient = quotient + u64(1)
+        scale *= 2.0
+    if rest > u64(0):
+        quotient = quotient | u64(1)
+    found = f64(quotient) / scale
+    return found if (numerator < 0) == (denominator < 0) else -found
+
+
 def _nearest(count: int, rest: f64) -> int:
     """`count + rest` to the nearest whole number, a half to the even one, without the error that
     adding them first would make."""
@@ -150,14 +174,8 @@ class timedelta(Struct, Copy):
         return self * factor
 
     def __truediv__(self, other: timedelta) -> f64:
-        """How many times `other` fits in this span, with a fraction."""
-        one, two = self._total(), other._total()
-        quotient = f64(one) / f64(two)
-        if max(abs(one), abs(two)) <= _EXACT or two == 0:
-            return quotient
-        # An `f64` drops the last bits of a span of 285 years or more: put back what they add.
-        left = math.fma(-quotient, f64(two), f64(one)) + f64(one - int(f64(one)))
-        return quotient + (left - quotient * f64(two - int(f64(two)))) / f64(two)
+        """How many times `other` fits in this span, with a fraction, rounded once as in Python."""
+        return _share(self._total(), other._total())
 
     def __truediv__(self, count: int) -> timedelta:
         """One of `count` equal parts, to the nearest microsecond, a half to the even one."""
