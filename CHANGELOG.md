@@ -41,6 +41,8 @@ each may carry new features as well as fixes.
   roadmap 3.35.13).
 - In an `Editor`, a half clear lowest layer showed as if it were opaque, so soft edges looked hard.
   Black shows through now ([#3429](https://github.com/Baryon-Lang/Baryon/issues/3429)).
+- A class function whose first parameter is another generic class, `Polar.of(point)`, can be called
+  ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
 
 ### Speed
 
