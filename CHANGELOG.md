@@ -7,6 +7,14 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### AstroBaryon
+
+- `SkyCoord` takes more of the forms AstroPy's guide shows: texts and plain numbers with a frame
+  object, `SkyCoord("1h12m43.2s", "+1d12m43s", frame=Galactic())`, a distance and motions beside one
+  text, `l=` and `b=` as texts, two arrays of plain numbers, a longitude beside a quantity, and a
+  list of positions, `SkyCoord([vega, altair])`; `FK4(obstime="J1992.21")` takes its time as text
+  ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.18.75).
+
 ### Fixed
 
 - A library function with several versions can again be passed where a `Callable` takes fewer

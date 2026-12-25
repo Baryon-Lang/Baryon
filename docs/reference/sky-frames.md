@@ -15,7 +15,7 @@ default for one not given: `HCRS().obstime` is J2000. The `location` of an `AltA
   carry the E-terms of aberration, the part of the annual aberration the Earth's elliptical
   orbit makes, which stays the same for a star year after year. FK4 turns slowly against FK5,
   so the step between them depends on the time of observation, `obstime`, which defaults to
-  the equinox. **`FK4NoETerms`** is the same frame with the E-terms taken out.
+  the equinox: a `Time`, or an epoch in text, `FK4(obstime="J1992.21")`. **`FK4NoETerms`** is the same frame with the E-terms taken out.
 - **`Supergalactic()`**, with `sgl` and `sgb`, the plane of the Local Supercluster, from
   Galactic coordinates (Lahav et al. 2000).
 - **`BarycentricTrueEcliptic(equinox="J2000")`**, the ecliptic and equinox of date with

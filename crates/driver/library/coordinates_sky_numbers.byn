@@ -109,6 +109,43 @@ def given_columns(table: Array[f64, 2]) -> Raises[tuple[Array[f64, 1], Array[f64
     return (table[:, 0].copy(), table[:, 1].copy())
 
 
+def galactic_names(frame: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless `frame` calls its angles `l` and `b`."""
+    _by_galactic_names([False, False, True, True], frame)
+
+
+def numbers_degrees(
+    lon: f64, lat: f64, units: tuple[str, str],
+) -> Raises[tuple[Quantity[u.deg], Quantity[u.deg]], ValueError]:
+    """The numbers `lon` and `lat`, in `units`, as degrees. Raises `ValueError` for no unit."""
+    first = Angle(lon, units[0])
+    return (
+        longitude_degrees(first.value, first.unit) * u.deg, Angle(lat, units[1]).degree * u.deg,
+    )
+
+
+def texts_degrees(
+    lon: str, lat: str, units: tuple[str, str],
+) -> Raises[tuple[Quantity[u.deg], Quantity[u.deg]], ValueError]:
+    """The angles the texts `lon` and `lat` write, in `units` where a text has none of its own, as
+    degrees. Raises `ValueError` for text `Longitude` or `Latitude` refuses."""
+    longitude_text(lon)
+    latitude_text(lat)
+    first = Angle(lon, units[0])
+    return (
+        longitude_degrees(first.value, first.unit) * u.deg, Angle(lat, units[1]).degree * u.deg,
+    )
+
+
+def arrays_degrees(
+    lon: Array[f64, 1], lat: Array[f64, 1], units: tuple[str, str],
+) -> Raises[
+    tuple[Quantity[Array[f64, 1], u.deg], Quantity[Array[f64, 1], u.deg]], ValueError,
+]:
+    """The numbers `lon` and `lat`, in `units`, as degrees. Raises `ValueError` for no unit."""
+    return (longitudes_degrees(lon, units[0]) * u.deg, angles_to(lat, units[1], "deg") * u.deg)
+
+
 def numbers_made(
     lon: f64, lat: f64, units: tuple[str, str], frame: str, distance: Quantity[u.pc] | None,
     equinox: str | None, obstime: Time[f64] | None,
@@ -242,20 +279,18 @@ def arrays_made(
 ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
     """The positions at `lon` and `lat`, numbers in `units`, all observed at `obstime` when there is
     one. Raises `ValueError` as `SkyCoord` made from two quantities does."""
-    return observed_once(
-        longitudes_degrees(lon, units[0]) * u.deg, angles_to(lat, units[1], "deg") * u.deg,
-        distance, frame, equinox, obstime,
-    )
+    lons, lats = arrays_degrees(lon, lat, units)
+    return observed_once(lons, lats, distance, frame, equinox, obstime)
 
 
-def text_lists_made(
-    lon: list[str], lat: list[str], units: tuple[str, str], frame: str,
-    distance: Quantity[Array[f64, 1], u.pc] | None, equinox: str | None,
-    obstime: Time[f64] | None,
-) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
-    """The positions the texts `lon` and `lat` write, one from each pair, in `units` where a text
-    has none of its own. Raises `ValueError` for text `Longitude` or `Latitude` refuses, and for
-    lists of different lengths."""
+def text_lists_degrees(
+    lon: list[str], lat: list[str], units: tuple[str, str],
+) -> Raises[
+    tuple[Quantity[Array[f64, 1], u.deg], Quantity[Array[f64, 1], u.deg]], ValueError,
+]:
+    """The angles the texts `lon` and `lat` write, in `units` where a text has none of its own, as
+    degrees. Raises `ValueError` for text `Longitude` or `Latitude` refuses, and for lists of
+    different lengths."""
     if len(lon) != len(lat):
         raise ValueError(f"{len(lon)} longitudes cannot be paired with {len(lat)} latitudes")
     lons = Array.zeros(len(lon))
@@ -266,7 +301,32 @@ def text_lists_made(
         read = Angle(lon[i], units[0])
         lons[i] = longitude_degrees(read.value, read.unit)
         lats[i] = Angle(lat[i], units[1]).degree
-    return observed_once(lons * u.deg, lats * u.deg, distance, frame, equinox, obstime)
+    return (lons * u.deg, lats * u.deg)
+
+
+def text_lists_made(
+    lon: list[str], lat: list[str], units: tuple[str, str], frame: str,
+    distance: Quantity[Array[f64, 1], u.pc] | None, equinox: str | None,
+    obstime: Time[f64] | None,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions the texts `lon` and `lat` write, one from each pair, in `units` where a text
+    has none of its own. Raises `ValueError` as `text_lists_degrees` does."""
+    lons, lats = text_lists_degrees(lon, lat, units)
+    return observed_once(lons, lats, distance, frame, equinox, obstime)
+
+
+def parted_texts(
+    texts: list[str], units: tuple[str, str], equatorial: bool,
+) -> Raises[tuple[list[str], list[str]], ValueError]:
+    """The longitudes' texts and the latitudes' in `texts`, each parted as `angle_texts` parts one.
+    Raises `ValueError` as that does."""
+    lons: list[str] = []
+    lats: list[str] = []
+    for text in texts:
+        lon, lat = angle_texts(text, units, equatorial)
+        lons.append(lon)
+        lats.append(lat)
+    return (lons, lats)
 
 
 def whole_texts_made(
@@ -276,11 +336,5 @@ def whole_texts_made(
 ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
     """The positions `texts` write, each read as `text_made` reads one. Raises `ValueError` as that
     does."""
-    equatorial = frame_code(frame) in equatorial_frames()
-    lons: list[str] = []
-    lats: list[str] = []
-    for text in texts:
-        lon, lat = angle_texts(text, units, equatorial)
-        lons.append(lon)
-        lats.append(lat)
+    lons, lats = parted_texts(texts, units, frame_code(frame) in equatorial_frames())
     return text_lists_made(lons, lats, units, frame, distance, equinox, obstime)
