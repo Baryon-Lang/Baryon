@@ -125,14 +125,14 @@ error: `merge` joins two `DataFrame`s, found `Array[f64, 1]`
 17 |     d = trades.merge(trades.price, on="symbol")
    |                      ^^^^^^^^^^^^ not a `DataFrame`
 
-error: `how` is `"inner"`, `"left"`, `"right"` or `"outer"`, written as a string literal
+error: `how` is `"inner"`, `"left"`, `"right"`, `"outer"`, `"left_anti"` or `"right_anti"`, written as a string literal
   --> main.byn:18:49
    |
 18 |     e = trades.merge(listings, on="symbol", how="sideways")
    |                                                 ^^^^^^^^^^ not a join
    = note: the result's type depends on it, so it must be known when compiling
 
-error: `how` is `"inner"`, `"left"`, `"right"` or `"outer"`, written as a string literal
+error: `how` is `"inner"`, `"left"`, `"right"`, `"outer"`, `"left_anti"` or `"right_anti"`, written as a string literal
   --> main.byn:19:49
    |
 19 |     f = trades.merge(listings, on="symbol", how=name)

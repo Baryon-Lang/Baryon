@@ -60,7 +60,7 @@ the calls side by side.
 | `registry` | Not provided | A piece of AstroPy's own machinery: the list of file formats, which a program cannot add to |
 | `represent_mixins_as_columns` | Not provided | As `MixinRegistryError` |
 | `serialize_method_as` | Not provided | As `MixinRegistryError` |
-| `setdiff` | Coming | Roadmap 4.2.6: the rows of one table that another lacks |
+| `setdiff` | Not provided | [`first.merge(second[["name"]], on="name", how="left_anti")`](dataframe-operations.md#rows-without-a-partner), pandas's name |
 | `table_info` | Not provided | [`Table.info(path)`](astrobaryon-table.md#tableinfo), of a file before it is read |
 | `to_df` | Not provided | As `from_pandas` |
 | `to_pandas` | Not provided | As `from_pandas` |

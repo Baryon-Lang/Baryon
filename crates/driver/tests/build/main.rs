@@ -173,6 +173,7 @@ mod fits_viewer;
 mod fitted_splines;
 mod float_generics;
 mod forwarded_callables;
+mod frame_anti_joins;
 mod frame_arguments;
 mod frame_benchmark;
 mod frame_choice;
