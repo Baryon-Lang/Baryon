@@ -227,6 +227,12 @@ each may carry new features as well as fixes.
 - Choosing rows and then columns, `df[mask][["a", "b"]]` or `df.sort_values("a")[["a", "b"]]`, copies
   only those columns, and `df[mask].copy()` copies once: about twice as fast on 4 million rows
   ([columns](docs/reference/dataframes.md#choosing-and-changing-columns), roadmap 3.13.48).
+- The elliptic functions of `special` are accurate over a far wider range. `ellipj` keeps its digits
+  to |u| = 1e16, where it lost one for each factor of ten in u: `ellipj(41795262.0, 0.172)` was
+  6.6e-10 off and is now right to the last digit or two. `elliprf`, `elliprd` and `elliprc` take
+  any arguments, where a sum near the largest float gave NaN and a value near the smallest gave 0
+  or half its digits. No call is slower
+  ([the ranges](docs/reference/special-ranges.md), #3277).
 
 ### Added
 
