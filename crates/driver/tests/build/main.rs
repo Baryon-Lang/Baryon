@@ -335,6 +335,7 @@ mod list_slices;
 mod list_unpacking;
 mod lists_and_loops;
 mod long_extremes;
+mod long_lines;
 mod loop_else;
 mod loop_exits;
 mod lz4;
