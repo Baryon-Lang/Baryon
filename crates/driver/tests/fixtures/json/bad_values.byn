@@ -24,6 +24,7 @@ def main() -> Raises[None, ValueError]:
     # What JSON has no form for.
     values = Array([1.0, 2.0])
     print(json.dumps(values), json.dumps({"p": Plain(3)}), json.dumps({1.5: 2}))
+    print(json.dumps({1, 2}), json.dumps({"seen": {"a"}}), json.dumps([{"b"}, {"c"}]))
     # Classes that are no records.
     print(json.loads("{}", Plain), json.loads("[]", list[int]), json.loads("{}", Star()))
 
