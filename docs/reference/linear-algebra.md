@@ -72,8 +72,11 @@ AVX-512:
 | `cholesky`, 1000 × 1000 | 22 | 12 | 19 | 6.7 |
 | `cholesky`, 2000 × 2000 | 128 | 87 | 99 | 48 |
 | `qr`, 1000 × 1000 | 106 | 84 | 95 | 65 |
-| `eigh`, 1000 × 1000 | 777 | 206 | 527 | 97 |
-| `eigvalsh`, 1000 × 1000 | 153 | 93 | 150 | 44 |
+| `eigh`, 1000 × 1000 | 279 | 194 | 238 | 110 |
+| `eigvalsh`, 1000 × 1000 | 158 | 95 | 142 | 54 |
+| `svd`, 300 × 300 | 22 | 16 | 22 | 17 |
+| `svd`, 1000 × 1000 | 661 | 495 | 435 | 354 |
+| `svdvals`, 1000 × 1000 | 375 | 291 | 273 | 218 |
 
 The results are as accurate as NumPy's. The residual of 1000 × 1000 systems, relative to the size of
 the matrix and the solution and in units of `f64`'s epsilon, 2.2 × 10⁻¹⁶:
@@ -85,9 +88,12 @@ the matrix and the solution and in units of `f64`'s epsilon, 2.2 × 10⁻¹⁶:
 | `cholesky` | 1.2 | 0.43 | 1.9 | 0.36 |
 
 `qr` gathers the reflections of 32 columns into matrix products once there are more than 128 of
-them; up to there it applies each on its own. `eigvalsh` leaves out the eigenvectors, and `eigh`
-turns them on every core once there are more than 64, both with the bits of the plain loops.
-`complex128` matrices, `svd` and `eig` still run one column at a time.
+them; up to there it applies each on its own. `svd` past 20 rows and columns and `eigh` past 96
+rows work by divide and conquer, LAPACK's way too. They reduce the matrix to one with two
+diagonals or three, half of it in matrix products; split that one in halves until 12 or 24 rows
+are left; and join the halves' vectors, again in matrix products. The other half of the reduction,
+products of the matrix and a vector, is bound by the speed of memory, so more cores help less.
+`complex128` matrices and `eig` still run one column at a time.
 
 ## `linalg.solve`
 
@@ -266,10 +272,13 @@ a matrix that rounding made slightly unsymmetric is still treated as symmetric. 
 modes, the inertia tensor, a Hamiltonian, or a covariance matrix's principal axes.
 
 The algorithm reduces `a` to a tridiagonal matrix with Householder reflections, then finds its
-eigenvalues by the implicit QL iteration, EISPACK's `tred2` and `tql2`: about 9n³ multiply-adds,
-0.05 s for n = 400 on one core. `eigvalsh` needs 4n³/3 of them, and a fifth of the time. An eigenvector's sign is not part of the answer, and it can
-differ from NumPy's. Raises `LinAlgError("Eigenvalues did not converge")` if the iteration does
-not converge within 30 steps for an eigenvalue, as LAPACK does; panics when `a` is not square.
+eigenvalues by the implicit QL iteration, EISPACK's `tred2` and `tql2`, about 9n³ multiply-adds.
+Past 96 rows it divides the tridiagonal matrix instead (Cuppen, 1981; Gu and Eisenstat, 1995), at
+most 14n³/3 in all, and fewer where eigenvalues lie close: 0.03 s for n = 400 on one core.
+`eigvalsh` needs 4n³/3 of them, and a little over half of the time; it divides past 800 rows. An
+eigenvector's sign is not part of the answer, and it can differ from NumPy's. Raises
+`LinAlgError("Eigenvalues did not converge")` if the iteration does not converge within 30 steps for
+an eigenvalue, as LAPACK does; panics when `a` is not square.
 A matrix whose largest entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two first,
 as LAPACK does, so the iteration neither overflows nor underflows.
 
@@ -297,21 +306,25 @@ k × n with `full_matrices=False`, NumPy's reduced form. `svdvals(a)` gives `s` 
 a matrix's rank and condition number (the ratio of the largest singular value to the smallest),
 principal component analysis, and least squares on a matrix that may be rank deficient.
 
-The algorithm is one-sided Jacobi (Hestenes): it rotates pairs of columns until every pair is
-orthogonal to working precision. Each sweep over the pairs costs about 3mn² multiply-adds and 6 to
-10 sweeps are typical, about 0.3 s for a 300 × 300 matrix on one core, ten times NumPy's time.
+A matrix of at most 20 rows or columns is decomposed by one-sided Jacobi rotations (Hestenes):
+pairs of columns are turned until every pair is orthogonal to working precision. Each sweep over
+the pairs costs about 3mn² multiply-adds, and 6 to 10 sweeps are typical. A larger one is reduced
+to a bidiagonal matrix, which is divided (Gu and Eisenstat, 1995): about 9n³ multiply-adds for a
+square matrix, 0.02 s for 300 × 300 on one core. One with half as many rows again as columns, or
+columns as rows, goes through `qr` first unless `full_matrices` asks for all of `u` or `vh`.
 A matrix whose largest entry is past 2^±240 (2^±25 in `f32`) is scaled by a power of two first.
 Like LAPACK's, its error is small relative to the largest singular value, so a singular value
 near 10⁻¹⁰ of the largest keeps only about six digits, and one below about 10⁻¹⁴⁶ of it can come
 back as 0, unless its column is orthogonal to the others. A singular vector's sign is not
 part of the answer, and it can differ from NumPy's. Raises `LinAlgError("SVD did not converge")`
-after 60 sweeps, as NumPy raises the same message, and for a matrix with an infinite or NaN entry,
-where NumPy raises it for NaN but returns NaN singular values for an infinite entry.
+when the rotations do not end within 60 sweeps, as NumPy raises the same message, and for a matrix
+with an infinite or NaN entry, where NumPy raises it for NaN but returns NaN singular values for
+an infinite entry.
 An empty matrix, with no rows or no columns, gives no singular values, and with `full_matrices`
 an identity `u` or `vh` for the side that has length, as in NumPy.
 
-Differences from NumPy: no `compute_uv` argument, so call `svdvals` for the values alone;
-`svdvals` costs about as much as `svd`, where NumPy's skips the vectors.
+Differences from NumPy: no `compute_uv` argument, so call `svdvals` for the values alone, in a
+little over half of `svd`'s time. They are the `s` of `svd(a, full_matrices=False)`, bit for bit.
 
 ## `linalg.eig` and `linalg.eigvals`
 
@@ -492,10 +505,12 @@ machine epsilon alone. SciPy names it `cond`.
 `pinv(a)` is the matrix that gives that `x` for any `b`, `pinv(a) @ b`, and is `inv(a)` where that
 exists. To solve for one `b`, `lstsq` does less work. `matrix_rank(a)` is the `rank` alone.
 
-All three stand on `svd`, `lstsq` after `qr` when `a` has more rows than columns: 100 points and 3
-curves take about 6 µs, 100,000 points and 4 curves 9 ms. Many curves are slow, as `svd` is: 300
-points and 300 curves take 243 ms, where NumPy takes 14. They raise `LinAlgError` as `svd` does,
-and `lstsq` panics when `b` has not one row for each of `a`. They take `f64` only.
+All three go by singular values. `pinv` and `matrix_rank` call `svd` and `svdvals`. `lstsq` works out
+no singular vector of `a`, only what the vectors make of `b`, and a matrix with many more rows than
+columns is first reduced to a triangle, in blocks of rows that the cores share. On one core 300
+points and 300 curves take 23 ms (NumPy 13) and 20,000 points and 100 curves 97 (NumPy 110).
+They raise `LinAlgError` as `svd` does, and `lstsq` panics when `b` has not one row for each of `a`.
+They take `f64` only.
 
 ## `linalg.expm`
 
@@ -546,13 +561,20 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_qr` | `qr`: Householder reflections, gathered into matrix products for a large matrix |
 | `linalg_blocks` | Factoring and triangular solving in halves, which `linalg_factor` calls for large matrices: `factor_columns`, `solve_lower`, `solve_upper` and `factor_symmetric` |
 | `linalg_banded` | `solve_banded`: LAPACK's `gbtf2`, and `gtsv` for three diagonals, once for real and once for complex numbers |
-| `linalg_eigh_tridiagonal` | `eigh_tridiagonal` and `eigvalsh_tridiagonal`: bisection and inverse iteration for a few vectors |
+| `linalg_eigh_tridiagonal` | `eigh_tridiagonal` and `eigvalsh_tridiagonal`: the divide and conquer of `linalg_cuppen`, or bisection and inverse iteration for a few vectors |
 | `linalg_complex` | The bodies of the `complex128` overloads of `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
 | `linalg_symmetric` | `eigh` and `eigvalsh`, of one matrix or of two, and their Hermitian `complex128` overloads |
+| `linalg_cuppen` | `eigh` of many rows: the reduction with its reflections gathered, and divide and conquer of the tridiagonal matrix |
 | `linalg_tridiagonal` | The two steps of `eigh`: `tridiagonalize`, by Householder reflections, and `diagonalize`, the implicit QL iteration |
-| `linalg_svd` | `svd` and `svdvals`: one-sided Jacobi rotations |
+| `linalg_svd` | `svd` and `svdvals`, which choose the way by the size of the matrix |
+| `linalg_jacobi` | `svd` of a small matrix: one-sided Jacobi rotations |
+| `linalg_bidiagonal` | The reduction to a bidiagonal matrix, and the way back for the vectors |
+| `linalg_divide` | Divide and conquer of the bidiagonal matrix |
+| `linalg_join`, `linalg_secular` | What joining two halves takes for `svd` and `eigh` alike: ordering and turning vectors, and the roots of the secular equation |
+| `linalg_vectors` | Products of a matrix and a vector for the reductions, shared by the cores when large |
 | `linalg_eig` | `eig` and `eigvals`: balancing and Hessenberg reduction |
 | `linalg_lstsq` | `lstsq`, `pinv` and `matrix_rank`, by singular values |
+| `linalg_solution` | The shortest solution behind `lstsq`, with the reflections of `linalg_bidiagonal` turned on `b` alone |
 | `linalg_expm` | `expm` |
 | `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
 | `linalg_patterns` | `block_diag`, `toeplitz`, `hankel`, `circulant`, `companion`, `hilbert` and `hadamard` |

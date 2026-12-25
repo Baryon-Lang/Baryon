@@ -43,6 +43,8 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon_table_fits_hdus import fits_hdu_named, fits_hdu_numbered
 from astrobaryon_table_info import TableInfo as TableInfo
 from astrobaryon_table_info import table_info, votable_table_info
+from astrobaryon_table_near import join_distance as join_distance
+from astrobaryon_table_near import join_skycoord as join_skycoord
 
 
 class Table(Struct):

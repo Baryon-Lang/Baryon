@@ -99,7 +99,9 @@ impl<'db> Builder<'db> {
     /// Cost: one allocation and one store for each number, and the list when it is a long one.
     pub(crate) fn quantity_from_list(&mut self, place: &Place, list: NodeId, node: NodeId) {
         let rank = self.rank(self.ty(node));
-        if self.written_out(list, rank) && self.numbers_written(list) <= WRITTEN_NUMBERS {
+        // A list computed early, to keep the source's order, is read from there.
+        let written = self.written_out(list, rank) && !self.is_evaluated(list);
+        if written && self.numbers_written(list) <= WRITTEN_NUMBERS {
             self.array_from_nested_lists(place, list, node);
         } else {
             self.array_from_held_lists(place, list, node);
@@ -252,6 +254,11 @@ impl<'db> Builder<'db> {
         }
         let ty = self.ty(node);
         if self.is_array(ty) {
+            if let (Some(list), None) = (self.read_list(step), step.factor) {
+                let evaluated = self.unit_argument_calls(node, list);
+                self.quantity_from_list(&place, list, node);
+                return self.forget_evaluated(&evaluated);
+            }
             let element = self.element(ty);
             if let Some(tree) = self.unit_tree(node, element, step) {
                 self.assign(place, Rvalue::Elementwise(Box::new(tree)), node);
@@ -281,7 +288,22 @@ impl<'db> Builder<'db> {
     ) -> Option<Elementwise<'db>> {
         let source = step.inner.map_or(node, |key| key.0);
         let evaluated = self.unit_argument_calls(node, source);
-        let tree = self.unit_source(source, node, |builder| builder.tree_of(source, element));
+        let tree = if let Some(list) = self.read_list(step) {
+            let array = self.temporary(self.ty(node), node);
+            // Marked first when an item can raise, so the error drops what was built, as
+            // `build_temporary` does.
+            let raises = self.raises_while_built(list);
+            if raises {
+                self.drop_later(array);
+            }
+            self.quantity_from_list(&Place::from(array), list, node);
+            if !raises {
+                self.drop_later(array);
+            }
+            Some(Elementwise::Leaf(Operand::Copy(Place::from(array))))
+        } else {
+            self.unit_source(source, node, |builder| builder.tree_of(source, element))
+        };
         self.forget_evaluated(&evaluated);
         let tree = tree?;
         let Some(factor) = step.factor else {
@@ -293,6 +315,14 @@ impl<'db> Builder<'db> {
             Box::new(tree),
             Box::new(Elementwise::Leaf(factor)),
         ))
+    }
+
+    /// The list that the unit step `step` reads, as those of `Quantity([1, 2], u.m)` and
+    /// `u.h.to(u.s, [1, 2])` do: its numbers are written into a new array (roadmap 3.35.14).
+    fn read_list(&self, step: UnitStep) -> Option<NodeId> {
+        let source = step.inner?.0;
+        let ty = self.typed.expression(source)?;
+        matches!(ty.kind(self.db), TypeKind::List(_)).then_some(source)
     }
 
     /// Computes the parts of the conversion `node`, `q.to(unit)`, `Quantity(value, unit)` or
