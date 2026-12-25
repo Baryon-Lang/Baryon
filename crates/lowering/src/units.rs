@@ -13,13 +13,47 @@ use crate::math::float_constant;
 use crate::unit_text::written;
 use mir::TerminatorKind;
 use mir::{
-    BinaryOperator, Constant, ConstantValue, Elementwise, Operand, Piece, Place, Projection, Rvalue,
+    BinaryOperator, Constant, ConstantValue, Elementwise, MathFunction, Operand, Piece, Place,
+    Projection, Rvalue,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Callee, FormatSpec, Type, TypeKind, UnitStep};
+use types::{Callee, Conversion, Curve, FormatSpec, Type, TypeKind, UnitStep};
 
 /// The most numbers of a list beside a unit that are stored one by one, `[1, 2] * u.deg`.
 const WRITTEN_NUMBERS: usize = 32;
+
+/// One operation of a conversion on the value so far.
+enum Step {
+    /// An operation with a number on its right.
+    Binary(BinaryOperator, f64),
+    /// The base-10 logarithm.
+    Logarithm,
+    /// Ten to the value.
+    Power,
+}
+
+/// The operations that `conversion` is, in order, those that change nothing left out. One is
+/// always left, a multiplication by one if need be, which makes a whole number a float.
+fn conversion_steps(conversion: Conversion) -> Vec<Step> {
+    let changes = |number: f64, nothing: f64| number.to_bits() != nothing.to_bits();
+    let mut steps = Vec::new();
+    if changes(conversion.before(), 1.0) {
+        steps.push(Step::Binary(BinaryOperator::Multiply, conversion.before()));
+    }
+    match conversion.curve() {
+        Curve::Straight => {}
+        Curve::Logarithm => steps.push(Step::Logarithm),
+        Curve::Power => steps.push(Step::Power),
+    }
+    let offset = conversion.offset();
+    if changes(conversion.factor(), 1.0) || (steps.is_empty() && !changes(offset, 0.0)) {
+        steps.push(Step::Binary(BinaryOperator::Multiply, conversion.factor()));
+    }
+    if changes(offset, 0.0) {
+        steps.push(Step::Binary(BinaryOperator::Add, offset));
+    }
+    steps
+}
 
 impl<'db> Builder<'db> {
     /// The number a unit read as a value is in the compiled program, when `node` is one: the
@@ -266,9 +300,7 @@ impl<'db> Builder<'db> {
         };
         let value = self.unit_source(source, node, |builder| builder.operand_as(source, to));
         self.forget_evaluated(&evaluated);
-        let factor = Operand::Constant(float_constant(to, conversion.factor()));
-        let product = Rvalue::Binary(BinaryOperator::Multiply, value, factor);
-        self.assign(place, product, node);
+        self.change_unit(&place, value, conversion, to, node);
     }
 
     /// The [`Elementwise`] tree of the array `node`, which has the unit step `step`: the tree
@@ -287,12 +319,66 @@ impl<'db> Builder<'db> {
         let Some(conversion) = step.conversion else {
             return Some(tree);
         };
-        let factor = Operand::Constant(float_constant(element, conversion.factor()));
-        Some(Elementwise::Binary(
-            BinaryOperator::Multiply,
-            Box::new(tree),
-            Box::new(Elementwise::Leaf(factor)),
-        ))
+        let tree = conversion_steps(conversion)
+            .into_iter()
+            .fold(tree, |tree, step| {
+                let leaf = |number| {
+                    let constant = Operand::Constant(float_constant(element, number));
+                    Box::new(Elementwise::Leaf(constant))
+                };
+                match step {
+                    Step::Binary(operator, number) => {
+                        Elementwise::Binary(operator, Box::new(tree), leaf(number))
+                    }
+                    Step::Logarithm => {
+                        crate::array_math::call(MathFunction::Log10, vec![tree], element, element)
+                    }
+                    Step::Power => crate::array_math::call(
+                        MathFunction::Power,
+                        vec![*leaf(10.0), tree],
+                        element,
+                        element,
+                    ),
+                }
+            });
+        Some(tree)
+    }
+
+    /// `value`, a number of type `ty`, through `conversion` into `place`: one multiplication
+    /// between units of one kind, one addition more between two magnitudes, and one logarithm or
+    /// power more between a flux and a magnitude (decision 0119).
+    fn change_unit(
+        &mut self,
+        place: &Place,
+        mut value: Operand<'db>,
+        conversion: Conversion,
+        ty: Type<'db>,
+        node: NodeId,
+    ) {
+        let steps = conversion_steps(conversion);
+        let last = steps.len() - 1;
+        for (at, step) in steps.into_iter().enumerate() {
+            let target = if at == last {
+                place.clone()
+            } else {
+                Place::from(self.temporary(ty, node))
+            };
+            let constant = |number| Operand::Constant(float_constant(ty, number));
+            match step {
+                Step::Binary(operator, number) => {
+                    let result = Rvalue::Binary(operator, value, constant(number));
+                    self.assign(target.clone(), result, node);
+                }
+                Step::Logarithm => {
+                    self.math_call(target.clone(), MathFunction::Log10, vec![value], node);
+                }
+                Step::Power => {
+                    let operands = vec![constant(10.0), value];
+                    self.math_call(target.clone(), MathFunction::Power, operands, node);
+                }
+            }
+            value = Operand::Copy(target);
+        }
     }
 
     /// Computes the parts of the conversion `node`, `q.to(unit)`, `Quantity(value, unit)` or

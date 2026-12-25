@@ -67,9 +67,10 @@ impl<'db> Body<'db> {
                 ty
             }
             Some(Definition::Builtin("set")) => self.set_call(node, &arguments, expected),
-            Some(Definition::Builtin("Quantity")) => self.quantity_call(node, &arguments),
-            Some(Definition::Builtin("def_unit")) => self.unit_defined_here(node, &arguments),
-            Some(Definition::Builtin("Unit")) => self.unit_called(node, &arguments),
+            Some(Definition::Builtin(
+                name @ ("Quantity" | "Unit" | "def_unit" | "Magnitude" | "Dex" | "Decibel"
+                | "LogQuantity"),
+            )) => self.unit_made(node, name, &arguments),
             Some(Definition::Builtin("next")) => self.next_call(node, &arguments),
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
             Some(Definition::Standard {
@@ -304,13 +305,29 @@ impl<'db> Body<'db> {
                     Some("build a struct that implements it instead"),
                 )
             }
-            (Kind::Constant, _) => {
-                self.untyped(arguments);
-                let message = format!("`{callee}` is a constant, which cannot be called");
-                self.lowerer.error(node, &message, "not a function", None)
+            (Kind::Constant, declaration) => {
+                self.constant_called(node, callee, &declaration, arguments)
             }
             _ => self.untyped(arguments),
         }
+    }
+
+    /// A call to a constant, which only a unit that is a logarithm takes, `u.mag(u.ct / u.s)`.
+    fn constant_called(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        declaration: &Declaration<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        if let Declaration::Constant { ty, .. } = declaration
+            && let TypeKind::Unit(unit) = ty.kind(self.db)
+        {
+            return self.unit_with_reference(node, unit, arguments);
+        }
+        self.untyped(arguments);
+        let message = format!("`{callee}` is a constant, which cannot be called");
+        self.lowerer.error(node, &message, "not a function", None)
     }
 
     /// A call to a type an alias names: `Vec3(1.0, 0.0, 0.0)` builds a `Fixed` vector from

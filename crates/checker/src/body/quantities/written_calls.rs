@@ -13,15 +13,27 @@ use syntax::{NodeId, SyntaxKind};
 use types::{Conversion, Key, Type, TypeKind, Unit, UnitStep};
 
 impl<'db> Body<'db> {
+    /// The type of the call `node` of `name`, one of the built-in names that make a quantity or a
+    /// unit: `Quantity`, `Unit`, `def_unit`, or a class of logarithms, `Magnitude`.
+    pub(in super::super) fn unit_made(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        match name {
+            "Quantity" => self.quantity_call(node, arguments),
+            "Unit" => self.unit_called(node, arguments),
+            "def_unit" => self.unit_defined_here(node, arguments),
+            class => self.magnitude_call(node, class, arguments),
+        }
+    }
+
     /// The type of the call `node`, `Quantity(value, unit)` or `Quantity(value, unit=unit)`: the
     /// number, or a new array of the numbers, `value` with that unit, whole numbers made floats
     /// as `AstroPy` makes them; or the quantity `value` converted to it. With no unit, a number
     /// has the plain number one and a quantity keeps its own. Reports anything else.
-    pub(in super::super) fn quantity_call(
-        &mut self,
-        node: NodeId,
-        arguments: &Arguments,
-    ) -> Type<'db> {
+    fn quantity_call(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         let unit = match (
             arguments.positional.as_slice(),
             arguments.keywords.as_slice(),
@@ -62,19 +74,10 @@ impl<'db> Body<'db> {
         match self.side(found) {
             Side::Quantity(_, held) => {
                 let target = target.unwrap_or_else(|| held.clone());
-                if held.conversion_factor(&target).is_err() {
-                    self.different_kinds(node, &held, &target);
-                    return self.lowerer.unknown();
-                }
-                self.in_unit(node, (value, found), &held, target)
+                self.quantity_in(node, (value, found), &held, target)
             }
             Side::Number => {
-                let target = target.unwrap_or_else(Unit::number);
-                let number = self.number_in(node, value, &target, &target, Some(found));
-                if matches!(number.kind(self.db), TypeKind::Unknown) {
-                    return number;
-                }
-                self.quantity(number, target)
+                self.number_with_unit(node, value, target.unwrap_or_else(Unit::number), found)
             }
             _ if matches!(found.kind(self.db), TypeKind::Unknown) => found,
             _ => {
@@ -94,6 +97,22 @@ impl<'db> Body<'db> {
                     .error(value, &message, "not a number", Some(hint))
             }
         }
+    }
+
+    /// The type of the call `node`, the plain number or array `value` of type `found` with the unit
+    /// `target`.
+    pub(super) fn number_with_unit(
+        &mut self,
+        node: NodeId,
+        value: NodeId,
+        target: Unit,
+        found: Type<'db>,
+    ) -> Type<'db> {
+        let number = self.number_in(node, value, &target, &target, Some(found));
+        if matches!(number.kind(self.db), TypeKind::Unknown) {
+            return number;
+        }
+        self.quantity(number, target)
     }
 
     /// The type of the unit argument `node`: a string literal is the unit it writes, as
@@ -117,11 +136,7 @@ impl<'db> Body<'db> {
     }
 
     /// The type of the call `node`, `Unit("km / s")`: the unit the text writes.
-    pub(in super::super) fn unit_called(
-        &mut self,
-        node: NodeId,
-        arguments: &Arguments,
-    ) -> Type<'db> {
+    fn unit_called(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         self.untyped(arguments);
         match self.lowerer.unit_from_text(node) {
             Some(unit) => Type::new(self.db, TypeKind::Unit(unit)),
@@ -139,7 +154,7 @@ impl<'db> Body<'db> {
         (number, held): (f64, &Unit),
         target: Unit,
     ) -> Type<'db> {
-        let Ok(factor) = held.conversion_factor(&target) else {
+        let Ok(conversion) = held.conversion(&target) else {
             self.different_kinds(node, held, &target);
             return self.lowerer.unknown();
         };
@@ -149,7 +164,7 @@ impl<'db> Body<'db> {
             Key(node),
             UnitStep {
                 inner: Some(Key(value)),
-                conversion: Some(Conversion::scale(number * factor)),
+                conversion: Some(Conversion::scale(conversion.apply(number))),
             },
         );
         self.quantity(self.unit_number(), target)
@@ -158,11 +173,7 @@ impl<'db> Body<'db> {
     /// The type of the call `node`, `def_unit(name, unit)` in a function's body: the unit it
     /// names, as at a module's top level. The unit may be made of constants and of the
     /// function's own variables that hold units.
-    pub(in super::super) fn unit_defined_here(
-        &mut self,
-        node: NodeId,
-        arguments: &Arguments,
-    ) -> Type<'db> {
+    fn unit_defined_here(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         for &argument in &arguments.positional {
             self.units_named_in(argument);
         }

@@ -25,10 +25,11 @@
 
 use super::operator_methods::Operand;
 use super::quantities::equivalencies::measures_light;
+use super::quantities::magnitudes::references_apart;
 use super::{Body, numbers};
-use crate::units::holds_floats;
+use crate::units::{conversion_unasked, holds_floats};
 use syntax::{NodeId, Operator};
-use types::{Conversion, Exponent, Float, Key, Primitive, Type, TypeKind, Unit, UnitStep, Value};
+use types::{Exponent, Float, Key, Primitive, Type, TypeKind, Unit, UnitStep, Value};
 
 /// What an operand is to the unit rules.
 pub(super) enum Side<'db> {
@@ -88,9 +89,20 @@ impl<'db> Body<'db> {
         left: Operand<'db>,
         right: Operand<'db>,
     ) -> Option<Type<'db>> {
-        if let Some(listed) = self.listed_quantity(node, operator, left, right) {
-            return Some(listed);
-        }
+        let own = self.listed_quantity(node, operator, left, right);
+        own.or_else(|| self.magnitude_binary(node, operator, left, right))
+            .or_else(|| self.units_combined(node, operator, left, right))
+    }
+
+    /// The type of `left operator right` at `node` by the rules of every unit, as
+    /// [`unit_binary`](Self::unit_binary) gives it.
+    fn units_combined(
+        &mut self,
+        node: NodeId,
+        operator: Operator,
+        left: Operand<'db>,
+        right: Operand<'db>,
+    ) -> Option<Type<'db>> {
         let sides = (self.side(left.1), self.side(right.1));
         if !matches!(sides.0, Side::Unit(_) | Side::Quantity(..))
             && !matches!(sides.1, Side::Unit(_) | Side::Quantity(..))
@@ -318,7 +330,7 @@ impl<'db> Body<'db> {
         if unit == target {
             return true;
         }
-        let Ok(factor) = unit.conversion_factor(target) else {
+        let Some(next) = conversion_unasked(unit, target) else {
             self.different_kinds(node, unit, target);
             return false;
         };
@@ -326,7 +338,6 @@ impl<'db> Body<'db> {
         // metres are named, keeps what it reads and multiplies the two factors, so it is still
         // read once (roadmap 1.9.452).
         let before = self.typed.units.get(&Key(from.0)).copied();
-        let next = Conversion::scale(factor);
         let conversion = before
             .and_then(|step| step.conversion)
             .and_then(|earlier| earlier.then(&next))
@@ -352,6 +363,12 @@ impl<'db> Body<'db> {
         let message = format!("`{unit}` and `{target}` are different kinds of unit");
         let hint = if unit.is_open() || target.is_open() {
             "a unit parameter may stand for any unit, so it converts only to itself".to_owned()
+        } else if unit.conversion(target).is_ok() {
+            "one is the logarithm of the other: `.to(...)` converts them, at the cost of a \
+             logarithm or a power, which never happens on its own"
+                .to_owned()
+        } else if let Some(references) = references_apart(unit, target) {
+            references
         } else if measures_light(unit) && measures_light(target) {
             let name = target.to_string();
             let name = Some(name.as_str()).filter(|name| name.chars().all(char::is_alphabetic));

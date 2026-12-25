@@ -1,0 +1,146 @@
+20.0 mag(AB)
+mag(AB)
+20.0
+-2.5 mag(AB)
+20.0 mag(AB)
+1000.0 mag(ST)
+2.0 mag(bol)
+mag(ct / s)
+mag
+mag
+dex(cm / s2)
+dB(mW)
+True
+False
+True
+True
+False
+True
+False
+spectral flux density
+1445.4397707459234
+3.630780547701003e-05
+-6.562228223391705e-05
+mag(3.63078e-23 kg / s2)
+mag(3.63078e-20 g / s2)
+mag(3.63078e-23 kg / s2)
+mag(AB)
+dex(cm / s2)
+dB(mW)
+dex(AB)
+-2.5 mag(ct / s)
+2.0 dex(m)
+20.0 mag(AB)
+20.0 mag
+20.0 mag(AB)
+-5.0 mag(ct)
+-6.562228223391705e-05 mag(AB)
+[-0.         -0.75257499] mag(Jy)
+2.0 dex(m)
+20.0 dB(m)
+23.010299956639813 dB(mW)
+3.630780547701003e-05 Jy
+36.307805477010035 uJy
+3.630780547701003e-05
+11.100000000000003 mag(Jy)
+-4.440000000000001 dex(Jy)
+15.6 dB(uJy)
+-6.562228223391705e-05 mag(AB)
+251.18864315095823 m / s2
+2.4000000000000004 dex(m / s2)
+2.9916690073799486 dex(cm / s2)
+0.20000000000000004 W
+0.9999962550084359 solLum
+2.239995933919459 mag(Bol)
+76.1 mag(kg / s2)
+68.6 mag(g / s2)
+76.1 mag(kg / s2)
+1e-08 AB
+10.0 ct / s
+0.25118864315095796
+[1.00000000e-08 2.51188643e-09 6.30957344e-10] AB
+[8.9 inf nan] mag(AB)
+[36.30780548  9.12010839  2.29086765] uJy
+[20.  21.5 23. ] mag(AB)
+21.0 mag(AB)
+21.0 mag(AB)
+20.01 mag(AB)
+20.01 mag(AB)
+19.75 mag(AB)
+19.88 mag(AB)
+1.5 mag
+-1.5 mag
+0.25118864315095796
+41.5 mag(AB2)
+1.5 mag(AB s / ct)
+22.5 mag(AB s / ct)
+20.0 mag(AB)
+31.1 mag(AB Jy)
+8.9 mag(AB / Jy)
+[21.  22.5 24. ] mag(AB)
+[0.  1.5 3. ] mag
+[0. 0. 0.] mag
+[21.  23.5 26. ] mag(AB)
+40.0 mag(AB2)
+40.0 mag(AB2)
+40.0 mag(AB2)
+10.0 mag(AB(1/2))
+10.0 mag(AB(1/2))
+20.75 mag(AB)
+20.75 mag(AB)
+20.0 mag(AB)
+-20.0 mag(1 / AB)
+[40. 43. 46.] mag(AB2)
+[20.   20.75 21.5 ] mag(AB)
+True
+False
+False
+True
+True
+True
+[False  True  True]
+[False  True False]
+21.5 mag(AB)
+1.224744871391589 mag
+1.5 mag2
+20.0 mag(AB)
+23.0 mag(AB)
+0
+21.5 mag(AB)
+[21.5 23. ] mag(AB)
+[23.  21.5 20. ] mag(AB)
+[[20. ]
+ [21.5]
+ [23. ]] mag(AB)
+[20.  21.5 23. ] mag(AB)
+12.35 mag(AB)
+20.0 mag(AB)
+21.5 mag(AB)
+20.0 mag(AB)
+20.00 mag(AB)
+$20 \; \mathrm{mag\left(AB\right)}$
+20.000 mag(AB) and mag(AB)
+20.0 mag(AB)
+mag(AB)
+$\mathrm{mag\left(AB\right)}$
+mag(AB)
+mag(AB)
+mag(ct / s)
+$\mathrm{mag\left(\frac{ct}{s}\right)}$
+$\mathrm{mag\left(ct\,s^{-1}\right)}$
+mag(ct s⁻¹)
+mag(ct s^-1)
+mag(ct / s)
+    ct
+mag(──)
+    s 
+    ct
+mag(--)
+    s 
+11.100000000000003 mag(Jy)
+True
+12.0 mag(AB)
+True
+[False False False]
+[0 1 2]
+[20.  21.5 23. ] mag(AB)

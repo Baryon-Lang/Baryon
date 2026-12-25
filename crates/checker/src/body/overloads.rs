@@ -400,7 +400,7 @@ impl<'db> Body<'db> {
                 },
             ) => {
                 self.unifies(*value, *theirs)
-                    && (unit.is_open() || found.conversion_factor(unit).is_ok())
+                    && (unit.is_open() || crate::units::conversion_unasked(found, unit).is_some())
             }
             (TypeKind::Unit(unit), TypeKind::Unit(_)) if unit.is_open() => true,
             (TypeKind::Struct(own), TypeKind::Struct(theirs)) => {

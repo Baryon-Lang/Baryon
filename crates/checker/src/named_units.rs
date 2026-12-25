@@ -178,6 +178,16 @@ impl<'db> Lowerer<'db> {
         }
     }
 
+    /// The unit of `AstroPy`'s class of logarithms `class`: `mag` for `Magnitude`, and `dex` for
+    /// `LogQuantity`, which stands for them all.
+    pub(crate) fn logarithm_of_class(&self, class: &str) -> Option<Unit> {
+        self.named_unit(match class {
+            "Magnitude" => "mag",
+            "Decibel" => "dB",
+            _ => "dex",
+        })
+    }
+
     /// A hint naming the units that `name` is but for its capital letters, `km` for `KM`.
     fn other_case(&self, name: &str) -> Option<String> {
         let names: Vec<String> = self

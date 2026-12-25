@@ -17,6 +17,7 @@
 
 use super::super::Body;
 use super::super::units::Side;
+use crate::units::conversion_unasked;
 use syntax::NodeId;
 use types::{
     BaseUnit, Conversion, Dimension, Exponent, Key, Primitive, Type, TypeKind, Unit, UnitStep,
@@ -90,6 +91,10 @@ impl<'db> Body<'db> {
                 .lowerer
                 .error(node, &message, "a value with a unit", Some(hint)));
         };
+        // Rounded, a magnitude is one still, as with `round`.
+        if !matches!(rule, Rule::Test) && !matches!(member, "floor" | "ceil" | "trunc") {
+            self.no_reference(member, arguments, types)?;
+        }
         let number = Unit::number();
         let radian = Unit::base(BaseUnit::Radian);
         let first = self.first_unit(types);
@@ -186,16 +191,15 @@ impl<'db> Body<'db> {
             }
             _ => return None,
         };
-        let Ok(factor) = unit.conversion_factor(&target) else {
+        let Ok(conversion) = unit.conversion(&target) else {
             return Some(self.wrong_unit(argument, member, &unit, &target));
         };
-        self.unit_read(node, argument, factor);
+        self.unit_read(node, argument, conversion);
         Some(self.quantity(value, target))
     }
 
-    /// Records that the value of `node` is that of `inner` times `factor`, for lowering.
-    pub(super) fn unit_read(&mut self, node: NodeId, inner: NodeId, factor: f64) {
-        let conversion = Conversion::scale(factor);
+    /// Records that the value of `node` is that of `inner` through `conversion`, for lowering.
+    pub(super) fn unit_read(&mut self, node: NodeId, inner: NodeId, conversion: Conversion) {
         self.typed.units.insert(
             Key(node),
             UnitStep {
@@ -203,6 +207,28 @@ impl<'db> Body<'db> {
                 conversion: (!conversion.is_identity()).then_some(conversion),
             },
         );
+    }
+
+    /// Checks that no quantity among `types`, the types of `arguments` of the function `name`, is
+    /// a logarithm with a reference, of which the function has no unit to give.
+    ///
+    /// # Errors
+    ///
+    /// The unknown type, after reporting one that is.
+    fn no_reference(
+        &mut self,
+        name: &str,
+        arguments: &[NodeId],
+        types: &[Type<'db>],
+    ) -> Result<(), Type<'db>> {
+        for (&argument, &ty) in arguments.iter().zip(types) {
+            if let Some((_, unit)) = self.held_unit(ty)
+                && let Some(error) = self.magnitude_refused(argument, name, &unit)
+            {
+                return Err(error);
+            }
+        }
+        Ok(())
     }
 
     /// The unit of the first quantity among `types`, or the plain number one when there is none.
@@ -245,7 +271,7 @@ impl<'db> Body<'db> {
         for (&argument, ty) in arguments.iter().zip(types) {
             match self.side(*ty) {
                 Side::Quantity(value, unit) => {
-                    if unit.conversion_factor(target).is_err() {
+                    if conversion_unasked(&unit, target).is_none() {
                         return Err(self.wrong_unit(argument, name, &unit, target));
                     }
                     self.converts(node, (argument, *ty), &unit, target);
@@ -334,6 +360,11 @@ impl<'db> Body<'db> {
         let held = types.iter().find_map(|&ty| self.held_unit(ty));
         if held.is_none() && !self.any_unit(types) {
             return None;
+        }
+        if name == "sum"
+            && let Err(error) = self.no_reference(name, arguments, types)
+        {
+            return Some(Err(error));
         }
         let plain = types
             .iter()

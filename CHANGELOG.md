@@ -28,6 +28,12 @@ each may carry new features as well as fixes.
   may be written for one position in any unit, `self: Position[f64, U]`
   ([Units of measure](docs/reference/units.md#a-class-or-function-that-leaves-its-unit-open),
   [decision 0124](docs/decisions/0124-a-class-may-leave-its-unit-open.md), roadmap 3.35.12).
+- **Magnitudes that know their flux:** `20.0 * u.ABmag`, `u.STmag`, `u.M_bol`, `u.m_bol`,
+  `u.mag(u.ct / u.s)`, `u.dex(...)`, `u.dB(...)` and `u.Magnitude(flux)`, with AstroPy's spelling
+  and numbers. `.to(u.Jy)` gives the flux, a difference of two AB magnitudes is a color, and mixing
+  AB and ST magnitudes is a compile error
+  ([Magnitudes of a flux](docs/reference/astrobaryon-units.md#magnitudes-of-a-flux),
+  [decision 0119](docs/decisions/0119-magnitudes-of-a-physical-unit.md), roadmap 4.2.3.5).
 
 ## 1.0.0: programs that keep building
 

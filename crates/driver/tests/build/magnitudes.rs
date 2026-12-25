@@ -1,0 +1,92 @@
+//! Magnitudes, dex and decibels with their reference, `20.0 * u.ABmag` (decision 0119, roadmap
+//! 4.2.3.5), against `AstroPy` 8.0.3.
+//!
+//! `tests/fixtures/magnitudes/generate.py` writes the program and the output it must print from
+//! `AstroPy`, with the correctly rounded functions Baryon has in place of the C library's, so
+//! every digit is compared on every platform.
+
+use super::examples::prints;
+use super::{baryon_build, package, stderr};
+use std::io;
+
+/// Each of the fixture's 140 lines, an expression valid in both languages, prints what `AstroPy`
+/// prints: made, converted, added, scaled, compared, reduced and written as text.
+#[test]
+fn magnitudes_print_what_astropy_prints() -> io::Result<()> {
+    prints(
+        "magnitudes",
+        include_str!("../fixtures/magnitudes/main.byn"),
+        include_str!("../fixtures/magnitudes/expected.txt"),
+    )
+}
+
+/// What would need a unit no value has, a factor the compiler does not know, or a conversion
+/// between a flux and its logarithm that nobody wrote is reported once, with what to write.
+#[test]
+fn what_magnitudes_cannot_do_is_reported() -> io::Result<()> {
+    let program = include_str!("../fixtures/magnitudes/refused.byn");
+    let directory = package("magnitudes-refused", &[("main.byn", program)])?;
+    let (output, _) = baryon_build(&directory)?;
+    assert!(!output.status.success());
+    assert_eq!(
+        stderr(&output).trim_end(),
+        include_str!("../fixtures/magnitudes/refused.expected").trim_end()
+    );
+    Ok(())
+}
+
+/// A magnitude is a parameter's, a constant's and a field's unit, and converts on its own to
+/// another reference of its kind, by an addition. `u.Magnitude[u.ABmag]` names the same type.
+#[test]
+fn magnitudes_are_types_and_constants() -> io::Result<()> {
+    let program = "\
+from astrobaryon import units as u
+
+ZERO: Final = 25.0 * u.ABmag
+HALF: Final = 0.5 * ZERO
+
+
+class Star(Struct):
+    name: str
+    brightness: Quantity[u.ABmag]
+
+
+def flux(magnitude: Quantity[u.ABmag]) -> Quantity[u.uJy]:
+    return magnitude.to(u.uJy)
+
+
+def zero_point(seen: Quantity[u.mag(u.ct / u.s)], known: u.Magnitude[u.ABmag]) -> Quantity[u.mag(u.AB * u.s / u.ct)]:
+    return known - seen
+
+
+def main():
+    print(ZERO, HALF)
+    star = Star(\"Vega\", 11.1 * u.mag(u.Jy))
+    print(star.name, round(star.brightness, 6))
+    print(round(flux(star.brightness), 3))
+    print(zero_point(-2.5 * u.mag(u.ct / u.s), 20.0 * u.ABmag))
+    total = 0.0 * u.ABmag
+    total += 1500.0 * u.mmag
+    print(total)
+    many = Array([20.0, 21.0]) * u.ABmag
+    many[0] = 11.1 * u.mag(u.Jy)
+    many += 0.5 * u.mag
+    for one in many:
+        print(round(one, 6))
+    try:
+        print(u.ABmag.to_string(\"fits\"))
+    except ValueError as error:
+        print(error)
+";
+    let expected = "\
+25.0 mag(AB) 12.5 mag(AB(1/2))
+Vega 20.0 mag(AB)
+36.308 uJy
+22.5 mag(AB s / ct)
+1.5 mag(AB)
+20.5 mag(AB)
+21.5 mag(AB)
+FITS cannot write the unit 'mag(AB)', a logarithm with its reference
+";
+    prints("magnitudes-typed", program, expected)
+}
