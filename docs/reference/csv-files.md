@@ -338,8 +338,8 @@ without them costs what it did before they were there.
 
 `to_csv` makes the cells and the lines of 65,536 rows at a time, on every core, and frees those
 cells before the next rows. The text of the whole file is held until it is written. A million rows
-of an `i64` and two `f64` take 0.23 s on 4 cores and 0.32 s on one of them, where pandas 3.1.2 takes
-2.4 s, and the million orders of eight columns 0.48 s and 0.87 s, where pandas takes 2.2 s.
+of an `i64` and two `f64` take 0.19 s on 4 cores and 0.29 s on one of them, where pandas 3.1.2 takes
+2.4 s, and the million orders of eight columns 0.45 s and 0.77 s, where pandas takes 2.2 s.
 
 ## Differences from pandas
 

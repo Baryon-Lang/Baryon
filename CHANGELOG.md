@@ -103,7 +103,7 @@ each may carry new features as well as fixes.
 - A short text made in a [`prange`](docs/reference/parallel-loops.md) loop, such as an f-string of a
   number, takes 20 ns on 4 cores, where it took 24 (roadmap 1.13.46).
 - `to_csv` works on every core and holds the cells of 65,536 rows at a time, where it held every
-  cell of the table. A million rows of three number columns take 0.23 s on 4 cores, where they took
+  cell of the table. A million rows of three number columns take 0.19 s on 4 cores, where they took
   0.50 and pandas 3.1.2 takes 2.4 ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.12).
 
 ## 1.0.0: programs that keep building
