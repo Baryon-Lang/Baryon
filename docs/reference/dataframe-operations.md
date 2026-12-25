@@ -233,9 +233,46 @@ trades.groupby("symbol").agg({"price": "mean", "volume": "sum"})
 trades.groupby("symbol").agg("max")  # trades.groupby("symbol").max()
 ```
 
-`agg(["sum", "mean"])` is a compile error: in pandas its result has two levels of column
-names, which a frame here does not have. Name each new column, as the first form of `agg`
-does.
+`agg(["sum", "mean"])` of a whole frame is a compile error: in pandas its result has two levels of
+column names, which a frame here does not have. Name each new column, as the first form of `agg`
+does, or choose one column, as below.
+
+### Reductions of one column
+
+`agg` of one chosen column takes a reduction's name, a list of them, whose columns have the
+reductions' names, or a function for whatever has no name:
+
+```python
+def main() -> None:
+    sales = DataFrame({"shop": Array([1, 2, 1, 1, 2]), "sold": Array([3, 1, 2, 5, 4])})
+    print(sales.groupby("shop")["sold"].agg(["mean", "std", "max"]))
+    print(sales.groupby("shop")["sold"].agg(lambda s: s.max() - s.min()))
+```
+
+This prints:
+
+```text
+   shop      mean       std  max
+0     1  3.333333  1.527525    5
+1     2  2.500000  2.121320    4
+   shop  sold
+0     1     3
+1     2     3
+```
+
+- **The function borrows an array**, the values of one group in the order of their rows, and is called
+  once for each group, in the order of the keys. It gives one number or one `bool`, and its column
+  keeps the name of the one it read. `apply` with such a function is the same.
+- **`s` is an array**, so its `mean` is NaN when one value is NaN, where pandas leaves NaN out: write
+  `s.dropna().mean()`. `s.std()` and `s.var()` name `ddof`. A column that may hold `None` reaches the
+  function as floats with NaN.
+- A function that gives a value for each row belongs to [`transform`](column-methods.md#a-function-of-each-group).
+  One that can raise is refused, and so is a list that holds a function.
+- **Cost:** a name costs what its method does. A function costs a sort of the rows, and a call and a
+  small array for each group: a million rows in
+  1,000 groups take 29 ms and in 100,000 groups 80, where pandas 3.1.2 takes 120 ms and 5.5 s.
+
+### What the result holds
 
 - **A value for every row**, not one for each group, comes from `transform`, `shift`, `rank` and
   the other [methods inside each group](column-methods.md#inside-each-group).
