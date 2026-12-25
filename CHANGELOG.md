@@ -5,6 +5,14 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### AstroBaryon
+
+- `StokesCoord` and `StokesSymbol`: the Stokes parameters of a radio cube's planes by their FITS
+  numbers or letters, `cube[StokesCoord([1, 2, 3, 4]) == "Q"]` ([Stokes
+  parameters](docs/reference/sky-functions.md#stokes-parameters), roadmap 4.2.18.65).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
