@@ -12,6 +12,7 @@
 
 #![allow(unsafe_code, reason = "calls AppKit")]
 
+mod clipboard;
 mod events;
 mod keys;
 mod library;

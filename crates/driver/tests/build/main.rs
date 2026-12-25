@@ -105,6 +105,7 @@ mod clang;
 mod class_aliases;
 mod class_items;
 mod classic;
+mod clipboard;
 mod collections;
 mod column_maps;
 mod column_walks;

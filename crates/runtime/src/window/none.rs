@@ -1,6 +1,6 @@
 //! A system Baryon has no windows for: opening one is a fault, so no [`Window`] exists.
 
-use super::{Event, Fault, Picture};
+use super::{Content, Event, Fault, NoPaste, Picture};
 use std::convert::Infallible;
 
 /// A window that cannot exist.
@@ -28,6 +28,21 @@ impl Window {
 
     /// Never called.
     pub(crate) fn set_title(&mut self, _title: &str) {
+        match self.0 {}
+    }
+
+    /// Never called.
+    pub(crate) fn copy(&mut self, _content: Content, _bytes: Vec<u8>) -> bool {
+        match self.0 {}
+    }
+
+    /// Never called.
+    pub(crate) fn copied(&self, _content: Content) -> Option<Result<Vec<u8>, NoPaste>> {
+        match self.0 {}
+    }
+
+    /// Never called.
+    pub(crate) fn paste(&mut self, _content: Content) -> Result<Vec<u8>, NoPaste> {
         match self.0 {}
     }
 
