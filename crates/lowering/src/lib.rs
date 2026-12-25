@@ -324,6 +324,7 @@ mod chosen_stores;
 mod class_items;
 mod class_loops;
 mod collections;
+mod column_maps;
 mod column_walks;
 mod column_weights;
 mod compensated;

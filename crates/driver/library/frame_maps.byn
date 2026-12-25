@@ -1,0 +1,72 @@
+"""`df["code"].map({"a": 1.0})`, written in Baryon: what a dict holds for each element of an
+array, as pandas's `Series.map` tells (roadmap 3.13.63).
+
+The compiler calls these functions; a program cannot import this file. The entries of the dict are
+numbered in its order. The compiler takes the values at the numbers of the elements, as a left join
+takes a column, with `None` where the number is -1.
+"""
+
+
+def entry_keys[K: Hashable, V](given: dict[K, V]) -> list[K]:
+    """The keys of `given`, in its order."""
+    return [key.copy() for key in given]
+
+
+def bool_keys(keys: list[bool]) -> Array[bool, 1]:
+    """`keys` as an array; `isin_values` of `<std>/frame_members.byn` does it for numbers."""
+    return Array(keys)
+
+
+def entries(column: Array[i64, 1], keys: Array[i64, 1]) -> Array[i64, 1]:
+    """The number of the entry whose key each element of `column` equals, or -1, with `keys` the
+    dict's keys in its order. Keys that lie close together, as small codes do, are looked up in an
+    array from the smallest to the largest, and others in a dict: one look for each element."""
+    result = Array.zeros((len(column),), i64)
+    if len(keys) == 0:
+        result.fill(-1)
+        return result
+    low, high = keys.min(), keys.max()
+    # Halves cannot overflow where the difference of the two ends could.
+    if high // 2 - low // 2 <= 4 * (len(column) + len(keys)):
+        numbers = Array.zeros((high - low + 1,), i64)
+        numbers.fill(-1)
+        for number in range(len(keys)):
+            numbers[keys[number] - low] = number
+        for at in range(len(column)):
+            value = column[at]
+            result[at] = numbers[value - low] if low <= value <= high else -1
+        return result
+    held: dict[int, int] = {}
+    for number in range(len(keys)):
+        held[keys[number]] = number
+    for at in range(len(column)):
+        result[at] = held.get(column[at], -1)
+    return result
+
+
+def text_entries[V](column: Array[str, 1], given: dict[str, V]) -> Array[i64, 1]:
+    """`entries` for an array of text, with the dict itself. Cost: a dict of the keys and one look
+    into it for each element."""
+    numbers: dict[str, int] = {}
+    for number, key in enumerate(given):
+        numbers[key.copy()] = number
+    return Array([numbers.get(element, -1) for element in column])
+
+
+def entries_there(rows: Array[i64, 1], bits: Array[u8, 1]) -> Array[i64, 1]:
+    """`rows` with -1 where the validity bitmap `bits` of the elements says there is none."""
+    result = rows.copy()
+    for at in range(len(result)):
+        if (int(bits[at // 8]) >> (at % 8)) & 1 == 0:
+            result[at] = -1
+    return result
+
+
+def entry_values[K: Hashable, V: Copy](given: dict[K, V]) -> Array[V, 1]:
+    """The values of `given`, in its order."""
+    return Array([value for value in given.values()])
+
+
+def entry_texts[K: Hashable](given: dict[K, str]) -> Array[str, 1]:
+    """`entry_values` for values of text."""
+    return Array([value.copy() for value in given.values()])
