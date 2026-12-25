@@ -280,7 +280,8 @@ class AxesBars(Struct):
         lengths = len(height) if kind == Kind.BASED else len(width)
         starts = len(bottom) if kind == Kind.BASED else len(left)
         assert count == lengths and count == starts, (
-            f"{name} needs as many {long}s and {start}s as bars: {count}, not {lengths} and {starts}"
+            f"{name} needs as many {long}s and {start}s as bars: {count}, not {lengths} and "
+            + f"{starts}"
         )
         check_alpha(alpha)
         hue = self._color(color, False)

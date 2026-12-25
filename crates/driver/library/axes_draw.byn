@@ -14,7 +14,8 @@ make these two, so a program that calls neither does not pay for them.
 
 from annotation import Annotation, draw_annotation
 from artist import (
-    Artist, Image, Kind, Text, Ticks, View, is_area, is_based, is_line, pixel_or, place_of, scatter_edge,
+    Artist, Image, Kind, Text, Ticks, View, is_area, is_based, is_line, pixel_or, place_of,
+    scatter_edge,
 )
 from axes_base import GridLines
 from axes_extras import Steps, StyledTicks
