@@ -1,6 +1,7 @@
-"""Filters that work on a large picture in another way than on a small one. White Balance and Stretch
-Contrast look its samples up in a table (roadmap 4.8.108). A large picture of equal tiles has the same share of each sample as one tile, so each of
-its tiles must become what the tile alone becomes, which is worked out pixel by pixel.
+"""Filters that work on a large picture in another way than on a small one. White Balance and
+Stretch Contrast look its samples up in a table (roadmap 4.8.108). A large picture of equal tiles
+has the same share of each sample as one tile, so each of its tiles
+must become what the tile alone becomes, which is worked out pixel by pixel.
 
 Selective Blur works on a wide row in pieces (roadmap 4.8.109), so parts cut from a wide picture
 before the blur must match those cut after it.
