@@ -14,14 +14,14 @@ use super::Body;
 use super::calls::Arguments;
 use crate::frames::ColumnClass;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Call, Callee, Key, Primitive, Type, TypeKind};
+use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 
 /// `Table.read`, as errors and the recorded call name it.
 const READ: &str = "Table.read";
 /// `TimeSeries.read`, as errors and the recorded call name it.
 const READ_SERIES: &str = "TimeSeries.read";
 /// The keywords each function takes, for the hint of an error about another.
-const READ_KEYWORDS: &str = "it takes the path, `format=`, `columns=` and `readme=`";
+const READ_KEYWORDS: &str = "it takes the path, `format=`, `columns=`, `readme=` and `hdu=`";
 /// See [`READ_KEYWORDS`].
 const READ_SERIES_KEYWORDS: &str = "it takes the path, `format=` and `columns=`";
 /// See [`READ_KEYWORDS`].
@@ -56,9 +56,9 @@ impl<'db> Body<'db> {
             .then(|| self.table_read(node, READ_SERIES, arguments, expected))
     }
 
-    /// `Table.read(path, format=, columns=, readme=)`, or `TimeSeries.read` of all but `readme=`,
-    /// whichever `function` names: the frame `expected` names. `TimeSeries.read` needs its
-    /// `format=`, since no file's name says that it is a light curve.
+    /// `Table.read(path, format=, columns=, readme=, hdu=)`, or `TimeSeries.read` of the path,
+    /// `format=` and `columns=`, whichever `function` names: the frame `expected` names.
+    /// `TimeSeries.read` needs its `format=`, since no file's name says that it is a light curve.
     fn table_read(
         &mut self,
         node: NodeId,
@@ -194,6 +194,7 @@ impl<'db> Body<'db> {
                     self.expect(value, text, found, "`readme` is");
                     given.push(value);
                 }
+                "hdu" if function == READ => complete &= self.table_hdu(value, given),
                 "overwrite" if writes => {
                     let found = self.expression(value, Some(boolean));
                     self.expect(value, boolean, found, "`overwrite` is");
@@ -215,6 +216,29 @@ impl<'db> Body<'db> {
             }
         }
         complete
+    }
+
+    /// Types `value`, the `hdu=` of `Table.read`: which HDU of a FITS file holds the table, an `int`
+    /// or the `str` that names it. Adds it to `given`. False after reporting a value of another
+    /// type.
+    fn table_hdu(&mut self, value: NodeId, given: &mut Vec<NodeId>) -> bool {
+        given.push(value);
+        let found = self.expression(value, None);
+        let integer = Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Integer(Integer::I64)),
+        );
+        if found == integer || matches!(found.kind(self.db), TypeKind::Str | TypeKind::Unknown) {
+            return true;
+        }
+        let message = format!("`hdu` is a number or a name, found `{}`", self.show(found));
+        self.lowerer.error(
+            value,
+            &message,
+            "not an `int` or a `str`",
+            Some("for example `hdu=2`, the first HDU being 0, or `hdu=\"STARS\"`"),
+        );
+        false
     }
 
     /// Checks `value`, the `columns=` of `function` on the frame type `frame`: a dict written

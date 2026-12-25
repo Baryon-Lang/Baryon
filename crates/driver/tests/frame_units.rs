@@ -167,12 +167,13 @@ class Wave(Struct):
 def reads(names: dict[str, str]) -> Raises[None, OSError | ValueError]:
     a = Table.read("a.ecsv")
     b: DataFrame[Star] = Table.read()
-    c: DataFrame[Star] = Table.read("a.ecsv", hdu=1)
+    c: DataFrame[Star] = Table.read("a.ecsv", memmap=True)
     d: DataFrame[Star] = Table.read("a.ecsv", columns={"colour": "B-V"})
     e: DataFrame[Star] = Table.read("a.ecsv", columns=names)
     f: DataFrame[Star] = Table.read("a.ecsv", columns={"d": "x", "d": "y"})
     g: DataFrame[Wave] = Table.read("a.ecsv")
     h: DataFrame[Star] = Table.read(3, format=1)
+    i: DataFrame[Star] = Table.read("a.fits", hdu=2.5)
 
 
 def writes(stars: DataFrame[Star]) -> Raises[None, OSError | ValueError]:
@@ -200,12 +201,12 @@ error: `Table.read` takes the path of the file
    |                          ^^^^^^^^^^^^ wrong arguments
    = note: for example `stars: DataFrame[Star] = Table.read("stars.ecsv")`
 
-error: `Table.read` does not take `hdu`
+error: `Table.read` does not take `memmap`
   --> main.byn:17:47
    |
-17 |     c: DataFrame[Star] = Table.read("a.ecsv", hdu=1)
-   |                                               ^^^ not a keyword it has
-   = note: it takes the path, `format=`, `columns=` and `readme=`
+17 |     c: DataFrame[Star] = Table.read("a.ecsv", memmap=True)
+   |                                               ^^^^^^ not a keyword it has
+   = note: it takes the path, `format=`, `columns=`, `readme=` and `hdu=`
 
 error: `DataFrame[Star]` has no column `colour`
   --> main.byn:18:56
@@ -246,43 +247,50 @@ error: expected `str`, found `i64`
 22 |     h: DataFrame[Star] = Table.read(3, format=1)
    |                                               ^ `format` is `str`
 
-error: `Table.write` takes the frame, then the path of the file
-  --> main.byn:26:5
+error: `hdu` is a number or a name, found `f64`
+  --> main.byn:23:51
    |
-26 |     Table.write(stars)
+23 |     i: DataFrame[Star] = Table.read("a.fits", hdu=2.5)
+   |                                                   ^^^ not an `int` or a `str`
+   = note: for example `hdu=2`, the first HDU being 0, or `hdu="STARS"`
+
+error: `Table.write` takes the frame, then the path of the file
+  --> main.byn:27:5
+   |
+27 |     Table.write(stars)
    |     ^^^^^^^^^^^^^^^^^^ wrong arguments
    = note: for example `Table.write(stars, "stars.ecsv", overwrite=True)`
 
 error: `Table.write` writes a `DataFrame`, found `list[f64]`
-  --> main.byn:27:17
+  --> main.byn:28:17
    |
-27 |     Table.write([1.0], "a.ecsv")
+28 |     Table.write([1.0], "a.ecsv")
    |                 ^^^^^ not a `DataFrame`
 
 error: expected `bool`, found `str`
-  --> main.byn:28:44
+  --> main.byn:29:44
    |
-28 |     Table.write(stars, "a.ecsv", overwrite="yes", delimiter=",")
+29 |     Table.write(stars, "a.ecsv", overwrite="yes", delimiter=",")
    |                                            ^^^^^ `overwrite` is `bool`
 
 error: `Table.write` does not take `delimiter`
-  --> main.byn:28:51
+  --> main.byn:29:51
    |
-28 |     Table.write(stars, "a.ecsv", overwrite="yes", delimiter=",")
+29 |     Table.write(stars, "a.ecsv", overwrite="yes", delimiter=",")
    |                                                   ^^^^^^^^^ not a keyword it has
    = note: it takes the frame, the path, `format=`, `overwrite=` and `columns=`
 
 error: `Table.write` can fail with `OSError`, which is not handled here
-  --> main.byn:32:5
+  --> main.byn:33:5
    |
-32 |     Table.write(stars, "a.ecsv")
+33 |     Table.write(stars, "a.ecsv")
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
    = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
 
 error: `Table.write` can fail with `ValueError`, which is not handled here
-  --> main.byn:32:5
+  --> main.byn:33:5
    |
-32 |     Table.write(stars, "a.ecsv")
+33 |     Table.write(stars, "a.ecsv")
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
    = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#;
 

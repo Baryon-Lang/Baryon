@@ -41,6 +41,8 @@ each may carry new features as well as fixes.
   a scale bar in a corner, and `ax.get_transform(frame)`, `WCSPixel2WorldTransform` and
   `WCSWorld2PixelTransform` turn many positions between sky and pixels
   ([reference](docs/reference/astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar), roadmap 4.2.10.5).
+- `hdu=` of `Table.read` and `Table.info` chooses one table of a FITS file that has several, by
+  number or by name ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.23).
 
 ### Added
 

@@ -6,7 +6,8 @@ same code for the numbers, `<std>/frame_fits_columns.byn` and `<std>/frame_fits_
 file for the rest: which file is FITS, what its header says of each column, and the text of each
 `TUNITn` card.
 
-The table read is the first binary table of the file, as in AstroPy. AstroPy describes what FITS
+The table read is the first binary table of the file, as in AstroPy, or the one that
+`<std>/astrobaryon_table_fits_hdus.byn` finds for `hdu=`. AstroPy describes what FITS
 has no cards for, such as the frame of a column of positions, as YAML in `COMMENT` cards; a column
 that is part of such a thing is refused, not read without it, and
 `<std>/astrobaryon_table_fits_positions.byn` makes the positions. Times have cards of their own,
@@ -27,7 +28,6 @@ from frame_fits import (
     card_whole,
     column_form,
     column_refused,
-    fits_first_table,
     fits_table_cards,
     fits_table_plan_pairs,
 )
@@ -156,6 +156,7 @@ def fits_columns(path: str, cards: list[str]) -> Raises[TableColumns, OSError | 
 
 def fits_table_open(
     path: str,
+    hdu: int,
     names: list[str],
     datatypes: list[str],
     quantities: list[bool],
@@ -163,17 +164,16 @@ def fits_table_open(
     scales: list[float],
     bases: list[str],
 ) -> Raises[tuple[list[int], list[float], list[str]], OSError | ValueError]:
-    """Plans the reading of the columns `names` of the first binary table of the FITS file `path`,
-    the other lists being those of `ecsv_cells` in `<std>/astrobaryon_table_ecsv.byn`. Gives the
-    plan, as `fits_table_plan_pairs` of `<std>/frame_fits.byn` does, and for each column the number
-    that converts it to its field's unit and, for one of times, their format, scale and precision,
-    or for one of positions, what the header says of them. The plan goes on past the columns `names`
-    with those that hold the parts of positions.
+    """Plans the reading of the columns `names` of the binary table in the HDU `hdu` of the FITS
+    file `path`, the other lists being those of `ecsv_cells` in `<std>/astrobaryon_table_ecsv.byn`.
+    Gives the plan, as `fits_table_plan_pairs` of `<std>/frame_fits.byn` does, and for each column
+    the number that converts it to its field's unit and, for one of times, their format, scale and
+    precision, or for one of positions, what the header says of them. The plan goes on past the
+    columns `names` with those that hold the parts of positions.
 
     Raises `OSError` when the file cannot be read or is not FITS, and `ValueError`, naming the file,
-    when it has no binary table or lacks one of `names`, and when a column's type or unit does not
-    fit its field."""
-    hdu = fits_first_table(path)
+    when that HDU is no binary table or lacks one of `names`, and when a column's type or unit
+    does not fit its field."""
     cards, start = fits_table_cards(path, hdu)
     header = fits_columns(path, cards)
     positions, factors, kinds = fits_columns_checked(
@@ -303,15 +303,17 @@ def _there(bits: Array[u8, 1], rows: int) -> int:
     return count
 
 
-def fits_table_info(path: str) -> Raises[tuple[TableColumns, int, list[int]], OSError | ValueError]:
-    """What the first binary table of the FITS file `path` holds, for `Table.info`: its columns,
-    with the table's notes, how many rows it has, and how many values of each column are missing, as
-    AstroPy counts them: a NaN, a whole number equal to `TNULLn`, an empty text. A column that a
-    frame cannot hold, or that has no name to read it by, is not looked into, and counts none.
+def fits_table_info(
+    path: str, hdu: int
+) -> Raises[tuple[TableColumns, int, list[int]], OSError | ValueError]:
+    """What the binary table in the HDU `hdu` of the file `path` holds, for `Table.info`: its
+    columns, with the table's notes, how many rows it has, and how many values of each column are
+    missing, as AstroPy counts them: a NaN, a whole number equal to `TNULLn`, an empty text. A
+    column that a frame cannot hold, or that has no name to read it by, is not looked into, and
+    counts none.
 
-    Raises what `fits_table_open` raises for a file that is not FITS or has no table. Cost: the
-    columns are read, so as much memory as they take."""
-    hdu = fits_first_table(path)
+    Raises what `fits_table_open` raises for a file that is not FITS or an HDU that is no table.
+    Cost: the columns are read, so as much memory as they take."""
     cards, start = fits_table_cards(path, hdu)
     header = fits_columns(path, cards)
     header.notes = [_notes(cards, header.times)]
