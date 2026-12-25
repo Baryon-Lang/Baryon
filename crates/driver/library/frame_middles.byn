@@ -17,6 +17,7 @@ from frame_groups import SHORT
 from frame_keys import close_numbers
 from frame_sums import far_firsts, key_parts, key_span
 from math import inf, nan
+from stats_select import between
 
 
 class _Gathered[T: Number](Struct):
@@ -94,7 +95,7 @@ def _middle(values: InOut[Array[f64, 1]]) -> f64:
     if count == 0:
         return nan
     if count <= 2:
-        return (values[0] + values[count - 1]) / 2.0
+        return between(values[0], values[count - 1])
     want = count // 2
     low = 0
     high = count - 1
@@ -131,7 +132,7 @@ def _middle(values: InOut[Array[f64, 1]]) -> f64:
         below = values[0]
         for at in range(1, want):
             below = max(below, values[at])
-    return (below + above) / 2.0
+    return between(below, above)
 
 
 def _sorted_middle(values: Array[f64, 1]) -> f64:
@@ -139,7 +140,7 @@ def _sorted_middle(values: Array[f64, 1]) -> f64:
     stands there when equal values keep their order. `values` holds at least one."""
     ordered = sorted([value for value in values])
     count = len(ordered)
-    return (ordered[(count - 1) // 2] + ordered[count // 2]) / 2.0
+    return between(ordered[(count - 1) // 2], ordered[count // 2])
 
 
 def _sorted_different(values: Array[f64, 1]) -> int:

@@ -5,6 +5,17 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Fixed
+
+- `sum`, `min`, `max`, `first` and `last` of a data frame or its groups take `u64` numbers and
+  totals up to 1.8e19, as pandas does, where one past 9.2e18 stopped the program
+  ([#3174](https://github.com/Baryon-Lang/Baryon/issues/3174), found by Claude, roadmap 1.9.2247).
+- The median of one or two values above 9e307 is the number between them, where it was infinite:
+  of a group, a frame, a window and an array
+  ([#3168](https://github.com/Baryon-Lang/Baryon/issues/3168), found by Claude, roadmap 1.9.2247).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

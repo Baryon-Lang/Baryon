@@ -11,7 +11,7 @@ from frame_gaps import gaps_as_nan
 from frame_groups import exact_sum
 from frame_sums import keyed_spreads, keyed_sums
 from math import fsum, inf, isnan, nan, sqrt
-from stats_select import median_of
+from stats_select import between, median_of
 
 # From this many rows on, the floats of a column that may hold `None` are added on every core: the
 # threads and the key column they need cost more than they save below it.
@@ -76,11 +76,11 @@ def _present(column: Array[f64, 1], kept: Array[f64, 1], count: int, how: int) -
     return spread if how == 7 else sqrt(spread)
 
 
-def whole_integers(column: Array[i64, 1], how: int) -> Array[i64, 1]:
+def whole_integers[T: Number](column: Array[T, 1], how: int) -> Array[T, 1]:
     """`whole_floats` for a column of whole numbers, for the reductions that give one: 0 sum, 1 min,
     2 max, 5 count."""
     if how == 5:
-        return Array([len(column)])
+        return Array([T(len(column))])
     if how == 0:
         return Array([column.sum()])
     return Array([column.min() if how == 1 else column.max()])
@@ -134,7 +134,7 @@ def _signed_median(present: list[f64]) -> f64:
     if median != 0.0:
         return median
     ordered = sorted(present)
-    return (ordered[(count - 1) // 2] + ordered[count // 2]) / 2.0
+    return between(ordered[(count - 1) // 2], ordered[count // 2])
 
 
 def _added(values: list[f64], how: int) -> f64:
@@ -167,10 +167,12 @@ def _furthest(column: Array[f64, 1], bits: Array[u8, 1], largest: bool) -> f64:
     return found
 
 
-def whole_gap_integers(column: Array[i64, 1], bits: Array[u8, 1], how: int) -> Array[i64, 1]:
+def whole_gap_integers[T: Number](
+    column: Array[T, 1], bits: Array[u8, 1], how: int
+) -> Array[T, 1]:
     """`whole_integers` for a column that may hold `None`, by its validity bitmap `bits`: 0 sum,
     1 min and 2 max, each 0 when no value is there. Cost: one pass."""
-    found = 0
+    found = T(0)
     empty = True
     if how == 0:
         for at in range(len(column)):

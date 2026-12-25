@@ -38,7 +38,7 @@ impl<'db> Builder<'db> {
             Place::from(groups.starts),
             Place::from(how),
         ]);
-        let sizes = self.frame_call(function, Vec::new(), arguments, positions, node)?;
+        let sizes = self.frame_call(function, vec![int], arguments, positions, node)?;
         Some(Place::from(sizes))
     }
 

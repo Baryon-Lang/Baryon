@@ -125,6 +125,15 @@ def smallest_after(values: Array[f64, 1], k: int) -> f64:
     return best
 
 
+def between(lower: f64, upper: f64) -> f64:
+    """The number half way between two, the median of an even count. The sum of two values above
+    9e307 is infinite where the number between them is not, so those are halved first."""
+    total = lower + upper
+    if abs(total) == inf:
+        return lower / 2.0 + upper / 2.0
+    return total / 2.0
+
+
 def median_of(values: InOut[Array[f64, 1]], count: int) -> f64:
     """The median of the first `count` elements of `values`, at least one and none NaN, as
     `stats.median` gives it. Rearranges them in place: the smaller half first, so the median of
@@ -138,7 +147,7 @@ def median_of(values: InOut[Array[f64, 1]], count: int) -> f64:
     for i in range(half + 1, count):
         if values[i] < after:
             after = values[i]
-    return (0.0 + (values[half - 1] + after)) / 2.0
+    return 0.0 + between(values[half - 1], after)
 
 
 class Neighbours(Struct, Copy):
@@ -247,7 +256,7 @@ def unmoved_median(values: Array[f64, 1], count: int) -> f64:
         even = count % 2 == 0
         found = _found(values, count, (count - 1) // 2)
         if found is not None:
-            return (0.0 + (found.lower + found.upper)) / 2.0 if even else 0.0 + found.lower
+            return 0.0 + between(found.lower, found.upper) if even else 0.0 + found.lower
     if count == 0 or _any_nan(values[:count]):
         return nan
     moved = values[:count].copy()

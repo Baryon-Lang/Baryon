@@ -13,6 +13,7 @@ window has passed it.
 """
 
 from math import inf, isfinite, isinf, nan, sqrt
+from stats_select import between
 
 
 class _Total(Struct):
@@ -277,7 +278,7 @@ def window_medians(
         if end >= later and count >= needed and count > 0:
             middle = count // 2
             half = sorted[middle]
-            result[end - later] = half if count % 2 == 1 else (sorted[middle - 1] + half) / 2.0
+            result[end - later] = half if count % 2 == 1 else between(sorted[middle - 1], half)
     return result
 
 

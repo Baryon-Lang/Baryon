@@ -324,3 +324,86 @@ fn columns_with_gaps_are_reduced_as_a_loop_does() -> io::Result<()> {
     assert_eq!(printed, expected);
     Ok(())
 }
+
+/// A `u64` column is reduced as it is, so a value or a sum past the largest `i64` is right (issue
+/// #3174): the whole frame, sorted and unsorted groups, keys that lie far apart, and a column that
+/// may hold `None`.
+#[test]
+fn large_unsigned_numbers_are_reduced() -> io::Result<()> {
+    prints(
+        "frame-whole-unsigned",
+        LARGE_UNSIGNED,
+        "\
+18446744073709551614 9223372036854775807 2
+18446744073709551615 9223372036854775807 3
+[18446744073709551614 18446744073709551615]
+[18446744073709551614 18446744073709551615]
+[18446744073709551614 18446744073709551615]
+[ 9223372036854775807 18446744073709551615] [ 9223372036854775807 18446744073709551615]
+[ 9223372036854775807 18446744073709551615] [ 9223372036854775807 18446744073709551615] [2 1]
+18446744073709551614 18446744073709551615 9223372036854775807 3
+[18446744073709551614 18446744073709551615]
+[18446744073709551614 18446744073709551615]
+[18446744073709551614 18446744073709551615]
+18446744073709551615 9223372036854775807 18446744073709551615 9223372036854775807 [2 1]
+",
+    )
+}
+
+/// The program of [`large_unsigned_numbers_are_reduced`].
+const LARGE_UNSIGNED: &str = "\
+def main():
+    big = u64(9223372036854775807)
+    top = big * u64(2) + u64(1)
+    pair = DataFrame({\"n\": Array([big, big])})
+    print(pair.sum().n[0], pair.max().n[0], pair.count().n[0])
+    df = DataFrame({\"k\": Array([1, 1, 2]), \"far\": Array([1, 1, 10**12]), \"n\": Array([big, big, top])})
+    print(df.max().n[0], df.min().n[0], df.count().n[0])
+    print(df.groupby(\"k\").sum().n)
+    print(df.groupby(\"k\", sort=False).sum().n)
+    print(df.groupby(\"far\", sort=False).n.sum().n)
+    print(df.groupby(\"k\").max().n, df.groupby(\"k\").min().n)
+    print(df.groupby(\"k\", sort=False).first().n, df.groupby(\"k\", sort=False).last().n, end=\" \")
+    print(df.groupby(\"k\", sort=False).count().n)
+    values: list[u64 | None] = [big, None, big, top]
+    some = DataFrame({\"k\": Array([1, 1, 1, 2]), \"far\": Array([1, 1, 1, 10**12]), \"n\": values})
+    print(some.head(3).sum().n[0], some.max().n[0], some.min().n[0], some.count().n[0])
+    print(some.groupby(\"k\").sum().n)
+    print(some.groupby(\"k\", sort=False).sum().n)
+    print(some.groupby(\"far\", sort=False).n.sum().n)
+    print(some.groupby(\"k\").max().n[1], some.groupby(\"k\").first().n[0], end=\" \")
+    print(some.groupby(\"k\", sort=False).max().n[1], end=\" \")
+    print(some.groupby(\"k\", sort=False).last().n[0], some.groupby(\"k\", sort=False).count().n)
+";
+
+/// The median of one or two values above 9e307 is the number between them, though their sum is
+/// infinite (issue #3168): groups, whole frames, windows and arrays.
+#[test]
+fn medians_of_the_largest_numbers_are_finite() -> io::Result<()> {
+    prints(
+        "frame-whole-large-medians",
+        LARGE_MEDIANS,
+        "\
+[1.7e+308 1.5e+000] [1.7e+308 1.5e+000]
+1.6499999999999999e+308 1.6499999999999999e+308
+[      nan 1.65e+308 8.00e+307] 1.6499999999999999e+308 inf nan
+",
+    )
+}
+
+/// The program of [`medians_of_the_largest_numbers_are_finite`].
+const LARGE_MEDIANS: &str = "\
+from math import inf
+from stats import median
+
+
+def main():
+    df = DataFrame({\"k\": Array([1, 2, 2]), \"v\": Array([1.7e308, 1.0, 2.0])})
+    print(df.groupby(\"k\").v.median().v, df.groupby(\"k\", sort=False).v.median().v)
+    pair = DataFrame({\"v\": Array([1.6e308, 1.7e308])})
+    values: list[f64 | None] = [1.6e308, None, 1.7e308]
+    print(pair.median().v[0], DataFrame({\"v\": values}).median().v[0])
+    three = DataFrame({\"v\": Array([1.6e308, 1.7e308, -1e307])})
+    print(three.v.rolling(2).median(), median(pair.v), end=\" \")
+    print(median(Array([inf, 1.0])), median(Array([inf, -inf])))
+";
