@@ -11,7 +11,9 @@ and `world_to_pixel` give and take `SkyCoord`s. The steps are written
 from FITS WCS papers I and II, not from wcslib.
 """
 
+from astrobaryon_wcs_alternate import find_all_wcs as find_all_wcs
 from astrobaryon_wcs_prm import Wcsprm as Wcsprm
 from astrobaryon_wcs_sip import Sip as Sip
 from astrobaryon_wcs_solve import NoConvergence as NoConvergence
 from astrobaryon_wcs_wcs import WCS as WCS
+from astrobaryon_wcs_wcs import wcs_info_str as wcs_info_str

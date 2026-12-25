@@ -46,6 +46,9 @@ class Wcsprm(Struct):
     restfrq: f64  # `RESTFRQ`, a spectral line's rest frequency, Hz; 0 when not given
     restwav: f64  # `RESTWAV`, its rest wavelength in vacuum, metres; 0 when not given
     specsys: str  # `SPECSYS`, the observer's frame of a spectral axis, such as `"LSRK"`
+    alt: str  # the letter of the system in its header, `"A"` for `CTYPE1A`; `" "` without one
+    name: str  # `WCSNAME`, the system's title; empty when not given
+    cname: list[str]  # `CNAMEi`, each axis's name; empty when not given
     pv: list[tuple[int, int, f64]]  # the `PVi_m` projection parameters, `(i, m, value)`
     _has_tpv: bool  # whether there is a TPV distortion, taken out of `ctype` and `pv`
     _tpv: list[tuple[int, int, f64]]  # its `PVi_m`, as in `pv`
@@ -75,6 +78,9 @@ class Wcsprm(Struct):
         self.restfrq = 0.0
         self.restwav = 0.0
         self.specsys = ""
+        self.alt = " "
+        self.name = ""
+        self.cname = [""] * naxis
         self.pv = []
         self._has_tpv = False
         self._tpv = []
@@ -115,6 +121,9 @@ def copied(prm: Wcsprm) -> Wcsprm:
     made.restfrq = prm.restfrq
     made.restwav = prm.restwav
     made.specsys = prm.specsys.copy()
+    made.alt = prm.alt.copy()
+    made.name = prm.name.copy()
+    made.cname = prm.cname.copy()
     made.pv = prm.pv.copy()
     made._has_tpv = prm._has_tpv
     made._tpv = prm._tpv.copy()
