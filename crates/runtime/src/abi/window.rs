@@ -71,6 +71,18 @@ pub struct WindowNumbers {
 /// The header of an `Array[u8, 1]` that compiled code lends.
 #[repr(C)]
 #[derive(Debug)]
+pub struct WindowCopied {
+    /// The first element.
+    pub data: *const u8,
+    /// How many there are.
+    pub length: i64,
+    /// How many elements apart they are.
+    pub stride: i64,
+}
+
+/// The same that compiled code lends for writing.
+#[repr(C)]
+#[derive(Debug)]
 pub struct WindowBytes {
     /// The first element.
     pub data: *mut u8,
@@ -248,7 +260,7 @@ fn content(content: i64) -> Option<Content> {
 pub unsafe extern "C" fn baryon_rt_window_copy(
     window: i64,
     kind: i64,
-    bytes: *const WindowBytes,
+    bytes: *const WindowCopied,
 ) -> i64 {
     // SAFETY: the caller guarantees the header.
     let header = unsafe { &*bytes };
