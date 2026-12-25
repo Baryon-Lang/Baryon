@@ -16,8 +16,8 @@ each may carry new features as well as fixes.
 - Sidereal times, offsets, directions and distances in space of many times and positions take a
   quarter to a half of 1.0.0's time on one core, and less than AstroPy's.
 - Many positions move between the fixed frames, and into `Galactocentric`, `GCRS` and `CIRS`, in a
-  third of 1.0.0's time on one core: 100,000 to the galactic frame in 6.4 ms, where AstroPy takes 28.
-  Into `AltAz` they take under two thirds of it.
+  third of 1.0.0's time on one core: 100,000 to the galactic frame in 6.4 ms, where AstroPy takes
+  28. Into `AltAz` they take under two thirds of it.
 
 ### What may need a change in your program
 
