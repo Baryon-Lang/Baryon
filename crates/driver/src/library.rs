@@ -942,6 +942,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_struve",
     "special_zeta",
     "statistics",
+    "statistics_normal",
     "stats",
     "stats_beta",
     "stats_binned",

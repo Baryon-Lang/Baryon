@@ -534,6 +534,9 @@ each may carry new features as well as fixes.
 - More kinds of plots: `ax.barh(names, widths)` draws level bars, `ax.bar(x, solar, bottom=wind)`
   bars on top of others, and `ax.stem(x, y)` the lines of a spectrum or the samples of a signal
   ([Bars and stems](docs/reference/plot-bars.md)).
+- [`statistics.NormalDist`](docs/reference/python-modules.md#normaldist), the normal distribution as
+  a value: `pdf`, `cdf`, `inv_cdf`, `quantiles`, `overlap`, `zscore`, `from_samples`, `samples`
+  with a seed, and `+`, `-`, `*` and `/`.
 
 ## 1.0.0: programs that keep building
 
