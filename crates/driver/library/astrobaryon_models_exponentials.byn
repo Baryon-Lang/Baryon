@@ -14,6 +14,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
@@ -69,19 +70,12 @@ class Exponential1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The exponential at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _exponential1d(x[i, j], self.amplitude.value, self.tau.value)
-        return out
+        return at_grid(x, _exponential1d, (self.amplitude.value, self.tau.value))
 
     def evaluate(self, x: Array[f64, 1], amplitude: f64, tau: f64) -> Array[f64, 1]:
         """The exponential of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _exponential1d(x[k], amplitude, tau)
-        return out
+        return at_points(x, _exponential1d, (amplitude, tau))
 
     def fit_deriv(self, x: Array[f64, 1], amplitude: f64, tau: f64) -> Array[f64, 2]:
         """The derivatives of the exponential of the parameters given with respect to each
@@ -192,19 +186,12 @@ class Logarithmic1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The logarithm at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _logarithmic1d(x[i, j], self.amplitude.value, self.tau.value)
-        return out
+        return at_grid(x, _logarithmic1d, (self.amplitude.value, self.tau.value))
 
     def evaluate(self, x: Array[f64, 1], amplitude: f64, tau: f64) -> Array[f64, 1]:
         """The logarithm of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _logarithmic1d(x[k], amplitude, tau)
-        return out
+        return at_points(x, _logarithmic1d, (amplitude, tau))
 
     def fit_deriv(self, x: Array[f64, 1], amplitude: f64, tau: f64) -> Array[f64, 2]:
         """The derivatives of the logarithm of the parameters given with respect to each parameter,
@@ -311,19 +298,12 @@ class RedshiftScaleFactor(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The scaled value at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _redshift_scale(x[i, j], self.z.value)
-        return out
+        return at_grid(x, _redshift_scale, (self.z.value,))
 
     def evaluate(self, x: Array[f64, 1], z: f64) -> Array[f64, 1]:
         """The scaled value of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _redshift_scale(x[k], z)
-        return out
+        return at_points(x, _redshift_scale, (z,))
 
     def fit_deriv(self, x: Array[f64, 1], z: f64) -> Array[f64, 2]:
         """The derivatives of the scaled value of the parameters given with respect to each
