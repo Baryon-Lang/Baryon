@@ -23,6 +23,10 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         include_str!("../../../../docs/examples/photo_editor/handles.byn"),
     ),
     (
+        "retouch.byn",
+        include_str!("../../../../docs/examples/photo_editor/retouch.byn"),
+    ),
+    (
         "stand_in.byn",
         include_str!("../../../../docs/examples/photo_editor/stand_in.byn"),
     ),

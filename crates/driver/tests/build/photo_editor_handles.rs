@@ -150,7 +150,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 "##;
     let directory = package(
         "photo-small-handles",
-        &[("main.byn", main), EDITOR[2], EDITOR[3]],
+        &[("main.byn", main), EDITOR[2], EDITOR[4]],
     )?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));

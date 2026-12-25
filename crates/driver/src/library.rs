@@ -517,6 +517,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_editing_cutouts",
     "images_editing_masks",
     "images_editing_moves",
+    "images_editing_painter",
     "images_editing_stack",
     "images_editing_steps",
     "images_editing_strokes",

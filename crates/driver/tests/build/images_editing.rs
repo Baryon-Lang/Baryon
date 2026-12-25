@@ -198,12 +198,51 @@ all back: True
 empty: (0, 0, 0, 0) False
 ";
 
+/// Each tool that retouches leaves, a piece of the stroke at a time, what the library makes of the
+/// whole stroke, only where it is selected, on a mask too, and can be taken back.
+#[test]
+fn an_editor_retouches() -> io::Result<()> {
+    let found = printed(
+        "images-editing-retouch",
+        include_str!("../fixtures/images/editing_retouch.byn"),
+        &[],
+    )?;
+    assert_eq!(found, RETOUCHES);
+    Ok(())
+}
+
+/// What `editing_retouch.byn` prints: for each tool whether it is near the whole stroke and changed
+/// the layer, how far undo and redo miss, whether anything changed outside the part it gave, and
+/// the same with a selection and on a mask.
+const RETOUCHES: &str = "\
+CLONE True True 0 0 False True 0 True 0 True
+  mask: True
+HEAL True True 0 0 False True 0 True 0 True
+  mask: True
+DODGE True True 0 0 False True 0 True 0 True
+  mask: True
+BURN True True 0 0 False True 0 True 0 True
+  mask: True
+BLUR True True 0 0 False True 0 True 0 True
+  mask: True
+SHARPEN True True 0 0 False True 0 True 0 True
+  mask: True
+SMUDGE True True 0 0 False True 0 True 0 True
+  mask: True
+(0, 0, 0, 0) False
+(0, 0, 0, 0)
+(0, 0, 0, 0) 0
+(42, 42, 59, 59) 0
+stops is -20 to 20, not 21.0
+rate is 0 to 1, not 1.5
+";
+
 /// Each program of the page on editing prints what the page says.
 #[test]
 fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        11,
+        12,
     )
 }
