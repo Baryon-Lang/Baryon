@@ -1,4 +1,4 @@
-//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.70).
+//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.73).
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -109,6 +109,22 @@ fn finding_thin_lines_gives_scikit_images_results() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, include_str!("../fixtures/images/analysis_lines.txt"));
+    Ok(())
+}
+
+/// So do stains, masks and segmentations compared, as
+/// `record_analysis_compare.py` recorded it.
+#[test]
+fn comparing_pictures_gives_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-compare",
+        include_str!("../fixtures/images/analysis_compare.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_compare.txt")
+    );
     Ok(())
 }
 
@@ -351,12 +367,27 @@ fn mistakes_in_finding_thin_lines_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the functions that compare stains, masks and segmentations.
+#[test]
+fn mistakes_in_comparing_pictures_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-compare-errors",
+        include_str!("../fixtures/images/analysis_compare_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_compare_errors.txt")
+    );
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        11,
+        12,
     )
 }

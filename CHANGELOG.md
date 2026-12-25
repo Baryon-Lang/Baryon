@@ -22,6 +22,11 @@ each may carry new features as well as fixes.
 - **Six of scikit-image's functions for thin lines**, in the same module and with its results:
   `sato`, `frangi`, `meijering` and `hessian` find blood vessels, fibres, cracks and rivers, and
   `thin` and `medial_axis` reduce an object to its middle line (roadmap 4.8.70).
+- **Ten of scikit-image's functions that compare pictures**, in the same module and with its
+  results: `pearson_corr_coeff`, `manders_coloc_coeff`, `manders_overlap_coeff` and
+  `intersection_coeff` for two stains, `hausdorff_distance`, `adapted_rand_error` and
+  `variation_of_information` for masks and segmentations, `normalized_mutual_information`,
+  `shannon_entropy` and `blur_effect` (roadmap 4.8.73).
 
 ## 1.0.0: programs that keep building
 
