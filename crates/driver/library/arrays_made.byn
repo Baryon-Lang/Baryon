@@ -1,7 +1,7 @@
 """NumPy's functions that make an array from another or from a size: `Array.zeros_like`,
 `Array.ones_like`, `Array.full_like`, `Array.eye`, `Array.identity`, `Array.diag`,
 `Array.fill_diagonal`, `Array.trace`, `Array.triu`, `Array.tril`, `Array.outer`, `Array.kron`,
-`Array.tile` and `Array.repeat` (roadmap 1.14.47).
+`Array.tile` and `Array.repeat` (roadmap 1.14.47), and `Array.cross` (roadmap 1.14.65).
 
 Programs call them through `Array`, as every NumPy function on arrays is called (decision 0043),
 and none can import this file. The checker picks the function by the rank of the array given and
@@ -209,6 +209,40 @@ def tril[T: Number](m: Array[T, 2], k: int = 0) -> Array[T, 2]:
     for i in range(m.shape[0]):
         for j in range(max(0, i + k + 1), m.shape[1]):
             result[i, j] = T(0)
+    return result
+
+
+def _three(first: int, second: int) -> None:
+    """Panics unless both vectors of a cross product have three elements, where NumPy raises
+    `ValueError`."""
+    assert first == 3 and second == 3, (
+        "Both input arrays must be (arrays of) 3-dimensional vectors, but they are "
+        f"{first} and {second} dimensional instead."
+    )
+
+
+def cross[T: Number](a: Array[T, 1], b: Array[T, 1]) -> Array[T, 1]:
+    """`Array.cross(a, b)`: the vector product of two vectors of three elements, at right angles to
+    both, as `numpy.cross`: a torque, or an angular momentum."""
+    _three(len(a), len(b))
+    return Array([
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ])
+
+
+def cross_matrix[T: Number](a: Array[T, 2], b: Array[T, 2]) -> Array[T, 2]:
+    """`Array.cross` of two matrices of as many rows, each row a vector: the product of each pair."""
+    _three(a.shape[1], b.shape[1])
+    assert a.shape[0] == b.shape[0], (
+        f"cross of {a.shape[0]} vectors and {b.shape[0]}, which must be as many"
+    )
+    result = Array.zeros(a.shape, T)
+    for i in range(a.shape[0]):
+        result[i, 0] = a[i, 1] * b[i, 2] - a[i, 2] * b[i, 1]
+        result[i, 1] = a[i, 2] * b[i, 0] - a[i, 0] * b[i, 2]
+        result[i, 2] = a[i, 0] * b[i, 1] - a[i, 1] * b[i, 0]
     return result
 
 
