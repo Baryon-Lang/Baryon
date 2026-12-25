@@ -1,0 +1,183 @@
+"""AstroBaryon's Legendre series (roadmap 4.2.7.3): `Legendre1D` of `AstroPy` 8.0's
+`astropy.modeling.models`, summed by Clenshaw's recurrence in `AstroPy`'s order of operations,
+so every value and derivative is `AstroPy`'s to the bit. It holds its coefficients and maps its
+points as the series of `astrobaryon_models_polynomials` do.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_coefficients import (
+    Terms1D, give_1d, hold_coefficients, named_coefficients,
+)
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_fittable import Linear1DModel, copied, holding
+from astrobaryon_models_parameter import Bounds, Parameter
+from astrobaryon_models_series_tables import legendre_step, terms_along, turned
+from astrobaryon_models_series_terms import coefficient_names, legendre_sum, sums_at
+from astrobaryon_models_text import text_series
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+from astrobaryon_models_windows import low_high, mapped_all, window_of
+
+
+class Legendre1D(Struct, Linear1DModel):
+    """A Legendre series, `c0 P0(x) + c1 P1(x) + ...` with `Pi` the Legendre polynomials, as
+    `AstroPy`'s `Legendre1D`: polynomials orthogonal on (-1, 1) with equal weight.
+
+    ```
+    from astrobaryon.modeling.models import Legendre1D
+
+    series = Legendre1D(2, coefficients=[1.0, 0.5, 0.25])
+    print(series(0.5), series.degree)
+    ```
+    """
+
+    degree: int  # the highest power, at least 0
+    domain: tuple[f64, f64] | None  # the range the points are mapped from, or None
+    window: tuple[f64, f64]  # the range the points are mapped to
+    terms: Embed[Terms1D]  # `coefficients`, a list of parameters, and their names
+
+    def __init__(
+        self, degree: int, domain: tuple[f64, f64] | None = None,
+        window: tuple[f64, f64] | None = None, coefficients: list[f64] | None = None,
+        c0: f64 | None = None, c1: f64 | None = None, c2: f64 | None = None, c3: f64 | None = None,
+        c4: f64 | None = None, c5: f64 | None = None, c6: f64 | None = None, c7: f64 | None = None,
+        c8: f64 | None = None, c9: f64 | None = None, fixed: dict[str, bool] | None = None,
+        bounds: Bounds | None = None,
+    ):
+        """A Legendre series of `degree` with every coefficient 0 unless `coefficients` gives them
+        from `c0` or the names do, no domain unless given, and window (-1, 1) unless given.
+
+        Stops the program with `AstroPy`'s message for a negative degree, and for a list of
+        coefficients of another length than `degree + 1`."""
+        assert degree >= 0, "Degree of polynomial must be positive or null"
+        self.degree = degree
+        self.domain = domain
+        self.window = (-1.0, 1.0) if window is None else window
+        self.terms = Terms1D(named_coefficients(coefficient_names(degree), coefficients))
+        if fixed is not None or bounds is not None:
+            hold_coefficients(self.terms.coefficients, "Legendre1D", fixed, bounds)
+        if (
+            c0 is not None or c1 is not None or c2 is not None or c3 is not None or
+            c4 is not None or c5 is not None or c6 is not None or c7 is not None or
+            c8 is not None or c9 is not None
+        ):
+            give_1d(
+                self.terms.coefficients, "Legendre1D",
+                [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9],
+                coefficients is None,
+            )
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_series("Legendre1D", self.degree, self.coefficients, self.domain, self.window)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The coefficients' names, `c0` to `c{degree}`, in `AstroPy`'s order."""
+        return coefficient_names(self.degree)
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The coefficients' values, from `c0`."""
+        out: Array[f64, 1] = Array.zeros(self.degree + 1)
+        for i in range(self.degree + 1):
+            out[i] = self.coefficients[i].value
+        return out
+
+    def __call__(self, x: f64) -> f64:
+        """The series at `x`."""
+        values = self.parameters
+        return legendre_sum(window_of(self.domain, self.window).mapped(x), values)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The series at each point of `x`."""
+        return self.evaluate(x, self.parameters)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The series at each point of a grid `x`."""
+        values = self.parameters
+        window = window_of(self.domain, self.window)
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = legendre_sum(window.mapped(x[i, j]), values)
+        return out
+
+    def evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """The series of the coefficient `values`, not the model's, at each point of `x`,
+        mapped from the domain to the window first, as `AstroPy`'s `evaluate`."""
+        return sums_at(x, window_of(self.domain, self.window), values, legendre_sum)
+
+    def fit_deriv(self, x: Array[f64, 1]) -> Array[f64, 2]:
+        """The derivatives with respect to each coefficient at each point of `x`, not mapped,
+        as `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient,
+        `P0` to `Pn` at
+        `x`, by `i Pi = (2i - 1) x P(i-1) - (i - 1) P(i-2)`."""
+        return turned(terms_along(x, self.degree, legendre_step))
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The coefficients, with their values and constraints, for a fitter."""
+        out: list[Parameter] = []
+        for i in range(self.degree + 1):
+            out.append(copied(self.coefficients[i]))
+        return out
+
+    def with_parameters(self, values: Array[f64, 1]) -> Legendre1D:
+        """A copy holding the coefficient `values`, with the same degree, domain, window and
+        constraints, as a fitter gives it."""
+        model = Legendre1D(0, self.domain, self.window)
+        model.degree = self.degree
+        model.coefficients = []
+        for i in range(self.degree + 1):
+            model.coefficients.append(holding(self.coefficients[i], values[i]))
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate`, for a fitter."""
+        return self.evaluate(x, values)
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
+        return terms_along(x, self.degree, legendre_step)
+
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Legendre1D, ValueError]:
+        """A copy with the range of `x` as its domain where it has none, as `LinearLSQFitter`
+        sets it."""
+        model = self.with_parameters(self.parameters)
+        if self.domain is None:
+            model.domain = low_high(x)
+        return model
+
+    def fit_mapped(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`x` mapped from the domain to the window, as `LinearLSQFitter` maps it."""
+        return mapped_all(window_of(self.domain, self.window), x)
