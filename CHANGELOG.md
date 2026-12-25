@@ -1703,12 +1703,12 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where the entry below has 0.78. The last digits of such
   results, and of `eigvalsh` past 800 rows, differ from 0.5.0's, and a vector can come out with the
-  other sign; the errors are like LAPACK's ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
+  other sign; the errors are like LAPACK's
+  ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
 - **`linalg.qr` of a large matrix is 12 times faster, and `eigvalsh` 8 times.** On one core a 1000
   by 1000 matrix takes 106 ms in `qr` where it took 1,341, 153 ms in `eigvalsh` where it took 1,293,
-  and `eigh` took 777 where it took 1,280, before the entry above, up
-  to 96 rows with the same bits. The
-  last digits of `qr` can differ from before past 128 columns and rows, and are as close: for 1000
+  and `eigh` took 777 where it took 1,280, before the entry above, up to 96 rows with the same bits.
+  The last digits of `qr` can differ from before past 128 columns and rows, and are as close: for 1000
   rows with condition 10 and 10¹², the residual went from 6.2 to 4.8 and from 19 to 21 of `f64`'s
   epsilons (NumPy 1.7 and 6.2), and `q`'s departure from orthogonality from 19 to 14 and from 20 to
   16 (NumPy 7 and 6) ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap
