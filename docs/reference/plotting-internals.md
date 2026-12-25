@@ -15,8 +15,8 @@ backends to come.
 | `axis.draw(renderer)` | Draws the ticks, minor ticks shorter and thinner, their labels and the offset text; returns where the axis label goes | `Axis.draw` |
 | `xaxis.draw_top(renderer)`, `yaxis.draw_right(renderer)` | The same along the top or the right edge, for attached axes | `XAxis.tick_top`, `YAxis.tick_right` |
 | `RendererBase` | The trait every renderer has: the drawing calls below and `get_text_width_height_descent`. The drawing functions are generic over it, `[R: RendererBase]`, so `byplot` lays a figure out once for every format | `backend_bases.RendererBase` |
-| `RendererSVG(width, height, [], 0)` | An empty SVG drawing, sizes in points, with no clip rectangle yet; `renderer.set_clip(x, y, width, height)` sets the next, one for each axes | `backend_svg.RendererSVG` |
-| `renderer.draw_path`, `draw_markers`, `draw_rectangle`, `draw_polygon`, `draw_text` | Draw lines, markers, in one color or each in its own, rectangles, filled polygons and text, in points from the top left corner; `draw_text` draws a `LogFormatterSciNotation` label with its exponent raised | The renderer methods of the same names, `draw_path_collection` for polygons |
+| `renderer_svg(width, height)` | An empty SVG drawing, sizes in points, with no clip rectangle yet; `renderer.set_clip(x, y, width, height)` sets the next, one for each axes | `backend_svg.RendererSVG` |
+| `renderer.draw_path`, `draw_markers`, `draw_rectangle`, `draw_polygon`, `draw_text` | Draw lines, markers, in one color or each in its own, rectangles, filled polygons and text, in points from the top left corner; `draw_text` draws a formula between dollar signs as `mathtext` lays it out | The renderer methods of the same names, `draw_path_collection` for polygons |
 | `renderer.get_text_width_height_descent(text, size)` | About how wide a text is, and the height and depth of its line | `RendererBase.get_text_width_height_descent` |
 | `renderer.tostring()` | The SVG file's text | What `savefig` writes |
 | `Artist(kind, x, y, widths, color, linewidth, dashes, marker, markersize, label, alpha)` | One line, set of markers, set of bars, set of error bars, filled area or patch edge, as an axes keeps it; `kind` is `Kind.LINE`, `Kind.MARKERS`, `Kind.BARS`, `Kind.ERRORS`, `Kind.FILL`, `Kind.CONTOUR`, `Kind.FILLED`, `Kind.PATCH`, `Kind.ACROSS`, `Kind.UPRIGHT`, `Kind.COLUMN`, `Kind.ROW` or `Kind.UNSEEN` | `Line2D`, `PathCollection`, `BarContainer`, `LineCollection`, `FillBetweenPolyCollection` |
@@ -53,7 +53,7 @@ backends to come.
 | `check_format(fname)` | The format the file's extension names, `"svg"`, `"png"` or `"pdf"`; raises `savefig`'s `ValueError` for any other | `FigureCanvasBase.savefig`'s check |
 | `save_axes(ax, fname)` | Writes a figure of one axes in the format the name picks | `Axes.savefig` |
 | `renderer_pdf(width, height)` | An empty page `width` by `height` points, which takes the same calls as `RendererSVG`; `renderer.print_pdf()` gives its PDF file | `backend_pdf.RendererPdf` |
-| `write_pdf(width, height, operators, images, smooth, opacities, font, used)`, `code(place)`, `text_string(letter, value)`, `number(value)` | A one-page PDF file of drawing operators, images and the font; a character's code in the font; a character inside a PDF string; a number as PDF writes it | `backend_pdf.PdfFile` |
+| `write_pdf(width, height, operators, images, smooth, opacities, font, used, math, signs)`, `code(place)`, `text_string(letter, value)`, `number(value)` | A one-page PDF file of drawing operators, images and the fonts; a character's code in the font; a character inside a PDF string; a number as PDF writes it | `backend_pdf.PdfFile` |
 | `curves(glyph)` | A glyph's outline as lines and quadratic curves, for the PNG and PDF renderers | `ft2font`'s outline decomposition |
 | `to_rgb(c)` | A color's red, green and blue, each from 0 to 1 | `colors.to_rgb` |
 | `css_color(name)` | The `rrggbb` of a CSS color name, or `""`; `images` reads its names here too | `colors.CSS4_COLORS` |
@@ -70,7 +70,13 @@ backends to come.
 | `renderer_agg(width, height, dpi)` | A white image `width` by `height` points at `dpi` dots an inch, which takes the same calls as `RendererSVG`; `renderer.print_png()` gives its PNG file | `backend_agg.RendererAgg` |
 | `coverage(x, y, left, top, width, height)`, `stroke(x, y, width, dashes, projecting)`, `circle(cx, cy, radius, xs, ys)`, `bounds(x, y)` | How much of each pixel of a box polygons cover, exactly; the pieces that cover a line; a circle as a polygon; the box around points | The Anti-Grain Geometry rasterizer and its `vcgen_stroke` |
 | `load()`, `font.width(text)`, `font.outline(text, size, x, y, rotate)` | DejaVu Sans read from `dejavu_sans`; how wide a text is, with kerning; its outline as polygons | `ft2font.FT2Font`, `set_text`, `draw_glyphs_to_bitmap` |
-| `approximate_width(text)`, `math_layout(text, size)` | A text's width without reading the font, as the SVG renderer lays text out; where the pieces of a `LogFormatterSciNotation` label go | `mathtext` |
+| `load_math()`, `font.letter_outline(place, size, tall, x, y, rotate)` | The font of formulas, read from `dejavu_sans_math`: slanted letters and more signs; the outline of one character, `tall` times its own height | `mathtext`'s fonts |
+| `approximate_width(text)` | A text's width without reading the font, as the SVG renderer lays plain text out | — |
+| `reader()`, `reader.lay_out(text, size, font)`, `reader.check()` | What a renderer keeps to draw formulas; a line with its formulas, laid out; raises `savefig`'s `ValueError` for one that could not be read | `mathtext.MathTextParser` |
+| `is_math(text)`, `parse(text, size, font, math)`, `line_box(formula, size)` | Whether a label holds a formula; the `Formula` of a line; its width, height and depth, at least a plain line's | `cbook.is_math_text`, `MathTextParser.parse` |
+| `Formula` | A line laid out: the place, font, size and stretch of each letter, and each rule; its methods place letters, scripts, limits, brackets and roots | `_mathtext.Output`, `_mathtext.Hlist` |
+| `symbol(name)`, `is_function(name)`, `is_relation(sign)`, `is_spaced(sign)` | The sign a command names; which commands and signs stand apart | `_mathtext_data.tex2uni` |
+| `letter_style(name)`, `space_width(name)`, `accent_mark(name)`, `is_digit(letter)` | The style, the space in quads and the accent a command stands for; whether a letter is a digit | `_mathtext.Parser` |
 | `nonsingular(low, high, expander, tiny)`, `fixed_limits(first, second)`, `autoscale(artists, images, along_x, log)` | Widen a range too narrow to show; keep limits as `set_xlim` does; the range data needs | `transforms.nonsingular`, `Axes.set_xlim`, `Axes.autoscale_view` |
 
 Coordinates are in points from the figure's top left corner, y growing downwards, as SVG has

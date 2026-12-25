@@ -33,6 +33,10 @@ fn font_files_give_outlines_and_never_panic() -> io::Result<()> {
                 "dejavu_sans_latin.byn",
                 include_str!("../../library/dejavu_sans_latin.byn"),
             ),
+            (
+                "dejavu_sans_math.byn",
+                include_str!("../../library/dejavu_sans_math.byn"),
+            ),
         ],
         &["baryon-test.ttf"],
     )?;
