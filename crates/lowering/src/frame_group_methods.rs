@@ -458,13 +458,17 @@ impl<'db> Builder<'db> {
             .unwrap_or(argument)
     }
 
-    /// The text the string literal `node` writes, without its quotes.
+    /// The name or the choice `node` writes: the text of a string literal without its quotes, and
+    /// that of a name as it stands, `price` in `df.price.value_counts()`.
     pub(crate) fn written_text(&self, node: NodeId) -> &'db str {
         let text = self.text_of(node);
+        if self.tree.kind(node) != SyntaxKind::StringLiteral {
+            return text;
+        }
         text.get(1..text.len().saturating_sub(1)).unwrap_or(text)
     }
 
-    /// The column of `columns` that the string literal `node` names, with its position in
+    /// The column of `columns` that `node`, a string literal or a name, gives, with its position in
     /// the tuple that stores the frame.
     pub(crate) fn named_column(
         &self,

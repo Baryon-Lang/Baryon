@@ -120,6 +120,10 @@ each may carry new features as well as fixes.
 - A bytes literal, `b"abc"`, is an error of `baryon check` that says what to write,
   `"abc".encode()`, where it passed the check and stopped the build. There is no `bytes` type yet
   ([#3358](https://github.com/Baryon-Lang/Baryon/issues/3358), found by Claude, roadmap 1.9.2257).
+- `df.price.value_counts()` counts the column `price`, as `df["price"].value_counts()` does. For a
+  name longer than one letter it stopped the build or, in a frame that also has a column `ric`,
+  counted that one ([#3371](https://github.com/Baryon-Lang/Baryon/issues/3371), found by Claude,
+  roadmap 1.9.2259).
 
 ### Python's modules
 
