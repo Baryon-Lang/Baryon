@@ -5,6 +5,14 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Fixed
+
+- **`json.load(file, Star)` reads one record from a file.** The call passed the check and then did
+  not build. `json.load(file, list[Star])` and `json.loads(text, Star)` were right. Found by Claude
+  ([#3354](https://github.com/Baryon-Lang/Baryon/issues/3354)).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

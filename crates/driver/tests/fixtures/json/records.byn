@@ -50,6 +50,19 @@ def main() -> Raises[None, OSError | ValueError]:
         print(json.load(file))
     with open("bands.json") as file:
         print(json.load(file, list[Band]))
+    with open("star.json", "w") as file:
+        json.dump(star, file)
+    with open("star.json") as file:
+        print(json.load(file, Star))
+    with open("bands.json", "w") as file:
+        json.dump({"V": star.bands[0]}, file)
+    with open("bands.json") as file:
+        print(json.load(file, dict[str, Band]))
+    with open("bands.json") as file:
+        try:
+            print(json.load(file, Star))
+        except ValueError as error:
+            print(error)
     # What does not fit, with its place.
     told('{"ra": 1, "name": "x", "name": "y", "period": 2, "n\\u0061me": "z"}')
     told("[]")
