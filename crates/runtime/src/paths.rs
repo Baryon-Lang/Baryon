@@ -13,7 +13,7 @@
 
 use crate::files::{ErrorKind, OsFailure};
 use std::cmp::Ordering;
-use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::{fs, io};
 
@@ -363,11 +363,15 @@ const COPY_TIMES: i64 = 4;
 const COPY_LINK: i64 = 8;
 /// What [`copy`] does, alone: nothing but make sure that a move to another disk may copy.
 const COPY_MOVING: i64 = 16;
+/// What [`copy`] does, alone: make a new, empty directory that its owner alone may enter.
+const COPY_PRIVATE_FOLDER: i64 = 32;
 
 /// `shutil.copyfile(source, destination)`, `copy` and `copy2`, by what `what` adds up. Links are
 /// followed, and a file at `destination` is replaced. [`COPY_LINK`] makes `destination` a link to
 /// what the link `source` names, which need not exist, and replaces nothing. [`COPY_MOVING`] is
-/// [`prepare_move`].
+/// [`prepare_move`]. [`COPY_PRIVATE_FOLDER`] makes the directory `destination`, for
+/// `tempfile.mkdtemp`, and does not look at `source`: made for its owner alone from the start, no
+/// other user can enter it before its permissions are set.
 ///
 /// # Errors
 ///
@@ -375,7 +379,8 @@ const COPY_MOVING: i64 = 16;
 /// anything is written it fails when the two are one file, which opening it to write would
 /// empty, and when the bytes of a directory or a named pipe are asked for: reading a pipe waits
 /// for another program to write to it. A link is refused when `source` is
-/// none, with the system's number `EINVAL`, or when something is at `destination`.
+/// none, with the system's number `EINVAL`, or when something is at `destination`, and so is a
+/// new directory.
 pub(crate) fn copy(source: &str, destination: &str, what: i64) -> Result<(), OsFailure> {
     let unread = |error| OsFailure::from_io(&error, source);
     let unwritten = |error| OsFailure::from_io(&error, destination);
@@ -385,6 +390,10 @@ pub(crate) fn copy(source: &str, destination: &str, what: i64) -> Result<(), OsF
     }
     if what == COPY_MOVING {
         return prepare_move(source, destination);
+    }
+    if what == COPY_PRIVATE_FOLDER {
+        let mut folder = fs::DirBuilder::new();
+        return folder.mode(0o700).create(destination).map_err(unwritten);
     }
     let from = fs::metadata(source).map_err(unread)?;
     if what & COPY_BYTES != 0 {

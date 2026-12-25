@@ -326,8 +326,9 @@ pub unsafe extern "C" fn baryon_rt_path_remove_directory(
 
 /// `shutil.copyfile(source, destination)`, `copy` and `copy2`: copies what `what` adds up, 1 for
 /// the bytes, 2 for the permissions, 4 for the times. 8 alone copies a symbolic link itself, and 16
-/// alone makes sure that `shutil.move` may copy to another disk. Returns `true`, with the error at
-/// `error`, when it fails.
+/// alone makes sure that `shutil.move` may copy to another disk. 32 alone makes the new directory
+/// `destination`, which its owner alone may enter, for `tempfile.mkdtemp`. Returns `true`, with the
+/// error at `error`, when it fails.
 ///
 /// # Safety
 ///

@@ -214,8 +214,8 @@ pub const BUILTINS: [&str; 82] = [
 /// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern. `heapq` and `bisect`, a
 /// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's, and `json` is
 /// roadmap 3.29.4's. `io` is roadmap 4.8.61's file in memory. `cmath` is roadmap 1.7.152's maths
-/// of complex numbers.
-pub const STANDARD_MODULES: [&str; 121] = [
+/// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while.
+pub const STANDARD_MODULES: [&str; 122] = [
     "math",
     "cmath",
     "random",
@@ -329,6 +329,7 @@ pub const STANDARD_MODULES: [&str; 121] = [
     "textwrap",
     "functools",
     "shutil",
+    "tempfile",
     "datetime",
     "glob",
     "fnmatch",
