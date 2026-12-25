@@ -3,8 +3,8 @@ of axes, a spectrum's one or a cube's three or four. Internal to `astrobaryon.wc
 
 The matrix joins all the axes. After it the two on the sky go through their projection, and each of
 the others is its own: the reference value plus the intermediate coordinate. An axis whose point is
-NaN leaves the others alone, unless the matrix joins them. Many points go through each step together,
-on every core.
+NaN leaves the others alone, unless the matrix joins them. Many points go through each step
+together, on every core.
 """
 
 from math import isfinite, nan

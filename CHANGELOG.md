@@ -13,8 +13,8 @@ each may carry new features as well as fixes.
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
-- The points of cubes and spectra through a `WCS` use every core: a million take 0.06 s on four cores
-  where 1.0.0 took 0.20.
+- The points of cubes and spectra through a `WCS` use every core: a million take 0.06 s on four
+  cores where 1.0.0 took 0.20.
 
 ### What may need a change in your program
 

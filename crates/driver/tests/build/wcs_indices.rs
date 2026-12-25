@@ -1,7 +1,7 @@
 //! Array indices from world coordinate systems and back, what their axes are, and axes dropped and
 //! swapped (roadmap 4.2.18.70), and many points of a cube at once (4.2.18.73), against what
-//! `AstroPy` 8.0.3 prints for the headers of `tests/fixtures/wcs/`, the reference page's example and
-//! what is said of an axis there is not.
+//! `AstroPy` 8.0.3 prints for the headers of `tests/fixtures/wcs/`, the reference page's example
+//! and what is said of an axis there is not.
 
 use super::examples::prints;
 use super::wcs::fixture_output;
@@ -86,9 +86,9 @@ fn axes_that_are_not_there_say_so() -> io::Result<()> {
     )
 }
 
-/// A cube's points, 9 one at a time, 300 in blocks and 4,001 on every core, hold the bits each point
-/// has alone, with the axes on the sky in either order and a matrix that joins them, NaN among them
-/// (roadmap 4.2.18.73).
+/// A cube's points, 9 one at a time, 300 in blocks and 4,001 on every core, hold the bits each
+/// point has alone, with the axes on the sky in either order and a matrix that joins them, NaN
+/// among them (roadmap 4.2.18.73).
 #[test]
 fn many_points_of_a_cube_map_as_each_does_alone() -> io::Result<()> {
     let program = r#"import fits
