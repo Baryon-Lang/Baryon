@@ -308,6 +308,25 @@ fn gives_the_current_directory() {
     assert_eq!(current_directory().unwrap(), expected.to_str().unwrap());
 }
 
+/// A private folder is its owner's alone, and is never one that was there, by a link either.
+#[test]
+fn a_private_folder_is_new_and_closed_to_others() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let scratch = std::env::temp_dir().join(format!("baryon-private-{}", std::process::id()));
+    fs::create_dir_all(&scratch).unwrap();
+    let path = |name: &str| scratch.join(name).to_str().unwrap().to_owned();
+    copy("", &path("new"), COPY_PRIVATE_FOLDER).unwrap();
+    let made = fs::metadata(path("new")).unwrap();
+    assert_eq!(made.permissions().mode() & 0o777, 0o700);
+    symlink("nowhere", path("link")).unwrap();
+    for taken in ["new", "link"] {
+        let failure = copy("", &path(taken), COPY_PRIVATE_FOLDER).unwrap_err();
+        assert_eq!(failure.kind, ErrorKind::FileExists);
+    }
+    assert!(!scratch.join("nowhere").exists());
+    fs::remove_dir_all(&scratch).unwrap();
+}
+
 /// `copy` copies the bytes, permissions and times asked for, or a link itself, refuses a file onto
 /// itself without emptying it, and `remove_tree` leaves what a link inside names.
 #[test]

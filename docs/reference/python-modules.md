@@ -296,6 +296,48 @@ refuses, with the `kind` that says why.
 | `ignore_patterns("*.tmp")` | Not built | It gives a function that holds data; write the `lambda` above |
 | `disk_usage`, `which`, `make_archive`, `unpack_archive`, `get_terminal_size` | Not built | Add them to the roadmap's ideas when a program needs one |
 
+## `tempfile`
+
+A folder for files that are needed for a while (roadmap 1.7.157):
+
+```python
+import os
+import shutil
+import tempfile
+
+
+def main() -> Raises[None, OSError]:
+    folder = tempfile.mkdtemp(prefix="stack-")   # /tmp/stack-k3v_9ab2
+    try:
+        path = os.path.join(folder, "frame.txt")
+        with open(path, "w") as out:
+            out.write("12.5\n")
+        print(os.path.getsize(path))             # 5
+    finally:
+        shutil.rmtree(folder)
+```
+
+| Function | What it does |
+| --- | --- |
+| `mkdtemp(suffix=None, prefix=None, dir=None)` | Makes a new, empty folder in `dir`, a `str` or a `Path`, or in `gettempdir()`, and gives its full path. The name is `prefix` or `tmp`, eight random characters and `suffix` |
+| `gettempdir()` | The first folder in which a new one can be made: what the environment variables `TMPDIR`, `TEMP` and `TMP` name, `/tmp`, `/var/tmp`, `/usr/tmp`, then the folder the program runs in |
+| `gettempprefix()` | `"tmp"` |
+
+**Safe where others write too.** `/tmp` is open to every user of a computer. The folder is made for
+its owner alone from its first moment, so no other user can read, write or enter it, and a name that
+is taken, by a link too, is never used. The random characters come from the operating system. A
+name made up by the program, such as `/tmp/work`, has none of this.
+
+**The program removes the folder.** Nothing else does: `finally` runs on every way out but a panic.
+
+Both raise [`OSError`](files-and-processes.md#errors-oserror) when the system refuses.
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `gettempdir()` looks once and remembers | It looks at each call, which makes and removes a folder | No value lives outside the program's variables |
+| `TemporaryDirectory()` | Not built | `with` gives the name after `as` to the object itself, and Python gives it the folder's path ([decision 0053](../decisions/0053-with-and-for-on-user-classes.md)). Write `mkdtemp`, `try` and `finally` |
+| `NamedTemporaryFile`, `TemporaryFile`, `mkstemp` | Not built | A file in a folder of `mkdtemp` is as private |
+
 ## `glob` and `fnmatch`
 
 `glob` finds the files whose paths match a pattern, and `fnmatch` asks the same of any text
