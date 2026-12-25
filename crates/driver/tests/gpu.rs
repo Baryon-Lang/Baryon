@@ -185,43 +185,155 @@ error: `a` is an array of the host, and this loop runs on a GPU
     );
 }
 
-/// An array with a unit stays on the host as a plain one does, and the errors say to copy its
-/// numbers and give them the unit in the loop.
-#[test]
-fn an_array_with_a_unit_is_copied_as_its_numbers() {
-    let program = "\
-import gpu
+/// Checks one program with a function per case, as [`check_messages`] does, whose parameters are a
+/// device array `q` and a host array `h` in kilometres, and a device array `d` of plain numbers.
+fn check_unit_messages(cases: &[(&str, String)]) {
+    let mut program = "import gpu
 from astrobaryon import units as u
 from gpu import DeviceArray, DeviceError
 
 
-def f(d: InOut[DeviceArray[f64, 1]], a: Quantity[Array[f64, 1], u.km]) -> Raises[None, DeviceError]:
-    for i in prange(len(d)):
-        d[i] = a[i].value
-    b = gpu.to_device(a)
+def metres(d: Quantity[DeviceArray[f64, 1], u.m]) -> None:
+    print(len(d))
+"
+    .to_owned();
+    for (number, (body, _)) in cases.iter().enumerate() {
+        let _ = write!(
+            program,
+            "
+
+def case_{number}(
+    q: InOut[Quantity[DeviceArray[f64, 1], u.km]], h: Quantity[Array[f64, 1], u.km],
+    d: InOut[DeviceArray[f64, 1]],
+) -> Raises[None, DeviceError]:
+    {}
+",
+            body.replace('\n', "\n    ")
+        );
+    }
+    let text = rendered(&program);
+    let found: Vec<&str> = text
+        .split("\n\n")
+        .filter_map(|text| text.lines().next())
+        .collect();
+    let expected: Vec<String> = cases
+        .iter()
+        .filter(|(_, message)| !message.is_empty())
+        .map(|(_, message)| format!("error: {message}"))
+        .collect();
+    assert_eq!(found, expected, "{text}");
+}
+
+/// An array with a unit is copied to the GPU as a plain one is, keeps its unit there, and stays
+/// out of the host's reach. What would make a new array on the GPU, its numbers or another unit,
+/// is refused, since that can fail with nothing in the source to say so (roadmap 4.5.10).
+#[test]
+fn a_device_array_keeps_its_unit() {
+    let read = |what: &str| format!("a `DeviceArray` is on a GPU, so {what} cannot read it here");
+    let other_unit = "a `DeviceArray` cannot be converted to another unit as a whole";
+    let numbers = "the numbers of a `DeviceArray` with a unit cannot be read as a whole";
+    let cases = [
+        ("gpu.copy_into(q, h)", String::new()),
+        ("gpu.copy_into(q[1:], h[1:])", String::new()),
+        ("e = q.copy()", String::new()),
+        ("e = gpu.zeros_like(q)", String::new()),
+        ("n = q.shape[0] + q.size + len(q)", String::new()),
+        ("print(q.unit, q.to_host())", String::new()),
+        (
+            "for i in prange(len(q)):\n    q[i] = 5.0 * u.m",
+            String::new(),
+        ),
+        (
+            "for i in prange(len(q)):\n    q[i] += 5.0 * u.m",
+            String::new(),
+        ),
+        ("e = q * 2.0", read("`*`")),
+        ("e = d * u.km", read("`*`")),
+        ("e = -q", read("`-`")),
+        ("q *= 2.0", read("`*=`")),
+        ("d += 1.0", read("`+=`")),
+        ("print(q == q)", read("`==`")),
+        ("print(abs(q))", read("`abs`")),
+        ("print(max(q))", read("`max`")),
+        ("print(min(d))", read("`min`")),
+        ("for x in q:\n    pass", read("a `for` loop over it")),
+        ("e = q.to(u.m)", other_unit.to_owned()),
+        ("e = q.to_value(u.m)", other_unit.to_owned()),
+        ("metres(q)", other_unit.to_owned()),
+        ("e = q.value", numbers.to_owned()),
+        (
+            "for i in prange(len(q)):\n    d[i] = q.value[i]",
+            numbers.to_owned(),
+        ),
+    ];
+    check_unit_messages(&cases);
+}
+
+/// The errors of a plain device array are those of one with a unit, and a copy keeps the unit it
+/// is given, so both sides have the same one.
+#[test]
+fn a_unit_changes_no_other_rule_of_a_device_array() {
+    let cases = [
+        (
+            "print(q[0])",
+            "an element of a `DeviceArray` is only in reach of a `prange` loop".to_owned(),
+        ),
+        (
+            "print(q)",
+            "a `DeviceArray` is on a GPU, so it cannot be shown from here".to_owned(),
+        ),
+        (
+            "q[1:] = h[1:]",
+            "a slice of a `DeviceArray` cannot be assigned to".to_owned(),
+        ),
+        (
+            "print(q.sum())",
+            "`Quantity[DeviceArray[f64, 1], km]` has no method `sum`".to_owned(),
+        ),
+        (
+            "gpu.copy_into(q, h.to(u.m))",
+            "a `Quantity[Array[f64, 1], m]` cannot be copied into a \
+             `Quantity[DeviceArray[f64, 1], km]`"
+                .to_owned(),
+        ),
+        (
+            "gpu.copy_into(q, h.value)",
+            "a `Array[f64, 1]` cannot be copied into a `Quantity[DeviceArray[f64, 1], km]`"
+                .to_owned(),
+        ),
+        (
+            "for i in prange(len(q)):\n    q[i] = 1.0 * u.s",
+            "`s` and `km` are different kinds of unit".to_owned(),
+        ),
+        (
+            "for i in prange(len(q)):\n    q[i] = h[i]",
+            "`h` is an array of the host, and this loop runs on a GPU".to_owned(),
+        ),
+    ];
+    check_unit_messages(&cases);
+}
+
+/// Reading a whole array's numbers says what to write instead, in full.
+#[test]
+fn the_numbers_of_a_device_array_are_read_one_at_a_time() {
+    let program = "\
+from astrobaryon import units as u
+from gpu import DeviceArray
+
+
+def f(d: Quantity[DeviceArray[f64, 1], u.km]) -> None:
+    print(d.value)
 ";
     assert_eq!(
         rendered(program),
         "\
-error: `a` is an array of the host, and this loop runs on a GPU
- --> main.byn:8:16
+error: the numbers of a `DeviceArray` with a unit cannot be read as a whole
+ --> main.byn:6:11
   |
-8 |         d[i] = a[i].value
-  |                ^ not on the GPU
- ::: main.byn:8:9
-  |
-8 |         d[i] = a[i].value
-  |         - `d` is on a GPU, so the loop runs there
-  = note: copy its numbers before the loop with `gpu.to_device(a.value)`, and give each \
-         one its unit here, `d[i] * u.km`
-
-error: `gpu.to_device` takes an `Array`, found `Quantity[Array[f64, 1], km]`
- --> main.byn:9:23
-  |
-9 |     b = gpu.to_device(a)
-  |                       ^ not an `Array`
-  = note: copy its numbers, `gpu.to_device(a.value)`, and give each one \
-         its unit in the loop, `d[i] * u.km`"
+6 |     print(d.value)
+  |           ^^^^^^^ a new array on the GPU, which can fail
+  = note: read the number of each element in the `prange` loop, `d[i].value`, or those of a \
+         copy, `d.to_host().value`"
     );
 }
 

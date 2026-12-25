@@ -33,7 +33,7 @@ impl<'db> Body<'db> {
 
     /// `value.method(arguments)` when `value`, of type `base`, is of a class of the standard
     /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, `set`
-    /// and `pop`, or a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
+    /// and `pop`, or a `NetCDF` or HDF5 file's. `None` for any other call.
     fn library_class_method(
         &mut self,
         node: NodeId,
@@ -54,7 +54,6 @@ impl<'db> Body<'db> {
             return Some(result);
         }
         self.float_bits_method(node, (value, base), callee, arguments)
-            .or_else(|| self.device_method(node, (value, base), callee, arguments))
             .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))
             .or_else(|| self.h5by_method(node, (value, base), callee, arguments))
     }
@@ -172,8 +171,8 @@ impl<'db> Body<'db> {
         self.struct_member_call(node, function, attribute, &nominal, receiver, arguments)
     }
 
-    /// The methods decided before the receiver's own: those of a quantity, `dot` of two quantity
-    /// arrays, and `std` and `var` of a frame's column that do not name `ddof`. `None` for every
+    /// The methods decided before the receiver's own: those of an array on a GPU, those of a
+    /// quantity, `dot` of two quantity arrays, and `std` and `var` of a frame's column that do not name `ddof`. `None` for every
     /// other call.
     fn quantity_or_column(
         &mut self,
@@ -182,7 +181,8 @@ impl<'db> Body<'db> {
         callee: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
-        self.unit_method(node, (value, base), callee, arguments)
+        self.device_method(node, (value, base), callee, arguments)
+            .or_else(|| self.unit_method(node, (value, base), callee, arguments))
             .or_else(|| self.quantity_dot(node, base, callee, arguments))
             .or_else(|| self.column_spread(node, (value, base), callee, arguments))
     }

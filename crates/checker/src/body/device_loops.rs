@@ -31,7 +31,7 @@ impl<'db> Body<'db> {
         let Some(device) = nodes.iter().copied().find(|&node| {
             self.typed
                 .expression(node)
-                .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::DeviceArray { .. }))
+                .is_some_and(|ty| self.is_device_array(ty))
         }) else {
             return;
         };
@@ -95,23 +95,12 @@ impl<'db> Body<'db> {
                  iteration; for a few numbers of its own, use a `Fixed` array",
             ));
         }
-        if let TypeKind::Array { .. } = ty.kind(self.db) {
+        if let TypeKind::Array { .. } = self.unit_view(ty).0.kind(self.db) {
             let name = self.tree.text(node, self.text);
             return Some((
                 format!("`{name}` is an array of the host, and this loop runs on a GPU"),
                 "not on the GPU",
                 "copy it before the loop with `gpu.to_device(a)`, and use the copy here",
-            ));
-        }
-        if let TypeKind::Quantity { value, .. } = ty.kind(self.db)
-            && let TypeKind::Array { .. } = value.kind(self.db)
-        {
-            let name = self.tree.text(node, self.text);
-            return Some((
-                format!("`{name}` is an array of the host, and this loop runs on a GPU"),
-                "not on the GPU",
-                "copy its numbers before the loop with `gpu.to_device(a.value)`, and give each \
-                 one its unit here, `d[i] * u.km`",
             ));
         }
         let refused = self.not_on_device(ty)?;

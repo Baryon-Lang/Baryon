@@ -28,10 +28,6 @@ use types::{Call, Callee, Float, Integer, Key, Mode, Primitive, Type, TypeKind};
 /// The library file and module name of everything here.
 pub(super) const MODULE: &str = "gpu";
 
-/// What to do instead of using a whole `DeviceArray` on the host.
-const WHOLE: &str = "write the work as a `prange` loop, which runs on the GPU, or copy the array \
-                     back with `to_host()`";
-
 impl<'db> Body<'db> {
     /// The call `node`, `gpu.member(arguments)`. `expected` is the type the context needs,
     /// which gives `gpu.zeros` its element type.
@@ -93,7 +89,8 @@ impl<'db> Body<'db> {
         };
         let found = self.expression(array, None);
         let device = self.device_argument(slots[1]);
-        let &TypeKind::Array { element, rank } = found.kind(self.db) else {
+        let (held, unit) = self.unit_view(found);
+        let &TypeKind::Array { element, rank } = held.kind(self.db) else {
             if relations::is_unknown(self.db, found) {
                 return found;
             }
@@ -101,15 +98,9 @@ impl<'db> Body<'db> {
                 "`gpu.to_device` takes an `Array`, found `{}`",
                 self.show(found)
             );
-            let hint = match found.kind(self.db) {
+            let hint = match held.kind(self.db) {
                 TypeKind::DeviceArray { .. } => {
                     "it is on a GPU already; `d.copy()` makes a second one there"
-                }
-                TypeKind::Quantity { value, .. }
-                    if matches!(value.kind(self.db), TypeKind::Array { .. }) =>
-                {
-                    "copy its numbers, `gpu.to_device(a.value)`, and give each one its unit in \
-                     the loop, `d[i] * u.km`"
                 }
                 TypeKind::Fixed { .. }
                 | TypeKind::Primitive(_)
@@ -129,6 +120,7 @@ impl<'db> Body<'db> {
         }
         self.record_device_call(node, "gpu.to_device", vec![Some(array), device]);
         let made = Type::new(self.db, TypeKind::DeviceArray { element, rank });
+        let made = self.with_unit(made, unit);
         self.raises_device_error(made)
     }
 
@@ -178,7 +170,7 @@ impl<'db> Body<'db> {
         if relations::is_unknown(self.db, found) {
             return found;
         }
-        if !matches!(found.kind(self.db), TypeKind::DeviceArray { .. }) {
+        if !self.is_device_array(found) {
             let message = format!(
                 "`gpu.zeros_like` takes a `DeviceArray`, found `{}`",
                 self.show(found)
@@ -195,7 +187,7 @@ impl<'db> Body<'db> {
     }
 
     /// `gpu.copy_into(to, a)`: at least one of the two is a `DeviceArray`, and both hold one
-    /// element type in one number of dimensions. `to` is changed.
+    /// element type, in one unit if any, in one number of dimensions. `to` is changed.
     fn copy_into(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         let names = ["to", "a"];
         let Some(slots) = self.device_slots(node, "gpu.copy_into", &names, 2, arguments) else {
@@ -208,10 +200,13 @@ impl<'db> Body<'db> {
         if relations::is_unknown(self.db, target) || relations::is_unknown(self.db, source) {
             return self.lowerer.unknown();
         }
-        let part = |ty: Type<'db>| match *ty.kind(self.db) {
-            TypeKind::Array { element, rank } => Some((false, element, rank)),
-            TypeKind::DeviceArray { element, rank } => Some((true, element, rank)),
-            _ => None,
+        let part = |ty: Type<'db>| {
+            let (held, unit) = self.unit_view(ty);
+            match *held.kind(self.db) {
+                TypeKind::Array { element, rank } => Some((false, element, rank, unit)),
+                TypeKind::DeviceArray { element, rank } => Some((true, element, rank, unit)),
+                _ => None,
+            }
         };
         let (parts, shown) = (
             part(target).zip(part(source)),
@@ -229,13 +224,13 @@ impl<'db> Body<'db> {
                 "neither array of this `gpu.copy_into` is on a GPU".to_owned(),
                 "between two arrays of the host write `to[:] = a`",
             )),
-            Some(((_, element, rank), (_, other, other_rank)))
-                if element != other || rank != other_rank =>
+            Some(((_, element, rank, unit), (_, other, other_rank, other_unit)))
+                if element != other || rank != other_rank || unit != other_unit =>
             {
                 Some((
                     format!("a `{}` cannot be copied into a `{}`", shown.1, shown.0),
-                    "the copy moves the elements as they are, so both have one element type and \
-                     one number of dimensions",
+                    "the copy moves the elements as they are, so both have one element type, one \
+                     unit and one number of dimensions",
                 ))
             }
             Some(_) => None,
@@ -263,7 +258,8 @@ impl<'db> Body<'db> {
     }
 
     /// `d.to_host()` or `d.copy()`, the call `node` of the method `name` of `value`, a
-    /// `DeviceArray` of type `base`. `None` when `base` is another type.
+    /// `DeviceArray` of type `base`, with a unit or without, which the result keeps. `None` when
+    /// `base` is another type.
     pub(super) fn device_method(
         &mut self,
         node: NodeId,
@@ -271,12 +267,17 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
-        let &TypeKind::DeviceArray { element, rank } = base.kind(self.db) else {
+        let (held, unit) = self.unit_view(base);
+        let &TypeKind::DeviceArray { element, rank } = held.kind(self.db) else {
             return None;
         };
         let (callee, made) = match name {
             "to_host" => ("DeviceArray.to_host", TypeKind::Array { element, rank }),
             "copy" => ("DeviceArray.copy", TypeKind::DeviceArray { element, rank }),
+            "to" | "to_value" if unit.is_some() => {
+                self.untyped(arguments);
+                return Some(self.other_device_unit(node));
+            }
             _ => {
                 self.untyped(arguments);
                 let message = format!("`{}` has no method `{name}`", self.show(base));
@@ -295,18 +296,19 @@ impl<'db> Body<'db> {
             return Some(self.lowerer.unknown());
         }
         self.record_device_call(node, callee, vec![Some(value)]);
-        let made = Type::new(self.db, made);
+        let made = self.with_unit(Type::new(self.db, made), unit);
         Some(self.raises_device_error(made))
     }
 
-    /// `d.shape` or `d.size` on a `DeviceArray` of type `base`, or `None` for another type.
+    /// `d.shape` or `d.size` on a `DeviceArray` of type `base`, with a unit or without, or `None`
+    /// for another type.
     pub(super) fn device_attribute(
         &mut self,
         node: NodeId,
         base: Type<'db>,
         name: &str,
     ) -> Option<Type<'db>> {
-        let &TypeKind::DeviceArray { rank, .. } = base.kind(self.db) else {
+        let &TypeKind::DeviceArray { rank, .. } = self.unit_view(base).0.kind(self.db) else {
             return None;
         };
         let int = Type::new(
@@ -378,70 +380,6 @@ impl<'db> Body<'db> {
             ));
         }
         Some(self.array_index(node, base, element, rank as usize, indices))
-    }
-
-    /// Whether `target`, an assignment's target of type `held`, is a slice of a `DeviceArray`,
-    /// after reporting it: only a call that can fail copies to a device.
-    pub(super) fn device_slice_assigned(&mut self, target: NodeId, held: Type<'db>) -> bool {
-        let refused = self.is_device_array(held) && self.is_view(target);
-        if refused {
-            let place = self.tree.text(target, self.text);
-            self.lowerer.error(
-                target,
-                "a slice of a `DeviceArray` cannot be assigned to",
-                "a copy to the GPU, which can fail",
-                Some(&format!(
-                    "write the copy as a call, `gpu.copy_into({place}, a)`"
-                )),
-            );
-        }
-        refused
-    }
-
-    /// Whether `argument`, of type `ty` and passed as `InOut`, is a slice of a `DeviceArray`,
-    /// after reporting it. A function may give an `InOut` parameter a new array, which a slice,
-    /// owning nothing, cannot take. An array of the host is passed as a copy that is written
-    /// back; on a device each of those copies could fail, with nothing in the source to say so.
-    pub(super) fn device_slice_changed(&mut self, argument: NodeId, ty: Type<'db>) -> bool {
-        let refused = self.is_device_array(ty) && self.is_view(argument);
-        if refused {
-            self.lowerer.error(
-                argument,
-                "a slice of a `DeviceArray` cannot be passed as `InOut`",
-                "a view of memory on the GPU",
-                Some(
-                    "pass the whole array and the range to change, `fill(d, 1, n)`, or change a \
-                     copy and put it back with `gpu.copy_into`",
-                ),
-            );
-        }
-        refused
-    }
-
-    /// Whether `ty` is a `DeviceArray`.
-    pub(super) fn is_device_array(&self, ty: Type<'db>) -> bool {
-        matches!(ty.kind(self.db), TypeKind::DeviceArray { .. })
-    }
-
-    /// Reports `what` at `node`, work on a whole `DeviceArray` that only an array of the host
-    /// can do.
-    pub(super) fn not_on_host(&mut self, node: NodeId, what: &str) -> Type<'db> {
-        let message = format!("a `DeviceArray` is on a GPU, so {what} cannot read it here");
-        self.lowerer
-            .error(node, &message, "needs an array of the host", Some(WHOLE))
-    }
-
-    /// Reports `node`, a value of type `ty` that `print`, `str` or an f-string shows, when it is
-    /// or holds a `DeviceArray`, whose elements the host cannot reach.
-    pub(super) fn shows_no_device_array(&mut self, node: NodeId, ty: Type<'db>) {
-        if relations::holds_device_array(self.db, ty) {
-            self.lowerer.error(
-                node,
-                "a `DeviceArray` is on a GPU, so it cannot be shown from here",
-                "needs an array of the host",
-                Some("copy it back first: `print(d.to_host())`"),
-            );
-        }
     }
 
     /// Checks `device=`, a `Device`, when the call gives it, and returns it unless it is a

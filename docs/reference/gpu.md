@@ -129,7 +129,7 @@ rather than one at a time. A slice cannot be passed as `InOut`, be assigned to, 
 fail and an assignment does not say so, or be taken inside a `prange` loop.
 
 **Elements** are the number types, complex numbers included, `bool`, `Fixed` arrays, enums, and
-`Copy` structs of those.
+`Copy` structs of those. A whole array of floats can have [a unit](#numbers-with-units).
 
 **One element at a time stays on the device.** `d[i]` outside a `prange` loop is a compile error,
 because each one would be a copy across the bus that takes thousands of times longer than reading
@@ -218,10 +218,40 @@ def main() -> Raises[None, DeviceError]:
     print(energy(gpu.to_device(bodies)))    # 0.005886000000000001 MJ
 ```
 
-The elements of an array are plain numbers, on the GPU as on the host. For an array with a unit,
-`Quantity[Array[f64, 1], u.km]`, copy its numbers with `gpu.to_device(a.value)` and give each one
-its unit in the loop, `d[i] * u.km`. To store a quantity, say which unit the numbers are in:
-`d[i] = distance.to_value(u.km)`.
+**An array with a unit keeps it on the GPU.** `gpu.to_device(a)` of a
+`Quantity[Array[f64, 1], u.km]` gives a `Quantity[DeviceArray[f64, 1], u.km]`, whose elements are
+quantities in the loop. One that is stored is converted to the array's unit, and `to_host()` gives
+the array back with it:
+
+```python
+import gpu
+from astrobaryon import units as u
+from gpu import DeviceArray, DeviceError
+
+
+def fall(
+    height: InOut[Quantity[DeviceArray[f64, 1], u.km]],
+    speed: Quantity[DeviceArray[f64, 1], u.m / u.s], step: Quantity[u.s],
+) -> Raises[None, DeviceError]:
+    for i in prange(len(height)):
+        height[i] -= speed[i] * step
+
+
+def main() -> Raises[None, DeviceError]:
+    height = gpu.to_device(Array([12.0, 8.0, 3.0]) * u.km)
+    speed = gpu.to_device(Array([250.0, 100.0, 50.0]) * u.m / u.s)
+    fall(height, speed, 10.0 * u.s)
+    print(height.to_host())    # [9.5 7.  2.5] km
+```
+
+- `gpu.zeros_like(d)` and `d.copy()` keep the unit. `gpu.zeros` makes plain numbers; for an array of
+  zeros in a unit write `gpu.to_device(Array.zeros(n) * u.J)`.
+- `gpu.copy_into(to, a)` moves the numbers as they are, so both have the same unit.
+- `d.value`, `d.to(u.m)` and a parameter in another unit would each make a new array on the GPU,
+  which can fail with nothing in the source to say so. They are compile errors: read `d[i].value`
+  or `d[i].to(u.m)` in the loop.
+- In a `DeviceArray` of plain numbers, say which unit they are in: `d[i] * u.km` to read one,
+  `d[i] = distance.to_value(u.km)` to store one.
 
 A loop on the GPU can fail with the device, so it can raise `DeviceError`, as a call can. The
 function around it declares `Raises[..., DeviceError]` or puts the loop in a `try`.

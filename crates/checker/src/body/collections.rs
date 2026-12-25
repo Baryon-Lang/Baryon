@@ -180,6 +180,9 @@ impl<'db> Body<'db> {
             return element;
         }
         let unknown = self.lowerer.unknown();
+        if self.is_device_array(ty) {
+            return self.not_on_host(iterator, "a `for` loop over it");
+        }
         // A loop over a quantity's array gives each element in the array's unit (0078).
         if let (value, Some(unit)) = self.unit_view(ty)
             && let TypeKind::Array { element, rank: 1 } = value.kind(self.db)
@@ -189,7 +192,6 @@ impl<'db> Body<'db> {
         match ty.kind(self.db) {
             TypeKind::List(item) | TypeKind::Dict { key: item, .. } => *item,
             TypeKind::Str => ty,
-            TypeKind::DeviceArray { .. } => self.not_on_host(iterator, "a `for` loop over it"),
             TypeKind::Array { element, rank: 1 } => *element,
             TypeKind::Fixed { element, shape } if shape.rank() == 1 => *element,
             TypeKind::Tuple(items) if items.windows(2).all(|pair| pair[0] == pair[1]) => {

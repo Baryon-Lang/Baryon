@@ -361,6 +361,10 @@ impl<'db> Body<'db> {
         if self.struct_augmented(statement, operator, (target, current), (value, operand)) {
             return;
         }
+        if self.is_device_array(current) || self.is_device_array(operand) {
+            self.not_on_host(statement, &format!("`{}=`", operator.symbol()));
+            return;
+        }
         let gaps = self.is_optional_array(current) || self.is_optional_array(operand);
         let replaceable = self.tree.kind(target) == SyntaxKind::Name || self.is_column_read(target);
         if gaps && !replaceable {

@@ -1,4 +1,5 @@
-//! Numbers with units in the loops over device arrays (roadmap 4.5.9).
+//! Numbers with units in the loops over device arrays (roadmap 4.5.9), and device
+//! arrays with a unit (4.5.10).
 
 use super::prints;
 use std::io;
@@ -107,5 +108,102 @@ def main() -> Raises[None, DeviceError]:
 Totals(total=502.0 km, left=-125124.0 s, low=1.0 m, high=2000.0 m, grown=2048.0 kg)\n\
 Totals(total=502.0 km, left=-125124.0 s, low=1.0 m, high=2000.0 m, grown=2048.0 kg)\n\
 0 0.18130351500000003 3598.7394707309745\n",
+    )
+}
+
+/// Arrays with a unit keep it on the GPU: every copy, slices and `zeros_like` among them, elements
+/// read, stored in another unit, added to and reduced, a struct's fields, items of a list, an
+/// owned argument whose unit is spelled another way, and a swap. The numbers are the host's.
+#[test]
+fn arrays_keep_their_units() -> io::Result<()> {
+    prints(
+        "gpu-unit-arrays",
+        r"import gpu
+import math
+from astrobaryon import units as u
+from gpu import DeviceArray, DeviceError
+
+
+class Gas(Struct):
+    height: Quantity[DeviceArray[f64, 1], u.km]
+    energy: Quantity[DeviceArray[f64, 2], u.J]
+
+
+def fall(
+    height: Quantity[DeviceArray[f64, 1], u.km], mass: Quantity[DeviceArray[f64, 1], u.kg],
+    out: InOut[Quantity[DeviceArray[f64, 2], u.J]],
+) -> Raises[Quantity[u.MJ], DeviceError]:
+    g = 9.81 * u.m / u.s**2
+    total = 0.0 * u.MJ
+    for i in prange(len(height)):
+        e = mass[i] * g * height[i]
+        out[i, 0] = e
+        out[i, 1] = 2.0 * e
+        out[i, 1] += 1.0 * u.kJ
+        out[i, 2] = height[i].to_value(u.m) * u.J
+        total += e
+    return total
+
+
+def reset(gas: InOut[Gas]) -> Raises[None, DeviceError]:
+    for i in prange(gas.height.shape[0]):
+        gas.height[i] = 5.0 * u.m
+        gas.energy[i, 0] = gas.height[i] * (1.0 * u.N)
+
+
+def moved(d: Owned[Quantity[DeviceArray[f64, 2], u.N * u.m]]) -> Quantity[DeviceArray[f64, 2], u.J]:
+    return d
+
+
+def pick[T: Copy](d: DeviceArray[T, 1]) -> int:
+    return len(d)
+
+
+def reset_all(many: InOut[list[Quantity[DeviceArray[f64, 1], u.km]]]) -> Raises[None, DeviceError]:
+    for k in range(len(many)):
+        gpu.copy_into(many[k], Array.zeros(300) * u.km)
+
+
+def main() -> Raises[None, DeviceError]:
+    n = 300
+    height = Array.linspace(0.0, 3.0, n) * u.km
+    mass = (Array.zeros(n) + 2.0) * u.kg
+    h = gpu.to_device(height)
+    out = gpu.to_device(Array.zeros((n, 3)) * u.J)
+    print(fall(h, gpu.to_device(mass), out))
+    back = out.to_host()
+    print(back[299, :], back.unit, back[:, 1].sum())
+    print(h.shape, h.size, len(h), h.unit)
+    part = h[10:12].to_host()
+    print(part)
+    gpu.copy_into(h[0:2], part)
+    copied = h.copy()
+    empty = gpu.zeros_like(copied)
+    print(copied[:3].to_host(), empty.to_host().sum())
+    gas = Gas(copied, moved(out))
+    reset(gas)
+    print(gas.height.to_host()[7], gas.energy.to_host()[7, 0])
+    gpu.copy_into(height, h)
+    print(height[0])
+    plain = gpu.to_device(height.value)
+    for i in prange(n):
+        plain[i] = math.sin(h[i].value)
+    print(plain.to_host()[299])
+    many = [h, gpu.to_device(height)]
+    reset_all(many)
+    here, there = gpu.to_device(mass), gpu.to_device(mass)
+    here, there = there, here
+    print(len(many), here[:1].to_host())
+",
+        "\
+8.829 MJ\n\
+[ 58860. 118720.   3000.] J J 17958000.0 J\n\
+(300,) 300 300 km\n\
+[0.10033445 0.11036789] km\n\
+[0.10033445 0.11036789 0.02006689] km 0.0 km\n\
+0.005 km 5.0 J\n\
+0.10033444816053512 km\n\
+0.1411200080598672\n\
+2 [2.] kg\n",
     )
 }
