@@ -48,6 +48,10 @@ each may carry new features as well as fixes.
   `null_space`, `orth`, `polar`, and the matrices `block_diag`, `toeplitz`, `hankel`, `circulant`,
   `companion`, `hilbert` and `hadamard` ([reference](docs/reference/matrix-factors.md), roadmap
   3.10.26).
+- `signal` has `zoom_fft` and `czt`, the spectrum between two frequencies as finely as asked,
+  `envelope`, `argrelextrema`, `medfilt2d`, `vectorstrength`, `unique_roots`, `max_len_seq` and
+  `czt_points`, with SciPy's names and results
+  ([reference](docs/reference/signal-spectra.md#close-to-one-frequency), roadmap 3.36.10).
 
 ## 1.0.0: programs that keep building
 
