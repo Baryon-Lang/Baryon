@@ -16,8 +16,8 @@ def jacobi[T: Float](
     wide, until every pair of columns is orthogonal to working precision: each sweep costs about
     3mn² multiply-adds, and 6 to 10 sweeps are typical. A matrix whose largest entry is above
     2²⁴⁰ or below 2⁻²⁴⁰ (2²⁵ and 2⁻²⁵ in `f32`) is first divided by a power of two, so the
-    rotations neither overflow nor underflow, and `s` is multiplied back. Raises `LinAlgError("SVD did not converge")` after 60
-    sweeps, or when an entry is infinite or NaN.
+    rotations neither overflow nor underflow, and `s` is multiplied back. Raises `LinAlgError("SVD
+    did not converge")` after 60 sweeps, or when an entry is infinite or NaN.
     """
     m = a.shape[0]
     n = a.shape[1]
@@ -87,7 +87,9 @@ def jacobi[T: Float](
     return _transposed(u), s, right
 
 
-def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) -> Raises[None, LinAlgError]:
+def _jacobi_sweeps[T: Float](
+    work: InOut[Array[T, 2]], v: InOut[Array[T, 2]],
+) -> Raises[None, LinAlgError]:
     """Rotates pairs of rows of `work`, each a column of the matrix being decomposed, until every
     pair is orthogonal to working precision, applying the same rotations to the rows of `v`.
     Rows are used so that each rotation reads contiguous memory. A row so short that its squared
