@@ -2,7 +2,7 @@
 
 `astrobaryon.modeling.fitting` is AstroPy's fitters with AstroPy's names: it moves a model's
 parameters until the model matches data in the least-squares sense, a line profile to a spectrum or
-a star's image to its pixels (roadmap 4.2.7.1, 4.2.7.3 and 4.2.7.8). It holds `LevMarLSQFitter` and
+a star's image to its pixels (roadmap 4.2.7.1, 4.2.7.3, 4.2.7.8 and 4.2.7.9). It holds `LevMarLSQFitter` and
 `TRFLSQFitter`, which fit any model step by step, and `LinearLSQFitter`, which solves a model linear
 in its parameters, such as a polynomial, in one step; `SimplexLSQFitter`, which needs no
 derivatives; and `FittingWithOutlierRemoval`, which drops the points far from the fit. They fit the models of
@@ -65,6 +65,7 @@ take past.
 | `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | In the recorded fits, within 1e-12 with the model's derivatives. A fit stops once a step gains less than 1e-8 of the sum of squares, so one that settles slowly, or runs away from a poor start, can stop further from AstroPy's: 1.4e-10 on a line with outliers dropped, 1% on a runaway `Gaussian2D`. With derivatives by differences, the recorded parameters are within 1.1e-7 and `param_cov` within 4.4e-7: its singular value decompositions are Jacobi's, not LAPACK's, and a difference magnifies their last bits until the two fits stop at points the stopping tolerance `acc` apart. |
 | `LinearLSQFitter` | One least-squares solve by singular value decomposition, as NumPy's `lstsq`, for a model with the trait `Linear1DModel` or `Linear2DModel` ([linear models](#linear-models)) | Refused: a bound raises `ValueError` with AstroPy's message | Within 1e-11 of each parameter on every platform (the chief designer, 2026-12-20, card 214): measured against exact solutions, ours are within 1.2e-13 and AstroPy's within 5.2e-13, since the decompositions differ in their last bits. From 1,000 points on, 684 systems of degrees 1 to 6, badly scaled, weighted, masked and nearly dependent ones among them, were solved with 110 digits beside: the median error of ours is 5e-16, NumPy's 1e-15 |
 | `SimplexLSQFitter` | SciPy's `fmin`, the Nelder-Mead simplex ([the simplex](#the-simplex)) | Each try is clipped to the bounds | To the last bit, as `LevMarLSQFitter`, counts included |
+| `SLSQPLSQFitter` | SciPy's `fmin_slsqp`, sequential least squares programming ([its section](#sequential-least-squares)) | Every step stays within the bounds | Within 1e-8 of each parameter in the recorded fits: both end where a step gains less than `acc`, and slopes by differences carry the last bits there |
 | `DogBoxLSQFitter` | SciPy's `least_squares` by the dogleg method in a box, which it advises for small problems with bounds (roadmap 4.2.19.14) | Every step stays within the bounds, and a parameter that meets one ends exactly on it | As `TRFLSQFitter`: in the recorded fits within 1e-11 with the model's derivatives and 2e-6 with differences, with AstroPy's counts of calls. A fit that uses up its calls, or has fewer points than parameters, ends wherever its last bits led it, in AstroPy too |
 | `LMLSQFitter` | MINPACK's Levenberg-Marquardt as SciPy's `least_squares` runs it (roadmap 4.2.19.14): `LevMarLSQFitter`'s algorithm, ended by a gain below 1e-8, a change of the parameters below `acc` or a gradient below 1e-8 | Each try is clipped to the bounds, but the fitted parameter is not, so it can end past them. AstroPy deprecates this use, and a model with bounds gives its `AstropyDeprecationWarning` | To the last bit, counts included; `param_cov` within 1e-10 |
 
@@ -293,6 +294,18 @@ simplex's points must come to each other. Its `fit_info` is a `SimplexFitInfo`: 
 the least sum of squares, `numiter`, `num_function_calls` and `exit_mode`, 0 for a fit that
 settled, 1 for too many calls and 2 for too many steps.
 
+## Sequential least squares
+
+`SLSQPLSQFitter` runs SciPy's `fmin_slsqp`: each step solves for the least of a quadratic drawn
+through the slopes seen so far, within the bounds. It takes the calls of `SimplexLSQFitter`, and
+`epsilon`, the step of a difference. `acc`, 1e-7, is a change of the sum of squared residuals
+itself, not a part of it, so data far below 1 end the fit at once: scale them, or use
+[`TRFLSQFitter`](#the-fitters), the better first choice. Its `fit_info` is an `SLSQPFitInfo`:
+`final_func_val`, `numiter`, `exit_mode`, 0 for a fit that settled, and `message`. It prints
+nothing, where AstroPy writes SciPy's summary.
+
+The four fitters of a `Spline1D` are with [splines](astrobaryon-modeling.md#splines).
+
 ## Dropping outliers
 
 A cosmic ray or a bad pixel pulls a least-squares fit far off. `FittingWithOutlierRemoval` fits,
@@ -515,7 +528,8 @@ lines of points.
 | `SimplexLSQFitter()(model, x, y, maxiter=..., acc=...)` | The same | `fmin`'s other keywords, `ftol`, `maxfun` and `verblevel`, are not taken; every parameter fixed is a `ValueError` |
 | `FittingWithOutlierRemoval(fitter, sigma_clip, niter=3, sigma=3.0)` | `FittingWithOutlierRemoval(fitter, SigmaClip(sigma=3.0), niter=3)` | The clipper with its settings, which AstroPy takes too, not a function and its keywords; the fitter's own keywords but `weights` are not passed on ([dropping outliers](#dropping-outliers)) |
 | `DogBoxLSQFitter()`, `LMLSQFitter()` | The same | A Gaussian's `stddev` starts with a bound, so `LMLSQFitter` warns for it, as in AstroPy |
-| `SLSQPLSQFitter`, `JointFitter`, the spline fitters | Coming | [Every name](astropy-coverage.md#astropymodeling) |
+| `SLSQPLSQFitter()(model, x, y, maxiter=..., acc=..., epsilon=...)` | The same | `verblevel` is not taken: it prints nothing; `model.eqcons` and `model.ineqcons` are not there; every parameter fixed is a `ValueError` |
+| `JointFitter` | Coming | [Every name](astropy-coverage.md#astropymodeling) |
 | A subclass of `Fittable2DModel` with `evaluate` and `fit_deriv` | A struct that names `Fittable2DModel` and has its four methods | Traits, not inheritance (decision 0031); the values come as one array |
 | Parameters and data with units | Coming | Units on parameters follow roadmap 4.2.3 |
 | `TRFLSQFitter` and `DogBoxLSQFitter` on data far from 1, such as fluxes near 1e-17 | Fitted in a unit of their own | AstroPy gives back the start ([very small data](#very-small-and-very-large-data)) |

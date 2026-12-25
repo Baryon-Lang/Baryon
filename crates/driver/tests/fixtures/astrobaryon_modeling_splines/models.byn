@@ -1,0 +1,132 @@
+"""Splines as models, the NFW halo, the sequential least squares fitter and the two helpers of
+`astrobaryon.modeling` (roadmap 4.2.7.9), one row of numbers for each check. `record.py` writes
+AstroPy 8.0.3's rows for the same calls to `models.txt`."""
+
+from math import pi, sin
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import FlatLambdaCDM
+from astrobaryon.modeling.fitting import (
+    SLSQPLSQFitter, SplineExactKnotsFitter, SplineInterpolateFitter, SplineSmoothingFitter,
+    SplineSplrepFitter,
+)
+from astrobaryon.modeling.models import NFW, Gaussian1D, Gaussian2D, Spline1D
+from astrobaryon.modeling.utils import ellipse_extent, poly_map_domain
+
+
+def row(name: str, values: Array[f64, 1]):
+    """Prints a check's numbers."""
+    line = name.copy()
+    for value in values:
+        line += f" {value}"
+    print(line)
+
+
+def spline(name: str, found: Spline1D, at: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Prints a spline's knots, coefficients and values, and those of its slope."""
+    row(f"{name}_t", found.t)
+    row(f"{name}_c", found.c)
+    row(f"{name}_inner", found.t_interior)
+    row(f"{name}_values", found(at))
+    row(f"{name}_slope", found(at, nu=1))
+    row(f"{name}_derivative", found.derivative()(at))
+
+
+def splines() -> Raises[None, ValueError | RuntimeError]:
+    """The four fitters, with and without knots, weights and ends."""
+    x = Array.linspace(0.0, 6.0, 30)
+    y: Array[f64, 1] = Array.zeros(30)
+    weights: Array[f64, 1] = Array.zeros(30)
+    for k in range(30):
+        y[k] = sin(x[k]) + 0.05 * sin(37.0 * x[k])
+        weights[k] = 20.0 + k % 3
+    at = Array.linspace(-0.5, 6.5, 12)
+    through = SplineInterpolateFitter()
+    spline("through", through(Spline1D(), x, y), at)
+    spline("quintic", through(Spline1D(degree=5), x, y, bbox=[-1.0, 7.0]), at)
+    smooth = SplineSmoothingFitter()
+    found = smooth(Spline1D(), x, y, s=0.05)
+    spline("smooth", found, at)
+    spline("integral", found.antiderivative(), at)
+    smoothed = smooth.fit_info
+    if smoothed is not None:
+        row("smooth_resid", Array([smoothed.resid]))
+    spline("weighted", smooth(Spline1D(degree=2), x, y, weights=weights), at)
+    exact = SplineExactKnotsFitter()
+    spline("exact", exact(Spline1D(), x, y, t=[1.0, 2.0, 3.0, 4.0, 5.0]), at)
+    knotted = Spline1D(knots=[1.5, 3.0, 4.5], bounds=(0.0, 6.0))
+    spline("knotted", exact(knotted, x, y, weights=weights), at)
+    matched = exact.fit_info
+    if matched is not None:
+        row("exact_resid", Array([matched.resid]))
+    general = SplineSplrepFitter()
+    spline("splrep", general(Spline1D(), x, y, s=0.05), at)
+    match general.fit_info:
+        case None:
+            print("no fit")
+        case info:
+            row("splrep_fp", Array([info.fp, float(info.ier)]))
+            print("splrep_msg", info.msg)
+    spline("splrep_knots", general(Spline1D(), x, y, t=[2.0, 4.0]), at)
+    spline("splrep_weighted", general(Spline1D(degree=4), x, y, weights=weights), at)
+
+
+def halo(name: str, found: NFW):
+    """Prints a halo's radii, speeds and densities."""
+    r = Array([1.0, 8.0, 30.0, 200.0]) * u.kpc
+    row(f"{name}_scales", Array([
+        found.rho_scale.value, found.r_s.value, found.r_virial.value, found.r_max.value,
+        found.v_max.value,
+    ]))
+    row(f"{name}_density", found(r).value)
+    row(f"{name}_speed", found.circular_velocity(r).value)
+
+
+def halos() -> Raises[None, ValueError]:
+    """`NFW` with each form of `massfactor`, two redshifts and two cosmologies."""
+    mass = 1.0e12 * u.M_sun
+    cosmo = FlatLambdaCDM(H0=70.0, Om0=0.3)
+    halo("default", NFW(mass=mass, concentration=10.0))
+    halo("mean", NFW(mass=mass, concentration=8.5, redshift=0.63, massfactor=("mean", 200.0)))
+    halo("short", NFW(mass=mass, concentration=5.0, redshift=1.0, massfactor="500c", cosmo=cosmo))
+    halo("short_mean", NFW(mass=mass, concentration=5.0, massfactor="180m", cosmo=cosmo))
+    halo("virial", NFW(mass=mass, concentration=7.0, redshift=0.5, massfactor="virial"))
+
+
+def fits() -> Raises[None, ValueError]:
+    """`SLSQPLSQFitter` on a line, with a bound, a fixed parameter and weights, and on a grid."""
+    x = Array.linspace(-3.0, 3.0, 25)
+    y = Gaussian1D(3.0, 0.4, 0.7)(x)
+    weights: Array[f64, 1] = Array.zeros(25)
+    for k in range(25):
+        y[k] += 0.05 * sin(11.0 * x[k])
+        weights[k] = 1.0 + k % 2
+    fitter = SLSQPLSQFitter()
+    row("slsqp", fitter(Gaussian1D(2.0, 0.2, 0.9), x, y).parameters)
+    match fitter.fit_info:
+        case None:
+            print("no fit")
+        case info:
+            row("slsqp_info", Array([info.final_func_val, float(info.exit_mode)]))
+            print("slsqp_message", info.message)
+    start = Gaussian1D(2.0, 0.2, 0.9)
+    start.amplitude.min = 0.0
+    start.amplitude.max = 2.5
+    start.mean.fixed = True
+    row("slsqp_held", fitter(start, x, y, weights=weights, acc=1.0e-10).parameters)
+    rows, columns = Array.indices((12, 14), dtype=f64)
+    image = Gaussian2D(5.0, 6.2, 5.1, 1.5, 2.0)(columns, rows)
+    first = Gaussian2D(4.0, 6.0, 5.0, 1.8, 1.8)
+    first.theta.fixed = True
+    row("slsqp_image", fitter(first, columns, rows, image, acc=1.0e-12).parameters)
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    """Prints every row."""
+    splines()
+    halos()
+    fits()
+    row("extent", ellipse_extent(30.0, 10.0, pi / 5.0))
+    row("extent_flat", ellipse_extent(30.0, 10.0, 0.0 * u.deg))
+    row("extent_angle", ellipse_extent(3.0, 10.0, 110.0 * u.deg))
+    row("domain", poly_map_domain(Array([0.0, 2.5, 10.0]), (0.0, 10.0), (-1.0, 1.0)))
