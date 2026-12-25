@@ -175,9 +175,12 @@ class Parser(Struct):
             self.at += 1
 
     def _starts(self: Self, word: str) -> bool:
-        """Whether `word` is next."""
+        """Whether `word` is next. A command counts only whole: `\\right` is not the start of
+        `\\rightarrow`."""
         end = self.at + len(word)
-        return end <= len(self.text) and self.text[self.at : end] == word
+        if end > len(self.text) or self.text[self.at : end] != word:
+            return False
+        return len(word) < 2 or end == len(self.text) or not is_latin(self.text[end])
 
     def _name(self: Self) -> str:
         """The command that starts at the backslash which is next, without it: the letters after
