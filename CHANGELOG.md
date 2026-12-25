@@ -63,6 +63,11 @@ each may carry new features as well as fixes.
   roadmap 4.2.10.8).
 - `t.plot_date` and `Time(20103.5, format="plot_date")`, the days from 1970 at which Matplotlib
   places dates ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.7).
+- `SkyCoord` takes more of the forms AstroPy's guide shows: texts and plain numbers with a frame
+  object, `SkyCoord("1h12m43.2s", "+1d12m43s", frame=Galactic())`, a distance and motions beside one
+  text, `l=` and `b=` as texts, two arrays of plain numbers, a longitude beside a quantity, and a
+  list of positions, `SkyCoord([vega, altair])`; `FK4(obstime="J1992.21")` takes its time as text
+  ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.18.75).
 
 ### Fixed
 
