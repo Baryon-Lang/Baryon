@@ -380,6 +380,11 @@ each may carry new features as well as fixes.
   or of many at once. `white_tophat` and `black_tophat` keep the spots smaller than a box, and
   `morphological_gradient` and `morphological_laplace` find edges. All have SciPy's names and give
   its results to the last bit ([reference](docs/reference/ndimage.md), roadmap 3.22.11).
+- Loops on a GPU compute with units: a quantity can be a variable, an argument, a struct's field
+  or a reduction there, with the same result as on the processor
+  ([Numbers with units](docs/reference/gpu.md#numbers-with-units)).
+- `total += e` in a `prange` or `simd` loop works when `total` has a unit, and so do `-=`, `*=`,
+  `min` and `max`. Each was a compile error that said it was not a reduction.
 
 ## 1.0.0: programs that keep building
 
