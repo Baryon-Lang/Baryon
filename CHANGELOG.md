@@ -42,7 +42,11 @@ each may carry new features as well as fixes.
   4.8.86).
 - **The clipboard**: `Window.copy_text`, `copy_png`, `pasted_text` and `pasted_png` of `window`
   exchange text and pictures with other programs, on Linux and on a Mac
-  ([reference](docs/reference/window.md#the-clipboard), roadmap 4.8.99).
+  ([reference](docs/reference/window.md#the-clipboard), roadmap 4.8.99). The example photo editor
+  copies and pastes pictures with them.
+- **Selecting in text fields**: `ui.text_field` and `ui.spin_box` of `gui` select with Shift, the
+  mouse or Control and A, and copy, cut and paste ([reference](docs/reference/gui.md#the-keyboard),
+  roadmap 4.8.99). `ui.is_typing()` says whether these keys are for a text.
 
 ### Fixed
 

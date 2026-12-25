@@ -78,7 +78,11 @@ All of these are in [`images`](../reference/images.md).
 | Fill with FG Color | `image.rectangle(box, fill="red")`, or `fill(image, "red", selection)` |
 | Fill with Pattern | [`fill(image, tiled(pattern, image.size), selection)`](../reference/image-fills.md) |
 
-Not here: PSD, WebP and camera raw files, printing and the clipboard.
+The clipboard belongs to a window:
+[`window.copy_png` and `pasted_png`](../reference/window.md#the-clipboard), which the example photo
+editor uses to exchange pictures with GIMP and other programs.
+
+Not here: PSD, WebP and camera raw files, and printing.
 
 ## Select
 
