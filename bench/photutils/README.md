@@ -156,9 +156,9 @@ in a pixel's column are kept in lists, since there are often too many for the fi
 ### Measures of a whole image
 
 Four measures of the field, or of its lower left corner, and 100,000 positions among 100,000
-scattered points, in milliseconds, before and after roadmap 4.7.86, which kept every bit. Measured on
-2026-12-25, each the fastest of 3 runs; AstroPy 8.0.3, Photutils 3.2.0 and SciPy 1.18.1 run on one
-core.
+scattered points, in milliseconds, before and after roadmap 4.7.86, which kept every bit. Measured
+on 2026-12-25, each the fastest of 3 runs; AstroPy 8.0.3, Photutils 3.2.0 and SciPy 1.18.1 run on
+one core.
 
 | Measure | Python | Before, 1 core | After, 1 core | Before, 4 cores | After, 4 cores |
 | --- | --- | --- | --- | --- | --- |
@@ -182,8 +182,8 @@ core.
   near as the last. One neighbour more in the first search answers both. SciPy's compiled search is
   still faster on one core.
 - `MMMBackground` and the other estimators called on a whole image stay on one core, level with
-  Photutils: they follow AstroPy's compiled clipping, whose sums run in the order that its search for
-  the median leaves, so adding them in any other order would change the last digits.
+  Photutils: they follow AstroPy's compiled clipping, whose sums run in the order that its search
+  for the median leaves, so adding them in any other order would change the last digits.
 
 ### Why one core is slower
 

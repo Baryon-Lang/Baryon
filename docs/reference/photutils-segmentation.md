@@ -380,11 +380,11 @@ def main() -> Raises[None, OSError | ValueError]:
 ### Cost
 
 `detect_threshold` finds the median, the mean and the standard deviation of the pixels left in each
-clipping pass, and sorts nothing. `detect_sources` reads the image once to mark the pixels, on every core, and once to gather
-them into sources, measuring each as it grows. Each `SegmentationImage` edit rewrites the image in
-place, on every core, and measures it once more: labels no larger than the image's pixel count are
-counted in a table indexed by label, larger ones by sorting the labelled pixels. `make_source_mask`
-with a box or a footprint costs the footprint's size per pixel.
+clipping pass, and sorts nothing. `detect_sources` reads the image once to mark the pixels, on every
+core, and once to gather them into sources, measuring each as it grows. Each `SegmentationImage`
+edit rewrites the image in place, on every core, and measures it once more: labels no larger than
+the image's pixel count are counted in a table indexed by label, larger ones by sorting the labelled
+pixels. `make_source_mask` with a box or a footprint costs the footprint's size per pixel.
 
 `deblend_sources` works on each source's bounding box alone, several sources at once on as many
 cores. Cutting a source of `n` pixels

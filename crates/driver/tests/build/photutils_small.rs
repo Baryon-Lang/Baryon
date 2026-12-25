@@ -3,8 +3,8 @@
 //! `tests/fixtures/photutils_small/` and `photutils_prints/`; the faults of 3.1.1 that Photutils
 //! 3.2.0 fixes, against what 3.2.0 printed in `tests/fixtures/photutils_later/`; the angles of pixel
 //! apertures, in `tests/fixtures/photutils_angles/` (roadmap 4.7.71); measures of a large image, in
-//! `tests/fixtures/photutils_large/`; and that whole apertures measured at once give what their masks
-//! give pixel by pixel.
+//! `tests/fixtures/photutils_large/`; and that whole apertures measured at once give what their
+//! masks give pixel by pixel.
 
 use super::examples::prints;
 use std::io;

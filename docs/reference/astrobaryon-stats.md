@@ -112,7 +112,8 @@ Along an axis, each line is copied to a buffer once, each pass reads it about fo
 lines run on every core. The robust statistics copy the data two or three times and take two
 medians, and those of 16,384 values or more run on every core. With no axis, 262,144 values or more
 are read, averaged and measured on every core too, and only packing the kept ones together stays on
-one. Nothing is sorted. On a million values, `sigma_clipped_stats` takes 8 ms on one core, `mad_std` 4 and `biweight_location` 7.
+one. Nothing is sorted. On a million values, `sigma_clipped_stats` takes 8 ms on one core, `mad_std`
+4 and `biweight_location` 7.
 
 ## For AstroPy users
 
