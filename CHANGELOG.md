@@ -7,6 +7,12 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- **Pull a layer about**: `Editor.move_layer((right, down))` of
+  [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
+  undo, and the example photo editor has a tool for it (roadmap 4.8.78).
+
 ### Fixed
 
 - A library function with several versions can again be passed where a `Callable` takes fewer
