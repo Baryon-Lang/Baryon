@@ -172,7 +172,8 @@ def main() -> Raises[None, LinAlgError]:
                 m[j, i] = m[i, j]
         if largest(k @ v - (m @ v) * w) > 5e-14 or largest(v.T @ m @ v - unit(n)) > 5e-14:
             print("two matrices", n)
-        if not (eigvalsh(k, m) == w).all():
+        # Past 96 rows `eigh` divides the matrix and `eigvalsh` does not.
+        if abs(eigvalsh(k, m) - w).max() > (1e-13 if n > 96 else 0.0):
             print("eigvalsh of two matrices", n)
 
     check("equal", Array.zeros(100) + 2.0, Array.zeros(99))
