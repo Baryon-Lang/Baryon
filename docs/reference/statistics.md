@@ -31,7 +31,7 @@ order depends on the machine; see [`cov` and `corrcoef`](#cov-and-corrcoef).
 
 The module also has the [probability distributions](probability-distributions.md) of `scipy.stats`,
 such as `norm` and `t`, and its [tests](statistical-tests.md), such as `ttest_ind` and `linregress`,
-and `bootstrap` and `gaussian_kde` under [resampling and densities](statistical-resampling.md).
+[measures of samples with outliers](sample-measures.md), such as `theilslopes`, and `bootstrap` and `gaussian_kde` under [resampling and densities](statistical-resampling.md).
 
 ```python
 from stats import median, percentile

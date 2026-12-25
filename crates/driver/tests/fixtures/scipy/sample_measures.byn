@@ -1,0 +1,147 @@
+"""Measures of samples, p-values together and lines that outliers do not turn (roadmap 3.23.9)."""
+
+from math import inf, nan
+
+from stats import binned_statistic, binomtest, circmean, circstd, circvar, combine_pvalues
+from stats import entropy, false_discovery_control, gstd, median_abs_deviation, percentileofscore
+from stats import ranksums, siegelslopes, sigmaclip, theilslopes, variation, wasserstein_distance
+
+
+def sample(size: int, seed: int, step: f64) -> Array[f64, 1]:
+    """`size` values from 0 to 1000 times `step`, with some equal ones."""
+    values = Array.zeros(size)
+    state = seed
+    for i in range(size):
+        state = (state * 1103515245 + 12345) % 2147483648
+        values[i] = f64(state // 65536 % 1000) * step
+    return values
+
+
+def shown(values: Array[f64, 1]):
+    """Prints each of `values`."""
+    for value in values:
+        print(value)
+
+
+def measures():
+    """One sample in one number."""
+    for a in [sample(1, 3, 0.5), sample(2, 3, 0.5), sample(41, 9, 0.013), sample(200, 1, 7.0)]:
+        b = a + 0.25
+        print(median_abs_deviation(a), median_abs_deviation(a, scale=2.0))
+        print(median_abs_deviation(a, scale="normal"))
+        print(variation(b), variation(b, ddof=1), variation(-b, ddof=2))
+        print(entropy(b), entropy(b, base=2.0), entropy(b, b[::-1].copy()))
+        print(entropy(b, b * b, base=10.0))
+        for kind in ["rank", "strict", "weak", "mean"]:
+            print(percentileofscore(a, a[0], kind), percentileofscore(a, 3.1, kind=kind))
+        shown(percentileofscore(a, a))
+        print(circmean(a), circmean(a, 24.0), circmean(a, 180.0, -180.0), circmean(a, high=360.0))
+        print(f"{circvar(b):.13f} {circvar(b, 180.0, -180.0):.13f}")
+    c = sample(30, 4, 0.2) + 0.1
+    print(gstd(c), gstd(c, ddof=0), circstd(c), circstd(c, 360.0), circstd(c, 360.0, normalize=True))
+    print(gstd(Array([1.0, 0.0])), entropy(Array([1.0, 0.0]), Array([0.0, 1.0])))
+    print(median_abs_deviation(Array([1.0, nan])), circmean(Array([1.0, nan])))
+    print(percentileofscore(Array([1.0, nan]), 1.0), percentileofscore(Array([1.0, 2.0]), nan))
+    print(variation(Array([1.0, 3.0]), ddof=2), variation(Array([-1.0, -3.0]), ddof=2))
+
+
+def clipping():
+    """`sigmaclip` with an outlier on each side, with none, and with a NaN."""
+    a = sample(60, 12, 0.01)
+    a[7] = 90.0
+    a[30] = -400.0
+    for low, high in [(4.0, 4.0), (1.5, 2.0), (100.0, 100.0)]:
+        result = sigmaclip(a, low, high)
+        print(len(result.clipped), result.lower, result.upper)
+        shown(result.clipped)
+    nothing = sigmaclip(Array([1.0, nan]))
+    print(len(nothing.clipped), nothing.lower, nothing.upper)
+
+
+def distances():
+    """`wasserstein_distance`, with and without weights."""
+    a = sample(31, 2, 0.1)
+    b = sample(17, 8, 0.1)
+    print(wasserstein_distance(a, b), wasserstein_distance(b, a), wasserstein_distance(a, a))
+    print(wasserstein_distance(a, b, a + 1.0, b))
+    print(wasserstein_distance(Array([0.0, 1.0, 3.0]), Array([5.0, 6.0, 8.0])))
+
+
+def pvalues():
+    """Several p-values together."""
+    ps = Array([0.01, 0.2, 0.3, 0.02, 0.77, 0.2, 0.0004])
+    for method in ["fisher", "pearson", "mudholkar_george", "tippett", "stouffer"]:
+        result = combine_pvalues(ps, method)
+        print(result.statistic, result.pvalue)
+    result = combine_pvalues(ps, "stouffer", Array([1.0, 2.0, 3.0, 1.0, 0.5, 0.0, 2.0]))
+    print(result.statistic, result.pvalue)
+    shown(false_discovery_control(ps))
+    shown(false_discovery_control(ps, method="by"))
+    shown(false_discovery_control(Array([0.3])))
+    for way in ["two-sided", "less", "greater"]:
+        result = ranksums(sample(12, 5, 1.0), sample(20, 6, 1.1), alternative=way)
+        print(result.statistic, result.pvalue)
+
+
+def shares():
+    """`binomtest` on both sides of the mean, at its ends, and for many tries."""
+    for k, n, p in [
+        (3, 15, 0.1), (0, 10, 0.3), (10, 10, 0.3), (5, 10, 0.5), (1, 10, 0.9), (0, 1, 0.5),
+        (1, 1, 1.0), (0, 5, 0.0), (3, 5, 0.0), (3, 5, 1.0), (480, 1000, 0.5), (301, 1000, 0.27),
+        (50123, 100000, 0.5),
+    ]:
+        for way in ["two-sided", "less", "greater"]:
+            result = binomtest(k, n, p, alternative=way)
+            print(result.k, result.n, result.statistic, result.pvalue)
+            for method in ["exact", "wilson", "wilsoncc"]:
+                interval = result.proportion_ci(0.9, method)
+                print(interval.low, interval.high)
+    print(binomtest(3, 15).proportion_ci().low, binomtest(k=7, n=50, p=0.1).pvalue)
+
+
+def lines():
+    """Lines through points with outliers, equal places and equal values."""
+    x = sample(40, 21, 0.1)
+    y = 2.0 * x + sample(40, 22, 0.01)
+    y[3] = 900.0
+    y[10] = -900.0
+    for method in ["separate", "joint"]:
+        fitted = theilslopes(y, x, 0.9, method)
+        print(fitted.slope, fitted.intercept, fitted.low_slope, fitted.high_slope)
+    fitted = theilslopes(y[0:9].copy(), alpha=0.05)
+    print(fitted.slope, fitted.intercept, fitted.low_slope, fitted.high_slope)
+    for method in ["hierarchical", "separate"]:
+        steady = siegelslopes(y, x, method)
+        print(steady.slope, steady.intercept)
+    print(siegelslopes(y[0:9].copy()).slope)
+
+
+def bins():
+    """`binned_statistic` with equal bins, a range and edges, some bins empty."""
+    x = sample(80, 31, 0.1)
+    values = sample(80, 32, 0.3)
+    for statistic in ["mean", "std", "median", "min", "max", "sum", "count"]:
+        found = binned_statistic(x, values, statistic)
+        shown(found.statistic)
+        shown(found.bin_edges)
+        shown(binned_statistic(x, values, statistic, 5, (20.0, 60.0)).statistic)
+        edges = Array([-5.0, -1.0, 10.0, 30.5, 31.0, 90.0])
+        placed = binned_statistic(x, values, statistic, edges)
+        shown(placed.statistic)
+        for number in placed.binnumber:
+            print(number)
+    ends = Array([0.0, 1.0, 2.0, 3.0, 3.0000000001, inf, -inf])
+    for number in binned_statistic(ends, ends, "count", Array([0.0, 1.0, 3.0])).binnumber:
+        print(number)
+    shown(binned_statistic(ends, ends, "count", 3).bin_edges)
+    shown(binned_statistic(x, values, bins=Array([0.0, 50.0, 100.0])).statistic)
+
+
+def main():
+    measures()
+    clipping()
+    distances()
+    pvalues()
+    shares()
+    lines()
+    bins()

@@ -5,6 +5,17 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- `stats` has 17 more functions of `scipy.stats`, for samples that a mean and a standard deviation
+  mislead about: `median_abs_deviation`, `sigmaclip`, `theilslopes`, `siegelslopes`,
+  `binned_statistic`, `circmean`, `circstd`, `circvar`, `variation`, `gstd`, `entropy`,
+  `wasserstein_distance`, `percentileofscore`, `binomtest`, `ranksums`, `combine_pvalues` and
+  `false_discovery_control`, with SciPy's names and results
+  ([reference](docs/reference/sample-measures.md), roadmap 3.23.9).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

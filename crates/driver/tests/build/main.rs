@@ -533,6 +533,7 @@ mod states;
 mod statistics;
 mod statistics_module;
 mod stats;
+mod stats_measures;
 mod stats_nan;
 mod streams;
 mod struct_copies;
