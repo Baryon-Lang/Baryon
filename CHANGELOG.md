@@ -1699,6 +1699,11 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   4.7 for `solve` (NumPy 4.4), 5.7 to 5.0 for `inv` (5.3) and 4.2 to 1.9 for `cholesky` (0.43), over
   matrices of 1000 rows with condition 10 and 10¹² ([Large
   matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.16).
+- `linalg.lstsq` and `linalg.eigh_tridiagonal`, both new in 1.0.0, take little more than NumPy's and
+  SciPy's time for many columns or rows: a fit of 300 curves to 300 points 23 ms on one core (NumPy
+  13), and all vectors of 1000 rows 15 ms (SciPy 12)
+  ([least squares](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
+  [three diagonals](docs/reference/banded-matrices.md), roadmap 3.10.24).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where the entry below has 0.78. The last digits of such

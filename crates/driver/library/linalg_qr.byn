@@ -34,23 +34,13 @@ def qr[T: Float](a: Array[T, 2]) -> tuple[Array[T, 2], Array[T, 2]]:
     n = a.shape[1]
     k = min(m, n)
     work = a.copy()
-    tau = Array.zeros(k, T)
-    sums = Array.zeros(n if m > FEW else 0, T)
-    panel = PANEL if k > SMALL else max(k, 1)
-    for first in range(0, k, panel):
-        stop = min(first + panel, k)
-        # The last panel takes the columns past the last reflection along.
-        end = n if stop == k else stop
-        _factor_panel(work, tau, sums, first, stop, end)
-        if end < n:
-            v, t = gathered(work, tau, first, stop)
-            work[first:, stop:] -= v @ (t.T @ (v.T @ work[first:, stop:]))
+    tau = reflections(work, k)
     r = Array.zeros((k, n), T)
     for row in range(k):
         for column in range(row, n):
             r[row, column] = work[row, column]
     if k <= SMALL:
-        return _orthogonal(work, tau, sums), r
+        return _orthogonal(work, tau), r
     q = Array.zeros((m, k), T)
     for i in range(k):
         q[i, i] = 1.0
@@ -65,6 +55,25 @@ def qr(a: Array[complex128, 2]) -> tuple[Array[complex128, 2], Array[complex128,
     upper triangular `r` with a real diagonal, with LAPACK's phases so they match NumPy's.
     """
     return complex_qr(a)
+
+
+def reflections[T: Float](work: InOut[Array[T, 2]], k: int) -> Array[T, 1]:
+    """Makes the first `k` columns of `work` upper triangular by reflections, which the columns after
+    them take too, and gives the factors of the reflections. Below the diagonal `work` gets their
+    vectors, without the first entry, which is 1."""
+    n = work.shape[1]
+    tau = Array.zeros(k, T)
+    sums = Array.zeros(n if work.shape[0] > FEW else 0, T)
+    panel = PANEL if k > SMALL else max(k, 1)
+    for first in range(0, k, panel):
+        stop = min(first + panel, k)
+        # The last panel takes the columns past the last reflection along.
+        end = n if stop == k else stop
+        _factor_panel(work, tau, sums, first, stop, end)
+        if end < n:
+            v, t = gathered(work, tau, first, stop)
+            work[first:, stop:] -= v @ (t.T @ (v.T @ work[first:, stop:]))
+    return tau
 
 
 def _factor_panel[T: Float](
@@ -98,12 +107,11 @@ def _factor_panel[T: Float](
         work[i, i] = times_power_of_two(beta, power)
 
 
-def _orthogonal[T: Float](
-    work: Array[T, 2], tau: Array[T, 1], sums: InOut[Array[T, 1]],
-) -> Array[T, 2]:
+def _orthogonal[T: Float](work: Array[T, 2], tau: Array[T, 1]) -> Array[T, 2]:
     """The matrix `q` of the reflections in `work` and `tau`, applied one by one from the last."""
     m = work.shape[0]
     k = len(tau)
+    sums = Array.zeros(k if m > FEW else 0, T)
     q = Array.zeros((m, k), T)
     for row in range(m):
         for column in range(k):
