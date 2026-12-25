@@ -428,7 +428,7 @@ impl<'db> Body<'db> {
 
     /// The type of the argument `node`, checked without an expected type: `type[T]` for the name
     /// of a type, which is an error anywhere but at a parameter that takes one. A list written
-    /// out in whole numbers and floats is one of floats in any order, `[2, 50, 97.5]`, since no
+    /// out in whole numbers and floats is one of floats in any order, `[2, 50, x / 2]`, since no
     /// overload can take it as anything else.
     fn given_type(&mut self, node: NodeId) -> Type<'db> {
         if self.tree.kind(node) == SyntaxKind::Lambda {

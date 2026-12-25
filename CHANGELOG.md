@@ -64,6 +64,20 @@ each may carry new features as well as fixes.
 - One `timedelta` divided by another is rounded as Python rounds it, however long the two are: past
   285 years the last digit could differ
   ([#3252](https://github.com/Baryon-Lang/Baryon/issues/3252), found by Claude, roadmap 1.9.2250).
+- A method called through a type parameter, `shape.area()`, may leave out arguments that have a
+  default, and takes the default of the type that implements the trait, as in Python (#2729). Where
+  that type has no default, the build says so at the call.
+- Calling a type parameter's value whose `__call__` takes `self: InOut[Self]` counts as changing
+  it, so a read-only parameter or a parallel loop that shares it is an error in the check
+  (#2903).
+- The physical type of a unit can be kept when it is read from an element of an array that a call
+  returns, `lengths()[1].unit.physical_type` (#3197).
+- A list of whole numbers and floats is a list of floats for a function with several forms, and for
+  `Array(...)`, when its floats are any expression, as `[0, math.pi / 4]` (#2777).
+- A trait's class function that a struct has through `Embed` can be called through a type
+  parameter, `T.make(6)` (#3253).
+- A `defaultdict` whose values have no copy, such as lists of a struct with `__del__`, is an error
+  in the check, with what to write in its place (#2936).
 
 ### Python's modules
 
