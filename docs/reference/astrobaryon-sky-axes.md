@@ -47,7 +47,7 @@ its own:
 
 | Method | What it does |
 | --- | --- |
-| `WCSAxes(wcs, frame_class)` | An empty plot marked in `wcs`, which it takes over. `frame_class=EllipticalFrame` puts it in an oval, for [a map of the whole sky](#maps-of-the-whole-sky). `ValueError` for a system without a longitude and a latitude |
+| `WCSAxes(wcs, frame_class)` | An empty plot marked in `wcs`, which it takes over. `frame_class=EllipticalFrame` puts it in an oval, for [a map of the whole sky](#maps-of-the-whole-sky). A system of one axis makes [a spectrum's plot](#a-spectrum). `ValueError` for a system of more axes without a longitude and a latitude |
 | `ax.imshow(X, cmap, vmin, vmax, aspect, alpha, origin="lower", norm="linear")` | Draws `X` with row 0 at the bottom, so `X[i, j]` lies on the pixel `(j, i)` that `wcs` measures from |
 | `ax.scatter_coord(coordinates, s, color, marker, label)` | Marks the positions of a `SkyCoord` holding many, in whatever frame they are; `edgecolors="r", facecolors="none"` draws a ring round each, as a finder chart has |
 | `ax.plot_coord(coordinates, color, linewidth, linestyle, ...)` | Joins them with lines, straight on the page |
@@ -187,6 +187,54 @@ light there; AstroPy's `set_ticklabel(color="white")` is not built. The lines, s
 a plot end at the oval; a legend or a colour bar stands where it does on any plot.
 `RectangularFrame` is the frame a plot has without the argument.
 
+## A spectrum
+
+A system of one axis, a spectrum's wavelength, frequency or velocity, makes a plot whose lower edge
+is marked in that coordinate. What is plotted stands at the left, as on any plot:
+
+```python
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.wcs import WCS
+from math import exp
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wcs = WCS(naxis=1)
+    wcs.wcs.ctype = ["WAVE"]
+    wcs.wcs.cunit = ["Angstrom"]
+    wcs.wcs.crpix = Array([1.0])
+    wcs.wcs.crval = Array([6450.0])
+    wcs.wcs.cdelt = Array([1.0])
+    pixels = Array.linspace(0.0, 199.0, 200)
+    flux = Array([1.0 + 3.0 * exp(-((pixel - 112.8) / 4.0) ** 2.0) for pixel in pixels])
+    ax = WCSAxes(wcs)
+    ax.plot(pixels, flux)
+    ax.coords[0].set_format_unit("Angstrom")
+    ax.coords[0].set_axislabel("Wavelength (Å)")
+    ax.set_ylabel("Flux")
+    ax.grid()
+    ax.savefig("spectrum.svg")
+```
+
+The figure is the hydrogen line Hα on a flat spectrum, with 6450, 6500, 6550, 6600 and 6650 written
+below it. `ax.coords` holds the one coordinate:
+
+| Method | What it does |
+| --- | --- |
+| `set_format_unit(unit)` | The unit the labels count, as text: `"Angstrom"`, `"GHz"`, `"km/s"`. A system [holds its spectral axis in SI units](astrobaryon-wcs.md#spectra-and-the-points-of-a-cube), so without this a wavelength is written in metres, `0.00000065`. `ValueError` for text that is no unit and for a unit of another kind |
+| `set_ticks(number=5)` | About so many ticks, 1, 2 or 5 times a power of ten of that unit apart |
+| `set_ticks(spacing=100.0 * u.AA)` | A tick at every whole multiple of a wavelength, a frequency or a velocity; the program stops for a step of another kind than the axis |
+| `set_major_formatter("x.xx")` | So many digits after the point; as many as the step needs unless set |
+| `set_axislabel(text)` | What the axis is called: AstroPy's name for what it measures or the header's `CNAME`, and the unit, `em.wl [Å]`, unless set |
+| `grid(...)` | Upright lines at the ticks |
+
+The lines are at the pixels where the coordinate takes each value, so a grating's wavelengths that
+run backwards, or steps that are not even, are marked where they are.
+`frame_class=RectangularFrame1D`, AstroPy's name for this frame, may be given and changes nothing.
+
+For an angle too, `set_format_unit("deg")` writes a right ascension in degrees, and `"hourangle"`
+in hours.
+
 ## A figure of several plots
 
 A byplot `Figure` holds plain `Axes`. Finish a sky plot and hand it over:
@@ -228,7 +276,12 @@ part of a grid line that the plot shows goes into the file, about 10 kB a line i
 | `ax.get_transform(other_wcs)`, `ax.get_transform("pixel")` | Not built | Draw in pixels with `Circle`, `Rectangle` and the rest of byplot |
 | `add_beam(ax, header=header)` | The same, or `add_beam(ax, header)` | `fontproperties` and `fill_bar` of `add_scalebar` are not built |
 | `EllipticalFrame` with ticks on its upright line, or chosen with `set_ticks_position` | Not built | The longitude is on the line across, the latitude on the oval: AstroPy's own choice |
-| A frame of one's own, from `BaseFrame` | Not built | `frame_class` is `RectangularFrame` or `EllipticalFrame` |
+| A frame of one's own, from `BaseFrame` | Not built | `frame_class` is `RectangularFrame`, `EllipticalFrame` or `RectangularFrame1D` |
+| `set_format_unit(u.AA)`, `decimal=`, `show_decimal_unit=` | `set_format_unit("Angstrom")` | Text, which AstroPy takes too; an angle takes `"deg"` and `"hourangle"` alone |
+| Labels of a spectrum in another unit | As many digits as the step needs in that unit | AstroPy counts the digits in the system's own unit: `5000.00000000` Å, and `1` for each of 1.405, 1.41 and 1.415 GHz. With `set_major_formatter` both write the same |
+| Energies in joules, `ENER` | Ticks as for any axis | AstroPy draws none: it takes values that differ by less than 1e-13 for equal |
+| `set_major_formatter("%.3f")` | `"x.xxx"` | |
+| `spacing=` with `set_format_unit` and a formatter that cannot write it | The nearest step that it can | The same, with a warning |
 | `ax.get_coords_overlay`, image cubes | Not built | |
 | `from astropy.visualization.wcsaxes.utils import select_step_degree`, `select_step_hour`, `select_step_scalar` | The same names in `astrobaryon.visualization.wcsaxes.utils` | The step is in degrees or hours, where AstroPy gives it in its own unit, `15 arcmin`; one wider than the sky stops the program, where AstroPy raises `IndexError` |
 | A plain axis beside a sky axis | `ValueError` | |
@@ -245,4 +298,6 @@ line lies within 1e-7 pixels of AstroPy's (1e-8 seen). `record_shapes.py` record
 three circles and a field, which agree to 1e-11 pixels, and the boxes of three beams and four scale
 bars, which lie where matplotlib's do within 0.005 points, or 0.33 with a label. `record_ovals.py`
 recorded three maps in an oval frame, one of them off centre: they have AstroPy's ticks, within
-0.01 points, and its labels and no others, within half a point.
+0.01 points, and its labels and no others, within half a point. `record_spectra.py` recorded
+fifteen plots over one axis, forward, backward and in other units: they have AstroPy's names, ticks
+and labels, within 1e-7 pixels.
