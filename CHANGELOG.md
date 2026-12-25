@@ -124,6 +124,11 @@ each may carry new features as well as fixes.
   `TimeDelta` takes a `timedelta`, `d.datetime` gives one, and `t + timedelta(hours=1)` moves a time
   or many; `t.ymdhms` gives the calendar and clock as numbers
   ([Intervals](docs/reference/astrobaryon-time.md#intervals), roadmap 4.2.18.67).
+- `photutils.isophote` has what Photutils 3.2.0 added: `sigma_clip=` in every fit and sample,
+  `max_center_shift=` to keep a neighbour's light from pulling the centres away,
+  `Ellipse.measure_isophotes` to measure a second band along the first one's ellipses, and
+  `make_model_image`, `from_table`, `properties`, `default_columns` and `to_aperture` of an
+  `IsophoteList` ([Isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.75).
 
 ## 1.0.0: programs that keep building
 

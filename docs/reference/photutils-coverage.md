@@ -209,7 +209,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `MEAN` | Mapped | [`MEAN`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `MEDIAN` | Mapped | [`MEDIAN`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `NEAREST_NEIGHBOR` | Mapped | [`NEAREST_NEIGHBOR`](photutils-isophote.md#ellipsesample), an integrator's name |
-| `build_ellipse_model` | Mapped | [`build_ellipse_model`](photutils-isophote.md#build_ellipse_model) |
+| `build_ellipse_model` | Mapped | [`build_ellipse_model`](photutils-isophote.md#make_model_image-and-build_ellipse_model) |
 | `first_and_second_harmonic_function` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits) |
 | `fit_first_and_second_harmonics` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits); gives a `HarmonicFit`, not a pair |
 | `fit_upper_harmonic` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits); gives a `HarmonicFit`, not a pair |
