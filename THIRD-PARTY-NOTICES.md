@@ -695,6 +695,10 @@ MINPACK, whose own notice is under [MINPACK](#minpack). All are part of SciPy, u
 | [`crates/driver/library/optimize_trf_steps.byn`](crates/driver/library/optimize_trf_steps.byn) | The steps of `method="trf"`, from `_lsq/trf.py` |
 | [`crates/driver/library/optimize_trust.byn`](crates/driver/library/optimize_trust.byn) | The steps `lmdif` and `lmder` share, from `src/minpack.c` |
 | [`crates/driver/library/optimize_zeros.byn`](crates/driver/library/optimize_zeros.byn) | `bisect`, `ridder`, `brentq` and `brenth`, from `Zeros/*.c` |
+| [`crates/driver/library/optimize_fixed_point.byn`](crates/driver/library/optimize_fixed_point.byn) | `fixed_point`, from `_minpack_py.py` |
+| [`crates/driver/library/optimize_isotonic.byn`](crates/driver/library/optimize_isotonic.byn) | `isotonic_regression`, from `_isotonic.py` and `_pava/pava_pybind.cpp` |
+| [`crates/driver/library/optimize_slopes.byn`](crates/driver/library/optimize_slopes.byn) | `approx_fprime` and `check_grad`, from `_optimize.py` and `_numdiff.py` |
+| [`crates/driver/library/optimize_toms748.byn`](crates/driver/library/optimize_toms748.byn) | `toms748`, from `TOMS748Solver` of `_zeros_py.py` |
 
 ## ERFA
 
