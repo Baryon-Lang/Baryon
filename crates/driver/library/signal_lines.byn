@@ -1,0 +1,38 @@
+"""Signals as the rows or the columns of a matrix: what the `axis=` of the `signal` module shares
+(roadmap 3.36.8). An internal file: a program imports from `signal`.
+"""
+
+
+def check_axis(axis: int):
+    """Panics unless `axis` is that of one signal, 0 or -1."""
+    assert axis == 0 or axis == -1, f"axis {axis} is out of bounds for array of dimension 1"
+
+
+def along_rows(axis: int) -> bool:
+    """Whether the signals of a matrix lie along its rows, `axis` 1 or -1, and not down its columns,
+    0 or -2. Panics for another axis."""
+    assert axis >= -2 and axis < 2, f"axis {axis} is out of bounds for array of dimension 2"
+    return axis == 1 or axis == -1
+
+
+def each_line(
+    x: Array[f64, 2], axis: int, change: Callable[[Array[f64, 1]], Array[f64, 1]]
+) -> Array[f64, 2]:
+    """What `change` gives for each signal of `x`, laid along the same axis. Every result has the
+    length of the first. A signal is copied before it is handed over, so columns cost no more to
+    filter than rows but for the copy."""
+    rows = along_rows(axis)
+    count = x.shape[0] if rows else x.shape[1]
+    if count == 0:
+        # No signal to ask, so one of zeros says how long a result is.
+        size = len(change(Array.zeros(x.shape[1] if rows else x.shape[0])))
+        return Array.zeros((0, size)) if rows else Array.zeros((size, 0))
+    first = change(x[0, :].copy() if rows else x[:, 0].copy())
+    size = len(first)
+    result = Array.zeros((count, size)) if rows else Array.zeros((size, count))
+    for i in range(count):
+        if rows:
+            result[i, :] = first if i == 0 else change(x[i, :].copy())
+        else:
+            result[:, i] = first if i == 0 else change(x[:, i].copy())
+    return result

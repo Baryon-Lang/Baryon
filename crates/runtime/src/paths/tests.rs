@@ -217,11 +217,11 @@ fn gives_the_size_of_a_file() {
     let (empty, full) = (join(&directory, "empty"), join(&directory, "full"));
     fs::write(&empty, "").unwrap();
     fs::write(&full, "énergie\n").unwrap();
-    assert_eq!(file_size(&empty).unwrap(), 0);
-    assert_eq!(file_size(&full).unwrap(), 9);
-    assert!(file_size(&directory).is_ok());
+    assert_eq!(file_fact(&empty, 0).unwrap(), 0);
+    assert_eq!(file_fact(&full, 0).unwrap(), 9);
+    assert!(file_fact(&directory, 0).is_ok());
     let none = join(&directory, "none");
-    let failure = file_size(&none).unwrap_err();
+    let failure = file_fact(&none, 0).unwrap_err();
     assert_eq!(
         (failure.kind, failure.errno, failure.filename.as_str()),
         (ErrorKind::FileNotFound, 2, none.as_str())
@@ -308,6 +308,25 @@ fn gives_the_current_directory() {
     assert_eq!(current_directory().unwrap(), expected.to_str().unwrap());
 }
 
+/// A private folder is its owner's alone, and is never one that was there, by a link either.
+#[test]
+fn a_private_folder_is_new_and_closed_to_others() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let scratch = std::env::temp_dir().join(format!("baryon-private-{}", std::process::id()));
+    fs::create_dir_all(&scratch).unwrap();
+    let path = |name: &str| scratch.join(name).to_str().unwrap().to_owned();
+    copy("", &path("new"), COPY_PRIVATE_FOLDER).unwrap();
+    let made = fs::metadata(path("new")).unwrap();
+    assert_eq!(made.permissions().mode() & 0o777, 0o700);
+    symlink("nowhere", path("link")).unwrap();
+    for taken in ["new", "link"] {
+        let failure = copy("", &path(taken), COPY_PRIVATE_FOLDER).unwrap_err();
+        assert_eq!(failure.kind, ErrorKind::FileExists);
+    }
+    assert!(!scratch.join("nowhere").exists());
+    fs::remove_dir_all(&scratch).unwrap();
+}
+
 /// `copy` copies the bytes, permissions and times asked for, or a link itself, refuses a file onto
 /// itself without emptying it, and `remove_tree` leaves what a link inside names.
 #[test]
@@ -350,7 +369,15 @@ fn files_and_trees_are_copied_and_removed() {
     assert_eq!(refused.errno, 22);
     symlink(path("tree"), path("shortcut")).unwrap();
     assert!(remove_tree(&path("shortcut")).is_err());
-    assert!(remove_tree(&path("shortcut/")).is_err());
+    for name in [
+        "shortcut/",
+        "shortcut/.",
+        "shortcut/./",
+        "tree/.",
+        "tree/..",
+    ] {
+        assert!(remove_tree(&path(name)).is_err());
+    }
     assert!(scratch.join("tree/inner/all").exists());
     assert!(remove_tree(&path("run.sh")).is_err());
     assert!(remove_directory(&path("tree")).is_err());
@@ -383,4 +410,21 @@ fn a_move_replaces_a_link_and_stays_out_of_itself() {
     }
     copy(&path("tree"), &path("tree2"), COPY_MOVING).unwrap();
     fs::remove_dir_all(&scratch).unwrap();
+}
+
+/// The times of a file count nanoseconds since 1970, and only the link itself is a link.
+#[test]
+fn gives_the_times_of_a_file_and_whether_it_is_a_link() {
+    let directory = scratch("facts");
+    let (file, link) = (join(&directory, "file"), join(&directory, "link"));
+    fs::write(&file, "x").unwrap();
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    for what in 1..=3 {
+        // 2026-01-01 00:00:00 UTC.
+        assert!(file_fact(&file, what).unwrap() > 1_767_225_600_000_000_000);
+    }
+    assert_eq!(file_fact(&file, 1).unwrap(), file_fact(&link, 1).unwrap());
+    assert_eq!(file_fact(&file, 4).unwrap(), 0);
+    assert_eq!(file_fact(&link, 4).unwrap(), 1);
+    fs::remove_dir_all(&directory).unwrap();
 }

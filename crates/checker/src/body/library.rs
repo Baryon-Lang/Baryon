@@ -151,7 +151,11 @@ impl<'db> Body<'db> {
             Callee::Function(item),
             arguments,
         );
-        debug_assert!(self.typed.calls.contains_key(&Key(node)));
+        // A call with a wrong number of arguments was reported, and none is recorded.
+        debug_assert!(
+            self.typed.calls.contains_key(&Key(node))
+                || matches!(ty.kind(self.db), TypeKind::Unknown)
+        );
         ty
     }
 }

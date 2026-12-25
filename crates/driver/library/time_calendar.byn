@@ -1,0 +1,144 @@
+"""Internal file of the `time` module (decision 0062): the date and the time of day of a moment, and
+their text. The calendar and the letters of `strftime` are the `datetime` module's.
+"""
+
+import math
+import time as _time
+from datetime_calendar import DAY_SECONDS, EPOCH, Fields, SECOND, after, clock_seconds
+from datetime_calendar import days_before_month, to_ordinal
+from datetime_clock import check_timestamp, epoch, instant
+from datetime_writing import strftime as written
+
+
+class struct_time(Struct, Copy):
+    """A date and a time of day, with Python's names for its parts. Python's is also a tuple and has
+    `tm_isdst` and `tm_zone`; this one has names alone and neither of those."""
+
+    tm_year: int
+    tm_mon: int  # 1 to 12
+    tm_mday: int  # 1 to 31
+    tm_hour: int
+    tm_min: int
+    tm_sec: int
+    tm_wday: int  # 0 for Monday to 6 for Sunday
+    tm_yday: int  # 1 to 366
+    tm_gmtoff: int  # how many seconds the clock is ahead of UTC
+
+
+def _parts(seconds: int, ahead: int) -> struct_time:
+    """What a clock `ahead` seconds ahead of UTC shows `seconds` after 1970 began in UTC."""
+    shown = after(epoch(0), 0, 0, seconds + ahead)
+    weekday = (to_ordinal(shown.year, shown.month, shown.day) + 6) % 7
+    of_year = days_before_month(shown.year, shown.month) + shown.day
+    return struct_time(
+        shown.year,
+        shown.month,
+        shown.day,
+        shown.hour,
+        shown.minute,
+        shown.second,
+        weekday,
+        of_year,
+        ahead,
+    )
+
+
+def _fields(t: struct_time) -> Fields:
+    """The date and time of `t` as the `datetime` module holds them, with whole minutes from UTC,
+    as C's `%z` writes them. Clocks before about 1900 were seconds off as well."""
+    ahead = t.tm_gmtoff
+    minutes = abs(ahead) // 60
+    return Fields(
+        t.tm_year,
+        t.tm_mon,
+        t.tm_mday,
+        t.tm_hour,
+        t.tm_min,
+        t.tm_sec,
+        0,
+        (minutes if ahead >= 0 else -minutes) * 60 * SECOND,
+        True,
+    )
+
+
+def gmtime() -> struct_time:
+    """The date and time now in UTC."""
+    return _parts(math.floor(_time.time()), 0)
+
+
+def gmtime(secs: f64) -> Raises[struct_time, ValueError]:
+    """The date and time in UTC `secs` seconds after 1970 began, a part of a second dropped. Raises
+    `ValueError` outside the years 1 to 9999."""
+    check_timestamp(secs)
+    return _parts(math.floor(secs), 0)
+
+
+def gmtime(secs: int) -> Raises[struct_time, ValueError]:
+    """The date and time in UTC a whole number of seconds after 1970 began."""
+    return gmtime(f64(secs))
+
+
+def localtime() -> struct_time:
+    """The date and time now on the computer's own clock."""
+    seconds = math.floor(_time.time())
+    return _parts(seconds, _time._local_offset(seconds))
+
+
+def localtime(secs: f64) -> Raises[struct_time, ValueError]:
+    """What the computer's own clock shows `secs` seconds after 1970 began in UTC, a part of a second
+    dropped. Raises `ValueError` outside the years 1 to 9999."""
+    check_timestamp(secs)
+    seconds = math.floor(secs)
+    return _parts(seconds, _time._local_offset(seconds))
+
+
+def localtime(secs: int) -> Raises[struct_time, ValueError]:
+    """What the computer's own clock shows a whole number of seconds after 1970 began in UTC."""
+    return localtime(f64(secs))
+
+
+def mktime(t: struct_time) -> f64:
+    """When the computer's own clock shows `t`, in seconds after 1970 began in UTC: `localtime`
+    undone."""
+    fields = _fields(t)
+    seconds = clock_seconds(fields) - EPOCH * DAY_SECONDS - t.tm_gmtoff
+    # A time that the clock shows twice, as it is put back, is the one `localtime` gave.
+    if _time._local_offset(seconds) == t.tm_gmtoff:
+        return f64(seconds)
+    return f64(instant(fields, 0))
+
+
+def strftime(format: str) -> str:
+    """The date and time now on the computer's own clock, written as `format` says."""
+    return written(_fields(localtime()), format)
+
+
+def strftime(format: str, t: struct_time) -> str:
+    """`t` written as `format` says, with the letters `datetime.strftime` takes after `%`."""
+    return written(_fields(t), format)
+
+
+def asctime() -> str:
+    """The date and time now on the computer's own clock, as `Thu Dec 24 05:06:07 2026`."""
+    return asctime(localtime())
+
+
+def asctime(t: struct_time) -> str:
+    """`t` as `Thu Dec 24 05:06:07 2026`."""
+    return written(_fields(t), "%c")
+
+
+def ctime() -> str:
+    """The date and time now on the computer's own clock, as `Thu Dec 24 05:06:07 2026`."""
+    return asctime(localtime())
+
+
+def ctime(secs: f64) -> Raises[str, ValueError]:
+    """`localtime(secs)` as `Thu Dec 24 05:06:07 2026`. Raises `ValueError` outside the years 1 to
+    9999."""
+    return asctime(localtime(secs))
+
+
+def ctime(secs: int) -> Raises[str, ValueError]:
+    """`localtime(secs)` as `Thu Dec 24 05:06:07 2026`."""
+    return asctime(localtime(f64(secs)))

@@ -1,0 +1,46 @@
+"""The sizes that make no pill raise Photutils' messages, `errors.txt`, in the order of `errors` in
+`record.py`."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from photutils.aperture import PillAnnulus, PillAperture, SkyPillAnnulus, SkyPillAperture
+
+
+def _pill(length: f64, width: f64) -> None:
+    """Prints what making a pill of these sizes raises."""
+    try:
+        PillAperture((1.0, 2.0), length, width)
+    except ValueError as problem:
+        print(problem)
+
+
+def _ring(length_in: f64, length_out: f64, width_in: f64) -> None:
+    """The same of an annulus."""
+    try:
+        PillAnnulus((1.0, 2.0), length_in, length_out, width_in)
+    except ValueError as problem:
+        print(problem)
+
+
+def _sky_ring(place: SkyCoord, length_in: f64, length_out: f64, width_in: f64) -> None:
+    """The same of an annulus on the sky, sizes in arcseconds."""
+    try:
+        SkyPillAnnulus(place, length_in * u.arcsec, length_out * u.arcsec, width_in * u.arcsec)
+    except ValueError as problem:
+        print(problem)
+
+
+def main() -> Raises[None, ValueError]:
+    """Makes each in turn."""
+    _pill(3.0, 4.0)
+    _pill(0.0, 4.0)
+    _pill(3.0, -1.0)
+    _ring(5.0, 5.0, 2.0)
+    _ring(5.0, 8.0, 6.0)
+    place = SkyCoord(ra=10.0 * u.deg, dec=20.0 * u.deg)
+    try:
+        SkyPillAperture(place, 3.0 * u.arcsec, 4.0 * u.arcsec)
+    except ValueError as problem:
+        print(problem)
+    _sky_ring(place, 5.0, 4.0, 2.0)
+    _sky_ring(place, 5.0, 8.0, 6.0)

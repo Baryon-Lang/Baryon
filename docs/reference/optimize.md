@@ -9,7 +9,9 @@ both (roadmap 3.20.7) are here. `minimize` by BFGS, conjugate gradients and Newt
 systems of equations and `linear_sum_assignment` are on
 [Gradients, equations and assignment](optimize-methods.md), `linprog` and `milp` on
 [Linear programs](optimize-programs.md), and `differential_evolution` and its like on
-[Searches of a whole box](optimize-global.md).
+[Searches of a whole box](optimize-global.md). `toms748`, `fixed_point`, `approx_fprime`,
+`check_grad` and `isotonic_regression` are on
+[TOMS 748, fixed points, slopes by differences and rising fits](optimize-tools.md).
 
 | Name | Method | SciPy |
 | --- | --- | --- |

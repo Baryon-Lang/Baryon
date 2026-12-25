@@ -352,8 +352,10 @@ impl<'db> Body<'db> {
             }
             return Some(reduced);
         }
-        if ColumnClass::of(self.db, read.element) == Some(ColumnClass::Time) {
-            return self.time_reduction(column, read, how);
+        if let Some(class) = ColumnClass::of(self.db, read.element)
+            && class != ColumnClass::SkyCoord
+        {
+            return self.time_reduction((column, class), read, how);
         }
         if !self.orderable(column, read, "reduce") {
             return None;
@@ -432,10 +434,16 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The element type of the column that reducing `read`, a column of times, the way `how`
-    /// names gives: `i64` for `count`, and a time for `first`, `last`, `min` and `max`, the
-    /// earliest and the latest. The rest are reported at `node`, where the column is named.
-    fn time_reduction(&mut self, node: NodeId, read: &Column<'db>, how: &str) -> Option<Type<'db>> {
+    /// The element type of the column that reducing `read`, a column of times, of dates or of
+    /// spans, as `class` says, the way `how` names gives: `i64` for `count`, and one of its
+    /// elements for `first`, `last`, `min` and `max`, the earliest and the latest. The rest are
+    /// reported at `node`, where the column is named.
+    fn time_reduction(
+        &mut self,
+        (node, class): (NodeId, ColumnClass),
+        read: &Column<'db>,
+        how: &str,
+    ) -> Option<Type<'db>> {
         match how {
             "count" => Some(Type::new(
                 self.db,
@@ -444,14 +452,24 @@ impl<'db> Body<'db> {
             "first" | "last" | "min" | "max" => Some(read.element),
             _ => {
                 let message = format!(
-                    "`agg` cannot reduce `{}`, a column of times, with `{how}`",
-                    read.name
+                    "`agg` cannot reduce `{}`, a column of {}, with `{how}`",
+                    read.name,
+                    class.values()
                 );
-                let hint = "a column of times has `count`, `size`, `first`, `last`, `min` and \
-                            `max`; for the rest make a column of numbers from the times, \
-                            `df.assign(day=df.when.mjd)`";
-                self.lowerer
-                    .error(node, &message, "a column of times", Some(hint));
+                let label = format!("a column of {}", class.values());
+                let hint = match class {
+                    ColumnClass::Time => {
+                        "a column of times has `count`, `size`, `first`, `last`, `min` and \
+                         `max`; for the rest make a column of numbers from the times, \
+                         `df.assign(day=df.when.mjd)`"
+                    }
+                    _ => {
+                        "it has `count`, `size`, `first`, `last`, `min` and `max`; for the rest \
+                         use a column of numbers, such as `df.assign(hours=df.gap / \
+                         timedelta(hours=1))`"
+                    }
+                };
+                self.lowerer.error(node, &message, &label, Some(hint));
                 None
             }
         }
@@ -468,8 +486,8 @@ impl<'db> Body<'db> {
         let (label, hint) = match element.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(_)) => ("complex numbers", None),
             _ => match ColumnClass::of(self.db, element) {
-                Some(class) => (class.values(), Some(class.as_numbers())),
-                None => return true,
+                Some(class) if !class.is_plain() => (class.values(), Some(class.as_numbers())),
+                _ => return true,
             },
         };
         let message = format!(

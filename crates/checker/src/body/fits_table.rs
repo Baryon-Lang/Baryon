@@ -6,7 +6,7 @@
 //! context: `stars: DataFrame[Star] = fits.getdata("hip.fits", 1)`. Each field is read from
 //! the table's column of its name, and the field's type says what that column may hold. The
 //! call can fail with `OSError`, when the file cannot be read or is not FITS, and with
-//! `ValueError`, when the HDU is not a binary table, lacks a column, or holds something a
+//! `ValueError`, when the HDU is not a table, lacks a column, or holds something a
 //! column's type does not read.
 //!
 //! `fits.writeto(filename, frame, overwrite=False)` writes a frame as a binary table (roadmap
@@ -34,7 +34,7 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         };
         for column in columns {
-            if !self.is_csv_element(column.element) {
+            if !self.is_plain_element(column.element) {
                 let message = format!(
                     "`fits.getdata` cannot read the column `{}` of type `{}` from a table",
                     column.name,
@@ -100,7 +100,7 @@ impl<'db> Body<'db> {
             return false;
         };
         for column in columns {
-            if !self.is_csv_element(column.element) {
+            if !self.is_plain_element(column.element) {
                 let message = format!(
                     "`{callee}` cannot write the column `{}` of type `{}` to a table",
                     column.name,

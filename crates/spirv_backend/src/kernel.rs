@@ -101,15 +101,25 @@ pub fn kernel<'a, 'db>(
     let reduced = &body.locals[2 + count..=parameters];
     let mut reductions = Vec::with_capacity(reduced.len());
     for (&operator, local) in parallel.reductions.iter().zip(reduced) {
-        let number = writer.number(local.ty)?;
-        let held = writer.scalar(number);
-        let shared = writer.module.array(held, u64::from(BLOCK));
-        let shared = writer.module.global(Storage::Workgroup, shared);
-        reductions.push(Reduced {
-            operator,
-            number,
-            shared,
-        });
+        let (number, count) = match writer.complex_bits(local.ty) {
+            Some(bits) if operator == ReductionOperator::Add => (Number::Float(bits), 2),
+            Some(_) => {
+                return Err(Unsupported::new(
+                    "a reduction with `*=` on a complex number",
+                ));
+            }
+            None => (writer.number(local.ty)?, 1),
+        };
+        for _ in 0..count {
+            let held = writer.scalar(number);
+            let shared = writer.module.array(held, u64::from(BLOCK));
+            let shared = writer.module.global(Storage::Workgroup, shared);
+            reductions.push(Reduced {
+                operator,
+                number,
+                shared,
+            });
+        }
     }
     let (arguments, size) = lay_out(&writer, &body.locals[2..2 + count], reductions.len())?;
     writer.tables.start = size;
@@ -365,25 +375,15 @@ impl<'db> Function<'_, '_, 'db> {
                 value
             });
         }
-        let mut contributions = Vec::with_capacity(reductions.len());
-        for reduced in reductions {
-            let held = self.kernel.scalar(reduced.number);
-            let identity = self.identity(reduced.operator, reduced.number)?;
-            let variable = self.filled(held, identity);
-            contributions.push((variable, held));
-            operands.push(variable);
-        }
+        let reduced = &body.locals[2 + offsets.len()..=body.parameter_count as usize];
+        let copies = self.own_copies(reduced, reductions)?;
+        operands.extend(copies.iter().map(|copy| copy.variable));
         self.emit(Opcode::FunctionCall, written.returns, &operands);
-        for (&reduced, (variable, held)) in reductions.iter().zip(contributions) {
-            let value = self.emit(Opcode::Load, held, &[variable]);
-            let shared = self.shared(reduced, local);
-            self.code.act(Opcode::Store, &[shared.word(), value.word()]);
-        }
-        Ok(())
+        self.share_copies(copies, local)
     }
 
     /// A new variable of type `held` that holds `value`.
-    fn filled(&mut self, held: Id, value: Id) -> Id {
+    pub(crate) fn filled(&mut self, held: Id, value: Id) -> Id {
         let variable = self.code.variable(&mut self.kernel.module, held);
         self.code
             .act(Opcode::Store, &[variable.word(), value.word()]);

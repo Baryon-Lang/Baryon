@@ -440,6 +440,9 @@ def beta_inverse(a: f64, b: f64, lower: f64, upper: f64, start: f64 = nan) -> f6
             odds = x / (1.0 - x)
             size = a + 1.0 + (b + 1.0) * odds * odds + (bend * x) * (bend * x)
             step, last = halley_step(log(value / target) / slope, bend, size, x)
+            if last and x - step == x and not isinf(slope):
+                # The step is too small to move `x`, which has just become a bound (3.18.53).
+                return x
             if x - step > low and x - step < high:
                 following = x - step
                 if last:

@@ -98,6 +98,9 @@ impl<'db> Builder<'db> {
         let function = self.tree.child(node, Role::Function)?;
         let method = self.tree.child(function, Role::Attribute)?;
         let method = self.text_of(method);
+        if let Some(reductions) = self.column_reductions(node) {
+            return Some(reductions);
+        }
         if method != "agg" {
             let how = numbered(method)?;
             let read = made.iter().map(|new| (node, new.name.clone(), how));
@@ -384,6 +387,9 @@ impl<'db> Builder<'db> {
             TypeKind::Primitive(Primitive::Float(_)) => (self.float_type(), "float_codes"),
             TypeKind::Primitive(Primitive::Bool | Primitive::Integer(_)) => {
                 return Some(self.converted(values, element, self.int_type(), node));
+            }
+            _ if let Some(dated) = self.dated(element) => {
+                return self.dated_ranks(values, dated, node);
             }
             _ => {
                 self.unsupported(node, "a key of this type");

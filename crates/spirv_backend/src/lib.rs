@@ -25,7 +25,7 @@
 //! | --- | --- |
 //! | 0 | The number of iterations |
 //! | 8 | The device address of the failure record |
-//! | 16 | One device address per reduction, where its results go |
+//! | 16 | One device address per number reduced, where its results go; a complex number is two |
 //! | [`Kernel::arguments`] | Each argument of the loop, laid out as `types::layout` says |
 //! | The end | [`Kernel::tables`], the constants the kernel looks up |
 //!
@@ -39,7 +39,8 @@
 //! (decision 0093): neighbours first, then neighbouring pairs, and so on. `main` combines each
 //! block of 256 iterations and stores one result per block. `combine` does the same to 256
 //! results, `stride` blocks apart; the host dispatches it with strides 1, 256, 65536 and so on
-//! until one result is left, and combines that with the variable's value before the loop.
+//! until one result is left, and combines that with the variable's value before the loop. The sum
+//! of complex numbers is two sums, of the real parts and of the imaginary parts.
 //!
 //! # Failed checks
 //!

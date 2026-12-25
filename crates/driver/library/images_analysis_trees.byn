@@ -1,0 +1,124 @@
+"""Pictures parted by a graph of their pixels for the `images.analysis` module (roadmap 4.8.68):
+scikit-image 0.26.0's `felzenszwalb` (Felzenszwalb and Huttenlocher, "Efficient graph-based image
+segmentation", International Journal of Computer Vision 59, 2004).
+
+Internal to the standard library: `images.analysis` re-exports the public name. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, sqrt
+
+from images_analysis_levels import check_room, checked_pixels, img_as_float
+from ndimage_gaussian import gaussian_filter
+
+
+def _root(parent: InOut[Array[int, 1]], pixel: int) -> int:
+    """The first pixel of the patch `pixel` is in, with the way there shortened."""
+    at = pixel
+    while parent[at] != at:
+        parent[at] = parent[parent[at]]
+        at = parent[at]
+    return at
+
+
+def _steps(image: Array[f64, 3]) -> tuple[Array[f64, 1], Array[int, 1], Array[int, 1]]:
+    """How far apart in colour each two pixels are that touch, and the places of both: first those
+    beside each other, then those above each other, then the two diagonals."""
+    rows, columns, channels = image.shape
+    count = rows * (columns - 1) + (rows - 1) * columns + 2 * (rows - 1) * (columns - 1)
+    costs: Array[f64, 1] = Array.zeros(count)
+    ones: Array[int, 1] = Array.zeros(count, dtype=int)
+    others: Array[int, 1] = Array.zeros(count, dtype=int)
+    at = 0
+    for down, along in [(0, 1), (1, 0), (1, 1), (1, -1)]:
+        for i in range(rows - down):
+            for j in range(max(0, -along), min(columns, columns - along)):
+                total = 0.0
+                for k in range(channels):
+                    apart = image[i + down, j + along, k] - image[i, j, k]
+                    total += apart * apart
+                costs[at] = sqrt(total)
+                ones[at] = i * columns + j
+                others[at] = (i + down) * columns + j + along
+                at += 1
+    return costs, ones, others
+
+
+def felzenszwalb(
+    image: Array[f64, 3], scale: f64 = 1.0, sigma: f64 = 0.8, min_size: int = 20,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """A colour picture parted into patches of like colour, as labels from 0 up. Two patches become
+    one where the colours differ no more between them than within each; a larger `scale` lets them
+    differ more, and so gives fewer and larger patches. The picture is blurred by `sigma` first,
+    and patches of fewer than `min_size` pixels join a neighbour at the end.
+
+    Unlike in the labels of `label`, 0 is a patch and not the ground. Raises `ValueError` for a
+    picture without a pixel, and for a `scale` or `sigma` that is below 0 or not finite.
+    Cost: a sort of four numbers for each pixel, on one core."""
+    rows, columns, channels = image.shape
+    checked_pixels(rows, columns * channels)
+    if not (scale >= 0.0 and scale < inf and sigma >= 0.0 and sigma < inf):
+        raise ValueError(f"scale and sigma must be 0 or more and finite, not {scale} and {sigma}")
+    check_room(16, rows * columns, "the steps between the pixels")
+    smooth = image.copy()
+    for k in range(channels):
+        smooth[:, :, k] = gaussian_filter(image[:, :, k].copy(), sigma, mode="reflect")
+    costs, ones, others = _steps(smooth)
+    order = costs.argsort()
+    parent: Array[int, 1] = Array.arange(rows * columns)
+    size: Array[int, 1] = Array.ones(rows * columns, dtype=int)
+    within: Array[f64, 1] = Array.zeros(rows * columns)
+    slack = scale / 255.0
+    for small in [False, True]:  # the second pass joins the patches that stayed too small
+        for k in range(len(order)):
+            step = order[k]
+            first, second = _root(parent, ones[step]), _root(parent, others[step])
+            if first == second:
+                continue
+            if small:
+                joins = size[first] < min_size or size[second] < min_size
+            else:
+                least = min(
+                    within[first] + slack / f64(size[first]),
+                    within[second] + slack / f64(size[second]),
+                )
+                joins = costs[step] < least
+            if joins:
+                kept, gone = min(first, second), max(first, second)
+                parent[gone] = kept
+                size[kept] += size[gone]
+                within[kept] = costs[step]
+    result: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    names: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
+    found = 0
+    for place in range(rows * columns):
+        root = _root(parent, place)
+        if root == place:  # the first pixel of a patch comes before all the others
+            names[place] = found
+            found += 1
+        result[place // columns, place % columns] = names[root]
+    return result
+
+
+def felzenszwalb(
+    image: Array[u8, 3], scale: f64 = 1.0, sigma: f64 = 0.8, min_size: int = 20,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """The same for a colour picture of bytes, as brightness from 0 to 1."""
+    return felzenszwalb(img_as_float(image), scale, sigma, min_size)
+
+
+def felzenszwalb(
+    image: Array[f64, 2], scale: f64 = 1.0, sigma: f64 = 0.8, min_size: int = 20,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """The same for a grey picture."""
+    deep: Array[f64, 3] = Array.zeros((image.shape[0], image.shape[1], 1))
+    deep[:, :, 0] = image
+    return felzenszwalb(deep, scale, sigma, min_size)
+
+
+def felzenszwalb(
+    image: Array[u8, 2], scale: f64 = 1.0, sigma: f64 = 0.8, min_size: int = 20,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """The same for a grey picture of bytes, as brightness from 0 to 1."""
+    return felzenszwalb(img_as_float(image), scale, sigma, min_size)

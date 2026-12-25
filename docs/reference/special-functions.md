@@ -102,7 +102,7 @@ outside it.
 | `ellipkinc`, `ellipeinc` | 8 ULP | 4 ULP | 4 ULP |
 | `elliprc`, `elliprd`, `elliprf`, `elliprg` | 8 ULP | 4 ULP | 7 ULP |
 | `elliprj` | 8 ULP | 6 ULP | 116 ULP where `p` is far below the other arguments |
-| `ellipj` | 128 ULP, of the larger of the value and 1 for sn, cn and dn | 96 ULP of the amplitude at m = 1 − 4e-11 | 13 billion ULP of sn at the same arguments |
+| `ellipj` | 16 ULP, of the larger of the value and 1 for sn, cn and dn | 10 ULP of the amplitude at m = 1 − 6e-13 | 13 billion ULP of sn at m = 1 − 4e-11 |
 | `jv`, `yv`, `jvp`, `yvp`, `spherical_jn`, `spherical_yn` | 256 ULP, of the modulus √(J² + Y²) past the turning point x = \|v\| | 106 ULP at `yv(214.4, 22.6)` | 4,723 ULP at `jv(57.7, 845.8)` |
 | `iv`, `ive`, `kv`, `kve`, `ivp`, `kvp`, `spherical_in`, `spherical_kn` | 256 ULP | 96 ULP at `kv(234.1, 60.6)` | 442 ULP; NaN for `ive` and `kve` from about 1e10 |
 | `airy`, `airye` | 64 ULP, of the envelope √(Ai² + Bi²) or √(Ai′² + Bi′²) below 0 | 36 ULP at x = −11.9 | 394,000 ULP at `airy(-8408.2)`; NaN from x = 103.9 for Bi and past about 1e8 for all |
@@ -222,7 +222,8 @@ for those working on the library. A panic inside a function names the file it is
 | `special_spheroidal_radial` | `pro_rad1`, `pro_rad2`, `obl_rad1`, `obl_rad2` and their `_cv` forms |
 | `special_legendre` | `eval_legendre`, `lpmv` and `sph_harm_y` |
 | `special_orthogonal` | `eval_chebyt`, `eval_chebyu`, `eval_hermite`, `eval_hermitenorm`, `eval_laguerre`, `eval_genlaguerre`, `eval_jacobi` and `eval_gegenbauer` |
-| `special_carlson` | `elliprc`, `elliprd`, `elliprf`, `elliprg` and `elliprj`, and `carlson_rf`, `carlson_rd` and `carlson_rg`, the same integrals without the checks of their arguments |
+| `special_carlson` | `elliprc`, `elliprd`, `elliprf` and `elliprg`, and `carlson_rc`, `carlson_rf`, `carlson_rd` and `carlson_rg`, the same integrals without the checks of their arguments |
+| `special_carlson_third` | `elliprj` |
 | `special_elliptic` | `ellipk`, `ellipkm1`, `ellipe`, `ellipkinc`, `ellipeinc` and `ellipj` |
 | `special_quadrature` | `roots_legendre`, `roots_chebyt`, `roots_chebyu`, `roots_hermite`, `roots_hermitenorm`, `roots_laguerre`, `roots_genlaguerre`, `roots_jacobi` and `roots_gegenbauer` |
 

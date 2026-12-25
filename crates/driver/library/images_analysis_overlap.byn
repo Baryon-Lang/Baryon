@@ -1,0 +1,165 @@
+"""How far two stains or two masks lie in the same places, for the `images.analysis` module (roadmap
+4.8.73): scikit-image 0.26.0's `pearson_corr_coeff`, `manders_coloc_coeff`, `manders_overlap_coeff`,
+`intersection_coeff` and `hausdorff_distance`.
+
+Biologists colour two proteins and ask whether they sit together. The first three of these compare
+how bright the two colours are, and the others compare masks of where they are.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, nan, sqrt
+
+from images_analysis_levels import checked_pixels
+from ndimage_distance import distance_transform_edt
+from stats_correlation import pearsonr
+
+
+def _same_shape(first: tuple[int, int], second: tuple[int, int]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for two shapes that differ, with scikit-image's message, or without a
+    pixel."""
+    if first[0] != second[0] or first[1] != second[1]:
+        raise ValueError("Input images must have the same dimensions.")
+    checked_pixels(first[0], first[1])
+
+
+def _chosen(
+    image: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The pixels of a picture where `mask` is True, or all of them, row by row. Raises `ValueError`
+    for a mask of another shape or without a True pixel."""
+    rows, columns = image.shape
+    if mask is None:
+        every: Array[f64, 1] = Array.zeros(rows * columns)
+        for i in range(rows):
+            for j in range(columns):
+                every[i * columns + j] = image[i, j]
+        return every
+    _same_shape(image.shape, mask.shape)
+    result: Array[f64, 1] = Array.zeros(mask.sum())
+    if len(result) == 0:
+        raise ValueError("the mask has no pixels")
+    k = 0
+    for i in range(rows):
+        for j in range(columns):
+            if mask[i, j]:
+                result[k] = image[i, j]
+                k += 1
+    return result
+
+
+def pearson_corr_coeff(
+    image0: Array[f64, 2], image1: Array[f64, 2], mask: Array[bool, 2] | None = None,
+) -> Raises[tuple[f64, f64], ValueError]:
+    """Pearson's correlation of two grey pictures pixel by pixel, 1 where both rise and fall
+    together, 0 for no relation and -1 for opposites, and its p-value: how likely as much is by
+    chance, were all pixels independent. With a `mask` only its True pixels count. Both are NaN for
+    an even picture. Raises `ValueError` for shapes that differ and fewer than two pixels."""
+    _same_shape(image0.shape, image1.shape)
+    first = _chosen(image0, mask)
+    if len(first) < 2:
+        raise ValueError("the correlation needs at least 2 pixels")
+    found = pearsonr(first, _chosen(image1, mask))
+    return found.statistic, found.pvalue
+
+
+def pearson_corr_coeff(
+    image0: Array[u8, 2], image1: Array[u8, 2], mask: Array[bool, 2] | None = None,
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The same for two pictures of bytes."""
+    return pearson_corr_coeff(image0.astype(f64), image1.astype(f64), mask)
+
+
+def manders_coloc_coeff(
+    image0: Array[f64, 2], image1_mask: Array[bool, 2], mask: Array[bool, 2] | None = None,
+) -> Raises[f64, ValueError]:
+    """The share of the light of `image0` that falls where `image1_mask` is True, from 0 to 1: how
+    much of one stain lies where the other is. 0 for a picture without light. With a `mask` only its
+    True pixels count. Raises `ValueError` for shapes that differ and a level below 0."""
+    _same_shape(image0.shape, image1_mask.shape)
+    light = _chosen(image0, mask)
+    if light.min() < 0.0:
+        raise ValueError("image contains negative values")
+    total = light.sum()
+    if total == 0.0:
+        return 0.0
+    return (light * _chosen(image1_mask.astype(f64), mask)).sum() / total
+
+
+def manders_coloc_coeff(
+    image0: Array[u8, 2], image1_mask: Array[bool, 2], mask: Array[bool, 2] | None = None,
+) -> Raises[f64, ValueError]:
+    """The same for a picture of bytes."""
+    return manders_coloc_coeff(image0.astype(f64), image1_mask, mask)
+
+
+def manders_overlap_coeff(
+    image0: Array[f64, 2], image1: Array[f64, 2], mask: Array[bool, 2] | None = None,
+) -> Raises[f64, ValueError]:
+    """How well the light of two pictures overlaps, from 0 for none to 1 for one picture that is the
+    other made brighter or darker. NaN if one has no light. With a `mask` only its True pixels
+    count. Raises `ValueError` for shapes that differ and a level below 0."""
+    _same_shape(image0.shape, image1.shape)
+    first = _chosen(image0, mask)
+    second = _chosen(image1, mask)
+    if first.min() < 0.0:
+        raise ValueError("image0 contains negative values")
+    if second.min() < 0.0:
+        raise ValueError("image1 contains negative values")
+    size = sqrt((first * first).sum() * (second * second).sum())
+    return (first * second).sum() / size if size != 0.0 else nan
+
+
+def manders_overlap_coeff(
+    image0: Array[u8, 2], image1: Array[u8, 2], mask: Array[bool, 2] | None = None,
+) -> Raises[f64, ValueError]:
+    """The same for two pictures of bytes."""
+    return manders_overlap_coeff(image0.astype(f64), image1.astype(f64), mask)
+
+
+def intersection_coeff(
+    image0_mask: Array[bool, 2], image1_mask: Array[bool, 2], mask: Array[bool, 2] | None = None,
+) -> Raises[f64, ValueError]:
+    """The share of the pixels of `image0_mask` that are in `image1_mask` too, from 0 to 1, and 0 if
+    it has none. With a `mask` only its True pixels count. Raises `ValueError` for shapes that
+    differ."""
+    _same_shape(image0_mask.shape, image1_mask.shape)
+    first = _chosen(image0_mask.astype(f64), mask)
+    if first.sum() == 0.0:
+        return 0.0
+    return (first * _chosen(image1_mask.astype(f64), mask)).sum() / first.sum()
+
+
+def _reach(found: Array[bool, 2], wanted: Array[bool, 2]) -> Raises[tuple[f64, f64], ValueError]:
+    """How far the pixels of `found` are from the nearest one of `wanted`: the farthest of them, and
+    their mean."""
+    apart = distance_transform_edt(~wanted)
+    most = 0.0
+    total = 0.0
+    for i in range(found.shape[0]):
+        for j in range(found.shape[1]):
+            if found[i, j]:
+                most = max(most, apart[i, j])
+                total += apart[i, j]
+    return most, total / f64(found.sum())
+
+
+def hausdorff_distance(
+    image0: Array[bool, 2], image1: Array[bool, 2], method: str = "standard",
+) -> Raises[f64, ValueError]:
+    """How far apart two masks, such as an outline found and the true one, are at worst: the longest
+    way in pixels from a True pixel of either to the nearest one of the other. A `method` of
+    `"modified"` takes the mean way from each mask and then the longer of the two, which one stray
+    pixel changes little. 0 for two masks without a True pixel and infinity for one. Raises
+    `ValueError` for another `method` and shapes that differ. Cost: two distance transforms."""
+    if method != "standard" and method != "modified":
+        raise ValueError(f"unrecognized method {method}")
+    _same_shape(image0.shape, image1.shape)
+    first, second = image0.any(), image1.any()
+    if not first or not second:
+        return inf if first or second else 0.0
+    there, there_mean = _reach(image0, image1)
+    back, back_mean = _reach(image1, image0)
+    return max(there, back) if method == "standard" else max(there_mean, back_mean)

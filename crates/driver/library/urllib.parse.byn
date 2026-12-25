@@ -1,0 +1,171 @@
+"""The `urllib.parse` module: text written into a web address and read out of one, with Python's
+names and answers.
+
+`quote` writes the characters an address cannot hold as `%` and two digits for each of their bytes
+in UTF-8, and `unquote` turns them back. `urlencode` writes the query of an address, the part after
+its `?`, and `parse_qsl` and `parse_qs` read one.
+"""
+
+# The characters that always stand as they are.
+_PLAIN: Final[str] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-~"
+_DIGITS: Final[str] = "0123456789ABCDEF"
+
+
+def quote(string: str, safe: str = "/") -> str:
+    """`string` with every character written as `%` and two digits for each of its bytes, but the
+    letters and digits of ASCII, `_`, `.`, `-`, `~` and the characters of `safe`, for a part of a
+    web address. A `safe` character outside ASCII is written so too. One pass over `string`."""
+    pieces: list[str] = []
+    for letter in string:
+        if letter in _PLAIN or letter in safe and ord(letter) < 128:
+            pieces.append(letter.copy())
+            continue
+        for byte in letter.encode():
+            pieces.append(f"%{_DIGITS[int(byte) // 16]}{_DIGITS[int(byte) % 16]}")
+    return "".join(pieces)
+
+
+def quote_plus(string: str, safe: str = "") -> str:
+    """`quote` with a `+` for each space, as a form in a web page sends its fields."""
+    return "+".join([quote(part, safe) for part in string.split(" ")])
+
+
+def _digit(letter: str) -> int:
+    """The value of a digit in base 16, or -1 for any other character."""
+    return "0123456789abcdef".find(letter.lower()) if ord(letter) < 128 else -1
+
+
+def _sequence(first: int) -> tuple[int, int, int]:
+    """How many bytes follow the byte `first` in the UTF-8 of a character, and the smallest and the
+    largest that the next one can be; -1 for a byte that begins none."""
+    if first < 0x80:
+        return (0, 0, 0)
+    if 0xC2 <= first <= 0xDF:
+        return (1, 0x80, 0xBF)
+    if 0xE0 <= first <= 0xEF:
+        return (2, 0xA0 if first == 0xE0 else 0x80, 0x9F if first == 0xED else 0xBF)
+    if 0xF0 <= first <= 0xF4:
+        return (3, 0x90 if first == 0xF0 else 0x80, 0x8F if first == 0xF4 else 0xBF)
+    return (-1, 0, 0)
+
+
+def _decoded(data: list[int]) -> str:
+    """The text whose UTF-8 is `data`, with U+FFFD for each run of bytes that is none, as Python's
+    `errors="replace"` has it."""
+    pieces: list[str] = []
+    at = 0
+    while at < len(data):
+        first = data[at]
+        follow, low, high = _sequence(first)
+        at += 1
+        # Without the bits that say how many bytes there are.
+        number = first if follow <= 0 else first & (0x3F >> follow)
+        left = follow
+        while left > 0 and at < len(data) and low <= data[at] <= high:
+            number = number * 64 + (data[at] & 0x3F)
+            low, high = 0x80, 0xBF
+            left -= 1
+            at += 1
+        pieces.append(chr(number) if left == 0 else "\ufffd")
+    return "".join(pieces)
+
+
+def unquote(string: str) -> str:
+    """`string` with each `%` and two digits turned back into the byte they stand for, and those
+    bytes read as UTF-8. A `%` with anything else after it stays, and bytes that are no UTF-8 become
+    U+FFFD, `�`, as in Python. One pass over `string`."""
+    if "%" not in string:
+        return string.copy()
+    letters = list(string)
+    pieces: list[str] = []
+    data: list[int] = []
+    at = 0
+    while at < len(letters):
+        code = ord(letters[at])
+        if code >= 128:
+            # Only what stands between such characters is read as bytes.
+            pieces.append(_decoded(data))
+            data.clear()
+            pieces.append(letters[at].copy())
+        elif code == ord("%") and at + 2 < len(letters):
+            high, low = _digit(letters[at + 1]), _digit(letters[at + 2])
+            if high >= 0 and low >= 0:
+                data.append(high * 16 + low)
+                at += 2
+            else:
+                data.append(code)
+        else:
+            data.append(code)
+        at += 1
+    pieces.append(_decoded(data))
+    return "".join(pieces)
+
+
+def unquote_plus(string: str) -> str:
+    """`unquote` with a space for each `+`, as a form in a web page sends its fields."""
+    return unquote(string.replace("+", " "))
+
+
+def _query(names: list[str], values: list[str], safe: str) -> str:
+    """The fields `name=value` of `names` and their `values`, with `&` between them."""
+    return "&".join([
+        f"{quote_plus(name, safe)}={quote_plus(values[i], safe)}" for i, name in enumerate(names)
+    ])
+
+
+def urlencode(query: dict[str, str], *, safe: str = "") -> str:
+    """The query of a web address with a field for each entry of `query`, `name=value` with `&`
+    between them, each written as `quote_plus` does."""
+    return _query([name.copy() for name in query], [value.copy() for value in query.values()], safe)
+
+
+def urlencode(query: dict[str, int], *, safe: str = "") -> str:
+    """The same for whole numbers."""
+    return _query([name.copy() for name in query], [str(value) for value in query.values()], safe)
+
+
+def urlencode(query: dict[str, float], *, safe: str = "") -> str:
+    """The same for floats, each with the digits that `print` gives it."""
+    return _query([name.copy() for name in query], [str(value) for value in query.values()], safe)
+
+
+def urlencode(query: list[tuple[str, str]], *, safe: str = "") -> str:
+    """The same for a list of names and values, which can hold a name more than once."""
+    names = [field[0].copy() for field in query]
+    return _query(names, [field[1].copy() for field in query], safe)
+
+
+def parse_qsl(
+    qs: str, keep_blank_values: bool = False, strict_parsing: bool = False, *, separator: str = "&"
+) -> Raises[list[tuple[str, str]], ValueError]:
+    """The names and values of the query `qs`, in order. A field with no value is left out, unless
+    `keep_blank_values` is true.
+
+    Raises `ValueError` when `strict_parsing` is true and a field has no `=`. Panics for an empty
+    `separator`."""
+    assert separator != "", "Separator must be of type string or bytes."
+    fields: list[tuple[str, str]] = []
+    if qs == "":
+        return fields
+    for field in qs.split(separator):
+        if field == "" and not strict_parsing:
+            continue
+        name, equals, value = field.partition("=")
+        if equals == "" and strict_parsing:
+            raise ValueError(f"bad query field: {field!r}")
+        if value != "" or keep_blank_values:
+            fields.append((unquote_plus(name), unquote_plus(value)))
+    return fields
+
+
+def parse_qs(
+    qs: str, keep_blank_values: bool = False, strict_parsing: bool = False, *, separator: str = "&"
+) -> Raises[dict[str, list[str]], ValueError]:
+    """The values of each name in the query `qs`, a list for each since a name can come again.
+    `parse_qsl` says what the arguments do, and when it raises or panics."""
+    values: dict[str, list[str]] = {}
+    for name, value in parse_qsl(qs, keep_blank_values, strict_parsing, separator=separator):
+        if name not in values:
+            values[name.copy()] = []
+        values[name].append(value.copy())
+    return values

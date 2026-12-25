@@ -24,10 +24,15 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `sizes.byn` | The program that does the same and compares |
 | `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |
 | `arcs.txt` | 821 arcs, chords, slices of a pie and polygons and the CRC-32 of the picture Pillow 13.0.0 draws of each, by `record_arcs.py` |
+| `places.txt` | 411 calls of `Image.transform`, and the CRC-32 of the picture Pillow 13.0.0 makes by each, by `record_places.py` |
+| `rounded.txt` | 644 rectangles with round corners and the CRC-32 of the picture Pillow 13.0.0 draws of each, by `record_rounded.py` |
 | `colors.txt` | 158 colours written as text, and the samples Pillow gives each in 4 modes |
 | `shapes.byn` | The program that draws the shapes and colours and compares, and tries `offset` and the errors |
 | `arcs.byn` | The program that draws those of `arcs.txt` and compares, and tries each kind of colour and the errors |
+| `places.byn` | The program that makes the calls of `places.txt` and compares, and tries the other depths, a palette and the errors |
+| `rounded.byn` | The program that draws those of `rounded.txt` and compares, and tries each kind of colour and the errors |
 | `photo_jobs.byn` | The program that changes one channel with `levels` and `curves` in every kind of mode, selects by whole numbers and prints bounds |
+| `shortcuts.byn` | The program that compares the shorter ways of layers, pasting, brushes, `threshold` and `resample` with the general ones |
 | `animations.byn` | The program that writes animations and their samples, which [`../../build/images_gif.rs`](../../build/images_gif.rs) reads back |
 | `record.py` | The script that writes `modes.txt` |
 | `record_files.py` | The script that writes `turns.txt` and `pages.txt` |
@@ -43,6 +48,8 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `pillow_methods_deep.txt` | What it prints, worked out by hand |
 | `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
 | `record_arcs.py` | The script that writes `arcs.txt` |
+| `record_places.py` | The script that writes `places.txt` |
+| `record_rounded.py` | The script that writes `rounded.txt` |
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
 | `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |
 | `balance.byn` | The same for the colour adjustments that look at the whole picture |
@@ -134,6 +141,8 @@ python3 record_files.py
 python3 record_sizes.py
 python3 record_shapes.py
 python3 record_arcs.py
+python3 record_places.py
+python3 record_rounded.py
 python3 clean.py
 python3 noise.py
 python3 select.py

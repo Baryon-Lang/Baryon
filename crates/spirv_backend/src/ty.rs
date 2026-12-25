@@ -104,6 +104,7 @@ impl<'db> Writer<'_, 'db> {
                 Some(part) => record(vec![part, part]),
                 None => Err(self.no_type(ty)),
             },
+            TypeKind::Quantity { value, .. } => self.form(*value),
             TypeKind::Tuple(items) => record(items.clone()),
             TypeKind::Struct(nominal) => match (self.program.declared)(nominal) {
                 Declared::Struct(fields) => record(fields),

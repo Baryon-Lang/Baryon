@@ -15,9 +15,9 @@ argument carries no more digits than an `f64` holds, so no implementation can do
 A range is where the tests and the pre-release sweeps against mpmath found every value right, not
 a proof. The sweeps drew arguments at random over each range, a few hundred to a few thousand a
 function, and also tried the ends: ±∞, NaN, ±1e300, the subnormal numbers and the largest `int`.
-A build test, `crates/driver/tests/build/special_ranges.rs`, checks both ends of every range at
-the promised tolerance on every change, so a change that narrows one fails CI.
-Work to widen a range is planned on the roadmap, one row for each family below.
+A build test, `crates/driver/tests/build/special_ranges.rs` with its two neighbours, checks both
+ends of every range at the promised tolerance on every change, so a change that narrows one fails
+CI. Work to widen a range is planned on the roadmap, one row for each family below.
 
 The ranges hold for every argument whose value fits an `f64`. Where the true value is past the
 largest `f64`, about 1.8e308, the result is ±∞ with the value's sign, and where it is below the
@@ -32,9 +32,9 @@ Roadmap 3.18.22.
 | --- | --- | --- |
 | `gamma`, `rgamma`, `gammasgn`, `gammaln`, `loggamma`, `psi`, `digamma` | Any x, and any complex z for `loggamma` | |
 | `polygamma` | Order 0 to 3,000, any x | Not tested past order 3,000 |
-| `beta`, `betaln` | Any a and b, with these figures instead of the accuracy table's where the logarithms of Γ cancel, as in SciPy: at a negative argument that is not whole, `beta` to about 7,000 ULP (1.5e-12) below −178 and to about 2,500 ULP (3.3e-13) from −50 to −178 with the other argument above 100, and `betaln` to about 200 ULP of the larger of its value and 1 from −18 to −80 (SciPy keeps 3e-15 there; 160 ULP at `betaln(-55.37, 0.0922)`), 1,100 ULP below −80 and 2,500 ULP (3.8e-13) below −200; `beta` with an argument above 200, to about 300 ULP (4.3e-14) | |
-| `poch` | z and z + m from −170 to 170; z to 1e6 with z + m from 10 and \|m\| to 1e5; any whole m with whole z | Formed by logarithms, about 6,000 ULP (1.3e-12) off, as `poch(-292.01499637133645, -48.85050096168075)` |
-| `binom`, `comb` | n to ±2,000, whole or not, except a whole n below 0; k to ±1e15, next to a pole or not | At a whole n below 0, NaN, as SciPy gives, also where k is whole and the limit is finite, as `binom(-397.0, -569.0)`, 6.8e149 |
+| `beta`, `betaln` | Any a and b, whole or not, above 0 or below; `beta` with an argument above 200, to about 300 ULP (4.3e-14) instead of the accuracy table's figure where the logarithm is small. At a negative argument that is not whole, `beta` is off by up to 2e-13 where the value it is reflected to, B(1 − a, a + b) and the like, is below 1e-290, and `betaln` by up to 10 ULP where a and b nearly cancel. At a large negative argument SciPy loses digits: it is 7e-12 off at `beta(-5000.5, 5002.25)` | |
+| `poch` | Any z and m, tested for z from −1e6 to 1e16 | |
+| `binom`, `comb` | n to ±1e7, whole or not, except a whole n below 0; k to ±1e15, next to a pole or not, with n past ±2,000 tested for values from 1e-300 to 1e300 | At a whole n below 0, NaN, as SciPy gives, also where k is whole and the limit is finite, as `binom(-397.0, -569.0)`, 6.8e149 |
 | `factorial`, `perm` | n to 993 | |
 
 ## Error functions and everyday helpers
@@ -47,9 +47,9 @@ Roadmap 3.18.29.
 | `wofz` | The upper half plane, and below it down to Im z = −3 | Not tested further below the axis, where w grows as 2 exp(−z²) and each part overflows on its own, as SciPy's does |
 | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` | Any argument | |
 | `zeta`, `zetac` | Any x | |
-| Hurwitz `zeta(x, q)` | x above 1 to 60, q to 900 | NaN for x below 1, as SciPy gives, and for q below −1e6; not tested past x = 60, where a value near 1e-306 was 4e-10 off |
-| `exp1`, `expi`, `expn`, `shichi`, `sici`, `spence`, `fresnel` | The tests' ranges: `expn` to order 59 and x 150, `sici` to 6e9, `fresnel` at any x, `spence` to 9e9, the others to where the value overflows | Not tested further |
-| `lambertw` | Branches −3 to 40, \|z\| to 9e289 | Not tested further |
+| Hurwitz `zeta(x, q)` | x above 1 to 1e4, q to 1e300 | NaN for x below 1, as SciPy gives, and for q below −1e6; a value below 1e-290 up to 5e-10 off, as its terms are among the subnormal numbers |
+| `exp1`, `expi`, `expn`, `shichi`, `sici`, `spence`, `fresnel` | `expn` to order 1e5, x from 0.001 to 630; `sici` to 1e15; `spence` from 1e-300 to 1e300; `fresnel` at any x; the others from 1e-300 to where the value overflows | Not tested further |
+| `lambertw` | Branches −1,000 to 1,000, any z | Not tested on further branches |
 
 ## Bessel, Struve, Kelvin and Airy functions
 
@@ -124,8 +124,8 @@ Roadmap 3.18.28.
 | --- | --- | --- |
 | `ellipk`, `ellipe` | m below 1 | NaN above 1, as SciPy gives |
 | `ellipkm1` | Any p from 0 | |
-| `ellipkinc`, `ellipeinc` | \|φ\| to 20, m from −0.5 to 1 | Not tested further |
-| `ellipj` | \|u\| to 20, m from 0 to 1 | NaN for m below 0, as SciPy gives; not tested past \|u\| = 20 |
-| `elliprc`, `elliprd`, `elliprf` | Arguments to 1e20 and their ratios to 1e40 | Not tested further |
+| `ellipkinc`, `ellipeinc` | \|φ\| to 1e15, m from −1e300 to 1 | Not tested further |
+| `ellipj` | \|u\| to 1e16, m from 0 to 1 | NaN for m below 0, as SciPy gives; not tested past \|u\| = 1e16, where neighbouring `f64`s are more than a radian apart |
+| `elliprc`, `elliprd`, `elliprf` | Any arguments, a negative y for `elliprc` included | |
 | `elliprg` | Arguments from 1e-320 to 1e308 | |
 | `elliprj` | Arguments from 1e-300 to 1e300; to about 150 ULP (1.6e-14) instead of the accuracy table's 8 where arguments from 1e157 meet ones below 1e-190, where SciPy gives NaN | |

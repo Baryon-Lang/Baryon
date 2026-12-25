@@ -427,6 +427,18 @@ The function is compiled once for each type it is called with, so `body.energy()
 call of `Particle.energy`, which the compiler can inline: no slower than writing the function for
 `Particle` by hand.
 
+A trait's method may give a parameter a default, `def energy(self, scale: f64 = 1.0) -> f64: ...`,
+which says that a call through the trait may leave the argument out. As in Python, the call then
+takes the default of the type that implements the trait, whatever the trait itself wrote. A type
+whose method has no default there still implements the trait, and a call that leaves the argument
+out and is compiled for that type stops `baryon build` with an error at the call. A class function
+called through a type parameter, `T.make(more=3)`, cannot yet leave out an argument before one given
+by name.
+
+A trait may list `__call__`, and `body(x)` then calls the value as a function. One that takes
+`self: InOut[Self]` changes the value it is called on, so the value is an `InOut` parameter or a
+variable of the function, and a [parallel loop](parallel-loops.md) cannot share it.
+
 A trait may list operator methods, such as `__add__`, and a `T` then answers those
 [operators](operators.md#operators-on-a-type-parameter).
 

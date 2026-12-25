@@ -14,22 +14,29 @@ from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_axes import Axes, axes_of, columns, points_to_world, world_to_points
 from astrobaryon_wcs_header import header_system
+from astrobaryon_wcs_index import array_index, array_indices, celestial_first, is_temporal
+from astrobaryon_wcs_index import pixel_places, type_names
 from astrobaryon_wcs_info import axis_unit, correlation, info_text, physical_type
 from astrobaryon_wcs_letters import header_with_key
 from astrobaryon_wcs_map import distorted_to_world, solved_pixels, world_to_pixels
-from astrobaryon_wcs_prm import Wcsprm, copied, in_standard_units, is_celestial, linear_matrix
+from astrobaryon_wcs_prm import Wcsprm, copied, in_standard_units, linear_matrix
+from astrobaryon_wcs_prm import is_celestial as sky_pair
 from astrobaryon_wcs_prm import setup, sky_axes
 from astrobaryon_wcs_scales import proj_plane_pixel_area, proj_plane_pixel_scales
 from astrobaryon_wcs_shown import keywords_text
 from astrobaryon_wcs_sip import Sip, inverse_pixels, moved_sip, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
 from astrobaryon_wcs_sky import sky_position, sky_positions
+from astrobaryon_wcs_slice import cut_keywords, cut_sip, cut_tables, cuts
 from astrobaryon_wcs_solve import MANY, NoConvergence, failure, focal
 from astrobaryon_wcs_steps import to_offsets, to_world
 from astrobaryon_wcs_sub import sub_keywords
 from astrobaryon_wcs_tables import Tables, header_tables, moved_tables, refuse_tables
-from astrobaryon_wcs_types import is_spectral
+from astrobaryon_wcs_types import is_spectral as spectrum_type
 from astrobaryon_wcs_write import wcs_header
+
+# `slice` under another name, since inside `WCS` that one is its method.
+Span = slice
 
 
 class WCS(Struct):
@@ -149,7 +156,38 @@ class WCS(Struct):
     def has_celestial(self) -> bool:
         """Whether the axes are a celestial longitude and latitude, whether or not the matrix has
         an inverse."""
-        return is_celestial(self.wcs)
+        return sky_pair(self.wcs)
+
+    @property
+    def is_celestial(self) -> bool:
+        """Whether the system is an image's of the sky: two axes, both celestial."""
+        return self.naxis == 2 and self.has_celestial
+
+    @property
+    def has_spectral(self) -> bool:
+        """Whether an axis is a spectrum's: a frequency, a wavelength, a velocity and the like."""
+        return any([spectrum_type(ctype) for ctype in self.wcs.ctype])
+
+    @property
+    def is_spectral(self) -> bool:
+        """Whether the system is a spectrum's: one axis, a spectral one."""
+        return self.naxis == 1 and self.has_spectral
+
+    @property
+    def has_temporal(self) -> bool:
+        """Whether an axis is one of time: `TIME`, or a time scale such as `UTC`."""
+        return any([is_temporal(ctype) for ctype in self.wcs.ctype])
+
+    @property
+    def is_temporal(self) -> bool:
+        """Whether the system is that of a series in time: one axis, of time."""
+        return self.naxis == 1 and self.has_temporal
+
+    @property
+    def axis_type_names(self) -> list[str]:
+        """A short name for each axis, for labels: its `CNAMEi`, or without one its `CTYPEi` up to
+        the first `-`, `["RA", "DEC"]`."""
+        return type_names(self.wcs)
 
     @property
     def has_distortion(self) -> bool:
@@ -205,10 +243,61 @@ class WCS(Struct):
         """The system of the spectrum's axis, `FREQ`, `WAVE`, `VRAD` and the like, as AstroPy's
         `spectral`. Raises `ValueError` as `sub`, and for a system without one, where AstroPy gives
         one of no axes."""
-        axes = [i + 1 for i in range(self.naxis) if is_spectral(self.wcs.ctype[i])]
+        axes = [i + 1 for i in range(self.naxis) if spectrum_type(self.wcs.ctype[i])]
         if len(axes) == 0:
             raise ValueError("a system without a frequency, wavelength or velocity has no spectrum")
         return self.sub(axes)
+
+    def slice(self, view: Span, numpy_order: bool = True) -> Raises[WCS, ValueError]:
+        """The system of the part of the image one slice takes, the rows, as the other form."""
+        return self._part([view], numpy_order)
+
+    def slice(
+        self, view: tuple[Span, Span], numpy_order: bool = True,
+    ) -> Raises[WCS, ValueError]:
+        """The system of the part of the image that `view` takes, as AstroPy's `slice`: the pixels
+        keep their places in the world, and `pixel_shape` becomes the part's. The slices are in
+        the order of an array, the rows first, or with `numpy_order` false in that of the FITS
+        axes. With a step, one pixel stands for as many of the first. Raises `ValueError` for more
+        slices than axes, for a step below 1, where AstroPy raises `NotImplementedError` for one
+        below 0, and for a start counted from the end when the image's size is not known."""
+        return self._part([view[0], view[1]], numpy_order)
+
+    def slice(
+        self, view: tuple[Span, Span, Span], numpy_order: bool = True,
+    ) -> Raises[WCS, ValueError]:
+        """The system of a part of a cube, as the other form."""
+        return self._part([view[0], view[1], view[2]], numpy_order)
+
+    def __getitem__(self, view: Span) -> Raises[WCS, ValueError]:
+        """The system of the rows that `w[10:50]` names, as `slice` gives it."""
+        return self._part([view], True)
+
+    def __getitem__(self, view: tuple[Span, Span]) -> Raises[WCS, ValueError]:
+        """The system of the part `image[10:50, 20:80]` of the image, `w[10:50, 20:80]`, as `slice`
+        gives it."""
+        return self._part([view[0], view[1]], True)
+
+    def __getitem__(self, view: tuple[Span, Span, Span]) -> Raises[WCS, ValueError]:
+        """The system of the part `cube[5:9, 10:50, 20:80]` of a cube, as `slice` gives it."""
+        return self._part([view[0], view[1], view[2]], True)
+
+    def _part(self, view: list[Span], numpy_order: bool) -> Raises[WCS, ValueError]:
+        """The system of the part `view` takes, in the order `numpy_order` says."""
+        shape = self.pixel_shape
+        sizes = self._sizes.copy() if self.naxis != 2 else [0, 0]
+        if shape is not None:
+            sizes = [shape[0], shape[1]]
+        taken = cuts(view, sizes, numpy_order)
+        made = WCS(naxis=self.naxis)
+        made.wcs = cut_keywords(self.wcs, taken)
+        made.sip = cut_sip(self.sip, taken)
+        made._tables = cut_tables(self._tables, taken)
+        made._sizes = [cut.size for cut in taken]
+        # A part may be empty one way, as an array's may; without a size both ways are 0.
+        if self.naxis == 2 and max(made._sizes) > 0:
+            made.pixel_shape = (taken[0].size, taken[1].size)
+        return made
 
     def sub(self, axes: int) -> Raises[WCS, ValueError]:
         """The system of the first `axes` axes."""
@@ -231,6 +320,37 @@ class WCS(Struct):
         made._sizes = [0 if axis == 0 else sizes[axis - 1] for axis in axes]
         made.pixel_shape = _two(made._sizes)
         return made
+
+    def dropaxis(self, dropax: int) -> Raises[WCS, ValueError]:
+        """The system without the axis `dropax`, counted from 0 in the order of FITS, as AstroPy's
+        `dropaxis`; -1 is the last. Raises `ValueError` as `sub`, for the only axis of a system,
+        and for an axis there is not, where AstroPy raises `IndexError`."""
+        dropped = self._axis(dropax)
+        if self.naxis == 1:
+            raise ValueError("the only axis of a system cannot be dropped")
+        return self.sub([i + 1 for i in range(self.naxis) if i != dropped])
+
+    def swapaxes(self, ax0: int, ax1: int) -> Raises[WCS, ValueError]:
+        """The system with the axes `ax0` and `ax1`, counted from 0 in the order of FITS, in each
+        other's place, as AstroPy's `swapaxes`: that of the transposed image. Raises `ValueError`
+        as `dropaxis`, and for an image with a distortion."""
+        first, second = self._axis(ax0), self._axis(ax1)
+        axes = [i + 1 for i in range(self.naxis)]
+        axes[first], axes[second] = second + 1, first + 1
+        return self.sub(axes)
+
+    def reorient_celestial_first(self) -> Raises[WCS, ValueError]:
+        """The system with the axes of the sky first, then the spectrum's, Stokes's and time's, as
+        AstroPy's `reorient_celestial_first`. Axes of any other type are left out. Raises
+        `ValueError` as `sub`, and when no axis is one of these."""
+        return self.sub(celestial_first(self.wcs))
+
+    def _axis(self, axis: int) -> Raises[int, ValueError]:
+        """The axis `axis`, counted from 0, or from the end when negative."""
+        count = self.naxis
+        if axis < -count or axis >= count:
+            raise ValueError(f"axis {axis} is out of range for a system of {count} axes")
+        return axis + count if axis < 0 else axis
 
     def to_header(
         self, relax: bool = False, key: str | None = None,
@@ -566,6 +686,81 @@ class WCS(Struct):
         one."""
         first, second = framed_many(celestial_frame(self.wcs), setup(self.wcs), coordinates)
         return self.world_to_pixel_values(first, second)
+
+    def array_index_to_world_values(self, i: int, j: int) -> Raises[tuple[f64, f64], ValueError]:
+        """The world coordinates of the element `image[i, j]`, row and then column, in axis
+        order, as AstroPy's shared interface gives them: `pixel_to_world_values(j, i)`."""
+        return self.pixel_to_world_values(f64(j), f64(i))
+
+    def array_index_to_world_values(
+        self, i: Array[i64, 1], j: Array[i64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The world coordinates of the elements in the rows `i` and the columns `j`."""
+        return self.pixel_to_world_values(pixel_places(j), pixel_places(i))
+
+    def array_index_to_world_values(self, i: int) -> Raises[f64, ValueError]:
+        """The world coordinate of the element `i` of a spectrum."""
+        return self.pixel_to_world_values(f64(i))
+
+    def array_index_to_world_values(
+        self, i: int, j: int, k: int,
+    ) -> Raises[tuple[f64, f64, f64], ValueError]:
+        """The world coordinates of the element `cube[i, j, k]`."""
+        return self.pixel_to_world_values(f64(k), f64(j), f64(i))
+
+    def array_index_to_world(self, i: int, j: int) -> Raises[SkyCoord, ValueError]:
+        """The position on the sky of the element `image[i, j]`, row and then column, as
+        `pixel_to_world(j, i)` gives it."""
+        return self.pixel_to_world(f64(j), f64(i))
+
+    def array_index_to_world(
+        self, i: Array[i64, 1], j: Array[i64, 1],
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions of the elements in the rows `i` and the columns `j`, in one `SkyCoord`."""
+        return self.pixel_to_world(pixel_places(j), pixel_places(i))
+
+    def world_to_array_index_values(
+        self, first: f64, second: f64,
+    ) -> Raises[tuple[int, int], ValueError]:
+        """The row and the column of the pixel that holds the world coordinates `(first, second)`,
+        which are in axis order, as AstroPy's shared interface gives them. The pixel may be off
+        the image: compare it with `array_shape`. Raises `ValueError` as `world_to_pixel_values`.
+        A place no pixel shows gives the lowest `int`, which is no index, as in AstroPy."""
+        x, y = self.world_to_pixel_values(first, second)
+        return (array_index(y), array_index(x))
+
+    def world_to_array_index_values(
+        self, first: Array[f64, 1], second: Array[f64, 1],
+    ) -> Raises[tuple[Array[i64, 1], Array[i64, 1]], ValueError]:
+        """The rows and the columns of the pixels that hold the world coordinates, as the other
+        form gives one."""
+        x, y = self.world_to_pixel_values(first, second)
+        return (array_indices(y), array_indices(x))
+
+    def world_to_array_index_values(self, first: f64) -> Raises[int, ValueError]:
+        """The element of a spectrum that holds the world coordinate `first`."""
+        return array_index(self.world_to_pixel_values(first))
+
+    def world_to_array_index_values(
+        self, first: f64, second: f64, third: f64,
+    ) -> Raises[tuple[int, int, int], ValueError]:
+        """The indices `(i, j, k)` of the element of a cube that holds the world coordinates."""
+        x, y, z = self.world_to_pixel_values(first, second, third)
+        return (array_index(z), array_index(y), array_index(x))
+
+    def world_to_array_index(self, coordinate: SkyCoord) -> Raises[tuple[int, int], ValueError]:
+        """The row and the column of the pixel that holds `coordinate`, a position in any frame:
+        `row, column = w.world_to_array_index(star)`, then `image[row, column]`. As
+        `world_to_pixel` finds it, rounded; see `world_to_array_index_values`."""
+        x, y = self.world_to_pixel(coordinate)
+        return (array_index(y), array_index(x))
+
+    def world_to_array_index(
+        self, coordinates: SkyCoord[Array[f64, 1]],
+    ) -> Raises[tuple[Array[i64, 1], Array[i64, 1]], ValueError]:
+        """The rows and the columns of the pixels that hold the positions of `coordinates`."""
+        x, y = self.world_to_pixel(coordinates)
+        return (array_indices(y), array_indices(x))
 
     def footprint_contains(self, coord: SkyCoord) -> bool:
         """Whether `coord` falls on the image, whose size is `pixel_shape`, as AstroPy's

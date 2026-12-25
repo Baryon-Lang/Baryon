@@ -231,8 +231,8 @@ def _draw_box[R: RendererBase](
 ) -> None:
     """Draws `box` around the text `layout` places."""
     pad, corner = _box_shape(box, size)
-    left, top = (layout.left - pad, layout.top - pad)
-    right, bottom = (layout.right + pad, layout.bottom + pad)
+    left, top = (-pad, -layout.high - pad)
+    right, bottom = (layout.wide + pad, pad)
     xs = [left, right, right, left]
     ys = [top, top, bottom, bottom]
     if corner != 0.0:
@@ -243,6 +243,10 @@ def _draw_box[R: RendererBase](
         _round_corner(right - corner, top, right, top, right, top + corner, xs, ys)
         _round_corner(right, bottom - corner, right, bottom, right - corner, bottom, xs, ys)
         _round_corner(left + corner, bottom, left, bottom, left, bottom - corner, xs, ys)
+    for k in range(len(xs)):
+        x, y = layout.place(xs[k], -ys[k])
+        xs[k] = x
+        ys[k] = y
     edge = _painted(box.color, box.edgecolor)
     fill = _painted(box.color, box.facecolor)
     draw_shape(xs, ys, edge, fill, drawn_size(box.linewidth), box.alpha, renderer)
@@ -288,8 +292,8 @@ def _draw_arrow[R: RendererBase](
         line = note.text.copy()
         line.text = "lp"  # the letters matplotlib measures a line by
         tall_as = text_box(line, layout.left, layout.top, renderer)
-        tall_as.left = layout.left
-        tall_as.right = layout.left
+        tall_as.x = layout.left
+        tall_as.wide = 0.0
         path = _outside(path, note.box, tall_as, size)
     path = without_ends(path, gaps[0], gaps[1])
     edge = _painted(arrow.color, arrow.edgecolor)
@@ -332,17 +336,15 @@ def _outside(path: Curve, box: FancyBboxPatch | None, layout: TextBox, size: f64
             half = 0.5 * PIXEL * drawn_size(box.linewidth)
             pad += half
             corner = corner + half if corner > 0.0 else 0.0
-    left, top = (layout.left - pad, layout.top - pad)
-    right, bottom = (layout.right + pad, layout.bottom + pad)
-    return cut_start(path, lambda x, y: _holds(left, top, right, bottom, corner, x, y))
+    return cut_start(path, lambda x, y: _holds(layout, pad, corner, x, y))
 
 
-def _holds(
-    left: f64, top: f64, right: f64, bottom: f64, corner: f64, x: f64, y: f64
-) -> bool:
-    """Whether `(x, y)` is in the box, whose corners are rounded over `corner` points."""
-    across = min(x - left, right - x)
-    down = min(y - top, bottom - y)
+def _holds(layout: TextBox, pad: f64, corner: f64, x: f64, y: f64) -> bool:
+    """Whether `(x, y)` is in the box `pad` points around the text `layout` places, whose corners
+    are rounded over `corner` points."""
+    along, up = layout.within(x, y)
+    across = min(along + pad, layout.wide + pad - along)
+    down = min(up + pad, layout.high + pad - up)
     if across <= 0.0 or down <= 0.0:
         return False
     if across >= corner or down >= corner:

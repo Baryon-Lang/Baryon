@@ -39,6 +39,8 @@ DATETIME: Final = 15  # the `datetime` format, as text such as `2000-01-01 00:00
 GALEXSEC: Final = 16  # the `galexsec` format, GALEX's seconds from 1980-01-06 in UTC
 STARDATE: Final = 17  # the `stardate` format, units of 0.397766856 days from 2318-07-05 in TAI
 SEC: Final = 1  # a `TimeDelta`'s `sec` format; its `jd` format is `JD`
+QUANTITY_STR: Final = 2  # its `quantity_str` format, text such as `1d 3hr`
+SPAN: Final = 3  # its `datetime` format, a `timedelta`
 NO_SCALE: Final = -1  # a `TimeDelta` with no scale, AstroPy's `scale=None`
 TDB_TT: Final = 10  # the engine's step from TT to TDB, which reads `dtdb`'s table
 TT_TDB: Final = 12  # the engine's step from TDB to TT, which reads it too

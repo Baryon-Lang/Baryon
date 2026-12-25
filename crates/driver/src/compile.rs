@@ -18,6 +18,7 @@ mod growing;
 mod helpers;
 mod instances;
 mod kernels;
+mod left_out;
 mod members;
 mod queries;
 mod sorts;

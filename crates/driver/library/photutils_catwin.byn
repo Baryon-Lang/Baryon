@@ -15,7 +15,7 @@ from math import exp, isfinite, isnan, nan, sqrt
 
 from astrobaryon.stats import gaussian_fwhm_to_sigma
 from photutils_apsegment import CORRECTED, NONE, classify
-from photutils_catkron import max_aperture_size
+from photutils_catkron import Ellipses, max_aperture_size
 from photutils_catmeasure import Inputs
 from photutils_catpass import error_at
 
@@ -240,3 +240,27 @@ def errors(centred: Centred) -> Array[f64, 2]:
         if centred.var_y[k] >= 0.0:
             found[k, 1] = sqrt(centred.var_y[k])
     return found
+
+
+def recentred(
+    shapes: Owned[Ellipses], name: str, windowed: Centred, quadratic: Centred,
+    boxes: Array[int, 2],
+) -> Raises[Ellipses, ValueError]:
+    """`shapes` about the centroids called `name`: `"isophotal"`, which they are about already,
+    `"windowed"` or `"quadratic"`, as Photutils 3.2.0's `_aperture_centers`. A source without a
+    finite centroid of that kind keeps its isophotal one. Raises Photutils' `ValueError` for
+    another name."""
+    if name == "isophotal":
+        return shapes
+    if name != "windowed" and name != "quadratic":
+        raise ValueError(
+            f"centroid must be 'isophotal', 'windowed', or 'quadratic', got {name!r}"
+        )
+    centres = positions(windowed, boxes, 0)
+    if name == "quadratic":
+        centres = positions(quadratic, boxes, 1)
+    for k in range(boxes.shape[0]):
+        if isfinite(centres[k, 0]) and isfinite(centres[k, 1]):
+            shapes.xcen[k] = centres[k, 0]
+            shapes.ycen[k] = centres[k, 1]
+    return shapes

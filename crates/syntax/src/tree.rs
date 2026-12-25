@@ -283,6 +283,69 @@ impl SyntaxTree {
             .unwrap_or_default()
     }
 
+    /// The value a `match` tests, for a use `name` of a capture that stands for all of it, as
+    /// `rows` does in `case rows:`. `same` says whether the `Name` it is given means the same
+    /// variable as `name`. `None` when the innermost `case` around `name` that captures the
+    /// variable takes only a part of the value, or when there is none.
+    ///
+    /// ```
+    /// # use source::FileId;
+    /// # use syntax::{Role, SyntaxKind, TreeBuilder};
+    /// let text = "match table:\n case rows: rows";
+    /// # let mut builder = TreeBuilder::new(FileId::from_index(0));
+    /// # builder.open(SyntaxKind::Module, Role::Root, 0, 30);
+    /// # builder.open(SyntaxKind::Match, Role::Body, 0, 30);
+    /// # builder.leaf(SyntaxKind::Name, Role::Value, 6, 11);
+    /// # builder.open(SyntaxKind::MatchCase, Role::Case, 14, 30);
+    /// # builder.open(SyntaxKind::PatternAs, Role::Pattern, 19, 23);
+    /// # builder.leaf(SyntaxKind::Name, Role::Name, 19, 23);
+    /// # builder.close();
+    /// # builder.open(SyntaxKind::ExpressionStatement, Role::Body, 25, 29);
+    /// # builder.leaf(SyntaxKind::Name, Role::Value, 25, 29);
+    /// # builder.close();
+    /// # builder.close();
+    /// # builder.close();
+    /// # builder.close();
+    /// # let tree = builder.finish();
+    /// # let statement = tree.children(tree.root()).next().unwrap();
+    /// # let case = tree.child(statement, Role::Case).unwrap();
+    /// # let used = tree.child(tree.child(case, Role::Body).unwrap(), Role::Value).unwrap();
+    /// let subject = tree.captured_whole(used, |name| tree.text(name, text) == "rows");
+    /// assert_eq!(tree.text(subject.unwrap(), text), "table");
+    /// ```
+    #[must_use]
+    pub fn captured_whole(&self, name: NodeId, same: impl Fn(NodeId) -> bool) -> Option<NodeId> {
+        let holds =
+            |node: &NodeId| node.0 <= name.0 && name.0 <= node.0 + self.node(*node).descendants;
+        let mut found = None;
+        let mut around = Some(self.root());
+        while let Some(node) = around {
+            let inside = self.children(node).find(holds);
+            if self.kind(node) == SyntaxKind::Match
+                && let Some(pattern) = inside.and_then(|case| self.child(case, Role::Pattern))
+            {
+                let captures = |node: NodeId| self.child(node, Role::Name).is_some_and(&same);
+                if self.kind(pattern) == SyntaxKind::PatternAs && captures(pattern) {
+                    found = self
+                        .child(pattern, Role::Pattern)
+                        .is_none()
+                        .then(|| self.child(node, Role::Value))
+                        .flatten();
+                } else if self.captures_inside(pattern, &captures) {
+                    found = None;
+                }
+            }
+            around = inside;
+        }
+        found
+    }
+
+    /// Whether `captures` holds for a pattern inside `pattern`.
+    fn captures_inside(&self, pattern: NodeId, captures: &impl Fn(NodeId) -> bool) -> bool {
+        self.children(pattern)
+            .any(|part| captures(part) || self.captures_inside(part, captures))
+    }
+
     /// The node's children, in source order.
     ///
     /// ```

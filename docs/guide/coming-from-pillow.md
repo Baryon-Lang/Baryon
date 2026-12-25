@@ -195,7 +195,7 @@ The compiler knows Pillow's names. Where one is missing here, its error says wha
 | `numpy.asarray(image)` | `image.to_array(u8)`, always height by width by channels |
 | `image.point(lambda v: v > 100 and 255)` | `image.point(lambda v: 255 if v > 100 else 0)`: the function gives a number |
 | `image.load()[x, y]`, `image.getpixel((x, y))` | `image.getpixel((x, y))`, a list of numbers, one of grey too |
-| `ImageDraw.Draw(image).line(...)` | `image.line(...)`, and `rectangle`, `ellipse`, `arc`, `chord`, `pieslice`, `polygon` and [`text`](../reference/image-text.md#writing-on-a-picture) |
+| `ImageDraw.Draw(image).line(...)` | `image.line(...)`, and `rectangle`, `rounded_rectangle`, `ellipse`, `arc`, `chord`, `pieslice`, `polygon` and [`text`](../reference/image-text.md#writing-on-a-picture) |
 | Smooth edges, curves | [`images.paths`](../reference/image-paths.md) |
 | `ImageFont.truetype(...)`, `ImageFont.load_default(20)` | `Font.truetype(...)` and `Font.default(20.0)`, from [`images.fonts`](../reference/image-text.md) |
 | `draw.textlength(text, font)`, `draw.textbbox((0, 0), text, font)` | `font.getlength(text)`, `font.getbbox(text)` |
@@ -206,7 +206,7 @@ The compiler knows Pillow's names. Where one is missing here, its error says wha
 | `image.convert("HSV").split()`, `Image.merge("HSV", bands)` | `decompose(image, Model.HSV)`, `compose(parts, Model.HSV)`, from [`images.filters`](../reference/image-colors.md#colours-taken-apart) |
 | `image.save(buffer)` after `buffer = io.BytesIO()` | `image.save(buffer, format="PNG")`, always with its `format` |
 | `ImageOps.exif_transpose(image)` | Nothing: `Image.open` turns a photo upright |
-| `image.transform(...)` | [`images.transforms`](../reference/image-transforms.md) |
+| `image.transform(size, Image.Transform.AFFINE, data)` | `from images import Transform`, then the same without `Image.`; a list of numbers as `Array(data)` |
 | `image.show()` | `image.save("look.png")`, and open the file |
 
 16-bit and float pictures keep their depth through every step, where Pillow turns 16-bit colour into

@@ -26,7 +26,7 @@ use syntax::{NodeId, SyntaxTree};
 /// decision 0072 gives the standard library's declarations of functions the runtime implements.
 /// `next` takes one value from an iterator, as decision 0053's loops do (roadmap 1.7.93).
 /// `Hashable` bounds a type parameter that is the key of a `dict` (roadmap 1.7.94).
-pub const BUILTINS: [&str; 79] = [
+pub const BUILTINS: [&str; 84] = [
     "f64",
     "f32",
     "i64",
@@ -74,6 +74,9 @@ pub const BUILTINS: [&str; 79] = [
     "pow",
     "chr",
     "ord",
+    "hex",
+    "bin",
+    "oct",
     "enumerate",
     "zip",
     "sorted",
@@ -104,6 +107,8 @@ pub const BUILTINS: [&str; 79] = [
     "Dyn",
     "DataFrame",
     "concat",
+    "cut",
+    "qcut",
     "Quantity",
     "def_unit",
 ];
@@ -145,7 +150,8 @@ pub const BUILTINS: [&str; 79] = [
 /// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
 /// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
 /// `astropy.units` and `astropy.constants` are; `astrobaryon.units.imperial` is its imperial units,
-/// `astropy.units.imperial` (roadmap 3.35.3). `astrobaryon.stats` is roadmap 4.2.9.1's sigma
+/// `astropy.units.imperial` (roadmap 3.35.3), and `astrobaryon.cosmology.units` those of cosmology,
+/// `astropy.cosmology.units` (roadmap 4.2.18.68). `astrobaryon.stats` is roadmap 4.2.9.1's sigma
 /// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
 /// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
@@ -155,7 +161,8 @@ pub const BUILTINS: [&str; 79] = [
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
 /// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, with
-/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes, named as
+/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes, `frame` the shapes of their
+/// frame and `utils` their helpers, named as
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
 /// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
 /// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
@@ -190,6 +197,7 @@ pub const BUILTINS: [&str; 79] = [
 /// `re` is roadmap 3.26's regular expressions, named as Python's `re` is. `images` is roadmap
 /// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
 /// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
+/// `images.editing` is roadmap 4.8.71's editor of a picture in layers, with undo.
 /// `images.selections` is roadmap 4.8.13.2's selections.
 /// `images.transforms` is roadmap 4.8.9's transforms and resampling of pictures and astronomical
 /// frames.
@@ -207,10 +215,14 @@ pub const BUILTINS: [&str; 79] = [
 /// `string`, `textwrap`, `functools`, `shutil` and `datetime` are the other modules that short
 /// Python programs use most (roadmap 1.7.112 to 1.7.118), with Python's names and answers. `glob`
 /// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern. `heapq` and `bisect`, a
-/// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's.
-/// `io` is roadmap 4.8.61's file in memory.
-pub const STANDARD_MODULES: [&str; 116] = [
+/// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's, and `json` is
+/// roadmap 3.29.4's. `io` is roadmap 4.8.61's file in memory. `cmath` is roadmap 1.7.152's maths
+/// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
+/// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
+/// addresses.
+pub const STANDARD_MODULES: [&str; 129] = [
     "math",
+    "cmath",
     "random",
     "sys",
     "os",
@@ -233,6 +245,7 @@ pub const STANDARD_MODULES: [&str; 116] = [
     "images.ImageStat",
     "images.analysis",
     "images.brushes",
+    "images.editing",
     "images.figures",
     "images.fills",
     "images.filters",
@@ -274,6 +287,7 @@ pub const STANDARD_MODULES: [&str; 116] = [
     "astrobaryon.coordinates",
     "astrobaryon.coordinates.erfa_astrom",
     "astrobaryon.cosmology",
+    "astrobaryon.cosmology.units",
     "astrobaryon.time",
     "astrobaryon.units",
     "astrobaryon.units.imperial",
@@ -289,6 +303,8 @@ pub const STANDARD_MODULES: [&str; 116] = [
     "astrobaryon.wcs.utils",
     "astrobaryon.visualization",
     "astrobaryon.visualization.wcsaxes",
+    "astrobaryon.visualization.wcsaxes.frame",
+    "astrobaryon.visualization.wcsaxes.utils",
     "astrobaryon.nddata",
     "astrobaryon.timeseries",
     "photutils.datasets",
@@ -297,6 +313,7 @@ pub const STANDARD_MODULES: [&str; 116] = [
     "photutils.detection",
     "photutils.centroids",
     "photutils.segmentation",
+    "photutils.simulation",
     "photutils.morphology",
     "photutils.profiles",
     "photutils.psf",
@@ -311,6 +328,7 @@ pub const STANDARD_MODULES: [&str; 116] = [
     "csv",
     "io",
     "itertools",
+    "json",
     "heapq",
     "bisect",
     "statistics",
@@ -318,9 +336,15 @@ pub const STANDARD_MODULES: [&str; 116] = [
     "textwrap",
     "functools",
     "shutil",
+    "tempfile",
     "datetime",
     "glob",
     "fnmatch",
+    "shlex",
+    "calendar",
+    "html",
+    "colorsys",
+    "urllib.parse",
     "warnings",
     "bytest",
     "gpu",
