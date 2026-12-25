@@ -5,6 +5,17 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Changed
+
+- `beta`, `betaln` and `poch` of `special` keep their digits at large negative arguments, where up
+  to nine were lost: `poch(-1000000.25, 0.75)` and `beta(-5000.5, 5002.25)` are now right to the
+  last digit or two, in half to four fifths of the time. `lambertw` next to 0 gives its value on
+  every branch, where all but branch 0 lost digits or gave NaN. The ranges of `binom`, Hurwitz's `zeta`, `expn`,
+  `sici`, `spence` and `lambertw` that are checked against mpmath are far wider
+  ([the ranges](docs/reference/special-ranges.md), #PRNUM).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

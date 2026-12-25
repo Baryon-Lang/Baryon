@@ -508,6 +508,7 @@ mod special_parabolic;
 mod special_polynomials;
 mod special_ranges;
 mod special_ranges_b;
+mod special_ranges_c;
 mod special_rescan;
 mod special_rescan_ends;
 mod special_rescan_pass2;
