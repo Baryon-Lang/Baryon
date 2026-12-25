@@ -5,7 +5,8 @@
 //! argument's type. A list, a tuple or a dict written in the call may mix types,
 //! `json.dumps({"name": name, "mag": 1.5})`, which no `dict` of the language can, so it is a
 //! `Value` itself: [`TypedBody::json_displays`](types::TypedBody::json_displays) lists it, and
-//! those written inside it. Every item is only read.
+//! those written inside it. A dict display with a `**` part is an ordinary dict. Every item is only
+//! read.
 
 use super::Body;
 use super::calls::Arguments;
@@ -118,10 +119,17 @@ impl<'db> Body<'db> {
     /// Checks `node`, which goes into JSON whose type is `value`: a display, whose parts are
     /// checked the same way, or a value of a type JSON holds.
     fn json_part(&mut self, node: NodeId, value: Type<'db>) {
-        if matches!(
-            self.tree.kind(node),
-            SyntaxKind::List | SyntaxKind::Tuple | SyntaxKind::Dictionary
-        ) {
+        let display = match self.tree.kind(node) {
+            SyntaxKind::List | SyntaxKind::Tuple => true,
+            // `{**settings, "n": 1}` joins two dicts of one type, as it does elsewhere (roadmap
+            // 1.9.2258).
+            SyntaxKind::Dictionary => self
+                .tree
+                .children_with(node, Role::Item)
+                .all(|item| self.tree.child(item, Role::Key).is_some()),
+            _ => false,
+        };
+        if display {
             self.typed.json_displays.insert(Key(node));
         }
         let found = self.expression(node, None);
@@ -162,12 +170,6 @@ impl<'db> Body<'db> {
             }
             let key = self.tree.child(item, Role::Key);
             let (Some(key), Some(part)) = (key, self.tree.child(item, Role::Value)) else {
-                self.lowerer.error(
-                    item,
-                    "`**` in a dict display is not supported",
-                    "unpacks another dict",
-                    Some("copy the other dict and set the extra keys: `merged = other.copy()`"),
-                );
                 continue;
             };
             let found = self.expression(key, None);

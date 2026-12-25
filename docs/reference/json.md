@@ -135,7 +135,8 @@ bands[0]: no 'name', which `Band` needs: line 1 column 12 (char 11)
 `str`, a number, a `bool`, `None`, a struct that names `json.Record`, and a list, a tuple or a
 `dict` of these. The names of a `dict` are `str` or whole numbers, which are written as text.
 
-A list, a tuple or a `dict` written in the call may mix types:
+A list, a tuple or a `dict` written in the call may mix types, but a dict with a `**` part,
+`{**settings, "n": 1}`, which holds [values of one type](collection-types.md#dictionaries):
 
 ```python
 import json

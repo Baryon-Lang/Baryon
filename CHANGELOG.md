@@ -7,11 +7,22 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- Two dicts join as in Python: `a | b`, `a |= b` and `{**a, "k": 1}`, for values that are copied
+  unasked, such as numbers and texts
+  ([dictionaries](docs/reference/collection-types.md#dictionaries)).
+
 ### Fixed
 
 - **`json.load(file, Star)` reads one record from a file.** The call passed the check and then did
   not build. `json.load(file, list[Star])` and `json.loads(text, Star)` were right. Found by Claude
   ([#3354](https://github.com/Baryon-Lang/Baryon/issues/3354)).
+- `json.dumps({**settings, "n": 1})` writes the joined dict, where a dict written in the call took no
+  `**` ([#3366](https://github.com/Baryon-Lang/Baryon/issues/3366), found by Claude, roadmap
+  1.9.2258).
+- `(2, 3) + (4,)` and `(0,) * 3` passed `baryon check` and stopped the build. They build
+  (#3302, found by Claude).
 
 ## 1.0.0: programs that keep building
 
