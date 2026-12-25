@@ -3,7 +3,8 @@ array, as pandas's `Series.map` tells (roadmap 3.13.63).
 
 The compiler calls these functions; a program cannot import this file. The entries of the dict are
 numbered in its order. The compiler takes the values at the numbers of the elements, as a left join
-takes a column, with `None` where the number is -1.
+takes a column, with `None` where the number is -1. `shift`, `ffill` and `bfill` of a column of text
+take the texts at the rows of the last two functions in the same way.
 """
 
 
@@ -70,3 +71,27 @@ def entry_values[K: Hashable, V: Copy](given: dict[K, V]) -> Array[V, 1]:
 def entry_texts[K: Hashable](given: dict[K, str]) -> Array[str, 1]:
     """`entry_values` for values of text."""
     return Array([value.copy() for value in given.values()])
+
+
+def shifted_rows(count: int, periods: int) -> Array[i64, 1]:
+    """For each of `count` rows, the row `periods` before it, or after it when `periods` is
+    negative, and -1 where the column has none."""
+    rows = Array.zeros((count,), i64)
+    for at in range(count):
+        # No sum of two rows, which could overflow for a very large `periods`.
+        there = at >= periods if periods >= 0 else count - at > -periods and periods > -count
+        rows[at] = at - periods if there else -1
+    return rows
+
+
+def nearest_rows(bits: Array[u8, 1], count: int, upward: bool) -> Array[i64, 1]:
+    """For each of `count` rows, itself when the validity bitmap `bits` says it has a value, and
+    otherwise the last row above it that has one, or the next below it when `upward`; -1 for none."""
+    rows = Array.zeros((count,), i64)
+    last = -1
+    for step in range(count):
+        at = count - 1 - step if upward else step
+        if (int(bits[at // 8]) >> (at % 8)) & 1 == 1:
+            last = at
+        rows[at] = last
+    return rows

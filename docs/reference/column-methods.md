@@ -47,13 +47,17 @@ This prints:
 ## Missing values
 
 These methods follow pandas, for which NaN is a missing value and is passed over. The input may
-also be a column that may hold [`None`](missing-values.md), read as if each `None` were NaN. The
-result never holds `None`: it is an array of `f64` with NaN where there is nothing, also for a
+also be a column that may hold [`None`](missing-values.md), read as if each `None` were NaN. For
+numbers the result never holds `None`: it is an array of `f64` with NaN where there is nothing, also for a
 column of whole numbers, as in pandas, since `shift` leaves the first row with no value.
 
 `a.mean()` and the other [reductions of an array](array-methods.md#means-and-variances) are NumPy's
 and give NaN when one element is NaN. `a.median()` and `a.quantile(q)`, which NumPy's arrays do not
 have, are pandas's.
+
+Text has no NaN, so `shift` of a column of `str` gives an array that may hold `None`, and `ffill` and
+`bfill` of one that may hold `None` give another, which still holds `None` where no value comes
+before, or after. `names.shift(1).fillna("")` is a plain array of `str`.
 
 ## The methods
 
