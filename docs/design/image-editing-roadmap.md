@@ -99,6 +99,40 @@ interface conventions, not code, and are recreated. A second shortcut set, match
 single-key shortcuts other editors use, can be chosen in Preferences; GIMP's set stays the
 default (the chief designer, 2026-12-09, card 147; row 4.8.27).
 
+## From the example editor to everyday use
+
+The example [`photo_editor.byn`](../examples/photo_editor.byn) and
+[`images.editing`](../reference/image-editing.md) under it already open, paint, select, filter,
+layer, move, write, crop, scale, undo and save. This list is what still stands between them and the
+everyday work people do in GIMP. The order is a judgement, from GIMP's own tutorials and menus and
+not from a count of users: what most photographs need comes first.
+
+| Order | Row | What a person cannot do yet |
+| --- | --- | --- |
+| 1 | 4.8.81 | See a colour change or a filter on the picture before keeping it, and set more than one strength: levels, curves, hue |
+| 2 | 4.8.82 | Cut, copy and paste, inside a picture, between two, and with other programs |
+| 3 | 4.8.83 | Hide a part of a layer with a mask, and change the mask later |
+| 4 | 4.8.84 | Scale or turn one layer |
+| 5 | 4.8.85 | Clone, heal, smudge, dodge and burn. The library does these; the editor has no tool for them |
+| 6 | 4.8.86 | Select along a free line, or add to a selection |
+| 7 | 4.8.87 | Fill an area with a click, or lay a gradient |
+| 8 | 4.8.88 | Change the words of a text, or its font |
+| 9 | 4.8.89 | Edit for long, or a very large picture: every step stays in memory, 96 MB for a filter on 24 million pixels |
+| 10 | 4.8.90 | See the colours that a camera or a wide-gamut screen means |
+| 11 | 4.8.91 | Choose the quality of a JPEG file, keep its Exif notes, or open WebP |
+| 12 | 4.8.92 | Keep groups, or more than 8 bits for a colour |
+| 13 | 4.8.93 | Work with layers as small pictures, single keys for the tools, and several pictures open |
+| 14 | 4.8.94 | Line things up by guides |
+
+Each is one piece, finished with its documentation and tests before the next begins, and most add a
+little to `images.editing` and the rest to the example. They take the parts of the larger rows below
+that everyday work needs, and those rows keep the rest. The editor draws with the CPU until 4.6.7
+exists.
+
+Three things that people also ask of an editor wait for a decision about a licence and are in none
+of the rows above: shaping of scripts such as Arabic and Hindi (4.8.15), MyPaint's brushes (4.8.17)
+and Fattal's tone mapping (4.8.6).
+
 ## Build order
 
 Sizes are the study's estimates, in expert weeks.
