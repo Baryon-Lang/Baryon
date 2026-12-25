@@ -257,6 +257,7 @@ for star in photometry.results_to_model_params():
 | `x_init`, `y_init`, `flux_init` | Where the fit started |
 | `x_fit`, `y_fit`, `flux_fit` | Where it ended, NaN for a star that could not be fitted |
 | `x_err`, `y_err`, `flux_err` | The 1-sigma errors, NaN for a fixed parameter and for a star flagged 16 |
+| `position_err_covariance_xy` | How far `x_err` and `y_err` go together, square pixels; NaN where either is ([Stars on the sky](#stars-on-the-sky)) |
 | `n_pixels_fit` | The unmasked pixels fitted |
 | `qfit` | The sum of the residuals' sizes over the flux; near 0 for a good fit |
 | `cfit` | The central pixel's residual over the flux: well above 0 for something sharper than a star, such as a cosmic ray, and below 0 for something wider, such as a galaxy |
@@ -297,6 +298,75 @@ it for one value, a list or an array:
 | 1024 | `non_finite_flux` | The fitted flux is not finite |
 | 2048 | `non_finite_local_bkg` | The local background is not finite, so none was subtracted |
 | 4096 | `position_outside_fit_region` | The star moved out of the box it was fitted in |
+
+## Stars on the sky
+
+Give a call the image's [world coordinate system](astrobaryon-wcs.md) as `wcs=`, and the photometry
+also has each star's place on the sky, in the order of the table. An `NDData` or a `CCDData` that
+has one needs no argument.
+
+| Property | What it holds |
+| --- | --- |
+| `sky_position` | One `SkyCoord` of every star, in the system's frame |
+| `sky_position_lon_err`, `sky_position_lat_err` | The 1-sigma errors along longitude and latitude, arcseconds on the sky, so the longitude's has `cos(latitude)` in it |
+| `sky_position_err_covariance_lon_lat` | How far those two go together, square arcseconds |
+
+Each is `None` after a call without a system, and NaN for a star without a place or an error. The
+table's `position_err_covariance_xy` is the same in pixels. Where a star's image is longer one way
+than the other its place is less sure that way, and the two errors alone do not say so: the
+covariance does, and with their squares it gives the error ellipse.
+
+```python
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.wcs import WCS
+from photutils.psf import GaussianPRF, PSFInitParams, PSFPhotometry
+
+
+def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([16.5, 16.5])
+    w.wcs.crval = Array([150.1163, 2.2055])
+    w.wcs.cdelt = Array([-0.0001, 0.0001])  # 0.36 arcseconds a pixel
+
+    # A star that the telescope drew out along a slope of 30 degrees.
+    model = GaussianPRF(x_fwhm=6.0, y_fwhm=2.5, theta=30.0)
+    star = GaussianPRF(flux=900.0, x_0=15.3, y_0=16.4, x_fwhm=6.0, y_fwhm=2.5, theta=30.0)
+    image: Array[f64, 2] = Array.zeros((32, 32))
+    for i in range(32):
+        for j in range(32):
+            image[i, j] = star(f64(j), f64(i)) + 0.5 * f64((7 * i + 3 * j) % 5 - 2)
+
+    photometry = PSFPhotometry(model, (9, 9), aperture_radius=6.0)
+    start = PSFInitParams(Array([15.0]), Array([16.0]))
+    table = photometry(image, error=image * 0.0 + 1.0, init_params=start, wcs=w)
+    if table is None:
+        return
+    shared = table.position_err_covariance_xy[0]
+    print(f"pixel ({table.x_fit[0]:.3f}, {table.y_fit[0]:.3f})")
+    print(f"errors {table.x_err[0]:.4f} and {table.y_err[0]:.4f}, covariance {shared:.6f}")
+    place = photometry.sky_position
+    lon_err = photometry.sky_position_lon_err
+    lat_err = photometry.sky_position_lat_err
+    if place is not None and lon_err is not None and lat_err is not None:
+        print(f"sky ({place.ra.degree[0]:.7f}, {place.dec.degree[0]:.7f})")
+        print(f"errors {lon_err[0]:.4f} and {lat_err[0]:.4f} arcsec")
+```
+
+It prints, as Photutils 3.2.0 does:
+
+```text
+pixel (15.285, 16.401)
+errors 0.0220 and 0.0151, covariance 0.000215
+sky (150.1163215, 2.2055901)
+errors 0.0079 and 0.0055 arcsec
+```
+
+The errors come from the fit alone: they do not hold how well the coordinate system itself is known.
+[`pixel_to_sky_covariance`](photutils-utils.md#errors-of-positions-on-the-sky) does the same for
+positions of your own. Photutils puts these four in the table; Baryon's tables have the same columns
+for every call, so here they are properties, which go in
+[a table of your own](astrobaryon-table.md#columns-of-positions).
 
 ## Stars that overlap
 
@@ -396,6 +466,7 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | `from photutils.psf import PSFPhotometry` | The same | None |
 | `init_params=QTable({"x": x, "y": y})` | `init_params=PSFInitParams(x, y)` | A struct, not a table whose columns may be named in several ways |
 | `table["fwhm_fit"]` | `photometry.param_fit("fwhm")` | A table's columns are fixed when a program compiles, so other free parameters are read by name |
+| `photometry(data, wcs=w)["sky_position"]` | `photometry(data, wcs=w)`, then `photometry.sky_position` | [Properties, not columns](#stars-on-the-sky); the errors are plain numbers of arcseconds |
 | `init_params["fwhm_init"]` | `PSFInitParams(x, y, extra={"fwhm": widths})` | The same values |
 | `fitter=LevMarLSQFitter()` | The same | `TRFLSQFitter`, the default, or `LevMarLSQFitter`; `DogBoxLSQFitter`, `LMLSQFitter` and the fitters without errors are not taken here. The fitter's own `fit_info` is not filled in |
 | A PSF model with a `tied` parameter | `ValueError` that says so | Photutils does not fit one either: it stops with `cannot reshape array` |
@@ -440,3 +511,7 @@ star is there or too few pixels are good, and the two stop at different places. 
 1,866 with an error above a pixel kept it. Where both programs ended a fit at the same place, the
 stars without errors were those that Photutils' own Jacobian says are not measured. The error
 messages are Photutils' own, and the examples above print what Photutils prints.
+
+`crates/driver/tests/build/sky_apertures.rs` checks the places on the sky of 64 stars through 20
+coordinate systems, which `tests/fixtures/sky_apertures/stars.py` recorded with Photutils 3.2.0:
+places within 1e-10 degrees, and errors and covariances within 1e-7 of the errors.
