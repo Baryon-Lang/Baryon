@@ -191,6 +191,35 @@ def moves() -> Raises[None, ValueError]:
     print("a step of its own:", pixel(editor, 3, 1), is_whole(editor))
 
 
+def tries() -> Raises[None, ValueError]:
+    """Puts one picture after another in place of a layer's, as while a person tries a filter."""
+    editor = Editor.from_image(Image.new("RGB", (8, 6), "#808080"))
+    red, blue = Image.new("RGB", (8, 6), "#ff0000"), Image.new("RGB", (8, 6), "#0000ff")
+    editor.replace(red, again=True)
+    editor.replace(blue, again=True)
+    print("the last try:", pixel(editor, 3, 3))
+    editor.undo()
+    print("one step:", pixel(editor, 3, 3), editor.can_undo)
+    editor.redo()
+    editor.replace(red, again=True)
+    editor.undo()
+    print("not after a redo:", pixel(editor, 3, 3))
+    editor.select(Selection.from_array(Array.fill((6, 8), f32(0.5))))
+    editor.replace(red, again=True)
+    half = pixel(editor, 3, 3)
+    editor.replace(blue, again=True)
+    editor.replace(red, again=True)
+    print("half selected:", half, pixel(editor, 3, 3), is_whole(editor))
+    editor.select(None)
+    editor.replace(blue, again=True)
+    editor.choose(0)
+    editor.replace(red, again=True)
+    editor.undo()
+    print("another layer:", pixel(editor, 3, 3))
+    editor.undo()
+    print("another selection:", pixel(editor, 3, 3))
+
+
 def put_in() -> Raises[None, ValueError]:
     """Puts pictures of other sizes and modes in as layers."""
     editor = Editor.from_image(Image.new("RGB", (8, 6), "#808080"))
@@ -266,7 +295,10 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
             elif deed == 4:
                 editor.fill(color)
             elif deed == 5:
-                editor.replace(invert(editor.layers[editor.chosen].image))
+                before = editor.layers[editor.chosen].image.copy()
+                editor.replace(invert(before))
+                for _ in range(draw.randrange(3)):
+                    editor.replace(before.point(lambda v: 255 - v // 2), again=True)
             elif deed == 6:
                 editor.add_layer("New")
             elif deed == 7 and len(editor.layers) > 1:
@@ -311,6 +343,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     layers()
     sizes()
     moves()
+    tries()
     put_in()
     refusals()
     many()

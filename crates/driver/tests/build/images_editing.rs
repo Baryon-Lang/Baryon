@@ -78,6 +78,12 @@ back: (1, 1, 4, 3) 128,128,128
 three steps: 255,0,0 255,0,0 True
 cut for good: 128,128,128 255,0,0
 a step of its own: 255,0,0 True
+the last try: 0,0,255
+one step: 128,128,128 False
+not after a redo: 0,0,255
+half selected: 188,0,188 188,0,188 True
+another layer: 0,0,255
+another selection: 188,0,188
 Picture Paint 1 *Dot 128,128,128 255,0,0 255,0,0
 255,255,255 255,0,0 128,128,128 True
 Picture *Paint 1 128,128,128 128,128,128 False
@@ -103,6 +109,6 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        7,
+        8,
     )
 }

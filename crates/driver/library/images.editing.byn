@@ -23,7 +23,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 An `Editor` holds the layers, the picture they make, what is selected, and every step so far. After
 a small change it puts only that part of the picture together again, and each method that changes
 pixels says which part it was, so a window can draw just that. The example program
-`docs/examples/photo_editor.byn` is such a window.
+`docs/examples/photo_editor` is such a window.
 
 What it takes to turn a step back is in the file `images_editing_steps`, what a stroke covers in
 `images_editing_strokes`, and pulling a layer about in `images_editing_moves`.
@@ -64,6 +64,7 @@ class Editor(Struct):
     _move: Move  # how far the layer lies from its place in `_base`, while it moves
     is_simplified: bool  # whether the file held more than plain layers with 8 bits for a colour
     _is_moving: bool  # whether the newest step moved the chosen layer
+    _is_replaced: bool  # whether the newest step is of `replace`, and the selection is the same
     _is_painting: bool  # whether the newest step is a stroke that still goes on
     _is_settled: bool  # whether the next move or change of a look is a step of its own
 
@@ -85,6 +86,7 @@ class Editor(Struct):
         self._move = Move((0, 0, 0, 0), 0, 0)
         self._is_moving = False
         self._is_painting = False
+        self._is_replaced = False
         self._is_settled = True
 
     def from_image(picture: Image) -> Raises[Editor, ValueError]:
@@ -211,11 +213,15 @@ class Editor(Struct):
         return self.replace(ink)
 
     def replace(
-        self: InOut[Self], image: Image
+        self: InOut[Self], image: Image, again: bool = False
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts `image` in place of what is selected of the chosen layer, or of all of it, as one
         step. This is how a filter becomes a step: give it `layers[chosen].image`, whole, so that a
         blur sees what lies beyond the selection, and give `replace` what comes out.
+
+        With `again`, a call that follows another takes its place in the same step, as while a
+        person tries a filter with one strength after another: each `image` is made from the layer
+        as it was before the first. After any other step, or another selection, it is a new step.
 
         # Errors
 
@@ -227,18 +233,24 @@ class Editor(Struct):
         left, top, right, bottom = box
         chosen = self.chosen
         made = image.crop(box) if image.mode == "RGBA" else image.convert("RGBA").crop(box)
-        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+        is_first = not (again and self._is_replaced and self._done[-1].layer == chosen)
+        if is_first:
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
         if self._selected.size > 0:
-            now = self.layers[chosen].image.crop(box)
+            if is_first:
+                now = self.layers[chosen].image.crop(box)
+                self._done[-1].patches.append(Patch(left, top, now))
             shares = self._selected[top:bottom, left:right].copy()
-            made = Selection.from_array(shares).apply(now, made)
+            chooser = Selection.from_array(shares)
+            made = chooser.apply(self._done[-1].patches[0].before, made)
             self.layers[chosen].image.paste(made, (left, top))
-            self._done[-1].patches.append(Patch(left, top, now))
         else:
             # All of it: the two change places, and no pixel is copied.
             before = self.layers.pop(chosen)
             self.layers.insert(chosen, with_image(before, made))
-            self._done[-1].patches.append(Patch(0, 0, before.image))
+            if is_first:
+                self._done[-1].patches.append(Patch(0, 0, before.image))
+        self._is_replaced = True
         return self._refresh(box)
 
     def selection(self) -> Raises[Selection | None, ValueError]:
@@ -264,6 +276,7 @@ class Editor(Struct):
                 self._selected = chosen.to_array()
                 if self._selected.max() < 0.5:
                     self._selected = Array.zeros((0, 0), dtype=f32)
+        self._is_replaced = False
         columns, rows = self.size
         self._outline((0, 0, columns, rows))
 
@@ -464,6 +477,7 @@ class Editor(Struct):
         self._undone = []
         self._is_moving = False
         self._is_painting = False
+        self._is_replaced = False
         self._is_settled = True
 
     def _reach(self) -> Raises[tuple[int, int, int, int], ValueError]:
@@ -533,6 +547,7 @@ class Editor(Struct):
         makes `step` again, and the part of the picture that changed. Chooses the step's layer."""
         self._is_moving = False
         self._is_painting = False
+        self._is_replaced = False
         self._is_settled = True
         is_resized = step.change == Change.SIZE
         self.chosen = step.layer

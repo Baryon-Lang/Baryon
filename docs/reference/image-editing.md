@@ -7,7 +7,7 @@ promise](README.md#what-100-promises) to keep it as it is, and a later release m
 and forms.
 
 Use it for a window of your own, as the example program
-[`photo_editor.byn`](../examples/photo_editor.byn) is one, or for a program that tries changes and
+[`photo_editor`](../examples/photo_editor/main.byn) is one, or for a program that tries changes and
 takes some back. A program that changes pictures one way, without going back, needs only
 [`images`](images.md) and [`images.filters`](image-filters.md).
 
@@ -18,7 +18,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time |
 | [`fill(color)`](#a-first-edit) | One colour over the layer |
-| [`replace(image)`](#filters) | Another picture in place of the layer's: how a filter becomes a step |
+| [`replace(image, again=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
@@ -122,6 +122,38 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 ```text
 True 0
 ```
+
+A person seldom knows the right strength beforehand. With `again=True`, `replace` takes the place of
+the `replace` before it, and both are one step. Make each try from the layer as it was, not from the
+last try:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.filters import levels
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#406080"))
+    editor.choose(0)
+    before = editor.layers[0].image.copy()
+    for gamma in [1.0, 1.5, 2.0]:
+        editor.replace(levels(before, gamma=gamma), again=True)
+        print(gamma, editor.flat[0, 0, :])
+    editor.undo()
+    print(editor.flat[0, 0, :], editor.can_undo)
+```
+
+```text
+1.0 [ 64  96 128]
+1.5 [101 133 161]
+2.0 [128 156 181]
+[ 64  96 128] False
+```
+
+`undo` drops the try. Any other step, another layer or another selection in between ends it, and the
+next `replace` is a step of its own. In [`photo_editor`](../examples/photo_editor/main.byn) a slider
+calls it for every movement.
 
 ## Layers
 
