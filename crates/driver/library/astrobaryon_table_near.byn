@@ -1,0 +1,208 @@
+"""Joining tables on positions or numbers that are near each other rather than equal, AstroPy's
+`join_skycoord` and `join_distance` (roadmap 4.2.6.27).
+
+Each gives a function of two columns whose answer is a number for each row, the same for rows that
+belong together. The numbers go into a column that `merge` joins on:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.table import join_skycoord
+
+
+def main() -> Raises[None, ValueError]:
+    seen = SkyCoord(ra=[0.0, 1.0, 1.1, 2.0] * u.deg, dec=[0.0, 0.0, 0.0, 0.0] * u.deg)
+    known = SkyCoord(ra=[0.5, 1.05, 2.1] * u.deg, dec=[0.0, 0.0, 0.0] * u.deg)
+    first, second = join_skycoord(0.2 * u.deg)(seen, known)
+    print(first, second)  # [3 1 1 2] [4 1 2]
+```
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from arrays_order import searchsorted
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord, search_around_3d, search_around_sky
+from math import isfinite
+from spatial import KDTree
+
+
+def _identifiers(
+    ones: Array[int, 1], twos: Array[int, 1], first: int, second: int
+) -> tuple[Array[int, 1], Array[int, 1]]:
+    """A number from 1 for each of `first` rows and of `second` rows, the same for the two rows of
+    a pair `ones[k]`, `twos[k]`, as AstroPy gives them: pairs in order, a row that has a number
+    handing it on, then the rows without a partner. About one step for each pair and row."""
+    ids1 = Array.zeros(first, dtype=int)
+    ids2 = Array.zeros(second, dtype=int)
+    following = 1
+    for k in range(len(ones)):
+        one = ones[k]
+        two = twos[k]
+        if ids1[one] > 0:
+            ids2[two] = ids1[one]
+        elif ids2[two] > 0:
+            ids1[one] = ids2[two]
+        else:
+            ids1[one] = following
+            ids2[two] = following
+            following += 1
+    for i in range(first):
+        if ids1[i] == 0:
+            ids1[i] = following
+            following += 1
+    for i in range(second):
+        if ids2[i] == 0:
+            ids2[i] = following
+            following += 1
+    return (ids1, ids2)
+
+
+def _finite(values: Array[f64, 1]) -> bool:
+    """Whether every one of `values` is finite."""
+    for i in range(len(values)):
+        if not isfinite(values[i]):
+            return False
+    return True
+
+
+def _near_numbers(
+    first: Array[f64, 1], second: Array[f64, 1], reach: f64
+) -> tuple[Array[int, 1], Array[int, 1]]:
+    """Every pair of an index of `first` and one of `second` whose numbers are at most `reach`
+    apart, in rising order of the first and then of the second. The squares are compared, as
+    SciPy's tree does, so that a pair right at the limit falls as it does there. A sort of `second`,
+    then a search and a walk along the neighbours for each number of `first`."""
+    order = second.argsort()
+    ordered = second[order]
+    limit = reach * reach
+    ones: list[int] = []
+    twos: list[int] = []
+    for i in range(len(first)):
+        begin = len(twos)
+        # A hair below the limit: the squares decide, not the rounding of the difference.
+        lowest = first[i] - reach * (1.0 + 1e-12) - abs(first[i]) * 1e-15
+        for k in range(searchsorted(ordered, lowest), len(ordered)):
+            apart = ordered[k] - first[i]
+            if apart * apart <= limit:
+                ones.append(i)
+                twos.append(order[k])
+            elif apart > 0.0:
+                break
+        _sort_from(twos, begin)
+    return (Array(ones), Array(twos))
+
+
+def _sort_from(values: InOut[list[int]], begin: int):
+    """Sorts the end of `values` from index `begin` on, in place, mostly a few."""
+    if len(values) - begin > 32:
+        rest = sorted(values[begin:])
+        for k in range(len(rest)):
+            values[begin + k] = rest[k]
+        return
+    for k in range(begin + 1, len(values)):
+        value = values[k]
+        at = k
+        while at > begin and values[at - 1] > value:
+            values[at] = values[at - 1]
+            at -= 1
+        values[at] = value
+
+
+class SkyJoin(Struct, Copy):
+    """What `join_skycoord` gives for an angle: a function of two columns of positions."""
+
+    distance: Quantity[u.deg]  # the largest angle between two positions that belong together
+
+    def __call__(
+        self, col1: SkyCoord[Array[f64, 1]], col2: SkyCoord[Array[f64, 1]]
+    ) -> Raises[tuple[Array[int, 1], Array[int, 1]], ValueError]:
+        """A number for each position of `col1` and of `col2`, the same for those within the angle
+        of each other on the sky. Raises `ValueError` for a position that is NaN."""
+        ones, twos, _, _ = search_around_sky(col1, col2, self.distance)
+        return _identifiers(ones, twos, len(col1), len(col2))
+
+
+class SpaceJoin(Struct, Copy):
+    """What `join_skycoord` gives for a length: a function of two columns of positions."""
+
+    distance: Quantity[u.pc]  # the largest distance between two positions that belong together
+
+    def __call__(
+        self, col1: SkyCoord[Array[f64, 1]], col2: SkyCoord[Array[f64, 1]]
+    ) -> Raises[tuple[Array[int, 1], Array[int, 1]], ValueError]:
+        """A number for each position of `col1` and of `col2`, the same for those within the
+        length of each other in space. Raises `ValueError` for a position without a distance."""
+        ones, twos, _, _ = search_around_3d(col1, col2, self.distance)
+        return _identifiers(ones, twos, len(col1), len(col2))
+
+
+class DistanceJoin(Struct, Copy):
+    """What `join_distance` gives: a function of two columns of numbers, or of two tables with a
+    point in each row."""
+
+    distance: f64  # the largest distance between two numbers or points that belong together
+
+    def __call__(
+        self, col1: Array[f64, 1], col2: Array[f64, 1]
+    ) -> Raises[tuple[Array[int, 1], Array[int, 1]], ValueError]:
+        """A number for each value of `col1` and of `col2`, the same for those at most the
+        distance apart. Raises `ValueError` for a value that is NaN or infinite."""
+        if not (_finite(col1) and _finite(col2)):
+            raise ValueError("data must be finite, check for nan or inf values")
+        ones, twos = _near_numbers(col1, col2, abs(self.distance))
+        return _identifiers(ones, twos, len(col1), len(col2))
+
+    def __call__(
+        self, col1: Array[f64, 2], col2: Array[f64, 2]
+    ) -> Raises[tuple[Array[int, 1], Array[int, 1]], ValueError]:
+        """A number for each row of `col1` and of `col2`, the same for points at most the distance
+        apart. Raises `ValueError` for a coordinate that is NaN or infinite, and for rows of
+        different lengths."""
+        ones: list[int] = []
+        twos: list[int] = []
+        near = KDTree(col2).query_ball_point(col1, self.distance)
+        for i in range(len(near)):
+            for j in near[i]:
+                ones.append(i)
+                twos.append(j)
+        return _identifiers(Array(ones), Array(twos), col1.shape[0], col2.shape[0])
+
+
+def join_skycoord(
+    distance: Quantity[u.deg], distance_func: str = "search_around_sky"
+) -> Raises[SkyJoin, ValueError]:
+    """A function that numbers the rows of two `SkyCoord` columns, so that positions at most
+    `distance` apart on the sky have one number, AstroPy's `join_skycoord`. A table joined on the
+    numbers is joined on the positions.
+
+    Nearness is handed on: if `b` is near `a` and `c` is near `b`, all three have one number. Raises
+    `ValueError` for a `distance_func` other than `"search_around_sky"`, which an angle needs.
+    Cost: that of `search_around_sky`, and one step for each pair."""
+    if distance_func != "search_around_sky":
+        raise ValueError(
+            "an angle needs distance_func \"search_around_sky\", not " + repr(distance_func)
+        )
+    return SkyJoin(distance=distance)
+
+
+def join_skycoord(
+    distance: Quantity[u.pc], distance_func: str
+) -> Raises[SpaceJoin, ValueError]:
+    """The same for positions at most the length `distance` apart in space. Raises `ValueError` for
+    a `distance_func` other than `"search_around_3d"`, which a length needs."""
+    if distance_func != "search_around_3d":
+        raise ValueError(
+            "a length needs distance_func \"search_around_3d\", not " + repr(distance_func)
+        )
+    return SpaceJoin(distance=distance)
+
+
+def join_distance(distance: f64) -> DistanceJoin:
+    """A function that numbers the rows of two columns of numbers, or of two tables with a point in
+    each row, so that those at most `distance` apart have one number, AstroPy's `join_distance`.
+    Nearness is handed on, as in `join_skycoord`. Cost: for numbers a sort of the second
+    column, for points a k-d tree of it, about `n log n` steps either way, then a search for each
+    row of the first."""
+    return DistanceJoin(distance=distance)

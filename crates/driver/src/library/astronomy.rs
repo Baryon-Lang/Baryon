@@ -161,6 +161,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_table_fits_positions",
     "astrobaryon_table_fits_times",
     "astrobaryon_table_info",
+    "astrobaryon_table_near",
     "astrobaryon_table_placed",
     "astrobaryon_table_positions",
     "astrobaryon_table_stored",

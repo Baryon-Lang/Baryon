@@ -7,6 +7,14 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Added
+
+- `join_skycoord` and `join_distance`, from `astrobaryon.table`, number the rows of two tables whose
+  positions or numbers are near each other, so that `merge` joins on them: AstroPy's numbers, five to
+  seven times as fast
+  ([Joining on near positions](docs/reference/astrobaryon-table.md#joining-on-near-positions), roadmap
+  4.2.6.27).
+
 ### Speed
 
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as

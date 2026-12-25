@@ -269,6 +269,69 @@ whatever AstroPy or Baryon wrote there. The column is named `place`, also in `co
 - An equinox keeps its date alone, so AstroPy may show `J1975.000` for one that was given as a calendar
   date. The angle at which a file's longitudes wrap is not kept: they run from 0° to 360°.
 
+### Joining on near positions
+
+Two catalogs never give a star the same position to the last digit, so `merge` cannot join on one.
+`join_skycoord` gives a function that numbers the positions of two columns so that those within an
+angle of each other have one number, and `merge` joins on the numbers:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.table import join_skycoord
+
+
+class Seen(Struct):
+    place: SkyCoord
+    flux: Quantity[u.Jy]
+
+
+class Known(Struct):
+    place: SkyCoord
+    name: str
+
+
+def main() -> Raises[None, ValueError]:
+    seen = DataFrame([
+        Seen(SkyCoord(ra=10.0 * u.deg, dec=5.0 * u.deg), 1.5 * u.Jy),
+        Seen(SkyCoord(ra=11.0 * u.deg, dec=5.0 * u.deg), 0.5 * u.Jy),
+        Seen(SkyCoord(ra=12.0 * u.deg, dec=5.0 * u.deg), 2.5 * u.Jy),
+    ])
+    known = DataFrame([
+        Known(SkyCoord(ra=12.0002 * u.deg, dec=5.0 * u.deg), "north"),
+        Known(SkyCoord(ra=10.0001 * u.deg, dec=5.0 * u.deg), "south"),
+    ])
+    first, second = join_skycoord(2.0 * u.arcsec)(seen.place, known.place)
+    print(first, second)
+    both = seen.assign(source=first).merge(known.assign(source=second), on="source")
+    print(both)
+```
+
+```text
+[1 3 2] [2 1]
+   place_x  flux  source     place_y   name
+   deg,deg    Jy             deg,deg       
+0 10.0,5.0   1.5       1 10.0001,5.0  south
+1 12.0,5.0   2.5       2 12.0002,5.0  north
+```
+
+- **`join_skycoord(0.5 * u.pc, distance_func="search_around_3d")`** compares places in space, so every
+  position needs a distance. An angle goes with `"search_around_sky"`, which may be left out.
+- **`join_distance(0.2)(a.x, b.x)`** does the same for two columns of numbers, and for two tables with
+  a point in each row, `Array[f64, 2]`. It takes a plain number: give columns with a unit in one unit,
+  `a.length.to_value(u.m)`.
+- **Nearness is handed on.** Where `b` is near `a` and `c` is near `b`, the three can have one number
+  though `a` and `c` are further apart, and the join pairs them all. Choose a distance well below that
+  between two different objects, or take [the nearest one](sky-matching.md) of each instead.
+- **The numbers are AstroPy's**, whose `join` calls the function itself: `join(a, b, keys="place",
+  join_funcs={"place": join_skycoord(2 * u.arcsec)})`. Its other joins are `merge`'s `how=`. The rows
+  follow `a`, where AstroPy sorts them by number.
+- **Errors**: `ValueError` for a `distance_func` that does not fit the distance, a position that is NaN,
+  a number that is NaN or infinite, and points of different sizes. Not taken: a function of your own as
+  `distance_func=`, and `kdtree_args=` and `query_args=`.
+- **Cost**: two columns of 300,000 positions take 0.13 seconds and two of numbers 0.07 on four cores,
+  against AstroPy's 0.86 and 0.47, in a release build.
+
 ## `Table.read`
 
 `Table.read(path, format=, columns=, readme=, hdu=, table_id=)` gives the frame its context names. It raises `OSError` when
@@ -527,6 +590,7 @@ section. In short:
 | `vstack([a, b])` | `concat([a, b], join="outer")` | `concat([a, b])` alone is for tables with the same columns, and finds a misspelled one. AstroPy's `join_type="inner"` is `join="inner"` |
 | `hstack([a, b])` | `concat([a, b], axis=1)` | Columns with one name are renamed first, where AstroPy adds `_1` and `_2` |
 | `join(a, b, keys="name", join_type="left")` | `a.merge(b, on="name", how="left")` | The keys are always written |
+| `join(a, b, keys="place", join_funcs={"place": join_skycoord(r)})` | `join_skycoord(r)(a.place, b.place)`, then `merge` | [Joining on near positions](#joining-on-near-positions) |
 | `unique(t, keys="name")` | `t.drop_duplicates(subset="name")` | The rows keep their order, where AstroPy sorts them |
 | `t.info`, `t.colnames` | `Table.info("stars.ecsv")`, `info.names` | Of a file, before it is read |
 | `t.meta`, `t["parallax"].description` | `info.meta`, `info.descriptions` | Of the file, as text. A frame has none |
