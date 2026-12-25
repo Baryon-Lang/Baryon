@@ -51,7 +51,6 @@ each may carry new features as well as fixes.
   `Selection.region`, all that looks like a place
   ([reference](docs/reference/image-editing.md#a-part-of-the-picture), roadmap 4.8.87). The example
   photo editor has it as the tool Fill, and beside it Gradient, which a pull of the mouse lays.
-  ([reference](docs/reference/window.md#the-clipboard), roadmap 4.8.99).
 - **Texts that stay texts**: `editor.add_text(Text("Vega", size=48.0))` of `images.editing` writes
   on a layer of its own, and `text()` and `change_text` change its words, size, colour, font and
   place later ([reference](docs/reference/image-editing.md#texts), roadmap 4.8.88).
