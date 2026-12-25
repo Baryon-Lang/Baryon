@@ -5,8 +5,10 @@ import this file; it reaches all of this through its `Editor`, which adds what c
 
 from images import Image, Transpose
 from images.layers import Layer
+from images.profiles import Profile
 from images.selections import Selection
 from images_editing_area import Area
+from images_editing_colors import Colors
 from images_editing_masks import copied_mask
 from images_editing_steps import (
     Change, Look, Step, changed_layer, exchange, look_of, merged, put_together, show_as, turn_back,
@@ -34,7 +36,9 @@ class Stack(Struct):
 
     layers: list[Layer]  # the lowest first, each in mode "RGBA" and as large as the picture
     flat: Array[u8, 3]  # the layers put together: rows, columns, and red, green and blue
-    shown: Array[u8, 3]  # the same with a dashed line around what is selected, for a window
+    shown: Array[u8, 3]  # the same in the colours of a screen, with a dashed line around what is
+    #                      selected, for a window
+    _colors: Embed[Colors]  # what the samples mean as colours
     chosen: int  # the layer that the methods change, counted from the lowest, 0
     _area: Area  # what is selected
     _done: list[Step]  # every step, the oldest first
@@ -45,15 +49,17 @@ class Stack(Struct):
     _is_finished: bool  # whether the newest step keeps only what turning it back needs
     _is_settled: bool  # whether the next move or change of a look is a step of its own
 
-    def of(layers: Owned[list[Layer]], size: tuple[int, int]) -> Stack:
-        """`layers`, at least one, the highest chosen, and no step yet. The picture is black until
-        `_refresh_all`."""
+    def of(
+        layers: Owned[list[Layer]], size: tuple[int, int], profile: Profile | None
+    ) -> Stack:
+        """`layers`, at least one, whose samples have the colour `profile`, the highest chosen, and
+        no step yet. The picture is black until `_refresh_all`."""
         columns, rows = size
         chosen = len(layers) - 1
         return Stack(
             layers, Array.zeros((rows, columns, 3), dtype=u8),
-            Array.zeros((rows, columns, 3), dtype=u8), chosen, Area.everywhere(), [], [], _MEMORY,
-            False, Going.NOTHING, True, True,
+            Array.zeros((rows, columns, 3), dtype=u8), Colors.of(profile), chosen,
+            Area.everywhere(), [], [], _MEMORY, False, Going.NOTHING, True, True,
         )
 
     @property
@@ -86,7 +92,7 @@ class Stack(Struct):
         self._area = Area.of(selection, self.size)
         self._end_tries()
         columns, rows = self.size
-        self._area.show(self.flat, self.shown, (0, 0, columns, rows))
+        self._area.show(self.flat, self.shown, self._colors, (0, 0, columns, rows))
 
     def choose(self: InOut[Self], layer: int) -> Raises[None, ValueError]:
         """Chooses the layer that the other methods change, counted from the lowest, 0. A stroke
@@ -444,7 +450,7 @@ class Stack(Struct):
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts the layers together again in the part `box` of the picture, and gives `box`."""
         put_together(self.flat, self.layers, box)
-        self._area.show(self.flat, self.shown, box)
+        self._area.show(self.flat, self.shown, self._colors, box)
         return box
 
     def _refresh_all(self: InOut[Self]) -> Raises[None, ValueError]:

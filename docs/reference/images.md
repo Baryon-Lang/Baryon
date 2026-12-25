@@ -160,7 +160,8 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 - A PNG or TIFF file with a palette opens in mode `"P"` and [keeps it](#palettes). In the older
   formats, and in TIFF beside an alpha channel, a palette gives its colours.
 - One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.
-- Text, colour profiles and other notes in the file are not kept.
+- Text and other notes in the file are not kept. A colour profile is read by
+  [`profile_in`](image-profiles.md) and written with `icc_profile`.
 
 **Photographs come upright.** A phone often stores a picture as its sensor saw it, with a note that
 says how to turn it. `Image.open` turns it, as every photo viewer does, so the width and the height

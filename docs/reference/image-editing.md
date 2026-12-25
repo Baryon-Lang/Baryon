@@ -15,6 +15,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | --- | --- |
 | [`Editor.from_image(picture)`](#a-first-edit) | An editor of a picture, with a clear layer above it to paint on |
 | [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf` with its layers, any other as one picture |
+| [`ink(color)`, `to_screen(image)`, `from_screen(image)`](#colours) | Between the colours of a screen and those of a photograph with a colour profile |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time |
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
@@ -40,7 +41,8 @@ These fields are there to read. Change them only through the methods, or the cha
 | `layers`, `chosen` | The [`Layer`](image-layers.md) values, the lowest first, each as large as the picture, and which one the methods change |
 | `is_on_mask` | Whether the methods that change pixels change that layer's [mask](#masks) |
 | `flat` | The picture that the layers make, on black where they are clear: `u8`, rows by columns by red, green and blue |
-| `shown` | The same with a dashed line around what is selected, for a window |
+| `shown` | The same [in the colours of a screen](#colours), with a dashed line around what is selected, for a window |
+| `profile` | What the samples [mean as colours](#colours), or `None` for sRGB |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
 
 ## A first edit
@@ -593,6 +595,49 @@ def main() -> Raises[None, ValueError]:
 4
 ```
 
+## Colours
+
+A photograph from a phone or a camera can carry a [colour profile](image-profiles.md), which says
+that its numbers mean more vivid colours than those of a screen. `Editor.open` keeps it as
+`profile`, and `Editor.from_image` and `Editor.from_layers` take one. The layers and `flat` keep the
+samples of the file, so nothing is lost, and `shown` has the colours that a screen shows.
+
+Between the two, `ink(color)` gives the colour to paint, fill or write with so that it looks like
+`color`, `to_screen(image)` turns a part of the picture into sRGB for another program, and
+`from_screen(image)` a picture from there into the colours of this one. Without a profile, or with
+that of sRGB, they change nothing.
+
+```python
+from images import Image
+from images.editing import Editor
+from images.profiles import Profile
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.new("RGB", (60, 40), "#208040")
+    editor = Editor.from_image(photo, Profile.display_p3())
+    print(editor.flat[0, 0, :], editor.shown[0, 0, :])
+    editor.fill(editor.ink("#ff8000"))
+    print(editor.flat[0, 0, :], editor.shown[0, 0, :])
+    editor.save("photo.png")
+    opened = Editor.open("photo.png")
+    match opened.profile:
+        case Profile() as profile:
+            print(profile.name)
+        case None:
+            print("none")
+```
+
+```text
+$ baryon run main.byn
+[ 32 128  64] [  0 130  56]
+[239 135  51] [255 128   1]
+Display P3
+```
+
+Layers are mixed as if the samples were sRGB. A grey picture with a profile for greys is turned into
+sRGB when it is opened, as the layers have colours.
+
 ## Files
 
 `Editor.open` reads the layers of a file whose name ends in `.xcf`, GIMP's own, and any other
@@ -600,11 +645,13 @@ picture as `Image.open` does, with a clear layer above it. `save` writes the lay
 ends in `.xcf`, and the picture they make to any other, in the format its ending names. PNG, TIFF,
 BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only what is clear all through.
 The others, such as JPEG, have no room for that and get `flat`, on black. A picture with nothing
-clear in it is saved without an alpha. The steps are not saved.
+clear in it is saved without an alpha. The `profile` goes into PNG, TIFF, JPEG and `.xcf` files, and
+for any other the colours are turned into sRGB. The steps are not saved.
 
-The editor keeps plain layers, with a mask or without, and 8 bits for a colour. From a file or a list of layers that holds
-more it makes that: a group becomes one layer, and saved channels, paths and guides are left out. `is_simplified` is `True` then, so a program can say so before it saves over
-such a file.
+The editor keeps plain layers, with a mask or without, and 8 bits for a colour. From a file or a
+list of layers that holds more it makes that: a group becomes one layer, and saved channels, paths
+and guides are left out. `is_simplified` is `True` then, and for a colour profile that is damaged or
+not read, so a program can say so before it saves over such a file.
 
 ## Errors
 

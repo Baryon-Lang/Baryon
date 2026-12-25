@@ -74,6 +74,10 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `scissors.byn` | The program that compares the ways `images_scissors.byn` finds with `scissors_costs.npy`, and follows a circle in noise |
 | `scissors_in.npy`, `scissors_costs.npy` | A small noisy picture, and what the cheapest way from one pixel to each other costs after three blurs |
 | `scissors.py` | The script that writes those two with NumPy and SciPy |
+| `profiles.byn` | The program that compares `images.profiles` with the `profiles*.npy` files, and checks files, damaged bytes and what is refused |
+| `profiles.npy`, `profiles_in.npy`, `profiles_to.npy`, `profiles_from.npy` | 36 colour profiles made for the test, a small picture, and what Little CMS 2.19 makes of it, into sRGB and out of it |
+| `record_profiles.py` | The script that makes those profiles and writes the four files with Pillow's Little CMS |
+| `editing_profiles.byn`, `editing_clear.byn`, `editing_merges.byn` | Programs that print what an `Editor` does with a colour profile, clear parts of a picture and merged layers |
 | `focus.byn` | The program that compares the blurs of `images_focus.byn` with the `focus_*.npy` files, and checks the shapes of Focus Blur and what must hold for any picture |
 | `focus_in.npy`, `focus_shares.npy`, `focus_varied.npy`, `focus_tiled.npy` | A picture of random numbers with alpha, how much to blur each pixel, and the picture after Variable Blur and after Tileable Blur |
 | `rules.byn` | The program that holds the filters that follow published rules or our own, not GIMP's, against numbers worked out by hand, and the slower Zoom and Circular Motion Blur against `motion_out.npy` |
@@ -160,4 +164,5 @@ python3 record_text.py
 python3 font_postscript.py
 python3 transfer.py
 python3 focus.py
+python3 record_profiles.py
 ```
