@@ -341,5 +341,7 @@ colour picture of 3 million pixels or more (1 million for `hue_chroma`) they wor
 once and look the pixels up, which takes up to 80 MB more memory. A picture that hardly repeats a
 colour, such as one of pure noise, and pictures of 16 bits, floats or greys are worked out pixel by
 pixel. For 24 million pixels that takes 0.2 to 0.3 seconds in `hue_saturation`, `rotate_colors` and
-`color_balance`, 0.8 in `gradient_map` and `palette_map`, and 1.1 in `hue_chroma`. The samples are
-the same either way.
+`color_balance`, 0.8 in `gradient_map` and `palette_map`, and 1.1 in `hue_chroma`. The least gain is
+in noise that was made larger with `NEAREST`, so that each colour stands a few times: there looking
+the colours up can take a little longer than working out every pixel. The samples are the same either
+way.
