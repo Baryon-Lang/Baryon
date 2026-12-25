@@ -35,6 +35,7 @@ from mesh import draw_mesh, draw_warped
 from points import Points, draw_points
 from quiver import Arrows, draw_arrows
 from steps import draw_steps
+from streamplot import Streams, draw_streams
 from text_box import draw_lines, text_box
 from tick_marks import draw_tick_marks
 from transforms import autoscale
@@ -380,6 +381,8 @@ def _draw_one[R: RendererBase](
         match extra:
             case LevelLabels() as labels:
                 draw_broken_lines(labels, view, renderer)
+            case Streams() as streams:
+                draw_streams(streams, ax.images, view, renderer)
             case _:
                 pass
     for artist in ax.artists:

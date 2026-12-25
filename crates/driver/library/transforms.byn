@@ -77,6 +77,9 @@ def autoscale(
         if not along_x and (artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN):
             continue
         drawn = True
+        if artist.kind == Kind.STREAMS:
+            sticky.append(artist.widths[0 if along_x else 2])
+            sticky.append(artist.widths[1 if along_x else 3])
         bars = artist.kind == Kind.BARS or artist.kind == Kind.STEPS
         based = is_based(artist.kind)
         for i in range(len(artist.x)):

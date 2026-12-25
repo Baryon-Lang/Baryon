@@ -27,8 +27,8 @@ from artist import (
     scatter_edge, takes_label, uneven,
 )
 from axes_draw import copied_ticks
-from axes_fields import AxesFields, axes_fields
 from axes_role import Alone, First, Inset, Role, Second
+from axes_streams import AxesStreams, axes_streams
 from colors import to_hex
 from figure import Figure as Figure
 from figure import save_axes
@@ -56,7 +56,7 @@ class Axes(Struct):
     which it embeds.
     """
 
-    base: Embed[AxesFields]  # what is drawn, and the titles, ranges, scales and ticks
+    base: Embed[AxesStreams]  # what is drawn, and the titles, ranges, scales and ticks
     _legend: LegendStyle  # where the legend goes and how it looks
     _twins: list[Axes]  # those `twinx`, `twiny` and `inset_axes` attached, in order
     _role: Role  # whether it stands alone, has others attached, or is attached itself
@@ -500,7 +500,7 @@ def axes() -> Axes:
         ax.set_title("empty")
     ```
     """
-    return Axes(axes_fields(), LegendStyle(), [], Alone())
+    return Axes(axes_streams(), LegendStyle(), [], Alone())
 
 
 def _attached(twin: InOut[Axes], on_top: bool) -> None:

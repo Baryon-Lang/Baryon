@@ -1,0 +1,254 @@
+"""The `axes_streams` library file: the `Axes` methods that draw the lines a flow follows, as
+matplotlib's `streamplot` does (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_streams.byn` is never hidden by it.
+
+`byplot`'s `Axes` embeds an `AxesStreams`, which embeds the `AxesFields` of images and all the
+rest."""
+
+from artist import Artist, Image, Kind
+from axes_fields import AxesFields, axes_fields
+from streamplot import (
+    Tracing, across_of, make_streams, no_grid, stream_paths, up_of, value_image,
+)
+
+
+class AxesStreams(Struct):
+    """An `AxesFields` with flows. Make an empty one with `axes_streams()`."""
+
+    base: Embed[AxesFields]  # images, their colorbars and all that is drawn otherwise
+
+    def streamplot(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], u: Array[f64, 2],
+        v: Array[f64, 2], density: f64 = 1.0,
+        linewidth: f64 = 1.5, color: str = "", cmap: str = "viridis", *, arrowsize: f64 = 1.0,
+        arrowstyle: str = "-|>", minlength: f64 = 0.1,
+        start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
+        integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+    ) -> None:
+        """Draws the lines the flow `(u[i, j], v[i, j])` follows over the grid of columns at `x[j]`
+        and rows at `y[i]`, both in equal steps, each with an arrow along the way, as matplotlib's
+        `streamplot` does: a line goes from edge to edge, or until it would run into another, so
+        they fill the plot evenly.
+
+        `density` is how close they may come, 1 for about 30 across and 30 up, or a pair of those
+        for each direction. `linewidth`, in points, and `color` are each one for all lines, or an
+        array like `u` that varies along them: values of `color` go through `cmap`, and `colorbar`
+        then shows them. `arrowsize` and `arrowstyle` shape the arrows, as `FancyArrowPatch` does,
+        and `num_arrows` is how many a line gets. `start_points` holds a point `(x, y)` in each row
+        for a line to go through, in place of a full plot. `minlength` leaves out shorter lines and
+        `maxlength` ends longer ones, in widths of the axes; `integration_direction` follows the
+        flow `"forward"`, `"backward"` or `"both"`; and with `broken_streamlines=False` lines may
+        cross into each other's places. A NaN or infinite velocity ends a line.
+
+        Panics when the shapes differ, `x` or `y` does not rise in equal steps, a start point is
+        off the grid, or on a text that is not one of those, where matplotlib raises `ValueError`.
+        Costs a few microseconds for each line's hundred or so steps."""
+        asked = Tracing(
+            (density, density), minlength, maxlength, integration_direction.copy(),
+            broken_streamlines, num_arrows,
+        )
+        self._stream(
+            x, y, u, v, start_points, asked, linewidth, no_grid(), color,
+            no_grid(), cmap, arrowstyle, 10.0 * arrowsize,
+        )
+
+    def streamplot(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], u: Array[f64, 2],
+        v: Array[f64, 2], *,
+        density: tuple[f64, f64], linewidth: f64 = 1.5, color: str = "", cmap: str = "viridis",
+        arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
+        start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
+        integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+    ) -> None:
+        """`streamplot` with a density across and one up."""
+        asked = Tracing(
+            density, minlength, maxlength, integration_direction.copy(),
+            broken_streamlines, num_arrows,
+        )
+        self._stream(
+            x, y, u, v, start_points, asked, linewidth, no_grid(), color,
+            no_grid(), cmap, arrowstyle, 10.0 * arrowsize,
+        )
+
+    def streamplot(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], u: Array[f64, 2],
+        v: Array[f64, 2], density: f64 = 1.0,
+        linewidth: f64 = 1.5, *, color: Array[f64, 2], cmap: str = "viridis",
+        arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
+        start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
+        integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+    ) -> None:
+        """`streamplot` colored by values along the lines."""
+        asked = Tracing(
+            (density, density), minlength, maxlength, integration_direction.copy(),
+            broken_streamlines, num_arrows,
+        )
+        self._stream(
+            x, y, u, v, start_points, asked, linewidth, no_grid(), "", color,
+            cmap, arrowstyle, 10.0 * arrowsize,
+        )
+
+    def streamplot(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], u: Array[f64, 2],
+        v: Array[f64, 2], density: f64 = 1.0, *,
+        linewidth: Array[f64, 2], color: str = "", cmap: str = "viridis",
+        arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
+        start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
+        integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+    ) -> None:
+        """`streamplot` with lines as wide as `linewidth` says along them."""
+        asked = Tracing(
+            (density, density), minlength, maxlength, integration_direction.copy(),
+            broken_streamlines, num_arrows,
+        )
+        self._stream(
+            x, y, u, v, start_points, asked, 0.0, linewidth, color, no_grid(),
+            cmap, arrowstyle, 10.0 * arrowsize,
+        )
+
+    def streamplot(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], u: Array[f64, 2],
+        v: Array[f64, 2], density: f64 = 1.0, *,
+        linewidth: Array[f64, 2], color: Array[f64, 2], cmap: str = "viridis",
+        arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
+        start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
+        integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+    ) -> None:
+        """`streamplot` with colors and widths that vary along the lines."""
+        asked = Tracing(
+            (density, density), minlength, maxlength, integration_direction.copy(),
+            broken_streamlines, num_arrows,
+        )
+        self._stream(
+            x, y, u, v, start_points, asked, 0.0, linewidth, "", color, cmap,
+            arrowstyle, 10.0 * arrowsize,
+        )
+
+    def streamplot(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], u: Array[f64, 2],
+        v: Array[f64, 2], density: f64 = 1.0,
+        linewidth: f64 = 1.5, color: str = "", cmap: str = "viridis", *, arrowsize: f64 = 1.0,
+        arrowstyle: str = "-|>", minlength: f64 = 0.1,
+        start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
+        integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+    ) -> None:
+        """`streamplot` with the grid as `Array.meshgrid` makes it."""
+        asked = Tracing(
+            (density, density), minlength, maxlength, integration_direction.copy(),
+            broken_streamlines, num_arrows,
+        )
+        self._stream(
+            across_of(x), up_of(y), u, v, start_points, asked, linewidth, no_grid(), color,
+            no_grid(), cmap, arrowstyle, 10.0 * arrowsize,
+        )
+
+    def streamplot(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], u: Array[f64, 2],
+        v: Array[f64, 2], *,
+        density: tuple[f64, f64], linewidth: f64 = 1.5, color: str = "", cmap: str = "viridis",
+        arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
+        start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
+        integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+    ) -> None:
+        """`streamplot` with a density across and one up, on a grid from
+        `Array.meshgrid`."""
+        asked = Tracing(
+            density, minlength, maxlength, integration_direction.copy(),
+            broken_streamlines, num_arrows,
+        )
+        self._stream(
+            across_of(x), up_of(y), u, v, start_points, asked, linewidth, no_grid(), color,
+            no_grid(), cmap, arrowstyle, 10.0 * arrowsize,
+        )
+
+    def streamplot(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], u: Array[f64, 2],
+        v: Array[f64, 2], density: f64 = 1.0,
+        linewidth: f64 = 1.5, *, color: Array[f64, 2], cmap: str = "viridis",
+        arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
+        start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
+        integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+    ) -> None:
+        """`streamplot` colored by values along the lines, on a grid from
+        `Array.meshgrid`."""
+        asked = Tracing(
+            (density, density), minlength, maxlength, integration_direction.copy(),
+            broken_streamlines, num_arrows,
+        )
+        self._stream(
+            across_of(x), up_of(y), u, v, start_points, asked, linewidth, no_grid(), "", color,
+            cmap, arrowstyle, 10.0 * arrowsize,
+        )
+
+    def streamplot(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], u: Array[f64, 2],
+        v: Array[f64, 2], density: f64 = 1.0, *,
+        linewidth: Array[f64, 2], color: str = "", cmap: str = "viridis",
+        arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
+        start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
+        integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+    ) -> None:
+        """`streamplot` with lines as wide as `linewidth` says along them, on a grid from
+        `Array.meshgrid`."""
+        asked = Tracing(
+            (density, density), minlength, maxlength, integration_direction.copy(),
+            broken_streamlines, num_arrows,
+        )
+        self._stream(
+            across_of(x), up_of(y), u, v, start_points, asked, 0.0, linewidth, color, no_grid(),
+            cmap, arrowstyle, 10.0 * arrowsize,
+        )
+
+    def streamplot(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], u: Array[f64, 2],
+        v: Array[f64, 2], density: f64 = 1.0, *,
+        linewidth: Array[f64, 2], color: Array[f64, 2], cmap: str = "viridis",
+        arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
+        start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
+        integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+    ) -> None:
+        """`streamplot` with colors and widths that vary along the lines, on a grid from
+        `Array.meshgrid`."""
+        asked = Tracing(
+            (density, density), minlength, maxlength, integration_direction.copy(),
+            broken_streamlines, num_arrows,
+        )
+        self._stream(
+            across_of(x), up_of(y), u, v, start_points, asked, 0.0, linewidth, "", color, cmap,
+            arrowstyle, 10.0 * arrowsize,
+        )
+
+    def _stream(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], u: Array[f64, 2], v: Array[f64, 2],
+        starts: Array[f64, 2], asked: Tracing, linewidth: f64, widths: Array[f64, 2], color: str,
+        colors: Array[f64, 2], cmap: str, arrowstyle: str, scale: f64,
+    ) -> None:
+        """Records one `streamplot`: `widths` and `colors` are empty for one `linewidth` and one
+        `color`."""
+        paths = stream_paths(x, y, u, v, starts, asked)
+        assert widths.shape == u.shape or len(widths) == 0, (
+            "If 'linewidth' is given, it must match the shape of the (x, y) grid"
+        )
+        assert colors.shape == u.shape or len(colors) == 0, (
+            "If 'color' is given, it must match the shape of the (x, y) grid"
+        )
+        hue = self._color(color, True) if len(colors) == 0 else "#000000"
+        streams = make_streams(x, y, paths, widths, linewidth, hue, asked, arrowstyle, scale)
+        if len(colors) > 0:
+            streams.mapped = len(self.images)
+            self.images.append(value_image(colors, paths, cmap))
+        box = Array([x[0], x[len(x) - 1], y[0], y[len(y) - 1]])
+        self.artists.append(
+            Artist(
+                Kind.STREAMS, streams.x.copy(), streams.y.copy(), box, "", 0.0, [], "", 0.0, "",
+                1.0,
+            )
+        )
+        self._extras.append(streams)
+
+
+def axes_streams() -> AxesStreams:
+    """An `AxesStreams` with nothing drawn."""
+    return AxesStreams(axes_fields())

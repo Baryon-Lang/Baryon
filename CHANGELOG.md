@@ -27,6 +27,8 @@ each may carry new features as well as fixes.
 - More kinds of plots: `ax.barh(names, widths)` draws level bars, `ax.bar(x, solar, bottom=wind)`
   bars on top of others, and `ax.stem(x, y)` the lines of a spectrum or the samples of a signal
   ([Bars and stems](docs/reference/plot-bars.md)).
+- `ax.streamplot(X, Y, U, V)` draws the lines a flow or a field follows, in one color or colored
+  and widened by values along them ([Streamlines](docs/reference/plot-fields.md#streamlines)).
 
 ### What may need a change in your program
 

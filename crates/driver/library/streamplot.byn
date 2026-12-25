@@ -1,0 +1,437 @@
+"""The `streamplot` library file: the lines a flow follows, as matplotlib's `streamplot`
+module finds and draws them (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `streamplot.byn` is never hidden by it.
+
+Lines are followed in the coordinates of the grid, where `u[i, j]` is at `(j, i)`. A coarser grid of
+cells, the mask, keeps them apart: a line ends where it would enter a cell that another passed
+through. New lines start in cells that are still free, from the edge of the plot inwards."""
+
+from arrows import check_arrow, connect, draw_line_arrow, without_ends
+from artist import Image, View
+from backend_bases import RendererBase
+from cm import get_cmap
+from image import make_image, point_colors
+from math import hypot, inf, isfinite, nan, sqrt
+
+CELLS: Final = 30.0  # the mask's cells across and up at a density of 1
+LARGEST_ERROR: Final = 0.003  # of one step, in widths of the plot; more shows as corners
+GAP: Final = 2.0  # what matplotlib leaves out at each end of an arrow, in points
+
+
+class Streams(Struct):
+    """The lines of one `streamplot` call and their arrows."""
+
+    x: Array[f64, 1]  # the points of each line in turn, in data coordinates, NaN between lines
+    y: Array[f64, 1]  # the same up the plot
+    widths: Array[f64, 1]  # the width in points of the piece after each point; just one for all
+    color: str  # the color, `#rrggbb`
+    mapped: int  # the place in the axes' images of the `Image` that colors each piece, or -1
+    arrows: list[int]  # the points that arrows start at, each one's tip halfway to the next
+    style: str  # the arrows' style, as `FancyArrowPatch` takes it
+    scale: f64  # the size their heads are measured in, in points
+
+
+class Tracing(Struct):
+    """How `streamplot` was asked to follow lines."""
+
+    density: tuple[f64, f64]  # how close lines may come, across and up
+    minlength: f64  # the shortest line kept, in widths of the plot
+    maxlength: f64  # the longest a line gets, in the same
+    direction: str  # `"both"`, `"forward"` or `"backward"` from where a line starts
+    broken: bool  # whether a line ends where it meets another
+    arrows: int  # how many arrows a line gets
+
+
+class Path(Struct):
+    """The points of one line, in grid coordinates."""
+
+    x: list[f64]  # the columns
+    y: list[f64]  # the rows
+
+
+class Flow(Struct):
+    """The velocity over the grid, and the mask of the cells that lines passed through."""
+
+    u: Array[f64, 2]  # the velocity across, in columns
+    v: Array[f64, 2]  # the velocity up, in rows
+    speed: Array[f64, 2]  # its size, in widths of the plot
+    taken: Array[bool, 2]  # the cells that lines passed through
+    trail: list[tuple[int, int]]  # those of the line being followed, row and column
+    at: tuple[int, int]  # the cell that line is in
+
+    def column(self: Self, x: f64) -> int:
+        """The mask's column nearest to the grid's `x`."""
+        return round(x * (f64(self.taken.shape[1] - 1) / f64(self.u.shape[1] - 1)))
+
+    def row(self: Self, y: f64) -> int:
+        """The mask's row nearest to the grid's `y`."""
+        return round(y * (f64(self.taken.shape[0] - 1) / f64(self.u.shape[0] - 1)))
+
+    def holds(self: Self, x: f64, y: f64) -> bool:
+        """Whether a place is on the grid."""
+        across = 0.0 <= x and x <= f64(self.u.shape[1] - 1)
+        return across and 0.0 <= y and y <= f64(self.u.shape[0] - 1)
+
+    def heading(self: Self, x: f64, y: f64, sign: f64) -> tuple[f64, f64]:
+        """The way the flow goes at a place on the grid, or against it for a `sign` of -1: the step
+        whose length is one width of the plot. Both are NaN where it stands still or is unknown."""
+        speed = between_points(self.speed, x, y)
+        if speed == 0.0 or not isfinite(speed):
+            return (nan, nan)
+        slowness = 1.0 / speed
+        ahead = between_points(self.u, x, y) * slowness
+        above = between_points(self.v, x, y) * slowness
+        return (sign * ahead, sign * above)
+
+    def enter(self: InOut[Self], x: f64, y: f64, broken: bool) -> bool:
+        """Takes the cell at a place for the line being followed. `False` when another line, or an
+        earlier part of this one, has it and lines are `broken` there."""
+        row, column = (self.row(y), self.column(x))
+        if self.at == (row, column):
+            return True
+        if self.taken[row, column]:
+            return not broken
+        self.trail.append((row, column))
+        self.taken[row, column] = True
+        self.at = (row, column)
+        return True
+
+    def follow(
+        self: InOut[Self], x0: f64, y0: f64, sign: f64, longest: f64, broken: bool,
+    ) -> tuple[Path, f64]:
+        """The line from a place on the grid, with the flow or against it, and its length in widths
+        of the plot: Heun's method, with steps as long as its error allows."""
+        columns = f64(self.u.shape[1] - 1)
+        rows = f64(self.u.shape[0] - 1)
+        cells = max(self.taken.shape[0], self.taken.shape[1])
+        most = min(1.0 / f64(cells), 0.1)
+        step = most
+        total = 0.0
+        x, y = (x0, y0)
+        path = Path([], [])
+        while True:
+            on_grid = self.holds(x, y)
+            ahead, above = (0.0, 0.0)
+            if on_grid:
+                path.x.append(x)
+                path.y.append(y)
+                ahead, above = self.heading(x, y, sign)
+                if not isfinite(ahead):
+                    break
+                on_grid = self.holds(x + step * ahead, y + step * above)
+            if not on_grid:
+                if len(path.x) > 0:
+                    total += self._to_edge(path, sign)
+                break
+            next_ahead, next_above = self.heading(x + step * ahead, y + step * above, sign)
+            if not isfinite(next_ahead):
+                break
+            right = step * 0.5 * (ahead + next_ahead)
+            up = step * 0.5 * (above + next_above)
+            error = hypot((right - step * ahead) / columns, (up - step * above) / rows)
+            if error < LARGEST_ERROR:
+                x += right
+                y += up
+                if not self.holds(x, y):
+                    break
+                free = self.enter(x, y, broken)
+                if not free or total + step > longest:
+                    break
+                total += step
+            if error == 0.0:
+                step = most
+            else:
+                step = min(most, 0.85 * step * sqrt(LARGEST_ERROR / error))
+        return (path, total)
+
+    def _to_edge(self: Self, path: InOut[Path], sign: f64) -> f64:
+        """Takes the last step of a line, straight to the edge of the grid; returns its length."""
+        x = path.x[len(path.x) - 1]
+        y = path.y[len(path.y) - 1]
+        ahead, above = self.heading(x, y, sign)
+        across = _steps_to(x, ahead, f64(self.u.shape[1] - 1))
+        step = min(across, _steps_to(y, above, f64(self.u.shape[0] - 1)))
+        path.x.append(x + ahead * step)
+        path.y.append(y + above * step)
+        return step
+
+    def trace(self: InOut[Self], x: f64, y: f64, asked: Tracing) -> Path | None:
+        """The whole line through a place on the grid, or `None` when its cell is taken or the line
+        is no longer than `asked.minlength`, and then the line takes no cells."""
+        self.trail = []
+        if not self.enter(x, y, asked.broken):
+            return None
+        start = (self.row(y), self.column(x))
+        both = asked.direction == "both"
+        longest = 0.5 * asked.maxlength if both else asked.maxlength
+        total = 0.0
+        line = Path([], [])
+        if both or asked.direction == "backward":
+            back, length = self.follow(x, y, -1.0, longest, asked.broken)
+            total += length
+            for k in range(len(back.x) - 1, -1, -1):
+                line.x.append(back.x[k])
+                line.y.append(back.y[k])
+        if both or asked.direction == "forward":
+            self.at = start
+            ahead, length = self.follow(x, y, 1.0, longest, asked.broken)
+            total += length
+            # matplotlib leaves out where the line starts, which the way back holds.
+            for k in range(1, len(ahead.x)):
+                line.x.append(ahead.x[k])
+                line.y.append(ahead.y[k])
+        if total > asked.minlength:
+            return line
+        for cell in self.trail:
+            self.taken[cell[0], cell[1]] = False
+        return None
+
+
+def _steps_to(at: f64, heading: f64, last: f64) -> f64:
+    """How many steps of `heading` lead from `at` to the edge of a grid from 0 to `last`."""
+    if heading == 0.0:
+        return inf
+    return at / -heading if heading < 0.0 else (last - at) / heading
+
+
+def between_points(a: Array[f64, 2], x: f64, y: f64) -> f64:
+    """The value of the grid `a` at column `x` and row `y`, linear between its elements; NaN when
+    one of the four around it is not finite."""
+    j = int(x)  # towards 0, as the edge of the grid can come out just below it
+    i = int(y)
+    right = min(j + 1, a.shape[1] - 1)
+    above = min(i + 1, a.shape[0] - 1)
+    part = x - f64(j)
+    low = a[i, j] * (1.0 - part) + a[i, right] * part
+    high = a[above, j] * (1.0 - part) + a[above, right] * part
+    share = y - f64(i)
+    value = low * (1.0 - share) + high * share
+    return value if isfinite(value) else nan
+
+
+def even_steps(x: Array[f64, 1], name: str) -> f64:
+    """The step between the values of `x`. Panics unless there are two or more that rise in equal
+    steps, where matplotlib raises `ValueError`."""
+    assert len(x) > 1, f"'{name}' must have at least 2 values"
+    mean = (x[len(x) - 1] - x[0]) / f64(len(x) - 1)
+    for k in range(1, len(x)):
+        step = x[k] - x[k - 1]
+        assert step > 0.0, f"'{name}' must be strictly increasing"
+        even = abs(step - mean) <= 1e-8 + 1e-5 * abs(mean)
+        assert even, f"'{name}' values must be equally spaced"
+    return x[1] - x[0]
+
+
+def stream_paths(
+    x: Array[f64, 1], y: Array[f64, 1], u: Array[f64, 2], v: Array[f64, 2],
+    starts: Array[f64, 2], asked: Tracing,
+) -> list[Path]:
+    """The lines the flow `(u, v)` follows, in grid coordinates: through each row of `starts`, a
+    place in data coordinates, or, when it is empty, enough to fill the plot. Panics on what
+    matplotlib raises `ValueError` for."""
+    dx = even_steps(x, "x")
+    dy = even_steps(y, "y")
+    known = asked.direction in ["both", "forward", "backward"]
+    assert known, (
+        f"{asked.direction!r} is not a valid value for integration_direction; supported values are "
+        + "'both', 'forward', 'backward'"
+    )
+    assert asked.arrows >= 0, f"The value of num_arrows must be >= 0, got {asked.arrows}"
+    rows, columns = (len(y), len(x))
+    fits = u.shape == (rows, columns) and v.shape == (rows, columns)
+    assert fits, "'u' and 'v' must match the shape of the (x, y) grid"
+    across = int(CELLS * asked.density[0])
+    up = int(CELLS * asked.density[1])
+    assert across > 1 and up > 1, f"density ({asked.density}) leaves no room for a line"
+    flow = Flow(
+        u * (1.0 / dx), v * (1.0 / dy), Array.zeros((rows, columns)),
+        Array.zeros((up, across), dtype=bool), [], (-1, -1),
+    )
+    for i in range(rows):
+        for j in range(columns):
+            ahead = flow.u[i, j] / f64(columns - 1)
+            above = flow.v[i, j] / f64(rows - 1)
+            flow.speed[i, j] = sqrt(ahead * ahead + above * above)
+    found: list[Path] = []
+    if len(starts) > 0:
+        assert starts.shape[1] == 2, "start_points needs two columns, x and y"
+        for k in range(len(starts)):
+            sx, sy = (starts[k, 0], starts[k, 1])
+            inside = x[0] <= sx and sx <= x[columns - 1] and y[0] <= sy and sy <= y[rows - 1]
+            assert inside, f"Starting point ({sx}, {sy}) outside of data boundaries"
+            gx = min(max((sx - x[0]) * (1.0 / dx), 0.0), f64(columns - 1))
+            gy = min(max((sy - y[0]) * (1.0 / dy), 0.0), f64(rows - 1))
+            _keep(flow.trace(gx, gy, asked), found)
+        return found
+    wide = 1.0 / (f64(across - 1) / f64(columns - 1))
+    tall = 1.0 / (f64(up - 1) / f64(rows - 1))
+    for row, column in _inwards(up, across):
+        if not flow.taken[row, column]:
+            _keep(flow.trace(f64(column) * wide, f64(row) * tall, asked), found)
+    return found
+
+
+def _keep(line: Path | None, found: InOut[list[Path]]) -> None:
+    """Adds `line` to `found` unless there is none, or it has no piece to draw."""
+    match line:
+        case None:
+            pass
+        case path:
+            if len(path.x) > 1:
+                found.append(path.copy())
+
+
+def _inwards(rows: int, columns: int) -> list[tuple[int, int]]:
+    """Every cell of the mask, row and column, around its edge first and then in a spiral."""
+    cells: list[tuple[int, int]] = []
+    left, right = (0, columns - 1)
+    low, high = (1, rows - 1)
+    x, y = (0, 0)
+    way = 0  # right, up, left or down
+    for _ in range(rows * columns):
+        cells.append((y, x))
+        if way == 0:
+            x += 1
+            if x >= right:
+                right -= 1
+                way = 1
+        elif way == 1:
+            y += 1
+            if y >= high:
+                high -= 1
+                way = 2
+        elif way == 2:
+            x -= 1
+            if x <= left:
+                left += 1
+                way = 3
+        else:
+            y -= 1
+            if y <= low:
+                low += 1
+                way = 0
+    return cells
+
+
+def make_streams(
+    x: Array[f64, 1], y: Array[f64, 1], paths: list[Path], widths: Array[f64, 2], width: f64,
+    color: str, asked: Tracing, style: str, scale: f64,
+) -> Streams:
+    """The lines `paths` over the grid of `x` and `y`, with their arrows evenly along them, `width`
+    points wide or, when `widths` is not empty, as wide as it says at each place."""
+    check_arrow(style)
+    across: list[f64] = []
+    up: list[f64] = []
+    wide: list[f64] = []
+    arrows: list[int] = []
+    # matplotlib divides by the steps' inverses, which can differ in the last bit.
+    per_x = 1.0 / (x[1] - x[0])
+    per_y = 1.0 / (y[1] - y[0])
+    for path in paths:
+        first = len(across)
+        along: list[f64] = []  # how far the end of each piece is from the start of the line
+        total = 0.0
+        for k in range(len(path.x)):
+            across.append(path.x[k] / per_x + x[0])
+            up.append(path.y[k] / per_y + y[0])
+            if len(widths) > 0:
+                wide.append(between_points(widths, path.x[k], path.y[k]))
+            if k > 0:
+                here = first + k
+                total += hypot(across[here] - across[here - 1], up[here] - up[here - 1])
+                along.append(total)
+        for n in range(1, asked.arrows + 1):
+            piece = 0
+            while along[piece] < total * (f64(n) / f64(asked.arrows + 1)):
+                piece += 1
+            arrows.append(first + piece)
+        across.append(nan)
+        up.append(nan)
+        if len(widths) > 0:
+            wide.append(nan)
+    if len(widths) == 0:
+        wide.append(width)
+    return Streams(
+        Array(across), Array(up), Array(wide), color.copy(), -1, arrows, style.copy(), scale
+    )
+
+
+def value_image(a: Array[f64, 2], paths: list[Path], cmap: str) -> Image:
+    """The `Image` that colors the pieces of `paths` by the grid `a`: one row of the values at their
+    points, with a NaN after each path, between the least and the largest of all of `a`."""
+    values: list[f64] = []
+    for path in paths:
+        for k in range(len(path.x)):
+            values.append(between_points(a, path.x[k], path.y[k]))
+        values.append(nan)
+    row = Array.zeros((1, len(values)))
+    for k in range(len(values)):
+        row[0, k] = values[k]
+    nowhere = (nan, nan, nan, nan)
+    whole = make_image(a, get_cmap(cmap), None, None, "lower", nowhere, 1.0)
+    return make_image(row, get_cmap(cmap), whole.vmin, whole.vmax, "lower", nowhere, 1.0)
+
+
+def no_grid() -> Array[f64, 2]:
+    """The empty grid, for a width or a color that does not vary."""
+    return Array.zeros((0, 0))
+
+
+def across_of(x: Array[f64, 2]) -> Array[f64, 1]:
+    """Where the columns of a grid are. Panics unless every row says the same, where matplotlib
+    raises `ValueError`."""
+    for i in range(x.shape[0]):
+        for j in range(x.shape[1]):
+            same = abs(x[i, j] - x[0, j]) <= 1e-8 + 1e-5 * abs(x[0, j])
+            assert same, "The rows of 'x' must be equal"
+    return x[0, :].copy()
+
+
+def up_of(y: Array[f64, 2]) -> Array[f64, 1]:
+    """Where the rows of a grid are. Panics unless every column says the same, where matplotlib
+    raises `ValueError`."""
+    for i in range(y.shape[0]):
+        for j in range(y.shape[1]):
+            same = abs(y[i, j] - y[i, 0]) <= 1e-8 + 1e-5 * abs(y[i, 0])
+            assert same, "The columns of 'y' must be equal"
+    return y[:, 0].copy()
+
+
+def draw_streams[R: RendererBase](
+    streams: Streams, images: list[Image], view: View, renderer: InOut[R]
+) -> None:
+    """Draws the lines and then their arrows on the axes `view` shows. Costs one path, or, when the
+    color or the width changes along the lines, one for each piece, about 100 bytes of a file."""
+    px = view.to_x(streams.x)
+    py = view.to_y(streams.y)
+    colors: list[str] = []
+    if streams.mapped >= 0:
+        colors = point_colors(images[streams.mapped])
+    even = len(streams.widths) == 1
+    if even and streams.mapped < 0:
+        renderer.draw_path(
+            px, py, streams.color, streams.widths[0], [], "butt", 1.0, True
+        )
+    else:
+        for k in range(len(px) - 1):
+            width = streams.widths[0 if even else k]
+            if isfinite(px[k] + py[k]) and isfinite(px[k + 1] + py[k + 1]) and width > 0.0:
+                color = streams.color.copy()
+                if streams.mapped >= 0:
+                    if not isfinite(images[streams.mapped].data[0, k]):
+                        continue
+                    color = colors[k].copy()
+                renderer.draw_path(
+                    px[k:k + 2].copy(), py[k:k + 2].copy(), color, width, [], "butt", 1.0, True
+                )
+    for k in streams.arrows:
+        tip_x = view.to_x(Array([0.5 * (streams.x[k] + streams.x[k + 1])]))[0]
+        tip_y = view.to_y(Array([0.5 * (streams.y[k] + streams.y[k + 1])]))[0]
+        if not isfinite(px[k] + py[k] + tip_x + tip_y):
+            continue  # no place on a logarithmic axis
+        width = streams.widths[0 if even else k]
+        color = streams.color.copy() if streams.mapped < 0 else colors[k].copy()
+        path = without_ends(connect(px[k], py[k], tip_x, tip_y, 0.0), GAP, GAP)
+        draw_line_arrow(path, streams.style, streams.scale, color, color, width, 1.0, True, renderer)

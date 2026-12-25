@@ -1,6 +1,6 @@
 # Plotting values over a plane
 
-Contours, colored cells and arrows: how to draw a potential, a spectrogram or a flow. This page
+Contours, colored cells, arrows and streamlines: how to draw a potential, a spectrogram or a flow. This page
 continues [Plotting](plotting.md), which covers the `byplot` module that draws the plots
 ([decision 0046](../decisions/0046-plotting.md)). Names, defaults and results are matplotlib's.
 
@@ -11,6 +11,7 @@ continues [Plotting](plotting.md), which covers the `byplot` module that draws t
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither")` | Fills the bands between neighbouring levels, and with `extend` what lies past them | `Axes.contourf` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C` | `Axes.pcolormesh` |
 | `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0)` | Draws an arrow at each point | `Axes.quiver` |
+| `ax.streamplot(x, y, u, v, density=1.0, linewidth=1.5, color="", cmap="viridis", *, arrowsize=1.0, arrowstyle="-\|>", minlength=0.1, start_points=Array.zeros((0, 2)), maxlength=4.0, integration_direction="both", broken_streamlines=True, num_arrows=1)` | Draws the lines a flow follows | `Axes.streamplot` |
 | `ax.colorbar(label="")` | Shows the colors of the last of them, or of the last image, beside the axes | `Figure.colorbar(cs, ax=ax)` |
 
 A field and its potential, side by side:
@@ -139,6 +140,44 @@ def main() -> Raises[None, OSError | ValueError]:
 - An arrow with a NaN part is left out. The range shown holds the points, not the tips, as
   matplotlib's does; `set_xlim` makes room.
 
+## Streamlines
+
+`streamplot` draws the lines that something carried by the flow would follow, evenly spread over the
+plot, each with an arrow for the way it goes. Arrows show how fast a flow is at each point; lines
+show where it leads, so they suit magnetic fields, winds and orbits in phase space:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 100)
+    X, Y = Array.meshgrid(x, x)
+    U = -1.0 - X * X + Y
+    V = 1.0 + X - Y * Y
+    speed = (U * U + V * V) ** 0.5
+    fig = plt.subplots(1, 2, figsize=(11.0, 4.5))
+    fig.axes[0].streamplot(X, Y, U, V, density=(0.5, 1.0))
+    fig.axes[1].streamplot(X, Y, U, V, color=speed, linewidth=3.0 * speed / speed.max())
+    fig.axes[1].colorbar(label="speed")
+    fig.savefig("streams.png")
+```
+
+- `x` and `y` are where the columns and rows of `u` and `v` are, as arrays of one dimension or as
+  `Array.meshgrid` makes them. Both rise in equal steps, or the call panics.
+- `density` is how close the lines come: 1 for about 30 across and 30 up, more for more lines, or a
+  pair, `density=(0.5, 1.0)`, for each direction. The time to draw grows with its square.
+- `linewidth` and `color` are one for all lines, or an array like `u` that changes along them. The
+  values of `color` go through `cmap`, from their least to their largest, and `ax.colorbar()` shows
+  them. A file then holds each piece of a line on its own, about 100 bytes a piece.
+- `start_points=Array([[0.0, 1.0], [2.0, 0.5]])` draws only the lines through these points.
+- `integration_direction` is `"both"`, `"forward"` or `"backward"` from where a line starts;
+  `maxlength` is the longest a line gets and `minlength` the shortest kept, in widths of the axes.
+- Lines end where they would run into each other; `broken_streamlines=False` lets them go on.
+- `arrowstyle` is one of [an annotation's](plot-annotations.md), `arrowsize` a factor on its
+  size, and `num_arrows` how many a line gets, 0 for none.
+- A line ends where the velocity is NaN, infinite or 0.
+
 ## Logarithmic colors
 
 Counts in an image of the sky run from a few to many thousands, and evenly spread colors show only
@@ -175,5 +214,6 @@ and square root among them, draw with
 - `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
 - `norm` is `"linear"` or `"log"`; `SymLogNorm`, `PowerNorm` and `BoundaryNorm` are not built yet.
-- `shading="gouraud"`, `streamplot`, `quiverkey`, and `quiver`'s
-  `units` and head sizes are not built yet.
+- `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
+  `transform`, `zorder` and the two `integration_max_..._scale` are not built.
+- `shading="gouraud"`, `quiverkey`, and `quiver`'s `units` and head sizes are not built yet.
