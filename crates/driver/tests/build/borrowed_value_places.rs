@@ -169,6 +169,10 @@ const BUILT_INS_WITHOUT_PLACE: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "makes a new text from a number, which is copied",
+        &["bin", "hex", "oct"],
+    ),
+    (
         "copies what it is given: the rows of frames, the name of a unit, a prompt",
         &["concat", "def_unit", "input"],
     ),
