@@ -185,7 +185,8 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | `difference_of_gaussians` | 1.0 |
 | `distance_map`, `hurl`, `spread` | 1.3, 1.4, 1.4 |
 | `sobel`, `normal_map`, `dilate` | 2.1, 2.2, 2.3 |
-| `slur`, `noise_reduction`, `pick`, `rgb_noise` | 2.4, 2.7, 2.8, 2.8 |
+| `noise_reduction` | 0.9 |
+| `slur`, `pick`, `rgb_noise` | 2.4, 2.8, 2.8 |
 | `deinterlace`, `image_gradient`, `laplace` | 3.0, 3.0, 3.3 |
 | `symmetric_nearest_neighbor` with a radius of 1 | 3.4 |
 | `wavelet_decompose` into 3 sizes | 8.0 |
