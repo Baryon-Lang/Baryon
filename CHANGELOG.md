@@ -36,6 +36,10 @@ each may carry new features as well as fixes.
   `dodge`, `smudge`, `blur` and `sharpen` go on with a stroke as `paint` does, a piece at a time
   ([reference](docs/reference/image-editing.md#retouching), roadmap 4.8.85). The example photo
   editor has them as the tool Retouch.
+- **Selecting as in GIMP** in the example photo editor: one tool for boxes, ellipses, free lines and
+  areas of one colour. Shift adds to what is selected, Control takes from it, a pull inside moves
+  it, and a menu lets it grow or shrink ([reference](docs/reference/gui.md#large-pictures), roadmap
+  4.8.86).
 
 ### Fixed
 

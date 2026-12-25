@@ -11,9 +11,11 @@ Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the b
 copy from where a click with Control was.
 
 Drag with the left button to use the tool chosen in the list. Once a part of the picture is
-selected, the brush, Fill, Clear and the filters change that part alone; a click with a selecting
-tool ends it. Move the layer pulls the chosen layer about. Write puts the text beside it on a layer
-of its own where the button goes down, and dragging then pulls it into place.
+selected, the brush, Fill, Clear and the filters change that part alone; a click with Select ends
+that. With Shift Select adds to it, with Control it takes from it, and a pull inside moves it.
+Control and A select everything, Control and I all that was not selected. Move the layer pulls the
+chosen layer about. Write puts the text beside it on a layer of its own where the button goes down,
+and dragging then pulls it into place.
 
 Add mask, in the Layer menu, hides what is not selected of a layer without losing it. While Change
 its mask is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer
@@ -22,7 +24,8 @@ and black hides it.
 A filter with settings shows them in place of the tools, and what they do on the picture, until Keep
 or Drop, which Enter and Escape press too. So does Scale and turn, in the Layer menu, with handles
 to pull in the picture. These are in `filters.byn` and `handles.byn`, and `stand_in.byn` keeps a
-large picture quick meanwhile.
+large picture quick meanwhile. The tools Select and Retouch are in `selecting.byn` and
+`retouch.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -41,6 +44,7 @@ from images.layers import Blend
 from images.selections import Selection
 from images.transforms import Transform
 from retouch import Retouch
+from selecting import Change, Selecting
 from stand_in import StandIn, is_large
 
 
@@ -49,13 +53,11 @@ class Tool(Enum):
 
     PAINT = 0  # lay the colour on the chosen layer
     ERASE = 1  # make the chosen layer clear
-    BOX = 2  # select a rectangle, from corner to corner
-    ELLIPSE = 3  # select the ellipse in such a rectangle
-    PICK = 4  # take the colour under the mouse
-    ALIKE = 5  # select what has about the colour under the mouse and hangs together with it
-    MOVE = 6  # pull the chosen layer about
-    WRITE = 7  # put a text on a layer of its own, and pull that
-    RETOUCH = 8  # change what is on the layer with a brush, as `retouch.byn` says
+    SELECT = 2  # keep what follows to a part of the picture, as `selecting.byn` says
+    PICK = 3  # take the colour under the mouse
+    MOVE = 4  # pull the chosen layer about
+    WRITE = 5  # put a text on a layer of its own, and pull that
+    RETOUCH = 6  # change what is on the layer with a brush, as `retouch.byn` says
 
 
 def named(name: str) -> str:
@@ -84,20 +86,6 @@ def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
         editor.select(editor.mask())
 
 
-def select(
-    editor: InOut[Editor], start: tuple[f64, f64], end: tuple[f64, f64], tool: Tool
-) -> Raises[None, ValueError]:
-    """Selects the box between two places or the ellipse in it."""
-    x0, y0 = start
-    x1, y1 = end
-    box = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-    if tool == Tool.BOX:
-        found = Selection.rectangle(editor.size, box)
-    else:
-        found = Selection.ellipse(editor.size, box)
-    editor.select(found)
-
-
 def write(
     editor: InOut[Editor], text: str, size: f64, color: str, column: int, row: int
 ) -> Raises[None, OSError | ValueError]:
@@ -111,28 +99,6 @@ def write(
     written = Image.new("RGBA", room, color + "00")
     written.text((0, 0), text, color, font)
     editor.add_layer(text, written, (column, row))
-
-
-def select_alike(
-    editor: InOut[Editor], column: int, row: int
-) -> Raises[None, RuntimeError | ValueError]:
-    """Selects the pixels that look like the one at a place and hang together with it."""
-    columns, rows = editor.size
-    place = (min(max(column, 0), columns - 1), min(max(row, 0), rows - 1))
-    found = Selection.region(Image.fromarray(editor.flat), place)
-    editor.select(found)
-
-
-def change_selection(
-    editor: InOut[Editor], softness: f64, turns: bool
-) -> Raises[None, ValueError]:
-    """Selects what was not selected when it `turns`, and otherwise makes the edge of what is
-    selected soft over `softness` pixels. Nothing selected means everything."""
-    match editor.selection():
-        case Selection() as now:
-            editor.select(~now if turns else now.feather(0.25 * softness, continues=True))
-        case None:
-            pass
 
 
 def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
@@ -215,9 +181,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     color = "#ffd060"
     colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
     tool = Tool.PAINT
-    tools = ["Paint", "Erase", "Select a box", "Select an ellipse", "Pick a colour",
-             "Select alike", "Move the layer", "Write", "Retouch"]
+    tools = ["Paint", "Erase", "Select", "Pick a colour", "Move the layer", "Write", "Retouch"]
     retouch = Retouch.first()
+    selecting = Selecting.first()
     began = (0.0, 0.0)  # where the left button went down in the picture
     pulled = (0, 0)  # how far right and down it has pulled the layer since
     text = "Text"  # what the tool Write puts on a layer
@@ -229,9 +195,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     is_behind = False  # whether the picture does not show the filter's settings yet
     is_held = False  # whether the left button is down
     cutout: Cutout | None = None  # what was cut or copied last, from this picture or another
-    softness = 12.0  # how wide Soften selection makes the edge, in pixels of the picture
-    edits = ["Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear", "Invert selection",
-             "Soften selection", "Crop to selection", "Turn left", "Turn right", "Mirror",
+    edits = ["Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear",
+             "Crop to selection", "Turn left", "Turn right", "Mirror",
              "Upside down", "Half size", "Double size"]
     changes = ["New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
                "Select by mask", "Scale and turn"]
@@ -267,6 +232,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     said = retouch.begin(editor, began, event.control or event.command)
                     if said != "":
                         last = None
+                elif tool == Tool.SELECT:
+                    selecting.begin(editor, began, event.shift, event.control or event.command)
                 elif tool == Tool.WRITE and text.strip() != "":
                     try:
                         write(editor, text, letters, color, round(began[0]), round(began[1]))
@@ -277,8 +244,12 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     everything = True
             elif event.kind == gui.EventKind.MOVE:
                 tip = (view.column(event.x), view.row(event.y))
+                if tool == Tool.SELECT and last is not None:
+                    selecting.trail.append((view.column(event.x), view.row(event.y)))
             elif event.kind == gui.EventKind.RELEASE and event.button == 1:
                 tip = (view.column(event.x), view.row(event.y))
+                if tool == Tool.SELECT and last is not None:
+                    selecting.trail.append((view.column(event.x), view.row(event.y)))
                 lifted = True
             elif event.kind == gui.EventKind.BLUR:
                 lifted = True  # another window has the keyboard, and may get the release
@@ -296,15 +267,12 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 right, down = round(tip[0] - began[0]), round(tip[1] - began[1])
                 changed = editor.move_layer((right - pulled[0], down - pulled[1]))
                 pulled = (right, down)
-            elif tool == Tool.ALIKE:
-                if lifted:
-                    select_alike(editor, int(began[0]), int(began[1]))
-                    everything = True
-            else:
-                select(editor, began, tip, tool)
-                everything = True
             last = tip
-        if lifted or shortcut in ["c", "o", "s", "v", "x", "y", "z"]:
+        if tool == Tool.SELECT and last is not None and lifted:
+            selecting.end(editor)
+            everything = True
+        if lifted or shortcut in ["a", "c", "i", "o", "s", "v", "x", "y", "z"]:
+            selecting.trail = []
             last = None  # a dialog, too, would take the release for itself
 
         if trial is not None:
@@ -390,11 +358,11 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 everything = True
         elif edit == 5 or edit == 6:
             changed = editor.fill(color if edit == 5 else "#00000000")
-        elif edit >= 9:
-            reshape(editor, edit - 9)
-            everything = True
         elif edit >= 7:
-            change_selection(editor, softness, edit == 7)
+            reshape(editor, edit - 7)
+            everything = True
+        elif shortcut == "a" or shortcut == "i":
+            selecting.change(editor, Change.ALL if shortcut == "a" else Change.INVERT)
             everything = True
         elif change == 9:
             editor.edit_mask(False)
@@ -425,6 +393,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if tool == Tool.WRITE:
             text = ui.text_field("Text", text)
             letters = ui.spin_box("Size", letters, 4.0, 1000.0)
+        elif tool == Tool.SELECT:
+            everything = selecting.panel(ui, editor) or everything
         else:
             radius = ui.slider("Brush", radius, 1.0, 60.0)
             soft = ui.slider("Soft", soft, 0.0, 100.0)
@@ -438,7 +408,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             ui.beside()
             sample = Image.new("RGB", (int(32.0 * scale), int(48.0 * scale)), color)
             ui.picture("The chosen colour", sample.to_array(u8))
-            softness = ui.slider("Soften", softness, 0.0, 100.0)
+            selecting.width = ui.slider("Width", selecting.width, 0.0, 100.0)
         now = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 218.0 * scale))
         if now != tool:
             tool = now
@@ -474,6 +444,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         view.lines = []
         if tool == Tool.RETOUCH and view.zoom > 0.0:
             view.lines = retouch.lines(scale / view.zoom)
+        elif tool == Tool.SELECT:
+            view.lines = selecting.lines()
         show(
             ui, editor.shown, view, changed, everything, f"{100.0 * view.zoom:.0f}%  {said}"
         )
