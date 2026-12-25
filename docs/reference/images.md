@@ -11,8 +11,9 @@ files and a dozen older formats. [Pillow's filters and tools](image-pillow.md) h
 `ImageOps`, `ImageEnhance`, `ImageChops` and `ImageStat`, [Image filters and
 layers](image-filters.md) has the adjustments, blurs and blend modes, [Image layers and GIMP
 files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and [Image
-selections](image-selections.md) limits them to a part of a picture. [Image paths](image-paths.md)
-has curves to fill and to draw along, [Image text](image-text.md) letters, [Image
+selections](image-selections.md) limits them to a part of a picture. [Image
+editing](image-editing.md) joins these for an image editor, with undo and redo. [Image
+paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md) letters, [Image
 brushes](image-brushes.md) a pencil, a paintbrush and an eraser, and [Image fills](image-fills.md)
 gradients and patterns, which [Image resources](image-resources.md) also reads from files. [Image
 retouching](image-retouch.md) repairs a picture with its own parts, and [Image
