@@ -17,7 +17,7 @@ together only the pixels under it.
 
 import sys
 import gui
-from images import Image
+from images import Image, Transpose
 from images.brushes import Brush
 from images.editing import Editor
 from images.filters import (
@@ -36,6 +36,7 @@ class Tool(Enum):
     BOX = 2  # select a rectangle, from corner to corner
     ELLIPSE = 3  # select the ellipse in such a rectangle
     PICK = 4  # take the colour under the mouse
+    ALIKE = 5  # select what has about the colour under the mouse and hangs together with it
 
 
 class Filter(Enum):
@@ -119,6 +120,16 @@ def select(
     editor.select(found)
 
 
+def select_alike(
+    editor: InOut[Editor], column: int, row: int
+) -> Raises[None, RuntimeError | ValueError]:
+    """Selects the pixels that look like the one at a place and hang together with it."""
+    columns, rows = editor.size
+    place = (min(max(column, 0), columns - 1), min(max(row, 0), rows - 1))
+    found = Selection.region(Image.fromarray(editor.flat), place)
+    editor.select(found)
+
+
 def change_selection(
     editor: InOut[Editor], strength: f64, turns: bool
 ) -> Raises[None, ValueError]:
@@ -129,6 +140,28 @@ def change_selection(
             editor.select(~now if turns else now.feather(0.1 * strength, continues=True))
         case None:
             pass
+
+
+def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
+    """Cuts, turns or scales the whole picture, as the last seven rows of the Edit menu say."""
+    if deed == 0:
+        match editor.selection():
+            case Selection() as chosen:
+                editor.crop(chosen.bounds())
+            case None:
+                pass
+    elif deed <= 4:
+        turns = [
+            Transpose.ROTATE_90, Transpose.ROTATE_270, Transpose.FLIP_LEFT_RIGHT,
+            Transpose.FLIP_TOP_BOTTOM,
+        ]
+        editor.transpose(turns[deed - 1])
+    else:
+        width, height = editor.size
+        if deed == 5:
+            editor.resize((max(width // 2, 1), max(height // 2, 1)))
+        elif 4 * width * height <= 100_000_000:
+            editor.resize((2 * width, 2 * height))
 
 
 def night() -> Raises[Image, ValueError]:
@@ -174,16 +207,20 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     color = "#ffd060"
     colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
     tool = Tool.PAINT
-    tools = ["Paint", "Erase", "Select a box", "Select an ellipse", "Pick a colour"]
+    tools = ["Paint", "Erase", "Select a box", "Select an ellipse", "Pick a colour",
+             "Select alike"]
     began = (0.0, 0.0)  # where the left button went down in the picture
     blends = [named(Blend(k).name) for k in range(33)]
     filters = [named(Filter(k).name) for k in range(11)]
     strength = 30.0  # of a filter, in percent
-    edits = ["Undo", "Redo", "Fill", "Clear", "Invert selection", "Soften selection"]
+    edits = ["Undo", "Redo", "Fill", "Clear", "Invert selection", "Soften selection",
+             "Crop to selection", "Turn left", "Turn right", "Mirror", "Upside down", "Half size",
+             "Double size"]
     changes = ["New", "Copy", "Delete", "Raise", "Lower"]
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
     while ui.frame():
         scale = ui.view.scale
+        size = editor.size
         changed = (0, 0, 0, 0)  # the part of the picture to draw again
         everything = False  # whether that is all of it
         shortcut = ""
@@ -215,6 +252,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 changed = editor.paint(last, tip, brush, ink)
             elif tool == Tool.PICK:
                 color = color_at(editor.flat, int(tip[0]), int(tip[1]))
+            elif tool == Tool.ALIKE:
+                if lifted:
+                    select_alike(editor, int(began[0]), int(began[1]))
+                    everything = True
             else:
                 select(editor, began, tip, tool)
                 everything = True
@@ -254,6 +295,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             changed = editor.redo()
         elif edit == 2 or edit == 3:
             changed = editor.fill(color if edit == 2 else "#00000000")
+        elif edit >= 6:
+            reshape(editor, edit - 6)
+            everything = True
         elif edit >= 4:
             change_selection(editor, strength, edit == 4)
             everything = True
@@ -273,7 +317,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         sample = Image.new("RGB", (int(32.0 * scale), int(48.0 * scale)), color)
         ui.picture("The chosen colour", sample.to_array(u8))
         strength = ui.slider("Filter", strength, 0.0, 100.0)
-        tool = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 122.0 * scale))
+        tool = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 146.0 * scale))
 
         count = len(editor.layers)
         # The list shows the highest layer first, as it lies on the others.
@@ -298,6 +342,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.fit()
         ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
         ui.column()
+        if editor.size != size:
+            view = gui.view()  # the old one may show a place that is gone
         left, top, right, bottom = changed
         part: gui.Box | None = None
         if not everything:

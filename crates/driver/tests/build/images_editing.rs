@@ -55,6 +55,17 @@ Picture *Paint 1 True
 Picture *Paint 1 128,128,128
 *Pair 255,255,255 255,0,0 255,255,255 True
 *Paint 1 (8, 6)
+turned: (4, 6) 0,255,0 255,0,0 0,0,255
+selected still: False
+cut: (2, 3) 0,255,0 0,255,0
+wider: (3, 4) 0,0,0 0,255,0 0,0,0
+scaled: (9, 8) 0,255,0 Picture *Paint 1
+back: (3, 4) (0, 0, 3, 4) True
+back: (2, 3) (0, 0, 2, 3) True
+back: (4, 6) (0, 0, 4, 6) True
+back: (6, 4) (0, 0, 6, 4) True
+True Picture *Paint 1 False
+again: (9, 8) 0,255,0 True
 0 images do not match
 1 images and selection do not match
 2 there is no layer 1: there are 1
@@ -63,7 +74,9 @@ Picture *Paint 1 128,128,128
 5 the lowest layer has none below it
 6 opacity is 0 to 1, not 1.5
 7 unknown color specifier: 'no colour'
-8 a picture has at least one pixel, not 0 by 5
+8 a picture has at least one pixel
+9 height and width must be > 0
+10 a picture has at least one pixel, not 0 by 5
 no step: False * 128,128,128
 missing file
 wrong: 0
@@ -75,6 +88,6 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        4,
+        5,
     )
 }
