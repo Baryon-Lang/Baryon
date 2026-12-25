@@ -117,7 +117,7 @@ def find_objects(labels: Array[int, 2], max_label: int = 0) -> list[ObjectSlice 
     return objects
 
 
-def _kept(input: Array[f64, 2], labels: Array[int, 2], wanted: int) -> Array[f64, 1]:
+def pixels_of(input: Array[f64, 2], labels: Array[int, 2], wanted: int) -> Array[f64, 1]:
     """The pixels of `input` whose label is `wanted`, or above 0 when `wanted` is -1, in
     row-by-row order: NumPy's `input[labels > 0]` or `input[labels == wanted]`."""
     count = 0
@@ -135,7 +135,7 @@ def _kept(input: Array[f64, 2], labels: Array[int, 2], wanted: int) -> Array[f64
     return values
 
 
-def _same_shape(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[None, ValueError]:
+def check_shapes(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[None, ValueError]:
     """Raises `ValueError` unless `input` and `labels` have one shape (SciPy broadcasts them;
     this module takes equal shapes only)."""
     if input.shape[0] != labels.shape[0] or input.shape[1] != labels.shape[1]:
@@ -145,16 +145,16 @@ def _same_shape(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[None, Val
 def sum_labels(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
     """The sum of the pixels of `input` with a label above 0, as SciPy's `sum_labels(input,
     labels)`: NumPy's pairwise sum of them in row-by-row order."""
-    _same_shape(input, labels)
-    return _kept(input, labels, -1).sum()
+    check_shapes(input, labels)
+    return pixels_of(input, labels, -1).sum()
 
 
 def sum_labels(
     input: Array[f64, 2], labels: Array[int, 2], index: int,
 ) -> Raises[f64, ValueError]:
     """The sum of the pixels of `input` labelled `index`, NumPy's pairwise sum of them."""
-    _same_shape(input, labels)
-    return _kept(input, labels, index).sum()
+    check_shapes(input, labels)
+    return pixels_of(input, labels, index).sum()
 
 
 def sum_labels(
@@ -163,7 +163,7 @@ def sum_labels(
     """The sum of the pixels of `input` for each label in `index`, as SciPy's `sum_labels` with a
     list: NumPy's `bincount`, which adds each label's pixels one after another in row-by-row
     order. A label no pixel has sums to 0. One pass over the image."""
-    _same_shape(input, labels)
+    check_shapes(input, labels)
     largest = 0
     smallest = 0
     for i in range(labels.shape[0]):
@@ -186,11 +186,11 @@ def sum_labels(
 def _centers(
     input: Array[f64, 2], labels: Array[int, 2], wanted: int,
 ) -> Raises[tuple[f64, f64], ValueError]:
-    """The centre of mass of the pixels `_kept` keeps for `wanted`."""
-    _same_shape(input, labels)
-    total = _kept(input, labels, wanted).sum()
-    row = _kept(_times_place(input, 0), labels, wanted).sum() / total
-    return (row, _kept(_times_place(input, 1), labels, wanted).sum() / total)
+    """The centre of mass of the pixels `pixels_of` keeps for `wanted`."""
+    check_shapes(input, labels)
+    total = pixels_of(input, labels, wanted).sum()
+    row = pixels_of(_times_place(input, 0), labels, wanted).sum() / total
+    return (row, pixels_of(_times_place(input, 1), labels, wanted).sum() / total)
 
 
 def _times_place(input: Array[f64, 2], axis: int) -> Array[f64, 2]:

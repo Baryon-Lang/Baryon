@@ -5,6 +5,16 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- `ndimage` measures labelled patches: `mean`, `median`, `variance`, `standard_deviation`, `minimum`,
+  `maximum`, `minimum_position`, `maximum_position` and `extrema`, of the whole image, of one label
+  or of many at once. `white_tophat` and `black_tophat` keep the spots smaller than a box, and
+  `morphological_gradient` and `morphological_laplace` find edges. All have SciPy's names and give
+  its results to the last bit ([reference](docs/reference/ndimage.md), roadmap 3.22.11).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

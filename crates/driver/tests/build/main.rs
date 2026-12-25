@@ -331,6 +331,7 @@ mod nan_missing;
 mod narrowed_rebinding;
 mod narrowing;
 mod ndimage;
+mod ndimage_patches;
 mod nested_arrays;
 mod netcdf;
 mod netcdf_writing;

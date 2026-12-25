@@ -1,0 +1,89 @@
+"""The measures of labelled patches and the top hats of `ndimage` (roadmap 3.22.11)."""
+
+from ndimage import black_tophat, extrema, label, maximum, maximum_position, mean, median
+from ndimage import minimum, minimum_position, morphological_gradient, morphological_laplace
+from ndimage import standard_deviation, variance, white_tophat
+
+
+def picture(rows: int, columns: int, seed: int) -> Array[f64, 2]:
+    """An image of `rows` by `columns` different values, a third of them 0."""
+    image = Array.zeros((rows, columns))
+    state = seed
+    for i in range(rows):
+        for j in range(columns):
+            state = (state * 1103515245 + 12345) % 2147483648
+            if state // 65536 % 3 != 0:
+                image[i, j] = f64(state % 1000003) / 997.0 - 300.0
+    return image
+
+
+def measure(image: Array[f64, 2]) -> Raises[None, ValueError | IndexError | RuntimeError]:
+    """Prints every measure of `image` and of its patches, in every form of the call."""
+    labels, count = label(image)
+    listed = [2, count + 5, 1, count]
+    every = Array.arange(1, count + 1)
+    print(count, mean(image), variance(image), standard_deviation(image), median(image))
+    print(mean(image, labels), variance(image, labels), standard_deviation(image, labels))
+    print(mean(image, labels, 2), variance(image, labels, 2), standard_deviation(image, labels, 2))
+    print(median(image, labels), median(image, labels, 2), median(image, labels, 0))
+    print(minimum(image), maximum(image), minimum(image, labels), maximum(image, labels))
+    print(minimum(image, labels, 1), maximum(image, labels, 1))
+    print(minimum_position(image), maximum_position(image))
+    print(minimum_position(image, labels), maximum_position(image, labels))
+    print(minimum_position(image, labels, 1), maximum_position(image, labels, 1))
+    for one in mean(image, labels, listed):
+        print(one)
+    for one in variance(image, labels, listed):
+        print(one)
+    for one in standard_deviation(image, labels, listed):
+        print(one)
+    for one in maximum(image, labels, listed):
+        print(one)
+    for one in minimum(image, labels, listed):
+        print(one)
+    highest_places = maximum_position(image, labels, listed)
+    for place in highest_places:
+        print(place[0], place[1])
+    lowest_places = minimum_position(image, labels, listed)
+    for place in lowest_places:
+        print(place[0], place[1])
+    for one in mean(image, labels, every):
+        print(one)
+    for one in median(image, labels, every):
+        print(one)
+    print(extrema(image))
+    print(extrema(image, labels))
+    print(extrema(image, labels, 1))
+    lowest, highest, low_places, high_places = extrema(image, labels, every)
+    for k in range(count):
+        print(lowest[k], highest[k], low_places[k][0], low_places[k][1], high_places[k][0])
+
+
+def shown(image: Array[f64, 2]):
+    """Prints each pixel of `image`."""
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            print(image[i, j])
+
+
+def main() -> Raises[None, ValueError | IndexError | RuntimeError]:
+    measure(picture(6, 7, 1))
+    measure(picture(23, 31, 5))
+    measure(Array([[3.5, 1.0, 0.0, -2.0]]))
+    print(mean(Array([[1.0, 2.0], [4.0, 9.0]]), Array([[-3, -3], [7, 0]]), [-3, 7, 0, 5]))
+    image = picture(7, 9, 11)
+    plus = Array([[0, 1, 0], [1, 1, 1], [0, 1, 0]]) != 0
+    hill = Array([[0.0, 10.0, 0.0], [10.0, 25.0, 10.0]])
+    for mode in ["reflect", "nearest", "mirror", "wrap", "constant"]:
+        shown(white_tophat(image, 3, mode=mode, cval=2.5))
+        shown(black_tophat(image, 2, mode=mode, cval=2.5))
+        shown(morphological_gradient(image, size=4, mode=mode))
+        shown(morphological_laplace(image, size=3, mode=mode))
+        shown(white_tophat(image, footprint=plus, mode=mode))
+        shown(black_tophat(image, footprint=plus, mode=mode, origin=1))
+        shown(morphological_gradient(image, footprint=plus, mode=mode))
+        shown(morphological_laplace(image, footprint=plus, mode=mode))
+        shown(white_tophat(image, structure=hill, mode=mode))
+        shown(black_tophat(image, structure=hill, mode=mode))
+        shown(morphological_gradient(image, structure=hill, mode=mode))
+        shown(morphological_laplace(image, structure=hill, mode=mode))
