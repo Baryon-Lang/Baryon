@@ -307,7 +307,7 @@ error: undefined name `read_csv`
 }
 
 /// What a pandas program does to a column first: dates, bins, the larger of two columns, a column
-/// mapped through a dict, and masks joined with `and`.
+/// of floats mapped through a dict, and masks joined with `and`.
 #[test]
 fn pandas_columns_get_their_own_notes() {
     let program = r#"
@@ -316,7 +316,7 @@ def main() -> None:
     a = df["a"].copy()
     df["d"] = to_datetime(df["b"])
     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
-    print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+    print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
 "#;
     assert_eq!(
         check_one(program),
@@ -363,52 +363,52 @@ error: `Array[f64, 1]` has no method `where` taking these arguments
   |                                                              ^^^^^^^^^^^^^^^^^^^^^ not defined
   = note: write `Array.where(a > 1.0, a, 0.0)`: `a` where the mask is true, `0.0` elsewhere
 
-error: the method `map` is not built for an array of `str` yet
+error: `Array[f64, 1]` has no method `map` taking these arguments
  --> main.byn:6:11
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
-  |           ^^^^^^^^^^^^^^^^^^^^^ an array of `str`
-  = note: go through the elements: `Array([codes[name] for name in names])` for a dict of numbers, and `Array([full[name].copy() for name in names])` for one of text
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |           ^^^^^^^^^^^^^^^^^^^^^ not defined
+  = note: call the function on the array, `sqrt(a)`, or on each element: `Array([f(x) for x in a])`; `map` takes a dict for an array of whole numbers, `bool`s or `str`
 
 error: `and` needs `bool` operands, found `Array[bool, 1]`
  --> main.byn:6:37
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                     ^^^^^^^^^^ not a `bool`
   = note: join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`
 
 error: `and` needs `bool` operands, found `Array[bool, 1]`
  --> main.byn:6:52
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                                    ^^^^^^^^ not a `bool`
   = note: join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`
 
 error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `bool`
  --> main.byn:6:37
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                     ^^^^^^^^^^^^^^^^^^^^^^^ does not choose a column or rows
   = note: write a column's name as a string literal, `df["price"]`, a row's number, `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a slice, `df[1:3]`
 
 error: `or` needs `bool` operands, found `Array[bool, 1]`
  --> main.byn:6:66
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                                                  ^^^^^^^^^^ not a `bool`
   = note: join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`
 
 error: `or` needs `bool` operands, found `Array[bool, 1]`
  --> main.byn:6:80
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                                                                ^^^^^^^^ not a `bool`
   = note: join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`
 
 error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `bool`
  --> main.byn:6:66
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                                                  ^^^^^^^^^^^^^^^^^^^^^^ does not choose a column or rows
   = note: write a column's name as a string literal, `df["price"]`, a row's number, `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a slice, `df[1:3]`"#
     );
