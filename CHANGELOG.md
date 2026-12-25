@@ -72,13 +72,18 @@ each may carry new features as well as fixes.
   quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
   writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
   ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+- Models that give several values, as AstroPy writes them:
+  `sky = Shift(-512.0) & Shift(-512.0) | Rotation2D(30.0)`, then `x, y = sky(column, row)` and
+  `sky.inverse`, with `AffineTransformation2D`, `Mapping` and `Identity`. Taking the wrong number of
+  values does not compile
+  ([Models that give several values](docs/reference/astrobaryon-transforms.md), roadmap 4.2.7.7).
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
 
 ### How much of AstroPy is there
 
-- 403 of AstroPy's 919 public names are built, 14 more than in 1.0.0, and 64 are to come. That is 86%
+- 407 of AstroPy's 919 public names are built, 18 more than in 1.0.0, and 60 are to come. That is 87%
   of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names that
   were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's 69%;
   counted as before, 72% are there. The names left out are mostly error classes, base classes and

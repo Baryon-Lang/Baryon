@@ -61,6 +61,7 @@ mod astrobaryon_stats_rest;
 mod astrobaryon_tied;
 mod astrobaryon_time;
 mod astrobaryon_timeseries;
+mod astrobaryon_transforms;
 mod astrobaryon_units;
 mod astrobaryon_visualization;
 mod astronomy_edges;

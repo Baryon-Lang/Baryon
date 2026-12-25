@@ -1,0 +1,203 @@
+"""The models that rearrange or turn coordinates (roadmap 4.2.7.7): what `Mapping`, `Identity`,
+`Rotation2D` and `AffineTransformation2D` are inside a `Transform1` to `Transform4`, which
+`astrobaryon_models_network` evaluates.
+
+A `Several` is one such model as plain data: which kind it is, the names of its inputs and
+outputs, and its parameters, which may be an array where a fitter's `Parameter` is one number. A
+new kind adds a code, a line in each function of this file, and a class for programs to call.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, radians, sin
+
+from astrobaryon_models_text import aligned, short
+
+# What a `Several` is.
+MAPPING: Final = 0  # gives its inputs in the order of `order`
+IDENTITY: Final = 1  # gives its inputs as they are
+ROTATION: Final = 2  # turns a point about the origin by an angle in degrees
+AFFINE: Final = 3  # multiplies a point by a matrix and moves it
+
+
+class ArrayParameter(Struct):
+    """A parameter of a model that rearranges or turns coordinates: its `name` and its numbers,
+    a single one, a vector's or a matrix's row after row."""
+
+    name: str  # the parameter's name, as the model's field
+    values: Array[f64, 1]  # its numbers
+    columns: int  # how many columns a matrix has, 0 for a vector, -1 for a single number
+
+    def copied(self) -> ArrayParameter:
+        """A copy."""
+        return ArrayParameter(self.name.copy(), self.values.copy(), self.columns)
+
+    def column(self, name: str) -> list[str]:
+        """The parameter's column of the table `print` shows, headed `name`: its number, or its
+        first and last."""
+        last = self.values[len(self.values) - 1]
+        if self.columns < 0:
+            return aligned([name.copy()], f"{last}")
+        return aligned([name.copy()], f"{self.values[0]} .. {last}")
+
+    def text(self) -> str:
+        """`name=value` as `AstroPy`'s `Model.__repr__` writes it, an array on one line with its
+        numbers aligned at the point."""
+        numbers = [short(value) for value in self.values]
+        if self.columns < 0:
+            return f"{self.name}={numbers[0]}"
+        before = 0
+        after = 0
+        for number in numbers:
+            point = number.find(".")
+            before = max(before, point)
+            after = max(after, len(number) - point)
+        shown: list[str] = []
+        for number in numbers:
+            point = number.find(".")
+            shown.append(number[:point].rjust(before) + number[point:].ljust(after))
+        if self.columns == 0:
+            return f"{self.name}=[{", ".join(shown)}]"
+        rows: list[str] = []
+        for start in range(0, len(shown), self.columns):
+            rows.append("[" + ", ".join(shown[start : start + self.columns]) + "]")
+        return f"{self.name}=[{", ".join(rows)}]"
+
+
+class Several(Struct):
+    """One model that rearranges or turns coordinates."""
+
+    kind: int  # `MAPPING`, `IDENTITY`, `ROTATION` or `AFFINE`
+    inputs: list[str]  # the names of its inputs
+    outputs: list[str]  # the names of its outputs
+    order: list[int]  # the input each output of a `MAPPING` or `IDENTITY` gives, else empty
+    parameters: list[ArrayParameter]  # its parameters
+
+    def copied(self) -> Several:
+        """A copy."""
+        return Several(
+            self.kind, self.inputs.copy(), self.outputs.copy(), self.order.copy(),
+            [parameter.copied() for parameter in self.parameters],
+        )
+
+    def name(self) -> str:
+        """The name of `AstroPy`'s class."""
+        if self.kind == MAPPING:
+            return "Mapping"
+        if self.kind == IDENTITY:
+            return "Identity"
+        return "Rotation2D" if self.kind == ROTATION else "AffineTransformation2D"
+
+    def text(self) -> str:
+        """The model on one line, as `AstroPy`'s `__repr__` writes it, such as
+        `<Mapping((0, 1, 0))>`."""
+        if self.kind == MAPPING:
+            return f"<Mapping({order_text(self.order)})>"
+        if self.kind == IDENTITY:
+            return f"<Identity({len(self.order)})>"
+        shown = [parameter.text() for parameter in self.parameters]
+        return f"<{self.name()}({", ".join(shown)})>"
+
+    def values(self, inputs: list[Array[f64, 1]], start: int) -> list[Array[f64, 1]]:
+        """The model's outputs at the points whose coordinates are `inputs[start]` and the ones
+        after it."""
+        if self.kind == MAPPING or self.kind == IDENTITY:
+            return [inputs[start + k].copy() for k in self.order]
+        if self.kind == ROTATION:
+            angle = radians(self.parameters[0].values[0])
+            turn = Array([[cos(angle), -sin(angle)], [sin(angle), cos(angle)]])
+            return _moved(inputs[start], inputs[start + 1], turn, Array([0.0, 0.0]))
+        matrix = self.parameters[0].values.copy().reshape(2, 2)
+        return _moved(inputs[start], inputs[start + 1], matrix, self.parameters[1].values)
+
+    def inverse(self) -> Raises[Several, RuntimeError]:
+        """The model that gives the inputs back from the outputs.
+
+        # Errors
+
+        Raises `RuntimeError` with `AstroPy`'s message, where `AstroPy` raises
+        `NotImplementedError` or `InputParameterError`, for a `Mapping` that drops an input and
+        for a matrix without an inverse."""
+        if self.kind == IDENTITY:
+            return self.copied()
+        if self.kind == MAPPING:
+            order: list[int] = []
+            for k in range(len(self.inputs)):
+                if k not in self.order:
+                    shown = order_text(self.order)
+                    raise RuntimeError(
+                        f"Mappings such as {shown} that drop one or more of their inputs are not "
+                        "invertible at this time."
+                    )
+                order.append(self.order.index(k))
+            return Several(MAPPING, self.outputs.copy(), self.inputs.copy(), order, [])
+        if self.kind == ROTATION:
+            return rotation(-self.parameters[0].values[0])
+        m = self.parameters[0].values.copy()
+        t = self.parameters[1].values.copy()
+        determinant = m[0] * m[3] - m[1] * m[2]
+        if determinant == 0.0:
+            raise RuntimeError(
+                "Transformation matrix is singular; AffineTransformation2D model does not have an "
+                "inverse"
+            )
+        back = Array([
+            m[3] / determinant, -m[1] / determinant, -m[2] / determinant, m[0] / determinant,
+        ])
+        move = Array([-(back[0] * t[0] + back[1] * t[1]), -(back[2] * t[0] + back[3] * t[1])])
+        return affine(back, move)
+
+
+def _moved(
+    x: Array[f64, 1], y: Array[f64, 1], matrix: Array[f64, 2], move: Array[f64, 1]
+) -> list[Array[f64, 1]]:
+    """Each point `(x[k], y[k])` multiplied by the 2 by 2 `matrix`, plus `move`."""
+    out_x: Array[f64, 1] = Array.zeros(x.shape[0])
+    out_y: Array[f64, 1] = Array.zeros(x.shape[0])
+    for k in range(x.shape[0]):
+        out_x[k] = matrix[0, 0] * x[k] + matrix[0, 1] * y[k] + move[0]
+        out_y[k] = matrix[1, 0] * x[k] + matrix[1, 1] * y[k] + move[1]
+    return [out_x, out_y]
+
+
+def order_text(order: list[int]) -> str:
+    """The tuple of the inputs a `Mapping` gives, as Python writes it: `(0, 1)` or `(0,)`."""
+    shown = [f"{k}" for k in order]
+    return f"({shown[0]},)" if len(shown) == 1 else f"({", ".join(shown)})"
+
+
+def rearranged(order: list[int], n_inputs: int | None) -> Several:
+    """The `Mapping` that gives the inputs `order`, of `n_inputs` inputs, or as many as `order`
+    needs. Stops the program where `order` names an input that is not there."""
+    needed = max(order) + 1
+    count = needed if n_inputs is None else n_inputs
+    assert min(order) >= 0 and needed <= count, "Mapping: an index names no input of the model"
+    return Several(MAPPING, _numbered(count), _numbered(len(order)), order.copy(), [])
+
+
+def unchanged(count: int) -> Several:
+    """The `Identity` of `count` inputs."""
+    return Several(IDENTITY, _numbered(count), _numbered(count), [k for k in range(count)], [])
+
+
+def rotation(angle: f64) -> Several:
+    """The `Rotation2D` by `angle` in degrees."""
+    parameters = [ArrayParameter("angle", Array([angle]), -1)]
+    return Several(ROTATION, ["x", "y"], ["x", "y"], [], parameters)
+
+
+def affine(matrix: Array[f64, 1], translation: Array[f64, 1]) -> Several:
+    """The `AffineTransformation2D` of the four numbers of `matrix`, row after row, and the two
+    of `translation`."""
+    parameters = [
+        ArrayParameter("matrix", matrix.copy(), 2),
+        ArrayParameter("translation", translation.copy(), 0),
+    ]
+    return Several(AFFINE, ["x", "y"], ["x", "y"], [], parameters)
+
+
+def _numbered(count: int) -> list[str]:
+    """The names `AstroPy` gives the inputs or outputs of a `Mapping`: `x0`, `x1` and on."""
+    return [f"x{k}" for k in range(count)]
