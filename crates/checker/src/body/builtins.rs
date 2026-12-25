@@ -22,15 +22,8 @@ impl<'db> Body<'db> {
         {
             return ty;
         }
-        // The names of pandas's functions, which the next change builds (roadmap 3.13.71).
         if matches!(name, "cut" | "qcut") {
-            self.untyped(arguments);
-            let message = format!("`{name}` is not built yet");
-            let hint = "write a function that names the bin of one value, then \
-                        `Array([bin(x) for x in a])`";
-            return self
-                .lowerer
-                .error(node, &message, "not built yet", Some(hint));
+            return self.frame_bins(node, name, arguments);
         }
         if let Some(ty) = self.keyword_builtin(node, name, arguments) {
             return ty;

@@ -144,6 +144,11 @@ each may carry new features as well as fixes.
   pandas 3.1.2 takes 28
   ([A function of each group](docs/reference/column-methods.md#a-function-of-each-group), roadmap
   3.13.69).
+- `cut(ages, [0, 18, 65], labels=False)` and `qcut(prices, 4, labels=False)` give the number of the
+  interval each value lies in, pandas's functions, and `None` for a value in none. A program with its
+  own function or variable of either name keeps it. pandas's default, which names the intervals in a
+  column of categories, is an error that shows `map` with a dict
+  ([Intervals](docs/reference/column-methods.md#intervals), roadmap 3.13.71).
 
 ### Numerics: SciPy's modules
 

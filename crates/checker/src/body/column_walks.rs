@@ -554,7 +554,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `ty` is a whole number of any width.
-    fn is_whole(&self, ty: Type<'db>) -> bool {
+    pub(super) fn is_whole(&self, ty: Type<'db>) -> bool {
         matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Integer(_)))
     }
 

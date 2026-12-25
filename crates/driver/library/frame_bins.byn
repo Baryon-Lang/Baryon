@@ -1,0 +1,144 @@
+"""`cut` and `qcut`, written in Baryon: the number of the interval each value of a column lies in
+(roadmap 3.13.71).
+
+The compiler calls these functions; a program cannot import this file. The intervals lie between
+`edges` that never go down, and are numbered from 0. A value in none of them has the number -1
+here, which the compiler makes `None`.
+"""
+
+from math import inf, isinf
+
+# The fewest values that are worth sharing out between the cores.
+SHORT: Final = 4096
+
+# 2.0 ** -53, half the distance from 1.0 to the next float.
+HALF_UNIT: Final = 1.1102230246251565e-16
+
+
+def even_edges(values: Array[f64, 1], bins: int, right: bool) -> Array[f64, 1]:
+    """The edges of `bins` intervals of one width from the smallest value to the largest, as pandas
+    lays them: the open end lies a thousandth of the range further out, so that the value there is
+    in an interval. Panics for no intervals, for no values, and for infinite ones."""
+    assert bins > 0, "`bins` of `cut` should be a positive number of intervals"
+    low = inf
+    high = -inf
+    for value in values:
+        if value == value:
+            low = min(low, value)
+            high = max(high, value)
+    assert low <= high, "`cut` needs a value to find the intervals from: write the edges in `bins`"
+    assert not isinf(low) and not isinf(
+        high
+    ), "`cut` cannot find intervals from infinite values: write their edges in `bins`"
+    if low == high:
+        low = low - (0.001 * abs(low) if low != 0.0 else 0.001)
+        high = high + (0.001 * abs(high) if high != 0.0 else 0.001)
+        return Array.linspace(low, high, bins + 1)
+    edges = Array.linspace(low, high, bins + 1)
+    beyond = (high - low) * 0.001
+    if right:
+        edges[0] = edges[0] - beyond
+    else:
+        edges[bins] = edges[bins] + beyond
+    return edges
+
+
+def even_shares(q: int) -> Array[f64, 1]:
+    """The shares that cut a column into `q` parts of one size, `[0, 0.25, 0.5, 0.75, 1]` for 4. One
+    that no float holds exactly is rounded up, as pandas does. Panics when `q` is below 1."""
+    assert q > 0, "`q` of `qcut` should be a positive number of parts"
+    shares = Array.linspace(0.0, 1.0, q + 1)
+    for at in range(q + 1):
+        if f64(q) * shares[at] != f64(at):
+            # Half a unit in the last place and a little more gives the next float. A power of two,
+            # for which it would be half a unit alone, is held exactly and does not come here.
+            shares[at] += shares[at] * HALF_UNIT
+    return shares
+
+
+def share_edges(
+    values: Array[f64, 1], shares: Array[f64, 1], drop: bool
+) -> Array[f64, 1]:
+    """The quantiles `shares` of the values that are there, on the line between two of them. Panics
+    for a share outside 0 to 1, and when no value is there: with `drop` there are no edges then, as
+    in pandas. Cost: a copy and a sort of the values."""
+    there = values[values == values]
+    count = len(there)
+    if count == 0 and drop:
+        return Array.zeros(0)
+    assert count > 0, "`qcut` needs a value to find the quantiles from"
+    there.sort()
+    edges = Array.zeros(len(shares))
+    for at in range(len(shares)):
+        share = shares[at]
+        assert 0.0 <= share and share <= 1.0, "`q` of `qcut` holds shares from 0 to 1"
+        place = f64(count - 1) * share
+        below = min(int(place), count - 1)
+        above = min(below + 1, count - 1)
+        part = place - f64(below)
+        step = there[above] - there[below]
+        if part >= 0.5:
+            edges[at] = there[above] - step * (1.0 - part)
+        else:
+            edges[at] = there[below] + step * part
+    return edges
+
+
+def listed_edges(edges: list[f64]) -> Array[f64, 1]:
+    """The edges, or the shares, of a list as an array."""
+    return Array(edges.copy())
+
+
+def listed_whole_edges(edges: list[i64]) -> Array[f64, 1]:
+    """`listed_edges` for whole numbers."""
+    return Array([f64(edge) for edge in edges])
+
+
+def bin_numbers(
+    values: Array[f64, 1], given: Array[f64, 1], right: bool, lowest: bool, drop: bool
+) -> Array[i64, 1]:
+    """The number of the interval between two of the edges `given` that each value lies in, -1 for
+    none and for NaN. An interval holds its upper edge when `right`, and otherwise its lower one;
+    with `lowest` the first holds both. Panics when the edges go down, or repeat one without `drop`.
+    Cost: a binary search among the edges for each value, on every core."""
+    edges = _different_edges(given, drop)
+    count = len(values)
+    numbers = Array.fill((count,), -1)
+    if count < SHORT:
+        for at in range(count):
+            numbers[at] = _bin_number(values[at], edges, right, lowest)
+        return numbers
+    for at in prange(count):
+        numbers[at] = _bin_number(values[at], edges, right, lowest)
+    return numbers
+
+
+def _different_edges(given: Array[f64, 1], drop: bool) -> Array[f64, 1]:
+    """The edges, each once. Two edges may be the same, as in pandas: no value lies between."""
+    for at in range(1, len(given)):
+        assert given[at - 1] <= given[at], "the edges of the intervals must not go down"
+    kept = [given[at] for at in range(len(given)) if at == 0 or given[at] != given[at - 1]]
+    assert (
+        drop or len(kept) == len(given) or len(given) == 2
+    ), 'two edges of the intervals are the same: `duplicates="drop"` leaves out the second'
+    return Array(kept) if len(kept) > 0 and len(given) != 2 else given.copy()
+
+
+def _bin_number(value: f64, edges: Array[f64, 1], right: bool, lowest: bool) -> int:
+    """The number of the interval that holds `value`, or -1."""
+    low = 0
+    high = len(edges)
+    if lowest and high > 1 and value == edges[0]:
+        return 0
+    while low < high:
+        middle = (low + high) // 2
+        if edges[middle] < value or (not right and edges[middle] == value):
+            low = middle + 1
+        else:
+            high = middle
+    return low - 1 if low < len(edges) else -1
+
+
+def numbers_shown(numbers: Array[i64, 1]) -> Array[i64, 1]:
+    """The numbers with 0 for each -1, whose place the validity bitmap marks as `None`."""
+    return numbers.clip(min=0)

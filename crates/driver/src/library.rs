@@ -344,6 +344,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_fits_whole",
     "frame_fits_write",
     "frame_group_parts",
+    "frame_bins",
     "frame_groups",
     "frame_holders",
     "frame_info",
