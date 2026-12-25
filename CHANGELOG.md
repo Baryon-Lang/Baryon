@@ -19,6 +19,12 @@ each may carry new features as well as fixes.
 - **Spin boxes**: `ui.spin_box("Width", width, 0.0, 100.0, 0.5)` is a number to type, or to change
   in steps with its buttons or the arrow keys; given `int`s it gives an `int`
   ([reference](docs/reference/gui.md#the-controls), roadmap 4.6.10.7).
+- **Menus and drop-down lists**: `ui.menu("File", ["Open", "Save"])` opens rows of things to do, and
+  `ui.drop_down("Mode", names, mode)` is a list in one line
+  ([reference](docs/reference/gui.md#menus), roadmap 4.6.10.8).
+- **Filters in the example photo editor**: eleven of them from a menu, from Blur to Tiles, change the
+  chosen layer or what is selected of it, and can be undone. A layer can be copied, and a selection
+  turned round or made soft (roadmap 4.6.10.9).
 
 ## 1.0.0: programs that keep building
 
@@ -2674,22 +2680,6 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   letters of Europe's Latin alphabets ([reference](docs/reference/gui.md#large-pictures), roadmap
   4.6.10.2). The example [`photo_editor.byn`](docs/examples/photo_editor.byn) uses them all, with
   layers and undo.
-<<<<<<< HEAD
-- **The example photo editor keeps its layers**: a name that ends in `.xcf` saves them, for the
-  editor and for GIMP, and Open reads such a file. Each layer has an opacity and one of 33 blend
-  modes, layers can be deleted, raised and lowered, and every step can be undone and made again
-  ([reference](docs/reference/gui.md#a-small-photo-editor), roadmap 4.6.10.5).
-- **Selections, an eraser and colours in the example photo editor**: drag a box or an ellipse, and
-  the brush, the eraser, Fill and Clear change only what lies in it. The brush can have a soft
-  edge, and its colour comes from a palette or from the picture (roadmap 4.6.10.6).
-- **Spin boxes**: `ui.spin_box("Width", width, 0.0, 100.0, 0.5)` is a number to type, or to change
-  in steps with its buttons or the arrow keys; given `int`s it gives an `int`
-  ([reference](docs/reference/gui.md#the-controls), roadmap 4.6.10.7).
-- **Menus and drop-down lists**: `ui.menu("File", ["Open", "Save"])` opens rows of things to do, and
-  `ui.drop_down("Mode", names, mode)` is a list in one line
-  ([reference](docs/reference/gui.md#menus), roadmap 4.6.10.8).
-=======
->>>>>>> claude/gui-spin-box
 
 ### Faster loops
 
