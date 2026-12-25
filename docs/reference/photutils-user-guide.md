@@ -83,7 +83,6 @@ these read differently:
 | `model.x_0 = 0.25` | `model.x_0.value = 0.25` |
 | `fit.results['fwhm_fit']` | `fit.param_fit("fwhm")` |
 | `idw([0.5, 0.6])`, one position in a plane | `idw(Array([[0.5, 0.6]]))`, an array of one value |
-| `decode_aperture_flags(10, return_bit_values=True)` | Test the bits with `&` |
 
 A [region](regions.md) holds its aperture, so `Region(aperture)` and `region.aperture` do the work of
 `aperture_to_region` and `region_to_aperture`.

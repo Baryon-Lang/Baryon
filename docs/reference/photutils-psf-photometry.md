@@ -281,7 +281,8 @@ the covariance of its free parameters, or `None`.
 numbers they have in the table.
 
 `photometry.decode_flags()` names each star's flags by its `id`, and `decode_psf_flags(flags)` does
-it for one value, a list or an array:
+it for one value, a list or an array. `decode_psf_flags(flags, return_bit_values=True)` gives the
+bits as numbers:
 
 | Bit | Name | Meaning |
 | --- | --- | --- |
