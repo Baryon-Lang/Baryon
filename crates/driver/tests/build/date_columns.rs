@@ -369,3 +369,29 @@ fn long_spans_divide_to_pythons_last_digit() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// Where the first and the last of several dates or spans stand; the first of equal ones.
+const POSITIONS: &str = r#"
+from datetime import datetime, timedelta
+
+
+def main() -> Raises[None, ValueError]:
+    days = Array([datetime(2026, 3, 1), datetime(2026, 1, 5, 8), datetime(2026, 3, 1), datetime(2026, 1, 5, 8)])
+    print(days.argmax(), days.argmin(), days[1:].argmax(), days[days.argmin()])
+    gaps = days - days.min()
+    print(gaps.argmax(), gaps.argmin(), timedelta(seconds=gaps.dt.total_seconds().sum()))
+    names = DataFrame({"who": ["a", "b", "c", "d"], "when": days.copy()})
+    print(names.who[names.when.argmax()])
+"#;
+
+#[test]
+fn the_first_and_last_date_have_a_position() -> io::Result<()> {
+    let (printed, _) = run("date_columns_positions", POSITIONS, &[], &[])?;
+    assert_eq!(
+        printed,
+        "0 1 1 2026-01-05 08:00:00\n\
+         0 1 109 days, 8:00:00\n\
+         a\n"
+    );
+    Ok(())
+}
