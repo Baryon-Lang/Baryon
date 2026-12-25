@@ -27,6 +27,8 @@ them, all found by Claude:
   returns, `lengths()[1].unit.physical_type` (#3197).
 - A list of whole numbers and floats is a list of floats for a function with several forms, and for
   `Array(...)`, when its floats are any expression, as `[0, math.pi / 4]` (#2777).
+- A trait's class function that a struct has through `Embed` can be called through a type
+  parameter, `T.make(6)` (#3253).
 - A `defaultdict` whose values have no copy, such as lists of a struct with `__del__`, is an error
   in the check, with what to write in its place (#2936).
 
