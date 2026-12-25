@@ -26,6 +26,16 @@ each may carry new features as well as fixes.
   ([#3214](https://github.com/Baryon-Lang/Baryon/issues/3214),
   [#2546](https://github.com/Baryon-Lang/Baryon/issues/2546), found by Claude and Neon, roadmap
   1.9.2242).
+- `truncnorm.var`, `std` and `mean` keep their digits on a narrow interval and far out in a tail:
+  the variance between 20 and 20.0001 was -4.4e-10 for 8.3e-10. The median of `hypergeom` and
+  `binom` is the number at or below which exactly half of the probability lies, where rounding
+  could give the next one: `hypergeom.median(10, 5, 7)` was 4 for 3
+  ([#3218](https://github.com/Baryon-Lang/Baryon/issues/3218), found by Claude, roadmap 1.9.2244).
+- Arguments that SciPy refuses are refused here too, where they were taken without a word: a
+  sampling rate of 0 or below in `csd`, `welch`, `periodogram` and `coherence`, second-order
+  sections without six columns in `freqz_sos`, `sosfilt_zi`, `sos2tf` and `sos2zpk`, a negative
+  `rtol` of `pinv`, and an unknown `zero_method` of `wilcoxon`
+  ([#3217](https://github.com/Baryon-Lang/Baryon/issues/3217), found by Claude, roadmap 1.9.2244).
 
 ### Tables
 
