@@ -6,6 +6,7 @@ It is internal to the standard library: `gui` imports it and a program cannot, s
 a plot's do. A colour is one number, `0xRRGGBB`.
 """
 
+from backend_bases import turned
 from math import cos, floor, pi, sin
 from font import Font, load_latin
 from raster import bounds, coverage, whole_pixel
@@ -104,7 +105,7 @@ class Canvas(Struct):
 
     def text(self: InOut[Self], text: str, x: f64, y: f64, size: f64, color: int) -> None:
         """Writes `text` in `color`, `size` pixels high, its baseline starting at `(x, y)`."""
-        xs, ys = self.font.outline(text, size, x, y, False)
+        xs, ys = self.font.outline(text, size, x, y, turned(0.0))
         self._fill(xs, ys, color)
 
     def picture(self: InOut[Self], picture: Array[u8, 3], left: int, top: int) -> None:

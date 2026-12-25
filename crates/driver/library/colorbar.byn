@@ -128,4 +128,4 @@ def draw_colorbar[R: RendererBase](
         _, line, descent = renderer.get_text_width_height_descent(colorbar.label, FONT_SIZE)
         across = beyond + LABEL_PAD + line - descent
         middle = top + 0.5 * height
-        renderer.draw_text(across, middle, colorbar.label, FONT_SIZE, "middle", True, "#000000")
+        renderer.draw_text(across, middle, colorbar.label, FONT_SIZE, "middle", 90.0, "#000000")

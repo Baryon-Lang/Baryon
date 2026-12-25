@@ -1,5 +1,5 @@
-"""The `axes_role` library file: whether an axes stands alone or is one of several that `twinx` and
-`twiny` drew over each other (decision 0046).
+"""The `axes_role` library file: whether an axes stands alone or is one of several that `twinx`,
+`twiny` and `inset_axes` drew over each other (decision 0046).
 
 It is internal to the standard library: `byplot` and `axes_draw` import it, and a program cannot,
 so a program's own `axes_role.byn` is never hidden by it.
@@ -23,4 +23,13 @@ class Second(Struct):
     on_top: bool  # whether their own axis is x, along the top edge; if not it is y, at the right
 
 
-Role = Alone | First | Second
+class Inset(Struct):
+    """The role of axes drawn in a box of their own inside others, by `inset_axes`."""
+
+    bounds: list[f64]  # the box's left, bottom, width and height, in parts of the outer box
+    edge: str  # the color of the frame around what it shows on the outer axes, or "" for none
+    linewidth: f64  # how wide that frame's lines are, in points
+    alpha: f64  # and their opacity
+
+
+Role = Alone | First | Second | Inset

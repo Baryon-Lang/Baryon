@@ -13,7 +13,7 @@ sharp. `print_png` gives the PNG file's bytes.
 """
 
 from math import floor, isfinite, nan
-from backend_bases import RendererBase
+from backend_bases import RendererBase, Turn, turned
 from colors import to_rgb
 from font import Font, load
 from markers import corners
@@ -202,20 +202,19 @@ class RendererAgg(Struct, RendererBase):
                 self._blend(cover, column, row, 1, 1, red, green, blue, alpha, clip)
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,
     ) -> None:
         """Draws `text` in `color` from DejaVu Sans's outlines, as `RendererSVG.draw_text`
         describes."""
         if is_math(text):
-            self._formula(self.formulas.lay_out(text, size, self.font), x, y, anchor, rotate, color)
+            self._formula(self.formulas.lay_out(text, size, self.font), x, y, anchor, angle, color)
             return
         shown = plain_text(text)
         shift = _shift(anchor, self.font.width(shown) / 2048.0 * size)
-        if rotate:
-            self._glyphs(x, y + shift, shown, size, True, color)
-        else:
-            self._glyphs(x - shift, y, shown, size, False, color)
+        turn = turned(angle)
+        left = x + turn.across(-shift, 0.0)
+        self._glyphs(left, y + turn.down(-shift, 0.0), shown, size, turn, color)
 
     def get_text_width_height_descent(
         self: InOut[Self], text: str, size: f64
@@ -298,26 +297,27 @@ class RendererAgg(Struct, RendererBase):
         self._blend(cover, left, top, across, down, red, green, blue, opacity, clip)
 
     def _glyphs(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, rotate: bool, color: str
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, turn: Turn, color: str
     ) -> None:
         """Fills `text`'s outline in `color`, its baseline starting at `(x, y)` in points."""
-        xs, ys = self.font.outline(text, size * self.scale, x * self.scale, y * self.scale, rotate)
+        xs, ys = self.font.outline(text, size * self.scale, x * self.scale, y * self.scale, turn)
         self._fill(xs, ys, color, 1.0, False, False)
 
     def _formula(
-        self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, rotate: bool, color: str
+        self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, angle: f64, color: str
     ) -> None:
         """Fills the letters and rules of `line` in `color`, its anchor at `(x, y)` in points."""
         shift = _shift(anchor, line.width)
+        turn = turned(angle)
         s = self.scale
         xs: list[f64] = []
         ys: list[f64] = []
         for k in range(len(line.x)):
             along = line.x[k] - shift
-            left = s * (x - line.y[k] if rotate else x + along)
-            base = s * (y - along if rotate else y - line.y[k])
+            left = s * (x + turn.across(along, line.y[k]))
+            base = s * (y + turn.down(along, line.y[k]))
             across, down = (self.formulas.math if line.math[k] else self.font).letter_outline(
-                line.places[k], s * line.size[k], line.tall[k], left, base, rotate
+                line.places[k], s * line.size[k], line.tall[k], left, base, turn
             )
             xs.extend(across)
             ys.extend(down)
@@ -328,8 +328,8 @@ class RendererAgg(Struct, RendererBase):
             for along, up in [
                 (left, base), (left + wide, base), (left + wide, base + high), (left, base + high)
             ]:
-                xs.append(s * (x - up if rotate else x + along))
-                ys.append(s * (y - along if rotate else y - up))
+                xs.append(s * (x + turn.across(along, up)))
+                ys.append(s * (y + turn.down(along, up)))
             xs.append(nan)
             ys.append(nan)
         self._fill(xs, ys, color, 1.0, False, False)
