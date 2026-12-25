@@ -50,6 +50,10 @@ each may carry new features as well as fixes.
   AstroPy's file byte for byte, and `Cosmology.read` reads one
   ([Cosmologies in files](docs/reference/astrobaryon-cosmology.md#cosmologies-in-files), roadmap
   4.2.8.6).
+- `cube[0]`, `cube[0, :, :]` and `cube[:, y, x]` of a `WCS` give the system of one plane or of the
+  spectrum at one pixel, for up to four axes
+  ([One plane or one spectrum](docs/reference/astrobaryon-wcs.md#one-plane-or-one-spectrum), roadmap
+  3.32.2).
 
 ### Fixed
 
