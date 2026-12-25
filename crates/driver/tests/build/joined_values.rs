@@ -97,6 +97,7 @@ def main():
     turned = (1, 2)
     turned = (turned[1],) + (turned[0],)
     turned += ()
+    turned *= 1
     print(turned, (1, 2) + (3,) == three, sum(three + three))
     total = 0
     for i in range(3):

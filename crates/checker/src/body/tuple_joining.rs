@@ -26,7 +26,11 @@ impl<'db> Body<'db> {
                 [first.as_slice(), second].concat()
             }
             (Operator::Multiply, TypeKind::Tuple(items), _) if self.is_count(right) => {
-                let count = self.tree.child(node, Role::Right);
+                // The number of `t *= 1` is the statement's value.
+                let count = self
+                    .tree
+                    .child(node, Role::Right)
+                    .or_else(|| self.tree.child(node, Role::Value));
                 self.repeated_items(node, items, count)
             }
             (Operator::Multiply, _, TypeKind::Tuple(items)) if self.is_count(left) => {
