@@ -1,0 +1,50 @@
+"""`find_peaks` with a border of its own for rows and columns, and `SourceCatalog`'s `copy` and
+`properties` (roadmap 4.7.83). `peaks_and_catalogs.py` prints the same with Photutils."""
+
+from photutils.detection import find_peaks
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def image() -> Array[f64, 2]:
+    """24 by 30 pixels with a bright one in many places, some near the edges."""
+    data = Array.zeros((24, 30))
+    for k in range(40):
+        data[k * 7 % 24, k * 11 % 30] = 10.0 + k * 1.25
+    return data
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    data = image()
+    level = Array.ones((24, 30)) * 20.0
+    for border in [(0, 0), (3, 0), (0, 3), (2, 7), (11, 2)]:
+        peaks = find_peaks(data, 12.0, border=border)
+        if peaks is not None:
+            print(border, len(peaks), peaks["x_peak"].tolist(), peaks["y_peak"].tolist())
+        peaks = find_peaks(data, 12.0, box_size=(3, 7), border=border, n_peaks=4)
+        if peaks is not None:
+            print(border, len(peaks), peaks["peak_value"].tolist())
+        peaks = find_peaks(data, level, border=border, min_separation=4.0)
+        if peaks is not None:
+            print(border, len(peaks), peaks["x_peak"].tolist(), peaks["y_peak"].tolist())
+        peaks = find_peaks(data, level, box_size=(5, 1), border=border)
+        if peaks is not None:
+            print(border, len(peaks), peaks["x_peak"].tolist(), peaks["y_peak"].tolist())
+    try:
+        find_peaks(data, 12.0, border=(1, -1))
+    except ValueError as error:
+        print(f"{error}".split(",")[0])
+
+    sources = Array.zeros((24, 30))
+    sources[3:8, 4:10] = 5.0
+    sources[12:19, 15:18] = 7.0
+    segments = detect_sources(sources, 1.0, 5)
+    if segments is not None:
+        catalog = SourceCatalog(sources, segments)
+        twin = catalog.copy()
+        print(len(twin), twin.labels, twin.segment_flux, twin.x_centroid)
+        print([f"{name}" for name in catalog.properties if is_shared(name)])
+
+
+def is_shared(name: str) -> bool:
+    """Whether `name` is in both languages: masked cutouts and adaptive moments are not."""
+    return not name.endswith("_masked") and "adaptive" not in name
