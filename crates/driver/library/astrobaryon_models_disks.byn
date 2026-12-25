@@ -14,7 +14,7 @@ from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable2DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_parameter import Bounds, Parameter, hold_five, hold_four
 from astrobaryon_models_points import at_grid_2d, at_points_2d
 from astrobaryon_models_text import text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
@@ -37,12 +37,17 @@ class Disk2D(Struct, Fittable2DModel):
     y_0: Parameter  # the middle's y
     R_0: Parameter  # the radius
 
-    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, R_0: f64 = 1.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, R_0: f64 = 1.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """A disk with `AstroPy`'s defaults: height 1, radius 1, about the origin."""
         self.amplitude = Parameter("amplitude", amplitude)
         self.x_0 = Parameter("x_0", x_0)
         self.y_0 = Parameter("y_0", y_0)
         self.R_0 = Parameter("R_0", R_0)
+        if fixed is not None or bounds is not None:
+            hold_four("Disk2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.R_0)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -155,7 +160,8 @@ class Ring2D(Struct, Fittable2DModel):
 
     def __init__(
         self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, r_in: f64 | None = None,
-        width: f64 | None = None, r_out: f64 | None = None,
+        width: f64 | None = None, r_out: f64 | None = None, fixed: dict[str, bool] | None = None,
+        bounds: Bounds | None = None,
     ):
         """A ring with `AstroPy`'s defaults: height 1, about the origin, inner radius 1 and
         width 1. The outer radius `r_out` may stand in for `r_in` or for `width`.
@@ -180,6 +186,10 @@ class Ring2D(Struct, Fittable2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.r_in = Parameter("r_in", inner)
         self.width = Parameter("width", across)
+        if fixed is not None or bounds is not None:
+            hold_five(
+                "Ring2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.r_in, self.width,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -307,7 +317,7 @@ class TrapezoidDisk2D(Struct, Fittable2DModel):
 
     def __init__(
         self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, R_0: f64 = 1.0,
-        slope: f64 = 1.0,
+        slope: f64 = 1.0, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A disk with `AstroPy`'s defaults: height 1, flat to radius 1, slope 1, about the
         origin."""
@@ -316,6 +326,11 @@ class TrapezoidDisk2D(Struct, Fittable2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.R_0 = Parameter("R_0", R_0)
         self.slope = Parameter("slope", slope)
+        if fixed is not None or bounds is not None:
+            hold_five(
+                "TrapezoidDisk2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.R_0,
+                self.slope,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""

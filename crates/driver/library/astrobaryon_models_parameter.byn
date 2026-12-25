@@ -11,6 +11,10 @@ FLOAT_EPSILON: Final = 1.1754943508222875e-38  # the smallest normal `f32`, `Ast
 GAUSSIAN_SIGMA_TO_FWHM: Final = 2.3548200450309493  # 2 sqrt(2 ln 2), as `AstroPy` computes it
 
 
+# The lowest and highest value of the parameters named, `None` for no bound: `bounds=` of a model.
+Bounds = dict[str, tuple[f64 | None, f64 | None]]
+
+
 class Parameter(Struct):
     """One parameter of a model, as `AstroPy`'s `Parameter`: its `name`, its `value`, whether a
     fitter holds it `fixed`, whether the tie function given to the fitter sets it (`tied`),
@@ -65,6 +69,159 @@ class Parameter(Struct):
     def bounds(self) -> tuple[f64 | None, f64 | None]:
         """The lower and upper bounds, as `AstroPy`'s `bounds`."""
         return (self.min, self.max)
+
+    def _hold(
+        self: InOut[Self], fixed: dict[str, bool] | None, bounds: Bounds | None,
+    ) -> None:
+        """Holds and bounds the parameter as the `fixed=` and `bounds=` of its model's `__init__`
+        say: a pair given for it takes the place of the model's own bounds, as in `AstroPy`. Only
+        `hold_one` to `hold_eight` call it."""
+        if fixed is not None:
+            self.fixed = fixed.get(self.name, False)
+        if bounds is not None and self.name in bounds:
+            low, high = bounds[self.name]
+            self.min = low
+            self.max = high
+
+
+def check_constrained(
+    model: str, names: list[str], fixed: dict[str, bool] | None, bounds: Bounds | None,
+) -> None:
+    """Stops the program with `AstroPy`'s message where `fixed` or `bounds` names a parameter that
+    is none of `names`, those of the class `model`."""
+    if fixed is not None:
+        for name in fixed:
+            assert name in names, f"'{model}' object has no attribute '{name}'"
+    if bounds is not None:
+        for name in bounds:
+            assert name in names, f"'{model}' object has no attribute '{name}'"
+
+
+def hold_one(
+    model: str, fixed: dict[str, bool] | None, bounds: Bounds | None, first: InOut[Parameter],
+) -> None:
+    """Puts the `fixed=` and `bounds=` of the `__init__` of the class `model` on its one parameter,
+    and stops the program where they name another. A function of its own, so that `__init__`
+    stays short enough to be built into its callers; a model calls it only when one of the two is
+    given (roadmap 4.2.7.11)."""
+    names = [first.name.copy()]
+    check_constrained(model, names, fixed, bounds)
+    first._hold(fixed, bounds)
+
+
+def hold_two(
+    model: str, fixed: dict[str, bool] | None, bounds: Bounds | None, first: InOut[Parameter],
+    second: InOut[Parameter],
+) -> None:
+    """`hold_one` for a model of two parameters."""
+    names = [first.name.copy(), second.name.copy()]
+    check_constrained(model, names, fixed, bounds)
+    first._hold(fixed, bounds)
+    second._hold(fixed, bounds)
+
+
+def hold_three(
+    model: str, fixed: dict[str, bool] | None, bounds: Bounds | None, first: InOut[Parameter],
+    second: InOut[Parameter], third: InOut[Parameter],
+) -> None:
+    """`hold_one` for a model of three parameters."""
+    names = [first.name.copy(), second.name.copy(), third.name.copy()]
+    check_constrained(model, names, fixed, bounds)
+    first._hold(fixed, bounds)
+    second._hold(fixed, bounds)
+    third._hold(fixed, bounds)
+
+
+def hold_four(
+    model: str, fixed: dict[str, bool] | None, bounds: Bounds | None, first: InOut[Parameter],
+    second: InOut[Parameter], third: InOut[Parameter], fourth: InOut[Parameter],
+) -> None:
+    """`hold_one` for a model of four parameters."""
+    names = [first.name.copy(), second.name.copy(), third.name.copy(), fourth.name.copy()]
+    check_constrained(model, names, fixed, bounds)
+    first._hold(fixed, bounds)
+    second._hold(fixed, bounds)
+    third._hold(fixed, bounds)
+    fourth._hold(fixed, bounds)
+
+
+def hold_five(
+    model: str, fixed: dict[str, bool] | None, bounds: Bounds | None, first: InOut[Parameter],
+    second: InOut[Parameter], third: InOut[Parameter], fourth: InOut[Parameter],
+    fifth: InOut[Parameter],
+) -> None:
+    """`hold_one` for a model of five parameters."""
+    names = [
+        first.name.copy(), second.name.copy(), third.name.copy(), fourth.name.copy(),
+        fifth.name.copy(),
+    ]
+    check_constrained(model, names, fixed, bounds)
+    first._hold(fixed, bounds)
+    second._hold(fixed, bounds)
+    third._hold(fixed, bounds)
+    fourth._hold(fixed, bounds)
+    fifth._hold(fixed, bounds)
+
+
+def hold_six(
+    model: str, fixed: dict[str, bool] | None, bounds: Bounds | None, first: InOut[Parameter],
+    second: InOut[Parameter], third: InOut[Parameter], fourth: InOut[Parameter],
+    fifth: InOut[Parameter], sixth: InOut[Parameter],
+) -> None:
+    """`hold_one` for a model of six parameters."""
+    names = [
+        first.name.copy(), second.name.copy(), third.name.copy(), fourth.name.copy(),
+        fifth.name.copy(), sixth.name.copy(),
+    ]
+    check_constrained(model, names, fixed, bounds)
+    first._hold(fixed, bounds)
+    second._hold(fixed, bounds)
+    third._hold(fixed, bounds)
+    fourth._hold(fixed, bounds)
+    fifth._hold(fixed, bounds)
+    sixth._hold(fixed, bounds)
+
+
+def hold_seven(
+    model: str, fixed: dict[str, bool] | None, bounds: Bounds | None, first: InOut[Parameter],
+    second: InOut[Parameter], third: InOut[Parameter], fourth: InOut[Parameter],
+    fifth: InOut[Parameter], sixth: InOut[Parameter], seventh: InOut[Parameter],
+) -> None:
+    """`hold_one` for a model of seven parameters."""
+    names = [
+        first.name.copy(), second.name.copy(), third.name.copy(), fourth.name.copy(),
+        fifth.name.copy(), sixth.name.copy(), seventh.name.copy(),
+    ]
+    check_constrained(model, names, fixed, bounds)
+    first._hold(fixed, bounds)
+    second._hold(fixed, bounds)
+    third._hold(fixed, bounds)
+    fourth._hold(fixed, bounds)
+    fifth._hold(fixed, bounds)
+    sixth._hold(fixed, bounds)
+    seventh._hold(fixed, bounds)
+
+
+def hold_eight(
+    model: str, fixed: dict[str, bool] | None, bounds: Bounds | None, first: InOut[Parameter],
+    second: InOut[Parameter], third: InOut[Parameter], fourth: InOut[Parameter],
+    fifth: InOut[Parameter], sixth: InOut[Parameter], seventh: InOut[Parameter],
+    eighth: InOut[Parameter],
+) -> None:
+    """`hold_one` for a model of eight parameters."""
+    names = [
+        first.name.copy(), second.name.copy(), third.name.copy(), fourth.name.copy(),
+        fifth.name.copy(), sixth.name.copy(), seventh.name.copy(), eighth.name.copy(),
+    ]
+    check_constrained(model, names, fixed, bounds)
+    first._hold(fixed, bounds)
+    second._hold(fixed, bounds)
+    third._hold(fixed, bounds)
+    fourth._hold(fixed, bounds)
+    fifth._hold(fixed, bounds)
+    sixth._hold(fixed, bounds)
+    seventh._hold(fixed, bounds)
+    eighth._hold(fixed, bounds)
 
 
 def over_pixels(parameters: Owned[list[Parameter]]) -> list[Parameter]:

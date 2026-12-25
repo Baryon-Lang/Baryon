@@ -72,6 +72,9 @@ each may carry new features as well as fixes.
   quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
   writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
   ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+- AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
+  coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
+  ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
 
 ### Fixed
 
