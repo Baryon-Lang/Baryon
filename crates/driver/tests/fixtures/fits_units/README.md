@@ -27,6 +27,8 @@ These files were written by AstroPy 8.0.3 with NumPy 2 on Linux x86-64, by
   NICER's events, a series of dates in days, a table of good time intervals, one with an offset in two
   parts, and three that a `Time` is not made of: a column with a scale of its own, one in the scale GPS
   and one in milliseconds.
+- `far.fits`: six tables of times that count from a date in the header to a day that no date can name,
+  by a row, by the header's date or by the seconds added to each row, and one with a missing time.
 - `positions.fits`: the positions of [`../ecsv_tables/positions.ecsv`](../ecsv_tables/README.md), in
   fifteen forms. Baryon must write these bytes when it writes the table it read.
 - `positions-far.fits`: positions with parts in other units, one of 32-bit floats and one of scaled whole
