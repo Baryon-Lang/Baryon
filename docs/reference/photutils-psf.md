@@ -106,6 +106,9 @@ shift.
 
 `PSFModel` is the trait all eleven models share, for a function that takes any of them:
 `def draw[M: PSFModel](star: M)`.
+Seven of them are averaged over the pixel already: those whose names end in `PRF`, `ImagePSF` and
+`GriddedPSFModel`. `photutils.simulation` blurs galaxies with
+[these alone](photutils-simulation.md#how-a-pixel-is-worked-out).
 
 ### A star of your own
 
