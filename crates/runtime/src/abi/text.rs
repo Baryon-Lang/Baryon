@@ -395,7 +395,9 @@ pub unsafe extern "C" fn baryon_rt_text_finish(builder: *mut TextBuilder) -> Own
 }
 
 /// The owned `str` of `text`, in the memory it was built in, cut to its length, so no byte is
-/// copied, except of a text short enough for a [`SMALLEST_BLOCK`] built in a larger one. Rust's strings and [`memory`] share the system allocator, so a drop frees either's.
+/// copied, except of a text short enough for a [`SMALLEST_BLOCK`] built in a larger one. One built
+/// in the smallest block keeps it whole. Rust's strings and [`memory`](crate::memory) share the
+/// system allocator, so a drop frees either's.
 pub(super) fn handed_over(text: String) -> OwnedText {
     handed_over_bytes(text.into_bytes())
 }
@@ -406,7 +408,14 @@ fn handed_over_bytes(mut text: Vec<u8>) -> OwnedText {
         text = text.as_slice().to_vec();
     }
     let length = owned_word(&text);
-    let bytes = Box::into_raw(text.into_boxed_slice()).cast();
+    let bytes = if !text.is_empty() && text.capacity() <= SMALLEST_BLOCK {
+        // Cutting the smallest block frees nothing, and the allocator takes a lock to find that
+        // out, up to half the time of a short text on four cores. An empty text is cut, since
+        // nothing frees the block of one.
+        text.leak().as_mut_ptr()
+    } else {
+        Box::into_raw(text.into_boxed_slice()).cast()
+    };
     OwnedText { bytes, length }
 }
 
@@ -470,3 +479,6 @@ fn owned_bytes(text: &[u8]) -> OwnedText {
     let length = owned_word(text);
     OwnedText { bytes, length }
 }
+
+#[cfg(test)]
+mod tests;
