@@ -5,6 +5,14 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- `select_step_degree`, `select_step_hour` and `select_step_scalar` in
+  `astrobaryon.visualization.wcsaxes.utils`, the round steps between the ticks of sky axes (roadmap
+  4.2.10.7).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

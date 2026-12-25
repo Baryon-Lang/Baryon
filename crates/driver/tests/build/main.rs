@@ -73,6 +73,7 @@ mod astropy_table_programs;
 mod astropy_tabular;
 mod astropy_tutorials;
 mod axes;
+mod axis_steps;
 mod background;
 mod base64;
 mod beginner_errors;

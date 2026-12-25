@@ -121,6 +121,7 @@ part of a grid line that the plot shows goes into the file, about 10 kB a line i
 | `ax.plot(..., transform=ax.get_transform("fk5"))` | `ax.plot_coord(coordinates)` | A position is a `SkyCoord` in its own frame |
 | `scatter_coord` of one position | A `SkyCoord` of an array of one | |
 | `EllipticalFrame`, `ax.get_coords_overlay`, image cubes, `Quadrangle`, `SphericalCircle`, `add_beam`, `add_scalebar` | Not built | |
+| `from astropy.visualization.wcsaxes.utils import select_step_degree`, `select_step_hour`, `select_step_scalar` | The same names in `astrobaryon.visualization.wcsaxes.utils` | The step is in degrees or hours, where AstroPy gives it in its own unit, `15 arcmin`; one wider than the sky stops the program, where AstroPy raises `IndexError` |
 | A plain axis beside a sky axis | `ValueError` | |
 | Helioprojective axes in arcseconds from -180 to 180 | In degrees from 0 to 360 | `set_major_formatter("s")` writes arcseconds |
 
