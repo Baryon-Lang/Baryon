@@ -44,6 +44,12 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Histograms are counted on every core**, with the same counts: ten million values in 100 bins
+  take 0.02 s on four cores where they took 0.075, and bins given as an array or by a rule are found
+  without a sort: `astrobaryon.stats.histogram(x, "scott")` of a million values takes 6 ms on one
+  core where it took 55, and 3 on four. `HistEqStretch` of an image takes a fifth less time on one
+  core and a third less on four
+  ([Cost](docs/reference/astrobaryon-blocks.md#cost), roadmap 4.2.9.11).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's

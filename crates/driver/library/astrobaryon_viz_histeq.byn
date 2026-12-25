@@ -15,6 +15,8 @@ from astrobaryon_viz_apply import stretched_number
 from astrobaryon_viz_interval import Interval
 from astrobaryon_viz_steps import flat
 
+_SPANS: Final = 65536  # the equal spans of 0 to 1 whose points a stretch looks up; a power of 2
+
 
 class Scaled(Struct):
     """Equalization points already sorted and scaled, for an inverse's own inverse."""
@@ -36,6 +38,7 @@ class HistEqStretch(Struct):
 
     data: Array[f64, 1]  # the image's finite values, sorted and scaled into 0 to 1
     values: Array[f64, 1]  # the stretched value at each: 0 to 1 in even steps by default
+    starts: Array[int, 1]  # where each span of 0 to 1 starts among `data`, from `_starts`
 
     def __init__(
         self, data: Array[f64, 2], values: Array[f64, 1] | None = None,
@@ -44,6 +47,7 @@ class HistEqStretch(Struct):
         or onto 0 to 1 in even steps. Raises NumPy's `ValueError` when no value is finite."""
         self.data = _scaled(flat(data))
         self.values = _steps(self.data, values)
+        self.starts = _starts(self.data)
 
     def __init__(
         self, data: Array[f64, 1], values: Array[f64, 1] | None = None,
@@ -51,14 +55,19 @@ class HistEqStretch(Struct):
         """The equalization of the finite values of `data`."""
         self.data = _scaled(data)
         self.values = _steps(self.data, values)
+        self.starts = _starts(self.data)
 
     def __init__(self, data: Scaled):
         """The equalization of points already sorted and scaled."""
         self.data = data.data.copy()
         self.values = data.values.copy()
+        self.starts = _starts(self.data)
 
     def _one(self, x: f64) -> f64:
         """The stretch of one value."""
+        if len(self.starts) > 0 and x >= 0.0 and x < 1.0:
+            span = int(x * f64(_SPANS))
+            return _between(x, self.data, self.values, self.starts[span], self.starts[span + 1])
         return interp(x, self.data, self.values)
 
     @property
@@ -152,8 +161,14 @@ def interp(x: f64, xp: Array[f64, 1], fp: Array[f64, 1]) -> f64:
         return fp[0]
     if x > xp[count - 1]:
         return fp[count - 1]
-    low = 0
-    high = count
+    return _between(x, xp, fp, 0, count)
+
+
+def _between(x: f64, xp: Array[f64, 1], fp: Array[f64, 1], first: int, last: int) -> f64:
+    """`interp` for an `x` from the first to the last point, when from `first` to `last` of the
+    points are at most `x`."""
+    low = first
+    high = last
     while low < high:
         middle = low + (high - low) // 2
         if x >= xp[middle]:
@@ -163,7 +178,7 @@ def interp(x: f64, xp: Array[f64, 1], fp: Array[f64, 1]) -> f64:
     if low == 0:
         return nan  # `xp` begins with NaN, as the scaled points of a constant image do
     j = low - 1
-    if j == count - 1 or xp[j] == x:
+    if j == len(xp) - 1 or xp[j] == x:
         return fp[j]
     slope = (fp[j + 1] - fp[j]) / (xp[j + 1] - xp[j])
     result = slope * (x - xp[j]) + fp[j]
@@ -178,21 +193,32 @@ def _scaled(data: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
     """The finite values of `data`, sorted and scaled into 0 to 1 by their least and largest,
     as AstroPy's `(data - vmin) / (vmax - vmin)`. Raises NumPy's `ValueError` when none is
     finite."""
-    kept: list[f64] = []
-    for k in range(len(data)):
-        if isfinite(data[k]):
-            kept.append(data[k])
-    if len(kept) == 0:
+    ordered = data[isfinite(data)]
+    if len(ordered) == 0:
         raise ValueError(
             "zero-size array to reduction operation minimum which has no identity"
         )
-    ordered = sorted(kept)
+    ordered.sort()
     low = ordered[0]
-    high = ordered[len(ordered) - 1]
-    out: Array[f64, 1] = Array.zeros(len(ordered))
-    for k in range(len(ordered)):
-        out[k] = (ordered[k] - low) / (high - low)
-    return out
+    high = ordered[-1]
+    return (ordered - low) / (high - low)
+
+
+def _starts(data: Array[f64, 1]) -> Array[int, 1]:
+    """How many of the rising points `data` lie below each of the `_SPANS + 1` ends of the equal
+    spans of 0 to 1, so that a stretch searches one span's points instead of millions that are not
+    in the processor's cache. Empty when there are fewer points than spans, or when they are NaN,
+    as a constant image's."""
+    if len(data) < _SPANS or isnan(data[0]):
+        return Array.zeros(0, dtype=int)
+    starts = Array.zeros(_SPANS + 1, dtype=int)
+    count = 0
+    for span in range(_SPANS + 1):
+        end = f64(span) / f64(_SPANS)
+        while count < len(data) and data[count] < end:
+            count += 1
+        starts[span] = count
+    return starts
 
 
 def _steps(data: Array[f64, 1], values: Array[f64, 1] | None) -> Array[f64, 1]:

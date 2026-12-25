@@ -8,6 +8,11 @@ and by `weights=`. An internal file: a program imports both names from `stats`.
 
 from math import isfinite, isnan, trunc
 
+_PART: Final = 32768  # the fewest elements worth giving to a core
+_MOST_PARTS: Final = 64  # the most parts a count is cut into
+_WEIGHED: Final = 65536  # the elements whose weights NumPy adds up before it adds the sums
+_ROOM: Final = 1048576  # the most sums of weights kept at a time, 8 MB of them
+
 
 def histogram(
     a: Array[f64, 1],
@@ -31,7 +36,7 @@ def histogram(
     with `range`.
     """
     edges = _equal_edges(bins, _span_of(a, range))
-    return _counted(a, edges), edges
+    return counted_equal(a, edges), edges
 
 
 def histogram(
@@ -44,7 +49,7 @@ def histogram(
     """`histogram` with `density=True`: each count over the number counted and the bin's width, so
     the bars' areas add to 1, as an estimate of the density the elements are drawn from."""
     edges = _equal_edges(bins, _span_of(a, range))
-    return _density(_counted(a, edges).astype(f64), edges), edges
+    return _density(counted_equal(a, edges).astype(f64), edges), edges
 
 
 def histogram(
@@ -79,12 +84,7 @@ def histogram(
     comparisons.
     """
     _check_edges(bins)
-    counts = Array.zeros(len(bins) - 1, dtype=int)
-    for value in a:
-        index = _bin_among(value, bins)
-        if index >= 0:
-            counts[index] += 1
-    return counts, bins.copy()
+    return counted_among(a, bins), bins.copy()
 
 
 def histogram(
@@ -151,11 +151,21 @@ def _span_of(a: Array[f64, 1], given: tuple[f64, f64] | None) -> tuple[f64, f64]
 
 
 def _span(a: Array[f64, 1]) -> tuple[f64, f64]:
-    """The first and the last edge of equal bins that hold all of `a`. Two passes over `a`."""
+    """The first and the last edge of equal bins that hold all of `a`, each core finding the
+    smallest and the largest of its share of a long `a`. Two passes over `a`."""
     if len(a) == 0:
         return (0.0, 1.0)
-    first = a.min()
-    last = a.max()
+    parts = _parts(len(a), 1)
+    first, last = a[0], a[0]
+    if parts == 1:
+        first, last = a.min(), a.max()
+    else:
+        lows = Array.zeros(parts)
+        highs = Array.zeros(parts)
+        for part in prange(parts):
+            lows[part] = a[part * len(a) // parts:(part + 1) * len(a) // parts].min()
+            highs[part] = a[part * len(a) // parts:(part + 1) * len(a) // parts].max()
+        first, last = lows.min(), highs.max()
     assert isfinite(first) and isfinite(last), "histogram needs finite elements"
     return (first - 0.5, last + 0.5) if first == last else (first, last)
 
@@ -197,9 +207,29 @@ def _bin_of(x: f64, edges: Array[f64, 1]) -> int:
     return index
 
 
-def _counted(a: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
+def _parts(length: int, bins: int) -> int:
+    """Into how many parts to cut `length` elements that are counted in `bins` bins, so that the
+    cores can share them: 1 when the work, or what a part would count beside the bins it has to
+    add up, is too little to gain from it."""
+    return max(1, min(length // _PART, _MOST_PARTS, length // (8 * bins + 1)))
+
+
+def counted_equal(a: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
     """How many elements of `a` lie in each of the equal bins of `edges`; those outside, and NaN,
-    in none."""
+    in none. Many elements are counted on every core."""
+    parts = _parts(len(a), len(edges) - 1)
+    if parts == 1:
+        return _counted_equal_part(a, edges)
+    counts = Array.zeros(len(edges) - 1, dtype=int)
+    for part in prange(parts, accumulate=counts):
+        some = _counted_equal_part(a[part * len(a) // parts:(part + 1) * len(a) // parts], edges)
+        for k in range(len(some)):
+            counts[k] += some[k]
+    return counts
+
+
+def _counted_equal_part(a: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
+    """`counted_equal` on one core."""
     first, last = edges[0], edges[-1]
     counts = Array.zeros(len(edges) - 1, dtype=int)
     for i in range(len(a)):
@@ -208,20 +238,66 @@ def _counted(a: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
     return counts
 
 
+def counted_among(a: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
+    """How many elements of `a` lie in each bin between the rising `edges`, two or more of them,
+    which need not be evenly spaced; those outside, and NaN, in none. Many elements are counted on
+    every core."""
+    parts = _parts(len(a), len(edges) - 1)
+    if parts == 1:
+        return _counted_among_part(a, edges)
+    counts = Array.zeros(len(edges) - 1, dtype=int)
+    for part in prange(parts, accumulate=counts):
+        some = _counted_among_part(a[part * len(a) // parts:(part + 1) * len(a) // parts], edges)
+        for k in range(len(some)):
+            counts[k] += some[k]
+    return counts
+
+
+def _counted_among_part(a: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
+    """`counted_among` on one core."""
+    counts = Array.zeros(len(edges) - 1, dtype=int)
+    for value in a:
+        index = _bin_among(value, edges)
+        if index >= 0:
+            counts[index] += 1
+    return counts
+
+
 def _weighed(
     a: Array[f64, 1], weights: Array[f64, 1], edges: Array[f64, 1]
 ) -> Array[f64, 1]:
     """The sum of the `weights` of the elements of `a` in each of the equal bins of `edges`. As
-    NumPy does, it adds up 65,536 elements at a time and then the sums."""
-    first, last = edges[0], edges[-1]
-    totals = Array.zeros(len(edges) - 1)
-    for start in range(0, len(a), 65536):
-        part = Array.zeros(len(totals))
-        for i in range(start, min(start + 65536, len(a))):
-            if a[i] >= first and a[i] <= last:
-                part[_bin_of(a[i], edges)] += weights[i]
-        totals += part
+    NumPy does, it adds up 65,536 elements at a time and then the sums, in order, so the digits do
+    not depend on the number of cores that share the adding up."""
+    bins = len(edges) - 1
+    totals = Array.zeros(bins)
+    if len(a) <= _WEIGHED:
+        totals += _weighed_part(a, weights, edges)
+        return totals
+    # The sums of many bins take room, so fewer parts are added up at a time.
+    turn = max(1, min(_MOST_PARTS, _ROOM // bins)) * _WEIGHED
+    for start in range(0, len(a), turn):
+        parts = (min(len(a) - start, turn) + _WEIGHED - 1) // _WEIGHED
+        sums = Array.zeros((parts, bins))
+        for part in prange(parts):
+            begin = start + part * _WEIGHED
+            end = min(begin + _WEIGHED, len(a))
+            sums[part, :] = _weighed_part(a[begin:end], weights[begin:end], edges)
+        for part in range(parts):
+            totals += sums[part, :]
     return totals
+
+
+def _weighed_part(
+    a: Array[f64, 1], weights: Array[f64, 1], edges: Array[f64, 1]
+) -> Array[f64, 1]:
+    """`_weighed` of at most 65,536 elements, added in the order they stand in."""
+    first, last = edges[0], edges[-1]
+    part = Array.zeros(len(edges) - 1)
+    for i in range(len(a)):
+        if a[i] >= first and a[i] <= last:
+            part[_bin_of(a[i], edges)] += weights[i]
+    return part
 
 
 def _check_edges(edges: Array[f64, 1]) -> None:

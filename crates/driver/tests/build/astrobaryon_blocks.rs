@@ -25,6 +25,18 @@ fn blocks_and_histograms_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// Equal, given, weighed and fitted bins of 300,000 elements, which the cores share, hold what
+/// `NumPy` and `AstroPy` count, and `HistEqStretch` of as many gives `AstroPy`'s values (roadmap
+/// 4.2.9.11).
+#[test]
+fn histograms_of_many_elements_match_numpy() -> io::Result<()> {
+    prints(
+        "astrobaryon-blocks-many",
+        include_str!("../fixtures/blocks/many.byn"),
+        include_str!("../fixtures/blocks/many.txt"),
+    )
+}
+
 /// Bad data and settings raise `AstroPy`'s messages, and `NumPy`'s for the histograms' bins.
 #[test]
 fn bad_blocks_raise_astropy_s_errors() -> io::Result<()> {
