@@ -142,8 +142,9 @@ sort both arrays, unless `assume_unique=True` says that neither holds a number t
 - `deg=` and `cov=` are written out as `True` or `False`, since they decide what the call gives.
 - What NumPy raises a `ValueError` for, such as too few points for a slope or a negative number in
   `bincount`, is a mistake in the program: it panics with NumPy's message.
-- Two arrays given to `isin`, a function of sets, `digitize`, `convolve` or `correlate` hold one type
-  of number; convert the other with [`astype`](array-ranges.md#converting-elements). `isin` takes a
+- What is given to `maximum`, `minimum`, `fmax`, `fmin`, `isin`, a function of sets, `digitize`,
+  `convolve` or `correlate` holds one type of number, where NumPy converts: write
+  `Array.maximum(counts.astype(f64), 2.5)` ([`astype`](array-ranges.md#converting-elements)). `isin` takes a
   number, a line or a matrix and looks in a line; `return_indices` of `intersect1d` is not built.
 - The last bits of a float sum of `convolve` or `correlate` can differ from NumPy's, which depend on
   the machine.

@@ -163,10 +163,16 @@ impl<'db> Body<'db> {
         if !matches!(name, "isin" | "digitize" | "correlate") {
             return None;
         }
+        let keyword = match name {
+            "isin" => "element",
+            "digitize" => "x",
+            _ => "a",
+        };
         let first = arguments.positional.first().copied();
-        let found = first.and_then(|value| self.trial_type(value))?;
-        let ending = match (name, found.kind(self.db)) {
-            ("correlate", TypeKind::Array { element, .. })
+        let first = first.or_else(|| self.keyword_value(arguments, keyword));
+        let found = first.and_then(|value| self.trial_type(value));
+        let ending = match (name, found.map(|ty| ty.kind(self.db))) {
+            ("correlate", Some(TypeKind::Array { element, .. }))
                 if matches!(
                     element.kind(self.db),
                     TypeKind::Primitive(Primitive::Complex(_))
@@ -174,8 +180,8 @@ impl<'db> Body<'db> {
             {
                 "_complex"
             }
-            ("isin" | "digitize", TypeKind::Primitive(_)) => "_one",
-            ("isin", TypeKind::Array { element, rank }) => {
+            ("isin" | "digitize", Some(TypeKind::Primitive(_))) => "_one",
+            ("isin", Some(TypeKind::Array { element, rank })) => {
                 let whole = TypeKind::Primitive(Primitive::Integer(Integer::I64));
                 match (*element.kind(self.db) == whole, rank) {
                     (true, 2) => "_whole_matrix",
