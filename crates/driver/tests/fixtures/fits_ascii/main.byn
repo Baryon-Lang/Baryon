@@ -67,5 +67,5 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
     plain: DataFrame[Plain] = fits.getdata("ascii.fits", 1)
     print(plain)
     print(Table.info("ascii.fits"))
-    for ext in [1, 2]:
+    for ext in [1, 2, 3]:
         refused("damaged.fits", ext)

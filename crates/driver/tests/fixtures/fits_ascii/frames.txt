@@ -17,3 +17,4 @@ MASS   float64
 TEMP   float64
 ValueError damaged.fits: the column 'A' holds 'x2' in row 1, not a number
 OSError damaged.fits: the cards TFORM1 and TBCOL1 leave the table's rows
+OSError damaged.fits: the cards TFORM1 and TBCOL1 leave the table's rows

@@ -49,6 +49,7 @@ SHORT = table("SHORT", [{"TTYPE": "A", "TBCOL": 2, "TFORM": "I3"}], ["  1", "  2
 EMPTY = table("EMPTY", [{"TTYPE": "A", "TBCOL": 1, "TFORM": "F8.2"}], [], 8)
 WRONG = table("WRONG", [{"TTYPE": "A", "TBCOL": 1, "TFORM": "I3"}], [" 1", "x2", "  "], 3)
 OUTSIDE = table("OUTSIDE", [{"TTYPE": "A", "TBCOL": 2, "TFORM": "I3"}], [" 1"], 3)
+FARTHEST = table("FARTHEST", [{"TTYPE": "A", "TBCOL": -(2**63), "TFORM": "I3"}], [" 1"], 3)
 
 primary = fits.Header([("SIMPLE", True), ("BITPIX", 8), ("NAXIS", 0), ("EXTEND", True)])
 start = primary.tostring().encode()
@@ -57,7 +58,7 @@ with open("ascii.fits", "wb") as file:
 with open("ascii.fits.gz", "wb") as file:
     file.write(gzip.compress(start + STARS + SHORT + EMPTY, mtime=0))
 with open("damaged.fits", "wb") as file:
-    file.write(start + WRONG + OUTSIDE)
+    file.write(start + WRONG + OUTSIDE + FARTHEST)
 
 lines = []
 for name in ["ascii.fits", "ascii.fits.gz"]:

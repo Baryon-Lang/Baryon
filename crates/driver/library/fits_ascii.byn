@@ -82,8 +82,10 @@ def _column(cards: list[str], number: int, path: str) -> Raises[_Column, OSError
             width = int(form[1:].split(".")[0])
         except ValueError:
             width = 0
-    start = whole(cards, f"TBCOL{number}", 0, path) - 1
-    if width < 1 or start < 0 or start > whole(cards, "NAXIS1", 0, path) - width:
+    first = whole(cards, f"TBCOL{number}", 0, path)
+    length = whole(cards, "NAXIS1", 0, path)
+    # In this order no difference of the two passes an `i64`'s end, whatever the cards hold.
+    if width < 1 or first < 1 or length < width or first - 1 > length - width:
         raise damaged(path, f"the cards TFORM{number} and TBCOL{number} leave the table's rows")
     field = value(cards, f"TNULL{number}")
     null = text(field) if field.lstrip().startswith("'") else plain(field)
@@ -103,7 +105,7 @@ def _column(cards: list[str], number: int, path: str) -> Raises[_Column, OSError
     # AstroPy cuts text for a missing value to the column's width.
     missing = null.strip()
     missing = missing[: min(width, len(missing))].copy()
-    return _Column(code, start, width, missing, kind, size)
+    return _Column(code, first - 1, width, missing, kind, size)
 
 
 def _columns(cards: list[str], path: str) -> Raises[list[_Column], OSError]:
