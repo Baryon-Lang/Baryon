@@ -15,7 +15,7 @@ use crate::builder::Builder;
 use crate::escapes::{self, string};
 use mir::{Local, Piece, Place, Rvalue};
 use syntax::{Flags, NodeId, Role, SyntaxKind};
-use types::{FormatSpec, Type, TypeKind};
+use types::{FormatSpec, Presentation, Type, TypeKind};
 
 /// How an interpolated value is written.
 #[derive(Clone)]
@@ -224,6 +224,34 @@ impl<'db> Builder<'db> {
         let mut pieces = Vec::new();
         if self
             .value_pieces(value, &Form::Repr, false, &mut pieces)
+            .is_some()
+        {
+            self.assign(place, Rvalue::Format(pieces), node);
+        }
+    }
+
+    /// `hex(value)`, `bin(value)` or `oct(value)`, as `name` says, into `place`: the integer as
+    /// `f"{value:#x}"` writes it (roadmap 1.7.154).
+    pub(crate) fn digits_of_value(
+        &mut self,
+        place: Place,
+        name: &str,
+        value: NodeId,
+        node: NodeId,
+    ) {
+        let presentation = match name {
+            "hex" => Presentation::Hex,
+            "bin" => Presentation::Binary,
+            _ => Presentation::Octal,
+        };
+        let spec = FormatSpec {
+            alternate: true,
+            presentation,
+            ..FormatSpec::default()
+        };
+        let mut pieces = Vec::new();
+        if self
+            .value_pieces(value, &Form::Shown(spec), false, &mut pieces)
             .is_some()
         {
             self.assign(place, Rvalue::Format(pieces), node);

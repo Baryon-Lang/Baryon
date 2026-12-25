@@ -17,6 +17,11 @@ impl<'db> Body<'db> {
         if name == "concat" {
             return self.frame_concat(node, arguments);
         }
+        if name == "int"
+            && let Some(ty) = self.integer_in_base(node, arguments)
+        {
+            return ty;
+        }
         if let Some(ty) = self.keyword_builtin(node, name, arguments) {
             return ty;
         }
@@ -107,6 +112,7 @@ impl<'db> Body<'db> {
         );
         match (name, types) {
             ("str" | "repr", [value]) => self.text_of(all[0], *value),
+            ("hex" | "bin" | "oct", _) => self.digits_of(node, name, (all, types)),
             ("print", _) => {
                 for (&argument, &ty) in all.iter().zip(types) {
                     self.shown(argument, ty);
