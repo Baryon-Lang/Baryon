@@ -6,7 +6,9 @@ The functions live in internal files of the standard library, one for each famil
 factoring in `linalg_factor`, banded systems in `linalg_banded`, symmetric eigenvalues in
 `linalg_symmetric` and, of three diagonals, in `linalg_eigh_tridiagonal`, the singular value
 decomposition in `linalg_svd` and general eigenvalues in `linalg_eig`, whose QR iteration is in
-`linalg_schur`, with `LinAlgError` and what they share in `linalg_common`. This file re-exports each
+`linalg_schur`, SciPy's triangular solvers and null spaces in `linalg_triangular` and
+`linalg_spaces`, and matrices that a few numbers spell out in `linalg_patterns`, with `LinAlgError`
+and what they share in `linalg_common`. This file re-exports each
 public name with `from linalg_factor import solve as solve` (decision 0062), so a program imports
 `linalg` alone and never sees the files behind it.
 """
@@ -24,3 +26,9 @@ from linalg_eig import eig as eig, eigvals as eigvals
 from linalg_expm import expm as expm
 from linalg_lstsq import lstsq as lstsq, matrix_rank as matrix_rank, pinv as pinv
 from linalg_norm import norm as norm
+from linalg_patterns import block_diag as block_diag, circulant as circulant
+from linalg_patterns import companion as companion, hadamard as hadamard, hankel as hankel
+from linalg_patterns import hilbert as hilbert, toeplitz as toeplitz
+from linalg_spaces import null_space as null_space, orth as orth, polar as polar
+from linalg_triangular import cho_factor as cho_factor, cho_solve as cho_solve, lu as lu
+from linalg_triangular import solve_triangular as solve_triangular
