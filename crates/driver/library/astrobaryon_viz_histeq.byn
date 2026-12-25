@@ -65,7 +65,7 @@ class HistEqStretch(Struct):
 
     def _one(self, x: f64) -> f64:
         """The stretch of one value."""
-        if len(self.starts) > 0 and x >= 0.0 and x < 1.0:
+        if len(self.starts) > 0 and max(0.0, self.data[0]) <= x < 1.0:
             span = int(x * f64(_SPANS))
             return _between(x, self.data, self.values, self.starts[span], self.starts[span + 1])
         return interp(x, self.data, self.values)

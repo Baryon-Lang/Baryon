@@ -270,10 +270,9 @@ def _weighed(
     NumPy does, it adds up 65,536 elements at a time and then the sums, in order, so the digits do
     not depend on the number of cores that share the adding up."""
     bins = len(edges) - 1
-    totals = Array.zeros(bins)
     if len(a) <= _WEIGHED:
-        totals += _weighed_part(a, weights, edges)
-        return totals
+        return _weighed_part(a, weights, edges)
+    totals = Array.zeros(bins)
     # The sums of many bins take room, so fewer parts are added up at a time.
     turn = max(1, min(_MOST_PARTS, _ROOM // bins)) * _WEIGHED
     for start in range(0, len(a), turn):
