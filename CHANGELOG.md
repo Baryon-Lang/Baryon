@@ -507,6 +507,16 @@ Each entry ends with the issues it closes and who found them.
 
 #### Wrong results
 
+- `truncnorm.var`, `std` and `mean` keep their digits on a narrow interval and far out in a tail:
+  the variance between 20 and 20.0001 was -4.4e-10 for 8.3e-10. The median of `hypergeom` and
+  `binom` is the number at or below which exactly half of the probability lies, where rounding
+  could give the next one: `hypergeom.median(10, 5, 7)` was 4 for 3
+  ([#3218](https://github.com/Baryon-Lang/Baryon/issues/3218), found by Claude, roadmap 1.9.2244).
+- Arguments that SciPy refuses are refused here too, where they were taken without a word: a
+  sampling rate of 0 or below in `csd`, `welch`, `periodogram` and `coherence`, second-order
+  sections without six columns in `freqz_sos`, `sosfilt_zi`, `sos2tf` and `sos2zpk`, a negative
+  `rtol` of `pinv`, and an unknown `zero_method` of `wilcoxon`
+  ([#3217](https://github.com/Baryon-Lang/Baryon/issues/3217), found by Claude, roadmap 1.9.2244).
 - An `"error"` filter that the body of a `prange` loop sets stops the program also when a `prange`
   loop of one step calls the function with that loop; an equal warning shown before hid it
   ([#2350](https://github.com/Baryon-Lang/Baryon/issues/2350), found by Claude, roadmap 1.9.2155).
@@ -2938,8 +2948,6 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   gives 4.3e8 for -7.3e6. `struve` gives 0 or an infinity at a few orders below -2,000. Orders of
   0 and above are right (#2546, #3214).
 - The median of a group that holds one value above 9e307 is infinite (#3168).
-- `truncnorm.var` loses digits on a very narrow interval, and `hypergeom.median` can be one off at
-  a tie (#3218). Some SciPy functions take arguments that SciPy refuses (#3217).
 - A function with several forms refuses a list that mixes whole numbers and floats,
   `minimum=[0, 0.5]`. Write each number with a point (#2777).
 - A few forms pass `baryon check` and then stop the build: a `defaultdict` of lists of a struct

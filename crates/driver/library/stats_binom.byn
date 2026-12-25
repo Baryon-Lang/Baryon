@@ -8,7 +8,7 @@ from math import nan, sqrt
 from random import Generator
 
 from special import bdtr, bdtrc
-from stats_densities import binomial_logarithm, binomial_probability
+from stats_densities import binomial_logarithm, binomial_probability, settled
 from stats_draws import open_uniforms
 
 
@@ -68,7 +68,9 @@ def _ppf(q: f64, n: int, p: f64) -> f64:
             high = middle
         else:
             low = middle
-    return high
+    if high == 0.0:
+        return high
+    return settled(high, q - _cdf(high - 1.0, n, p), _pmf(high, n, p), q)
 
 
 @elementwise
@@ -90,7 +92,9 @@ def _isf(q: f64, n: int, p: f64) -> f64:
             high = middle
         else:
             low = middle
-    return high
+    if high == 0.0:
+        return high
+    return settled(high, _sf(high - 1.0, n, p) - q, _pmf(high, n, p), q)
 
 
 class binom(Struct, Copy):

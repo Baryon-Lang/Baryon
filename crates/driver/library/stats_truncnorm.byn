@@ -9,7 +9,7 @@ keeps its digits. An internal file: a program imports `truncnorm` from `stats`.
 from math import exp, expm1, inf, isnan, log, log1p, nan, pi, sqrt
 from random import Generator
 
-from special import log_ndtr, ndtr, ndtri
+from special import log_ndtr, ndtr, ndtri, roots_legendre
 from stats_densities import positive, squared_scale
 from stats_draws import open_uniforms
 
@@ -134,20 +134,54 @@ def _log_of_sum(one: f64, other: f64) -> f64:
 
 def _mean(a: f64, b: f64) -> f64:
     """The mean of the standard distribution."""
-    return _end_density(a, a, b) - _end_density(b, a, b) if a < b else nan
+    return _mean_and_variance(a, b)[0]
 
 
 def _variance(a: f64, b: f64) -> f64:
     """The variance of the standard distribution."""
+    return _mean_and_variance(a, b)[1]
+
+
+def _mean_and_variance(a: f64, b: f64) -> tuple[f64, f64]:
+    """The mean and the variance of the standard distribution.
+
+    The closed form is 1 plus two terms. On a narrow interval, or far out in a tail, they cancel to
+    the last digit, so there `_summed` takes the integrals themselves."""
     if not a < b:
-        return nan
-    middle = _mean(a, b)
-    found = 1.0
+        return (nan, nan)
+    if b <= 0.0:
+        middle, variance = _summed(-b, -a)
+        return (-middle, variance)
+    if a >= 0.0 or b - a < 2.0:
+        middle, variance = _summed(a, b)
+        return (0.0 if a == -b else middle, variance)
+    left = _end_density(a, a, b)
+    right = _end_density(b, a, b)
+    middle = left - right
+    variance = 1.0
     if a > -inf:
-        found += _end_density(a, a, b) * (a - middle)
+        variance += left * (a - middle)
     if b < inf:
-        found -= _end_density(b, a, b) * (b - middle)
-    return found
+        variance -= right * (b - middle)
+    return (middle, variance)
+
+
+def _summed(a: f64, b: f64) -> tuple[f64, f64]:
+    """`_mean_and_variance` by Gauss-Legendre quadrature, for an interval above 0 or at most 2
+    wide. Every term of the variance is positive, so none cancels.
+
+    From `a` the density falls as `exp(-a * u - u * u / 2)`, below 3e-20 of its start where that
+    exponent is -45: the interval ends there at the latest. 32 points integrate such a fall to the
+    last digit of an `f64`."""
+    width = b - a
+    if a >= 0.0:
+        width = min(width, 90.0 / (a + sqrt(a * a + 90.0)))
+    points, weights = roots_legendre(32)
+    places = width * (points + 1.0) / 2.0
+    shares = weights * exp(-places * (a + places / 2.0))
+    shares = shares / shares.sum()
+    middle = (shares * places).sum()
+    return (a + middle, (shares * (places - middle) ** 2).sum())
 
 
 class truncnorm(Struct, Copy):
