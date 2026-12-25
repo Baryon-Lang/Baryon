@@ -303,6 +303,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_diff_text",
     "fits_diff_values",
     "fits_compimage",
+    "fits_dump",
     "fits_files",
     "fits_gzip",
     "fits_hcompress",

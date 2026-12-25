@@ -13,6 +13,10 @@ each may carry new features as well as fixes.
   `"I6"`, `"F8.3"`, `"E15.7"` and `"D25.17"`, each at a `start` of its own if it says one, or of the
   columns of a binary table: AstroPy's file byte for byte, in half its time
   ([Making an ASCII table](docs/reference/fits-tables.md#making-an-ascii-table), roadmap 4.2.5.12).
+- `fits.tabledump` writes a FITS table as text files to edit, AstroPy's byte for byte, and
+  `fits.tableload` makes a table of them again
+  ([A table as text files](docs/reference/fits-tables.md#a-table-as-text-files-to-edit), roadmap
+  4.2.5.13).
 
 ### Speed
 

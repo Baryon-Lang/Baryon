@@ -329,8 +329,8 @@ where.
 | `register_hdu` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `setval` | Mapped | [`setval`](data-files.md#changing-and-listing-a-file) |
 | `table_to_hdu` | Mapped | [`fits.table_to_hdu`](data-files.md#writing-a-file-of-several-hdus) |
-| `tabledump` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `tableload` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `tabledump` | Mapped | [`tabledump`](fits-tables.md#a-table-as-text-files-to-edit) |
+| `tableload` | Mapped | [`tableload`](fits-tables.md#a-table-as-text-files-to-edit) |
 | `unregister_hdu` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `update` | Mapped | [`fits.update`](data-files.md#changing-the-hdus-of-a-file) |
 | `writeto` | Mapped | [`writeto`](data-files.md#fits-files) |
