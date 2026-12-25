@@ -26,6 +26,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon.visualization",
     "astrobaryon.visualization.wcsaxes",
     "astrobaryon.visualization.wcsaxes.frame",
+    "astrobaryon.visualization.wcsaxes.utils",
     "astrobaryon.wcs",
     "astrobaryon.wcs.utils",
     "astrobaryon_axes_corners",
