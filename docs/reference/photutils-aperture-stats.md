@@ -41,7 +41,7 @@ flags of each of the four sources of Photutils' example image, as Photutils does
 `ApertureStats(data, aperture, error=None, mask=None, sigma_clip=None, sum_method="exact",
 subpixels=5, ddof=0, local_bkg=None, wcs=None, segmentation_image=None, labels=None,
 mask_method="none")` measures `data`, an `Array[f64, 2]`, inside
-each position of `aperture`, any of the seven aperture shapes or a
+each position of `aperture`, any of the nine aperture shapes or a
 [sky aperture](photutils-sky-apertures.md) with `wcs=`. It measures when it is made;
 each statistic is then a property holding one value per position, in the order of the
 positions.

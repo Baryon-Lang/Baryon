@@ -1,0 +1,15 @@
+"""`plot` of a pill and of a filled ring about one on one axes, written to `trails.svg`: the round
+ends, the turn, the ring's hole and a shift by `origin`."""
+
+import byplot as plt
+
+from photutils.aperture import PillAnnulus, PillAperture
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Draws the two and saves them."""
+    ax = plt.axes()
+    PillAperture([(0.0, 0.0), (12.0, 0.0)], 10.0, 4.0, theta=0.6).plot(ax)
+    ring = PillAnnulus((7.0, 13.0), 8.0, 12.0, 3.0, theta=-0.3)
+    ring.plot(ax, origin=(1.0, 1.0), color="r", lw=2.0, fill=True)
+    ax.savefig("trails.svg")
