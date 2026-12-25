@@ -26,9 +26,14 @@ impl<'db> Builder<'db> {
     /// which the checker typed `type[Options]` (decision 0096), or a number type passed as one:
     /// a struct with no fields, built where the class is named.
     pub(crate) fn is_class_value(&self, node: NodeId) -> bool {
-        self.tree.kind(node) == SyntaxKind::Name
+        // `list[Star]` passed as a class is named by its `list` (decision 0110).
+        let name = match self.tree.kind(node) {
+            SyntaxKind::Subscript => self.tree.child(node, Role::Value),
+            _ => Some(node),
+        };
+        name.is_some_and(|name| self.tree.kind(name) == SyntaxKind::Name)
             && matches!(
-                self.definition(node),
+                name.and_then(|name| self.definition(name)),
                 Some(Definition::Item(..) | Definition::Builtin(_))
             )
             && matches!(self.ty(node).kind(self.db), TypeKind::Struct(nominal)

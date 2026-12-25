@@ -127,12 +127,40 @@ those are equal when their units are of one kind. `str(energy)`, or an f-string,
 | Form | Example |
 | --- | --- |
 | `unit.to_string(format)` | `"generic"`, `"console"`, `"unicode"`, `"latex"` or `"latex_inline"`, with `fraction=False`, `"inline"` or `"multiline"` |
+| `unit.to_string("fits")` | `erg s-1 cm-2`, as a FITS header holds it. `ValueError` for a unit FITS cannot write |
 | `q.to_string(format="latex", precision=4)` | `$1.248 \times 10^{12} \; \mathrm{\frac{pc}{Myr}}$` |
 | `f"{unit:unicode}"`, `f"{q:latex}"` | The same formats in an f-string; a quantity takes `latex` and `latex_inline` |
 | `f"{q:.2f}"` | The number so, then the unit: `2.35 km` |
 | `f"{q:>20s}"`, `f"{unit:>20}"` | The whole text padded |
 
 The text of a unit is made when compiling, so writing one costs nothing but the copy.
+
+The FITS standard has its own list of units and lets a header hold no number but a power of ten,
+so `to_string("fits")` turns a bar into `10**5 Pa` and raises `ValueError` for a week, which is 7
+days. Its text is what the `BUNIT` card of an image wants:
+
+```python
+from astrobaryon import units as u
+import fits
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    flux = 2.5 * u.mJy
+    header = fits.Header()
+    header["BUNIT"] = flux.unit.to_string("fits")
+    unit: str = header["BUNIT"]
+    print(unit)
+    print((u.erg / u.s / u.cm**2).to_string("fits"))
+    print(u.bar.to_string("fits"))
+```
+
+```text
+mJy
+erg s-1 cm-2
+10**5 Pa
+```
+
+This text is made when the program runs, in about a microsecond.
 
 ## Where the answers differ from AstroPy's
 
@@ -157,7 +185,7 @@ The text of a unit is made when compiling, so writing one costs nothing but the 
 - `decompose(bases=...)`, `represents`, and `repr(q)` in AstroPy's form.
 - `q << u.km`, and comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity
   and NaN alone: write `q > 0.0 * u.km`, or `q.value > 0`.
-- The formats `fits`, `vounit`, `cds` and `ogip` of `to_string`, `precision=` without a format, and
+- The formats `vounit`, `cds` and `ogip` of `to_string`, `precision=` without a format, and
   an array as LaTeX.
 
 The tests run the program above and 150 more lines, whose results AstroPy 8.0.3 gave, and compare

@@ -155,6 +155,8 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
   another length panics with both counts: `too many values to unpack (expected 2, got 3)`. A
   list of numbers is only read, so it stays usable. One whose elements own memory, such as a
   `list[str]`, moves into the names, as a tuple does; `a, b = names.copy()` keeps it.
+  Brackets around the names, `[y, x] = position`, change nothing. One name may have a star, see
+  [star targets](#star-targets).
 - **`sort`** puts the list itself in order, in the order [`sorted`](#lists) gives, and
   `values.sort(reverse=True)` from the largest. It makes no copy and gives `None`, as in Python.
   It takes numbers, `bool`s, `str`s and tuples of those, and with
@@ -340,6 +342,38 @@ def main():
 - **Cost:** one pass, with one call of `f` for each element and no memory: what a loop written by
   hand costs. Only the result is copied.
 
+### Star targets
+
+A star takes the items that the other names of an assignment leave, as a new list, as in Python.
+It may stand first, last or between the others, and the list is empty when nothing is left:
+
+```python
+def main():
+    name, *columns = "vega 0.03 0.03 7.68".split()
+    print(name, columns)  # vega ['0.03', '0.03', '7.68']
+    first, *middle, last = [1, 2, 3, 4]
+    print(first, middle, last)  # 1 [2, 3] 4
+    *folders, file = "data/2026/m31.fits".split("/")
+    print(folders, file)  # ['data', '2026'] m31.fits
+    x, *others = Array([1.5, 2.5, 3.5])
+    print(x, others)  # 1.5 [2.5, 3.5]
+```
+
+- **The value** is a list, an array of rank 1 or a tuple, and the star's name is a `list` in every
+  case. The items a star takes from a tuple must share one type and be at least one, since the
+  type of an empty list could not be known: `label, *numbers = ("a", 1, 2)`.
+- **Too few items** for the names without a star panic when the line runs:
+  `not enough values to unpack (expected 2, got 1)`. Python's message says `at least 2`.
+- **Moves** are those of any [unpacking](#lists). Numbers are copied, so the value stays usable.
+  Items that own memory, such as `str`, move out of the list, which becomes the star's name's:
+  nothing is copied, and `first, *rest = names.copy()` keeps `names`.
+- **`*_`** drops the items: `first, *_ = line.split()`. Of numbers it makes no list.
+- **Where:** in the outer names of an assignment, one star in each. In a `for` loop, or inside
+  other names, `a, (b, *c) = e`, a star is a compile error for now: name the item, and unpack it on
+  a line of its own.
+- **Cost:** one pass over the items under the star. For items that own memory, one pass over the
+  list for each name before the star, which moves the others down.
+
 ## Dictionaries
 
 `dict[K, V]` maps keys of type `K` to values of type `V`, as Python's `dict` does: a hash table
@@ -480,7 +514,9 @@ def main():
 - **What makes a value** is `list`, `dict`, `set`, `int`, `float`, `str` or `bool`, for an empty one
   of the values' type, or a function or `lambda` with no parameters: `defaultdict(lambda: 5)`. It is
   called once, when the `defaultdict` is made, and each new key gets a copy of what it gave. Python
-  calls it for each key, which differs only for a function that gives something new each time.
+  calls it for each key, which differs only for a function that gives something new each time. So the
+  values must have a copy: a struct with `__del__`, or a list of them, is an error unless the struct
+  has a `copy` method.
 - **`groups[key]` changes `groups`** when the key is new, though it reads as if it only looked. So a
   parameter that is only read, `groups: defaultdict[str, list[str]]`, cannot be indexed: take
   `InOut[...]`, or ask `key in groups` and `groups.get(key)`, which add nothing. A

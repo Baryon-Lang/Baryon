@@ -162,6 +162,57 @@ def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
     prints("photutils-psf-unit", program, &lines.repeat(9))
 }
 
+/// `GriddedPSFModel.make_cutout_model` moves the grid, the star and its bounds together, so that
+/// the cutout's model has the bits of the whole image's, for an origin as a pair or as a
+/// `CutoutImage` has it, and says what is wrong with an origin in Photutils 3.2.0's words.
+#[test]
+fn a_cutout_s_model_is_the_whole_image_s() -> io::Result<()> {
+    let program = "\
+from math import nan
+
+from photutils.psf import CircularGaussianPRF, GriddedPSFModel
+
+
+def main() -> Raises[None, ValueError]:
+    places = Array([[0.0, 0.0], [100.0, 0.0], [0.0, 100.0], [100.0, 100.0]])
+    images: Array[f64, 3] = Array.zeros((4, 9, 9))
+    for k in range(4):
+        shape = CircularGaussianPRF(flux=1.0, x_0=4.0, y_0=4.0, fwhm=3.0 + f64(k))
+        for i in range(9):
+            for j in range(9):
+                images[k, i, j] = shape(f64(j), f64(i))
+    grid = GriddedPSFModel(images, places, oversampling=1, flux=9.0, x_0=70.25, y_0=40.5)
+    grid.x_0.min = 60.0
+    grid.y_0.max = 45.0
+    grid.y_0.fixed = True
+    small = grid.make_cutout_model((60.0, 30.0))
+    print(small.grid_xypos)
+    print(small.x_0.value, small.x_0.bounds, small.y_0.value, small.y_0.bounds, small.y_0.fixed)
+    print(grid.x_0.value, grid.grid_xypos[3, 0])
+    again = grid.make_cutout_model(Array([60, 30]))
+    same = True
+    for i in range(36, 46):
+        for j in range(65, 76):
+            whole = grid(f64(j), f64(i))
+            same = same and small(f64(j - 60), f64(i - 30)) == whole
+            same = same and again(f64(j - 60), f64(i - 30)) == whole
+    print(same)
+    try:
+        grid.make_cutout_model((nan, 1.0))
+    except ValueError as error:
+        print(error.message)
+";
+    prints(
+        "photutils-psf-cutout",
+        program,
+        "[[-60. -30.]\n [ 40. -30.]\n [-60.  70.]\n [ 40.  70.]]\n\
+         10.25 (0.0, None) 10.5 (None, 15.0) True\n\
+         70.25 100.0\n\
+         True\n\
+         xyorigin must contain only finite values, got (nan, 1.0)\n",
+    )
+}
+
 /// Arguments PSF photometry cannot use raise Photutils' messages, and `SourceGroups` and
 /// `decode_psf_flags` give Photutils' groups and names.
 #[test]
@@ -187,6 +238,10 @@ pub(super) fn example_of(page: &str) -> (&str, &str) {
 fn the_reference_s_psf_examples_run() -> io::Result<()> {
     let (program, shown) = example_of(include_str!("../../../../docs/reference/photutils-psf.md"));
     prints("photutils-psf-page", program, shown)?;
+    let page = include_str!("../../../../docs/reference/photutils-psf.md");
+    let cutout = page.split("### A grid of models and a cutout\n").nth(1);
+    let (program, shown) = example_of(cutout.unwrap_or_default());
+    prints("photutils-psf-cutout-page", program, shown)?;
     let (program, shown) = example_of(include_str!(
         "../../../../docs/reference/photutils-psf-photometry.md"
     ));
@@ -196,5 +251,8 @@ fn the_reference_s_psf_examples_run() -> io::Result<()> {
         .split("## A fitter or a finder of your own choice")
         .nth(1);
     let (program, shown) = example_of(own.unwrap_or_default());
-    prints("photutils-psf-photometry-own-page", program, shown)
+    prints("photutils-psf-photometry-own-page", program, shown)?;
+    let sky = page.split("## Stars on the sky\n").nth(1);
+    let (program, shown) = example_of(sky.unwrap_or_default());
+    prints("photutils-psf-photometry-sky-page", program, shown)
 }

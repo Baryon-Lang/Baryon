@@ -135,6 +135,11 @@ def wcs_header(given: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Heade
         header["RESTFRQ"] = (prm.restfrq, "[Hz] Rest frequency of the line")
     if prm.restwav != 0.0:
         header["RESTWAV"] = (prm.restwav, "[m] Rest wavelength of the line")
+    for i in range(prm.naxis):
+        if prm.cname[i] != "":
+            header[f"CNAME{i + 1}"] = (prm.cname[i].copy(), "Name of the axis")
+    if prm.name != "":
+        header["WCSNAME"] = (prm.name.copy(), "Name of the coordinate system")
     header["MJDREF"] = (0.0, "[d] Reference time, MJD")
     if prm.dateobs != "":
         header["DATE-OBS"] = (prm.dateobs.copy(), "Date of the observation")
@@ -174,8 +179,8 @@ def _check_written(prm: Wcsprm, sip: Sip | None) -> Raises[None, ValueError]:
     for number in numbers:
         if not isfinite(number):
             raise ValueError("a system with a number that is not finite cannot be written")
-    others = [prm.dateobs.copy(), prm.radesys.copy(), prm.specsys.copy()]
-    for text in prm.ctype + prm.cunit + others:
+    others = [prm.name.copy(), prm.dateobs.copy(), prm.radesys.copy(), prm.specsys.copy()]
+    for text in prm.ctype + prm.cunit + prm.cname + others:
         if not card_printable(text):
             raise ValueError(f"a header cannot hold {text!r}: a card is printable ASCII")
 

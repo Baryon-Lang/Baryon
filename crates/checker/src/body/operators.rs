@@ -23,6 +23,9 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let sides = ((left, left_type), (right, right_type));
+        if let Some(dated) = self.dated_binary(node, operator, left_type, right_type) {
+            return dated;
+        }
         if let Some(result) = self.struct_binary(node, operator, sides.0, sides.1) {
             return result;
         }
@@ -357,6 +360,27 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// The types of the operands of one link of a comparison: `left_node`, whose type `left` is
+    /// known after the first link, and `right_node`, read in the context the left one gives.
+    fn linked_operands(
+        &mut self,
+        operator: Operator,
+        (left_node, left): (NodeId, Option<Type<'db>>),
+        right_node: NodeId,
+    ) -> (Type<'db>, Type<'db>) {
+        match left {
+            Some(left_type) => {
+                let context = self.compared_context(right_node, left_type);
+                let right = self.expression(right_node, context);
+                (left_type, right)
+            }
+            None if matches!(operator, Operator::In | Operator::NotIn) => {
+                self.membership_operands(left_node, right_node)
+            }
+            None => self.compared_operands(left_node, right_node),
+        }
+    }
+
     /// `a < b <= c`: each link compares numbers that mix, or values of one type. A single
     /// comparison with an array on either side compares element by element and gives an array
     /// of `bool`s (the `elementwise` module).
@@ -385,17 +409,13 @@ impl<'db> Body<'db> {
                 left_node = right_node;
                 continue;
             }
-            let (left_type, right_type) = match left {
-                Some(left_type) => {
-                    let context = self.compared_context(right_node, left_type);
-                    let right = self.expression(right_node, context);
-                    (left_type, right)
-                }
-                None if matches!(operator, Operator::In | Operator::NotIn) => {
-                    self.membership_operands(left_node, right_node)
-                }
-                None => self.compared_operands(left_node, right_node),
-            };
+            let (left_type, right_type) =
+                self.linked_operands(operator, (left_node, left), right_node);
+            if let Some(dated) = self.dated_comparison(comparator, operator, left_type, right_type)
+            {
+                self.array_chain(node, count);
+                return dated;
+            }
             let sides = ((left_node, left_type), (right_node, right_type));
             if let Some(given) =
                 self.struct_comparison((node, comparator), operator, sides.0, sides.1)
@@ -440,6 +460,7 @@ impl<'db> Body<'db> {
                 operator,
                 Operator::Is | Operator::IsNot | Operator::In | Operator::NotIn
             );
+            self.json_is_none(comparator, operator, (left_node, left_type), right_type);
             if !unchecked
                 && !identity
                 && let Some(array) =
@@ -456,14 +477,26 @@ impl<'db> Body<'db> {
                 && let Some(sought) = sought
             {
                 self.dict_contains(left_node, sought, right_type);
-                self.array_contains(comparator, sought, right_type);
-                if !unchecked && !self.mixed_membership(comparator, sought, right_type) {
-                    self.never_found(comparator, sought, right_type);
-                }
+                self.contains(comparator, sought, right_type, unchecked);
             }
             left = Some(chained);
             left_node = right_node;
         }
         boolean
+    }
+
+    /// Checks that `collection`, the type on the right of the `in` of the link `link`, may hold a
+    /// value of type `sought`, unless the link is `unchecked` for an operand that may be `None`.
+    fn contains(
+        &mut self,
+        link: NodeId,
+        sought: Type<'db>,
+        collection: Type<'db>,
+        unchecked: bool,
+    ) {
+        self.array_contains(link, sought, collection);
+        if !unchecked && !self.mixed_membership(link, sought, collection) {
+            self.never_found(link, sought, collection);
+        }
     }
 }

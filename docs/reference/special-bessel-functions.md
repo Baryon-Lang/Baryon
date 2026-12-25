@@ -366,6 +366,10 @@ is small. Elsewhere:
   (DLMF 11.5.2), whose integrand is smooth and of one sign, by double-exponential quadrature.
 - L from x = 40 and above its order is I₋ᵥ(x) plus its asymptotic series (DLMF 11.6.2). Below
   its order, where the first term of the power series underflows, it is Iᵥ(x) plus that series.
+- L at an order of −10 or less with x below its size, where the power series cancels, is
+  I₋ᵥ(x) − 2(x/2)ᵛ/(√π Γ(v + ½)) ∫₀^∞ sin(xt) (1 + t²)^{v−½} dt (DLMF 11.5.7). The integral is
+  taken along a path through the saddle point of e^{ixt} (1 + t²)^{v−½}, where it does not
+  oscillate, by the same quadrature.
 
 1/Γ(v + 3/2) and the other gamma functions of a shifted order are taken at the exact sum, with
 the rounding of v + 3/2 put back by a step of ψ: Γ is so steep that this rounding alone would

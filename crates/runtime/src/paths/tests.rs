@@ -308,6 +308,25 @@ fn gives_the_current_directory() {
     assert_eq!(current_directory().unwrap(), expected.to_str().unwrap());
 }
 
+/// A private folder is its owner's alone, and is never one that was there, by a link either.
+#[test]
+fn a_private_folder_is_new_and_closed_to_others() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let scratch = std::env::temp_dir().join(format!("baryon-private-{}", std::process::id()));
+    fs::create_dir_all(&scratch).unwrap();
+    let path = |name: &str| scratch.join(name).to_str().unwrap().to_owned();
+    copy("", &path("new"), COPY_PRIVATE_FOLDER).unwrap();
+    let made = fs::metadata(path("new")).unwrap();
+    assert_eq!(made.permissions().mode() & 0o777, 0o700);
+    symlink("nowhere", path("link")).unwrap();
+    for taken in ["new", "link"] {
+        let failure = copy("", &path(taken), COPY_PRIVATE_FOLDER).unwrap_err();
+        assert_eq!(failure.kind, ErrorKind::FileExists);
+    }
+    assert!(!scratch.join("nowhere").exists());
+    fs::remove_dir_all(&scratch).unwrap();
+}
+
 /// `copy` copies the bytes, permissions and times asked for, or a link itself, refuses a file onto
 /// itself without emptying it, and `remove_tree` leaves what a link inside names.
 #[test]
@@ -350,9 +369,45 @@ fn files_and_trees_are_copied_and_removed() {
     assert_eq!(refused.errno, 22);
     symlink(path("tree"), path("shortcut")).unwrap();
     assert!(remove_tree(&path("shortcut")).is_err());
+    for name in [
+        "shortcut/",
+        "shortcut/.",
+        "shortcut/./",
+        "tree/.",
+        "tree/..",
+    ] {
+        assert!(remove_tree(&path(name)).is_err());
+    }
+    assert!(scratch.join("tree/inner/all").exists());
     assert!(remove_tree(&path("run.sh")).is_err());
     assert!(remove_directory(&path("tree")).is_err());
     remove_tree(&path("tree")).unwrap();
     assert!(!scratch.join("tree").exists() && scratch.join("run.sh").exists());
+    fs::remove_dir_all(&scratch).unwrap();
+}
+
+/// Before a move to another disk, a link where a file goes is removed and what it names stays, and
+/// a directory that would land inside itself is refused, by its own path or through a link.
+#[test]
+fn a_move_replaces_a_link_and_stays_out_of_itself() {
+    use std::os::unix::fs::symlink;
+    let scratch = std::env::temp_dir().join(format!("baryon-moves-{}", std::process::id()));
+    fs::create_dir_all(scratch.join("tree/inner")).unwrap();
+    let path = |name: &str| scratch.join(name).to_str().unwrap().to_owned();
+    fs::write(path("new"), "new").unwrap();
+    fs::write(path("kept"), "kept").unwrap();
+    symlink("kept", path("link")).unwrap();
+    symlink("tree/inner", path("shortcut")).unwrap();
+
+    copy(&path("new"), &path("link"), COPY_MOVING).unwrap();
+    assert!(fs::symlink_metadata(path("link")).is_err());
+    copy(&path("new"), &path("kept"), COPY_MOVING).unwrap();
+    assert_eq!(fs::read_to_string(path("kept")).unwrap(), "kept");
+
+    for inside in ["tree/tree", "tree/inner/tree", "shortcut/tree"] {
+        let refused = copy(&path("tree"), &path(inside), COPY_MOVING).unwrap_err();
+        assert_eq!(refused.strerror, "cannot move a directory into itself");
+    }
+    copy(&path("tree"), &path("tree2"), COPY_MOVING).unwrap();
     fs::remove_dir_all(&scratch).unwrap();
 }

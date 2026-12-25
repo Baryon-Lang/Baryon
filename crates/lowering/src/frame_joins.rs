@@ -80,7 +80,8 @@ impl<'db> Builder<'db> {
         }
         let kind = self.join_kind(node);
         let count = self.counted_rows(left, &left_source, node);
-        let Some(rows) = self.joined_rows(keys, count, kind, node) else {
+        let rows = self.joined_rows(keys, count, kind, node);
+        let Some(rows) = rows.and_then(|rows| self.kept_pairs(rows, kind, node)) else {
             return;
         };
         let mut made = Vec::new();
@@ -125,6 +126,15 @@ impl<'db> Builder<'db> {
                 return;
             };
             made.push(taken);
+        }
+        // `indicator=` adds a last column, which says where each row came from.
+        if made.len() < result.len() {
+            let texts = erase(self.db, Type::new(self.db, TypeKind::TextArray));
+            let Some(marks) = self.frame_call("pair_marks", Vec::new(), rows.into(), texts, node)
+            else {
+                return;
+            };
+            made.push(Operand::Move(Place::from(marks)));
         }
         self.assign(place, Rvalue::Aggregate(ty, made), node);
     }
@@ -239,6 +249,12 @@ impl<'db> Builder<'db> {
             let codes = self.text_numbers(Place::from(both), sort, key)?;
             return Some((codes, int));
         }
+        if let Some(dated) = self.dated(element) {
+            // Ranked together, so that a naive date in one frame meets an aware one in the other.
+            let both = self.dates_joined(sides.to_vec(), element, key)?;
+            self.drop_later(both);
+            return Some((self.dated_ranks(Place::from(both), dated, key)?, int));
+        }
         let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
         let compared = if flag { int } else { element };
         let sides = sides.map(|side| self.converted(side, element, compared, key));
@@ -307,7 +323,7 @@ impl<'db> Builder<'db> {
 
     /// The two columns of positions in `rows`, a pair the library returned, which is dropped
     /// when the statement ends.
-    fn both_rows(&mut self, rows: Local) -> [Place; 2] {
+    pub(crate) fn both_rows(&mut self, rows: Local) -> [Place; 2] {
         self.drop_later(rows);
         [0, 1].map(|side| Place::from(rows).project(Projection::Field(side)))
     }

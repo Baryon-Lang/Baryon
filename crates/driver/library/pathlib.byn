@@ -3,11 +3,12 @@
 The class is declared here, so a `Path` is stored, moved, copied and dropped as any struct is.
 What a `Path` does, such as `/`, `name` and `exists()`, is built into the compiler and the
 runtime (decision 0036, part 7). The methods written here are made of those and of the functions of
-`os` (roadmap 1.7.132).
+`os` (roadmap 1.7.132 and 1.7.158).
 """
 
 import os
-from os import ErrorKind
+from os import ErrorKind, walk
+from os.path import expanduser, splitext
 
 
 class Path(Struct):
@@ -19,6 +20,40 @@ class Path(Struct):
     """
 
     _text: str  # the path's text, in the form `pathlib` keeps; the compiler's to read
+
+    @property
+    def parts(self) -> list[str]:
+        """The names the path is made of, `["raw", "night1", "m31.fits"]`. A path from the root has
+        `"/"` first, and `Path(".")` has none."""
+        text = str(self)
+        if text == ".":
+            return []
+        names = [name.copy() for name in text.split("/") if name != ""]
+        return ["/"] + names if self.is_absolute() else names
+
+    @property
+    def parents(self) -> list[Path]:
+        """The directories the path is in, the nearest first: `raw/night1`, `raw` and `.` for
+        `raw/night1/m31.fits`. The last is `/` for a path from the root."""
+        found: list[Path] = []
+        here = self.copy()
+        while here.name != "":
+            above = here.parent
+            found.append(above.copy())
+            here = above
+        return found
+
+    @property
+    def suffixes(self) -> list[str]:
+        """Every suffix of the name, `[".fits", ".gz"]` for `m31.fits.gz`."""
+        found: list[str] = []
+        stem, suffix = splitext(self.name)
+        while suffix != "":
+            found.insert(0, suffix.copy())
+            shorter, before = splitext(stem)
+            stem = shorter
+            suffix = before
+        return found
 
     def with_name(self, name: str) -> Raises[Path, ValueError]:
         """This path with `name` in place of its last part: `Path("raw/m31.fits")` with the name
@@ -60,6 +95,32 @@ class Path(Struct):
     def is_absolute(self) -> bool:
         """Whether the path starts at the root of the file system, `/`."""
         return str(self).startswith("/")
+
+    def as_posix(self) -> str:
+        """The path's text with `/` between its names, which is `str(path)`."""
+        return str(self)
+
+    def absolute(self) -> Raises[Path, OSError]:
+        """The path from the root of the file system: this one after the directory the program runs
+        in, unless it starts with `/` already. Links and `..` stay as they are."""
+        return Path(os.getcwd()) / self
+
+    def expanduser(self) -> Path:
+        """This path with the home directory, `$HOME`, for a `~` that is its first name."""
+        return Path(expanduser(str(self)))
+
+    def is_relative_to(self, other: Path) -> bool:
+        """Whether the path is `other` or something in it, by the texts alone: whether
+        `relative_to(other)` gives a path."""
+        try:
+            self.relative_to(other)
+        except ValueError:
+            return False
+        return True
+
+    def is_relative_to(self, other: str) -> bool:
+        """The same for a `str`."""
+        return self.is_relative_to(Path(other))
 
     def relative_to(self, other: Path) -> Raises[Path, ValueError]:
         """The way here from the directory `other`: `raw/night1/m31.fits` relative to `raw` is
@@ -107,6 +168,21 @@ class Path(Struct):
         except OSError as error:
             if not (missing_ok and error.kind == ErrorKind.FILE_NOT_FOUND):
                 raise
+
+    def rmdir(self) -> Raises[None, OSError]:
+        """Removes the directory, which must be empty: `os.rmdir`."""
+        os.rmdir(self)
+
+    def walk(
+        self, top_down: bool = True
+    ) -> Raises[list[tuple[Path, list[str], list[str]]], OSError]:
+        """Every directory from this one down, each with the names of the directories and of the
+        files in it: `for folder, folders, files in Path("raw").walk():`. It gives what `os.walk`
+        does, in the same order, with each directory a `Path`."""
+        found: list[tuple[Path, list[str], list[str]]] = []
+        for folder, folders, files in walk(str(self), top_down):
+            found.append((Path(folder), folders.copy(), files.copy()))
+        return found
 
     def touch(self, exist_ok: bool = True) -> Raises[None, OSError]:
         """Makes an empty file, or leaves the one that is there as it is, unlike Python, which sets

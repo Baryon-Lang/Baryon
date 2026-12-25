@@ -140,6 +140,7 @@ True
 | `hstack([a, b])` | `concat([a, b], axis=1)`, with columns of one name renamed first |
 | `join(a, b, keys="name", join_type="left")` | `a.merge(b, on="name", how="left")` |
 | `join(a, b, keys_left="id", keys_right="key")` | `a.merge(b, left_on="id", right_on="key")` |
+| `setdiff(a, b, keys="name")` | `a.merge(b[["name"]], on="name", how="left_anti")`, in the order of `a`, and then `.drop_duplicates(subset="name")` when a name repeats |
 | `unique(t, keys="name")` | `t.drop_duplicates(subset="name")` |
 
 ## Missing values

@@ -1,0 +1,152 @@
+"""One cell of a CSV file read as a number, in Baryon for `<std>/frame_csv.byn` (roadmap 3.14.4,
+decision 0045). A program cannot import this file.
+
+- `csv_float_cell` reads a cell of a column of floats, and `csv_whole_cell` one of a column of whole
+  numbers. Each reads a plain cell where it lies, digit by digit, and any other as `float` and `int`
+  read a text.
+- `csv_cell_text` gives a cell as text.
+
+`<std>/frame_csv_ahead.byn` reads most plain numbers faster, as it finds their cells.
+"""
+
+from math import fma, nan
+
+
+def csv_tens() -> Array[f64, 1]:
+    """The powers of ten from 1 to 10 to the 22, each of which an `f64` holds exactly."""
+    table = Array.fill((23,), 1.0)
+    for power in range(1, 23):
+        table[power] = table[power - 1] * 10.0
+    return table
+
+
+def _decimal(data: Array[u8, 1], start: int, end: int, tens: Array[f64, 1]) -> f64:
+    """The float the bytes of `data` from `start` to `end` write when they are a plain
+    decimal, an optional `-`, then at most eighteen digits with at most one point among them,
+    or `0.` and eighteen digits, and NaN otherwise. `tens` is `csv_tens()`.
+
+    Such a cell is read here with no copy, as its digits divided by a power of ten that an
+    `f64` holds exactly. Digits of at most 2 to the 53 are held exactly too, so the one
+    rounding of the division gives the float nearest the text, the same `float` gives. For
+    more digits `csv_nearest` rounds once as well, or gives NaN.
+
+    `csv_float_cell` reads any other cell the slow way, through `float`: an exponent, spaces,
+    `inf`, `nan`, more digits than fit. No cell read here is NaN, so NaN can mean "not read".
+    48 is the byte `0`, 46 the point and 45 the minus sign."""
+    at = start
+    if at < end and data[at] == u8(45):
+        at += 1
+    if end == at:
+        return nan
+    # At most eighteen digits, or nineteen of which the first is 0, always fit in an `i64`.
+    if end - at > 19 and (end - at > 20 or data[at] != u8(48)):
+        return nan
+    digits = 0
+    point = min(end, at + 18)
+    for spot in range(at, point):
+        digit = int(data[spot]) - 48
+        if digit < 0 or digit > 9:
+            point = spot
+            break
+        digits = digits * 10 + digit
+    if point < end and data[point] != u8(46):
+        return nan
+    for spot in range(point + 1, end):
+        digit = int(data[spot]) - 48
+        if digit < 0 or digit > 9:
+            return nan
+        digits = digits * 10 + digit
+    places = max(end - point - 1, 0)
+    if end - at == 1 and point == at:
+        return nan
+    value = csv_nearest(digits, tens[places])
+    return -value if at > start else value
+
+
+def csv_nearest(digits: int, ten: f64) -> f64:
+    """`digits`, below 10 to the 18, divided by the power of ten `ten` and rounded once, to the
+    nearest float; NaN when that cannot be told here. `ten` is at most 10 to the 22, and digits of
+    at most 2 to the 53 are held exactly by an `f64` too, so one division rounds once."""
+    if digits > 9007199254740992:
+        return _quotient(digits, ten)
+    return float(digits) / ten
+
+
+def _quotient(digits: int, ten: f64) -> f64:
+    """`digits`, above 2 to the 53 and below 10 to the 18, divided by the power of ten `ten` and
+    rounded once, to the nearest float; NaN when that cannot be told here.
+
+    `float(digits)` rounds, and so does dividing it, so the quotient `near` may be one float
+    off. What is left over is small and is known almost exactly: `fma` gives the division's
+    remainder with no error, and the digits lost in `float(digits)` are a difference of whole
+    numbers. Their sum over `ten`, `rest`, has three roundings, a relative error below 2 to
+    the -51. The true quotient is therefore between `near` plus `rest` made smaller and larger
+    by 4 parts in 2 to the 52, and when both of those round to one float, it rounds to it too.
+    They differ only for a quotient at the midpoint of two floats or within a few parts in 10
+    to the 15 of it, so nearly never."""
+    value = float(digits)
+    near = value / ten
+    rest = (fma(-near, ten, value) + float(digits - int(value))) / ten
+    low = near + rest * 0.9999999999999991
+    high = near + rest * 1.0000000000000009
+    return low if low == high else nan
+
+
+def csv_cell_text(data: Array[u8, 1], start: int, end: int) -> Raises[str, ValueError]:
+    """The cell of `data` from `start` to `end` as text, without the spaces around it."""
+    return data[start:end].decode().strip()
+
+
+def csv_float_cell(
+    data: Array[u8, 1], start: int, end: int, optional: bool, tens: Array[f64, 1]
+) -> Raises[f64, ValueError]:
+    """The cell from `start` to `end` as `csv_floats_as` reads one. A `ValueError`, whose
+    message nobody sees, when it is not a number."""
+    if start == end:
+        return 0.0 if optional else nan
+    plain = _decimal(data, start, end, tens)
+    if plain == plain:
+        return plain
+    text = csv_cell_text(data, start, end)
+    if "_" in text:
+        raise ValueError("a number with `_`")
+    return float(text)
+
+
+def _digits(data: Array[u8, 1], start: int, end: int) -> int:
+    """The whole number the bytes of `data` from `start` to `end` write when they are one to
+    eighteen of the digits `0` to `9` and nothing else, and -1 otherwise.
+
+    Nearly every cell of a column of whole numbers is such a run, and reading it here copies
+    nothing; `csv_whole` reads any other cell, one with a sign, spaces or more digits, the
+    slow way, through `int`. Eighteen digits always fit in an `i64`. 48 is the byte `0`."""
+    if end <= start or end - start > 18:
+        return -1
+    value = 0
+    for at in range(start, end):
+        digit = int(data[at]) - 48
+        if digit < 0 or digit > 9:
+            return -1
+        value = value * 10 + digit
+    return value
+
+
+def csv_whole_cell(
+    data: Array[u8, 1], start: int, end: int, optional: bool, limits: tuple[int, int]
+) -> Raises[int, ValueError]:
+    """The cell from `start` to `end` as `csv_whole` reads one. A `ValueError`, whose message
+    nobody sees, when it is not a whole number from `limits[0]` to `limits[1]`."""
+    if start == end:
+        if not optional:
+            raise ValueError("empty")
+        return 0
+    plain = _digits(data, start, end)
+    if plain >= 0 and plain <= limits[1]:
+        return plain
+    text = csv_cell_text(data, start, end)
+    if "_" in text:
+        raise ValueError("a number with `_`")
+    value = int(text)
+    if value < limits[0] or value > limits[1]:
+        raise ValueError("outside the type's range")
+    return value

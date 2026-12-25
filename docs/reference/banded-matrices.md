@@ -114,15 +114,16 @@ def eigvalsh_tridiagonal[T: Float](d: Array[T, 1], e: Array[T, 1]) -> Raises[Arr
 
 `w, v = eigh_tridiagonal(d, e)` gives the eigenvalues `w`, in ascending order, and the unit
 eigenvectors, the columns of `v`, of the symmetric matrix with `d` on its diagonal and `e`, one
-shorter, on both sides of it. `eigvalsh_tridiagonal(d, e)` gives `w` alone, with the same bits.
+shorter, on both sides of it. `eigvalsh_tridiagonal(d, e)` gives `w` alone, with the same bits
+except from 65 to 128 rows, where each takes the faster way and the two agree to within rounding.
 
 - `select="i", select_range=(0, 4)` gives only the eigenvalues in places 0 to 4, the lowest five, and
   their vectors. `select="v", select_range=(low, high)` gives those above `low` and up to `high`,
   which may be none.
 - **Ask for the few you need.** The lowest five of 2000 take 5 milliseconds, as in SciPy. All 2000
-  vectors take about 3 seconds on four cores, ten times SciPy's time, because the method is the QL
-  iteration of [`eigh`](linear-algebra.md#linalgeigh-and-linalgeigvalsh), about 3n³ multiply-adds.
-- Past 64 rows, at most one in eight of the vectors are found by bisection and inverse iteration,
+  vectors of an oscillator on a grid take 0.5 seconds on one core, where SciPy takes 0.3. The
+  method is the divide and conquer of [`eigh`](linear-algebra.md#linalgeigh-and-linalgeigvalsh).
+- Past 64 rows, at most one in 32 of the vectors are found by bisection and inverse iteration,
   LAPACK's `stebz` and `stein`. The two ways agree to within rounding, not to the last bit.
 - A vector's sign is not part of the answer, and it can differ from SciPy's.
 - Raises `LinAlgError("Eigenvalues did not converge")` as `eigh` does. Panics when `e` is not one

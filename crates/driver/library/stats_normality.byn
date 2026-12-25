@@ -6,13 +6,22 @@
 from math import acos, asinh, cbrt, copysign, exp, log, nan, pi, sqrt
 
 from special import chdtrc, ndtr, ndtri
+from stats_missing import check_axis, kept
 from stats_results import SignificanceResult, normal_pvalue, side
 from stats_shape import kurtosis, skew
 
 
-def skewtest(a: Array[f64, 1], *, alternative: str = "two-sided") -> SignificanceResult:
+def skewtest(
+    a: Array[f64, 1],
+    axis: int | None = 0,
+    nan_policy: str = "propagate",
+    alternative: str = "two-sided",
+) -> SignificanceResult:
     """Whether the skewness of `a` could be a normal distribution's, 0, as
     `scipy.stats.skewtest`, by D'Agostino's transformation. NaN for fewer than 8 values."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return skewtest(kept(a, nan_policy), alternative=alternative)
     way = side(alternative)
     n = f64(len(a))
     if len(a) < 8:
@@ -27,10 +36,18 @@ def skewtest(a: Array[f64, 1], *, alternative: str = "two-sided") -> Significanc
     return SignificanceResult(z, normal_pvalue(z, way))
 
 
-def kurtosistest(a: Array[f64, 1], *, alternative: str = "two-sided") -> SignificanceResult:
+def kurtosistest(
+    a: Array[f64, 1],
+    axis: int | None = 0,
+    nan_policy: str = "propagate",
+    alternative: str = "two-sided",
+) -> SignificanceResult:
     """Whether the kurtosis of `a` could be a normal distribution's, as
     `scipy.stats.kurtosistest`, by the transformation of Anscombe and Glynn. NaN for fewer than 5
     values; the p-value is meant for 20 or more."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return kurtosistest(kept(a, nan_policy), alternative=alternative)
     way = side(alternative)
     n = f64(len(a))
     if len(a) < 5:
@@ -48,19 +65,29 @@ def kurtosistest(a: Array[f64, 1], *, alternative: str = "two-sided") -> Signifi
     return SignificanceResult(z, normal_pvalue(z, way))
 
 
-def normaltest(a: Array[f64, 1]) -> SignificanceResult:
+def normaltest(
+    a: Array[f64, 1], axis: int | None = 0, nan_policy: str = "propagate"
+) -> SignificanceResult:
     """Whether `a` could come from a normal distribution, as `scipy.stats.normaltest`: the squares
     of the statistics of `skewtest` and `kurtosistest` added, which is chi-squared with 2 degrees
     of freedom (D'Agostino and Pearson). NaN for fewer than 8 values."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return normaltest(kept(a, nan_policy))
     lean = skewtest(a).statistic
     tails = kurtosistest(a).statistic
     total = lean * lean + tails * tails
     return SignificanceResult(total, chdtrc(2.0, total))
 
 
-def jarque_bera(x: Array[f64, 1]) -> SignificanceResult:
+def jarque_bera(
+    x: Array[f64, 1], *, axis: int | None = None, nan_policy: str = "propagate"
+) -> SignificanceResult:
     """Whether the skewness and kurtosis of `x` could be a normal distribution's, as
     `scipy.stats.jarque_bera`. The p-value holds for a large sample, 2,000 values or more."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return jarque_bera(kept(x, nan_policy))
     apart = x - x.mean()
     lean = skew(apart)
     tails = kurtosis(apart)
@@ -68,7 +95,9 @@ def jarque_bera(x: Array[f64, 1]) -> SignificanceResult:
     return SignificanceResult(total, chdtrc(2.0, total))
 
 
-def shapiro(x: Array[f64, 1]) -> SignificanceResult:
+def shapiro(
+    x: Array[f64, 1], *, axis: int | None = None, nan_policy: str = "propagate"
+) -> SignificanceResult:
     """The Shapiro-Wilk test of whether `x` could come from a normal distribution, as
     `scipy.stats.shapiro`, by Royston's algorithm AS R94 (1995).
     The steps follow SciPy 1.18's `swilk`, whose license is in THIRD-PARTY-NOTICES.md.
@@ -77,6 +106,9 @@ def shapiro(x: Array[f64, 1]) -> SignificanceResult:
     SciPy computes the normal distribution inside it to about seven digits and this to full
     precision, so the results agree to about six. NaN and NaN for fewer than 3 values, and where
     all are equal."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        return shapiro(kept(x, nan_policy))
     n = len(x)
     if n < 3:
         return SignificanceResult(nan, nan)

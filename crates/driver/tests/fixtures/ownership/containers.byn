@@ -182,6 +182,51 @@ def list_unpack_loop():
         show(c)
 
 
+# site: star_unpack
+# A list whose first and last elements go to names and whose others stay in the list, the
+# starred name's, which already holds one; a tuple; a list that a call makes, on two passes of
+# a loop; and one that nothing reads.
+def star_unpack_make() -> list[ITEM]:
+    return [NEW1, NEW2, NEW3]
+
+
+def star_unpack():
+    rest = [NEW3]
+    first, *rest, last = star_unpack_make()
+    show(first)
+    show(rest[0])
+    show(last)
+    whole = (1, NEW1, NEW2)
+    count, *others = whole
+    print(count, len(others))
+    show(others[1])
+    for i in range(2):
+        head, *tail = star_unpack_make()
+        if i == 0:
+            continue
+        show(tail[1])
+    *_, end = star_unpack_make()
+    show(end)
+
+
+# site: star_unpack_raises
+# Star targets of which the second raises, after the first took its element.
+def star_unpack_raises_at(i: int) -> Raises[int, Oops]:
+    if i > 0:
+        raise Oops("no slot")
+    return i
+
+
+def star_unpack_raises():
+    xs = [NEW3]
+    try:
+        xs[star_unpack_raises_at(0)], xs[star_unpack_raises_at(1)], *rest = [NEW1, NEW2, NEW3]
+        print(len(rest))
+    except Oops as e:
+        print("caught", e.what)
+    show(xs[0])
+
+
 # site: list_unpack_raises
 # A list whose second target raises, after the first took its element.
 def list_unpack_raises_at(i: int) -> Raises[int, Oops]:

@@ -85,6 +85,15 @@ def _binomial_exponent(k: f64, n: f64, p: f64, q: f64) -> f64:
     return error - deviance(k, n * p) - deviance(left, n * q)
 
 
+def settled(found: f64, gap: f64, step: f64, q: f64) -> f64:
+    """`found`, the smallest whole number whose computed probability reaches `q`, or the number
+    before it where that one misses `q` by `gap`, no more than rounding gives: exactly half of the
+    draws hold at most 3 of the 5 marked things when 7 of 10 are drawn, and their sum is
+    0.4999999999999998. `step` is the probability of `found` itself, so that a `q` near 1, where the
+    steps are themselves as small as rounding, keeps its number."""
+    return found - 1.0 if gap < min(1.0e-10 * step, 1.0e-13 * q) else found
+
+
 def binomial_logarithm(k: f64, n: f64, p: f64, q: f64) -> f64:
     """The logarithm of `binomial_probability(k, n, p, q)`, which is finite where that is too small
     for an `f64`."""

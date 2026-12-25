@@ -37,3 +37,7 @@ To record them again, with mpmath installed: `python3 volumes.py > volumes.txt`.
 4.2.8.2), which run under `prange`, and `distances`, which derives every distance from one
 integral, against the scalar functions: each element must have the same bits. It needs no
 recorded values.
+
+[`files.py`](files.py) wrote `files.txt`, the files AstroPy writes for the ten models of
+[`files.byn`](files.byn) and what it reads back from them, and `planck18.ecsv`, its file of
+`Planck18`: `venv/bin/python -W ignore files.py`.

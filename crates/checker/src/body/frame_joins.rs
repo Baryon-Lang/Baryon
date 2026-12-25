@@ -3,9 +3,10 @@
 //! The result has one row for each pair of a row of `left` and a row of `right` whose key
 //! columns hold the same values: an inner join. `how="left"`, `"right"` and `"outer"` also
 //! keep the rows of one frame or both that have no partner, and the other frame's columns
-//! then may hold `None`. Its columns are those of `left`, then those
-//! of `right` that are not keys; two columns left with one name are told apart as pandas
-//! tells them, with `_x` for the left one and `_y` for the right one, or with the two
+//! then may hold `None`. `"left_anti"` and `"right_anti"` keep only such rows of one frame, and
+//! their columns are those of `"left"` and `"right"` (roadmap 3.13.64). Its columns are those of
+//! `left`, then those of `right` that are not keys; two columns left with one name are told apart
+//! as pandas tells them, with `_x` for the left one and `_y` for the right one, or with the two
 //! `suffixes=`. The keys are string literals, checked against both frames when compiling,
 //! and a key must have one type in both. `left_on=` and `right_on=` name a key that has two
 //! names ([`frame_join_keys`](super::frame_join_keys)); both of its columns are kept.
@@ -50,8 +51,9 @@ impl<'db> Body<'db> {
                 .map(|&(_, value)| value)
         };
         let how = named(self, "how");
-        let written = ["on", "left_on", "right_on", "suffixes"].map(|name| named(self, name));
-        let [on, left_on, right_on, suffixes] = written;
+        let written =
+            ["on", "left_on", "right_on", "suffixes", "indicator"].map(|name| named(self, name));
+        let [on, left_on, right_on, suffixes, indicator] = written;
         let known = written.iter().flatten().count() + usize::from(how.is_some());
         // The keys are `on=`, or `left_on=` and `right_on=` together, never both forms.
         let keyed = match (on, left_on, right_on) {
@@ -91,8 +93,9 @@ impl<'db> Body<'db> {
         };
         let kind = self.join_kind(how);
         let ends = self.join_suffixes(suffixes);
+        let marks = self.join_indicator(indicator);
         let keys = self.join_keys([left_on, right_on], [base, right]);
-        let (Some(kind), Some(ends), Some(keys)) = (kind, ends, keys) else {
+        let (Some(kind), Some(ends), Some(marks), Some(keys)) = (kind, ends, marks, keys) else {
             return Some(self.lowerer.unknown());
         };
         let mut complete = true;
@@ -104,7 +107,7 @@ impl<'db> Body<'db> {
         if !complete {
             return Some(self.lowerer.unknown());
         }
-        Some(self.joined_columns(node, [left, found], &keys, kind, &ends))
+        Some(self.joined_columns(node, [left, found], &keys, kind, (&ends, marks)))
     }
 
     /// The type of the frame a join of kind `kind` of frames with the columns `left` and
@@ -118,14 +121,15 @@ impl<'db> Body<'db> {
     /// (decision 0045), or NaN when it has a unit: the right frame's in a left join, the left
     /// frame's in a right join, and both in an outer join. A key with one name is the
     /// exception, since it is read from whichever frame has the row; a key with two names is two
-    /// columns like any other.
+    /// columns like any other. `marks` names a last column, the one `indicator=` asks for, and is
+    /// empty for none.
     fn joined_columns(
         &mut self,
         node: NodeId,
         [left, right]: [&[Column<'db>]; 2],
         keys: &[(String, String)],
         kind: Join,
-        ends: &[String; 2],
+        (ends, marks): (&[String; 2], String),
     ) -> Type<'db> {
         let one = |name: &String| {
             keys.iter()
@@ -189,6 +193,13 @@ impl<'db> Body<'db> {
                 name: format!("{}{suffix}", column.name),
                 // A left join may find no right row.
                 element: gaps(Join::Left, column),
+            });
+        }
+        // Which frame each row came from, a column of text (roadmap 3.13.66).
+        if !marks.is_empty() {
+            columns.push(Column {
+                name: marks,
+                element: Type::new(self.db, TypeKind::Str),
             });
         }
         for (position, column) in columns.iter().enumerate() {
@@ -262,7 +273,7 @@ impl<'db> Body<'db> {
     }
 
     /// The join `how`, the `how=` of a `merge`, asks for: the inner join when it is left
-    /// out. `None` after a report when it is not one of the four names, written as a string
+    /// out. `None` after a report when it is not one of the six names, written as a string
     /// literal, since the result's type depends on it.
     fn join_kind(&mut self, how: Option<NodeId>) -> Option<Join> {
         let Some(how) = how else {
@@ -270,16 +281,17 @@ impl<'db> Body<'db> {
         };
         match self.literal_text(how) {
             Some("inner") => return Some(Join::Inner),
-            Some("left") => return Some(Join::Left),
-            Some("right") => return Some(Join::Right),
+            // A row of an anti join has no partner, as some rows of a left or right join have none.
+            Some("left" | "left_anti") => return Some(Join::Left),
+            Some("right" | "right_anti") => return Some(Join::Right),
             Some("outer") => return Some(Join::Outer),
             _ => {}
         }
         self.expression(how, None);
         self.lowerer.error(
             how,
-            "`how` is `\"inner\"`, `\"left\"`, `\"right\"` or `\"outer\"`, written as a string \
-             literal",
+            "`how` is `\"inner\"`, `\"left\"`, `\"right\"`, `\"outer\"`, `\"left_anti\"` or \
+             `\"right_anti\"`, written as a string literal",
             "not a join",
             Some("the result's type depends on it, so it must be known when compiling"),
         );
@@ -325,6 +337,7 @@ impl<'db> Body<'db> {
         let label = match key.element.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(_)) => Some(("complex numbers", None)),
             _ => ColumnClass::of(self.db, key.element)
+                .filter(|class| !class.is_plain())
                 .map(|class| (class.values(), Some(class.as_numbers()))),
         };
         if let Some((label, hint)) = label {

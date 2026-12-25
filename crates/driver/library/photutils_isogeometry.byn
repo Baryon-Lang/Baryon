@@ -13,7 +13,9 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import asin, atan2, cos, inf, isfinite, isnan, nan, pi, sin, sqrt
 
 from astrobaryon.units import deg as _deg, rad as _rad
+from photutils_ellipticals import EllipticalAperture
 from photutils_isopixels import bilinear
+from photutils_isotext import isophote_brief, isophote_long, six_digits
 
 PHI_MIN: Final = 0.05  # the smallest angular width of a sector, radians
 PHI_MAX: Final = 0.2  # the largest angular width of a sector, radians
@@ -94,6 +96,28 @@ class EllipseGeometry(Struct):
         """The angle of the major axis counterclockwise from the x axis, in degrees as in
         Photutils. To turn an ellipse, make another one."""
         return (self._angle * _rad).to(_deg)
+
+    def __repr__(self) -> str:
+        """The ellipse on one line, as Photutils 3.2.0 writes it: its numbers to six digits."""
+        return isophote_brief("EllipseGeometry", geometry_words(self))
+
+    def __str__(self) -> str:
+        """What `print` shows, Photutils' text: a line for each number."""
+        return isophote_long("EllipseGeometry", geometry_words(self))
+
+    def to_aperture(self) -> Raises[EllipticalAperture, ValueError]:
+        """The ellipse as an `EllipticalAperture`, to measure or draw it, as Photutils'
+        `to_aperture`. `ValueError` for a semimajor axis that is not above 0 or an ellipticity of 1
+        or more."""
+        if not self.sma > 0.0 or not self.ellipticity < 1.0:
+            raise ValueError(
+                "An aperture can be made only for an ellipse with a positive semimajor axis "
+                + "length and an ellipticity smaller than 1"
+            )
+        return EllipticalAperture(
+            (self.x_center, self.y_center), self.sma, self.sma * (1.0 - self.ellipticity),
+            self._angle,
+        )
 
     def _reset_sma_dependent(self: InOut[Self]) -> None:
         """Sets what depends on `sma`, Photutils' `_reset_sma_dependent_attributes`: the area
@@ -188,6 +212,15 @@ class EllipseGeometry(Struct):
             return (self.sma - step, -step)
         aux = 1.0 / (1.0 + step)
         return (self.sma * aux, aux - 1.0)
+
+
+def geometry_words(geometry: EllipseGeometry) -> list[tuple[str, str]]:
+    """The names and texts of what an ellipse shows of itself."""
+    return [
+        ("x_center", six_digits(geometry.x_center)), ("y_center", six_digits(geometry.y_center)),
+        ("sma", six_digits(geometry.sma)), ("ellipticity", six_digits(geometry.ellipticity)),
+        ("orientation", six_digits(geometry.orientation.value) + " deg"),
+    ]
 
 
 def ring(sma: f64, step: f64, linear_growth: bool) -> tuple[f64, f64]:

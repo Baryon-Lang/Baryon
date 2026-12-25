@@ -133,6 +133,50 @@ def main():
     )
 }
 
+/// `modstruve` and `struve` at a negative order with x below its size (issue #3214). The power
+/// series cancels to nothing there: line two was -1.97 for 7e7, and `modstruve(-2439.4375, 1533.5)`
+/// had 95 digits too many. In the first line a subnormal power lost digits; in the last three
+/// the first term is 0 or infinite where the sum is neither, and H came out as that.
+#[test]
+fn struve_functions_at_a_large_negative_order() -> io::Result<()> {
+    let program = "\
+from special import modstruve, struve
+
+
+def main():
+    print(modstruve(-171.25, 141.75))
+    print(modstruve(-228.0, 163.5))
+    print(modstruve(-322.0, 221.75))
+    print(modstruve(-932.4999999999, 402.75))
+    print(modstruve(-2439.4375, 1533.5))
+    print(modstruve(-1582.75, 1428.0))
+    print(modstruve(-12.25, 9.5))
+    print(modstruve(-1021.0, 374.5))
+    print(modstruve(-60.25, 40.0))
+    print(struve(-3772.0, 3533.5))
+    print(struve(-3078.625, 2954.0))
+    print(struve(-2151.75, 2066.5))
+";
+    matches(
+        "special-large-orders-struve-negative",
+        program,
+        &[
+            (1.064_090_861_118_419_1e19, 1e-11),
+            (72_370_072.576_870_59, 1e-11),
+            (-7_263_118.615_399_588, 1e-11),
+            (-3.842_311_221_402_636e203, 1e-11),
+            (5.949_638_597_793_615e162, 1e-11),
+            (4.222_860_692_097_807e266, 1e-11),
+            (1.039_470_623_066_912_2, 1e-11),
+            (1.110_281_423_955_840_4e306, 1e-11),
+            (-8.557_844_052_868_173, 1e-11),
+            (-4.251_074_722_275_523e23, 1e-11),
+            (299_405_848.346_515_2, 1e-11),
+            (-275_181.902_747_963_73, 1e-11),
+        ],
+    )
+}
+
 /// `sph_harm_y` at a large degree (issue #2322): sinᵐθ, the start of its recurrence, underflowed
 /// to 0, and with it every value above, of ordinary size in the first two lines.
 #[test]

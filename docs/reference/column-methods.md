@@ -47,13 +47,17 @@ This prints:
 ## Missing values
 
 These methods follow pandas, for which NaN is a missing value and is passed over. The input may
-also be a column that may hold [`None`](missing-values.md), read as if each `None` were NaN. The
-result never holds `None`: it is an array of `f64` with NaN where there is nothing, also for a
+also be a column that may hold [`None`](missing-values.md), read as if each `None` were NaN. For
+numbers the result never holds `None`: it is an array of `f64` with NaN where there is nothing, also for a
 column of whole numbers, as in pandas, since `shift` leaves the first row with no value.
 
 `a.mean()` and the other [reductions of an array](array-methods.md#means-and-variances) are NumPy's
 and give NaN when one element is NaN. `a.median()` and `a.quantile(q)`, which NumPy's arrays do not
 have, are pandas's.
+
+Text has no NaN, so `shift` of a column of `str` gives an array that may hold `None`, and `ffill` and
+`bfill` of one that may hold `None` give another, which still holds `None` where no value comes
+before, or after. `names.shift(1).fillna("")` is a plain array of `str`.
 
 ## The methods
 
@@ -94,6 +98,74 @@ A sum here is added from the window's own values, where pandas adds the value th
 running total and takes away the one that leaves, with a correction for what rounding lost. Their
 last digits can differ.
 
+## Weights that fall
+
+`a.ewm(span=10)` stands before `mean`, `sum`, `var` or `std`, and each row gets that of all the rows up
+to it, the newest counting most: each weight is the same fraction of the one after it. An average
+of this kind follows a series sooner than a window of the same length, and needs no window to fill.
+
+```python
+def main() -> None:
+    price = Array([10.0, 11.0, 13.0, 12.0])
+    print(price.ewm(span=3).mean())
+    print(price.ewm(alpha=0.5, adjust=False).mean())
+    print(price.ewm(span=3).std())
+```
+
+This prints:
+
+```text
+[10.         10.66666667 12.         12.        ]
+[10.    10.5   11.75  11.875]
+[       nan 0.70710678 1.58113883 1.03509834]
+```
+
+- One of four numbers says how fast the weights fall, each by `alpha` from one row to the one before:
+  `span` (`alpha = 2 / (span + 1)`), `com` (`1 / (1 + com)`), `halflife`, the rows after which a
+  weight is half, or `alpha` itself. A number out of its range panics with pandas's message.
+- `adjust=False` takes `1 - alpha` times the last result and `alpha` times the new value, and not the
+  weighted mean of all the rows. `sum` does not take it, as in pandas.
+- A missing value, or an infinity, gives the result before it and still ages the weights, or not
+  with `ignore_na=True`. `min_periods` is how many values a row needs.
+- `var` and `std` are those of a sample, and of the values alone with `bias=True`.
+- `times=`, weights by date, is not built, nor are weights inside groups.
+
+## Each value by a dict
+
+`a.map({"male": 0, "female": 1})` gives what a dict holds for each element, for codes and their
+names or prices:
+
+```python
+def main() -> None:
+    df = DataFrame({"symbol": Array(["AB", "CD", "EF", "AB"]), "lots": Array([3, 1, 2, 5])})
+    price = {"AB": 10.5, "CD": 4.0}
+    print(df["symbol"].map(price).fillna(0.0))
+    print(df.assign(price=df["symbol"].map(price)))
+```
+
+This prints:
+
+```text
+[10.5  4.   0.  10.5]
+  symbol  lots  price
+0     AB     3   10.5
+1     CD     1    4.0
+2     EF     2   <NA>
+3     AB     5   10.5
+```
+
+- **An element that is no key gives `None`**, so the result is always an array that
+  [may hold `None`](missing-values.md), here `Array[f64 | None, 1]`. pandas gives NaN, which makes
+  whole numbers floats; a [left join](dataframe-operations.md) gives `None` here for the same
+  reason. `fillna` puts a value there and gives a plain array.
+- The array holds `str`, whole numbers or `bool`s, and the dict's keys have the same type. The dict's
+  values are numbers, `bool`s or `str`. A `None` in the array stays `None`.
+- `map` does not take a function: `Array([f(x) for x in a])` calls one for each element.
+- **Cost:** one look for each element, in an array when the keys are whole numbers that lie close
+  together and in a dict otherwise, and one pass for the values. A million rows with 45 keys take 7 ms
+  for whole numbers and 60 for text, on a machine where pandas 3.1.2 takes 14 and 330; keys far
+  apart take 33 ms, where pandas takes 14.
+
 ## Inside each group
 
 After `df.groupby(keys)["column"]`, these give a column as long as the frame and in its order, for
@@ -101,6 +173,8 @@ After `df.groupby(keys)["column"]`, these give a column as long as the frame and
 
 - `transform("sum")`: each row gets its group's reduction. The names are those of
   [`agg`](dataframe-operations.md#grouping).
+- `cumprod()`: the product of the group's values so far, with a missing value left out, as an `i64`
+  for whole numbers.
 - `cumsum()`, `cummax()`, `cummin()`, `shift()`, `diff()`, `pct_change()`, `rank()`, `ffill()` and
   `bfill()`: the method above, which never looks past the end of the group.
 - `df.groupby(keys).cumcount()`: how many rows of its group stand above each row. It takes no
@@ -108,6 +182,46 @@ After `df.groupby(keys)["column"]`, these give a column as long as the frame and
 
 A row whose key is missing is in no group and gets NaN. So after a key that may be missing, a float
 or a `T | None`, whole numbers come as `f64`.
+
+### A function of each group
+
+`transform` also takes a function, a `lambda` or the name of a `def`, for whatever has no name:
+
+```python
+def main() -> None:
+    sales = DataFrame({"shop": Array([1, 2, 1, 1, 2]), "sold": Array([3, 1, 2, 5, 4])})
+    sold = sales.groupby("shop")["sold"].transform(lambda s: s - s.mean())
+    print(sold)
+    print(sales.groupby("shop")["sold"].transform(lambda s: s.rolling(2).mean()))
+    print(sales[sales.groupby("shop")["sold"].transform(lambda s: s == s.max())])
+```
+
+This prints:
+
+```text
+[-0.33333333 -1.5        -1.33333333  1.66666667  1.5       ]
+[nan nan 2.5 3.5 2.5]
+   shop  sold
+0     1     5
+1     2     4
+```
+
+- **The function borrows an array**, the values of one group in the order of their rows, and is called
+  once for each group, in the order of the keys. It gives an array as long, whose elements go back to
+  those rows, or one value, which each row of the group gets: numbers or `bool`s. An array of another
+  length panics.
+- **Running windows inside groups** are written this way. `groupby(...)["a"].rolling(3)` itself is not
+  built: pandas gives its rows in the order of the groups, told apart by an index.
+- **`s` is an array**, so its `mean` and the other reductions are NumPy's, NaN when one value is NaN,
+  where pandas leaves NaN out: write `s.dropna().mean()`. `s.std()` and `s.var()` name `ddof`, as those
+  of a [column](dataframes.md) do.
+- **A column that may hold `None`** reaches the function as floats with NaN. After a key that may be
+  missing, the function gives floats, so that a row of no group can have NaN.
+- The function handles its own errors: one that can raise is refused.
+- **Cost:** one call and two small arrays for each group, and one copy of the column. A million rows
+  in 1,000 groups take 50 ms and in 100,000 groups 130, where pandas 3.1.2 takes 340 ms and 28 s.
+
+### The best rows of each group
 
 The chosen column holds numbers. For the rows with the largest value of each group, sort and take
 the first rows, or keep the rows by their rank:
@@ -131,17 +245,18 @@ This prints the two best sales of each shop:
 
 ## Cost
 
-For a column of `n` rows, `shift`, `diff`, `pct_change`, `ffill`, `between` and the running
-extremes are one pass. A window's sum, extreme, spread or count takes two to four passes whatever
+For a column of `n` rows, `shift`, `diff`, `pct_change`, `ffill`, `between`, the running extremes
+and `ewm` are one pass. A window's sum, extreme, spread or count takes two to four passes whatever
 its length, and a window's median a search in the sorted window for each row. `rank` sorts the
 column. Inside groups the rows are first put in the order of their groups, on every core, and the
-result is put back.
+result is put back. `transform` by one key, or by several that it numbers first, needs no such
+order: it reduces the groups and then gives each row the value of its group, one pass each.
 
 On a million rows and four cores, in release builds, against pandas 3.1.2: `rank` takes 25 ms and
-pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `interpolate` 2.2 and 23.5, and
-`transform("mean")` 16 and 16. pandas is faster at `shift` (0.8 ms, 1.3 here), at `diff` (1.1 and
-2.2), and at `ffill` and `cumsum` inside groups (9 and 14 ms, 21 and 22 here), where it needs no
-order of the rows.
+pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `ewm(span=20).mean()` 8 and 14,
+`interpolate` 2.2 and 23.5, and `transform("mean")` 4.8 and 18. pandas is faster at `shift` (0.8 ms,
+1.3 here), at `diff` (1.1 and 2.2), and at `ffill` and `cumsum` inside groups (9 and 14 ms, 21 and
+22 here), where it needs no order of the rows.
 
 ## Differences from pandas
 
@@ -151,5 +266,5 @@ order of the rows.
 - `cumsum()` inside groups after an infinity stays that infinity; pandas gives NaN.
 - `median()` and `quantile(q)` that fall on or between infinities can be an infinity where pandas
   gives NaN.
-- `rolling` with `win_type`, `on` or `closed`, `ewm`, `rank(na_option=...)`, `interpolate` by a
-  curve, and `shift` of a column of text are not built.
+- `rolling` with `win_type`, `on` or `closed`, `rank(na_option=...)`, and `interpolate` by a
+  curve are not built.

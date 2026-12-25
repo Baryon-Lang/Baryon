@@ -51,7 +51,7 @@ the calls side by side.
 | `get_mixin_handler` | Not provided | As `MixinRegistryError` |
 | `get_yaml_from_header` | Not provided | As `get_header_from_yaml` |
 | `get_yaml_from_table` | Not provided | As `get_header_from_yaml` |
-| `hstack` | Coming | Roadmap 4.2.6: tables side by side; `merge` joins them on a column meanwhile |
+| `hstack` | Not provided | [`concat([first, second], axis=1)`](dataframe-operations.md#stacking-frames-with-other-columns), pandas's name |
 | `ipydatagrid` | Not provided | As `JSViewer` |
 | `join` | Not provided | [`stars.merge(other, on="name")`](dataframe-operations.md#joining), pandas's name, since a table is a frame |
 | `join_distance` | Coming | Roadmap 4.2.6: joining on values that are near each other |
@@ -60,7 +60,7 @@ the calls side by side.
 | `registry` | Not provided | A piece of AstroPy's own machinery: the list of file formats, which a program cannot add to |
 | `represent_mixins_as_columns` | Not provided | As `MixinRegistryError` |
 | `serialize_method_as` | Not provided | As `MixinRegistryError` |
-| `setdiff` | Coming | Roadmap 4.2.6: the rows of one table that another lacks |
+| `setdiff` | Not provided | [`first.merge(second[["name"]], on="name", how="left_anti")`](dataframe-operations.md#rows-without-a-partner), pandas's name |
 | `table_info` | Not provided | [`Table.info(path)`](astrobaryon-table.md#tableinfo), of a file before it is read |
 | `to_df` | Not provided | As `from_pandas` |
 | `to_pandas` | Not provided | As `from_pandas` |

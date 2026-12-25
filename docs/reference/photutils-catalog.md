@@ -90,12 +90,12 @@ one source. The names are Photutils':
 | Group | Properties |
 | --- | --- |
 | Labels and boxes | `n_labels`, `label`, `labels`, `slices`, `bbox`, `bbox_xmin`, `bbox_xmax`, `bbox_ymin`, `bbox_ymax` |
-| Centroids | `centroid`, `x_centroid`, `y_centroid`, `cutout_centroid`, `centroid_err`, `x_centroid_err`, `y_centroid_err` |
-| Windowed centroids | `centroid_win`, `x_centroid_win`, `y_centroid_win`, `cutout_centroid_win`, `centroid_win_err`, `x_centroid_win_err`, `y_centroid_win_err`, `centroid_win_fallback` |
-| Quadratic centroids | `centroid_quad`, `x_centroid_quad`, `y_centroid_quad`, `cutout_centroid_quad`, `centroid_quad_err`, `x_centroid_quad_err`, `y_centroid_quad_err`, `centroid_quad_fallback` |
+| Centroids | `centroid`, `x_centroid`, `y_centroid`, `cutout_centroid`, `centroid_err`, `x_centroid_err`, `y_centroid_err`, `centroid_err_covariance`, `centroid_err_covariance_xy` |
+| Windowed centroids | `centroid_win`, `x_centroid_win`, `y_centroid_win`, `cutout_centroid_win`, `centroid_win_err`, `x_centroid_win_err`, `y_centroid_win_err`, `centroid_win_err_covariance`, `centroid_win_err_covariance_xy`, `centroid_win_fallback` |
+| Quadratic centroids | `centroid_quad`, `x_centroid_quad`, `y_centroid_quad`, `cutout_centroid_quad`, `centroid_quad_err`, `x_centroid_quad_err`, `y_centroid_quad_err`, `centroid_quad_err_covariance`, `centroid_quad_err_covariance_xy`, `centroid_quad_fallback` |
 | Moments | `moments`, `moments_central` (4 x 4 per source; NaN without one good pixel) |
 | Values | `min_value`, `max_value`, `min_value_index`, `max_value_index` and their `x`, `y` and `cutout_` forms |
-| Fluxes | `segment_flux`, `segment_flux_err`, `kron_flux`, `kron_flux_err` |
+| Fluxes | `segment_flux`, `segment_flux_err`, `segment_flux_area`, `kron_flux`, `kron_flux_err` |
 | Background | `background_sum`, `background_mean`, `background_centroid`, `local_background` |
 | Size | `segment_area`, `area`, `equivalent_radius`, `perimeter` |
 | Shape | `covariance`, `covariance_eigvals`, `covariance_xx`, `covariance_yy`, `covariance_xy`, `semimajor_axis`, `semiminor_axis`, `fwhm`, `orientation`, `eccentricity`, `elongation`, `ellipticity`, `ellipse_cxx`, `ellipse_cxy`, `ellipse_cyy`, `gini` |
@@ -103,16 +103,16 @@ one source. The names are Photutils':
 | Quality | `flags` |
 | Apertures | `kron_aperture`, `local_background_aperture`: [one per source](#the-sources-apertures) |
 | Cutouts | `segment_cutout`, `data_cutout`, `conv_data_cutout`, `error_cutout`, `background_cutout`, `cutout_mask` |
-| Sky, with `wcs=` | `sky_centroid`, `sky_centroid_icrs`, `sky_centroid_win`, `sky_centroid_quad`, `sky_centroid_err`, `sky_centroid_lon_err`, `sky_centroid_lat_err`, `sky_centroid_win_err`, `sky_centroid_win_lon_err`, `sky_centroid_win_lat_err`, `sky_centroid_quad_err`, `sky_centroid_quad_lon_err`, `sky_centroid_quad_lat_err`, `sky_bbox_ll`, `sky_bbox_ul`, `sky_bbox_lr`, `sky_bbox_ur`, `sky_orientation` |
+| Sky, with `wcs=` | `sky_centroid`, `sky_centroid_icrs`, `sky_centroid_win`, `sky_centroid_quad`, `sky_centroid_err`, `sky_centroid_lon_err`, `sky_centroid_lat_err`, `sky_centroid_win_err`, `sky_centroid_win_lon_err`, `sky_centroid_win_lat_err`, `sky_centroid_quad_err`, `sky_centroid_quad_lon_err`, `sky_centroid_quad_lat_err`, `sky_centroid_err_covariance`, `sky_centroid_win_err_covariance`, `sky_centroid_quad_err_covariance` and the `_lon_lat` form of each, `sky_bbox_ll`, `sky_bbox_ul`, `sky_bbox_lr`, `sky_bbox_ur`, `sky_orientation` |
 
 And these methods:
 
 | Method | Gives |
 | --- | --- |
-| `kron_photometry(kron_params)` | Each source's `(flux, flux_err)` in Kron apertures of other parameters |
-| `circular_photometry(radius)` | Each source's `(flux, flux_err)` in a circle of `radius` pixels about its centroid |
+| `kron_photometry(kron_params, *, aperture_mask_method=None)` | Each source's `(flux, flux_err)` in Kron apertures of other parameters |
+| `circular_photometry(radius, *, centroid="isophotal", aperture_mask_method=None)` | Each source's `(flux, flux_err)` in a circle of `radius` pixels about its centroid, or [another one](#photometry-about-another-centroid) |
 | `flux_radius(fraction)` | The radius of the circle about each centroid that holds `fraction` of its Kron flux |
-| `make_kron_apertures(kron_params)`, `make_circular_apertures(radius)` | [The apertures](#the-sources-apertures) those photometries measure in |
+| `make_kron_apertures(kron_params)`, `make_circular_apertures(radius, *, centroid="isophotal")` | [The apertures](#the-sources-apertures) those photometries measure in |
 | `plot_kron_apertures(*, ax, kron_params=None)`, `plot_circular_apertures(radius, ax)` | Draws them on a `byplot` axes |
 | `to_table()` | A `DataFrame[CatalogRow]` of Photutils' default columns, one row per source; [other columns](#choosing-the-tables-columns) go in a `DataFrame` of your own |
 | `decode_flags()` | Each label's flag names |
@@ -134,8 +134,9 @@ How each is measured:
   ellipse, or its window has no positive flux, the source falls back to its isophotal centroid
   and `centroid_win_fallback` is true.
 - **Quadratic centroid.** The peak of the quadratic least-squares fit to the 3 x 3 pixels about
-  the source's brightest pixel. Where the fit has no maximum inside the box the source falls
-  back to its isophotal centroid; where the brightest pixel is on the box's edge, to that pixel.
+  the source's brightest pixel. Where the fit has no maximum inside the box, or that
+  pixel is on the box's edge, the source falls back to its isophotal centroid and its errors, and
+  `centroid_quad_fallback` is true.
 - **Local background.** The sigma-clipped (3 sigma, 20 passes) SExtractor background estimate of
   the annulus, left at 0 where fewer than 10 pixels remain.
 
@@ -254,7 +255,7 @@ source that has none: no finite centroid or shape, or every pixel masked.
 | --- | --- |
 | `kron_aperture` | Each source's Kron ellipse, an [`EllipticalAperture`](photutils-aperture.md#ellipticalaperture-and-ellipticalannulus) |
 | `make_kron_apertures(kron_params)` | The same for other Kron parameters; the catalog keeps its own |
-| `make_circular_apertures(radius)` | A `CircularAperture` about each centroid, of one `radius` or, from an array, of one for each source |
+| `make_circular_apertures(radius)` | A `CircularAperture` about each centroid, the isophotal one or [the one `centroid=` names](#photometry-about-another-centroid), of one `radius` or, from an array, of one for each source |
 | `local_background_aperture` | The `RectangularAnnulus` each local background is measured in; `None` for every source when `local_bkg_width` is 0 |
 
 ```python
@@ -294,6 +295,69 @@ Baryon gives an ellipse with both axes that radius, so every entry has one type:
 Photutils has `r`. Measuring in either gives the same flux to about 12 digits with the default
 `"exact"` method, and the identical one with `"center"` and `"subpixel"`. `kron_flux` does not
 change: the catalog measures it in the circle, as Photutils does.
+
+### Photometry about another centroid
+
+The isophotal centroid, the default, is the mean position of a source's own pixels, so where a
+neighbor takes some of them, the centroid leans away from it. `circular_photometry` and
+`make_circular_apertures` take `centroid="windowed"` for the windowed centroid, which reads the
+light under a Gaussian window instead, or `centroid="quadratic"` for the peak of a paraboloid
+through the brightest pixels, which suits compact sources alone. A source without a finite centroid
+of that kind, or whose centroid fell back (`centroid_win_fallback`, `centroid_quad_fallback`), keeps
+its isophotal one. The Kron aperture and `flux_radius` stay about the isophotal centroid.
+
+`aperture_mask_method=`, for `circular_photometry` and `kron_photometry`, is how that one
+measurement treats the pixels of other sources, whatever the catalog was made with: `"correct"`
+replaces them, `"mask"` leaves them out and `"none"` sums them. The apertures and centroids do not
+change with it, so the `"none"` flux less `kron_flux` is the light that neighbors add:
+
+```python
+from math import exp
+
+from photutils.segmentation import SourceCatalog, deblend_sources, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    # A bright star at (30, 25), and one a tenth as bright at (39.3, 28.6), on an empty sky.
+    image: Array[f64, 2] = Array.zeros((50, 70))
+    for y in range(50):
+        for x in range(70):
+            bright = (float(x) - 30.0) ** 2 + (float(y) - 25.0) ** 2
+            faint = (float(x) - 39.3) ** 2 + (float(y) - 28.6) ** 2
+            image[y, x] = 1000.0 * exp(-bright / 12.5) + 100.0 * exp(-faint / 12.5)
+    segm = detect_sources(image, 5.0, 5)
+    if segm is None:
+        return
+    segm = deblend_sources(image, segm, 5, contrast=0.001)
+    catalog = SourceCatalog(image, segm, error=image * 0.0 + 5.0)
+    print(f"isophotal centroid: ({catalog.x_centroid[1]:.2f}, {catalog.y_centroid[1]:.2f})")
+    print(f"windowed centroid: ({catalog.x_centroid_win[1]:.2f}, {catalog.y_centroid_win[1]:.2f})")
+    for name in ["isophotal", "windowed", "quadratic"]:
+        flux, _ = catalog.circular_photometry(3.0, centroid=name)
+        print(f"{name}: flux {flux[1]:.1f}")
+    everything, _ = catalog.kron_photometry(catalog.kron_params, aperture_mask_method="none")
+    for k in range(len(catalog)):
+        print(f"star {catalog.label[k]}: {everything[k] - catalog.kron_flux[k]:.1f} of others")
+    brightness = catalog.segment_flux / catalog.segment_flux_area
+    print(f"mean brightness {brightness[0]:.2f} and {brightness[1]:.2f} per pixel")
+```
+
+It prints, as Photutils 3.2.0 does:
+
+```text
+isophotal centroid: (39.71, 28.79)
+windowed centroid: (39.15, 28.61)
+isophotal: flux 2004.4
+windowed: flux 2049.6
+quadratic: flux 2050.3
+star 1: 638.0 of others
+star 2: 2898.9 of others
+mean brightness 188.39 and 36.65 per pixel
+```
+
+The faint star is at (39.3, 28.6): the bright one pushes its isophotal centroid 0.45 pixels away,
+and its windowed centroid 0.15 pixels the other way. Its Kron ellipse reaches far into the bright
+star. `segment_flux_area` counts the pixels that `segment_flux` sums, for the mean brightness.
 
 ### Sky properties
 
@@ -554,6 +618,8 @@ up to 16 passes over a Gaussian window per source.
 | `SourceCatalog(..., wcs=w)` | The same, with an `astrobaryon.wcs.WCS` | None |
 | `catalog.sky_centroid`, `sky_bbox_*` and the other sky positions | One `SkyCoord` of every source, or None without `wcs` | Within 1e-11 degrees |
 | `catalog.sky_centroid_err` and the other sky errors | Arrays of arcseconds, or None without `wcs` | Plain numbers, no `Quantity` units; within 1e-8 of themselves |
+| `catalog.centroid_err_covariance`, its `_xy` form and the windowed, quadratic and sky ones | One 2 by 2 matrix, or number, per source | Plain numbers: square pixels, and square arcseconds on the sky; None on the sky without `wcs` |
+| `catalog.circular_photometry(5, centroid="windowed")` | `circular_photometry(5.0, centroid="windowed")` | `"adaptive"` raises `ValueError`: adaptive moments are not built |
 | `catalog.sky_orientation` | The same, a `Quantity` in `deg`, or None without `wcs` | Within 1e-6 degrees |
 | `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`, which is None without `wcs`; `w.pixel_to_world` of the centroid columns gives one `SkyCoord` of many, which [a frame can hold](astrobaryon-table.md#columns-of-positions); None is NaN |
 | `catalog.to_table(columns=["label", "kron_flux"])` | `DataFrame({"label": catalog.label, "kron_flux": catalog.kron_flux})` | [The columns are named with their values](#choosing-the-tables-columns), units and names as you like |
@@ -592,6 +658,12 @@ The sources' apertures are checked in 24 more catalogs, with masks, detection ca
 Kron parameters: every position, size and angle has Photutils' bits, and so do the flux, error and
 area of each Kron aperture with every method, 52 of the 181 measured in Photutils as the ellipse of
 equal axes that stands for its circle.
+
+The same 24 catalogs, with errors, check `segment_flux_area`, the covariances of the centroids'
+errors and 2,704 circular and Kron fluxes about each kind of centroid with each mask method, as
+`choices.py` recorded them with Photutils 3.2.0: all have its bits, but for what comes from a
+quadratic centroid, within 1e-13. The covariances on the sky are checked through 20 coordinate
+systems, within 1e-8 of the product of the two errors.
 
 `crates/driver/tests/build/photutils_indexing.rs` indexes a catalog, and the other lists of sources,
 at a place, a slice, a list, an array and a mask: every number has the ten digits that

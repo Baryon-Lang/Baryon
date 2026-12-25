@@ -1,0 +1,12 @@
+a link
+a link
+a link
+['kept.txt']
+['kept.txt']
+True
+new kept
+is a named pipe: 'pipe'
+is a named pipe: 'pipe'
+['inner', 'one.txt'] ['one.txt']
+['inner', 'one.txt', 'two.tmp'] ['three.tmp']
+['inner', 'one.txt'] ['one.txt']

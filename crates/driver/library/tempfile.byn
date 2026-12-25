@@ -1,0 +1,92 @@
+"""The `tempfile` module: folders for files that are needed for a while (roadmap 1.7.157), with
+Python's names.
+
+`mkdtemp` makes a new folder that no other user can enter, under a name that nobody can guess and
+that no other program has. Whoever makes it removes it, with `shutil.rmtree`.
+"""
+
+import os
+from os import ErrorKind
+from os.path import abspath, join
+from pathlib import Path
+from random_seed import fresh
+
+# What starts a name when the program does not say.
+_PREFIX: Final[str] = "tmp"
+# The characters of a name's random part, and how many it has: 37 to the power of 8 names.
+_CHARACTERS: Final[str] = "abcdefghijklmnopqrstuvwxyz0123456789_"
+_LENGTH: Final[int] = 8
+# How many names to try, each taken already, before giving up.
+_TRIES: Final[int] = 10_000
+# What makes `os._copy` make a folder for its owner alone, and copy nothing.
+_PRIVATE_FOLDER: Final[int] = 32
+
+
+def _random_name() -> str:
+    """Eight characters from the operating system's random bits, 16 of them for each."""
+    words = fresh()
+    name = ""
+    for i in range(_LENGTH):
+        bits = int(words[i // 2 % len(words)]) >> 16 * (i % 2) & 0xffff
+        place = bits % len(_CHARACTERS)
+        name += _CHARACTERS[place : place + 1]
+    return name
+
+
+def _made(folder: str, prefix: str, suffix: str) -> Raises[str, OSError]:
+    """A new folder inside `folder`, for its owner alone. Making it fails when the name is taken, by
+    a link too, so what another program put there is never used."""
+    for _ in range(_TRIES):
+        path = join(folder, prefix + _random_name() + suffix)
+        try:
+            os._copy("", path, _PRIVATE_FOLDER)
+            return path
+        except OSError as error:
+            if error.kind != ErrorKind.FILE_EXISTS:
+                raise error
+    message = "No usable temporary directory name found"
+    raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, folder.copy())
+
+
+def gettempprefix() -> str:
+    """What the names of temporary folders start with: `"tmp"`."""
+    return _PREFIX.copy()
+
+
+def gettempdir() -> Raises[str, OSError]:
+    """The folder for temporary files: the first of what the environment variables `TMPDIR`, `TEMP`
+    and `TMP` name, `/tmp`, `/var/tmp`, `/usr/tmp` and the folder the program runs in, in which a
+    folder can be made. Each call makes one there to see, and removes it. Raises `OSError` when
+    there is none."""
+    folders = [os.getenv(name, "") for name in ["TMPDIR", "TEMP", "TMP"]]
+    folders = [folder.copy() for folder in folders if folder != ""]
+    folders.extend(["/tmp", "/var/tmp", "/usr/tmp", os.getcwd()])
+    for folder in folders:
+        try:
+            path = abspath(folder)
+            os.rmdir(_made(path, _PREFIX, ""))
+            return path
+        except OSError:
+            continue
+    message = f"No usable temporary directory found in {folders}"
+    raise OSError(ErrorKind.FILE_NOT_FOUND, i32(0), message, "")
+
+
+def mkdtemp(
+    suffix: str | None = None, prefix: str | None = None, dir: str | None = None
+) -> Raises[str, OSError]:
+    """Makes a new, empty folder and gives its path: in `dir`, or in `gettempdir()`, with a name of
+    `prefix`, `"tmp"` when left out, eight random characters and `suffix`. Its owner alone may read
+    it, write to it and enter it. Nothing removes it but the program: `shutil.rmtree(path)`."""
+    start = _PREFIX if prefix is None else prefix.copy()
+    end = "" if suffix is None else suffix.copy()
+    if dir is None:
+        return _made(gettempdir(), start, end)
+    return _made(abspath(dir), start, end)
+
+
+def mkdtemp(
+    suffix: str | None = None, prefix: str | None = None, *, dir: Path
+) -> Raises[str, OSError]:
+    """The same for a `Path`."""
+    return mkdtemp(suffix, prefix, str(dir))

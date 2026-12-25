@@ -1,0 +1,156 @@
+//! The example photo editor (`docs/examples/photo_editor.byn`, roadmap 4.6.10.2 and 4.6.10.5), used
+//! by mouse and keyboard on a screen of the test's own, as `window.rs` makes one.
+
+use super::gui::{BACKGROUND, wait_for};
+use super::window::{Screen, build};
+use std::io;
+use std::process::Command;
+use std::time::Duration;
+
+/// The example's source.
+const EDITOR: &str = include_str!("../../../../docs/examples/photo_editor.byn");
+
+/// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
+/// example editor goes on, draws no line to a corner, and holds no brush that no button holds.
+#[test]
+fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
+    let (directory, program) = build("gui-interrupted", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // Tab to the slider and change it, change the window's size, and give the keyboard away.
+    screen
+        .act("mousemove 500 400 mousedown 1 key Tab key Tab key Tab key Tab key Tab key Right")?;
+    screen.act("search --name Baryon windowsize 1100 718")?;
+    // A program that is stopped gets all of it at once, as a slow one does.
+    let identifier = running.id().to_string();
+    let signal = |name: &str| Command::new("kill").args([name, &identifier]).status();
+    signal("-STOP")?;
+    screen.act("windowfocus 1 sleep 0.2 mousemove 600 400 sleep 0.2 mouseup 1")?;
+    signal("-CONT")?;
+    screen.act("search --name Baryon windowfocus --sync")?;
+    let places = [(500, 400), (600, 400), (400, 250)];
+    let stroke = [255, 208, 96];
+    let sky = |colors: [[u8; 3]; 3]| colors[1] != stroke && colors[2] != stroke;
+    // A dot that shows has everything before it behind it.
+    screen.act("mousemove 620 250 click 1")?;
+    wait_for(&screen, [(620, 250)], [stroke])?;
+    let interrupted = screen.colors(places)?;
+    // Escape leaves the dialog, after the button came up in it.
+    screen.act("mousemove 500 450 mousedown 1 key ctrl+s mouseup 1 key Escape")?;
+    screen.act("mousemove 600 450 mousemove 600 400 mousemove 620 300 click 1")?;
+    // Escape and the click may come in one turn, which shows the dialog once more, dot and all, so
+    // the stroke that lay behind the dialog must show too.
+    wait_for(&screen, [(620, 300), places[0]], [stroke; 2])?;
+    let after = screen.colors(places)?;
+    // The same with the picture saved and opened again.
+    screen.act("key ctrl+s key Return")?;
+    screen.act("mousemove 500 400 mousedown 1 key ctrl+o mouseup 1 type picture.png")?;
+    screen.act("key Return mousemove 520 400 sleep 0.5")?;
+    let ended = running.try_wait()?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(ended, None);
+    assert_eq!((interrupted[0], after[0]), (stroke, stroke));
+    assert!(sky(interrupted), "{interrupted:?}");
+    assert!(sky(after), "{after:?}");
+    Ok(())
+}
+
+/// The example editor paints, takes a stroke back, saves under a name typed in its dialog, and
+/// opens the file again.
+#[test]
+fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
+    let (directory, program) = build("gui-photo-editor", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .env("LC_ALL", "C.UTF-8")
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    screen.act("mousemove 400 300 mousedown 1 mousemove 500 300 mouseup 1")?;
+    screen.act("mousemove 400 350 mousedown 1 mousemove 500 350 mouseup 1 key ctrl+z")?;
+    screen.act("key ctrl+s key Home key 7 key Return")?;
+    let saved = directory.join("7picture.png");
+    let mut waits = 0;
+    while !saved.exists() && waits < 500 {
+        std::thread::sleep(Duration::from_millis(20));
+        waits += 1;
+    }
+    // Open it: the first stroke is part of the picture now, so there is no stroke to take back.
+    screen.act("key ctrl+o type 7picture.png")?;
+    screen.act("key Return key ctrl+z")?;
+    screen.act("mousemove 400 400 mousedown 1 mousemove 500 400 mouseup 1")?;
+    let places = [(450, 400), (450, 300), (450, 350)];
+    let expected = [[255, 208, 96], [255, 208, 96], [17, 27, 72]];
+    let colors = wait_for(&screen, places, expected)?;
+    running.kill()?;
+    running.wait()?;
+    assert!(saved.exists());
+    assert_eq!(colors, expected);
+    Ok(())
+}
+
+/// The example editor makes a stroke again that was taken back, takes a layer out and puts it in
+/// again, swaps two layers, and finds both of them in the file it saved.
+#[test]
+fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
+    let (directory, program) = build("gui-photo-layers", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .env("LC_ALL", "C.UTF-8")
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let place = [(450, 300)];
+    let stroke = [[255, 208, 96]];
+    let sky = [[15, 24, 65]];
+    let steps = [
+        (
+            "mousemove 400 300 mousedown 1 mousemove 500 300 mouseup 1",
+            stroke,
+        ),
+        ("key ctrl+z", sky),
+        ("key ctrl+y", stroke),
+        // Delete, and then the stroke's layer below the sky's.
+        ("mousemove 105 224 click 1", sky),
+        ("key ctrl+z", stroke),
+        ("mousemove 250 224 click 1", sky),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        assert_eq!(wait_for(&screen, place, expected)?, expected, "{action}");
+    }
+    screen.act("key ctrl+s key BackSpace key BackSpace key BackSpace type xcf")?;
+    screen.act("key Return")?;
+    let saved = directory.join("picture.xcf");
+    let mut waits = 0;
+    while !saved.exists() && waits < 500 {
+        std::thread::sleep(Duration::from_millis(20));
+        waits += 1;
+    }
+    // In the opened file the sky lies on top and is chosen, and there is nothing to take back.
+    screen.act("key ctrl+o type picture.xcf")?;
+    screen.act("key Return key ctrl+z")?;
+    screen.act("mousemove 250 224 click 1")?;
+    let opened = wait_for(&screen, place, stroke)?;
+    running.kill()?;
+    running.wait()?;
+    assert!(saved.exists());
+    assert_eq!(opened, stroke);
+    Ok(())
+}

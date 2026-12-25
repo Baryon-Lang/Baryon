@@ -4,7 +4,7 @@ cannot import this file.
 """
 
 from linalg_common import LinAlgError, epsilon
-from linalg_qr import qr
+from linalg_solution import above, solution
 from linalg_svd import svd, svdvals
 
 
@@ -20,9 +20,9 @@ def lstsq(
     and the machine epsilon alone for `rcond=-1`, as older programs write; the others are taken
     as 0.
 
-    `qr` of a matrix with more rows than columns, then `svd` of its triangle: about 2mn² + 30n³
-    multiply-adds for m rows and n columns. Panics when `b` has not one value for each row of `a`;
-    raises `LinAlgError` as `svd` does.
+    By singular values, as LAPACK's `gelsd`, but no singular vector is worked out: about 2mn² + 5n³
+    multiply-adds for m rows and n columns, on every core when there are many more rows.
+    Panics when `b` has not one value for each row of `a`; raises `LinAlgError` as `svd` does.
     """
     assert len(b) == a.shape[0], "Incompatible dimensions"
     x, residuals, rank, s = lstsq(a, b[:, None], rcond)
@@ -36,19 +36,8 @@ def lstsq(
     m = a.shape[0]
     n = a.shape[1]
     assert b.shape[0] == m, "Incompatible dimensions"
-    # The part of `b` that `a` can reach, and the matrix that is left to solve with.
-    reached = b.copy()
-    square = a.copy()
-    if m > n:
-        q, square = qr(a)
-        reached = q.T @ b
-    u, s, vh = svd(square, full_matrices=False)
-    rank = _above(s, epsilon(1.0) if rcond is not None and rcond < 0.0 else _share(a, rcond))
-    parts = u.T @ reached
-    for i in range(len(s)):
-        for j in range(b.shape[1]):
-            parts[i, j] = parts[i, j] / s[i] if i < rank else 0.0
-    x = vh.T @ parts
+    share = epsilon(1.0) if rcond is not None and rcond < 0.0 else _share(a, rcond)
+    x, s, rank = solution(a, b, share)
     if rank < n or m <= n:
         return x, Array.zeros(0), rank, s
     residuals = ((b - a @ x) ** 2).sum(axis=0)
@@ -61,10 +50,12 @@ def pinv(a: Array[f64, 2], rtol: f64 | None = None) -> Raises[Array[f64, 2], Lin
     below `rtol` times the largest count as 0, by default as in `lstsq`.
 
     To solve for one `b`, call `lstsq`: it does less and rounds less. Costs an `svd`; raises
-    `LinAlgError` as that does.
+    `LinAlgError` as that does. Panics for a negative `rtol`.
     """
+    share = _share(a, rtol)
+    assert not share < 0.0, "atol and rtol values must be positive."
     u, s, vh = svd(a, full_matrices=False)
-    rank = _above(s, _share(a, rtol))
+    rank = above(s, share)
     for i in range(len(s)):
         for j in range(vh.shape[1]):
             vh[i, j] = vh[i, j] / s[i] if i < rank else 0.0
@@ -76,19 +67,10 @@ def matrix_rank(a: Array[f64, 2], rtol: f64 | None = None) -> Raises[int, LinAlg
     singular values above `rtol` times the largest, by default as in `lstsq`. Raises `LinAlgError`
     as `svdvals` does."""
     s = svdvals(a)
-    return _above(s, _share(a, rtol))
+    return above(s, _share(a, rtol))
 
 
 def _share(a: Array[f64, 2], rtol: f64 | None) -> f64:
     """`rtol`, or when it is not given the machine epsilon times the longer side of `a`: the size,
     beside the largest singular value, that rounding alone can give one that is 0."""
     return epsilon(1.0) * f64(max(a.shape[0], a.shape[1])) if rtol is None else rtol
-
-
-def _above(s: Array[f64, 1], share: f64) -> int:
-    """How many of the singular values `s`, which fall, are above `share` times the first."""
-    count = 0
-    for value in s:
-        if value > share * s[0]:
-            count += 1
-    return count

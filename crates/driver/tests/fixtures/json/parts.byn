@@ -1,0 +1,47 @@
+import json
+import sky
+from json import Record, Value, loads
+
+
+class Path(Struct, Record):
+    points: list[sky.Point]
+    label: Value
+
+
+def main() -> Raises[None, ValueError]:
+    path = loads('{"label": [1], "points": [{"x": 1}, {"y": 2, "x": 3}]}', Path)
+    print(path.points[1].x, path.label, json.dumps(path))
+    wrong = json.loads("[1]")
+    for name in ["a"]:
+        try:
+            print(wrong[name])
+        except ValueError as error:
+            print(error)
+    for index in [3, -2]:
+        try:
+            print(wrong[index])
+        except ValueError as error:
+            print(error)
+    try:
+        print(json.loads('{"a": 1}')["b"])
+    except ValueError as error:
+        print(error)
+    try:
+        print(float(wrong))
+    except ValueError as error:
+        print(error)
+    try:
+        for part in json.loads('{"a": 1}'):
+            print(part)
+    except ValueError as error:
+        print(error)
+    print(json.loads("null").is_null(), wrong.is_null(), wrong.kind, wrong[0].kind)
+    deep = "[" * 1001 + "]" * 1001
+    try:
+        print(json.loads(deep))
+    except ValueError as error:
+        print(error)
+    try:
+        print(json.loads("9223372036854775808"))
+    except ValueError as error:
+        print(error)
