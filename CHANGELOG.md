@@ -91,6 +91,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **`urllib.parse`** (roadmap 1.7.162): `quote`, `unquote`, `urlencode`, `parse_qs` and more, text
+  written into a web address and read out of one, with Python's names and answers
+  ([Python's everyday modules](docs/reference/python-modules.md#urllibparse)).
 - **`shutil.copytree(..., ignore=...)` and `shutil.rmtree(path, ignore_errors=True)`**, as in
   Python: leave files out of a copy, and remove a folder that may not be there
   ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.9.2245).

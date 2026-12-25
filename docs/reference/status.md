@@ -111,6 +111,7 @@ checks what it prints.
 | [`glob` and `fnmatch`](python-modules.md#glob-and-fnmatch): `glob`, `iglob`, `escape`, `fnmatch`, `fnmatchcase` and `filter` | `root_dir=`, `translate` |
 | [Whole numbers in `math`](array-functions.md#whole-numbers): `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod` | Results past 64 bits |
 | [`heapq`](python-modules.md#heapq): `heappush`, `heappop`, `heapify`, `heappushpop`, `heapreplace`, `nsmallest` and `nlargest`; [`bisect`](python-modules.md#bisect): `bisect`, `bisect_left`, `bisect_right`, `insort`, `insort_left` and `insort_right` | `heapq.merge` |
+| [`urllib.parse`](python-modules.md#urllibparse): `quote`, `quote_plus`, `unquote`, `unquote_plus`, `urlencode`, `parse_qsl` and `parse_qs` | `urlsplit`, `urlparse`, `urljoin`, `doseq=`; `urllib.request` |
 | [`io`](python-modules.md#io), roadmap 4.8.61: `BytesIO` with `read`, `write`, `getvalue`, `seek`, `tell` and `truncate`; `Image.open`, `Image.open_all` and `image.save` take one | `getbuffer`, `readline`, `StringIO` |
 
 Integer overflow ([decision 0030](../decisions/0030-integer-overflow.md)): a debug build panics

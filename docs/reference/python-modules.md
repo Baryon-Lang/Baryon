@@ -396,3 +396,35 @@ costs a copy of the bytes, and now and then one of the whole file as it grows, a
 each byte in all.
 
 `getbuffer`, `readline` and `StringIO` are not here yet.
+
+## `urllib.parse`
+
+Text written into a web address and read out of one (roadmap 1.7.162), such as the question that an
+archive of telescope data is asked:
+
+```python
+from urllib.parse import parse_qs, quote, unquote, urlencode
+
+
+def main() -> Raises[None, ValueError]:
+    cone = urlencode({"RA": 10.6847, "DEC": 41.2688, "SR": 0.1})
+    print(f"https://archive.example.org/cone?{cone}")
+    print(quote("maps/M 31.fits"), unquote("M%2031"))     # maps/M%2031.fits M 31
+    print(parse_qs("name=M+31&band=g&band=r"))    # {'name': ['M 31'], 'band': ['g', 'r']}
+```
+
+The first line it prints is `https://archive.example.org/cone?RA=10.6847&DEC=41.2688&SR=0.1`.
+
+| Function | What it gives |
+| --- | --- |
+| `quote(string, safe="/")` | `string` with `%` and two digits for each byte that an address cannot hold as it is: all but the letters and digits of ASCII, `_.-~` and the characters of `safe` |
+| `unquote(string)` | The text again. Bytes that are no UTF-8 become `�`, as in Python |
+| `quote_plus(string, safe="")`, `unquote_plus(string)` | The same with a `+` for a space, as forms send their fields |
+| `urlencode(query, *, safe="")` | The query of an address, `name=value&...`, from a dict of `str`, `int` or `float` values, or from a list of pairs of texts |
+| `parse_qsl(qs, keep_blank_values=False, strict_parsing=False, *, separator="&")` | The names and values of a query, as a list of pairs |
+| `parse_qs(qs, ...)` | The same as a dict with a list of values for each name |
+
+With `strict_parsing=True`, a field without `=` raises `ValueError`. `urlencode`'s `doseq=`,
+`quote_from_bytes` and the functions that take an address apart, `urlparse`, `urlsplit` and
+`urljoin`, are not here yet. Nor is `urllib.request`: to fetch an address, run `curl` with
+[`subprocess.run`](subprocess.md).

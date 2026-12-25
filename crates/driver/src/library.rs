@@ -911,6 +911,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "tiff_write",
     "tight_layout",
     "transforms",
+    "urllib.parse",
     "warnings",
     "window",
     "xbm_files",

@@ -75,7 +75,7 @@ import:
 | `h5by`, `netCDF4` | [The HDF5 library](../../THIRD-PARTY-NOTICES.md#the-hdf5-library), [h5py](../../THIRD-PARTY-NOTICES.md#h5py), [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [miniz](../../THIRD-PARTY-NOTICES.md#miniz) |
 | `zlib`, `gzip`, `bz2`, `lzma`, `compression.zstd` | [zlib](../../THIRD-PARTY-NOTICES.md#zlib), [miniz](../../THIRD-PARTY-NOTICES.md#miniz), [Zstandard](../../THIRD-PARTY-NOTICES.md#zstandard), [bzip2](../../THIRD-PARTY-NOTICES.md#bzip2) and [XZ Utils](../../THIRD-PARTY-NOTICES.md#xz-utils) |
 | `xml.etree.ElementTree` | [Expat](../../THIRD-PARTY-NOTICES.md#expat) |
-| `math`, complex numbers, `argparse`, `base64`, `datetime`, `statistics` or `textwrap` | [Python's standard library](../../THIRD-PARTY-NOTICES.md#pythons-standard-library) |
+| `math`, complex numbers, `argparse`, `base64`, `datetime`, `statistics`, `textwrap` or `urllib.parse` | [Python's standard library](../../THIRD-PARTY-NOTICES.md#pythons-standard-library) |
 | `re` | [Python's regular expression parser](../../THIRD-PARTY-NOTICES.md#pythons-regular-expression-parser), whose notice is Secret Labs' and whose license is CNRI's |
 | `optimize` | [MINPACK](../../THIRD-PARTY-NOTICES.md#minpack), [LAPACK](../../THIRD-PARTY-NOTICES.md#lapack) and SciPy |
 | `interpolate`, `integrate`, `ndimage`, `spatial`, `signal`, `stats` | SciPy, whose text is under [FITPACK](../../THIRD-PARTY-NOTICES.md#scipys-fitpack-in-c); for `interpolate` and `integrate`, [LAPACK](../../THIRD-PARTY-NOTICES.md#lapack) too; for `integrate`, [QUADPACK](../../THIRD-PARTY-NOTICES.md#quadpack) and [ODEPACK](../../THIRD-PARTY-NOTICES.md#odepacks-lsoda-by-way-of-scipy) too |

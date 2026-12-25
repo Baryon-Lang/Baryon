@@ -53,6 +53,7 @@ arrays of bytes. The parser of regular expressions comes from Python too, under 
 | `crates/driver/library/random_mersenne.byn` | `Random`: how `random.py` makes whole numbers, picks, samples and each distribution of the bits |
 | `crates/driver/library/statistics.byn` | The steps of `quantiles`, `median_grouped`, `correlation` and `linear_regression`, from `statistics.py` |
 | `crates/driver/library/textwrap.byn` | How `textwrap.py` fills lines, breaks long words, ends the last line and finds the common margin |
+| `crates/driver/library/urllib.parse.byn` | How `parse_qsl` and `quote` of `urllib/parse.py` treat blank fields and characters, and the message for a bad field |
 | [`crates/driver/library/ticker.byn`](crates/driver/library/ticker.byn) | `_divmod`, from `_float_div_mod` of `Objects/floatobject.c` |
 | [`crates/runtime/src/complex.rs`](crates/runtime/src/complex.rs) | The power of complex numbers, from `Objects/complexobject.c` |
 | [`crates/llvm_backend/src/complex.rs`](crates/llvm_backend/src/complex.rs) | The product and quotient of complex numbers, from `Objects/complexobject.c` |
