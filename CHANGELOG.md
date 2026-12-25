@@ -13,6 +13,11 @@ each may carry new features as well as fixes.
   `to_header(key=)`, axis names and titles (`CNAMEi`, `WCSNAME`), `add_stokes_axis_to_wcs`, and what
   each axis is, `w.world_axis_physical_types` and its kin and `wcs_info_str(w)` ([other
   systems](docs/reference/astrobaryon-wcs.md#the-other-systems-of-a-header), roadmap 4.2.18.66).
+- A `WCS` gives array indices, `row, column = w.world_to_array_index(star)`, says what its axes
+  are, `is_celestial`, `has_spectral` and their kin, and drops, swaps and sorts them: `dropaxis`,
+  `swapaxes`, `reorient_celestial_first` ([World coordinate
+  systems](docs/reference/astrobaryon-wcs.md#array-indices-and-the-order-of-the-axes), roadmap
+  4.2.18.70).
 
 ## 1.0.0: programs that keep building
 

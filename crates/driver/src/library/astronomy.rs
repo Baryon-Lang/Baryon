@@ -211,6 +211,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_wcs_dates",
     "astrobaryon_wcs_fit",
     "astrobaryon_wcs_header",
+    "astrobaryon_wcs_index",
     "astrobaryon_wcs_made",
     "astrobaryon_wcs_info",
     "astrobaryon_wcs_letters",
