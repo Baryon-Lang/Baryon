@@ -158,8 +158,8 @@ from its file: False True 0 255 0 0 True
 a group: True True 255 255 0 0 True
 ";
 
-/// A layer is scaled, turned, slanted and mirrored, whole or as far as it is selected, with its mask,
-/// tried again and again in one step, and taken back.
+/// A layer is scaled, turned, slanted and mirrored, whole or as far as it is selected, with its
+/// mask, tried again and again in one step, and taken back.
 #[test]
 fn an_editor_scales_and_turns_a_layer() -> io::Result<()> {
     let found = printed(

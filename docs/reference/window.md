@@ -133,16 +133,16 @@ two `pasted_` calls, so call them when the person asks to paste, not in every tu
 
 What is pasted comes from another program, and may be anything. So:
 
-- Text is checked to be UTF-8, and `Image.open` checks a picture. Its `max_pixels` keeps a small file
-  that claims a huge picture from filling the memory.
+- Text is checked to be UTF-8, and `Image.open` checks a picture. Its `max_pixels` keeps a small
+  file that claims a huge picture from filling the memory.
 - More than 256 MB raises `WindowError`.
 - On Linux the program that copied has to answer. If all of it has not come within a second, as when
   that program is busy or still makes the picture, `WindowError` says so, and the person can try
   again.
 
 On Linux a program keeps what it copied and gives it to others while it waits in `events`. It is gone
-when the window closes, unless the desktop runs a clipboard manager. A Mac keeps it after the program
-ends.
+when the window closes, unless the desktop runs a clipboard manager. A Mac keeps it after the
+program ends.
 
 40 MB go from one program to another in about 0.1 seconds.
 
