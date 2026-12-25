@@ -1,0 +1,158 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.69): the system of a part of an image,
+for `WCS.slice` and `w[10:50, 20:80]`. Internal to `astrobaryon.wcs`.
+
+A slice that starts at a later pixel moves the reference pixel back by that many. One with a step
+makes one pixel of every few, so along that axis the matrix grows by the step, and so do the
+distances the SIP polynomials and the lookup tables are given in.
+
+The rules and the messages follow `WCS.slice`, `_scale_pixel_axis` and `_scale_sip_coefficients` of
+AstroPy 8.0.3's `astropy/wcs/wcs.py` and `simplify_basic_index` of `astropy/utils/shapes.py`,
+copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_wcs_prm import Wcsprm, copied
+from astrobaryon_wcs_sip import Sip
+from astrobaryon_wcs_tables import Lookup, Tables
+
+
+class Cut(Struct, Copy):
+    """What a slice takes along one axis: every `step`th pixel from `start` on."""
+
+    start: int  # the first pixel taken, counted from 0
+    step: int  # how many pixels one new pixel stands for
+    size: int  # how many are taken, 0 when the axis's size is not known
+
+
+def cuts(view: list[slice], sizes: list[int], numpy_order: bool) -> Raises[list[Cut], ValueError]:
+    """What the slices `view` take along each axis of an image of `sizes`, in the order of the
+    FITS axes; `view` is in the opposite order, an array's, with `numpy_order`. An axis without a
+    slice is taken whole. Raises `ValueError` for more slices than axes, for a step below 1, and
+    for a start counted from the end of an axis whose size is not known."""
+    if len(view) > len(sizes):
+        raise ValueError(
+            f"The dimensionality of the basic index can not be greater than the dimensionality "
+            f"({len(sizes)}) of the data."
+        )
+    made: list[Cut] = []
+    for axis in range(len(sizes)):
+        k = len(sizes) - 1 - axis if numpy_order else axis
+        made.append(_cut_of(view[k], k, sizes[axis]) if k < len(view) else Cut(0, 1, sizes[axis]))
+    return made
+
+
+def _cut_of(part: slice, k: int, size: int) -> Raises[Cut, ValueError]:
+    """What `part`, the `k`th slice, takes of an axis of `size` pixels, 0 when not known."""
+    step = part.step
+    every = 1 if step is None else step
+    if every == 0:
+        raise ValueError("slice step cannot be zero")
+    if every < 0:
+        raise ValueError("Reversing an axis is not implemented.")
+    start = part.start
+    first = 0 if start is None else start
+    if size == 0:
+        if first < 0:
+            raise ValueError(
+                f"Cannot use a negative slice start for dimension {k} since its size is not known"
+            )
+        return Cut(first, every, 0)
+    stop = part.stop
+    first = _place(first, size)
+    end = size if stop is None else _place(stop, size)
+    return Cut(first, every, max(end - first + every - 1, 0) // every)
+
+
+def _place(bound: int, size: int) -> int:
+    """The place among `size` that the bound `bound` of a slice stands for: counted from the end
+    when negative, and an end itself when past it, as Python's `slice.indices` gives it."""
+    return max(bound + size, 0) if bound < 0 else min(bound, size)
+
+
+def cut_keywords(prm: Wcsprm, taken: list[Cut]) -> Wcsprm:
+    """The keywords of the part `taken` of the image `prm` is of."""
+    made = copied(prm)
+    has_cd = prm.has_cd()
+    for axis in range(len(taken)):
+        cut = taken[axis]
+        made.crpix[axis] = _moved(prm.crpix[axis], cut)
+        if cut.step != 1:
+            step = float(cut.step)
+            if has_cd:
+                made.cd[:, axis] *= step
+            elif _joined(made, axis):
+                made.pc[:, axis] *= step
+            else:
+                made.cdelt[axis] *= step
+    return made
+
+
+def _moved(pixel: f64, cut: Cut) -> f64:
+    """Where the image's 1-based `pixel` is in the part, 1-based too. A new pixel's middle is the
+    middle of those it stands for."""
+    if cut.step == 1:
+        return pixel - float(cut.start)
+    step = float(cut.step)
+    return (pixel - float(cut.start) - 1.0) / step + 0.5 + 1.0 / step / 2.0
+
+
+def _joined(prm: Wcsprm, axis: int) -> bool:
+    """Whether `PC` joins the axis `axis` to another, so that `CDELT`, which scales a world axis,
+    cannot carry a pixel axis's step."""
+    for other in range(prm.naxis):
+        if other != axis and (prm.pc[axis, other] != 0.0 or prm.pc[other, axis] != 0.0):
+            return True
+    return False
+
+
+def cut_sip(sip: Sip | None, taken: list[Cut]) -> Raises[Sip | None, ValueError]:
+    """The SIP distortion `sip` in the pixels of the part `taken`, or None."""
+    if sip is None:
+        return None
+    crpix = Array([_moved(sip.crpix[0], taken[0]), _moved(sip.crpix[1], taken[1])])
+    across = float(taken[0].step)
+    up = float(taken[1].step)
+    return Sip(
+        _scaled(sip.a, across, up, across), _scaled(sip.b, across, up, up),
+        _scaled(sip.ap, across, up, across), _scaled(sip.bp, across, up, up), crpix,
+    )
+
+
+def _scaled(terms: Array[f64, 2] | None, across: f64, up: f64, own: f64) -> Array[f64, 2] | None:
+    """The polynomial `terms` of pixels `across` by `up` times as large, giving distances along the
+    axis whose pixels are `own` times as large: f(across u, up v) / own."""
+    if terms is None:
+        return None
+    made = terms.copy()
+    if across == 1.0 and up == 1.0:
+        return made
+    for p in range(terms.shape[0]):
+        for q in range(terms.shape[1]):
+            made[p, q] = terms[p, q] * across ** p * up ** q / own
+    return made
+
+
+def cut_tables(tables: Tables | None, taken: list[Cut]) -> Tables | None:
+    """The lookup tables `tables` in the pixels of the part `taken`, or None."""
+    if tables is None:
+        return None
+    return Tables(
+        detector_x=_cut_table(tables.detector_x, taken, 0),
+        detector_y=_cut_table(tables.detector_y, taken, 1),
+        optics_x=_cut_table(tables.optics_x, taken, 0),
+        optics_y=_cut_table(tables.optics_y, taken, 1),
+    )
+
+
+def _cut_table(table: Lookup | None, taken: list[Cut], axis: int) -> Lookup | None:
+    """The table `table` of shifts along the axis `axis` in the pixels of the part `taken`."""
+    if table is None:
+        return None
+    made = table.copy()
+    made.crval = (_moved(table.crval[0], taken[0]), _moved(table.crval[1], taken[1]))
+    made.cdelt = (
+        table.cdelt[0] / float(taken[0].step), table.cdelt[1] / float(taken[1].step)
+    )
+    if taken[axis].step != 1:
+        made.shifts /= f32(taken[axis].step)
+    return made
