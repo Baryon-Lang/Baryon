@@ -96,6 +96,17 @@ impl<'db> Builder<'db> {
         })
     }
 
+    /// Every pair of a row of a frame of `counts[0]` rows and one of `counts[1]` rows, for
+    /// `how="cross"` (roadmap 3.13.73), as `joined_rows` gives those of a join on keys. `None`
+    /// after a report.
+    pub(crate) fn crossed_rows(&mut self, counts: [Local; 2], node: NodeId) -> Option<[Place; 2]> {
+        let positions = self.positions_type();
+        let pair = Type::new(self.db, TypeKind::Tuple(vec![positions; 2]));
+        let counts = counts.map(Place::from).to_vec();
+        let rows = self.frame_call("every_pair", Vec::new(), counts, pair, node)?;
+        Some(self.both_rows(rows))
+    }
+
     /// The type of an array of validity bytes.
     pub(crate) fn bitmap_type(&self) -> Type<'db> {
         self.array_of(Type::new(

@@ -10,6 +10,7 @@ there:
 - `outer_pairs` lists the pairs of an outer join, whose rows follow the sorted keys.
 - `alone_rows` keeps the pairs of a left or right join that have no partner, for `how="left_anti"`
   and `"right_anti"`.
+- `every_pair` lists the pairs of `how="cross"`, which holds no -1.
 - `pair_marks` says of each pair which frames have a row, for `indicator=`.
 - `taken_gaps` takes a column's elements at the rows of the pairs, with a filler where the row is
   -1, and `gap_bits` gives the validity bitmap that marks those as `None`. `taken_gap_bits` does so
@@ -104,6 +105,18 @@ def alone_rows(
             kept[at] = pair if len(rows) == 0 else rows[pair]
             at += 1
     return (kept, no_rows(count))
+
+
+def every_pair(lefts: int, rights: int) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """Every pair of one of `lefts` rows and one of `rights`: for each row of the left frame in
+    order, all those of the right one. Cost: one pass over the pairs."""
+    left_rows = Array.zeros((lefts * rights,), i64)
+    right_rows = Array.zeros((lefts * rights,), i64)
+    for left in range(lefts):
+        for right in range(rights):
+            left_rows[left * rights + right] = left
+            right_rows[left * rights + right] = right
+    return (left_rows, right_rows)
 
 
 def pair_marks(lefts: Array[i64, 1], rights: Array[i64, 1]) -> Array[str, 1]:
