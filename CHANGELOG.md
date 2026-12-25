@@ -158,6 +158,9 @@ each may carry new features as well as fixes.
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
+- `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF, BMP,
+  TGA, QOI, PAM, SGI, ICO and GIF files, where 1.0.0 laid it on black. Such a file reads back with
+  four channels. `Image.fromarray(editor.flat).save(path)` writes the old one (roadmap 4.8.100).
 
 ## 1.0.0: programs that keep building
 
