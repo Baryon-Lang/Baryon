@@ -166,6 +166,9 @@ each may carry new features as well as fixes.
 - **`Array.append`, `insert`, `delete`, `argwhere`, `cross`, `unwrap` and more of NumPy**:
   `count_nonzero`, `flatnonzero`, `array_equal` and `geomspace` too ([NumPy's functions of
   arrays](docs/reference/numpy-functions.md), roadmap 1.14.65).
+- **The rest of `math`**: `frexp`, `ldexp`, `modf`, `ulp`, `nextafter`, `remainder`, `dist`,
+  `sumprod`, and `hypot` of three or four numbers, with the bits Python gives
+  ([parts of a float](docs/reference/array-functions.md#parts-of-a-float), roadmap 1.7.151).
 
 ## 1.0.0: programs that keep building
 
