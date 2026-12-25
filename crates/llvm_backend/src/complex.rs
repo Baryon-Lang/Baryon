@@ -25,11 +25,11 @@ use mir::{BinaryOperator, BlockId, UnaryOperator};
 use types::{Float, Primitive, Type, TypeKind};
 
 /// A complex number's two parts, each the name of an LLVM value of its parts' type.
-struct Parts {
+pub(crate) struct Parts {
     /// The real part.
-    real: String,
+    pub(crate) real: String,
     /// The imaginary part.
-    imaginary: String,
+    pub(crate) imaginary: String,
 }
 
 impl<'db> Function<'_, '_, 'db> {
@@ -63,7 +63,7 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// The complex value whose parts are `parts`.
-    fn complex_value(&mut self, part: Float, parts: &Parts) -> String {
+    pub(crate) fn complex_value(&mut self, part: Float, parts: &Parts) -> String {
         let (llvm, part_llvm) = (structure(part), part_llvm(part));
         let real = self.emit(&format!(
             "insertvalue {llvm} poison, {part_llvm} {}, 0",
@@ -320,7 +320,7 @@ impl<'db> Function<'_, '_, 'db> {
 }
 
 /// The LLVM type of one part: `float` or `double`.
-fn part_llvm(part: Float) -> &'static str {
+pub(crate) fn part_llvm(part: Float) -> &'static str {
     if part == Float::F32 {
         "float"
     } else {

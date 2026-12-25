@@ -12,9 +12,11 @@ use crate::kernel::BLOCK;
 use crate::module::Id;
 use crate::opcode::{Opcode, Storage, operand};
 use crate::ty::Number;
-use mir::{BinaryOperator, Check, ReductionOperator};
+use mir::{BinaryOperator, Check, LocalDeclaration, ReductionOperator};
+use types::Type;
 
-/// One reduction of the kernel being written.
+/// One number the kernel being written reduces: a reduction, or one of the two parts of a complex
+/// one, whose sum is the sums of its parts.
 #[derive(Clone, Copy)]
 pub(crate) struct Reduced {
     /// How contributions combine.
@@ -25,7 +27,68 @@ pub(crate) struct Reduced {
     pub(crate) shared: Id,
 }
 
-impl Function<'_, '_, '_> {
+/// A thread's own copy of one reduction, which the loop's body adds to.
+pub(crate) struct OwnCopy<'r, 'db> {
+    /// The variable that holds it.
+    pub(crate) variable: Id,
+    /// Its type.
+    ty: Type<'db>,
+    /// The numbers it is made of: one, or a complex number's two parts.
+    numbers: &'r [Reduced],
+}
+
+impl<'db> Function<'_, '_, 'db> {
+    /// A new variable for each of `declarations`, what the body reduces into, that holds the
+    /// number its operator starts at. `reductions` holds the numbers of all of them, in order.
+    pub(crate) fn own_copies<'r>(
+        &mut self,
+        declarations: &[LocalDeclaration<'db>],
+        reductions: &'r [Reduced],
+    ) -> Result<Vec<OwnCopy<'r, 'db>>, Unsupported> {
+        let mut left = reductions;
+        let mut copies = Vec::with_capacity(declarations.len());
+        for declaration in declarations {
+            let ty = declaration.ty;
+            let complex = self.kernel.complex_bits(ty).is_some();
+            let (numbers, others) = left.split_at(if complex { 2 } else { 1 });
+            left = others;
+            let identity = self.identity(numbers[0].operator, numbers[0].number)?;
+            let start = if complex {
+                self.complex_value(ty, [identity; 2])?
+            } else {
+                identity
+            };
+            let held = self.kernel.held(ty)?;
+            copies.push(OwnCopy {
+                variable: self.filled(held, start),
+                ty,
+                numbers,
+            });
+        }
+        Ok(copies)
+    }
+
+    /// Leaves the numbers of `copies` in the group's memory at the thread's position, `local`.
+    pub(crate) fn share_copies(
+        &mut self,
+        copies: Vec<OwnCopy<'_, 'db>>,
+        local: Id,
+    ) -> Result<(), Unsupported> {
+        for copy in copies {
+            let held = self.kernel.held(copy.ty)?;
+            let value = self.emit(Opcode::Load, held, &[copy.variable]);
+            let values = match self.kernel.complex_bits(copy.ty) {
+                Some(bits) => self.complex_parts(bits, value).to_vec(),
+                None => vec![value],
+            };
+            for (&reduced, value) in copy.numbers.iter().zip(values) {
+                let shared = self.shared(reduced, local);
+                self.code.act(Opcode::Store, &[shared.word(), value.word()]);
+            }
+        }
+        Ok(())
+    }
+
     /// The pointer to the group's number at `position`, a 32-bit integer.
     pub(crate) fn shared(&mut self, reduced: Reduced, position: Id) -> Id {
         let held = self.kernel.scalar(reduced.number);

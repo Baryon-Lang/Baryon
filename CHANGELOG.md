@@ -14,6 +14,8 @@ each may carry new features as well as fixes.
   ([Numbers with units](docs/reference/gpu.md#numbers-with-units)).
 - `total += e` in a `prange` or `simd` loop works when `total` has a unit, and so do `-=`, `*=`,
   `min` and `max`. Each was a compile error that said it was not a reduction.
+- `z += e` and `z -= e` in a `prange` loop work when `z` is a complex number, on the processor and
+  on a GPU, where the build stopped.
 
 ## 1.0.0: programs that keep building
 
