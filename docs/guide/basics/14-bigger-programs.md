@@ -144,7 +144,14 @@ def main() -> Raises[None, ValueError]:
     print(total)
 ```
 
-Build the program first, and then start it with some words after its name:
+Words after `--` go to your program, not to `baryon`:
+
+```text
+$ baryon run add -- 1.5 2 10
+13.5
+```
+
+To give the program to somebody, build it, and then start it with the words after its own name:
 
 ```text
 $ baryon build add adder

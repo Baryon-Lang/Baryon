@@ -8,32 +8,27 @@ answer questions that are hard to calculate, and you learn to describe a heap of
 File `dice/main.byn`:
 
 ```python
-from random import Philox
-
-
-def roll(generator: InOut[Philox]) -> int:
-    """A die: a whole number from 1 to 6."""
-    return 1 + int(6.0 * generator.uniform())
+from random import Random
 
 
 def main():
-    generator = Philox(2026)
+    generator = Random(2026)
     for turn in range(10):
-        print(roll(generator), end=" ")
+        print(generator.randint(1, 6), end=" ")
     print()
 ```
 
 ```text
 $ baryon run dice
-3 3 1 6 4 5 1 3 5 2 
+1 3 5 5 6 1 2 5 5 5 
 ```
 
-`Philox` is a *generator* of random numbers. Its method `uniform` gives a float from 0 up to 1, but
-never quite 1, and every value in between is equally likely. Multiplying by 6 and cutting off the
-decimals gives a whole number from 0 to 5.
+`Random` makes a *generator* of random numbers. Its method `randint(1, 6)` gives a whole number from
+1 to 6, both included, each as likely as the others. Another method, `random()`, gives a float from
+0 up to 1, but never quite 1.
 
-The generator remembers where it is, and each number moves it along. That is a change, so the
-function that rolls takes it as `InOut`.
+The generator remembers where it is, and each number moves it along. That is a change, so a function
+that draws from a generator takes it as `InOut`, as you will see in a moment.
 
 The number `2026` is the *seed*, the place where the generator starts. Run the program again and you
 get the same rolls. That sounds wrong for random numbers, and it is just what you want: a program
@@ -42,20 +37,22 @@ different seed.
 
 > **In Python**
 >
-> Python's own `random` module keeps one hidden generator for the whole program, and starts it
-> somewhere new each time. NumPy makes you create one, as here, and the same generator gives the
-> same numbers in both languages:
+> `Random` is Python's own generator, and the same seed gives the same numbers in both languages:
 >
 > ```python
-> import numpy as np
+> from random import Random
 >
-> generator = np.random.Generator(np.random.Philox(key=2026))
-> print([1 + int(6.0 * generator.random()) for turn in range(10)])
+> generator = Random(2026)
+> print([generator.randint(1, 6) for turn in range(10)])
 > ```
 >
 > ```text
-> [3, 3, 1, 6, 4, 5, 1, 3, 5, 2]
+> [1, 3, 5, 5, 6, 1, 2, 5, 5, 5]
 > ```
+>
+> Python programs often write `random.randint(1, 6)` instead. That uses one hidden generator for the
+> whole program, which starts somewhere new each time. Baryon has you make the generator, so you can
+> always see where the chance comes in.
 
 ## Answering a question by trying
 
@@ -65,20 +62,16 @@ could throw the dice a million times:
 File `nine/main.byn`:
 
 ```python
-from random import Philox
-
-
-def roll(generator: InOut[Philox]) -> int:
-    return 1 + int(6.0 * generator.uniform())
+from random import Random
 
 
 def main():
-    generator = Philox(1)
+    generator = Random(1)
     trials = 1000000
     hits = 0
     for trial in range(trials):
-        first = roll(generator)
-        second = roll(generator)
+        first = generator.randint(1, 6)
+        second = generator.randint(1, 6)
         if first + second >= 9:
             hits += 1
     print(f"about {hits / trials:.4f}")
@@ -87,7 +80,7 @@ def main():
 
 ```text
 $ baryon run nine
-about 0.2778
+about 0.2776
 exactly 0.2778
 ```
 
@@ -106,14 +99,14 @@ How many people must be in a room before it is likely that two of them share a b
 File `birthdays/main.byn`:
 
 ```python
-from random import Philox
+from random import Random
 
 
-def shared(people: int, generator: InOut[Philox]) -> bool:
+def shared(people: int, generator: InOut[Random]) -> bool:
     """Whether two of `people` random birthdays are the same."""
     taken = [False for day in range(365)]
     for person in range(people):
-        day = int(365.0 * generator.uniform())
+        day = generator.randrange(365)
         if taken[day]:
             return True
         taken[day] = True
@@ -121,7 +114,7 @@ def shared(people: int, generator: InOut[Philox]) -> bool:
 
 
 def main():
-    generator = Philox(7)
+    generator = Random(7)
     trials = 20000
     for people in [10, 20, 23, 30, 50]:
         hits = 0
@@ -133,12 +126,15 @@ def main():
 
 ```text
 $ baryon run birthdays
-10 people: 11%
+10 people: 12%
 20 people: 41%
-23 people: 50%
-30 people: 70%
+23 people: 51%
+30 people: 71%
 50 people: 97%
 ```
+
+`shared` draws from the generator that `main` owns, so it takes it as `InOut`. `randrange(365)`
+gives one of the numbers of `range(365)`.
 
 Twenty-three people are enough for an even chance. Most people guess far too high. A simulation is a
 good referee when your feeling and a formula disagree.
@@ -194,40 +190,37 @@ is a *histogram*:
 File `spread/main.byn`:
 
 ```python
-from random import Philox
+from random import Random
 from stats import histogram
 
 
 def main():
-    generator = Philox(3)
+    generator = Random(3)
     totals = Array.zeros(2000)
     for i in range(len(totals)):
         for throw in range(12):
-            totals[i] += generator.uniform()
+            totals[i] += generator.random()
     counts, edges = histogram(totals, 12)
     for k in range(len(counts)):
-        bar = ""
-        for mark in range(counts[k] // 10):
-            bar += "#"
-        print(f"{edges[k]:5.2f} {bar}")
+        print(f"{edges[k]:5.2f}", "#" * (counts[k] // 10))
     print(f"mean {totals.mean():.3f}, std {totals.std():.3f}")
 ```
 
 ```text
 $ baryon run spread
- 2.51 
- 3.12 #
- 3.73 ######
- 4.34 ####################
- 4.95 ####################################
- 5.56 ###############################################
- 6.17 ############################################
- 6.78 ############################
- 7.39 ##########
- 8.00 ####
- 8.61 
- 9.22 
-mean 6.017, std 0.977
+ 2.76 
+ 3.32 ###
+ 3.88 ########
+ 4.45 ####################
+ 5.01 ###################################
+ 5.57 ##########################################
+ 6.13 #####################################
+ 6.69 #############################
+ 7.25 ################
+ 7.81 #####
+ 8.37 #
+ 8.93 
+mean 6.007, std 1.012
 ```
 
 Each of the 2000 numbers is the sum of twelve random ones. Although every number from 0 to 1 is
@@ -248,10 +241,8 @@ from math import sqrt
 
 def main():
     g = Array([9.79, 9.83, 9.81, 9.80, 9.84, 9.78, 9.82, 9.81, 9.79, 9.83])
-    n = f64(len(g))
-    mean = g.mean()
-    spread = sqrt(((g - mean) ** 2).sum() / (n - 1.0))
-    print(f"g = {mean:.3f} +- {spread / sqrt(n):.3f} m/s2")
+    uncertainty = g.std(ddof=1) / sqrt(len(g))
+    print(f"g = {g.mean():.3f} +- {uncertainty:.3f} m/s2")
 ```
 
 ```text
@@ -260,42 +251,40 @@ g = 9.810 +- 0.006 m/s2
 ```
 
 Always give an uncertainty with a measured result. "9.81" and "9.81, give or take 0.5" are different
-pieces of news. The division by `n - 1` instead of `n` makes up for the fact that the mean was
-calculated from the same ten numbers.
+pieces of news. `ddof=1` makes `std` divide by 9 instead of 10, which makes up for the fact that the
+mean was calculated from the same ten numbers.
 
 ## How do I shuffle a list?
 
 **Problem.** Put cards, or test subjects, into random order.
 
-**Solution.** Go through the list from the end, and swap each item with a random one that is not
-behind it:
+**Solution.** The generator does it:
 
 File `shuffle/main.byn`:
 
 ```python
-from random import Philox
-
-
-def shuffle(items: InOut[list[str]], generator: InOut[Philox]):
-    for i in range(len(items) - 1, 0, -1):
-        j = int(f64(i + 1) * generator.uniform())
-        items[i], items[j] = items[j].copy(), items[i].copy()
+from random import Random
 
 
 def main():
-    generator = Philox(5)
+    generator = Random(5)
     cards = "ace king queen jack ten nine".split()
-    shuffle(cards, generator)
+    generator.shuffle(cards)
     print(cards)
+    print(generator.choice(cards))
+    print(generator.sample(cards, 2))
 ```
 
 ```text
 $ baryon run shuffle
-['nine', 'jack', 'king', 'ace', 'queen', 'ten']
+['king', 'ace', 'jack', 'nine', 'queen', 'ten']
+nine
+['ace', 'king']
 ```
 
-**Discussion.** This recipe is known as the Fisher-Yates shuffle. Every order comes out equally
-often. More obvious ways, such as swapping random pairs for a while, do not have that property.
+**Discussion.** `shuffle` changes the list itself, and every order comes out equally often. More
+obvious ways of your own, such as swapping random pairs for a while, do not have that property.
+`choice` picks one item, and `sample` picks several different ones, as when you draw lots.
 
 ## How do I find out whether two things go together?
 

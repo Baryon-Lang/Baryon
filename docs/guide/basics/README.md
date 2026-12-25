@@ -49,4 +49,5 @@ Every program in the book was run, and what it prints is shown as it was printed
 - [Words used in this book](glossary.md)
 
 If you already program and want the language quickly, the [guide](../README.md) and the [tour of the
-language](../language-tour.md) are shorter.
+language](../language-tour.md) are shorter. If you know Python, start with
+[Coming from Python](../coming-from-python.md).

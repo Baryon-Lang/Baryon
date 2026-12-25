@@ -142,6 +142,27 @@ $ baryon run letters
 `get(letter, 0)` takes care of the first time, when there is no count yet. An empty dictionary needs
 its type written down, as an empty list does.
 
+Counting is so common that there is a dictionary made for it, `Counter`. It counts whatever you give
+it, and knows which values come up most often:
+
+File `counter/main.byn`:
+
+```python
+from collections import Counter
+
+
+def main():
+    counts = Counter("ATGCGCTTAGCGGATTACAGCCGTA")
+    print(counts["G"], counts["X"])
+    print(counts.most_common(1))
+```
+
+```text
+$ baryon run counter
+7 0
+[('G', 7)]
+```
+
 Finding a key takes about the same time in a dictionary of ten entries and one of ten million. In a
 list you would have to look at every item. Whenever you catch yourself searching a list again and
 again, think of a dictionary.
@@ -291,17 +312,19 @@ calculate with it. Nobody can forget to check for `None`, because the program wo
 
 **Problem.** You have a list of cities with their countries and want the cities of each country.
 
-**Solution.** Use a dictionary whose values are lists:
+**Solution.** Use a dictionary whose values are lists. A `defaultdict` makes the empty list by
+itself the first time a country turns up:
 
 File `grouping/main.byn`:
 
 ```python
+from collections import defaultdict
+
+
 def main():
     cities = [("Lyon", "France"), ("Oslo", "Norway"), ("Nice", "France"), ("Bergen", "Norway")]
-    by_country: dict[str, list[str]] = {}
+    by_country: defaultdict[str, list[str]] = defaultdict(list)
     for city, country in cities:
-        if country not in by_country:
-            by_country[country] = []
         by_country[country].append(city.copy())
     for country, names in by_country.items():
         print(country, names)
@@ -313,24 +336,23 @@ France ['Lyon', 'Nice']
 Norway ['Oslo', 'Bergen']
 ```
 
-**Discussion.** The `if` makes an empty list the first time a country turns up. `city.copy()` is
-there because the text belongs to the list `cities`, and the new list needs text of its own. Chapter
-11 explains this.
+**Discussion.** With an ordinary dictionary you would write `if country not in by_country:` and put
+an empty list there yourself. `city.copy()` is there because the text belongs to the list `cities`,
+and the new list needs text of its own. Chapter 11 explains this.
 
 ## How do I turn a dictionary around?
 
 **Problem.** You have words and their numbers, and want to look up the word for a number.
 
-**Solution.** Fill a second dictionary, with key and value swapped:
+**Solution.** Make a second dictionary, with key and value swapped. A comprehension can do that, in
+curly brackets:
 
 File `around/main.byn`:
 
 ```python
 def main():
     numbers = {"one": 1, "two": 2}
-    names: dict[int, str] = {}
-    for name, number in numbers.items():
-        names[number] = name.copy()
+    names = {number: name.copy() for name, number in numbers.items()}
     print(names)
 ```
 
@@ -346,47 +368,46 @@ can be there only once.
 
 **Problem.** A list has repeated values, and you want each one once.
 
-**Solution.** The keys of a dictionary are all different, so let them do the work:
+**Solution.** Make a *set* of it. A set is like a dictionary with only the keys, so it holds each
+value once:
 
 File `unique/main.byn`:
 
 ```python
 def main():
     visits = ["ann", "ben", "ann", "cem", "ben", "ann"]
-    seen: dict[str, bool] = {}
-    for name in visits:
-        seen[name] = True
-    unique = [name.copy() for name in seen]
-    print(unique, len(unique))
+    seen = set(visits)
+    print(sorted(seen), len(seen))
+    print("ben" in seen, "dee" in seen)
 ```
 
 ```text
 $ baryon run unique
 ['ann', 'ben', 'cem'] 3
+True False
 ```
 
-**Discussion.** The value `True` is only a filler. What counts is that the key is there. Asking
-`name in seen` is fast even with millions of names.
+**Discussion.** A set has no order of its own, so sort it before you show it. Asking `name in seen`
+is fast even with millions of names. To build a set bit by bit, start with
+`seen: set[str] = set()` and use `seen.add(name)`. The reference has more under
+[sets](../../reference/collection-types.md#sets), such as what two of them have in common.
 
 > **In Python**
 >
-> Python has a type for this, the `set`, and so has Baryon: `set(visits)` holds each name once.
-> The reference tells the rest under
-> [sets](../../reference/collection-types.md#sets).
+> `set`, `Counter` and `defaultdict` are Python's, and work the same.
 
 ## How do I print a dictionary in order?
 
 **Problem.** You want the entries by alphabet.
 
-**Solution.** Make a list of the keys, sort it, and look up each one:
+**Solution.** `sorted` gives you a list of the keys, in order. Look up each one:
 
 File `ordered/main.byn`:
 
 ```python
 def main():
     ages = {"Mia": 9, "Ali": 12, "Zoe": 7}
-    names = sorted([name.copy() for name in ages])
-    for name in names:
+    for name in sorted(ages):
         print(name, ages[name])
 ```
 
@@ -406,3 +427,4 @@ order, a sorted list of keys gives it to you, and the dictionary stays as it is.
 - `items()` goes through keys and values together.
 - `None` stands for "nothing", and the type `int | None` says that it is possible. The compiler
   makes you check before you use the value.
+- `Counter` counts, `defaultdict` groups, and a `set` holds each value once.
