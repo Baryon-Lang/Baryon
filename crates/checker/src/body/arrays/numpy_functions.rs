@@ -49,16 +49,18 @@ const ONE_FORM: [(&str, &[&str]); 6] = [
 
 /// The functions with one library function for each rank, the library file of each, and the
 /// highest rank it takes.
-const BY_RANK: [(&str, &str, u32); 9] = [
+const BY_RANK: [(&str, &str, u32); 11] = [
     ("zeros_like", "arrays_made", 3),
     ("ones_like", "arrays_made", 3),
     ("full_like", "arrays_made", 3),
     ("diag", "arrays_made", 2),
     ("kron", "arrays_made", 2),
+    ("cross", "arrays_made", 2),
     ("nan_to_num", "arrays_extremes", 2),
     ("roll", "arrays_steps", 3),
     ("ptp", "arrays_steps", 3),
     ("gradient", "arrays_steps", 2),
+    ("unwrap", "arrays_differences", 2),
 ];
 
 /// What the name of a library function ends in for each rank, from 1.
@@ -92,8 +94,11 @@ impl<'db> Body<'db> {
             let found = ("arrays_close", function.as_str());
             return Some(self.array_library_in(node, found, &callee, arguments));
         }
-        let found = self.pair_function(name, arguments);
-        if let Some((file, function)) = found.or_else(|| self.shaped_function(name, arguments)) {
+        let found = self
+            .pair_function(name, arguments)
+            .or_else(|| self.shaped_function(name, arguments))
+            .or_else(|| self.elements_function(name, arguments));
+        if let Some((file, function)) = found {
             return Some(self.array_library_in(node, (file, &function), &callee, arguments));
         }
         if let Some((file, _)) = ONE_FORM.iter().find(|(_, names)| names.contains(&name)) {
@@ -249,7 +254,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `ty` is an array of `bool`s.
-    fn holds_bools(&self, ty: Type<'db>) -> bool {
+    pub(super) fn holds_bools(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Array { element, .. } => {
                 matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool))

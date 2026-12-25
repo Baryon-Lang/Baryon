@@ -1,0 +1,145 @@
+"""NumPy's functions that find and count the elements that are not zero, or not `False`:
+`Array.count_nonzero`, `Array.flatnonzero` and `Array.argwhere`; and `Array.array_equal`, whether
+two arrays hold the same (roadmap 1.14.65).
+
+Programs call them through `Array` (decision 0043), and none can import this file. The checker picks
+the functions ending in `_matrix` for a matrix, `count_nonzero_axis` with `axis=`, and those ending
+in `_mask` for `bool`s, which are no `Number`. NaN is not zero, as in NumPy.
+"""
+
+
+def count_nonzero[T: Number](a: Array[T, 1]) -> int:
+    """`Array.count_nonzero(a)`: how many elements of `a` are not zero, as `numpy.count_nonzero`."""
+    count = 0
+    for value in a:
+        if value != T(0):
+            count += 1
+    return count
+
+
+def count_nonzero_matrix[T: Number](a: Array[T, 2]) -> int:
+    """`count_nonzero` of a matrix."""
+    count = 0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            if a[i, j] != T(0):
+                count += 1
+    return count
+
+
+def count_nonzero_axis[T: Number](a: Array[T, 2], axis: int) -> Array[int, 1]:
+    """`Array.count_nonzero(m, axis=k)`: how many elements are not zero in each column of a matrix
+    for axis 0, and in each row for axis 1."""
+    assert -2 <= axis and axis < 2, f"axis {axis} is out of bounds for array of dimension 2"
+    down = axis % 2 == 0
+    counts = Array.zeros(a.shape[1] if down else a.shape[0], int)
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            if a[i, j] != T(0):
+                counts[j if down else i] += 1
+    return counts
+
+
+def count_nonzero_mask(a: Array[bool, 1]) -> int:
+    """`count_nonzero` of `bool`s: how many are `True`."""
+    return a.sum()
+
+
+def count_nonzero_matrix_mask(a: Array[bool, 2]) -> int:
+    """`count_nonzero` of a matrix of `bool`s."""
+    return a.sum()
+
+
+def count_nonzero_axis_mask(a: Array[bool, 2], axis: int) -> Array[int, 1]:
+    """`count_nonzero` along an axis of a matrix of `bool`s."""
+    return count_nonzero_axis(a.astype(int), axis)
+
+
+def flatnonzero[T: Number](a: Array[T, 1]) -> Array[int, 1]:
+    """`Array.flatnonzero(a)`: the positions of the elements of `a` that are not zero, in rising
+    order, as `numpy.flatnonzero`."""
+    places = Array.zeros(count_nonzero(a), int)
+    found = 0
+    for i in range(len(a)):
+        if a[i] != T(0):
+            places[found] = i
+            found += 1
+    return places
+
+
+def flatnonzero_matrix[T: Number](a: Array[T, 2]) -> Array[int, 1]:
+    """`flatnonzero` of a matrix, whose elements are counted row after row."""
+    return flatnonzero(a.flatten())
+
+
+def flatnonzero_mask(a: Array[bool, 1]) -> Array[int, 1]:
+    """`flatnonzero` of `bool`s: where they are `True`."""
+    places, = a.nonzero()
+    return places
+
+
+def flatnonzero_matrix_mask(a: Array[bool, 2]) -> Array[int, 1]:
+    """`flatnonzero` of a matrix of `bool`s."""
+    return flatnonzero_mask(a.flatten())
+
+
+def argwhere[T: Number](a: Array[T, 1]) -> Array[int, 2]:
+    """`Array.argwhere(a)`: a row with the position of each element of `a` that is not zero, as
+    `numpy.argwhere`: a matrix of one column."""
+    places = flatnonzero(a)
+    return places.reshape(len(places), 1).copy()
+
+
+def argwhere_matrix[T: Number](a: Array[T, 2]) -> Array[int, 2]:
+    """`argwhere` of a matrix: the row and the column of each element that is not zero."""
+    places = Array.zeros((count_nonzero_matrix(a), 2), int)
+    found = 0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            if a[i, j] != T(0):
+                places[found, 0] = i
+                places[found, 1] = j
+                found += 1
+    return places
+
+
+def argwhere_mask(a: Array[bool, 1]) -> Array[int, 2]:
+    """`argwhere` of `bool`s: where they are `True`."""
+    return argwhere(a.astype(int))
+
+
+def argwhere_matrix_mask(a: Array[bool, 2]) -> Array[int, 2]:
+    """`argwhere` of a matrix of `bool`s."""
+    return argwhere_matrix(a.astype(int))
+
+
+def array_equal[T: Number](a1: Array[T, 1], a2: Array[T, 1], equal_nan: bool = False) -> bool:
+    """`Array.array_equal(a, b)`: whether two arrays have one shape and equal elements, as
+    `numpy.array_equal`. With `equal_nan` a NaN equals a NaN."""
+    if len(a1) != len(a2):
+        return False
+    for i in range(len(a1)):
+        if a1[i] != a2[i] and not (equal_nan and a1[i] != a1[i] and a2[i] != a2[i]):
+            return False
+    return True
+
+
+def array_equal_matrix[T: Number](
+    a1: Array[T, 2], a2: Array[T, 2], equal_nan: bool = False
+) -> bool:
+    """`array_equal` of two matrices."""
+    if a1.shape != a2.shape:
+        return False
+    return array_equal(a1.flatten(), a2.flatten(), equal_nan)
+
+
+def array_equal_mask(a1: Array[bool, 1], a2: Array[bool, 1], equal_nan: bool = False) -> bool:
+    """`array_equal` of `bool`s, none of which is NaN."""
+    return array_equal(a1.astype(int), a2.astype(int))
+
+
+def array_equal_matrix_mask(
+    a1: Array[bool, 2], a2: Array[bool, 2], equal_nan: bool = False
+) -> bool:
+    """`array_equal` of two matrices of `bool`s."""
+    return array_equal_matrix(a1.astype(int), a2.astype(int))
