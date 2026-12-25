@@ -2,7 +2,7 @@
 `scipy.stats` has them (roadmap 3.23.2). An internal file: a program imports from `stats`.
 """
 
-from math import copysign, inf, nan
+from math import copysign, inf, log, nan
 
 from special import chdtrc
 from stats_densities import binomial_probability
@@ -50,12 +50,18 @@ def _compared(f_obs: Array[f64, 1], f_exp: Array[f64, 1], ddof: int) -> Signific
 
 
 def chi2_contingency(
-    observed: Array[f64, 2], correction: bool = True
+    observed: Array[f64, 2],
+    correction: bool = True,
+    lambda_: str | None = None,
 ) -> Chi2ContingencyResult:
     """Whether the rows and the columns of a table of counts are related, as
     `scipy.stats.chi2_contingency`. A 2 by 2 table's counts are first moved up to 0.5 towards those
-    expected, Yates' correction, unless `correction` is `False`. Panics for a negative count and
-    for a row or column that is all 0."""
+    expected, Yates' correction, unless `correction` is `False`. `lambda_` chooses
+    another statistic of the Cressie-Read family by name: "log-likelihood" is the
+    G-test, and "pearson", the default, "freeman-tukey", "mod-log-likelihood", "neyman" and
+    "cressie-read" are the others. Panics for a negative count, for a row or column that is all 0
+    and for another name."""
+    power = _power(lambda_)
     rows, columns = observed.shape
     total = observed.sum()
     expected = Array.zeros((rows, columns))
@@ -73,8 +79,39 @@ def chi2_contingency(
             apart = observed[i, j] - expected[i, j]
             if dof == 1 and correction:
                 apart -= copysign(min(0.5, abs(apart)), apart)
-            statistic += apart * apart / expected[i, j]
+            if power == 1.0:
+                statistic += apart * apart / expected[i, j]
+            else:
+                statistic += _divergence(expected[i, j] + apart, expected[i, j], power)
     return Chi2ContingencyResult(statistic, chdtrc(f64(dof), statistic), dof, expected)
+
+
+def _power(lambda_: str | None) -> f64:
+    """The power in the Cressie-Read family that `lambda_` names. Panics for an unknown name."""
+    if lambda_ is None:
+        return 1.0
+    names = [
+        "pearson", "log-likelihood", "freeman-tukey", "mod-log-likelihood", "neyman",
+        "cressie-read",
+    ]
+    powers = [1.0, 0.0, -0.5, -1.0, -2.0, 2.0 / 3.0]
+    for i in range(len(names)):
+        if lambda_ == names[i]:
+            return powers[i]
+    assert False, "invalid string for lambda_: " + lambda_
+    return nan
+
+
+def _divergence(seen: f64, expected: f64, power: f64) -> f64:
+    """One count's part of the power divergence statistic."""
+    if power == 0.0:
+        return 0.0 if seen == 0.0 else 2.0 * seen * log(seen / expected)
+    if power == -1.0:
+        return 2.0 * expected * (inf if seen == 0.0 else log(expected / seen))
+    if seen == 0.0:
+        # The limit: SciPy multiplies 0 by an infinity here and gives NaN for a negative power.
+        return 0.0 if power > -1.0 else inf
+    return 2.0 * seen * ((seen / expected) ** power - 1.0) / (power * (power + 1.0))
 
 
 def fisher_exact(table: Array[int, 2], alternative: str = "two-sided") -> SignificanceResult:
