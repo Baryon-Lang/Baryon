@@ -141,6 +141,7 @@ def farthest(editor: Editor, zoom: f64, x: f64, y: f64, trial: Trial) -> Raises[
     stand.follow(trial)
     whole = Editor.from_layers([layer.copy() for layer in editor.layers], editor.size)
     whole.choose(editor.chosen)
+    whole.edit_mask(editor.is_on_mask)
     whole.select(editor.selection())
     whole.replace(trial.made())
     left = round(x - stand.view.x * float(stand.step))
@@ -167,6 +168,9 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
             pixels[row, column, 2] = u8(255 - (row + column) // 11)
     editor = Editor.from_image(Image.fromarray(pixels))
     editor.fill("#40a0e080")
+    editor.select(Selection.ellipse(editor.size, (200, 100, 1400, 900)).feather(20.0))
+    editor.add_mask()
+    editor.select(None)
     editor.choose(0)
     print(is_large(editor))
     for filter in [Filter.LEVELS, Filter.HUE_AND_SATURATION, Filter.BLUR]:
@@ -181,6 +185,12 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
             near = farthest(editor, 1.0, 703.5, 407.25, trial)
             print(filter.name, selected, fitted <= 2, near <= 1)
         editor.select(None)
+    # A filter on the mask of the upper layer.
+    editor.choose(1)
+    editor.edit_mask()
+    trial = Trial.begin(Filter.BLUR, editor.pixels())
+    fitted = farthest(editor, 0.25, 0.0, 0.0, trial)
+    print("mask", fitted <= 2, farthest(editor, 1.0, 703.5, 407.25, trial) <= 1)
 "##;
     let directory = package(
         "photo-stand-in",
@@ -196,6 +206,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
             expected += &format!("{filter} {selected} True True\n");
         }
     }
+    expected += "mask True True\n";
     assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
     Ok(())
 }

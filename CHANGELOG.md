@@ -23,6 +23,15 @@ each may carry new features as well as fixes.
   [`images.editing`](docs/reference/image-editing.md#cut-copy-and-paste) take what is selected of a
   layer, its soft edge too, to a layer of its own, in the same picture or another. The example photo
   editor has them in its Edit menu (roadmap 4.8.82).
+- **Layer masks**: an `Editor` keeps the masks of an `.xcf` file, makes one from a selection, lets a
+  brush, a fill or a filter change it, and applies or removes it
+  ([reference](docs/reference/image-editing.md#masks), roadmap 4.8.83). The example photo editor has
+  this in its Layer menu.
+
+### Fixed
+
+- In an `Editor`, a half clear lowest layer showed as if it were opaque, so soft edges looked hard.
+  Black shows through now ([#3429](https://github.com/Baryon-Lang/Baryon/issues/3429)).
 
 ### Faster
 
