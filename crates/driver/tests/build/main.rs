@@ -182,6 +182,7 @@ mod frame_choice;
 mod frame_columns;
 mod frame_csv;
 mod frame_csv_decimals;
+mod frame_csv_groups;
 mod frame_csv_keywords;
 mod frame_csv_marks;
 mod frame_csv_parts;

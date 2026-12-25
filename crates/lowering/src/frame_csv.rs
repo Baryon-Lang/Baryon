@@ -24,13 +24,10 @@
 //! column that is built stays an owning temporary until the last call that can fail has
 //! returned, so an error in a later column frees the earlier ones.
 //!
-//! `to_csv` goes the other way, with `<std>/frame_csv_write.byn`: one call for each column
-//! gives its cells as text, by the column's type, and `csv_write` writes them with the
-//! header. Only the last call can fail.
+//! `to_csv` goes the other way, in the `frame_csv_write` module.
 
 use crate::builder::Builder;
 use crate::frames::erase;
-use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Argument, Callee, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
 use types::{Column, Float, Integer, Primitive, Type, TypeDb, TypeKind};
@@ -207,107 +204,6 @@ impl<'db> Builder<'db> {
         Some(whole)
     }
 
-    /// `frame.to_csv(path)`, which gives nothing, into `place`: each column's cells as text
-    /// from the library, then the file written by its `csv_write`.
-    ///
-    /// Cost at run time: one text for each cell of the frame, all held until the file is
-    /// written.
-    pub(crate) fn frame_to_csv(&mut self, place: Place, frame: NodeId, path: NodeId, node: NodeId) {
-        let Some(columns) = self.frame_columns(frame) else {
-            return self.unsupported(node, "`to_csv` of a value that is not a frame");
-        };
-        let text = Type::new(self.db, TypeKind::Str);
-        let list = Type::new(self.db, TypeKind::List(text));
-        let table_type = Type::new(self.db, TypeKind::List(list));
-        let int = self.int_type();
-        let first = match self.ty(frame).kind(self.db) {
-            TypeKind::Tuple(stored) => stored.first().copied(),
-            _ => None,
-        };
-        let stored = self.borrow(frame);
-        let sep = self.csv_character(node, "sep", ",");
-        let Some(missing) = self.csv_missing(&sep, node) else {
-            return;
-        };
-        let mut cells = Vec::with_capacity(columns.len());
-        let mut names = Vec::with_capacity(columns.len());
-        let Some(chosen) = self.csv_chosen(columns, node) else {
-            return self.unsupported(node, "`to_csv` of a column the frame lacks");
-        };
-        for (position, column) in chosen {
-            let at = stored.clone().project(Projection::Field(position));
-            let (element, optional) = match column.element.kind(self.db) {
-                TypeKind::Optional(value) => (*value, true),
-                _ => (column.element, false),
-            };
-            let mut given = if optional {
-                [VALUES, VALIDITY]
-                    .map(|part| at.clone().project(Projection::Field(part)))
-                    .to_vec()
-            } else {
-                vec![at]
-            };
-            // A cell of NaN or of `None` is the text for a missing value.
-            if optional
-                || matches!(
-                    element.kind(self.db),
-                    TypeKind::Primitive(Primitive::Float(_))
-                )
-            {
-                given.push(missing.clone());
-            }
-            // Text is quoted where it holds the separator, so its cells need it.
-            if matches!(element.kind(self.db), TypeKind::Str) {
-                given.push(sep.clone());
-            }
-            let (function, types) = match (element.kind(self.db), optional) {
-                (TypeKind::Str, false) => ("csv_text_cells", Vec::new()),
-                (TypeKind::Str, true) => ("csv_optional_text_cells", Vec::new()),
-                (TypeKind::Primitive(Primitive::Float(Float::F64)), false) => {
-                    ("csv_float_cells", Vec::new())
-                }
-                (TypeKind::Primitive(Primitive::Float(Float::F64)), true) => {
-                    ("csv_optional_float_cells", Vec::new())
-                }
-                (TypeKind::Primitive(Primitive::Float(Float::F32)), false) => {
-                    ("csv_single_cells", Vec::new())
-                }
-                (TypeKind::Primitive(Primitive::Float(Float::F32)), true) => {
-                    ("csv_optional_single_cells", Vec::new())
-                }
-                (_, false) => ("csv_plain_cells", vec![element]),
-                (_, true) => ("csv_optional_plain_cells", vec![element]),
-            };
-            let Some(formatted) = self.frame_call(function, types, given, list, node) else {
-                return;
-            };
-            cells.push(Operand::Move(Place::from(formatted)));
-            names.push(Operand::Constant(Constant {
-                ty: text,
-                value: ConstantValue::Str(column.name.clone()),
-            }));
-        }
-        let table = self.temporary(table_type, node);
-        self.assign(
-            Place::from(table),
-            Rvalue::Aggregate(table_type, cells),
-            node,
-        );
-        self.drop_later(table);
-        let headings = self.temporary(list, node);
-        self.assign(Place::from(headings), Rvalue::Aggregate(list, names), node);
-        self.drop_later(headings);
-        let rows = stored.project(Projection::Field(0));
-        let rows = self.column_length(rows, first, node);
-        let rows = Place::from(self.held(int, rows, node));
-        let path = self.borrow(path);
-        let header = self.csv_header(node);
-        let table = Place::from(table);
-        let given = [path, Place::from(headings), table, rows, sep, header];
-        let given = given.into_iter().map(Argument::Borrow).collect();
-        self.csv_call("csv_write", given, place, node);
-    }
-
     /// The place of the character that the call `node` of `read_csv` or `to_csv` gives as the
     /// keyword `name`, `sep`, `comment`, `thousands` or `decimal`, which the checker has seen
     /// written out, and of the text `without` when it is not written.
@@ -365,57 +261,6 @@ impl<'db> Builder<'db> {
         Place::from(self.held(int, without, node))
     }
 
-    /// The columns the call `node` of `to_csv` writes, of the frame's `columns`, each with
-    /// its position in the tuple that stores the frame: the ones `columns=` lists by name,
-    /// in its order, and all of them without it. `None` when a name is no column, which
-    /// the checker has refused.
-    fn csv_chosen(
-        &self,
-        columns: &'db [Column<'db>],
-        node: NodeId,
-    ) -> Option<Vec<(u32, &'db Column<'db>)>> {
-        let Some(listed) = self.keyword_of(node, "columns") else {
-            return Some((0..).zip(columns).collect());
-        };
-        self.listed(listed)
-            .into_iter()
-            .map(|name| self.named_column(columns, name))
-            .collect()
-    }
-
-    /// The place of the `bool` that says whether the call `node` of `to_csv` writes the
-    /// header row: what `header=` gives, and true without it.
-    fn csv_header(&mut self, node: NodeId) -> Place {
-        if let Some(written) = self.keyword_of(node, "header") {
-            return self.borrow(written);
-        }
-        let boolean = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
-        let written = Operand::Constant(Constant {
-            ty: boolean,
-            value: ConstantValue::Bool(true),
-        });
-        Place::from(self.held(boolean, written, node))
-    }
-
-    /// The place of the cell that the call `node` of `to_csv` writes for a missing value, in
-    /// a file split by `sep`: what `na_rep=` gives, quoted by the library's `csv_missing`
-    /// where it must be, and an empty text without it. `None` after reporting that the
-    /// library is missing.
-    fn csv_missing(&mut self, sep: &Place, node: NodeId) -> Option<Place> {
-        let text = Type::new(self.db, TypeKind::Str);
-        let Some(written) = self.keyword_of(node, "na_rep") else {
-            let empty = Operand::Constant(Constant {
-                ty: text,
-                value: ConstantValue::Str(String::new()),
-            });
-            return Some(Place::from(self.held(text, empty, node)));
-        };
-        let given = vec![self.borrow(written), sep.clone()];
-        let cell = self.frame_call("csv_missing", Vec::new(), given, text, node)?;
-        self.drop_later(cell);
-        Some(Place::from(cell))
-    }
-
     /// Calls the function `name` of the library's files for CSV or Parquet, which can fail
     /// with the errors of the `read_csv`, `to_csv` or `read_parquet` call `node`, its result
     /// written into `result`. `false` after
@@ -427,13 +272,25 @@ impl<'db> Builder<'db> {
         result: Place,
         node: NodeId,
     ) -> bool {
+        self.csv_call_of(name, Vec::new(), arguments, result, node)
+    }
+
+    /// A call of the library function `name` with the type arguments `type_arguments`.
+    pub(crate) fn csv_call_of(
+        &mut self,
+        name: &str,
+        type_arguments: Vec<Type<'db>>,
+        arguments: Vec<Argument<'db>>,
+        result: Place,
+        node: NodeId,
+    ) -> bool {
         let Some(item) = self.frame_function(name) else {
             self.unsupported(node, "a CSV file without the standard library");
             return false;
         };
         let callee = Callee::Function {
             item,
-            type_arguments: Vec::new(),
+            type_arguments,
         };
         self.raising_callee(callee, arguments, result, node);
         true

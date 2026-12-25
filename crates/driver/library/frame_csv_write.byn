@@ -10,15 +10,25 @@ file. It asks for each column's cells as text, by the column's type, and hands t
   gives them for a column that may hold `None`.
 - `csv_missing` gives the cell of a missing value, NaN or `None`: empty, or what the program
   wrote as `na_rep=` (roadmap 3.14.4.2), quoted where it must be.
-- `csv_write` writes the header and the rows, the bytes
+- The `_part` function of each adds those cells for one group of rows to a table of cells, and
+  `csv_lines` joins the group's cells to lines, both on every core.
+- `csv_write` writes the header and the lines, the bytes
   `pandas.DataFrame.to_csv(path, index=False)` writes.
 
-Cost of writing: one text for each cell, all held until the file is written, then each
-cell written to the file's buffer in turn.
+Cost of writing: one text for each cell of a group of 65,536 rows, freed before the next group,
+and the text of the whole file, held until it is written.
 """
 
 from frame_csv import csv_there
+from frame_csv_types import csv_optional_single_cells, csv_single_cells
 from math import isnan
+
+# How many rows a part has. One iteration of a parallel loop makes its cells, and one its lines.
+# A multiple of 8, so that a part's bits start with a byte of the validity bitmap.
+_ROWS: Final = 4096
+
+# How many parts hold their cells at once.
+_TOGETHER: Final = 16
 
 
 def _quoted(text: str, sep: str) -> str:
@@ -96,28 +106,136 @@ def csv_optional_text_cells(
     return cells
 
 
+def csv_groups(rows: int) -> int:
+    """How many groups of at most `_TOGETHER` parts the file of a table of `rows` rows is made
+    in, one after another, so that only one group's cells take memory."""
+    return (rows + _TOGETHER * _ROWS - 1) // (_TOGETHER * _ROWS)
+
+
+def csv_table() -> list[list[list[str]]]:
+    """The cells of a group before its first column: none, in each of its parts."""
+    return [[] for _ in range(_TOGETHER)]
+
+
+def _part(group: int, part: int, rows: int) -> tuple[int, int]:
+    """The first row of part `part` of group `group` and the one after its last, in a table of
+    `rows` rows. A part past the end of the table has no rows."""
+    first = min((group * _TOGETHER + part) * _ROWS, rows)
+    return first, min(first + _ROWS, rows)
+
+
+def csv_float_part(table: InOut[list[list[list[str]]]], group: int, column: Array[f64, 1], missing: str):
+    """Adds the cells that `csv_float_cells` makes of `column` to the parts of group `group`."""
+    for part in prange(_TOGETHER):
+        first, end = _part(group, part, len(column))
+        table[part].append(csv_float_cells(column[first:end], missing))
+
+
+def csv_optional_float_part(
+    table: InOut[list[list[list[str]]]], group: int, values: Array[f64, 1], bits: Array[u8, 1], missing: str
+):
+    """`csv_float_part` for a column that may hold `None`."""
+    for part in prange(_TOGETHER):
+        first, end = _part(group, part, len(values))
+        cells = csv_optional_float_cells(values[first:end], bits[first // 8:], missing)
+        table[part].append(cells)
+
+
+def csv_single_part(table: InOut[list[list[list[str]]]], group: int, column: Array[f32, 1], missing: str):
+    """`csv_float_part` for a column of `f32`, with the cells of `csv_single_cells`."""
+    for part in prange(_TOGETHER):
+        first, end = _part(group, part, len(column))
+        table[part].append(csv_single_cells(column[first:end], missing))
+
+
+def csv_optional_single_part(
+    table: InOut[list[list[list[str]]]], group: int, values: Array[f32, 1], bits: Array[u8, 1], missing: str
+):
+    """`csv_single_part` for a column that may hold `None`."""
+    for part in prange(_TOGETHER):
+        first, end = _part(group, part, len(values))
+        cells = csv_optional_single_cells(values[first:end], bits[first // 8:], missing)
+        table[part].append(cells)
+
+
+def csv_plain_part[T: Copy](table: InOut[list[list[list[str]]]], group: int, column: Array[T, 1]):
+    """`csv_float_part` for a column of integers or of `bool`, with the cells of
+    `csv_plain_cells`."""
+    for part in prange(_TOGETHER):
+        first, end = _part(group, part, len(column))
+        table[part].append(csv_plain_cells(column[first:end]))
+
+
+def csv_optional_plain_part[T: Copy](
+    table: InOut[list[list[list[str]]]], group: int, values: Array[T, 1], bits: Array[u8, 1], missing: str
+):
+    """`csv_plain_part` for a column that may hold `None`."""
+    for part in prange(_TOGETHER):
+        first, end = _part(group, part, len(values))
+        cells = csv_optional_plain_cells(values[first:end], bits[first // 8:], missing)
+        table[part].append(cells)
+
+
+def csv_text_part(table: InOut[list[list[list[str]]]], group: int, column: Array[str, 1], sep: str):
+    """`csv_float_part` for a column of `str`, with the cells of `csv_text_cells`."""
+    for part in prange(_TOGETHER):
+        first, end = _part(group, part, len(column))
+        table[part].append(csv_text_cells(column[first:end], sep))
+
+
+def csv_optional_text_part(
+    table: InOut[list[list[list[str]]]],
+    group: int,
+    values: Array[str, 1],
+    bits: Array[u8, 1],
+    missing: str,
+    sep: str,
+):
+    """`csv_text_part` for a column that may hold `None`."""
+    for part in prange(_TOGETHER):
+        first, end = _part(group, part, len(values))
+        cells = csv_optional_text_cells(values[first:end], bits[first // 8:], missing, sep)
+        table[part].append(cells)
+
+
+def _joined(columns: list[list[str]], rows: int, sep: str) -> str:
+    """The `rows` lines of the cells `columns` holds, a list for each column, split by `sep` and
+    each line ended by `"\\n"`. A row of one empty cell is `""`, as pandas writes it, since an
+    empty line would be skipped when read."""
+    count = len(columns)
+    text = ""
+    for row in range(rows):
+        if count == 0 or (count == 1 and columns[0][row] == ""):
+            text += "\"\""
+        for position in range(count):
+            if position > 0:
+                text += sep
+            text += columns[position][row]
+        text += "\n"
+    return text
+
+
+def csv_lines(table: InOut[list[list[list[str]]]], lines: InOut[list[str]], group: int, rows: int, sep: str):
+    """Adds the lines of group `group` of a table of `rows` rows to `lines`, one text for each
+    part, and frees the cells in `table`."""
+    made = ["" for _ in range(_TOGETHER)]
+    for part in prange(_TOGETHER):
+        first, end = _part(group, part, rows)
+        made[part] = _joined(table[part], end - first, sep)
+        table[part].clear()
+    lines.extend(made)
+
+
 def csv_write(
-    path: str, names: list[str], columns: list[list[str]], rows: int, sep: str, header: bool
+    path: str, names: list[str], lines: list[str], sep: str, header: bool
 ) -> Raises[None, OSError]:
-    """Writes the CSV file `path`: the header `names`, unless `header` is false, then `rows`
-    lines of the cells `columns` holds, a list for each column, split by `sep` and each line
-    ended by `"\\n"`, as `pandas.DataFrame.to_csv(path, index=False, sep=sep, header=header)`
-    writes them. A row of one empty cell is written `""`, as pandas writes it, since an
-    empty line would be skipped when read.
+    """Writes the CSV file `path`: the header `names`, unless `header` is false, then `lines`,
+    the bytes `pandas.DataFrame.to_csv(path, index=False, sep=sep, header=header)` writes.
 
     Raises `OSError` when the file cannot be made or written.
     """
-    count = len(columns)
     with open(path, "w") as out:
         if header:
             out.write(sep.join([_quoted(name, sep) for name in names]) + "\n")
-        for row in range(rows):
-            # Each cell goes to the file as it is, with no line built first: the file's own
-            # buffer joins them, at a tenth of the cost of joining the texts.
-            if count == 0 or (count == 1 and columns[0][row] == ""):
-                out.write("\"\"")
-            for position in range(count):
-                if position > 0:
-                    out.write(sep)
-                out.write(columns[position][row])
-            out.write("\n")
+        for text in lines:
+            out.write(text)
