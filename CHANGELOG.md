@@ -51,6 +51,10 @@ each may carry new features as well as fixes.
   of a million rows in 1,000 groups takes 9 ms on four cores, where pandas 3.1.2 takes 76
   ([Reductions as methods](docs/reference/dataframe-operations.md#reductions-as-methods), roadmap
   3.13.61).
+- `df.sort_values` takes pandas's `ignore_index=` and `kind=`, and `df.drop_duplicates` takes
+  `ignore_index=`, so a line written for pandas builds. They change nothing: a frame's rows are always
+  numbered from 0 and its sort is stable
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.76).
 - `a.ewm(span=10).mean()`, and `sum`, `var` and `std`: pandas's reductions with weights that fall
   from row to row, by `span`, `com`, `halflife` or `alpha`, with `adjust`, `ignore_na`,
   `min_periods` and `bias`, and pandas's digits. A million rows take 8 ms, where pandas 3.1.2 takes 14

@@ -47,7 +47,8 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
 
 - **The sort is stable.** Rows equal in every column sorted by keep the order they had,
   whichever way the sort runs. pandas promises this only when asked, with `kind="stable"`;
-  here it is always so ([decision 0045](../decisions/0045-dataframe.md)).
+  here it is always so ([decision 0045](../decisions/0045-dataframe.md)). `kind=` may be written
+  with any of pandas's four names, and changes nothing.
 - **NaN goes last**, rising or falling, as in pandas. In a `bool` column `False` comes
   before `True`.
 - **`None` goes after everything**, rising or falling, in a
@@ -64,7 +65,8 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
 - **The result is a new frame**, and the frame sorted stays as it was. To keep only the
   sorted rows, assign the result back: `trades = trades.sort_values("price")`.
 - **Rows are numbered again from 0**, since a frame has no row index. pandas would print each
-  row with the number it had before the sort.
+  row with the number it had before the sort, unless asked with `ignore_index=True`, which may be
+  written here and changes nothing.
 - **`ascending` is a `bool`**, which need not be known when compiling, or a list written
   out with one `bool` for each column. The columns are string literals, checked when
   compiling.
@@ -478,8 +480,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints the first trade of ea
 - **The frame is read, not taken.**
 - **A complex column cannot be compared yet**: leave it out with `subset`.
 - **`keep` is written out**, as `"first"`, `"last"` or `False`; anything else is a compile
-  error, where pandas raises `ValueError`. pandas's `inplace=` and `ignore_index=` are not
-  built.
+  error, where pandas raises `ValueError`. pandas's `inplace=` is not built.
+  `ignore_index=` may be written and changes nothing, since the rows are always numbered anew.
 - **Cost:** for `n` rows, a few passes over each column compared, which number the different rows
   with a hash table, then one pass and one copy of the rows kept. Several columns, or one of numbers
   far apart, cost a sort of the rows when many rows are different: more than about a quarter in a
