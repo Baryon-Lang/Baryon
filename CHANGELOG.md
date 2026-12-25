@@ -302,6 +302,9 @@ each may carry new features as well as fixes.
 - `cosmo.write("lcdm.ecsv")` and `Cosmology.read("lcdm.ecsv")` write a cosmology to a file and read
   it back, in AstroPy's format ([Cosmologies in
   files](docs/reference/astrobaryon-cosmology.md#cosmologies-in-files), roadmap 4.2.8.3).
+- **`tempfile.mkdtemp`, `gettempdir` and `gettempprefix`**: a folder of its own for a program's
+  temporary files, which no other user can enter
+  ([`tempfile`](docs/reference/python-modules.md#tempfile), roadmap 1.7.157).
 
 ## 1.0.0: programs that keep building
 
