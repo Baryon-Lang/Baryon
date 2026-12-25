@@ -1,0 +1,64 @@
+"""What `SkyCoord.cartesian`, `spherical` and `cylindrical` read from the positions a `SkyCoord` holds
+(roadmap 4.2.18.71): AstroPy's representations of them, with the lengths in parsecs, the unit
+`SkyCoord` gives distances in.
+
+Internal to the standard library: `coordinates_sky` uses it.
+"""
+
+from astrobaryon import units as u
+from coordinates_cartesian import CartesianRepresentation
+from coordinates_dated_many import HeldMany
+from coordinates_dated_paths import Held
+from coordinates_representations import SphericalRepresentation
+from coordinates_sky_many import many_latitudes, many_longitudes, many_parsecs
+from coordinates_sky_match import point_parsecs
+from coordinates_sky_parts import held_latitude, held_longitude, held_parsecs
+from coordinates_space_match import space_points
+from math import isnan
+
+
+def _distance_needed(distance: f64) -> None:
+    """Stops the program for a direction, which has no lengths to give. AstroPy gives numbers
+    without a unit there, which a property cannot be at once with the parsecs of a position."""
+    assert not isnan(distance), "a direction has no distance: give one, or read its angles"
+
+
+def sky_cartesian(h: Held[f64]) -> CartesianRepresentation[f64, u.pc]:
+    """The position `h` by its x, y and z in its own frame."""
+    _distance_needed(h.distance)
+    point = point_parsecs(h)
+    return CartesianRepresentation(point[0] * u.pc, point[1] * u.pc, point[2] * u.pc)
+
+
+def skies_cartesian(h: HeldMany) -> CartesianRepresentation[Array[f64, 1], u.pc]:
+    """The positions `h` by their x, y and z, NaN where one has no distance."""
+    points = space_points(h)
+    return CartesianRepresentation(
+        points[:, 0].copy() * u.pc, points[:, 1].copy() * u.pc, points[:, 2].copy() * u.pc,
+    )
+
+
+def sky_spherical(h: Held[f64]) -> SphericalRepresentation[f64, u.pc]:
+    """The position `h` by its angles, in degrees, and its distance. Its latitude and distance
+    were checked when the position was made, so the `ValueError` cannot happen."""
+    _distance_needed(h.distance)
+    distance = held_parsecs(h, h.distance) * u.pc
+    made: SphericalRepresentation[f64, u.pc] | None = None
+    try:
+        made = SphericalRepresentation(held_longitude(h), held_latitude(h), distance)
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def skies_spherical(h: HeldMany) -> SphericalRepresentation[Array[f64, 1], u.pc]:
+    """The positions `h` by their angles and distances, NaN where one has no distance."""
+    distances = many_parsecs(h) * u.pc
+    made: SphericalRepresentation[Array[f64, 1], u.pc] | None = None
+    try:
+        made = SphericalRepresentation(many_longitudes(h), many_latitudes(h), distances)
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made

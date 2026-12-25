@@ -24,6 +24,8 @@ from astrobaryon import units as u
 from coordinates_angle import Latitude, Longitude
 from coordinates_angle_many import angles_to, angles_wrap, latitudes_check
 from coordinates_angles import angle_to, angle_wrap, latitude_check
+from coordinates_cartesian import CartesianRepresentation
+from coordinates_representations import SphericalRepresentation
 from erfa import Vec3, p2s, s2p
 from math import asin, cos, pi, sin, sqrt
 from random import Philox
@@ -62,6 +64,75 @@ class UnitSphericalRepresentation[V](Struct):
         """Many directions in radians, kept in radians. Raises `ValueError` as the others do."""
         self.lon = Longitude(lon.value, "rad")
         self.lat = Latitude(lat.value, "rad")
+
+    def __init__(self: UnitSphericalRepresentation[f64], lon: Longitude[f64], lat: Latitude[f64]):
+        """One direction by a `Longitude` and a `Latitude`, such as a position's."""
+        self.lon = lon.copy()
+        self.lat = lat.copy()
+
+    def __init__(
+        self: UnitSphericalRepresentation[Array[f64, 1]], lon: Longitude[Array[f64, 1]],
+        lat: Latitude[Array[f64, 1]],
+    ):
+        """Many directions by a `Longitude` and a `Latitude`."""
+        _lengths_checked(len(lon), len(lat))
+        self.lon = lon.copy()
+        self.lat = lat.copy()
+
+    def to_cartesian(
+        self: UnitSphericalRepresentation[f64],
+    ) -> CartesianRepresentation[f64, u.one]:
+        """The direction as a point one from the origin, without a unit."""
+        across = cos(self.lat.radian)
+        return CartesianRepresentation(
+            across * cos(self.lon.radian), across * sin(self.lon.radian), sin(self.lat.radian),
+        )
+
+    def to_cartesian(
+        self: UnitSphericalRepresentation[Array[f64, 1]],
+    ) -> CartesianRepresentation[Array[f64, 1], u.one]:
+        """The directions as points one from the origin, without a unit."""
+        across = cos(self.lat.radian)
+        return CartesianRepresentation(
+            across * cos(self.lon.radian), across * sin(self.lon.radian), sin(self.lat.radian),
+        )
+
+    def from_representation[U: Unit](
+        representation: SphericalRepresentation[f64, U],
+    ) -> UnitSphericalRepresentation[f64]:
+        """The direction of `representation`, without its distance."""
+        return UnitSphericalRepresentation(representation.lon, representation.lat)
+
+    def from_representation[U: Unit](
+        representation: SphericalRepresentation[Array[f64, 1], U],
+    ) -> UnitSphericalRepresentation[Array[f64, 1]]:
+        """The directions of `representation`, without their distances."""
+        return UnitSphericalRepresentation(representation.lon, representation.lat)
+
+    def from_cartesian[U: Unit](
+        cart: CartesianRepresentation[f64, U],
+    ) -> UnitSphericalRepresentation[f64]:
+        """The direction of a point from the origin, its angles in radians."""
+        spherical = SphericalRepresentation.from_cartesian(cart)
+        return UnitSphericalRepresentation(spherical.lon, spherical.lat)
+
+    def from_cartesian[U: Unit](
+        cart: CartesianRepresentation[Array[f64, 1], U],
+    ) -> UnitSphericalRepresentation[Array[f64, 1]]:
+        """The directions of many points from the origin, their angles in radians."""
+        spherical = SphericalRepresentation.from_cartesian(cart)
+        return UnitSphericalRepresentation(spherical.lon, spherical.lat)
+
+    def __len__(self: UnitSphericalRepresentation[Array[f64, 1]]) -> int:
+        """How many directions there are."""
+        return len(self.lon)
+
+    def __getitem__(
+        self: UnitSphericalRepresentation[Array[f64, 1]], index: int,
+    ) -> UnitSphericalRepresentation[f64]:
+        """The direction at `index`; `-1` is the last."""
+        k = index + len(self) if -len(self) <= index < 0 else index
+        return UnitSphericalRepresentation(self.lon[k], self.lat[k])
 
 
 def _longitude(value: f64) -> Longitude[f64]:

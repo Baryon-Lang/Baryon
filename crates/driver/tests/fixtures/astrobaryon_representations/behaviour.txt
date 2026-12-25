@@ -1,0 +1,24 @@
+CartesianRepresentation(x=1.0 kpc, y=0.2 kpc, z=-3.0 kpc) 3.0 kpc [ 1.   0.2 -3. ] kpc
+CartesianRepresentation(x=2.0 kpc, y=0.4 kpc, z=-6.0 kpc) CartesianRepresentation(x=2.0 kpc, y=0.4 kpc, z=-6.0 kpc) CartesianRepresentation(x=0.5 kpc, y=0.1 kpc, z=-1.5 kpc) CartesianRepresentation(x=-1.0 kpc, y=-0.2 kpc, z=3.0 kpc) True
+CartesianRepresentation(x=0.5, y=0.1, z=-1.5) 3.7416573867739413
+CartesianRepresentation(x=[1. 2.] pc, y=[3. 4.] pc, z=[5. 6.] pc) 2 CartesianRepresentation(x=2.0 pc, y=4.0 pc, z=6.0 pc) CartesianRepresentation(x=[2.] pc, y=[4.] pc, z=[6.] pc) [[1. 2.]
+ [3. 4.]
+ [5. 6.]] pc
+SphericalRepresentation(lon=<Longitude 1.24904577 rad>, lat=<Latitude 1.00685369 rad>, distance=5.916079783099616 pc)
+SphericalRepresentation(lon=<Longitude 10. deg>, lat=<Latitude 20. deg>, distance=3.0 kpc)
+PhysicsSphericalRepresentation(phi=<Angle 10. deg>, theta=<Angle 20. deg>, r=3.0 kpc)
+CylindricalRepresentation(rho=1.0 kpc, phi=<Angle 20. deg>, z=0.003 kpc)
+RadialRepresentation(distance=3.0 kpc) RadialDifferential(d_distance=-3.0 km / s)
+RadialRepresentation(distance=3.168595903550972 kpc)
+RadialRepresentation(distance=3.168595903550972 kpc)
+RadialRepresentation(distance=[5.91607978 7.48331477] pc)
+RadialRepresentation(distance=[5.91607978 7.48331477] pc)
+[1. 2. 3.] km / s
+WGS84GeodeticRepresentation(lon=<Longitude 10. deg>, lat=<Latitude 20. deg>, height=0.0 m)
+CartesianRepresentation(x=0.9254165783983234, y=0.16317591116653482, z=0.3420201433256687)
+[nan nan] pc
+Distance must be >= 0. To allow negative distance values, you must explicitly pass in a `Distance` object with the argument 'allow_negative=True'.
+Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 100.0 deg
+Inclination angle(s) must be within 0 deg <= angle <= 180 deg, got 190.0 deg
+Distance must be >= 0. To allow negative distance values, you must explicitly pass in a `Distance` object with the argument 'allow_negative=True'.
+Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 100.0 deg

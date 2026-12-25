@@ -1,0 +1,1296 @@
+"""AstroPy's representations of a point by angles and distances (roadmap 4.2.18.71):
+`SphericalRepresentation`, `PhysicsSphericalRepresentation` and `CylindricalRepresentation`, one
+point or many, the distances in the unit they are given in. The three are in one file since each
+is made from the others.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import CartesianRepresentation, SphericalRepresentation
+
+    p = CartesianRepresentation(1.0 * u.kpc, 200.0 * u.pc, 3.0 * u.kpc)
+    s = SphericalRepresentation.from_cartesian(p)
+    print(s.lon.degree, s.distance)     # 11.309932474020213 3.1685959035509716 kpc
+
+Internal to the standard library: `astrobaryon.coordinates` re-exports these.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, hypot, sin
+
+from astrobaryon import units as u
+from coordinates_angle import Angle, Latitude, Longitude
+from coordinates_cartesian import CartesianRepresentation
+from coordinates_representation_angles import opposite_angle, opposite_latitude, opposite_longitude
+from coordinates_representation_angles import radians_angle, radians_latitude, radians_longitude
+
+
+def _distance_checked(least: f64) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` when `least`, the least of the distances, is negative."""
+    if least < 0.0:
+        raise ValueError(
+            "Distance must be >= 0. To allow negative distance values, you must explicitly pass in "
+            + "a `Distance` object with the argument 'allow_negative=True'."
+        )
+
+
+def _inclination_checked(least: f64, greatest: f64) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` unless the inclinations, from `least` to `greatest` degrees,
+    lie from 0° to 180°."""
+    if least < 0.0 or greatest > 180.0:
+        wrong = least if least < 0.0 else greatest
+        raise ValueError(
+            f"Inclination angle(s) must be within 0 deg <= angle <= 180 deg, got {wrong} deg"
+        )
+
+
+def _shapes_checked(first: int, second: int, third: int) -> None:
+    """Stops the program unless the three parts of many points are as many."""
+    same = first == second and first == third
+    assert same, "the parts of a representation should have the same shape"
+
+
+@default_types(f64, u.one)
+class SphericalRepresentation[V, U: Unit](Struct):
+    """A point of space, or many, by longitude, latitude and distance, AstroPy's
+    `SphericalRepresentation`, the longitude from 0 to 360°."""
+
+    lon: Longitude[V]  # around the third axis, from the first toward the second
+    lat: Latitude[V]  # from the plane of the first two axes
+    distance: Quantity[V, U]  # from the origin
+
+    def __init__(
+        self: SphericalRepresentation[f64, U], lon: Quantity[f64, u.deg], lat: Quantity[f64, u.deg],
+        distance: Quantity[f64, U],
+    ) -> Raises[None, ValueError]:
+        """One point. Raises `ValueError` for a latitude past ±90° and a negative distance."""
+        _distance_checked(distance.value)
+        self.lon = Longitude(lon)
+        self.lat = Latitude(lat)
+        self.distance = distance
+
+    def __init__(
+        self: SphericalRepresentation[f64, U], lon: Quantity[f64, u.rad], lat: Quantity[f64, u.rad],
+        distance: Quantity[f64, U],
+    ) -> Raises[None, ValueError]:
+        """One with angles in radians, kept in them. Raises `ValueError` as with degrees."""
+        _distance_checked(distance.value)
+        self.lon = Longitude(lon)
+        self.lat = Latitude(lat)
+        self.distance = distance
+
+    def __init__(
+        self: SphericalRepresentation[f64, U], lon: Longitude[f64], lat: Latitude[f64],
+        distance: Quantity[f64, U],
+    ) -> Raises[None, ValueError]:
+        """One by a `Longitude` and a `Latitude`, such as a position's. Raises `ValueError` as with
+        quantities."""
+        _distance_checked(distance.value)
+        self.lon = lon.copy()
+        self.lat = lat.copy()
+        self.distance = distance
+
+    def __init__(
+        self: SphericalRepresentation[Array[f64, 1], U], lon: Quantity[Array[f64, 1], u.deg],
+        lat: Quantity[Array[f64, 1], u.deg], distance: Quantity[Array[f64, 1], U],
+    ) -> Raises[None, ValueError]:
+        """Many points. Raises `ValueError` as for one. Arrays of different lengths stop the
+        program."""
+        _shapes_checked(len(lon), len(lat), len(distance))
+        if len(distance) > 0:
+            _distance_checked(distance.value.min())
+        self.lon = Longitude(lon)
+        self.lat = Latitude(lat)
+        self.distance = distance.copy()
+
+    def __init__(
+        self: SphericalRepresentation[Array[f64, 1], U], lon: Quantity[Array[f64, 1], u.rad],
+        lat: Quantity[Array[f64, 1], u.rad], distance: Quantity[Array[f64, 1], U],
+    ) -> Raises[None, ValueError]:
+        """Many with angles in radians, kept in them. Raises `ValueError` as with degrees."""
+        _shapes_checked(len(lon), len(lat), len(distance))
+        if len(distance) > 0:
+            _distance_checked(distance.value.min())
+        self.lon = Longitude(lon)
+        self.lat = Latitude(lat)
+        self.distance = distance.copy()
+
+    def __init__(
+        self: SphericalRepresentation[Array[f64, 1], U], lon: Longitude[Array[f64, 1]],
+        lat: Latitude[Array[f64, 1]], distance: Quantity[Array[f64, 1], U],
+    ) -> Raises[None, ValueError]:
+        """Many by a `Longitude` and a `Latitude`, such as a position's. Raises `ValueError` as with
+        quantities."""
+        _shapes_checked(len(lon), len(lat), len(distance))
+        if len(distance) > 0:
+            _distance_checked(distance.value.min())
+        self.lon = lon.copy()
+        self.lat = lat.copy()
+        self.distance = distance.copy()
+
+    def to_cartesian(self: SphericalRepresentation[f64, U]) -> CartesianRepresentation[f64, U]:
+        """The point by its x, y and z."""
+        across = self.distance * cos(self.lat.radian)
+        return CartesianRepresentation(
+            across * cos(self.lon.radian), across * sin(self.lon.radian),
+            self.distance * sin(self.lat.radian),
+        )
+
+    def to_cartesian(
+        self: SphericalRepresentation[Array[f64, 1], U],
+    ) -> CartesianRepresentation[Array[f64, 1], U]:
+        """The points by their x, y and z."""
+        across = self.distance * cos(self.lat.radian)
+        return CartesianRepresentation(
+            across * cos(self.lon.radian), across * sin(self.lon.radian),
+            self.distance * sin(self.lat.radian),
+        )
+
+    def from_cartesian(cart: CartesianRepresentation[f64, U]) -> SphericalRepresentation[f64, U]:
+        """The point of `cart` by longitude, latitude and distance, the angles in radians."""
+        across = hypot(cart.x, cart.y)
+        made: SphericalRepresentation[f64, U] | None = None
+        try:
+            made = SphericalRepresentation(
+                radians_longitude(atan2(cart.y, cart.x).value),
+                radians_latitude(atan2(cart.z, across).value), hypot(across, cart.z),
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def from_representation(
+        representation: CartesianRepresentation[f64, U],
+    ) -> SphericalRepresentation[f64, U]:
+        """The same as `from_cartesian`."""
+        return SphericalRepresentation.from_cartesian(representation)
+
+    def from_representation(
+        representation: PhysicsSphericalRepresentation[f64, U],
+    ) -> SphericalRepresentation[f64, U]:
+        """The point of `representation`, the latitude 90° less its `theta`."""
+        made: SphericalRepresentation[f64, U] | None = None
+        try:
+            made = SphericalRepresentation(
+                Longitude(representation.phi),
+                Latitude((90.0 - representation.theta.degree) * u.deg),
+                representation.r,
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def from_representation(
+        representation: CylindricalRepresentation[f64, U],
+    ) -> SphericalRepresentation[f64, U]:
+        """The point of `representation`, through x, y and z."""
+        return SphericalRepresentation.from_cartesian(representation.to_cartesian())
+
+    def from_cartesian(
+        cart: CartesianRepresentation[Array[f64, 1], U],
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The points of `cart` by longitude, latitude and distance, the angles in radians."""
+        across = hypot(cart.x, cart.y)
+        made: SphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = SphericalRepresentation(
+                radians_longitude(atan2(cart.y, cart.x).value),
+                radians_latitude(atan2(cart.z, across).value), hypot(across, cart.z),
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def from_representation(
+        representation: CartesianRepresentation[Array[f64, 1], U],
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The same as `from_cartesian`."""
+        return SphericalRepresentation.from_cartesian(representation)
+
+    def from_representation(
+        representation: PhysicsSphericalRepresentation[Array[f64, 1], U],
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The points of `representation`, the latitude 90° less its `theta`."""
+        made: SphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = SphericalRepresentation(
+                Longitude(representation.phi),
+                Latitude((90.0 - representation.theta.degree) * u.deg),
+                representation.r,
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def from_representation(
+        representation: CylindricalRepresentation[Array[f64, 1], U],
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The points of `representation`, through x, y and z."""
+        return SphericalRepresentation.from_cartesian(representation.to_cartesian())
+
+    def norm(self: SphericalRepresentation[f64, U]) -> Quantity[f64, U]:
+        """The distance from the origin."""
+        return abs(self.distance)
+
+    def norm(self: SphericalRepresentation[Array[f64, 1], U]) -> Quantity[Array[f64, 1], U]:
+        """The distance of each from the origin."""
+        return abs(self.distance)
+
+    def _scaled(self: SphericalRepresentation[f64, U], by: f64) -> SphericalRepresentation[f64, U]:
+        """The point times `by`, turned to the opposite side when it is negative."""
+        if by < 0.0:
+            return self._opposite()._scaled(-by)
+        made: SphericalRepresentation[f64, U] | None = None
+        try:
+            made = SphericalRepresentation(self.lon, self.lat, self.distance * by)
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def _opposite(self: SphericalRepresentation[f64, U]) -> SphericalRepresentation[f64, U]:
+        """The point on the opposite side of the origin."""
+        made: SphericalRepresentation[f64, U] | None = None
+        try:
+            made = SphericalRepresentation(
+                opposite_longitude(self.lon), opposite_latitude(self.lat), self.distance,
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def _scaled(
+        self: SphericalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The points times `by`, turned to the opposite side when it is negative."""
+        if by < 0.0:
+            return self._opposite()._scaled(-by)
+        made: SphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = SphericalRepresentation(self.lon, self.lat, self.distance * by)
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def _opposite(
+        self: SphericalRepresentation[Array[f64, 1], U],
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The points on the opposite side of the origin."""
+        made: SphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = SphericalRepresentation(
+                opposite_longitude(self.lon), opposite_latitude(self.lat), self.distance,
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def _divided(self: SphericalRepresentation[f64, U], by: f64) -> SphericalRepresentation[f64, U]:
+        """The point divided by `by`, as `_scaled` multiplies."""
+        if by < 0.0:
+            return self._opposite()._divided(-by)
+        made: SphericalRepresentation[f64, U] | None = None
+        try:
+            made = SphericalRepresentation(self.lon, self.lat, self.distance / by)
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def _divided(
+        self: SphericalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """Each divided by `by`."""
+        if by < 0.0:
+            return self._opposite()._divided(-by)
+        made: SphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = SphericalRepresentation(self.lon, self.lat, self.distance / by)
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def __add__(
+        self: SphericalRepresentation[f64, U], other: SphericalRepresentation[f64, U],
+    ) -> SphericalRepresentation[f64, U]:
+        """The sum of two points, as vectors."""
+        return SphericalRepresentation.from_cartesian(self.to_cartesian() + other.to_cartesian())
+
+    def __add__(
+        self: SphericalRepresentation[Array[f64, 1], U],
+        other: SphericalRepresentation[Array[f64, 1], U],
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The sum of each and the one beside it in `other`, as vectors."""
+        return SphericalRepresentation.from_cartesian(self.to_cartesian() + other.to_cartesian())
+
+    def __sub__(
+        self: SphericalRepresentation[f64, U], other: SphericalRepresentation[f64, U],
+    ) -> SphericalRepresentation[f64, U]:
+        """The difference of two points, as vectors."""
+        return SphericalRepresentation.from_cartesian(self.to_cartesian() - other.to_cartesian())
+
+    def __sub__(
+        self: SphericalRepresentation[Array[f64, 1], U],
+        other: SphericalRepresentation[Array[f64, 1], U],
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The difference of each and the one beside it in `other`, as vectors."""
+        return SphericalRepresentation.from_cartesian(self.to_cartesian() - other.to_cartesian())
+
+    def dot[W: Unit](
+        self: SphericalRepresentation[f64, U], other: SphericalRepresentation[f64, W],
+    ) -> Quantity[f64, U * W]:
+        """The scalar product with `other`, in the product of the two units."""
+        return self.to_cartesian().dot(other.to_cartesian())
+
+    def dot[W: Unit](
+        self: SphericalRepresentation[Array[f64, 1], U],
+        other: SphericalRepresentation[Array[f64, 1], W],
+    ) -> Quantity[Array[f64, 1], U * W]:
+        """The scalar product of each with the one beside it in `other`."""
+        return self.to_cartesian().dot(other.to_cartesian())
+
+    def cross[W: Unit](
+        self: SphericalRepresentation[f64, U], other: SphericalRepresentation[f64, W],
+    ) -> SphericalRepresentation[f64, U * W]:
+        """The vector product with `other`, in the product of the two units."""
+        return SphericalRepresentation.from_cartesian(
+            self.to_cartesian().cross(other.to_cartesian()),
+        )
+
+    def cross[W: Unit](
+        self: SphericalRepresentation[Array[f64, 1], U],
+        other: SphericalRepresentation[Array[f64, 1], W],
+    ) -> SphericalRepresentation[Array[f64, 1], U * W]:
+        """The vector product of each with the one beside it in `other`."""
+        return SphericalRepresentation.from_cartesian(
+            self.to_cartesian().cross(other.to_cartesian()),
+        )
+
+    def transform(
+        self: SphericalRepresentation[f64, U], matrix: Array[f64, 2],
+    ) -> SphericalRepresentation[f64, U]:
+        """The point multiplied by `matrix`, three rows of three numbers, as `rotation_matrix`
+        makes. Another shape stops the program."""
+        return SphericalRepresentation.from_cartesian(self.to_cartesian().transform(matrix))
+
+    def transform(
+        self: SphericalRepresentation[Array[f64, 1], U], matrix: Array[f64, 2],
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """Each multiplied by `matrix`."""
+        return SphericalRepresentation.from_cartesian(self.to_cartesian().transform(matrix))
+
+    def mean(self: SphericalRepresentation[Array[f64, 1], U]) -> SphericalRepresentation[f64, U]:
+        """The mean of the points, as vectors."""
+        return SphericalRepresentation.from_cartesian(self.to_cartesian().mean())
+
+    def sum(self: SphericalRepresentation[Array[f64, 1], U]) -> SphericalRepresentation[f64, U]:
+        """The sum of the points, as vectors."""
+        return SphericalRepresentation.from_cartesian(self.to_cartesian().sum())
+
+    def __mul__(self: SphericalRepresentation[f64, U], by: f64) -> SphericalRepresentation[f64, U]:
+        """The point times a number; a negative one turns it to the opposite side."""
+        return self._scaled(by)
+
+    def __mul__(
+        self: SphericalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """Each times one number."""
+        return self._scaled(by)
+
+    def __rmul__(self: SphericalRepresentation[f64, U], by: f64) -> SphericalRepresentation[f64, U]:
+        """A number times the point."""
+        return self._scaled(by)
+
+    def __rmul__(
+        self: SphericalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """One number times each."""
+        return self._scaled(by)
+
+    def __truediv__(
+        self: SphericalRepresentation[f64, U], by: f64,
+    ) -> SphericalRepresentation[f64, U]:
+        """The point divided by a number."""
+        return self._divided(by)
+
+    def __truediv__(
+        self: SphericalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """Each divided by one number."""
+        return self._divided(by)
+
+    def __neg__(self: SphericalRepresentation[f64, U]) -> SphericalRepresentation[f64, U]:
+        """The opposite point."""
+        return self._scaled(-1.0)
+
+    def __neg__(
+        self: SphericalRepresentation[Array[f64, 1], U],
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The opposite of each."""
+        return self._scaled(-1.0)
+
+    def __len__(self: SphericalRepresentation[Array[f64, 1], U]) -> int:
+        """How many points there are."""
+        return len(self.distance)
+
+    def __getitem__(
+        self: SphericalRepresentation[Array[f64, 1], U], index: int,
+    ) -> SphericalRepresentation[f64, U]:
+        """The point at `index`; `-1` is the last."""
+        made: SphericalRepresentation[f64, U] | None = None
+        try:
+            k = index + len(self) if -len(self) <= index < 0 else index
+            made = SphericalRepresentation(self.lon[k], self.lat[k], self.distance[k])
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def __getitem__(
+        self: SphericalRepresentation[Array[f64, 1], U], rows: slice,
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The points in a range, `[1:3]`, in arrays of their own."""
+        made: SphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = SphericalRepresentation(self.lon[rows], self.lat[rows], self.distance[rows])
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def __getitem__(
+        self: SphericalRepresentation[Array[f64, 1], U], mask: Array[bool, 1],
+    ) -> SphericalRepresentation[Array[f64, 1], U]:
+        """The points where `mask` is true."""
+        made: SphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = SphericalRepresentation(self.lon[mask], self.lat[mask], self.distance[mask])
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+
+@default_types(f64, u.one)
+class PhysicsSphericalRepresentation[V, U: Unit](Struct):
+    """A point of space, or many, by azimuth, inclination and distance, as physics writes them,
+    AstroPy's `PhysicsSphericalRepresentation`: `theta` is counted from the third axis."""
+
+    phi: Angle[V]  # around the third axis, from 0 to 360°
+    theta: Angle[V]  # from the third axis, from 0 to 180°
+    r: Quantity[V, U]  # from the origin
+
+    def __init__(
+        self: PhysicsSphericalRepresentation[f64, U], phi: Quantity[f64, u.deg],
+        theta: Quantity[f64, u.deg], r: Quantity[f64, U],
+    ) -> Raises[None, ValueError]:
+        """One point. Raises `ValueError` for an inclination outside 0° to 180° and a negative
+        distance."""
+        _inclination_checked(theta.to_value(u.deg), theta.to_value(u.deg))
+        _distance_checked(r.value)
+        self.phi = Angle(phi)
+        self.theta = Angle(theta)
+        self.phi = self.phi.wrap_at(360.0 * u.deg)
+        self.r = r
+
+    def __init__(
+        self: PhysicsSphericalRepresentation[f64, U], phi: Quantity[f64, u.rad],
+        theta: Quantity[f64, u.rad], r: Quantity[f64, U],
+    ) -> Raises[None, ValueError]:
+        """One with angles in radians, kept in them. Raises `ValueError` as with degrees."""
+        _inclination_checked(theta.to_value(u.deg), theta.to_value(u.deg))
+        _distance_checked(r.value)
+        self.phi = Angle(phi)
+        self.theta = Angle(theta)
+        self.phi = self.phi.wrap_at(360.0 * u.deg)
+        self.r = r
+
+    def __init__(
+        self: PhysicsSphericalRepresentation[f64, U], phi: Angle[f64], theta: Angle[f64],
+        r: Quantity[f64, U],
+    ) -> Raises[None, ValueError]:
+        """One by a `Angle` and an `Angle`, such as a position's. Raises `ValueError` as with
+        quantities."""
+        _inclination_checked(theta.degree, theta.degree)
+        _distance_checked(r.value)
+        self.phi = phi.copy()
+        self.theta = theta.copy()
+        self.phi = phi.wrap_at(360.0 * u.deg)
+        self.r = r
+
+    def __init__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], phi: Quantity[Array[f64, 1], u.deg],
+        theta: Quantity[Array[f64, 1], u.deg], r: Quantity[Array[f64, 1], U],
+    ) -> Raises[None, ValueError]:
+        """Many points. Raises `ValueError` as for one. Arrays of different lengths stop the
+        program."""
+        _shapes_checked(len(phi), len(theta), len(r))
+        if len(r) > 0:
+            _inclination_checked(theta.to_value(u.deg).min(), theta.to_value(u.deg).max())
+            _distance_checked(r.value.min())
+        self.phi = Angle(phi)
+        self.theta = Angle(theta)
+        self.phi = self.phi.wrap_at(360.0 * u.deg)
+        self.r = r.copy()
+
+    def __init__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], phi: Quantity[Array[f64, 1], u.rad],
+        theta: Quantity[Array[f64, 1], u.rad], r: Quantity[Array[f64, 1], U],
+    ) -> Raises[None, ValueError]:
+        """Many with angles in radians, kept in them. Raises `ValueError` as with degrees."""
+        _shapes_checked(len(phi), len(theta), len(r))
+        if len(r) > 0:
+            _inclination_checked(theta.to_value(u.deg).min(), theta.to_value(u.deg).max())
+            _distance_checked(r.value.min())
+        self.phi = Angle(phi)
+        self.theta = Angle(theta)
+        self.phi = self.phi.wrap_at(360.0 * u.deg)
+        self.r = r.copy()
+
+    def __init__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], phi: Angle[Array[f64, 1]],
+        theta: Angle[Array[f64, 1]], r: Quantity[Array[f64, 1], U],
+    ) -> Raises[None, ValueError]:
+        """Many by a `Angle` and an `Angle`, such as a position's. Raises `ValueError` as with
+        quantities."""
+        _shapes_checked(len(phi), len(theta), len(r))
+        if len(r) > 0:
+            _inclination_checked(theta.degree.min(), theta.degree.max())
+            _distance_checked(r.value.min())
+        self.phi = phi.copy()
+        self.theta = theta.copy()
+        self.phi = phi.wrap_at(360.0 * u.deg)
+        self.r = r.copy()
+
+    def to_cartesian(
+        self: PhysicsSphericalRepresentation[f64, U],
+    ) -> CartesianRepresentation[f64, U]:
+        """The point by its x, y and z."""
+        across = self.r * sin(self.theta.radian)
+        return CartesianRepresentation(
+            across * cos(self.phi.radian), across * sin(self.phi.radian),
+            self.r * cos(self.theta.radian),
+        )
+
+    def to_cartesian(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U],
+    ) -> CartesianRepresentation[Array[f64, 1], U]:
+        """The points by their x, y and z."""
+        across = self.r * sin(self.theta.radian)
+        return CartesianRepresentation(
+            across * cos(self.phi.radian), across * sin(self.phi.radian),
+            self.r * cos(self.theta.radian),
+        )
+
+    def from_cartesian(
+        cart: CartesianRepresentation[f64, U],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The point of `cart` by azimuth, inclination and distance, the angles in radians."""
+        across = hypot(cart.x, cart.y)
+        made: PhysicsSphericalRepresentation[f64, U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(
+                radians_angle(atan2(cart.y, cart.x).value),
+                radians_angle(atan2(across, cart.z).value),
+                hypot(across, cart.z),
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def from_representation(
+        representation: CartesianRepresentation[f64, U],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The same as `from_cartesian`."""
+        return PhysicsSphericalRepresentation.from_cartesian(representation)
+
+    def from_representation(
+        representation: SphericalRepresentation[f64, U],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The point of `representation`, `theta` 90° less its latitude."""
+        made: PhysicsSphericalRepresentation[f64, U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(
+                Angle(representation.lon), Angle((90.0 - representation.lat.degree) * u.deg),
+                representation.distance,
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def from_representation(
+        representation: CylindricalRepresentation[f64, U],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The point of `representation`."""
+        made: PhysicsSphericalRepresentation[f64, U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(
+                representation.phi,
+                radians_angle(atan2(representation.rho, representation.z).value),
+                hypot(representation.rho, representation.z),
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def from_cartesian(
+        cart: CartesianRepresentation[Array[f64, 1], U],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The points of `cart` by azimuth, inclination and distance, the angles in radians."""
+        across = hypot(cart.x, cart.y)
+        made: PhysicsSphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(
+                radians_angle(atan2(cart.y, cart.x).value),
+                radians_angle(atan2(across, cart.z).value),
+                hypot(across, cart.z),
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def from_representation(
+        representation: CartesianRepresentation[Array[f64, 1], U],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The same as `from_cartesian`."""
+        return PhysicsSphericalRepresentation.from_cartesian(representation)
+
+    def from_representation(
+        representation: SphericalRepresentation[Array[f64, 1], U],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The points of `representation`, `theta` 90° less its latitude."""
+        made: PhysicsSphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(
+                Angle(representation.lon), Angle((90.0 - representation.lat.degree) * u.deg),
+                representation.distance,
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def from_representation(
+        representation: CylindricalRepresentation[Array[f64, 1], U],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The points of `representation`."""
+        made: PhysicsSphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(
+                representation.phi,
+                radians_angle(atan2(representation.rho, representation.z).value),
+                hypot(representation.rho, representation.z),
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def norm(self: PhysicsSphericalRepresentation[f64, U]) -> Quantity[f64, U]:
+        """The distance from the origin."""
+        return abs(self.r)
+
+    def norm(self: PhysicsSphericalRepresentation[Array[f64, 1], U]) -> Quantity[Array[f64, 1], U]:
+        """The distance of each from the origin."""
+        return abs(self.r)
+
+    def _scaled(
+        self: PhysicsSphericalRepresentation[f64, U], by: f64,
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The point times `by`, turned to the opposite side when it is negative."""
+        if by < 0.0:
+            return self._opposite()._scaled(-by)
+        made: PhysicsSphericalRepresentation[f64, U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(self.phi, self.theta, self.r * by)
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def _opposite(
+        self: PhysicsSphericalRepresentation[f64, U],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The point on the opposite side of the origin."""
+        made: PhysicsSphericalRepresentation[f64, U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(
+                opposite_angle(self.phi), Angle((180.0 - self.theta.degree) * u.deg), self.r,
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def _scaled(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The points times `by`, turned to the opposite side when it is negative."""
+        if by < 0.0:
+            return self._opposite()._scaled(-by)
+        made: PhysicsSphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(self.phi, self.theta, self.r * by)
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def _opposite(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The points on the opposite side of the origin."""
+        made: PhysicsSphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(
+                opposite_angle(self.phi), Angle((180.0 - self.theta.degree) * u.deg), self.r,
+            )
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def _divided(
+        self: PhysicsSphericalRepresentation[f64, U], by: f64,
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The point divided by `by`, as `_scaled` multiplies."""
+        if by < 0.0:
+            return self._opposite()._divided(-by)
+        made: PhysicsSphericalRepresentation[f64, U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(self.phi, self.theta, self.r / by)
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def _divided(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """Each divided by `by`."""
+        if by < 0.0:
+            return self._opposite()._divided(-by)
+        made: PhysicsSphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(self.phi, self.theta, self.r / by)
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def __add__(
+        self: PhysicsSphericalRepresentation[f64, U], other: PhysicsSphericalRepresentation[f64, U],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The sum of two points, as vectors."""
+        return PhysicsSphericalRepresentation.from_cartesian(
+            self.to_cartesian() + other.to_cartesian(),
+        )
+
+    def __add__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U],
+        other: PhysicsSphericalRepresentation[Array[f64, 1], U],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The sum of each and the one beside it in `other`, as vectors."""
+        return PhysicsSphericalRepresentation.from_cartesian(
+            self.to_cartesian() + other.to_cartesian(),
+        )
+
+    def __sub__(
+        self: PhysicsSphericalRepresentation[f64, U], other: PhysicsSphericalRepresentation[f64, U],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The difference of two points, as vectors."""
+        return PhysicsSphericalRepresentation.from_cartesian(
+            self.to_cartesian() - other.to_cartesian(),
+        )
+
+    def __sub__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U],
+        other: PhysicsSphericalRepresentation[Array[f64, 1], U],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The difference of each and the one beside it in `other`, as vectors."""
+        return PhysicsSphericalRepresentation.from_cartesian(
+            self.to_cartesian() - other.to_cartesian(),
+        )
+
+    def dot[W: Unit](
+        self: PhysicsSphericalRepresentation[f64, U], other: PhysicsSphericalRepresentation[f64, W],
+    ) -> Quantity[f64, U * W]:
+        """The scalar product with `other`, in the product of the two units."""
+        return self.to_cartesian().dot(other.to_cartesian())
+
+    def dot[W: Unit](
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U],
+        other: PhysicsSphericalRepresentation[Array[f64, 1], W],
+    ) -> Quantity[Array[f64, 1], U * W]:
+        """The scalar product of each with the one beside it in `other`."""
+        return self.to_cartesian().dot(other.to_cartesian())
+
+    def cross[W: Unit](
+        self: PhysicsSphericalRepresentation[f64, U], other: PhysicsSphericalRepresentation[f64, W],
+    ) -> PhysicsSphericalRepresentation[f64, U * W]:
+        """The vector product with `other`, in the product of the two units."""
+        return PhysicsSphericalRepresentation.from_cartesian(
+            self.to_cartesian().cross(other.to_cartesian()),
+        )
+
+    def cross[W: Unit](
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U],
+        other: PhysicsSphericalRepresentation[Array[f64, 1], W],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U * W]:
+        """The vector product of each with the one beside it in `other`."""
+        return PhysicsSphericalRepresentation.from_cartesian(
+            self.to_cartesian().cross(other.to_cartesian()),
+        )
+
+    def transform(
+        self: PhysicsSphericalRepresentation[f64, U], matrix: Array[f64, 2],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The point multiplied by `matrix`, three rows of three numbers, as `rotation_matrix`
+        makes. Another shape stops the program."""
+        return PhysicsSphericalRepresentation.from_cartesian(self.to_cartesian().transform(matrix))
+
+    def transform(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], matrix: Array[f64, 2],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """Each multiplied by `matrix`."""
+        return PhysicsSphericalRepresentation.from_cartesian(self.to_cartesian().transform(matrix))
+
+    def mean(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The mean of the points, as vectors."""
+        return PhysicsSphericalRepresentation.from_cartesian(self.to_cartesian().mean())
+
+    def sum(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The sum of the points, as vectors."""
+        return PhysicsSphericalRepresentation.from_cartesian(self.to_cartesian().sum())
+
+    def __mul__(
+        self: PhysicsSphericalRepresentation[f64, U], by: f64,
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The point times a number; a negative one turns it to the opposite side."""
+        return self._scaled(by)
+
+    def __mul__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """Each times one number."""
+        return self._scaled(by)
+
+    def __rmul__(
+        self: PhysicsSphericalRepresentation[f64, U], by: f64,
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """A number times the point."""
+        return self._scaled(by)
+
+    def __rmul__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """One number times each."""
+        return self._scaled(by)
+
+    def __truediv__(
+        self: PhysicsSphericalRepresentation[f64, U], by: f64,
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The point divided by a number."""
+        return self._divided(by)
+
+    def __truediv__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """Each divided by one number."""
+        return self._divided(by)
+
+    def __neg__(
+        self: PhysicsSphericalRepresentation[f64, U],
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The opposite point."""
+        return self._scaled(-1.0)
+
+    def __neg__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The opposite of each."""
+        return self._scaled(-1.0)
+
+    def __len__(self: PhysicsSphericalRepresentation[Array[f64, 1], U]) -> int:
+        """How many points there are."""
+        return len(self.r)
+
+    def __getitem__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], index: int,
+    ) -> PhysicsSphericalRepresentation[f64, U]:
+        """The point at `index`; `-1` is the last."""
+        made: PhysicsSphericalRepresentation[f64, U] | None = None
+        try:
+            k = index + len(self) if -len(self) <= index < 0 else index
+            made = PhysicsSphericalRepresentation(self.phi[k], self.theta[k], self.r[k])
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def __getitem__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], rows: slice,
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The points in a range, `[1:3]`, in arrays of their own."""
+        made: PhysicsSphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(self.phi[rows], self.theta[rows], self.r[rows])
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+    def __getitem__(
+        self: PhysicsSphericalRepresentation[Array[f64, 1], U], mask: Array[bool, 1],
+    ) -> PhysicsSphericalRepresentation[Array[f64, 1], U]:
+        """The points where `mask` is true."""
+        made: PhysicsSphericalRepresentation[Array[f64, 1], U] | None = None
+        try:
+            made = PhysicsSphericalRepresentation(self.phi[mask], self.theta[mask], self.r[mask])
+        except ValueError as error:
+            assert False, error.message
+        assert made is not None
+        return made
+
+
+@default_types(f64, u.one)
+class CylindricalRepresentation[V, U: Unit](Struct):
+    """A point of space, or many, by the distance from the third axis, the azimuth and the height,
+    AstroPy's `CylindricalRepresentation`."""
+
+    rho: Quantity[V, U]  # from the third axis
+    phi: Angle[V]  # around it, from the first axis toward the second
+    z: Quantity[V, U]  # along it
+
+    def __init__(
+        self: CylindricalRepresentation[f64, U], rho: Quantity[f64, U], phi: Quantity[f64, u.deg],
+        z: Quantity[f64, U],
+    ):
+        """One point."""
+        self.rho = rho
+        self.phi = Angle(phi)
+        self.z = z
+
+    def __init__(
+        self: CylindricalRepresentation[f64, U], rho: Quantity[f64, U], phi: Quantity[f64, u.rad],
+        z: Quantity[f64, U],
+    ):
+        """One point with the angle in radians, kept in them."""
+        self.rho = rho
+        self.phi = Angle(phi)
+        self.z = z
+
+    def __init__(
+        self: CylindricalRepresentation[f64, U], rho: Quantity[f64, U], phi: Angle[f64],
+        z: Quantity[f64, U],
+    ):
+        """One point by an `Angle`."""
+        self.rho = rho
+        self.phi = phi.copy()
+        self.z = z
+
+    def __init__(
+        self: CylindricalRepresentation[Array[f64, 1], U], rho: Quantity[Array[f64, 1], U],
+        phi: Quantity[Array[f64, 1], u.deg], z: Quantity[Array[f64, 1], U],
+    ):
+        """Many points. Arrays of different lengths stop the program."""
+        _shapes_checked(len(rho), len(phi), len(z))
+        self.rho = rho.copy()
+        self.phi = Angle(phi)
+        self.z = z.copy()
+
+    def __init__(
+        self: CylindricalRepresentation[Array[f64, 1], U], rho: Quantity[Array[f64, 1], U],
+        phi: Quantity[Array[f64, 1], u.rad], z: Quantity[Array[f64, 1], U],
+    ):
+        """Many points with the angle in radians, kept in them."""
+        _shapes_checked(len(rho), len(phi), len(z))
+        self.rho = rho.copy()
+        self.phi = Angle(phi)
+        self.z = z.copy()
+
+    def __init__(
+        self: CylindricalRepresentation[Array[f64, 1], U], rho: Quantity[Array[f64, 1], U],
+        phi: Angle[Array[f64, 1]], z: Quantity[Array[f64, 1], U],
+    ):
+        """Many points by an `Angle`."""
+        _shapes_checked(len(rho), len(phi), len(z))
+        self.rho = rho.copy()
+        self.phi = phi.copy()
+        self.z = z.copy()
+
+    def to_cartesian(self: CylindricalRepresentation[f64, U]) -> CartesianRepresentation[f64, U]:
+        """The point by its x, y and z."""
+        return CartesianRepresentation(
+            self.rho * cos(self.phi.radian), self.rho * sin(self.phi.radian), self.z,
+        )
+
+    def to_cartesian(
+        self: CylindricalRepresentation[Array[f64, 1], U],
+    ) -> CartesianRepresentation[Array[f64, 1], U]:
+        """The points by their x, y and z."""
+        return CartesianRepresentation(
+            self.rho * cos(self.phi.radian), self.rho * sin(self.phi.radian), self.z,
+        )
+
+    def from_cartesian(cart: CartesianRepresentation[f64, U]) -> CylindricalRepresentation[f64, U]:
+        """The point of `cart` by distance from the axis, azimuth and height, the angle in
+        radians."""
+        return CylindricalRepresentation(
+            hypot(cart.x, cart.y), radians_angle(atan2(cart.y, cart.x).value), cart.z,
+        )
+
+    def from_representation(
+        representation: CartesianRepresentation[f64, U],
+    ) -> CylindricalRepresentation[f64, U]:
+        """The same as `from_cartesian`."""
+        return CylindricalRepresentation.from_cartesian(representation)
+
+    def from_representation(
+        representation: SphericalRepresentation[f64, U],
+    ) -> CylindricalRepresentation[f64, U]:
+        """The point of `representation`, through x, y and z."""
+        return CylindricalRepresentation.from_cartesian(representation.to_cartesian())
+
+    def from_representation(
+        representation: PhysicsSphericalRepresentation[f64, U],
+    ) -> CylindricalRepresentation[f64, U]:
+        """The point of `representation`."""
+        return CylindricalRepresentation(
+            representation.r * sin(representation.theta.radian), representation.phi,
+            representation.r * cos(representation.theta.radian),
+        )
+
+    def from_cartesian(
+        cart: CartesianRepresentation[Array[f64, 1], U],
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The points of `cart` by distance from the axis, azimuth and height, the angle in
+        radians."""
+        return CylindricalRepresentation(
+            hypot(cart.x, cart.y), radians_angle(atan2(cart.y, cart.x).value), cart.z,
+        )
+
+    def from_representation(
+        representation: CartesianRepresentation[Array[f64, 1], U],
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The same as `from_cartesian`."""
+        return CylindricalRepresentation.from_cartesian(representation)
+
+    def from_representation(
+        representation: SphericalRepresentation[Array[f64, 1], U],
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The points of `representation`, through x, y and z."""
+        return CylindricalRepresentation.from_cartesian(representation.to_cartesian())
+
+    def from_representation(
+        representation: PhysicsSphericalRepresentation[Array[f64, 1], U],
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The points of `representation`."""
+        return CylindricalRepresentation(
+            representation.r * sin(representation.theta.radian), representation.phi,
+            representation.r * cos(representation.theta.radian),
+        )
+
+    def norm(self: CylindricalRepresentation[f64, U]) -> Quantity[f64, U]:
+        """The distance from the origin."""
+        return hypot(self.rho, self.z)
+
+    def norm(self: CylindricalRepresentation[Array[f64, 1], U]) -> Quantity[Array[f64, 1], U]:
+        """The distance of each from the origin."""
+        return hypot(self.rho, self.z)
+
+    def _scaled(
+        self: CylindricalRepresentation[f64, U], by: f64,
+    ) -> CylindricalRepresentation[f64, U]:
+        """The point times `by`, turned to the opposite side when it is negative."""
+        if by < 0.0:
+            return CylindricalRepresentation(self.rho * -by, opposite_angle(self.phi), self.z * by)
+        return CylindricalRepresentation(self.rho * by, self.phi, self.z * by)
+
+    def _divided(
+        self: CylindricalRepresentation[f64, U], by: f64,
+    ) -> CylindricalRepresentation[f64, U]:
+        """The point divided by `by`, as `_scaled` multiplies."""
+        if by < 0.0:
+            return CylindricalRepresentation(self.rho / -by, opposite_angle(self.phi), self.z / by)
+        return CylindricalRepresentation(self.rho / by, self.phi, self.z / by)
+
+    def _scaled(
+        self: CylindricalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The points times `by`, turned to the opposite side when it is negative."""
+        if by < 0.0:
+            return CylindricalRepresentation(self.rho * -by, opposite_angle(self.phi), self.z * by)
+        return CylindricalRepresentation(self.rho * by, self.phi, self.z * by)
+
+    def _divided(
+        self: CylindricalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The points divided by `by`, as `_scaled` multiplies."""
+        if by < 0.0:
+            return CylindricalRepresentation(self.rho / -by, opposite_angle(self.phi), self.z / by)
+        return CylindricalRepresentation(self.rho / by, self.phi, self.z / by)
+
+    def __add__(
+        self: CylindricalRepresentation[f64, U], other: CylindricalRepresentation[f64, U],
+    ) -> CylindricalRepresentation[f64, U]:
+        """The sum of two points, as vectors."""
+        return CylindricalRepresentation.from_cartesian(self.to_cartesian() + other.to_cartesian())
+
+    def __add__(
+        self: CylindricalRepresentation[Array[f64, 1], U],
+        other: CylindricalRepresentation[Array[f64, 1], U],
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The sum of each and the one beside it in `other`, as vectors."""
+        return CylindricalRepresentation.from_cartesian(self.to_cartesian() + other.to_cartesian())
+
+    def __sub__(
+        self: CylindricalRepresentation[f64, U], other: CylindricalRepresentation[f64, U],
+    ) -> CylindricalRepresentation[f64, U]:
+        """The difference of two points, as vectors."""
+        return CylindricalRepresentation.from_cartesian(self.to_cartesian() - other.to_cartesian())
+
+    def __sub__(
+        self: CylindricalRepresentation[Array[f64, 1], U],
+        other: CylindricalRepresentation[Array[f64, 1], U],
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The difference of each and the one beside it in `other`, as vectors."""
+        return CylindricalRepresentation.from_cartesian(self.to_cartesian() - other.to_cartesian())
+
+    def dot[W: Unit](
+        self: CylindricalRepresentation[f64, U], other: CylindricalRepresentation[f64, W],
+    ) -> Quantity[f64, U * W]:
+        """The scalar product with `other`, in the product of the two units."""
+        return self.to_cartesian().dot(other.to_cartesian())
+
+    def dot[W: Unit](
+        self: CylindricalRepresentation[Array[f64, 1], U],
+        other: CylindricalRepresentation[Array[f64, 1], W],
+    ) -> Quantity[Array[f64, 1], U * W]:
+        """The scalar product of each with the one beside it in `other`."""
+        return self.to_cartesian().dot(other.to_cartesian())
+
+    def cross[W: Unit](
+        self: CylindricalRepresentation[f64, U], other: CylindricalRepresentation[f64, W],
+    ) -> CylindricalRepresentation[f64, U * W]:
+        """The vector product with `other`, in the product of the two units."""
+        return CylindricalRepresentation.from_cartesian(
+            self.to_cartesian().cross(other.to_cartesian()),
+        )
+
+    def cross[W: Unit](
+        self: CylindricalRepresentation[Array[f64, 1], U],
+        other: CylindricalRepresentation[Array[f64, 1], W],
+    ) -> CylindricalRepresentation[Array[f64, 1], U * W]:
+        """The vector product of each with the one beside it in `other`."""
+        return CylindricalRepresentation.from_cartesian(
+            self.to_cartesian().cross(other.to_cartesian()),
+        )
+
+    def transform(
+        self: CylindricalRepresentation[f64, U], matrix: Array[f64, 2],
+    ) -> CylindricalRepresentation[f64, U]:
+        """The point multiplied by `matrix`, three rows of three numbers, as `rotation_matrix`
+        makes. Another shape stops the program."""
+        return CylindricalRepresentation.from_cartesian(self.to_cartesian().transform(matrix))
+
+    def transform(
+        self: CylindricalRepresentation[Array[f64, 1], U], matrix: Array[f64, 2],
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """Each multiplied by `matrix`."""
+        return CylindricalRepresentation.from_cartesian(self.to_cartesian().transform(matrix))
+
+    def mean(
+        self: CylindricalRepresentation[Array[f64, 1], U],
+    ) -> CylindricalRepresentation[f64, U]:
+        """The mean of the points, as vectors."""
+        return CylindricalRepresentation.from_cartesian(self.to_cartesian().mean())
+
+    def sum(self: CylindricalRepresentation[Array[f64, 1], U]) -> CylindricalRepresentation[f64, U]:
+        """The sum of the points, as vectors."""
+        return CylindricalRepresentation.from_cartesian(self.to_cartesian().sum())
+
+    def __mul__(
+        self: CylindricalRepresentation[f64, U], by: f64,
+    ) -> CylindricalRepresentation[f64, U]:
+        """The point times a number; a negative one turns it to the opposite side."""
+        return self._scaled(by)
+
+    def __mul__(
+        self: CylindricalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """Each times one number."""
+        return self._scaled(by)
+
+    def __rmul__(
+        self: CylindricalRepresentation[f64, U], by: f64,
+    ) -> CylindricalRepresentation[f64, U]:
+        """A number times the point."""
+        return self._scaled(by)
+
+    def __rmul__(
+        self: CylindricalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """One number times each."""
+        return self._scaled(by)
+
+    def __truediv__(
+        self: CylindricalRepresentation[f64, U], by: f64,
+    ) -> CylindricalRepresentation[f64, U]:
+        """The point divided by a number."""
+        return self._divided(by)
+
+    def __truediv__(
+        self: CylindricalRepresentation[Array[f64, 1], U], by: f64,
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """Each divided by one number."""
+        return self._divided(by)
+
+    def __neg__(self: CylindricalRepresentation[f64, U]) -> CylindricalRepresentation[f64, U]:
+        """The opposite point."""
+        return self._scaled(-1.0)
+
+    def __neg__(
+        self: CylindricalRepresentation[Array[f64, 1], U],
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The opposite of each."""
+        return self._scaled(-1.0)
+
+    def __len__(self: CylindricalRepresentation[Array[f64, 1], U]) -> int:
+        """How many points there are."""
+        return len(self.rho)
+
+    def __getitem__(
+        self: CylindricalRepresentation[Array[f64, 1], U], index: int,
+    ) -> CylindricalRepresentation[f64, U]:
+        """The point at `index`; `-1` is the last."""
+        k = index + len(self) if -len(self) <= index < 0 else index
+        return CylindricalRepresentation(self.rho[k], self.phi[k], self.z[k])
+
+    def __getitem__(
+        self: CylindricalRepresentation[Array[f64, 1], U], rows: slice,
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The points in a range, `[1:3]`, in arrays of their own."""
+        return CylindricalRepresentation(self.rho[rows], self.phi[rows], self.z[rows])
+
+    def __getitem__(
+        self: CylindricalRepresentation[Array[f64, 1], U], mask: Array[bool, 1],
+    ) -> CylindricalRepresentation[Array[f64, 1], U]:
+        """The points where `mask` is true."""
+        return CylindricalRepresentation(self.rho[mask], self.phi[mask], self.z[mask])

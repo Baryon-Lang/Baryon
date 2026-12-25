@@ -96,6 +96,7 @@ data in a unit of their own, so a comparison shows a difference there
 | `astropy.coordinates`: positions and frames | `astrobaryon.coordinates` | [Positions on the sky](sky-coordinates.md#for-astropy-users) |
 | `astropy.coordinates`: `match_coordinates_sky`, `search_around_sky` | The same, and the methods of `SkyCoord` | [Matching catalogs](sky-matching.md#for-astropy-users) |
 | `astropy.coordinates`: functions of angles and points, `get_constellation`, `match_coordinates_3d` | The same | [Angles and points on the sky](sky-functions.md#for-astropy-users) |
+| `astropy.coordinates`: `CartesianRepresentation`, `SphericalRepresentation` and the others, `SkyCoord.cartesian` | The same; `represent_as` is `from_cartesian` or `from_representation` | [Representations of a point](sky-representations.md#for-astropy-users) |
 | `astropy.coordinates`: `LSRK`, `LSRD`, `LSR`, `GalacticLSR` | The same | [Standards of rest](sky-frames.md#at-rest-among-the-stars) |
 | `astropy.coordinates`: velocities in another frame, `radial_velocity_correction` | The same | [Velocities of stars](sky-velocities.md#for-astropy-users) |
 | `astropy.coordinates`: `SkyOffsetFrame`, `spherical_offsets_to`, `directional_offset_by` | The same | [Offsets from a target](sky-offsets.md#for-astropy-users) |

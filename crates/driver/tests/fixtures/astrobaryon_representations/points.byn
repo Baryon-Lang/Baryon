@@ -1,0 +1,128 @@
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    CartesianDifferential, CartesianRepresentation, CylindricalRepresentation,
+    GRS80GeodeticRepresentation, PhysicsSphericalRepresentation, RadialDifferential,
+    RadialRepresentation, SkyCoord, SphericalRepresentation, UnitSphericalRepresentation,
+    WGS72GeodeticRepresentation, WGS84GeodeticRepresentation, concatenate_representations,
+    rotation_matrix,
+)
+
+
+def show(name: str, numbers: list[f64]):
+    print(name, " ".join([f"{number!r}" for number in numbers]))
+
+
+def cartesian[U: Unit](name: str, p: CartesianRepresentation[f64, U]):
+    show(name, [p.x.value, p.y.value, p.z.value])
+
+
+def spherical[U: Unit](name: str, p: SphericalRepresentation[f64, U]):
+    show(name, [p.lon.radian, p.lat.radian, p.distance.value])
+
+
+def physics[U: Unit](name: str, p: PhysicsSphericalRepresentation[f64, U]):
+    show(name, [p.phi.radian, p.theta.radian, p.r.value])
+
+
+def cylindrical[U: Unit](name: str, p: CylindricalRepresentation[f64, U]):
+    show(name, [p.rho.value, p.phi.wrap_at(360.0 * u.deg).radian, p.z.value])
+
+
+def one(p: CartesianRepresentation[f64, u.kpc], q: CartesianRepresentation[f64, u.kpc]):
+    cartesian("sum", p + q)
+    cartesian("difference", p - q)
+    cartesian("cross", p.cross(q))
+    show("dot", [p.dot(q).value, p.norm().value])
+    s = SphericalRepresentation.from_cartesian(p)
+    t = SphericalRepresentation.from_cartesian(q)
+    spherical("spherical", s)
+    spherical("spherical sum", s + t)
+    spherical("spherical difference", s - t)
+    spherical("spherical cross", s.cross(t))
+    spherical("spherical scaled", s * -2.5)
+    show("spherical dot", [s.dot(t).value, s.norm().value])
+    cartesian("spherical back", s.to_cartesian())
+    f = PhysicsSphericalRepresentation.from_cartesian(p)
+    g = PhysicsSphericalRepresentation.from_representation(t)
+    physics("physics", f)
+    physics("physics from spherical", g)
+    physics("physics sum", f + g)
+    physics("physics scaled", f / -2.5)
+    cartesian("physics back", f.to_cartesian())
+    spherical("spherical from physics", SphericalRepresentation.from_representation(f))
+    c = CylindricalRepresentation.from_cartesian(p)
+    d = CylindricalRepresentation.from_representation(g)
+    cylindrical("cylindrical", c)
+    cylindrical("cylindrical from physics", d)
+    cylindrical("cylindrical difference", c - d)
+    cylindrical("cylindrical scaled", c * -2.5)
+    show("cylindrical norm", [c.norm().value])
+    cartesian("cylindrical back", c.to_cartesian())
+    physics("physics from cylindrical", PhysicsSphericalRepresentation.from_representation(c))
+    spherical("spherical from cylindrical", SphericalRepresentation.from_representation(c))
+
+
+def places(lon: f64, lat: f64, height: f64) -> Raises[None, ValueError]:
+    first = WGS84GeodeticRepresentation(lon * u.deg, lat * u.deg, height * u.m)
+    cartesian("WGS84", first.to_cartesian())
+    second = GRS80GeodeticRepresentation(lon * u.deg, lat * u.deg, height * u.m)
+    cartesian("GRS80", second.to_cartesian())
+    third = WGS72GeodeticRepresentation(lon * u.deg, lat * u.deg, height * u.m)
+    cartesian("WGS72", third.to_cartesian())
+    back = WGS84GeodeticRepresentation.from_cartesian(second.to_cartesian())
+    show("WGS84 back", [back.lon.radian, back.lat.radian])
+    show("height", [back.height.value])
+
+
+def main() -> Raises[None, ValueError]:
+    x = Array.zeros(12)
+    y = Array.zeros(12)
+    z = Array.zeros(12)
+    for k in range(12):
+        t = float(k)
+        x[k] = 1.5 * t - 7.25
+        y[k] = 3.0 - 0.7 * t
+        z[k] = 0.3 * t * t - 9.0
+    many = CartesianRepresentation(x * u.kpc, y * u.kpc, z * u.kpc)
+    for k in range(12):
+        one(many[k], many[(5 * k + 1) % 12])
+        places(33.0 * float(k) - 20.0, 15.0 * float(k) - 80.0, 1000.0 * float(k * k) - 400.0)
+
+    angles = SphericalRepresentation.from_cartesian(many)
+    turned = many.transform(rotation_matrix(30.0 * u.deg, "x"))
+    joined = concatenate_representations([many.copy(), turned.copy()])
+    inclined = PhysicsSphericalRepresentation.from_representation(angles)
+    around = CylindricalRepresentation.from_cartesian(many)
+    for k in range(12):
+        spherical("many spherical", angles[k])
+        cartesian("many turned", turned[k])
+        cartesian("many joined", joined[12 + k])
+        physics("many physics", inclined[k])
+        cylindrical("many cylindrical", around[k])
+        cartesian("many back", inclined.to_cartesian()[k])
+        cartesian("many round", around.to_cartesian()[k])
+    cartesian("mean", many.mean())
+    cartesian("total", many.sum())
+    spherical("spherical mean", angles.mean())
+
+    direction = UnitSphericalRepresentation(10.0 * u.deg, 20.0 * u.deg)
+    cartesian("direction", direction.to_cartesian())
+    towards = UnitSphericalRepresentation.from_cartesian(many)
+    show("towards", [towards[3].lon.radian, towards[3].lat.radian])
+
+    speed = CartesianDifferential(1.0 * u.kpc / u.Myr, 2.0 * u.kpc / u.Myr, 3.0 * u.kpc / u.Myr)
+    show("speed", [speed.norm().value])
+    cartesian("moved", many[2] + speed * (2.5 * u.Myr))
+    cartesian("before", many[2] - speed * (2.5 * u.Myr))
+    far = RadialRepresentation(3.0 * u.kpc) + RadialDifferential(0.4 * u.kpc / u.Myr) * (2.0 * u.Myr)
+    show("far", [far.distance.value, (far * -2.0).norm().value])
+
+    star = SkyCoord(ra=83.6 * u.deg, dec=22.0 * u.deg, distance=2000.0 * u.pc)
+    cartesian("star", star.cartesian)
+    spherical("star angles", star.spherical)
+    cylindrical("star around", star.cylindrical)
+    cartesian("star galactic", star.galactic.cartesian)
+    stars = SkyCoord([10.0, 200.0] * u.deg, [-30.0, 60.0] * u.deg, distance=[5.0, 7.0] * u.pc)
+    cartesian("stars", stars.cartesian[1])
+    spherical("stars angles", stars.galactic.spherical[0])
+    cylindrical("stars around", stars.cylindrical[1])

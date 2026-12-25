@@ -1,0 +1,350 @@
+"""AstroPy's geodetic representations (roadmap 4.2.18.71): `WGS84GeodeticRepresentation`,
+`GRS80GeodeticRepresentation` and `WGS72GeodeticRepresentation`, one place or many by longitude,
+latitude and height above an ellipsoid of the Earth.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import WGS84GeodeticRepresentation
+
+    place = WGS84GeodeticRepresentation(10.0 * u.deg, 20.0 * u.deg, 100.0 * u.m)
+    print(place.to_cartesian().norm().to(u.km))
+
+The height is held in metres, as `EarthLocation` holds it; AstroPy keeps the unit it is given.
+Internal to the standard library: `astrobaryon.coordinates` re-exports these.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from coordinates_angle import Latitude, Longitude
+from coordinates_cartesian import CartesianRepresentation
+from coordinates_representation_angles import radians_latitude, radians_longitude
+from erfa import GRS80, Vec3, WGS72, WGS84
+from erfa_geodetic import eform_status, gc2gde_status, gd2gce_status
+
+
+def _placed(
+    ellipsoid: int, lon: Longitude[f64], lat: Latitude[f64], height: Quantity[f64, u.m],
+) -> CartesianRepresentation[f64, u.m]:
+    """The place from the Earth's centre, by ERFA's `gd2gce`."""
+    _, a, f = eform_status(ellipsoid)
+    _, xyz = gd2gce_status(a, f, lon.radian, lat.radian, height.value)
+    return CartesianRepresentation(xyz[0] * u.m, xyz[1] * u.m, xyz[2] * u.m)
+
+
+def _placed(
+    ellipsoid: int, lon: Longitude[Array[f64, 1]], lat: Latitude[Array[f64, 1]],
+    height: Quantity[Array[f64, 1], u.m],
+) -> CartesianRepresentation[Array[f64, 1], u.m]:
+    """The places from the Earth's centre, by ERFA's `gd2gce`."""
+    _, a, f = eform_status(ellipsoid)
+    count = len(height)
+    around = lon.radian
+    up = lat.radian
+    above = height.value
+    x = Array.zeros(count)
+    y = Array.zeros(count)
+    z = Array.zeros(count)
+    for i in prange(count):
+        found = gd2gce_status(a, f, around[i], up[i], above[i])
+        x[i] = found[1][0]
+        y[i] = found[1][1]
+        z[i] = found[1][2]
+    return CartesianRepresentation(x * u.m, y * u.m, z * u.m)
+
+
+def _geodetic(
+    ellipsoid: int, cart: CartesianRepresentation[f64, u.m],
+) -> tuple[f64, f64, f64]:
+    """The longitude and latitude in radians and the height in metres of the place `cart`, by
+    ERFA's `gc2gde`."""
+    _, a, f = eform_status(ellipsoid)
+    found = gc2gde_status(a, f, Vec3(cart.x.value, cart.y.value, cart.z.value))
+    return (found[1], found[2], found[3])
+
+
+def _geodetic(
+    ellipsoid: int, cart: CartesianRepresentation[Array[f64, 1], u.m],
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """The same for many places."""
+    _, a, f = eform_status(ellipsoid)
+    count = len(cart)
+    x = cart.x.value
+    y = cart.y.value
+    z = cart.z.value
+    lon = Array.zeros(count)
+    lat = Array.zeros(count)
+    height = Array.zeros(count)
+    for i in prange(count):
+        found = gc2gde_status(a, f, Vec3(x[i], y[i], z[i]))
+        lon[i] = found[1]
+        lat[i] = found[2]
+        height[i] = found[3]
+    return (lon, lat, height)
+
+
+def _shapes_checked(first: int, second: int, third: int) -> None:
+    """Stops the program unless the three parts of many places are as many."""
+    same = first == second and first == third
+    assert same, "the parts of a representation should have the same shape"
+
+
+@default_types(f64)
+class WGS84GeodeticRepresentation[V](Struct):
+    """A place by longitude, latitude and height above the WGS84 ellipsoid, or many, AstroPy's
+    `WGS84GeodeticRepresentation`."""
+
+    lon: Longitude[V]  # the geodetic longitude, from 0 to 360°
+    lat: Latitude[V]  # the geodetic latitude
+    height: Quantity[V, u.m]  # above the ellipsoid
+
+    def __init__(
+        self: WGS84GeodeticRepresentation[f64], lon: Quantity[u.deg], lat: Quantity[u.deg],
+        height: Quantity[u.m] = 0.0 * u.m,
+    ) -> Raises[None, ValueError]:
+        """One place, on the ellipsoid unless `height` is given. Raises `ValueError` for a latitude
+        past ±90°."""
+        self.lon = Longitude(lon)
+        self.lat = Latitude(lat)
+        self.height = height
+
+    def __init__(
+        self: WGS84GeodeticRepresentation[Array[f64, 1]], lon: Quantity[Array[f64, 1], u.deg],
+        lat: Quantity[Array[f64, 1], u.deg], height: Quantity[Array[f64, 1], u.m],
+    ) -> Raises[None, ValueError]:
+        """Many places. Raises `ValueError` as for one. Arrays of different lengths stop the
+        program."""
+        _shapes_checked(len(lon), len(lat), len(height))
+        self.lon = Longitude(lon)
+        self.lat = Latitude(lat)
+        self.height = height.copy()
+
+    def __init__(
+        self: WGS84GeodeticRepresentation[f64], lon: Longitude[f64], lat: Latitude[f64],
+        height: Quantity[u.m],
+    ):
+        """One place by a `Longitude` and a `Latitude`."""
+        self.lon = lon.copy()
+        self.lat = lat.copy()
+        self.height = height
+
+    def __init__(
+        self: WGS84GeodeticRepresentation[Array[f64, 1]], lon: Longitude[Array[f64, 1]],
+        lat: Latitude[Array[f64, 1]], height: Quantity[Array[f64, 1], u.m],
+    ):
+        """Many places by a `Longitude` and a `Latitude`."""
+        _shapes_checked(len(lon), len(lat), len(height))
+        self.lon = lon.copy()
+        self.lat = lat.copy()
+        self.height = height.copy()
+
+    def to_cartesian(self: WGS84GeodeticRepresentation[f64]) -> CartesianRepresentation[f64, u.m]:
+        """The place by its x, y and z from the Earth's centre, in metres."""
+        return _placed(WGS84, self.lon, self.lat, self.height)
+
+    def to_cartesian(
+        self: WGS84GeodeticRepresentation[Array[f64, 1]],
+    ) -> CartesianRepresentation[Array[f64, 1], u.m]:
+        """The places by their x, y and z from the Earth's centre, in metres."""
+        return _placed(WGS84, self.lon, self.lat, self.height)
+
+    def from_cartesian(cart: CartesianRepresentation[f64, u.m]) -> WGS84GeodeticRepresentation[f64]:
+        """The place at `cart`, counted in metres from the Earth's centre, its angles in radians."""
+        lon, lat, height = _geodetic(WGS84, cart)
+        return WGS84GeodeticRepresentation(
+            radians_longitude(lon), radians_latitude(lat), height * u.m,
+        )
+
+    def from_cartesian(
+        cart: CartesianRepresentation[Array[f64, 1], u.m],
+    ) -> WGS84GeodeticRepresentation[Array[f64, 1]]:
+        """The places at `cart`, as for one."""
+        lon, lat, height = _geodetic(WGS84, cart)
+        return WGS84GeodeticRepresentation(
+            radians_longitude(lon), radians_latitude(lat), height * u.m,
+        )
+
+    def __len__(self: WGS84GeodeticRepresentation[Array[f64, 1]]) -> int:
+        """How many places there are."""
+        return len(self.height)
+
+    def __getitem__(
+        self: WGS84GeodeticRepresentation[Array[f64, 1]], index: int,
+    ) -> WGS84GeodeticRepresentation[f64]:
+        """The place at `index`; `-1` is the last."""
+        k = index + len(self) if -len(self) <= index < 0 else index
+        return WGS84GeodeticRepresentation(self.lon[k], self.lat[k], self.height[k])
+
+
+@default_types(f64)
+class GRS80GeodeticRepresentation[V](Struct):
+    """A place by longitude, latitude and height above the GRS80 ellipsoid, or many, AstroPy's
+    `GRS80GeodeticRepresentation`."""
+
+    lon: Longitude[V]  # the geodetic longitude, from 0 to 360°
+    lat: Latitude[V]  # the geodetic latitude
+    height: Quantity[V, u.m]  # above the ellipsoid
+
+    def __init__(
+        self: GRS80GeodeticRepresentation[f64], lon: Quantity[u.deg], lat: Quantity[u.deg],
+        height: Quantity[u.m] = 0.0 * u.m,
+    ) -> Raises[None, ValueError]:
+        """One place, on the ellipsoid unless `height` is given. Raises `ValueError` for a latitude
+        past ±90°."""
+        self.lon = Longitude(lon)
+        self.lat = Latitude(lat)
+        self.height = height
+
+    def __init__(
+        self: GRS80GeodeticRepresentation[Array[f64, 1]], lon: Quantity[Array[f64, 1], u.deg],
+        lat: Quantity[Array[f64, 1], u.deg], height: Quantity[Array[f64, 1], u.m],
+    ) -> Raises[None, ValueError]:
+        """Many places. Raises `ValueError` as for one. Arrays of different lengths stop the
+        program."""
+        _shapes_checked(len(lon), len(lat), len(height))
+        self.lon = Longitude(lon)
+        self.lat = Latitude(lat)
+        self.height = height.copy()
+
+    def __init__(
+        self: GRS80GeodeticRepresentation[f64], lon: Longitude[f64], lat: Latitude[f64],
+        height: Quantity[u.m],
+    ):
+        """One place by a `Longitude` and a `Latitude`."""
+        self.lon = lon.copy()
+        self.lat = lat.copy()
+        self.height = height
+
+    def __init__(
+        self: GRS80GeodeticRepresentation[Array[f64, 1]], lon: Longitude[Array[f64, 1]],
+        lat: Latitude[Array[f64, 1]], height: Quantity[Array[f64, 1], u.m],
+    ):
+        """Many places by a `Longitude` and a `Latitude`."""
+        _shapes_checked(len(lon), len(lat), len(height))
+        self.lon = lon.copy()
+        self.lat = lat.copy()
+        self.height = height.copy()
+
+    def to_cartesian(self: GRS80GeodeticRepresentation[f64]) -> CartesianRepresentation[f64, u.m]:
+        """The place by its x, y and z from the Earth's centre, in metres."""
+        return _placed(GRS80, self.lon, self.lat, self.height)
+
+    def to_cartesian(
+        self: GRS80GeodeticRepresentation[Array[f64, 1]],
+    ) -> CartesianRepresentation[Array[f64, 1], u.m]:
+        """The places by their x, y and z from the Earth's centre, in metres."""
+        return _placed(GRS80, self.lon, self.lat, self.height)
+
+    def from_cartesian(cart: CartesianRepresentation[f64, u.m]) -> GRS80GeodeticRepresentation[f64]:
+        """The place at `cart`, counted in metres from the Earth's centre, its angles in radians."""
+        lon, lat, height = _geodetic(GRS80, cart)
+        return GRS80GeodeticRepresentation(
+            radians_longitude(lon), radians_latitude(lat), height * u.m,
+        )
+
+    def from_cartesian(
+        cart: CartesianRepresentation[Array[f64, 1], u.m],
+    ) -> GRS80GeodeticRepresentation[Array[f64, 1]]:
+        """The places at `cart`, as for one."""
+        lon, lat, height = _geodetic(GRS80, cart)
+        return GRS80GeodeticRepresentation(
+            radians_longitude(lon), radians_latitude(lat), height * u.m,
+        )
+
+    def __len__(self: GRS80GeodeticRepresentation[Array[f64, 1]]) -> int:
+        """How many places there are."""
+        return len(self.height)
+
+    def __getitem__(
+        self: GRS80GeodeticRepresentation[Array[f64, 1]], index: int,
+    ) -> GRS80GeodeticRepresentation[f64]:
+        """The place at `index`; `-1` is the last."""
+        k = index + len(self) if -len(self) <= index < 0 else index
+        return GRS80GeodeticRepresentation(self.lon[k], self.lat[k], self.height[k])
+
+
+@default_types(f64)
+class WGS72GeodeticRepresentation[V](Struct):
+    """A place by longitude, latitude and height above the WGS72 ellipsoid, or many, AstroPy's
+    `WGS72GeodeticRepresentation`."""
+
+    lon: Longitude[V]  # the geodetic longitude, from 0 to 360°
+    lat: Latitude[V]  # the geodetic latitude
+    height: Quantity[V, u.m]  # above the ellipsoid
+
+    def __init__(
+        self: WGS72GeodeticRepresentation[f64], lon: Quantity[u.deg], lat: Quantity[u.deg],
+        height: Quantity[u.m] = 0.0 * u.m,
+    ) -> Raises[None, ValueError]:
+        """One place, on the ellipsoid unless `height` is given. Raises `ValueError` for a latitude
+        past ±90°."""
+        self.lon = Longitude(lon)
+        self.lat = Latitude(lat)
+        self.height = height
+
+    def __init__(
+        self: WGS72GeodeticRepresentation[Array[f64, 1]], lon: Quantity[Array[f64, 1], u.deg],
+        lat: Quantity[Array[f64, 1], u.deg], height: Quantity[Array[f64, 1], u.m],
+    ) -> Raises[None, ValueError]:
+        """Many places. Raises `ValueError` as for one. Arrays of different lengths stop the
+        program."""
+        _shapes_checked(len(lon), len(lat), len(height))
+        self.lon = Longitude(lon)
+        self.lat = Latitude(lat)
+        self.height = height.copy()
+
+    def __init__(
+        self: WGS72GeodeticRepresentation[f64], lon: Longitude[f64], lat: Latitude[f64],
+        height: Quantity[u.m],
+    ):
+        """One place by a `Longitude` and a `Latitude`."""
+        self.lon = lon.copy()
+        self.lat = lat.copy()
+        self.height = height
+
+    def __init__(
+        self: WGS72GeodeticRepresentation[Array[f64, 1]], lon: Longitude[Array[f64, 1]],
+        lat: Latitude[Array[f64, 1]], height: Quantity[Array[f64, 1], u.m],
+    ):
+        """Many places by a `Longitude` and a `Latitude`."""
+        _shapes_checked(len(lon), len(lat), len(height))
+        self.lon = lon.copy()
+        self.lat = lat.copy()
+        self.height = height.copy()
+
+    def to_cartesian(self: WGS72GeodeticRepresentation[f64]) -> CartesianRepresentation[f64, u.m]:
+        """The place by its x, y and z from the Earth's centre, in metres."""
+        return _placed(WGS72, self.lon, self.lat, self.height)
+
+    def to_cartesian(
+        self: WGS72GeodeticRepresentation[Array[f64, 1]],
+    ) -> CartesianRepresentation[Array[f64, 1], u.m]:
+        """The places by their x, y and z from the Earth's centre, in metres."""
+        return _placed(WGS72, self.lon, self.lat, self.height)
+
+    def from_cartesian(cart: CartesianRepresentation[f64, u.m]) -> WGS72GeodeticRepresentation[f64]:
+        """The place at `cart`, counted in metres from the Earth's centre, its angles in radians."""
+        lon, lat, height = _geodetic(WGS72, cart)
+        return WGS72GeodeticRepresentation(
+            radians_longitude(lon), radians_latitude(lat), height * u.m,
+        )
+
+    def from_cartesian(
+        cart: CartesianRepresentation[Array[f64, 1], u.m],
+    ) -> WGS72GeodeticRepresentation[Array[f64, 1]]:
+        """The places at `cart`, as for one."""
+        lon, lat, height = _geodetic(WGS72, cart)
+        return WGS72GeodeticRepresentation(
+            radians_longitude(lon), radians_latitude(lat), height * u.m,
+        )
+
+    def __len__(self: WGS72GeodeticRepresentation[Array[f64, 1]]) -> int:
+        """How many places there are."""
+        return len(self.height)
+
+    def __getitem__(
+        self: WGS72GeodeticRepresentation[Array[f64, 1]], index: int,
+    ) -> WGS72GeodeticRepresentation[f64]:
+        """The place at `index`; `-1` is the last."""
+        k = index + len(self) if -len(self) <= index < 0 else index
+        return WGS72GeodeticRepresentation(self.lon[k], self.lat[k], self.height[k])

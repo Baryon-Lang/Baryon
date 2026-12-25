@@ -88,6 +88,10 @@ from coordinates_sky_observed import ObservedFrame, ObservedFrames, each_observe
 from coordinates_sky_observed import first_observed, hour_angle, hour_angles, observed_count
 from coordinates_sky_observed import many_observed_between, many_observed_made
 from coordinates_sky_observed import many_observed_to, observed_frame, observed_made
+from coordinates_cartesian import CartesianRepresentation
+from coordinates_representations import CylindricalRepresentation, SphericalRepresentation
+from coordinates_sky_represented import skies_cartesian, skies_spherical, sky_cartesian
+from coordinates_sky_represented import sky_spherical
 from coordinates_sky_shown import skies_shown, sky_shown
 from coordinates_sky_text import SkyText, sky_text, sky_texts
 from coordinates_sky_space import distances_checked, in_frame_alone, usable_distances
@@ -811,6 +815,22 @@ class SkyCoord[V](Struct, Copy):
     def distance(self: SkyCoord[f64]) -> Quantity[u.pc]:
         """The distance, NaN parsecs when the coordinate has none."""
         return held_parsecs(self._position, self._position.distance) * u.pc
+
+    @property
+    def cartesian(self: SkyCoord[f64]) -> CartesianRepresentation[f64, u.pc]:
+        """The position by its x, y and z in its own frame, in parsecs, in any frame; stops for a
+        direction."""
+        return sky_cartesian(self._position)
+
+    @property
+    def spherical(self: SkyCoord[f64]) -> SphericalRepresentation[f64, u.pc]:
+        """The position by its angles and its distance in its own frame; stops for a direction."""
+        return sky_spherical(self._position)
+
+    @property
+    def cylindrical(self: SkyCoord[f64]) -> CylindricalRepresentation[f64, u.pc]:
+        """The position by distance from the frame's third axis, azimuth and height."""
+        return CylindricalRepresentation.from_cartesian(self.cartesian)
 
     @property
     def has_distance(self: SkyCoord[f64]) -> bool:
@@ -2705,6 +2725,24 @@ class SkyCoord[V](Struct, Copy):
     def distance(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.pc]:
         """The distances, NaN parsecs where a position has none."""
         return many_parsecs(self._position) * u.pc
+
+    @property
+    def cartesian(self: SkyCoord[Array[f64, 1]]) -> CartesianRepresentation[Array[f64, 1], u.pc]:
+        """The positions by their x, y and z in their own frame, in parsecs, NaN where one has no
+        distance."""
+        return skies_cartesian(self._position)
+
+    @property
+    def spherical(self: SkyCoord[Array[f64, 1]]) -> SphericalRepresentation[Array[f64, 1], u.pc]:
+        """The positions by their angles and distances in their own frame."""
+        return skies_spherical(self._position)
+
+    @property
+    def cylindrical(
+        self: SkyCoord[Array[f64, 1]],
+    ) -> CylindricalRepresentation[Array[f64, 1], u.pc]:
+        """The positions by distance from the frame's third axis, azimuth and height."""
+        return CylindricalRepresentation.from_cartesian(self.cartesian)
 
     def _components(self: SkyCoord[Array[f64, 1]], index: int) -> Array[f64, 1]:
         """Component `index` of each position, after checking that they are in ITRS,
