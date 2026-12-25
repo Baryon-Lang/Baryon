@@ -4,8 +4,7 @@ import this file; `images.editing` re-exports `Look`.
 
 A step keeps what it takes to turn it back, and no more: the parts of a layer that a brush covered,
 the layer that was taken out, how a layer showed, or every layer before the picture was cut or
-turned. Turning a step back gives another step, the one
-that makes it again.
+turned. `turn_back` gives another step, the one that makes it again.
 """
 
 from images import Image
@@ -51,6 +50,64 @@ class Step(Struct):
     held: list[Layer] = []  # for `REMOVE`, the layer itself, and for `SIZE` all of them
 
 
+def turn_back(
+    layers: InOut[list[Layer]], step: Owned[Step]
+) -> Raises[tuple[Step, tuple[int, int, int, int]], ValueError]:
+    """Takes `step` back on `layers`. Gives the step that this was in turn, so that turning that one
+    back makes `step` again, and the part of the picture that changed, four zeros for none."""
+    layer = step.layer
+    change = step.change
+    if change == Change.PAINT:
+        return _turn_back_pixels(layers[layer].image, step)
+    look = step.look
+    if change == Change.ADD:
+        change = Change.REMOVE
+        step.held.append(layers.pop(layer))
+    elif change == Change.REMOVE:
+        change = Change.ADD
+        layers.insert(layer, step.held.pop())
+    elif change == Change.RAISE:
+        above = layers.pop(layer + 1)
+        layers.insert(layer, above)
+    elif change == Change.SIZE:
+        exchange(layers, step.held)
+    else:
+        look = look_of(layers[layer])
+        show_as(layers[layer], step.look)
+    columns, rows = layers[0].image.size
+    return (Step(change, layer, look, held=step.held), (0, 0, columns, rows))
+
+
+def _turn_back_pixels(
+    image: InOut[Image], step: Owned[Step]
+) -> Raises[tuple[Step, tuple[int, int, int, int]], ValueError]:
+    """What `turn_back` does for a step that changed pixels, those of a layer's `image`: puts the
+    parts back, the newest first, and keeps what they cover."""
+    left, top, right, bottom = image.width, image.height, 0, 0
+    back = Step(Change.PAINT, step.layer, step.look)
+    while len(step.patches) > 0:
+        patch = step.patches.pop()
+        edges = (
+            patch.left, patch.top, patch.left + patch.before.width, patch.top + patch.before.height,
+        )
+        back.patches.append(Patch(patch.left, patch.top, image.crop(edges)))
+        image.paste(patch.before, (patch.left, patch.top))
+        left, top = min(left, edges[0]), min(top, edges[1])
+        right, bottom = max(right, edges[2]), max(bottom, edges[3])
+    return (back, (left, top, right, bottom) if left < right else (0, 0, 0, 0))
+
+
+def exchange(layers: InOut[list[Layer]], others: InOut[list[Layer]]) -> None:
+    """Swaps what two lists hold."""
+    before: list[Layer] = []
+    while len(layers) > 0:
+        before.append(layers.pop(0))
+    while len(others) > 0:
+        layers.append(others.pop(0))
+    while len(before) > 0:
+        others.append(before.pop(0))
+
+
 def look_of(layer: Layer) -> Look:
     """How `layer` shows."""
     return Look(layer.opacity, layer.mode, layer.visible, layer.is_older)
@@ -89,34 +146,6 @@ def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, Val
     made = Layer(image, name=name, composite=composite)
     show_as(made, look)
     return made
-
-
-def filled_box(image: Image) -> tuple[int, int, int, int]:
-    """The left, top, right and bottom of the pixels of an "RGBA" `image` that hold anything, the
-    last two left out, or four zeros for none. A clear pixel that keeps a colour counts, so that
-    nothing is left behind when the box moves."""
-    pixels = image.to_array(u8)
-    rows, columns, _ = pixels.shape
-    left, top, right, bottom = columns, rows, 0, 0
-    for row in range(rows):
-        for column in range(columns):
-            if (
-                pixels[row, column, 3] != 0 or pixels[row, column, 0] != 0
-                or pixels[row, column, 1] != 0 or pixels[row, column, 2] != 0
-            ):
-                left, right = min(left, column), max(right, column + 1)
-                top, bottom = min(top, row), row + 1
-    return (left, top, right, bottom) if right > 0 else (0, 0, 0, 0)
-
-
-def moved_box(
-    box: tuple[int, int, int, int], by: tuple[int, int], size: tuple[int, int]
-) -> tuple[int, int, int, int]:
-    """`box`, moved `by` so far to the right and down, and as much of it as lies in a picture of
-    `size`, or four zeros when nothing does."""
-    left, top = max(box[0] + by[0], 0), max(box[1] + by[1], 0)
-    right, bottom = min(box[2] + by[0], size[0]), min(box[3] + by[1], size[1])
-    return (left, top, right, bottom) if left < right and top < bottom else (0, 0, 0, 0)
 
 
 def draw_outline(
