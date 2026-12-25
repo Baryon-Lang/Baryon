@@ -119,7 +119,7 @@ def main() -> Raises[None, ValueError]:
 
 ```text
 $ baryon run main.byn
-[150 175 201 226 251]
+[151 177 201 226 250]
 ```
 
 ## What is read
