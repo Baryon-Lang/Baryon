@@ -1230,6 +1230,10 @@ documentation 3; tests and tools 11. Found by Neon 13, Claude 172.
 - A `lambda` chooses between overloads that take different functions by what it gives: an `int` for
   `Callable[[int], int]`, a fraction for `Callable[[int], f64]`
   ([Overloads](docs/reference/overloads.md), roadmap 1.7.119).
+- A library function with overloads can be passed where a `Callable` takes fewer parameters, when
+  the rest have defaults, as any other function can: `fft`, `trapezoid`, `splev`, `interpn` and
+  `subplots`, which gained overloads since 0.5.0, stay usable so
+  ([Overloads](docs/reference/overloads.md), roadmap 1.7.159).
 - `del xs[i]` and `del xs[i:j]` take elements out of a list
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.121.2).
 - `repr(x)` is the text `f"{x!r}"` writes, and [`len` of a

@@ -188,6 +188,57 @@ def main():
     assert_eq!(check_one(program), "");
 }
 
+/// An overload whose further parameters all have defaults fits a shorter `Callable`, as a function
+/// without overloads does, and the one with exactly the `Callable`'s parameters comes first
+/// (roadmap 1.7.159): `trapezoid(y)` stands in 0.5.0 programs that integrate with a function.
+#[test]
+fn an_overload_with_defaults_fits_a_shorter_callable() {
+    let program = r"
+from fft import fft
+from integrate import trapezoid
+
+
+def of_line(f: Callable[[Array[f64, 1]], f64], y: Array[f64, 1]) -> f64:
+    return f(y)
+
+
+def of_lines(f: Callable[[Array[f64, 2]], Array[f64, 1]], y: Array[f64, 2]) -> Array[f64, 1]:
+    return f(y)
+
+
+def spectrum(
+    f: Callable[[Array[f64, 1], int | None], Array[complex128, 1]], y: Array[f64, 1]
+) -> Array[complex128, 1]:
+    return f(y, 8)
+
+
+def main():
+    print(of_line(trapezoid, Array([1.0, 2.0])), of_lines(trapezoid, Array([[1.0, 2.0]])))
+    print(spectrum(fft, Array([1.0, 2.0])))
+";
+    assert_eq!(check_one(program), "");
+}
+
+/// A parameter without a default is never left out.
+#[test]
+fn an_overload_that_needs_more_is_refused() {
+    let program = r"
+from integrate import trapezoid
+
+
+def needs_less(f: Callable[[], f64]) -> f64:
+    return f()
+
+
+def main():
+    print(needs_less(trapezoid))
+";
+    assert_eq!(
+        messages(&check_one(program))[0],
+        "error: no overload of `trapezoid` has the signature this `Callable` needs"
+    );
+}
+
 #[test]
 fn an_overloaded_name_needs_a_callable_to_be_a_value() {
     let program = r"
