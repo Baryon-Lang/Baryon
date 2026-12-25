@@ -255,6 +255,65 @@ def main():
 The unit is still known when the program is compiled, so its scale is made of numbers and
 constants, never of a variable that holds a number.
 
+## A class or function that leaves its unit open
+
+A class may leave the unit of its quantities to whoever builds one. It takes a type parameter bound
+by `Unit`, and writes that parameter where a unit goes
+([decision 0124](../decisions/0124-a-class-may-leave-its-unit-open.md)):
+
+```python
+from astrobaryon import units as u
+
+
+class Position[V, U: Unit](Struct):
+    """One position, or many, in any one unit."""
+
+    x: Quantity[V, U]
+    y: Quantity[V, U]
+
+    def norm(self: Position[f64, U]) -> Quantity[f64, U]:
+        return (self.x ** 2 + self.y ** 2) ** 0.5
+
+    def norm(self: Position[Array[f64, 1], U]) -> Quantity[Array[f64, 1], U]:
+        return (self.x ** 2 + self.y ** 2) ** 0.5
+
+    def dot[W: Unit](self: Position[f64, U], other: Position[f64, W]) -> Quantity[f64, U * W]:
+        return self.x * other.x + self.y * other.y
+
+
+def speed[L: Unit, T: Unit](distance: Quantity[f64, L], time: Quantity[f64, T]) -> Quantity[f64, L / T]:
+    return distance / time
+
+
+def main():
+    star = Position(3.0 * u.kpc, 4000.0 * u.pc)      # a Position[f64, kpc]
+    print(star)                                      # Position(x=3.0 kpc, y=4.0 kpc)
+    print(star.norm())                               # 5.0 kpc
+    many = Position(Array([3.0, 6.0]) * u.km, Array([4.0, 8.0]) * u.km)
+    print(many.norm())                               # [ 5. 10.] km
+    force = Position(1.0 * u.N, 2.0 * u.N)
+    print(force.dot(Position(3.0 * u.m, 4.0 * u.m)))  # 11.0 N m
+    print(speed(10.0 * u.km, 2.0 * u.s))             # 5.0 km / s
+```
+
+- **The arguments decide the unit**, the first that names it: `star` is in `kpc`, and its second
+  argument, in `pc`, is converted. A unit in a type is written as a type argument,
+  `p: Position[f64, u.kpc]`, and `u.one` is the unit of plain numbers.
+- **Powers and products are found too.** Given `9.0 * u.km ** 2`, a parameter
+  `area: Quantity[f64, U ** 2]` makes `U` `km`. A product of two units neither of which is known,
+  `Quantity[f64, L * T]`, decides nothing.
+- **Another unit is another type.** A `Position[f64, u.pc]` does not take a `Position` in `kpc`:
+  convert the quantities and build the position again. Quantities alone convert by themselves.
+- **Inside, nothing is known of the unit.** `U` may stand for any unit, so `self.x + 1.0 * u.km`,
+  `self.x.to(u.km)`, `self.x.si`, `self.x.unit == u.m` and `math.sin(self.x)` are errors in the class.
+  So is its text: `print(self.x)` and `f"{self.x}"` stand outside the class, where the unit is known,
+  and `self.x.value` is the number alone. `0.0 * U` makes a quantity in the unit.
+- **It costs nothing.** The class is compiled once for all its units, since the compiled program
+  holds plain numbers.
+
+A bound is needed: with `T` alone, `Quantity[f64, T]` is an error that says to write `T: Unit`.
+`u.Unit` is the same bound. A class or trait of your own named `Unit` is still yours.
+
 ## Constants with units
 
 A quantity may be a module-level constant, as `astropy.constants` gives `G` and `c`:

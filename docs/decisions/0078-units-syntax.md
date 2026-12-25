@@ -175,9 +175,10 @@ approves it:
 5. **Erasure.** A `Quantity[f64, u.km]` compiles to an `f64`, an array quantity to its array.
    Units leave no trace in the compiled program, and printing a quantity prints its unit from
    the type.
-6. **Later.** Equivalencies such as `u.spectral()`, logarithmic units such as magnitudes, and a
-   function generic over a unit are later records. The run-time unit of row 4.2.3 is its own
-   record and converts to and from these types.
+6. **Later.** Equivalencies such as `u.spectral()` and logarithmic units such as magnitudes are
+   later records, and so was a function generic over a unit, now
+   [decision 0124](0124-a-class-may-leave-its-unit-open.md). The run-time unit of row 4.2.3 is its
+   own record and converts to and from these types.
 7. **A class that stands for a quantity** (added 2026-12-23 with roadmap 4.2.18.18). `Angle`,
    `TimeDelta` and `Distance` hold a number whose unit is chosen while the program runs, so they
    are classes and not quantities, and AstroPy's `angle.to(u.arcsec)` had no meaning: a method

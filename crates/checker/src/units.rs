@@ -74,6 +74,9 @@ impl<'db> Lowerer<'db> {
     fn unit_constant(&mut self, node: NodeId) -> Option<Unit> {
         let (file, name) = match self.definition(node) {
             Some(&Definition::Item(file, name)) => (file, name),
+            Some(&Definition::Local(binding)) if self.is_type_parameter(binding) => {
+                return self.parameter_unit(node, binding);
+            }
             Some(Definition::Local(binding)) => return self.local_units.get(binding).cloned(),
             _ => return None,
         };
@@ -283,7 +286,10 @@ impl<'db> Lowerer<'db> {
             Some(value) => self.lower(value),
             None => Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64))),
         };
-        if !holds_floats(self.db, value) {
+        // `Quantity[V, U]` in a generic class: a value's own type says what `V` is, and a written
+        // argument is checked with the class's fields (the `written_bounds` module).
+        let open = matches!(value.kind(self.db), TypeKind::Parameter { .. });
+        if !open && !holds_floats(self.db, value) {
             if matches!(value.kind(self.db), TypeKind::Unknown) {
                 return value;
             }
@@ -298,19 +304,10 @@ impl<'db> Lowerer<'db> {
                 Some("`f64`, `f32`, or an `Array` or `Fixed` of either"),
             );
         }
-        let reported = self.diagnostics.len();
-        let Some(unit) = self.unit(unit) else {
-            if self.diagnostics.len() != reported {
-                return self.unknown();
-            }
-            return self.error(
-                unit,
-                "expected a unit",
-                "not a unit",
-                Some("a unit is a constant such as `u.km`, or a product such as `u.km / u.s`"),
-            );
-        };
-        Type::new(self.db, TypeKind::Quantity { value, unit })
+        match self.written_unit(unit) {
+            Some(unit) => Type::new(self.db, TypeKind::Quantity { value, unit }),
+            None => self.unknown(),
+        }
     }
 }
 

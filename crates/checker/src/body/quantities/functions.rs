@@ -285,7 +285,11 @@ impl<'db> Body<'db> {
             format!("a quantity of the kind of `{target}`")
         };
         let message = format!("`{name}` takes {wanted}, not a quantity in `{unit}`");
-        let mut hint = format!("`{unit}` reduces to `{}`", unit.decomposed());
+        let mut hint = if unit.is_open() {
+            format!("nothing is known of the unit parameter in `{unit}`")
+        } else {
+            format!("`{unit}` reduces to `{}`", unit.decomposed())
+        };
         if target.is_dimensionless() {
             hint.push_str("; its number is `.value`, or `.to_value(...)` in a unit you name");
         }

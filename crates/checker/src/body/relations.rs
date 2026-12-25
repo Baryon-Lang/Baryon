@@ -1,6 +1,7 @@
 //! Relations between types: when a value of one type may stand where another is expected, and
 //! substituting a generic class's type arguments into its fields and methods.
 
+use crate::open_units;
 use database::File;
 use syntax::NodeId;
 use types::{Nominal, Parameter, Signature, Type, TypeDb, TypeKind};
@@ -221,9 +222,11 @@ pub(crate) fn contains<'db>(
         | TypeKind::OptionalArray(_)
         | TypeKind::None
         | TypeKind::Function { .. }
-        | TypeKind::Unit(_)
         | TypeKind::Standard(_) => false,
-        TypeKind::Quantity { value, .. } => contains(db, *value, test),
+        TypeKind::Unit(unit) => open_units::open_in(db, unit).any(test),
+        TypeKind::Quantity { value, unit } => {
+            contains(db, *value, test) || open_units::open_in(db, unit).any(test)
+        }
         TypeKind::Tuple(items) | TypeKind::Union(items) => all(items),
         TypeKind::List(item) | TypeKind::Optional(item) | TypeKind::Unpacked(item) => {
             contains(db, *item, test)
@@ -281,12 +284,22 @@ pub(crate) fn substitute<'db>(
         | TypeKind::Parameter { .. }
         | TypeKind::Function { .. }
         | TypeKind::Standard(_)
-        | TypeKind::Unit(_)
         | TypeKind::Unknown => return ty,
-        TypeKind::Quantity { value, unit } => TypeKind::Quantity {
-            value: map(*value),
-            unit: unit.clone(),
-        },
+        TypeKind::Unit(unit) => {
+            return match open_units::substituted(db, unit, file, parameters, arguments) {
+                Some(unit) => open_units::as_argument(db, unit),
+                None => Type::new(db, TypeKind::Unknown),
+            };
+        }
+        TypeKind::Quantity { value, unit } => {
+            match open_units::substituted(db, unit, file, parameters, arguments) {
+                Some(unit) => TypeKind::Quantity {
+                    value: map(*value),
+                    unit,
+                },
+                None => TypeKind::Unknown,
+            }
+        }
         // A bound `*Ts` becomes its types in place (the 0026 amendment).
         TypeKind::Tuple(items) => TypeKind::Tuple(types::spliced(db, all(items))),
         TypeKind::Unpacked(pack) => TypeKind::Unpacked(map(*pack)),

@@ -47,6 +47,38 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Reports each type argument in `bindings` that its type parameter's bound refuses, for the
+    /// call `node` of `callee`, whose type parameters are `names`.
+    fn unmet_bounds(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        names: &[(File, NodeId)],
+        bindings: &[Option<Type<'db>>],
+    ) {
+        for (&(file, name), binding) in names.iter().zip(bindings) {
+            let package = self.lowerer.package;
+            let (Some(bound), Some(ty)) = (bound(self.db, package, file, name), *binding) else {
+                continue;
+            };
+            if !traits::satisfies(self.db, package, bound, ty) {
+                let parameter = self
+                    .db
+                    .parse(file)
+                    .tree()
+                    .text(name, file.source(self.db).text());
+                let bound_name = bound.name(self.db);
+                let message = format!(
+                    "`{callee}` needs `{parameter}` to be a `{bound_name}`, found `{}`",
+                    self.show(ty)
+                );
+                let hint = traits::unmet_bound(self.db, bound, ty);
+                self.lowerer
+                    .error(node, &message, "bound not satisfied", hint.as_deref());
+            }
+        }
+    }
+
     /// A call to a generic function or constructor: infers the type arguments from the
     /// arguments, checks each argument against its parameter and each type argument against
     /// its bound, and returns the return type with the type arguments substituted, the type of
@@ -137,30 +169,18 @@ impl<'db> Body<'db> {
                 self.generic_argument(argument, parameter, expected, unfixed, ty);
             }
         }
-        for (&(file, name), binding) in names.iter().zip(&bindings) {
-            let package = self.lowerer.package;
-            let (Some(bound), Some(ty)) = (bound(self.db, package, file, name), *binding) else {
-                continue;
-            };
-            if !traits::satisfies(self.db, package, bound, ty) {
-                let parameter = self
-                    .db
-                    .parse(file)
-                    .tree()
-                    .text(name, file.source(self.db).text());
-                let bound_name = bound.name(self.db);
-                let message = format!(
-                    "`{callee}` needs `{parameter}` to be a `{bound_name}`, found `{}`",
-                    self.show(ty)
-                );
-                let hint = traits::unmet_bound(self.db, bound, ty);
-                self.lowerer
-                    .error(node, &message, "bound not satisfied", hint.as_deref());
-            }
-        }
+        self.unmet_bounds(node, callee, &names, &bindings);
         let returns = self
             .instantiate(signature.returns, &names, &bindings, true)
             .unwrap_or_else(|| self.lowerer.unknown());
+        // `U ** 100` of a unit whose power that takes out of range.
+        let known = |ty: Type<'db>| !relations::is_unknown(self.db, ty);
+        if bindings.iter().all(|binding| binding.is_some_and(known))
+            && known(signature.returns)
+            && !known(returns)
+        {
+            self.unit_out_of_range(node);
+        }
         let found = found
             .into_iter()
             .map(|ty| ty.unwrap_or_else(|| self.lowerer.unknown()))
@@ -185,7 +205,9 @@ impl<'db> Body<'db> {
     ) {
         // A quantity in another unit is converted to a parameter's own type, as a plain call
         // converts it (decision 0078 point 4); a type parameter takes the type it is given.
-        let converted = !relations::is_open(self.db, parameter.ty)
+        // With a unit parameter in it, the unit is known by now from this argument or another.
+        let quantity = matches!(parameter.ty.kind(self.db), TypeKind::Quantity { .. });
+        let converted = (quantity || !relations::is_open(self.db, parameter.ty))
             && self.unit_expected(argument, expected, ty);
         if !converted
             && (!relations::compatible(self.db, expected, ty)

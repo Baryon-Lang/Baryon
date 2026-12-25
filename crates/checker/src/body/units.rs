@@ -348,7 +348,9 @@ impl<'db> Body<'db> {
     /// Reports two units of different kinds at `node`, naming both kinds.
     pub(super) fn different_kinds(&mut self, node: NodeId, unit: &Unit, target: &Unit) {
         let message = format!("`{unit}` and `{target}` are different kinds of unit");
-        let hint = if measures_light(unit) && measures_light(target) {
+        let hint = if unit.is_open() || target.is_open() {
+            "a unit parameter may stand for any unit, so it converts only to itself".to_owned()
+        } else if measures_light(unit) && measures_light(target) {
             let name = target.to_string();
             let name = Some(name.as_str()).filter(|name| name.chars().all(char::is_alphabetic));
             format!(
@@ -382,9 +384,13 @@ impl<'db> Body<'db> {
             Operator::NotEqual => "Unit.differs",
             _ => return None,
         };
-        let (Side::Unit(_), Side::Unit(_)) = (self.side(left.1), self.side(right.1)) else {
+        let (Side::Unit(first), Side::Unit(second)) = (self.side(left.1), self.side(right.1))
+        else {
             return None;
         };
+        if let Some(open) = [&first, &second].into_iter().find(|unit| unit.is_open()) {
+            return Some(self.unit_unknown(node, open));
+        }
         let answer = TypeKind::Primitive(Primitive::Bool);
         Some(self.unit_answer(node, question, &[left.0, right.0], answer))
     }

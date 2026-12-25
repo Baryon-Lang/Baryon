@@ -21,6 +21,14 @@ each may carry new features as well as fixes.
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
 
+### Added
+
+- **A class or function may leave its unit open:** `class Position[V, U: Unit](Struct)` with a field
+  `x: Quantity[V, U]` holds kiloparsecs, kilometers or km/s, whichever it is built from, and a method
+  may be written for one position in any unit, `self: Position[f64, U]`
+  ([Units of measure](docs/reference/units.md#a-class-or-function-that-leaves-its-unit-open),
+  [decision 0124](docs/decisions/0124-a-class-may-leave-its-unit-open.md), roadmap 3.35.12).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

@@ -23,6 +23,7 @@
 use super::Body;
 use super::relations;
 use crate::outline::outline;
+use crate::traits::Trait;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Item, Signature, Type, TypeDb, TypeKind};
@@ -43,7 +44,9 @@ impl<'db> Body<'db> {
             return;
         };
         for (&parameter, &argument) in signature.type_parameters.iter().zip(type_arguments) {
-            let Some(kind) = self.shown_kind(argument) else {
+            // A unit parameter's own text is refused in the body (the `open_units_shown` module).
+            let stands_for_unit = self.trait_of(parameter) == Some(Trait::Unit);
+            let Some(kind) = self.shown_kind(argument, stands_for_unit) else {
                 continue;
             };
             let shown = signature
@@ -73,8 +76,8 @@ impl<'db> Body<'db> {
     }
 
     /// What `ty` is or holds whose text the library writes, which a type parameter cannot show
-    /// yet: `None` for every other type.
-    fn shown_kind(&self, ty: Type<'db>) -> Option<&'static str> {
+    /// yet: `None` for every other type, and for a unit given for a parameter that stands for one.
+    fn shown_kind(&self, ty: Type<'db>, stands_for_unit: bool) -> Option<&'static str> {
         if relations::holds_frame(self.db, ty) {
             Some("a frame")
         } else if relations::holds_optional_array(self.db, ty) {
@@ -83,7 +86,7 @@ impl<'db> Body<'db> {
             Some("a text array")
         } else if self.holds_path(ty, 0) {
             Some("a `Path`")
-        } else if matches!(ty.kind(self.db), TypeKind::Unit(_)) {
+        } else if matches!(ty.kind(self.db), TypeKind::Unit(_)) && !stands_for_unit {
             Some("a unit")
         } else {
             None

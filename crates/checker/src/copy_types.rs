@@ -25,7 +25,8 @@ pub(crate) fn field_copies<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
         // A quantity is its number, so a scalar quantity copies as the number does (roadmap
         // 1.9.452).
         &TypeKind::Optional(value) | &TypeKind::Quantity { value, .. } => field_copies(db, value),
-        TypeKind::None => true,
+        // A unit takes no room in the compiled program (decision 0124).
+        TypeKind::None | TypeKind::Unit(_) => true,
         _ => crate::forms::is_copy(db, ty),
     }
 }

@@ -38,7 +38,7 @@ const MOST: usize = 2_000;
 
 /// The `Name` node of each type parameter in scope in the body of `entry`, a function or method
 /// in `file`: its class's first, then its own.
-fn in_scope(db: &dyn TypeDb, file: File, entry: &Entry) -> Vec<NodeId> {
+pub(crate) fn in_scope(db: &dyn TypeDb, file: File, entry: &Entry) -> Vec<NodeId> {
     let class = entry.class.and_then(|class| outline(db, file).get(class));
     let mut parameters = match class.map(|class| &class.kind) {
         Some(Kind::Class(class)) => class.type_parameters.clone(),
@@ -101,7 +101,7 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
 /// The function that `call`, at `node` of a checked body, calls and the types it gives the type
 /// parameters in scope there. `None` for a call that fixes none, or whose class's types the
 /// receiver does not show.
-fn instance<'db>(
+pub(crate) fn instance<'db>(
     db: &'db dyn TypeDb,
     (tree, typed): (&SyntaxTree, &TypedBody<'db>),
     node: NodeId,

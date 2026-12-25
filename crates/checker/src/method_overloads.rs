@@ -82,11 +82,7 @@ impl Classes<'_> {
     /// told apart: both exist for some receiver type (decision 0087), and one is a property or
     /// both take the same parameter types after the receiver.
     fn clash(&self, class: Item<'_>, earlier: Item<'_>, later: Item<'_>) -> bool {
-        let (first, second) = (
-            receivers::receiver_arguments(self.db, earlier),
-            receivers::receiver_arguments(self.db, later),
-        );
-        if first.is_some() && second.is_some() && first != second {
+        if !receivers::share_receiver(self.db, earlier, later) {
             return false;
         }
         is_property(self.db, earlier)

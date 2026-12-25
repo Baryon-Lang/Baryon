@@ -145,6 +145,8 @@ def main():
   would. It must satisfy its parameter's bound: `@default_types(list[str])` on
   `class Z[A: Copy]` is an error on the class. A list of the wrong length is one too, and no
   default applies.
+  A parameter that is a [unit](units.md#a-class-or-function-that-leaves-its-unit-open) takes a
+  unit: `@default_types(f64, u.one)` on `class Position[V, U: Unit]`.
 - **Written arguments.** A class written with arguments, `Slot[i64]`, takes exactly those. A
   partial list is an error, as for a class without defaults.
 
@@ -350,6 +352,10 @@ declares its own ([decision 0031](../decisions/0031-traits-are-protocols.md)).
 | `VectorSpace` | `+` and `-` with itself, `*` by an `f64` on either side, and reading by position: `len(y)` and `y[i]`, an `f64` | `f64`, `Fixed[f64, ...]`, `Array[f64, ...]` |
 | `Copy` | Copying on assignment | See [copy types](values-and-references.md#copy-types) |
 | `Hashable` | Being the key of a `dict`, `dict[K, int]`, and `.copy()` | Integers, `bool`, `str`, enums and tuples of them: [the keys a `dict` takes](collection-types.md#dictionaries) |
+
+A sixth bound, `Unit`, says that the parameter stands for a unit of measure and not for a type:
+`class Position[V, U: Unit](Struct)` has fields of type `Quantity[V, U]`
+([a class that leaves its unit open](units.md#a-class-or-function-that-leaves-its-unit-open)).
 
 ### Declaring a trait
 

@@ -59,8 +59,8 @@ written for one type takes its type arguments from the receiver. Lowering and mo
 build each definition only for the type it is written for, as they build any method only for
 the types it is called on. Run-time cost: none.
 
-Not built yet, each a compile error at the receiver: a receiver whose type arguments are not all
-given, `self: Pair[f64, B]`.
+A receiver may also leave a type argument open, `self: Pair[f64, B]`, since
+[decision 0124](0124-a-class-may-leave-its-unit-open.md).
 
 ## Alternatives considered
 

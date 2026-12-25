@@ -18,6 +18,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::default_calls::Settled;
 use super::relations;
 use crate::embed::{self, Own};
 use crate::outline::{Kind, outline};
@@ -41,8 +42,11 @@ impl<'db> Body<'db> {
         let Declaration::Function(signature) = &self.db.declaration(initializer).declaration else {
             return self.untyped(arguments);
         };
-        // `self: Box[f64]` decides the struct's type arguments (decision 0087).
-        if let Some(written) = receivers::receiver_arguments(self.db, initializer) {
+        // `self: Box[f64]` decides the struct's type arguments (decision 0087), and
+        // `self: Position[f64, U]` those it does not leave open (decision 0124).
+        let written = receivers::receiver_arguments(self.db, initializer);
+        let open = |ty: &Type<'db>| relations::is_open(self.db, *ty);
+        if let Some(written) = written.filter(|written| !written.iter().any(open)) {
             let built = Type::new(
                 self.db,
                 TypeKind::Struct(Nominal {
@@ -56,7 +60,10 @@ impl<'db> Body<'db> {
         }
         let parameters = self.class_type_parameters(file, name);
         let class = self.type_parameters(file, &parameters);
-        let settled = self.settled_arguments((file, name), &class, signature, arguments);
+        let settled = match written {
+            Some(written) => Settled::written(written, open),
+            None => self.settled_arguments((file, name), &class, signature, arguments),
+        };
         if let Some(defaults) = settled.complete() {
             let built = Type::new(
                 self.db,

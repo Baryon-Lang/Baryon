@@ -391,6 +391,23 @@ impl<'db> Body<'db> {
                     value: their_value,
                 },
             ) => self.unifies(*key, *their_key) && self.unifies(*value, *their_value),
+            // A unit parameter takes the unit it is given; a known unit takes those of its kind.
+            (
+                TypeKind::Quantity { value, unit },
+                TypeKind::Quantity {
+                    value: theirs,
+                    unit: found,
+                },
+            ) => {
+                self.unifies(*value, *theirs)
+                    && (unit.is_open() || found.conversion_factor(unit).is_ok())
+            }
+            (TypeKind::Unit(unit), TypeKind::Unit(_)) if unit.is_open() => true,
+            (TypeKind::Struct(own), TypeKind::Struct(theirs)) => {
+                (own.file, own.name) == (theirs.file, theirs.name)
+                    && (own.arguments.iter().zip(&theirs.arguments))
+                        .all(|(&own, &theirs)| self.unifies(own, theirs))
+            }
             _ => generic == concrete,
         }
     }

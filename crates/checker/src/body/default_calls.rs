@@ -39,6 +39,13 @@ impl<'db> Settled<'db> {
         Self(vec![None; count])
     }
 
+    /// The type arguments a receiver writes, `f64` of `self: Position[f64, U]`, with those it
+    /// leaves `open` for the call's arguments to fix (decision 0124).
+    pub(super) fn written(arguments: &[Type<'db>], open: impl Fn(&Type<'db>) -> bool) -> Self {
+        let settled = arguments.iter().map(|ty| (!open(ty)).then_some(*ty));
+        Self(settled.collect())
+    }
+
     /// Every type argument, when the class has some and the defaults settle them all.
     pub(super) fn complete(&self) -> Option<Vec<Type<'db>>> {
         if self.0.is_empty() {

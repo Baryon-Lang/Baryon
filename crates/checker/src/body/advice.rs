@@ -9,7 +9,7 @@ use super::calls::Arguments;
 use super::overload_notes::Candidate;
 use database::File;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Integer, Primitive, Type, TypeKind};
+use types::{Integer, Primitive, Type, TypeKind, Unit};
 
 /// The most characters of the program's own text a note repeats; a longer value is written
 /// `value` in its place.
@@ -50,6 +50,24 @@ impl<'db> Body<'db> {
         })
     }
 
+    /// How the plain number `node` is given the unit `unit`, or any unit where `unit` is a
+    /// parameter still open.
+    fn missing_unit_note(&self, node: NodeId, unit: &Unit) -> String {
+        let value = match self.tree.kind(node) {
+            SyntaxKind::BinaryOperation => format!("({})", self.quoted(node)),
+            _ => self.quoted(node),
+        };
+        if unit.is_open() {
+            return format!("give the number a unit, as in `{value} * u.km`");
+        }
+        let unit = unit.to_string();
+        if unit.chars().all(char::is_alphabetic) {
+            format!("give the number its unit: `{value} * u.{unit}`")
+        } else {
+            "give the number its unit, as in `3.0 * (u.km / u.s)`".to_owned()
+        }
+    }
+
     /// How the value `node`, of type `found`, is written as an `expected`, or `None` when no
     /// one conversion does it.
     pub(super) fn conversion_note(
@@ -66,18 +84,7 @@ impl<'db> Body<'db> {
         if let (Some((_, unit)), TypeKind::Primitive(primitive)) =
             (self.quantity_parts(wanted), found.kind(self.db))
         {
-            let value = match self.tree.kind(node) {
-                SyntaxKind::BinaryOperation => format!("({value})"),
-                _ => value,
-            };
-            let unit = unit.to_string();
-            return (*primitive != Primitive::Bool).then(|| {
-                if unit.chars().all(char::is_alphabetic) {
-                    format!("give the number its unit: `{value} * u.{unit}`")
-                } else {
-                    "give the number its unit, as in `3.0 * (u.km / u.s)`".to_owned()
-                }
-            });
+            return (*primitive != Primitive::Bool).then(|| self.missing_unit_note(node, &unit));
         }
         if let Some(note) = self.json_note(found, &value, Some(wanted)) {
             return Some(note);

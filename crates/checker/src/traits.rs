@@ -29,6 +29,8 @@ pub(crate) enum Trait {
     Copy,
     /// `Hashable`: the types a `dict` key may have.
     Hashable,
+    /// `Unit`: the units of measure, which no value's type is (the `open_units` module).
+    Unit,
     /// A trait user code declares, `class Body(Protocol)`.
     User(UserTrait),
 }
@@ -94,6 +96,7 @@ impl Trait {
             Self::VectorSpace => "VectorSpace".to_owned(),
             Self::Copy => "Copy".to_owned(),
             Self::Hashable => "Hashable".to_owned(),
+            Self::Unit => "Unit".to_owned(),
             Self::User(user) => user.name(db),
         }
     }
@@ -149,6 +152,7 @@ pub(crate) fn satisfies<'db>(
             f64(*element)
         }
         (Trait::VectorSpace, _) => f64(ty),
+        (Trait::Unit, _) => matches!(ty.kind(db), TypeKind::Unit(_)),
         (Trait::Copy, _) => crate::copy_types::field_copies(db, ty),
         (Trait::Hashable, _) => crate::body::key_error(db, ty, crate::body::Holder::Dict).is_none(),
         _ => false,
@@ -174,34 +178,34 @@ pub(crate) fn written_bound(
     name: NodeId,
 ) -> Option<Bound> {
     let tree = db.parse(file).tree();
-    let text = file.source(db).text();
     outline(db, file).entries().iter().find_map(|entry| {
         let parameters = tree.child(entry.statement, Role::TypeParameters)?;
         let variable = tree
             .children_with(parameters, Role::Item)
             .find(|&variable| tree.child(variable, Role::Name) == Some(name))?;
         let bound = tree.child(variable, Role::Bound)?;
-        let standard = (tree.kind(bound) == SyntaxKind::Name)
-            .then(|| Trait::from_name(tree.text(bound, text)))
-            .flatten();
+        let standard = named_bound(db, file, bound);
         let found = standard.or_else(|| user_trait(db, package, file, bound).map(Trait::User));
         Some(found.map_or(Bound::Other, Bound::Trait))
     })
 }
 
 /// Whether the type parameter whose `Name` node is `name` in `file` is bounded by `Copy`,
-/// `Number` or `Float`, whose values are copy types (card 100). Any other bound, a user trait
+/// `Number` or `Float`, whose values are copy types (card 100), or by `Unit`, which has none. Any other bound, a user trait
 /// included, and no bound at all leave it a type whose values may own memory.
 pub(crate) fn copies_by_bound(db: &dyn TypeDb, file: File, name: NodeId) -> bool {
-    standard_bound(db, file, name)
-        .is_some_and(|bound| matches!(bound, Trait::Copy | Trait::Number | Trait::Float))
+    standard_bound(db, file, name).is_some_and(|bound| {
+        matches!(
+            bound,
+            Trait::Copy | Trait::Number | Trait::Float | Trait::Unit
+        )
+    })
 }
 
 /// The bound of the type parameter whose `Name` node is `name` in `file`, when it is one of the
 /// language's own traits: a name that needs no package to look up.
 pub(crate) fn standard_bound(db: &dyn TypeDb, file: File, name: NodeId) -> Option<Trait> {
     let tree = db.parse(file).tree();
-    let text = file.source(db).text();
     outline(db, file).entries().iter().find_map(|entry| {
         tree.child(entry.statement, Role::TypeParameters)
             .and_then(|parameters| {
@@ -209,9 +213,17 @@ pub(crate) fn standard_bound(db: &dyn TypeDb, file: File, name: NodeId) -> Optio
                     .find(|&variable| tree.child(variable, Role::Name) == Some(name))
             })
             .and_then(|variable| tree.child(variable, Role::Bound))
-            .filter(|&bound| tree.kind(bound) == SyntaxKind::Name)
-            .and_then(|bound| Trait::from_name(tree.text(bound, text)))
+            .and_then(|bound| named_bound(db, file, bound))
     })
+}
+
+/// The language's own trait that `bound`, written after a type parameter in `file`, names.
+fn named_bound(db: &dyn TypeDb, file: File, bound: NodeId) -> Option<Trait> {
+    let tree = db.parse(file).tree();
+    (tree.kind(bound) == SyntaxKind::Name)
+        .then(|| Trait::from_name(tree.text(bound, file.source(db).text())))
+        .flatten()
+        .or_else(|| crate::open_units::is_unit_bound(db, file, bound).then_some(Trait::Unit))
 }
 
 /// The user trait the name or attribute `node`, in `file`, refers to, if it names a class with

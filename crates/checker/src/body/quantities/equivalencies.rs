@@ -75,7 +75,7 @@ impl<'db> Body<'db> {
         unit: NodeId,
         given: NodeId,
     ) -> Type<'db> {
-        let Some((number, _)) = self.quantity_parts(value.1) else {
+        let Some((number, own_unit)) = self.quantity_parts(value.1) else {
             return self.lowerer.unknown();
         };
         let target = self.unit_or_text(unit);
@@ -97,6 +97,10 @@ impl<'db> Body<'db> {
                 .error(unit, &message, "not one unit", Some(&hint));
         };
         let target_unit = target_unit.clone();
+        if own_unit.is_open() || target_unit.is_open() {
+            self.different_kinds(node, &own_unit, &target_unit);
+            return self.lowerer.unknown();
+        }
         if found != expected && !matches!(found.kind(self.db), TypeKind::Unknown) {
             let message = format!(
                 "`equivalencies=` takes the `Equivalencies` that `u.spectral()` and its kin give, \

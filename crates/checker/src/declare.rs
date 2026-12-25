@@ -81,7 +81,8 @@ impl<'db> Lowerer<'db> {
             let is_trait = (self.tree.kind(bound) == SyntaxKind::Name
                 && Trait::from_name(written).is_some())
                 || user_trait(self.db, self.package, self.file, bound).is_some();
-            if is_trait || self.definition(bound).is_none() {
+            let is_unit = crate::open_units::is_unit_bound(self.db, self.file, bound);
+            if is_trait || is_unit || self.definition(bound).is_none() {
                 // An undefined name is already reported by name resolution.
                 continue;
             }

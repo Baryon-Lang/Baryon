@@ -115,7 +115,7 @@ class Pair[A, B](Struct):
     a: A
     b: B
 
-    def first(self: Pair[f64, B]) -> f64:
+    def first(self: Pair[f64, list[B]]) -> f64:
         return 1.0
 
 
@@ -148,12 +148,12 @@ def main():
 "#;
     assert_eq!(
         check(program),
-        r"error: a receiver's type arguments are written in full
+        r"error: a receiver writes a type, or the class's own type parameter in its place
  --> main.byn:5:21
   |
-5 |     def first(self: Pair[f64, B]) -> f64:
-  |                     ^^^^^^^^^^^^ a type parameter in the receiver
-  = note: write `self` alone for every type, or one type, as `self: Box[f64]` (decision 0087)
+5 |     def first(self: Pair[f64, list[B]]) -> f64:
+  |                     ^^^^^^^^^^^^^^^^^^ another type parameter in the receiver
+  = note: write `self` alone for every type, or one type, as `self: Box[f64]` (decisions 0087 and 0124)
 
 error: `iso` is defined twice in `Box`
   --> main.byn:29:9

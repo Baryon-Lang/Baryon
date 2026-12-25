@@ -150,6 +150,7 @@ const BUILT_INS_WITHOUT_PLACE: &[(&str, &[&str])] = &[
             "Raises",
             "Self",
             "Struct",
+            "Unit",
             "VectorSpace",
             "Warning",
         ],
