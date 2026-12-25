@@ -156,7 +156,7 @@ pub use abi::{
     ELEMENT_U64, ElementLayout, FailedDeviceCheck, FilledSpec, Gemm, HashConstants, HashState,
     HashedBytes, OsError, OwnedList, OwnedText, RaisedDeviceError, RaisedEndOfInput, RaisedError,
     RaisedValueError, SineAndCosine, SortedText, TextBuilder, TextValue, ValueError, WindowBytes,
-    WindowNumbers, WindowPicture, WindowTitle, baryon_rt_accumulator_chunk_done,
+    WindowCopied, WindowNumbers, WindowPicture, WindowTitle, baryon_rt_accumulator_chunk_done,
     baryon_rt_accumulator_finish, baryon_rt_accumulator_new, baryon_rt_accumulator_slot,
     baryon_rt_accumulator_table, baryon_rt_acos_f32, baryon_rt_acos_f64, baryon_rt_allocate,
     baryon_rt_allocate_array, baryon_rt_allocate_zeroed_array, baryon_rt_argument,
