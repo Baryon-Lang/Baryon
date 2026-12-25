@@ -1,6 +1,6 @@
 //! The example photo editor (`docs/examples/photo_editor.byn`, roadmap 4.6.10.2, 4.6.10.5,
-//! 4.6.10.6, 4.6.10.9
-//! and 4.8.75), used by mouse and keyboard on a screen of the test's own, as `window.rs` makes one.
+//! 4.6.10.6, 4.6.10.9, 4.8.75 and 4.8.78), used by mouse and keyboard on a screen of the test's own,
+//! as `window.rs` makes one.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::window::{Screen, build};
@@ -270,6 +270,39 @@ fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
     running.wait()?;
     assert_eq!(painted[0], yellow);
     assert_eq!(cut, [around, yellow]);
+    assert_eq!(back, painted);
+    Ok(())
+}
+
+/// The example editor pulls a layer about, and one undo takes the whole pull back.
+#[test]
+fn the_example_photo_editor_moves_a_layer() -> io::Result<()> {
+    let (directory, program) = build("gui-photo-move", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let places = [(500, 300), (500, 400)];
+    let yellow = [255, 208, 96];
+    screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
+    let painted = wait_for(&screen, places, [yellow, [19, 30, 78]])?;
+    // Up and over the upper edge, and then down: nothing of the stroke is lost on the way.
+    screen.act("mousemove 100 365 click 1 mousemove 500 300 mousedown 1 mousemove 500 20")?;
+    screen.act("sleep 0.2 mousemove 510 400 mouseup 1")?;
+    let moved = wait_for(&screen, [places[1], places[1]], [yellow; 2])?;
+    let left = screen.colors([places[0]])?;
+    screen.act("key ctrl+z")?;
+    let back = wait_for(&screen, places, painted)?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(painted[0], yellow);
+    assert_eq!(moved, [yellow; 2]);
+    assert_ne!(left[0], yellow);
     assert_eq!(back, painted);
     Ok(())
 }

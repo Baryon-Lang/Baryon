@@ -66,6 +66,18 @@ back: (4, 6) (0, 0, 4, 6) True
 back: (6, 4) (0, 0, 6, 4) True
 True Picture *Paint 1 False
 again: (9, 8) 0,255,0 True
+nothing there: (0, 0, 0, 0) False
+moved: (1, 1, 6, 4) 128,128,128 255,0,0
+farther: (3, 2, 9, 4) 128,128,128 255,0,0
+not at all: (0, 0, 0, 0)
+one step: (1, 1, 9, 4) 255,0,0 128,128,128
+again: (1, 1, 9, 4) 128,128,128 255,0,0 True
+cut: (0, 1, 4, 3) 255,0,0 255,0,0
+gone: (0, 1, 2, 3) 128,128,128
+back: (1, 1, 4, 3) 128,128,128
+three steps: 255,0,0 255,0,0 True
+cut for good: 128,128,128 255,0,0
+a step of its own: 255,0,0 True
 0 images do not match
 1 images and selection do not match
 2 there is no layer 1: there are 1
@@ -88,6 +100,6 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        5,
+        6,
     )
 }

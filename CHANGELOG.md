@@ -32,6 +32,9 @@ each may carry new features as well as fixes.
 - **Crop, scale, turn and mirror a picture in layers**: `Editor`'s `crop`, `resize` and `transpose`
   change every layer in one step to undo. The example photo editor has them in its Edit menu, and
   selects by colour with a click (roadmap 4.8.75).
+- **Pull a layer about**: `Editor.move_layer((right, down))` of
+  [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
+  undo, and the example photo editor has a tool for it (roadmap 4.8.78).
 
 ## 1.0.0: programs that keep building
 
