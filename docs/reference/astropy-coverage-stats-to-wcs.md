@@ -298,7 +298,7 @@ first part says what each status means and how the list is checked.
 | `PowerStretch` | Mapped | [`PowerStretch`](astrobaryon-visualization.md) |
 | `Quadrangle` | Mapped | [`Quadrangle`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
 | `RectangularFrame` | Mapped | [`RectangularFrame`](astrobaryon-sky-axes.md#maps-of-the-whole-sky) |
-| `RectangularFrame1D` | Coming | Roadmap 4.2.10: plot axes in sky coordinates |
+| `RectangularFrame1D` | Mapped | [`RectangularFrame1D`](astrobaryon-sky-axes.md#a-spectrum) |
 | `SimpleNorm` | Mapped | [`SimpleNorm`](astrobaryon-visualization.md) |
 | `SinhStretch` | Mapped | [`SinhStretch`](astrobaryon-visualization.md) |
 | `SphericalCircle` | Mapped | [`SphericalCircle`](astrobaryon-sky-axes.md#circles-fields-the-beam-and-a-scale-bar) |
