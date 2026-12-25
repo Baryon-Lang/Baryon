@@ -26,6 +26,14 @@ each may carry new features as well as fixes.
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
 
+### Fixed
+
+- A struct with a quantity among its fields kept no unit when a generic function printed it,
+  `Star(distance=3.0)` for `Star(distance=3.0 pc)`, and a struct that holds structs of its own
+  class, such as a tree, kept none anywhere: both now write the unit
+  ([units](docs/reference/units.md), [#3435](https://github.com/Baryon-Lang/Baryon/issues/3435),
+  roadmap 3.35.13).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

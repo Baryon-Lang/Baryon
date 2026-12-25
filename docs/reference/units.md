@@ -302,9 +302,11 @@ Each of these is a compile error that says so, never a number without its unit
 A quantity keeps its unit inside a list, a tuple, a dictionary or a struct:
 `print([3.0 * u.km])` writes `[3.0 km]`, and a struct writes `Star(name='Vega', away=7.68 pc)`.
 AstroPy writes `[<Quantity 3. km>]`; Baryon writes the same text inside a list as outside it.
-Two places write the numbers alone: a struct that holds structs of its own class, such as a tree,
-and a list, tuple or dictionary of `T` inside a generic function, `print(values)` with
-`values: list[T]`.
+A struct writes its units inside a generic function too, `print(value)` with `value: T`, and so
+does one that holds structs of its own class, such as a tree. In a generic function a list, tuple
+or dictionary of quantities writes the numbers alone, `print(values)` with `values: list[T]` or a
+`T` that is a `list[Quantity[u.km]]`, and so does a generic struct given a quantity, `Box[T]` with
+`T` a `Quantity[u.km]`, there and inside a tree.
 
 An array with a unit is written in a parallel loop as a plain array is, `total[i] = apart[i]` in
 `for i in prange(n)`, converted to the array's unit ([rules](parallel-loops.md)). A quantity is a
