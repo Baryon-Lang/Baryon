@@ -96,6 +96,10 @@ each may carry new features as well as fixes.
   above 0, which both counted as one, and take labels as large as a survey numbers its sources:
   they needed memory for every number up to the largest label
   ([#3316](https://github.com/Baryon-Lang/Baryon/issues/3316)).
+- `Table.read`, `Table.info`, `columns` and `info()` refuse a FITS table that claims more than the
+  999 columns the standard allows. With a number such as 2**63 - 1 in a damaged file they ran
+  without end and took ever more memory
+  ([#3346](https://github.com/Baryon-Lang/Baryon/issues/3346), found by Claude, roadmap 1.9.2256).
 
 ### Python's modules
 
@@ -122,8 +126,6 @@ each may carry new features as well as fixes.
 - **`merge` with `how="left_anti"` or `"right_anti"`**, from pandas 3, keeps the rows of one frame that
   have no partner in the other ([Rows without a
   partner](docs/reference/dataframe-operations.md#rows-without-a-partner), roadmap 3.13.64).
-  `indicator=True` adds a column that says which frame each row came from (roadmap 3.13.66).
-  `how="cross"` pairs every row of one with every row of the other (roadmap 3.13.73).
 - `df["sex"].map({"male": 0, "female": 1})`: what a dict holds for each element of a column of
   text, whole numbers or `bool`s. An element that is no key gives `None`, as a left join does, where
   pandas gives NaN ([Each value by a dict](docs/reference/column-methods.md#each-value-by-a-dict),
