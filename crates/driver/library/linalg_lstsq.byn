@@ -21,8 +21,8 @@ def lstsq(
     as 0.
 
     By singular values, as LAPACK's `gelsd`, but no singular vector is worked out: about 2mn² + 5n³
-    multiply-adds for m rows and n columns, on every core when there are many more rows. Panics when `b` has not one value for each row of `a`;
-    raises `LinAlgError` as `svd` does.
+    multiply-adds for m rows and n columns, on every core when there are many more rows.
+    Panics when `b` has not one value for each row of `a`; raises `LinAlgError` as `svd` does.
     """
     assert len(b) == a.shape[0], "Incompatible dimensions"
     x, residuals, rank, s = lstsq(a, b[:, None], rcond)

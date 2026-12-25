@@ -20,8 +20,8 @@ fn least_squares_match_numpy() -> io::Result<()> {
 
 /// Every way through `lstsq` gives the shortest solution, `pinv(a) @ b`: by rotations up to 20 rows
 /// or columns and by divide and conquer past them; straight on, after a triangle, and after the
-/// triangles of blocks of rows; with more rows than columns and fewer. Of a full rank, of rank 3, of
-/// one number, with an empty column and an empty row, of nothing but zeros, and near both ends of
+/// triangles of blocks of rows; with more rows than columns and fewer. Of a full rank, of rank 3,
+/// of one number, with an empty column and an empty row, of nothing but zeros, and near both ends of
 /// the type's range; an infinity raises (roadmap 3.10.24).
 #[test]
 fn every_shape_gives_the_shortest_solution() -> io::Result<()> {

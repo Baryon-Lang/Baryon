@@ -58,9 +58,9 @@ def qr(a: Array[complex128, 2]) -> tuple[Array[complex128, 2], Array[complex128,
 
 
 def reflections[T: Float](work: InOut[Array[T, 2]], k: int) -> Array[T, 1]:
-    """Makes the first `k` columns of `work` upper triangular by reflections, which the columns after
-    them take too, and gives the factors of the reflections. Below the diagonal `work` gets their
-    vectors, without the first entry, which is 1."""
+    """Makes the first `k` columns of `work` upper triangular by reflections, which the columns
+    after them take too, and gives the factors of the reflections. Below the diagonal `work`
+    gets their vectors, without the first entry, which is 1."""
     n = work.shape[1]
     tau = Array.zeros(k, T)
     sums = Array.zeros(n if work.shape[0] > FEW else 0, T)
