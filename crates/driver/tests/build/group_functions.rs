@@ -165,8 +165,7 @@ def main() -> None:
 
 /// What [`REDUCED`] prints: pandas 3.1.2's numbers, with the floats that a function gives for a
 /// column that may hold `None`.
-const REDUCED_PRINTED: &str = "\
-    shop     price
+const REDUCED_PRINTED: &str = "    shop     price
 0   east  8.000000
 1  north  2.166667
 2  south  4.000000
