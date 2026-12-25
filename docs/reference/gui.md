@@ -62,7 +62,7 @@ a turn that computes for a second leaves the buttons dead for a second.
 | `ui.button(label)` | `True` in the turn in which it was pressed |
 | `ui.check_box(label, on)` | Whether it is on now |
 | `ui.slider(label, value, low, high)` | The number it has now, always from `low` to `high` |
-| `ui.spin_box(label, value, low, high, step=1.0)` | The number it has now, typed or changed in steps, always from `low` to `high`. For an `int`, give it `int`s and it gives an `int` |
+| `ui.spin_box(label, value, low, high, step=1.0)` | The number it has now, typed or changed in steps, always from `low` to `high`. For an `int`, give it `int`s and it gives an `int`, right up to 15 digits |
 | `ui.text_field(label, value)` | The text it holds now |
 | `ui.list_box(label, rows, chosen)` | The place of the chosen row now, -1 for none; `rows` is a `list[str]` |
 | `ui.drop_down(label, rows, chosen)` | The same as `list_box` in one line: the rows open under it to choose another |
@@ -243,7 +243,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 away again.
 
 [`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, for
-pictures in layers:
+pictures in layers. What it does to a picture is [`images.editing`](image-editing.md), and the program
+is the window around it:
 
 | Control | What it does |
 | --- | --- |
