@@ -10,7 +10,7 @@
 //! arguments of any such call.
 
 use crate::builder::Builder;
-use crate::frame_groups::REDUCTIONS;
+use crate::frame_groups::{BY_FUNCTION, REDUCTIONS};
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -135,8 +135,13 @@ impl<'db> Builder<'db> {
                 .children_with(self.keyword_value(argument), Role::Item)
                 .collect();
             let (&read, &how) = (pair.first()?, pair.get(1)?);
-            let how = numbered(self.written_text(how))?;
-            reductions.push((argument, self.written_text(read).to_owned(), how));
+            let read = self.written_text(read).to_owned();
+            // A function of the program is worked out for the values of each group.
+            if self.transforming(how).is_some() {
+                reductions.push((how, read, BY_FUNCTION));
+                continue;
+            }
+            reductions.push((argument, read, numbered(self.written_text(how))?));
         }
         Some(reductions)
     }

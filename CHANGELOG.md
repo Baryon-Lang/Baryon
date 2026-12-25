@@ -184,6 +184,8 @@ each may carry new features as well as fixes.
   `ignore_index=`, so a line written for pandas builds. They change nothing: a frame's rows are always
   numbered from 0 and its sort is stable
   ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.76).
+- `df.groupby("shop").agg(spread=("price", spread))`: a function defined with `def` in place of a
+  reduction's name ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.77).
 
 ### Numerics: SciPy's modules
 
