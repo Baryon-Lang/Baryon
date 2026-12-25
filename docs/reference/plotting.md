@@ -14,7 +14,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `colors`, `css_colors`, `cm`, `cm_linear` | Read color names; hold the CSS names; hold the colormaps, and those that run evenly between a few colors |
 | `axes_base`, `artist`, `contour`, `transforms` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; find the ranges an axes shows |
 | `axes_marks`, `aspect` | Hold the methods that draw steps, bands and lines; widen a range so units have one length |
-| `axes_fields`, `insets`, `mesh`, `quiver`, `axes_extras` | Hold the methods that draw values over a plane; frame what an inset shows; lay out a mesh's cells; work out arrows; list what only some programs draw |
+| `axes_fields`, `axes_contours`, `contour_labels`, `insets`, `mesh`, `quiver`, `axes_extras` | Hold the methods that draw values over a plane, and contour lines; place the labels on those; frame what an inset shows; lay out a mesh's cells; work out arrows; list what only some programs draw |
 | `figure`, `figure_links`, `axes_draw`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
@@ -489,7 +489,7 @@ def main() -> Raises[None, OSError | ValueError]:
 
 [Plotting values over a plane](plot-fields.md) has the other forms, 2-D `X` and `Y`, `Z` alone and
 a number of levels, the colorbar of `contourf`, colored cells with `pcolormesh` and arrows with
-`quiver`. Contour labels (`clabel`) and `extend` are not offered.
+`quiver`, the level written on each line with `clabel`, and bands past the last level.
 A file holds one path a level: about 15 bytes a point of a line, and up to 60 a cell a filled
 band covers in part; whole cells in a row are merged into one rectangle.
 
