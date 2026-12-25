@@ -127,6 +127,9 @@ to 1 in 10^11. Four things differ:
   to the product of the two sizes.
 - Where the largest distance of `ks_2samp` is reached in several places, `statistic_location` is the
   first of them. SciPy's rounding picks one.
+- `fisher_exact` keeps its digits for large counts. For four counts of about a thousand million,
+  SciPy's p-value is right to 6 digits and Baryon's to 12. The time grows with the square root of
+  the counts: a table of thirty million in each place takes about 4 ms.
 
 - `chi2_contingency` takes `lambda_` by name and not as a number. For a table with a 0 the
   "freeman-tukey" statistic is a number, where SciPy gives NaN.

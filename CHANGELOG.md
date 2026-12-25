@@ -136,6 +136,9 @@ each may carry new features as well as fixes.
   and `chi2_contingency` takes `lambda_=`, so `"log-likelihood"` is the G-test
   ([reference](docs/reference/statistical-tests.md#missing-values-and-samples-in-a-matrix), roadmap
   3.23.8).
+- `stats.fisher_exact` of large counts leaves out the tables too unlikely to change the sum, so one
+  of thirty million in each place takes 4 ms
+  ([How close to SciPy](docs/reference/statistical-tests.md#how-close-to-scipy), roadmap 3.23.7).
 
 ### AstroBaryon
 
