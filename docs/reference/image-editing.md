@@ -119,13 +119,13 @@ gives the part that changed:
 
 Keep to one of them for a stroke. All but `smudge` start from the layer as it was before the stroke,
 so going twice over a place does no more than going once, and a copy never copies itself. They keep
-to what is selected, and change the [mask](#masks) while `is_on_mask`, as `paint` does. The functions
-of [`images.retouch`](image-retouch.md) do the same to a picture without an editor.
+to what is selected, and change the [mask](#masks) while `is_on_mask`, as `paint` does. The
+functions of [`images.retouch`](image-retouch.md) do the same to a picture without an editor.
 
 On 4 cores a piece 20 pixels long of a brush 80 pixels wide takes 1 to 5 thousandths of a second, in
 a picture of any size. `heal` fits the whole stroke again each time: up to a second for one 1,300
-pixels long. A window can draw with `clone` while the mouse pulls, and call `heal` for the last piece
-alone, which heals all of the stroke; the example editor does.
+pixels long. A window can draw with `clone` while the mouse pulls, and call `heal` for the last
+piece alone, which heals all of the stroke; the example editor does.
 
 ## A part of the picture
 
