@@ -189,6 +189,9 @@ each may carry new features as well as fixes.
   no longer sort the rows, with the same results: 8 million rows in 1,000 groups take 55 ms on four
   cores, from 320, and a mean 47 from 300 ([Cost](docs/reference/column-methods.md#cost), roadmap
   3.13.55).
+- Choosing rows and then columns, `df[mask][["a", "b"]]` or `df.sort_values("a")[["a", "b"]]`, copies
+  only those columns, and `df[mask].copy()` copies once: about twice as fast on 4 million rows
+  ([columns](docs/reference/dataframes.md#choosing-and-changing-columns), roadmap 3.13.48).
 
 ### Added
 
