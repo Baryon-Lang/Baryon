@@ -42,7 +42,7 @@ fn bars_and_stems_are_drawn_as_the_reference_file() {
 }
 
 /// Every form of a call draws what the form with arrays draws, a base of zeros draws plain `bar`,
-/// and a bar with a NaN or infinite side draws nothing and leaves the range shown alone.
+/// `scatter` takes names as they do, and a bar with a NaN or infinite side draws nothing and leaves the range shown alone.
 #[test]
 fn each_form_draws_the_same_bars() {
     let program = r#"
@@ -105,12 +105,19 @@ def main() -> Raises[None, OSError | ValueError]:
     ax = plt.axes()
     ax.stem(sizes)
     print(drawn(ax) == fifth)
+    ax = plt.axes()
+    ax.scatter(names, sizes)
+    sixth = drawn(ax)
+    ax = plt.axes()
+    ax.scatter([0.0, 1.0], [1.0, 3.0])
+    ax.set_xticks([0.0, 1.0], names)
+    print(drawn(ax) == sixth)
 "#;
     let (ran, _directory) = run("plotting-bars-forms", program).unwrap();
     assert_eq!(stderr(&ran), "");
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "True\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\n5 5\nTrue\n"
+        "True\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\n5 5\nTrue\nTrue\n"
     );
 }
 
