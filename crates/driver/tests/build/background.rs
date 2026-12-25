@@ -338,3 +338,39 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(outlined.matches(edge).count(), 5);
     Ok(())
 }
+
+/// `make_morans_i_map` and `make_morans_i_mask` give Photutils' maps, masks, warnings and errors to
+/// the last bit in 30 cases: narrow and wide images, one of more than a million pixels, patches of
+/// 5 to 41, pixels left out, equal and extreme values, weights and an `NDData`.
+#[test]
+fn source_masks_by_morans_i_match_photutils() -> io::Result<()> {
+    prints(
+        "photutils-morans",
+        include_str!("../fixtures/background/morans.byn"),
+        include_str!("../fixtures/background/morans.txt"),
+    )
+}
+
+/// The page's example of a source mask made before the sky is known prints what Photutils does.
+#[test]
+fn a_source_mask_before_the_sky_is_known() -> io::Result<()> {
+    prints(
+        "photutils-morans-example",
+        "\
+from photutils.background import Background2D, make_morans_i_map, make_morans_i_mask
+from photutils.datasets import make_100gaussians_image
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    image = make_100gaussians_image()
+    alike = make_morans_i_map(image)
+    print(f\"{alike[42, 330]:.2f} {alike[205, 345]:.2f}\")
+    sources = make_morans_i_mask(image)
+    print(f\"{100.0 * sources.mean():.1f} percent of the pixels are sources\")
+    plain = Background2D(image, (50, 50))
+    masked = Background2D(image, (50, 50), mask=sources, exclude_percentile=50.0)
+    print(f\"{plain.background_median:.3f} {masked.background_median:.3f}\")
+",
+        "-0.00 0.41\n38.5 percent of the pixels are sources\n5.097 4.981\n",
+    )
+}

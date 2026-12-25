@@ -5,7 +5,8 @@ the boxes with too few good pixels from their neighbours, median filters the mes
 it to a map of the image's size. `LocalBackground` measures the sky in a ring about each source
 with the same estimators. Each box's statistics walk its sorted values as Photutils' batch
 code does, so the meshes have Photutils' bits, except where equally near boxes tie for a place
-among the neighbours that fill an empty box.
+among the neighbours that fill an empty box. `make_morans_i_mask` masks the sources of an image
+before its sky is known (roadmap 4.7.78).
 
 ```
 from photutils.background import Background2D, MedianBackground
@@ -28,3 +29,5 @@ from photutils_rms import RMSEstimator as RMSEstimator
 from photutils_estimators import SExtractorBackground as SExtractorBackground
 from photutils_rms import StdBackgroundRMS as StdBackgroundRMS
 from photutils_local import LocalBackground as LocalBackground
+from photutils_morans import make_morans_i_map as make_morans_i_map
+from photutils_morans_mask import make_morans_i_mask as make_morans_i_mask

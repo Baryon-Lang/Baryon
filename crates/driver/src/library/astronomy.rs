@@ -344,6 +344,8 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_masks",
     "photutils_matching",
     "photutils_mesh",
+    "photutils_morans",
+    "photutils_morans_mask",
     "photutils_missing",
     "photutils_model_image",
     "photutils_model_params",
