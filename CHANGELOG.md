@@ -155,6 +155,10 @@ each may carry new features as well as fixes.
   of their fluxes and sizes, images of them blurred by a star's image, noise, and a coordinate
   system. A seed gives Photutils' own sources
   ([simulated images](docs/reference/photutils-simulation.md), roadmap 4.7.81).
+- **NumPy's `maximum`, `isin`, `convolve` and ten more, through `Array`**: `maximum`, `minimum`,
+  `fmax`, `fmin`, `nan_to_num`, `isin`, `intersect1d`, `union1d`, `setdiff1d`, `setxor1d`,
+  `digitize`, `convolve` and `correlate`, with NumPy's results ([NumPy's functions of
+  arrays](docs/reference/numpy-functions.md), roadmap 1.14.63).
 
 ## 1.0.0: programs that keep building
 
