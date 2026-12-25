@@ -656,6 +656,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "math_functions",
     "math_integers",
     "math_modular",
+    "math_parts",
     "mesh",
     "ndimage",
     "ndimage_derivatives",
