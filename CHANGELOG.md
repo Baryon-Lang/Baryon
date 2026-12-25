@@ -1897,6 +1897,10 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
 
 ### AstroBaryon
 
+- The other coordinate systems of a FITS header: `WCS(header, key="A")`, `find_all_wcs`,
+  `to_header(key=)`, axis names and titles (`CNAMEi`, `WCSNAME`), `add_stokes_axis_to_wcs`, and what
+  each axis is, `w.world_axis_physical_types` and its kin and `wcs_info_str(w)` ([other
+  systems](docs/reference/astrobaryon-wcs.md#the-other-systems-of-a-header), roadmap 4.2.18.66).
 - `LinearLSQFitter` fits a surface or a line to 1,000 points or more in about half the time: a
   `Polynomial2D(2)` at a million points takes 0.21 s, where it took 0.37. **The last digits of such
   a fit change once**, for closer ones: against exact solutions the typical error is a third of what

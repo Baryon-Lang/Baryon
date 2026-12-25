@@ -14,6 +14,8 @@ from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_axes import Axes, axes_of, columns, points_to_world, world_to_points
 from astrobaryon_wcs_header import header_system
+from astrobaryon_wcs_info import axis_unit, correlation, info_text, physical_type
+from astrobaryon_wcs_letters import header_with_key
 from astrobaryon_wcs_map import distorted_to_world, solved_pixels, world_to_pixels
 from astrobaryon_wcs_prm import Wcsprm, copied, in_standard_units, is_celestial, linear_matrix
 from astrobaryon_wcs_prm import setup, sky_axes
@@ -55,14 +57,16 @@ class WCS(Struct):
     _tables: Tables | None  # the lookup tables, None without one
 
     def __init__(
-        self, header: fits.Header, *, naxis: int | None = None,
+        self, header: fits.Header, *, naxis: int | None = None, key: str = " ",
     ) -> Raises[None, KeyError | ValueError]:
         """The system the cards of `header` describe; `pixel_shape` from `NAXIS1` and `NAXIS2`.
         With `naxis`, that of its first `naxis` axes, as `sub(naxis)` gives it: 2 for a radio image
-        whose frequency and Stokes axes come after. Raises `KeyError` for a card of the wrong type
-        and `ValueError` for a number of axes below 1 or above 99, and as `sub`."""
+        whose frequency and Stokes axes come after. With `key`, a letter, the system whose cards
+        end in it, `CTYPE1A` for `key="A"`. Raises `KeyError` for a card of the wrong type and a
+        `key` the header does not have, and `ValueError` for a `key` that is not a letter from `A`
+        to `Z` or a number of axes below 1 or above 99, and as `sub`."""
         refuse_tables(header)
-        prm, sip, sizes = header_system(header, naxis)
+        prm, sip, sizes = header_system(header, naxis, key)
         self.wcs = prm
         self.sip = sip
         self._tables = None
@@ -71,13 +75,13 @@ class WCS(Struct):
 
     def __init__(
         self, header: fits.Header, fobj: fits.HDUList, *, minerr: f64 = 0.0,
-        naxis: int | None = None,
+        naxis: int | None = None, key: str = " ",
     ) -> Raises[None, KeyError | OSError | ValueError]:
         """The system the cards of `header` describe with the lookup tables they name, `CPDISi`
         and `D2IMDISi`, read from the file's HDUs: `WCS(hdul["SCI"].header, hdul)` of an image of
         Hubble's cameras. A table that moves no pixel by `minerr` is left out. Raises `KeyError`
         also for a table that is not in the file, and `OSError` for a file that cannot be read."""
-        prm, sip, sizes = header_system(header, naxis)
+        prm, sip, sizes = header_system(header, naxis, key)
         self._tables = header_tables(header, fobj, prm.naxis, minerr)
         self.wcs = prm
         self.sip = sip
@@ -104,6 +108,42 @@ class WCS(Struct):
     def naxis(self) -> int:
         """The number of axes."""
         return self.wcs.naxis
+
+    @property
+    def pixel_n_dim(self) -> int:
+        """The number of pixel axes, by the name AstroPy's shared interface gives it."""
+        return self.wcs.naxis
+
+    @property
+    def world_n_dim(self) -> int:
+        """The number of world axes, the same as `pixel_n_dim`."""
+        return self.wcs.naxis
+
+    @property
+    def world_axis_names(self) -> list[str]:
+        """The name of each world axis, its `CNAMEi`, `""` for one without."""
+        return self.wcs.cname.copy()
+
+    @property
+    def world_axis_units(self) -> list[str]:
+        """The unit of each world axis in the IVOA's spelling, `"deg"` or `"m.s**-1"`, `""` for one
+        without: that of the values the transformations give."""
+        standard = copied(self.wcs)
+        in_standard_units(standard)
+        return [axis_unit(unit) for unit in standard.cunit]
+
+    @property
+    def world_axis_physical_types(self) -> list[str | None]:
+        """What each world axis measures, in the IVOA's words, `"pos.eq.ra"` for a right ascension
+        and `"em.freq"` for a frequency, or AstroPy's own, which start with `custom:`; `None` for
+        a type neither names."""
+        return [physical_type(ctype) for ctype in self.wcs.ctype]
+
+    @property
+    def axis_correlation_matrix(self) -> Array[bool, 2]:
+        """Which pixel axes, the columns, each world axis, a row, depends on: the two on the sky on
+        each other's too, and all on all with a distortion."""
+        return correlation(self.wcs, self.has_distortion)
 
     @property
     def has_celestial(self) -> bool:
@@ -178,7 +218,8 @@ class WCS(Struct):
         """The system of the axes `axes`, counted from 1 as in FITS, in that order, as AstroPy's
         `sub`: `w.sub([1, 2])`. Raises `ValueError` for an axis there is not, for a matrix that
         joins one to an axis left out, for one of the two axes on the sky without the other, and
-        for any axes but `[1, 2]` of a system with a distortion."""
+        for any axes but `[1, 2]` of a system with a distortion. An axis 0 is a new one, linear and
+        joined to none (see `astrobaryon.wcs.utils.add_stokes_axis_to_wcs`)."""
         if self.has_distortion and axes != [1, 2]:
             raise ValueError("a distortion is of the axes 1 and 2, in that order")
         made = WCS(naxis=len(axes))
@@ -187,16 +228,20 @@ class WCS(Struct):
         made._tables = moved_tables(self._tables, 0.0, 0.0)
         shape = self.pixel_shape
         sizes = self._sizes.copy() if shape is None else [shape[0], shape[1]]
-        made._sizes = [sizes[axis - 1] for axis in axes]
+        made._sizes = [0 if axis == 0 else sizes[axis - 1] for axis in axes]
         made.pixel_shape = _two(made._sizes)
         return made
 
-    def to_header(self, relax: bool = False) -> Raises[fits.Header, ValueError]:
+    def to_header(
+        self, relax: bool = False, key: str | None = None,
+    ) -> Raises[fits.Header, ValueError]:
         """The system's FITS header cards, as AstroPy's `to_header(relax)` writes them, with
-        `relax` the SIP distortion's too. The values are written whole and the comments are
+        `relax` the SIP distortion's too. The keywords end in the letter `key`, or in the system's
+        own, `wcs.alt`; `key=" "` leaves it out. The values are written whole and the comments are
         Baryon's own (card 203); see `astrobaryon_wcs_write`. Raises `ValueError` for a system
         that cannot be set up."""
-        return wcs_header(self.wcs, self.sip, relax)
+        letter = self.wcs.alt.copy() if key is None else key.copy()
+        return header_with_key(wcs_header(self.wcs, self.sip, relax), letter)
 
     def calc_footprint(
         self,
@@ -587,3 +632,14 @@ def _two(sizes: list[int]) -> tuple[int, int] | None:
     if len(sizes) != 2 or min(sizes) == 0:
         return None
     return (sizes[0], sizes[1])
+
+
+def wcs_info_str(wcs: WCS) -> str:
+    """AstroPy's table of `wcs`: the size of the image, the name, the physical type and the unit of
+    each axis, and which pixel axes each depends on. `print(wcs)` lists the keywords instead."""
+    shape = wcs.pixel_shape
+    sizes = wcs._sizes.copy() if shape is None else [shape[0], shape[1]]
+    return info_text(
+        wcs.world_axis_names, wcs.world_axis_units, wcs.world_axis_physical_types,
+        wcs.axis_correlation_matrix, sizes,
+    )

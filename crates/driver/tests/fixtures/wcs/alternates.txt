@@ -1,0 +1,497 @@
+[ ] sky ['right', ''] ['right', ''] ['deg', 'deg']
+pos.eq.ra
+pos.eq.dec
+WCS Keywords
+
+Number of WCS axes: 2
+CTYPE : 'RA---TAN' 'DEC--TAN'
+CUNIT : 'deg' 'deg'
+CRVAL : 10.0 20.0
+CRPIX : 50.0 40.0
+PC1_1 PC1_2  : 1.0 0.5
+PC2_1 PC2_2  : -0.5 1.0
+CDELT : -0.01 0.01
+NAXIS : 100  80
+WCS Transformation
+
+This transformation has 2 pixel and 2 world dimensions
+
+Array shape (Numpy order): (80, 100)
+
+Pixel Dim  Axis Name  Data size  Bounds
+        0  None             100  None
+        1  None              80  None
+
+World Dim  Axis Name  Physical Type  Units
+        0  right      pos.eq.ra      deg
+        1  None       pos.eq.dec     deg
+
+Correlation between pixel and world axes:
+
+           Pixel Dim
+World Dim    0    1
+        0  yes  yes
+        1  yes  yes
+[D]  ['', '', ''] ['', '', ''] ['deg', 'deg', 'm.s**-1']
+pos.eq.ra
+pos.eq.dec
+spect.dopplerVeloc
+WCS Keywords
+
+Number of WCS axes: 3
+CTYPE : 'RA---SIN' 'DEC--SIN' 'VELO'
+CUNIT : 'deg' 'deg' 'm / s'
+CRVAL : 0.0 0.0 0.0
+CRPIX : 0.0 0.0 0.0
+PC1_1 PC1_2 PC1_3  : 1.0 0.0 0.0
+PC2_1 PC2_2 PC2_3  : 0.0 1.0 0.0
+PC3_1 PC3_2 PC3_3  : 0.0 0.0 1.0
+CDELT : 1.0 1.0 2000.0
+NAXIS : 100  80  4
+WCS Transformation
+
+This transformation has 3 pixel and 3 world dimensions
+
+Array shape (Numpy order): (4, 80, 100)
+
+Pixel Dim  Axis Name  Data size  Bounds
+        0  None             100  None
+        1  None              80  None
+        2  None               4  None
+
+World Dim  Axis Name  Physical Type       Units
+        0  None       pos.eq.ra           deg
+        1  None       pos.eq.dec          deg
+        2  None       spect.dopplerVeloc  m.s**-1
+
+Correlation between pixel and world axes:
+
+             Pixel Dim
+World Dim    0    1    2
+        0  yes  yes   no
+        1  yes  yes   no
+        2   no   no  yes
+WCSAXESD
+CRPIX1D
+CRPIX2D
+CRPIX3D
+CDELT1D
+CDELT2D
+CDELT3D
+CUNIT1D
+CUNIT2D
+CUNIT3D
+CTYPE1D
+CTYPE2D
+CTYPE3D
+CRVAL1D
+CRVAL2D
+CRVAL3D
+PV2_1D
+LONPOLED
+LATPOLED
+RESTFRQD
+MJDREF
+RADESYSD
+EQUINOXD
+SPECSYSD
+WCS Keywords
+
+Number of WCS axes: 4
+CTYPE : 'RA---SIN' 'DEC--SIN' 'VELO' 'STOKES'
+CUNIT : 'deg' 'deg' 'm / s' ''
+CRVAL : 0.0 0.0 0.0 0.0
+CRPIX : 0.0 0.0 0.0 0.0
+PC1_1 PC1_2 PC1_3 PC1_4  : 1.0 0.0 0.0 0.0
+PC2_1 PC2_2 PC2_3 PC2_4  : 0.0 1.0 0.0 0.0
+PC3_1 PC3_2 PC3_3 PC3_4  : 0.0 0.0 1.0 0.0
+PC4_1 PC4_2 PC4_3 PC4_4  : 0.0 0.0 0.0 1.0
+CDELT : 1.0 1.0 2000.0 1.0
+NAXIS : 100  80  4  0
+[' ', 'A', 'C', 'D']
+[ ] sky ['right', ''] ['right', ''] ['deg', 'deg']
+pos.eq.ra
+pos.eq.dec
+WCS Keywords
+
+Number of WCS axes: 2
+CTYPE : 'RA---TAN' 'DEC--TAN'
+CUNIT : 'deg' 'deg'
+CRVAL : 10.0 20.0
+CRPIX : 50.0 40.0
+PC1_1 PC1_2  : 1.0 0.5
+PC2_1 PC2_2  : -0.5 1.0
+CDELT : -0.01 0.01
+NAXIS : 0  0
+WCS Transformation
+
+This transformation has 2 pixel and 2 world dimensions
+
+Array shape (Numpy order): None
+
+Pixel Dim  Axis Name  Data size  Bounds
+        0  None            None  None
+        1  None            None  None
+
+World Dim  Axis Name  Physical Type  Units
+        0  right      pos.eq.ra      deg
+        1  None       pos.eq.dec     deg
+
+Correlation between pixel and world axes:
+
+           Pixel Dim
+World Dim    0    1
+        0  yes  yes
+        1  yes  yes
+WCSAXES
+CRPIX1
+CRPIX2
+PC1_2
+PC2_1
+CDELT1
+CDELT2
+CUNIT1
+CUNIT2
+CTYPE1
+CTYPE2
+CRVAL1
+CRVAL2
+LONPOLE
+LATPOLE
+CNAME1
+WCSNAME
+MJDREF
+RADESYS
+EQUINOX
+one [[10.68844248 19.86617829]]
+[A] detector ['', ''] ['', ''] ['mm', 'mm']
+None
+None
+WCS Keywords
+
+Number of WCS axes: 2
+CTYPE : 'DETX' 'DETY'
+CUNIT : 'mm' 'mm'
+CRVAL : 0.0 0.0
+CRPIX : 1.0 0.0
+PC1_1 PC1_2  : 1.0 0.5
+PC2_1 PC2_2  : 0.0 1.0
+CDELT : 0.015 0.015
+NAXIS : 0  0
+WCS Transformation
+
+This transformation has 2 pixel and 2 world dimensions
+
+Array shape (Numpy order): None
+
+Pixel Dim  Axis Name  Data size  Bounds
+        0  None            None  None
+        1  None            None  None
+
+World Dim  Axis Name  Physical Type  Units
+        0  None       None           mm
+        1  None       None           mm
+
+Correlation between pixel and world axes:
+
+           Pixel Dim
+World Dim    0    1
+        0  yes  yes
+        1   no  yes
+WCSAXESA
+CRPIX1A
+CRPIX2A
+PC1_2A
+CDELT1A
+CDELT2A
+CUNIT1A
+CUNIT2A
+CTYPE1A
+CTYPE2A
+CRVAL1A
+CRVAL2A
+LATPOLEA
+WCSNAMEA
+MJDREF
+one [[0.06375 0.0525 ]]
+[C]  ['', ''] ['', ''] ['deg', 'deg']
+pos.galactic.lon
+pos.galactic.lat
+WCS Keywords
+
+Number of WCS axes: 2
+CTYPE : 'GLON-CAR' 'GLAT-CAR'
+CUNIT : 'deg' 'deg'
+CRVAL : 0.0 0.0
+CRPIX : 0.0 0.0
+CD1_1 CD1_2  : 0.1 0.0
+CD2_1 CD2_2  : 0.0 0.2
+NAXIS : 0  0
+WCS Transformation
+
+This transformation has 2 pixel and 2 world dimensions
+
+Array shape (Numpy order): None
+
+Pixel Dim  Axis Name  Data size  Bounds
+        0  None            None  None
+        1  None            None  None
+
+World Dim  Axis Name  Physical Type     Units
+        0  None       pos.galactic.lon  deg
+        1  None       pos.galactic.lat  deg
+
+Correlation between pixel and world axes:
+
+           Pixel Dim
+World Dim    0    1
+        0  yes  yes
+        1  yes  yes
+WCSAXESC
+CRPIX1C
+CRPIX2C
+PC1_1C
+PC2_2C
+CDELT1C
+CDELT2C
+CUNIT1C
+CUNIT2C
+CTYPE1C
+CTYPE2C
+CRVAL1C
+CRVAL2C
+LONPOLEC
+LATPOLEC
+MJDREF
+one [[0.35 0.7 ]]
+[E] lone ['', ''] ['', ''] ['', '']
+None
+None
+WCS Keywords
+
+Number of WCS axes: 2
+CTYPE : '' ''
+CUNIT : '' ''
+CRVAL : 0.0 0.0
+CRPIX : 0.0 0.0
+PC1_1 PC1_2  : 1.0 0.0
+PC2_1 PC2_2  : 0.0 1.0
+CDELT : 1.0 1.0
+NAXIS : 0  0
+WCS Transformation
+
+This transformation has 2 pixel and 2 world dimensions
+
+Array shape (Numpy order): None
+
+Pixel Dim  Axis Name  Data size  Bounds
+        0  None            None  None
+        1  None            None  None
+
+World Dim  Axis Name  Physical Type  Units
+        0  None       None           unknown
+        1  None       None           unknown
+
+Correlation between pixel and world axes:
+
+           Pixel Dim
+World Dim    0    1
+        0  yes   no
+        1   no  yes
+[[0.075 0.06 ]]
+WCSAXES
+CRPIX1
+CRPIX2
+PC1_2
+CDELT1
+CDELT2
+CUNIT1
+CUNIT2
+CTYPE1
+CTYPE2
+CRVAL1
+CRVAL2
+LATPOLE
+WCSNAME
+MJDREF
+WCSAXESZ
+CRPIX1Z
+CRPIX2Z
+PC1_2Z
+CDELT1Z
+CDELT2Z
+CUNIT1Z
+CUNIT2Z
+CTYPE1Z
+CTYPE2Z
+CRVAL1Z
+CRVAL2Z
+LATPOLEZ
+WCSNAMEZ
+MJDREF
+[A] detector ['', ''] ['', ''] ['mm', 'mm']
+None
+None
+WCS Keywords
+
+Number of WCS axes: 2
+CTYPE : 'DETX' 'DETY'
+CUNIT : 'mm' 'mm'
+CRVAL : 0.0 0.0
+CRPIX : 1.0 0.0
+PC1_1 PC1_2  : 1.0 0.5
+PC2_1 PC2_2  : 0.0 1.0
+CDELT : 0.015 0.015
+NAXIS : 100  80
+WCS Transformation
+
+This transformation has 2 pixel and 2 world dimensions
+
+Array shape (Numpy order): (80, 100)
+
+Pixel Dim  Axis Name  Data size  Bounds
+        0  None             100  None
+        1  None              80  None
+
+World Dim  Axis Name  Physical Type  Units
+        0  None       None           mm
+        1  None       None           mm
+
+Correlation between pixel and world axes:
+
+           Pixel Dim
+World Dim    0    1
+        0  yes  yes
+        1   no  yes
+WCS Keywords
+
+Number of WCS axes: 3
+CTYPE : 'STOKES' 'RA---TAN' 'DEC--TAN'
+CUNIT : '' 'deg' 'deg'
+CRVAL : 0.0 10.0 20.0
+CRPIX : 0.0 50.0 40.0
+PC1_1 PC1_2 PC1_3  : 1.0 0.0 0.0
+PC2_1 PC2_2 PC2_3  : 0.0 1.0 0.5
+PC3_1 PC3_2 PC3_3  : 0.0 -0.5 1.0
+CDELT : 1.0 -0.01 0.01
+NAXIS : 0  100  80
+['STOKES', 'right', ''] ['', 'deg', 'deg']
+[[ 3.5        10.68844248 19.86617829]]
+WCSAXES
+CRPIX1
+CRPIX2
+CRPIX3
+PC2_3
+PC3_2
+CDELT1
+CDELT2
+CDELT3
+CUNIT2
+CUNIT3
+CTYPE1
+CTYPE2
+CTYPE3
+CRVAL1
+CRVAL2
+CRVAL3
+LONPOLE
+LATPOLE
+CNAME1
+CNAME2
+WCSNAME
+MJDREF
+RADESYS
+EQUINOX
+WCS Keywords
+
+Number of WCS axes: 3
+CTYPE : 'RA---TAN' 'STOKES' 'DEC--TAN'
+CUNIT : 'deg' '' 'deg'
+CRVAL : 10.0 0.0 20.0
+CRPIX : 50.0 0.0 40.0
+PC1_1 PC1_2 PC1_3  : 1.0 0.0 0.5
+PC2_1 PC2_2 PC2_3  : 0.0 1.0 0.0
+PC3_1 PC3_2 PC3_3  : -0.5 0.0 1.0
+CDELT : -0.01 1.0 0.01
+NAXIS : 100  0  80
+['right', 'STOKES', ''] ['deg', '', 'deg']
+[[10.68844248  3.5        19.86617829]]
+WCSAXES
+CRPIX1
+CRPIX2
+CRPIX3
+PC1_3
+PC3_1
+CDELT1
+CDELT2
+CDELT3
+CUNIT1
+CUNIT3
+CTYPE1
+CTYPE2
+CTYPE3
+CRVAL1
+CRVAL2
+CRVAL3
+LONPOLE
+LATPOLE
+CNAME1
+CNAME2
+WCSNAME
+MJDREF
+RADESYS
+EQUINOX
+WCS Keywords
+
+Number of WCS axes: 3
+CTYPE : 'RA---TAN' 'DEC--TAN' 'STOKES'
+CUNIT : 'deg' 'deg' ''
+CRVAL : 10.0 20.0 0.0
+CRPIX : 50.0 40.0 0.0
+PC1_1 PC1_2 PC1_3  : 1.0 0.5 0.0
+PC2_1 PC2_2 PC2_3  : -0.5 1.0 0.0
+PC3_1 PC3_2 PC3_3  : 0.0 0.0 1.0
+CDELT : -0.01 0.01 1.0
+NAXIS : 100  80  0
+['right', '', 'STOKES'] ['deg', 'deg', '']
+[[10.68844248 19.86617829  3.5       ]]
+WCSAXES
+CRPIX1
+CRPIX2
+CRPIX3
+PC1_2
+PC2_1
+CDELT1
+CDELT2
+CDELT3
+CUNIT1
+CUNIT2
+CTYPE1
+CTYPE2
+CTYPE3
+CRVAL1
+CRVAL2
+CRVAL3
+LONPOLE
+LATPOLE
+CNAME1
+CNAME3
+WCSNAME
+MJDREF
+RADESYS
+EQUINOX
+WCS Keywords
+
+Number of WCS axes: 3
+CTYPE : 'GLON-CAR' 'GLAT-CAR' 'STOKES'
+CUNIT : 'deg' 'deg' ''
+CRVAL : 0.0 0.0 0.0
+CRPIX : 0.0 0.0 0.0
+CD1_1 CD1_2 CD1_3  : 0.1 0.0 0.0
+CD2_1 CD2_2 CD2_3  : 0.0 0.2 0.0
+CD3_1 CD3_2 CD3_3  : 0.0 0.0 1.0
+NAXIS : 100  80  0
+ValueError key must be ' ' or 'A'-'Z'
+ValueError key must be ' ' or 'A'-'Z'
+KeyError "No WCS with key 'Q' was found in the given header"
+0
