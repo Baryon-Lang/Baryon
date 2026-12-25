@@ -47,6 +47,10 @@ each may carry new features as well as fixes.
 - **Selecting in text fields**: `ui.text_field` and `ui.spin_box` of `gui` select with Shift, the
   mouse or Control and A, and copy, cut and paste ([reference](docs/reference/gui.md#the-keyboard),
   roadmap 4.8.99). `ui.is_typing()` says whether these keys are for a text.
+- **Bucket fill**: `Editor.fill(color, area)` fills a selection of its own, such as
+  `Selection.region`, all that looks like a place
+  ([reference](docs/reference/image-editing.md#a-part-of-the-picture), roadmap 4.8.87). The example
+  photo editor has it as the tool Fill, and beside it Gradient, which a pull of the mouse lays.
 
 ### Fixed
 
@@ -62,6 +66,9 @@ each may carry new features as well as fixes.
 - **A filter's slider on a large photograph**: the example photo editor works on what the window
   shows while the mouse holds the slider. On 24 million pixels a change of the colours shows after
   2 to 30 thousandths of a second instead of 200 to 500 (roadmap 4.8.97).
+- **Selecting by colour**: `Selection.region` and `Selection.by_color` find the same pixels in half
+  the time in 8-bit pictures: 1.5 seconds instead of 3 in a photograph of 24 million pixels with
+  900,000 colours, on 4 cores (roadmap 4.8.87).
 
 ## 1.0.0: programs that keep building
 

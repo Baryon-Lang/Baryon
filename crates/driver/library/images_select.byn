@@ -20,6 +20,9 @@ from raster import bounds, coverage
 # How far the sides of the polygon that stands for a curve may lie from it, in pixels.
 _STRAY: Final = 1.0e-4
 
+# How many colours a row of a picture keeps measured, a power of 2.
+_KEPT: Final = 4096
+
 
 def round_box(
     box: tuple[f64, f64, f64, f64], across: f64, down: f64
@@ -107,24 +110,43 @@ def alike(
     reach = 1.75 * threshold + 1.0e-9  # and a little for rounding
     _, low, _ = lab_to_xyz(wanted[0] - reach, 0.0, 0.0, d65())
     _, high, _ = lab_to_xyz(wanted[0] + reach, 0.0, 0.0, d65())
+    # A photograph has far fewer colours than pixels, so each row keeps the ones it measured, for
+    # samples of 8 bits: a colour has one place, which the last one there holds.
+    kept = [linear(f64(f32(f64(k) / 255.0))) for k in range(256)]
     for row in prange(rows):
-        # Neighbours often have the same colour, which then need not be measured again.
-        red, green, blue = f32(-1.0), f32(-1.0), f32(-1.0)
-        value = f32(0.0)
+        colors = Array.fill(_KEPT, -1)
+        values = Array.zeros(_KEPT, f32)
         for column in range(columns):
             if samples[row, column, 3] <= 0.0:
                 continue
             a, b, c = samples[row, column, 0], samples[row, column, 1], samples[row, column, 2]
-            if a != red or b != green or c != blue:
-                red, green, blue = a, b, c
-                place = _xyz(f64(a), f64(b), f64(c))
-                y = place[1]
-                if y < low or y > high:
-                    value = 0.0
-                else:
-                    value = 1.0 if ciede2000(_lab(place), wanted) <= threshold else 0.0
+            red, green, blue = _step(a), _step(b), _step(c)
+            key = red << 16 | green << 8 | blue  # below 0 for any other sample
+            place = key * 0x9E3779B1 >> 16 & _KEPT - 1
+            if key >= 0 and colors[place] == key:
+                mask[row, column] = values[place]
+                continue
+            seen = (0.0, 0.0, 0.0)
+            if key >= 0:
+                seen = rgb_to_xyz(kept[red], kept[green], kept[blue])
+            else:
+                seen = _xyz(f64(a), f64(b), f64(c))
+            value = f32(0.0)
+            if seen[1] >= low and seen[1] <= high:
+                value = 1.0 if ciede2000(_lab(seen), wanted) <= threshold else 0.0
             mask[row, column] = value
+            if key >= 0:
+                colors[place] = key
+                values[place] = value
     return mask
+
+
+def _step(sample: f32) -> int:
+    """Which of the 256 samples of an 8-bit picture `sample` is, or -1 for none."""
+    if not (sample >= f32(0.0) and sample <= f32(1.0)):
+        return -1
+    step = int(f64(sample) * 255.0 + 0.5)
+    return step if f32(f64(step) / 255.0) == sample else -1
 
 
 def connected(

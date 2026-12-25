@@ -1,0 +1,50 @@
+"""Fills an area of one colour in an `Editor`: all that hangs together with a place, only where
+it is selected, with a clear colour, on a mask, with a soft edge, and taken back (roadmap 4.8.87)."""
+
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def row_of(editor: Editor, row: int) -> str:
+    """The red of every fifth pixel of the picture's `row`."""
+    return " ".join([str(int(editor.flat[row, 5 * k + 2, 0])) for k in range(8)])
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # Two white boxes on black, apart from each other.
+    picture = Image.new("RGB", (40, 20), "black")
+    picture.rectangle((5, 5, 14, 14), "white")
+    picture.rectangle((25, 5, 34, 14), "white")
+    editor = Editor.from_image(picture)
+    shown = Image.fromarray(editor.flat)
+    print(row_of(editor, 10))
+    changed = editor.fill("#800000", Selection.region(shown, (8, 8)))
+    print(changed, row_of(editor, 10))
+    editor.undo()
+    editor.fill("#800000", Selection.by_color(shown, (8, 8)))
+    print("both", row_of(editor, 10))
+    editor.undo()
+    print("undo", row_of(editor, 10))
+    # Only where it is selected too.
+    editor.select(Selection.rectangle(editor.size, (10, 0, 30, 20)))
+    editor.fill("#800000", Selection.by_color(shown, (8, 8)))
+    print("selected", row_of(editor, 10))
+    editor.select(None)
+    # The clear layer above lets the picture show again.
+    editor.fill("#00000000", Selection.region(shown, (28, 8)))
+    print("cleared", row_of(editor, 10))
+    # Half selected is half filled.
+    half = Selection.from_array(Array.fill((20, 40), f32(0.5)))
+    editor.choose(0)
+    editor.fill("#0000ff", half)
+    print("half", row_of(editor, 10))
+    editor.undo()
+    editor.add_mask()
+    editor.edit_mask(True)
+    editor.fill("black", Selection.region(shown, (28, 8)))
+    print("mask", row_of(editor, 10))
+    try:
+        editor.fill("red", Selection.rectangle((4, 4), (0, 0, 2, 2)))
+    except ValueError as error:
+        print(error)

@@ -202,6 +202,7 @@ the same settings give another picture of the same kind.
 | Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠, or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Symmetry Painting | [`mirrored_copies`, `turned_copies`, `tiled_copies`](../reference/image-symmetry.md) |
 | Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke` |
+| Bucket Fill | `editor.fill(color, area)` of [an `Editor`](../reference/image-editing.md#a-part-of-the-picture), or `fill` of [`images.fills`](../reference/image-fills.md) ≠ |
 | Gradient | [`Gradient(stops, start, end)`](../reference/image-fills.md) ≠ |
 | Text | [`Font.default(24.0).path("Hello")`](../reference/image-text.md) ≠ |
 | Rotate, Scale, Shear, Perspective | [`resample(image, Transform.rotation(5.0))`](../reference/image-transforms.md) ≠, or on a layer of an `Editor` [`editor.transform_layer(...)`](../reference/image-editing.md#scaling-and-turning-a-layer) ≠ |

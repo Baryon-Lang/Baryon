@@ -408,6 +408,7 @@ mod partial_index;
 mod parts;
 mod paths;
 mod photo_editor;
+mod photo_editor_filling;
 mod photo_editor_filters;
 mod photo_editor_handles;
 mod photo_editor_retouch;

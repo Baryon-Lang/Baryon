@@ -352,7 +352,7 @@ Not built yet: Distort, and choosing by one channel or by hue.
 
 ## Cost
 
-On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 1.8 seconds, `region` 2.5,
+On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` and `region` 1.5 seconds each with 900,000 colours in it, and less with fewer,
 `feather(5)` 0.8, `grow(10)` 0.2, `remove_holes` 0.7 and `apply` 0.5. The time of `feather`, `grow`,
 `shrink` and `border` grows with the radius. A selection takes 4 bytes a pixel.
 

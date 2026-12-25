@@ -21,11 +21,16 @@ Add mask, in the Layer menu, hides what is not selected of a layer without losin
 its mask is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer
 and black hides it.
 
+Fill lays the colour on all that looks like the place of a click and hangs together with it.
+Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
+second, which a click with the right button in the colours sets, or to nothing.
+
 A filter with settings shows them in place of the tools, and what they do on the picture, until Keep
 or Drop, which Enter and Escape press too. So does Scale and turn, in the Layer menu, with handles
 to pull in the picture. These are in `filters.byn` and `handles.byn`, and `stand_in.byn` keeps a
 large picture quick meanwhile. The tools Select and Retouch are in `selecting.byn` and
-`retouch.byn`, and the clipboard is in `exchange.byn`.
+`retouch.byn`, Fill and Gradient in `filling.byn`, and the clipboard
+is in `exchange.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -35,6 +40,7 @@ together only the pixels under it.
 import sys
 import gui
 from exchange import Exchange
+from filling import Filling
 from filters import Filter, Trial, settings_of
 from handles import Handles
 from images import Image, Transpose
@@ -59,6 +65,8 @@ class Tool(Enum):
     MOVE = 4  # pull the chosen layer about
     WRITE = 5  # put a text on a layer of its own, and pull that
     RETOUCH = 6  # change what is on the layer with a brush, as `retouch.byn` says
+    FILL = 7  # lay the colour on all that looks like a place, as `filling.byn` says
+    GRADIENT = 8  # lay colours that run into each other
 
 
 def named(name: str) -> str:
@@ -182,9 +190,11 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     color = "#ffd060"
     colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
     tool = Tool.PAINT
-    tools = ["Paint", "Erase", "Select", "Pick a colour", "Move the layer", "Write", "Retouch"]
+    tools = ["Paint", "Erase", "Select", "Pick a colour", "Move the layer", "Write", "Retouch",
+             "Fill", "Gradient"]
     retouch = Retouch.first()
     selecting = Selecting.first()
+    filling = Filling.first()
     began = (0.0, 0.0)  # where the left button went down in the picture
     pulled = (0, 0)  # how far right and down it has pulled the layer since
     text = "Text"  # what the tool Write puts on a layer
@@ -235,6 +245,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                         last = None
                 elif tool == Tool.SELECT:
                     selecting.begin(editor, began, event.shift, event.control or event.command)
+                elif tool == Tool.FILL:
+                    changed = filling.fill(editor, began, color)
+                    last = None
                 elif tool == Tool.WRITE and text.strip() != "":
                     try:
                         write(editor, text, letters, color, round(began[0]), round(began[1]))
@@ -269,6 +282,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 changed = editor.move_layer((right - pulled[0], down - pulled[1]))
                 pulled = (right, down)
             last = tip
+        if tool == Tool.GRADIENT and last is not None and (lifted or not is_large(editor)):
+            changed = filling.pull(editor, began, last, color)
         if tool == Tool.SELECT and last is not None and lifted:
             selecting.end(editor)
             everything = True
@@ -276,6 +291,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             shortcut = ""  # it is for the text
         if lifted or shortcut in ["a", "c", "i", "o", "s", "v", "x", "y", "z"]:
             selecting.trail = []
+            filling.end()
             last = None  # a dialog, too, would take the release for itself
 
         if trial is not None:
@@ -394,6 +410,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             letters = ui.spin_box("Size", letters, 4.0, 1000.0)
         elif tool == Tool.SELECT:
             everything = selecting.panel(ui, editor) or everything
+        elif tool == Tool.FILL:
+            filling.fill_panel(ui)
+        elif tool == Tool.GRADIENT:
+            filling.gradient_panel(ui)
         else:
             radius = ui.slider("Brush", radius, 1.0, 60.0)
             soft = ui.slider("Soft", soft, 0.0, 100.0)
@@ -403,10 +423,18 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             place = ui.picture("Colours", colors)
             for event in ui.events:
                 if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
-                    color = color_at(colors, int(event.x - place.x), int(event.y - place.y))
+                    picked = color_at(colors, int(event.x - place.x), int(event.y - place.y))
+                    if event.button == 1:
+                        color = picked
+                    else:
+                        filling.second = picked
             ui.beside()
-            sample = Image.new("RGB", (int(32.0 * scale), int(48.0 * scale)), color)
-            ui.picture("The chosen colour", sample.to_array(u8))
+            square = (int(32.0 * scale), int(48.0 * scale))
+            sample = Image.new("RGB", square, color)
+            # The lower right half is the second colour, which a gradient ends in.
+            wide, tall = square
+            sample.polygon([(wide, 0), (wide, tall), (0, tall)], filling.second)
+            ui.picture("The chosen colours", sample.to_array(u8))
             selecting.width = ui.slider("Width", selecting.width, 0.0, 100.0)
         now = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 218.0 * scale))
         if now != tool:
@@ -445,6 +473,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.lines = retouch.lines(scale / view.zoom)
         elif tool == Tool.SELECT:
             view.lines = selecting.lines()
+        elif tool == Tool.GRADIENT and last is not None:
+            view.lines = [(began[0], began[1], last[0], last[1])]
         show(
             ui, editor.shown, view, changed, everything, f"{100.0 * view.zoom:.0f}%  {said}"
         )
