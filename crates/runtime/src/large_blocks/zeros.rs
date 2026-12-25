@@ -62,9 +62,8 @@ const LARGE_PAGE: usize = 2 << 20;
 /// `array` points at `size` bytes that are all zero and that nothing else refers to.
 #[allow(unsafe_code, reason = "writes into a new array")]
 pub(crate) unsafe fn touch(array: NonNull<u8>, size: usize) {
-    let asked = size >= LARGE && !scattered(size) && large_pages();
     let start = AtomicPtr::new(array.as_ptr());
-    for part in small_pages(array.addr().get(), size, asked) {
+    for part in small_pages(array.addr().get(), size, asks(size)) {
         let shares = i64::try_from(part.len().div_ceil(SHARE)).unwrap_or(i64::MAX);
         run(shares, &|chunk| {
             let start = start.load(Ordering::Relaxed);
@@ -79,6 +78,11 @@ pub(crate) unsafe fn touch(array: NonNull<u8>, size: usize) {
             }
         });
     }
+}
+
+/// Whether an array of `size` bytes asks for large pages on a Linux that gives them.
+fn asks(size: usize) -> bool {
+    size >= LARGE && !scattered(size) && large_pages()
 }
 
 /// The bytes that lie in small pages, of an array of `size` bytes at `address`: those before the
@@ -129,7 +133,8 @@ mod tests {
 
     /// A loop that reads each place of an array of zeros before it writes there asks the system for
     /// no small page, for numbers and for `bool`s: of a long array with small pages, one too short
-    /// for large pages, and one with both.
+    /// for large pages, and one with both. Of the last, only the small pages are looked at: where no
+    /// 2 MiB of memory lie together, Linux gives small pages in place of a large one.
     #[test]
     fn an_array_of_zeros_has_its_small_pages_at_once() {
         // The page faults of this thread so far that needed no disk, from the system's own count.
@@ -149,10 +154,13 @@ mod tests {
             // to it.
             #[allow(unsafe_code, reason = "views the array under test as a slice")]
             let bytes = unsafe { std::slice::from_raw_parts_mut(array.as_ptr(), layout.size()) };
+            let parts = small_pages(array.addr().get(), size, asks(size));
             let before = faults();
-            for page in bytes.chunks_mut(PAGE) {
-                assert_eq!(std::hint::black_box(&*page)[0], 0);
-                page[0] = 1;
+            for part in parts {
+                for page in bytes[part].chunks_mut(PAGE) {
+                    assert_eq!(std::hint::black_box(&*page)[0], 0);
+                    page[0] = 1;
+                }
             }
             let asked = faults() - before;
             assert!(asked < 100, "{asked} page faults for {size} bytes");

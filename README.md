@@ -36,7 +36,8 @@ def heat_step(u: Array[f64, 2], alpha: f64) -> Array[f64, 2]:
 
 ## Status
 
-The compiler is a working prototype: it compiles a package through LLVM into a native executable.
+The compiler builds a package through LLVM into a native executable. A program that builds with 1.0.0
+keeps building with every 1.x release ([the promise](docs/reference/README.md#what-100-promises)).
 
 | Part | What works today |
 | --- | --- |
@@ -44,12 +45,12 @@ The compiler is a working prototype: it compiles a package through LLVM into a n
 | The language | Numbers, complex numbers, `str`, lists, dicts, tuples, optionals, structs, enums, unions of structs with `match`, traits, generics, functions as arguments, errors, arrays with slices, broadcasting and `@`, `prange` and `simd` loops, and `with` and `for` on a program's own classes ([What works and what is coming](docs/reference/status.md) lists every feature) |
 | The standard library, written in Baryon | `math` (with the double-double `f64x2` and `fsum`), `random` (NumPy's `default_rng`, and `Philox` for parallel loops), `stats`, `linalg`, `fft`, `special`, `integrate`, `interpolate`, `ndimage`, `spatial` and `optimize`; `DataFrame` with pandas's names; plotting with `byplot` (SVG, PNG and PDF); data files (text tables, `.npy`, CSV, Parquet, FITS, NetCDF and HDF5); compression (`zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`); `re`, `argparse`, `collections`, `itertools`, `functools`, `statistics`, `datetime`, `time`, `csv`, `string`, `textwrap`, `base64`, `hashlib`, `warnings` and `xml.etree.ElementTree`; files, paths and processes ([Python's modules](docs/reference/python-modules.md)) |
 | Pictures and windows | [`images`](docs/reference/images.md) with Pillow's names, and [windows with buttons and drawings](docs/reference/gui.md), both previews that a later release may change |
-| Astronomy | [AstroBaryon](docs/reference/astropy-transition.md), a prototype with AstroPy's names: units checked by the compiler, times, sky positions and frames, cosmology, world coordinates, models and fits, periodograms, FITS images and tables; and [Photutils-Baryon](docs/reference/photutils-coverage.md), with Photutils' names |
+| Astronomy | [AstroBaryon](docs/reference/astropy-transition.md), with AstroPy's names: units checked by the compiler, times, sky positions and frames, cosmology, world coordinates, models and fits, periodograms, FITS images and tables; and [Photutils-Baryon](docs/reference/photutils-coverage.md), with Photutils' names |
 | Loops on a GPU | [A preview](docs/reference/gpu.md) for Linux with a Vulkan driver, tested on a software driver only so far |
 | Editors | `baryon lsp` is a language server for any editor, and the [VS Code extension](editors/vscode/README.md) runs it for you |
 | Examples | All ten [example programs](docs/examples/README.md) build and run |
 
-Release 0.5.0 is the latest, with prebuilt downloads for Linux and macOS. Releases are
+Release 1.0.0 is the latest, with prebuilt downloads for Linux and macOS. Releases are
 time-based: a new one every two weeks, cut from `main`. [`CHANGELOG.md`](CHANGELOG.md) says what
 each holds, and the [roadmap](ROADMAP.md#releases) says how releases are made.
 

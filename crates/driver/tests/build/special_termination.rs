@@ -376,3 +376,32 @@ def main():
         ],
     )
 }
+
+/// The inverse incomplete gamma functions stop as soon as a step lands on the answer. For shapes
+/// near 300 half the searches went on for all 200 steps (roadmap 3.18.52), 90 times the time of
+/// `gammainc` at the same arguments; three steps take 4 times. Both times are the best of five.
+#[test]
+fn inverse_gamma_searches_end_at_the_answer() -> io::Result<()> {
+    let program = "\
+from special import gammainc, gammainccinv, gammaincinv
+from time import perf_counter
+
+
+def main():
+    forward = 1e9
+    inverse = 1e9
+    total = 0.0
+    for _ in range(5):
+        start = perf_counter()
+        for i in range(1, 1000):
+            total += gammainc(300.0, 250.0 + 0.1 * i)
+        middle = perf_counter()
+        for i in range(1, 1000):
+            total += gammaincinv(300.0, i / 1000) - gammainccinv(300.0, 1.0 - i / 1000)
+        forward = min(forward, middle - start)
+        inverse = min(inverse, perf_counter() - middle)
+    assert total > 0.0
+    print(1.0 if inverse < 60.0 * forward else inverse / forward)
+";
+    matches("special-termination-inverse", program, &[(1.0, 0.0)])
+}
