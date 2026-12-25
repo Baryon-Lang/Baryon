@@ -75,6 +75,8 @@ each may carry new features as well as fixes.
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
+- Looking up a card of a FITS header is about four times as fast, so a `WCS` of a header of 64 cards
+  is made in 0.47 ms, from 2.0 ms, where AstroPy takes 0.93 ms (roadmap 4.2.5.16).
 
 ### How much of AstroPy is there
 
