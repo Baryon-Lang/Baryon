@@ -90,7 +90,15 @@ def main() -> Raises[None, LinAlgError]:
 /// `f64`; and for the generalized problem, whose vectors are orthogonal in the measure of `b`.
 #[test]
 fn three_diagonals_and_two_matrices_give_eigenvectors() -> io::Result<()> {
-    let program = r#"
+    prints(
+        "three_diagonals",
+        THREE_DIAGONALS,
+        "[1. 3.]\n[1. 3.]\nMatrix is not positive definite\n",
+    )
+}
+
+/// Checks each matrix and prints the name and size of those that are off, then a few results.
+const THREE_DIAGONALS: &str = r#"
 from linalg import LinAlgError, eigh, eigh_tridiagonal, eigvalsh, eigvalsh_tridiagonal
 from math import isnan, nan
 from random import Philox
@@ -207,9 +215,3 @@ def main() -> Raises[None, LinAlgError]:
     except LinAlgError as error:
         print(error.message)
 "#;
-    prints(
-        "three_diagonals",
-        program,
-        "[1. 3.]\n[1. 3.]\nMatrix is not positive definite\n",
-    )
-}
