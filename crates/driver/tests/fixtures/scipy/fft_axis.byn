@@ -1,0 +1,72 @@
+"""`axis`, `s`, `axes` and `norm` of the Fourier transforms of matrices, of lengths each method of
+the transform takes: a power of two, small factors, and a large prime."""
+from fft import fft, fft2, fftshift, ifft, ifft2, ifftshift, irfft2, rfft2
+
+
+def sample(rows: int, columns: int) -> Array[f64, 2]:
+    a = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            a[i, j] = ((7 * i * i + 3 * j * j + i * j) % 11) / 4.0 - 1.0
+    return a
+
+
+def show(name: str, a: Array[complex128, 2]):
+    print(name, a.shape[0], a.shape[1])
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            print(f"{a[i, j].real + 0.0:.9f} {a[i, j].imag + 0.0:.9f}")
+
+
+def show_real(name: str, a: Array[f64, 2]):
+    print(name, a.shape[0], a.shape[1])
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            print(f"{a[i, j] + 0.0:.9f}")
+
+
+def same_as_vectors(rows: int, columns: int) -> bool:
+    """Whether the transforms of a large matrix are those of its rows and its columns."""
+    z = sample(rows, columns) * (1.0 + 0.5j) + 0.25j
+    worst = 0.0
+    across = fft(z)
+    for i in range(rows):
+        worst = max(worst, abs(across[i, :] - fft(z[i, :])).max())
+    down = ifft(z, axis=0)
+    for j in range(columns):
+        worst = max(worst, abs(down[:, j] - ifft(z[:, j])).max())
+    return worst < 1e-10
+
+
+def main():
+    for rows, columns in [(29, 3), (2, 31), (35, 5), (64, 100), (101, 47)]:
+        print(rows, columns, same_as_vectors(rows, columns))
+    for rows, columns in [(3, 4), (5, 2)]:
+        a = sample(rows, columns)
+        z = a * (1.0 + 0.5j) + 0.25j
+        for axis in [-1, 0]:
+            show("fft real", fft(a, axis=axis))
+            show("ifft real", ifft(a, axis=axis, norm="ortho"))
+            for norm in ["backward", "ortho", "forward"]:
+                show("fft", fft(z, axis=axis, norm=norm))
+                show("ifft", ifft(z, axis=axis, norm=norm))
+            show("longer", fft(z, 7, axis))
+            show("shorter", ifft(z, 2, axis))
+        for norm in ["backward", "ortho", "forward"]:
+            show("fft2", fft2(z, norm=norm))
+            show("ifft2", ifft2(z, norm=norm))
+            show("rfft2", rfft2(a, norm=norm))
+            show_real("irfft2", irfft2(z, (rows, 4), norm=norm))
+        show("fft2 real", fft2(a, (4, 3)))
+        show("ifft2 real", ifft2(a, (3, 5), (1, 0)))
+        show("fft2 turned", fft2(z, axes=(1, 0)))
+        show("fft2 turned shape", fft2(z, (4, 6), (-1, -2), "ortho"))
+        show("rfft2 shape", rfft2(a, (3, 6)))
+        show("rfft2 turned", rfft2(a, axes=(1, 0)))
+        show("rfft2 turned shape", rfft2(a, (4, 5), (1, 0), "ortho"))
+        show_real("irfft2 turned", irfft2(z, (3, 5), (1, 0), "forward"))
+        for axis in [0, 1, -1]:
+            show_real("fftshift", fftshift(a, axes=axis))
+            show("ifftshift", ifftshift(z, axes=axis))
+    line = Array([1.0, 2.0, -1.0, 0.5])
+    print(f"{fft(line, None, -1, 'ortho')[1]:.9f} {ifft(line, 3, 0)[1]:.9f}")
