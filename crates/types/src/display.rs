@@ -80,7 +80,17 @@ impl fmt::Display for Displayed<'_> {
             }
             TypeKind::Struct(nominal) | TypeKind::Enum(nominal) => {
                 write!(formatter, "{}", name(db, nominal.file, nominal.name))?;
-                arguments(formatter, &list(&nominal.arguments))
+                // A unit is shown as a quantity shows its own, `Position[f64, km]`.
+                let shown: Vec<String> = nominal
+                    .arguments
+                    .iter()
+                    .map(|&argument| match argument.kind(db) {
+                        TypeKind::Unit(unit) if unit.is_unscaled_number() => "one".to_owned(),
+                        TypeKind::Unit(unit) => unit.to_string(),
+                        _ => show(argument),
+                    })
+                    .collect();
+                arguments(formatter, &shown)
             }
             TypeKind::Callable {
                 parameters,
