@@ -72,6 +72,7 @@ class Voigt1D(Struct, Fittable1DModel):
         """The profile at `x`."""
         return _voigt(
             x, self.x_0.value, self.amplitude_L.value, self.fwhm_L.value, self.fwhm_G.value,
+            _depth(self.fwhm_L.value, self.fwhm_G.value),
         )
 
     def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
@@ -84,7 +85,10 @@ class Voigt1D(Struct, Fittable1DModel):
         """The profile at each point of a grid `x`."""
         return at_grid(
             x, _voigt,
-            (self.x_0.value, self.amplitude_L.value, self.fwhm_L.value, self.fwhm_G.value),
+            (
+                self.x_0.value, self.amplitude_L.value, self.fwhm_L.value, self.fwhm_G.value,
+                _depth(self.fwhm_L.value, self.fwhm_G.value),
+            ),
         )
 
     def evaluate(
@@ -92,7 +96,8 @@ class Voigt1D(Struct, Fittable1DModel):
     ) -> Array[f64, 1]:
         """The profile of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        return at_points(x, _voigt, (x_0, amplitude_L, fwhm_L, fwhm_G))
+        depth = _depth(fwhm_L, fwhm_G)
+        return at_points(x, _voigt, (x_0, amplitude_L, fwhm_L, fwhm_G, depth))
 
     def fit_deriv(
         self, x: Array[f64, 1], x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64,
@@ -166,10 +171,16 @@ class Voigt1D(Struct, Fittable1DModel):
         return self.fit_deriv(x, values[0], values[1], values[2], values[3])
 
 
+def _depth(fwhm_L: f64, fwhm_G: f64) -> f64:
+    """How far above the real axis `_voigt` takes `wofz`, `fwhm_L sqrt_ln2 / fwhm_G`. Found once
+    per call, not per point."""
+    return fwhm_L * SQRT_LN2 / fwhm_G
 
-def _voigt(x: f64, x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64) -> f64:
+
+def _voigt(
+    x: f64, x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64, depth: f64
+) -> f64:
     """`AstroPy`'s `wofz(z).real * sqrt_ln2pi / fwhm_G * fwhm_L * amplitude_L` with
-    `z = (2 (x - x_0) + i fwhm_L) sqrt_ln2 / fwhm_G`."""
-    z = complex(2.0 * (x - x_0), fwhm_L) * SQRT_LN2 / fwhm_G
-    w = wofz(z)
+    `z = (2 (x - x_0) + i fwhm_L) sqrt_ln2 / fwhm_G`, whose imaginary part is `depth`."""
+    w = wofz(complex(2.0 * (x - x_0) * SQRT_LN2 / fwhm_G, depth))
     return w.real * SQRT_LN2_PI / fwhm_G * fwhm_L * amplitude_L

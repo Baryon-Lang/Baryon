@@ -1,8 +1,8 @@
-//! `AstroBaryon`'s further models and fitters (roadmap 4.2.7.8 and 4.2.7.12): the waves, exponentials, power
-//! laws, cluster profiles, disks and Hermite series of `astrobaryon.modeling.models`, and
-//! `SimplexLSQFitter` and `FittingWithOutlierRemoval` of `astrobaryon.modeling.fitting`, against
-//! what `AstroPy` 8.0.3 recorded in `tests/fixtures/astrobaryon_functional_more/` and
-//! `tests/fixtures/astrobaryon_fitting_more/`.
+//! `AstroBaryon`'s further models and fitters (roadmap 4.2.7.8 and 4.2.7.12): the waves,
+//! exponentials, power laws, cluster profiles, disks and Hermite series of
+//! `astrobaryon.modeling.models`, and `SimplexLSQFitter` and `FittingWithOutlierRemoval` of
+//! `astrobaryon.modeling.fitting`, against what `AstroPy` 8.0.3 recorded in
+//! `tests/fixtures/astrobaryon_functional_more/` and `tests/fixtures/astrobaryon_fitting_more/`.
 
 use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};

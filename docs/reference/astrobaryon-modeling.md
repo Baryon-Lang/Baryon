@@ -2,14 +2,15 @@
 
 `astrobaryon.modeling.models` is AstroPy's models with AstroPy's names: a line profile, a star's
 image or a flat sky written as a value that holds its parameters, called on points to give the model
-there (roadmap 4.2.7.1, 4.2.7.3 to 4.2.7.6, 4.2.7.8, 4.2.7.9, 4.2.7.12 and 4.2.19.12). It holds the models Photutils fits to stars,
-`Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line
-profiles, power laws, waves, exponentials, star cluster profiles, boxes, disks, rings, planes, the
-Airy disk, the Sersic profiles of galaxies, the polynomial series in one and two dimensions, the
-black body, tables of values, [splines](#splines), the [halo of dark matter](#halos-of-dark-matter)
-around a galaxy, and compounds: models joined by arithmetic, fed into one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives
-have AstroPy 8.0.3's bits, but for the five models [accuracy](#accuracy) lists. The fitters that
-move the parameters to fit data, such as `LevMarLSQFitter` and `TRFLSQFitter`, are in
+there (roadmap 4.2.7.1, 4.2.7.3 to 4.2.7.6, 4.2.7.8, 4.2.7.9, 4.2.7.12 and 4.2.19.12). It holds the
+models Photutils fits to stars, `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's
+other functional models: line profiles, power laws, waves, exponentials, star cluster profiles,
+boxes, disks, rings, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial series
+in one and two dimensions, the black body, tables of values, [splines](#splines), the [halo of dark
+matter](#halos-of-dark-matter) around a galaxy, and compounds: models joined by arithmetic, fed into
+one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives have
+AstroPy 8.0.3's bits, but for the five models [accuracy](#accuracy) lists. The fitters that move the
+parameters to fit data, such as `LevMarLSQFitter` and `TRFLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
 
 ```python
@@ -651,13 +652,13 @@ in milliseconds, on a four-core 2.1 GHz Xeon beside AstroPy 8.0.3, which uses on
 | `Moffat2D` | 12 | 3.7 | 8.0 |
 | `Sersic2D` | 14 | 5.4 | 22 |
 | `AiryDisk2D` | 35 | 11 | 40 |
-| `Voigt1D` | 59 | 22 | 133 |
+| `Voigt1D` | 61 | 16 | 133 |
 | `PowerLaw1D` | 10 | 5.9 | 5.5 |
-| `BlackBody`, from wavelengths | 43 | 22 | 26 |
+| `BlackBody`, from wavelengths | 29 | 14 | 26 |
 | `Tabular1D` | 25 | 11 | 24 |
 
-On one core `PowerLaw1D`, `Sersic1D`, `Moffat2D` and `BlackBody` take 1.5 to 2 times AstroPy's
-time: it goes into `pow` and `expm1`, which Baryon rounds [correctly](array-functions.md#correct-rounding).
+On one core `PowerLaw1D`, `Sersic1D` and `Moffat2D` take 1.5 to 2 times AstroPy's time: it goes
+into `pow`, which Baryon rounds [correctly](array-functions.md#correct-rounding).
 
 ## For AstroPy users
 

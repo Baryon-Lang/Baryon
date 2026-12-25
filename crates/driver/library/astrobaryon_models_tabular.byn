@@ -22,7 +22,6 @@ from math import isnan, nan
 from astrobaryon_models_points import MANY_PIXELS, MANY_POINTS
 
 
-
 class Tabular1D(Struct):
     """A table of values, straight lines between them, as `AstroPy`'s `Tabular1D`: a filter's
     transmission, an extinction curve or a detector's response as a model.
