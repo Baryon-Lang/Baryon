@@ -225,7 +225,8 @@ fn described(event: Event) -> [f64; 6] {
     ]
 }
 
-/// What the clipboard is asked for by the number `content`: 0 is text and 1 the bytes of a PNG file.
+/// What the clipboard is asked for by the number `content`: 0 is text and 1 the bytes of a PNG
+/// file.
 fn content(content: i64) -> Option<Content> {
     match content {
         0 => Some(Content::Text),

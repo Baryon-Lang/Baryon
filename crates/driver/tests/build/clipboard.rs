@@ -11,8 +11,8 @@ use std::process::{Child, Command, Stdio};
 /// The colour behind what is selected of a text.
 const SELECTED: [u8; 3] = [181, 208, 246];
 
-/// Copies a text or that many bytes as a picture and waits for others to paste it, or pastes both
-/// kinds.
+/// Copies a text or that many bytes as a picture and waits for others to paste it, pastes both
+/// kinds, or copies again right after another window did.
 const CLIPBOARD: &str = r#"
 import sys
 import window
@@ -34,6 +34,15 @@ def main() -> Raises[None, window.WindowError | ValueError]:
         print(view.pasted_text())
         print(described(view.pasted_png()))
         return
+    if sys.argv[1] == "again":
+        view.copy_text("first")
+        other = window.open("Other", 64, 48)
+        other.copy_text("second")
+        view.copy_text("third")
+        # The notice that `other` took the clipboard comes only now, and is out of date.
+        view.events(wait=0.5)
+        print(view.pasted_text(), other.pasted_text())
+        return
     if sys.argv[1] == "text":
         view.copy_text(sys.argv[2])
     else:
@@ -53,7 +62,8 @@ def main() -> Raises[None, window.WindowError | ValueError]:
 "#;
 
 /// A text and a picture go from one program to another, whole, also when they are too large for
-/// one request. What a program copied goes with it, and one that does not answer is given up.
+/// one request. What a program copied goes with it, and one that does not answer is given up. Late
+/// news of another copy does not take away a newer one.
 #[test]
 fn programs_copy_and_paste_between_each_other() -> io::Result<()> {
     let (directory, program) = build("window-clipboard", CLIPBOARD)?;
@@ -93,6 +103,8 @@ fn programs_copy_and_paste_between_each_other() -> io::Result<()> {
         );
     }
     assert_eq!(String::from_utf8_lossy(&paste()?.stdout), nothing);
+    let again = run(&["again"]).output()?;
+    assert_eq!(String::from_utf8_lossy(&again.stdout), "third third\n");
     let (mut running, _) = copy(&["text", "later"])?;
     let id = running.id().to_string();
     assert!(

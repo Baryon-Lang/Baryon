@@ -343,9 +343,12 @@ impl Window {
     }
 
     /// Lets go of what the window copied, because another program copied something. Programs in
-    /// the middle of fetching it still get the rest.
+    /// the middle of fetching it still get the rest. The notice may be old, when this program has
+    /// copied again since: the clipboard is then its own, and stays so.
     pub(super) fn lost_clipboard(&mut self) {
-        self.clipboard.held = None;
+        if !self.is_owner() {
+            self.clipboard.held = None;
+        }
     }
 
     /// Stops hearing of `requester`, unless another copy is on its way there.
