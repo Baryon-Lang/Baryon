@@ -18,9 +18,10 @@ multiply units refuse them, as AstroPy refuses the arithmetic.
 The text written has the number first, AstroPy's six-digit `g` form, then the units in AstroPy's
 order: the higher power first, then by name.
 
-Not read, though AstroPy reads them: functions such as `sqrt(m)`, structured units, `m, s`, superscripts and symbols such as `m²` and `°`,
-a decimal power that is no simple fraction, and a power past 2147483647; each raises `ValueError`.
-AstroPy suggests a near name when a name is unknown ("Did you mean adu?"); these never do.
+Not read, though AstroPy reads them: functions such as `sqrt(m)`, structured units, `m, s`,
+superscripts and symbols such as `m²` and `°`, a decimal power that is no simple fraction, and a
+power past 2147483647; each raises `ValueError`. AstroPy suggests a near name when a name is unknown
+("Did you mean adu?"); these never do.
 
 Cost: the name table is about 36,000 characters, searched once for each name in the text.
 """

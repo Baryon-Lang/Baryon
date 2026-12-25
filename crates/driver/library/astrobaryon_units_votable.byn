@@ -57,9 +57,9 @@ def _number(scale: float) -> str:
 
 def votable_unit(text: str) -> Raises[str, ValueError]:
     """How a VOTable writes the unit AstroPy writes as `text`: `km / s` gives `km.s**-1`, and empty
-    text gives empty text. The standard has no magnitudes that say what they count from, so `mag(AB)`
-    is written as it is, as AstroPy does. Raises `ValueError` for a unit that is only a number, such as `1000`,
-    which the standard cannot say of a plain number."""
+    text gives empty text. The standard has no magnitudes that say what they count from, so
+    `mag(AB)` is written as it is, as AstroPy does. Raises `ValueError` for a unit that is only a
+    number, such as `1000`, which the standard cannot say of a plain number."""
     if text == "%":
         return "'percent'"
     if logarithm_parts(text)[0] != "":

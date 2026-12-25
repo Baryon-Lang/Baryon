@@ -271,7 +271,8 @@ def main():
 
 - **Adding and subtracting** two magnitudes multiplies and divides their fluxes, and so their
   references: a color is a plain `mag`, a zero point is in `mag(AB s / ct)`, and a plain `mag`,
-  `dex` or `dB`, such as an extinction, keeps the reference of the other side.
+  `dex` or `dB`, such as an extinction, keeps the reference and the function of the other side:
+  `1.0 * u.dex + 20.0 * u.ABmag` is `17.5 mag(AB)`. Otherwise the left side's function stays.
 - **Times a number**, a magnitude's reference is raised to it, `mag(AB2)` for `2.0 * star`, so
   the mean of two, `(a + b) / 2.0`, is in `mag(AB)` again. The type depends on the number, so it
   is a literal or a `Final`; for one the program finds as it runs, scale `m.value`.

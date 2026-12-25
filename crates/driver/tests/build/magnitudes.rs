@@ -95,6 +95,7 @@ def main():
     total = 0.0 * u.ABmag
     total += 1500.0 * u.mmag
     print(total)
+    print(1.0 * u.dex + 20.0 * u.ABmag, 1.0 * u.dex - 20.0 * u.ABmag, 1.0 * u.mag - 2.0 * u.dB(u.W))
     many = Array([20.0, 21.0]) * u.ABmag
     many[0] = 11.1 * u.mag(u.Jy)
     many += 0.5 * u.mag
@@ -115,6 +116,7 @@ Vega 20.0 mag(AB)
 36.308 uJy
 22.5 mag(AB s / ct)
 1.5 mag(AB)
+17.5 mag(AB) -22.5 mag(1 / AB) -6.0 dB(1 / W)
 20.5 mag(AB)
 21.5 mag(AB)
 'AB' (spectral flux density) and 'ST' (power density/spectral flux density wav) are not convertible

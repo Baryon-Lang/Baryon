@@ -15,8 +15,8 @@ use syntax::{NodeId, Operator};
 use types::{Exponent, Type, TypeKind, Unit, Value};
 
 /// Why a magnitude times a number needs one the compiler knows.
-const KNOWN_FACTOR: &str = "the reference is raised to the factor, so it must be a literal or a `Final`, whole or a \
-     simple fraction; scale the number alone with `.value`";
+const KNOWN_FACTOR: &str = "the reference is raised to the factor, so it must be a literal or a \
+     `Final`, whole or a simple fraction; scale the number alone with `.value`";
 
 /// What sets `unit` and `target` apart when one has a reference, `mag(AB)` and `mag(ST)`: what each
 /// is counted from. `None` when neither has one.
@@ -62,8 +62,8 @@ impl<'db> Body<'db> {
     }
 
     /// The type of the call `node` of `class`, `u.Magnitude(flux)`, `u.Dex(...)`,
-    /// `u.Decibel(...)` or `u.LogQuantity(...)`: the logarithm of a quantity, counted from its own unit or in the unit
-    /// given second, or a number in that unit.
+    /// `u.Decibel(...)` or `u.LogQuantity(...)`: the logarithm of a quantity, counted from its own
+    /// unit or in the unit given second, or a number in that unit.
     pub(super) fn magnitude_call(
         &mut self,
         node: NodeId,

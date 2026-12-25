@@ -54,9 +54,9 @@ def _number(scale: float) -> str:
 
 def cds_unit(text: str) -> Raises[str, ValueError]:
     """How a CDS table writes the unit AstroPy writes as `text`: `km / s` gives `km.s-1`, and empty
-    text gives `---`. A `dex` of a unit is that unit in brackets, `[cm.s-2]`. Raises `ValueError` for a
-    magnitude or decibel of a unit, which the format cannot say, for a unit with a power that is not whole, or that is a
-    number alone, which no reader of the format knows."""
+    text gives `---`. A `dex` of a unit is that unit in brackets, `[cm.s-2]`. Raises `ValueError`
+    for a magnitude or decibel of a unit, which the format cannot say, for a unit with a power that
+    is not whole, or that is a number alone, which no reader of the format knows."""
     if text == "":
         return "---"
     if text == "%":

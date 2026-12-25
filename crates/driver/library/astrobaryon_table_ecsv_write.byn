@@ -62,9 +62,9 @@ def ecsv_gaps(cells: list[str], bits: Array[u8, 1]) -> list[str]:
 
 
 def unit_written(unit: str, scale: float, bases: str) -> Raises[str, ValueError]:
-    """How the file names the unit AstroPy writes as `unit`, which is `scale` times the
-    irreducible units `bases`: that name when it means the unit to a reader too, and the scale and
-    irreducible units for one the program defined itself, `1.7 m`, which no reader would know. Raises
+    """How the file names the unit AstroPy writes as `unit`, which is `scale` times the irreducible
+    units `bases`: that name when it means the unit to a reader too, and the scale and irreducible
+    units for one the program defined itself, `1.7 m`, which no reader would know. Raises
     `ValueError` for a magnitude of such a unit, `mag(star)`: its zero point has no other name."""
     try:
         factor = column_factor(unit, unit, scale, bases)

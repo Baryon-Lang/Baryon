@@ -22,9 +22,10 @@ def _source_name(name: str) -> str:
 def unit_source(text: str) -> Raises[str, ValueError]:
     """How a program writes a unit of the kind of `Unit(text)` with `astrobaryon.units` as `u`:
     `km s-1` gives `u.km / u.s`. A number in front is left out, since a unit in a program has none:
-    `1e33 erg / s` gives `u.erg / u.s`, which `Table.read` converts to. `mag(AB)` gives `u.mag(u.AB)`,
-which keeps the number, `u.mag(0.001 * u.Jy)`, since `Table.read` never moves a zero point. Raises `ValueError` with
-    AstroPy's message when `text` is not a unit."""
+    `1e33 erg / s` gives `u.erg / u.s`, which `Table.read` converts to. `mag(AB)` gives
+    `u.mag(u.AB)`, and `mag(0.001 Jy)` keeps its number, `u.mag(0.001 * u.Jy)`, since `Table.read`
+    never moves a zero point. Raises `ValueError` with AstroPy's message when `text` is not a
+    unit."""
     name, parts = unit_logarithm(text)
     if name == "":
         return _source(parts)
