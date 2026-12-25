@@ -98,6 +98,9 @@ impl<'db> Builder<'db> {
         let function = self.tree.child(node, Role::Function)?;
         let method = self.tree.child(function, Role::Attribute)?;
         let method = self.text_of(method);
+        if let Some(reductions) = self.column_reductions(node) {
+            return Some(reductions);
+        }
         if method != "agg" {
             let how = numbered(method)?;
             let read = made.iter().map(|new| (node, new.name.clone(), how));
