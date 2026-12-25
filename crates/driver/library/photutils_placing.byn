@@ -13,7 +13,7 @@ from photutils_photometry import Shape
 
 class PixelAperture(Protocol):
     """An aperture placed in pixels: one shape about one or more positions. Bound a type
-    parameter by it to take any of the seven, `def flux[A: PixelAperture](aperture: A)`. Its
+    parameter by it to take any of the nine, `def flux[A: PixelAperture](aperture: A)`. Its
     methods are the library's own, so a struct of a program's own is not an aperture."""
 
     def _positions(self) -> Array[f64, 2]: ...
@@ -23,7 +23,7 @@ class PixelAperture(Protocol):
 
 class SkyAperture(Protocol):
     """An aperture placed on the sky, which a world coordinate system carries to pixels. Bound a
-    type parameter by it to take any of the seven."""
+    type parameter by it to take any of the nine."""
 
     def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]: ...
 

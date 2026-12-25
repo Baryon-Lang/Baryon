@@ -39,7 +39,7 @@ The last form, Python's `repr`, is what a list, a field of another class and `f"
 
 | Class | `print` writes |
 | --- | --- |
-| The seven apertures on pixels and the seven on the sky | The class, the positions and each size with its unit |
+| The nine apertures on pixels and the nine on the sky | The class, the positions and each size with its unit |
 | `ApertureStats`, `SourceCatalog` | How many positions or sources there are, and the catalog's labels |
 | `AperturePhotometry` | `method`, `subpixels` and `mask_method` |
 | `SegmentationImage`, `Segment` | The shape and the labels; the label, the slices and the area |
