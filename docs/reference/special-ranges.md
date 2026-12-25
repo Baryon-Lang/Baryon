@@ -124,8 +124,8 @@ Roadmap 3.18.28.
 | --- | --- | --- |
 | `ellipk`, `ellipe` | m below 1 | NaN above 1, as SciPy gives |
 | `ellipkm1` | Any p from 0 | |
-| `ellipkinc`, `ellipeinc` | \|φ\| to 20, m from −0.5 to 1 | Not tested further |
-| `ellipj` | \|u\| to 20, m from 0 to 1 | NaN for m below 0, as SciPy gives; not tested past \|u\| = 20 |
-| `elliprc`, `elliprd`, `elliprf` | Arguments to 1e20 and their ratios to 1e40 | Not tested further |
+| `ellipkinc`, `ellipeinc` | \|φ\| to 1e15, m from −1e300 to 1 | Not tested further |
+| `ellipj` | \|u\| to 1e16, m from 0 to 1 | NaN for m below 0, as SciPy gives; not tested past \|u\| = 1e16, where neighbouring `f64`s are more than a radian apart |
+| `elliprc`, `elliprd`, `elliprf` | Any arguments, a negative y for `elliprc` included | |
 | `elliprg` | Arguments from 1e-320 to 1e308 | |
 | `elliprj` | Arguments from 1e-300 to 1e300; to about 150 ULP (1.6e-14) instead of the accuracy table's 8 where arguments from 1e157 meet ones below 1e-190, where SciPy gives NaN | |

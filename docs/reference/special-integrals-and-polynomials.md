@@ -228,12 +228,13 @@ How each is computed:
   terms all have one sign. The textbook form subtracts two large numbers near m = 1 and
   φ = π/2.
 - **`ellipj`** takes the arithmetic-geometric mean of 1 and √(1 − m), then descending Landen
-  steps back to the amplitude (Abramowitz and Stegun 16.4). SciPy switches to rough
-  approximations near m = 0 and m = 1. Those lose up to 13 billion ULP at m = 1 − 4e-11, where
-  this loses 96 ULP of the amplitude. The first Landen step there takes the arcsine of a number
-  near 1, which magnifies its rounding.
+  steps back to the amplitude (Abramowitz and Stegun 16.4). It takes whole half periods 2K off
+  `u` first, with K to about 32 digits, so a long run keeps its phase: at
+  `ellipj(41795262.0, 0.172)` it holds every digit, where SciPy's sn is 6.6e-10 off. SciPy
+  switches to rough approximations near m = 0 and m = 1, which lose up to 13 billion ULP at
+  m = 1 − 4e-11.
 
-The integrals are held to 8 ULP of the mpmath value, and `ellipj` to 128 ULP, at the 1,860 cases
+The integrals are held to 8 ULP of the mpmath value, and `ellipj` to 16 ULP, at the 1,860 cases
 of `elliptic_functions.txt`. Each of sn, cn and dn is measured against the larger of its value
 and 1, since all three come from the sine and cosine of the amplitude.
 
