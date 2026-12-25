@@ -5,6 +5,14 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- `IERS_B.read(path)` reads the IERS's final Earth orientation values, `eopc04.1962-now`, so UT1
+  works for dates from 1962 ([Earth orientation
+  data](docs/reference/earth-orientation.md#dates-before-1973-and-final-values), roadmap 4.2.2.6).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that

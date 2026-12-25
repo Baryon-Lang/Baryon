@@ -9,7 +9,8 @@ Service file `finals2000A`, one line a day from 1973, with predictions about a y
 
 `IERS_A.open()` gives the table the release carries, written from USNO's file shortly before the
 release (see `iers_finals`). `IERS_A.read(path)` reads a newer `finals2000A` file instead, such
-as one downloaded from https://maia.usno.navy.mil/ser7/finals2000A.all. A table answers for any
+as one downloaded from https://maia.usno.navy.mil/ser7/finals2000A.all, and `IERS_B.read(path)`
+the IERS's final values since 1962, `eopc04.1962-now`. A table answers for any
 time its days cover, by straight-line interpolation between days, exactly as AstroPy's does.
 
 A time past the table's last day, or before its first, raises `IERSRangeError`, whose message
@@ -160,6 +161,36 @@ class IERS_A(Struct):
         return _iso_date(self.mjd[len(self.mjd) - 1])
 
 
+class IERS_B(Struct):
+    """The name AstroPy gives the table of the IERS's final values, `eopc04.1962-now`, the C04
+    series of the Paris Observatory (roadmap 4.2.2.6): from 1962 on and more accurate than
+    `finals2000A`, but without predictions, so it ends about a month before the file's date.
+
+    `IERS_B.read(path)` gives an `IERS_A`, the one type of table here, so whatever takes the
+    release's table takes this one too. The release carries no such file."""
+
+    def read(file: str) -> Raises[IERS_A, OSError | ValueError]:
+        """The table in the `eopc04` file at `file`, as the Paris Observatory publishes it since
+        2023. Every value's source is `FROM_IERS_B`. Raises `OSError` if it cannot be read, and
+        `ValueError` for a line that is not in the format, or for a file with no days or with
+        days that are not consecutive. Reading the 24,000 days since 1962 takes some
+        milliseconds."""
+        table = IERS_A([], [], [], [], "", "", file.copy(), "error")
+        flags = _Flags([], [])
+        with open(file) as source:
+            for line in source:
+                _read_final_line(table, flags, line.rstrip("\n"))
+        _flags_set(table, flags)
+        if len(table.mjd) == 0:
+            raise ValueError(f"{file} holds no Earth orientation data")
+        return table
+
+    def open(file: str) -> Raises[IERS_A, OSError | ValueError]:
+        """The same as `read(file)`: AstroPy's `open` keeps the first table it read, this one
+        reads the file each time."""
+        return IERS_B.read(file)
+
+
 def earth_orientation_table() -> Raises[IERS_A, OSError | ValueError]:
     """The table AstroBaryon uses by default, as AstroPy's `earth_orientation_table.get()`: the
     `finals2000A` file the settings file names as `iers_file` in `[utils.iers.iers]`, or the
@@ -261,9 +292,7 @@ def _read_line(table: InOut[IERS_A], flags: InOut[_Flags], line: str) -> Raises[
     if pm_flag == "" or ut1_a == "":
         return None
     mjd = _number(table, line, 8, 15)
-    if len(table.mjd) > 0 and mjd != table.mjd[len(table.mjd) - 1] + 1.0:
-        last = table.mjd[len(table.mjd) - 1]
-        raise ValueError(f"{table.data_path}: the day after MJD {last} is MJD {mjd}")
+    _check_next(table, mjd)
     ut1_flag = _column(line, 58, 58)
     if ut1_flag == "":
         ut1_flag = " "
@@ -283,6 +312,29 @@ def _read_line(table: InOut[IERS_A], flags: InOut[_Flags], line: str) -> Raises[
         y = _number(table, line, 38, 46)
         _add(table, flags, mjd, ut1_flag, ut1, pm_flag, x, y)
     return None
+
+
+def _read_final_line(
+    table: InOut[IERS_A], flags: InOut[_Flags], line: str,
+) -> Raises[None, ValueError]:
+    """Add the day on one line of an `eopc04` file to `table`, with the columns its `ReadMe.eopc04`
+    gives. An empty line and one of the heading, which starts with `#`, are skipped."""
+    if line.strip() == "" or line.startswith("#"):
+        return None
+    mjd = _number(table, line, 17, 26)
+    x = _number(table, line, 27, 38)
+    y = _number(table, line, 39, 50)
+    ut1 = _number(table, line, 51, 62)
+    _check_next(table, mjd)
+    _add(table, flags, mjd, "B", ut1, "B", x, y)
+    return None
+
+
+def _check_next(table: IERS_A, mjd: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` when `mjd` is not the day after the last of `table`."""
+    if len(table.mjd) > 0 and mjd != table.mjd[len(table.mjd) - 1] + 1.0:
+        last = table.mjd[len(table.mjd) - 1]
+        raise ValueError(f"{table.data_path}: the day after MJD {last} is MJD {mjd}")
 
 
 def _mjd_utc(jd1: f64, jd2: f64) -> tuple[f64, f64]:
