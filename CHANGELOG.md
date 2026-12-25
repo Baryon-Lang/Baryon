@@ -5,6 +5,16 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Changed
+
+- Faster: `DataFrame.read_csv` reads the numbers of columns of `f64` and `i64` while it finds their
+  cells, with the same values and the same errors. Ten million rows, 424 MB, take 0.42 s on 4 cores
+  where they took 0.56 s, 1.3 s on one core where they took 2.0 s, and a file of a thousand rows
+  takes half the time. pandas 3.1 takes 0.28 s and 1.1 s
+  ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.11).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
@@ -1484,10 +1494,6 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   128 KiB takes about the same time: up to 5 microseconds more for short decimals, less for long
   ones. A million orders of eight columns, three of them of text, take 0.12 s
   ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5 and 3.14.8).
-- Faster: `DataFrame.read_csv` reads the numbers of columns of `f64` and `i64` while it finds their
-  cells, with the same values and the same errors. The same 424 MB take 0.42 s on 4 cores where they
-  took 0.56 s, 1.3 s on one core where they took 2.0 s, and a file of a thousand rows half the time.
-  pandas 3.1 takes 0.28 s and 1.1 s ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.11).
 - `df.sort_values` by a column of floats takes less time for tables of 65,537 to 100,000 rows, which
   were sorted in two pieces for no gain ([Sorting](docs/reference/dataframe-operations.md#sorting),
   roadmap 3.13.34).
