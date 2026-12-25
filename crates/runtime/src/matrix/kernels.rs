@@ -25,42 +25,63 @@ pub(crate) struct Kernel<T> {
     pub(super) lanes: usize,
     /// The registers across a whole tile.
     pub(super) across: usize,
-    /// The function for a tile of each number of registers across, from 1. Numbers past `across`
-    /// are never called.
-    functions: [Function<T>; MOST_ACROSS],
+    /// The function for a packed panel of `left` and a tile of each number of registers across,
+    /// from 1. Numbers past `across` are never called.
+    packed: [Function<T>; MOST_ACROSS],
+    /// The same for rows of `left` read where they lie. They are functions of their own so that
+    /// the distances in a panel are constants: added up at run time they cost up to a tenth.
+    in_place: [Function<T>; MOST_ACROSS],
 }
 
-/// A kernel's function: the packed panels of `left` and `right`, the tile's first entry, the
-/// elements from one of its rows to the next, and whether the tile starts from zero.
-type Function<T> = unsafe fn(&[T], &[T], *mut T, usize, bool);
+/// Where a kernel reads the elements of `left` for one tile.
+#[derive(Clone, Copy)]
+pub(super) enum Left<T> {
+    /// A packed panel: the elements for all rows of the tile at the first step, then those at the
+    /// second, and so on.
+    Packed(*const T),
+    /// Rows of a matrix where they lie: the element for the first row at the first step, and the
+    /// elements from one row to the next. Those of one row are contiguous.
+    InPlace(*const T, usize),
+}
 
-impl<T> Kernel<T> {
+/// A kernel's function: the first element of `left`, the elements from one of its rows to the
+/// next, which a function for packed panels ignores, the packed panel of `right`, the tile's first
+/// entry, the elements from one of its rows to the next, and whether the tile starts from zero.
+type Function<T> = unsafe fn(*const T, usize, &[T], *mut T, usize, bool);
+
+impl<T: Copy> Kernel<T> {
     /// The columns of a whole tile, and of a panel of `right`.
     pub(super) fn columns(&self) -> usize {
         self.lanes * self.across
     }
 
-    /// Adds the products of a packed panel of `left`, `rows` elements a step, and one of `right`,
+    /// Adds the products of `left`, `rows` elements a step, and a packed panel of `right`,
     /// `across` registers a step, to the tile at `tile`, or writes them there when `start`.
     ///
     /// # Safety
     ///
     /// The tile's `rows` rows of `across` registers, `stride` elements apart, are this thread's
     /// to read and write; with `start` they need not hold anything yet. `across` is from 1 to
-    /// the kernel's own.
+    /// the kernel's own. `left` holds an element for each of the `rows` rows at each step of
+    /// `right`, which nothing writes meanwhile.
     #[allow(unsafe_code, reason = "writes the tile through a pointer")]
     #[inline]
     pub(super) unsafe fn run(
         &self,
-        [left, right]: [&[T]; 2],
+        left: Left<T>,
+        right: &[T],
         across: usize,
         tile: *mut T,
         stride: usize,
         start: bool,
     ) {
-        // SAFETY: the caller's promise for the tile; the kernel was chosen for a processor that
-        // has its registers.
-        unsafe { (self.functions[across - 1])(left, right, tile, stride, start) }
+        let (function, data, apart) = match left {
+            Left::Packed(data) => (self.packed[across - 1], data, 1),
+            Left::InPlace(data, apart) => (self.in_place[across - 1], data, apart),
+        };
+        // SAFETY: the caller's promise for the tile and `left`; the kernel was chosen for a
+        // processor that has its registers.
+        unsafe { function(data, apart, right, tile, stride, start) }
     }
 }
 
@@ -73,7 +94,8 @@ pub(crate) trait Element: Copy + Default + Send + Sync {
 
 /// Defines the kernel `$name` for elements `$element` in registers of `$lanes`, with a tile of
 /// `$rows` rows, each numbered after the colon, and `ACROSS` registers across, from the
-/// instructions that load, store, fill, add and multiply one register.
+/// instructions that load, store, fill, add and multiply one register. `PACKED` says whether
+/// `left` is a packed panel or rows that lie `apart` elements from each other.
 macro_rules! kernel {
     (
         $(#[$attribute:meta])*
@@ -89,8 +111,9 @@ macro_rules! kernel {
         #[allow(unsafe_code, reason = "vector loads and stores go through pointers")]
         // On arm64 these registers need no feature, and there these calls are unsafe.
         #[allow(unused_unsafe, reason = "arithmetic is safe where the feature is enabled")]
-        unsafe fn $name<const ACROSS: usize>(
-            left: &[$element],
+        unsafe fn $name<const PACKED: bool, const ACROSS: usize>(
+            left: *const $element,
+            apart: usize,
             right: &[$element],
             tile: *mut $element,
             stride: usize,
@@ -108,10 +131,11 @@ macro_rules! kernel {
                     }
                 }
             }
-            let (left, _) = left.as_chunks::<$rows>();
+            let (row, next) = if PACKED { (1, $rows) } else { (apart, 1) };
             let (right, _) = right.as_chunks::<$lanes>();
             let (right, _) = right.as_chunks::<ACROSS>();
-            for (left, right) in left.iter().zip(right) {
+            for (step, right) in right.iter().enumerate() {
+                let left = left.wrapping_add(step * next);
                 let mut line = [zero; ACROSS];
                 for (line, elements) in line.iter_mut().zip(right) {
                     // SAFETY: `elements` are as many as the register holds.
@@ -120,8 +144,10 @@ macro_rules! kernel {
                 // Row by row without a loop: LLVM leaves a loop over the rows rolled on arm64, and
                 // the sums would then go through memory at every step.
                 $(
+                    // SAFETY: `left` holds an element for this row at this step.
+                    let element = unsafe { *left.wrapping_add($row * row) };
                     // SAFETY: as for `zero`.
-                    let element = unsafe { $splat(left[$row]) };
+                    let element = unsafe { $splat(element) };
                     for (sum, line) in sums[$row].iter_mut().zip(line) {
                         // SAFETY: as for `zero`.
                         let product = unsafe { $multiply(element, line) };
@@ -191,7 +217,8 @@ mod registers {
                 rows: $rows,
                 lanes: $lanes,
                 across: $across,
-                functions: [$name::<1>, $name::<2>, $name::<3>],
+                packed: [$name::<true, 1>, $name::<true, 2>, $name::<true, 3>],
+                in_place: [$name::<false, 1>, $name::<false, 2>, $name::<false, 3>],
             }
         };
     }
@@ -255,7 +282,8 @@ mod registers {
                 rows: 8,
                 lanes: 2,
                 across: 3,
-                functions: [double::<1>, double::<2>, double::<3>],
+                packed: [double::<true, 1>, double::<true, 2>, double::<true, 3>],
+                in_place: [double::<false, 1>, double::<false, 2>, double::<false, 3>],
             }
         }
     }
@@ -266,7 +294,8 @@ mod registers {
                 rows: 8,
                 lanes: 4,
                 across: 3,
-                functions: [single::<1>, single::<2>, single::<3>],
+                packed: [single::<true, 1>, single::<true, 2>, single::<true, 3>],
+                in_place: [single::<false, 1>, single::<false, 2>, single::<false, 3>],
             }
         }
     }

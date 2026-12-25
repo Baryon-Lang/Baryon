@@ -19,6 +19,8 @@
 //!   the order the kernel reads it. `left` is copied the same way, a block of rows at a time.
 //! - The [kernel](kernels) computes a small tile of the result, keeping it in registers over the
 //!   whole depth.
+//! - A result no wider than one panel uses each copied element of `left` once, which does not pay
+//!   for the copy, so there the kernel reads the rows of `left` where they lie.
 //! - The tiles of a large product are shared among the cores.
 //!
 //! The copies also make a transposed or strided operand cost what a contiguous one does.
@@ -29,7 +31,7 @@ mod tests;
 
 use crate::parallel::{Chunk, run};
 pub(crate) use kernels::Element;
-use kernels::{Kernel, MOST_TILE};
+use kernels::{Kernel, Left, MOST_TILE};
 
 /// How many rows of `right`, and columns of `left`, one pass takes: a panel of them fits the
 /// first cache beside the tile. 256 and 384 measured the same.
@@ -175,6 +177,13 @@ impl<T: Element> Pass<'_, T> {
     unsafe fn block(&self, [top, count]: [usize; 2], panels: [usize; 2]) {
         let (rows, columns) = (self.kernel.rows, self.kernel.columns());
         let depth = self.inner[1];
+        if let Ok(stride) = usize::try_from(self.left.row_stride)
+            && self.shape[1] <= columns
+            && self.left.column_stride == 1
+        {
+            // SAFETY: the caller's promise.
+            return unsafe { self.narrow([top, count], stride) };
+        }
         let mut left = vec![T::default(); count.div_ceil(rows) * rows * depth];
         for (tile, panel) in left.chunks_exact_mut(rows * depth).enumerate() {
             let first = tile * rows;
@@ -191,25 +200,76 @@ impl<T: Element> Pass<'_, T> {
                 let row = tile * rows;
                 let height = rows.min(count - row);
                 let at = self.result.wrapping_add((top + row) * self.stride + first);
-                // SAFETY: the tile lies inside the result, in rows and panels of this block.
-                unsafe { self.tile([left, right], across, at, [height, width]) };
+                let left = Left::Packed(left.as_ptr());
+                // SAFETY: the tile lies inside the result, in rows and panels of this block, and
+                // `left` holds `rows` elements for each step.
+                unsafe { self.tile(left, right, across, at, [height, width]) };
             }
         }
     }
 
-    /// Adds this pass's products to the tile of the result at `at`, `shape` rows and columns of
-    /// it, from one packed panel of each operand, `right`'s `across` registers wide.
+    /// [`Pass::block`] for a result of one panel at most, over the rows of `left`, `stride`
+    /// elements apart, each of them contiguous. A copy of `left` would be read once only, and
+    /// takes longer than the products: so the kernel reads `left` where it lies. Only the last
+    /// rows, when they are fewer than a tile's, are copied, with zeros after them.
     ///
     /// # Safety
     ///
-    /// The tile's entries are this thread's to read and write.
-    #[allow(unsafe_code, reason = "writes a matrix compiled code points to")]
-    unsafe fn tile(&self, panels: [&[T]; 2], across: usize, at: *mut T, shape: [usize; 2]) {
+    /// As for [`Pass::block`].
+    #[allow(
+        unsafe_code,
+        reason = "reads and writes matrices compiled code points to"
+    )]
+    unsafe fn narrow(&self, [top, count]: [usize; 2], stride: usize) {
+        let (rows, depth, width) = (self.kernel.rows, self.inner[1], self.shape[1]);
+        let across = width.div_ceil(self.kernel.lanes);
+        let right = &self.packed[..across * self.kernel.lanes * depth];
+        for first in (0..count).step_by(rows) {
+            let height = rows.min(count - first);
+            let at = self.result.wrapping_add((top + first) * self.stride);
+            let mut copy = Vec::new();
+            let left = if height == rows {
+                Left::InPlace(self.left.at(top + first, self.inner[0]), stride)
+            } else {
+                copy.resize(rows * depth, T::default());
+                let part = [top + first, height];
+                // SAFETY: the caller promised every element of `left`.
+                unsafe { pack(self.left.transposed(), self.inner, part, rows, &mut copy) };
+                Left::Packed(copy.as_ptr())
+            };
+            // SAFETY: the tile lies inside the result, in rows of this block, and `left` holds
+            // `rows` elements for each of the `depth` steps.
+            unsafe { self.tile(left, right, across, at, [height, width]) };
+        }
+    }
+
+    /// Adds this pass's products to the tile of the result at `at`, `shape` rows and columns of
+    /// it, from `left` and one packed panel of `right`, `across` registers wide.
+    ///
+    /// # Safety
+    ///
+    /// The tile's entries are this thread's to read and write, and `left` holds an element for
+    /// each row of a whole tile at each step of `right`.
+    #[allow(
+        unsafe_code,
+        clippy::inline_always,
+        reason = "writes a matrix compiled code points to; as a call it costs a product of two 32 \
+                  by 32 matrices 6% of its time"
+    )]
+    #[inline(always)]
+    unsafe fn tile(
+        &self,
+        left: Left<T>,
+        right: &[T],
+        across: usize,
+        at: *mut T,
+        shape: [usize; 2],
+    ) {
         let columns = across * self.kernel.lanes;
         let start = self.inner[0] == 0;
         if shape == [self.kernel.rows, columns] {
             // SAFETY: the tile is whole, so the kernel stays inside it.
-            return unsafe { self.kernel.run(panels, across, at, self.stride, start) };
+            return unsafe { self.kernel.run(left, right, across, at, self.stride, start) };
         }
         // Part of a tile is computed whole beside the result, and its part copied there.
         let mut whole = [T::default(); MOST_TILE];
@@ -223,7 +283,7 @@ impl<T: Element> Pass<'_, T> {
         // SAFETY: `whole` holds the largest tile, its rows `columns` apart.
         unsafe {
             self.kernel
-                .run(panels, across, whole.as_mut_ptr(), columns, start);
+                .run(left, right, across, whole.as_mut_ptr(), columns, start);
         };
         for row in 0..height {
             let entries = &whole[row * columns..][..width];

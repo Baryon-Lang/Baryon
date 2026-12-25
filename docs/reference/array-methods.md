@@ -667,6 +667,10 @@ NumPy's lead on large matrices is the fused multiply-add, which rounds a product
 and which not every processor has. Baryon rounds each on its own to give the same bits
 everywhere.
 
+When `b` has few columns, up to 24 of `f64` with AVX-512, 12 with AVX and 6 without, `a` is read
+where it lies and not copied first, if its rows are contiguous. A 2000 × 2000 matrix times one of 4
+columns takes 2.1 ms on one core and 1.3 on four.
+
 A matrix and a vector on either side of it, both `f32` or both `f64`, are multiplied with four rows
 of the matrix read together, and a large matrix is shared among the cores: from 200,000 elements up
 for `m @ v`, from 500,000 for `v @ m`. Each entry still adds its products one at a time from the

@@ -94,6 +94,41 @@ fn every_kernel_gives_the_bits_of_three_loops() {
     }
 }
 
+/// A result of few columns, for which the kernel reads `left` where it lies: rows with room between
+/// them, enough of them to be shared, and more than one pass deep. The last row of `left` ends
+/// with its list, so a memory checker sees a read past it.
+#[test]
+fn a_narrow_result_reads_left_where_it_lies() {
+    let gap = 3;
+    for [rows, inner, columns] in [[1003, 517, 5], [997, 300, 8], [7, 3, 1], [101, 1, 24]] {
+        let shape = [rows, inner, columns];
+        let left = numbers(rows * (inner + gap) - gap, 4);
+        let right = numbers(inner * columns, 5);
+        let expected = textbook(
+            |row, step| left[row * (inner + gap) + step],
+            |step, column| right[step * columns + column],
+            shape,
+        );
+        for most in [16, 32, 64] {
+            let product = multiply(
+                most,
+                Matrix {
+                    data: left.as_ptr(),
+                    row_stride: (inner + gap).cast_signed(),
+                    column_stride: 1,
+                },
+                Matrix {
+                    data: right.as_ptr(),
+                    row_stride: columns.cast_signed(),
+                    column_stride: 1,
+                },
+                shape,
+            );
+            assert_eq!(product, expected, "{shape:?} in {most} bytes");
+        }
+    }
+}
+
 /// `f32` operands read backwards, with a step, and as a transpose.
 #[test]
 fn strided_operands_of_single_precision_multiply_as_they_read() {
