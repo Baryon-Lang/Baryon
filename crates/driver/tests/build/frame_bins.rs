@@ -95,7 +95,7 @@ fn each_value_gets_the_number_of_its_interval() {
 }
 
 /// A program with functions, a field, a parameter and a variable of its own of the two names.
-const OWN: &str = r#"
+const OWN: &str = r"
 from shapes import qcut
 
 
@@ -125,13 +125,13 @@ def main() -> None:
     a = Array([1.0, 2.0, 3.0])
     print(cut(a, 2), qcut([4, 5, 6], 1), cut(xs=a, at=1))
     print(half(3.0), half(cut=5.0, qcut=5.0), longest(), Cake(cut=7).qcut())
-"#;
+";
 
 /// The module that [`OWN`] imports `qcut` from.
-const SHAPES: &str = r#"
+const SHAPES: &str = r"
 def qcut(xs: list[int], at: int) -> list[int]:
     return xs[:at].copy()
-"#;
+";
 
 /// A program written before the two names were built in keeps its own.
 #[test]
