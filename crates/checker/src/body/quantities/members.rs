@@ -9,16 +9,26 @@ use super::super::Body;
 use super::super::calls::Arguments;
 use super::super::operator_methods::Operand;
 use super::super::units::Side;
-use super::systems::{self, System};
+use super::systems;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{BaseUnit, Call, Callee, Conversion, Dimension, Key, Primitive, Type, TypeKind, Unit};
 
 /// The library file that defines `PhysicalType`, what `unit.physical_type` gives.
 const KIND_FILE: &str = "astrobaryon_units_shown";
 
+/// The unit `simplify` makes of `unit`; of a logarithm with a reference, `mag(AB)`, the logarithm
+/// whose reference is what it makes of that one, `mag(kg / s2)`, as `AstroPy` has it.
+fn in_simplest(unit: &Unit, simplify: impl Fn(&Unit) -> Option<Unit>) -> Option<Unit> {
+    match unit.reference() {
+        Some(reference) => unit.without_reference().logarithm_of(&simplify(reference)?),
+        None => simplify(unit),
+    }
+}
+
 impl<'db> Body<'db> {
     /// The type of `value.si`, `value.cgs` or `value.physical_type` at `node`, on a quantity or a
-    /// unit; `None` for any other name or value.
+    /// unit, or of `value.physical`, the flux a magnitude stands for in the unit it is counted
+    /// from; `None` for any other name or value.
     pub(in super::super) fn unit_attribute(
         &mut self,
         node: NodeId,
@@ -29,6 +39,11 @@ impl<'db> Body<'db> {
             Side::Unit(unit) | Side::Quantity(_, unit) => unit,
             Side::Number | Side::Other => return None,
         };
+        if name == "physical" && unit.is_logarithmic() {
+            let flux = unit.reference().cloned().unwrap_or_else(Unit::number);
+            return matches!(self.side(value.1), Side::Quantity(..))
+                .then(|| self.quantity_in(node, value, &unit, flux));
+        }
         let Some(system) = systems::system(name) else {
             if name != "physical_type" || !matches!(self.side(value.1), Side::Unit(_)) {
                 return None;
@@ -37,7 +52,7 @@ impl<'db> Body<'db> {
             let kind = kind.kind(self.db).clone();
             return Some(self.unit_answer(node, "Unit.physical_type", &[value.0], kind));
         };
-        let target = System::simplest(system, &unit);
+        let target = in_simplest(&unit, |unit| system.simplest(unit));
         if let Some(target) = target {
             return Some(self.in_unit(node, value, &unit, target));
         }
@@ -77,7 +92,7 @@ impl<'db> Body<'db> {
         let plain = arguments.keywords.is_empty();
         match (name, positional) {
             ("decompose", []) if plain => {
-                let target = systems::decomposed(&unit);
+                let target = in_simplest(&unit, systems::decomposed);
                 Some(match target {
                     Some(target) => self.in_unit(node, value, &unit, target),
                     None => self.unit_out_of_range(node),
@@ -151,8 +166,16 @@ impl<'db> Body<'db> {
         let Some(bases) = self.base_units(given) else {
             return self.lowerer.unknown();
         };
-        match systems::decomposed_into(unit, &bases) {
-            Ok((target, factor)) => self.in_unit_by(node, value, factor, target),
+        match systems::decomposed_into(unit.reference().unwrap_or(unit), &bases) {
+            Ok((target, factor)) => {
+                // A magnitude keeps its logarithm and has its reference in those units.
+                match unit.without_reference().logarithm_of(&target) {
+                    Some(target) if unit.reference().is_some() => {
+                        self.in_unit(node, value, unit, target)
+                    }
+                    _ => self.in_unit_by(node, value, factor, target),
+                }
+            }
             Err(None) => self.unit_out_of_range(node),
             Err(Some(base)) => {
                 let message = format!(
@@ -216,10 +239,33 @@ impl<'db> Body<'db> {
         unit: &Unit,
         target: Unit,
     ) -> Type<'db> {
-        let Ok(factor) = unit.conversion_factor(&target) else {
-            return self.unit_out_of_range(node);
+        if matches!(self.side(value.1), Side::Quantity(..)) {
+            return self.quantity_in(node, value, unit, target);
+        }
+        let scaled = in_simplest(unit, |unit| {
+            let target = target.reference().unwrap_or(&target);
+            target.scaled(unit.conversion_factor(target).ok()?)
+        });
+        self.unit_type(node, scaled)
+    }
+
+    /// The type of `node`, which is the quantity `value` converted from `unit` to `target`, or
+    /// the unknown type after reporting two units of different kinds.
+    pub(super) fn quantity_in(
+        &mut self,
+        node: NodeId,
+        value: Operand<'db>,
+        unit: &Unit,
+        target: Unit,
+    ) -> Type<'db> {
+        let (Side::Quantity(number, _), Ok(conversion)) =
+            (self.side(value.1), unit.conversion(&target))
+        else {
+            self.different_kinds(node, unit, &target);
+            return self.lowerer.unknown();
         };
-        self.in_unit_by(node, value, factor, target)
+        self.unit_read(node, value.0, conversion);
+        self.quantity(number, target)
     }
 
     /// The type of `node`, which is `value` converted to `target` by a multiplication by `factor`.
@@ -233,7 +279,7 @@ impl<'db> Body<'db> {
         let Side::Quantity(number, _) = self.side(value.1) else {
             return self.unit_type(node, target.scaled(factor));
         };
-        self.unit_read(node, value.0, factor);
+        self.unit_read(node, value.0, Conversion::scale(factor));
         self.quantity(number, target)
     }
 
@@ -248,7 +294,7 @@ impl<'db> Body<'db> {
         target: &Unit,
         found: Option<Type<'db>>,
     ) -> Type<'db> {
-        let Ok(factor) = unit.conversion_factor(target) else {
+        let Ok(conversion) = unit.conversion(target) else {
             self.different_kinds(node, unit, target);
             return self.lowerer.unknown();
         };
@@ -266,12 +312,12 @@ impl<'db> Body<'db> {
                 .lowerer
                 .error(inner, &message, "not a float type", Some(hint));
         }
-        self.unit_read(node, inner, factor);
+        self.unit_read(node, inner, conversion);
         // Whole numbers become floats by the multiplication, so they have one by 1 too.
         if found.is_some_and(|found| found != ty)
             && let Some(step) = self.typed.units.get_mut(&Key(node))
         {
-            step.conversion = Some(Conversion::scale(factor));
+            step.conversion = Some(conversion);
         }
         ty
     }
@@ -302,6 +348,7 @@ impl<'db> Body<'db> {
                 let message = format!("`{name}` takes a unit, found `{}`", self.show(found));
                 let hint = match name {
                     "Quantity" => "for example `Quantity(5.0, u.km)`".to_owned(),
+                    "mag" => "for example `u.mag(u.ct / u.s)`".to_owned(),
                     _ => format!("for example `u.km.{name}(u.m)`"),
                 };
                 self.lowerer

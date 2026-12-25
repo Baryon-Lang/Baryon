@@ -147,10 +147,10 @@ first part says what each status means and how the list is checked.
 | `CDS` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
 | `CompositeUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `Console` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
-| `Decibel` | Coming | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
-| `DecibelUnit` | Coming | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
-| `Dex` | Coming | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
-| `DexUnit` | Coming | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
+| `Decibel` | Mapped | [`u.Decibel`](astrobaryon-units.md#magnitudes-of-a-flux) |
+| `DecibelUnit` | Mapped | [`u.DecibelUnit`](astrobaryon-units.md#magnitudes-of-a-flux) |
+| `Dex` | Mapped | [`u.Dex`](astrobaryon-units.md#magnitudes-of-a-flux) |
+| `DexUnit` | Mapped | [`u.DexUnit`](astrobaryon-units.md#magnitudes-of-a-flux) |
 | `Equivalency` | Not provided | The class of what `u.spectral()` and its kin give: here `u.Equivalencies`, which `+` joins as AstroPy's lists join ([Equivalencies](astrobaryon-units.md#equivalencies)) |
 | `FITS` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
 | `FunctionQuantity` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
@@ -159,10 +159,10 @@ first part says what each status means and how the list is checked.
 | `IrreducibleUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `Latex` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
 | `LatexInline` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
-| `LogQuantity` | Coming | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
-| `LogUnit` | Coming | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
-| `MagUnit` | Coming | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
-| `Magnitude` | Coming | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
+| `LogQuantity` | Mapped | [`u.LogQuantity`](astrobaryon-units.md#magnitudes-of-a-flux) |
+| `LogUnit` | Mapped | [`u.LogUnit`](astrobaryon-units.md#magnitudes-of-a-flux) |
+| `MagUnit` | Mapped | [`u.MagUnit`](astrobaryon-units.md#magnitudes-of-a-flux) |
+| `Magnitude` | Mapped | [`u.Magnitude`](astrobaryon-units.md#magnitudes-of-a-flux) |
 | `NamedUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `OGIP` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
 | `PrefixUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |

@@ -10,6 +10,7 @@ and no others say, such as `electron`, is written by its name, where AstroPy wri
 AstroPy reads such a name with a warning. """
 
 from astrobaryon_units_fits import unit_in_fits
+from astrobaryon_units_logarithm import logarithm_parts
 from astrobaryon_units_names import unit_prefixes
 from astrobaryon_units_parts import UnitParts, gathered, unit_entry
 from astrobaryon_units_text import unit_parts
@@ -53,7 +54,8 @@ def _number(scale: float) -> str:
 
 def cds_unit(text: str) -> Raises[str, ValueError]:
     """How a CDS table writes the unit AstroPy writes as `text`: `km / s` gives `km.s-1`, and empty
-    text gives `---`. Raises `ValueError` for a unit with a power that is not whole, or that is a
+    text gives `---`. A `dex` of a unit is that unit in brackets, `[cm.s-2]`. Raises `ValueError` for a
+    magnitude or decibel of a unit, which the format cannot say, for a unit with a power that is not whole, or that is a
     number alone, which no reader of the format knows."""
     if text == "":
         return "---"
@@ -61,6 +63,11 @@ def cds_unit(text: str) -> Raises[str, ValueError]:
         return "%"
     if text == "dex":
         return "[-]"
+    name, inner = logarithm_parts(text)
+    if name == "dex":
+        return f"[{cds_unit(inner)}]"
+    if name != "":
+        raise ValueError(f"the format cannot write the unit '{text}', which counts from '{inner}'")
     given = unit_parts(text)
     parts = UnitParts(given.scale, [], [], [])
     for index in range(len(given.names)):
