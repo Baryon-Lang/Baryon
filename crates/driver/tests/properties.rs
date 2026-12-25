@@ -542,3 +542,70 @@ error: `b.items` is written element by element in this parallel loop, so the bod
    = note: use single elements at the loop variable's index, or use `range` for this loop"
     );
 }
+
+/// What a property gives is called where it is read when it can be, and a call that would change it
+/// is refused, as is one of a struct without `__call__`.
+#[test]
+fn what_a_property_gives_is_called() {
+    let program = r"
+class Counter(Struct):
+    n: int
+
+    def __call__(self: InOut[Self]) -> int:
+        self.n += 1
+        return self.n
+
+
+class Plain(Struct):
+    n: int
+
+
+class Line(Struct, Copy):
+    slope: f64
+
+    def __call__(self, x: f64) -> f64:
+        return self.slope * x
+
+    @property
+    def inverse(self) -> Line:
+        return Line(1.0 / self.slope)
+
+    @property
+    def counter(self) -> Counter:
+        return Counter(0)
+
+    @property
+    def plain(self) -> Plain:
+        return Plain(0)
+
+
+def main():
+    line = Line(2.0)
+    good: f64 = line.inverse(4.0)
+    print(good, line.inverse('four'))
+    print(line.counter())
+    print(line.plain())
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `x` has type `f64`, found `str`
+  --> main.byn:35:30
+   |
+35 |     print(good, line.inverse('four'))
+   |                              ^^^^^^ type `str`
+
+error: `line.counter` is a property, so a change to what it gives would be lost
+  --> main.byn:36:11
+   |
+36 |     print(line.counter())
+   |           ^^^^^^^^^^^^ a new value on every read
+   = note: name the value first, `value = line.counter`, then change `value`
+
+error: `plain` is a property, read without parentheses
+  --> main.byn:37:11
+   |
+37 |     print(line.plain())
+   |           ^^^^^^^^^^^^ called as a method
+   = note: write `.plain`, not `.plain()`"
+    );
+}

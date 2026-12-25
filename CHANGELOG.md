@@ -80,6 +80,8 @@ each may carry new features as well as fixes.
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
+- What a property gives can be called where it is read, as in Python: `rotation.inverse(1.0, 2.0)`
+  ([Properties](docs/reference/properties.md#calling-what-a-property-gives), roadmap 1.7.167).
 
 ### How much of AstroPy is there
 

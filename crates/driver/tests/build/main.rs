@@ -95,6 +95,7 @@ mod bytest;
 mod bz2;
 mod callable_defaults;
 mod callable_modes;
+mod called_properties;
 mod calls_side_by_side;
 mod catalogs;
 mod ccdproc;

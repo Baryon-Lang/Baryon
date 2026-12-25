@@ -57,7 +57,10 @@ accepts it. This record says that rule and nothing more.
    or with `__del__`.
 
 6. **Not a method call.** Calling a property with parentheses, `t.jd()`, is a compile error
-   that says to read it without them.
+   that says to read it without them. *Proposed amendment (roadmap 1.7.167), which waits for the
+   chief designer: when what the property gives can itself be called, a function or a struct with
+   `__call__`, the parentheses call that, as in Python: `rotation.inverse(1.0, 2.0)`. For any other
+   property they stay an error.*
 
 ## Alternatives considered
 

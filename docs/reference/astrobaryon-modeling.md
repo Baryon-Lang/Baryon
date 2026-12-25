@@ -695,7 +695,7 @@ into `pow`, which Baryon rounds [correctly](array-functions.md#correct-rounding)
 | `Gaussian1D(fixed={"mean": True}, bounds={"stddev": (0, 5)})` | The same | `tied=` is not taken: set `tied` on the parameter and pass the function to the fitter ([tied parameters](astrobaryon-fitting.md#tied-parameters)); `BlackBody` and `NFW` take neither yet |
 | `Polynomial1D(-1)` | The same | Stops the program with AstroPy's message, rather than raising |
 | `Exponential1D(tau=0.0)`, `Logarithmic1D(tau=0.0)`, `Drude1D(x_0=0.0)`, `Ring2D(r_in=3.0, r_out=1.0)`, `SmoothlyBrokenPowerLaw1D(delta=0.0)` | The same | Stops the program and names the fault, rather than raising; setting a parameter's `value` afterwards is not checked |
-| `Sine1D().inverse(1.0)` | `back = Sine1D().inverse`, then `back(1.0)` | A property's value is called from a variable |
+| `Sine1D().inverse(1.0)` | The same | |
 | `Hermite2D` | Coming | AstroPy 8.0.3 gives wrong values from a `y_degree` of 2: `Hermite2D(1, 3, c0_2=1.0)(0.3, 0.5)` is -5.0 where `H2(0.5)` is -1. It waits for AstroPy's fix |
 | `AiryDisk2D(radius=0.0)` | The same | Its limit, a point: `amplitude` at the centre and 0 elsewhere, where AstroPy gives NaN off the centre, since Baryon's `j1` is 0 at infinity and SciPy's NaN ([Bessel functions](special-bessel-functions.md#at-the-ends)) |
 | `Voigt1D(method="humlicek2")` | `Voigt1D()` | One method, Baryon's `wofz`; AstroPy's other method, `humlicek2`, is deprecated |

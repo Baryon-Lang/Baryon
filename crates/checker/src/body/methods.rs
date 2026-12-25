@@ -213,7 +213,7 @@ impl<'db> Body<'db> {
                     return self.untyped(arguments);
                 };
                 if is_property(self.db, item) {
-                    return self.property_called(node, &callee, arguments);
+                    return self.property_value_called((node, function), &callee, arguments);
                 }
                 // A method defined more than once is picked by its arguments (decision 0086),
                 // among those of the struct that defines it, which may be one `base` embeds
