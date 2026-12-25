@@ -166,6 +166,58 @@ This prints:
   for whole numbers and 60 for text, on a machine where pandas 3.1.2 takes 14 and 330; keys far
   apart take 33 ms, where pandas takes 14.
 
+## Intervals
+
+`cut(values, bins, labels=False)` gives the number of the interval that each value lies in, counted
+from 0, and `qcut(values, q, labels=False)` does so for parts that hold as many values each. Both are
+built-in names, as `concat` is:
+
+```python
+def main() -> None:
+    people = DataFrame({"age": Array([3, 18, 40, 70, 25]), "fare": Array([7.0, 8.5, 71.0, 30.0, 8.0])})
+    groups = cut(people["age"], [0, 17, 64, 120], labels=False)
+    print(groups)
+    named = people.assign(
+        who=groups.map({0: "child", 1: "adult", 2: "senior"}),
+        quarter=qcut(people["fare"], 4, labels=False),
+    )
+    print(named)
+    print(named.groupby("who")["fare"].mean())
+```
+
+This prints:
+
+```text
+[0 1 1 2 1]
+   age  fare     who  quarter
+0    3   7.0   child        0
+1   18   8.5   adult        1
+2   40  71.0   adult        3
+3   70  30.0  senior        2
+4   25   8.0   adult        0
+      who       fare
+0   adult  29.166667
+1   child   7.000000
+2  senior  30.000000
+```
+
+- **`labels=False` must be written.** pandas's default gives a column of ordered categories, named
+  after the intervals, which Baryon has no type for. `map` with a dict names the numbers, as above.
+- **`bins`** is a list or an array of edges, or a number of intervals of one width between the
+  smallest and the largest value. An interval holds its upper edge, and with `right=False` its lower
+  one. `include_lowest=True` puts the first edge in the first interval.
+- **`q`** is a number of parts, 4 for quarters, or the shares themselves, `[0, 0.1, 0.9, 1]`.
+- **A value outside every interval gives `None`**, and so does a missing one: the result is an
+  `Array[i64 | None, 1]`, where pandas gives NaN and floats. `groupby` leaves such rows out.
+- Edges that go down panic, as pandas raises. So do two edges that are the same, unless
+  `duplicates="drop"`, which `qcut` often needs for a column with many equal values.
+- **The values are compared as `f64`**, so whole numbers past `2**53` can land on the other side
+  of an edge that lies next to them.
+- **A program that defines its own `cut` or `qcut`**, as a function or a variable, uses its own.
+- **Cost:** a search among the edges for each value, on every core, and for `qcut` a copy and a sort
+  of the column. A million values and 11 edges take 12 ms, and `qcut` into quarters 46, where pandas
+  3.1.2 takes 48 and 71. `retbins`, `precision` and `ordered` are not built.
+
 ## Inside each group
 
 After `df.groupby(keys)["column"]`, these give a column as long as the frame and in its order, for
