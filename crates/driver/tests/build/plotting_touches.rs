@@ -111,8 +111,8 @@ fn unknown_settings_panic() -> io::Result<()> {
         ),
         (
             "angle",
-            "ax.text(1, 2, \"a\", rotation=45)",
-            "text is turned by 0 or 90 degrees, not 45.0",
+            "ax.text(1, 2, \"a\", rotation=float(\"nan\"))",
+            "rotation (nan) is not an angle",
         ),
         (
             "direction",

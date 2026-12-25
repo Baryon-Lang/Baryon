@@ -12,6 +12,8 @@ RendererBase]`, so it is compiled once for each format a program saves, and a ca
 straight to that renderer's method.
 """
 
+from math import cos, radians, sin
+
 
 class RendererBase(Protocol):
     """What a renderer must do for `byplot` to draw through it. Every coordinate and length is
@@ -92,12 +94,12 @@ class RendererBase(Protocol):
         ...
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,
     ) -> None:
         """Writes `text` in DejaVu Sans with its baseline at `(x, y)`, anchored at `"start"`,
-        `"middle"` or `"end"`, turned to read upwards when `rotate` is true, in `color`. A formula
-        within dollar signs is drawn as `mathtext` lays it out."""
+        `"middle"` or `"end"`, turned about it by `angle` degrees anticlockwise, in `color`. A
+        formula within dollar signs is drawn as `mathtext` lays it out."""
         ...
 
     def get_text_width_height_descent(
@@ -106,3 +108,28 @@ class RendererBase(Protocol):
         """How wide `text` is at `size` points, how tall its line box is, and how far the box
         reaches below the baseline, in points."""
         ...
+
+
+class Turn(Struct, Copy):
+    """A turn of a text about its anchor: where what lies `along` its baseline and `up` from it
+    comes to lie on the page, whose y grows downwards."""
+
+    cosine: f64
+    sine: f64
+
+    def across(self: Self, along: f64, up: f64) -> f64:
+        """How far right of the anchor that is."""
+        return along * self.cosine - up * self.sine
+
+    def down(self: Self, along: f64, up: f64) -> f64:
+        """How far below the anchor that is."""
+        return -along * self.sine - up * self.cosine
+
+
+def turned(angle: f64) -> Turn:
+    """The `Turn` by `angle` degrees anticlockwise, exact for a quarter turn and for none."""
+    if angle == 0.0:
+        return Turn(1.0, 0.0)
+    if angle == 90.0:
+        return Turn(0.0, 1.0)
+    return Turn(cos(radians(angle)), sin(radians(angle)))
