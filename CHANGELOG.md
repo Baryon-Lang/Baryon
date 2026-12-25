@@ -335,6 +335,10 @@ each may carry new features as well as fixes.
   `dt.is_month_end`, `dt.day_name()`, `dt.strftime("%Y-%m")` and more, and
   `df.gap.dt.total_seconds()`, with pandas' names and answers
   ([The parts of a date](docs/reference/dataframes.md#the-parts-of-a-date)).
+- **`Array.split`, `hsplit`, `vsplit`, `array_split`, `rot90`, `tri`, `vander` and more of NumPy**:
+  `ravel_multi_index`, `poly`, `polydiv`, and the windows `hanning`, `hamming`, `blackman`,
+  `bartlett` and `kaiser`; `append`, `insert` and `delete` take a list too ([NumPy's functions of
+  arrays](docs/reference/numpy-functions.md), roadmap 1.14.66).
 
 ## 1.0.0: programs that keep building
 
