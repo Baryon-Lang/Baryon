@@ -247,7 +247,7 @@ impl<'db> Builder<'db> {
     /// `target = value`. The value is computed first, then the old value of a target that owns
     /// memory is dropped, then the new one moves in, so `x = f(x)` reads the old `x`.
     pub(crate) fn store(&mut self, target: NodeId, value: NodeId) {
-        if self.tree.kind(target) == SyntaxKind::Tuple {
+        if matches!(self.tree.kind(target), SyntaxKind::Tuple | SyntaxKind::List) {
             return self.unpack(target, value);
         }
         if self.is_dict_subscript(target) {
