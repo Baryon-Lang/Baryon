@@ -151,7 +151,13 @@ class timedelta(Struct, Copy):
 
     def __truediv__(self, other: timedelta) -> f64:
         """How many times `other` fits in this span, with a fraction."""
-        return f64(self._total()) / f64(other._total())
+        one, two = self._total(), other._total()
+        quotient = f64(one) / f64(two)
+        if max(abs(one), abs(two)) <= _EXACT or two == 0:
+            return quotient
+        # An `f64` drops the last bits of a span of 285 years or more: put back what they add.
+        left = math.fma(-quotient, f64(two), f64(one)) + f64(one - int(f64(one)))
+        return quotient + (left - quotient * f64(two - int(f64(two)))) / f64(two)
 
     def __truediv__(self, count: int) -> timedelta:
         """One of `count` equal parts, to the nearest microsecond, a half to the even one."""

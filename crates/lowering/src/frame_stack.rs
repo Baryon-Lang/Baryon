@@ -87,6 +87,10 @@ impl<'db> Builder<'db> {
             let first = places.next()?;
             return self.text_stacked(first, places.collect(), node);
         }
+        if self.dated(element).is_some() {
+            let whole = self.dates_joined(places.collect(), element, node)?;
+            return Some(Operand::Move(Place::from(whole)));
+        }
         // `joined` takes numbers, so a `bool` column is stacked as the integers 0 and 1.
         let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
         let through = if flag { self.int_type() } else { element };

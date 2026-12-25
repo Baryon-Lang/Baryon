@@ -298,13 +298,13 @@ impl<'db> Body<'db> {
             return false;
         };
         for column in columns {
-            if self.is_csv_element(column.element)
+            if self.is_plain_element(column.element)
                 || self.quantity_parts(column.element).is_some()
                 || match ColumnClass::of(self.db, column.element) {
                     Some(ColumnClass::Time) => true,
                     // A light curve is a FITS file, which holds no positions yet.
                     Some(ColumnClass::SkyCoord) => function != READ_SERIES,
-                    None => false,
+                    Some(ColumnClass::Moment | ColumnClass::Span) | None => false,
                 }
             {
                 continue;
