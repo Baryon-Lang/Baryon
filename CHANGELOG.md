@@ -7,6 +7,15 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Fixed
+
+- **A build in a `TMPDIR` that is open to every user of a computer is safe.** Where the folder
+  `TMPDIR` names lets others write and has no sticky bit, another user could rename the folder of a
+  build while it ran and put a program of their own in its place. On Linux the build now holds on
+  to its own folder; on a Mac it stops and says what to set. `/tmp` was never affected. Found by
+  Claude in a search for security faults
+  ([#3167](https://github.com/Baryon-Lang/Baryon/issues/3167)).
+
 ### AstroBaryon
 
 - `StokesCoord` and `StokesSymbol`: the Stokes parameters of a radio cube's planes by their FITS
