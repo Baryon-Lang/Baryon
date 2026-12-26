@@ -126,6 +126,22 @@ def measured() -> Raises[None, ValueError]:
     print("nothing dark", distance_map(dilate(dot)).to_array(f32)[0, 0, 0])
     print("a dark frame", distance_map(dilate(dot), is_open=False).to_array(f32)[4, 4, 0])
 
+    # 8 bits are compared as whole numbers, and 16 as floats: the same pixels have to win.
+    few: Array[u8, 3] = Array.zeros((40, 50, 4), u8)
+    for row in range(40):
+        for column in range(50):
+            for channel in range(4):
+                sample = (row * 7 + column * column * 3) % 11 * 25
+                few[row, column, channel] = u8(sample // (channel + 1))
+    drawn = Image.fromarray(few)
+    for steps in range(1, 3):
+        for light in [True, False]:
+            grown = dilate(drawn, steps) if light else erode(drawn, steps)
+            deep = drawn.convert("RGBA;16")
+            deep = dilate(deep, steps) if light else erode(deep, steps)
+            apart = grown.convert("RGBA;16").to_array(u16) != deep.to_array(u16)
+            print("8 bits apart from 16:", apart.astype(int).sum())
+
     slope: Array[f32, 2] = Array.zeros((9, 9), f32)
     for row in range(9):
         for column in range(9):
