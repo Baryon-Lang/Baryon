@@ -76,6 +76,27 @@ def main() -> None:
         ("ALONE", [
             "CTYPE2  = 'FREQ'",
         ]),
+        ("GOES ON", [
+            "DATE-OBS= '15/02/98'",
+            "MJD-OBS =                 12.0",
+            "DATE-END= '2011/02/15'",
+        ]),
+        ("EACH", [
+            "MJDREF  =                 12.0",
+            "DATEREF = '2000-01-01'",
+            "DATE-BEG= '15/02/98'",
+            "MJD-AVG =                 12.0",
+            "DATE-AVG= '2011-02-15'",
+        ]),
+        ("KINDS", [
+            "MJD-OBS = 'x' / the day",
+            "DATE-BEG=                    5",
+            "MJD-END =                    T",
+        ]),
+        ("OTHER", [
+            "CTYPE1A = 'RA---TAN'",
+            "CTYPE2A = 'DEC--SIN'",
+        ]),
     ]:
         header = cards(["CTYPE1  = 'RA---TAN'"])
         if name != "PAIR" and name != "ALONE":

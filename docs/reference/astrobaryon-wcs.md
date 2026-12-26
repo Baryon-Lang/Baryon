@@ -1089,13 +1089,19 @@ The dates, units and mismatched axes are told in AstroPy's words, the odd last q
 `unitfix` included. These differ:
 
 - A unit or a number that can't be read, a matrix that can't be turned round and a projection that
-  isn't built yet are told in the words of the error `WCS` raises.
+  isn't built yet are told in the words of the error `WCS` raises, and AstroPy cuts the last letter
+  off some of its own, "Ill-conditioned coordinate transformation parameter".
 - A velocity axis in the older form `VELO-LSR`, `OBSGEO-X` without `OBSGEO-L`, and `PC1-1` for
   `PC1_1` are not reported.
 - `MJDREFI` without `MJDREFF` gives the date it names, where AstroPy says 1858-11-17.
+- A day of 0, such as `MJD-AVG = 0.0`, counts as none. AstroPy leaves out what it found in the other
+  dates of such a header.
+- A date without a time is midnight. AstroPy adds the time of the header's date before it.
+- A month that does not exist, `1998-13-45`, is an invalid date, where AstroPy counts on into the
+  next year.
 
-`tests/fixtures/wcs/validate.py` had AstroPy report on 16 headers, each with one kind of fault;
-every line is the same.
+`tests/fixtures/wcs/validate.py` had AstroPy report on 20 headers with one fault or several; every
+line is the same.
 
 ## Coming
 

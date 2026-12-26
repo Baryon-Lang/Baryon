@@ -120,20 +120,37 @@ def _issues(given: fits.Header, key: str) -> list[str]:
     axes on the sky."""
     issues: list[str] = []
     for card in given._cards:
-        if card.startswith("RADECSYS="):
-            shown = " ".join(card.split())
-            issues.append(f"{shown}\nthe RADECSYS keyword is deprecated, use RADESYSa.")
+        complaint = _complaint(card)
+        if complaint != "":
+            issues.append(" ".join(card.split()) + "\n" + complaint)
     try:
         header = given.copy() if key == " " else header_of_key(given, key)
         _add_change(issues, "datfix", _dates(header))
         prm = header_wcsprm(header)
         _add_change(issues, "unitfix", _units(header, prm))
-        _add_change(issues, "celfix", _fault(prm))
+        _add_change(issues, "celfix", _fault(prm).replace("in CTYPE2)", f"in CTYPE2{key.strip()})"))
     except KeyError as error:
         issues.append(error.message.copy())
     except ValueError as error:
         issues.append(error.message.copy())
     return issues
+
+
+def _complaint(card: str) -> str:
+    """What is wrong with `card` by itself, empty when nothing is: the old name of a frame's card,
+    a text where a day belongs, and a number where a date belongs."""
+    if card.startswith("RADECSYS="):
+        return "the RADECSYS keyword is deprecated, use RADESYSa."
+    if len(card) < 9 or card[8:9] != "=":
+        return ""
+    name = card[:8].strip()
+    value = card[9:].strip()
+    if name in ["DATEREF", "DATE-OBS", "DATE-BEG", "DATE-AVG", "DATE-END"]:
+        return "" if value.startswith("'") else "a string value was expected."
+    if name in ["MJDREF", "MJDREFI", "MJDREFF", "MJD-OBS", "MJD-BEG", "MJD-AVG", "MJD-END"]:
+        number = value != "" and (value[:1].isdigit() or value[:1] in ["+", "-", "."])
+        return "" if number else "a floating-point value was expected."
+    return ""
 
 
 def _add_change(issues: InOut[list[str]], step: str, change: str):
@@ -168,9 +185,8 @@ def _fraction(header: fits.Header) -> f64:
 def _dates(header: fits.Header) -> str:
     """What reading the dates of `header` fills in or changes, a line for each: the date that times
     count from, and those of the observation and of its start, middle and end, each as text and as
-    a Modified Julian Date. A day of 0 counts as none, as in AstroPy."""
+    a Modified Julian Date. A day of 0 counts as none."""
     lines: list[str] = []
-    changed: list[str] = []
     for which in ["REF", "-OBS", "-BEG", "-AVG", "-END"]:
         text = _text(header, f"DATE{which}")
         day = _day(header, f"MJD{which}")
@@ -180,7 +196,9 @@ def _dates(header: fits.Header) -> str:
             if not isnan(day) and day != 0.0:
                 lines.append(f"Set DATE{which} to '{mjd_date(day)}' from MJD{which}")
             continue
-        whole = whole_date(text)
+        # Only the date of the observation may be in the form of before 1999, `15/02/98`.
+        old = len(text) > 2 and text[2:3] == "/"
+        whole = whole_date(text) if which == "-OBS" or not old else text.copy()
         found = date_mjd(whole)
         if isnan(found):
             short = " is too short" if len(text) < 8 else ""
@@ -189,10 +207,10 @@ def _dates(header: fits.Header) -> str:
         if isnan(day):
             lines.append(f"Set MJD{which} to {found:.6f} from DATE{which}")
         elif abs(day - found) > 0.001:
-            return f"Invalid parameter values: MJD{which} and DATE{which} are inconsistent"
+            lines.append(f"Invalid parameter values: MJD{which} and DATE{which} are inconsistent")
         if whole != text:
-            changed.append(f"Changed DATE{which} from '{text}' to '{whole}'")
-    return ".\n".join(lines + changed)
+            lines.append(f"Changed DATE{which} from '{text}' to '{whole}'")
+    return ".\n".join(lines)
 
 
 def _units(header: fits.Header, prm: Wcsprm) -> str:

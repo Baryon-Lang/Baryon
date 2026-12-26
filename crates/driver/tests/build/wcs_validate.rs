@@ -4,7 +4,7 @@
 use super::examples::prints;
 use std::io;
 
-/// Sixteen HDUs, each with one kind of fault or none, are reported as `AstroPy` reports them, and
+/// Twenty HDUs, with one fault, several or none, are reported as `AstroPy` reports them, and
 /// the first HDU, which has no data, is left out.
 #[test]
 fn each_fault_of_a_header_is_told_as_astropy_tells_it() -> io::Result<()> {
