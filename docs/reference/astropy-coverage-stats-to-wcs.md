@@ -455,4 +455,4 @@ first part says what each status means and how the list is checked.
 | `validate_physical_types` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `values_to_high_level_objects` | Mapped | [`values_to_high_level_objects`](astrobaryon-wcs.md#positions-on-the-sky) |
 | `wcs_info_str` | Mapped | [`wcs_info_str`](astrobaryon-wcs.md#the-other-systems-of-a-header) |
-| `wcs_to_celestial_frame` | Coming | Roadmap 3.32: the class of the frame would depend on the header; `w.pixel_to_world` gives positions in it |
+| `wcs_to_celestial_frame` | Mapped | [`wcs_to_celestial_frame`](astrobaryon-wcs.md#the-frame-of-an-image) |

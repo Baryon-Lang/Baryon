@@ -6,8 +6,10 @@
 from coordinates_frames import FK4_FRAME, FK4_NO_E_FRAME, FK5, FK5_FRAME, Galactic
 from coordinates_frames import GALACTIC_FRAME, ICRS, ICRS_FRAME
 from coordinates_frames_fk4 import FK4, FK4NoETerms
+from coordinates_sky import HeaderFrame
 from erfa_calendar import epb, epj
 
+from astrobaryon_wcs_sky import celestial_frame
 from astrobaryon_wcs_wcs import WCS
 
 
@@ -54,6 +56,43 @@ def celestial_frame_to_wcs(frame: Galactic, projection: str = "TAN") -> WCS:
     made = WCS(naxis=2)
     made.wcs.ctype = ["GLON-" + projection, "GLAT-" + projection]
     return made
+
+
+def wcs_to_celestial_frame(wcs: WCS) -> Raises[HeaderFrame, ValueError]:
+    """The frame of a system's celestial axes: `GLON` and `GLAT` give `Galactic`, and other axes the
+    frame `RADESYS` and `EQUINOX` name. Which class it is depends on the header, so the result is
+    any of the five: print it, compare it, or hand it to `SkyCoord.transform_to`, which takes
+    whichever it is.
+
+    ```
+    from astrobaryon.coordinates import FK5
+    from astrobaryon.wcs.utils import celestial_frame_to_wcs, wcs_to_celestial_frame
+
+    def main() -> Raises[None, ValueError]:
+        w = celestial_frame_to_wcs(FK5(equinox="J2010.0"))
+        print(wcs_to_celestial_frame(w))
+    ```
+
+    # Errors
+
+    Raises `ValueError` for a system without celestial axes and for axes of another frame, the
+    Earth's or a planet's among them.
+    """
+    try:
+        found = celestial_frame(wcs.wcs)
+    except ValueError:
+        raise ValueError(
+            "Could not determine celestial frame corresponding to the specified WCS object"
+        )
+    if found.name == "fk5":
+        return FK5(equinox=found.equinox)
+    if found.name == "fk4":
+        return FK4(equinox=found.equinox)
+    if found.name == "fk4noeterms":
+        return FK4NoETerms(equinox=found.equinox)
+    if found.name == "galactic":
+        return Galactic()
+    return ICRS()
 
 
 def _equatorial(system: str, projection: str) -> WCS:

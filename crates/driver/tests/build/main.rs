@@ -656,6 +656,7 @@ mod warnings_loops;
 mod watching;
 mod wcs;
 mod wcs_alternates;
+mod wcs_celestial_frame;
 mod wcs_fit;
 mod wcs_indices;
 mod wcs_parts;
