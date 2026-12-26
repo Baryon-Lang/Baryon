@@ -12,13 +12,14 @@ from images_editing_area import Area
 from images_editing_colors import Colors
 from images_editing_depth import mode_of
 from images_editing_masks import copied_mask
+from images_editing_small import small_layer, small_mask, small_size
 from images_editing_steps import (
     Change, Look, Step, changed_layer, exchange, look_of, put_together, show_as, turn_back,
     with_image,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
 from images_groups import size_of
-from images_texts import copied_text, moved_text
+from images_texts import around, copied_text, moved_text
 
 # How many bytes the steps of an editor may take, if a program does not say.
 _MEMORY: Final = 2_000_000_000
@@ -137,15 +138,52 @@ class Stack(Struct):
         if not (look.opacity >= 0.0 and look.opacity <= 1.0):
             raise ValueError(f"opacity is 0 to 1, not {look.opacity}")
         chosen = self.chosen
-        if self._is_settled or self._going == Going.MOVE or self._going == Going.TEXT:
-            self._record(Step(Change.LOOK, chosen, look_of(self.layers[chosen])))
+        if self._is_settled or self._done[-1].change != Change.LOOK:
+            self._record(Step(Change.LOOK, chosen, look_of(self.layers[chosen])), "Look")
             self._is_settled = False
         show_as(self.layers[chosen], look)
         self._refresh_all()
 
+    def rename_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
+        """Calls the chosen layer `name`. Calls that follow each other are one step, as while a
+        person types, until `settle` or another step."""
+        chosen = self.chosen
+        if name == self.layers[chosen].name:
+            return
+        if self._is_settled or self._done[-1].change != Change.NAME:
+            before = self.layers[chosen].name.copy()
+            step = Step(Change.NAME, chosen, self.look(), name=before)
+            self._record(step, "Name")
+            self._is_settled = False
+        self.layers[chosen].name = name.copy()
+
+    def thumbnail(
+        self, layer: int, size: tuple[int, int], mask: bool = False
+    ) -> Raises[Array[u8, 3], ValueError]:
+        """A small picture of what is on a `layer`, counted from the lowest, 0, that fits into
+        `size`, a width and a height: rows, columns, and red, green and blue in the colours of a
+        screen. Grey squares show where the layer is clear. That of a group shows what its layers
+        make together. With `mask` it is the layer's mask, black where that hides it.
+
+        It looks at 16 pixels for each of its own, so it takes a fraction of a millisecond however
+        large the picture is.
+
+        # Errors
+
+        `ValueError` when there is no such layer, or `size` has no pixel.
+        """
+        if layer < 0 or layer >= len(self.layers):
+            raise ValueError(f"there is no layer {layer}: there are {len(self.layers)}")
+        if size[0] < 1 or size[1] < 1:
+            raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
+        small = small_size(self.size, size)
+        if mask:
+            return small_mask(self.layers[layer], small)
+        return small_layer(self.layers, layer, small, self._colors)
+
     def settle(self: InOut[Self]) -> None:
-        """Makes the next `change_look` or `move_layer` a step of its own. A window calls it at each
-        press."""
+        """Makes the next `change_look`, `rename_layer` or `move_layer` a step of its own. A
+        window calls it at each press."""
         self._is_settled = True
 
     def crop(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
@@ -161,7 +199,7 @@ class Stack(Struct):
         if right <= left or bottom <= top:
             raise ValueError("a picture has at least one pixel")
         texts = [moved_text(layer.text, (-left, -top)) for layer in self.layers]
-        self._change_all(lambda image: image.crop(box))
+        self._change_all(lambda image: image.crop(box), "Crop")
         for k in range(len(texts)):
             self.layers[k].text = copied_text(texts[k])
 
@@ -172,11 +210,11 @@ class Stack(Struct):
 
         `ValueError` when a side is less than 1.
         """
-        self._change_all(lambda image: image.resize(size))
+        self._change_all(lambda image: image.resize(size), "Resize")
 
     def transpose(self: InOut[Self], method: Transpose) -> Raises[None, ValueError]:
         """Turns the picture by quarters or mirrors it, as `Image.transpose` does, as one step."""
-        self._change_all(lambda image: image.transpose(method))
+        self._change_all(lambda image: image.transpose(method), "Turn")
 
     def convert(self: InOut[Self], mode: str) -> Raises[None, ValueError]:
         """Gives all layers another `mode`, `"RGBA"`, `"RGBA;16"` or `"RGBA;F"`, as one step. More
@@ -202,7 +240,7 @@ class Stack(Struct):
         step = Step(Change.DEPTH, self.chosen, self.look())
         exchange(self.layers, layers)
         step.held = layers
-        self._record(step)
+        self._record(step, "Colour depth")
         self._refresh_all()
 
     def add_mask(self: InOut[Self]) -> Raises[None, ValueError]:
@@ -231,23 +269,65 @@ class Stack(Struct):
     def undo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
         """Takes the last step back, chooses the layer it was on, and gives the part it changed.
         Without a step it does nothing."""
-        if len(self._done) == 0:
-            return (0, 0, 0, 0)
-        self._finish()
-        step = self._done.pop()
-        back, box = self._turn_back(step)
-        self._undone.append(back)
-        return box
+        return self.go_to_step(max(len(self._done) - 1, 0))
 
     def redo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
         """Makes the step again that `undo` took back last, and gives the part it changed. A new
         step forgets what was taken back."""
-        if len(self._undone) == 0:
+        return self.go_to_step(min(len(self._done) + 1, len(self._done) + len(self._undone)))
+
+    def go_to_step(
+        self: InOut[Self], count: int
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Takes steps back, or makes them again, until `count` of those in `steps()` are made, 0
+        for the picture as it was at first, and gives the part that changed. It is quicker than as
+        many calls of `undo`, since the picture is put together once.
+
+        # Errors
+
+        `ValueError` when there are not so many.
+        """
+        all = len(self._done) + len(self._undone)
+        if count < 0 or count > all:
+            raise ValueError(f"there is no step {count}: there are {all}")
+        if count == len(self._done):
             return (0, 0, 0, 0)
-        step = self._undone.pop()
-        back, box = self._turn_back(step)
-        self._done.append(back)
-        return box
+        made = len(self._done)
+        self._finish()
+        count = max(count - (made - len(self._done)), 0)  # it may have forgotten the oldest
+        changed = (0, 0, 0, 0)
+        while len(self._done) != count:
+            if len(self._done) > count:
+                step, box = self._turn_back(self._done.pop())
+                is_resized = step.change == Change.SIZE
+                self._undone.append(step)
+            else:
+                step, box = self._turn_back(self._undone.pop())
+                is_resized = step.change == Change.SIZE
+                self._done.append(step)
+            changed = around(changed, box)
+            if is_resized:
+                changed = (0, 0, self.size[0], self.size[1])
+        return self._refresh(changed) if changed[0] < changed[2] else changed
+
+    def steps(self) -> list[str]:
+        """What each step did, in a word or two such as `"Stroke"`, the oldest first, for a list in
+        a window. The first `steps_made` of them are made, and the rest were taken back."""
+        names = [step.title.copy() for step in self._done]
+        for k in range(len(self._undone) - 1, -1, -1):
+            names.append(self._undone[k].title.copy())
+        return names
+
+    @property
+    def steps_made(self) -> int:
+        """How many of the steps in `steps()` are made and can be taken back."""
+        return len(self._done)
+
+    def name_step(self: InOut[Self], name: str) -> None:
+        """Calls the newest step `name` in `steps()`: only the program knows that what it gave
+        `replace` was a blur. Without a step it does nothing."""
+        if len(self._done) > 0:
+            self._done[-1].title = name.copy()
 
     def limit_steps(self: InOut[Self], memory: int) -> Raises[None, ValueError]:
         """Lets the steps take at most `memory` bytes, 2,000,000,000 if this is never called, which
@@ -298,13 +378,14 @@ class Stack(Struct):
         while total > self._memory and len(self._done) > 1:
             total -= memory_of(self._done.pop(0))
 
-    def _record(self: InOut[Self], step: Owned[Step]) -> None:
-        """Adds a step. What was taken back before it cannot be made again. A layer whose pixels
-        change is no text any more, unless the caller says so again."""
+    def _record(self: InOut[Self], step: Owned[Step], title: str) -> None:
+        """Adds a step called `title`. What was taken back before it cannot be made again. A
+        layer whose pixels change is no text any more, unless the caller says so again."""
         if step.change == Change.PAINT or step.change == Change.MASK:
             step.text = copied_text(self.layers[step.layer].text)
             if step.change == Change.PAINT and not self.is_on_mask:
                 self.layers[step.layer].text = None
+        step.title = title.copy()
         self._undone = []
         self._finish()
         self._done.append(step)
@@ -327,7 +408,7 @@ class Stack(Struct):
         else:
             self.chosen += 1
         self.is_on_mask = False
-        self._record(Step(Change.ADD, self.chosen, look_of(layer)))
+        self._record(Step(Change.ADD, self.chosen, look_of(layer)), "Add layer")
         self.layers.insert(self.chosen, layer)
         # Even a clear layer shows when it is the lowest: the next one then has a layer to mix with.
         self._refresh_all()
@@ -337,15 +418,15 @@ class Stack(Struct):
         chosen = self.chosen
         step = Step(Change.MASK, chosen, look_of(self.layers[chosen]))
         step.mask = copied_mask(self.layers[chosen])
-        self._record(step)
+        self._record(step, "Mask")
         self.is_on_mask = mask is not None
         self.layers[chosen].mask = mask
         self._refresh_all()
 
     def _change_all(
-        self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]]
+        self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]], title: str
     ) -> Raises[None, ValueError]:
-        """Does `change` to each layer and its mask, all to one size, as a step."""
+        """Does `change` to each layer and its mask, all to one size, as a step called `title`."""
         self._finish()
         layers: list[Layer] = []
         for layer in self.layers:
@@ -354,7 +435,7 @@ class Stack(Struct):
         exchange(self.layers, layers)
         self._fit()
         step.held = layers
-        self._record(step)
+        self._record(step, title)
         self._refresh_all()
 
     def _fit(self: InOut[Self]) -> None:
@@ -369,14 +450,17 @@ class Stack(Struct):
         self: InOut[Self], step: Owned[Step]
     ) -> Raises[tuple[Step, tuple[int, int, int, int]], ValueError]:
         """Takes `step` back. Gives the step that this was in turn, so that turning that one back
-        makes `step` again, and the part of the picture that changed. Chooses the step's layer."""
+        makes `step` again, and the part of the picture that changed, which is not
+        put together yet. Chooses the step's layer."""
         self._going = Going.NOTHING
         self._is_settled = True
         is_resized = step.change == Change.SIZE
         # The mask again when that is what the step changed, but not when the layer moved with it.
         is_of_mask = step.change == Change.MASK or step.change == Change.PAINT_MASK
         self.chosen = step.layer
+        title = step.title.copy()
         back, box = turn_back(self.layers, step)
+        back.title = title
         if back.change == Change.MERGE or back.change == Change.RAISE:
             self.chosen += back.count - 1  # the highest of those that came back
         self.chosen = max(min(self.chosen, len(self.layers) - 1), 0)
@@ -385,8 +469,6 @@ class Stack(Struct):
             self._fit()
         else:
             keep_changed(back, self.layers[self.chosen])
-        if box[0] < box[2]:
-            self._refresh(box)
         return (back, box)
 
     def _refresh(

@@ -27,12 +27,12 @@ pixels says which part it was, so a window can draw just that. The example progr
 
 The layers and the steps are a `Stack`, in `images_editing_stack`, the list of the layers with its
 groups an `Order`, in `images_editing_order`, and strokes of a brush a `Painter`, in
-`images_editing_painter`. What it takes to turn a step back is in the file
-`images_editing_steps`, what a finished one keeps in `images_editing_tiles`, what is selected in
-`images_editing_area`, masks in `images_editing_masks`, what a stroke covers in
-`images_editing_strokes`, pulling a layer about in `images_editing_moves`, scaling and turning one
-in `images_editing_turns`, what is cut or copied in `images_editing_cutouts`, what the samples mean
-as colours in `images_editing_colors`, and saving in `images_editing_files`.
+`images_editing_painter`. What it takes to turn a step back is in the file `images_editing_steps`,
+what a finished one keeps in `images_editing_tiles`, what is selected in `images_editing_area`,
+masks in `images_editing_masks`, what a stroke covers in `images_editing_strokes`, pulling a layer
+about in `images_editing_moves`, scaling and turning one in `images_editing_turns`, what is cut or
+copied in `images_editing_cutouts`, what the samples mean as colours in `images_editing_colors`,
+small pictures of layers in `images_editing_small`, and saving in `images_editing_files`.
 """
 
 from images import Image
@@ -229,9 +229,12 @@ class Editor(Struct):
             case Selection() as part:
                 if self.is_on_mask:
                     return self._fill_mask(shares_from(ink), part)
-                return self.replace(part.apply(self.pixels(), ink))
+                ink = part.apply(self.pixels(), ink)
             case None:
-                return self.replace(ink)
+                pass
+        box = self.replace(ink)
+        self.name_step("Fill")
+        return box
 
     def replace(
         self: InOut[Self], image: Image, same_step: bool = False
@@ -261,7 +264,7 @@ class Editor(Struct):
             same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen
         )
         if is_first:
-            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Replace")
         match self._area.within(box):
             case Selection() as selected:
                 if is_first:
@@ -325,6 +328,7 @@ class Editor(Struct):
         """The same, and clears it on the layer, as one step."""
         taken = self.copied()
         self.fill("#00000000")
+        self.name_step("Cut")
         return taken
 
     def paste(
@@ -334,6 +338,7 @@ class Editor(Struct):
         it was when all of it fits there, and otherwise in the middle, where what is too large is
         cut off. `add_layer(name, cutout.image, at)` puts it anywhere else."""
         self.add_layer(name, cutout.image, cutout.place_in(self.size))
+        self.name_step("Paste")
 
     def add_text(self: InOut[Self], text: Text) -> Raises[None, OSError | ValueError]:
         """Puts `text` on a layer of its own above the chosen one, and chooses that layer, named
@@ -354,6 +359,7 @@ class Editor(Struct):
             self.add_layer(text_name(text), letters.image, (left, top))
         else:
             self.add_layer(text_name(text))
+        self.name_step("Text")
         self.layers[self.chosen].text = copied_text(text)
 
     def text(self) -> Text | None:
@@ -386,7 +392,7 @@ class Editor(Struct):
             ink = self.layers[chosen].image.getbbox()
             if ink is not None:
                 box = around(box, ink)
-            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Text")
         elif len(self._done[-1].patches) > 0:
             box = around(box, self._done[-1].patches[0].box())
         if box[0] < box[2]:
@@ -437,7 +443,7 @@ class Editor(Struct):
         is_new = self._is_settled or self._going != Going.MOVE
         if is_new:
             said = copied_text(self.layers[chosen].text)
-            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Move")
             self.layers[chosen].text = said
             self._going = Going.MOVE
             self._is_settled = False
@@ -482,7 +488,7 @@ class Editor(Struct):
             made = transformed(self.layers[chosen].image, transform, self._area.within(whole))
             if made is None:
                 return (0, 0, 0, 0)
-            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Transform")
             if self.layers[chosen].mask is not None and not self._area.is_set:
                 self._done[-1].parts.append(part_of(self.layers[chosen], whole))
             self._swap_image(made, True)

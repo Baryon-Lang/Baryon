@@ -1,0 +1,156 @@
+"""Internal file of the image library (roadmap 4.8.93): the small pictures of the layers of an
+`Editor` of `images.editing`, for a list of them in a window. A program cannot import this file.
+
+A small picture is made from at most 16 pixels of the layer for each of its own, so it takes as long
+for a photograph as for a postage stamp. That of a group is put together from the small pictures of
+what it holds.
+"""
+
+from images import Image
+from images.layers import Layer
+from images.selections import Selection
+from images_editing_colors import Colors
+from images_editing_steps import look_of, picture_of, show_as
+from images_groups import pictures_in, start_of
+from images_tables import from_byte, from_float, from_word
+
+_POINTS: Final = 4  # how many pixels beside each other, and below, count for one of the small ones
+_SQUARE: Final = 4  # how wide the squares are that show through where a layer is clear
+_LIGHT: Final = 0.8  # how light every other of them is, 0 to 1
+_DARK: Final = 0.6  # and the rest
+
+
+def small_size(size: tuple[int, int], most: tuple[int, int]) -> tuple[int, int]:
+    """The width and height of a picture of `size` made to fit into `most`, and never larger than it
+    was."""
+    width, height = size
+    if width <= most[0] and height <= most[1]:
+        return size
+    if width * most[1] >= height * most[0]:
+        return (most[0], max(height * most[0] // width, 1))
+    return (max(width * most[1] // height, 1), most[1])
+
+
+def small_layer(
+    layers: list[Layer], layer: int, size: tuple[int, int], colors: Colors
+) -> Raises[Array[u8, 3], ValueError]:
+    """What is on `layer`, or what a group holds, at `size` and in the colours of a screen, with
+    grey squares where it is clear. Its mask and its opacity do not count."""
+    small = _small_image(layers[layer], size)
+    if layers[layer].is_group:
+        first = start_of(layers, layer)
+        if pictures_in(layers, first, layer) > 0:
+            parts = [_small_part(layers[k], size) for k in range(first, layer)]
+            # The group itself shows in full, whatever its own look is.
+            group = Layer.group([])
+            group.depth = layers[layer].depth
+            parts.append(group)
+            small = picture_of(parts, 0, len(parts) - 1)
+    return _on_squares(colors.to_screen(small).to_array(u8))
+
+
+def small_mask(layer: Layer, size: tuple[int, int]) -> Array[u8, 3]:
+    """The mask of `layer` at `size`: white where the layer shows, and black where it does not."""
+    columns, rows = size
+    shares = _small_shares(layer, size)
+    made: Array[u8, 3] = Array.zeros((rows, columns, 3), dtype=u8)
+    for row in range(rows):
+        for column in range(columns):
+            made[row, column, :] = u8(round(255.0 * f64(shares[row, column])))
+    return made
+
+
+def _small_part(layer: Layer, size: tuple[int, int]) -> Raises[Layer, ValueError]:
+    """`layer` of a group at `size`, with its look and its mask."""
+    mask: Selection | None = None
+    if layer.mask is not None:
+        mask = Selection.from_array(_small_shares(layer, size))
+    made = Layer(_small_image(layer, size), mask=mask, composite=layer.composite)
+    made.is_group = layer.is_group
+    made.depth = layer.depth
+    show_as(made, look_of(layer))
+    return made
+
+
+def _small_image(layer: Layer, size: tuple[int, int]) -> Raises[Image, ValueError]:
+    """The pixels of `layer` at `size`, in the mode `"RGBA"`, or clear ones for a group."""
+    if layer.is_group:
+        return Image.new("RGBA", size, "#00000000")
+    if layer.image._depth == 8:
+        return Image._of(_small_samples(layer.image._bytes, size, from_byte, 255.0))
+    if layer.image._depth == 16:
+        return Image._of(_small_samples(layer.image._words, size, from_word, 65535.0))
+    return Image._of(_small_samples(layer.image._floats, size, from_float, 1.0))
+
+
+def _small_samples[T: Number](
+    samples: Array[T, 3], size: tuple[int, int], number: Callable[[T], f64], white: f64
+) -> Array[u8, 3]:
+    """`_small_image` for any number type, whose full scale is `white`. Each pixel is the mean of
+    some that lie in its place, those that are clear left out. A number that a picture of floats
+    lacks, NaN, counts as 0, as in the whole picture, and one past the scale as its end."""
+    columns, rows = size
+    high, wide, _ = samples.shape
+    made: Array[u8, 3] = Array.zeros((rows, columns, 4), dtype=u8)
+    sums = [0.0, 0.0, 0.0, 0.0]
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(4):
+                sums[channel] = 0.0
+            for point in range(_POINTS * _POINTS):
+                down = _place(row, point // _POINTS, rows, high)
+                along = _place(column, point % _POINTS, columns, wide)
+                # In this order `min` and `max` make 0 of NaN.
+                alpha = max(0.0, min(number(samples[down, along, 3]), white))
+                for channel in range(3):
+                    sample = max(0.0, min(number(samples[down, along, channel]), white))
+                    sums[channel] += alpha * sample
+                sums[3] += alpha
+            if sums[3] > 0.0:
+                for channel in range(3):
+                    part = min(sums[channel] / (sums[3] * white), 1.0)
+                    made[row, column, channel] = u8(round(255.0 * part))
+                part = min(sums[3] / (float(_POINTS * _POINTS) * white), 1.0)
+                made[row, column, 3] = u8(round(255.0 * part))
+    return made
+
+
+def _small_shares(layer: Layer, size: tuple[int, int]) -> Array[f32, 2]:
+    """The mask of `layer` at `size`, or one that shows everything when it has none."""
+    columns, rows = size
+    made: Array[f32, 2] = Array.fill((rows, columns), f32(1.0))
+    match layer.mask:
+        case Selection() as mask:
+            high, wide = mask._mask.shape
+            for row in range(rows):
+                for column in range(columns):
+                    sum = 0.0
+                    for point in range(_POINTS * _POINTS):
+                        down = _place(row, point // _POINTS, rows, high)
+                        along = _place(column, point % _POINTS, columns, wide)
+                        sum += f64(mask._mask[down, along])
+                    made[row, column] = f32(sum / float(_POINTS * _POINTS))
+        case None:
+            pass
+    return made
+
+
+def _place(small: int, point: int, count: int, all: int) -> int:
+    """The row of a layer of `all` rows that is the `point` of the `small` row, one of `count`. The
+    same for columns."""
+    return (2 * (_POINTS * small + point) + 1) * all // (2 * _POINTS * count)
+
+
+def _on_squares(small: Array[u8, 3]) -> Array[u8, 3]:
+    """`small`, in red, green, blue and alpha, on grey squares."""
+    rows, columns, _ = small.shape
+    made: Array[u8, 3] = Array.zeros((rows, columns, 3), dtype=u8)
+    for row in range(rows):
+        for column in range(columns):
+            is_light = (row // _SQUARE + column // _SQUARE) % 2 == 0
+            under = 255.0 * (_LIGHT if is_light else _DARK)
+            alpha = float(small[row, column, 3]) / 255.0
+            for channel in range(3):
+                over = float(small[row, column, channel])
+                made[row, column, channel] = u8(round(under + (over - under) * alpha))
+    return made
