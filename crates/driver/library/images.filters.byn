@@ -76,6 +76,10 @@ from images_filters_fabrics import apply_canvas as apply_canvas
 from images_filters_fabrics import clothify as clothify
 from images_filters_fabrics import weave as weave
 from images_filters_flares import lens_flare as lens_flare
+from images_filters_frames import add_border as add_border
+from images_filters_frames import fuzzy_border as fuzzy_border
+from images_filters_frames import round_corners as round_corners
+from images_filters_frames import slide as slide
 from images_filters_glows import Fade as Fade
 from images_filters_glows import bloom as bloom
 from images_filters_glows import sparkle as sparkle
@@ -169,6 +173,11 @@ from images_filters_tones import saturation as saturation
 from images_filters_tones import sepia as sepia
 from images_filters_tones import threshold as threshold
 from images_filters_tones import value_invert as value_invert
+from images_filters_wear import carve as carve
+from images_filters_wear import chrome as chrome
+from images_filters_wear import fog as fog
+from images_filters_wear import old_photo as old_photo
+from images_filters_wear import stains as stains
 from images_filters_wind import Gust as Gust
 from images_filters_wind import Toward as Toward
 from images_filters_wind import value_propagate as value_propagate

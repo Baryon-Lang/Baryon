@@ -274,6 +274,7 @@ mod images;
 mod images_analysis;
 mod images_brushes;
 mod images_damaged;
+mod images_decor;
 mod images_editing;
 mod images_editing_brushes;
 mod images_editing_channels;

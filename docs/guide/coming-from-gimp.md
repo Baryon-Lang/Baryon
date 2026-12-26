@@ -200,13 +200,16 @@ Exchange.
 | Artistic > Oilify, Cubism, Glass Tile | `oilify` ≠, `cubism` ≠, `glass_tile` ≠ |
 | Artistic > Apply Canvas, Clothify, Weave, Van Gogh | `apply_canvas` ≠, `clothify` ≠, `weave` ≠, `van_gogh` ≠ |
 | Artistic > SLIC, Waterpixels, GIMPressionist | `superpixels`, `waterpixels` ≠, `brush_strokes` ≠ |
+| Decor > Add Border, Fuzzy Border, Round Corners, Slide | [`add_border`](../reference/image-decor.md), `fuzzy_border` ≠, `round_corners`, `slide` ≠ |
+| Decor > Fog, Stain, Old Photo, Add Bevel | `fog` ≠, `stains` ≠, `old_photo` ≠, `bevel` ≠ |
+| Decor > Stencil Carve, Stencil Chrome | `carve` ≠, `chrome` ≠ |
 | Map > Map Object | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
 Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise, CIE LCh Noise and Gradient Flare.
-The menus Decor, Combine, Web and Animation are planned.
+The menus Combine, Web and Animation are planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours,

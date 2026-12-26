@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Frames, wear and stencils**: `add_border`, `fuzzy_border`, `round_corners`, `slide`, `fog`,
+  `stains`, `old_photo`, `carve` and `chrome` of `images.filters`, from
+  [GIMP's Decor menu](docs/reference/image-decor.md) (roadmap 4.8.10.17 and 4.8.10.18).
 - **Strokes of a brush and patches of colour**: `brush_strokes`, `superpixels` and `waterpixels` of
   `images.filters` complete [GIMP's Artistic menu](docs/reference/image-paintings.md) (roadmap
   4.8.10.16).
