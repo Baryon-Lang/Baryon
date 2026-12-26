@@ -543,6 +543,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_fonts_tables",
     "images_fonts_truetype",
     "images_gauss",
+    "images_grain",
     "images_hues",
     "images_index",
     "images_indexed",

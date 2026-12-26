@@ -1,10 +1,11 @@
 """Internal file of the image library (roadmap 4.8.8.4): the filters of GIMP's Noise menu that add
 noise to a picture or stir its pixels. A program cannot import this file.
 
-Each function takes a picture as rows by columns by red, green, blue and alpha, with the colours not
-multiplied by the alpha, and gives a new one of the same size. None of them asks whether the
-numbers are linear light or sRGB. The same `seed`, 0 or more, always gives the same result, however
-many cores work on it: every row draws from its own stream of `random.Philox`.
+Each function takes the samples of a picture as they are, grey or red, green and blue, and with 2 or
+4 channels the alpha last. The colours are sRGB numbers, not multiplied by the alpha. The same
+`seed`, 0 or more, always gives the same result, however many cores work on it: every row draws from
+its own stream of `random.Philox`. So does a grey picture, with or without alpha, and one in colour:
+each pixel takes the draws of four channels, and leaves out those of a channel it does not have.
 
 Source: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/filters-noise.html>, which says in words
 what each filter does. The draws are Baryon's own, so a seed gives another pattern here than in
@@ -14,60 +15,97 @@ GIMP. What the manual leaves open was decided here, and each function says so.
 gives the normal numbers.
 """
 
-from math import cos, floor, log, pi, sqrt
+from math import floor
 from random import Philox
 
+from images_grain import (
+    near_change,
+    random_change,
+    room_for,
+    root_step,
+    roots_near,
+    turn_step,
+    turns_near,
+)
 
-def noisy(
-    picture: Array[f64, 3],
-    amounts: tuple[f64, f64, f64, f64],
-    normal: bool,
-    multiplied: bool,
-    seed: int,
-) -> Array[f64, 3]:
+_LEAST: Final = 1000  # pixels, for which the tables of normal numbers pay
+
+
+def noisy[T: Number](
+    samples: InOut[Array[T, 3]], amounts: tuple[f64, f64, f64, f64], normal: bool,
+    multiplied: bool, seed: int, most: f64, wide: Callable[[T], f64], whole: Callable[[f64], T],
+) -> None:
     """RGB Noise: a random number is added to each channel, or, `multiplied`, added in proportion to
-    what is there, so that dark pixels stay dark. `amounts` is for red, green, blue and alpha.
+    what is there, so that dark pixels stay dark. `amounts` is for red, green, blue and alpha. A
+    grey picture takes the first alone: the mean of three would be weaker and no longer even.
 
     With `normal` the numbers are normally distributed and an amount is twice their standard
     deviation, as the manual says. Else every number from minus the amount up to the amount is as
-    likely, which is our choice. A colour may end below 0 or above 1. The alpha is held there."""
-    result = picture.copy()
-    for row in prange(picture.shape[0]):
+    likely, which is our choice. A colour may end below 0 or above 1. The alpha is held there.
+
+    `most` is the sample that stands for 1, `wide` makes a sample a float, `whole` rounds one."""
+    rows, columns, held = samples.shape
+    is_quick = normal and most > 1.0 and rows * columns >= _LEAST
+    roots = roots_near() if is_quick else Array.zeros(0, f64)
+    turns = turns_near() if is_quick else Array.zeros(0, f64)
+    parts = [amounts[0], amounts[1], amounts[2], amounts[3]]
+    places = [_place_of(channel, held) for channel in range(4)]
+    for channel in range(4):
+        if parts[channel] == 0.0 and most > 1.0:
+            places[channel] = -1  # whole samples stay as they are
+    for row in prange(rows):
         draws = Philox(seed, row)
-        for column in range(picture.shape[1]):
+        for column in range(columns):
             for channel in range(4):
-                number = 2.0 * draws.uniform() - 1.0
-                if normal:
-                    size = sqrt(-2.0 * log(0.5 - 0.5 * number))
-                    number = 0.5 * size * cos(2.0 * pi * draws.uniform())
-                change = number * _part(amounts, channel)
-                if multiplied:
-                    change *= picture[row, column, channel]
-                result[row, column, channel] += change
-            result[row, column, 3] = max(0.0, min(1.0, result[row, column, 3]))
-    return result
+                first = draws.uniform()
+                second = draws.uniform() if normal else 0.0
+                place, amount = places[channel], parts[channel]
+                if place < 0:
+                    continue
+                sample = wide(samples[row, column, place])
+                step = root_step(first) if is_quick else -1
+                if step >= 0:
+                    scale = amount * (sample if multiplied else most)
+                    change = near_change(roots, turns, step, turn_step(second), first, second)
+                    middle = sample + scale * change
+                    room = room_for(scale)
+                    low, high = whole(middle - room), whole(middle + room)
+                    if low == high:
+                        samples[row, column, place] = low
+                        continue
+                change = random_change(first, second, normal) * amount
+                number = sample / most
+                number += change * number if multiplied else change
+                if channel == 3:
+                    number = max(0.0, min(1.0, number))
+                samples[row, column, place] = whole(most * number)
 
 
-def hurled(picture: Array[f64, 3], share: f64, seed: int) -> Array[f64, 3]:
+def hurled[T: Number](
+    samples: InOut[Array[T, 3]], share: f64, seed: int, most: f64, whole: Callable[[f64], T]
+) -> None:
     """Hurl: about a `share` of the pixels, 0 to 1, get a random colour and alpha, in which each
     number from 0 to 1 is as likely, whatever was there. GIMP's Repeat is left out: hurling twice
-    is the same as hurling once with a larger share."""
-    result = picture.copy()
-    for row in prange(picture.shape[0]):
+    is the same as hurling once with a larger share. `most` and `whole` are as for `noisy`."""
+    rows, columns, held = samples.shape
+    for row in prange(rows):
         draws = Philox(seed, row)
-        for column in range(picture.shape[1]):
+        for column in range(columns):
             if draws.uniform() < share:
                 for channel in range(4):
-                    result[row, column, channel] = draws.uniform()
-    return result
+                    number, place = draws.uniform(), _place_of(channel, held)
+                    if place >= 0:
+                        samples[row, column, place] = whole(most * number)
 
 
-def picked(picture: Array[f64, 3], share: f64, times: int, seed: int) -> Array[f64, 3]:
+def picked[T: Number](
+    samples: Array[T, 3], share: f64, times: int, seed: int
+) -> Array[T, 3]:
     """Pick: about a `share` of the pixels, 0 to 1, take the colour of one of the nine in the square
     around them, themselves included, each as likely. Done `times` times over, which carries
     colours further. Past the edges the nearest pixel counts, which is our choice."""
-    now = picture.copy()
-    rows, columns = picture.shape[0], picture.shape[1]
+    now = samples.copy()
+    rows, columns, held = samples.shape
     for time in range(times):
         result = now.copy()
         for row in prange(rows):
@@ -77,18 +115,21 @@ def picked(picture: Array[f64, 3], share: f64, times: int, seed: int) -> Array[f
                     place = int(floor(9.0 * draws.uniform()))
                     i = max(0, min(rows - 1, row + place // 3 - 1))
                     j = max(0, min(columns - 1, column + place % 3 - 1))
-                    result[row, column, :] = now[i, j, :]
+                    for channel in range(held):
+                        result[row, column, channel] = now[i, j, channel]
         now = result
     return now
 
 
-def slurred(picture: Array[f64, 3], share: f64, times: int, seed: int) -> Array[f64, 3]:
+def slurred[T: Number](
+    samples: Array[T, 3], share: f64, times: int, seed: int
+) -> Array[T, 3]:
     """Slur: the picture seems to melt downwards. About a `share` of the pixels, 0 to 1, take the
     colour of the pixel above them with a chance of 80%, and else of one of the two beside that,
     each as likely. Done `times` times over, which carries colours further down. Past the edges the
     nearest pixel counts, which is our choice."""
-    now = picture.copy()
-    rows, columns = picture.shape[0], picture.shape[1]
+    now = samples.copy()
+    rows, columns, held = samples.shape
     for time in range(times):
         result = now.copy()
         for row in prange(rows):
@@ -98,32 +139,37 @@ def slurred(picture: Array[f64, 3], share: f64, times: int, seed: int) -> Array[
                     chance = draws.uniform()
                     across = 0 if chance < 0.8 else -1 if chance < 0.9 else 1
                     j = max(0, min(columns - 1, column + across))
-                    result[row, column, :] = now[max(0, row - 1), j, :]
+                    for channel in range(held):
+                        result[row, column, channel] = now[max(0, row - 1), j, channel]
         now = result
     return now
 
 
-def scattered(picture: Array[f64, 3], across: int, down: int, seed: int) -> Array[f64, 3]:
+def scattered[T: Number](
+    samples: Array[T, 3], across: int, down: int, seed: int
+) -> Array[T, 3]:
     """Spread: each pixel takes the colour of a random one up to `across` columns and `down` rows
     away, so that edges break up while flat areas stay as they are. No colour is new.
 
     The manual says that pixels are swapped. Here each only takes a colour, so one may appear twice
     and another be lost, and every row can be worked out by itself. Past the edges the nearest pixel
     counts. Both are our choice."""
-    result = picture.copy()
-    rows, columns = picture.shape[0], picture.shape[1]
+    result = samples.copy()
+    rows, columns, held = samples.shape
     for row in prange(rows):
         draws = Philox(seed, row)
         for column in range(columns):
             i = row - down + int(floor(float(2 * down + 1) * draws.uniform()))
             j = column - across + int(floor(float(2 * across + 1) * draws.uniform()))
             i, j = max(0, min(rows - 1, i)), max(0, min(columns - 1, j))
-            result[row, column, :] = picture[i, j, :]
+            for channel in range(held):
+                result[row, column, channel] = samples[i, j, channel]
     return result
 
 
-def _part(numbers: tuple[f64, f64, f64, f64], place: int) -> f64:
-    """The number at `place`, 0 to 3."""
-    if place < 2:
-        return numbers[0] if place == 0 else numbers[1]
-    return numbers[2] if place == 2 else numbers[3]
+def _place_of(channel: int, held: int) -> int:
+    """Where red, green, blue or alpha is in a pixel of `held` samples, or -1 where it is not. Red
+    stands for grey."""
+    if channel == 3:
+        return held - 1 if held % 2 == 0 else -1
+    return channel if channel == 0 or held >= 3 else -1
