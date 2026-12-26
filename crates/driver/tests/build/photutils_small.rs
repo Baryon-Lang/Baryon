@@ -47,21 +47,23 @@ fn faults_fixed_in_photutils_3_2_are_not_here() -> io::Result<()> {
 }
 
 /// Circles, ellipses and their rings, whose pixels are settled a few rows at a time and a circle's
-/// edge pixels worked out in batches (roadmap 4.7.48 and 4.7.68), and rectangles, whose pixels are
-/// asked for one by one, sum to the last bit what the weights of their masks, found one pixel at
-/// a time, sum: from a part of a pixel to more edge pixels than a batch and more rows than a strip
-/// hold, on pixel centres, on their edges, between and across the edges of the image, by every
-/// method, with NaN and infinite pixels left out by the statistics and by a mask.
+/// edge pixels worked out in batches (roadmap 4.7.48 and 4.7.68), and rectangles and polygons,
+/// convex and not, whose exact fractions are found a column at a time (roadmap 4.7.84), sum to the
+/// last bit what the weights of their masks, found one pixel at a time, sum: from a part of a pixel
+/// to more edge pixels than a batch and more rows than a strip hold, on pixel centres, on their
+/// edges, between and across the edges of the image, by every method, with NaN and infinite pixels
+/// left out by the statistics and by a mask.
 #[test]
 fn apertures_sum_what_their_masks_weigh() -> io::Result<()> {
     prints(
         "photutils-apertures-and-masks",
         "\
-from math import isfinite
+from math import cos, isfinite, pi, sin
 
 from photutils.aperture import ApertureMask, ApertureStats, CircularAnnulus, CircularAperture
 from photutils.aperture import EllipticalAnnulus, EllipticalAperture, PixelAperture
-from photutils.aperture import RectangularAnnulus, RectangularAperture, aperture_photometry
+from photutils.aperture import PolygonAperture, RectangularAnnulus, RectangularAperture
+from photutils.aperture import aperture_photometry
 
 
 def weighed(mask: ApertureMask, data: Array[f64, 2]) -> tuple[f64, f64]:
@@ -96,6 +98,15 @@ def differences[A: PixelAperture](
     return found
 
 
+def outline(corners: int, r: float, depth: float) -> Array[f64, 2]:
+    found: Array[f64, 2] = Array.zeros((2 * corners, 2))
+    for k in range(2 * corners):
+        far = r if k % 2 == 0 else r * depth
+        found[k, 0] = far * cos(pi * k / corners + 0.1)
+        found[k, 1] = far * sin(pi * k / corners + 0.1)
+    return found
+
+
 def main() -> Raises[None, ValueError]:
     data = Array.zeros((90, 100))
     for i in range(90):
@@ -116,6 +127,11 @@ def main() -> Raises[None, ValueError]:
             box = RectangularAperture(places, r, 0.6 * r, theta=0.4)
             masks = box.to_mask(method=method, subpixels=subpixels)
             different += differences(data, box, masks, method, subpixels)
+            for corners in [3, 5, 16, 70]:
+                for depth in [1.0, 0.45]:
+                    shape = PolygonAperture(places, outline(corners, r, depth))
+                    masks = shape.to_mask(method=method, subpixels=subpixels)
+                    different += differences(data, shape, masks, method, subpixels)
             for width in [0.05, 0.6, 4.0]:
                 far = r + width
                 ring = CircularAnnulus(places, r, far)
