@@ -612,6 +612,8 @@ each may carry new features as well as fixes.
   core a picture of 24 million pixels takes 1.9 s in `noise_reduction` where it took 3.5, and one of
   32 by 32 pixels 0.2 ms where it took 1.9. `variable_blur` and `focus_blur` take a tenth to a
   quarter less (roadmap 4.8.111).
+- **Opening baseline JPEG files** takes about a tenth less, with the same samples: 0.34 s on one
+  core for one of 24 million pixels and 8.7 MB where it took 0.39 (roadmap 4.8.113).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).
