@@ -140,8 +140,8 @@ class Editor(Struct):
         and `shown` has the colours they mean. The notes of a camera in a PNG or JPEG file become
         `exif`.
 
-        `is_simplified` says whether the file holds more than the editor keeps: saved channels,
-        paths or guides of an `.xcf` file, or a colour profile that is not read. Saving over such a
+        `is_simplified` says whether the file holds more than the editor keeps: saved channels
+        or paths of an `.xcf` file, or a colour profile that is not read. Saving over such a
         file would lose them.
 
         # Errors
@@ -171,7 +171,9 @@ class Editor(Struct):
         for what in opened.left_out:
             if not (is_known and what.startswith("the colour profile")):
                 extras += 1
+        guides = opened.guides.copy()
         editor = Editor.from_layers(opened.layers, opened.size, profile)
+        editor._painter._order._stack.guides = guides
         editor.is_simplified = extras > 0
         return editor
 
@@ -206,7 +208,7 @@ class Editor(Struct):
         """
         write(
             path, self.layers, self.flat, self._painter._order._stack._colors, quality, notes,
-            place, lossless,
+            place, lossless, self.guides,
         )
 
     def fill(

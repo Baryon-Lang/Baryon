@@ -1,0 +1,89 @@
+"""The `gui_rulers` library file: the rulers of `ui.ruled_canvas`, which say the columns and rows of
+the picture that shows (roadmap 4.8.94). A program names `Rulers` through `gui`.
+"""
+
+import math
+from gui_canvas import Box, Canvas
+from gui_popup import ACCENT as _ACCENT, EDGE as _EDGE, FACE as _FACE, INK as _INK
+from gui_view import View
+
+_HIGH: Final = 18.0  # the ruler above a picture, in units of the desktop
+_WIDE: Final = 38.0  # the ruler left of it, whose numbers stand upright
+_SIZE: Final = 11.0  # how high the numbers are
+_APART: Final = 60.0  # how far apart they are at least
+
+
+class Rulers(Struct):
+    """Where `ui.ruled_canvas` drew its rulers in this turn."""
+
+    top: Box  # the one above the picture, for its columns
+    left: Box  # the one left of it, for its rows
+
+
+def rulers_in(box: Box, scale: f64) -> Rulers:
+    """The rulers in `box`, which holds them and the picture."""
+    high = min(_HIGH * scale, box.height)
+    wide = min(_WIDE * scale, box.width)
+    top = Box(box.x + wide, box.y, box.width - wide, high)
+    return Rulers(top, Box(box.x, box.y + high, wide, box.height - high))
+
+
+def draw_rulers(
+    canvas: InOut[Canvas], rulers: Rulers, view: View, mouse: tuple[f64, f64], scale: f64
+) -> None:
+    """Draws `rulers` with the numbers of what `view` shows, and in each where the `mouse` is."""
+    kept = canvas.clip
+    step = _step(view.zoom, _APART * scale)
+    for is_top in [True, False]:
+        box = rulers.top if is_top else rulers.left
+        canvas.clip = box
+        canvas.bar(box, _FACE)
+        start = view.x if is_top else view.y
+        origin = box.x if is_top else box.y
+        length = box.width if is_top else box.height
+        first = math.floor(start / step)
+        for k in range(math.ceil(length / view.zoom / step) + 2):
+            number = step * float(first + k)
+            at = origin + (number - start) * view.zoom
+            for part in range(10):
+                # Ten parts, the one with the number across the whole ruler and the fifth longer.
+                share = 1.0 if part == 0 else 0.45 if part == 5 else 0.25
+                _tick(canvas, box, is_top, at + 0.1 * float(part) * step * view.zoom, share, scale)
+            words = f"{number:.0f}"
+            size = _SIZE * scale
+            if is_top:
+                canvas.text(words, at + 3.0 * scale, box.y + size, size, _INK)
+            else:
+                canvas.text(words, box.x + 3.0 * scale, at + size + scale, size, _INK)
+        spot = mouse[0] if is_top else mouse[1]
+        if spot >= origin and spot < origin + length:
+            thick = 2.0 * scale
+            where = Box(spot - scale, box.y, thick, box.height)
+            if not is_top:
+                where = Box(box.x, spot - scale, box.width, thick)
+            canvas.bar(where, _ACCENT)
+    canvas.clip = kept
+
+
+def _tick(
+    canvas: InOut[Canvas], box: Box, is_top: bool, at: f64, share: f64, scale: f64
+) -> None:
+    """Draws a line across a `share` of the ruler `box`, from the picture's side, `at` a place."""
+    place, thick = float(math.floor(at)), float(max(math.floor(scale), 1))
+    if is_top:
+        high = math.floor(share * box.height)
+        canvas.bar(Box(place, box.y + box.height - float(high), thick, float(high)), _EDGE)
+    else:
+        wide = math.floor(share * box.width)
+        canvas.bar(Box(box.x + box.width - float(wide), place, float(wide), thick), _EDGE)
+
+
+def _step(zoom: f64, apart: f64) -> f64:
+    """How many pixels of the picture lie between two numbers, 1, 2 or 5 times a power of ten and at
+    least 1, so that they are `apart` pixels of the window or more."""
+    step = 1.0
+    while True:
+        for part in [1.0, 2.0, 5.0]:
+            if part * step * zoom >= apart:
+                return part * step
+        step *= 10.0

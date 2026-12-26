@@ -9,16 +9,17 @@ from images.profiles import Profile
 from images_editing_colors import Colors
 from images_editing_steps import picture_of
 from images_exif_files import LONGEST
+from images_guides import Guides
 
 
 def write(
     path: str, layers: list[Layer], flat: Array[u8, 3], colors: Colors, quality: int,
-    notes: bool, place: bool, lossless: bool,
+    notes: bool, place: bool, lossless: bool, guides: Guides,
 ) -> Raises[None, OSError | ValueError]:
     """What `Editor.save` does with the `layers`, the picture they make, `flat`, its `colors` and
     the notes of its camera, and the `quality` of a JPEG or WebP file, or that this one is
-    `lossless`. `notes` and `place` say whether those go into the file. A JPEG file goes without
-    notes that it has no room for.
+    `lossless`. An `.xcf` file keeps the `guides`. `notes` and `place` say whether those go into the
+    file. A JPEG file goes without notes that it has no room for.
 
     # Errors
 
@@ -34,7 +35,7 @@ def write(
             pass
     size = (flat.shape[1], flat.shape[0])
     if name.endswith(".xcf"):
-        save_layers(path, layers, size, icc_profile=data)
+        save_layers(path, layers, size, icc_profile=data, guides=guides)
         return
     keeps_clear = _keeps_clear(name)
     picture = _held(whole_picture(layers, flat), name) if keeps_clear else Image.fromarray(flat)

@@ -10,10 +10,12 @@ from images import Image
 from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite, usual_composite
+from images_guides import Guides, check_guides
 from images_layered import Layer, check, composite_of, shares_of
 from images_modes import mode_name
 from images_solid import solid_mode
 from images_xcf import FIRST_MODE, PASSES, modes, older_modes
+from xcf_guides import GUIDES, guides_property
 from xcf_paths import VECTORS, vectors_property
 from xcf_read import (
     APPLY_MASK,
@@ -56,16 +58,18 @@ class Extent(Struct):
 def written(
     layers: list[Layer], width: int, height: int, channels: dict[str, Selection] | None = None,
     paths: dict[str, Path] | None = None, profile: Array[u8, 1] | None = None,
+    guides: Guides | None = None,
 ) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`,
-    the saved `channels` and the `paths` by their names. It has colours if a layer has, and the
-    depth of the deepest layer, to which a mask and a channel are rounded. The colour `profile` is
-    kept as it is, as the attached data `icc-profile`.
+    the saved `channels` and the `paths` by their names, and the `guides`. It has colours if a layer
+    has, and the depth of the deepest layer, to which a mask and a channel are rounded. The colour
+    `profile` is kept as it is, as the attached data `icc-profile`.
 
     # Errors
 
     `ValueError` as for `layered`, when a channel is not as large as the picture, when a place of a
-    path is not finite or past 1e9 pixels, or when a side is longer than XCF files are read."""
+    path is not finite or past 1e9 pixels, for a guide outside of the picture, or when a side is
+    longer than XCF files are read."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
@@ -87,6 +91,15 @@ def written(
         kept = vectors_property(paths)
         _put_property(out, VECTORS, len(kept))
         _put_bytes(out, kept, len(kept))
+    match guides:
+        case None:
+            pass
+        case Guides() as lines:
+            check_guides(lines, (width, height))
+            places = guides_property(lines)
+            if len(places) > 0:
+                _put_property(out, GUIDES, len(places))
+                _put_bytes(out, places, len(places))
     match profile:
         case None:
             pass

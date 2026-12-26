@@ -190,6 +190,12 @@ each may carry new features as well as fixes.
 - **The example photo editor in one window**: the layers and the steps are listed right of the
   picture, the tools have GIMP's single keys, and several pictures can be open
   ([reference](docs/reference/gui.md#a-small-photo-editor), roadmap 4.8.93).
+- **Rulers, guides and a grid**: an `Editor` of `images.editing` has
+  [guides](docs/reference/image-editing.md#guides), with undo, and `.xcf` files keep them, those of
+  GIMP too. `Guides.snapped` and `snapped_box` find what is near one or a grid. `ui.ruled_canvas` of
+  `gui` puts [rulers](docs/reference/gui.md#rulers-and-lines-to-go-by) beside a picture, and
+  `gui.View` has `marks`, lines each in its own colour. In the example photo editor guides are
+  pulled out of the rulers, and most tools and a moved layer snap to them (roadmap 4.8.94).
 - `Editor.save` of `images.editing` keeps what is clear in PNG, TIFF and other files with room for
   it, where it laid the picture on black ([reference](docs/reference/image-editing.md#files),
   roadmap 4.8.100).

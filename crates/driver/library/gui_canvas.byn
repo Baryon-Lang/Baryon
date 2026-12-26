@@ -11,6 +11,8 @@ from math import ceil, cos, floor, hypot, isfinite, pi, sin
 from font import Font, load_latin
 from raster import bounds, coverage, whole_pixel
 
+_NEAR: Final = 16  # how many equal rows part two bands that a window shows one after the other
+
 
 class Box(Struct, Copy):
     """A rectangle in pixels, y growing downwards."""
@@ -80,6 +82,20 @@ class Canvas(Struct):
                 self.clip = Box(clip.x, float(above), clip.width, float(below - above))
                 self._fill(x, y, color, are_alike=top == first)
         self.clip = clip
+
+    def bar(self: InOut[Self], box: Box, color: int) -> None:
+        """Fills the whole pixels of `box`, whose sides lie between pixels, with `color`: for the
+        many short lines of a ruler, as working out what a shape covers takes longer than this."""
+        clip = self.clip
+        left = max(whole_pixel(max(box.x, clip.x)), 0)
+        right = min(whole_pixel(min(box.x + box.width, clip.x + clip.width)), self.pixels.shape[1])
+        top = max(whole_pixel(max(box.y, clip.y)), 0)
+        bottom = whole_pixel(min(box.y + box.height, clip.y + clip.height))
+        parts = [u8(color >> 16), u8(color >> 8 & 0xFF), u8(color & 0xFF)]
+        for row in range(top, min(bottom, self.pixels.shape[0])):
+            for column in range(left, right):
+                for channel in range(3):
+                    self.pixels[row, column, channel] = parts[channel]
 
     def tick(self: InOut[Self], box: Box, color: int) -> None:
         """Draws a tick that fills most of `box`."""
@@ -219,9 +235,9 @@ def canvas(width: int, height: int) -> Canvas:
     return Canvas(pixels=pixels, font=load_latin(), clip=everything)
 
 
-def changed_rows(new: Array[u8, 3], old: Array[u8, 3]) -> tuple[int, int]:
-    """The first and the last row in which two pictures of one size differ, or a first past the last
-    when they are equal."""
+def changed_rows(new: Array[u8, 3], old: Array[u8, 3]) -> list[tuple[int, int]]:
+    """The bands of rows in which two pictures of one size differ, each its first row and the one
+    after its last, from the top. Two with fewer than `_NEAR` equal rows between them are one."""
     rows = new.shape[0]
     changed: Array[i32, 1] = Array.zeros(rows, dtype=i32)  # how many samples differ
     for row in prange(rows):
@@ -230,10 +246,12 @@ def changed_rows(new: Array[u8, 3], old: Array[u8, 3]) -> tuple[int, int]:
             for channel in range(3):
                 differ += i32(new[row, column, channel] != old[row, column, channel])
         changed[row] = differ
-    first = rows
-    last = -1
+    bands: list[tuple[int, int]] = []
     for row in range(rows):
-        if changed[row] != 0:
-            first = min(first, row)
-            last = row
-    return first, last
+        if changed[row] == 0:
+            continue
+        if len(bands) > 0 and row - bands[-1][1] < _NEAR:
+            bands[-1] = (bands[-1][0], row + 1)
+        else:
+            bands.append((row, row + 1))
+    return bands
