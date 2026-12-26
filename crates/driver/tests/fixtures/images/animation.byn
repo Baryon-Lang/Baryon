@@ -140,6 +140,8 @@ def refused(which: int) -> Raises[list[Image], ValueError]:
             return ripple_frames(image, seed=-1)
         case 15:
             return wave_frames(image, count=0)
+        case 16:
+            return burn_in(image, image, speed=1e-310)
         case _:
             return wave_frames(image, period=0.0)
 
@@ -150,7 +152,7 @@ def main() -> Raises[None, ValueError]:
     globes()
     water()
     modes()
-    for which in range(17):
+    for which in range(18):
         try:
             refused(which)
         except ValueError as error:

@@ -128,13 +128,14 @@ def burn_in(
         raise ValueError(f"speed must be > 0, not {speed}")
     check_radius(fade, "fade")
     check_radius(corona, "corona")
-    steps = ceil((f64(background.width) + fade) / speed)
-    if steps > f64(_MOST):
-        raise ValueError(f"there are at most {_MOST} pictures, not {steps}")
+    # How many times the flame moves until all is cold, which may be past any whole number.
+    moves = (f64(background.width) + fade) / speed
+    if moves > f64(_MOST):
+        raise ValueError(f"there are at most {_MOST} pictures, not {moves}")
     base = light_of(background)
     letters = light_of(writing)
     frames: list[Image] = [background.copy()]
-    for step in range(1, int(steps)):
+    for step in range(1, int(ceil(moves))):
         lit = _burning(base, letters, glow, f64(step) * speed, fade, corona)
         frames.append(image_of(lit, solid_mode(background)))
     frames.append(with_layer(background, writing))
