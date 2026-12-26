@@ -49,8 +49,8 @@ def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
 
 
 def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
-    """Cuts, turns or scales the whole picture, or changes how many bits its colours have, as the
-    last eight rows of the Edit menu say."""
+    """Cuts or turns the whole picture, or changes how many bits its colours have, as the rows of
+    the Edit menu from the eighth say, but for the two that `sizing.byn` asks about."""
     if deed == 0:
         match editor.selection():
             case Selection() as chosen:
@@ -63,11 +63,5 @@ def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
             Transpose.FLIP_TOP_BOTTOM,
         ]
         editor.transpose(turns[deed - 1])
-    elif deed == 7:
-        editor.convert("RGBA;16" if editor.mode == "RGBA" else "RGBA")
     else:
-        width, height = editor.size
-        if deed == 5:
-            editor.resize((max(width // 2, 1), max(height // 2, 1)))
-        elif 4 * width * height <= 100_000_000:
-            editor.resize((2 * width, 2 * height))
+        editor.convert("RGBA;16" if editor.mode == "RGBA" else "RGBA")

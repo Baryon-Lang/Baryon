@@ -1,0 +1,33 @@
+"""The numbers of the photo editor's questions about sizes, without a window."""
+
+from images import Image
+from images.editing import Editor
+from sizing import Ask, Sizing, canvas_box
+
+
+def main() -> Raises[None, ValueError]:
+    # The other side follows the one that changes, always from the size the picture has.
+    asked = Sizing(Ask.SCALE, 1200, 800, True, 4)
+    for width, height in [(600, 800), (600, 200), (1, 200), (1, 1), (65535, 1), (65535, 43690)]:
+        asked.take(width, height, (1200, 800))
+        print(width, height, "gives", asked.width, asked.height)
+    asked.take(1200, 43690, (1200, 800))
+    asked.keeps_shape = False
+    asked.take(1200, 5, (1200, 800))
+    print("free", asked.width, asked.height)
+
+    # A picture of one red pixel in white, on a canvas of another size, at each of nine places.
+    for size in [(5, 4), (1, 1)]:
+        for place in range(9):
+            image = Image.new("RGBA", (3, 2), "white")
+            image.putpixel((1, 0), (255, 0, 0, 255))
+            editor = Editor.from_image(image)
+            editor.crop(canvas_box((3, 2), size, place))
+            now = editor.picture().convert("RGBA").to_array(u8)
+            row = ""
+            for y in range(size[1]):
+                for x in range(size[0]):
+                    pixel = (now[y, x, 3], now[y, x, 1])
+                    row += "." if pixel[0] == 0 else "w" if pixel[1] == 255 else "r"
+                row += "|"
+            print(place, editor.size, row)
