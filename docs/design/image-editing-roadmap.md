@@ -144,6 +144,7 @@ not from a count of users: what most photographs need comes first.
 | 32 | 4.8.170 | Push, grow, shrink or swirl a part of a picture under the brush |
 | 33 | 4.8.174 | Empty edges cut off, also between things, and half clear pixels made clear or solid |
 | 34 | 4.8.10.6 to 4.8.10.8 | The filters of the menu Distorts: first those that move pixels, then relief, prints and tiles, then wind, cloth and paper |
+| 35 | 4.8.10.9, 4.8.10.10 | The filters of the menu Map: first those that show a picture through another, a sphere or a formula, then those that lay it in pieces |
 | 35 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a

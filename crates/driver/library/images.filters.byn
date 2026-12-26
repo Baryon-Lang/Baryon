@@ -78,6 +78,13 @@ from images_filters_hues import hue_chroma as hue_chroma
 from images_filters_hues import hue_saturation as hue_saturation
 from images_filters_hues import palette_map as palette_map
 from images_filters_hues import rotate_colors as rotate_colors
+from images_filters_map import Bump as Bump
+from images_filters_map import bump_map as bump_map
+from images_filters_map import displace as displace
+from images_filters_map import fractal_trace as fractal_trace
+from images_filters_map import illusion as illusion
+from images_filters_map import little_planet as little_planet
+from images_filters_map import panorama_view as panorama_view
 from images_filters_mosaic import Tiling as Tiling
 from images_filters_mosaic import mosaic as mosaic
 from images_filters_noise import deinterlace as deinterlace

@@ -1,0 +1,233 @@
+"""The filters of `images.filters` that show a picture through a second one, a sphere or a formula
+(roadmap 4.8.10.9), held against numbers worked out here in another way."""
+
+from images import Image
+from images.filters import (
+    Border, Bump, bump_map, displace, emboss, fractal_trace, illusion, little_planet,
+    panorama_view,
+)
+from math import atan, atan2, cos, hypot, inf, nan, pi, sin, sqrt
+
+_WIDE: Final = 240
+_HIGH: Final = 120
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def encoded(light: f64) -> f64:
+    """The sRGB number of a `light` from 0 to 1."""
+    return 12.92 * light if light <= 0.0031308 else 1.055 * light ** (1.0 / 2.4) - 0.055
+
+
+def ground() -> Raises[Image, ValueError]:
+    """The picture whose red light says in which column a pixel was and whose green in which row."""
+    samples: Array[f32, 3] = Array.zeros((_HIGH, _WIDE, 3), f32)
+    for row in range(_HIGH):
+        for column in range(_WIDE):
+            samples[row, column, 0] = f32(encoded((f64(column) + 0.5) / 240.0))
+            samples[row, column, 1] = f32(encoded((f64(row) + 0.5) / 240.0))
+    return Image.fromarray(samples)
+
+
+def off(image: Image, way: Callable[[f64, f64], tuple[f64, f64]]) -> Raises[str, ValueError]:
+    """The most by which a pixel of `image` misses the place that `way` names for it, both counted
+    from the upper left corner, in hundredths of a pixel. Places within two pixels of the edge do
+    not count."""
+    pixels = image.to_array(f32)
+    most, count = 0.0, 0
+    for row in range(_HIGH):
+        for column in range(_WIDE):
+            goal = way(f64(column) + 0.5, f64(row) + 0.5)
+            if not (abs(goal[0] - 120.0) < 118.0 and abs(goal[1] - 60.0) < 58.0):
+                continue
+            red, green = f64(pixels[row, column, 0]), f64(pixels[row, column, 1])
+            most = max(most, abs(240.0 * linear(red) - goal[0]))
+            most = max(most, abs(240.0 * linear(green) - goal[1]))
+            count += 1
+    return f"{100.0 * most:.0f} of {count}"
+
+
+def same(first: Image, second: Image) -> bool:
+    """Whether two pictures are equal but for a step in 1000."""
+    if first.size != second.size or first.mode != second.mode:
+        return False
+    return abs(first.to_array(f32) - second.to_array(f32)).max() < f32(0.001)
+
+
+def hills(bend: int = 0, right: int = 0) -> Raises[Image, ValueError]:
+    """A grey landscape that repeats, its heights bent as `Bump` does, moved to the right."""
+    samples: Array[f32, 2] = Array.zeros((60, 80), f32)
+    for row in range(60):
+        for column in range(80):
+            place = f64((column - right) % 80)
+            high = 0.5 + 0.3 * sin(pi * f64(row) / 15.0) + 0.2 * cos(pi * place / 20.0)
+            if bend == 1:
+                high = sqrt(max(1.0 - (1.0 - high) ** 2, 0.0))
+            elif bend == 2:
+                high = 0.5 - 0.5 * cos(pi * high)
+            samples[row, column] = f32(high)
+    return Image.fromarray(samples)
+
+
+def relief() -> Raises[None, ValueError]:
+    """`bump_map` against `emboss`, and its settings against landscapes made for them."""
+    land, plain = hills(), Image.fromarray(hills().to_array(f32) * f32(0.0) + f32(0.6))
+    own = bump_map(land, land, 30.0, 40.0, 6.0)
+    print("relief", same(own, emboss(land, 30.0, 40.0, 6.0, keep_colors=True)), end=" ")
+    print(same(bump_map(plain, land, water=1.0), plain), end=" ")
+    print(same(bump_map(plain, land, ambient=1.0), plain), end=" ")
+    print(same(bump_map(plain, land, invert=True), bump_map(plain, land, depth=-3.0)))
+    tiled = bump_map(plain, land, tiled=True)
+    print("bent", same(bump_map(plain, land, bump=Bump.SPHERICAL), bump_map(plain, hills(1))),
+          same(bump_map(plain, land, bump=Bump.SINUSOIDAL), bump_map(plain, hills(2))),
+          same(bump_map(plain, land, offset=(17, 0), tiled=True),
+               bump_map(plain, hills(0, 17), tiled=True)),
+          same(tiled, bump_map(plain, land)))
+    wide = Image.new("L;F", (160, 60))
+    wide.paste(plain, (0, 0))
+    wide.paste(plain, (80, 0))
+    twice = bump_map(wide, land, tiled=True)
+    print("tiled", same(twice.crop((0, 0, 80, 60)), tiled), end=" ")
+    print(same(twice.crop((80, 0, 160, 60)), tiled))
+    level = Image.new("L;F", (80, 60), "white")
+    dim = bump_map(level, level, keep_light=False).to_array(f32)
+    print("dim", f"{linear(f64(dim[30, 30, 0])):.4f}")
+
+
+def pulled(place: Image) -> Raises[None, ValueError]:
+    """`displace` by maps of one value, which move all of the picture alike."""
+    for value in [210, 160, 110, 60]:
+        away = 30.0 * (f64(value) - 127.5) / 127.5
+        map = Image.new("L", (_WIDE, _HIGH), value)
+        print(value, f"{away:.2f}", off(displace(place, map, None, (30.0, 0.0)),
+                                        lambda x, y: (x + away, y)), end="  ")
+    print()
+    white, grey = Image.new("L", (_WIDE, _HIGH), "white"), Image.new("L;F", (_WIDE, _HIGH), "white")
+    print("down", off(displace(place, white, white, (0.0, 7.5)), lambda x, y: (x, y + 7.5)))
+    print("polar", off(displace(place, white, grey, (10.0, 90.0), True), lambda x, y: (
+        120.0 + (y - 60.0) * (1.0 + 10.0 / hypot(x - 120.0, y - 60.0)),
+        60.0 - (x - 120.0) * (1.0 + 10.0 / hypot(x - 120.0, y - 60.0)))))
+    clear = Image.new("RGBA", (_WIDE, _HIGH), (255, 255, 255, 0))
+    print("clear", same(displace(place, clear), place))
+
+
+def spheres(place: Image) -> Raises[None, ValueError]:
+    """The planet and the camera, by angles instead of vectors."""
+    print("planet", off(little_planet(place), lambda x, y: (
+        120.0 + 120.0 / pi * atan2(x - 120.0, 60.0 - y),
+        120.0 - 120.0 / pi * 2.0 * atan(hypot(x - 120.0, y - 60.0) / 30.0))))
+    print("turned", off(little_planet(place, 90.0, spin=90.0), lambda x, y: (
+        (180.0 + 120.0 / pi * atan2(y - 60.0, x - 120.0)) % 240.0,
+        120.0 - 120.0 / pi * 2.0 * atan(hypot(x - 120.0, y - 60.0) / 30.0))))
+    print("tunnel", off(little_planet(place, tilt=180.0, zoom=2.0), lambda x, y: (
+        120.0 + 120.0 / pi * atan2(x - 120.0, y - 60.0),
+        120.0 / pi * 2.0 * atan(hypot(x - 120.0, y - 60.0) / 60.0))))
+    print("camera", off(panorama_view(place), lambda x, y: (
+        120.0 + 120.0 / pi * atan((x - 120.0) / 120.0),
+        60.0 + 120.0 / pi * atan((y - 60.0) / hypot(120.0, x - 120.0)))))
+    # Straight up: the zenith is in the middle.
+    print("up", off(panorama_view(place, tilt=90.0, view=120.0), lambda x, y: (
+        120.0 + 120.0 / pi * atan2(x - 120.0, y - 60.0),
+        120.0 / pi * atan(hypot(x - 120.0, y - 60.0) * sqrt(3.0) / 120.0))))
+
+
+def formulas(place: Image) -> Raises[None, ValueError]:
+    """`fractal_trace` with its steps written out, and `illusion` at one pixel."""
+    print("fractal", same(fractal_trace(place, depth=0), place), end=" ")
+    area = (-0.6, -0.6, 0.6, 0.6)
+    print(off(fractal_trace(place, area, 1), lambda x, y: (
+        x + 200.0 * ((x / 200.0 - 0.6) ** 2 - (y / 100.0 - 0.6) ** 2),
+        y + 200.0 * (x / 200.0 - 0.6) * (y / 100.0 - 0.6))), end=" ")
+    print(off(fractal_trace(place, area, 1, (0.1, -0.2)), lambda x, y: (
+        200.0 * ((x / 200.0 - 0.6) ** 2 - (y / 100.0 - 0.6) ** 2 + 0.7),
+        100.0 * (2.0 * (x / 200.0 - 0.6) * (y / 100.0 - 0.6) + 0.4))), end=" ")
+    print(same(fractal_trace(place, area, 5, bailout=0.0), place))
+    ring = 0.25 * hypot(240.0, 120.0)
+    pixels = illusion(place, 4).to_array(f32)
+    red, green = linear(f64(pixels[60, 200, 0])), linear(f64(pixels[60, 200, 1]))
+    print("illusion", f"{240.0 * red - (200.5 - 0.5 * ring):.2f}", end=" ")
+    print(f"{240.0 * green - 60.5:.2f}", end=" ")
+    pixels = illusion(place, 4, True).to_array(f32)
+    red, green = linear(f64(pixels[60, 200, 0])), linear(f64(pixels[60, 200, 1]))
+    print(f"{240.0 * red - 0.5 * (200.5 + 119.5):.2f}",
+          f"{240.0 * green - 0.5 * (60.5 + 60.0 + 80.5 - ring):.2f}", end=" ")
+    flat = Image.new("RGB", (50, 30), "teal")
+    print(same(illusion(flat), flat))
+
+
+def every(image: Image) -> Raises[list[Image], ValueError]:
+    """`image` after each filter."""
+    return [
+        bump_map(image, image), displace(image, image, image, (3.0, 3.0)), little_planet(image),
+        panorama_view(image), fractal_trace(image), illusion(image),
+    ]
+
+
+def refused(which: int, image: Image) -> None:
+    """Prints what a setting that cannot be says."""
+    try:
+        match which:
+            case 0:
+                bump_map(image, image, nan)
+            case 1:
+                bump_map(image, image, elevation=0.0)
+            case 2:
+                bump_map(image, image, water=2.0)
+            case 3:
+                bump_map(image, image, ambient=-1.0)
+            case 4:
+                displace(image, Image.new("L", (3, 3)))
+            case 5:
+                displace(image, image, amounts=(inf, 0.0))
+            case 6:
+                little_planet(image, zoom=0.0)
+            case 7:
+                little_planet(image, nan)
+            case 8:
+                panorama_view(image, view=180.0)
+            case 9:
+                fractal_trace(image, (0.0, 0.0, 0.0, 1.0))
+            case 10:
+                fractal_trace(image, depth=-1)
+            case 11:
+                fractal_trace(image, julia=(nan, 0.0))
+            case 12:
+                fractal_trace(image, bailout=-1.0)
+            case _:
+                illusion(image, 0)
+        print("taken")
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, ValueError]:
+    place = ground()
+    relief()
+    print("pulled, in hundredths of a pixel")
+    pulled(place)
+    print("spheres")
+    spheres(place)
+    print("formulas")
+    formulas(place)
+    print("in every mode")
+    photo = Image.new("RGB;F", (30, 20), "orange")
+    photo.line([(0, 0), (29, 19)], "navy", width=5)
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGB;16", "RGBA;F"]:
+        made, near = every(photo.convert(mode)), every(photo.convert(mode).convert("RGBA;F"))
+        most: f32 = 0.0
+        for k in range(len(made)):
+            there = near[k].convert(made[k].mode).convert("RGBA;F").to_array(f32)
+            most = max(most, abs(made[k].convert("RGBA;F").to_array(f32) - there).max())
+        print(mode, all([picture.mode == mode for picture in made]), most < f32(0.03))
+    for size in [(0, 4), (4, 0), (1, 1), (1, 7)]:
+        print(all([made.size == size for made in every(Image.new("RGB", size, "red"))]), end=" ")
+    print(little_planet(photo, 1e300, 1e300, 1e300, 1e-300).size, end=" ")
+    print(displace(photo, photo, photo, (1e300, 1e300), True).size, end=" ")
+    print(fractal_trace(photo, (-1e300, -1.0, 1e-300, 1.0), 1000, bailout=1e300).size, end=" ")
+    print(bump_map(photo, photo, depth=1e300, offset=(1000000000, 5), tiled=True).size)
+    print("refused")
+    for which in range(14):
+        refused(which, photo)

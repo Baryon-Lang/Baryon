@@ -185,12 +185,15 @@ Exchange.
 | Distorts > Mosaic, Video Degradation | `mosaic` ≠, `video_degradation` ≠ |
 | Distorts > Wind, Value Propagate | `wind` ≠, `value_propagate` ≠ |
 | Distorts > Blinds, Curve Bend, Page Curl | `blinds` ≠, `curve_bend` ≠, `page_curl` ≠ |
+| Map > Bump Map, Displace | `bump_map` ≠, `displace` |
+| Map > Little Planet, Panorama Projection | [`little_planet`, `panorama_view`](../reference/image-mapping.md) ≠ |
+| Map > Fractal Trace, Illusion | `fractal_trace` ≠, `illusion` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
 Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The
-menus Light and Shadow, Map, Artistic, Decor, Combine, Web and Animation are planned.
+rest of Map and the menus Light and Shadow, Artistic, Decor, Combine, Web and Animation are planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours, so

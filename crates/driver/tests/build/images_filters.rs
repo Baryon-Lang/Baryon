@@ -700,6 +700,75 @@ unknown color specifier: 'reddish'
 see_through is 0 to 1, not -0.1
 ";
 
+/// Pictures seen through a map, a sphere or a formula show at each place what their rules say, in
+/// every mode.
+#[test]
+fn mapped_pictures_keep_to_their_rules() -> io::Result<()> {
+    let found = printed(
+        "images-mapped",
+        include_str!("../fixtures/images/mapped.byn"),
+        &[],
+    )?;
+    assert_eq!(found, MAPPED);
+    Ok(())
+}
+
+/// What `mapped.byn` prints.
+const MAPPED: &str = "\
+relief True True True True
+bent True True True False
+tiled True True
+dim 0.7071
+pulled, in hundredths of a pixel
+210 19.41 0 of 25404  160 7.65 0 of 26680  110 -4.12 0 of 27144  60 -15.88 0 of 25752  
+down 0 of 25960
+polar 57 of 11872
+clear True
+spheres
+planet 7 of 28610
+turned 7 of 28610
+tunnel 3 of 28610
+camera 0 of 28800
+up 3 of 28570
+formulas
+fractal True 0 of 21504 0 of 26854 True
+illusion -0.00 -0.00 0.00 0.00 True
+in every mode
+L True True
+LA True True
+RGB True True
+RGBA True True
+I;16 True True
+RGB;16 True True
+RGBA;F True True
+True True True True (30, 20) (30, 20) (30, 20) (30, 20)
+refused
+a setting must be finite
+elevation is above 0 to 90, not 0.0
+water is 0 to 1, not 2.0
+ambient is 0 to 1, not -1.0
+images do not match
+a setting must be finite
+zoom must be > 0, not 0.0
+a setting must be finite
+view is above 0 to below 180, not 180.0
+area must have a width and a height
+depth is 0 to 1000, not -1
+a setting must be finite
+bailout must be >= 0, not -1.0
+copies is 1 to 1000, not 0
+";
+
+/// The program of the page on mapping prints what the page says.
+#[test]
+fn the_page_on_mapping_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-mapping",
+        include_str!("../../../../docs/reference/image-mapping.md"),
+        1,
+    )
+}
+
 /// The programs of the page on bending print what the page says.
 #[test]
 fn the_page_on_bending_prints_what_it_says() -> io::Result<()> {

@@ -1,0 +1,59 @@
+"""Internal file of the image library (roadmap 4.8.10.9): how light falls on a landscape, for
+`emboss` and `bump_map`. A program cannot import this file.
+
+How light a place is, is the cosine of the angle between the light and the way it faces (Lambert,
+*Photometria*, 1760), and 0 when it faces away. How it slopes is Sobel's mean of the nine places
+around.
+"""
+
+from images_checks import check_finite
+from images_tones import luminance
+from math import cos, hypot, radians, sin
+
+
+def check_sun(azimuth: f64, elevation: f64) -> Raises[None, ValueError]:
+    """Refuses a light that comes from nowhere, or from below."""
+    check_finite(azimuth)
+    if not (elevation > 0.0 and elevation <= 90.0):
+        raise ValueError(f"elevation is above 0 to 90, not {elevation}")
+
+
+def heights_of(numbers: Array[f32, 3]) -> Array[f32, 2]:
+    """How high each pixel lies, 0 for black or clear and 1 for white, from sRGB numbers."""
+    rows, columns, channels = numbers.shape
+    heights = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            alpha = f64(numbers[row, column, 3]) if channels == 4 else 1.0
+            red, green = f64(numbers[row, column, 0]), f64(numbers[row, column, 1])
+            high = luminance(red, green, f64(numbers[row, column, 2]))
+            heights[row, column] = f32(alpha * high)
+    return heights
+
+
+def shades_of(
+    heights: Array[f32, 2], azimuth: f64, elevation: f64, depth: f64, tiled: bool
+) -> Array[f32, 2]:
+    """How light each place of a landscape is, 1 for one that faces the light. A height of 1 is
+    `depth` pixels. Past the edges it goes on level, or `tiled` with the other side."""
+    rows, columns = heights.shape
+    shades = Array.zeros((rows, columns), f32)
+    flat = sin(radians(elevation))
+    right = cos(radians(azimuth)) * cos(radians(elevation))
+    up = sin(radians(azimuth)) * cos(radians(elevation))
+    for row in prange(rows):
+        above = (row - 1) % rows if tiled else max(row - 1, 0)
+        below = (row + 1) % rows if tiled else min(row + 1, rows - 1)
+        for column in range(columns):
+            left = column - 1 if column > 0 else columns - 1 if tiled else 0
+            beside = column + 1 if column + 1 < columns else 0 if tiled else column
+            corner, other = f64(heights[above, left]), f64(heights[below, beside])
+            low, high = f64(heights[below, left]), f64(heights[above, beside])
+            across = high + other - corner - low
+            across += 2.0 * (f64(heights[row, beside]) - f64(heights[row, left]))
+            down = low + other - corner - high
+            down += 2.0 * (f64(heights[below, column]) - f64(heights[above, column]))
+            across, down = 0.125 * depth * across, 0.125 * depth * down
+            facing = max(flat - across * right + down * up, 0.0)
+            shades[row, column] = f32(facing / hypot(1.0, hypot(across, down)))
+    return shades

@@ -1,0 +1,375 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.9): the filters of GIMP's Map menu that show a
+picture through a second one, a sphere or a formula. A program imports the functions from
+`images.filters`.
+
+What each is for and which settings it has is in GIMP's manual. The formulas are published, geometry
+or our own, and stand with each function, so the numbers differ from GIMP's.
+"""
+
+from images import Image
+from images_blur import Border
+from images_checks import check_center, check_count, check_finite, check_same_size, check_share
+from images_distort import moved
+from images_light import image_of, light_of, numbers_of
+from images_relief import check_sun, heights_of, shades_of
+from images_solid import solid_mode
+from math import atan2, cos, floor, hypot, isfinite, pi, radians, sin, sqrt, tan
+
+
+class Bump(Enum):
+    """How the light of a map becomes a height in `bump_map`: evenly, as on a ball, where most of
+    the rise comes at the dark end, or in a wave that is level at both ends."""
+
+    LINEAR = 0
+    SPHERICAL = 1
+    SINUSOIDAL = 2
+
+
+class _Maps(Struct):
+    """What `displace` moves a picture by."""
+
+    across: Array[f32, 2]  # how far to the right, -1 to 1 of the amount, or no numbers
+    down: Array[f32, 2]
+    right: f64  # the amounts, in pixels, or for `polar` the second in radians
+    low: f64
+    polar: bool
+    center: tuple[f64, f64]  # in pixels
+
+
+class _Globe(Struct):
+    """How `little_planet` and `panorama_view` look at a sphere on which a picture lies."""
+
+    wide: f64  # the size of the picture in pixels
+    high: f64
+    scale: f64  # how many pixels one radius of the sphere is in the middle
+    flat: bool  # whether as a camera, and not as a little planet
+    turns: list[f64]  # the cosine and the sine of the spin and of the tilt, and the pan in turns
+
+
+def bump_map(
+    image: Image,
+    heights: Image,
+    azimuth: f64 = 135.0,
+    elevation: f64 = 45.0,
+    depth: f64 = 3.0,
+    bump: Bump = Bump.LINEAR,
+    offset: tuple[int, int] = (0, 0),
+    water: f64 = 0.0,
+    ambient: f64 = 0.0,
+    keep_light: bool = True,
+    invert: bool = False,
+    tiled: bool = False,
+) -> Raises[Image, ValueError]:
+    """The picture with the relief of a second one, `heights`, as if pressed into it: cloth, leather
+    or letters. White is `depth` pixels higher than black, or with `invert` deeper. The light comes
+    from `azimuth` degrees against the clock, 135 being the upper left, and stands `elevation`
+    degrees above the picture. `emboss` takes the picture itself for the heights.
+
+    The map lies `offset` columns to the right and rows down. Past its edges it goes on level, or
+    `tiled` begins again, so that the result can be laid beside itself. What lies lower than
+    `water`, a share of the way from black to white, is level. `ambient`, 0 to 1, is the light that
+    falls everywhere, which makes the relief fainter. With `keep_light` a flat place stays as light
+    as it was; without, it gets darker the lower the light stands.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        bump_map(Image.open("face.png"), Image.open("canvas.png"), tiled=True).save("painted.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `azimuth` or `depth` is not finite, `elevation` is not above 0 and at most 90,
+    or `water` or `ambient` is outside 0 to 1.
+    """
+    check_sun(azimuth, elevation)
+    check_finite(depth)
+    check_share("water", water)
+    check_share("ambient", ambient)
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    if rows == 0 or columns == 0 or heights.width == 0 or heights.height == 0:
+        return image_of(light, solid_mode(image))
+    map = heights_of(numbers_of(heights))
+    high, wide = map.shape
+    lying = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        i = row - offset[1]
+        i = i % high if tiled else min(max(i, 0), high - 1)
+        for column in range(columns):
+            j = column - offset[0]
+            j = j % wide if tiled else min(max(j, 0), wide - 1)
+            value = min(max(max(f64(map[i, j]), water), 0.0), 1.0)
+            if bump == Bump.SPHERICAL:
+                value = sqrt(1.0 - (1.0 - value) * (1.0 - value))
+            elif bump == Bump.SINUSOIDAL:
+                value = 0.5 - 0.5 * cos(pi * value)
+            lying[row, column] = f32(value)
+    shades = shades_of(lying, azimuth, elevation, -depth if invert else depth, tiled)
+    flat = sin(radians(elevation)) if keep_light else 1.0
+    for row in prange(rows):
+        for column in range(columns):
+            shade = ambient + (1.0 - ambient) * f64(shades[row, column]) / flat
+            for channel in range(3):
+                light[row, column, channel] = f32(shade * f64(light[row, column, channel]))
+    return image_of(light, solid_mode(image))
+
+
+def displace(
+    image: Image,
+    across: Image,
+    down: Image | None = None,
+    amounts: tuple[f64, f64] = (20.0, 20.0),
+    polar: bool = False,
+    center: tuple[f64, f64] = (0.5, 0.5),
+    border: Border = Border.CLAMP,
+) -> Raises[Image, ValueError]:
+    """The picture pulled about by the light of one or two others, to lay a text on a creased cloth
+    or behind a pane of ribbed glass. Where `across` is white, the picture moves the first of
+    `amounts` pixels to the left, where it is black, as far to the right, and in the middle between
+    not at all: the sRGB number 0.5 of 1. `down` moves it up and down in the same way.
+
+    With `polar` the first map moves it towards `center`, a share of the width and of the height, or
+    away from it, by up to so many pixels, and the second turns it round that, with the clock where
+    it is white, by up to so many degrees.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        folds = Image.open("folds.png")
+        displace(Image.open("logo.png"), folds, folds, (12.0, 12.0)).save("on_cloth.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a map has another size than the picture, an amount is not finite, or `center`
+    is more than 1e9 away.
+    """
+    check_same_size(image.size, across.size)
+    if down is not None:
+        check_same_size(image.size, down.size)
+    check_finite(amounts[0])
+    check_finite(amounts[1])
+    check_center(center)
+    if image.width == 0 or image.height == 0:
+        return image.convert(solid_mode(image))
+    second = _pulls(down) if down is not None else Array.zeros((0, 0), f32)
+    turn = radians(amounts[1]) if polar else amounts[1]
+    middle = (center[0] * f64(image.width), center[1] * f64(image.height))
+    maps = _Maps(_pulls(across), second, amounts[0], turn, polar, middle)
+    return moved(image, border, maps, _displaced)
+
+
+def _pulls(map: Image) -> Raises[Array[f32, 2], ValueError]:
+    """How far each pixel of a `map` pulls, from -1 for black to 1 for white. Clear ones do not."""
+    numbers = numbers_of(map)
+    pulls = heights_of(numbers)
+    has_alpha = numbers.shape[2] == 4
+    for row in prange(pulls.shape[0]):
+        for column in range(numbers.shape[1]):
+            alpha = numbers[row, column, 3] if has_alpha else f32(1.0)
+            pulls[row, column] = f32(2.0) * pulls[row, column] - alpha
+    return pulls
+
+
+def _displaced(x: f64, y: f64, maps: _Maps) -> tuple[f64, f64]:
+    """Where `displace` takes a pixel from."""
+    row = min(max(int(y), 0), maps.across.shape[0] - 1)
+    column = min(max(int(x), 0), maps.across.shape[1] - 1)
+    first = maps.right * f64(maps.across[row, column])
+    second = maps.low * f64(maps.down[row, column]) if maps.down.shape[0] > 0 else 0.0
+    if not maps.polar:
+        return (x + first, y + second)
+    right, low = x - maps.center[0], y - maps.center[1]
+    far, angle = max(hypot(right, low) + first, 0.0), atan2(low, right) - second
+    return (maps.center[0] + far * cos(angle), maps.center[1] + far * sin(angle))
+
+
+def little_planet(
+    image: Image, pan: f64 = 0.0, tilt: f64 = 0.0, spin: f64 = 0.0, zoom: f64 = 1.0
+) -> Raises[Image, ValueError]:
+    """A panorama as a little planet that floats in the sky. The picture goes once round, 360
+    degrees wide and 180 high, as a phone or a 360 degree camera makes it. The ground comes into the
+    middle, and the horizon is a circle as wide as half the shorter side, times `zoom`. `pan` turns
+    the planet by degrees, `tilt` rolls it towards the horizon, with 180 to a tunnel that looks up
+    at the sky, and `spin` turns the finished picture with the clock.
+
+    It is the stereographic projection, in which small things keep their shape (Snyder, *Map
+    Projections: A Working Manual*, 1987, chapter 21).
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        little_planet(Image.open("square360.png"), tilt=20.0).save("planet.png")
+    ```
+
+    # Errors
+
+    `ValueError` when an angle is not finite, or `zoom` is not above 0 and finite.
+    """
+    scale = zoom * f64(min(image.width, image.height)) / 8.0
+    return _seen_from_inside(image, pan, tilt - 90.0, spin, zoom, scale, False)
+
+
+def panorama_view(
+    image: Image, pan: f64 = 0.0, tilt: f64 = 0.0, spin: f64 = 0.0, view: f64 = 90.0
+) -> Raises[Image, ValueError]:
+    """What a camera sees that stands in the middle of a panorama, which goes once round, 360
+    degrees wide and 180 high. It looks at the middle of the picture, `pan` degrees further right
+    and `tilt` degrees further up, and `spin` turns what it sees with the clock. It sees `view`
+    degrees from side to side: 90 as with a wide lens, 30 as with a long one. Straight lines are
+    straight.
+
+    It is the gnomonic projection (Snyder, *Map Projections: A Working Manual*, 1987, chapter 22).
+    The new picture has the size of the old one, which is wide for a camera: crop it.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        panorama_view(Image.open("square360.png"), 120.0, 10.0).save("church.png")
+    ```
+
+    # Errors
+
+    `ValueError` when an angle is not finite, or `view` is not above 0 and below 180.
+    """
+    if not (view > 0.0 and view < 180.0):
+        raise ValueError(f"view is above 0 to below 180, not {view}")
+    scale = 0.5 * f64(image.width) / tan(0.5 * radians(view))
+    return _seen_from_inside(image, pan, tilt, spin, 1.0, scale, True)
+
+
+def _seen_from_inside(
+    image: Image, pan: f64, tilt: f64, spin: f64, zoom: f64, scale: f64, flat: bool
+) -> Raises[Image, ValueError]:
+    """`little_planet` or, `flat`, `panorama_view`, with `scale` pixels for a radius."""
+    for angle in [pan, tilt, spin, zoom]:
+        check_finite(angle)
+    if zoom <= 0.0:
+        raise ValueError(f"zoom must be > 0, not {zoom}")
+    turns = [
+        cos(radians(spin)), sin(radians(spin)), cos(radians(tilt)), sin(radians(tilt)),
+        pan / 360.0 % 1.0,
+    ]
+    globe = _Globe(f64(image.width), f64(image.height), scale, flat, turns)
+    return moved(image, Border.LOOP, globe, _on_globe)
+
+
+def _on_globe(x: f64, y: f64, globe: _Globe) -> tuple[f64, f64]:
+    """Where `little_planet` and `panorama_view` take a pixel from."""
+    across, along = (x - 0.5 * globe.wide) / globe.scale, (y - 0.5 * globe.high) / globe.scale
+    right = across * globe.turns[0] + along * globe.turns[1]
+    down = along * globe.turns[0] - across * globe.turns[1]
+    ahead = 1.0
+    if not globe.flat:
+        # The way through the plane, seen from the far end of the sphere, to its near side.
+        ahead = 1.0 - 0.25 * (right * right + down * down)
+    low = down * globe.turns[2] - ahead * globe.turns[3]
+    level = ahead * globe.turns[2] + down * globe.turns[3]
+    turned = atan2(right, level) / (2.0 * pi) + 0.5 + globe.turns[4]
+    fall = atan2(low, hypot(right, level)) / pi + 0.5
+    return (turned % 1.0 * globe.wide, fall * globe.high)
+
+
+def fractal_trace(
+    image: Image,
+    area: tuple[f64, f64, f64, f64] = (-1.0, -1.0, 0.5, 1.0),
+    depth: int = 3,
+    julia: tuple[f64, f64] | None = None,
+    bailout: f64 = 100.0,
+    border: Border = Border.LOOP,
+) -> Raises[Image, ValueError]:
+    """The picture seen through the Mandelbrot set. Each place is a complex number c in the `area`,
+    whose left, upper, right and lower edge it names. From z = c on, z becomes z² + c `depth` times,
+    or until it is further than `bailout` from 0, and the pixel shows what the picture has at z.
+    With `julia` c is that number everywhere, which gives a Julia set.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        fractal_trace(Image.open("face.png"), depth=5, julia=(-0.7, 0.27)).save("dream.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a number is not finite, `area` has no width or no height, `depth` is not from
+    0 to 1000, or `bailout` is below 0.
+    """
+    for edge in [area[0], area[1], area[2], area[3], bailout]:
+        check_finite(edge)
+    wide, high = area[2] - area[0], area[3] - area[1]
+    if wide == 0.0 or high == 0.0 or not isfinite(wide) or not isfinite(high):
+        raise ValueError("area must have a width and a height")
+    check_count("depth", depth, 0, 1000)
+    if bailout < 0.0:
+        raise ValueError(f"bailout must be >= 0, not {bailout}")
+    seed = (0.0, 0.0)
+    if julia is not None:
+        seed = julia
+        check_finite(seed[0])
+        check_finite(seed[1])
+    scales = (wide / f64(max(image.width, 1)), high / f64(max(image.height, 1)))
+    settings = (area[0], area[1], scales, seed, julia is not None, depth, bailout * bailout)
+    return moved(image, border, settings, _traced)
+
+
+def _traced(
+    x: f64, y: f64,
+    settings: tuple[f64, f64, tuple[f64, f64], tuple[f64, f64], bool, int, f64],
+) -> tuple[f64, f64]:
+    """Where `fractal_trace` takes a pixel from."""
+    left, top, scales, seed, is_julia, depth, limit = settings
+    real, imaginary = left + x * scales[0], top + y * scales[1]
+    add_real = seed[0] if is_julia else real
+    add_imaginary = seed[1] if is_julia else imaginary
+    for _ in range(depth):
+        if real * real + imaginary * imaginary > limit:
+            break
+        next = real * real - imaginary * imaginary + add_real
+        imaginary = 2.0 * real * imaginary + add_imaginary
+        real = next
+    return ((real - left) / scales[0], (imaginary - top) / scales[1])
+
+
+def illusion(image: Image, copies: int = 8, inward: bool = False) -> Raises[Image, ValueError]:
+    """The picture with faint `copies` of its middle in a ring around it, as in a cut glass. Half of
+    each pixel is the picture and half the copy whose direction from the middle is nearest. The
+    copies stand upright, a quarter of the way from the middle to a corner, or `inward` turned so
+    that each looks at the middle.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        illusion(Image.open("face.png"), 6).save("dizzy.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `copies` is not from 1 to 1000.
+    """
+    check_count("copies", copies, 1, 1000)
+    wide, high = f64(image.width), f64(image.height)
+    ring = 0.25 * hypot(wide, high)
+    around = moved(image, Border.CLAMP, (wide, high, ring, f64(copies), inward), _in_ring)
+    light, other = light_of(image), light_of(around)
+    channels = light.shape[2]
+    for row in prange(light.shape[0]):
+        for column in range(other.shape[1]):
+            solid, faint = 1.0, 1.0
+            if channels == 4:
+                solid, faint = f64(light[row, column, 3]), f64(other[row, column, 3])
+            whole = solid + faint
+            for channel in range(3):
+                color = solid * f64(light[row, column, channel])
+                color += faint * f64(other[row, column, channel])
+                light[row, column, channel] = f32(color / whole if whole > 0.0 else 0.0)
+            if channels == 4:
+                light[row, column, 3] = f32(0.5 * whole)
+    return image_of(light, solid_mode(image))
+
+
+def _in_ring(x: f64, y: f64, settings: tuple[f64, f64, f64, f64, bool]) -> tuple[f64, f64]:
+    """Where `illusion` takes its copies from."""
+    wide, high, ring, copies, inward = settings
+    across, down = x - 0.5 * wide, y - 0.5 * high
+    way = 2.0 * pi / copies * f64(floor(atan2(down, across) / (2.0 * pi) * copies + 0.5))
+    if not inward:
+        return (x - ring * cos(way), y - ring * sin(way))
+    outward = across * cos(way) + down * sin(way) - ring
+    beside = down * cos(way) - across * sin(way)
+    # The foot of each copy points outward.
+    return (0.5 * wide - beside, 0.5 * high + outward)
