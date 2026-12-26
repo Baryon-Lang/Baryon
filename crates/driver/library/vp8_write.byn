@@ -1,0 +1,303 @@
+"""Internal file of the image library (roadmap 4.8.112): writes the picture of a lossy WebP file, a
+key frame of VP8, as RFC 6386 lays it out. A program cannot import this file.
+
+`vp8_choose` decides how each square of 16 by 16 pixels is predicted and what is stored of it, with
+the prices of `vp8_prices`, and `vp8_flags` writes it. A square needs those above, to the left, and
+above to the right, so all with the same `column + 2 * row` are worked out at the same time.
+"""
+
+from itertools import pairwise
+
+from vp8_choose import Around, Choice, Weights, choose
+from vp8_codes import SMALL, bands_of_places
+from vp8_flags import (
+    Coder, Notes, coder, finished, note_block, put_color_mode, put_flag, put_light_mode, put_notes,
+    put_number, put_signed, put_small_mode,
+)
+from vp8_prices import bits_of, prices_of
+from vp8_read import Planes, empty_plane
+from vp8_tables import change_odds, mode_odds, number_odds, steps_of
+
+_FIRST_MOST: Final = 524287  # the most bytes of the part with the modes
+_SAMPLED: Final = 3000000  # about how many pixels tell the probabilities of a larger picture
+
+
+class _Squares(Struct):
+    """What is stored of all squares, a row for each."""
+
+    levels: Array[i16, 2]  # the coefficients, as in a `Choice`
+    modes: Array[i8, 2]  # of the 16 blocks, the whole square and its colours
+    across: int
+    down: int
+
+
+def level_of(quality: int) -> int:
+    """The level of the steps for a `quality` of 1 to 100. With it a file is on average as large as
+    one of the same quality from Pillow, measured with 25 pictures."""
+    known = [(1, 91), (10, 68), (30, 49), (50, 35), (75, 23), (90, 8), (100, 0)]
+    level = 0
+    for (low, first), (high, last) in pairwise(known):
+        if low <= quality <= high:
+            level = first - ((first - last) * (quality - low) + (high - low) // 2) // (high - low)
+    return level
+
+
+def lossy_chunk(source: Planes, level: int) -> Array[u8, 1]:
+    """What a `VP8 ` chunk holds for the picture `source`, whose planes are filled up to whole
+    squares. The steps have the `level`, 0 to 127."""
+    odds = number_odds()
+    every = max(1, source.width * source.height // _SAMPLED)
+    if every == 1:
+        odds = _better_odds(_noted(_chosen(source, level, odds, 1.0), True), odds)
+    else:
+        some = _some_rows(source, every)
+        odds = _better_odds(_noted(_chosen(some, level, odds, 1.0), True), odds)
+    # Dearer modes make the first part shorter. The last weight leaves only the shortest ones, 3.4
+    # bits for each square, and then the part has room for the largest picture.
+    first: Array[u8, 1] = Array.zeros(0, u8)
+    second = coder()
+    tries = [(1.0, True), (4.0, True), (16.0, True), (64.0, True), (1e12, False)]
+    for mode_weight, skips in tries:
+        squares = _chosen(source, level, odds, mode_weight)
+        notes = _noted(squares, skips)
+        found = _better_odds(notes, number_odds())
+        first = _first_part(squares, found, level, skips)
+        if len(first) <= _FIRST_MOST or not skips:
+            put_notes(second, notes, found)
+            break
+    return _frame(source, first, finished(second))
+
+
+def _some_rows(source: Planes, every: int) -> Planes:
+    """A picture of one in `every` rows of squares."""
+    rows = ((source.height + 15) // 16 + every - 1) // every
+    made = Planes(
+        empty_plane(16 * rows, source.stride), empty_plane(8 * rows, source.color_stride),
+        empty_plane(8 * rows, source.color_stride), source.stride, source.color_stride,
+        source.width, 16 * rows,
+    )
+    size, color_size = 16 * source.stride, 8 * source.color_stride
+    for row in range(rows):
+        to, from_ = row * size + source.stride, row * every * size + source.stride
+        made.light[to : to + size] = source.light[from_ : from_ + size]
+        to = row * color_size + source.color_stride
+        from_ = row * every * color_size + source.color_stride
+        made.blue[to : to + color_size] = source.blue[from_ : from_ + color_size]
+        made.red[to : to + color_size] = source.red[from_ : from_ + color_size]
+    return made
+
+
+def _chosen(source: Planes, level: int, odds: Array[u8, 1], mode_weight: float) -> _Squares:
+    """The best way found for each square, where the coefficients have the probabilities `odds`."""
+    across, down = (source.width + 15) // 16, (source.height + 15) // 16
+    steps = steps_of(level, Array.zeros(5, int))
+    bit = 0.07 * (float(steps[1]) / 2.0) ** 2.0
+    weights = Weights(steps, bit, bit * mode_weight)
+    prices = prices_of(odds)
+    made = Planes(
+        empty_plane(16 * down, source.stride), empty_plane(8 * down, source.color_stride),
+        empty_plane(8 * down, source.color_stride), source.stride, source.color_stride,
+        source.width, source.height,
+    )
+    squares = _Squares(
+        Array.zeros((across * down, 400), i16), Array.zeros((across * down, 18), i8), across, down
+    )
+    # What the last square of each row holds, until it is copied to its place.
+    levels: Array[i16, 2] = Array.zeros((down, 400), i16)
+    modes: Array[i8, 2] = Array.zeros((down, 18), i8)
+    light: Array[u8, 2] = Array.zeros((down, 256), u8)
+    colors: Array[u8, 2] = Array.zeros((down, 128), u8)
+    has: Array[u8, 2] = Array.zeros((down, 18), u8)
+    # What the blocks above each column and to the left in each row say.
+    above_modes: Array[i8, 2] = Array.zeros((across, 4), i8)
+    above_has: Array[u8, 2] = Array.zeros((across, 9), u8)
+    beside_modes: Array[i8, 2] = Array.zeros((down, 4), i8)
+    beside_has: Array[u8, 2] = Array.zeros((down, 9), u8)
+    for wave in range(across + 2 * (down - 1)):
+        start, end = max(0, (wave - across + 2) // 2), min(down, wave // 2 + 1)
+        for row in prange(start, end):
+            column = wave - 2 * row
+            around = Around(
+                above_modes[column, :].copy(), beside_modes[row, :].copy(),
+                above_has[column, :].copy(), beside_has[row, :].copy(),
+            )
+            choice = choose(
+                source, made, (row, column), column + 1 == across, around, prices, weights
+            )
+            levels[row, :] = choice.levels
+            modes[row, :16] = choice.small
+            modes[row, 16] = i8(choice.mode)
+            modes[row, 17] = i8(choice.colors)
+            has[row, :] = choice.has
+            for k in range(16):
+                light[row, 16 * k : 16 * k + 16] = choice.light[21 * k + 22 : 21 * k + 38]
+            for k in range(8):
+                colors[row, 8 * k : 8 * k + 8] = choice.blue[9 * k + 10 : 9 * k + 18]
+                colors[row, 8 * k + 64 : 8 * k + 72] = choice.red[9 * k + 10 : 9 * k + 18]
+        for row in range(start, end):
+            column = wave - 2 * row
+            place = row * across + column
+            squares.levels[place, :] = levels[row, :]
+            squares.modes[place, :] = modes[row, :]
+            above_modes[column, :] = modes[row, 12:16]
+            for k in range(4):
+                beside_modes[row, k] = modes[row, 4 * k + 3]
+            above_has[column, :] = has[row, :9]
+            beside_has[row, :] = has[row, 9:]
+            _put_samples(made, row, column, light, colors)
+    return squares
+
+
+def _put_samples(
+    made: InOut[Planes], row: int, column: int, light: Array[u8, 2], colors: Array[u8, 2]
+):
+    """Puts the samples of a square, which stand in the row `row` of `light` and `colors`, into
+    their places."""
+    at = (16 * row + 1) * made.stride + 16 * column + 1
+    for k in range(16):
+        first = at + k * made.stride
+        made.light[first : first + 16] = light[row, 16 * k : 16 * k + 16]
+    at = (8 * row + 1) * made.color_stride + 8 * column + 1
+    for k in range(8):
+        first = at + k * made.color_stride
+        made.blue[first : first + 8] = colors[row, 8 * k : 8 * k + 8]
+        made.red[first : first + 8] = colors[row, 8 * k + 64 : 8 * k + 72]
+
+
+def _is_empty(squares: _Squares, place: int) -> bool:
+    """Whether a square has no coefficients."""
+    for k in range(400):
+        if squares.levels[place, k] != 0:
+            return False
+    return True
+
+
+def _noted(squares: _Squares, skips: bool) -> Notes:
+    """The flags of the coefficients of all squares, or if it `skips`, of those that have any."""
+    bands = bands_of_places()
+    notes = Notes(Array.zeros(1 << 16, u16), 0)
+    above: Array[u8, 2] = Array.zeros((squares.across, 9), u8)
+    for row in range(squares.down):
+        beside: Array[u8, 1] = Array.zeros(9, u8)
+        for column in range(squares.across):
+            place = row * squares.across + column
+            is_small = int(squares.modes[place, 16]) == SMALL
+            if skips and _is_empty(squares, place):
+                for k in range(8 if is_small else 9):
+                    above[column, k] = u8(0)
+                    beside[k] = u8(0)
+                continue
+            if not is_small:
+                near = int(above[column, 8]) + int(beside[8])
+                any = note_block(notes, squares.levels, place, 384, 1, near, 0, bands)
+                above[column, 8] = u8(1 if any else 0)
+                beside[8] = above[column, 8]
+            for block in range(24):
+                up, left = block % 4, block // 4
+                kind, first = (3, 0) if is_small else (0, 1)
+                if block >= 16:
+                    k = (block - 16) // 4
+                    up, left = 4 + 2 * k + block % 2, 4 + 2 * k + (block % 4) // 2
+                    kind, first = 2, 0
+                near = int(above[column, up]) + int(beside[left])
+                any = note_block(
+                    notes, squares.levels, place, 16 * block, kind, near, first, bands
+                )
+                above[column, up] = u8(1 if any else 0)
+                beside[left] = above[column, up]
+    return notes
+
+
+def _better_odds(notes: Notes, odds: Array[u8, 1]) -> Array[u8, 1]:
+    """The probabilities with which the flags in `notes` take the least room, counting that one
+    other than in `odds` has to be stored."""
+    counts = Array.zeros(2 * len(odds), int)
+    for k in range(notes.length):
+        note = int(notes.data[k])
+        if note < len(counts):
+            counts[note] += 1
+    stay = change_odds()
+    made = odds.copy()
+    for place in range(len(odds)):
+        zeros, ones = int(counts[2 * place]), int(counts[2 * place + 1])
+        if zeros + ones == 0:
+            continue
+        new, old = max(1, min(255, 256 * zeros // (zeros + ones))), int(odds[place])
+        less = float(zeros) * (bits_of(old, 0) - bits_of(new, 0))
+        less += float(ones) * (bits_of(old, 1) - bits_of(new, 1))
+        if less > 8.0 + bits_of(int(stay[place]), 1) - bits_of(int(stay[place]), 0):
+            made[place] = u8(new)
+    return made
+
+
+def _first_part(
+    squares: _Squares, odds: Array[u8, 1], level: int, skips: bool
+) -> Array[u8, 1]:
+    """The part with what holds for the whole picture (9.2 to 9.6, 9.9 to 9.11), and with the modes
+    of all squares. With `skips` it says which have no coefficients."""
+    head = coder()
+    put_number(head, 0, 2)  # the usual colours, and samples that can leave 0 to 255
+    put_number(head, 0, 2)  # squares are of one kind, and edges smoothed in the thorough way
+    put_number(head, level // 2, 6)  # how strongly: best for 25 pictures
+    put_number(head, 0, 3)  # not sharper
+    put_number(head, 0, 1)  # and no other smoothing for small blocks
+    put_number(head, 0, 2)  # one part with coefficients
+    put_number(head, level, 7)
+    for _ in range(5):
+        put_signed(head, 0, 4)  # the other steps have the same level
+    put_number(head, 0, 1)
+    usual, stay = number_odds(), change_odds()
+    for place in range(len(odds)):
+        is_new = odds[place] != usual[place]
+        put_flag(head, int(stay[place]), 1 if is_new else 0)
+        if is_new:
+            put_number(head, int(odds[place]), 8)
+    count = squares.across * squares.down
+    full = 0
+    for place in range(count):
+        if not _is_empty(squares, place):
+            full += 1
+    skip_odds = max(1, min(255, 256 * full // count))
+    put_number(head, 1 if skips else 0, 1)
+    if skips:
+        put_number(head, skip_odds, 8)
+    modes = mode_odds()
+    for place in range(count):
+        if skips:
+            put_flag(head, skip_odds, 1 if _is_empty(squares, place) else 0)
+        _put_modes(head, squares, place, modes)
+    return finished(head)
+
+
+def _put_modes(head: InOut[Coder], squares: _Squares, place: int, odds: Array[u8, 1]):
+    """Writes how a square is predicted."""
+    mode = int(squares.modes[place, 16])
+    put_light_mode(head, mode)
+    if mode == SMALL:
+        for block in range(16):
+            above, beside = 0, 0  # outside the picture, the mean
+            if block >= 4:
+                above = int(squares.modes[place, block - 4])
+            elif place >= squares.across:
+                above = int(squares.modes[place - squares.across, block + 12])
+            if block % 4 > 0:
+                beside = int(squares.modes[place, block - 1])
+            elif place % squares.across > 0:
+                beside = int(squares.modes[place - 1, block + 3])
+            each = int(squares.modes[place, block])
+            put_small_mode(head, each, odds, 90 * above + 9 * beside)
+    put_color_mode(head, int(squares.modes[place, 17]))
+
+
+def _frame(source: Planes, first: Array[u8, 1], second: Array[u8, 1]) -> Array[u8, 1]:
+    """The head of a key frame that is shown (9.1), and its two parts."""
+    data: Array[u8, 1] = Array.zeros(10 + len(first) + len(second), u8)
+    tag = 0b10000 | len(first) << 5
+    for k in range(3):
+        data[k] = u8((tag >> (8 * k)) & 255)
+    data[3], data[4], data[5] = u8(0x9D), u8(0x01), u8(0x2A)
+    data[6], data[7] = u8(source.width & 255), u8(source.width >> 8)
+    data[8], data[9] = u8(source.height & 255), u8(source.height >> 8)
+    data[10 : 10 + len(first)] = first
+    data[10 + len(first) :] = second
+    return data

@@ -42,8 +42,8 @@ def main() -> Raises[None, OSError | ValueError]:
     print(farthest(editor.to_screen(editor.from_screen(clip)).to_array(u8), clip.to_array(u8)))
 
     # Files with room for the profile carry it, and the others get the colours of a screen.
-    for ending in ["png", "tif", "jpg", "xcf", "bmp"]:
-        editor.save(f"saved.{ending}")
+    for ending in ["png", "webp", "tif", "jpg", "xcf", "bmp"]:
+        editor.save(f"saved.{ending}", lossless=True)
         again = Editor.open(f"saved.{ending}")
         far = farthest(again.shown, editor.shown)
         print(ending, named(f"saved.{ending}"), far if ending != "jpg" else -1, again.is_simplified)

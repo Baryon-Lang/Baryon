@@ -59,6 +59,8 @@ def edited() -> Raises[None, OSError | ValueError]:
     print(told("kept.jpg"))
     editor.save("kept.png")
     print("GPS" in told("kept.jpg"), "GPS" in told("kept.png"))
+    editor.save("kept.webp")
+    print(told("kept.webp") == told("kept.png"))
     editor.save("kept.png", notes=False)
     editor.save("kept.tif")
     print(told("kept.png"))

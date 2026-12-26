@@ -1,23 +1,25 @@
-"""What the photo editor asks before it saves a JPEG file, or a photograph with a camera's notes:
-how good the picture is to be, how large the file then is, and what of the notes goes along.
+"""What the photo editor asks before it saves a JPEG or WebP file, or a photograph with a camera's
+notes: how good the picture is to be, how large the file then is, and what of the notes goes along.
 """
 
 import gui
 from io import BytesIO
 from images import Image
 from images.editing import Editor
+from images.layers import Layer, merge_layers
 
 
 class Export(Struct):
     """The answers, which stay for the next file."""
 
-    quality: f64  # of a JPEG file, from 1 to 100
+    quality: f64  # of a JPEG or WebP file, from 1 to 100
     keeps_notes: bool  # whether the notes of the camera go into the file
     keeps_place: bool  # and with them where the photograph was taken
+    keeps_all: bool  # whether a WebP file has every pixel as it is, whatever the quality
 
     def first() -> Export:
         """A good quality, and the notes without the place, which a person may not think of."""
-        return Export(85.0, True, False)
+        return Export(85.0, True, False, False)
 
     def save(
         self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, path: str
@@ -25,21 +27,30 @@ class Export(Struct):
         """Asks what there is to ask about the file at `path`, saves it, and gives what to say about
         it, or nothing when the person changes their mind."""
         name = path.lower()
-        is_jpeg = name.endswith(".jpg") or name.endswith(".jpeg")
-        has_notes = editor.exif is not None and (is_jpeg or name.endswith(".png"))
-        if is_jpeg or has_notes:
-            if not self._ask(ui, editor, path, is_jpeg, has_notes):
+        format = "WEBP" if name.endswith(".webp") else ""
+        if name.endswith(".jpg") or name.endswith(".jpeg"):
+            format = "JPEG"
+        has_notes = editor.exif is not None and (format != "" or name.endswith(".png"))
+        if format != "" or has_notes:
+            if not self._ask(ui, editor, path, format, has_notes):
                 return ""
-        editor.save(path, round(self.quality), self.keeps_notes, self.keeps_place)
+        editor.save(
+            path, round(self.quality), self.keeps_notes, self.keeps_place, self.keeps_all
+        )
         return "Saved."
 
     def _ask(
-        self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, path: str, is_jpeg: bool,
+        self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, path: str, format: str,
         has_notes: bool,
     ) -> Raises[bool, OSError | ValueError]:
-        """Shows the questions, and gives whether the person pressed Save. With a JPEG file the
-        middle of the picture shows as the file will have it, each pixel as one of the window."""
+        """Shows the questions, and gives whether the person pressed Save. With a `format` that
+        changes the picture a little, its middle shows as the file will have it, each pixel as one
+        of the window."""
         picture = Image.fromarray(editor.flat)
+        if format == "WEBP":
+            merged = merge_layers(editor.layers, editor.size)
+            if merged.getchannel("A").to_array(u8).min() < 255:
+                picture = merged  # as `Editor.save` keeps what is clear
         columns, rows = editor.size
         shown = editor.shown.copy()
         size = 0  # of the file, in bytes, or 0 while it is not known
@@ -59,16 +70,21 @@ class Export(Struct):
             wide = min(ui.view.width - int(16.0 * scale), columns)
             high = min(ui.view.height - int(240.0 * scale), rows)
             ui.text(f"Save as {path.split("/")[-1]}")
-            if is_jpeg:
+            if format != "":
                 quality = float(round(ui.slider("Quality", self.quality, 1.0, 100.0)))
-                if quality != self.quality:
+                keeps_all = self.keeps_all
+                if format == "WEBP":
+                    ui.beside()
+                    keeps_all = ui.check_box("Keep every pixel", keeps_all)
+                if quality != self.quality or keeps_all != self.keeps_all:
                     self.quality = quality
+                    self.keeps_all = keeps_all
                     size = 0
                 if size == 0 and not is_held:
                     file = BytesIO()
-                    picture.save(file, "JPEG", quality=round(quality))
+                    picture.save(file, format, quality=round(quality), lossless=keeps_all)
                     size = len(file.getvalue())
-                    shown = editor.to_screen(Image.open(file)).to_array(u8)
+                    shown = editor.to_screen(_on_black(Image.open(file))).to_array(u8)
                 ui.beside()
                 ui.text("..." if size == 0 else _size_text(size))
             if has_notes:
@@ -87,6 +103,14 @@ class Export(Struct):
                 break
         ui.skip_turn()
         return saves
+
+
+def _on_black(image: Image) -> Raises[Image, ValueError]:
+    """`image` with black where it is clear, as the editor shows it."""
+    if image.mode != "RGBA":
+        return image.copy()
+    layers = [Layer(Image.new("RGB", image.size)), Layer(image.copy())]
+    return merge_layers(layers, image.size).convert("RGB")
 
 
 def _size_text(size: int) -> str:

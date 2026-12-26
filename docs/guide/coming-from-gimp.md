@@ -69,7 +69,7 @@ All of these are in [`images`](../reference/images.md).
 | GIMP | Write |
 | --- | --- |
 | Open | `Image.open("a.png")`: PNG, JPEG, TIFF, GIF, WebP, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
-| Export As | `image.save("b.jpg", quality=90)`, by the extension; `Image.save_all` for an animated GIF |
+| Export As | `image.save("b.jpg", quality=90)`, or `b.webp`, by the extension; `Image.save_all` for an animated GIF |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Cut, Copy, Paste | `image.crop(box)`, `image.paste(other, place)`; with layers `editor.cut()`, `editor.copied()` and `editor.paste(cutout)` of an [`Editor`](../reference/image-editing.md#cut-copy-and-paste) |
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
@@ -84,7 +84,7 @@ The clipboard belongs to a window:
 [`window.copy_png` and `pasted_png`](../reference/window.md#the-clipboard), which the example photo
 editor uses to exchange pictures with GIMP and other programs.
 
-Not here: PSD and camera raw files, WebP files with loss, and printing.
+Not here: PSD and camera raw files, and printing.
 
 ## Select
 

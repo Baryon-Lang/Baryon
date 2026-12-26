@@ -12,7 +12,7 @@ from vp8_codes import (
 )
 from vp8_filter import limits_of, smooth, smooth_simply
 from vp8_pixels import add_block, predict_small, predict_square, spread_means
-from vp8_tables import change_odds, first_steps, mode_odds, number_odds, other_steps
+from vp8_tables import change_odds, mode_odds, number_odds, steps_of
 from webp_codes import bad_webp
 
 
@@ -115,19 +115,10 @@ def _head(flags: InOut[Flags], data: Array[u8, 1]) -> tuple[_Head, int]:
 
 
 def _steps(head: _Head) -> Array[int, 2]:
-    """For each kind, what the coefficients are multiplied by (14.1): the first and the others of
-    lightness, of the means, and of the colours."""
-    firsts, others = first_steps(), other_steps()
+    """For each kind, what the coefficients are multiplied by, as `steps_of` gives it."""
     steps = Array.zeros((4, 6), int)
     for kind in range(4):
-        level = int(head.levels[kind])
-        places = [max(0, min(127, level + int(head.changes[k]))) for k in range(5)]
-        steps[kind, 0] = firsts[places[0]]
-        steps[kind, 1] = others[max(0, min(127, level))]
-        steps[kind, 2] = 2 * firsts[places[1]]
-        steps[kind, 3] = max(8, others[places[2]] * 155 // 100)
-        steps[kind, 4] = min(132, firsts[places[3]])
-        steps[kind, 5] = others[places[4]]
+        steps[kind, :] = steps_of(int(head.levels[kind]), head.changes)
     return steps
 
 
@@ -148,9 +139,9 @@ def _parts(data: Array[u8, 1], start: int, count: int) -> Raises[list[Flags], OS
     return parts
 
 
-def _plane(rows: int, columns: int, stride: int) -> Array[u8, 1]:
-    """A plane of `rows` by `columns` with what is said to lie around it: 127 above and 129 to the
-    left (12.2)."""
+def empty_plane(rows: int, stride: int) -> Array[u8, 1]:
+    """A plane of `rows` rows of samples with what is said to lie around it: 127 above and 129 to
+    the left (12.2)."""
     plane: Array[u8, 1] = Array.zeros((rows + 1) * stride, u8)
     plane[:stride] = u8(127)
     for row in range(1, rows + 1):
@@ -178,8 +169,8 @@ def read_lossy(data: Array[u8, 1]) -> Raises[Planes, OSError]:
     steps = _steps(head)
     stride, color_stride = 16 * across + 5, 8 * across + 1
     made = Planes(
-        _plane(16 * down, 16 * across, stride), _plane(8 * down, 8 * across, color_stride),
-        _plane(8 * down, 8 * across, color_stride), stride, color_stride, width, height,
+        empty_plane(16 * down, stride), empty_plane(8 * down, color_stride),
+        empty_plane(8 * down, color_stride), stride, color_stride, width, height,
     )
     square = _Square(MEAN, MEAN, Array.zeros(16, int), 0)
     levels: Array[u8, 1] = Array.zeros(across * down, u8)  # how strongly each square is smoothed
