@@ -292,15 +292,14 @@ def edge_of(near: Array[f64, 2], edge: Edge, amount: f64) -> f64:
 def _strongest(near: Array[f64, 2]) -> f64:
     """The largest of Prewitt's eight masks, or 0. Each has five numbers in a row around the middle
     count for it, and the other three and twice the middle against it."""
-    ring = [
-        near[0, 0], near[0, 1], near[0, 2], near[1, 2],
-        near[2, 2], near[2, 1], near[2, 0], near[1, 0],
-    ]
+    ring: Fixed[f64, (8,)] = Fixed[f64, (8,)].zeros()
+    ring[0], ring[1], ring[2], ring[3] = near[0, 0], near[0, 1], near[0, 2], near[1, 2]
+    ring[4], ring[5], ring[6], ring[7] = near[2, 2], near[2, 1], near[2, 0], near[1, 0]
     best = 0.0
     for first in range(8):
         total = -2.0 * near[1, 1]
         for step in range(8):
-            number = ring[(first + step) % 8]
+            number = ring[(first + step) & 7]
             total += number if step < 5 else -number
         best = max(best, total)
     return best

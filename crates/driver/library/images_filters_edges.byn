@@ -9,7 +9,7 @@ from images import Image
 from images_blur import Border
 from images_checks import check_count, check_finite, check_radius, check_share
 from images_edges import (
-    Edge, edges, gradient, high_passed, laplace_lines, sobel as slopes
+    Edge, edges, high_passed, sobel as slopes
 )
 from images_gauss import difference_of_bytes, difference_of_floats, difference_of_words
 from images_maps import Metric, distance_map as distances_in, normal_map as normals_of
@@ -19,6 +19,7 @@ from images_outlines import (
     MOST_EDGE, edges_of_bytes, edges_of_words, gradient_of_samples, laplace_of_samples,
     sobel_of_samples
 )
+from images_outlines_floats import edges_of_floats, gradient_of_floats, laplace_of_floats
 from images_pillow import byte_as_number, word_as_number
 from images_sharpen import (
     LEAST_FOR_HIGH_PASS, LEAST_FOR_WORDS, high_passed_bytes, high_passed_words
@@ -127,6 +128,8 @@ def edge(
         return Image._of(edges_of_bytes(image.to_array(u8), algorithm, amount, border))
     if depth == 16 and amount <= MOST_EDGE:
         return Image._of(edges_of_words(image.to_array(u16), algorithm, amount, border))
+    if depth == 32:
+        return Image._of(edges_of_floats(image.to_array(f32), algorithm, amount, border))
     return closed(image, edges(opened(image, True, 4), algorithm, amount, border), True)
 
 
@@ -176,7 +179,7 @@ def laplace(image: Image) -> Raises[Image, ValueError]:
         words = image.to_array(u16)
         tables = word_tables_for(words)
         return Image._of(laplace_of_samples(words, tables, 65535.0, word_as_number, to_word))
-    return closed(image, laplace_lines(opened(image, True, 4)), True)
+    return Image._of(laplace_of_floats(image.to_array(f32)))
 
 
 def image_gradient(image: Image) -> Raises[tuple[Image, Image], ValueError]:
@@ -201,11 +204,8 @@ def image_gradient(image: Image) -> Raises[tuple[Image, Image], ValueError]:
         words = image.to_array(u16)
         sizes, ways = gradient_of_samples(words, word_tables_for(words), word_as_number)
         return (Image.fromarray(sizes), Image.fromarray(ways))
-    both = gradient(opened(image, True, 4))
-    return (
-        Image.fromarray(both[:, :, 0].copy().astype(f32)),
-        Image.fromarray(both[:, :, 1].copy().astype(f32)),
-    )
+    sizes, ways = gradient_of_floats(image.to_array(f32))
+    return (Image.fromarray(sizes), Image.fromarray(ways))
 
 
 def dilate(image: Image, steps: int = 1) -> Raises[Image, ValueError]:

@@ -1,7 +1,9 @@
-"""The quick filters of `images_sharpen`, `images_outlines` and `images_gauss` for samples of 8
+"""The quick filters of `images_sharpen`, `images_gauss` and the `images_outlines` for samples of 8
 bits, of 16 and for floats against those of `images_edges`, whose numbers are compared with GIMP's
 elsewhere: every sample has to be the same.
 """
+
+from math import nan
 
 from images_blur import Border
 from images_edges import (
@@ -11,6 +13,7 @@ from images_gauss import difference_of_bytes, difference_of_floats, difference_o
 from images_outlines import (
     edges_of_bytes, edges_of_words, gradient_of_samples, laplace_of_samples, sobel_of_samples
 )
+from images_outlines_floats import edges_of_floats, gradient_of_floats, laplace_of_floats
 from images_sharpen import high_passed_bytes, high_passed_words, sharpened_bytes
 from images_tables import (
     Tables, byte_for_number, byte_tables, float_for_number, load_byte, load_float, load_word,
@@ -75,7 +78,10 @@ def apart_by[T: Number](
                     right = share(light[row, column, 3], tables)
                 else:
                     right = store(light[row, column, channel], tables)
-                count += int(fast[row, column, channel] != right)
+                # NaN is not even itself.
+                found = fast[row, column, channel]
+                same = found == right or (found != found and right != right)
+                count += int(not same)
     return count
 
 
@@ -134,9 +140,33 @@ def in_depth(numbers: Array[f64, 3]) -> Array[int, 1]:
     return counts
 
 
+def in_floats(numbers: Array[f64, 3]) -> Array[int, 1]:
+    """How many samples differ in Edge, Laplace and Image Gradient of floats for a picture of these
+    `numbers`, with some more even and some near where the sRGB curve bends."""
+    counts, none = Array.zeros(3, int), no_tables()
+    for scale, start in [(1.5, -0.3), (0.0, 0.7), (300.0, 0.0), (0.00001, 0.040445)]:
+        floats = (numbers * scale + start).astype(f32)
+        floats[floats.shape[0] // 2, 0, 0] = f32(nan)
+        light = lit_by(floats, none, load_float, number_in_float)
+        for kind in [Edge.SOBEL, Edge.PREWITT, Edge.ROBERTS, Edge.LAPLACE]:
+            for border in [Border.CLAMP, Border.WHITE]:
+                slopes = edges(light, kind, 0.3, border)
+                found = edges_of_floats(floats, kind, 0.3, border)
+                counts[0] += apart_by(found, slopes, none, store_float, float_for_number)
+        lines = laplace_of_floats(floats)
+        counts[1] += apart_by(lines, laplace_lines(light), none, store_float, float_for_number)
+        sizes, directions = gradient_of_floats(floats)
+        both = gradient(light).astype(f32)
+        for row in range(floats.shape[0]):
+            for column in range(floats.shape[1]):
+                counts[2] += int(sizes[row, column] != both[row, column, 0])
+                counts[2] += int(directions[row, column] != both[row, column, 1])
+    return counts
+
+
 def main() -> None:
     """Prints how many samples differ, over all pictures, for each filter."""
-    counts, deep = Array.zeros(7, int), Array.zeros(3, int)
+    counts, deep, fine = Array.zeros(7, int), Array.zeros(3, int), Array.zeros(3, int)
     samples_seen = 0
     kinds = [Edge.SOBEL, Edge.PREWITT, Edge.GRADIENT, Edge.ROBERTS, Edge.DIFFERENTIAL, Edge.LAPLACE]
     borders = [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]
@@ -159,7 +189,9 @@ def main() -> None:
                         slopes = edges(light, kind, amount, border)
                         counts[3] += apart(edges_of_bytes(picture, kind, amount, border), slopes)
             counts[4:] += of_rows(picture)
-            deep += in_depth((picture.astype(f64) * 257.0 + rows) / 65600.0)
+            numbers = (picture.astype(f64) * 257.0 + rows) / 65600.0
+            deep += in_depth(numbers)
+            fine += in_floats(numbers)
             # Few values, so that many pixels are as those around them or their mean.
             counts[4:] += of_rows(picture // u8(100) * u8(50))
     print(samples_seen, "samples in 16 pictures")
@@ -168,3 +200,5 @@ def main() -> None:
         print(name, count)
     for name, count in zip(["high pass", "difference", "edge"], deep):
         print(name, "in 16 bits or floats", count)
+    for name, count in zip(["edge", "laplace", "gradient"], fine):
+        print(name, "of floats", count)

@@ -328,7 +328,7 @@ def laplace_of_samples[T: Number](
     sides = Array.zeros((rows, wide + 2 * colors), u8)
     for row in prange(rows):
         turns = Array.zeros(wide, f64)
-        _turn(_around(samples, row, colors, numbers, number), colors, turns)
+        turn_row(_around(samples, row, colors, numbers, number), colors, turns)
         for place in range(wide + 2 * colors if columns > 0 else 0):
             inner = place - colors if place >= colors else place
             turn = turns[inner if inner < wide else inner - colors]
@@ -337,7 +337,7 @@ def laplace_of_samples[T: Number](
     for row in prange(rows):
         lines = Array.zeros(wide, f64)
         beside = (max(0, row - 1), row, min(rows - 1, row + 1))
-        _line(_around(samples, row, colors, numbers, number), sides, beside, colors, lines)
+        line_row(_around(samples, row, colors, numbers, number), sides, beside, colors, lines)
         for channel in range(colors):
             for column in range(columns):
                 result[row, column, channel] = store(white * lines[column * colors + channel])
@@ -399,10 +399,11 @@ def _around[T: Number](
     return near
 
 
-def _turn(near: Array[f64, 2], step: int, turns: InOut[Array[f64, 1]]) -> None:
+def turn_row(near: Array[f64, 2], step: int, turns: InOut[Array[f64, 1]]) -> None:
     """The nine pixels around each in a row, less nine times itself, added up in the order of
-    `laplace_lines`. `near` and `step` are as in `_measure`."""
-    # `laplace_of_samples` gives `near` two pixels more than `turns`.
+    `laplace_lines`. `near` and `step` are as in `_measure`. It has to have two pixels more than
+    `turns`."""
+    # So all places are inside.
     with unsafe:
         for place in range(len(turns)):
             own, last = place + step, place + 2 * step
@@ -413,14 +414,15 @@ def _turn(near: Array[f64, 2], step: int, turns: InOut[Array[f64, 1]]) -> None:
             turns.unchecked[place] = total + near.unchecked[2, own] + near.unchecked[2, last]
 
 
-def _line(
+def line_row(
     near: Array[f64, 2], sides: Array[u8, 2], rows: tuple[int, int, int], step: int,
     lines: InOut[Array[f64, 1]],
 ) -> None:
     """How strong the line of `laplace_lines` is at each pixel of a row, 0 where there is none.
-    `near` and `step` are as in `_measure`, and `rows` are those three in `sides`."""
+    `near` and `step` are as in `_measure`, and `rows` are those three in `sides`. Both have to
+    have two pixels more than `lines`."""
     above, row, below = rows
-    # `laplace_of_samples` gives `near` and `sides` two pixels more than `lines`.
+    # So all places are inside.
     with unsafe:
         for place in range(len(lines)):
             own, last = place + step, place + 2 * step
