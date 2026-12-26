@@ -18,11 +18,11 @@ Each name is one of:
 - **Coming**: planned, in the roadmap row named.
 - **Not provided**: left out, with the reason and what to use instead.
 
-**How much is there.** 421 names are mapped, 46 are coming and 452 are not provided: 90% of the
+**How much is there.** 424 names are mapped, 43 are coming and 452 are not provided: 91% of the
 names meant to be built, the mapped and the coming ones. Release 1.0.0 gave 69%, and most of the
 rise is not new work. On 2026-12-25 the chief designer agreed to leave out 95 of the 172 names that
 were coming then, so fewer names count: that alone took the 389 names of 1.0.0 from 69% to 83%.
-Counted as 1.0.0 counted, 75% are there now, with 32 names built since. Of all 919 names it is 46%.
+Counted as 1.0.0 counted, 75% are there now, with 35 names built since. Of all 919 names it is 46%.
 [The roadmap](../../ROADMAP.md#the-172-astropy-names-left-after-100) sorts the 172, and each name
 left out says below why. One of the 95, `mrt_identify`, came with other work and is mapped.
 
