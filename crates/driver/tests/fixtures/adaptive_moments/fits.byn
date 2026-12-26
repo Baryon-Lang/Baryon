@@ -34,7 +34,9 @@ def _inputs() -> Raises[Inputs, ValueError | OSError]:
             error[i, j] = errors[j]
             masked[i, j] = marks[j] != 0.0
             segm[i, j] = int(labels[j])
-    return Inputs(data=data, error=error, segm=segm, masked=masked)
+    return Inputs(
+        data=data, error=error, segm=segm, masked=masked, top=0, left=0, rows=60, columns=90,
+    )
 
 
 def _same(got: f64, want: f64) -> bool:

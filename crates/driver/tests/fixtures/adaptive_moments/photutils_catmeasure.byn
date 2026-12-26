@@ -9,3 +9,7 @@ class Inputs(Struct):
     error: Array[f64, 2] | None  # each pixel's 1-sigma error
     segm: Array[int, 2]  # the label of every pixel, 0 for none
     masked: Array[bool, 2]  # the pixels left out
+    top: int  # the row of the whole image that the images' first row is
+    left: int  # its column
+    rows: int  # the whole image's rows
+    columns: int  # its columns

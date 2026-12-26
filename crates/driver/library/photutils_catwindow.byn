@@ -101,10 +101,15 @@ def check_held(
     )
     held = held and (inputs.top + rows == inputs.rows or y + up + _SLACK <= float(rows))
     if not held:
-        raise ValueError(
-            f"source {inputs.labels[k]} was taken from its catalog with [i], which keeps the "
-            + "image around it alone; take it with select_label to measure further out"
-        )
+        raise ValueError(not_held_text(inputs.labels[k]))
+
+
+def not_held_text(label: int) -> str:
+    """The message for the source `label` when a measurement needs pixels it did not keep."""
+    return (
+        f"source {label} was taken from its catalog with [i], which keeps the "
+        + "image around it alone; take it with select_label to measure further out"
+    )
 
 
 def whole_image(inputs: Inputs) -> Array[f64, 2]:

@@ -4,6 +4,9 @@ shape, and repeating until it stands still, as Photutils 3.2.0's `batch_adaptive
 `batch_adaptive_flux` and `batch_adaptive_masked_fraction`. Internal to
 `photutils.segmentation`.
 
+Places are counted on the whole image, also for a source that keeps only the part of it around
+itself (`photutils_catwindow.byn`), so the digits are the same either way.
+
 The method is that of Bernstein and Jarvis (2002, AJ 123, 583) and Hirata and Seljak (2003, MNRAS
 343, 459); its limits are those of GalSim's `FindAdaptiveMom`.
 
@@ -25,6 +28,7 @@ TOO_LARGE: Final = 4  # a second moment passed the limit
 NO_FLUX: Final = 5  # no pixel to use, or a weighted flux that is not above 0
 SINGULAR: Final = 6  # the shape is no ellipse, or too small
 SKIPPED: Final = 7  # the starting centre is not finite
+NOT_HELD: Final = 8  # it needs pixels that a source taken with `catalog[i]` did not keep
 
 CONVERGENCE: Final = 1.0e-6  # the largest step, relative to the size, that ends the fit
 REACH: Final = 32.23619130191664  # rho squared where the weight is a tenth of `CONVERGENCE`
@@ -51,7 +55,7 @@ class Fit(Struct, Copy):
     yy: f64  # the variance along y
     xy: f64  # the covariance of x and y
     rho4: f64  # the weighted radial fourth moment, 2 for a Gaussian
-    status: int  # `CONVERGED` to `SKIPPED`
+    status: int  # `CONVERGED` to `NOT_HELD`
     steps: int  # how many steps were completed
 
 
@@ -112,11 +116,13 @@ def fitted(
     yy = xx
     xy = 0.0
     first_size = 0.0
-    mirror = (mirror_pixel(x0, inputs.data.shape[1]), mirror_pixel(y0, inputs.data.shape[0]))
+    mirror = (mirror_pixel(x0, inputs.columns), mirror_pixel(y0, inputs.rows))
     steps = 0
     while True:
         if not (xx * yy - xy * xy > 0.0 and xx > 0.0 and yy > 0.0):
             return _failed(SINGULAR, steps)
+        if not held(inputs, (x, y, xx, xy, yy)):
+            return _failed(NOT_HELD, steps)
         sums = summed(inputs, method, label, background, (x, y, xx, xy, yy), REACH, mirror)
         flux = sums.flux
         if sums.pixels == 0 or not (isfinite(flux) and flux > 0.0):
@@ -153,6 +159,8 @@ def fitted(
             return _failed(SINGULAR, steps)
         steps += 1
         if change <= CONVERGENCE:
+            if not held(inputs, (x, y, xx, xy, yy)):
+                return _failed(NOT_HELD, steps)
             return Fit(
                 x=x, y=y, xx=xx, yy=yy, xy=xy, rho4=sums.rho4 / flux,
                 status=AT_THE_EDGE if sums.clipped else CONVERGED, steps=steps,
@@ -179,11 +187,25 @@ def masked_fraction(inputs: Inputs, method: int, label: int, fit: Fit, x0: f64, 
         row += 1.0
     if total <= 0.0:
         return nan
-    mirror = (mirror_pixel(x0, inputs.data.shape[1]), mirror_pixel(y0, inputs.data.shape[0]))
+    mirror = (mirror_pixel(x0, inputs.columns), mirror_pixel(y0, inputs.rows))
     used = summed(
         inputs, method, label, 0.0, (fit.x, fit.y, fit.xx, fit.xy, fit.yy), THREE_SIGMA, mirror,
     ).pixels
     return 1.0 - float(used) / total
+
+
+def held(inputs: Inputs, shape: tuple[f64, f64, f64, f64, f64]) -> bool:
+    """Whether `inputs` holds every pixel of the image in the window of the Gaussian `shape`, as
+    `summed` takes it. It always does but for a source taken from its catalog with `[i]`."""
+    rows, columns = inputs.data.shape
+    if rows == inputs.rows and columns == inputs.columns:
+        return True
+    box = _window(shape, REACH)
+    if not _reaches(box, inputs.rows, inputs.columns):
+        return True
+    x0, x1, y0, y1 = _mirror_box(shape, inputs.rows, inputs.columns)
+    across = x0 >= inputs.left and x1 <= inputs.left + columns
+    return across and y0 >= inputs.top and y1 <= inputs.top + rows
 
 
 def mirror_pixel(centre: f64, size: int) -> int:
@@ -202,8 +224,8 @@ def summed(
     about `mirror`, within the box of the fit's window whatever `reach` is, so that a smaller
     window sees the same values. The sums are 0 for a shape that is no ellipse."""
     window = _window(shape, reach)
-    columns = inputs.data.shape[1]
-    rows = inputs.data.shape[0]
+    columns = inputs.columns
+    rows = inputs.rows
     clipped = window.valid and (
         window.x0 < 0.0 or window.x1 > float(columns) or window.y0 < 0.0
         or window.y1 > float(rows)
@@ -213,7 +235,8 @@ def summed(
     )
     if not _reaches(window, rows, columns):
         return sums
-    bounds = _mirror_box(shape, rows, columns)
+    bounds = _from_held(inputs, _mirror_box(shape, rows, columns))
+    centre = (mirror[0] - inputs.left, mirror[1] - inputs.top)
     # First the weights of the whole window, which are found several at once, then the sums.
     top = int(max(0.0, window.y0))
     height = int(min(float(rows), window.y1)) - top
@@ -238,13 +261,13 @@ def summed(
     for i in range(height):
         if ends[i] == at:
             continue
-        iy = top + i
-        start = starts[i]
+        iy = top + i - inputs.top
+        start = starts[i] - inputs.left
         end = start + ends[i] - at
         sums = _row_added(
-            sums, inputs, method, label, background, bounds, mirror, iy, start,
+            sums, inputs, method, label, background, bounds, centre, iy, starts[i],
             inputs.data[iy, start:end], inputs.masked[iy, start:end], inputs.segm[iy, start:end],
-            rho2[at:ends[i]], weights[at:ends[i]], window.x, float(iy) - window.y,
+            rho2[at:ends[i]], weights[at:ends[i]], window.x, float(top + i) - window.y,
         )
         at = ends[i]
     return sums
@@ -267,8 +290,10 @@ def _row_added(
     values: Array[f64, 1], left_out: Array[bool, 1], owners: Array[int, 1], rho2: Array[f64, 1],
     weights: Array[f64, 1], x: f64, dy: f64,
 ) -> Sums:
-    """`before` with the pixels of row `iy` from column `start` added, left to right. The slices are
-    the row's data, mask and labels, so that no pixel's place needs a check of its bounds."""
+    """`before` with the pixels of row `iy` of the images held from column `start` of the whole
+    image added, left to right. The slices are the row's data, mask and labels, so that no pixel's
+    place needs a check of its bounds. `bounds` and `mirror` count from the first pixel held."""
+    first = start - inputs.left
     pixels = before.pixels
     flux = before.flux
     sum_x = before.x
@@ -284,7 +309,7 @@ def _row_added(
         other = owners[k]
         if method != NONE and other != 0 and other != label:
             outcome, sx, sy = classify(
-                inputs.segm, inputs.masked, method, label, start + k, iy, bounds, mirror[0],
+                inputs.segm, inputs.masked, method, label, first + k, iy, bounds, mirror[0],
                 mirror[1],
             )
             if outcome != CORRECTED:
@@ -324,14 +349,14 @@ def error_sums(
     with the pixels and mirrors of the fit. The errors are 0 without an error image."""
     shape = (fit.x, fit.y, fit.xx, fit.xy, fit.yy)
     window = _window(shape, REACH)
-    columns = inputs.data.shape[1]
-    rows = inputs.data.shape[0]
+    columns = inputs.columns
+    rows = inputs.rows
     out = ErrorSums(pixels=0, values=Array.zeros(MONOMIALS), errors=Array.zeros(MONOMIALS))
     if not _reaches(window, rows, columns):
         return out
-    bounds = _mirror_box(shape, rows, columns)
-    ccx = mirror_pixel(x0, columns)
-    ccy = mirror_pixel(y0, rows)
+    bounds = _from_held(inputs, _mirror_box(shape, rows, columns))
+    ccx = mirror_pixel(x0, columns) - inputs.left
+    ccy = mirror_pixel(y0, rows) - inputs.top
     power: Fixed[f64, (15,)] = Fixed[f64, (15,)].zeros()
     for iy in range(int(max(0.0, window.y0)), int(min(float(rows), window.y1))):
         dy = float(iy) - window.y
@@ -341,14 +366,14 @@ def error_sums(
         if first > last:
             continue
         for ix in range(int(first), int(last) + 1):
-            if inputs.masked[iy, ix]:
+            sx = ix - inputs.left
+            sy = iy - inputs.top
+            if inputs.masked[sy, sx]:
                 continue
-            sx = ix
-            sy = iy
-            other = inputs.segm[iy, ix]
+            other = inputs.segm[sy, sx]
             if method != NONE and other != 0 and other != label:
                 outcome, sx, sy = classify(
-                    inputs.segm, inputs.masked, method, label, ix, iy, bounds, ccx, ccy,
+                    inputs.segm, inputs.masked, method, label, sx, sy, bounds, ccx, ccy,
                 )
                 if outcome != CORRECTED:
                     continue
@@ -436,6 +461,11 @@ def _row(window: _Window, dy: f64) -> _Row:
         linear=linear, constant=constant, first=max(window.x0, first),
         last=min(window.x1 - 1.0, last),
     )
+
+
+def _from_held(inputs: Inputs, box: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    """`box`, `(x0, x1, y0, y1)` on the whole image, counted from the first pixel held."""
+    return (box[0] - inputs.left, box[1] - inputs.left, box[2] - inputs.top, box[3] - inputs.top)
 
 
 def _mirror_box(

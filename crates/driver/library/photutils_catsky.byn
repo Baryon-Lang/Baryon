@@ -77,6 +77,12 @@ def copied_sky(sky: CatalogSky | None) -> CatalogSky | None:
     )
 
 
+def kept_system(wcs: WCS | None) -> list[WCS]:
+    """A copy of `wcs` in a list, empty for `None`: a list is three words, where an optional
+    system's bytes would be moved with every catalog that `catalog[i]` makes."""
+    return [] if wcs is None else [wcs.copy()]
+
+
 def sky_part(sky: CatalogSky | None, which: int) -> SkyCoord[Array[f64, 1]] | None:
     """One set of positions of `sky`: 0 to 2 the centroid, windowed and quadratic centroids,
     3 to 6 the corners `ll`, `ul`, `lr` and `ur`; `None` without a system."""

@@ -11,7 +11,7 @@ from math import log, nan, pi, sqrt
 
 from astrobaryon.units import deg as _deg
 from photutils_apshape import ellipse_coefficient, matrix_entry, square_roots
-from photutils_catalog_core import CatalogCore
+from photutils_catalog_adaptive import CatalogAdaptive
 from photutils_catcutout import box_cutouts, cutout_masks, label_cutouts, optional_cutouts
 from photutils_catflags import decode_segmentation_flags
 from photutils_catview import area, column, extreme_index, less_local
@@ -21,10 +21,10 @@ from photutils_catwindow import boxes_held
 class CatalogValues(Struct):
     """The second half of `SourceCatalog`'s properties: values and their places, fluxes,
     backgrounds, areas, shapes, flags, Kron radii and fluxes, and cutouts. It embeds the
-    measurements, `CatalogCore`, and `SourceCatalog` embeds it, so each property is read on the
-    catalog itself (roadmap 1.7.37, card 202)."""
+    adaptive moments, `CatalogAdaptive`, which embeds the measurements, and `SourceCatalog` embeds
+    it, so each property is read on the catalog itself (roadmap 1.7.37, card 202)."""
 
-    core: Embed[CatalogCore]  # the measurements and the first half of the properties
+    adaptive: Embed[CatalogAdaptive]  # the adaptive moments, with the measurements in them
 
     @property
     def min_value(self) -> Array[f64, 1]:

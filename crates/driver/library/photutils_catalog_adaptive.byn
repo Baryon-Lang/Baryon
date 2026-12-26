@@ -1,0 +1,306 @@
+"""The adaptive moments among the properties of Photutils-Baryon's `SourceCatalog` (roadmap
+4.7.80), as Photutils 3.2.0's: the elliptical Gaussian that fits each source best, by its centre,
+shape and flux. `photutils_catadaptive.byn` measures them, when one is first read.
+
+Internal to the standard library. Photutils is copyright (c) 2011-2026, Photutils Developers,
+under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from functools import cached_property
+from math import atan2, pi, sqrt
+
+from astrobaryon.units import deg as _deg
+from astrobaryon_table_positions import gathered
+from astrobaryon_wcs_wcs import WCS
+from coordinates_sky import SkyCoord
+from photutils_adaptive import Limits
+from photutils_catadaptive import AdaptiveFits, AdaptiveFluxes, AdaptiveSky, FirstFits
+from photutils_catadaptive import adaptive_fits, adaptive_fluxes, adaptive_sky, axis
+from photutils_catadaptive import centres_of, covariances, fits_held, masked_fractions
+from photutils_catalog_core import CatalogCore
+from photutils_catview import column, ellipses, matrix_entry, roots
+
+
+class CatalogAdaptive(Struct):
+    """The properties of the Gaussian fitted to each source. It embeds the measurements,
+    `CatalogCore`, and `CatalogValues` embeds it, so each property is read on the catalog itself
+    (roadmap 1.7.37, card 202)."""
+
+    core: Embed[CatalogCore]  # the measurements and the first part of the properties
+    adaptive_max_iter: int  # the most steps of a fit
+    adaptive_max_shift: f64  # the furthest its centre may move along x or y, pixels
+    adaptive_max_moment: f64  # the largest second moment it may reach, square pixels
+    first_fits: FirstFits | None  # the fits of the detection catalog, when there is one
+    system: list[WCS]  # the coordinate system, a detection catalog's own, or none: `kept_system`
+
+    @cached_property
+    def fits(self) -> AdaptiveFits:
+        """The Gaussian fitted to each source."""
+        match self.first_fits:
+            case FirstFits() as first:
+                return fits_held(self.inputs, first.fits)
+            case None:
+                pass
+        limits = Limits(
+            steps=self.adaptive_max_iter, drift=self.adaptive_max_shift,
+            moment=self.adaptive_max_moment,
+        )
+        return adaptive_fits(
+            self.inputs, ellipses(self.measured, self.inputs.boxes), self.measured.local.values,
+            self.method, limits,
+        )
+
+    @cached_property
+    def fit_fluxes(self) -> AdaptiveFluxes:
+        """The flux and errors of each fit."""
+        return adaptive_fluxes(
+            self.inputs, self.fits, ellipses(self.measured, self.inputs.boxes),
+            self.measured.local.values, self.method, self.first_fits,
+        )
+
+    @cached_property
+    def fit_sky(self) -> AdaptiveSky | None:
+        """The fits on the sky, `None` without `wcs`."""
+        if len(self.system) == 0:
+            return None
+        try:
+            return adaptive_sky(self.system[0], self.fits, self.fit_fluxes.centre_cov)
+        except ValueError:
+            # A system that is not of the sky was refused when the catalog was made.
+            return None
+
+    @property
+    def adaptive_status(self) -> Array[int, 1]:
+        """How each source's adaptive moments fit ended: 0 converged; 1 converged, but its window,
+        5.7 sigma around it, runs off the image; 2 not converged after `adaptive_max_iter` steps; 3
+        its centre moved further than `adaptive_max_shift`; 4 a second moment passed
+        `adaptive_max_moment`; 5 no light to fit; 6 no ellipse; 7 no centroid to start from; and 8,
+        which Photutils does not have, that `catalog[i]` did not keep the pixels it needs. From 2 on
+        every other property of the fit but `n_iter_adaptive` is NaN."""
+        return self.fits.status.copy()
+
+    @property
+    def n_iter_adaptive(self) -> Array[int, 1]:
+        """How many steps each fit took."""
+        return self.fits.steps.copy()
+
+    @property
+    def centroid_adaptive(self) -> Array[f64, 2]:
+        """The centre `(x, y)` on the image of the Gaussian that fits each source best."""
+        return centres_of(self.fits)
+
+    @property
+    def x_centroid_adaptive(self) -> Array[f64, 1]:
+        """Each `centroid_adaptive`'s `x`."""
+        return column(self.fits.moments, 0)
+
+    @property
+    def y_centroid_adaptive(self) -> Array[f64, 1]:
+        """Each `centroid_adaptive`'s `y`."""
+        return column(self.fits.moments, 1)
+
+    @property
+    def cutout_centroid_adaptive(self) -> Array[f64, 2]:
+        """Each `centroid_adaptive` from its bounding box's first pixel."""
+        found = centres_of(self.fits)
+        for k in range(found.shape[0]):
+            found[k, 0] -= float(self.inputs.boxes[k, 2])
+            found[k, 1] -= float(self.inputs.boxes[k, 0])
+        return found
+
+    @property
+    def centroid_adaptive_err(self) -> Array[f64, 2]:
+        """Each `centroid_adaptive`'s 1-sigma error `(x, y)`, from the error image through the whole
+        fit; NaN without `error`."""
+        found: Array[f64, 2] = Array.zeros((self.n_labels, 2))
+        for k in range(self.n_labels):
+            found[k, 0] = sqrt(self.fit_fluxes.centre_cov[k, 0, 0])
+            found[k, 1] = sqrt(self.fit_fluxes.centre_cov[k, 1, 1])
+        return found
+
+    @property
+    def x_centroid_adaptive_err(self) -> Array[f64, 1]:
+        """Each `centroid_adaptive`'s 1-sigma error in `x`."""
+        return roots(self.fit_fluxes.centre_cov, 0)
+
+    @property
+    def y_centroid_adaptive_err(self) -> Array[f64, 1]:
+        """Each `centroid_adaptive`'s 1-sigma error in `y`."""
+        return roots(self.fit_fluxes.centre_cov, 1)
+
+    @property
+    def centroid_adaptive_err_covariance(self) -> Array[f64, 3]:
+        """Each `centroid_adaptive`'s error covariance `[[xx, xy], [xy, yy]]`, square pixels. NaN
+        without `error`."""
+        return self.fit_fluxes.centre_cov.copy()
+
+    @property
+    def centroid_adaptive_err_covariance_xy(self) -> Array[f64, 1]:
+        """The covariance between each `centroid_adaptive`'s errors in `x` and `y`, square
+        pixels."""
+        return matrix_entry(self.fit_fluxes.centre_cov, 0, 1)
+
+    @property
+    def covariance_adaptive(self) -> Array[f64, 3]:
+        """The covariance `[[xx, xy], [xy, yy]]` of the Gaussian that fits each source best, square
+        pixels."""
+        return covariances(self.fits)
+
+    @property
+    def sigma_adaptive(self) -> Array[f64, 1]:
+        """The size of each fitted Gaussian, pixels: the geometric mean of the standard deviations
+        along its two axes. It is a star's own standard deviation where the star is a Gaussian."""
+        found: Array[f64, 1] = Array.zeros(self.n_labels)
+        for k in range(self.n_labels):
+            xy = self.fits.moments[k, 4]
+            found[k] = (self.fits.moments[k, 2] * self.fits.moments[k, 3] - xy * xy) ** 0.25
+        return found
+
+    @property
+    def semimajor_axis_adaptive(self) -> Array[f64, 1]:
+        """The standard deviation along each fitted Gaussian's major axis, pixels."""
+        return axis(self.fits, 0)
+
+    @property
+    def semiminor_axis_adaptive(self) -> Array[f64, 1]:
+        """The standard deviation along each fitted Gaussian's minor axis, pixels."""
+        return axis(self.fits, 1)
+
+    @property
+    def orientation_adaptive(self) -> Quantity[Array[f64, 1], _deg]:
+        """The angle of each fitted Gaussian's major axis from the `x` axis, counterclockwise, from
+        -90 to 90 degrees."""
+        return self.adaptive_turns() * _deg
+
+    def adaptive_turns(self) -> Array[f64, 1]:
+        """`orientation_adaptive` as plain numbers of degrees. Internal: the apertures and the
+        property read it."""
+        found: Array[f64, 1] = Array.zeros(self.n_labels)
+        for k in range(self.n_labels):
+            xx = self.fits.moments[k, 2]
+            yy = self.fits.moments[k, 3]
+            found[k] = 0.5 * atan2(2.0 * self.fits.moments[k, 4] + 0.0, xx - yy) * (180.0 / pi)
+        return found
+
+    @property
+    def e1_adaptive(self) -> Array[f64, 1]:
+        """How much longer each fitted Gaussian is along `x` than along `y`,
+        `(xx - yy) / (xx + yy)` of its covariance: the first of the two numbers that measure a
+        galaxy's shape for weak lensing."""
+        found: Array[f64, 1] = Array.zeros(self.n_labels)
+        for k in range(self.n_labels):
+            xx = self.fits.moments[k, 2]
+            yy = self.fits.moments[k, 3]
+            found[k] = (xx - yy) / (xx + yy)
+        return found
+
+    @property
+    def e2_adaptive(self) -> Array[f64, 1]:
+        """How much longer each fitted Gaussian is along one diagonal than along the other,
+        `2 xy / (xx + yy)` of its covariance: the second of the two numbers."""
+        found: Array[f64, 1] = Array.zeros(self.n_labels)
+        for k in range(self.n_labels):
+            total = self.fits.moments[k, 2] + self.fits.moments[k, 3]
+            found[k] = 2.0 * self.fits.moments[k, 4] / total
+        return found
+
+    @property
+    def rho4_adaptive(self) -> Array[f64, 1]:
+        """Each source's fourth moment about the centre, weighted by the fitted Gaussian: 2 for a
+        Gaussian source, more for one with a sharper peak and wider wings."""
+        return column(self.fits.moments, 5)
+
+    @property
+    def flux_adaptive(self) -> Array[f64, 1]:
+        """The flux of the Gaussian that fits each source best, less the local background. It is the
+        whole flux of a Gaussian source alone, 87% of that of a Moffat profile with a beta of 3 and
+        81% of an exponential one. With a `detection_catalog`, its Gaussian on this catalog's
+        data."""
+        return self.fit_fluxes.flux.copy()
+
+    @property
+    def flux_adaptive_err(self) -> Array[f64, 1]:
+        """The 1-sigma error of each `flux_adaptive`, from the error image through the whole fit;
+        with a `detection_catalog`, through the flux alone. NaN without `error`."""
+        return self.fit_fluxes.flux_err.copy()
+
+    @property
+    def masked_fraction_adaptive(self) -> Array[f64, 1]:
+        """The share of the pixels within 3 sigma of each fitted Gaussian that did not count: off
+        the image, masked, or another source's that `aperture_mask_method` leaves out. Cost: a pass
+        over those pixels at every read."""
+        return masked_fractions(
+            self.inputs, self.fits, ellipses(self.measured, self.inputs.boxes), self.method,
+        )
+
+    @property
+    def sky_centroid_adaptive(self) -> SkyCoord[Array[f64, 1]] | None:
+        """Each `centroid_adaptive`'s position on the sky. `None` without `wcs`."""
+        match self.fit_sky:
+            case AdaptiveSky() as sky:
+                return gathered(sky.centroid)
+            case None:
+                return None
+
+    @property
+    def sky_centroid_adaptive_err(self) -> Array[f64, 2] | None:
+        """Each `sky_centroid_adaptive`'s errors `(east, north)`, arcseconds. `None` without
+        `wcs`."""
+        match self.fit_sky:
+            case AdaptiveSky() as sky:
+                found: Array[f64, 2] = Array.zeros((self.n_labels, 2))
+                for k in range(self.n_labels):
+                    found[k, 0] = sqrt(sky.centroid_cov[k, 0, 0])
+                    found[k, 1] = sqrt(sky.centroid_cov[k, 1, 1])
+                return found
+            case None:
+                return None
+
+    @property
+    def sky_centroid_adaptive_lon_err(self) -> Array[f64, 1] | None:
+        """Each `sky_centroid_adaptive`'s error along east, arcseconds. `None` without `wcs`."""
+        match self.fit_sky:
+            case AdaptiveSky() as sky:
+                return roots(sky.centroid_cov, 0)
+            case None:
+                return None
+
+    @property
+    def sky_centroid_adaptive_lat_err(self) -> Array[f64, 1] | None:
+        """Each `sky_centroid_adaptive`'s error along north, arcseconds. `None` without `wcs`."""
+        match self.fit_sky:
+            case AdaptiveSky() as sky:
+                return roots(sky.centroid_cov, 1)
+            case None:
+                return None
+
+    @property
+    def sky_centroid_adaptive_err_covariance(self) -> Array[f64, 3] | None:
+        """Each `sky_centroid_adaptive`'s error covariance, rows and columns `(east, north)`, square
+        arcseconds; the east error is an angle on the sky, `cos(lat)` included. `None` without
+        `wcs`."""
+        match self.fit_sky:
+            case AdaptiveSky() as sky:
+                return sky.centroid_cov.copy()
+            case None:
+                return None
+
+    @property
+    def sky_centroid_adaptive_err_covariance_lon_lat(self) -> Array[f64, 1] | None:
+        """The covariance between each `sky_centroid_adaptive`'s errors along east and north, square
+        arcseconds. `None` without `wcs`."""
+        match self.fit_sky:
+            case AdaptiveSky() as sky:
+                return matrix_entry(sky.centroid_cov, 0, 1)
+            case None:
+                return None
+
+    @property
+    def sky_orientation_adaptive(self) -> Quantity[Array[f64, 1], _deg] | None:
+        """The position angle on the sky of each fitted Gaussian's major axis, degrees from north
+        toward east, -90 to 90. `None` without `wcs`."""
+        match self.fit_sky:
+            case AdaptiveSky() as sky:
+                return sky.orientation.copy() * _deg
+            case None:
+                return None

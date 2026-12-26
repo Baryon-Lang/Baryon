@@ -13,6 +13,11 @@ each may carry new features as well as fixes.
   Python, runs at the first read and then keeps its value. Unlike Python's, it is never out of date:
   changing a field of the struct drops the value. Loops on several cores may read it
   ([reference](docs/reference/properties.md#properties-that-keep-their-first-value), roadmap 1.7.168).
+- **Adaptive moments of every source**: a `SourceCatalog` fits an elliptical Gaussian to each source
+  and gives its center, shape, angle, whole flux and their errors, on the image and on the sky, in the
+  29 properties of Photutils 3.2.0, and `centroid="adaptive"` measures about those centers. Nothing is
+  fitted until one is read ([reference](docs/reference/photutils-catalog.md#adaptive-moments),
+  roadmap 4.7.80).
 - **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).

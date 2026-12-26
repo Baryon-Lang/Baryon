@@ -1844,6 +1844,8 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | The estimators' `_prepare_data`, their `axis` and SExtractor's mix, from `background/core.py`, and NumPy's `nanmean`, `nanmedian` and `nanstd`, which they call |
 | [`crates/driver/library/photutils_catalog.byn`](crates/driver/library/photutils_catalog.byn) | `SourceCatalog` and its properties, from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catapertures.byn`](crates/driver/library/photutils_catapertures.byn) | The per-source apertures of `SourceCatalog`, from `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_catadaptive.byn`](crates/driver/library/photutils_catadaptive.byn) | The adaptive moments of every source, their fluxes, errors and places on the sky, from 3.2.0's `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_catalog_adaptive.byn`](crates/driver/library/photutils_catalog_adaptive.byn) | `SourceCatalog`'s properties of the adaptive moments, from 3.2.0's `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catcutout.byn`](crates/driver/library/photutils_catcutout.byn) | `SourceCatalog`'s cutouts and `make_cutouts`, from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catdetect.byn`](crates/driver/library/photutils_catdetect.byn) | `SourceCatalog`'s `detection_catalog`, from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catflags.byn`](crates/driver/library/photutils_catflags.byn) | The catalog's quality flags and `decode_segmentation_flags`, from `segmentation/catalog.py` and `segmentation/utils.py` |

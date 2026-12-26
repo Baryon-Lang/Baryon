@@ -254,12 +254,18 @@ def recentred(
         return shapes
     if name != "windowed" and name != "quadratic":
         raise ValueError(
-            f"centroid must be 'isophotal', 'windowed', or 'quadratic', got {name!r}"
+            "centroid must be 'isophotal', 'windowed', 'quadratic', or 'adaptive', "
+            + f"got {name!r}"
         )
     centres = positions(windowed, boxes, 0)
     if name == "quadratic":
         centres = positions(quadratic, boxes, 1)
-    for k in range(boxes.shape[0]):
+    return moved(shapes, centres)
+
+
+def moved(shapes: Owned[Ellipses], centres: Array[f64, 2]) -> Ellipses:
+    """`shapes` about `centres`, but for a source whose centre there is not finite."""
+    for k in range(centres.shape[0]):
         if isfinite(centres[k, 0]) and isfinite(centres[k, 1]):
             shapes.xcen[k] = centres[k, 0]
             shapes.ycen[k] = centres[k, 1]
