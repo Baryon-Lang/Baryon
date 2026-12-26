@@ -15,6 +15,8 @@ TEXTS = [
     "10**-17 erg / (s cm2)", "1e-17 erg/s/cm2/AA", "10-3 Jy", "10^3 yr", "10(-3) m", "3 10**8 m / s",
     "2.5 / s", "0.5*arcsec/pix", "solMass / yr", "L_sun / Lsun", "Msun", "electron / s", "ct/s",
     "photon s-1 cm-2 keV-1", "mag / arcsec2", "dex", "%", "µm", "um", "Å", "Ohm", "Ω", "kΩ", "mℓ",
+    "mag(AB)", "mag (AB)", "mag(ct/s)", "mag(1)", "mag(1e-3 Jy)", "dex(cm/s2)", "dB(mW)",
+    "sqrt(m)", "sqrt(2 m)", "km / sqrt(s)", "erg/s/sqrt(Hz)",
     "as", "hourangle", "deg2", "MJy / sr", "K km / s", "eV",
 ]  # fmt: skip
 

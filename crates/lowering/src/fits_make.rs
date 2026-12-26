@@ -79,6 +79,56 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// `fits.GroupData(images, bitpix, pardata, parnames)`, the call `node`, into `place`: the
+    /// image HDU of `images`, then the call `groups_made(hdu, bitpix, pardata, parnames)` of
+    /// `<std>/fits_groups.byn`, which can fail. An argument left out is 0 or an empty list.
+    pub(crate) fn fits_group_data(
+        &mut self,
+        place: Place,
+        images: NodeId,
+        (bitpix, pardata, parnames): Named,
+        node: NodeId,
+    ) {
+        let (Some(hdu), Some(item)) = (
+            self.fits_hdu_type(),
+            self.library_item("fits_groups", "groups_made"),
+        ) else {
+            return self.unsupported(node, "`fits.GroupData` without the standard library");
+        };
+        let made = self.temporary(hdu, node);
+        self.fits_image_hdu(made.into(), (Some(images), true), (None, None, None), node);
+        self.drop_later(made);
+        let int = self.int_type();
+        let bitpix = match bitpix {
+            Some(bitpix) => self.operand_as(bitpix, int),
+            None => Operand::Constant(Constant::integer(int, 0)),
+        };
+        let bitpix = Place::from(self.held(int, bitpix, node));
+        let float = self.float_type();
+        let column = TypeKind::Array {
+            element: float,
+            rank: 1,
+        };
+        let column = Type::new(self.db, column);
+        let text = Type::new(self.db, TypeKind::Str);
+        let mut listed = |list: Option<NodeId>, element| match list {
+            Some(list) => self.borrow(list),
+            None => Place::from(self.table_list(element, Vec::new(), node)),
+        };
+        let given = [
+            Place::from(made),
+            bitpix,
+            listed(pardata, column),
+            listed(parnames, text),
+        ];
+        let callee = Callee::Function {
+            item,
+            type_arguments: Vec::new(),
+        };
+        let given = given.map(Argument::Borrow).into();
+        self.raising_callee(callee, given, place, node);
+    }
+
     /// `fits.BinTableHDU(frame, header, name, ver=version)`, the call `node`, into `place`.
     pub(crate) fn fits_table_hdu(
         &mut self,

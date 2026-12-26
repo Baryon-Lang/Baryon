@@ -16,7 +16,10 @@ from astrobaryon_models_joins import (
 )
 from astrobaryon_models_lines import Const1D
 from astrobaryon_models_moffat import Const2D
+from astrobaryon_models_network import BESIDE, joined_network, tree_network
+from astrobaryon_models_operands import Single, single_network
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_transforms import Transform2
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, PIPE, POWER, SUBTRACT, HeldInput, Tree
 
 
@@ -107,13 +110,18 @@ class CompoundModel1D[U: Fittable1DModel](Struct, Fittable1DModel):
     def submodel(self, index: int) -> Submodel:
         """A copy of leaf `index`, from 0, holding the compound's values of its parameters, as
         `AstroPy`'s `model[index]` gives the leaf itself; its constraints are those it was
-        built with. A struct cannot be indexed yet, hence the method.
+        built with. `model[index]` is the same.
 
         # Panics
 
         Panics when there is no leaf `index`, or it is an input `fix_inputs` holds or a model
         of the program's own."""
         return self.tree.submodel(index)
+
+    def __getitem__(self, index: int) -> Submodel:
+        """`submodel(index)`, as `AstroPy` writes it; -1 is the last leaf. Panics as it does."""
+        assert index >= -self.n_submodels, "the compound has no such submodel"
+        return self.submodel(index + self.n_submodels if index < 0 else index)
 
     def own_submodel(self, index: int) -> U:
         """`submodel` for a leaf of the program's own type.
@@ -154,6 +162,11 @@ class CompoundModel1D[U: Fittable1DModel](Struct, Fittable1DModel):
     def __or__(self, other: Operand1D) -> CompoundModel1D[U]:
         """The compound `self | other`: `other` called on the values of `self`."""
         return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), PIPE))
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        network = joined_network(tree_network(self.tree), single_network(other), BESIDE)
+        return Transform2(network=network)
 
     def __add__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
         """The compound `self + other`, both with models of the type `U`."""

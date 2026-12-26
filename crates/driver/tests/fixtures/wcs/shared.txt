@@ -1,0 +1,84 @@
+10.500000000 41.000000000
+1 10.500000000
+10.700000000 41.200000000
+3 41.100000000
+49.000000 48.999990
+41.100000000
+2 2 ['pos.eq.ra', 'pos.eq.dec']
+RA---TAN ['deg', 'deg']
+WCS Transformation
+
+This transformation has 2 pixel and 2 world dimensions
+
+Array shape (Numpy order): None
+
+Pixel Dim  Axis Name  Data size  Bounds
+        0  None            None  None
+        1  None            None  None
+
+World Dim  Axis Name  Physical Type  Units
+        0  None       pos.eq.ra      deg
+        1  None       pos.eq.dec     deg
+
+Correlation between pixel and world axes:
+
+           Pixel Dim
+World Dim    0    1
+        0  yes  yes
+        1  yes  yes
+41.000001478 10.500011486
+1 10.500000000
+41.200001458 10.700011527
+3 41.100000000
+58.999862 59.000867
+41.099998522
+2 2 ['pos.eq.dec', 'pos.eq.ra']
+DEC--TAN ['deg', 'deg']
+WCS Transformation
+
+This transformation has 2 pixel and 2 world dimensions
+
+Array shape (Numpy order): None
+
+Pixel Dim  Axis Name  Data size  Bounds
+        0  None            None  None
+        1  None            None  None
+
+World Dim  Axis Name  Physical Type  Units
+        0  None       pos.eq.dec     deg
+        1  None       pos.eq.ra      deg
+
+Correlation between pixel and world axes:
+
+           Pixel Dim
+World Dim    0    1
+        0  yes  yes
+        1  yes  yes
+121.013742790 -21.836593884
+1 10.500000000
+121.184013072 -21.642430007
+3 41.100000000
+47.724324 45.340555
+41.135980343
+2 2 ['pos.galactic.lon', 'pos.galactic.lat']
+GLON-CAR ['deg', 'deg']
+WCS Transformation
+
+This transformation has 2 pixel and 2 world dimensions
+
+Array shape (Numpy order): None
+
+Pixel Dim  Axis Name  Data size  Bounds
+        0  None            None  None
+        1  None            None  None
+
+World Dim  Axis Name  Physical Type     Units
+        0  None       pos.galactic.lon  deg
+        1  None       pos.galactic.lat  deg
+
+Correlation between pixel and world axes:
+
+           Pixel Dim
+World Dim    0    1
+        0  yes  yes
+        1  yes  yes

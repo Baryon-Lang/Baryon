@@ -472,3 +472,37 @@ fn a_header_with_bytes_past_ascii_is_read() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// A search finds a keyword in lower case, after a space, cut short, after `HIERARCH`
+/// in any case, and after a `CONTINUE`.
+#[test]
+fn a_search_finds_every_way_a_keyword_is_written() -> io::Result<()> {
+    let program = r#"import fits
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    header = fits.Header([
+        "HISTORY of the file",
+        "NAME    = 'one&'",
+        "CONTINUE  ' two'",
+        "exptime =                 30.0",
+        " GAIN   =                  1.5",
+        "HIERARCH ESO DET ID = 7",
+        "hierarch eso det no = 8",
+        "HIER    =                    9",
+        "Ünit    =                   10",
+        "CRPIX1  =                 11.0",
+        "END9",
+        "HDU",
+    ])
+    for key in ["EXPTIME", "exptime", "GAIN", "ESO DET ID", "HIER", "CRPIX1"]:
+        value: float = header[key]
+        print(key, value, header.index(key))
+    print(header.index("eso det no"))
+    print("CRPIX" in header, "CRPIX12" in header, "HIERARCH" in header, "END9" in header)
+    print("HISTORY" in header, "H" in header, "Ünit" in header, "" in header)
+"#;
+    let shown = "EXPTIME 30.0 2\nexptime 30.0 2\nGAIN 1.5 3\nESO DET ID 7.0 4\nHIER 9.0 6\n\
+                 CRPIX1 11.0 8\n5\nFalse False False True\nTrue False True False\n";
+    prints("fits-headers-search", program, shown)
+}

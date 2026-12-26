@@ -38,31 +38,61 @@ impl Work {
     ///
     /// # Errors
     ///
-    /// What the driver answered, when it could not.
+    /// What the driver answered, when it could not. Nothing made here is left on the device then.
     pub(super) fn new(calls: &DeviceCalls, handle: Handle, family: u32) -> Result<Self, Answer> {
-        let done = |answer: Answer| if answer == 0 { Ok(()) } else { Err(answer) };
-        let mut queue = Handle::NONE;
+        let mut work = Self {
+            queue: Handle::NONE,
+            commands: Handle::NONE,
+            fence: 0,
+            staging: None,
+            arguments: None,
+            results: None,
+            layout: 0,
+            kernels: BTreeMap::new(),
+        };
+        let mut pool = 0;
+        let made = work.make(calls, handle, family, &mut pool);
+        if made.is_err() {
+            // SAFETY: the layout is 0, which Vulkan ignores, or was just made and never used.
+            unsafe { (calls.destroy_layout)(handle, work.layout, null()) };
+            // SAFETY: the same holds for the fence.
+            unsafe { (calls.destroy_fence)(handle, work.fence, null()) };
+            // SAFETY: the same holds for the pool, which takes its list of commands with it.
+            unsafe { (calls.destroy_pool)(handle, pool, null()) };
+        }
+        made.map(|()| work)
+    }
+
+    /// Makes the objects of [`new`](Self::new) one after another, each kept in `self` or `pool`,
+    /// up to the first the driver refuses.
+    fn make(
+        &mut self,
+        calls: &DeviceCalls,
+        handle: Handle,
+        family: u32,
+        pool: &mut u64,
+    ) -> Result<(), Answer> {
         // SAFETY: the device was opened with one queue of this kind.
-        unsafe { (calls.queue)(handle, family, 0, &raw mut queue) };
+        unsafe { (calls.queue)(handle, family, 0, &raw mut self.queue) };
         // The flag lets the list of commands be written anew.
         let request = vk::Plain::new(vk::kind::COMMAND_POOL, 2, family);
-        let mut pool = 0;
         // SAFETY: the request lives through the call.
-        done(unsafe { (calls.create_pool)(handle, &raw const request, null(), &raw mut pool) })?;
+        let create = |new| unsafe { (calls.create_pool)(handle, &raw const request, null(), new) };
+        *pool = created(0, create)?;
         let request = vk::CommandsRequest {
             kind: vk::kind::COMMANDS,
             next: null(),
-            pool,
+            pool: *pool,
             level: 0,
             count: 1,
         };
-        let mut commands = Handle::NONE;
         // SAFETY: the pool was just made, and there is room for the one list asked for.
-        done(unsafe { (calls.allocate_commands)(handle, &raw const request, &raw mut commands) })?;
+        let create = |new| unsafe { (calls.allocate_commands)(handle, &raw const request, new) };
+        self.commands = created(Handle::NONE, create)?;
         let request = vk::Plain::new(vk::kind::FENCE, 0, 0);
-        let mut fence = 0;
         // SAFETY: the request lives through the call.
-        done(unsafe { (calls.create_fence)(handle, &raw const request, null(), &raw mut fence) })?;
+        let create = |new| unsafe { (calls.create_fence)(handle, &raw const request, null(), new) };
+        self.fence = created(0, create)?;
         let range = vk::PushRange {
             stages: vk::COMPUTE_STAGE,
             offset: 0,
@@ -77,21 +107,11 @@ impl Work {
             range_count: 1,
             ranges: &raw const range,
         };
-        let mut layout = 0;
         // SAFETY: the request and its range live through the call.
-        done(unsafe {
-            (calls.create_layout)(handle, &raw const request, null(), &raw mut layout)
-        })?;
-        Ok(Self {
-            queue,
-            commands,
-            fence,
-            staging: None,
-            arguments: None,
-            results: None,
-            layout,
-            kernels: BTreeMap::new(),
-        })
+        let create =
+            |new| unsafe { (calls.create_layout)(handle, &raw const request, null(), new) };
+        self.layout = created(0, create)?;
+        Ok(())
     }
 
     /// Runs the commands `write` records on `device`, and waits until they finish.
@@ -153,6 +173,21 @@ impl Work {
         let answer = unsafe { (calls.reset)(device.handle, 1, &raw const self.fence) };
         // The commands ran, so a failure here must not read as if nothing had.
         (answer == 0).then_some(()).ok_or_else(|| device.lose())
+    }
+}
+
+/// What `create` writes to the address it is given, which holds `none` before.
+///
+/// A driver that fails may leave anything there, so nothing is read then.
+///
+/// # Errors
+///
+/// What the driver answered, when it could not.
+fn created<T>(none: T, create: impl FnOnce(*mut T) -> Answer) -> Result<T, Answer> {
+    let mut new = none;
+    match create(&raw mut new) {
+        0 => Ok(new),
+        answer => Err(answer),
     }
 }
 

@@ -401,7 +401,7 @@ rms 0.0540, reduced chi2 1.194
 | `table["wavelength"]` | `table: DataFrame[Point] = hdul["SPECTRUM"].data`, then `table["wavelength"]` | A struct names the columns read and their types ([tables](fits-tables.md)) |
 | `start.mean_1.bounds = (6555, 6575)` | `mean = start.parameter("mean_1")`, its `min` and `max`, then `set_parameter` | A compound's parameters are found by name at run time ([compound models](astrobaryon-modeling.md#compound-models)) |
 | `start.stddev_2.tied = lambda ...` | `width.tied = True`, and `tied=same_width` in the call | The fitter takes the function ([tied parameters](astrobaryon-fitting.md#tied-parameters)) |
-| `fit["halpha"]` | A `Gaussian1D` of `fit.value("mean_1")` and the others | Models have no names; `fit.submodel(1)` gives the leaf as a union of every model |
+| `fit["halpha"]` | A `Gaussian1D` of `fit.value("mean_1")` and the others | Models have no names; `fit[1]` gives the leaf as a union of every model |
 | `fitter.fit_info["param_cov"]` | `info.param_cov`, after `if info is not None:` | Before the first fit there is none |
 | `print(fit)` | The same | The same text ([printing a model](astrobaryon-modeling.md#printing-a-model)) |
 

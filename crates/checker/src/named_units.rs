@@ -127,13 +127,17 @@ impl<'db> Lowerer<'db> {
                 self.other_case(&name),
             ),
             TextError::Function(name) => (
-                format!("`{name}(...)` in a unit's text is not built yet"),
-                "not built yet",
-                Some(if name == "sqrt" {
-                    "a root is a power: `\"Hz(1/2)\"`".to_owned()
-                } else {
-                    "`mag`, `dex` and `dB` are units of their own, as in `\"mag\"`".to_owned()
-                }),
+                format!("`{name}(...)` is not a function of units"),
+                "no such function",
+                Some("they are `mag`, `dex`, `dB` and `sqrt`, as in `\"mag(AB)\"`".to_owned()),
+            ),
+            TextError::Logarithm => (
+                "a logarithm with its reference is not a part of another unit".to_owned(),
+                "not a unit",
+                Some(
+                    "`\"mag(ct / s)\"` is a whole unit, counted from one that is no logarithm"
+                        .to_owned(),
+                ),
             ),
             TextError::Character(letter) => (
                 format!("`{letter}` is not part of a unit's text"),
@@ -184,6 +188,16 @@ impl<'db> Lowerer<'db> {
             },
             _ => None,
         }
+    }
+
+    /// The unit of `AstroPy`'s class of logarithms `class`: `mag` for `Magnitude`, and `dex` for
+    /// `LogQuantity`, which stands for them all.
+    pub(crate) fn logarithm_of_class(&self, class: &str) -> Option<Unit> {
+        self.named_unit(match class {
+            "Magnitude" => "mag",
+            "Decibel" => "dB",
+            _ => "dex",
+        })
     }
 
     /// A hint naming the units that `name` is but for its capital letters, `km` for `KM`.
