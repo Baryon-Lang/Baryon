@@ -1,0 +1,109 @@
+"""Internal file of the image library (roadmap 4.8.23.9): the adjustments among layers of 8 bits,
+for `flatten` of `images_flat`. A program cannot import this file.
+
+An adjustment such as Levels turns light into sRGB numbers and back, which takes far longer than the
+rest. Where each channel is treated alone, 256 bytes can lie below, so what becomes of them is
+worked out once. Adjustments that follow each other share one such table. `lay_adjustment` of
+`images_adjusted` makes the table, and changes the pixels that are no bytes any more, so that the
+numbers are the same.
+"""
+
+from images.selections import Selection
+from images_adjusted import Way, lay_adjustment
+from images_adjustments import Adjustment, AdjustmentKind
+from images_blend import is_by_channel
+from images_flat_light import shares_of_row
+from images_groups import Task
+from images_layered import Layer
+from images_tables import Tables
+
+
+class Run(Struct):
+    """Adjustments that follow each other and are laid as one."""
+
+    first: int  # the index of the lowest layer of them
+    layers: list[int]  # all of them, the lowest first
+    lights: Array[f32, 2]  # the light that they make of each byte, for each channel
+
+
+def is_by_byte(layer: Layer) -> bool:
+    """Whether `layer` is an adjustment that treats each channel alone."""
+    match layer.adjustment:
+        case Adjustment() as adjustment:
+            kind = adjustment.kind
+            has_table = adjustment._table.shape[0] > 0 or kind == AdjustmentKind.INVERT
+            is_step = kind == AdjustmentKind.POSTERIZE or kind == AdjustmentKind.BRIGHTNESS_CONTRAST
+            return (has_table or is_step) and is_by_channel(layer.mode)
+        case None:
+            return False
+
+
+def runs_of(layers: list[Layer], tasks: list[Task], tables: Tables) -> list[Run]:
+    """The adjustments among `tasks`, which are all `is_by_byte`. One with a mask is a run of its
+    own, as the mask lets each pixel through in another way."""
+    runs: list[Run] = []
+    is_open = False
+    for task in tasks:
+        k = task.layer
+        if layers[k].adjustment is None:
+            is_open = False
+            continue
+        if not is_open or layers[k].mask is not None:
+            runs.append(Run(k, [], _bytes_as_light(tables)))
+        runs[-1].layers.append(k)
+        _lay(runs[-1].lights, layers[k], Array.fill(256, f32(1.0)))
+        is_open = layers[k].mask is None
+    return runs
+
+
+def _bytes_as_light(tables: Tables) -> Array[f32, 2]:
+    """A row of 256 opaque greys, one for each byte."""
+    lights: Array[f32, 2] = Array.fill((256, 4), f32(1.0))
+    for sample in range(256):
+        for channel in range(3):
+            lights[sample, channel] = f32(tables.light[sample])
+    return lights
+
+
+def _lay(light: InOut[Array[f32, 2]], layer: Layer, shares: Array[f32, 1]) -> None:
+    """Lays the adjustment of `layer` on the row `light` as far as `shares` say."""
+    match layer.adjustment:
+        case Adjustment() as adjustment:
+            way = Way(layer.opacity * layer.fill, layer.mode, False, False)
+            lay_adjustment(light, adjustment, shares, way)
+        case None:
+            pass
+
+
+def adjust_row(
+    held: Array[u8, 2], light: InOut[Array[f32, 2]], is_mixed: InOut[Array[u8, 1]],
+    layers: list[Layer], run: Run, place: tuple[int, int], tables: Tables,
+) -> None:
+    """Lays the `run` on the row that `flatten` holds, whose first pixel is at `place` in the
+    picture. A byte that the mask shows whole takes its light from the table. The others are changed
+    by one adjustment after another."""
+    shares = shares_of_row(layers[run.first], place[0], place[1], held.shape[0])
+    waits = False
+    for column in range(held.shape[0]):
+        if shares[column] == 0.0:
+            continue
+        if is_mixed[column] != 0:
+            waits = True
+            continue
+        if held[column, 3] == 0:
+            shares[column] = 0.0
+            continue
+        is_whole = shares[column] == 1.0
+        for channel in range(3):
+            sample = int(held[column, channel])
+            made = run.lights[sample, channel] if is_whole else f32(tables.light[sample])
+            light[column, channel] = made
+        light[column, 3] = f32(f64(held[column, 3]) / 255.0)
+        is_mixed[column] = 1
+        if is_whole:
+            shares[column] = 0.0
+        else:
+            waits = True
+    if waits:
+        for k in run.layers:
+            _lay(light, layers[k], shares)

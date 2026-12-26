@@ -7,8 +7,9 @@ file.
 there, or covers all that lies below. Here a pixel stays in its own bytes until a layer mixes with
 it, only then becomes light, and one row after another goes through all the layers, so that no copy
 of a layer is made. Where enough pixels can use it, a table answers what a blend mode makes of the
-bytes of a channel below and above. Groups, adjustments, layers with more bits and those of a
-Photoshop file go through `images_flat_light`.
+bytes of a channel below and above. `images_flat_adjusted` lays the adjustments that treat each
+channel alone. Groups, other adjustments, layers with more bits and those of a Photoshop file go
+through `images_flat_light`.
 """
 
 from images.selections import Selection
@@ -17,6 +18,7 @@ from images_blend import (
     perceptual, shares_of_two,
 )
 from images_effect_sheets import has_effects
+from images_flat_adjusted import adjust_row, is_by_byte, runs_of
 from images_flat_light import light_row, lights_for
 from images_groups import Task, tasks_of
 from images_layered import Layer, composite_of, opacity_of
@@ -25,6 +27,8 @@ from images_tables import Tables, byte_tables, load_byte, store_byte, to_byte
 # From how many pixels that can use them on the 65,536 answers for a layer are worked out first.
 # They take the time of about 22,000 pixels, which have three channels each.
 _MANY: Final = 32_768
+# From how many pixels on an adjustment is worked out for all 256 bytes first.
+_SMALL: Final = 256
 # One pixel of so many rows and columns is looked at to count those.
 _STEP: Final = 8
 
@@ -61,14 +65,17 @@ def flatten(
     tables = byte_tables()
     channels = picture.shape[2]
     tasks = tasks_of(layers, first, last)
+    pixels = (right - left) * (bottom - top)
     is_light = layers[last].in_numbers
     for k in range(first, last + 1):
-        is_light = is_light or not layers[k].has_pixels() or ";" in layers[k].image.mode
+        is_plain = layers[k].has_pixels() and ";" not in layers[k].image.mode
+        is_quick = is_plain or (pixels >= _SMALL and is_by_byte(layers[k]))
+        is_light = is_light or not is_quick
     if is_light:
         _flatten_light(picture, layers, box, tasks, tables)
         return
     answers: list[Array[f64, 2]] = [Array.zeros((0, 0), f64) for _ in layers]
-    if (right - left) * (bottom - top) >= _MANY:
+    if pixels >= _MANY:
         uses = _uses_of_answers(layers, tasks, box)
         for k in range(len(layers)):
             if uses[k] * _STEP * _STEP >= _MANY:
@@ -80,6 +87,7 @@ def flatten(
     numbers = Array.zeros(256 if any([_takes_numbers(layer.mode) for layer in layers]) else 0, f64)
     for sample in range(numbers.shape[0]):
         numbers[sample] = number_of(f64(f32(tables.light[sample])))
+    runs = runs_of(layers, tasks, tables)
     unmasked: Array[f32, 2] = Array.zeros((0, 0), f32)
     for row in prange(top, bottom):
         # The row so far: `held` as bytes, but as light in `light` where `is_mixed`.
@@ -88,6 +96,11 @@ def flatten(
         is_mixed: Array[u8, 1] = Array.zeros(right - left, u8)
         for task in tasks:
             k = task.layer
+            if layers[k].adjustment is not None:
+                for run in runs:
+                    if run.first == k:
+                        adjust_row(held, light, is_mixed, layers, run, (left, row), tables)
+                continue
             mode = Blend.NORMAL if task.is_lowest else layers[k].mode
             composite = Composite.UNION if task.is_lowest else composite_of(layers[k])
             opacity = opacity_of(layers[k], task.is_lowest)
@@ -127,8 +140,8 @@ def _flatten_light(
     picture: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int],
     tasks: list[Task], tables: Tables,
 ) -> None:
-    """What `flatten` does when `tasks` hold a group, an adjustment or a layer with more than 8
-    bits, or the layers mix numbers."""
+    """What `flatten` does when `tasks` hold a group, an adjustment that mixes the channels or a
+    layer with more than 8 bits, or the layers mix numbers."""
     left, top, right, bottom = box
     channels = picture.shape[2]
     in_numbers = len(tasks) > 0 and layers[tasks[-1].layer].in_numbers
@@ -173,6 +186,9 @@ def _uses_of_answers(
             is_clear, is_mixed = True, False
             for task in tasks:
                 k = task.layer
+                if layers[k].adjustment is not None:
+                    is_mixed = is_mixed or not is_clear
+                    continue
                 x, y = column - layers[k].at[0], row - layers[k].at[1]
                 if not (0 <= x < layers[k].image.width and 0 <= y < layers[k].image.height):
                     continue

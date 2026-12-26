@@ -98,6 +98,18 @@ half clear Blend.SOFT_LIGHT True
 half clear Blend.HSV_HUE True
 ";
 
+/// Levels and the like over 8-bit layers make the same picture by a table as pixel by pixel.
+#[test]
+fn adjustments_make_the_same_picture_faster() -> io::Result<()> {
+    let found = printed(
+        "images-flat-adjustments",
+        include_str!("../fixtures/images/flat_adjustments.byn"),
+        &[],
+    )?;
+    assert_eq!(found, "compared\n");
+    Ok(())
+}
+
 /// Each program of the page on layers prints what the page says.
 #[test]
 fn the_page_on_layers_prints_what_it_says() -> io::Result<()> {

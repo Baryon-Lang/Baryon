@@ -200,6 +200,9 @@ each may carry new features as well as fixes.
   pixels (roadmap 4.8.95). In a photograph of 24 million pixels, on 4 cores, a filter becomes a step
   in 0.1 seconds instead of 0.7, undo takes 0.1 instead of 0.7, and a new opacity or a layer pulled
   about 0.2 instead of 0.7.
+- Levels, curves, exposure, brightness and contrast, posterize and invert as adjustment layers over
+  layers of 8 bits: one on 3 million pixels takes 15 ms on 4 cores where it took 104, and several
+  that follow each other take no longer (roadmap 4.8.23.9).
 - Half clear layers of 8 bits: `merge_layers` of three layers of 330 by 330 takes on one core about
   0.6 of the time that it took in 1.0.0 in Normal and Soft Light, with the same pixels (roadmap
   4.8.23.8).

@@ -111,10 +111,10 @@ def light_row(
         if task.deed == Deed.LAY:
             x, y = left - layers[k].at[0], row - layers[k].at[1]
             above = _light_of_row(layers[k].image, x, y, right - left, lights)
-            shares = _shares_of_row(layers[k], x, y, right - left)
+            shares = shares_of_row(layers[k], x, y, right - left)
             _lay(light, above, shares, mode, opacity, composite, lights.in_numbers, filling)
             continue
-        shares = _shares_of_row(layers[k], left, row, right - left)
+        shares = shares_of_row(layers[k], left, row, right - left)
         below = outer.pop()
         if task.deed == Deed.CLOSE:
             _lay(below, light, shares, mode, opacity, composite, lights.in_numbers, filling)
@@ -131,7 +131,7 @@ def _adjust(
     picture."""
     match layer.adjustment:
         case Adjustment() as adjustment:
-            shares = _shares_of_row(layer, place[0], place[1], light.shape[0])
+            shares = shares_of_row(layer, place[0], place[1], light.shape[0])
             way = Way(layer.opacity * layer.fill, layer.mode, in_numbers, in_numbers)
             lay_adjustment(light, adjustment, shares, way)
         case None:
@@ -192,8 +192,9 @@ def _lit[T: Number](
     return light
 
 
-def _shares_of_row(layer: Layer, x: int, y: int, width: int) -> Array[f32, 1]:
-    """How much the mask of `layer` shows of the same pixels: all without a mask."""
+def shares_of_row(layer: Layer, x: int, y: int, width: int) -> Array[f32, 1]:
+    """How much the mask of `layer` shows of the `width` pixels of its row `y` from `x` on: all
+    without a mask."""
     match layer.mask:
         case Selection() as mask:
             shares: Array[f32, 1] = Array.zeros(width, f32)
