@@ -23,6 +23,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
+| [`convert(mode)`](#more-than-8-bits-for-a-colour) | More bits for a colour in every layer, or fewer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
 | [`limit_steps(memory)`, `steps_memory`](#steps) | How many bytes the steps may take, and how many they do |
 | [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`, `merge_down()`, `flatten()`](#layers) | Which layer the rest changes, and the list of layers |
@@ -41,6 +42,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | --- | --- |
 | `size` | The picture's width and height |
 | `layers`, `chosen` | The [`Layer`](image-layers.md) values, the lowest first, each as large as the picture, a [group](#groups) after what it holds, and which one the methods change |
+| `mode` | How [many bits](#more-than-8-bits-for-a-colour) the layers have for a colour: `"RGBA"`, `"RGBA;16"` or `"RGBA;F"` |
 | `is_on_mask` | Whether the methods that change pixels change that layer's [mask](#masks) |
 | `flat` | The picture that the layers make, on black where they are clear: `u8`, rows by columns by red, green and blue |
 | `shown` | The same [in the colours of a screen](#colours), with a dashed line around what is selected, for a window |
@@ -614,6 +616,53 @@ A side of `crop`'s box beyond the picture adds clear space, here 20 columns on t
 end the selection, and so does taking them back. Such a step keeps every layer as it was: 96 MB for
 each layer of 24 million pixels.
 
+## More than 8 bits for a colour
+
+An 8-bit picture has 256 shades of a colour. Make it dark and then light again and it has fewer, so
+that a sky shows bands. With 16 bits there are 65,536. A picture of 16 bits or floats, such as a
+scan, a rendered scene or a PNG file from a raw converter, keeps them in an `Editor`: all layers
+have the `mode` of the deepest one, `"RGBA;16"` or `"RGBA;F"`, and everything here works on them.
+`convert` changes the mode of all of them, as one step.
+
+```python
+from images import Image
+from images.editing import Editor
+from images.filters import levels
+
+
+def shades(editor: Editor) -> Raises[int, ValueError]:
+    """How many shades of grey the lowest layer has."""
+    samples = editor.layers[0].image.to_array(u16)
+    found: set[int] = {int(samples[0, column, 0]) for column in range(samples.shape[1])}
+    return len(found)
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    ramp: Array[u16, 2] = Array.zeros((1, 4000), u16)
+    for column in range(4000):
+        ramp[0, column] = u16(16 * column)
+    for mode in ["RGBA", "RGBA;16"]:
+        editor = Editor.from_image(Image.fromarray(ramp))
+        editor.convert(mode)
+        editor.choose(0)
+        before = shades(editor)
+        editor.replace(levels(editor.pixels(), gamma=0.4))
+        editor.replace(levels(editor.pixels(), gamma=2.5))
+        print(mode, before, shades(editor))
+```
+
+```text
+RGBA 250 167
+RGBA;16 4000 3790
+```
+
+`flat` and `shown` stay at 8 bits, which is what a window can draw, and so does a mask where a
+filter or a colour goes on it. Layers, copies and steps take twice the memory with 16 bits and four
+times with floats. On 4 cores and 24 million pixels, a touch of a brush takes about 2 milliseconds
+with 16 bits and 1 with floats, where 8 bits take 0.4, and a new opacity 0.15 seconds and 0.6, where
+they take 0.1. Floats are as `Image` has them: numbers of the curve of sRGB from 0 to 1, and those
+beyond, such as a very bright light, stay in the layers.
+
 ## Steps
 
 `undo` takes the last step back and chooses the layer it was on, and `redo` makes it again. A new
@@ -699,8 +748,8 @@ with a clear layer above it. `save` writes the layers to a name that ends so, an
 make to any other, in the format its ending names. PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and
 GIF files keep what is clear, GIF only what is clear all through. The others, such as JPEG, have no
 room for that and get `flat`, on black. A picture with nothing clear in it is saved without an
-alpha. `picture()` gives what `save` writes into a PNG file, in mode `"RGBA"`, or `"RGB"` when
-nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF and JPEG files, and
+alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
+its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF and JPEG files, and
 for any other the colours are turned into sRGB. The steps are not saved.
 
 The layers of a Photoshop file mix as they do there, and a layer or a group that is added mixes as
@@ -715,14 +764,16 @@ nothing with `notes=False`, nor in a JPEG file when the notes are longer than it
 `lossless=True` keeps every pixel in a WebP file as it is. A file with layers does not get the
 notes.
 
-The editor keeps layers and [groups](#groups), with a mask or without, and 8 bits for a colour. From
-a file or a list of layers that holds more it makes that, and saved channels, paths and guides are
-left out. `is_simplified` is `True` for a file like that, and for a colour profile that is damaged
-or not read, so a program can say so before it saves over such a file.
+With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with layers or a TIFF file keeps
+the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they become 8.
+
+The editor keeps layers and [groups](#groups), with a mask or without. Saved channels, paths and
+guides are left out. `is_simplified` is `True` for a file that has some, and for a colour profile
+that is damaged or not read, so a program can say so before it saves over such a file.
 
 ## Errors
 
 `ValueError` for a picture or a selection of another size, a colour that cannot be read, an opacity
-beyond 0 to 1, a crop or a size without pixels, a layer that does not exist, and for removing the
-only layer or moving one past the end, and for changing the pixels of a group; `OSError` for a file
-that cannot be read or written. The picture is then as it was.
+beyond 0 to 1, a crop or a size without pixels, a layer that does not exist, a mode that layers do
+not have, and for removing the only layer or moving one past the end, and for changing the pixels of
+a group; `OSError` for a file that cannot be read or written. The picture is then as it was.

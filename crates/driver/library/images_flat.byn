@@ -6,13 +6,15 @@ file.
 16 bytes a pixel, and mixes all of it. In an editor most pixels need none of that: a layer is clear
 there, or covers all that lies below. Here a pixel stays in its own bytes until a layer mixes with
 it, only then becomes light, and one row after another goes through all the layers, so that no copy
-of a layer is made. A group is put together on a row of its own. In a large part a table answers
-what a blend mode makes of the bytes of a channel below and above.
+of a layer is made. In a large part a table answers what a blend mode makes of the bytes of a
+channel below and above. Groups, layers with more bits and those of a Photoshop file go through
+`images_flat_light`.
 """
 
 from images.selections import Selection
 from images_blend import Blend, Composite, blended, is_by_channel, laid_over, shares_of_two
-from images_groups import Deed, Task, tasks_of
+from images_flat_light import light_row, lights_for
+from images_groups import Task, tasks_of
 from images_layered import Layer, composite_of
 from images_tables import Tables, byte_tables, load_byte, store_byte, to_byte
 
@@ -21,13 +23,22 @@ _MANY: Final = 100_000
 
 
 def is_flat(layer: Layer) -> bool:
-    """Whether `flatten` can lay `layer`: a picture in mode "RGB" or "RGBA", or a group in the list
-    of an `Editor`, that mixes light, with a mode of today."""
-    if layer.is_older or layer.in_numbers:
+    """Whether `flatten` can lay `layer`: a picture with red, green and blue, or a group in the list
+    of an `Editor`, without an older mode."""
+    if layer.is_older:
         return False
     if layer.is_group:
         return len(layer.layers) == 0
-    return layer.image.mode == "RGBA" or layer.image.mode == "RGB"
+    return layer.image.mode.startswith("RGB")
+
+
+def are_flat(layers: list[Layer], first: int, last: int) -> bool:
+    """Whether `flatten` can lay the `layers` from `first` to `last`: each one, and all of them mix
+    light, or all of them sRGB numbers as those of a Photoshop file."""
+    for k in range(first, last + 1):
+        if not is_flat(layers[k]) or layers[k].in_numbers != layers[last].in_numbers:
+            return False
+    return True
 
 
 def flatten(
@@ -37,15 +48,18 @@ def flatten(
     """Writes what `layers` from `first` to `last`, the lowest first, make into the part `box` of
     `picture`, which has red, green, blue and perhaps alpha: the left, top, right and bottom, the
     last two left out, inside it. Without alpha, black shows through where they are clear. Every
-    layer that is visible must be one that `is_flat`, with an opacity from 0 to 1. Groups are as
+    layer must be so that they `are_flat`, with an opacity from 0 to 1. Groups are as
     `images_groups` says."""
     left, top, right, bottom = box
     tables = byte_tables()
     channels = picture.shape[2]
     is_large = (right - left) * (bottom - top) >= _MANY
     tasks = tasks_of(layers, first, last)
-    if any(layers[k].is_group for k in range(first, last + 1)):
-        _flatten_groups(picture, layers, box, tasks, tables)
+    is_light = layers[last].in_numbers
+    for k in range(first, last + 1):
+        is_light = is_light or layers[k].is_group or ";" in layers[k].image.mode
+    if is_light:
+        _flatten_light(picture, layers, box, tasks, tables)
         return
     answers: list[Array[f64, 2]] = [Array.zeros((0, 0), f64) for _ in layers]
     for task in tasks:
@@ -94,126 +108,28 @@ def flatten(
                 picture[row, left + column, channel] = held[column, channel]
 
 
-def _flatten_groups(
+def _flatten_light(
     picture: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int],
     tasks: list[Task], tables: Tables,
 ) -> None:
-    """What `flatten` does when `tasks` hold a group: each row is light from the start, and the rows
-    of what lies around a group wait until its end."""
+    """What `flatten` does when `tasks` hold a group or a layer with more than 8 bits, or the layers
+    mix numbers."""
     left, top, right, bottom = box
     channels = picture.shape[2]
+    in_numbers = len(tasks) > 0 and layers[tasks[-1].layer].in_numbers
+    lights = lights_for(layers, (right - left) * (bottom - top), in_numbers)
     for row in prange(top, bottom):
-        light: Array[f32, 2] = Array.zeros((right - left, 4), f32)
-        outer: list[Array[f32, 2]] = []
-        for task in tasks:
-            k = task.layer
-            if task.deed == Deed.OPEN:
-                outer.append(light)
-                light = Array.zeros((right - left, 4), f32)
-                continue
-            if task.deed == Deed.COPY:
-                outer.append(light.copy())
-                continue
-            mode = Blend.NORMAL if task.is_lowest else layers[k].mode
-            composite = Composite.UNION if task.is_lowest else composite_of(layers[k])
-            opacity = layers[k].opacity
-            if task.deed == Deed.LAY:
-                x, y = left - layers[k].at[0], row - layers[k].at[1]
-                above = _light_of_row(layers[k].image._bytes, x, y, right - left, tables)
-                shares = _shares_of_row(layers[k], x, y, right - left)
-                _lay(light, above, shares, mode, opacity, composite)
-                continue
-            shares = _shares_of_row(layers[k], left, row, right - left)
-            below = outer.pop()
-            if task.deed == Deed.CLOSE:
-                _lay(below, light, shares, mode, opacity, composite)
-            else:
-                _mix(below, light, shares, opacity)
-            light = below
+        light = light_row(layers, tasks, (left, right), row, lights)
         for column in range(right - left):
             alpha = to_byte(255.0 * f64(light[column, 3]))
             for channel in range(3):
-                sample = store_byte(f64(light[column, channel]), tables)
+                value = f64(light[column, channel])
+                sample = to_byte(255.0 * value) if in_numbers else store_byte(value, tables)
                 if channels == 3 and alpha != 255:
                     sample = on_black(sample, alpha, tables)
                 picture[row, left + column, channel] = sample
             if channels == 4:
                 picture[row, left + column, 3] = alpha
-
-
-def _light_of_row(
-    samples: Array[u8, 3], x: int, y: int, width: int, tables: Tables
-) -> Array[f32, 2]:
-    """The row `y` of `samples` as light, `width` pixels from the column `x` on, clear outside."""
-    light: Array[f32, 2] = Array.zeros((width, 4), f32)
-    if y < 0 or y >= samples.shape[0]:
-        return light
-    has_alpha = samples.shape[2] == 4
-    for column in range(max(-x, 0), min(samples.shape[1] - x, width)):
-        for channel in range(3):
-            light[column, channel] = f32(load_byte(samples[y, x + column, channel], tables))
-        alpha = samples[y, x + column, 3] if has_alpha else u8(255)
-        light[column, 3] = f32(f64(alpha) / 255.0)
-    return light
-
-
-def _shares_of_row(layer: Layer, x: int, y: int, width: int) -> Array[f32, 1]:
-    """How much the mask of `layer` shows of the same pixels: all without a mask."""
-    match layer.mask:
-        case Selection() as mask:
-            shares: Array[f32, 1] = Array.zeros(width, f32)
-            if 0 <= y < mask._mask.shape[0]:
-                for column in range(max(-x, 0), min(mask._mask.shape[1] - x, width)):
-                    shares[column] = mask._mask[y, x + column]
-            return shares
-        case None:
-            return Array.fill(width, f32(1.0))
-
-
-def _lay(
-    below: InOut[Array[f32, 2]], above: Array[f32, 2], shares: Array[f32, 1], mode: Blend,
-    opacity: f64, composite: Composite,
-) -> None:
-    """Lays the row `above`, light with alpha, on the row `below`, as far as `shares` and `opacity`
-    let it. Most pixels of a layer are clear, or cover what lies below."""
-    keeps = composite == Composite.UNION or composite == Composite.BACKDROP
-    for column in range(shares.shape[0]):
-        old = (
-            f64(below[column, 0]), f64(below[column, 1]), f64(below[column, 2]),
-            f64(below[column, 3]),
-        )
-        new = (
-            f64(above[column, 0]), f64(above[column, 1]), f64(above[column, 2]),
-            f64(above[column, 3]),
-        )
-        if new[3] == 0.0 and keeps:
-            continue
-        share = opacity * f64(shares[column])
-        made = new
-        is_solid = mode == Blend.NORMAL and new[3] == 1.0
-        if composite != Composite.UNION or share != 1.0 or not (is_solid or old[3] == 0.0):
-            made = laid_over(old, new, mode, share, composite)
-        below[column, 0] = f32(made[0])
-        below[column, 1] = f32(made[1])
-        below[column, 2] = f32(made[2])
-        below[column, 3] = f32(made[3])
-
-
-def _mix(
-    before: InOut[Array[f32, 2]], after: Array[f32, 2], shares: Array[f32, 1], opacity: f64
-) -> None:
-    """Goes from the row `before` a group that passes through to the one `after` it, only as far as
-    `shares` and `opacity` say. Each pixel counts by its alpha."""
-    for column in range(shares.shape[0]):
-        share = opacity * f64(shares[column])
-        stays = (1.0 - share) * f64(before[column, 3])
-        comes = share * f64(after[column, 3])
-        alpha = stays + comes
-        if alpha > 0.0:
-            for channel in range(3):
-                mixed = stays * f64(before[column, channel]) + comes * f64(after[column, channel])
-                before[column, channel] = f32(mixed / alpha)
-        before[column, 3] = f32(alpha)
 
 
 def on_black(sample: u8, alpha: u8, tables: Tables) -> u8:

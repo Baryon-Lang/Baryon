@@ -23,10 +23,15 @@ written-stack.psb: RGBA 4 True
 written-grey.psd: LA 4 True
 written-float.psd: RGBA;F 4 True
 written-modes.psd: as in psd-tools True
+written-modes.psd: the same both ways True
 written-modes-16.psd: as in psd-tools True
+written-modes-16.psd: the same both ways True
 written-stack.psd: as in psd-tools True
+written-stack.psd: the same both ways True
 written-stack.psb: as in psd-tools True
+written-stack.psb: the same both ways True
 written-grey.psd: as in psd-tools True
+written-grey.psd: the same both ways True
 layer "Small": Photoshop has no Composite.INTERSECTION
 layer "Small": Photoshop has Composite.BACKDROP only for a layer clipped to another
 layer "Small": Photoshop has no Blend.HSV_HUE

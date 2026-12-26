@@ -132,6 +132,17 @@ def against(name: str, expected: Array[u16, 1], start: int) -> Raises[int, OSErr
     return at
 
 
+def two_ways(name: str) -> Raises[None, OSError | ValueError]:
+    """Compares the picture of a file with what comes out beside a hidden grey layer, for which
+    `merge_layers` goes another, slower way. That one rounds more: one step of 16 bits."""
+    picture = open_layers(name)
+    fast = shown(picture)
+    grey = Layer(noise(4, 4, "L", 1), visible=False)
+    grey.in_numbers = picture.layers[0].in_numbers
+    picture.layers.append(grey)
+    print(f"{name}: the same both ways {farthest(fast, shown(picture)) < 2e-5}")
+
+
 def refused() -> Raises[None, OSError | ValueError]:
     """Prints what is said of what the files do not hold."""
     small = noise(4, 4, "RGBA", 1)
@@ -165,4 +176,5 @@ def main() -> Raises[None, OSError | ValueError]:
     at = 0
     for name in ["modes.psd", "modes-16.psd", "stack.psd", "stack.psb", "grey.psd"]:
         at = against("written-" + name, expected, at)
+        two_ways("written-" + name)
     refused()

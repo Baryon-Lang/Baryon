@@ -86,6 +86,11 @@ each may carry new features as well as fixes.
   and a mask of its own, and moves, turns and is copied as one
   ([reference](docs/reference/image-editing.md#groups), roadmap 4.8.116). The example photo editor
   has this in its Layer menu. `Editor.picture()` gives what all layers make, with what is clear.
+- **16 bits and floats for a colour in an `Editor`**: a picture that has them keeps them through
+  every change and in its file, and `editor.convert("RGBA;16")` gives them to one that has not. A
+  sky made dark and light again keeps its shades, where 8 bits leave bands
+  ([reference](docs/reference/image-editing.md#more-than-8-bits-for-a-colour), roadmap 4.8.92). The
+  example photo editor has this as the last row of its Edit menu.
 - `Editor.limit_steps(memory)` and `steps_memory` of `images.editing` say how much memory the steps
   for `undo` may take, 2 GB if not set, and how much they do
   ([reference](docs/reference/image-editing.md#steps), roadmap 4.8.89).
@@ -175,6 +180,9 @@ each may carry new features as well as fixes.
   about 0.2 instead of 0.7.
 - `merge_layers` with a group takes the quick way too when its layers have 8 bits: three layers of
   24 million pixels, two of them in a group, take 0.4 seconds instead of 0.7 (roadmap 4.8.116).
+- `merge_layers` of colour layers with 16 bits or floats takes a third less time, 0.7 seconds
+  instead of 1.0 for two of 24 million pixels in 16 bits, and no longer 16 bytes a pixel beside the
+  result (roadmap 4.8.92).
 - **A filter's slider on a large photograph**: the example photo editor works on what the window
   shows while the mouse holds the slider. On 24 million pixels a change of the colours shows after
   2 to 30 thousandths of a second instead of 200 to 500 (roadmap 4.8.97).
@@ -204,6 +212,9 @@ each may carry new features as well as fixes.
   layer of it. Its layers and the group itself are then lines of `layers`, and changing the pixels
   of a group raises `ValueError`. `merge_layers([group], size)` still gives its picture (roadmap
   4.8.116).
+- `Editor` keeps 16 bits or floats for a colour, where 1.0.0 made them 8: the images of its layers
+  then have the mode `"RGBA;16"` or `"RGBA;F"`, take more memory, and `save` writes a PNG file of 16
+  bits. `Editor.from_image(picture.convert("RGB"))` works as before (roadmap 4.8.92).
 - `raise_layer` and `lower_layer` of an `Editor` put a layer into a group that it comes to
   (roadmap 4.8.116).
 - `Image.open` turns a PNG file upright when a camera's note in it says how it lies, as it does a

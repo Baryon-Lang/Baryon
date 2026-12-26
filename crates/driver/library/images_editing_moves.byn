@@ -5,6 +5,7 @@ Every pull starts from the layer as it was before the first, so what left the pi
 """
 
 from images import Image
+from images_editing_depth import clear_image, filled_box
 from images_editing_steps import Patch
 
 # How far a layer may be moved from where it was, in pixels.
@@ -19,7 +20,7 @@ class Move(Struct, Copy):
     down: int  # how far it went down, less than 0 up
 
     def of(image: Image) -> Move:
-        """A move of what is on `image`, of mode "RGBA", that has not begun."""
+        """A move of what is on `image`, with alpha, that has not begun."""
         return Move(filled_box(image), 0, 0)
 
     @property
@@ -48,10 +49,11 @@ class Move(Struct, Copy):
             else:
                 # The clear space that the step's last pull covered: it is clear again.
                 patches.pop()
-            image.paste(_clear(old), (old[0], old[1]))
+            image.paste("#00000000", old)
         if is_there:
+            clear = clear_image((new[2] - new[0], new[3] - new[1]), image.mode)
             # Turning the step back clears this first and then puts what was there before back.
-            patches.append(Patch(new[0], new[1], _clear(new)))
+            patches.append(Patch(new[0], new[1], clear))
             x, y = self.right, self.down
             source = (new[0] - x, new[1] - y, new[2] - x, new[3] - y)
             image.paste(before.crop(source), (new[0], new[1]))
@@ -65,29 +67,6 @@ class Move(Struct, Copy):
 def held_back(way: int) -> int:
     """`way`, or the farthest that a layer may be moved in that direction."""
     return max(min(way, _FARTHEST), -_FARTHEST)
-
-
-def _clear(box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
-    """A clear image as large as `box`."""
-    return Image.new("RGBA", (box[2] - box[0], box[3] - box[1]), "#00000000")
-
-
-def filled_box(image: Image) -> tuple[int, int, int, int]:
-    """The left, top, right and bottom of the pixels of an "RGBA" `image` that hold anything, the
-    last two left out, or four zeros for none. A clear pixel that keeps a colour counts, so that
-    nothing is left behind when the box moves."""
-    pixels = image.to_array(u8)
-    rows, columns, _ = pixels.shape
-    left, top, right, bottom = columns, rows, 0, 0
-    for row in range(rows):
-        for column in range(columns):
-            if (
-                pixels[row, column, 3] != 0 or pixels[row, column, 0] != 0
-                or pixels[row, column, 1] != 0 or pixels[row, column, 2] != 0
-            ):
-                left, right = min(left, column), max(right, column + 1)
-                top, bottom = min(top, row), row + 1
-    return (left, top, right, bottom) if right > 0 else (0, 0, 0, 0)
 
 
 def moved_box(

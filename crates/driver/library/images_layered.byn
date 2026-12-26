@@ -117,6 +117,19 @@ def shares_of(layer: Layer) -> Array[f32, 2]:
             return Array.zeros((0, 0), f32)
 
 
+def deepest(layers: list[Layer]) -> int:
+    """The most bits that a sample of the layers has, 8, 16 or 32."""
+    most = 8
+    for layer in layers:
+        if layer.is_group:
+            most = max(most, deepest(layer.layers))
+        elif layer.image.mode.endswith(";F"):
+            most = 32
+        elif ";16" in layer.image.mode:
+            most = max(most, 16)
+    return most
+
+
 def composite_of(layer: Layer) -> Composite:
     """What `layer` keeps where it or the picture below is clear."""
     chosen = layer.composite
