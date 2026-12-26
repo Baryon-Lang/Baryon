@@ -82,11 +82,14 @@ each may carry new features as well as fixes.
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
 - `FlagCollection` keeps arrays of flags by name for one image and checks their shapes
   ([Flags by name](docs/reference/astrobaryon-nddata.md#flags-by-name), roadmap 4.2.15.10).
+- `Covariance` holds how the errors of a smoothed or rebinned spectrum or image hang together, made
+  from a matrix, from draws, or from the weights of the smoothing
+  ([Covariance](docs/reference/astrobaryon-nddata.md#covariance), roadmap 4.2.15.11).
 
 ### How much of AstroPy is there
 
-- 408 of AstroPy's 919 public names are built, 19 more than in 1.0.0, and 59 are to come. That is
-  87% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+- 409 of AstroPy's 919 public names are built, 20 more than in 1.0.0, and 58 are to come. That is
+  88% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
   69%; counted as before, 73% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
