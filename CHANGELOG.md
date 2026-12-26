@@ -37,7 +37,9 @@ each may carry new features as well as fixes.
 - **`motion_blur` and `lens_blur`** of 8-bit pictures without clear pixels, with the same samples as
   before. On one core a picture of 24 million pixels takes 0.7 s in `motion_blur` with a length of
   20 where it took 18, and 1.4 s in `lens_blur` with a radius of 8 where it took 19, with a small
-  part of the memory ([Cost](docs/reference/image-blurs.md#cost), roadmap 4.8.104).
+  part of the memory ([Cost](docs/reference/image-blurs.md#cost), roadmap 4.8.104). Pictures of 16
+  bits take 0.5 s on four cores where they took 2.4, and those of floats 1 s where they took 2.8
+  (roadmap 4.8.176).
 - **Saving PNG files, and `zlib.compress`**, with the same bytes as before. On one core a photograph
   of 24 million pixels is saved as PNG in 2.6 s where it took 13, and as TIFF in 3.9 s where it took
   4.8. `zlib.compress` takes 47 ms for 1.3 MB of text where it took 72, and so gain `gzip` and the

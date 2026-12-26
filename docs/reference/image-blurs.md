@@ -160,7 +160,8 @@ time grows with the steps.
 
 `motion_blur` and `lens_blur` are that fast for 8-bit pictures without clear pixels, up to a length
 of 400 pixels, no longer than the shorter side of the picture, and up to a radius of 60. `lens_blur`
-also needs a `boost` of 0. Otherwise they work in 64-bit floats, which takes 10 or more times as long
+also needs a `boost` of 0. With 16 bits they then take 0.5 seconds and with floats 1. Otherwise they
+work on a copy of the picture in 64-bit floats, which takes 10 or more times as long as with 8 bits
 and about 3 GB. The samples are the same either way.
 
 Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 pixels:

@@ -1,23 +1,31 @@
 """Internal file of the image library (roadmap 4.8.104): weighed means of the light around each
-pixel of an 8-bit picture, for the blurs whose weights are the same at every pixel. A program cannot
-import this file.
+pixel of a picture, for the blurs whose weights are the same at every pixel. A program cannot import
+this file.
 
-Such a blur has an exact way to work out one pixel, in 64 bits. Here the means are sums in 32 bits,
-four or more of them in one step of the processor, and a sum of numbers that are not negative is off
-by no more than its count of steps times the rounding of one. The light of a sample has room for
-thousands of such errors. So nearly every sample is certain, and where the error could tip it to
-the next one, the pixel is worked out the exact way. That is also done for the pixels whose
-neighbours are not all in the picture. So the results are those of the exact way, every one.
+Such a blur has an exact way to work out one pixel, in 64 bits. Here the same tap is added to a
+whole stretch of a row at once, several sums in one step of the processor, and a sum of numbers that
+are not negative is off by no more than its count of steps times the rounding of one. For 8 bits the
+sums have 32 bits, as the light of a sample has room for thousands of such errors, and for 16 bits
+and floats 64. So nearly every sample is certain, and where the error could tip it to the next one,
+the pixel is worked out the exact way. That is also done for the pixels whose neighbours are not all
+in the picture. So the results are those of the exact way, every one.
 """
 
-from images_tables import Tables, byte_for_number, store_byte
+from images_colors import encoded
+from images_tables import (
+    Tables, byte_for_number, byte_tables, float_for_number, from_float, load_byte, load_float,
+    load_word, no_tables, store_byte, store_float, store_word, to_float, unchanged,
+    word_for_number, word_tables_for
+)
 
 # The rows that are worked on together, so that their light is looked up about once. A small picture
 # has fewer, to have some for each core.
 _MOST_HIGH: Final = 64
-_LEAST_HIGH: Final = 8
+_LEAST_HIGH: Final = 2
+_LOW: Final = 128  # the rows of a picture that is low
 _STRETCH: Final = 1024  # samples of a row that are summed together, which fast memory holds
 _ROUNDING: Final = 6.0e-8  # the most that one step in 32 bits is off, as a share
+_FINE_ROUNDING: Final = 2.3e-16  # and in 64 bits, twice that
 _ELSE: Final = 1.0e-11  # and room for the rounding of the exact way itself
 
 
@@ -26,15 +34,27 @@ class Taps(Struct):
 
     rows: Array[int, 1]  # how far below the pixel each one is
     columns: Array[int, 1]  # and how far to the right
-    weights: Array[f32, 1]  # above 0, and 1 all together
+    weights: Array[f64, 1]  # above 0, and 1 all together
     down: int  # how many rows they go up and down at most
     across: int  # and how many columns to the left and right
+    loose: int  # how many rounding steps the weights are off, all together
 
 
-def taps_of(weights: Array[f64, 2]) -> Taps:
-    """The taps for `weights`, none of them below 0, of odd sides with the pixel in the middle."""
+class Around(Struct):
+    """The light of some rows of a picture, for working out pixels of those in their middle."""
+
+    light: Array[f64, 2]  # rows by columns times channels
+    first: int  # the row of the picture that `light` starts with
+    rows: int  # of the picture
+    columns: int
+    channels: int
+
+
+def taps_of(weights: Array[f64, 2], loose: int) -> Taps:
+    """The taps for `weights`, none of them below 0, of odd sides with the pixel in the middle.
+    `loose` is how many rounding steps of 64 bits all of them together may be off."""
     rows, columns = Array.zeros(weights.size, int), Array.zeros(weights.size, int)
-    kept = Array.zeros(weights.size, f32)
+    kept = Array.zeros(weights.size, f64)
     total = weights.sum()
     count, down, across = 0, 0, 0
     for i in range(weights.shape[0]):
@@ -42,80 +62,93 @@ def taps_of(weights: Array[f64, 2]) -> Taps:
             if weights[i, j] <= 0.0:
                 continue
             rows[count], columns[count] = i - weights.shape[0] // 2, j - weights.shape[1] // 2
-            kept[count] = f32(weights[i, j] / total)
+            kept[count] = weights[i, j] / total
             down, across = max(down, abs(rows[count])), max(across, abs(columns[count]))
             count += 1
-    return Taps(rows[:count].copy(), columns[:count].copy(), kept[:count].copy(), down, across)
+    return Taps(
+        rows[:count].copy(), columns[:count].copy(), kept[:count].copy(), down, across, loose
+    )
 
 
-def is_opaque(samples: Array[u8, 3]) -> bool:
-    """Whether no pixel of `samples` is clear, not even in part."""
-    rows, columns, channels = samples.shape
-    if channels % 2 == 1:
-        return True
-    for row in range(rows):
-        clear = 0
-        for column in range(columns):
-            clear += 1 if samples[row, column, channels - 1] != u8(255) else 0
-        if clear > 0:
-            return False
-    return True
-
-
-def averaged[S](
-    samples: Array[u8, 3], taps: Taps, tables: Tables, settings: S,
-    exact: Callable[[Array[u8, 3], Tables, S, int, int], tuple[f64, f64, f64, f64]],
+def averaged_bytes[S](
+    samples: Array[u8, 3], taps: Taps, settings: S,
+    exact: Callable[[Around, S, int, int], tuple[f64, f64, f64, f64]],
 ) -> Array[u8, 3]:
+    """`_averaged` for 8-bit `samples`. The sums are in 32 bits, four or more of them in one step of
+    the processor. The more taps there are, the more often the exact way is asked: with 11,000 for
+    one sample in 60."""
+    return _averaged(
+        samples, taps, byte_tables(), settings, load_byte, to_float, from_float, _byte_doubt,
+        _two_bytes, store_byte, byte_for_number, exact,
+    )
+
+
+def averaged_words[S](
+    samples: Array[u16, 3], taps: Taps, settings: S,
+    exact: Callable[[Around, S, int, int], tuple[f64, f64, f64, f64]],
+) -> Array[u16, 3]:
+    """The same for 16-bit `samples`, with sums in 64 bits: those in 32 would leave one sample in
+    ten uncertain."""
+    tables = word_tables_for(samples)
+    return _averaged(
+        samples, taps, tables, settings, load_word, unchanged, unchanged, _fine_doubt,
+        _two_words, store_word, word_for_number, exact,
+    )
+
+
+def averaged_floats[S](
+    samples: Array[f32, 3], taps: Taps, settings: S,
+    exact: Callable[[Around, S, int, int], tuple[f64, f64, f64, f64]],
+) -> Array[f32, 3]:
+    """The same for samples of 32-bit floats, which need not be from 0 to 1."""
+    return _averaged(
+        samples, taps, no_tables(), settings, load_float, unchanged, unchanged, _fine_doubt,
+        _two_floats, store_float, float_for_number, exact,
+    )
+
+
+def _averaged[T: Number, W: Number, S](
+    samples: Array[T, 3], taps: Taps, tables: Tables, settings: S,
+    load: Callable[[T, Tables], f64], pack: Callable[[f64], W], unpack: Callable[[W], f64],
+    doubt: Callable[[f64, f64, int], f64], both: Callable[[f64, f64, Tables], tuple[T, T]],
+    store: Callable[[f64, Tables], T], share: Callable[[f64, Tables], T],
+    exact: Callable[[Around, S, int, int], tuple[f64, f64, f64, f64]],
+) -> Array[T, 3]:
     """`samples`, rows by columns by channels, with the light of each pixel replaced by the mean of
     those at `taps`. `exact` gives the red, green, blue and alpha of the pixel at a row and column,
-    as light not multiplied by the alpha, for which the taps give all but the last digits. `tables`
-    are those of `byte_tables`. No pixel may be clear, as `is_opaque` says. The more
-    taps there are, the more often the exact way is asked: with 11,000 for one sample in 60."""
+    as light not multiplied by the alpha, for which the taps give all but the last digits. No pixel
+    may be clear, not even in part.
+
+    The sums are of numbers of type `W`, and `pack` and `unpack` change light into them and back.
+    `doubt` says how far a mean may be off, by the mean, what every one is off and the number of
+    taps, and `both` gives the samples for the two lights that far to either side. `load`, `store`
+    and `share` are for a colour's light, there and back, and for an alpha."""
     rows, columns, channels = samples.shape
     wide = columns * channels
-    together = max(_LEAST_HIGH, min(rows // 16, _MOST_HIGH))
-    bands = Array.zeros(((rows + together - 1) // together, together, wide), u8)
-    first, last = taps.across * channels, wide - taps.across * channels
-    offsets = taps.columns * channels
-    # `_add_up` adds four taps to a sum in one step. The rest is for what comes before and after.
-    share = _ROUNDING * (len(taps.weights) // 4 + 12)
-    lights = tables.light.astype(f32)
+    together = max(min(_LEAST_HIGH, (rows + 7) // 8), min(rows // 16, _MOST_HIGH))
+    bands = Array.zeros(((rows + together - 1) // together, together, wide), T)
+    weights = Array.zeros(len(taps.weights), W)
+    for at in range(len(weights)):
+        weights[at] = pack(taps.weights[at])
+    # The bands of a low picture look at many rows of each other, so they share the light of all.
+    is_low = rows <= _LOW
+    whole = _light_of(samples, 0, rows if is_low else 0, tables, load)
     for band in prange(len(bands)):
         top = band * together
         high = min(together, rows - top)
-        light = Array.zeros((high + 2 * taps.down, wide), f32)
-        for i in range(len(light)):
-            row = top + i - taps.down
-            if 0 <= row < rows:
-                for column in range(columns):
-                    for channel in range(channels):
-                        sample = int(samples[row, column, channel])
-                        light[i, column * channels + channel] = lights[sample]
-        for i in range(high):
-            row = top + i
-            is_inside = taps.down <= row < rows - taps.down
-            if is_inside:
-                for start in range(first, last, _STRETCH):
-                    sums = Array.zeros(min(_STRETCH, last - start), f32)
-                    _add_up(light, taps, offsets, i + taps.down, start, sums)
-                    for x in range(len(sums)):
-                        mean = f64(sums[x])
-                        doubt = share * mean + _ELSE
-                        low = store_byte(mean - doubt, tables)
-                        if low == store_byte(mean + doubt, tables):
-                            bands[band, i, start + x] = low
-                        else:
-                            place = start + x
-                            column, channel = place // channels, place % channels
-                            pixel = exact(samples, tables, settings, row, column)
-                            bands[band, i, place] = _sample_of(pixel, channels, channel, tables)
-            for column in range(columns):
-                if is_inside and taps.across <= column < columns - taps.across:
-                    continue
-                pixel = exact(samples, tables, settings, row, column)
-                for channel in range(channels):
-                    place = column * channels + channel
-                    bands[band, i, place] = _sample_of(pixel, channels, channel, tables)
+        if is_low:
+            bands[band, :high, :] = _rows_of(
+                whole, taps, weights, top, high, tables, settings, pack, unpack, doubt, both,
+                store, share, exact,
+            )
+        else:
+            # A row more than the taps reach, as the exact way looks at pixels that count 0.
+            start, end = max(0, top - taps.down - 1), min(rows, top + high + taps.down + 1)
+            around = _light_of(samples, start, end - start, tables, load)
+            bands[band, :high, :] = _rows_of(
+                around, taps, weights, top, high, tables, settings, pack, unpack, doubt, both,
+                store, share, exact,
+            )
     out = samples.copy()
     for row in prange(rows):
         for column in range(columns):
@@ -126,9 +159,108 @@ def averaged[S](
     return out
 
 
-def _add_up(
-    light: Array[f32, 2], taps: Taps, offsets: Array[int, 1], row: int, start: int,
-    sums: InOut[Array[f32, 1]],
+def _light_of[T: Number](
+    samples: Array[T, 3], first: int, count: int, tables: Tables,
+    load: Callable[[T, Tables], f64],
+) -> Around:
+    """The light of `count` rows of `samples`, from `first` on."""
+    rows, columns, channels = samples.shape
+    light = Array.zeros((count, columns * channels), f64)
+    for i in prange(count):
+        for column in range(columns):
+            for channel in range(channels):
+                light[i, column * channels + channel] = load(
+                    samples[first + i, column, channel], tables
+                )
+    return Around(light, first, rows, columns, channels)
+
+
+def _rows_of[T: Number, W: Number, S](
+    around: Around, taps: Taps, weights: Array[W, 1], top: int, high: int, tables: Tables,
+    settings: S, pack: Callable[[f64], W], unpack: Callable[[W], f64],
+    doubt: Callable[[f64, f64, int], f64], both: Callable[[f64, f64, Tables], tuple[T, T]],
+    store: Callable[[f64, Tables], T], share: Callable[[f64, Tables], T],
+    exact: Callable[[Around, S, int, int], tuple[f64, f64, f64, f64]],
+) -> Array[T, 2]:
+    """`_averaged` for `high` rows from `top` on. `around` has theirs and all that the taps reach,
+    and `weights` are those of `taps`."""
+    rows, columns, channels = around.rows, around.columns, around.channels
+    wide = columns * channels
+    result = Array.zeros((high, wide), T)
+    offsets = taps.columns * channels
+    first, last = taps.across * channels, wide - taps.across * channels
+    start = max(around.first, top - taps.down - 1)
+    end = min(around.first + len(around.light), top + high + taps.down + 1)
+    light = Array.zeros((end - start, wide), W)
+    least, largest, unfit = 0.0, 0.0, 0.0
+    for i in range(len(light)):
+        for place in range(wide):
+            own = around.light[start - around.first + i, place]
+            least, largest = min(least, own), max(largest, abs(own))
+            unfit += 0.0 * own
+            light[i, place] = pack(own)
+    # What every mean of these rows is off, and NaN if some light is not finite.
+    steps = taps.loose + (len(weights) + 12 if least < 0.0 else 0)
+    room = unfit + _FINE_ROUNDING * steps * largest
+    for i in range(high):
+        row = top + i
+        is_inside = taps.down <= row < rows - taps.down
+        for from_place in range(first, last if is_inside else first, _STRETCH):
+            sums = Array.zeros(min(_STRETCH, last - from_place), W)
+            _add_up(light, taps, weights, offsets, row - start, from_place, sums)
+            for x in range(len(sums)):
+                mean, place = unpack(sums[x]), from_place + x
+                low, above = both(mean, doubt(mean, room, len(weights)), tables)
+                if low == above:
+                    result[i, place] = low
+                else:
+                    pixel = exact(around, settings, row, place // channels)
+                    result[i, place] = _sample_of(
+                        pixel, channels, place % channels, tables, store, share
+                    )
+        for column in range(columns):
+            if is_inside and taps.across <= column < columns - taps.across:
+                continue
+            pixel = exact(around, settings, row, column)
+            for channel in range(channels):
+                result[i, column * channels + channel] = _sample_of(
+                    pixel, channels, channel, tables, store, share
+                )
+    return result
+
+
+def _byte_doubt(mean: f64, room: f64, count: int) -> f64:
+    """How far a sum in 32 bits of numbers from 0 up is off. `_add_up` adds four taps to it in one
+    step. The 12 are for what comes before and after."""
+    return _ROUNDING * (count // 4 + 12) * mean + _ELSE
+
+
+def _fine_doubt(mean: f64, room: f64, count: int) -> f64:
+    """The same in 64 bits, for numbers that may be below 0, of which large ones can leave a small
+    sum: `room` is for those. The exact way has as many steps as there are taps."""
+    return _FINE_ROUNDING * (count + 12) * abs(mean) + room
+
+
+def _two_bytes(mean: f64, doubt: f64, tables: Tables) -> tuple[u8, u8]:
+    """The samples for the least and the largest light that may be meant."""
+    return store_byte(mean - doubt, tables), store_byte(mean + doubt, tables)
+
+
+def _two_words(mean: f64, doubt: f64, tables: Tables) -> tuple[u16, u16]:
+    """The same for 16 bits."""
+    return store_word(mean - doubt, tables), store_word(mean + doubt, tables)
+
+
+def _two_floats(mean: f64, doubt: f64, tables: Tables) -> tuple[f32, f32]:
+    """The same for floats, with one power. The curve is nowhere steeper than at 0."""
+    number = encoded(mean)
+    apart = 12.92 * doubt + _FINE_ROUNDING * abs(number)
+    return f32(number - apart), f32(number + apart)
+
+
+def _add_up[W: Number](
+    light: Array[W, 2], taps: Taps, weights: Array[W, 1], offsets: Array[int, 1], row: int,
+    start: int, sums: InOut[Array[W, 1]],
 ) -> None:
     """Adds to `sums` the weighed `light` at the `taps` of the samples of `row` from `start` on.
     `offsets` are the columns of the taps, in samples."""
@@ -140,26 +272,25 @@ def _add_up(
             c, d = row + taps.rows[at + 2], row + taps.rows[at + 3]
             e, f = start + offsets[at], start + offsets[at + 1]
             g, h = start + offsets[at + 2], start + offsets[at + 3]
-            p, q, r, s = (
-                taps.weights[at], taps.weights[at + 1], taps.weights[at + 2], taps.weights[at + 3]
-            )
+            p, q, r, s = weights[at], weights[at + 1], weights[at + 2], weights[at + 3]
             for x in range(size):
                 first = p * light.unchecked[a, e + x] + q * light.unchecked[b, f + x]
                 second = r * light.unchecked[c, g + x] + s * light.unchecked[d, h + x]
                 sums.unchecked[x] += first + second
         for at in range(count // 4 * 4, count):
-            a, e, p = row + taps.rows[at], start + offsets[at], taps.weights[at]
+            a, e, p = row + taps.rows[at], start + offsets[at], weights[at]
             for x in range(size):
                 sums.unchecked[x] += p * light.unchecked[a, e + x]
 
 
-def _sample_of(
-    pixel: tuple[f64, f64, f64, f64], channels: int, channel: int, tables: Tables
-) -> u8:
+def _sample_of[T: Number](
+    pixel: tuple[f64, f64, f64, f64], channels: int, channel: int, tables: Tables,
+    store: Callable[[f64, Tables], T], share: Callable[[f64, Tables], T],
+) -> T:
     """The sample of one channel of an exact `pixel`. In a grey picture all three colours are the
     same."""
     if channels % 2 == 0 and channel == channels - 1:
-        return byte_for_number(pixel[3], tables)
+        return share(pixel[3], tables)
     if channel == 0:
-        return store_byte(pixel[0], tables)
-    return store_byte(pixel[1] if channel == 1 else pixel[2], tables)
+        return store(pixel[0], tables)
+    return store(pixel[1] if channel == 1 else pixel[2], tables)
