@@ -295,27 +295,9 @@ impl<'db> Builder<'db> {
             return self.assign(place, Rvalue::Use(moved), node);
         }
         self.drop_later(means);
-        let spread = self.with_new_axes(Place::from(means), result, axes, node);
-        let deviation = Elementwise::Binary(
-            BinaryOperator::Subtract,
-            Box::new(Elementwise::Leaf(Operand::Copy(source.clone()))),
-            Box::new(Elementwise::Leaf(Operand::Copy(spread))),
-        );
-        let squares = Elementwise::Binary(
-            BinaryOperator::Multiply,
-            Box::new(deviation.clone()),
-            Box::new(deviation),
-        );
-        let stored = self.temporary(ty, node);
-        self.assign(
-            Place::from(stored),
-            Rvalue::Elementwise(Box::new(squares)),
-            node,
-        );
-        self.drop_later(stored);
         let variances = self.temporary(result, node);
-        let summed = (&Place::from(stored), ty, result);
-        self.reduce_along(Place::from(variances), "sum", summed, axes, node);
+        let deviations = (&source, means, ty, result);
+        self.squares_along(Place::from(variances), deviations, axes, node);
         let freedom = self.freedom(along, ddof, node);
         self.divide_each(variances, freedom, result, node);
         if method == "std" {

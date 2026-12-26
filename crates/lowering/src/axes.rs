@@ -158,16 +158,9 @@ impl<'db> Builder<'db> {
             .rev()
             .take_while(|dimension| axes.contains(dimension))
             .count();
-        let result = self.temporary(result_type, node);
-        let start = if let TypeKind::Array { .. } = result_type.kind(self.db) {
-            Rvalue::NewArray(result_type, kept.clone())
-        } else {
-            let Some(zeros) = self.filled(result_type, 0, node) else {
-                return;
-            };
-            Rvalue::Use(zeros)
+        let Some(result) = self.new_result(result_type, &kept, node) else {
+            return;
         };
-        self.assign(Place::from(result), start, node);
         let reduced = Reduced {
             source: source.clone(),
             result: Place::from(result),
@@ -194,6 +187,24 @@ impl<'db> Builder<'db> {
         }
         let moved = self.take(Place::from(result), result_type);
         self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// A temporary of the type `ty`, an `Array` or `Fixed` array, of the lengths `kept`, for the
+    /// loops of a reduction to fill. `None` when a `Fixed` one cannot be built, which is reported.
+    pub(crate) fn new_result(
+        &mut self,
+        ty: types::Type<'db>,
+        kept: &[Operand<'db>],
+        node: NodeId,
+    ) -> Option<Local> {
+        let result = self.temporary(ty, node);
+        let start = if let TypeKind::Array { .. } = ty.kind(self.db) {
+            Rvalue::NewArray(ty, kept.to_vec())
+        } else {
+            Rvalue::Use(self.filled(ty, 0, node)?)
+        };
+        self.assign(Place::from(result), start, node);
+        Some(result)
     }
 
     /// `e.sum(axis)` of a whole-array expression `e` that has just been computed into the
