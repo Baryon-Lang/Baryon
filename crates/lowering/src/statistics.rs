@@ -131,7 +131,7 @@ impl<'db> Builder<'db> {
 
     /// A new `i64` local holding the number of elements of the array at `source`, of type `ty`:
     /// the product of its lengths.
-    fn element_count(&mut self, source: &Place, ty: Type<'db>, node: NodeId) -> Local {
+    pub(crate) fn element_count(&mut self, source: &Place, ty: Type<'db>, node: NodeId) -> Local {
         let int = self.int_type();
         let count = self.temporary(int, node);
         let one = Operand::Constant(Constant::integer(int, 1));
@@ -151,10 +151,7 @@ impl<'db> Builder<'db> {
     /// `value = value / float(count)`, where `value` is a local of the float type `float` and
     /// `count` an `i64` local.
     fn divide(&mut self, value: Local, count: Local, float: Type<'db>, node: NodeId) {
-        let int = self.int_type();
-        let divisor = self.temporary(float, node);
-        let converted = self.coerce(Operand::Copy(Place::from(count)), int, float);
-        self.assign(Place::from(divisor), converted, node);
+        let divisor = self.as_float(count, float, node);
         let quotient = Rvalue::Binary(
             BinaryOperator::Divide,
             Operand::Copy(Place::from(value)),
@@ -287,21 +284,48 @@ impl<'db> Builder<'db> {
             );
             self.assign(Place::from(along), longer, node);
         }
-        let means = self.temporary(result, node);
-        self.reduce_along(Place::from(means), "sum", (&source, ty, result), axes, node);
-        self.divide_each(means, along, result, node);
+        let count = if method == "mean" {
+            along
+        } else {
+            self.freedom(along, ddof, node)
+        };
+        let divisor = self.as_float(count, element, node);
+        let array = (&source, ty, result);
+        let Some(reduction) = self.line_reduction(method, ty, axes) else {
+            return self.statistic_in_loops(place, method, array, (axes, along, divisor), node);
+        };
+        let large = self.has_many_lines((&source, ty), node);
+        self.choose(large, node, |builder, call| {
+            let place = place.clone();
+            if call {
+                builder.reduce_lines(place, reduction, array, Some(divisor), node);
+            } else {
+                builder.statistic_in_loops(place, method, array, (axes, along, divisor), node);
+            }
+        });
+    }
+
+    /// The `"mean"`, `"var"` or `"std"`, `method`, of the elements of `source`, of type `ty`, along
+    /// `axes`, `along` elements for each of `result`'s, into `place`, by loops where the statistic
+    /// stands: its sums, divided by the float `divisor`.
+    fn statistic_in_loops(
+        &mut self,
+        place: Place,
+        method: &str,
+        (source, ty, result): (&Place, Type<'db>, Type<'db>),
+        (axes, along, divisor): (&[u32], Local, Local),
+        node: NodeId,
+    ) {
+        let array = (source, ty, result);
+        let values = self.temporary(result, node);
         if method == "mean" {
-            let moved = self.take(Place::from(means), result);
-            return self.assign(place, Rvalue::Use(moved), node);
+            self.reduce_in_loops(Place::from(values), "sum", array, axes, node);
+        } else {
+            self.squares_from_means(Place::from(values), array, (axes, along), node);
         }
-        self.drop_later(means);
-        let variances = self.temporary(result, node);
-        let deviations = (&source, means, ty, result);
-        self.squares_along(Place::from(variances), deviations, axes, node);
-        let freedom = self.freedom(along, ddof, node);
-        self.divide_each(variances, freedom, result, node);
+        self.divide_each(values, divisor, result, node);
         if method == "std" {
-            self.each_element(variances, result, node, &mut |builder, at| {
+            self.each_element(values, result, node, &mut |builder, at| {
                 builder.math_call(
                     at.clone(),
                     MathFunction::Sqrt,
@@ -310,17 +334,27 @@ impl<'db> Builder<'db> {
                 );
             });
         }
-        let moved = self.take(Place::from(variances), result);
+        let moved = self.take(Place::from(values), result);
         self.assign(place, Rvalue::Use(moved), node);
     }
 
-    /// Divides every element of the float array `values`, of type `ty`, in place by
-    /// `float(count)`, where `count` is an `i64` local.
-    fn divide_each(&mut self, values: Local, count: Local, ty: Type<'db>, node: NodeId) {
-        let float = self.element(ty);
-        let divisor = self.temporary(float, node);
-        let converted = self.coerce(Operand::Copy(Place::from(count)), self.int_type(), float);
-        self.assign(Place::from(divisor), converted, node);
+    /// A new local of the float type `float` holding the `i64` local `count`.
+    pub(crate) fn as_float(&mut self, count: Local, float: Type<'db>, node: NodeId) -> Local {
+        let converted = self.temporary(float, node);
+        let value = self.coerce(Operand::Copy(Place::from(count)), self.int_type(), float);
+        self.assign(Place::from(converted), value, node);
+        converted
+    }
+
+    /// Divides every element of the float array `values`, of type `ty`, in place by the float local
+    /// `divisor`.
+    pub(crate) fn divide_each(
+        &mut self,
+        values: Local,
+        divisor: Local,
+        ty: Type<'db>,
+        node: NodeId,
+    ) {
         self.each_element(values, ty, node, &mut |builder, at| {
             let quotient = Rvalue::Binary(
                 BinaryOperator::Divide,

@@ -133,7 +133,33 @@ impl<'db> Builder<'db> {
     /// some but not all of the dimensions of the array at `source`, in order, of type `ty` with real
     /// elements, or complex ones for a product, into `place` as `result_type`, the array's type
     /// without those axes. `a.mean(axis=k)` and `a.var(axis=k)` sum through here too.
+    ///
+    /// A large array of floats goes to the runtime ([`axis_large`](crate::axis_large)), every other
+    /// to the loops of this module.
     pub(crate) fn reduce_along(
+        &mut self,
+        place: Place,
+        method: &str,
+        array: (&Place, types::Type<'db>, types::Type<'db>),
+        axes: &[u32],
+        node: NodeId,
+    ) {
+        let (source, ty, _) = array;
+        let Some(reduction) = self.line_reduction(method, ty, axes) else {
+            return self.reduce_in_loops(place, method, array, axes, node);
+        };
+        let large = self.has_many_lines((source, ty), node);
+        self.choose(large, node, |builder, call| {
+            if call {
+                builder.reduce_lines(place.clone(), reduction, array, None, node);
+            } else {
+                builder.reduce_in_loops(place.clone(), method, array, axes, node);
+            }
+        });
+    }
+
+    /// [`reduce_along`](Self::reduce_along) by loops where the reduction stands, on one core.
+    pub(crate) fn reduce_in_loops(
         &mut self,
         place: Place,
         method: &str,

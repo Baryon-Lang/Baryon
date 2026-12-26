@@ -15,6 +15,26 @@ use syntax::NodeId;
 use types::Type;
 
 impl<'db> Builder<'db> {
+    /// The sums of the squared distances of the elements of `source`, of type `ty`, from the means
+    /// of their lines along `axes`, which hold `along` elements each, into `place`, an array of type
+    /// `result`.
+    pub(crate) fn squares_from_means(
+        &mut self,
+        place: Place,
+        (source, ty, result): (&Place, Type<'db>, Type<'db>),
+        (axes, along): (&[u32], Local),
+        node: NodeId,
+    ) {
+        self.enter();
+        let means = self.temporary(result, node);
+        self.reduce_in_loops(Place::from(means), "sum", (source, ty, result), axes, node);
+        let divisor = self.as_float(along, self.element(result), node);
+        self.divide_each(means, divisor, result, node);
+        self.drop_later(means);
+        self.squares_along(place, (source, means, ty, result), axes, node);
+        self.leave(node);
+    }
+
     /// The sums of the squared distances of the elements of `source`, of type `ty`, from `means`,
     /// along `axes`, into `place`; `means` and the sums are arrays of type `result`. The order is
     /// that of `a.sum(axis=k)` of a new array of the squares.
@@ -22,7 +42,7 @@ impl<'db> Builder<'db> {
     /// Where that adds one square at a time, in row-major order, the squares are not stored. The
     /// pairwise tree, along the last axis or one that only axes of length 1 follow, reads them from
     /// an array, whose rows it adds faster than it would work the squares out.
-    pub(crate) fn squares_along(
+    fn squares_along(
         &mut self,
         place: Place,
         (source, means, ty, result): (&Place, Local, Type<'db>, Type<'db>),
@@ -86,7 +106,7 @@ impl<'db> Builder<'db> {
         let squares = Rvalue::Elementwise(Box::new(squares));
         self.assign(Place::from(stored), squares, node);
         let summed = (&Place::from(stored), ty, result);
-        self.reduce_along(place, "sum", summed, axes, node);
+        self.reduce_in_loops(place, "sum", summed, axes, node);
         self.drop_now(stored, node);
     }
 
