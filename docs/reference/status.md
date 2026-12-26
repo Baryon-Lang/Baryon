@@ -105,7 +105,7 @@ checks what it prints.
 | [`itertools`](python-modules.md#itertools): `combinations`, `permutations`, `product`, `count`, `cycle`, `repeat`, `chain`, `accumulate`, `pairwise`, `batched`, `islice`, `takewhile`, `dropwhile`, `filterfalse`, `compress`, `starmap`, `zip_longest` and `groupby` | `tee`, `chain.from_iterable`, and more lists than two to four in one call |
 | [`statistics`](python-modules.md#statistics): `mean`, `fmean`, `geometric_mean`, `harmonic_mean`, the medians, `mode`, `multimode`, `stdev`, `variance`, `pstdev`, `pvariance`, `quantiles`, `covariance`, `correlation` and `linear_regression`, with Python's digits; [`NormalDist`](python-modules.md#normaldist) | `kde` |
 | [`string`](python-modules.md#string): the named sets of characters and `capwords` | `Template`, `Formatter` |
-| [`functools.reduce`](python-modules.md#functools) | `cache`, `lru_cache`, `partial`, `cmp_to_key` |
+| [`functools.reduce`](python-modules.md#functools), and [`functools.cached_property`](properties.md#properties-that-keep-their-first-value), a property computed at its first read and kept until the struct changes | `cache`, `lru_cache`, `partial`, `cmp_to_key` |
 | [`datetime`](datetime.md): `date`, `time`, `datetime`, `timedelta` and `timezone`, with `strftime`, `strptime`, `fromisoformat` and Python's text for each | `zoneinfo`, a `time` with a `tzinfo`, dates as keys of a `dict` |
 | [`shutil`](python-modules.md#shutil): `copyfile`, `copy`, `copy2`, `copytree`, `move` and `rmtree`, `copytree` with `ignore=` and `rmtree` with `ignore_errors=`; `os.rmdir` | `ignore_patterns`, `disk_usage`, `which`, archives |
 | [`tempfile`](python-modules.md#tempfile): `mkdtemp`, `gettempdir` and `gettempprefix` | `TemporaryDirectory`, `NamedTemporaryFile` |

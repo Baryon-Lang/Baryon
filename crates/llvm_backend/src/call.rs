@@ -295,6 +295,9 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::MatrixProduct { blas: true } => self.blas_product(arguments, target),
             Builtin::MatrixProduct { blas: false } => self.matrix_product(arguments, target),
             Builtin::Copy => self.copy_built(arguments, destination, target),
+            Builtin::KeptFilled => self.kept_filled(arguments, destination, target),
+            Builtin::KeptFill => self.kept_fill(arguments, destination, target),
+            Builtin::KeptEmpty => self.kept_empty(arguments, destination, target),
             Builtin::FromBuffer => self.read_buffer(arguments, destination, target),
             Builtin::ToBytes => self.write_bytes(arguments, destination, target),
             Builtin::Warnings(function) => {

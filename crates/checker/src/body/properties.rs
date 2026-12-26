@@ -103,6 +103,22 @@ impl<'db> Body<'db> {
         )
     }
 
+    /// Whether `node` is `value.name` where the name is a `@cached_property` of the struct `value`
+    /// is, whether or not the read was checked yet.
+    fn is_kept_property(&self, node: NodeId) -> bool {
+        let Some((ty, wanted)) = self.attribute_read(node) else {
+            return false;
+        };
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return false;
+        };
+        matches!(
+            embed::lookup(self.db, self.lowerer.package, nominal, wanted),
+            Lookup::Found { member: Own::Method { item, .. }, .. }
+                if crate::properties::is_kept(self.db, item)
+        )
+    }
+
     /// The type and the name an attribute `node` reads, `Time` and `jd` of `t.jd`, when the type
     /// is known: the one the checker recorded for the value, or, before it has typed the value,
     /// the type of the variable it names, so an assignment can be checked before its target is.
@@ -122,7 +138,8 @@ impl<'db> Body<'db> {
     /// that takes it as `InOut`, when it is what a property gives or part of that, as in
     /// `t.values[0] = 2.0`, `t.values.append(2.0)` or `grow(t.values)`, and returns whether it
     /// did. A property gives a new value on every read, so the change would be lost with it. An
-    /// assignment to a whole property is [`property_changed`](Self::property_changed)'s.
+    /// assignment to a whole property is [`property_changed`](Self::property_changed)'s, and what a
+    /// `@cached_property` keeps is the `exclusive` module's.
     pub(super) fn property_value_changed(&mut self, node: NodeId) -> bool {
         let mut place = node;
         while !self.is_property_read(place) {
@@ -137,6 +154,9 @@ impl<'db> Body<'db> {
                 Some(value) if steps => place = value,
                 _ => return false,
             }
+        }
+        if self.is_kept_read(place) {
+            return false;
         }
         let read = self.tree.text(place, self.text);
         let message = format!("`{read}` is a property, so a change to what it gives would be lost");
@@ -233,12 +253,13 @@ impl<'db> Body<'db> {
             } else {
                 "assign the fields it is computed from; a property has no setter"
             };
-            self.lowerer.error(
-                node,
-                "a property cannot be assigned",
-                "computed on every read",
-                Some(hint),
-            );
+            let label = if self.is_kept_property(node) {
+                "computed at the first read"
+            } else {
+                "computed on every read"
+            };
+            self.lowerer
+                .error(node, "a property cannot be assigned", label, Some(hint));
         }
         property
     }

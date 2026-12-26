@@ -266,7 +266,7 @@ impl<'db> Function<'_, '_, 'db> {
         fields: &[Type<'db>],
     ) -> Result<(), Unsupported> {
         let names = (self.types.names)(nominal);
-        if names.members.len() != fields.len() {
+        if names.members.len() + names.kept != fields.len() {
             return Err(self.printing(ty));
         }
         let llvm = self.types.value(ty)?;

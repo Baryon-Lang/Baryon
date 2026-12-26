@@ -156,6 +156,7 @@ impl<'db> Body<'db> {
             type_parameters: Vec::new(),
             parameters: fields
                 .into_iter()
+                .filter(|field| !field.kept)
                 .map(|field| Parameter {
                     name: field.name,
                     ty: relations::substitute(

@@ -63,9 +63,20 @@ impl Checker<'_> {
                 })
     }
 
+    /// Whether the decorator `value` is `cached_property` or `functools.cached_property`, which
+    /// marks a property that keeps the value of its first read (decision 0125).
+    fn is_kept(&self, value: NodeId) -> bool {
+        matches!(
+            (self.tree.kind(value), self.text(value)),
+            (SyntaxKind::Name, "cached_property")
+                | (SyntaxKind::Attribute, "functools.cached_property")
+        )
+    }
+
     /// Checks a function's decorators: only `@test`, `@bench`, `@elementwise`,
-    /// `@builtin` and `@deprecated` exist, and `@property` on a method (decision 0083). A setter, `@jd.setter`,
-    /// gets an error of its own: a property is read-only.
+    /// `@builtin` and `@deprecated` exist, and on a method `@property` (decision 0083) and
+    /// `@cached_property` (decision 0125). A setter, `@jd.setter`, gets an error of its own: a
+    /// property is read-only.
     fn decorators(&mut self, id: NodeId, scope: Scope) {
         let decorators: Vec<NodeId> = self.tree.children_with(id, Role::Decorator).collect();
         for decorator in decorators {
@@ -77,7 +88,8 @@ impl Checker<'_> {
             };
             let known = DECORATORS.iter().any(|name| named(name))
                 || value.is_some_and(|value| self.is_deprecated(value))
-                || (scope == Scope::Class && named("property"));
+                || (scope == Scope::Class
+                    && (named("property") || value.is_some_and(|value| self.is_kept(value))));
             let setter = value.is_some_and(|value| {
                 self.tree.kind(value) == SyntaxKind::Attribute
                     && self
@@ -97,9 +109,12 @@ impl Checker<'_> {
                        (decision 0083)",
                     ],
                 );
-            } else if named("property") && !known {
+            } else if !known
+                && (named("property") || value.is_some_and(|value| self.is_kept(value)))
+            {
+                let name = value.map_or("property", |value| self.text(value));
                 self.error(
-                    "`@property` is for a method of a struct",
+                    format!("`@{name}` is for a method of a struct"),
                     self.tree.span(decorator),
                     "not in a class",
                     &["a function outside a class is called with parentheses"],

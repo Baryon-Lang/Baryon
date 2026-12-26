@@ -92,7 +92,9 @@ Two things make Helgrind's reports trustworthy:
   to standard output or standard error takes one, and Helgrind follows them all. The list of
   warnings a loop holds uses one too, taken once more before the list is freed, and the runtime
   asks what the processor can do before it starts the pool, since Helgrind does not follow the
-  atomic values behind these two either. Ordinary builds never use it.
+  atomic values behind these two either. The slot that keeps the value of a `@cached_property`
+  is filled under one, and a debug build asks the runtime whether it is filled, which takes the
+  same lock. Ordinary builds never use the feature.
 - **Fair scheduling.** Valgrind runs one thread at a time. Left to itself, the thread that
   starts a loop takes every chunk before a worker wakes, no two threads touch the same memory,
   and a race goes unseen. `--fair-sched=yes` makes the threads take turns.

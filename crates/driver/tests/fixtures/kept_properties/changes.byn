@@ -1,0 +1,214 @@
+"""Changes a part of a struct in every way a program can, and compares what its `@cached_property`
+gives after each with what a copy, which keeps nothing yet, works out: a value that a change did
+not drop is printed as stale (decision 0125)."""
+
+from functools import cached_property
+
+
+class Round(Struct):
+    size: list[int]
+
+
+class Flat(Struct):
+    sizes: list[int]
+
+
+class Pair(Struct):
+    left: int
+    right: list[int]
+
+    def __setitem__(self: InOut[Self], at: int, value: int) -> None:
+        self.right[at] = value
+
+    def __getitem__(self, at: int) -> int:
+        return self.right[at]
+
+
+class Box(Struct):
+    data: Array[f64, 1]
+    items: list[int]
+    table: dict[str, list[int]]
+    maybe: list[int] | None
+    either: Round | Flat
+    pair: Pair
+    count: int
+    grid: Array[f64, 2]
+
+    @cached_property
+    def key(self) -> f64:
+        total = self.data.sum() + 10.0 * f64(sum(self.items)) + self.grid.sum()
+        for name in self.table:
+            total += 100.0 * f64(sum(self.table[name]))
+        match self.maybe:
+            case None:
+                total += 0.25
+            case value:
+                total += 1000.0 * f64(sum(value))
+        match self.either:
+            case Round() as one:
+                total += 7.0 * f64(sum(one.size))
+            case Flat() as two:
+                total += 11.0 * f64(sum(two.sizes))
+        return total + f64(self.count) + 3.0 * f64(self.pair.left + sum(self.pair.right))
+
+    def plain(self) -> f64:
+        return self.copy().key
+
+    def set_first(self: InOut[Self], value: f64) -> None:
+        self.data[0] = value
+
+
+def bump(xs: InOut[Array[f64, 1]]) -> None:
+    for i in range(len(xs)):
+        xs[i] += 1.5
+
+
+def bump_items(xs: InOut[list[int]]) -> None:
+    xs[0] += 5
+
+
+def check(what: str, box: Box) -> None:
+    ok = box.key == box.plain()
+    if not ok:
+        print("STALE", what, box.key, box.plain())
+
+
+def main() -> None:
+    box = Box(
+        Array([1.0, 2.0, 3.0, 4.0]), [1, 2, 3], {"a": [1], "b": [2, 3]}, [4, 5], Flat([6, 7]),
+        Pair(1, [2, 3]), 0, Array.ones((3, 3)),
+    )
+    check("start", box)
+    bump(box.data)
+    check("array to InOut", box)
+    bump(box.data[1:3])
+    check("slice to InOut", box)
+    bump(box.grid[1, :])
+    check("row to InOut", box)
+    bump(box.grid[:, 1])
+    check("column to InOut", box)
+    box.data[1:3] = 9.0
+    check("slice assigned", box)
+    box.data[1:3] += 2.0
+    check("slice added to", box)
+    box.data *= 2.0
+    check("array scaled", box)
+    box.data[box.data > 10.0] = 1.0
+    check("mask assigned", box)
+    box.grid[1, 2] = 77.0
+    check("grid element", box)
+    box.grid[0] = Array([5.0, 6.0, 7.0])
+    check("grid row", box)
+    box.items[1] = 50
+    check("item", box)
+    box.items.append(8)
+    check("append", box)
+    box.items.sort(reverse=True)
+    check("sort", box)
+    last = box.items.pop()
+    check(f"pop {last}", box)
+    bump_items(box.items)
+    check("list to InOut", box)
+    box.table["a"].append(4)
+    check("dict value append", box)
+    box.table["c"] = [12]
+    check("dict set", box)
+    gone = box.table.pop("b")
+    check(f"dict pop {gone}", box)
+    box.maybe = [8, 8]
+    check("optional set", box)
+    box.maybe = None
+    check("optional none", box)
+    box.either = Round([5])
+    check("union set", box)
+    box.pair.left = 9
+    check("nested field", box)
+    box.pair[1] = 90
+    check("setitem", box)
+    box.count, box.pair.left = box.pair.left, box.count
+    check("swap", box)
+    box.count, other = 5, 6
+    check(f"unpack {other}", box)
+    box.set_first(44.0)
+    check("method", box)
+    for i in range(3):
+        box.data[i] = f64(i)
+    check("loop", box)
+    for i in prange(4):
+        box.data[i] += f64(i)
+    check("prange", box)
+    for i in prange(3):
+        for j in range(3):
+            box.grid[i, j] = f64(i * j)
+    check("prange grid", box)
+    whole = 0.0
+    for i in prange(1000):
+        whole += box.key * f64(i % 2)
+    if whole != 500.0 * box.plain():
+        print("STALE prange", whole)
+    spare = [1, 1, 1]
+    box.items = spare
+    check("moved in", box)
+    box.items, kept = [2, 2], [3]
+    check(f"tuple {kept}", box)
+    box.data = Array([1.0, 1.0, 1.0])
+    check("array set", box)
+    boxes = [box.copy(), box.copy()]
+    for one in boxes:
+        check("list", one)
+    boxes[1].count = 99
+    check("in list", boxes[1])
+    held = {"x": box.copy(), "y": box.copy()}
+    check("fresh", held["x"])
+    held["x"].count = 3
+    check("in dict", held["x"])
+    held["x"].data[2] += 3.0
+    check("in dict element", held["x"])
+    boxes.sort(key=lambda one: one.key)
+    check("sorted", boxes[1])
+    first = boxes.pop(0)
+    first.count += 1
+    check("moved out", first)
+    boxes[0] = first
+    boxes[0].data[0] = 1000.0
+    check("moved back", boxes[0])
+    del boxes[0].table["a"]
+    check("del", boxes[0])
+    boxes[0].items.clear()
+    check("clear", boxes[0])
+    boxes[0].items.extend([4, 4])
+    check("extend", boxes[0])
+    boxes[0].items.insert(0, 7)
+    check("insert", boxes[0])
+    boxes[0].items.reverse()
+    boxes[0].items.remove(7)
+    check("remove", boxes[0])
+    for name in held.copy():
+        held[name].items[0] += 40
+        check(f"dict by name {name}", held[name])
+    deep = {"k": [(1, box.copy())]}
+    check("deep", deep["k"][0][1])
+    deep["k"][0][1].table["c"][0] = 71
+    check("deep changed", deep["k"][0][1])
+
+    pair = (box.copy(), 3)
+    check("pair", pair[0])
+    pair[0].count = 12
+    check("in tuple", pair[0])
+    maybe: Box | None = box.copy()
+    match maybe:
+        case None:
+            pass
+        case found:
+            check("found", found)
+    if maybe is not None:
+        check("narrowed", maybe)
+        maybe.count = 4
+        check("narrowed set", maybe)
+    grid = [[box.copy()], [box.copy()]]
+    for row in range(2):
+        for spot in range(1):
+            check("grid", grid[row][spot])
+            grid[row][spot].set_first(f64(row) + 0.5)
+            check("grid set", grid[row][spot])
+    print("done", box.key)

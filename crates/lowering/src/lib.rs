@@ -414,6 +414,7 @@ mod iterators;
 mod joining;
 mod json_values;
 mod kept_axes;
+mod kept_values;
 mod lambdas;
 mod lanes;
 mod light_curves;

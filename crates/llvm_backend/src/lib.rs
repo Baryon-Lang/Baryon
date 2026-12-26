@@ -185,6 +185,7 @@ mod function;
 mod functions_of_eight;
 mod helpers;
 mod independent;
+mod kept;
 mod large_fixed;
 mod late_checks;
 mod late_loops;
@@ -268,6 +269,9 @@ pub struct ClassNames<'db> {
     /// The position of the field that `print` writes in place of the value, unquoted: the message
     /// of an error whose class has no `__str__` (decision 0108).
     pub message: Option<usize>,
+    /// How many slots for values of a `@cached_property` a struct has after those fields.
+    /// `print` leaves them out, and a copy starts with them empty.
+    pub kept: usize,
     /// The types of a struct's fields as its text writes them, one for each of `members`: the
     /// types it declares, with a quantity in place of its number where the unit follows the value.
     /// Empty for an enum, and for a struct whose fields are written as they are declared.

@@ -231,6 +231,9 @@ With `initial`, the result has its type, which may differ from the values'. With
 list panics, where Python raises `TypeError`. `sum`, `max`, `any` and `itertools.accumulate` say
 what they do, and are as fast; `reduce` is for the rest. It costs one direct call for each value.
 
+`cached_property` marks a property that runs at its first read and keeps the value until the struct
+changes: see [Properties that keep their first value](properties.md#properties-that-keep-their-first-value).
+
 | Python | Baryon | Why |
 | --- | --- | --- |
 | `@lru_cache`, `@cache` | Keep a `dict` and pass it to the function | A program has no variables that every call shares |

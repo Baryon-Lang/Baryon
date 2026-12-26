@@ -109,7 +109,32 @@ impl<'db> Body<'db> {
     /// Whether `node` is `x[i]` on a struct whose `__getitem__` returns `Borrow[T]`: the element
     /// itself, a place in `x` as a list's element is.
     pub(super) fn is_class_element(&self, node: NodeId) -> bool {
-        self.item_call(node) == Some(true)
+        self.item_call(node) == Some(true) || self.is_kept_read(node)
+    }
+
+    /// Whether `node` reads a `@cached_property`: the value the struct keeps, a place in it.
+    pub(super) fn is_kept_read(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::Attribute
+            && matches!(
+                self.typed.calls.get(&Key(node)).map(|call| &call.callee),
+                Some(&Callee::Method(item)) if crate::properties::is_kept(self.db, item)
+            )
+    }
+
+    /// The part of the place `node` that reads a `@cached_property`, outermost first, if it goes
+    /// through one: `box.total` in `box.total[0]`.
+    pub(super) fn kept_within(&self, node: NodeId) -> Option<NodeId> {
+        let mut place = Some(node);
+        while let Some(node) = place {
+            if self.is_kept_read(node) {
+                return Some(node);
+            }
+            place = match self.tree.kind(node) {
+                SyntaxKind::Attribute | SyntaxKind::Subscript => self.tree.child(node, Role::Value),
+                _ => None,
+            };
+        }
+        None
     }
 
     /// Whether `node` is `x[i]` on a struct whose `__getitem__` gives a new value.
