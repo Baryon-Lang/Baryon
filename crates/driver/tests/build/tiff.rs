@@ -135,6 +135,10 @@ const WRITER: [(&str, &str); 4] = [
         "zlib_deflate.byn",
         include_str!("../../library/zlib_deflate.byn"),
     ),
+    (
+        "zlib_matches.byn",
+        include_str!("../../library/zlib_matches.byn"),
+    ),
 ];
 
 /// Builds the package `name` of the `files`, runs it with both lists beside it, and expects it to

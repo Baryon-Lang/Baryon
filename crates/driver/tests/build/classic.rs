@@ -222,6 +222,10 @@ fn icon_files_hold_what_they_were_made_from() -> io::Result<()> {
                 include_str!("../../library/zlib_deflate.byn"),
             ),
             (
+                "zlib_matches.byn",
+                include_str!("../../library/zlib_matches.byn"),
+            ),
+            (
                 "zlib_inflate.byn",
                 include_str!("../../library/zlib_inflate.byn"),
             ),

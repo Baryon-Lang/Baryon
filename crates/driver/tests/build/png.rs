@@ -50,6 +50,10 @@ const ENCODER: [(&str, &str); 3] = [
         "zlib_deflate.byn",
         include_str!("../../library/zlib_deflate.byn"),
     ),
+    (
+        "zlib_matches.byn",
+        include_str!("../../library/zlib_matches.byn"),
+    ),
 ];
 
 /// What the program prints when every picture agrees with the second decoder's.

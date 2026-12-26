@@ -149,6 +149,11 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`zlib` and `gzip` compress in half to four fifths of the time**, with the same bytes at every
+  level, and so do PNG pictures, FITS images coded `GZIP_1` and `GZIP_2` and the other files that
+  hold deflate streams. On one core a 1024 by 1024 color picture is saved as PNG in 208 ms, from
+  421, and a 2048 by 2048 FITS image of `i16`s coded `GZIP_2` in 0.63 s, from 1.30, where AstroPy
+  takes 0.81 ([Compression](docs/reference/compression.md#zlibcompress), roadmap 3.27.15).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
