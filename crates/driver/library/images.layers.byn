@@ -66,6 +66,7 @@ from images_mixed import How, mixed
 from images_modes import mode_name
 from images_psd import PhotoshopPicture, photoshop_picture
 from images_texts import Text as Text
+from images_tiles import Pattern as Pattern
 from images_xcf import gimp_picture
 from psd_read import is_psd
 from psd_write import photoshop_file

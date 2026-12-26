@@ -19,7 +19,7 @@ from images import Image
 from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite
-from images_effects import Effect
+from images_effects import Effect, moved
 from images_layered import Layer, layered
 from images_limit import MOST_PIXELS
 from images_modes import mode_name
@@ -229,7 +229,7 @@ def _clip(
     made.in_numbers = base.in_numbers
     made.fill = base.fill
     made.alpha_fills = base.alpha_fills
-    made.effects = outer
+    made.effects = outer if base.is_group else moved(outer, base.at)
     base.effects = inside
     base.mode = Blend.NORMAL
     base.opacity = 1.0

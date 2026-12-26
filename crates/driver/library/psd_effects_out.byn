@@ -5,9 +5,11 @@ says how they are kept.
 
 from images_blend import Blend
 from images_effects import Effect, EffectKind, Ramp, RampMix, Rgb, StrokeSide
+from images_tiles import Pattern
 from psd_descriptors import put_choice, put_float, put_key, put_switch, put_tree, put_whole
 from psd_effects import WHOLE, descriptor_modes, descriptor_shapes
 from psd_out import Out, begin, end, put, put_letters, put_wide_text
+from psd_patterns_out import put_pattern
 
 
 def put_effects(out: InOut[Out], effects: list[Effect]) -> Raises[None, ValueError]:
@@ -15,13 +17,14 @@ def put_effects(out: InOut[Out], effects: list[Effect]) -> Raises[None, ValueErr
 
     # Errors
 
-    `ValueError` for a mode that Photoshop has not, and for two outer glows."""
+    `ValueError` for a mode that Photoshop has not, and for two outer glows or two pattern overlays."""
     if len(effects) == 0:
         return
     kinds = [
         (EffectKind.DROP_SHADOW, "dropShadowMulti"), (EffectKind.OUTER_GLOW, "OrGl"),
         (EffectKind.COLOR_OVERLAY, "solidFillMulti"),
-        (EffectKind.GRADIENT_OVERLAY, "gradientFillMulti"), (EffectKind.STROKE, "frameFXMulti"),
+        (EffectKind.GRADIENT_OVERLAY, "gradientFillMulti"),
+        (EffectKind.PATTERN_OVERLAY, "patternFill"), (EffectKind.STROKE, "frameFXMulti"),
     ]
     keys = 2
     for kind, _ in kinds:
@@ -38,10 +41,12 @@ def put_effects(out: InOut[Out], effects: list[Effect]) -> Raises[None, ValueErr
         own = [effect.copy() for effect in effects if effect.kind == kind]
         if len(own) == 0:
             continue
-        if kind == EffectKind.OUTER_GLOW and len(own) > 1:
-            raise ValueError("a layer in a Photoshop file has room for one outer glow")
+        is_list = name.endswith("Multi")
+        if not is_list and len(own) > 1:
+            what = "outer glow" if kind == EffectKind.OUTER_GLOW else "pattern overlay"
+            raise ValueError(f"a layer in a Photoshop file has room for one {what}")
         put_key(out, name)
-        if kind != EffectKind.OUTER_GLOW:
+        if is_list:
             put_letters(out, "VlLs")
             put(out, len(own), 4)
         for effect in own:
@@ -87,17 +92,34 @@ def _put_effect(out: InOut[Out], effect: Effect) -> Raises[None, ValueError]:
     elif kind == EffectKind.GRADIENT_OVERLAY:
         _put_start(out, "GrFl", 14, effect)
         _put_ramp(out, effect.ramp, "gs99")
+    elif kind == EffectKind.PATTERN_OVERLAY:
+        _put_start(out, "patternFill", 10, effect)
+        _put_pattern(out, effect.pattern, False)
     else:
-        has_ramp = effect.ramp is not None
-        _put_start(out, "FrFX", 17 if has_ramp else 9, effect)
+        has_ramp, has_pattern = effect.ramp is not None, effect.pattern is not None
+        _put_start(out, "FrFX", 17 if has_ramp else 13 if has_pattern else 9, effect)
         side = "InsF" if effect.side == StrokeSide.INSIDE else "OutF"
         put_choice(out, "Styl", "FStl", "CtrF" if effect.side == StrokeSide.CENTER else side)
-        put_choice(out, "PntT", "FrFl", "GrFl" if has_ramp else "SClr")
+        paint = "GrFl" if has_ramp else "Ptrn" if has_pattern else "SClr"
+        put_choice(out, "PntT", "FrFl", paint)
         put_float(out, "Sz  ", "#Pxl", effect.size)
         if has_ramp:
             _put_ramp(out, effect.ramp, "gradientsInterpolationMethod")
+        elif has_pattern:
+            _put_pattern(out, effect.pattern, True)
         else:
             _put_color(out, effect.color)
+
+
+def _put_pattern(
+    out: InOut[Out], given: Pattern | None, is_stroke: bool
+) -> Raises[None, ValueError]:
+    """Writes the pattern that an effect has."""
+    match given:
+        case Pattern() as pattern:
+            put_pattern(out, pattern, is_stroke)
+        case None:
+            pass
 
 
 def _put_start(

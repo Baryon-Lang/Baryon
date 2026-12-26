@@ -10,6 +10,8 @@ layer and with what lies below.
 from images_blend import Blend
 from images_checks import check_finite, check_radius, check_share
 from images_named import color_of
+from images_solid import solid_mode
+from images_tiles import Pattern, check_pattern
 
 Rgb = tuple[f64, f64, f64]  # red, green and blue as sRGB numbers from 0 to 1
 
@@ -25,6 +27,7 @@ class EffectKind(Enum):
     STROKE = 2
     COLOR_OVERLAY = 3
     GRADIENT_OVERLAY = 4
+    PATTERN_OVERLAY = 5
 
 
 class StrokeSide(Enum):
@@ -99,7 +102,7 @@ class Effect(Struct):
     shares from 0 to 1.
 
     The order in a list does not count: shadows lie lowest, then glows and strokes outside, then
-    the layer with gradients, colours and strokes inside on it. Of two of a kind the first covers.
+    the layer with patterns, gradients, colours and strokes inside on it. Of two of a kind the first covers.
 
     ```python
     from images import Image
@@ -114,7 +117,7 @@ class Effect(Struct):
     ```
     """
 
-    color: Rgb  # not used where there is a `ramp`
+    color: Rgb  # not used where there is a `ramp` or a `pattern`
     opacity: f64
     size: f64  # how wide a stroke is, or how far a shadow or a glow fades
     spread: f64  # how much of `size` a shadow or a glow stays solid
@@ -122,6 +125,7 @@ class Effect(Struct):
     angle: f64  # where the light comes from, in degrees against the clock, 0 from the right
     reach: f64  # for a blurred glow, from which share on it is solid: 0.5 is half
     ramp: Ramp | None  # for a gradient, and for a stroke that is not of one colour
+    pattern: Pattern | None  # the same for a pattern
     kind: EffectKind
     mode: Blend  # how it mixes with what is below it
     side: StrokeSide
@@ -161,15 +165,19 @@ class Effect(Struct):
     def stroke(
         color: str = "black", size: f64 = 3.0, side: StrokeSide = StrokeSide.OUTSIDE, *,
         opacity: f64 = 1.0, mode: Blend = Blend.NORMAL, ramp: Owned[Ramp | None] = None,
+        pattern: Owned[Pattern | None] = None,
     ) -> Raises[Effect, ValueError]:
-        """A line along the edge of the layer, of one `color`, or with the colours of a `ramp`.
+        """A line along the edge of the layer, of one `color`, or with the colours of a `ramp` or a
+        `pattern`.
 
         # Errors
 
-        `ValueError` when a setting is out of range or `color` cannot be read."""
+        `ValueError` when a setting is out of range, `color` cannot be read, or there is both a
+        `ramp` and a `pattern`."""
         made = _plain(EffectKind.STROKE, color, mode, opacity)
         made.size, made.side = size, side
         made.ramp = ramp
+        made.pattern = pattern
         check_effect(made)
         return made
 
@@ -198,6 +206,19 @@ class Effect(Struct):
         check_effect(made)
         return made
 
+    def pattern_overlay(
+        pattern: Owned[Pattern], *, opacity: f64 = 1.0, mode: Blend = Blend.NORMAL
+    ) -> Raises[Effect, ValueError]:
+        """A `pattern` over the whole layer.
+
+        # Errors
+
+        `ValueError` when a setting is out of range."""
+        made = _plain(EffectKind.PATTERN_OVERLAY, "black", mode, opacity)
+        made.pattern = pattern
+        check_effect(made)
+        return made
+
 
 def _plain(
     kind: EffectKind, color: str, mode: Blend, opacity: f64
@@ -208,9 +229,47 @@ def _plain(
     rgb = (f64(given[0]) / full, f64(given[1]) / full, f64(given[2]) / full)
     share = opacity * f64(given[3]) / full
     return Effect(
-        rgb, share, 0.0, 0.0, 0.0, 120.0, 0.5, None, kind, mode, StrokeSide.OUTSIDE, False, True,
-        True,
+        rgb, share, 0.0, 0.0, 0.0, 120.0, 0.5, None, None, kind, mode, StrokeSide.OUTSIDE, False,
+        True, True,
     )
+
+
+def moved(effects: list[Effect], by: tuple[int, int]) -> list[Effect]:
+    """A copy of `effects` for a layer whose corner lies so much further left and up, in which
+    every pattern stays where it is in the picture."""
+    made = [effect.copy() for effect in effects]
+    for i in range(len(made)):
+        match effects[i].pattern:
+            case Pattern() as pattern:
+                if pattern.follows_layer:
+                    further = pattern.copy()
+                    further.offset = (pattern.offset[0] + f64(by[0]),
+                                      pattern.offset[1] + f64(by[1]))
+                    made[i].pattern = further
+            case None:
+                pass
+    return made
+
+
+def is_colored(effect: Effect) -> bool:
+    """Whether `effect` shows in a colour that is no grey."""
+    if not effect.visible:
+        return False
+    match effect.pattern:
+        case Pattern() as pattern:
+            return solid_mode(pattern.tile).startswith("RGB")
+        case None:
+            pass
+    match effect.ramp:
+        case Ramp() as ramp:
+            return any(not _is_grey(stop[1]) for stop in ramp.colors)
+        case None:
+            return not _is_grey(effect.color)
+
+
+def _is_grey(color: Rgb) -> bool:
+    """Whether red, green and blue are the same."""
+    return color[0] == color[1] and color[1] == color[2]
 
 
 def check_effect(effect: Effect) -> Raises[None, ValueError]:
@@ -234,6 +293,14 @@ def check_effect(effect: Effect) -> Raises[None, ValueError]:
         case None:
             if effect.kind == EffectKind.GRADIENT_OVERLAY:
                 raise ValueError("a gradient overlay needs a ramp")
+    match effect.pattern:
+        case Pattern() as pattern:
+            check_pattern(pattern)
+            if effect.ramp is not None:
+                raise ValueError("an effect has a ramp or a pattern, and not both")
+        case None:
+            if effect.kind == EffectKind.PATTERN_OVERLAY:
+                raise ValueError("a pattern overlay needs a pattern")
 
 
 def check_ramp(ramp: Ramp) -> Raises[None, ValueError]:
