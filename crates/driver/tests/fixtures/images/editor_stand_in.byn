@@ -1,4 +1,4 @@
-"""How far the small stand-in of the example photo editor is from the whole picture drawn as small."""
+"""How far the photo editor's small stand-in is from the whole picture drawn as small."""
 
 import gui
 from filters import Filter, Trial

@@ -253,9 +253,9 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Paintbrush, Pencil, Eraser, Bucket Fill, Gradient, Text, Color Picker | Paint, Erase, Fill, Gradient, Write, Pick a colour |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen | Retouch |
 | Rectangle, Ellipse, Free and Fuzzy Select | Select, with a choice of the shape |
-| Move, Scale, Rotate, Shear | Move the layer; Layer: Scale and turn |
+| Move, Scale, Rotate, Shear, Perspective | Move the layer; Layer: Scale and turn, where Shift lets a corner go anywhere |
 
-Not in its window, though a program can do most of them: Perspective, paths, the other selection
+Not in its window, though a program can do most of them: paths, the other selection
 tools, the histogram of the whole picture, grey and indexed pictures, and the other filters.
 Printing is nowhere.
 
