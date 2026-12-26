@@ -65,6 +65,33 @@ def main() -> Raises[None, ValueError]:
     )
 }
 
+/// Points whose coordinates rise and fall again, as those of a scan out and back do, leave a
+/// middle one that is hard to guess from three: finding it must not take a round for each point.
+/// A tree of 100,000 takes 0.05 s, and took 24 s with such rounds.
+#[test]
+fn points_out_and_back_are_split_in_time() -> io::Result<()> {
+    prints(
+        "spatial-out-and-back",
+        "\
+import time
+
+from spatial import KDTree
+
+
+def main() -> Raises[None, ValueError]:
+    points = Array.zeros((100000, 3))
+    for i in range(100000):
+        points[i, :] = f64(min(i, 100000 - i))
+    start = time.perf_counter()
+    tree = KDTree(points)
+    print(time.perf_counter() - start < 5.0)
+    distances, indices = tree.query(Array([[7.0, 7.0, 7.4]]), k=2)
+    print(indices.sum(), distances.max() < 0.5)
+",
+        "True\n100000 True\n",
+    )
+}
+
 /// Bad points and settings raise `SciPy`'s errors with its messages, a query past the last
 /// point gives `SciPy`'s infinite distance and index `n`, and the tree's fields are `SciPy`'s. An
 /// empty list of neighbours panicked (roadmap 1.9.1421, issue #2072).

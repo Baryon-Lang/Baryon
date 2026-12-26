@@ -25,6 +25,8 @@ from integrate_ivp import spacing
 LEAF: Final = -1  # the split axis of a leaf node, which is not split
 _ALONE: Final = 4096  # the most points of a branch that are split on one core, at the least
 _BRANCHES: Final = 32  # a larger branch than the points divided by this is split on a core
+_MANY: Final = 40  # the values from which the middle one is guessed from nine of them, not three
+_BAD_ROUNDS: Final = 3  # the bad guesses after which values are sorted to find the middle one
 
 
 class Tree(Struct):
@@ -152,14 +154,15 @@ def _extreme(
 
 def _middle(values: InOut[Array[f64, 1]], above: InOut[Array[f64, 1]], given: int) -> f64:
     """The number that comes after the lesser half of the first `given` of `values`: those below a
-    guess are put in front and the rest beside them, and the part that holds the number is kept."""
+    guess are put in front and the rest beside them, and the part that holds the number is kept.
+    Values whose order leads to bad guesses are sorted after `_BAD_ROUNDS` rounds that kept nearly
+    all of them, so no order takes more than `n log n` steps."""
     count = given
     wanted = count // 2
-    while True:
-        first = values[0]
-        middle = values[count // 2]
-        last = values[count - 1]
-        guess = max(min(first, middle), min(max(first, middle), last))
+    bad = 0
+    while bad < _BAD_ROUNDS:
+        before = count
+        guess = _guess(values, count)
         low = 0
         high = 0
         for k in range(count):
@@ -171,16 +174,37 @@ def _middle(values: InOut[Array[f64, 1]], above: InOut[Array[f64, 1]], given: in
             high += 1 - is_below
         if wanted < low:
             count = low
-            continue
-        wanted -= low
-        # The guess is the least of the rest: those equal to it are taken out.
-        count = 0
-        for k in range(high):
-            values[count] = above[k]
-            count += int(above[k] > guess)
-        if wanted < high - count:
-            return guess
-        wanted -= high - count
+        else:
+            wanted -= low
+            # The guess is the least of the rest: those equal to it are taken out.
+            count = 0
+            for k in range(high):
+                values[count] = above[k]
+                count += int(above[k] > guess)
+            if wanted < high - count:
+                return guess
+            wanted -= high - count
+        bad += int(8 * count > 7 * before)
+    return values[values[:count].argsort()[wanted]]
+
+
+def _guess(values: Array[f64, 1], count: int) -> f64:
+    """A number near the middle of the first `count` of `values`: the middle one of three, or of
+    many values the middle one of three such, from places spread evenly over them."""
+    if count < _MANY:
+        return _middle_of(values[0], values[count // 2], values[count - 1])
+    step = count // 9
+    first = step // 2
+    return _middle_of(
+        _middle_of(values[first], values[first + step], values[first + 2 * step]),
+        _middle_of(values[first + 3 * step], values[first + 4 * step], values[first + 5 * step]),
+        _middle_of(values[first + 6 * step], values[first + 7 * step], values[first + 8 * step]),
+    )
+
+
+def _middle_of(a: f64, b: f64, c: f64) -> f64:
+    """The one of three numbers that is between the others."""
+    return max(min(a, b), min(max(a, b), c))
 
 
 def _cut(
@@ -298,6 +322,27 @@ def _grown(branch: InOut[_Branch], data: Array[f64, 2], rules: _Rules):
     branch.indices[:] = room.rest
 
 
+def _alone(data: Array[f64, 2], rules: _Rules) -> Tree:
+    """The tree of a few points, at least one, built whole on one core."""
+    n, m = data.shape
+    order = Array.arange(n)
+    maxes: Array[f64, 1] = Array.zeros(m)
+    mins: Array[f64, 1] = Array.zeros(m)
+    _boxed(data, order, 0, n, maxes, mins)
+    branch = _branch(Array.zeros(0, dtype=int), maxes, mins)
+    room = _room(n if n > rules.leafsize else 0, rules)
+    _grow(branch, data, order, room, 0, n, rules)
+    rows: Array[f64, 2] = Array.zeros((n, m))
+    for j in range(n):
+        for i in range(m):
+            rows[j, i] = data[order[j], i]
+    return Tree(
+        data=data.copy(), rows=rows, leafsize=rules.leafsize, maxes=maxes, mins=mins,
+        indices=order, axes=branch.axes, splits=branch.splits, lesser=branch.lesser,
+        greater=branch.greater, starts=branch.starts, ends=branch.ends,
+    )
+
+
 class _Top(Struct, Copy):
     """A node made before the branches are built whole: how it is split, and which of these nodes
     are under it, or which branch it is."""
@@ -399,6 +444,9 @@ def built(
         raise ValueError("data must be finite, check for nan or inf values")
     if leafsize < 1:
         raise ValueError("leafsize must be at least 1")
+    rules = _Rules(leafsize, balanced_tree, compact_nodes)
+    if n > 0 and n <= _ALONE:
+        return _alone(data, rules)
     tree = Tree(
         data=data.copy(), rows=Array.zeros((n, m)), leafsize=leafsize, maxes=Array.zeros(m),
         mins=Array.zeros(m), indices=Array.zeros(n, dtype=int), axes=[], splits=[], lesser=[],
@@ -407,5 +455,5 @@ def built(
     if n > 0:
         order = Array.arange(n)
         _boxed(data, order, 0, n, tree.maxes, tree.mins)
-    _build(tree, _Rules(leafsize, balanced_tree, compact_nodes))
+    _build(tree, rules)
     return tree
