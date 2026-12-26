@@ -174,6 +174,24 @@ def _undone(numbers: InOut[Array[i64, 1]], rows: int, columns: int):
                 numbers[place + 1 : place + wide : 2] = line.fourth[:beside]
 
 
+def _even_undone(total: i64, rows: int, columns: int) -> i64:
+    """The one value of every pixel of a tile of `rows` by `columns` whose last sum is `total` and
+    whose other numbers are all 0: what `_undone` gives, from one block of each level."""
+    levels = 0
+    while (max(rows, columns) - 1) >> levels > 0:
+        levels += 1
+    block = _pairs(1)
+    value = _away(total, i64(2) << levels)
+    for level in range(levels, 0, -1):
+        block.first[0] = value
+        block.second[0] = 0
+        block.third[0] = 0
+        block.fourth[0] = 0
+        _pixels(block, level)
+        value = block.first[0]
+    return value
+
+
 def hcompress_decoded(
     coded: Array[u8, 1], shape: list[int], smooth: bool, path: str
 ) -> Raises[Array[i64, 1], OSError]:
@@ -204,6 +222,8 @@ def hcompress_decoded(
     total = (high - 256 if high >= 128 else high) * (1 << 56) + _whole(coded, 15, 7)
     if planes > WIDEST or 1 << planes > largest or not -largest <= total <= largest:
         raise damaged(path, "an HCOMPRESS_1 tile holds numbers wider than its pixels can make")
+    if planes == 0 and len(coded) > START and coded[START] < 16:
+        return Array.fill((rows * columns,), _even_undone(total * scale, rows, columns))
     numbers = _numbers_read(coded, rows, columns, path)
     numbers[0] = total
     if scale > 1:
@@ -226,6 +246,41 @@ def _differences(row: InOut[_Pairs], level: int):
         row.second[column] = _away((b + d - a - c) >> share, i64(1) << level)
         row.third[column] = _away((c + d - a - b) >> share, i64(1) << level)
         row.fourth[column] = (a + d - b - c) >> share
+
+
+def _even_total(value: i64, rows: int, columns: int) -> i64:
+    """The last sum of a tile of `rows` by `columns` whose pixels are all `value`: what
+    `_transformed` gives, whose other numbers are then all 0."""
+    total = value
+    level = 1
+    while (max(rows, columns) - 1) >> (level - 1) > 0:
+        total = _away((4 * total) >> (0 if level == 1 else 1), i64(2) << level)
+        level += 1
+    return total
+
+
+def _headed(size: int, rows: int, columns: int, total: i64, planes: list[int]) -> Array[u8, 1]:
+    """Room for a tile's `size` bytes, those before the first bit plane filled in."""
+    out = Array.fill((size,), u8(0))
+    out[0] = 221
+    out[1] = 153
+    for index in range(4):
+        out[2 + index] = u8((rows >> (24 - 8 * index)) & 255)
+        out[6 + index] = u8((columns >> (24 - 8 * index)) & 255)
+    for index in range(8):
+        out[14 + index] = u8((total >> (56 - 8 * index)) & 255)
+    for index in range(3):
+        out[22 + index] = u8(planes[index])
+    return out
+
+
+def _all_equal(values: Array[i64, 1]) -> bool:
+    """Whether `values` are all the same number. Most tiles answer within a few of them."""
+    first = values[0]
+    for value in values:
+        if value != first:
+            return False
+    return True
 
 
 def _transformed(values: Array[i64, 1], rows: int, columns: int) -> Array[i64, 1]:
@@ -270,7 +325,10 @@ def _transformed(values: Array[i64, 1], rows: int, columns: int) -> Array[i64, 1
 def hcompress_coded(values: Array[i64, 1], rows: int, columns: int) -> Array[u8, 1]:
     """The `HCOMPRESS_1` code of the whole numbers `values`, `rows` of `columns`, each side 4 or
     more, without loss: the inverse of `hcompress_decoded`, and the bytes AstroPy writes for a scale
-    of 0. Cost: a pass over the tile for each bit plane."""
+    of 0. Cost: a pass over the tile for each bit plane, and one in all for a tile of one value."""
+    if _all_equal(values):
+        # A tile of one value, such as an empty part of a mask: no bit planes, and an end of zeros.
+        return _headed(START + 1, rows, columns, _even_total(values[0], rows, columns), [0, 0, 0])
     numbers = _transformed(values, rows, columns)
     total = numbers[0]
     numbers[0] = 0
@@ -292,16 +350,7 @@ def hcompress_coded(values: Array[i64, 1], rows: int, columns: int) -> Array[u8,
     for index in range(4):
         down, across = grids_of(parts[index])[0]
         size += planes[(index + 1) // 2] * (down * across // 2 + 2)
-    out = Array.fill((size,), u8(0))
-    out[0] = 221
-    out[1] = 153
-    for index in range(4):
-        out[2 + index] = u8((rows >> (24 - 8 * index)) & 255)
-        out[6 + index] = u8((columns >> (24 - 8 * index)) & 255)
-    for index in range(8):
-        out[14 + index] = u8((total >> (56 - 8 * index)) & 255)
-    for index in range(3):
-        out[22 + index] = u8(planes[index])
+    out = _headed(size, rows, columns, total, planes)
     bits = Bits(out, START, u64(0), 0)
     for index in range(4):
         write_planes(bits, numbers, columns, parts[index], planes[(index + 1) // 2])
