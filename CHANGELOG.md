@@ -27,6 +27,11 @@ each may carry new features as well as fixes.
   brush, a fill or a filter change it, and applies or removes it
   ([reference](docs/reference/image-editing.md#masks), roadmap 4.8.83). The example photo editor has
   this in its Layer menu.
+- **Scaling and turning one layer**: `editor.transform_layer(transform)` of `images.editing` scales,
+  turns, slants or mirrors a layer, or what is selected of it, with soft edges
+  ([reference](docs/reference/image-editing.md#scaling-and-turning-a-layer), roadmap 4.8.84). The
+  example photo editor does it by handles in the picture. `gui.View` has `lines`, drawn over the
+  picture without changing it ([reference](docs/reference/gui.md#large-pictures)).
 - Every method of a cosmology that takes a redshift also takes an array of them, `cosmo.H(z)`,
   `cosmo.critical_density(z)` and `cosmo.comoving_volume(z)` among them, as in AstroPy
   ([Many redshifts at once](docs/reference/astrobaryon-cosmology.md#many-redshifts-at-once),

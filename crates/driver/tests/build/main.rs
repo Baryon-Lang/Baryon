@@ -418,6 +418,7 @@ mod parts;
 mod paths;
 mod photo_editor;
 mod photo_editor_filters;
+mod photo_editor_handles;
 mod photutils;
 mod photutils_depth;
 mod photutils_epsf;

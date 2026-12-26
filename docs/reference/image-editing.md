@@ -26,6 +26,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
+| [`transform_layer(transform, same_step=False)`](#scaling-and-turning-a-layer) | Scale, turn, slant or mirror the chosen layer, or what is selected of it |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all |
 
 These fields are there to read. Change them only through the methods, or the change is no step.
@@ -343,6 +344,49 @@ is and does not hold back what moves. A layer without anything on it does not mo
 The time goes with what is on the layer: about 5 thousandths of a second for a stroke of 600 by 160
 pixels in a picture of 24 million, and about 0.15 seconds for that whole picture, in a `--release`
 build.
+
+### Scaling and turning a layer
+
+`transform_layer` takes a [`Transform`](image-transforms.md) and does it to what is on the chosen
+layer, as one step:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+from images.transforms import Transform
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.select(Selection.rectangle(editor.size, (100, 100, 200, 150)))
+    editor.fill("#ff8040")
+    editor.select(None)
+    double = Transform.scaling(2.0, center=(99.5, 99.5))
+    editor.transform_layer(double)
+    print(editor.flat[180, 280, :], editor.flat[220, 280, :])
+    turned = double.then(Transform.rotation(90.0, center=(199.5, 149.5)))
+    editor.undo()
+    editor.transform_layer(turned)
+    print(editor.flat[180, 280, :], editor.flat[220, 200, :])
+```
+
+```text
+[255 128  64] [32 48 64]
+[32 48 64] [255 128  64]
+```
+
+Join two transforms with `then` before you use them, as here: twice through `transform_layer` blurs
+twice. While a person pulls a handle, give `same_step=True`. Each call then starts from the layer as
+it was before the first, so nothing is blurred twice, what left the picture comes back, and one
+`undo` takes all of them back. Places in a `Transform` are columns and rows with the middle of a
+pixel at a whole number, so the corner of the box above is at 99.5.
+
+A mask goes along with its layer. When a part of the picture is selected, only that part of the
+layer goes, over what stays, and the mask and the selection stay where they are. Edges come out
+soft. What leaves the picture is cut off. It gives the part that changed, and an empty layer is no
+step. On 4 cores a layer of a million pixels takes less than a tenth of a second, and one of 24
+million about 2 seconds: the example editor shows a small stand-in while the mouse pulls.
 
 ## The whole picture
 

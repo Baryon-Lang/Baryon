@@ -7,7 +7,8 @@ a photograph of 24 megapixels costs what the brush covers, not what the photogra
 """
 
 import math
-from gui_canvas import Box
+from gui_canvas import Box, Canvas
+from gui_popup import FIELD as _FIELD, INK as _INK
 from window import Event, EventKind
 
 _OUTSIDE: Final = 0x505459  # around a picture smaller than its place
@@ -25,6 +26,7 @@ class View(Struct):
     x: f64  # the picture's column at the left edge of the place
     y: f64  # the picture's row at its top edge
     place: Box  # where in the window the picture was last shown
+    lines: list[tuple[f64, f64, f64, f64]]  # drawn over the picture: see `gui.view()`
     _drawn: Array[u8, 3]  # what the place shows
     _last: list[f64]  # the picture's size and the part shown when `_drawn` was drawn
     _dragged: bool  # whether the middle button holds the picture
@@ -136,14 +138,32 @@ class View(Struct):
         if changed.width > 0.0 and changed.height > 0.0 and left < right and top < bottom:
             draw(self._drawn, picture, self.x, self.y, self.zoom, left, top, right, bottom)
 
+    def _draw_lines(self, canvas: InOut[Canvas], place: Box, scale: f64) -> None:
+        """Draws the lines over the picture, which lies in `place` of the window's `canvas`: every
+        rim first, so that none darkens a line that it crosses."""
+        kept = canvas.clip
+        canvas.clip = place
+        for width, color in [(3.0, _INK), (1.0, _FIELD)]:
+            for x0, y0, x1, y1 in self.lines:
+                start = (place.x + (x0 - self.x) * self.zoom, place.y + (y0 - self.y) * self.zoom)
+                end = (place.x + (x1 - self.x) * self.zoom, place.y + (y1 - self.y) * self.zoom)
+                canvas.line(start, end, width * scale, color)
+        canvas.clip = kept
+
 
 def view() -> View:
-    """A view that shows a whole picture, as large as its place allows but not above life size."""
+    """A view that shows a whole picture, as large as its place allows but not above life size.
+
+    Its `lines` are drawn over the picture, and the picture stays as it is: a frame round what is
+    chosen, handles to pull, or a ruler. Each is the column and the row where it starts and those
+    where it ends, and one pixel of the window wide at any zoom, light with a dark rim, so that it
+    shows on every picture."""
     return View(
         zoom=0.0,
         x=0.0,
         y=0.0,
         place=Box(0.0, 0.0, 0.0, 0.0),
+        lines=[],
         _drawn=Array.zeros((0, 0, 3), dtype=u8),
         _last=[0.0, 0.0, 0.0, 0.0, 0.0],
         _dragged=False,
