@@ -1,0 +1,85 @@
+"""`Mapping` and `Identity` (roadmap 4.2.7.7): `AstroPy` 8.0's models that rearrange the inputs of
+the models after them. Here they are functions that give a `Transform1` to `Transform4`, by how
+many values come back: the length of the tuple, or the number written in `Identity(2)`.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_network import Network, several_network
+from astrobaryon_models_several import rearranged, unchanged
+from astrobaryon_models_transforms import Transform1, Transform2
+from astrobaryon_models_transforms_3 import Transform3, Transform4
+
+
+def Mapping(mapping: tuple[int], n_inputs: int | None = None) -> Transform1:
+    """The model that gives the inputs whose numbers, from 0, are in the tuple `mapping`, as
+    `AstroPy`'s `Mapping`: `Mapping((0, 1, 0))` gives three values of two inputs. A tuple of one
+    to four numbers fits. `n_inputs` is how many inputs it takes, where the last ones are not
+    used; without it, as many as `mapping` needs. Stops the program for a number that names no
+    input.
+
+    ```
+    from astrobaryon.modeling.models import Mapping, Polynomial2D
+
+    def main():
+        shape = Mapping((0, 1, 0, 1)) | Polynomial2D(1, c1_0=2.0) & Polynomial2D(1, c0_1=3.0)
+        x, y = shape(1.0, 2.0)
+        print(x, y)
+    ```"""
+    a, = mapping
+    return Transform1(network=_mapped([a], n_inputs))
+
+
+def Mapping(mapping: tuple[int, int], n_inputs: int | None = None) -> Transform2:
+    """`Mapping` to two values."""
+    a, b = mapping
+    return Transform2(network=_mapped([a, b], n_inputs))
+
+
+def Mapping(mapping: tuple[int, int, int], n_inputs: int | None = None) -> Transform3:
+    """`Mapping` to three values."""
+    a, b, c = mapping
+    return Transform3(network=_mapped([a, b, c], n_inputs))
+
+
+def Mapping(mapping: tuple[int, int, int, int], n_inputs: int | None = None) -> Transform4:
+    """`Mapping` to four values."""
+    a, b, c, d = mapping
+    return Transform4(network=_mapped([a, b, c, d], n_inputs))
+
+
+def Identity(n_inputs: Literal[1]) -> Transform1:
+    """The model that gives its inputs as they are, one to four of them, as `AstroPy`'s
+    `Identity`: for an input that a model beside it leaves alone. The number is written in the
+    call, not computed.
+
+    ```
+    from astrobaryon.modeling.models import Identity, Shift
+
+    def main():
+        x, y = (Shift(1.0) & Identity(1))(1.0, 2.0)
+        print(x, y)
+    ```"""
+    return Transform1(network=several_network(unchanged(1)))
+
+
+def Identity(n_inputs: Literal[2]) -> Transform2:
+    """`Identity` of two inputs."""
+    return Transform2(network=several_network(unchanged(2)))
+
+
+def Identity(n_inputs: Literal[3]) -> Transform3:
+    """`Identity` of three inputs."""
+    return Transform3(network=several_network(unchanged(3)))
+
+
+def Identity(n_inputs: Literal[4]) -> Transform4:
+    """`Identity` of four inputs."""
+    return Transform4(network=several_network(unchanged(4)))
+
+
+def _mapped(order: list[int], n_inputs: int | None) -> Network:
+    """The network of the `Mapping` that gives the inputs `order`."""
+    return several_network(rearranged(order, n_inputs))
