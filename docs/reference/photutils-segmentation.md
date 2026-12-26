@@ -389,9 +389,13 @@ with a box or a footprint costs the footprint's size per pixel.
 `deblend_sources` works on each source's bounding box alone, several sources at once on as many
 cores. Cutting a source of `n` pixels
 into levels costs a binary search per pixel; building its tree of parts adds the pixels one
-level at a time with a union-find, nearly `n` steps in all; and each watershed pass keeps the
-pixels in a binary heap, `n log n`. The basin method runs the watershed once more for each marker
-it drops.
+level at a time with a union-find, nearly `n` steps in all; and the watershed keeps the
+pixels in a binary heap, `n log n`. The basin method then floods the pixels of each marker it drops
+again, from the pixels around them alone, so many faint parts cost little more than a few: a crowded
+field of 540 by 540 pixels that is one source, split into 531, takes 0.15 s on one core of a 2.3 GHz
+Xeon, where Photutils takes 17 s. Where pixels around a dropped part are equal and belong to
+different parts, as in an image of small whole numbers, the order Photutils' heap gives them can
+decide the result, and the whole source is flooded again.
 
 ## For Photutils users
 

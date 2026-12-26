@@ -11,7 +11,8 @@ of equal keys decides which basin takes a tied pixel.
 
 The contrast step then measures each basin's share of the source's flux and removes the
 faintest markers below `contrast`, flooding again, until every basin is bright enough or one is
-left.
+left. Photutils floods the whole source again; here only the pixels of the removed basins are, from
+those around them, wherever that gives the same labels (roadmap 4.7.90).
 
 Internal to the standard library: `photutils.segmentation` re-exports the public names.
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
@@ -81,16 +82,23 @@ def watershed(
     `columns` pixels held row by row. Every labelled pixel under the mask is a seed; each
     unlabelled neighbour, through the 4 edge neighbours or all 8 with `eight`, takes the label
     of the pixel that reaches it first. Pixels outside the mask are never labelled."""
-    total = rows * columns
+    heap: list[Entry] = []
+    for p in range(rows * columns):
+        if output[p] != 0 and mask[p]:
+            push(heap, Entry(image[p], 0, p))
+    _flood(heap, image, mask, output, rows, columns, eight)
+
+
+def _flood(
+    heap: InOut[list[Entry]], image: Array[f64, 1], mask: Array[bool, 1],
+    output: InOut[Array[int, 1]], rows: int, columns: int, eight: bool,
+) -> None:
+    """Grows the labels from the seeds in `heap`, as `watershed` says, until it is empty."""
     steps_y = [-1, 0, 0, 1, -1, -1, 1, 1]
     steps_x = [0, -1, 1, 0, -1, 1, -1, 1]
     steps = 4
     if eight:
         steps = 8
-    heap: list[Entry] = []
-    for p in range(total):
-        if output[p] != 0 and mask[p]:
-            push(heap, Entry(image[p], 0, p))
     age = 0
     while len(heap) > 0:
         first = pop(heap)
@@ -115,11 +123,76 @@ def watershed(
             push(heap, Entry(value, age, neighbour))
 
 
+def _beside(
+    freed: list[int], image: Array[f64, 1], mask: Array[bool, 1], output: Array[int, 1],
+    rows: int, columns: int, eight: bool,
+) -> list[Entry]:
+    """The labelled pixels that touch one of the pixels `freed`, lowest value first, which is a
+    heap. A flood over `freed` alone starts from these: any other labelled pixel would leave the
+    heap without a neighbour to label. None when that flood might differ, as `_settled` says."""
+    places: list[int] = []
+    values: list[f64] = []
+    for p in freed:
+        y = p // columns
+        x = p % columns
+        for i in range(max(y - 1, 0), min(y + 2, rows)):
+            for j in range(max(x - 1, 0), min(x + 2, columns)):
+                neighbour = i * columns + j
+                if (eight or i == y or j == x) and mask[neighbour] and output[neighbour] != 0:
+                    places.append(neighbour)
+                    values.append(image[neighbour])
+    seeds = [Entry(values[k], 0, places[k]) for k in Array(values).argsort()]
+    first = 0
+    for k in range(1, len(seeds) + 1):
+        if k < len(seeds) and seeds[k].value == seeds[first].value:
+            continue
+        if not _settled(seeds[first:k], image, mask, output, rows, columns, eight):
+            return []
+        first = k
+    return seeds
+
+
+def _settled(
+    seeds: list[Entry], image: Array[f64, 1], mask: Array[bool, 1], output: Array[int, 1],
+    rows: int, columns: int, eight: bool,
+) -> bool:
+    """Whether the order in which `seeds`, all of one value, leave the heap changes no label.
+
+    They have one key, so what else waits in the heap decides their order, but they leave it one
+    after another, since a pixel pushed meanwhile comes after every seed of its value. Their
+    neighbours then wait with ages that follow each other. Those of one value and one label can
+    change places without effect: they in turn leave one after another and label the same pixels.
+    So the order matters only when two neighbours of one key, or one neighbour, could go to two
+    labels."""
+    mixed = False
+    for seed in seeds:
+        mixed = mixed or output[seed.index] != output[seeds[0].index]
+    if not mixed:
+        return True
+    keys: list[f64] = []
+    labels: list[int] = []
+    for seed in seeds:
+        y = seed.index // columns
+        x = seed.index % columns
+        for i in range(max(y - 1, 0), min(y + 2, rows)):
+            for j in range(max(x - 1, 0), min(x + 2, columns)):
+                neighbour = i * columns + j
+                if (eight or i == y or j == x) and mask[neighbour] and output[neighbour] == 0:
+                    keys.append(max(image[neighbour], seed.value))
+                    labels.append(output[seed.index])
+    order = Array(keys).argsort()
+    for k in range(1, len(order)):
+        before = order[k - 1]
+        if keys[before] == keys[order[k]] and labels[before] != labels[order[k]]:
+            return False
+    return True
+
+
 def _fluxes(
     values: Array[f64, 1], output: Array[int, 1], largest: int,
-) -> tuple[list[int], list[f64]]:
-    """The labels present in `output`, in increasing order, and the sum of `values` over each,
-    added in row order."""
+) -> tuple[list[int], Array[f64, 1]]:
+    """The labels present in `output`, in increasing order, and the sum of `values` over each label
+    up to `largest`, added in row order."""
     counts: Array[int, 1] = Array.zeros(largest + 1, dtype=int)
     flux: Array[f64, 1] = Array.zeros(largest + 1)
     for p in range(len(output)):
@@ -127,13 +200,66 @@ def _fluxes(
         if current != 0:
             counts[current] += 1
             flux[current] += values[p]
-    labels: list[int] = []
-    sums: list[f64] = []
-    for k in range(1, largest + 1):
-        if counts[k] > 0:
-            labels.append(k)
-            sums.append(flux[k])
-    return labels, sums
+    return ([label for label in range(1, largest + 1) if counts[label] > 0], flux)
+
+
+def _boxes(output: Array[int, 1], largest: int, columns: int) -> Array[int, 2]:
+    """The box of each label up to `largest`: its first row, one past the last, and the same for the
+    columns."""
+    boxes: Array[int, 2] = Array.zeros((largest + 1, 4), dtype=int)
+    boxes[:, 0] = len(output)
+    boxes[:, 2] = columns
+    for p in range(len(output)):
+        if output[p] != 0:
+            _widen(boxes, output[p], p, columns)
+    return boxes
+
+
+def _widen(boxes: InOut[Array[int, 2]], label: int, p: int, columns: int):
+    """Makes the box of `label` hold pixel `p`."""
+    boxes[label, 0] = min(boxes[label, 0], p // columns)
+    boxes[label, 1] = max(boxes[label, 1], p // columns + 1)
+    boxes[label, 2] = min(boxes[label, 2], p % columns)
+    boxes[label, 3] = max(boxes[label, 3], p % columns + 1)
+
+
+def _regrown(
+    flux: InOut[Array[f64, 1]], boxes: InOut[Array[int, 2]], freed: list[int],
+    values: Array[f64, 1], output: Array[int, 1], columns: int,
+):
+    """Measures again the basins that took the pixels `freed`: each box grows, and its values are
+    added from the first on, so a sum has the digits of a pass over the whole source."""
+    grown: list[int] = []
+    for p in freed:
+        label = output[p]
+        if label != 0:
+            if len(grown) == 0 or grown[len(grown) - 1] != label:
+                grown.append(label)
+            _widen(boxes, label, p, columns)
+    grown.sort()
+    for k in range(len(grown)):
+        label = grown[k]
+        if k > 0 and grown[k - 1] == label:
+            continue
+        total = 0.0
+        for i in range(boxes[label, 0], boxes[label, 1]):
+            for j in range(boxes[label, 2], boxes[label, 3]):
+                if output[i * columns + j] == label:
+                    total += values[i * columns + j]
+        flux[label] = total
+
+
+def _freed(
+    output: InOut[Array[int, 1]], boxes: Array[int, 2], label: int, columns: int,
+) -> list[int]:
+    """Takes the label from every pixel of the basin `label` and returns them."""
+    found: list[int] = []
+    for i in range(boxes[label, 0], boxes[label, 1]):
+        for j in range(boxes[label, 2], boxes[label, 3]):
+            if output[i * columns + j] == label:
+                output[i * columns + j] = 0
+                found.append(i * columns + j)
+    return found
 
 
 def _faint(fractions: list[f64], contrast: f64, source_min: f64) -> list[int]:
@@ -143,21 +269,7 @@ def _faint(fractions: list[f64], contrast: f64, source_min: f64) -> list[int]:
     one's."""
     n = len(fractions)
     if source_min >= 0.0 and n > 2:
-        order: list[int] = []
-        for i in range(n):
-            order.append(i)
-        for i in range(1, n):
-            j = i
-            while j > 0:
-                a = fractions[order[j]]
-                b = fractions[order[j - 1]]
-                if (not isnan(a) and isnan(b)) or (not isnan(a) and a < b):
-                    place = order[j - 1]
-                    order[j - 1] = order[j]
-                    order[j] = place
-                    j -= 1
-                else:
-                    break
+        order = [place for place in Array(fractions).argsort()]
         sums: list[f64] = [fractions[order[0]]]
         for i in range(1, n):
             sums.append(sums[i - 1] + fractions[order[i]])
@@ -191,29 +303,29 @@ def contrast_watershed(
     largest = 0
     for p in range(len(output)):
         largest = max(largest, output[p])
-    labels: list[int] = []
-    while True:
-        watershed(image, mask, output, rows, columns, eight)
-        found = _fluxes(values, output, largest)
-        labels = found[0].copy()
-        if len(labels) == 1:
-            break
-        fractions: list[f64] = []
-        for flux in found[1]:
-            fractions.append(flux / source_sum)
+    watershed(image, mask, output, rows, columns, eight)
+    labels, flux = _fluxes(values, output, largest)
+    boxes: Array[int, 2] = Array.zeros((0, 4), dtype=int)  # measured once a basin is too faint
+    while apply_contrast and len(labels) != 1:
+        fractions = [flux[label] / source_sum for label in labels]
         dim = False
-        if apply_contrast:
-            for fraction in fractions:
-                if fraction < contrast:
-                    dim = True
+        for fraction in fractions:
+            dim = dim or fraction < contrast
         if not dim:
             break
-        removed: Array[bool, 1] = Array.zeros(largest + 1) != 0.0
+        if boxes.shape[0] == 0:
+            boxes = _boxes(output, largest, columns)
+        freed: list[int] = []
         for place in _faint(fractions, contrast, source_min):
-            removed[labels[place]] = True
-        for p in range(len(output)):
-            if output[p] != 0 and removed[output[p]]:
-                output[p] = 0
+            freed.extend(_freed(output, boxes, labels[place], columns))
+            labels[place] = 0
+        labels = [label for label in labels if label != 0]
+        seeds = _beside(freed, image, mask, output, rows, columns, eight)
+        if len(seeds) > 0:
+            _flood(seeds, image, mask, output, rows, columns, eight)
+        else:
+            watershed(image, mask, output, rows, columns, eight)
+        _regrown(flux, boxes, freed, values, output, columns)
     for p in range(len(output)):
         if mask[p] and output[p] == 0:
             return -2

@@ -1,0 +1,40 @@
+"""Splits a crowded field of 60 stars, one source with hundreds of faint parts, of plain numbers, of
+whole ones and of coarse ones, where many pixels are equal. Photutils 3.2.0 printed the same
+lines."""
+
+from photutils.segmentation import deblend_sources, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints how many parts each field splits into, and a number made of every label."""
+    field = Array.zeros((90, 110))
+    state = 1
+    for k in range(90 * 110):
+        state = state * 16807 % 2147483647
+        field[k // 110, k % 110] = f64(state) / 2147483647.0 * 8.0 + 47.0
+    for k in range(60):
+        y = f64(k * 37 % 89)
+        x = f64(k * 53 % 109)
+        for i in range(90):
+            for j in range(110):
+                r2 = (f64(i) - y) * (f64(i) - y) + (f64(j) - x) * (f64(j) - x)
+                field[i, j] += f64(20 + k % 7 * 15) / (1.0 + r2 * 0.4)
+    whole = field.copy()
+    coarse = field.copy()
+    for i in range(90):
+        for j in range(110):
+            whole[i, j] = f64(int(field[i, j] * 10.0))
+            coarse[i, j] = f64(int(field[i, j]))
+    for image in [field, whole, coarse]:
+        for connectivity in [8, 4]:
+            found = detect_sources(image, 1.0, 5, connectivity=connectivity)
+            if found is None:
+                continue
+            for contrast in [0.001, 0.005, 0.02]:
+                parts = deblend_sources(
+                    image, found, 3, contrast=contrast, mode="linear", connectivity=connectivity,
+                )
+                total = 7
+                for label in parts.data.flatten():
+                    total = (total * 31 + label) % 1000000007
+                print(connectivity, contrast, parts.n_labels, total)
