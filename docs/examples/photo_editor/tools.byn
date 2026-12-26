@@ -46,7 +46,7 @@ def taken_up(
         if key == letter:
             selecting.shape = shape
             return Tool.SELECT
-    for letter, kind in [("c", Kind.CLONE), ("h", Kind.HEAL), ("s", Kind.SMUDGE)]:
+    for letter, kind in [("c", Kind.CLONE), ("h", Kind.HEAL), ("s", Kind.SMUDGE), ("w", Kind.PUSH)]:
         if key == letter:
             retouch.take(kind)
             return Tool.RETOUCH
