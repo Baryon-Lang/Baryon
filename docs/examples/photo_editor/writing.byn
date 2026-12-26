@@ -1,0 +1,81 @@
+"""The tool Write of the photo editor: a click puts a text on a layer of its own, and a click on a
+text chooses its layer, which a pull then moves.
+
+While a layer with a text is chosen, the words, the size, the font and the colour beside the picture
+are those of that text, and changing them writes it anew. Typing is one step for `undo`, until the
+next press of the mouse. Once something else changes the layer's pixels, such as the brush or a
+filter, it is a picture like any other, until that is taken back.
+"""
+
+import gui
+from images.editing import Editor, Text
+from images.fonts import installed_fonts
+
+# What the list calls the font that is part of Baryon.
+OWN: Final = "Baryon's own"
+
+
+class Writing(Struct):
+    """What the next text will be."""
+
+    text: str
+    size: f64  # how large the letters are, in pixels of the picture
+    font: str  # the name of an installed font, or empty for the one that is part of Baryon
+    color: str  # the chosen colour, to see when a person takes another
+    fonts: list[str]  # what the list of fonts shows
+
+    def first() -> Writing:
+        """A word in the font that every computer has."""
+        return Writing("Text", 48.0, "", "", [OWN] + installed_fonts())
+
+    def begin(
+        self: InOut[Self], editor: InOut[Editor], place: tuple[f64, f64], color: str
+    ) -> Raises[bool, OSError | ValueError]:
+        """Chooses the text at `place`, a column and a row of the picture, or writes a new one with
+        its upper left corner there. Gives whether there is one to pull."""
+        for k in range(len(editor.layers) - 1, -1, -1):
+            if editor.layers[k].visible and editor.layers[k].text is not None:
+                box = editor.layers[k].image.getbbox()
+                if box is not None:
+                    left, top, right, bottom = box
+                    if left <= place[0] < right and top <= place[1] < bottom:
+                        editor.choose(k)
+                        return True
+        if self.text.strip() == "":
+            return False
+        at = (round(place[0]), round(place[1]))
+        editor.add_text(Text(self.text.copy(), self.size, color.copy(), self.font.copy(), at))
+        return True
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], color: str
+    ) -> Raises[tuple[int, int, int, int], OSError | ValueError]:
+        """Shows the words, the size and the font, writes the chosen text anew when one of them or
+        the `color` changed, and gives the part of the picture that this changed."""
+        is_recolored = color != self.color
+        self.color = color.copy()
+        said = editor.text()
+        if said is not None:
+            self.text = said.text.copy()
+            self.size = said.size
+            self.font = said.font.copy()
+        text = ui.text_field("Text", self.text)
+        size = ui.spin_box("Size", self.size, 4.0, 1000.0)
+        row = 0
+        for k in range(1, len(self.fonts)):
+            if self.fonts[k] == self.font:
+                row = k
+        chosen = ui.drop_down("Font", self.fonts, row)
+        is_changed = text != self.text or size != self.size or chosen != row
+        self.text = text.copy()
+        self.size = size
+        if chosen != row:
+            self.font = "" if chosen == 0 else self.fonts[chosen].copy()
+        if said is None or not (is_changed or is_recolored):
+            return (0, 0, 0, 0)
+        said.text = text
+        said.size = size
+        said.font = self.font.copy()
+        if is_recolored:
+            said.color = color.copy()
+        return editor.change_text(said)
