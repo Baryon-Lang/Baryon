@@ -175,6 +175,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`Background2D` in a fifth of the time**: the median background of an image of 4096 × 4096 pixels
+  takes 0.31 s on one core where it took 1.56, and Photutils 0.43, with the same digits. Its boxes are
+  sorted by the bits of their pixels, and its maps are made when they are first read
+  ([Cost](docs/reference/photutils-background.md#cost), roadmap 4.7.97).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

@@ -50,8 +50,9 @@ pixels 5 sigma above it, and is run in CI.
    image and kept within the range of the mesh. Pixels under `coverage_mask` take
    `fill_value`.
 
-The maps are computed once, when the object is made. A mesh whose boxes all hold one value
-gives a map of that value.
+The first four steps are taken when the object is made. A map is made when it is first read and
+then kept, so a program that needs only the medians or the meshes does not pay for the maps
+([Cost](#cost)). A mesh whose boxes all hold one value gives a map of that value.
 
 ## `Background2D`
 
@@ -439,6 +440,23 @@ pixel (30, 40): background 122.5184, sky 122.0000
 pixel (59, 79): background 139.1320, sky 143.4000
 272 pixels 5 sigma above the background
 ```
+
+## Cost
+
+Making a `Background2D` sorts the pixels of every box once and adds up those that clipping keeps,
+pass by pass. A map costs a cubic spline at every pixel. The boxes and the lines of the maps are
+shared among the cores. For an image of 4096 × 4096 pixels with the default settings, in
+milliseconds:
+
+| Read | Boxes | Baryon 1.0.0, one core | Now, one core | Now, four cores | Photutils 3.2.0, one core |
+| --- | --- | --- | --- | --- | --- |
+| `background_median` | 128 × 128 | 1,560 | 310 | 98 | 435 |
+| `background_median` | 32 × 32 | 1,210 | 300 | 96 | 915 |
+| `background` | 128 × 128 | 1,580 | 460 | 188 | 1,840 |
+| `background` | 32 × 32 | 1,230 | 490 | 199 | 2,250 |
+
+`bkg.background` and `bkg.background_rms` give a copy of the map that is kept; keep it in a variable
+to read it many times.
 
 ## Validation
 

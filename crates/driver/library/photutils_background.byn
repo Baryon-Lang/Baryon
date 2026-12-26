@@ -307,7 +307,7 @@ class Background2D(Struct):
     @property
     def n_pixels_map(self) -> Array[int, 2]:
         """Each pixel's box count, the mesh spread over its boxes."""
-        return self._state.counts_map.copy()
+        return self._state.counts_map()
 
     @property
     def background_median(self) -> f64:
@@ -355,7 +355,7 @@ class Background2D(Struct):
     def _words(self) -> list[tuple[str, str]]:
         """What is printed: the names and their texts."""
         return [
-            ("data", array_text(self._state.rms_map.shape[0], self._state.rms_map.shape[1])),
+            ("data", array_text(self._state.shape[0], self._state.shape[1])),
             ("box_size", f"{self._state.settings.box_size}"),
             ("fill_value", f"{self._state.settings.fill_value}"),
             ("exclude_percentile", f"{self._state.settings.exclude_percentile}"),

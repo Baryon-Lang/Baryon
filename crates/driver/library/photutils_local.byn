@@ -35,7 +35,7 @@ from photutils_estimators import (
     Estimates, MeanBackground, MedianBackground, MMMBackground, ModeEstimatorBackground,
     SExtractorBackground, box_spec,
 )
-from photutils_mesh import background_of, sort_values
+from photutils_mesh import background_of
 from photutils_photometry import Shape, circle_shape
 from photutils_rms import (
     BiweightScaleBackgroundRMS, MADStdBackgroundRMS, RMSEstimator, StdBackgroundRMS,
@@ -64,8 +64,7 @@ def ring_stats(values: Array[f64, 1], spec: BoxSpec) -> RingStats:
     n = len(values)
     if n == 0:
         return stats
-    ordered = values.copy()
-    sort_values(ordered, n)
+    ordered = Array.sort(values)
     lower = -inf
     upper = inf
     if spec.clip:
