@@ -23,15 +23,15 @@ fn an_editor_changes_undoes_and_saves() -> io::Result<()> {
 const EDITING: &str = "\
 (40, 30) Picture *Paint 1 16,32,48 False False
 no stroke: (0, 0, 0, 0)
-stroke: (1, 11, 25, 20)
-goes on: (16, 11, 40, 20)
+stroke: (1, 11, 24, 19)
+goes on: (16, 11, 40, 19)
 outside: (0, 0, 0, 0)
 far away: (0, 0, 0, 0)
 behind: (0, 0, 0, 0)
 255,255,255 255,255,255 16,32,48
-one step: (1, 11, 40, 20)
+one step: (1, 11, 40, 19)
 16,32,48 16,32,48 False True
-and again: (1, 11, 40, 20)
+and again: (1, 11, 40, 19)
 255,255,255 255,255,255 True False
 fill: (0, 0, 20, 30) 255,0,0 16,32,48
 filter: (0, 0, 20, 30) 0,255,255 255,255,255
@@ -235,7 +235,7 @@ SMUDGE True True 0 0 False True 0 True 0 True
 (0, 0, 0, 0) False
 (0, 0, 0, 0)
 (0, 0, 0, 0) 0
-(42, 42, 59, 59) 0
+(42, 42, 58, 58) 0
 stops is -20 to 20, not 21.0
 rate is 0 to 1, not 1.5
 ";

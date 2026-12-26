@@ -11,7 +11,8 @@ use std::process::Command;
 /// marks lie three times its width apart.
 fn ring() -> Vec<u8> {
     let name = b"ring\0";
-    let mut data: Vec<u8> = [28 + name.len() as u32, 2, 21, 21, 1, 0x4749_4D50, 300]
+    let header = 28 + u32::try_from(name.len()).unwrap_or(0);
+    let mut data: Vec<u8> = [header, 2, 21, 21, 1, 0x4749_4D50, 300]
         .iter()
         .flat_map(|number| number.to_be_bytes())
         .collect();
