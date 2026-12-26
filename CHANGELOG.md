@@ -80,6 +80,9 @@ each may carry new features as well as fixes.
   the way back from light to a sample takes about a third of the time. `gaussian_blur` and
   `saturation` take half the time they took or less. Pictures of up to 65,535 samples, such as 140
   by 140 pixels in RGB, no longer wait a millisecond for a table of all samples (roadmap 4.8.122).
+- **`laplace`** takes 0.64 s on one core for 24 million 8-bit pixels where it took 4.4, and
+  **`image_gradient`** 1.4 s where it took 7.7, with the same results. 16 bits gain as much (roadmap
+  4.8.123).
 
 ### What may need a change in your program
 
