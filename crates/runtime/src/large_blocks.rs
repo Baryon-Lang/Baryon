@@ -318,11 +318,19 @@ mod elsewhere {
     pub(crate) fn in_memory(_: *mut u8, _: Layout) {}
 
     /// Nothing: a program may allow what the system does anyway.
+    #[allow(
+        clippy::unnecessary_wraps,
+        reason = "has the signature of the Linux function"
+    )]
     pub(crate) fn allow_disk(_: &str) -> std::io::Result<()> {
         Ok(())
     }
 
     /// Nothing: the variable is not read.
+    #[allow(
+        clippy::unnecessary_wraps,
+        reason = "has the signature of the Linux function"
+    )]
     pub(crate) fn start_disk() -> Result<(), String> {
         Ok(())
     }

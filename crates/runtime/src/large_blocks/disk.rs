@@ -26,13 +26,13 @@ use std::alloc::Layout;
 use std::io;
 use std::path::Path;
 use std::ptr::NonNull;
+use std::sync::PoisonError;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{MutexGuard, PoisonError};
 // A race-check build uses POSIX thread locks, which Helgrind follows (`parallel/pthread.rs`).
 #[cfg(feature = "race-check")]
-use crate::parallel::pthread::Mutex;
+use crate::parallel::pthread::{Mutex, MutexGuard};
 #[cfg(not(feature = "race-check"))]
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 /// The folder when nobody names one. Linux keeps `/var/tmp` on a disk; `/tmp` is held in memory on
 /// some systems.
