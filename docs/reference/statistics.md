@@ -156,7 +156,7 @@ Along an axis, `nansum`, `nanmean`, `nanstd`, `nanmin` and `nanmax` of 200,000 e
 every core, and take no more room than a few rows for each core. The mean of 15 images of 1024 by
 1024 pixels, some of them NaN, takes 7 ms on four cores and 23 ms on one, where NumPy takes 77.
 `nanmin` and `nanmax` read four numbers of a line at a time: a million of them take 0.8 ms on one
-core.
+core. A table of fewer than 16 columns is read down its columns.
 
 ## `average`
 

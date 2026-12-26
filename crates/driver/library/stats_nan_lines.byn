@@ -11,6 +11,7 @@ planes of one of three, and gives the results the array's own shape.
 
 from math import inf, isnan, nan, sqrt
 
+_ROWS: Final = 4096  # the rows of a narrow table that one core searches at a time
 _SMALL: Final = 200000  # below this many elements, one core is faster than starting the others
 _PIECE: Final = 16384  # about how many elements a core reads at a time of rows it reduces
 _NARROW: Final = 1024  # how many results of a stack are worked out at a time, or one line's
@@ -295,3 +296,49 @@ def row_leasts(a: Array[f64, 3], sign: f64) -> Array[f64, 3]:
         for j in range(rows):
             result[i, j, 0] = _row_least(a[i, j, :], sign)
     return result
+
+
+def table_least(a: Array[f64, 3], sign: f64) -> f64:
+    """The smallest of all the elements of `a` times `sign` that are not NaN; infinite when there is
+    none. Of 0.0 and -0.0, which are equal, it gives the first. Rows too short to search several
+    elements at a time are read down their columns instead, on every core when there is much to
+    read."""
+    planes, rows, columns = a.shape
+    if columns >= 16:
+        return row_leasts(a, sign).min()
+    least = inf
+    if a.size < _SMALL:
+        for i in range(planes):
+            least = _narrow_least(a[i, :, :], sign, least)
+    else:
+        pieces = (rows + _ROWS - 1) // _ROWS
+        found = Array.fill(planes * pieces, inf)
+        for piece in prange(planes * pieces):
+            first = piece % pieces * _ROWS
+            last = min(first + _ROWS, rows)
+            found[piece] = _narrow_least(a[piece // pieces, first:last, :], sign, inf)
+        least = found.min()
+    if least == 0.0:
+        for i in range(planes):
+            for j in range(rows):
+                for k in range(columns):
+                    if a[i, j, k] == 0.0:
+                        return sign * a[i, j, k]
+    return least
+
+
+def _narrow_least(a: Array[f64, 2], sign: f64, start: f64) -> f64:
+    """The smallest of `start` and the elements of the table `a`, of few columns, times `sign`."""
+    rows, columns = a.shape
+    least = start
+    if rows >= 16:
+        # So few rows at a time that their numbers stay in the core's nearest cache.
+        for first in range(0, rows, 256):
+            last = min(first + 256, rows)
+            for k in range(columns):
+                least = min(least, _row_least(a[first:last, k], sign))
+        return least
+    for j in range(rows):
+        for k in range(columns):
+            least = min(least, sign * a[j, k])  # keeps it beside a NaN
+    return least

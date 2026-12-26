@@ -36,7 +36,7 @@ fn the_extremes_of_every_small_shape_are_those_of_a_plain_loop() -> io::Result<(
     assert_prints(
         "stats-nan-extremes",
         include_str!("../fixtures/stats_nan/extremes.byn"),
-        "44000 0\n",
+        "79848 0\n",
     )
 }
 
