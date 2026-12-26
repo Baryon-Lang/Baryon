@@ -58,6 +58,7 @@ def main() -> Raises[None, OSError | ValueError]:
         "written-stack.psd", "written-stack.psb", "gimp-gray-u8-non-linear.psd",
         "gimp-rgb-float-linear.psd", "mask-density-layervectormask.psd", "clipping-mask4.psd",
         "adjustments.psd", "clipping-interior-independent.psd", "outer-glow-softer-range.psd",
+        "patt-scrn-dodge-fill128-lop255.psd",
     ]:
         whole = Array.fromfile(name, u8)
         step = max(1, len(whole) // STEPS)

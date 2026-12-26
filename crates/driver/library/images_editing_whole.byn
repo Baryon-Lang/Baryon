@@ -1,0 +1,137 @@
+"""Internal file of the image library (roadmap 4.8.145): changes of the whole picture of an `Editor`
+of `images.editing`, every layer of it alike: cutting, scaling, turning, and how many bits its
+colours have. A program cannot import this file; it reaches all of this through its `Editor`.
+"""
+
+from images import Image, Transpose
+from images.layers import Layer
+from images_editing_stack import Stack
+from images_editing_starts import (
+    Start, sent, shifted, start_at, starts_of, transformed_start, turned_start,
+)
+from images_editing_steps import Change, Step, changed_layer, exchange, with_image
+from images_editing_turns import turned_size, turned_way, turned_whole
+from images_guides import Guides, cut, scaled, turned
+from images_texts import copied_text, moved_text
+from math import isfinite
+
+
+class Whole(Struct):
+    """Layers that can change all at once, and take another size."""
+
+    _stack: Embed[Stack]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
+
+    def crop(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
+        """Cuts the picture to `box`, its left, top, right and bottom, as one step. A side beyond
+        the picture adds clear space there instead. This ends a selection, as `resize` and
+        `transpose` do. `selection.bounds()` is the box of what is selected.
+
+        # Errors
+
+        `ValueError` when no pixel is left.
+        """
+        left, top, right, bottom = box
+        if right <= left or bottom <= top:
+            raise ValueError("a picture has at least one pixel")
+        texts = [moved_text(layer.text, (-left, -top)) for layer in self.layers]
+        self._change_all(
+            lambda image: image.crop(box), lambda x, y: shifted((x, y), (-left, -top)), "Crop",
+            cut(self.guides, box),
+        )
+        for k in range(len(texts)):
+            self.layers[k].text = copied_text(texts[k])
+
+    def resize(self: InOut[Self], size: tuple[int, int]) -> Raises[None, ValueError]:
+        """Scales the picture to `size`, a width and a height, as `Image.resize` does, as one step.
+
+        # Errors
+
+        `ValueError` when a side is less than 1.
+        """
+        columns, rows = self.size
+        across, down = f64(size[0]) / f64(columns), f64(size[1]) / f64(rows)
+        self._change_all(
+            lambda image: image.resize(size), lambda x, y: (x * across, y * down), "Resize",
+            scaled(self.guides, self.size, size),
+        )
+
+    def transpose(self: InOut[Self], method: Transpose) -> Raises[None, ValueError]:
+        """Turns the picture by quarters or mirrors it, as `Image.transpose` does, as one step."""
+        before = self.size
+        self._change_all(
+            lambda image: image.transpose(method),
+            lambda x, y: turned_start((x, y), method, before), "Turn",
+            turned(self.guides, before, method),
+        )
+
+    def rotate(self: InOut[Self], angle: f64, crop: bool = True) -> Raises[None, ValueError]:
+        """Turns the picture by `angle` degrees against the clock, as `Image.rotate` does, as one
+        step: 1.5 levels a horizon that falls to the right by so much. With `crop` it keeps the
+        largest upright part of the picture's shape that is full to the corners, and without it all
+        of the picture, with clear corners. Guides are gone after it, and texts are pixels.
+
+        # Errors
+
+        `ValueError` when `angle` is not finite.
+        """
+        if not isfinite(angle):
+            raise ValueError("an angle must be a finite number")
+        if angle % 90.0 == 0.0:
+            quarters = [Transpose.ROTATE_90, Transpose.ROTATE_180, Transpose.ROTATE_270]
+            if angle % 360.0 != 0.0:
+                self.transpose(quarters[int(angle % 360.0 / 90.0) - 1])
+            return
+        size = turned_size(self.size, angle, crop)
+        way = turned_way(self.size, angle, size)
+        self._change_all(
+            lambda image: turned_whole(image, way, size),
+            lambda x, y: transformed_start((x, y), way), "Turn", Guides([], []),
+        )
+
+    def convert(self: InOut[Self], mode: str) -> Raises[None, ValueError]:
+        """Gives all layers another `mode`, `"RGBA"`, `"RGBA;16"` or `"RGBA;F"`, as one step. More
+        bits for a colour keep a gradient smooth through many changes, and take twice the memory, or
+        four times with floats.
+
+        # Errors
+
+        `ValueError` for any other mode.
+        """
+        if mode not in ["RGBA", "RGBA;16", "RGBA;F"]:
+            raise ValueError(f"layers have the mode RGBA, RGBA;16 or RGBA;F, not {mode}")
+        if mode == self.mode:
+            return
+        layers: list[Layer] = []
+        for layer in self.layers:
+            if not layer.has_pixels():
+                layers.append(layer.copy())
+                continue
+            layers.append(with_image(layer, layer.image.convert(mode)))
+            layers[-1].text = copied_text(layer.text)
+        self._finish()
+        step = Step(Change.DEPTH, self.chosen, self.look())
+        exchange(self.layers, layers)
+        step.held = layers
+        self._record(step, "Colour depth")
+        self._refresh_all()
+
+    def _change_all(
+        self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]],
+        way: Callable[[f64, f64], Start], title: str, guides: Owned[Guides],
+    ) -> Raises[None, ValueError]:
+        """Does `change` to each layer and its mask, all to one size, as a step called `title`,
+        after which the picture has these `guides`. A pattern that follows its layer starts where
+        `way` takes its start."""
+        self._finish()
+        layers: list[Layer] = []
+        for layer in self.layers:
+            layers.append(changed_layer(layer, change))
+            start_at(layers[-1].effects, sent(starts_of(layer.effects), way))
+        step = Step(Change.SIZE, self.chosen, self.look())
+        exchange(self.layers, layers)
+        self._fit()
+        step.held = layers
+        step.guides = self.guides.copy()
+        self.guides = guides
+        self._record(step, title)
+        self._refresh_all()

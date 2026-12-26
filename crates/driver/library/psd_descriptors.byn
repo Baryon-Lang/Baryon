@@ -152,6 +152,11 @@ def put_float(out: InOut[Out], key: str, unit: str, value: f64) -> None:
     """Writes `value` as `key`, in a `unit` such as "#Prc" for percent, or none."""
     put_key(out, key)
     put_letters(out, "doub" if unit == "" else "UntF" + unit)
+    put_double(out, value)
+
+
+def put_double(out: InOut[Out], value: f64) -> None:
+    """Writes the eight bytes of a float."""
     bytes = Array.frombuffer(Array([value]).tobytes(), u8)
     for i in range(8):
         put(out, int(bytes[7 - i]), 1)

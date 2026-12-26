@@ -1,0 +1,128 @@
+"""Internal file of the image library (roadmap 4.8.23.6): writes the patterns of layers into a
+Photoshop file, for `psd_write` and `psd_effects_out`. A program cannot import this file.
+`psd_patterns` reads them, and says how they are kept.
+"""
+
+from hashlib import sha256
+
+from images import Image
+from images_effects import Effect
+from images_layered import Layer
+from images_solid import solid_mode
+from images_tiles import Pattern
+from psd_descriptors import put_double, put_float, put_key, put_switch, put_tree
+from psd_out import Out, begin, end, planes_of, put, put_bytes, put_letters, put_name, put_wide_text
+from psd_patterns import LONGEST
+from psd_read import COLORS, GREY
+
+_CHANNELS: Final = 24  # how many a pattern has room for, beside two for masks
+
+
+def put_reference(out: InOut[Out], effects: list[Effect], at: tuple[int, int]) -> None:
+    """Writes where the patterns of a layer start, whose corner is `at`, if its `effects` have
+    one."""
+    if any(effect.pattern is not None for effect in effects):
+        put_letters(out, "8BIMfxrp")
+        put(out, 16, 4)
+        put_double(out, f64(at[0]))
+        put_double(out, f64(at[1]))
+
+
+def put_pattern(
+    out: InOut[Out], pattern: Pattern, is_stroke: bool
+) -> Raises[None, ValueError]:
+    """Writes the five keys of the `pattern` of an effect, which a stroke has in another order."""
+    put_key(out, "Ptrn")
+    put_letters(out, "Objc")
+    put_tree(out, "Ptrn", 2)
+    for key, text in [("Nm  ", "Pattern\0"), ("Idnt", _id_of(pattern.tile) + "\0")]:
+        put_key(out, key)
+        put_letters(out, "TEXT")
+        put_wide_text(out, text)
+    if not is_stroke:
+        put_float(out, "Angl", "#Ang", pattern.angle)
+    put_float(out, "Scl ", "#Prc", 100.0 * pattern.scale)
+    put_switch(out, "Lnkd" if is_stroke else "Algn", pattern.follows_layer)
+    if is_stroke:
+        put_float(out, "Angl", "#Ang", pattern.angle)
+    put_key(out, "phase")
+    put_letters(out, "Objc")
+    put_tree(out, "Pnt ", 2)
+    put_float(out, "Hrzn", "", pattern.offset[0])
+    put_float(out, "Vrtc", "", pattern.offset[1])
+
+
+def put_tiles(out: InOut[Out], layers: list[Layer]) -> Raises[None, ValueError]:
+    """Writes the block with the pictures of all patterns that `layers` use, each once."""
+    ids: list[str] = []
+    before = out.length
+    put_letters(out, "8BIMPatt")
+    at = begin(out, 4)
+    _put_tiles_of(out, layers, ids)
+    if len(ids) == 0:
+        out.length = before
+        return
+    end(out, at, 4, 4)
+
+
+def _put_tiles_of(
+    out: InOut[Out], layers: list[Layer], ids: InOut[list[str]]
+) -> Raises[None, ValueError]:
+    """Writes the pictures of the patterns of `layers` and those in them that `ids` has not yet."""
+    for layer in layers:
+        for effect in layer.effects:
+            match effect.pattern:
+                case Pattern() as pattern:
+                    id = _id_of(pattern.tile)
+                    if id not in ids:
+                        _put_tile(out, pattern.tile, id)
+                        ids.append(id)
+                case None:
+                    pass
+        _put_tiles_of(out, layer.layers, ids)
+
+
+def _put_tile(out: InOut[Out], tile: Image, id: str) -> Raises[None, ValueError]:
+    """Writes one picture with 8 bits a sample."""
+    if max(tile.width, tile.height) > LONGEST:
+        raise ValueError(f"a pattern in a Photoshop file has sides of up to {LONGEST} pixels")
+    mode = solid_mode(tile)
+    colors, has_alpha = (3 if mode.startswith("RGB") else 1), "A" in mode
+    planes = planes_of(tile, 8, colors + int(has_alpha))
+    at = begin(out, 4)
+    put(out, 1, 4)
+    put(out, COLORS if colors == 3 else GREY, 4)
+    put(out, tile.height, 2)
+    put(out, tile.width, 2)
+    put_wide_text(out, "Pattern\0")
+    put_name(out, id, 1)
+    put(out, 3, 4)
+    list_at = begin(out, 4)
+    put(out, 0, 8)
+    put(out, tile.height, 4)
+    put(out, tile.width, 4)
+    put(out, _CHANNELS, 4)
+    for i in range(_CHANNELS + 2):
+        plane = i if i < colors else colors if i == _CHANNELS + 1 and has_alpha else -1
+        put(out, int(plane >= 0), 4)
+        if plane >= 0:
+            channel_at = begin(out, 4)
+            put(out, 8, 4)
+            put(out, 0, 8)
+            put(out, tile.height, 4)
+            put(out, tile.width, 4)
+            put(out, 8, 2)
+            put(out, 0, 1)  # not packed
+            put_bytes(out, planes[plane].tobytes())
+            end(out, channel_at, 4)
+    end(out, list_at, 4)
+    end(out, at, 4)
+    put(out, 0, (4 - (out.length - at) % 4) % 4)
+
+
+def _id_of(tile: Image) -> str:
+    """The 36 letters that name the pattern of a `tile`, the same for the same pixels."""
+    hash = sha256(f"{tile.width} {tile.height} {tile.mode}".encode())
+    hash.update(tile.to_array(u8).tobytes())
+    digits = hash.hexdigest()
+    return f"{digits[:8]}-{digits[8:12]}-{digits[12:16]}-{digits[16:20]}-{digits[20:32]}"
