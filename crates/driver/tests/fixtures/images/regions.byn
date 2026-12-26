@@ -4,6 +4,7 @@ hand (roadmap 4.8.10.16)."""
 from images import Image
 from images.filters import brush_strokes, superpixels, waterpixels
 from math import inf, nan
+from random import Philox
 
 
 def colors_in(image: Image) -> int:
@@ -107,6 +108,29 @@ def modes() -> Raises[None, ValueError]:
     print(same(superpixels(dot), dot), same(waterpixels(dot), dot), brush_strokes(dot).size)
 
 
+def extremes() -> Raises[None, ValueError]:
+    """Every small shape ends, also where the middles of two cells share a pixel, and so does a
+    picture with an infinite sample."""
+    made = 0
+    for height in range(1, 9):
+        for width in range(1, 9):
+            draws = Philox(0, 9 * height + width)
+            image = Image.new("RGB", (width, height))
+            for y in range(height):
+                for x in range(width):
+                    image.putpixel((x, y), (int(256.0 * draws.uniform()), 0, 0))
+            for size in [2.0, 2.5, 3.0, 3.5]:
+                patched = waterpixels(image, size, 0.0, 0.0)
+                made += 1 if patched.size == image.size else 0
+                made += 1 if superpixels(image, size).size == image.size else 0
+    print("small", made)
+    samples = Array.zeros((9, 9, 3), f32)
+    samples[4, 4, 0] = f32(inf)
+    endless = Image.fromarray(samples)
+    print("infinite", waterpixels(endless, 3.0).size, superpixels(endless, 3.0).size, end=" ")
+    print(brush_strokes(endless).size)
+
+
 def refused(which: int) -> Raises[Image, ValueError]:
     """One call that cannot be."""
     image = Image.new("RGB", (8, 8))
@@ -145,6 +169,7 @@ def main() -> Raises[None, ValueError]:
     patches()
     strokes()
     modes()
+    extremes()
     for which in range(14):
         try:
             refused(which)
