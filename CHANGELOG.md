@@ -295,6 +295,8 @@ each may carry new features as well as fixes.
   4.8.23.8).
 - `merge_layers` with a group takes the quick way too when its layers have 8 bits: three layers of
   24 million pixels, two of them in a group, take 0.4 seconds instead of 0.7 (roadmap 4.8.116).
+- `merge_layers` of tiny layers of floats: two of 4 by 4 take 9 microseconds on one core instead of
+  13 (roadmap 4.8.169).
 - `merge_layers` of small layers with 16 bits: three of 100 by 100 take 2.6 ms on one core instead
   of 7.6, and three of 300 by 300 11 instead of 17 (roadmap 4.8.156).
 - `merge_layers` of colour layers with 16 bits or floats takes a third less time, 0.7 seconds

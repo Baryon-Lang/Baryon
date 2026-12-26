@@ -37,7 +37,7 @@ class Filling(Struct, Copy):
 class Lights(Struct):
     """What gives the light of a sample."""
 
-    bytes: Tables  # for 8 bits
+    bytes: Tables  # for 8 bits, empty where no layer has them
     words: Tables  # for 16 bits, empty where there are too few pixels to be worth it
     in_numbers: bool  # whether the numbers stay as they are, and no light is made of them
 
@@ -47,7 +47,9 @@ def lights_for(layers: list[Layer], pixels: int, in_numbers: bool) -> Lights:
     `in_numbers`."""
     deep = 0 if in_numbers else sum(int(";16" in layer.image.mode) for layer in layers)
     words = word_tables() if deep * pixels >= _MANY else no_tables()
-    return Lights(byte_tables(), words, in_numbers)
+    # Making this one takes 20 microseconds, longer than all else in a picture of 4 by 4 floats.
+    has_bytes = not in_numbers and any([layer.image._depth == 8 for layer in layers])
+    return Lights(byte_tables() if has_bytes else no_tables(), words, in_numbers)
 
 
 def deep_picture(
