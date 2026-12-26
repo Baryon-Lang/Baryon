@@ -296,7 +296,7 @@ import window
 
 
 def main() -> Raises[None, ValueError]:
-    numbers: Array[f64, 1] = Array.zeros(6)
+    numbers: Array[f64, 1] = Array.zeros(10)
     view = window.Window(width=1, height=1, scale=1.0, _handle=4096, _numbers=numbers)
     picture: Array[u8, 3] = Array.zeros((4, 4, 3), dtype=u8)
     view.set_title("none")

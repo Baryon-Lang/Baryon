@@ -92,7 +92,8 @@ left corner, as `x` and `y`, and whether `shift`, `control`, `alt` and `command`
 the event. `command` is a Mac's Command key, or the Windows key.
 
 They also have `time`, when it happened in seconds. Only the difference between two such times means
-something: the system chose the moment that counts as 0.
+something: the system chose the moment that counts as 0. It is 0 for a new size, the keyboard coming
+or going, closing the window and a paste, which no hand did at one moment.
 
 ### A pen
 
