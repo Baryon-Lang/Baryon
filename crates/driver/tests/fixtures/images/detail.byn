@@ -165,6 +165,16 @@ def measured() -> Raises[None, ValueError]:
                 step = first.to_array(u16).astype(int) - second.to_array(u16).astype(int)
                 misses += (abs(step) > 1).astype(int).sum()
         print("deinterlace of", mode, "apart from floats:", misses)
+        # `normal_map` of whole numbers takes the heights from a curve, for floats from powers.
+        misses = 0
+        for scale in [10.0, -0.5, 300.0]:
+            for tiled in [True, False]:
+                first = normal_map(whole, scale, (tiled, False), not tiled, tiled)
+                second = normal_map(floats, scale, (tiled, False), not tiled, tiled)
+                second = second.convert(first.mode)
+                step = first.to_array(u16).astype(int) - second.to_array(u16).astype(int)
+                misses += (abs(step) > 1).astype(int).sum()
+        print("normal_map of", mode, "apart from floats:", misses)
 
     slope: Array[f32, 2] = Array.zeros((9, 9), f32)
     for row in range(9):
