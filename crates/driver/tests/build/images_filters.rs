@@ -403,7 +403,7 @@ fn the_page_on_colours_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-colors",
         include_str!("../../../../docs/reference/image-colors.md"),
-        3,
+        4,
     )
 }
 

@@ -139,7 +139,8 @@ not from a count of users: what most photographs need comes first.
 | 27 | 4.8.160 | Cut a thing out by its edges: a few points on it, or a rough selection round it |
 | 28 | 4.8.161 | See whether a picture is too dark, or its light parts have burnt out |
 | 29 | 4.8.163 | Make a small PNG file for a page or a letter |
-| 30 | 4.8.105 | Edit a picture larger than memory |
+| 30 | 4.8.5.10, 4.8.165 | Open the dark parts of a photograph, or take red eyes out |
+| 31 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below

@@ -29,6 +29,8 @@ promise](README.md#what-100-promises) to keep it as it is.
 | [`color_to_alpha(image, color="white", clear=0.0, opaque=1.0)`](#from-a-colour-to-transparency) | Makes a colour transparent |
 | [`stretch_contrast(image, keep_colors=True, perceptual=False)`, `stretch_contrast_hsv(image)`](#by-themselves) | Spreads brightness over the full range |
 | [`white_balance(image)`, `color_enhance(image)`, `equalize(image)`](#by-themselves) | Takes a tint away, strengthens colours, shows faint detail |
+| [`shadows_highlights(image, shadows=0.5, highlights=0.0, radius=40.0)`](#photographs) | Opens dark parts and holds bright ones back |
+| [`remove_red_eye(image, threshold=0.4)`](#photographs) | Takes the red of a flash out of eyes |
 | [`match_colors(image, sample)`](#other-colours-and-black-and-white) | Gives it the mood of another picture |
 | [`local_threshold(image, radius=20.0, low=0.5, high=1.0)`](#other-colours-and-black-and-white) | Black and white, judged against what is around |
 | [`decompose(image, model)`, `compose(parts, model)`](#colours-taken-apart) | Takes colours apart, and puts them together |
@@ -173,6 +175,47 @@ odd pixel can mislead them.
 - `color_enhance` spreads the strength of the colours, and keeps hue and lightness.
 - `equalize` makes every brightness as common as any other. Faint detail shows, in no natural way.
 
+## Photographs
+
+`shadows_highlights` is for a face against a window or a wall in the sun. It judges by the
+surroundings, a blur of `radius` pixels, whether a place is dark, and opens it there by a power of
+its numbers. Fine detail keeps its contrast, which `levels` or `curves` would flatten. `shadows` and
+`highlights` go from 0 to 1, and below 0 to -1 they do the opposite. A small `radius` flattens the
+picture and leaves halos along edges; a quarter of the picture's side is not too large.
+
+`remove_red_eye` makes the red of a pixel the mean of its green and blue, where it stands out by
+more than `threshold`: `1 - max(green, blue) / red`, about 0.2 for skin and 0.6 or more for an eye
+that the flash lit. Lips and red clothes are as red, so use it on a selection around the eyes:
+
+```python
+from images import Image
+from images.filters import remove_red_eye, shadows_highlights
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    # A dark face before a bright window, with an eye that the flash turned red.
+    photo = Image.new("RGB", (200, 120), "#f0f0f0")
+    photo.rectangle((0, 0, 119, 119), fill="#503828")
+    photo.ellipse((50, 50, 60, 60), fill="#a02020")
+    eye = Selection.ellipse(photo.size, (45, 45, 66, 66))
+    photo = eye.apply(photo, remove_red_eye(photo))
+    lit = shadows_highlights(photo, shadows=0.8, highlights=0.3, radius=20.0)
+    for name, picture in [("before", photo), ("after", lit)]:
+        pixels = picture.to_array(u8)
+        print(name, "eye", pixels[55, 55, :], "face", pixels[20, 20, :])
+        print(name, "window", pixels[60, 180, :])
+```
+
+It prints:
+
+```text
+before eye [32 32 32] face [80 56 40]
+before window [240 240 240]
+after eye [55 55 55] face [108  83  65]
+after window [237 237 237]
+```
+
 ## Other colours, and black and white
 
 `match_colors` gives a picture the average colours of another and the spread around them. Two
@@ -308,7 +351,10 @@ These differ too:
 - A curve keeps its points where they are put. GIMP moves each by up to 0.002.
 - `match_colors` follows a published paper and not GIMP, so its results differ from those of Sample
   Colorize. It is checked against NumPy.
-- Shadows-Highlights is not here.
+- `shadows_highlights` is the method that N. Moroney of Hewlett-Packard published as "Local Color
+  Correction Using Non-Linear Masking" (IS&T/SID Eighth Color Imaging Conference, 2000), and
+  `remove_red_eye` a rule of our own. Their settings mean something else than those of GIMP's
+  Shadows-Highlights and Red Eye Removal.
 - `local_threshold` does not smooth the line between black and white.
 - `gradient_map` and `palette_map` take a list of colours and no gradient or palette by name.
 - Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out.
@@ -326,6 +372,7 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `desaturate`, `sepia`, `saturation`, the mixers, `color_balance`, `color_temperature`, `colorize` | 0.3 to 0.4 |
 | `hue_saturation`, `rotate_colors` | 0.4 to 0.5 |
 | `gradient_map`, `palette_map` | 1 |
+| `remove_red_eye`, `shadows_highlights` | 0.1, 0.7 |
 | `hue_chroma` | 1.4 |
 | `color_to_alpha` | 1.8 |
 | `decompose` and `compose` with `Model.LAB` | 2.7 and 2.3 |

@@ -12,13 +12,14 @@ from images.editing import Editor
 from images.filters import (
     Edge, brightness_contrast, color_balance, color_temperature, curves, desaturate, edge,
     gaussian_blur, high_pass, hue_saturation, invert, lens_blur, levels, median_blur, motion_blur,
-    noise_reduction, pixelize, rgb_noise, selective_blur, sepia, unsharp_mask, white_balance,
+    noise_reduction, pixelize, remove_red_eye, rgb_noise, selective_blur, sepia, shadows_highlights,
+    unsharp_mask, white_balance,
 )
 from stand_in import StandIn
 
 
 class Filter(Enum):
-    """What the Filter menu does to the chosen layer, in its order, and after `FINE_DETAIL` what
+    """What the Filter menu does to the chosen layer, in its order, and after `RED_EYES` what
     only the Adjust menu has."""
 
     LEVELS = 0
@@ -42,14 +43,16 @@ class Filter(Enum):
     LENS_BLUR = 18
     GRAIN = 19
     FINE_DETAIL = 20
-    EXPOSURE = 21
-    BLACK_AND_WHITE = 22
-    ONE_COLOUR = 23
-    TWO_SHADES = 24
-    FEW_SHADES = 25
+    SHADOWS_AND_LIGHTS = 21
+    RED_EYES = 22
+    EXPOSURE = 23
+    BLACK_AND_WHITE = 24
+    ONE_COLOUR = 25
+    TWO_SHADES = 26
+    FEW_SHADES = 27
 
 
-IN_MENU: Final = 21  # how many of them the Filter menu has
+IN_MENU: Final = 23  # how many of them the Filter menu has
 
 
 class Setting(Struct):
@@ -109,6 +112,13 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Amount", 0.0, 100.0, 15.0)]
         case Filter.FINE_DETAIL:
             return [Setting("Radius", 0.5, 20.0, 4.0), Setting("Contrast", 0.0, 5.0, 1.0)]
+        case Filter.SHADOWS_AND_LIGHTS:
+            return [
+                Setting("Dark parts", -100.0, 100.0, 50.0),
+                Setting("Light parts", -100.0, 100.0, 0.0), Setting("Radius", 5.0, 200.0, 40.0),
+            ]
+        case Filter.RED_EYES:
+            return [Setting("Red from", 0.0, 100.0, 40.0)]
         case Filter.EXPOSURE:
             return [
                 Setting("Stops", -5.0, 5.0, 0.0), Setting("Dark parts", -50.0, 50.0, 0.0),
@@ -283,6 +293,10 @@ class Trial(Struct):
                 return rgb_noise(image, (amount, amount, amount))
             case Filter.FINE_DETAIL:
                 return high_pass(image, v[0] / step, v[1])
+            case Filter.SHADOWS_AND_LIGHTS:
+                return shadows_highlights(image, 0.01 * v[0], 0.01 * v[1], v[2] / step)
+            case Filter.RED_EYES:
+                return remove_red_eye(image, 0.01 * v[0])
             case _:
                 pass  # only on a layer of its own: `adjusting.byn`
         return image

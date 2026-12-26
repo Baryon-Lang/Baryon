@@ -73,6 +73,8 @@ from images_filters_noise import slur as slur
 from images_filters_noise import spread as spread
 from images_filters_noise import symmetric_nearest_neighbor as symmetric_nearest_neighbor
 from images_filters_noise import wavelet_decompose as wavelet_decompose
+from images_filters_photos import remove_red_eye as remove_red_eye
+from images_filters_photos import shadows_highlights as shadows_highlights
 from images_filters_places import circular_blur as circular_blur
 from images_filters_places import focus_blur as focus_blur
 from images_filters_places import lens_blur as lens_blur

@@ -195,6 +195,9 @@ each may carry new features as well as fixes.
 - **Edges in the example photo editor**: its tool Path selects along the edges between a few points,
   as GIMP's Scissors Select does, and its tool Select finds hair and soft edges near a rough
   selection, as Foreground Select does ([reference](docs/reference/gui.md), roadmap 4.8.160).
+- **Photographs mended**: `shadows_highlights` of `images.filters` opens dark parts and holds bright
+  ones back, and `remove_red_eye` takes the red of a flash out of eyes. The example photo editor has
+  both ([reference](docs/reference/image-colors.md#photographs), roadmap 4.8.5.10 and 4.8.165).
 - **Small PNG files from the example photo editor**: saving one asks whether it keeps all colours,
   greys, or 256, 64 or 16 colours, and shows the result and its size
   ([reference](docs/reference/gui.md), roadmap 4.8.163).

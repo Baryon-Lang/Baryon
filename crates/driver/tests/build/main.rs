@@ -288,6 +288,7 @@ mod images_guides;
 mod images_layers;
 mod images_maths;
 mod images_paths;
+mod images_photos;
 mod images_pillow;
 mod images_profiles;
 mod images_range;

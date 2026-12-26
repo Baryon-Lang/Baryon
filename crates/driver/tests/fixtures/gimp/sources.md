@@ -62,6 +62,13 @@ NumPy and SciPy instead.
 | `focus_shares` | Published: the manual, and Perlin and Hoffert (1989) for the midpoint. Our own: how the distance is measured in each shape |
 | `seamlessly_blurred` | Published: the manual |
 
+## Photographs (`images_filters_photos`)
+
+| Function | Source |
+| --- | --- |
+| `shadows_highlights` | Published: N. Moroney, "Local Color Correction Using Non-Linear Masking", IS&T/SID Eighth Color Imaging Conference, 2000, as equations 2 to 5 of J. G. Gomila Salas and J. L. Lisani, "Local Color Correction", Image Processing On Line, 2011. A strength for either end is ours. Not compared with GIMP, whose method is another. Within 2 of 255 steps of the formula in NumPy on SciPy's `gaussian_filter` |
+| `remove_red_eye` | Our own rule: the red becomes the mean of green and blue where it stands out by more than a threshold. Not compared with GIMP |
+
 ## Tone mapping and dithering (`images_range`, `images_stress`, `images_dither`)
 
 These are not compared with GIMP. They follow published papers.
