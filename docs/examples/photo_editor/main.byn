@@ -7,6 +7,9 @@ paste what is selected of the chosen layer, Control and O open a picture, and Co
 one. A name that ends in `.xcf` keeps the layers, for this program and for GIMP; any other holds
 what the window shows.
 
+Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush. Clone and Heal
+copy from where a click with Control was.
+
 Drag with the left button to use the tool chosen in the list. Once a part of the picture is
 selected, the brush, Fill, Clear and the filters change that part alone; a click with a selecting
 tool ends it. Move the layer pulls the chosen layer about. Write puts the text beside it on a layer
@@ -37,6 +40,7 @@ from images.fonts import Font
 from images.layers import Blend
 from images.selections import Selection
 from images.transforms import Transform
+from retouch import Retouch
 from stand_in import StandIn, is_large
 
 
@@ -51,6 +55,7 @@ class Tool(Enum):
     ALIKE = 5  # select what has about the colour under the mouse and hangs together with it
     MOVE = 6  # pull the chosen layer about
     WRITE = 7  # put a text on a layer of its own, and pull that
+    RETOUCH = 8  # change what is on the layer with a brush, as `retouch.byn` says
 
 
 def named(name: str) -> str:
@@ -211,7 +216,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
     tool = Tool.PAINT
     tools = ["Paint", "Erase", "Select a box", "Select an ellipse", "Pick a colour",
-             "Select alike", "Move the layer", "Write"]
+             "Select alike", "Move the layer", "Write", "Retouch"]
+    retouch = Retouch.first()
     began = (0.0, 0.0)  # where the left button went down in the picture
     pulled = (0, 0)  # how far right and down it has pulled the layer since
     text = "Text"  # what the tool Write puts on a layer
@@ -257,6 +263,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 pulled = (0, 0)
                 if tool == Tool.PAINT or tool == Tool.ERASE:
                     editor.begin()
+                elif tool == Tool.RETOUCH:
+                    said = retouch.begin(editor, began, event.control or event.command)
+                    if said != "":
+                        last = None
                 elif tool == Tool.WRITE and text.strip() != "":
                     try:
                         write(editor, text, letters, color, round(began[0]), round(began[1]))
@@ -274,8 +284,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 lifted = True  # another window has the keyboard, and may get the release
         # All the movements of a turn make one line of the brush.
         if last is not None and tip is not None:
-            if tool == Tool.PAINT or tool == Tool.ERASE:
-                brush = Brush(2.0 * radius, hardness=1.0 - 0.01 * soft)
+            brush = Brush(2.0 * radius, hardness=1.0 - 0.01 * soft)
+            if tool == Tool.RETOUCH:
+                changed = retouch.pull(editor, last, tip, brush, lifted)
+            elif tool == Tool.PAINT or tool == Tool.ERASE:
                 ink = color.copy() if tool == Tool.PAINT else "#00000000"
                 changed = editor.paint(last, tip, brush, ink)
             elif tool == Tool.PICK:
@@ -416,20 +428,26 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         else:
             radius = ui.slider("Brush", radius, 1.0, 60.0)
             soft = ui.slider("Soft", soft, 0.0, 100.0)
-        place = ui.picture("Colours", colors)
-        for event in ui.events:
-            if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
-                color = color_at(colors, int(event.x - place.x), int(event.y - place.y))
-        ui.beside()
-        sample = Image.new("RGB", (int(32.0 * scale), int(48.0 * scale)), color)
-        ui.picture("The chosen colour", sample.to_array(u8))
-        softness = ui.slider("Soften", softness, 0.0, 100.0)
-        tool = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 194.0 * scale))
+        if tool == Tool.RETOUCH:
+            retouch.panel(ui)
+        else:
+            place = ui.picture("Colours", colors)
+            for event in ui.events:
+                if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
+                    color = color_at(colors, int(event.x - place.x), int(event.y - place.y))
+            ui.beside()
+            sample = Image.new("RGB", (int(32.0 * scale), int(48.0 * scale)), color)
+            ui.picture("The chosen colour", sample.to_array(u8))
+            softness = ui.slider("Soften", softness, 0.0, 100.0)
+        now = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 218.0 * scale))
+        if now != tool:
+            tool = now
+            ui.again()  # with the controls of that tool
 
         count = len(editor.layers)
         # The list shows the highest layer first, as it lies on the others.
         names = [editor.layers[count - 1 - k].name.copy() for k in range(count)]
-        row = ui.list_box("Layers", names, count - 1 - editor.chosen, 250.0 * scale, 122.0 * scale)
+        row = ui.list_box("Layers", names, count - 1 - editor.chosen, 250.0 * scale, 98.0 * scale)
         editor.choose(count - 1 - max(row, 0))
         look = editor.look()
         visible = ui.check_box("Show this layer", look.visible)
@@ -452,6 +470,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.fit()
         if editor.size != size:
             view = gui.view()  # the old one may show a place that is gone
+            retouch.source = None
+        view.lines = []
+        if tool == Tool.RETOUCH and view.zoom > 0.0:
+            view.lines = retouch.lines(scale / view.zoom)
         show(
             ui, editor.shown, view, changed, everything, f"{100.0 * view.zoom:.0f}%  {said}"
         )

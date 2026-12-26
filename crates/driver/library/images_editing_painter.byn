@@ -1,0 +1,313 @@
+"""Internal file of the image library (roadmap 4.8.85): strokes of a brush on a layer or its mask,
+for an `Editor` of `images.editing`: laying a colour, and the tools that retouch. A program cannot
+import this file; it reaches all of this through its `Editor`.
+
+A stroke comes a piece at a time, as a mouse moves. Each piece starts from the layer as it was
+before the stroke, by what all of the stroke covers so far, so that nothing counts twice where
+pieces overlap. Only `smudge` goes on from what the last piece left, as a finger does.
+"""
+
+from images import Image
+from images.brushes import Brush, Touch
+from images.filters import gaussian_blur, unsharp_mask
+from images.layers import Layer
+from images.retouch import Tones, clone, dodge, heal
+from images.selections import Selection
+from images_editing_masks import (
+    MaskPart, image_from, mixed_mask, part_of, put_part, shares_from,
+)
+from images_editing_stack import Going, Stack
+from images_editing_steps import Change, Patch, Step, look_of
+from images_editing_strokes import cover_line
+from math import ceil, hypot
+
+
+class Painter(Struct):
+    """Layers with their steps, and the stroke that goes on."""
+
+    _stack: Embed[Stack]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
+    _base: Image  # a layer as it was before the newest stroke on it, or the moves in a row
+    _mask_base: Array[f32, 2]  # the same of the layer's mask, no rows when neither concerns it
+    _cover: Array[f32, 2]  # how much of each pixel that stroke covers so far, 0 to 1
+    _reach: tuple[int, int, int, int]  # the part it covers: left, top, right and bottom
+    _has_base: bool  # whether `_base` is made: from a mask only once a tool needs it
+    _last: tuple[f64, f64] | None  # where `smudge` came to, `None` before its first piece
+
+    def of(layers: Owned[list[Layer]], size: tuple[int, int]) -> Raises[Painter, ValueError]:
+        """`layers`, at least one, as `Stack.of` takes them, and no stroke yet."""
+        nothing: Array[f32, 2] = Array.zeros((0, 0), dtype=f32)
+        return Painter(
+            Stack.of(layers, size), Image.new("RGBA", (1, 1)), nothing.copy(), nothing,
+            (0, 0, 0, 0), False, None,
+        )
+
+    def begin(self: InOut[Self]) -> None:
+        """Begins a stroke on the chosen layer, a new step, which `paint` goes on with, or one of
+        the tools that retouch: `clone`, `heal`, `dodge`, `smudge`, `blur` and `sharpen`. A stroke
+        is for one of them."""
+        self._record(Step(Change.PAINT, self.chosen, look_of(self.layers[self.chosen])))
+        self._going = Going.PAINT
+        columns, rows = self.size
+        if self.is_on_mask:
+            self._mask_base = part_of(self.layers[self.chosen], (0, 0, columns, rows)).before
+        else:
+            self._mask_base = Array.zeros((0, 0), dtype=f32)
+            self._base = self.layers[self.chosen].image.copy()
+        self._cover = Array.zeros((rows, columns), dtype=f32)
+        self._reach = (columns, rows, 0, 0)
+        self._last = None
+        self._has_base = not self.is_on_mask
+
+    def paint(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush, color: str
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Goes on with the stroke from `start` to `end`, each a column and a row, and gives the
+        part it changed. A clear `color`, `"#00000000"`, erases.
+
+        Where a stroke crosses itself its soft edge does not add up. Marks that a brush scatters
+        farther than half its `size` are cut off. Without `begin`, or after any other step, it does
+        nothing, and so it does for a place more than 1e9 pixels away.
+
+        # Errors
+
+        `ValueError` for a colour that cannot be read.
+        """
+        if self._going != Going.PAINT:
+            return (0, 0, 0, 0)
+        box = cover_line(self._cover, start, end, brush)
+        return box if box[0] >= box[2] else self._lay(box, color)
+
+    def clone(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
+        offset: tuple[f64, f64],
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Goes on with the stroke as `paint` does, and lays what the layer has `offset` away, so
+        many columns to the right and rows down, as it was before the stroke. Where that is outside
+        the picture nothing changes."""
+        box = self._covered(start, end, brush)
+        if box[0] >= box[2]:
+            return box
+        source, target = self._from_offset(box, offset)
+        chosen = Selection.from_array(self._shares(box))
+        return self._put(box, clone(self._before(box), chosen, source, target, self._base))
+
+    def heal(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
+        offset: tuple[f64, f64],
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """The same, but what is laid takes on the light and the colour round the stroke, so that no
+        seam shows. All of the stroke is worked out again each time, since its rim has changed."""
+        box = self._covered(start, end, brush)
+        if box[0] >= box[2]:
+            return box
+        columns, rows = self.size
+        left, top, right, bottom = self._reach
+        whole = (max(left - 1, 0), max(top - 1, 0), min(right + 1, columns), min(bottom + 1, rows))
+        source, target = self._from_offset(whole, offset)
+        chosen = Selection.from_array(self._shares(whole))
+        made = heal(self._before(whole), chosen, source, target, self._base)
+        self._put(whole, made)
+        # Turning the step back needs only what was there before all of it.
+        left, top, right, bottom = whole
+        if self._mask_base.size > 0:
+            before = self._mask_base[top:bottom, left:right].copy()
+            self._done[-1].parts = [MaskPart(left, top, before)]
+        else:
+            self._done[-1].patches = [Patch(left, top, self._before(whole))]
+        return whole
+
+    def dodge(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
+        stops: f64 = 0.5, tones: Tones = Tones.ALL,
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Goes on with the stroke as `paint` does, and makes the layer lighter by `stops`, 1 for
+        twice the light, or darker with less than 0, which is to burn. `tones` keeps to the dark,
+        middle or light parts.
+
+        # Errors
+
+        `ValueError` when `stops` is beyond 20 either way."""
+        box = self._covered(start, end, brush)
+        if box[0] >= box[2]:
+            return box
+        chosen = Selection.from_array(self._shares(box))
+        return self._put(box, dodge(self._before(box), chosen, stops, tones))
+
+    def blur(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
+        radius: f64 = 4.0,
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Goes on with the stroke as `paint` does, and lays the layer blurred by `radius`, as
+        `gaussian_blur` does it."""
+        return self._filtered(start, end, brush, radius, lambda part: gaussian_blur(part, radius))
+
+    def sharpen(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
+        radius: f64 = 2.0, amount: f64 = 1.0,
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """The same with the layer sharpened, as `unsharp_mask` does it."""
+        return self._filtered(
+            start, end, brush, radius, lambda part: unsharp_mask(part, radius, amount)
+        )
+
+    def smudge(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
+        rate: f64 = 0.5,
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Goes on with the stroke, and drags the layer's colours along, as a finger does in wet
+        paint. `rate` is how much goes along, 0 to 1. The selection keeps the rest as it is.
+
+        Pieces shorter than a pixel, or than the brush's marks lie apart, wait for the next.
+
+        # Errors
+
+        `ValueError` when `rate` is outside 0 to 1."""
+        box = self._covered(start, end, brush)
+        if box[0] >= box[2]:
+            return box
+        x0, y0 = start
+        last = self._last
+        if last is not None:
+            x0, y0 = last
+        self._last = (x0, y0)
+        if hypot(end[0] - x0, end[1] - y0) < max(brush.spacing * brush.size, 1.0):
+            return (0, 0, 0, 0)
+        self._last = end
+        # As far as the marks reach, turned any way, and a step back, between two pixels.
+        around = brush.size + brush.spacing * brush.size + 4.0
+        columns, rows = self.size
+        area = (
+            max(int(max(min(x0, end[0]) - around, 0.0)), 0),
+            max(int(max(min(y0, end[1]) - around, 0.0)), 0),
+            int(min(max(x0, end[0]) + around, float(columns))),
+            int(min(max(y0, end[1]) + around, float(rows))),
+        )
+        if area[0] >= area[2] or area[1] >= area[3]:
+            return (0, 0, 0, 0)
+        now = self._now(area)
+        left, top = float(area[0]), float(area[1])
+        touches = [Touch(x0 - left, y0 - top), Touch(end[0] - left, end[1] - top)]
+        made = brush.smudge(now, touches, rate)
+        match self._area.within(area):
+            case Selection() as chosen:
+                return self._put(area, chosen.apply(now, made))
+            case None:
+                return self._put(area, made)
+
+    def pixels(self) -> Raises[Image, ValueError]:
+        """A copy of what the methods change: the chosen layer's image, or its mask as greys, white
+        where the layer shows, when `is_on_mask`."""
+        columns, rows = self.size
+        if self.is_on_mask:
+            return image_from(part_of(self.layers[self.chosen], (0, 0, columns, rows)).before)
+        return self.layers[self.chosen].image.copy()
+
+    def _covered(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Adds a piece to what the stroke covers, and gives the part that this concerns: four zeros
+        for none, and when no stroke goes on. Makes `_base` ready for a tool."""
+        if self._going != Going.PAINT:
+            return (0, 0, 0, 0)
+        box = cover_line(self._cover, start, end, brush)
+        if box[0] >= box[2]:
+            return box
+        left, top, right, bottom = self._reach
+        self._reach = (
+            min(left, box[0]), min(top, box[1]), max(right, box[2]), max(bottom, box[3]),
+        )
+        if not self._has_base:
+            self._base = image_from(self._mask_base)
+            self._has_base = True
+        return box
+
+    def _shares(self, box: tuple[int, int, int, int]) -> Array[f32, 2]:
+        """How much of each pixel in the part `box` the stroke covers, as far as it is selected."""
+        left, top, right, bottom = box
+        shares = self._cover[top:bottom, left:right].copy()
+        if self._area.is_set:
+            shares = shares * self._area.shares[top:bottom, left:right]
+        return shares
+
+    def _before(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
+        """The part `box` of what the stroke changes, as it was before: the layer, or its mask as
+        greys."""
+        return self._base.crop(box)
+
+    def _now(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
+        """The same as it is now."""
+        layer = self._done[-1].layer
+        if self._mask_base.size > 0:
+            return image_from(part_of(self.layers[layer], box).before)
+        return self.layers[layer].image.crop(box)
+
+    def _from_offset(
+        self, box: tuple[int, int, int, int], offset: tuple[f64, f64]
+    ) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """A place in the picture, and where in its part `box` the copy of it goes."""
+        left, top = float(box[0]), float(box[1])
+        return ((left + offset[0], top + offset[1]), (0.0, 0.0))
+
+    def _filtered(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush, radius: f64,
+        change: Callable[[Image], Raises[Image, ValueError]],
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Lays what `change` makes of the layer, of which it needs three times `radius` around."""
+        box = self._covered(start, end, brush)
+        if box[0] >= box[2]:
+            return box
+        columns, rows = self.size
+        around = ceil(min(max(3.0 * radius, 0.0), float(columns + rows))) + 1
+        left, top = max(box[0] - around, 0), max(box[1] - around, 0)
+        right, bottom = min(box[2] + around, columns), min(box[3] + around, rows)
+        made = change(self._before((left, top, right, bottom)))
+        inner = (box[0] - left, box[1] - top, box[2] - left, box[3] - top)
+        chosen = Selection.from_array(self._shares(box))
+        return self._put(box, chosen.apply(self._before(box), made.crop(inner)))
+
+    def _put(
+        self: InOut[Self], box: tuple[int, int, int, int], made: Image
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Puts `made` into the part `box` of the stroke's layer, or of its mask, keeps what was
+        there for the step, and gives `box`."""
+        left, top, right, bottom = box
+        layer = self._done[-1].layer
+        if self._mask_base.size > 0:
+            now = part_of(self.layers[layer], box)
+            # A mask is finer than 256 greys, so only what the stroke covers is taken from them.
+            covered: Array[f32, 2] = Array.zeros(now.before.shape, dtype=f32)
+            for row in range(bottom - top):
+                for column in range(right - left):
+                    is_there = self._cover[top + row, left + column] > f32(0.0)
+                    covered[row, column] = f32(1.0) if is_there else f32(0.0)
+            put_part(
+                self.layers[layer],
+                MaskPart(left, top, mixed_mask(now.before, shares_from(made), covered)),
+            )
+            self._done[-1].parts.append(now)
+            return self._refresh(box)
+        self._done[-1].patches.append(Patch(left, top, self.layers[layer].image.crop(box)))
+        self.layers[layer].image.paste(made, (left, top))
+        return self._refresh(box)
+
+    def _lay(
+        self: InOut[Self], box: tuple[int, int, int, int], color: str
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Mixes `color` into the part `box` of the stroke's layer, by what the stroke covers and
+        what is selected. It starts from the layer before the stroke, so that no share counts
+        twice."""
+        left, top, right, bottom = box
+        layer = self._done[-1].layer
+        shares = self._shares(box)
+        ink = Image.new("RGBA", (right - left, bottom - top), color)
+        if self._mask_base.size > 0:
+            self._done[-1].parts.append(part_of(self.layers[layer], box))
+            before = self._mask_base[top:bottom, left:right].copy()
+            made = mixed_mask(before, shares_from(ink), shares)
+            put_part(self.layers[layer], MaskPart(left, top, made))
+            return self._refresh(box)
+        now = self.layers[layer].image.crop(box)
+        mixed = Selection.from_array(shares).apply(self._base.crop(box), ink)
+        self.layers[layer].image.paste(mixed, (left, top))
+        self._done[-1].patches.append(Patch(left, top, now))
+        return self._refresh(box)
