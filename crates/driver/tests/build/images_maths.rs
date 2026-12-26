@@ -365,6 +365,9 @@ unsharp mask 0
 high pass 0
 difference 0
 edge 0
+sobel 0
+laplace 0
+gradient 0
 ";
 
 /// A colour filter that works out each colour of a picture once gives the samples it gives when it
