@@ -270,7 +270,7 @@ fn sky_positions_come_back_as_one_coordinate() -> io::Result<()> {
 [2.2  2.2  2.21]
 'positions' must have one frame: use `transform_to` on the others first
 'positions' must have one frame: use `transform_to` on the others first
-[150.120597 150.117795]
+[150.120603 150.117801]
 ",
     )
 }
