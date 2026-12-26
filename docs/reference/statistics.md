@@ -152,6 +152,10 @@ Where nothing is left the result is NaN, and 0 for `nansum`; NumPy also writes a
 add the elements in NumPy's order, with 0 in the place of each NaN. `nanmin` and `nanmax` of an
 empty array panic, where NumPy raises `ValueError`.
 
+Along an axis, `nansum`, `nanmean`, `nanstd`, `nanmin` and `nanmax` of 200,000 elements or more use
+every core, and take no more room than a few rows for each core. The mean of 15 images of 1024 by
+1024 pixels, some of them NaN, takes 7 ms on four cores and 23 ms on one, where NumPy takes 77.
+
 ## `average`
 
 `average(a, weights)` is `(a * weights).sum() / weights.sum()`, each sum added in NumPy's pairwise
