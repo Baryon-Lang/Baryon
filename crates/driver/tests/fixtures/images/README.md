@@ -110,6 +110,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `boxes.byn` | The program that checks that painting and retouching change only what a mark can reach, over an edge and beside the picture too, with the sums of the same calls on the whole picture |
 | `retouch.byn` | The program that checks where `clone` copies from and to, also in perspective |
 | `heal.byn` | The program that checks `heal` against exact solutions of its equation |
+| `resize_parts.byn` | The program that resizes pictures of noise whole and in narrow or low parts and compares the two |
 | `smudge.byn` | The program that drags colours with `Brush.smudge` and lightens with `dodge`, against numbers worked out by hand |
 | `symmetry.byn` | The program that checks where mirrored, turned and tiled copies of a path lie |
 | `render_noise.byn` | The program that checks noise and cells: their values, tiles and errors |

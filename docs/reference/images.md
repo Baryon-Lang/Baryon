@@ -914,8 +914,10 @@ A photograph of that size takes about 0.6 seconds to open and 1 to save as PNG o
 Pillow takes 0.4 and 8 ([the benchmark](../../bench/images/README.md)). Saving uses every core: on
 one it takes about 2.7 seconds. `compress_level=1` is faster and gives a larger file.
 
-Shrinking it to 1500 by 1000 takes 0.12 seconds with `BICUBIC` and 0.17 with `LANCZOS` on 4 cores,
-and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with `BICUBIC`.
+Shrinking it to 1500 by 1000 takes 0.04 seconds with `BICUBIC` and 0.05 with `LANCZOS` on 4 cores,
+and enlarging the result back 0.05 and 0.07. Rotating it takes 0.6 seconds with `BICUBIC`.
+On one core, enlarging a colour picture to 24 million pixels with `BICUBIC` takes 0.16 seconds, a
+grey one 0.04, and one with alpha 0.37.
 
 ## Differences from Pillow
 

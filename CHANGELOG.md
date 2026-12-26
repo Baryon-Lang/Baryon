@@ -42,6 +42,10 @@ each may carry new features as well as fixes.
   part of the memory ([Cost](docs/reference/image-blurs.md#cost), roadmap 4.8.104). Pictures of 16
   bits take 0.5 s on four cores where they took 2.4, and those of floats 1 s where they took 2.8
   (roadmap 4.8.176).
+- **`Image.resize`, `thumbnail` and all that resizes**, with the same samples as before. On one core
+  enlarging a grey picture to 24 million pixels with `BICUBIC` takes 0.04 s where it took 0.22,
+  one with alpha 0.37 s where it took 0.70, and a colour picture 0.16 s where it took 0.21
+  ([Cost](docs/reference/images.md#cost), roadmap 4.8.185).
 - **Saving PNG files, and `zlib.compress`**, with the same bytes as before. On one core a photograph
   of 24 million pixels is saved as PNG in 2.6 s where it took 13, and as TIFF in 3.9 s where it took
   4.8. `zlib.compress` takes 47 ms for 1.3 MB of text where it took 72, and so gain `gzip` and the

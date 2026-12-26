@@ -1,0 +1,279 @@
+"""Internal file of `images` (roadmap 4.8.185): weighs the pixels of rows and of columns, for
+`images_resample`. A program cannot import this file.
+
+A processor multiplies several samples at once when they lie side by side and share a weight. Those
+of a column's pixels do: whole rows are added up, four at a time, so that the sums are read and
+written once for four. For the pixels of a row a few rows are turned over the diagonal first. A sum
+adds its samples in their order in every way of weighing, so that floats round alike.
+"""
+
+_LANES: Final = 48  # samples of a few rows that are weighed side by side
+FEW: Final = 12  # pixels side by side that gain nothing from being taken at once
+
+
+class Weights(Struct):
+    """Which pixels of a line each pixel of the new line covers, and their weights."""
+
+    values: Array[f64, 2]  # new pixel by covered pixel
+    firsts: Array[int, 1]  # the first pixel each covers
+    counts: Array[int, 1]  # how many each covers
+
+
+def across[T: Number, W: Number](
+    samples: Array[T, 3], weights: Weights,
+    read: Callable[[T], W], write: Callable[[W], T], weigh: Callable[[f64], W],
+) -> Array[T, 3]:
+    """`samples` with their rows weighed by `weights`. A few rows are turned over the diagonal, so
+    that a processor weighs their samples side by side, and then turned back."""
+    width = len(weights.firsts)
+    rows, _, channels = samples.shape
+    if channels == 3 or rows * channels < 4 or width < FEW:
+        return _each_pixel(samples, weights, read, write, weigh)
+    together = min(rows, _LANES // channels)
+    bands: Array[T, 3] = Array.zeros(
+        ((rows + together - 1) // together, width, together * channels), T
+    )
+    for band in prange(len(bands)):
+        turned = _turned(samples, band * together, min(rows, (band + 1) * together))
+        wide = len(turned) // samples.shape[1]
+        totals: Array[W, 1] = Array.zeros(wide, W)
+        shares: Fixed[W, (4,)] = Fixed[W, (4,)].zeros()
+        for column in range(width):
+            first, count = weights.firsts[column], weights.counts[column]
+            totals.fill(W(0))
+            for i in range(0, count - 3, 4):
+                for k in range(4):
+                    shares[k] = weigh(weights.values[column, i + k])
+                _add_lanes(turned, (first + i) * wide, shares, read, totals)
+            for i in range(count - count % 4, count):
+                share = weigh(weights.values[column, i])
+                _add_lane(turned, (first + i) * wide, share, read, totals)
+            with unsafe:  # a band is at least `wide`
+                for x in range(wide):
+                    bands.unchecked[band, column, x] = write(totals.unchecked[x])
+    out: Array[T, 3] = Array.zeros((rows, width, channels), T)
+    for row in prange(rows):
+        band, start = row // together, row % together * channels
+        with unsafe:  # a band has a row for each column, with the samples of `together` rows
+            for channel in range(channels):
+                for column in range(width):
+                    out.unchecked[row, column, channel] = bands.unchecked[
+                        band, column, start + channel
+                    ]
+    return out
+
+
+def _each_pixel[T: Number, W: Number](
+    samples: Array[T, 3], weights: Weights,
+    read: Callable[[T], W], write: Callable[[W], T], weigh: Callable[[f64], W],
+) -> Array[T, 3]:
+    """`across` pixel by pixel. With three channels, which share the reading of a weight, or in few
+    rows or columns, turning the samples would take longer than it saves."""
+    width = len(weights.firsts)
+    rows, _, channels = samples.shape
+    values: Array[W, 2] = Array.zeros((width, weights.values.shape[1]), W)
+    for column in range(width):
+        for i in range(weights.counts[column]):
+            values[column, i] = weigh(weights.values[column, i])
+    out: Array[T, 3] = Array.zeros((rows, width, channels), T)
+    for row in prange(rows):
+        for column in range(width):
+            first, count = weights.firsts[column], weights.counts[column]
+            if channels == 3:
+                red, green, blue = W(0), W(0), W(0)
+                with unsafe:  # `weights` names only pixels that there are
+                    for i in range(count):
+                        weight = values.unchecked[column, i]
+                        red += read(samples.unchecked[row, first + i, 0]) * weight
+                        green += read(samples.unchecked[row, first + i, 1]) * weight
+                        blue += read(samples.unchecked[row, first + i, 2]) * weight
+                out[row, column, 0] = write(red)
+                out[row, column, 1] = write(green)
+                out[row, column, 2] = write(blue)
+                continue
+            for channel in range(channels):
+                total = W(0)
+                for i in range(count):
+                    total += read(samples[row, first + i, channel]) * values[column, i]
+                out[row, column, channel] = write(total)
+    return out
+
+
+def _turned[T: Number](samples: Array[T, 3], first: int, end: int) -> Array[T, 1]:
+    """The rows of `samples` from `first` up to `end` turned over the diagonal: for each column the
+    samples of all these rows."""
+    _, columns, channels = samples.shape
+    wide = (end - first) * channels
+    turned: Array[T, 1] = Array.zeros(columns * wide, T)
+    for begin in range(0, columns, 64):  # few enough to stay in the fastest memory
+        ahead = min(begin + 64, columns)
+        for row in range(first, end):
+            for channel in range(channels):
+                place = (row - first) * channels + channel
+                with unsafe:  # `turned` has a place for each sample
+                    for column in range(begin, ahead):
+                        sample = samples.unchecked[row, column, channel]
+                        turned.unchecked[column * wide + place] = sample
+    return turned
+
+
+def _add_lanes[T: Number, W: Number](
+    turned: Array[T, 1], start: int, shares: Fixed[W, (4,)], read: Callable[[T], W],
+    totals: InOut[Array[W, 1]],
+) -> None:
+    """Adds four columns of `turned` from `start` on to `totals`, each times its share."""
+    wide = len(totals)
+    with unsafe:  # the columns are as long as `totals`
+        for x in range(wide):
+            total = totals.unchecked[x] + read(turned.unchecked[start + x]) * shares[0]
+            total = total + read(turned.unchecked[start + wide + x]) * shares[1]
+            total = total + read(turned.unchecked[start + 2 * wide + x]) * shares[2]
+            total = total + read(turned.unchecked[start + 3 * wide + x]) * shares[3]
+            totals.unchecked[x] = total
+
+
+def _add_lane[T: Number, W: Number](
+    turned: Array[T, 1], start: int, share: W, read: Callable[[T], W],
+    totals: InOut[Array[W, 1]],
+) -> None:
+    """Adds a column of `turned` from `start` on to `totals`, times its `share`."""
+    with unsafe:  # the column is as long as `totals`
+        for x in range(len(totals)):
+            totals.unchecked[x] += read(turned.unchecked[start + x]) * share
+
+
+def down[T: Number, W: Number](
+    samples: Array[T, 3], weights: Weights,
+    read: Callable[[T], W], write: Callable[[W], T], weigh: Callable[[f64], W],
+) -> Array[T, 3]:
+    """`samples` with their columns weighed by `weights`. Whole rows are added up, which reads
+    memory in order."""
+    height = len(weights.firsts)
+    rows, columns, channels = samples.shape
+    out: Array[T, 3] = Array.zeros((height, columns, channels), T)
+    for row in prange(height):
+        totals: Array[W, 2] = Array.zeros((columns, channels), W)
+        if columns < FEW and weights.counts[row] < 8:
+            _add_few(samples, weights, row, read, weigh, totals)
+        else:
+            _add_up(samples, weights, row, read, weigh, totals)
+        with unsafe:  # `totals` is a row of `out`
+            if channels == 1:
+                for x in range(columns):
+                    out.unchecked[row, x, 0] = write(totals.unchecked[x, 0])
+            elif channels == 3:
+                for x in range(columns):
+                    out.unchecked[row, x, 0] = write(totals.unchecked[x, 0])
+                    out.unchecked[row, x, 1] = write(totals.unchecked[x, 1])
+                    out.unchecked[row, x, 2] = write(totals.unchecked[x, 2])
+            else:
+                for x in range(columns):
+                    for channel in range(channels):
+                        out.unchecked[row, x, channel] = write(totals.unchecked[x, channel])
+    return out
+
+
+def _add_up[T: Number, W: Number](
+    samples: Array[T, 3], weights: Weights, place: int, read: Callable[[T], W],
+    weigh: Callable[[f64], W], totals: InOut[Array[W, 2]],
+) -> None:
+    """Adds the rows of `samples` that the pixel `place` of the new line covers to `totals`, each
+    times its weight."""
+    first, count = weights.firsts[place], weights.counts[place]
+    shares: Fixed[W, (4,)] = Fixed[W, (4,)].zeros()
+    for i in range(0, count - 3, 4):
+        for k in range(4):
+            shares[k] = weigh(weights.values[place, i + k])
+        _add_four(samples, first + i, shares, read, totals)
+    for i in range(count - count % 4, count):
+        _add_one(samples, first + i, weigh(weights.values[place, i]), read, totals)
+
+
+def _add_few[T: Number, W: Number](
+    samples: Array[T, 3], weights: Weights, place: int, read: Callable[[T], W],
+    weigh: Callable[[f64], W], totals: InOut[Array[W, 2]],
+) -> None:
+    """`_add_up` for rows of so few pixels that a loop which takes several at once does not pay."""
+    first, count = weights.firsts[place], weights.counts[place]
+    columns, channels = totals.shape
+    for i in range(count):
+        share = weigh(weights.values[place, i])
+        if channels == 3:
+            for column in range(columns):
+                totals[column, 0] += read(samples[first + i, column, 0]) * share
+                totals[column, 1] += read(samples[first + i, column, 1]) * share
+                totals[column, 2] += read(samples[first + i, column, 2]) * share
+            continue
+        for column in range(columns):
+            for channel in range(channels):
+                totals[column, channel] += read(samples[first + i, column, channel]) * share
+
+
+def _add_four[T: Number, W: Number](
+    samples: Array[T, 3], first: int, shares: Fixed[W, (4,)], read: Callable[[T], W],
+    totals: InOut[Array[W, 2]],
+) -> None:
+    """Adds the row `first` of `samples` and the three below it to `totals`, each times its
+    share."""
+    columns, channels = totals.shape
+    # The four rows are rows of `samples`, which are as wide as `totals`.
+    with unsafe:
+        if channels == 1:
+            for x in range(columns):
+                total = totals.unchecked[x, 0]
+                totals.unchecked[x, 0] = _four(samples, first, x, 0, shares, read, total)
+        elif channels == 2:
+            for x in range(columns):
+                total = totals.unchecked[x, 0]
+                totals.unchecked[x, 0] = _four(samples, first, x, 0, shares, read, total)
+                total = totals.unchecked[x, 1]
+                totals.unchecked[x, 1] = _four(samples, first, x, 1, shares, read, total)
+        elif channels == 3:
+            for x in range(columns):
+                total = totals.unchecked[x, 0]
+                totals.unchecked[x, 0] = _four(samples, first, x, 0, shares, read, total)
+                total = totals.unchecked[x, 1]
+                totals.unchecked[x, 1] = _four(samples, first, x, 1, shares, read, total)
+                total = totals.unchecked[x, 2]
+                totals.unchecked[x, 2] = _four(samples, first, x, 2, shares, read, total)
+        else:
+            for x in range(columns):
+                total = totals.unchecked[x, 0]
+                totals.unchecked[x, 0] = _four(samples, first, x, 0, shares, read, total)
+                total = totals.unchecked[x, 1]
+                totals.unchecked[x, 1] = _four(samples, first, x, 1, shares, read, total)
+                total = totals.unchecked[x, 2]
+                totals.unchecked[x, 2] = _four(samples, first, x, 2, shares, read, total)
+                total = totals.unchecked[x, 3]
+                totals.unchecked[x, 3] = _four(samples, first, x, 3, shares, read, total)
+
+
+def _four[T: Number, W: Number](
+    samples: Array[T, 3], first: int, x: int, channel: int, shares: Fixed[W, (4,)],
+    read: Callable[[T], W], total: W,
+) -> W:
+    """`total` and a sample of each of the four rows, in their order, as floats round each sum."""
+    with unsafe:  # `_add_four` names only samples that there are
+        total = total + read(samples.unchecked[first, x, channel]) * shares[0]
+        total = total + read(samples.unchecked[first + 1, x, channel]) * shares[1]
+        total = total + read(samples.unchecked[first + 2, x, channel]) * shares[2]
+        return total + read(samples.unchecked[first + 3, x, channel]) * shares[3]
+
+
+def _add_one[T: Number, W: Number](
+    samples: Array[T, 3], row: int, share: W, read: Callable[[T], W], totals: InOut[Array[W, 2]]
+) -> None:
+    """Adds a `row` of `samples` times `share` to `totals`."""
+    columns, channels = totals.shape
+    if channels == 1:
+        for x in range(columns):
+            totals[x, 0] += read(samples[row, x, 0]) * share
+    elif channels == 3:
+        for x in range(columns):
+            totals[x, 0] += read(samples[row, x, 0]) * share
+            totals[x, 1] += read(samples[row, x, 1]) * share
+            totals[x, 2] += read(samples[row, x, 2]) * share
+    else:
+        for x in range(columns):
+            for channel in range(channels):
+                totals[x, channel] += read(samples[row, x, channel]) * share
