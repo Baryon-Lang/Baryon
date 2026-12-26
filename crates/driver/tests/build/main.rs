@@ -292,6 +292,7 @@ mod images_fonts;
 mod images_gif;
 mod images_guides;
 mod images_layers;
+mod images_light;
 mod images_maths;
 mod images_paths;
 mod images_photos;
