@@ -10,13 +10,14 @@ normal equations need them; AstroPy multiplies the whole matrix out. The results
 rounding the fit's conditioning allows.
 
 Cost: for n observations and h harmonics in the longer of the two models, n h sines and cosines
-and about 2 n h^2 products per frequency, then a system with a row for every parameter.
+and about 2 n h^2 products per frequency, then a system with a row for every parameter. The
+frequencies are divided among the cores.
 """
 
 from linalg import LinAlgError, solve, svd
 from math import cos, pi, sin
 
-from astrobaryon_ls_direct import dot
+from astrobaryon_ls_direct import SHARED_FROM, dot
 
 
 class BandData(Struct):
@@ -188,18 +189,34 @@ def flexible_power(
         weighted[j] = data.y[j] / data.dy[j]
     reference = dot(weighted, weighted)
     out = Array.zeros(len(frequency))
-    for k in range(len(frequency)):
-        matrix, vector = normal_equations(data, terms, frequency[k])
-        gain = 0.0
-        try:
-            gain = dot(vector, solve(matrix, vector))
-        except LinAlgError:
-            gain = dot(vector, _shortest(matrix, vector))
+    if len(data.t) * len(frequency) < SHARED_FROM:
+        for k in range(len(frequency)):
+            out[k] = _flexible_gain(data, terms, frequency[k])
+    else:
+        failed = len(frequency)
+        for k in prange(len(frequency)):
+            try:
+                out[k] = _flexible_gain(data, terms, frequency[k])
+            except LinAlgError:
+                failed = min(failed, k)
+        if failed < len(frequency):
+            out[failed] = _flexible_gain(data, terms, frequency[failed])
+    for k in range(len(out)):
         if center_data:
-            out[k] = gain / reference
+            out[k] = out[k] / reference
         else:
-            out[k] = 1.0 + (gain - reference) / reference
+            out[k] = 1.0 + (out[k] - reference) / reference
     return out
+
+
+def _flexible_gain(data: BandData, terms: BandTerms, frequency: f64) -> Raises[f64, LinAlgError]:
+    """The chi-squared that the fit at `frequency` removes. Raises `LinAlgError` for data that is
+    not finite."""
+    matrix, vector = normal_equations(data, terms, frequency)
+    try:
+        return dot(vector, solve(matrix, vector))
+    except LinAlgError:
+        return dot(vector, _shortest(matrix, vector))
 
 
 def band_model(

@@ -149,6 +149,21 @@ times `nterms` for `"chi2"`), so N frequencies cost n N. `"fast"` takes three no
 of about max(n, N) points, and `"fastchi2"` 3 `nterms` of them. A bootstrap computes
 `n_bootstraps` whole periodograms.
 
+These four methods and `LombScargleMultiband`'s `"flexible"` divide their frequencies among the
+cores when the observations times the frequencies reach 16,384, and a bootstrap its periodograms,
+with the same bits on any number of cores. In a `--release` build, on one core and on four of a
+2.1 GHz Xeon, for 3,000 observations at 5,000 frequencies, and a bootstrap of 1,000 periodograms of
+500 observations:
+
+| Periodogram | One core | Four cores |
+| --- | --- | --- |
+| `"slow"` | 0.20 s | 0.054 s |
+| `"cython"` | 0.15 s | 0.038 s |
+| `"scipy"` | 0.12 s | 0.031 s |
+| `"chi2"`, two harmonics | 0.55 s | 0.14 s |
+| `"flexible"`, three bands | 0.32 s | 0.10 s |
+| Bootstrap | 4.5 s | 1.5 s |
+
 `"fast"` runs the 14 or so Fourier transforms of each non-uniform one together, two numbers at a
 time, from one table of sines and cosines. On one star's light curve from TESS (16,556 points, 3,150
 frequencies), one core of a 2.1 GHz Xeon, release build, best of 20, `autopower` takes 30 ms and

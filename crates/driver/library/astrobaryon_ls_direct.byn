@@ -7,10 +7,15 @@ The `cython` method follows AstroPy's C loops step by step. Where AstroPy and Sc
 NumPy's `dot`, BLAS's order of addition depends on the machine, so those sums are added in
 order here and agree with AstroPy's to rounding; the module page gives the bound measured.
 
-Cost: n sines and cosines and about 20 n multiplications per frequency, for n observations.
+Cost: n sines and cosines and about 20 n multiplications per frequency, for n observations. The
+frequencies are divided among the cores; each one's power does not depend on that.
 """
 
 from math import atan2, cos, log, nan, pi, sin
+
+SHARED_FROM: Final = 16_384
+"""The observations times the frequencies from which a periodogram is divided among the cores:
+some 0.3 ms of work. Below it, waking the threads takes longer than they save."""
 
 
 def weights(dy: Array[f64, 1], n: int) -> Array[f64, 1]:
@@ -94,46 +99,59 @@ def lombscargle_slow(
     big_y = dot(w, yc)
     big_yy = dot(w, yy)
     power = Array.zeros(len(frequency))
+    if n * len(frequency) < SHARED_FROM:
+        for k in range(len(frequency)):
+            power[k] = _slow_power(t, w, wy, big_y, 2.0 * pi * frequency[k], fit_mean)
+    else:
+        for k in prange(len(frequency)):
+            power[k] = _slow_power(t, w, wy, big_y, 2.0 * pi * frequency[k], fit_mean)
+    for k in range(len(power)):
+        power[k] = normalized(power[k], big_yy, normalization, psd)
+    return power
+
+
+def _slow_power(
+    t: Array[f64, 1], w: Array[f64, 1], wy: Array[f64, 1], big_y: f64, omega: f64, fit_mean: bool
+) -> f64:
+    """The power of `lombscargle_slow` at the angular frequency `omega`, before `normalized`: for
+    the weights `w`, which sum to 1, the weighted values `wy` and their sum `big_y`."""
+    n = len(t)
     sine = Array.zeros(n)
     cosine = Array.zeros(n)
     product = Array.zeros(n)
     half = Array.zeros(n)
-    for k in range(len(frequency)):
-        omega = 2.0 * pi * frequency[k]
-        for j in range(n):
-            sine[j] = sin(omega * t[j])
-            cosine[j] = cos(omega * t[j])
-            product[j] = sine[j] * cosine[j]
-            half[j] = 0.5 - sine[j] * sine[j]
-        s2 = 2.0 * dot(w, product)
-        c2 = 2.0 * dot(w, half)
-        if fit_mean:
-            s = dot(w, sine)
-            c = dot(w, cosine)
-            s2 = s2 - 2.0 * s * c
-            c2 = c2 - (c * c - s * s)
-        shift = 0.5 * atan2(s2, c2)
-        for j in range(n):
-            angle = omega * t[j] - shift
-            sine[j] = sin(angle)
-            cosine[j] = cos(angle)
-        yc_tau = dot(wy, cosine)
-        ys_tau = dot(wy, sine)
-        cc_tau = 0.0
-        ss_tau = 0.0
-        for j in range(n):
-            cc_tau = cc_tau + w[j] * (cosine[j] * cosine[j])
-            ss_tau = ss_tau + w[j] * (sine[j] * sine[j])
-        if fit_mean:
-            c_tau = dot(w, cosine)
-            s_tau = dot(w, sine)
-            yc_tau = yc_tau - big_y * c_tau
-            ys_tau = ys_tau - big_y * s_tau
-            cc_tau = cc_tau - c_tau * c_tau
-            ss_tau = ss_tau - s_tau * s_tau
-        p = yc_tau * yc_tau / cc_tau + ys_tau * ys_tau / ss_tau
-        power[k] = normalized(p, big_yy, normalization, psd)
-    return power
+    for j in range(n):
+        sine[j] = sin(omega * t[j])
+        cosine[j] = cos(omega * t[j])
+        product[j] = sine[j] * cosine[j]
+        half[j] = 0.5 - sine[j] * sine[j]
+    s2 = 2.0 * dot(w, product)
+    c2 = 2.0 * dot(w, half)
+    if fit_mean:
+        s = dot(w, sine)
+        c = dot(w, cosine)
+        s2 = s2 - 2.0 * s * c
+        c2 = c2 - (c * c - s * s)
+    shift = 0.5 * atan2(s2, c2)
+    for j in range(n):
+        angle = omega * t[j] - shift
+        sine[j] = sin(angle)
+        cosine[j] = cos(angle)
+    yc_tau = dot(wy, cosine)
+    ys_tau = dot(wy, sine)
+    cc_tau = 0.0
+    ss_tau = 0.0
+    for j in range(n):
+        cc_tau = cc_tau + w[j] * (cosine[j] * cosine[j])
+        ss_tau = ss_tau + w[j] * (sine[j] * sine[j])
+    if fit_mean:
+        c_tau = dot(w, cosine)
+        s_tau = dot(w, sine)
+        yc_tau = yc_tau - big_y * c_tau
+        ys_tau = ys_tau - big_y * s_tau
+        cc_tau = cc_tau - c_tau * c_tau
+        ss_tau = ss_tau - s_tau * s_tau
+    return yc_tau * yc_tau / cc_tau + ys_tau * ys_tau / ss_tau
 
 
 def _generalized(
@@ -244,6 +262,14 @@ def _standard(t: Array[f64, 1], y: Array[f64, 1], dy: Array[f64, 1], omega: f64)
     return (yc_tau * yc_tau / cc_tau + ys_tau * ys_tau / ss_tau) / yy
 
 
+def _c_power(
+    t: Array[f64, 1], y: Array[f64, 1], dy: Array[f64, 1], omega: f64, fit_mean: bool
+) -> f64:
+    """The power of `lombscargle_cython` at the angular frequency `omega`, normalized as
+    `"standard"`."""
+    return _generalized(t, y, dy, omega) if fit_mean else _standard(t, y, dy, omega)
+
+
 def lombscargle_cython(
     t: Array[f64, 1],
     y: Array[f64, 1],
@@ -265,12 +291,12 @@ def lombscargle_cython(
         for j in range(n):
             yc[j] = y[j] - mean
     power = Array.zeros(len(frequency))
-    for k in range(len(frequency)):
-        omega = 2.0 * pi * frequency[k]
-        if fit_mean:
-            power[k] = _generalized(t, yc, dy, omega)
-        else:
-            power[k] = _standard(t, yc, dy, omega)
+    if n * len(frequency) < SHARED_FROM:
+        for k in range(len(frequency)):
+            power[k] = _c_power(t, yc, dy, 2.0 * pi * frequency[k], fit_mean)
+    else:
+        for k in prange(len(frequency)):
+            power[k] = _c_power(t, yc, dy, 2.0 * pi * frequency[k], fit_mean)
     if normalization == "psd":
         squares = Array.zeros(n)
         for j in range(n):
@@ -305,42 +331,13 @@ def lombscargle_scipy(
         mean = y.mean()
         for j in range(n):
             yc[j] = y[j] - mean
-    share = 1.0 / f64(n)
-    epsneg = 1.1102230246251565e-16
     power = Array.zeros(len(frequency))
-    sine = Array.zeros(n)
-    cosine = Array.zeros(n)
-    for k in range(len(frequency)):
-        omega = 2.0 * pi * frequency[k]
-        cc = 0.0
-        cs = 0.0
-        for j in range(n):
-            angle = omega * t[j]
-            cosine[j] = cos(angle)
-            sine[j] = sin(angle)
-            cc = cc + share * (cosine[j] * cosine[j])
-            cs = cs + share * (cosine[j] * sine[j])
-        ss = 1.0 - cc
-        tau = 0.5 * atan2(2.0 * cs, cc - ss)
-        yc_sum = 0.0
-        ys_sum = 0.0
-        cc = 0.0
-        for j in range(n):
-            angle = omega * t[j] - tau
-            cosine[j] = cos(angle)
-            sine[j] = sin(angle)
-            weighted = share * yc[j]
-            yc_sum = yc_sum + weighted * cosine[j]
-            ys_sum = ys_sum + weighted * sine[j]
-            cc = cc + share * (cosine[j] * cosine[j])
-        ss = 1.0 - cc
-        if cc < epsneg:
-            cc = epsneg
-        if ss < epsneg:
-            ss = epsneg
-        a = yc_sum / cc
-        b = ys_sum / ss
-        power[k] = 2.0 * (a * yc_sum + b * ys_sum) * (f64(n) / 4.0)
+    if n * len(frequency) < SHARED_FROM:
+        for k in range(len(frequency)):
+            power[k] = _scipy_power(t, yc, 2.0 * pi * frequency[k])
+    else:
+        for k in prange(len(frequency)):
+            power[k] = _scipy_power(t, yc, 2.0 * pi * frequency[k])
     squares = Array.zeros(n)
     for j in range(n):
         squares[j] = yc[j] * yc[j]
@@ -353,3 +350,41 @@ def lombscargle_scipy(
         elif normalization == "model":
             power[k] = power[k] / (0.5 * f64(n) * mean_square - power[k])
     return power
+
+
+def _scipy_power(t: Array[f64, 1], yc: Array[f64, 1], omega: f64) -> f64:
+    """The power of SciPy's `lombscargle` for the values `yc` at the angular frequency `omega`."""
+    n = len(t)
+    share = 1.0 / f64(n)
+    epsneg = 1.1102230246251565e-16
+    sine = Array.zeros(n)
+    cosine = Array.zeros(n)
+    cc = 0.0
+    cs = 0.0
+    for j in range(n):
+        angle = omega * t[j]
+        cosine[j] = cos(angle)
+        sine[j] = sin(angle)
+        cc = cc + share * (cosine[j] * cosine[j])
+        cs = cs + share * (cosine[j] * sine[j])
+    ss = 1.0 - cc
+    tau = 0.5 * atan2(2.0 * cs, cc - ss)
+    yc_sum = 0.0
+    ys_sum = 0.0
+    cc = 0.0
+    for j in range(n):
+        angle = omega * t[j] - tau
+        cosine[j] = cos(angle)
+        sine[j] = sin(angle)
+        weighted = share * yc[j]
+        yc_sum = yc_sum + weighted * cosine[j]
+        ys_sum = ys_sum + weighted * sine[j]
+        cc = cc + share * (cosine[j] * cosine[j])
+    ss = 1.0 - cc
+    if cc < epsneg:
+        cc = epsneg
+    if ss < epsneg:
+        ss = epsneg
+    a = yc_sum / cc
+    b = ys_sum / ss
+    return 2.0 * (a * yc_sum + b * ys_sum) * (f64(n) / 4.0)
