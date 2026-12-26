@@ -25,12 +25,13 @@ from fits_columns_table import columns_told
 from fits_image_header import compressed, stored_cards
 from fits_info import described
 from fits_made import made_empty
-from fits_make import extend_set, hdu_bytes, image_header, int_of, laid_out
-from fits_make import layout_of, scaling_set
-from fits_plan import joined, whole
-from fits_save import flush_refused, saved
+from fits_make import extend_set, filler, image_header, int_of, is_summed, laid_out
+from fits_make import layout_of, scaling_set, summed_header
+from fits_plan import whole_blocks
+from fits_save import flush_refused, saved, summed
 from fits_section import Section
 from fits_tiles_header import damaged, plain, text, value
+from fits_written import put, written
 
 
 class Place(Struct):
@@ -117,28 +118,29 @@ class HDU(Struct):
     ) -> Raises[None, OSError | VerifyError]:
         """Writes the FITS file `name` of this HDU alone, as AstroPy's `hdu.writeto`: after an
         empty primary HDU when it is an extension. Raises and costs as `HDUList.writeto`."""
-        parts: list[Array[u8, 1]] = []
-        if not self._place.primary:
-            parts.append(_empty()._bytes(name, checksum, False))
-        parts.append(self._bytes(name, checksum, False))
-        written(parts, name, overwrite)
+        before = "" if self._place.primary else _empty()._head(checksum, False)
+        written(self._bytes(before, checksum, False), name, overwrite)
 
     def _bytes(
-        self, name: str, checksum: bool, first: bool
+        self, before: str, checksum: bool, first: bool
     ) -> Raises[Array[u8, 1], OSError | VerifyError]:
-        """The HDU as the file `name` holds it. `first` says that extensions follow it."""
+        """The HDU as a file holds it, after the header `before`. `first` says that extensions
+        follow it."""
+        head = before + self._head(checksum, first)
+        out: Array[u8, 1] = Array.zeros(len(head) + whole_blocks(self._place.size), u8)
+        put(out, 0, head, self)
+        return out
+
+    def _head(self, checksum: bool, first: bool) -> Raises[str, OSError | VerifyError]:
+        """The header a file has before the HDU's data. `first` says that extensions follow it."""
         records = self._stored()
         if self._place.zero != "":
             scaling_set(records, "1", self._place.zero)
         if first:
             extend_set(records)
         try:
-            if self._place.path == "":
-                return hdu_bytes(records, self._place.held, checksum)
-            raw = Array.fromfile(
-                self._place.path, u8, count=self._place.size, offset=self._place.start
-            )
-            return hdu_bytes(records, raw, checksum)
+            datasum = summed(self, filler(records)) if is_summed(records, checksum) else 0
+            return summed_header(records, datasum, checksum)
         except KeyError as error:
             raise VerifyError(error.message.copy())
         except ValueError as error:
@@ -359,11 +361,16 @@ class HDUList(Struct):
         if len(self._hdus) == 0:
             return
         self._checked()
-        parts: list[Array[u8, 1]] = []
+        heads: list[str] = []
+        size = 0
         for place in range(len(self._hdus)):
-            several = place == 0 and len(self._hdus) > 1
-            parts.append(self._hdus[place]._bytes(name, checksum, several))
-        written(parts, name, overwrite)
+            heads.append(self._hdus[place]._head(checksum, place == 0 and len(self._hdus) > 1))
+            size += len(heads[place]) + whole_blocks(self._hdus[place]._place.size)
+        out: Array[u8, 1] = Array.zeros(size, u8)
+        at = 0
+        for place in range(len(self._hdus)):
+            at = put(out, at, heads[place], self._hdus[place])
+        written(out, name, overwrite)
 
     def flush(self: InOut[Self]) -> Raises[None, OSError | VerifyError]:
         """Saves the changes of a file opened with `mode="update"` to it, as AstroPy's
@@ -482,14 +489,3 @@ def _take(hdus: InOut[list[HDU]], at: int):
 def _is_image(layout: list[str]) -> bool:
     """Whether the cards `layout` are an image extension's."""
     return text(value(layout, "XTENSION")) == "IMAGE"
-
-
-def written(
-    parts: list[Array[u8, 1]], name: str, overwrite: bool
-) -> Raises[None, OSError]:
-    """Writes the bytes `parts` one after the other to the file `name`."""
-    if not overwrite and Path(name).exists():
-        message = f"File {name} already exists. If you mean to replace it then use the "
-        message = message + 'argument "overwrite=True".'
-        raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
-    whole(joined(parts), name)

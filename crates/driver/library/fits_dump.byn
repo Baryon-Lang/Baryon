@@ -131,7 +131,7 @@ def _cells_told(column: Column, cells: Array[u8, 1]) -> list[str]:
         "B": "u8", "I": "i16", "J": "i32", "K": "i64", "E": "f32", "D": "f64", "C": "f32",
         "M": "f64",
     }
-    raw = stored(cells, kinds[code])
+    raw = stored(cells.copy(), kinds[code])
     if code in "EDCM":
         values = Array.frombuffer(raw, f64) if code in "DM" else (
             Array.frombuffer(raw, f32).astype(f64)

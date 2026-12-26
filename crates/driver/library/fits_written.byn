@@ -1,0 +1,39 @@
+"""The bytes of a FITS file that `hdu.writeto` and `hdul.writeto` make in memory, with room for each
+HDU, so that its data is copied once on its way to the file (roadmap 4.2.19.40). A program cannot import
+this file; `<std>/fits_open.byn` has the calls.
+"""
+
+from os import ErrorKind
+from pathlib import Path
+
+from fits_make import filler
+from fits_open import HDU
+from fits_plan import whole, whole_blocks
+
+
+def put(out: InOut[Array[u8, 1]], at: int, head: str, hdu: HDU) -> Raises[int, OSError]:
+    """Puts the header `head`, then the data of `hdu`, into the file `out`, which is zeros from `at`
+    on, fills the last block, and gives where the next HDU begins."""
+    start = at + len(head)
+    size = hdu._place.size
+    next = start + whole_blocks(size)
+    out[at:start] = head.encode()
+    if hdu._place.path == "":
+        out[start : start + size] = hdu._place.held
+    else:
+        out[start : start + size] = Array.fromfile(
+            hdu._place.path, u8, count=size, offset=hdu._place.start
+        )
+    byte = filler(hdu._place.layout)
+    if byte != 0:
+        out[start + size : next] = u8(byte)
+    return next
+
+
+def written(out: Array[u8, 1], name: str, overwrite: bool) -> Raises[None, OSError]:
+    """Makes `out` the file `name`."""
+    if not overwrite and Path(name).exists():
+        message = f"File {name} already exists. If you mean to replace it then use the "
+        message = message + 'argument "overwrite=True".'
+        raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+    whole(out, name)
