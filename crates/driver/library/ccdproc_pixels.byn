@@ -58,6 +58,8 @@ class Recipe(Struct):
 # the memory is read in order and each step is taken for several pixels at a time. The comparisons
 # are joined by `&` and `|`, which look at both sides: `and` and `or` branch at each value.
 BLOCK: Final = 2 * LANES
+# The same where a clip takes one pixel after the other: more would crowd the nearest cache.
+_FEW: Final = 8
 _MOST_SORTED: Final = 512  # frames; with more of them each pixel's values are searched instead
 
 
@@ -90,16 +92,33 @@ def reject(
     # Bounds that are NaN, where no value is left, keep nothing.
     lower: Array[f64, 1] = Array.fill(wide, nan)
     upper: Array[f64, 1] = Array.fill(wide, nan)
-    if clipping.use_median and clipping.use_mad_std and len(pairs) > 0:
-        _bounds_by_ranks(block, out, pairs, clipping, lower, upper)
-    elif clipping.maxiters == 1 and not clipping.use_median and not clipping.use_mad_std:
-        _bounds_by_sums(block, out, clipping, lower, upper)
-    else:
+    if _alone(clipping, pairs):
         _bounds_by_pixel(block, out, clipping, lower, upper)
+    elif clipping.use_median:
+        _bounds_by_ranks(block, out, pairs, clipping, lower, upper)
+    else:
+        _bounds_by_sums(block, out, clipping, lower, upper)
     for k in range(count):
         for c in range(wide):
             value = block[k, c]
             out[k, c] = out[k, c] | (not ((value >= lower[c]) & (value <= upper[c])))
+
+
+def _alone(clipping: Clipping, pairs: Array[int, 2]) -> bool:
+    """Whether the bounds of a sigma clip are found one pixel after the other: those about the
+    median by `mad_std` are not when `pairs` sort the values, nor those of one pass about the mean
+    by the standard deviation."""
+    if clipping.use_median and clipping.use_mad_std:
+        return len(pairs) == 0
+    return clipping.use_median or clipping.use_mad_std or clipping.maxiters != 1
+
+
+def _together(rejection: Rejection, median: bool, pairs: Array[int, 2]) -> int:
+    """How many pixels of a row are best done at once: few for a clip of one pixel after the other,
+    unless the `median` of what is left follows, which sorts `LANES` pixels side by side."""
+    if not rejection.sigma or not _alone(rejection.clipping, pairs):
+        return BLOCK
+    return LANES if median and len(pairs) > 0 else _FEW
 
 
 def _reject_extremes(
@@ -369,11 +388,12 @@ def combine_strips(
     width = strips[0].shape[1]
     rejects = rejection.any()
     pairs = _pairs(count)
+    step = _together(rejection, recipe.method == Method.MEDIAN, pairs)
     for row in prange(top, top + rows):
-        block: Array[f64, 2] = Array.zeros((count, min(BLOCK, width)))
+        block: Array[f64, 2] = Array.zeros((count, min(step, width)))
         out: Array[bool, 2] = Array.fill(block.shape, False)
-        for left in range(0, width, BLOCK):
-            columns = min(BLOCK, width - left)
+        for left in range(0, width, step):
+            columns = min(step, width - left)
             for k in range(count):
                 block[k, :columns] = strips[k][row - top, left : left + columns]
                 out[k, :] = False
@@ -398,11 +418,12 @@ def combine_frames(
     width = data.shape[1]
     rejects = rejection.any()
     pairs = _pairs(count)
+    step = _together(rejection, recipe.method == Method.MEDIAN, pairs)
     for row in prange(data.shape[0]):
-        block: Array[f64, 2] = Array.zeros((count, min(BLOCK, width)))
+        block: Array[f64, 2] = Array.zeros((count, min(step, width)))
         out: Array[bool, 2] = Array.fill(block.shape, False)
-        for left in range(0, width, BLOCK):
-            end = min(left + BLOCK, width)
+        for left in range(0, width, step):
+            end = min(left + step, width)
             for k in range(count):
                 block[k, : end - left] = frames[k].data[row, left:end]
                 out[k, :] = False
@@ -432,12 +453,13 @@ def reject_cube(
     count, rows, columns = data.shape
     marks: Array[bool, 3] = Array.fill((rows, count, columns), False)
     pairs = _pairs(count)
+    step = _together(rejection, False, pairs)
     for row in prange(rows):
-        for left in range(0, columns, BLOCK):
-            block, out = _gathered(data[:, row, left:], mask[:, row, left:])
+        for left in range(0, columns, step):
+            block, out = _gathered(data[:, row, left:], mask[:, row, left:], step)
             reject(block, out, pairs, rejection)
             for k in range(count):
-                for c in range(min(BLOCK, columns - left)):
+                for c in range(min(step, columns - left)):
                     marks[row, k, left + c] = out[k, c]
     for k in prange(count):
         for row in range(rows):
@@ -456,7 +478,7 @@ def combine_cube(
     pairs = _pairs(count)
     for row in prange(rows):
         for left in range(0, columns, BLOCK):
-            block, out = _gathered(data[:, row, left:], mask[:, row, left:])
+            block, out = _gathered(data[:, row, left:], mask[:, row, left:], BLOCK)
             done = combined(block, out, pairs, recipe)
             _put(
                 done, min(BLOCK, columns - left), made[row, left:], uncertainty[row, left:],
@@ -466,11 +488,11 @@ def combine_cube(
 
 
 def _gathered(
-    data: Array[f64, 2], mask: Array[bool, 2]
+    data: Array[f64, 2], mask: Array[bool, 2], step: int
 ) -> tuple[Array[f64, 2], Array[bool, 2]]:
-    """The first `BLOCK` columns of `data` and `mask`, or all when they are fewer."""
+    """The first `step` columns of `data` and `mask`, or all when they are fewer."""
     count = data.shape[0]
-    columns = min(BLOCK, data.shape[1])
+    columns = min(step, data.shape[1])
     block: Array[f64, 2] = Array.zeros((count, columns))
     out: Array[bool, 2] = Array.fill((count, columns), False)
     for k in range(count):
