@@ -47,9 +47,12 @@ class Filling(Struct):
         self, editor: InOut[Editor], place: tuple[f64, f64], color: str
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
         """Lays `color` on what looks like `place`, and gives the part of the picture that
-        changed."""
-        shown = Image.fromarray(editor.flat)
+        changed, none for a `place` beside the picture."""
+        columns, rows = editor.size
         at = (math.floor(place[0]), math.floor(place[1]))
+        if not (0 <= at[0] < columns and 0 <= at[1] < rows):
+            return (0, 0, 0, 0)
+        shown = Image.fromarray(editor.flat)
         if self.is_apart:
             return editor.fill(color, Selection.by_color(shown, at, self.threshold))
         return editor.fill(color, Selection.region(shown, at, self.threshold))
