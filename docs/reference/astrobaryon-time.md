@@ -278,10 +278,10 @@ def main() -> Raises[None, ValueError]:
 
 Cost: a `Time` of many holds two arrays of 8 bytes per time, and each change of scale makes
 two new ones. For 1,000,000 times built with `baryon build --release`, on 4 cores, making them
-from Julian dates takes 0.013 s, UTC to TT 0.03 s and UTC to TDB 3.9 s, against AstroPy 8.0.3's
-0.03, 0.10 to 0.13 and 13.6 s on the same machine; on one core 0.02, 0.10 and 15.1 s. TDB is
-ERFA's `dtdb` series for every time. A UTC time plus 1,000,000 intervals takes 0.12 s, 0.42 on one
-core, and the times less one of them 0.06 s, 0.21 on one core; AstroPy takes 0.43 and 0.19.
+from Julian dates takes 0.013 s, UTC to TT 0.02 s and UTC to TDB 3.9 s, against AstroPy 8.0.3's
+0.03, 0.10 to 0.13 and 13.6 s on the same machine; on one core 0.02, 0.03 and 15.1 s. TDB is
+ERFA's `dtdb` series for every time. A UTC time plus 1,000,000 intervals takes 0.04 s, 0.14 on one
+core, and the times less one of them 0.03 s, 0.07 on one core; AstroPy takes 0.43 and 0.19.
 
 A time of many changes each run of equal neighbouring times once and copies the result along
 the run, so a million rows taken at 2,000 exposures change scale in 0.04 s on one core.

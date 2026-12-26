@@ -272,6 +272,25 @@ fn times_match_pyerfa_on_random_inputs() {
     .unwrap();
 }
 
+/// The changes between UTC, TAI and UT1 on the days around every leap second since 1972, and around
+/// the end of the table, which take the quick way far from one and the calendar's near it: each
+/// result is `pyerfa`'s to the last bit (roadmap 4.2.18.77).
+#[test]
+fn days_around_leap_seconds_match_pyerfa() {
+    prints_and_warns(
+        "erfa-steady-days",
+        include_str!("../fixtures/erfa/steady_days.byn"),
+        include_str!("../fixtures/erfa/steady_days.txt"),
+        &[
+            ("ut1utc", "dubious year (Note 5)"),
+            ("utctai", "dubious year (Note 3)"),
+            ("taiutc", "dubious year (Note 4)"),
+            ("utcut1", "dubious year (Note 3)"),
+        ],
+    )
+    .unwrap();
+}
+
 /// ICRS to observed and back, star motion and the geodetic conversions on random inputs, each
 /// result `pyerfa`'s to the last bit.
 #[test]

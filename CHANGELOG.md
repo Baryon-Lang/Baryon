@@ -128,6 +128,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- Changing times between UTC and TAI, TT or UT1, taking times from each other and adding intervals
+  to them take a third of the time: a million times less one in 0.07 s on one core, from 0.19
+  ([Many times](docs/reference/astrobaryon-time.md), roadmap 4.2.18.77).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
