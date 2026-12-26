@@ -11,7 +11,7 @@ from images_blend import Blend
 from images_colors import hsv_to_rgb
 from images_effects import Effect, Ramp, RampMix, RampShape, Rgb, StrokeSide, check_effect
 from psd_descriptors import Node, child, descriptor, text_of, value_of
-from psd_parts import signed
+from psd_parts import number, signed
 from psd_read import Psd, PsdLayer, find
 
 _ANGLE: Final = 1037  # the resource with where the light comes from for all layers
@@ -37,12 +37,12 @@ def effects_in(file: Psd, given: PsdLayer) -> tuple[list[Effect], list[str]]:
     return (found, lost)
 
 
-def overlays_first(file: Psd, given: PsdLayer) -> bool:
+def overlays_first(file: Psd, given: PsdLayer) -> Raises[bool, OSError]:
     """Whether what is clipped to `given` covers its colour and gradient overlays, and does not lie
     under them. It does when "Blend Interior Effects as Group" is on and "Blend Clipped Layers as
     Group" off."""
     i = find(given.parts, "infx")
-    return i >= 0 and file.data[given.parts[i].start] != 0 and given.is_apart
+    return i >= 0 and number(file.data, given.parts[i].start, 1) != 0 and given.is_apart
 
 
 def _light_of(file: Psd) -> Raises[f64, OSError]:

@@ -227,7 +227,9 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
     return found
 
 
-def _left_out_of_effects(file: Psd, layer: PsdLayer, effects: list[Effect]) -> list[str]:
+def _left_out_of_effects(
+    file: Psd, layer: PsdLayer, effects: list[Effect]
+) -> Raises[list[str], OSError]:
     """What the look of `layer` lacks because of its `effects`, in words."""
     found: list[str] = []
     has_outline = find(layer.parts, "vmsk") >= 0 or find(layer.parts, "vsms") >= 0
@@ -239,7 +241,7 @@ def _left_out_of_effects(file: Psd, layer: PsdLayer, effects: list[Effect]) -> l
     if any(is_overlay(effect) and effect.visible for effect in effects):
         i = find(layer.parts, "infx")
         is_plain = (layer.mode == "norm" or layer.mode == "pass") and layer.fill == 255
-        if i >= 0 and file.data[layer.parts[i].start] != 0 and not is_plain:
+        if i >= 0 and number(file.data, layer.parts[i].start, 1) != 0 and not is_plain:
             found.append("the mixing of its overlays as a group, which changes how it looks,")
     return found
 

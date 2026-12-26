@@ -193,6 +193,29 @@ def edited() -> Raises[None, OSError | ValueError]:
         print(error.message)
 
 
+def refused_in_editor() -> Raises[None, OSError | ValueError]:
+    """What cannot go with effects is refused before anything changes, so the next call works."""
+    kept = square()
+    kept.composite = Composite.LAYER
+    save_layers("kept.xcf", [Layer(Image.new("RGB", size(), "#c0c0a0")), kept], size())
+    editor = Editor.open("kept.xcf")
+    before = editor.flat.copy()
+    try:
+        editor.change_effects([Effect.stroke()])
+    except ValueError as error:
+        print(error.message)
+    editor.choose(0)
+    editor.change_effects([Effect.stroke()])
+    look = editor.look()
+    look.is_older = True
+    try:
+        editor.change_look(look)
+    except ValueError as error:
+        print(error.message)
+    editor.undo()
+    print("as before", (editor.flat == before).all())
+
+
 def red(editor: Editor) -> list[int]:
     """The red of a row in the middle."""
     return [int(editor.flat[12, column, 0]) for column in range(1, SIDE, 2)]
@@ -234,4 +257,5 @@ def main() -> Raises[None, OSError | ValueError]:
     one_of_each()
     stacked()
     edited()
+    refused_in_editor()
     refused()

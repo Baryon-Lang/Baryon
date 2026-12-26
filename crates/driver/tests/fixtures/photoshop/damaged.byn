@@ -1,7 +1,8 @@
 """Cuts Photoshop files short, and changes their bytes in turn. What is read must still be a stack
 that makes a picture, and what is not must be refused with an `OSError`."""
 
-from images.layers import merge_layers, open_layers
+from images import Image
+from images.layers import Effect, Layer, merge_layers, open_layers, save_layers
 
 STEPS: Final = 200  # about how many places of a file are tried
 
@@ -16,6 +17,39 @@ def refused(data: Array[u8, 1]) -> Raises[int, OSError | ValueError]:
             merge_layers(picture.layers, picture.size)
     except OSError as error:
         return 1
+    return 0
+
+
+def switch_at_the_end() -> Raises[Array[u8, 1], OSError | ValueError]:
+    """A file that ends right behind the name of a switch, which claims no bytes: "infx" of a layer
+    with a colour overlay."""
+    layer = Layer(Image.new("RGB", (4, 4)))
+    layer.effects = [Effect.color_overlay("red")]
+    save_layers("whole.psd", [layer], (4, 4))
+    whole = Array.fromfile("whole.psd", u8)
+    end = place_of(whole, "8BIMluni") + 12
+    data = whole[0:end].copy()
+    data[end - 8:end - 4] = "infx".encode()
+    data[end - 4:end] = u8(0)
+    look = place_of(data, "8BIMnorm")
+    record = look - 36  # the box, a count of three channels, and 6 bytes for each
+    data[record:record + 16] = u8(0)
+    for channel in range(3):
+        data[look - 4 - 6 * channel:look - 6 * channel] = u8(0)
+    # How many bytes the layers take, those of the list alone, and those of its one layer.
+    for at in [record - 10, record - 6, look + 12]:
+        size = end - at - 4
+        for i in range(4):
+            data[at + i] = u8((size >> (24 - 8 * i)) & 255)
+    return data
+
+
+def place_of(data: Array[u8, 1], name: str) -> int:
+    """Where the letters `name` lie in `data`, or 0."""
+    wanted = name.encode()
+    for at in range(len(data) - len(wanted)):
+        if (data[at:at + len(wanted)] == wanted).all():
+            return at
     return 0
 
 
@@ -37,3 +71,9 @@ def main() -> Raises[None, OSError | ValueError]:
                 other[at] = u8(value)
                 changed += refused(other)
         print(f"{name}: {cut} of {tried} cut and {changed > 0} changed files refused")
+    data = switch_at_the_end()
+    data.tofile("ends.psd")
+    try:
+        open_layers("ends.psd")
+    except OSError as error:
+        print(f"{error}")

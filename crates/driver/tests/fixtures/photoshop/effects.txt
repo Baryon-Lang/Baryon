@@ -41,6 +41,9 @@ saved True
 merged True 0
 an XCF file has no room for the effects of "Square": save a .psd file, or merge the layers first
 an adjustment has no shape for effects
+a layer with effects cannot be composited by Composite.LAYER
+a layer with an older mode has no effects
+as before True
 the opacity of an effect is 0 to 1, not 1.5
 distance must be >= 0
 a setting must be finite

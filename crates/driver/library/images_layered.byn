@@ -266,15 +266,21 @@ def _check_effects(layer: Layer) -> Raises[None, ValueError]:
     """Raises what is wrong with the effects of `layer`."""
     if len(layer.effects) == 0:
         return
+    check_takes_effects(layer, layer.is_older)
+    for effect in layer.effects:
+        check_effect(effect)
+
+
+def check_takes_effects(layer: Layer, is_older: bool) -> Raises[None, ValueError]:
+    """Raises `ValueError` when `layer` is one that cannot have effects, with a mode that mixes as in
+    GIMP 2.8 when it `is_older`."""
     if layer.adjustment is not None:
         raise ValueError("an adjustment has no shape for effects")
-    if layer.is_older:
+    if is_older:
         raise ValueError("a layer with an older mode has no effects")
     kept = composite_of(layer)
     if layer.composite is not None and kept != Composite.UNION and kept != Composite.BACKDROP:
         raise ValueError(f"a layer with effects cannot be composited by {kept}")
-    for effect in layer.effects:
-        check_effect(effect)
 
 
 def _lay_all(
