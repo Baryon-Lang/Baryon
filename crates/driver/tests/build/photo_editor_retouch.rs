@@ -44,7 +44,7 @@ fn the_example_photo_editor_retouches() -> io::Result<()> {
     assert_eq!(wait_for(&screen, [(446, 330)], cross)?, cross);
     assert_eq!(screen.colors(places)?, drawn, "no place to copy from yet");
     let copied = [yellow; 2];
-    screen.act("mousemove 576 330 mousedown 1 mousemove 584 330 mouseup 1")?;
+    screen.act("mousemove 576 330 mousedown 1 mousemove 584 330 mouseup 1 mousemove 700 460")?;
     assert_eq!(wait_for(&screen, places, copied)?, copied);
     screen.act("key ctrl+z")?;
     assert_eq!(wait_for(&screen, places, drawn)?, drawn);
