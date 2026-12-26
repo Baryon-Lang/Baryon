@@ -31,6 +31,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`thumbnail(layer, size, mask=False)`, `rename_layer(name)`, `put_layer(at, depth)`](#a-list-of-layers-in-a-window) | A small picture of a layer or its mask, another name, and another place in the list |
 | [`add_group(name)`, `remove_group()`, `merge_group()`](#groups) | Layers that show, move and turn as one |
 | [`picture()`](#files) | What all layers make, with what is clear |
+| [`add_adjustment(adjustment, name)`, `change_adjustment(adjustment, *, same_step=False)`](#adjustment-layers) | A layer that changes the colours of those below it, and other settings for it |
 | [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
@@ -388,6 +389,40 @@ own look.
 
 A group has no pixels. On one, a stroke does nothing, and `fill`, `replace` and `pixels()` raise
 `ValueError`, unless [its mask](#masks) is what they change. `copied()` gives what its layers make.
+
+### Adjustment layers
+
+`add_adjustment(adjustment)` puts an [adjustment](image-layers.md#adjustment-layers) above the chosen
+layer and chooses it. All that lies below shows in changed colours, and no pixel is lost: paint on a
+lower layer, and the new paint is changed too. When something is selected the adjustment gets a
+mask, and works only there. `change_adjustment(adjustment, same_step=True)` is for a slider: calls
+that follow each other are one step.
+
+```python
+from images import Image
+from images.editing import Editor
+from images.layers import Adjustment
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#804020"))
+    editor.add_adjustment(Adjustment.levels(), "Levels")
+    for gamma in [1.2, 1.4, 1.6]:
+        editor.change_adjustment(Adjustment.levels(gamma=gamma), same_step=True)
+    print(editor.flat[0, 0, :])
+    editor.undo()
+    print(editor.flat[0, 0, :])
+```
+
+```text
+[166 107  70]
+[128  64  32]
+```
+
+Its look and its mask change, and it moves in the list, as those of any layer. It has no pixels: to
+fill, copy or replace them, to apply its mask, or to merge a layer down onto it raises
+`ValueError`, and a brush does nothing on it. `merge_down()` on the adjustment itself makes the
+change for good in the layer below. A `.psd` file keeps it, an `.xcf` file has no room for it.
 
 ### A picture as a layer
 
@@ -865,4 +900,4 @@ that is damaged or not read, so a program can say so before it saves over such a
 `ValueError` for a picture or a selection of another size, a colour that cannot be read, an opacity
 beyond 0 to 1, a crop or a size without pixels, a layer that does not exist, a mode that layers do
 not have, and for removing the only layer or moving one past the end, and for changing the pixels of
-a group; `OSError` for a file that cannot be read or written. The picture is then as it was.
+a group or an adjustment, or the settings of a layer that has none; `OSError` for a file that cannot be read or written. The picture is then as it was.

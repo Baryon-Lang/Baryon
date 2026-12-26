@@ -48,7 +48,8 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
     for name in [
         "locked", "blendmodes", "vivid-light", "hard-mix", "clipping-mask4",
         "clipping-independent-multiply-base-soft-edge", "clipping-independent-no-shapes-small",
-        "mask-density-layervectormask", "layer_mask_data",
+        "mask-density-layervectormask", "layer_mask_data", "adjustment_clipping",
+        "passthrough_clipping_mask_adjustment", "selectivecolor_rgb", "channelmixer_rgb",
     ]:
         picture = open_layers(name + ".psd")
         flat_alone(Array.fromfile(name + ".psd", u8)).tofile("flat.psd")
@@ -62,7 +63,8 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
         far = farthest(ours, theirs) * 255.0
         save_layers("again.psd", picture.layers, picture.size)
         lost = farthest(ours, shown(open_layers("again.psd"))) * 255.0
-        print(f"{name}: {picture.mode} {len(flat.channels)} {far < 1.5} {lost < 1.5}")
+        most = 2.5 if name.startswith("passthrough") else 1.5  # two exposures, each rounded
+        print(f"{name}: {picture.mode} {len(flat.channels)} {far < most} {lost < 1.5}")
         tell(picture, "  ")
 
 

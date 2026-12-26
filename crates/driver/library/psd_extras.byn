@@ -245,12 +245,12 @@ def _has_effects(data: Array[u8, 1], layer: PsdLayer) -> bool:
         if i < 0:
             continue
         start, stop = layer.parts[i].start, layer.parts[i].start + layer.parts[i].length
-        if _is_on(data, start, stop, "masterFXSwitchbool"):
-            return _is_on(data, start, stop, "enabbool")
+        if is_on(data, start, stop, "masterFXSwitchbool"):
+            return is_on(data, start, stop, "enabbool")
     return False
 
 
-def _is_on(data: Array[u8, 1], start: int, stop: int, name: str) -> bool:
+def is_on(data: Array[u8, 1], start: int, stop: int, name: str) -> bool:
     """Whether a switch called `name` is 1 somewhere from `start` to `stop`."""
     wanted = name.encode()
     for at in range(start, stop - len(wanted)):

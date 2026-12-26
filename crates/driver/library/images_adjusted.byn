@@ -1,0 +1,215 @@
+"""Internal file of the image library (roadmap 4.8.23.3): lays an `Adjustment` on a row of the
+picture below it. A program cannot import this file.
+
+Sources: Adobe's help pages and published "Photoshop File Formats Specification" say what each
+setting is for. The formulas were read off pictures that Photoshop saved, each with the settings and
+the colours before and after; `tests/fixtures/photoshop/README.md` of the driver has how near they
+come. Selective Colour works on the inks of the printed picture, where a colour is made of its
+smallest number as white, the step to the middle one as a mixed colour and the rest as a pure one,
+and Black & White on the same three parts.
+"""
+
+from math import floor
+
+from images_adjustment_tables import looked_up
+from images_adjustments import Adjustment, AdjustmentKind
+from images_blend import Blend, Composite, laid_over
+from images_colors import encoded, hsl_to_rgb, linear, rgb_to_hsl
+from images_numbers import laid_over_numbers
+
+_Color = tuple[f64, f64, f64]
+
+_GAP: Final = 1.0 / 256.0  # keeps the strongest saturation from dividing by 0
+
+
+class Way(Struct, Copy):
+    """How `lay_adjustment` mixes the changed colours with those before."""
+
+    opacity: f64
+    mode: Blend
+    is_plain: bool  # whether the row holds sRGB numbers, and not light
+    in_numbers: bool  # whether the mode mixes sRGB numbers
+
+
+def lay_adjustment(
+    row: InOut[Array[f32, 2]], adjustment: Adjustment, shares: Array[f32, 1], way: Way
+) -> None:
+    """Changes the pixels of `row`, light or numbers with alpha, by `adjustment`, each as far as
+    `shares` and the opacity let it. The alpha stays."""
+    for column in range(row.shape[0]):
+        share = way.opacity * f64(shares[column])
+        alpha = f64(row[column, 3])
+        if share == 0.0 or alpha == 0.0:
+            continue
+        old = (f64(row[column, 0]), f64(row[column, 1]), f64(row[column, 2]))
+        numbers = old if way.is_plain else (encoded(old[0]), encoded(old[1]), encoded(old[2]))
+        made = _cut(adjusted(adjustment, _cut(numbers)))
+        if way.is_plain or way.in_numbers:
+            mixed = laid_over_numbers(
+                (numbers[0], numbers[1], numbers[2], alpha), (made[0], made[1], made[2], 1.0),
+                way.mode, share, Composite.BACKDROP,
+            )
+            made = (mixed[0], mixed[1], mixed[2])
+            if not way.is_plain:
+                made = (linear(made[0]), linear(made[1]), linear(made[2]))
+        else:
+            mixed = laid_over(
+                (old[0], old[1], old[2], alpha),
+                (linear(made[0]), linear(made[1]), linear(made[2]), 1.0),
+                way.mode, share, Composite.BACKDROP,
+            )
+            made = (mixed[0], mixed[1], mixed[2])
+        row[column, 0] = f32(made[0])
+        row[column, 1] = f32(made[1])
+        row[column, 2] = f32(made[2])
+
+
+def adjusted(adjustment: Adjustment, rgb: _Color) -> _Color:
+    """What `adjustment` makes of the sRGB numbers `rgb`, 0 to 1. What it makes can lie outside."""
+    kind = adjustment.kind
+    if adjustment._table.shape[0] > 0:
+        return (
+            looked_up(adjustment._table, 0, rgb[0]), looked_up(adjustment._table, 1, rgb[1]),
+            looked_up(adjustment._table, 2, rgb[2]),
+        )
+    if kind == AdjustmentKind.INVERT:
+        return (1.0 - rgb[0], 1.0 - rgb[1], 1.0 - rgb[2])
+    if kind == AdjustmentKind.HUE_SATURATION:
+        return _turned(adjustment.settings, rgb)
+    if kind == AdjustmentKind.COLORIZE:
+        light = (max(rgb[0], rgb[1], rgb[2]) + min(rgb[0], rgb[1], rgb[2])) / 2.0
+        light = _lighter(light, adjustment.settings[2])
+        return hsl_to_rgb(adjustment.settings[0], adjustment.settings[1], light)
+    if kind == AdjustmentKind.CHANNEL_MIXER:
+        return (
+            _sum(adjustment.settings, 0, rgb), _sum(adjustment.settings, 4, rgb),
+            _sum(adjustment.settings, 8, rgb),
+        )
+    if kind == AdjustmentKind.BLACK_AND_WHITE:
+        return _greyed(adjustment.settings, rgb)
+    if kind == AdjustmentKind.SELECTIVE_COLOR:
+        return _inked(adjustment.settings, rgb)
+    if kind == AdjustmentKind.THRESHOLD:
+        # In whole steps of 8 bits, as Photoshop has it.
+        weight = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]
+        is_white = floor(255.0 * weight + 0.5) >= floor(255.0 * adjustment.settings[0] + 0.5)
+        return (1.0, 1.0, 1.0) if is_white else (0.0, 0.0, 0.0)
+    return (
+        _shifted(adjustment, rgb[0]), _shifted(adjustment, rgb[1]), _shifted(adjustment, rgb[2])
+    )
+
+
+def _shifted(adjustment: Adjustment, value: f64) -> f64:
+    """Posterize or Brightness/Contrast on one channel."""
+    if adjustment.kind == AdjustmentKind.POSTERIZE:
+        count = adjustment.settings[0]
+        # Each value takes as many of the 256 steps as the others; the little is for rounding.
+        step = floor(value * 255.0 * count / 256.0 + 1e-4)
+        return min(step, count - 1.0) / (count - 1.0)
+    brightness, contrast, middle = (
+        adjustment.settings[0], adjustment.settings[1], adjustment.settings[2]
+    )
+    if contrast > 0.0:
+        return (value + brightness - middle) / max(1.0 - contrast, 1e-6) + middle
+    return (value - middle) * (1.0 + contrast) + middle + brightness
+
+
+def _turned(settings: list[f64], rgb: _Color) -> _Color:
+    """Hue/Saturation. The bands add up one after another, and each sum is cut before the next goes
+    on it. Lightness goes first, that of the bands towards the largest or the smallest channel and
+    that of all towards white or black."""
+    hue, old, _ = rgb_to_hsl(rgb[0], rgb[1], rgb[2])
+    turn, stronger, lighter = settings[0], 0.0, 0.0
+    if old > 0.0:
+        for at in range(3, len(settings), 7):
+            weight = _weight_of(settings, at, hue)
+            if weight > 0.0:
+                turn += weight * settings[at + 4]
+                stronger = max(stronger + weight * _gain(settings[at + 5]), -1.0)
+                lighter = max(-1.0, min(lighter + weight * settings[at + 6], 1.0))
+    most, least = max(rgb[0], rgb[1], rgb[2]), min(rgb[0], rgb[1], rgb[2])
+    end = most if lighter > 0.0 else least
+    part = abs(lighter)
+    _, saturation, light = rgb_to_hsl(
+        _lighter(rgb[0] + part * (end - rgb[0]), settings[2]),
+        _lighter(rgb[1] + part * (end - rgb[1]), settings[2]),
+        _lighter(rgb[2] + part * (end - rgb[2]), settings[2]),
+    )
+    saturation = min(saturation * (1.0 + _gain(settings[1])) * (1.0 + stronger), 1.0)
+    return hsl_to_rgb(hue + turn, saturation, light)
+
+
+def _weight_of(settings: list[f64], at: int, hue: f64) -> f64:
+    """How much the band whose places start at `at` counts for `hue`, 0 to 1."""
+    start = settings[at]
+    place = (hue - start) % 360.0
+    full = (settings[at + 1] - start) % 360.0
+    fades = (settings[at + 2] - start) % 360.0
+    stop = (settings[at + 3] - start) % 360.0
+    if place < full:
+        return place / full
+    if place <= fades:
+        return 1.0
+    return (stop - place) / (stop - fades) if place < stop else 0.0
+
+
+def _gain(saturation: f64) -> f64:
+    """How much larger a saturation gets, as a share of what it is."""
+    return 1.0 / (1.0 - saturation + _GAP) - 1.0 if saturation > 0.0 else saturation
+
+
+def _lighter(value: f64, share: f64) -> f64:
+    """`value` moved so far to 1, or to 0 when `share` is below 0."""
+    return value + share * (1.0 - value) if share > 0.0 else value * (1.0 + share)
+
+
+def _sum(settings: list[f64], at: int, rgb: _Color) -> f64:
+    """One channel of Channel Mixer."""
+    made = settings[at] * rgb[0] + settings[at + 1] * rgb[1] + settings[at + 2] * rgb[2]
+    return made + settings[at + 3]
+
+
+def _greyed(settings: list[f64], rgb: _Color) -> _Color:
+    """Black & White. The six colours stand in the order of the hues, from red on."""
+    pure, mixed = _places(rgb)
+    most, least = max(rgb[0], rgb[1], rgb[2]), min(rgb[0], rgb[1], rgb[2])
+    middle = rgb[0] + rgb[1] + rgb[2] - most - least
+    grey = least + (most - middle) * settings[pure] + (middle - least) * settings[mixed]
+    return (grey, grey, grey)
+
+
+def _places(rgb: _Color) -> tuple[int, int]:
+    """Which of red, yellow, green, cyan, blue and magenta, counted from 0, the purest part of `rgb`
+    is, and which its mixed part."""
+    pure = 0 if rgb[0] >= rgb[1] and rgb[0] >= rgb[2] else 2 if rgb[1] >= rgb[2] else 4
+    mixed = 3 if rgb[0] <= rgb[1] and rgb[0] <= rgb[2] else 5 if rgb[1] <= rgb[2] else 1
+    return (pure, mixed)
+
+
+def _inked(settings: list[f64], rgb: _Color) -> _Color:
+    """Selective Color. Each of the nine parts counts by how much of `rgb` it is."""
+    pure, mixed = _places(rgb)
+    most, least = max(rgb[0], rgb[1], rgb[2]), min(rgb[0], rgb[1], rgb[2])
+    middle = rgb[0] + rgb[1] + rgb[2] - most - least
+    weights = [
+        (pure, most - middle), (mixed, middle - least), (6, max(2.0 * least - 1.0, 0.0)),
+        (7, 1.0 - abs(most - 0.5) - abs(least - 0.5)), (8, max(1.0 - 2.0 * most, 0.0)),
+    ]
+    made = [rgb[0], rgb[1], rgb[2]]
+    for part, weight in weights:
+        at = 1 + 4 * part
+        for channel in range(3):
+            ink = 1.0 - (rgb[0] if channel == 0 else rgb[1] if channel == 1 else rgb[2])
+            own, black = settings[at + channel], settings[at + 3]
+            change = -own - (1.0 + own) * black
+            if settings[0] == 0.0:
+                change *= ink
+            made[channel] += weight * max(ink - 1.0, min(change, ink))
+    return (made[0], made[1], made[2])
+
+
+def _cut(rgb: _Color) -> _Color:
+    """`rgb` cut to 0 to 1. What is no number becomes 0."""
+    return (
+        max(0.0, min(rgb[0], 1.0)), max(0.0, min(rgb[1], 1.0)), max(0.0, min(rgb[2], 1.0))
+    )

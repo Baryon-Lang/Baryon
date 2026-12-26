@@ -30,12 +30,18 @@ def main() -> Raises[None, OSError | ValueError]:
     save_layers("card.xcf", layers, photo.size)
 ```
 
+A layer can also hold an `Adjustment`, such as curves or another hue. It changes what lies below it
+without touching those pixels: `Layer.adjust(Adjustment.levels(0.1, 0.9))`.
+
 The maths of the modes, and where each comes from, is in the file `images_blend`.
 """
 
 from images import Image
 from images.paths import Path
 from images.selections import Selection
+from images_adjustments import Adjustment as Adjustment
+from images_adjustments import AdjustmentKind as AdjustmentKind
+from images_adjustments import HueBand as HueBand
 from images_blend import Blend as Blend
 from images_blend import Composite as Composite
 from images_blend import usual_composite
@@ -121,8 +127,8 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     # Errors
 
     `ValueError` when the size is not positive, an opacity is outside 0 to 1, a layer lies further
-    than 2147483647 pixels away, or a mask is not as large as its layer, or for a group as the
-    picture.
+    than 2147483647 pixels away, or a mask is not as large as its layer, or as the picture for a
+    group or an adjustment.
     """
     depth = deepest(layers)
     is_right = len(layers) > 0 and min(size[0], size[1]) > 0 and is_whole(layers)
@@ -231,7 +237,8 @@ def save_layers(
     a path with a place past 1e9 pixels, and for a side longer than 524288 pixels, 30000 in a PSD
     file and 300000 in a PSB file. Also for a layer that Photoshop has no room for: in the mode
     `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`, `HSL_COLOR`, `GRAIN_EXTRACT` or `GRAIN_MERGE`, or
-    composited by `LAYER` or `INTERSECTION`. `OSError` when the file cannot be written.
+    composited by `LAYER` or `INTERSECTION`, and for one with an `Adjustment` in an XCF file, which
+    has no place for it. `OSError` when the file cannot be written.
     """
     if is_listed(layers):
         _write(path, copied_in_groups(layers), size, channels, paths, icc_profile)

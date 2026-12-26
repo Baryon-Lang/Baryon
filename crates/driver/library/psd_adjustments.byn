@@ -1,0 +1,397 @@
+"""Internal file of the image library (roadmap 4.8.23.3): the adjustment layers in a `.psd` or `.psb`
+file. A program cannot import this file.
+
+Each kind has a block of its own among the parts of a layer, with a name of four letters. The layout
+is that of Adobe's published "Photoshop File Formats Specification", as in `psd_read`. Black & White
+came later and has a list of named numbers instead, whose names and order are those of files that
+Photoshop saved.
+"""
+
+from images_adjustments import Adjustment, AdjustmentKind, HueBand, Points, Range, exposed
+from psd_extras import is_on
+from psd_out import Out, begin, end, put, put_bytes, put_letters, put_wide_text
+from psd_parts import letters, number, signed
+from psd_read import COLORS, Part, Psd, PsdLayer, find
+
+GREY_POWER: Final = 1.735  # what an exposure takes in a grey picture for the 2.2 of colours
+_LEVELS: Final = 29  # how many times five numbers the block of Levels has
+
+_COLORS: Final = "Rd  YllwGrn Cyn Bl  Mgnt"  # the names of the six colours of Black & White
+
+
+def adjustment_in(file: Psd, given: PsdLayer) -> Raises[Adjustment | None, OSError]:
+    """The adjustment that the layer `given` makes, or `None` when it makes none, or one that is not
+    known here: a kind that is not in `AdjustmentKind`, a curve that was drawn by hand, a tint, or
+    any in a picture of floats, where Photoshop works with light."""
+    if file.depth == 32:
+        return None
+    is_grey = file.mode != COLORS
+    for key in ["nvrt", "thrs", "post", "levl", "curv", "expA", "brit", "hue2", "mixr", "blwh",
+                "selc"]:
+        i = find(given.parts, key)
+        if i >= 0:
+            if key == "brit" and not _is_legacy(file.data, given):
+                return None
+            try:
+                return _read(file.data, given.parts[i], key, is_grey)
+            except OSError as error:
+                raise error
+            except ValueError:
+                return None
+    return None
+
+
+def _is_legacy(data: Array[u8, 1], given: PsdLayer) -> bool:
+    """Whether Brightness/Contrast works as before Photoshop CS3, whose files have no more to say
+    about it."""
+    i = find(given.parts, "CgEd")
+    if i < 0:
+        return True
+    start = given.parts[i].start
+    return is_on(data, start, start + given.parts[i].length, "useLegacybool")
+
+
+def _read(
+    data: Array[u8, 1], part: Part, key: str, is_grey: bool
+) -> Raises[Adjustment | None, OSError | ValueError]:
+    """The adjustment in the block `part`, which is called `key`."""
+    at = part.start
+    if key == "nvrt":
+        return Adjustment.invert()
+    if key == "thrs":
+        return Adjustment.threshold(f64(number(data, at, 2)) / 255.0)
+    if key == "post":
+        return Adjustment.posterize(number(data, at, 2))
+    if key == "levl":
+        if is_grey:
+            all = _range(data, at + 12)
+            return Adjustment.levels(all[0], all[1], all[2], all[3], all[4])
+        all = _range(data, at + 2)
+        red, green, blue = _range(data, at + 12), _range(data, at + 22), _range(data, at + 32)
+        return Adjustment.levels(
+            all[0], all[1], all[2], all[3], all[4], red=red, green=green, blue=blue
+        )
+    if key == "curv":
+        return _read_curves(data, at, is_grey)
+    if key == "expA":
+        stops, offset = _float(data, at + 2), _float(data, at + 6)
+        gamma = _float(data, at + 10)
+        if is_grey:
+            return exposed(stops, offset, gamma, GREY_POWER)
+        return Adjustment.exposure(stops, offset, gamma)
+    if key == "brit":
+        return Adjustment.brightness_contrast(
+            f64(signed(data, at, 2)) / 255.0, _share(data, at + 2),
+            f64(number(data, at + 4, 2)) / 255.0,
+        )
+    if key == "hue2":
+        return _read_hues(data, at)
+    if key == "mixr":
+        first = _mix(data, at + 4)
+        if number(data, at + 2, 2) != 0:
+            return Adjustment.channel_mixer(first, first, first)
+        return Adjustment.channel_mixer(first, _mix(data, at + 14), _mix(data, at + 24))
+    if key == "blwh":
+        return _read_greys(data, at, at + part.length)
+    inks: list[tuple[f64, f64, f64, f64]] = []
+    for i in range(1, 10):
+        ink = at + 4 + 8 * i
+        inks.append((
+            _share(data, ink), _share(data, ink + 2), _share(data, ink + 4),
+            _share(data, ink + 6),
+        ))
+    return Adjustment.selective_color(inks, number(data, at + 2, 2) == 1)
+
+
+def _share(data: Array[u8, 1], at: int) -> Raises[f64, OSError]:
+    """The two bytes at `at`, hundredths, as a share."""
+    return f64(signed(data, at, 2)) / 100.0
+
+
+def _float(data: Array[u8, 1], at: int) -> Raises[f64, OSError]:
+    """The four bytes at `at` as a float."""
+    number(data, at, 4)
+    return f64(Array.frombuffer(data[at:at + 4].tobytes(), f32, byteorder=">")[0])
+
+
+def _range(data: Array[u8, 1], at: int) -> Raises[Range, OSError]:
+    """The five numbers of Levels at `at`: the inputs, the outputs, and the gamma in hundredths."""
+    return (
+        f64(number(data, at, 2)) / 255.0, f64(number(data, at + 2, 2)) / 255.0,
+        f64(number(data, at + 8, 2)) / 100.0, f64(number(data, at + 4, 2)) / 255.0,
+        f64(number(data, at + 6, 2)) / 255.0,
+    )
+
+
+def _mix(data: Array[u8, 1], at: int) -> Raises[tuple[f64, f64, f64, f64], OSError]:
+    """How one channel is mixed: from red, green, blue, a fourth that only CMYK has, and what is
+    added."""
+    return (
+        _share(data, at), _share(data, at + 2), _share(data, at + 4), _share(data, at + 8)
+    )
+
+
+def _read_curves(
+    data: Array[u8, 1], start: int, is_grey: bool
+) -> Raises[Adjustment | None, OSError | ValueError]:
+    """The curves at `start`. A bit for each channel says whether it has one, the lowest for all of
+    them, and each point has first what it becomes."""
+    if number(data, start, 1) != 0:
+        return None  # drawn by hand, as 256 numbers
+    kept, at = number(data, start + 3, 4), start + 7
+    curves: list[Points] = [[], [], [], []]
+    for channel in range(4):
+        if (kept >> channel) & 1 == 0:
+            continue
+        count = number(data, at, 2)
+        at += 2
+        for _ in range(count):
+            made, value = number(data, at, 2), number(data, at + 2, 2)
+            curves[channel].append((f64(value) / 255.0, f64(made) / 255.0))
+            at += 4
+    if is_grey:
+        return Adjustment.curves(curves[1] if len(curves[1]) > 0 else curves[0])
+    return Adjustment.curves(curves[0], red=curves[1], green=curves[2], blue=curves[3])
+
+
+def _read_hues(data: Array[u8, 1], at: int) -> Raises[Adjustment | None, OSError | ValueError]:
+    """Hue/Saturation at `at`: whether it colorizes, the settings for that, those for all colours,
+    and six bands, each with its four places first."""
+    if number(data, at + 2, 1) != 0:
+        return Adjustment.colorize(
+            f64(signed(data, at + 4, 2)), _share(data, at + 6), _share(data, at + 8)
+        )
+    bands: list[HueBand] = []
+    for i in range(6):
+        first = at + 16 + 14 * i
+        band = HueBand(
+            f64(signed(data, first, 2)), f64(signed(data, first + 2, 2)),
+            f64(signed(data, first + 4, 2)), f64(signed(data, first + 6, 2)),
+            f64(signed(data, first + 8, 2)), _share(data, first + 10), _share(data, first + 12),
+        )
+        bands.append(band)
+    return Adjustment.hue_saturation(
+        f64(signed(data, at + 10, 2)), _share(data, at + 12), _share(data, at + 14), bands=bands
+    )
+
+
+def _read_greys(
+    data: Array[u8, 1], start: int, stop: int
+) -> Raises[Adjustment | None, OSError | ValueError]:
+    """Black & White from `start` to `stop`, where each number stands after its name and "long"."""
+    if is_on(data, start, stop, "useTintbool"):
+        return None
+    shares = [0.0 for _ in range(6)]
+    for color in range(6):
+        name = _COLORS[4 * color : 4 * color + 4] + "long"
+        at = start
+        while at + 12 <= stop and letters(data, at, 8) != name:
+            at += 1
+        if at + 12 > stop:
+            return None
+        shares[color] = f64(signed(data, at + 8, 4)) / 100.0
+    return Adjustment.black_and_white(
+        shares[0], shares[1], shares[2], shares[3], shares[4], shares[5]
+    )
+
+
+def has_colors(adjustment: Adjustment) -> bool:
+    """Whether a grey picture has no room for `adjustment` in a file of Photoshop, because it makes
+    colours, or treats the channels differently."""
+    kind = adjustment.kind
+    if kind == AdjustmentKind.LEVELS:
+        for i in range(5, 20):
+            if adjustment.settings[i] != (1.0 if i % 5 == 1 or i % 5 == 2 or i % 5 == 4 else 0.0):
+                return True
+        return False
+    if kind == AdjustmentKind.CURVES:
+        return len(adjustment.settings) > 4 + 2 * int(adjustment.settings[0])
+    return kind not in [
+        AdjustmentKind.INVERT, AdjustmentKind.THRESHOLD, AdjustmentKind.POSTERIZE,
+        AdjustmentKind.EXPOSURE, AdjustmentKind.BRIGHTNESS_CONTRAST,
+    ]
+
+
+def put_adjustment(out: InOut[Out], adjustment: Adjustment) -> None:
+    """Writes the block of `adjustment`, with its settings as the whole numbers that the format
+    has."""
+    kind, given = adjustment.kind, adjustment.settings.copy()
+    if kind == AdjustmentKind.INVERT:
+        put_letters(out, "8BIMnvrt")
+        put(out, 0, 4)
+    elif kind == AdjustmentKind.THRESHOLD:
+        at = _start(out, "thrs")
+        put(out, _whole(given[0], 255.0), 2)
+        end(out, at, 4, 4)
+    elif kind == AdjustmentKind.POSTERIZE:
+        at = _start(out, "post")
+        put(out, int(given[0]), 2)
+        end(out, at, 4, 4)
+    elif kind == AdjustmentKind.LEVELS:
+        at = _start(out, "levl")
+        put(out, 2, 2)
+        for i in range(_LEVELS):
+            # The only channel of a grey picture has the settings, and not all channels.
+            first = 5 * i if out.colors == 3 else 0 if i == 1 else 5
+            is_set = first + 5 <= len(given)
+            put(out, _whole(given[first], 255.0) if is_set else 0, 2)
+            put(out, _whole(given[first + 1], 255.0) if is_set else 255, 2)
+            put(out, _whole(given[first + 3], 255.0) if is_set else 0, 2)
+            put(out, _whole(given[first + 4], 255.0) if is_set else 255, 2)
+            put(out, _whole(given[first + 2], 100.0) if is_set else 100, 2)
+        end(out, at, 4, 4)
+    elif kind == AdjustmentKind.CURVES:
+        at = _start(out, "curv")
+        _put_curves(out, given)
+        end(out, at, 4, 4)
+    elif kind == AdjustmentKind.EXPOSURE:
+        at = _start(out, "expA")
+        put(out, 1, 2)
+        for value in given:
+            bytes = Array.frombuffer(Array([f32(value)]).tobytes(), u8)
+            for i in range(4):
+                put(out, int(bytes[3 - i]), 1)
+        end(out, at, 4, 4)
+    elif kind == AdjustmentKind.BRIGHTNESS_CONTRAST:
+        at = _start(out, "brit")
+        put(out, _whole(given[0], 255.0), 2)
+        put(out, _whole(given[1], 100.0), 2)
+        put(out, _whole(given[2], 255.0), 2)
+        end(out, at, 4, 4)
+    elif kind == AdjustmentKind.HUE_SATURATION or kind == AdjustmentKind.COLORIZE:
+        at = _start(out, "hue2")
+        _put_hues(out, given, kind == AdjustmentKind.COLORIZE)
+        end(out, at, 4, 4)
+    elif kind == AdjustmentKind.CHANNEL_MIXER:
+        at = _start(out, "mixr")
+        put(out, 1, 2)
+        is_one = given[0:4] == given[4:8] and given[0:4] == given[8:12]
+        put(out, int(is_one), 2)
+        for i in range(1 if is_one else 3):
+            for j in range(3):
+                put(out, _whole(given[4 * i + j], 100.0), 2)
+            put(out, 0, 2)
+            put(out, _whole(given[4 * i + 3], 100.0), 2)
+        put(out, 0, 30 if is_one else 10)
+        end(out, at, 4, 4)
+    elif kind == AdjustmentKind.BLACK_AND_WHITE:
+        at = _start(out, "blwh")
+        _put_greys(out, given)
+        end(out, at, 4, 4)
+    else:
+        at = _start(out, "selc")
+        put(out, 1, 2)
+        put(out, int(given[0]), 2)
+        put(out, 0, 8)
+        for i in range(1, 37):
+            put(out, _whole(given[i], 100.0), 2)
+        end(out, at, 4, 4)
+
+
+def _start(out: InOut[Out], key: str) -> int:
+    """Starts a block, and gives where its length goes."""
+    put_letters(out, "8BIM" + key)
+    return begin(out, 4)
+
+
+def _whole(value: f64, steps: f64) -> int:
+    """`value` as a whole number of `steps`."""
+    return int(round(value * steps))
+
+
+def _put_curves(out: InOut[Out], given: list[f64]) -> None:
+    """Writes the curves, and once more as files since Photoshop 4 have them, where a number says
+    which channel each is for."""
+    starts: list[int] = []
+    at, kept, count = 0, 0, 0
+    for i in range(4):
+        starts.append(at)
+        if int(given[at]) > 0:
+            kept |= 1 << i
+            count += 1
+        at += 1 + 2 * int(given[at])
+    if out.colors == 1:
+        kept *= 2  # the only channel, and not all of them
+    put(out, 0, 1)
+    put(out, 1, 2)
+    put(out, kept, 4)
+    for is_new in [False, True]:
+        if is_new:
+            put_letters(out, "Crv ")
+            put(out, 4, 2)
+            put(out, count, 4)
+        for i in range(4):
+            first = starts[i]
+            if int(given[first]) == 0:
+                continue
+            if is_new:
+                put(out, i + (1 if out.colors == 1 else 0), 2)
+            put(out, int(given[first]), 2)
+            for j in range(int(given[first])):
+                put(out, _whole(given[first + 2 + 2 * j], 255.0), 2)
+                put(out, _whole(given[first + 1 + 2 * j], 255.0), 2)
+
+
+def _put_hues(out: InOut[Out], given: list[f64], colorizes: bool) -> None:
+    """Writes Hue/Saturation. The bands that `given` lacks are those of Photoshop, each around one of
+    six hues, and change nothing."""
+    put(out, 2, 2)
+    put(out, int(colorizes), 1)
+    put(out, 0, 1)
+    unused = [0.0, 0.25, 0.0]
+    _put_change(out, given if colorizes else unused, 0)
+    _put_change(out, [0.0, 0.0, 0.0] if colorizes else given, 0)
+    for i in range(6):
+        first = 3 + 7 * i
+        if first < len(given):
+            for j in range(4):
+                put(out, _whole(given[first + j], 1.0) % 360, 2)
+            _put_change(out, given, first + 4)
+        else:
+            for place in [315, 345, 375, 405]:
+                put(out, (place + 60 * i) % 360, 2)
+            put(out, 0, 6)
+
+
+def _put_change(out: InOut[Out], given: list[f64], at: int) -> None:
+    """Writes a hue, -180 to 180, a saturation and a lightness."""
+    hue = _whole(given[at], 1.0)
+    if abs(hue) > 180:
+        hue = (hue + 180) % 360 - 180
+    put(out, hue, 2)
+    put(out, _whole(given[at + 1], 100.0), 2)
+    put(out, _whole(given[at + 2], 100.0), 2)
+
+
+def _put_greys(out: InOut[Out], given: list[f64]) -> None:
+    """Writes Black & White, without a tint."""
+    put(out, 16, 4)
+    put_wide_text(out, "\0")
+    put(out, 0, 4)
+    put_letters(out, "null")
+    put(out, 10, 4)
+    for color in range(6):
+        put(out, 0, 4)
+        put_letters(out, _COLORS[4 * color : 4 * color + 4] + "long")
+        put(out, _whole(given[color], 100.0), 4)
+    put(out, 7, 4)
+    put_letters(out, "useTintbool")
+    put(out, 0, 1)
+    put(out, 9, 4)
+    put_letters(out, "tintColorObjc")
+    put_wide_text(out, "\0")
+    put(out, 0, 4)
+    put_letters(out, "RGBC")
+    put(out, 3, 4)
+    # 225, 211 and 179 as floats of eight bytes, the colour that Photoshop starts with.
+    for name, start in [("Rd  ", 0x406C2000), ("Grn ", 0x406A6000), ("Bl  ", 0x40666000)]:
+        put(out, 0, 4)
+        put_letters(out, name + "doub")
+        put(out, start, 4)
+        put(out, 0, 4)
+    put(out, 15, 4)
+    put_letters(out, "bwPresetKindlong")
+    put(out, 4, 4)
+    put(out, 27, 4)
+    put_letters(out, "blackAndWhitePresetFileNameTEXT")
+    put_wide_text(out, "\0")

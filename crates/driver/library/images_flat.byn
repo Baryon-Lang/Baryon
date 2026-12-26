@@ -7,8 +7,8 @@ file.
 there, or covers all that lies below. Here a pixel stays in its own bytes until a layer mixes with
 it, only then becomes light, and one row after another goes through all the layers, so that no copy
 of a layer is made. In a large part a table answers what a blend mode makes of the bytes of a
-channel below and above. Groups, layers with more bits and those of a Photoshop file go through
-`images_flat_light`.
+channel below and above. Groups, adjustments, layers with more bits and those of a Photoshop file go
+through `images_flat_light`.
 """
 
 from images.selections import Selection
@@ -23,11 +23,11 @@ _MANY: Final = 100_000
 
 
 def is_flat(layer: Layer) -> bool:
-    """Whether `flatten` can lay `layer`: a picture with red, green and blue, or a group in the list
-    of an `Editor`, without an older mode."""
+    """Whether `flatten` can lay `layer`: a picture with red, green and blue, an adjustment, or a
+    group in the list of an `Editor`, without an older mode."""
     if layer.is_older:
         return False
-    if layer.is_group:
+    if not layer.has_pixels():
         return len(layer.layers) == 0
     return layer.image.mode.startswith("RGB")
 
@@ -57,7 +57,7 @@ def flatten(
     tasks = tasks_of(layers, first, last)
     is_light = layers[last].in_numbers
     for k in range(first, last + 1):
-        is_light = is_light or layers[k].is_group or ";" in layers[k].image.mode
+        is_light = is_light or not layers[k].has_pixels() or ";" in layers[k].image.mode
     if is_light:
         _flatten_light(picture, layers, box, tasks, tables)
         return
@@ -112,8 +112,8 @@ def _flatten_light(
     picture: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int],
     tasks: list[Task], tables: Tables,
 ) -> None:
-    """What `flatten` does when `tasks` hold a group or a layer with more than 8 bits, or the layers
-    mix numbers."""
+    """What `flatten` does when `tasks` hold a group, an adjustment or a layer with more than 8
+    bits, or the layers mix numbers."""
     left, top, right, bottom = box
     channels = picture.shape[2]
     in_numbers = len(tasks) > 0 and layers[tasks[-1].layer].in_numbers

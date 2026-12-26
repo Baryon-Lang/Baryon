@@ -137,6 +137,50 @@ layer_mask_data: RGBA 0 False True
   left out: the shape, which is kept as pixels, of layer "4"
   left out: the soft edge of the mask, which changes how it looks, of layer "4"
   left out: the soft edge of the outline, which changes how it looks, of layer "4"
+adjustment_clipping: RGBA 0 True True
+  Curves 3: group at 0,0 PASS_THROUGH 1.00 masked
+    Curves 4: CURVES at 0,0 NORMAL 1.00 masked
+    Curves 3: CURVES at 0,0 NORMAL 1.00
+  Gradient Fill 2: group at 0,0 NORMAL 1.00
+    Curves 2: CURVES at 0,0 NORMAL 1.00 masked
+    Curves 1 copy: CURVES at 0,0 NORMAL 1.00 masked
+    Curves 1: CURVES at 0,0 NORMAL 1.00 masked
+    Gradient Fill 2: 96x96 at 52,52 NORMAL 1.00 masked
+  Gradient Fill 1: 200x200 at 0,0 NORMAL 1.00 masked
+  left out: the metadata, such as Exif
+  left out: the guides
+  left out: the fill, which is kept as pixels, of layer "Gradient Fill 1"
+  left out: the fill, which is kept as pixels, of layer "Gradient Fill 2"
+passthrough_clipping_mask_adjustment: RGBA 0 True True
+  Group 1 copy: group at 0,0 PASS_THROUGH 1.00
+    clipped: group at 0,0 PASS_THROUGH 1.00 masked
+      Layer 2: 1x1 at 0,0 NORMAL 1.00
+    Group 1 copy: group at 0,0 PASS_THROUGH 1.00 masked
+      Exposure 1: EXPOSURE at 0,0 NORMAL 1.00 masked hidden
+  Group 1: group at 0,0 PASS_THROUGH 1.00 masked
+    Exposure 1: EXPOSURE at 0,0 NORMAL 1.00 masked
+  Layer 1: 32x32 at 0,0 NORMAL 1.00
+  Color Fill 1: 32x32 at 0,0 NORMAL 1.00 masked
+  path Work Path 1
+  left out: the adjustment layer "Exposure 1", which does nothing under clipped layers, and is hidden
+  left out: the metadata, such as Exif
+  left out: the guides
+  left out: the colour profile: colours are read as sRGB
+  left out: the fill, which is kept as pixels, of layer "Color Fill 1"
+selectivecolor_rgb: RGBA 0 True True
+  limits: SELECTIVE_COLOR at 0,0 NORMAL 1.00 masked
+  absolute: SELECTIVE_COLOR at 0,0 NORMAL 1.00 masked
+  relative: SELECTIVE_COLOR at 0,0 NORMAL 1.00 masked
+  Background: 8x8 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the locks of layer "Background"
+channelmixer_rgb: RGBA 0 True True
+  limits: CHANNEL_MIXER at 0,0 NORMAL 1.00 masked
+  mono: CHANNEL_MIXER at 0,0 NORMAL 1.00 masked
+  color: CHANNEL_MIXER at 0,0 NORMAL 1.00 masked
+  Background: 8x8 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the locks of layer "Background"
 layers.psd: RGBA True
   Clipped: 30x20 at 10,25 LCH_COLOR 0.50
   Mask turned off: 30x20 at 45,50 LCH_HUE 1.00

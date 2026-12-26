@@ -148,6 +148,11 @@ each may carry new features as well as fixes.
   `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
   `merge_layers` mixes them as Photoshop does
   ([reference](docs/reference/image-layers.md#photoshop-files), roadmap 4.8.23.1).
+- **Adjustment layers**: `Layer.adjust(Adjustment.levels(0.1, 0.9))` changes the colours of the
+  layers below it and none of their pixels, and so do curves, exposure, hue and saturation, black
+  and white and seven more. `.psd` files keep them, `Editor.add_adjustment` and `change_adjustment`
+  edit them, and they give the colours of Photoshop
+  ([reference](docs/reference/image-layers.md#adjustment-layers), roadmap 4.8.23.3).
 
 ### Fixed
 

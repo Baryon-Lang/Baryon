@@ -10,6 +10,7 @@ from images import Image
 from images.layers import Layer
 from images.selections import Selection
 from images_editing_colors import Colors
+from images_editing_masks import copied_adjustment
 from images_editing_steps import look_of, picture_of, show_as
 from images_groups import pictures_in, start_of
 from images_tables import from_byte, from_float, from_word
@@ -68,14 +69,15 @@ def _small_part(layer: Layer, size: tuple[int, int]) -> Raises[Layer, ValueError
         mask = Selection.from_array(_small_shares(layer, size))
     made = Layer(_small_image(layer, size), mask=mask, composite=layer.composite)
     made.is_group = layer.is_group
+    made.adjustment = copied_adjustment(layer)
     made.depth = layer.depth
     show_as(made, look_of(layer))
     return made
 
 
 def _small_image(layer: Layer, size: tuple[int, int]) -> Raises[Image, ValueError]:
-    """The pixels of `layer` at `size`, in the mode `"RGBA"`, or clear ones for a group."""
-    if layer.is_group:
+    """The pixels of `layer` at `size`, in the mode `"RGBA"`, or clear ones when it has none."""
+    if not layer.has_pixels():
         return Image.new("RGBA", size, "#00000000")
     if layer.image._depth == 8:
         return Image._of(_small_samples(layer.image._bytes, size, from_byte, 255.0))
