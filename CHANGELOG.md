@@ -373,6 +373,12 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Median, percentile and rank filters of images no longer search each window**, with the same
+  values: `ndimage.median_filter(image, 15)` of a 1024 by 1024 image takes 0.10 s on one core where
+  it took 3.0 and SciPy takes 2.4, and a 3 by 3 one 0.014 s where it took 0.11 and SciPy takes 0.12.
+  `ccdproc.ccdmask` of a 2048 by 2048 frame takes 0.35 s on four cores where it took 8.3, and
+  `cosmicray_median` with a box of 11 takes 0.19 s where it took 2.0
+  ([Cost](docs/reference/ndimage.md#cost), roadmap 3.22.14).
 - **Kernels are sampled faster, on every core**, with the same bits:
   `Gaussian2DKernel(20.0, mode="oversample")` takes 10 ms on one core and 2.6 on four where it took
   37, a tilted one 17 and 5 where it took 125, and `discretize_model` and `Model2DKernel` of many

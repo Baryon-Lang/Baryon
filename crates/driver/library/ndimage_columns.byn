@@ -1,0 +1,54 @@
+"""Many short lists of numbers sorted side by side (roadmap 3.22.14), for the filters of
+`ndimage_order.byn` whose windows hold few points. Internal to the standard library.
+
+Finding one rank of a list by selection takes a branch for each number, which a processor guesses
+wrong half the time. A sorting network compares the same pairs of places whatever the numbers are,
+so a table's columns go through it together, several at a time. The network
+is K. E. Batcher's odd-even merge sort, "Sorting networks and their applications" (1968), without
+the pairs that the ranks sought do not depend on, and is written from the paper.
+"""
+
+LANES: Final = 32  # the columns sorted together
+
+
+def sorting_pairs(count: int, low: int, high: int) -> Array[int, 2]:
+    """The pairs of places, one a row, that sort `count` numbers when the smaller of each pair is
+    put in the first place, one pair after the other: as far as the places from `low` to `high`,
+    both included, get their numbers. About `count * log2(count) ** 2 / 4` pairs at most."""
+    pairs: list[tuple[int, int]] = []
+    apart = 1
+    while apart < count:
+        step = apart
+        while step >= 1:
+            for start in range(step % apart, count - step, 2 * step):
+                for i in range(start, min(start + step, count - step)):
+                    if i // (2 * apart) == (i + step) // (2 * apart):
+                        pairs.append((i, i + step))
+            step //= 2
+        apart *= 2
+    # From the last pair back, a pair matters when a place that is still read is one of its two.
+    needed = [low <= place and place <= high for place in range(count)]
+    kept: list[tuple[int, int]] = []
+    for k in range(len(pairs) - 1, -1, -1):
+        first, second = pairs[k]
+        if needed[first] or needed[second]:
+            needed[first] = True
+            needed[second] = True
+            kept.append((first, second))
+    out: Array[int, 2] = Array.zeros((len(kept), 2), int)
+    for k in range(len(kept)):
+        out[len(kept) - 1 - k, 0], out[len(kept) - 1 - k, 1] = kept[k]
+    return out
+
+
+def sort_columns(room: InOut[Array[f64, 2]], pairs: Array[int, 2], used: int) -> None:
+    """Sorts each of the first `used` columns of `room`, which holds no NaN, by `pairs`."""
+    for k in range(pairs.shape[0]):
+        first = pairs[k, 0]
+        second = pairs[k, 1]
+        for c in range(used):
+            x = room[first, c]
+            y = room[second, c]
+            # `min` and `max` run for several columns at a time, where a choice by `if` does not.
+            room[first, c] = min(x, y)
+            room[second, c] = max(x, y)
