@@ -93,6 +93,14 @@ from astrobaryon_models_series_2d import Legendre2D as Legendre2D
 from astrobaryon_models_shifts import Multiply as Multiply
 from astrobaryon_models_shifts import Scale as Scale
 from astrobaryon_models_shifts import Shift as Shift
+from astrobaryon_models_sky_rotations import EulerAngleRotation as EulerAngleRotation
+from astrobaryon_models_sky_rotations import InverseSIP as InverseSIP
+from astrobaryon_models_sky_rotations import RotateCelestial2Native as RotateCelestial2Native
+from astrobaryon_models_sky_rotations import RotateNative2Celestial as RotateNative2Celestial
+from astrobaryon_models_sky_rotations import RotationSequence3D as RotationSequence3D
+from astrobaryon_models_sky_rotations import SIP as SIP
+from astrobaryon_models_sky_rotations import SphericalRotationSequence as SphericalRotationSequence
+from astrobaryon_models_sky_rotations import projcodes as projcodes
 from astrobaryon_models_spline import Spline1D as Spline1D
 from astrobaryon_models_tabular import Tabular1D as Tabular1D
 from astrobaryon_models_tabular import Tabular2D as Tabular2D
