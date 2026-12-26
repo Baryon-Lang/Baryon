@@ -3609,7 +3609,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## psd-tools
 
 The tests carry files that Photoshop saved, from the tests of
-[psd-tools](https://github.com/psd-tools/psd-tools): thirty-one unchanged, three
+[psd-tools](https://github.com/psd-tools/psd-tools): thirty-five unchanged, three
 without the pixels of their layer, and one put together from parts of others.
 None of its code is used. It is under the MIT License:
 

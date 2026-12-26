@@ -21,6 +21,7 @@ from images_effect_sheets import has_effects
 from images_flat_adjusted import adjust_row, is_by_byte, runs_of
 from images_flat_light import light_row, lights_for
 from images_groups import Task, tasks_of
+from images_knockout import Knockout
 from images_layered import Layer, composite_of, opacity_of
 from images_tables import Tables, byte_tables, load_byte, store_byte, to_byte
 
@@ -35,8 +36,8 @@ _STEP: Final = 8
 
 def is_flat(layer: Layer) -> bool:
     """Whether `flatten` can lay `layer`: a picture with red, green and blue, an adjustment, or a
-    group in the list of an `Editor`, without effects or an older mode."""
-    if layer.is_older or has_effects(layer.effects):
+    group in the list of an `Editor`, without effects, a knockout or an older mode."""
+    if layer.is_older or layer.knockout != Knockout.NONE or has_effects(layer.effects):
         return False
     if not layer.has_pixels():
         return len(layer.layers) == 0

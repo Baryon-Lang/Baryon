@@ -20,6 +20,7 @@ from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite
 from images_effects import Effect, moved
+from images_knockout import Knockout
 from images_layered import Layer, layered
 from images_limit import MOST_PIXELS
 from images_modes import mode_name
@@ -32,6 +33,7 @@ from psd_extras import (
     has_outer,
     is_fill,
     is_overlay,
+    knockout_of,
     left_out_of,
     paths_in,
 )
@@ -145,6 +147,8 @@ def _stack(file: Psd, left_out: InOut[list[str]]) -> Raises[list[Layer], OSError
             bases.pop()
             made = Layer.group(waiting.pop(), pass_through=given.mode == "pass")
         _set_look(file, given, made)
+        if made.adjustment is None and not given.is_clipped:
+            made.knockout = knockout_of(file, given, len(waiting) == 1)
         if made.is_group and has_outer(made.effects) and _is_cut(made.layers, file):
             what = "the effects of what lies beside the picture, which change how it looks,"
             left_out.append(f"{what} of layer \"{made.name}\"")
@@ -191,9 +195,10 @@ def _clip(
 ) -> Raises[Layer, OSError]:
     """A group of `base` alone, for the layers that are clipped to it. It has the look of `base`,
     which shows in full inside it. `given` is `base` in the file."""
-    if base.pass_through and len(base.effects) == 0:
+    is_knocking = base.knockout != Knockout.NONE  # which puts a group together before it mixes too
+    if base.pass_through and len(base.effects) == 0 and not is_knocking:
         return _open(file, base, left_out)
-    base.pass_through = False  # with effects it is put together before it mixes
+    base.pass_through = False  # as with effects
     if base.adjustment is not None:
         # What is clipped to it shows where the adjustment does, and mixes with what lies below.
         around = Layer.group([], opacity=base.opacity, name=base.name, visible=base.visible,
@@ -222,13 +227,14 @@ def _clip(
             outer.append(effect.copy())
     # A layer in Normal that shows in full hides what the others would mix with otherwise.
     if given.is_apart and (base.mode != Blend.NORMAL or given.fill < 255 or given.is_whole):
-        if not base.is_group and len(outer) == 0:
+        if not base.is_group and len(outer) == 0 and not is_knocking:
             return _clip_apart(file, given, base)
         left_out.append(
             f"the mixing of what is clipped, which changes how it looks, of layer \"{given.name}\""
         )
     made = Layer.group([], base.mode, base.opacity, name=base.name, visible=base.visible)
     made.in_numbers = base.in_numbers
+    made.knockout = base.knockout
     made.fill = base.fill
     made.alpha_fills = base.alpha_fills
     made.effects = outer if base.is_group else moved(outer, base.at)
@@ -236,6 +242,7 @@ def _clip(
     base.mode = Blend.NORMAL
     base.opacity = 1.0
     base.fill = 1.0
+    base.knockout = Knockout.NONE
     base.alpha_fills = False
     base.visible = True
     made.layers.append(base)

@@ -13,6 +13,7 @@ from images.selections import Selection
 from images_blend import Blend, Composite
 from images_adjustments import Adjustment
 from images_effects import is_colored, moved
+from images_knockout import Knockout
 from images_layered import Layer, check, layered_in_numbers, shares_of
 from images_modes import mode_name
 from images_psd import modes
@@ -20,6 +21,7 @@ from images_solid import solid_mode
 from psd_adjustments import has_colors, put_adjustment
 from psd_effects_out import put_effects
 from psd_extras import ONE, is_overlay
+from psd_knockouts_out import grounded, put_knockout
 from psd_out import (
     Out,
     begin,
@@ -73,6 +75,11 @@ def photoshop_file(
         hint = "" if is_large else ": a .psb file has room for ten times as many"
         raise ValueError(f"a Photoshop file has sides of up to {longest} pixels{hint}")
     check(layers, width, height)
+    match grounded(layers, width, height):
+        case None:
+            pass
+        case others:
+            return photoshop_file(others, width, height, is_large, channels, paths, profile)
     out = Out(Array.zeros(65536, u8), 0, 8, 1, is_large)
     _find_kind(layers, out)
     flat = layered_in_numbers(
@@ -295,6 +302,8 @@ def _is_clipping(group: Layer) -> bool:
         return False
     if group.layers[0].mode != Blend.NORMAL and not group.pass_through:
         return False
+    if any(layer.knockout != Knockout.NONE for layer in group.layers):
+        return False
     if group.layers[0].opacity * group.layers[0].fill != 1.0:
         return False
     if group.layers[0].pass_through or _is_clipping(group.layers[0]):
@@ -398,6 +407,7 @@ def _put_layer(
         put_letters(out, "8BIMiOpa")
         put(out, 4, 4)
         put(out, int(look.fill * 255.0 + 0.5) << 24, 4)
+    put_knockout(out, look)
     if look.alpha_fills:
         put_letters(out, "8BIMtsly")
         put(out, 4, 4)

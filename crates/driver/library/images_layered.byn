@@ -19,6 +19,8 @@ picture is kept as numbers too, which saves turning each pixel into light and ba
 A layer with an `adjustment` changes the colours below it instead of covering them, which
 `images_adjusted` works out. Where nothing lies below there is nothing to change.
 
+One with a `knockout` is laid on what `images_knockout` says, and the picture gives way to that.
+
 A layer or a group with `effects`, such as a shadow, is laid by `images_effected`. One that passes
 through is put together first when it has some, as they need its shape.
 """
@@ -39,6 +41,15 @@ from images_colors import encoded, linear
 from images_effect_sheets import has_effects, sheets_of
 from images_effected import Manner, lay_effected
 from images_effects import Effect, check_effect
+from images_knockout import (
+    Grounds,
+    Knockout,
+    give_back,
+    give_way,
+    lay_ground,
+    no_grounds,
+    shape_in,
+)
 from images_light import image_of, light_of, numbers_of
 from images_numbers import has_own_fill, laid_over_numbers
 from images_shapes import check_place
@@ -66,6 +77,7 @@ class Layer(Struct):
     opacity: f64  # 0 to 1
     fill: f64  # 0 to 1, as `opacity`, but one that `fills_color` takes it another way
     alpha_fills: bool  # whether these modes take what is half clear in it that way too
+    knockout: Knockout  # what it mixes with, instead of all that lies below
     at: tuple[int, int]  # where its left and upper edges lie in the picture; not used in a group
     mask: Selection | None  # where it shows, as large as the layer, or without `has_pixels` as the
     # picture
@@ -109,6 +121,7 @@ class Layer(Struct):
         self.text = None
         self.depth = 0
         self.in_numbers = False
+        self.knockout = Knockout.NONE
         self.adjustment = None
 
     def adjust(
@@ -215,7 +228,7 @@ def layered_in_numbers(
 
     `ValueError` when there is no such mode of images."""
     picture = Array.zeros((height, width, 4), f32)
-    _lay_all(picture, layers, True, is_plain)
+    _lay_all(picture, layers, True, is_plain, True, no_grounds())
     if is_plain:
         for row in prange(height):
             for column in range(width):
@@ -234,7 +247,7 @@ def _are_in_numbers(layers: list[Layer]) -> bool:
 
 
 def _nothing() -> Image:
-    """The image of a group, which has none."""
+    """The image of a group."""
     return Image.fromarray(Array.zeros((1, 1), u8))
 
 
@@ -272,8 +285,8 @@ def _check_effects(layer: Layer) -> Raises[None, ValueError]:
 
 
 def check_takes_effects(layer: Layer, is_older: bool) -> Raises[None, ValueError]:
-    """Raises `ValueError` when `layer` is one that cannot have effects, with a mode that mixes as in
-    GIMP 2.8 when it `is_older`."""
+    """Raises `ValueError` when `layer` is one that cannot have effects, with a mode that mixes as
+    in GIMP 2.8 when it `is_older`."""
     if layer.adjustment is not None:
         raise ValueError("an adjustment has no shape for effects")
     if is_older:
@@ -284,35 +297,83 @@ def check_takes_effects(layer: Layer, is_older: bool) -> Raises[None, ValueError
 
 
 def _lay_all(
-    picture: InOut[Array[f32, 3]], layers: list[Layer], is_clear: bool, is_plain: bool
+    picture: InOut[Array[f32, 3]], layers: list[Layer], is_clear: bool, is_plain: bool,
+    is_whole: bool, given: Grounds,
 ) -> None:
     """Puts `layers`, the lowest first, on `picture`, light with alpha, or sRGB numbers with alpha
-    when it `is_plain`. `is_clear` says that nothing has been laid on it yet."""
-    rows, columns, _ = picture.shape
+    when it `is_plain`. `is_clear` says that nothing has been laid on it yet, and `is_whole` that
+    these are all layers of the picture. Those that knock out are laid on the grounds `given`."""
     lowest = is_clear
+    grounds = given.copy()
     for layer in layers:
         if not layer.visible or (lowest and layer.adjustment is not None):
             continue
-        if layer.pass_through and not has_effects(layer.effects):
+        if layer.knockout != Knockout.NONE and layer.adjustment is None:
+            _knock_out(picture, layer, is_plain, grounds)
+        elif layer.pass_through and not has_effects(layer.effects):
+            inside = grounds.copy()
+            if _knocks_out(layer.layers, Knockout.GROUP) and not lowest:
+                inside.group = picture.copy()
             opacity = layer.opacity * layer.fill
             if opacity == 1.0 and layer.mask is None:
-                _lay_all(picture, layer.layers, lowest, is_plain)
+                _lay_all(picture, layer.layers, lowest, is_plain, False, inside)
             else:
                 before = picture.copy()
-                _lay_all(picture, layer.layers, lowest, is_plain)
-                _give_back(picture, before, shares_of(layer), opacity,
-                           layer.in_numbers and not is_plain)
-        elif layer.is_group:
-            own = Array.zeros((rows, columns, 4), f32)
-            _lay_all(own, layer.layers, True, is_plain)
-            _lay(picture, own, layer, lowest, is_plain)
+                _lay_all(picture, layer.layers, lowest, is_plain, False, inside)
+                give_back(picture, before, shares_of(layer), opacity,
+                          layer.in_numbers and not is_plain)
         elif layer.adjustment is not None:
             _adjust(picture, layer, is_plain)
-        elif is_plain:
-            _lay(picture, numbers_of(layer.image), layer, lowest, True)
         else:
-            _lay(picture, light_of(layer.image), layer, lowest, False)
+            _lay(picture, _shown(picture.shape, layer, is_plain), layer, lowest, is_plain)
+        if lowest and is_whole and _knocks_out(layers, Knockout.LOWEST):
+            grounds.lowest = picture.copy()
         lowest = False
+
+
+def _shown(shape: tuple[int, int, int], layer: Layer, is_plain: bool) -> Array[f32, 3]:
+    """What `layer` shows, as light, or sRGB numbers when it `is_plain`. That of a group is as large
+    as the picture, whose `shape` is given."""
+    if layer.is_group:
+        own = Array.zeros((shape[0], shape[1], 4), f32)
+        _lay_all(own, layer.layers, True, is_plain, False, no_grounds())
+        return own
+    return numbers_of(layer.image) if is_plain else light_of(layer.image)
+
+
+def _knocks_out(layers: list[Layer], way: Knockout) -> bool:
+    """Whether one of the `layers`, or of those in groups that pass through, does it that `way`."""
+    for layer in layers:
+        if layer.knockout == way:
+            return True
+        if layer.pass_through and _knocks_out(layer.layers, way):
+            return True
+    return False
+
+
+def _knock_out(
+    picture: InOut[Array[f32, 3]], layer: Layer, is_plain: bool, grounds: Grounds
+) -> None:
+    """Lays `layer`, one with a `knockout`, on its ground, and that on `picture` where the layer
+    is. A group is put together first. The effects of a layer lie on the picture around it."""
+    ground: Array[f32, 3] = Array.zeros((0, 0, 4), f32)
+    if layer.knockout == Knockout.GROUP:
+        ground = grounds.group.copy()
+    elif layer.knockout == Knockout.LOWEST:
+        ground = grounds.lowest.copy()
+    light = _shown(picture.shape, layer, is_plain)
+    is_faded = not (fills_color(layer) and layer.alpha_fills)  # whether its alpha says so too
+    at = (0, 0) if layer.is_group else layer.at
+    shape = shape_in(picture.shape, light, at, shares_of(layer), layer.opacity, is_faded)
+    is_turned = layer.in_numbers and not is_plain
+    before = picture.copy()
+    lay_ground(picture, ground)
+    if has_effects(layer.effects):
+        give_way(picture, before, ground, shape, is_turned)
+        _lay(picture, light, layer, False, is_plain)
+    else:
+        _lay(picture, light, layer, ground.shape[0] == 0, is_plain)
+        give_way(picture, before, ground, shape, is_turned)
 
 
 def _adjust(picture: InOut[Array[f32, 3]], layer: Layer, is_plain: bool) -> None:
@@ -438,30 +499,3 @@ def _as_numbers(
         mode, share, composite, fill, alpha_fills,
     )
     return (linear(made[0]), linear(made[1]), linear(made[2]), made[3])
-
-
-def _give_back(
-    picture: InOut[Array[f32, 3]], before: Array[f32, 3], shares: Array[f32, 2], opacity: f64,
-    is_turned: bool,
-) -> None:
-    """Keeps only `opacity`, and the part in `shares`, of the way from `before` to `picture`. Each
-    pixel counts by its alpha. When it `is_turned`, both are light and are mixed as sRGB numbers."""
-    rows, columns, _ = picture.shape
-    is_masked = shares.shape[0] > 0
-    for row in prange(rows):
-        for column in range(columns):
-            share = opacity * f64(shares[row, column]) if is_masked else opacity
-            old = (1.0 - share) * f64(before[row, column, 3])
-            new = share * f64(picture[row, column, 3])
-            alpha = old + new
-            for channel in range(3):
-                if alpha > 0.0:
-                    under = f64(before[row, column, channel])
-                    over = f64(picture[row, column, channel])
-                    if is_turned:
-                        mixed = (old * encoded(under) + new * encoded(over)) / alpha
-                        picture[row, column, channel] = f32(linear(mixed))
-                    else:
-                        mixed = old * under + new * over
-                        picture[row, column, channel] = f32(mixed / alpha)
-            picture[row, column, 3] = f32(alpha)

@@ -8,6 +8,7 @@ The layout is that of Adobe's published "Photoshop File Formats Specification", 
 from images import Image
 from images.paths import Curve, Node, Path
 from images_effects import Effect, EffectKind
+from images_knockout import Knockout
 from psd_effects import effects_in, is_faded
 from psd_parts import Plane, bad_psd, letters, number, signed, wide_text
 from psd_read import (
@@ -182,7 +183,8 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
         found.append("the blend mode Dissolve, read as Normal, which changes how it looks,")
     if layer.is_ranged:
         found.append("the range of colours it blends in, which changes how it looks,")
-    if layer.fill < 255 and layer.mode == "pass":
+    is_passing = layer.mode == "pass" and knockout_of(file, layer, True) == Knockout.NONE
+    if layer.fill < 255 and is_passing:
         found.append("the fill opacity, read as plain opacity, which changes how it looks,")
     for name, what in [
         ("TySh", "the text, which is kept as pixels,"),
@@ -215,9 +217,22 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
             if number(file.data, at, 2 if name == "lclr" else 4) != 0:
                 found.append(what.copy())
     i = find(layer.parts, "knko")
-    if i >= 0 and number(file.data, layer.parts[i].start, 1) != 0:
-        found.append("the knockout, which changes how it looks,")
+    if i >= 0 and number(file.data, layer.parts[i].start, 1) != 0 and layer.is_clipped:
+        found.append("the knockout of a clipped layer, which changes how it looks,")
     return found
+
+
+def knockout_of(file: Psd, layer: PsdLayer, is_alone: bool) -> Raises[Knockout, OSError]:
+    """What `layer` knocks out. A deep knockout goes down to Photoshop's Background, the lowest
+    layer when that has no alpha, and so does a shallow one that `is_alone`, in no group."""
+    i = find(layer.parts, "knko")
+    way = number(file.data, layer.parts[i].start, 1) if i >= 0 else 0
+    if way == 0:
+        return Knockout.NONE
+    if way == 1 and not is_alone:
+        return Knockout.GROUP
+    has_ground = file.layers[0].divider == 0 and -1 not in file.layers[0].ids
+    return Knockout.LOWEST if has_ground else Knockout.CLEAR
 
 
 def _left_out_of_effects(
