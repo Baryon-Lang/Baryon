@@ -373,6 +373,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Sigma clipping an image as a whole runs on every core**, with the same bits:
+  `sigma_clipped_stats` of 2048 by 2048 pixels takes 41 ms on four cores where it took 120 (AstroPy
+  588 on one), and Photutils' `detect_threshold` 60 ms where it took 195 (808)
+  ([Cost](docs/reference/astrobaryon-stats.md#cost), roadmap 4.2.9.15).
 - **Masks grow and shrink up to 70 times as fast**, with the same pixels: `ndimage.binary_dilation`
   of a 2048 by 2048 mask by a disk of radius 15 takes 28 ms on one core where it took 1,050 (SciPy
   440), and `SegmentationImage.make_source_mask(footprint=circular_footprint(5))` 24 ms where it
