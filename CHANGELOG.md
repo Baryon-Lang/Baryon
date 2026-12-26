@@ -453,6 +453,10 @@ each may carry new features as well as fixes.
 - Models of `astrobaryon.modeling` at many points, as an image or a long spectrum, use every core: a
   1000 by 1000 `Moffat2D` image takes 3.7 ms on four cores where 1.0.0 took 13. A black body from
   wavelengths takes a quarter less time on one core too.
+- **Sorting**: 16 million whole numbers sort in 0.54 s on one core where they took 1.14, and in 0.28
+  on four where they took 0.55. A list of 1,000 floats takes 8 microseconds, from 20. An array in
+  order already takes an eighth of the time. Every order stays the same
+  ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.68).
 - **Fits of many points use every core**: `TRFLSQFitter` fits a Gaussian to an image of a million
   pixels in 0.37 s on four cores and 0.69 on one, where it took 1.04 on either, and
   `LinearLSQFitter` a Chebyshev series through a million points in 0.035 s and 0.09, where it took
