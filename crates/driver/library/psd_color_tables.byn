@@ -12,10 +12,9 @@ not needed.
 from images_adjustments import Adjustment
 from images_profile_tags import tag, word, word16
 from psd_descriptors import (
-    child, descriptor, put_choice, put_key, put_switch, put_tree, text_of, value_of,
+    child, descriptor, put_choice, put_key, put_switch, put_tree, text_of,
 )
 from psd_out import Out, begin, end, fill, put, put_letters
-from psd_parts import number
 
 _HEAD: Final = 128  # the bytes of an ICC profile before its tags
 _LINK: Final = 0x6C696E6B  # "link", the class of a profile that goes from device to device
@@ -33,10 +32,10 @@ def color_table_in(
     held = child(nodes, 0, "profile")
     if held < 0 or text_of(nodes, 0, "lookupType") != "3DLUT":
         return None
-    at = int(value_of(nodes, 0, "profile"))
-    profile = data[at:at + number(data, at - 4, 4)].copy()
-    if len(profile) < _HEAD + 4:
-        return None
+    if nodes[held].size < _HEAD + 4:
+        return None  # too short, or in a damaged file no raw data at all
+    at = int(nodes[held].value)
+    profile = data[at:at + nodes[held].size].copy()
     if word(profile, 12) != _LINK or word(profile, 16) != _RGB or word(profile, 20) != _RGB:
         return None
     place, size = tag(profile, _FORWARD)
