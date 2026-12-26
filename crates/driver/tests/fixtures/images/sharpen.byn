@@ -1,18 +1,22 @@
-"""The quick filters for 8 bits of `images_sharpen`, `images_outlines` and `images_gauss` against
-those of `images_edges`, whose numbers are compared with GIMP's elsewhere: every sample has to be
-the same.
+"""The quick filters of `images_sharpen`, `images_outlines` and `images_gauss` for samples of 8
+bits, of 16 and for floats against those of `images_edges`, whose numbers are compared with GIMP's
+elsewhere: every sample has to be the same.
 """
 
 from images_blur import Border
 from images_edges import (
     Edge, edges, gaussian_difference, gradient, high_passed, laplace_lines, sharpened, sobel
 )
-from images_gauss import difference_of_blurs
+from images_gauss import difference_of_bytes, difference_of_floats, difference_of_words
 from images_outlines import (
-    edges_of_bytes, gradient_of_samples, laplace_of_samples, sobel_of_samples
+    edges_of_bytes, edges_of_words, gradient_of_samples, laplace_of_samples, sobel_of_samples
 )
-from images_sharpen import high_passed_bytes, sharpened_bytes
-from images_tables import byte_tables, store_byte, to_byte
+from images_sharpen import high_passed_bytes, high_passed_words, sharpened_bytes
+from images_tables import (
+    Tables, byte_for_number, byte_tables, float_for_number, load_byte, load_float, load_word,
+    no_tables, number_in_byte, number_in_float, number_in_word, store_byte, store_float,
+    store_word, to_byte, word_for_number, word_tables
+)
 
 
 def drawn(rows: int, columns: int, channels: int) -> Array[u8, 3]:
@@ -32,33 +36,46 @@ def drawn(rows: int, columns: int, channels: int) -> Array[u8, 3]:
 
 def lit(samples: Array[u8, 3]) -> Array[f64, 3]:
     """`samples` as red, green, blue and alpha, in light."""
+    return lit_by(samples, byte_tables(), load_byte, number_in_byte)
+
+
+def lit_by[T: Number](
+    samples: Array[T, 3], tables: Tables, load: Callable[[T, Tables], f64],
+    share: Callable[[T, Tables], f64],
+) -> Array[f64, 3]:
+    """The same for any type."""
     rows, columns, channels = samples.shape
-    light = byte_tables().light
     step = 1 if channels >= 3 else 0
     result = Array.ones((rows, columns, 4), f64)
     for row in range(rows):
         for column in range(columns):
             for k in range(3):
-                result[row, column, k] = light[int(samples[row, column, k * step])]
+                result[row, column, k] = load(samples[row, column, k * step], tables)
             if channels % 2 == 0:
-                result[row, column, 3] = f64(samples[row, column, channels - 1]) / 255.0
+                result[row, column, 3] = share(samples[row, column, channels - 1], tables)
     return result
 
 
 def apart(fast: Array[u8, 3], light: Array[f64, 3]) -> int:
     """How many samples of `fast` are not those of `light`."""
-    tables = byte_tables()
+    return apart_by(fast, light, byte_tables(), store_byte, byte_for_number)
+
+
+def apart_by[T: Number](
+    fast: Array[T, 3], light: Array[f64, 3], tables: Tables,
+    store: Callable[[f64, Tables], T], share: Callable[[f64, Tables], T],
+) -> int:
+    """The same for any type."""
     rows, columns, channels = fast.shape
-    colors = channels - 1 if channels % 2 == 0 else channels
     count = 0
     for row in range(rows):
         for column in range(columns):
-            for channel in range(colors):
-                right = store_byte(light[row, column, channel], tables)
+            for channel in range(channels):
+                if channels % 2 == 0 and channel == channels - 1:
+                    right = share(light[row, column, 3], tables)
+                else:
+                    right = store(light[row, column, channel], tables)
                 count += int(fast[row, column, channel] != right)
-            if colors < channels:
-                right = to_byte(255.0 * light[row, column, 3])
-                count += int(fast[row, column, colors] != right)
     return count
 
 
@@ -88,9 +105,38 @@ def of_rows(picture: Array[u8, 3]) -> Array[int, 1]:
     return counts
 
 
+def in_depth(numbers: Array[f64, 3]) -> Array[int, 1]:
+    """How many samples differ in High Pass and Edge of 16 bits, and in Difference of Gaussians of
+    16 bits and of floats, for a picture of these sRGB `numbers`."""
+    counts, many, none = Array.zeros(3, int), word_tables(), no_tables()
+    words, floats = (numbers * 65535.0).astype(u16), (numbers * 1.5 - 0.3).astype(f32)
+    if numbers.shape[2] % 2 == 0:
+        floats[:, :, numbers.shape[2] - 1] = numbers[:, :, numbers.shape[2] - 1].astype(f32)
+    light = lit_by(words, many, load_word, number_in_word)
+    fine = lit_by(floats, none, load_float, number_in_float)
+    for radius, amount in [(0.7, -1.3), (4.0, 1.0), (5.0, 0.0), (30.0, 9.0)]:
+        high = high_passed(light, radius, amount)
+        found = high_passed_words(words, radius, amount)
+        counts[0] += apart_by(found, high, many, store_word, word_for_number)
+        less = gaussian_difference(light, radius, 1.0)
+        found = difference_of_words(words, radius, 1.0)
+        counts[1] += apart_by(found, less, many, store_word, word_for_number)
+        less = gaussian_difference(fine, radius, 1.0)
+        far = difference_of_floats(floats, radius, 1.0)
+        counts[1] += apart_by(far, less, none, store_float, float_for_number)
+    for kind in [
+        Edge.SOBEL, Edge.PREWITT, Edge.GRADIENT, Edge.ROBERTS, Edge.DIFFERENTIAL, Edge.LAPLACE
+    ]:
+        for border, amount in [(Border.CLAMP, 2.0), (Border.WHITE, 0.05), (Border.LOOP, 700.0)]:
+            slopes = edges(light, kind, amount, border)
+            found = edges_of_words(words, kind, amount, border)
+            counts[2] += apart_by(found, slopes, many, store_word, word_for_number)
+    return counts
+
+
 def main() -> None:
     """Prints how many samples differ, over all pictures, for each filter."""
-    counts = Array.zeros(7, int)
+    counts, deep = Array.zeros(7, int), Array.zeros(3, int)
     samples_seen = 0
     kinds = [Edge.SOBEL, Edge.PREWITT, Edge.GRADIENT, Edge.ROBERTS, Edge.DIFFERENTIAL, Edge.LAPLACE]
     borders = [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]
@@ -106,16 +152,19 @@ def main() -> None:
                 high = high_passed(light, radius, amount)
                 counts[1] += apart(high_passed_bytes(picture, radius, amount), high)
                 less = gaussian_difference(light, radius, 2.0)
-                counts[2] += apart(difference_of_blurs(picture, radius, 2.0), less)
+                counts[2] += apart(difference_of_bytes(picture, radius, 2.0), less)
             for kind in kinds:
                 for border in borders:
                     for amount in [0.05, 1.5, 700.0]:
                         slopes = edges(light, kind, amount, border)
                         counts[3] += apart(edges_of_bytes(picture, kind, amount, border), slopes)
             counts[4:] += of_rows(picture)
+            deep += in_depth((picture.astype(f64) * 257.0 + rows) / 65600.0)
             # Few values, so that many pixels are as those around them or their mean.
             counts[4:] += of_rows(picture // u8(100) * u8(50))
     print(samples_seen, "samples in 16 pictures")
     names = ["unsharp mask", "high pass", "difference", "edge", "sobel", "laplace", "gradient"]
     for name, count in zip(names, counts):
         print(name, count)
+    for name, count in zip(["high pass", "difference", "edge"], deep):
+        print(name, "in 16 bits or floats", count)
