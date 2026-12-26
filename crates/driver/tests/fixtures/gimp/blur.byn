@@ -6,12 +6,11 @@ from images_areas import boxed
 from images_blur import (
     Block,
     Border,
-    balance,
-    convolved,
     gaussian_blurred,
     motion_blurred,
     pixelized,
 )
+from images_convolved import balance, convolved
 from images_tables import no_tables, same
 
 
@@ -45,14 +44,19 @@ def blur(case: int, soft: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError |
         return gaussian_blurred(soft, 0.8, 3.0, True)
     if case < 11:
         borders = [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]
-        return convolved(soft, weights(2.0), 2.0, 0.1, borders[case - 6], case != 7)
+        return convolved(
+            soft, weights(2.0), 2.0, 0.1, borders[case - 6], case != 7, no_tables(), same, same,
+            same, same,
+        )
     if case < 14:
         kernel = weights(2.0 if case == 11 else -3.0)
         if case == 13:
             kernel = Array.zeros((5, 5), f64)
             kernel[2, 1], kernel[2, 2] = -1.0, 1.0
         divisor, offset = balance(kernel)
-        return convolved(soft, kernel, divisor, offset, Border.CLAMP, True)
+        return convolved(
+            soft, kernel, divisor, offset, Border.CLAMP, True, no_tables(), same, same, same, same
+        )
     white = (1.0, 1.0, 1.0, 1.0)
     if case == 14:
         return pixelized(
