@@ -33,6 +33,7 @@ def made(image: Image) -> Raises[list[Image], ValueError]:
     return [
         edge(image),
         edge(image, Edge.PREWITT, 2.0, Border.LOOP),
+        edge(image, Edge.LAPLACE, 5000.0, Border.LOOP),
         high_pass(image),
         difference_of_gaussians(image),
         laplace(image),
