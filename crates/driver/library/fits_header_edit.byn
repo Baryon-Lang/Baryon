@@ -52,15 +52,44 @@ def edit_keywords(records: list[str]) -> list[str]:
     return keywords
 
 
+def _starts_hierarch(record: str) -> bool:
+    """Whether the first 8 characters of `record` are `HIERARCH`, in any case."""
+    return record[: min(8, len(record))].upper() == "HIERARCH"
+
+
+def _another(record: str, wanted: list[str], size: int) -> bool:
+    """Whether the first characters of `record` are enough to tell that its keyword is not
+    `wanted`, a keyword in upper case, so that a header of thousands of cards is searched without
+    copying one. A card that starts with a space, has a lower-case letter where the two part, or is
+    a HIERARCH card is not told apart here, and is read in full. `size` is the length of `wanted`,
+    whose letters lie apart so that none is counted out of a text."""
+    at = 0
+    for c in record:
+        if at == 8:
+            return False
+        inside = at < size
+        if not inside or c != wanted[at]:
+            # The keyword of the card holds `c`, or, at a space, has ended before it.
+            plain = (c >= "A" and c <= "Z") or (c >= "0" and c <= "9") or c == "_" or c == "-"
+            apart = plain or (inside and at > 0 and c == " ")
+            hierarch = record.startswith("H") and _starts_hierarch(record)
+            return apart and not hierarch
+        at += 1
+    return False
+
+
 def edit_find(records: list[str], keyword: str) -> int:
     """The logical index of the first card whose keyword is `keyword`, in any case, or -1."""
     wanted = card_lookup(keyword)
+    letters = [letter.copy() for letter in wanted]
     parts = CardParts("", False, False, "", "", "", "")
     card = -1
     for index in range(len(records)):
         if index > 0 and records[index].startswith("CONTINUE"):
             continue
         card += 1
+        if _another(records[index], letters, len(letters)):
+            continue
         # Every keyword but a HIERARCH card's is the start of these 8 characters, so most cards
         # are passed over without being read.
         start = card_padded(records[index])[:8].strip().upper()
