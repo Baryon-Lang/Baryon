@@ -76,7 +76,7 @@ def kernel_sum(total: f64, interpolate: bool, settings: Options) -> Raises[f64, 
     return total
 
 
-def _padded_index(index: int, size: int, boundary: str) -> int:
+def padded_index(index: int, size: int, boundary: str) -> int:
     """Where padded position `index`, counted from the start of the data, reads the data:
     `numpy.pad`'s "wrap" repeats it and "edge" repeats its end values; -1 for the fill value."""
     if index >= 0 and index < size:
@@ -129,7 +129,7 @@ def _pad_image(
     width = columns + 2 * before
     padded = Array.zeros((data.shape[0] + 2 * above, width))
     for i in prange(data.shape[0] + 2 * above):
-        row = _padded_index(i - above, data.shape[0], settings.boundary)
+        row = padded_index(i - above, data.shape[0], settings.boundary)
         if row < 0:
             for j in range(width):
                 padded[i, j] = settings.fill_value
@@ -137,8 +137,8 @@ def _pad_image(
         for j in range(before):
             padded[i, j] = settings.fill_value
             padded[i, before + columns + j] = settings.fill_value
-            left = _padded_index(j - before, columns, settings.boundary)
-            right = _padded_index(columns + j, columns, settings.boundary)
+            left = padded_index(j - before, columns, settings.boundary)
+            right = padded_index(columns + j, columns, settings.boundary)
             if left >= 0 and right >= 0:
                 padded[i, j] = _filled(data[row, left], settings)
                 padded[i, before + columns + j] = _filled(data[row, right], settings)
@@ -153,9 +153,9 @@ class Padded(Struct):
     which were missing."""
 
     values: Array[f64, 2]  # the image
-    missing: Array[bool, 2]  # whether each value was NaN; empty when no NaN is interpolated over
+    missing: Array[f64, 2]  # 1 where a value was NaN, or 0; empty when none is interpolated over
     starts: Array[int, 1]  # where each row's `places` begin, and one past the last row's
-    places: Array[int, 1]  # the columns of the NaNs, row by row
+    places: Array[int, 1]  # the columns of the NaNs, row by row, and one more
 
 
 def _noted(values: Owned[Array[f64, 2]], interpolate: bool) -> Padded:
@@ -165,29 +165,33 @@ def _noted(values: Owned[Array[f64, 2]], interpolate: bool) -> Padded:
     starts = Array.zeros(rows + 1, int)
     if not interpolate:
         return Padded(
-            values=values, missing=Array.zeros((0, 0), bool), starts=starts,
-            places=Array.zeros(0, int),
+            values=values, missing=Array.zeros((0, 0)), starts=starts, places=Array.zeros(0, int),
         )
     counts = Array.zeros(rows, int)
+    missing = Array.zeros((rows, columns))
     for i in prange(rows):
         found = 0
         for j in range(columns):
             found += int(isnan(values[i, j]))
         counts[i] = found
+        if found == 0:
+            continue
+        for j in range(columns):
+            gap = isnan(values[i, j])
+            missing[i, j] = 1.0 if gap else 0.0
+            values[i, j] = 0.0 if gap else values[i, j]
     for i in range(rows):
         starts[i + 1] = starts[i] + counts[i]
-    missing = Array.zeros((rows, columns), bool)
-    places = Array.zeros(starts[rows], int)
+    places = Array.zeros(starts[rows] + 1, int)
     for i in range(rows):
         if counts[i] == 0:
             continue
         at = starts[i]
         for j in range(columns):
-            if isnan(values[i, j]):
-                values[i, j] = 0.0
-                missing[i, j] = True
-                places[at] = j
-                at += 1
+            # Every column is stored, and the next one over it unless it is missing, so that the
+            # processor has no branch to guess.
+            places[at] = j
+            at += int(missing[i, j] != 0.0)
     return Padded(values=values, missing=missing, starts=starts, places=places)
 
 
@@ -262,18 +266,60 @@ def _known_weights(
                     continue  # summed already, for another NaN
                 bottom[c] = 0.0
                 for k in range(height * width):
-                    if not padded.missing[first + k // width, c + k % width]:
+                    if padded.missing[first + k // width, c + k % width] == 0.0:
                         bottom[c] += _weight(kernel, k)
         return bottom
+    # The rows above the first NaN, and those below the last, add the same to every place.
+    above = 0
+    while padded.starts[first + above + 1] == begin:
+        above += 1
+    below = height
+    while padded.starts[first + below - 1] == end:
+        below -= 1
+    same = 0.0
+    for k in range(above * width):
+        same += _weight(kernel, k)
     for c in range(count):
-        bottom[c] = 0.0
-    for k in range(height * width):
+        bottom[c] = same
+    points = height * width
+    fours = points - (points - above * width) % 4
+    for k in range(above * width, fours, 4):
+        wa = _weight(kernel, k)
+        wb = _weight(kernel, k + 1)
+        wc = _weight(kernel, k + 2)
+        wd = _weight(kernel, k + 3)
+        if k >= below * width:
+            for c in range(count):
+                bottom[c] = bottom[c] + wa + wb + wc + wd
+            continue
+        ja = k % width
+        jb = (k + 1) % width
+        jc = (k + 2) % width
+        jd = (k + 3) % width
+        _add_four_known(
+            bottom, padded.missing[first + k // width, ja:ja + count],
+            padded.missing[first + (k + 1) // width, jb:jb + count],
+            padded.missing[first + (k + 2) // width, jc:jc + count],
+            padded.missing[first + (k + 3) // width, jd:jd + count], wa, wb, wc, wd,
+        )
+    for k in range(fours, points):
         row = first + k // width
         column = k % width
         weight = _weight(kernel, k)
         for c in range(count):
-            bottom[c] += 0.0 if padded.missing[row, c + column] else weight
+            bottom[c] += 0.0 if padded.missing[row, c + column] != 0.0 else weight
     return bottom
+
+
+def _add_four_known(
+    bottom: InOut[Array[f64, 1]], a: Array[f64, 1], b: Array[f64, 1], c: Array[f64, 1],
+    d: Array[f64, 1], wa: f64, wb: f64, wc: f64, wd: f64,
+) -> None:
+    """Adds to each element of `bottom`, in that order, those of the four weights whose value at
+    its place is known, 0 in `a`, `b`, `c` or `d`: `_add_four` for the weights' own sums."""
+    for i in range(bottom.shape[0]):
+        total = bottom[i] + (0.0 if a[i] != 0.0 else wa) + (0.0 if b[i] != 0.0 else wb)
+        bottom[i] = total + (0.0 if c[i] != 0.0 else wc) + (0.0 if d[i] != 0.0 else wd)
 
 
 def _weight(kernel: Array[f64, 2], k: int) -> f64:
@@ -303,13 +349,14 @@ def _row_sums(
     middle = kernel.shape[1] // 2
     for c in range(count):
         if bottom[c] == 0.0:
-            top[c] = nan if padded.missing[row, c + middle] else padded.values[row, c + middle]
+            alone = padded.missing[row, c + middle] != 0.0
+            top[c] = nan if alone else padded.values[row, c + middle]
         else:
             top[c] = top[c] / bottom[c]
     return top
 
 
-def _warn_left_nan() -> None:
+def warn_left_nan() -> None:
     """`AstroPy`'s warning of NaN pixels with no other pixel under the kernel."""
     warnings.warn(
         "nan_treatment='interpolate', however, NaN values detected post convolution. A contiguous "
@@ -351,7 +398,7 @@ def convolve_line(
         # The last piece can reach past the padding, where nothing reads its sums.
         padded = Array.zeros((1, piece + 2 * half))
         for j in range(piece + 2 * half):
-            at = _padded_index(p * piece + j - half + edge, n, settings.boundary)
+            at = padded_index(p * piece + j - half + edge, n, settings.boundary)
             padded[0, j] = _filled(data[at], settings) if at >= 0 else settings.fill_value
         found = _row_sums(_noted(padded, interpolate), weights, 0, interpolate, whole)
         for c in range(piece):
@@ -365,8 +412,25 @@ def convolve_line(
         if settings.preserve_nan and isnan(data[i]):
             result[i] = nan
     if interpolate and not settings.preserve_nan and isnan(result.sum()):
-        _warn_left_nan()
+        warn_left_nan()
     return result
+
+
+def check_sizes(
+    data: Array[f64, 2], kernel: Array[f64, 2], settings: Options,
+) -> Raises[None, ValueError | KernelSizeError]:
+    """Raises `AstroPy`'s errors for a kernel of even size, an empty image and, with no boundary, a
+    kernel as large as the image."""
+    if kernel.shape[0] % 2 == 0 or kernel.shape[1] % 2 == 0:
+        raise KernelSizeError("Kernel size must be odd in all axes.")
+    if data.size == 0:
+        raise ValueError("cannot convolve empty array")
+    fits = kernel.shape[0] <= data.shape[0] and kernel.shape[1] <= data.shape[1]
+    if settings.boundary == "none" and not fits:
+        raise KernelSizeError(
+            f"for boundary=None all kernel axes must be smaller than array's - use boundary "
+            f"in ['fill', 'extend', 'wrap'] instead."
+        )
 
 
 def convolve_image(
@@ -379,19 +443,9 @@ def convolve_image(
     core. Cost: one multiply-add per pixel and kernel weight, two with NaNs interpolated over."""
     rows = data.shape[0]
     columns = data.shape[1]
-    height = kernel.shape[0]
-    width = kernel.shape[1]
-    if height % 2 == 0 or width % 2 == 0:
-        raise KernelSizeError("Kernel size must be odd in all axes.")
-    if rows * columns == 0:
-        raise ValueError("cannot convolve empty array")
-    half = (height // 2, width // 2)
+    check_sizes(data, kernel, settings)
+    half = (kernel.shape[0] // 2, kernel.shape[1] // 2)
     embedded = settings.boundary == "none"
-    if embedded and not (rows > 2 * half[0] and columns > 2 * half[1]):
-        raise KernelSizeError(
-            f"for boundary=None all kernel axes must be smaller than array's - use boundary "
-            f"in ['fill', 'extend', 'wrap'] instead."
-        )
     interpolate = _interpolates(isnan(data.sum()), settings)
     total = kernel_sum(kernel.sum(), interpolate, settings)
     padded = _noted(_pad_image(data, half, settings), interpolate)
@@ -410,5 +464,5 @@ def convolve_image(
             if settings.preserve_nan and isnan(data[i, j]):
                 result[i, j] = nan
     if interpolate and not settings.preserve_nan and isnan(result.sum()):
-        _warn_left_nan()
+        warn_left_nan()
     return result

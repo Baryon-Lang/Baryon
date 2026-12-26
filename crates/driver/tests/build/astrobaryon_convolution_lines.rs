@@ -1,7 +1,9 @@
 //! `convolve` of long lines and of images against its definition (roadmap 4.7.22). It adds several
 //! weights to a whole row at a time, on every core, and cuts a long line into pieces; every value
-//! must keep the bits of the plain sum, one weight after another.
+//! must keep the bits of the plain sum, one weight after another. `interpolate_replace_nans`, which
+//! works out only the missing pixels, against `convolve` (roadmap 4.2.9.16).
 
+use super::examples::prints;
 use super::library_warnings::prints_and_warns;
 
 /// A line as long as a piece, one longer, of three pieces and far shorter than its kernel, and an
@@ -109,4 +111,97 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
                    post convolution. A contiguous region of NaN values, larger than the kernel \
                    size, are present in the input array. Increase the kernel size to avoid this.\n";
     prints_and_warns("convolution-plain-sums", program, "175452 0\n", warning).unwrap();
+}
+
+/// Images and lines with few and with many missing values, an infinite one, a kernel with negative
+/// weights and a missing `fill_value`, for each boundary: every missing value becomes what
+/// `convolve` gives there, and every other stays as it is.
+#[test]
+fn filled_gaps_are_what_convolve_gives_there() {
+    let program = r#"import warnings
+from astrobaryon.convolution import KernelSizeError, convolve, interpolate_replace_nans
+from math import inf, isnan, nan
+from random import Philox
+
+
+def differing(data: Array[f64, 2], found: Array[f64, 2], smooth: Array[f64, 2]) -> int:
+    wrong = 0
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            expected = smooth[i, j] if isnan(data[i, j]) else data[i, j]
+            same = found[i, j] == expected or (isnan(found[i, j]) and isnan(expected))
+            wrong += 0 if same else 1
+    return wrong
+
+
+def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
+    warnings.simplefilter("ignore")
+    draws = Philox(42916)
+    wrong = 0
+    filled = 0
+    for share in [0.004, 0.05, 0.4]:
+        for kind in range(4):
+            data = Array.zeros((60, 70))
+            for i in range(60):
+                for j in range(70):
+                    data[i, j] = nan if draws.uniform() < share else draws.uniform() + 0.25
+            data[0, 0] = nan
+            data[59, 40] = nan
+            if kind == 1:
+                data[30, 30] = inf
+                data[31, 32] = nan
+            if kind == 2:
+                data[10:18, 10:20] = nan
+            kernel = Array.zeros((5, 7))
+            for i in range(5):
+                for j in range(7):
+                    kernel[i, j] = draws.uniform() - (0.1 if kind == 3 else 0.0)
+            for boundary in ["fill", "extend", "wrap", "none"]:
+                side: str | None = None if boundary == "none" else boundary.copy()
+                for outside in [0.0, 2.5, nan]:
+                    found = interpolate_replace_nans(data, kernel, side, outside)
+                    wrong += differing(data, found, convolve(data, kernel, side, outside))
+                    line = data[59, :].copy()
+                    weights = kernel[2, :].copy()
+                    row = interpolate_replace_nans(line, weights, side, outside)
+                    smooth = convolve(line, weights, side, outside)
+                    wrong += differing(
+                        line.reshape(1, 70), row.reshape(1, 70), smooth.reshape(1, 70),
+                    )
+                    filled += 1
+    print(filled, wrong)
+"#;
+    prints("convolution-filled-gaps", program, "144 0\n").unwrap();
+}
+
+/// A missing value with none within the kernel's reach stays missing, with `AstroPy`'s warning, and
+/// a kernel or boundary that `convolve` refuses is refused as soon as a value is missing.
+#[test]
+fn gaps_wider_than_the_kernel_stay_with_astropys_warning() {
+    let program = r#"from astrobaryon.convolution import KernelSizeError, interpolate_replace_nans
+from math import nan
+
+
+def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
+    line = Array.fill(40, 2.0)
+    print(interpolate_replace_nans(line, Array([1.0, 1.0]), "extend")[0])
+    line[7:10] = nan
+    print(interpolate_replace_nans(line, Array([1.0, 1.0, 1.0]))[6:11])
+    try:
+        interpolate_replace_nans(line, Array([1.0, 1.0]))
+    except KernelSizeError as error:
+        print(error)
+    try:
+        interpolate_replace_nans(line, Array([1.0, -1.0, 0.0]))
+    except ValueError as error:
+        print(error)
+"#;
+    let expected = "2.0\n[ 2.  2. nan  2.  2.]\nKernel size must be odd in all axes.\n\
+                    Setting nan_treatment='interpolate' requires the kernel to be normalized, \
+                    but the input kernel has a sum close to zero. For a zero-sum kernel and data \
+                    with NaNs, set nan_treatment='fill'.\n";
+    let warning = "AstropyUserWarning: nan_treatment='interpolate', however, NaN values detected \
+                   post convolution. A contiguous region of NaN values, larger than the kernel \
+                   size, are present in the input array. Increase the kernel size to avoid this.\n";
+    prints_and_warns("convolution-wide-gaps", program, expected, warning).unwrap();
 }
