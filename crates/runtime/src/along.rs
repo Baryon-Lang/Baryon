@@ -141,8 +141,8 @@ impl<T: Real> Lines<T> {
         match (self.pairwise(), reduction) {
             (true, Reduction::Sum) => self.each_line(result, |line| line.sum()),
             (true, Reduction::Squares) => self.each_line(result, |line| line.squares()),
-            (true, Reduction::Min) => self.each_line(result, |line| line.extreme(T::lt)),
-            (true, Reduction::Max) => self.each_line(result, |line| line.extreme(T::gt)),
+            (true, Reduction::Min) => self.each_line(result, |line| line.extreme(T::lt, T::ge)),
+            (true, Reduction::Max) => self.each_line(result, |line| line.extreme(T::gt, T::le)),
             (false, Reduction::Sum) => self.each_row(result, |rows, totals| rows.sum(totals)),
             (false, Reduction::Squares) => self.each_row(result, |rows, sums| rows.squares(sums)),
             (false, Reduction::Min) => {
@@ -381,7 +381,7 @@ mod tests {
     /// small and large enough for the cores to share, give the bits of going element by element.
     #[test]
     fn every_layout_has_the_bits_described() {
-        let mut values = numbers(3 * SHARED);
+        let plain = numbers(3 * SHARED);
         let wide = WIDTH + 7;
         let step = isize::try_from(wide).unwrap_or(0);
         let rows = SHARED / wide + 3;
@@ -407,12 +407,22 @@ mod tests {
             (0, axis(SHARED, 1), vec![axis(FEW - 5, 1 << 17)]),
             (0, axis(40, 1), vec![axis(SHARED / 40 + 9, 40)]),
         ];
-        for turn in 0..2 {
-            if turn == 1 {
-                for place in [3, 200, 5000, SHARED - 1] {
-                    values[place] = f64::NAN;
+        let signed = |sign: f64| {
+            // The zeros keep their signs, so that they are the extremes.
+            let far = |&value: &f64| {
+                if value == 0.0 {
+                    value
+                } else {
+                    sign * value.abs()
                 }
-            }
+            };
+            plain.iter().map(far).collect::<Vec<f64>>()
+        };
+        let mut missing = plain.clone();
+        for place in [3, 200, 5000, SHARED - 1] {
+            missing[place] = f64::NAN;
+        }
+        for values in [&plain, &signed(1.0), &signed(-1.0), &missing] {
             for (first, along, others) in &cases {
                 for reduction in ALL {
                     let array = (&values[..], *first);
