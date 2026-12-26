@@ -1,8 +1,9 @@
 # 0089. The standard library may call system and GPU vendor libraries, hidden from users
 
 Status: Accepted
-Date: 2026-12-13 (points 3 and 4 added 2026-12-23, point 5 on 2026-12-25)
-Roadmap: D.30, 4.5.2, 4.6.1, 4.8.99
+Date: 2026-12-13 (points 3 and 4 added 2026-12-23, point 5 on 2026-12-25; point 6
+proposed 2026-12-26)
+Roadmap: D.30, 4.5.2, 4.6.1, 4.8.99, 4.8.136
 
 ## Context
 
@@ -65,6 +66,13 @@ two points below, so the answer approves them.
 
    GitHub's Mac tests the Mac side. Wayland's own protocol is not used: there it goes through
    XWayland, and that has not been tried.
+
+6. **Windows may use X11's input extension** (proposed on 2026-12-26, for the preview; card 303). On
+   Linux the pressure and the tilt of a tablet's pen come only through the functions of `libXi`, a
+   library of the X.Org project as Xlib is. `crates/runtime/src/window/x11/pen.rs` declares the four
+   that it needs, under the three rules of point 3. A window asks only the pens of tablets, and only
+   for what they do in the window itself. Without the library or a tablet a window works as before.
+   AppKit tells the same on a Mac, with no new library.
 
 How calls that the standard library declares in Baryon are kept safe is not decided here. No row
 needs them before the graphics rows (4.6), and they come to the chief designer by card.

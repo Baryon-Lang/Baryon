@@ -207,7 +207,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     last = None
                 elif tool == Tool.PAINT or tool == Tool.ERASE:
                     editor.begin()
-                    tips.begin()
+                    tips.begin(event)
                     editor.name_step("Stroke" if tool == Tool.PAINT else "Eraser")
                 elif tool == Tool.RETOUCH:
                     said = retouch.begin(editor, began, event.control or event.command)
@@ -230,12 +230,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 if (tool == Tool.MOVE or tool == Tool.WRITE) and last is not None:
                     lining.lift(editor)
             elif event.kind == gui.EventKind.MOVE:
+                tips.hear(event)
                 tip = (view.column(event.x), view.row(event.y))
                 if tool in snapping:
                     tip = lining.snapped(editor, view, tip, scale)
                 if tool == Tool.SELECT and last is not None:
                     selecting.trail.append(tip)
             elif event.kind == gui.EventKind.RELEASE and event.button == 1:
+                tips.hear(event)
                 tip = (view.column(event.x), view.row(event.y))
                 if tool in snapping:
                     tip = lining.snapped(editor, view, tip, scale)

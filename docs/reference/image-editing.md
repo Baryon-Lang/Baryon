@@ -87,7 +87,8 @@ thousandths of a second in a `--release` build.
 ### A pen, and brushes from files
 
 `paint` also takes two [`Touch`es](image-brushes.md#a-pen) in place of the two places: where a pen
-was, how hard it was pressed, how it was tilted and when. Then a brush can follow the hand, by its
+was, how hard it was pressed, how it was tilted and when, which the events of a
+[window](window.md#a-pen) say. Then a brush can follow the hand, by its
 [dynamics](image-brushes.md#dynamics). And in place of a `Brush` it takes a
 [`Stamp`](image-brushes.md#marks-from-pictures), whose marks are pictures, such as
 [`load_brush`](image-resources.md#brushes) reads from GIMP's brush files:

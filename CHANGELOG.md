@@ -162,6 +162,9 @@ each may carry new features as well as fixes.
   The marks go on from piece to piece as along one line
   ([reference](docs/reference/image-editing.md#a-pen-and-brushes-from-files), roadmap 4.8.134). The
   example photo editor has a list of tips that opens such files.
+- **The pen of a drawing tablet** in windows: an `Event` has `pen`, `pressure`, `tilt` and `time`
+  ([reference](docs/reference/window.md#a-pen), roadmap 4.8.136), and the example photo editor
+  paints thinner lines with a light hand. No one has tried a real tablet yet.
 
 ### Fixed
 
