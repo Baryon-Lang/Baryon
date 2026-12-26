@@ -9,13 +9,13 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from png import write_png
 
-from astrobaryon_viz_apply import Stretch, stretched
+from astrobaryon_viz_apply import Stretch, duplicate, stretch_all, stretched
 from astrobaryon_viz_curves import AsinhStretch, InvertedLogStretch, InvertedPowerDistStretch
 from astrobaryon_viz_curves import LogStretch, PowerDistStretch, SinhStretch
 from astrobaryon_viz_histeq import HistEqStretch, InvertedHistEqStretch
-from astrobaryon_viz_interval import Interval, ManualInterval, duplicate_interval, limits_of
-from astrobaryon_viz_lupton import LuptonAsinhStretch, byte, intensity_of, same_shape
-from astrobaryon_viz_steps import clipped, flat
+from astrobaryon_viz_interval import Interval, ManualInterval, duplicate_interval, image_limits
+from astrobaryon_viz_lupton import LuptonAsinhStretch, byte, same_shape
+from astrobaryon_viz_steps import clipped
 from astrobaryon_viz_stretch import ContrastBiasStretch, InvertedContrastBiasStretch
 from astrobaryon_viz_stretch import LinearStretch, PowerStretch, SqrtStretch, SquaredStretch
 
@@ -48,7 +48,7 @@ def make_rgb(
     linear. `filename` also writes the image to a PNG file, row 0 at the bottom, as AstroPy
     does. Raises `ValueError` with AstroPy's message when the shapes differ, NumPy's for an image
     with no finite value, and one for a `filename` that does not end in `.png`; `OSError` when
-    the file cannot be written. Cost: one pass over each image, and three arrays its size."""
+    the file cannot be written. Cost: two passes over each image, its rows on every core."""
     if interval is None:
         return _basic(image_r, image_g, image_b, _from_zero(), stretch, filename)
     intervals: list[Interval] = []
@@ -74,45 +74,32 @@ def _basic(
 ) -> Raises[Array[u8, 3], ValueError | OSError]:
     """`make_rgb` with the three intervals listed."""
     same_shape(image_r, image_g, image_b)
-    if stretch is None:
-        linear = LinearStretch()
-        red = _band(image_r, intervals[0], linear)
-        green = _band(image_g, intervals[1], linear)
-        blue = _band(image_b, intervals[2], linear)
-        return _saved(_pixels(red, green, blue, image_r.shape[1]), filename)
-    red = _band(image_r, intervals[0], stretch)
-    green = _band(image_g, intervals[1], stretch)
-    blue = _band(image_b, intervals[2], stretch)
-    return _saved(_pixels(red, green, blue, image_r.shape[1]), filename)
+    red = image_limits(intervals[0], image_r)
+    green = image_limits(intervals[1], image_g)
+    blue = image_limits(intervals[2], image_b)
+    curve: Stretch = LinearStretch() if stretch is None else duplicate(stretch)
+    rows, columns = image_r.shape
+    pixels: Array[u8, 3] = Array.zeros((rows, columns, 3), u8)
+    for i in prange(rows):
+        _band(image_r[i, :], red, curve, pixels[i, :, 0])
+        _band(image_g[i, :], green, curve, pixels[i, :, 1])
+        _band(image_b[i, :], blue, curve, pixels[i, :, 2])
+    return _saved(pixels, filename)
 
 
 def _band(
-    image: Array[f64, 2], interval: Interval, stretch: Stretch,
-) -> Raises[Array[f64, 1], ValueError]:
-    """The values of `image`, row after row, scaled by `interval`, clipped into 0 to 1 and
-    stretched."""
-    values = flat(image)
-    vmin, vmax = limits_of(interval, values)
+    row: Array[f64, 1], limits: tuple[f64, f64], stretch: Stretch, out: InOut[Array[u8, 1]],
+):
+    """Fills `out` with the values of `row`, scaled so that `limits` fall on 0 and 1, clipped,
+    stretched, and written from 0 to 255."""
+    vmin, vmax = limits
     width = vmax - vmin
+    values = row.copy()
     for k in range(len(values)):
         values[k] = clipped((values[k] - vmin) / width)
-    return stretched(stretch, values, False, None)
-
-
-def _pixels(
-    red: Array[f64, 1], green: Array[f64, 1], blue: Array[f64, 1], columns: int,
-) -> Array[u8, 3]:
-    """Three bands from 0 to 1, row after row of `columns` pixels, as an image of bytes."""
-    rows = 0
-    if columns > 0:
-        rows = len(red) // columns
-    pixels: Array[u8, 3] = Array.zeros((rows, columns, 3), u8)
-    for i in prange(rows):
-        for j in range(columns):
-            pixels[i, j, 0] = byte(red[i * columns + j] * 255.0)
-            pixels[i, j, 1] = byte(green[i * columns + j] * 255.0)
-            pixels[i, j, 2] = byte(blue[i * columns + j] * 255.0)
-    return pixels
+    stretch_all(stretch, values, False, None)
+    for k in range(len(values)):
+        out[k] = byte(values[k] * 255.0)
 
 
 def _listed(intervals: list[ManualInterval]) -> Raises[list[Interval], ValueError]:
@@ -155,7 +142,7 @@ def make_lupton_rgb(
     out. The curve is linear up to about `stretch`, then logarithmic, sooner for a larger `Q`;
     `stretch_object` takes its place. `filename` also writes the image to a PNG file, row 0 at
     the bottom. Raises what `make_rgb` raises, and as `LuptonAsinhStretch` does for `stretch` and
-    `Q`. Cost: one pass over each image, and three arrays its size."""
+    `Q`. Cost: two passes over each image, its rows on every core."""
     intervals: list[Interval] = []
     if interval is not None:
         for _ in range(3):
@@ -215,23 +202,26 @@ def _lupton(
     """The three images less their intervals' lower limits, each pixel times the stretch of its
     mean over that mean; a pixel whose brightest band is past 1 is scaled down whole."""
     same_shape(image_r, image_g, image_b)
-    red = image_r - _black(intervals[0], image_r)
-    green = image_g - _black(intervals[1], image_g)
-    blue = image_b - _black(intervals[2], image_b)
-    mean = flat(intensity_of(red, green, blue))
-    curve = _curved(stretch, mean)
-    rows = image_r.shape[0]
-    columns = image_r.shape[1]
+    black_r = image_limits(intervals[0], image_r)[0]
+    black_g = image_limits(intervals[1], image_g)[0]
+    black_b = image_limits(intervals[2], image_b)[0]
+    rows, columns = image_r.shape
     pixels: Array[u8, 3] = Array.zeros((rows, columns, 3), u8)
     for i in prange(rows):
+        red = image_r[i, :] - black_r
+        green = image_g[i, :] - black_g
+        blue = image_b[i, :] - black_b
+        mean = Array.zeros(columns)
         for j in range(columns):
-            k = i * columns + j
+            mean[j] = (red[j] + green[j] + blue[j]) / 3.0
+        curve = _curved(stretch, mean)
+        for j in range(columns):
             factor = 0.0
-            if not mean[k] <= 0.0:
-                factor = curve[k] / mean[k]
-            r = _above_zero(red[i, j] * factor)
-            g = _above_zero(green[i, j] * factor)
-            b = _above_zero(blue[i, j] * factor)
+            if not mean[j] <= 0.0:
+                factor = curve[j] / mean[j]
+            r = _above_zero(red[j] * factor)
+            g = _above_zero(green[j] * factor)
+            b = _above_zero(blue[j] * factor)
             brightest = max(max(r, g), b)
             if brightest > 1.0:
                 r = r / brightest
@@ -277,12 +267,6 @@ def _curved(stretch: Curve, mean: Array[f64, 1]) -> Array[f64, 1]:
             return stretched(histeq, mean, False, None)
         case InvertedHistEqStretch() as unhisteq:
             return stretched(unhisteq, mean, False, None)
-
-
-def _black(interval: Interval, image: Array[f64, 2]) -> Raises[f64, ValueError]:
-    """The lower limit `interval` finds for `image`."""
-    vmin, _ = limits_of(interval, flat(image))
-    return vmin
 
 
 def _above_zero(value: f64) -> f64:
