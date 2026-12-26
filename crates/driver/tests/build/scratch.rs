@@ -5,6 +5,8 @@
 #[cfg(target_os = "linux")]
 use super::{BARYON, build_runtime, package, stderr};
 #[cfg(target_os = "linux")]
+use std::io;
+#[cfg(target_os = "linux")]
 use std::process::{Command, Output};
 
 use super::examples::prints;
@@ -27,19 +29,22 @@ fn the_reference_program_prints_what_the_page_says() {
     .unwrap();
 }
 
-/// Builds the program `text` and runs it with `arguments` once for each value of `BARYON_SCRATCH`,
-/// where `None` leaves it unset.
+/// Builds the program `text` and runs it once for each of `cases`: its argument and the value of
+/// `BARYON_SCRATCH`, which `None` leaves unset.
+///
+/// # Errors
+///
+/// Fails when a file cannot be written or a program cannot be started.
 #[cfg(target_os = "linux")]
-fn runs(name: &str, text: &str, cases: &[(&str, Option<&str>)]) -> Vec<Output> {
+fn runs(name: &str, text: &str, cases: &[(&str, Option<&str>)]) -> io::Result<Vec<Output>> {
     build_runtime();
-    let directory = package(name, &[("main.byn", text)]).unwrap();
+    let directory = package(name, &[("main.byn", text)])?;
     let executable = directory.join("program");
     let built = Command::new(BARYON)
         .arg("build")
         .arg(directory.join("package"))
         .arg(&executable)
-        .output()
-        .unwrap();
+        .output()?;
     assert!(built.status.success(), "{}", stderr(&built));
     cases
         .iter()
@@ -49,7 +54,7 @@ fn runs(name: &str, text: &str, cases: &[(&str, Option<&str>)]) -> Vec<Output> {
             if let Some(folder) = folder {
                 command.env("BARYON_SCRATCH", folder);
             }
-            command.output().unwrap()
+            command.output()
         })
         .collect()
 }
@@ -59,7 +64,7 @@ fn runs(name: &str, text: &str, cases: &[(&str, Option<&str>)]) -> Vec<Output> {
 /// the program before it starts.
 #[cfg(target_os = "linux")]
 #[test]
-fn an_array_that_does_not_fit_lies_on_disk_when_asked() {
+fn an_array_that_does_not_fit_lies_on_disk_when_asked() -> io::Result<()> {
     let outputs = runs(
         "scratch-full",
         include_str!("../fixtures/scratch/full.byn"),
@@ -70,7 +75,7 @@ fn an_array_that_does_not_fit_lies_on_disk_when_asked() {
             ("ask", Some("")),
             ("no", Some("/no/such/folder")),
         ],
-    );
+    )?;
     let printed: Vec<_> = outputs
         .iter()
         .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
@@ -89,18 +94,19 @@ fn an_array_that_does_not_fit_lies_on_disk_when_asked() {
          directory\n"
     );
     assert_eq!(outputs[4].status.code(), Some(1));
+    Ok(())
 }
 
 /// Folders that do not exist, are held in memory or are none raise `OSError`, and an array that
 /// fits neither in memory nor on disk stops the program with a message that says what to do.
 #[cfg(target_os = "linux")]
 #[test]
-fn what_cannot_lie_on_disk_is_refused() {
+fn what_cannot_lie_on_disk_is_refused() -> io::Result<()> {
     let outputs = runs(
         "scratch-refused",
         include_str!("../fixtures/scratch/refused.byn"),
         &[("", None)],
-    );
+    )?;
     assert_eq!(
         String::from_utf8_lossy(&outputs[0].stdout),
         "[Errno 2] No such file or directory: '/no/such/folder'\n\
@@ -116,4 +122,5 @@ fn what_cannot_lie_on_disk_is_refused() {
         "{error}"
     );
     assert_eq!(outputs[0].status.code(), Some(101));
+    Ok(())
 }
