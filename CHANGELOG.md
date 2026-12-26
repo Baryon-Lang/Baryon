@@ -162,6 +162,9 @@ each may carry new features as well as fixes.
   place later ([reference](docs/reference/image-editing.md#texts), roadmap 4.8.88).
   `images.fonts.installed_fonts()` names the fonts of the computer. The tool Write of the example
   photo editor does both.
+- `Editor.limit_steps(memory)` and `steps_memory` of `images.editing` say how much memory the steps
+  for `undo` may take, 2 GB if not set, and how much they do
+  ([reference](docs/reference/image-editing.md#steps), roadmap 4.8.89).
 
 ### How much of AstroPy is there
 
@@ -240,6 +243,9 @@ each may carry new features as well as fixes.
 - **Large programs build faster**: what frees a large value, such as a struct with ten arrays, is
   written once for each function, not at every point where the function can end. The example photo
   editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
+- **Undo in less memory**: a step of an `Editor` keeps only the parts of a layer that it changed. On
+  24 million pixels a fill of an empty layer takes 4 bytes in place of 96 MB, and a filter on a
+  small selection what is selected (roadmap 4.8.89).
 
 ### What may need a change in your program
 
