@@ -40,7 +40,7 @@ on a ray [60, 61, 62] [145, 145, 132]
 middle and corner [24, 32, 48] [0, 1, 2]
 ```
 
-All five calculate with the light itself, as [`with_layer`](image-filters.md) does, not with the
+All five calculate with the light itself, not with the
 numbers of the file, and what is clear stays clear.
 
 ## A glow around light places
@@ -53,9 +53,9 @@ slides on one screen, and white is never passed.
 
 ## Dark corners
 
-`vignette` mixes `color` in, more the farther a pixel is from `center`. At `radius`, in halves of the
-picture's diagonal, the colour covers everything. The outer share `softness` of the way there is the
-fade, and `gamma` bends it: above 1 it sets in later.
+`vignette` mixes `color` in, more the farther a pixel is from `center`. At `radius`, in halves of
+the picture's diagonal, the colour covers everything. The outer share `softness` of the way there is
+the fade, and `gamma` bends it: above 1 it sets in later.
 
 | `shape` | What the edge of the fade looks like |
 | --- | --- |
@@ -70,23 +70,23 @@ with the clock, in degrees.
 ## A burst of light
 
 The light of `supernova` is white up to `radius` pixels around `center` and falls off outside. Each
-of the `spokes` rays has a strength of its own, by chance, and goes over into its neighbours. `color`
-is the colour of the rays, and with `hues` above 0 each takes one that is up to that share of the
-circle of colours away. The same `seed` gives the same rays.
+of the `spokes` rays has a strength of its own, by chance, and goes over into its neighbours.
+`color` is the colour of the rays, and with `hues` above 0 each takes one that is up to that share
+of the circle of colours away. The same `seed` gives the same rays.
 
 ## Stars on the lightest points
 
 `sparkle` puts a star on each point that is lighter than `threshold` and the lightest within about
 half a `length`. A lamp of many equal pixels gets one star, in its middle. A star has `points` rays
-of `length` pixels, the first turned by `angle` degrees against the clock from the right, and half as
-long ones between them. Their colour is that of the point, or `color`. With `density` below 1 only
-that share of the points gets a star, picked by chance with the `seed`.
+of `length` pixels, the first turned by `angle` degrees against the clock from the right, and half
+as long ones between them. Their colour is that of the point, or `color`. With `density` below 1
+only that share of the points gets a star, picked by chance with the `seed`.
 
 ## A lamp in the lens
 
-`lens_flare` puts a glow and a thin ring around the lamp at `center`, and a row of faint discs on the
-line through the lamp and the middle of the picture. Those are reflections between the glasses of a
-lens, which lie on that line in a real one too. `size` makes all of it larger, and `strength`
+`lens_flare` puts a glow and a thin ring around the lamp at `center`, and a row of faint discs on
+the line through the lamp and the middle of the picture. Those are reflections between the glasses
+of a lens, which lie on that line in a real one too. `size` makes all of it larger, and `strength`
 lighter.
 
 ## Errors

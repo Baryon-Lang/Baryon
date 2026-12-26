@@ -180,9 +180,8 @@ It prints:
 
 ## Cost
 
-On 4 cores, a photograph of 24 million 8-bit pixels takes 0.15 seconds for `with_layer`
-with 0.6 GB of memory, and 0.1 with a small selection. A 16-bit picture takes somewhat longer.
-The pages on [colours](image-colors.md#cost), [blurs](image-blurs.md#cost) and
-[detail](image-detail.md#cost), [bending](image-distorts.md#cost), [prints](image-prints.md#cost),
-[mapping](image-mapping.md#cost), [tiles](image-tiles.md#cost) and [light](image-lights.md#cost) have
-the others.
+On 4 cores, a photograph of 24 million 8-bit pixels takes 0.15 seconds for `with_layer` with 0.6 GB
+of memory, and 0.1 with a small selection. A 16-bit picture takes somewhat longer. The pages on
+[colours](image-colors.md#cost), [blurs](image-blurs.md#cost) and [detail](image-detail.md#cost),
+[bending](image-distorts.md#cost), [prints](image-prints.md#cost), [mapping](image-mapping.md#cost),
+[tiles](image-tiles.md#cost) and [light](image-lights.md#cost) have the others.

@@ -1,11 +1,11 @@
-//! The filters of `images.filters` that add light to a picture or take it away, as GIMP's menu Light
-//! and Shadow does (roadmap 4.8.10.11).
+//! The filters of `images.filters` that add light to a picture or take it away, as GIMP's menu
+//! Light and Shadow does (roadmap 4.8.10.11).
 
 use super::images::{page_holds, printed};
 use std::io;
 
-/// Each filter puts as much light at each place as its rule says, keeps the mode and the size of the
-/// picture, does the same for the same seed, and refuses what it cannot do.
+/// Each filter puts as much light at each place as its rule says, keeps the mode and the size of
+/// the picture, does the same for the same seed, and refuses what it cannot do.
 #[test]
 fn light_falls_where_the_rules_say() -> io::Result<()> {
     let found = printed(
