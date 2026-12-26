@@ -119,6 +119,7 @@ def changed(before: Image, after: Image, box: tuple[int, int, int, int]) -> bool
 
 
 def main() -> Raises[None, ValueError]:
+    from_afar()
     start = scene()
     brush = Brush(14.0, hardness=0.5)
     for k in range(7):
@@ -176,6 +177,24 @@ def main() -> Raises[None, ValueError]:
         editor.smudge((50.0, 50.0), (60.0, 50.0), brush, 1.5)
     except ValueError as error:
         print(error.message)
+
+
+def from_afar() -> Raises[None, ValueError]:
+    """What a stroke takes from another tile of a larger picture is what lay there before it, also
+    after the stroke before changed it."""
+    editor = Editor.from_image(Image.new("RGB", (600, 400), "#102030"))
+    editor.choose(0)
+    brush = Brush(20.0, hard=True)
+    for color in ["#ff8000", "#0080ff"]:
+        editor.begin()
+        editor.paint((420.0, 300.0), (440.0, 300.0), brush, color)
+        editor.begin()
+        editor.clone((30.0, 40.0), (50.0, 40.0), brush, (390.0, 260.0))
+        print(editor.flat[40, 40, :], editor.flat[40, 200, :], end=" ")
+        # Over its own source: twice the same, since the source is that of before.
+        for _ in range(2):
+            editor.clone((420.0, 300.0), (440.0, 300.0), brush, (0.0, 60.0))
+        print(editor.flat[300, 430, :])
 
 
 def shares_in(editor: Editor) -> Raises[Array[f32, 2], ValueError]:

@@ -15,6 +15,7 @@ from images.layers import Layer
 from images.profiles import Profile
 from images.retouch import Tones, clone, dodge, heal
 from images.selections import Selection
+from images_editing_depth import clear_image
 from images_editing_masks import (
     MaskPart, image_from, mixed_mask, part_of, put_part, shares_from,
 )
@@ -22,7 +23,12 @@ from images_editing_order import Order
 from images_editing_stack import Going, Stack
 from images_editing_steps import Change, Patch, Step, look_of, with_image
 from images_editing_strokes import cover_line
-from math import ceil, hypot
+from math import ceil, hypot, isfinite
+
+# How many pixels wide and high a tile is.
+_SIDE: Final = 128
+# How many pixels around a place `clone` and `heal` may read.
+_AROUND: Final = 4
 
 
 class Painter(Struct):
@@ -30,6 +36,7 @@ class Painter(Struct):
 
     _order: Embed[Order]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
     _base: Image  # a layer as it was before the newest stroke on it, or the moves in a row
+    _kept: Array[bool, 2]  # which tiles of the layer the stroke has put into `_base`, or none
     _mask_base: Array[f32, 2]  # the same of the layer's mask, no rows when neither concerns it
     _cover: Array[f32, 2]  # how much of each pixel that stroke covers so far, 0 to 1
     _reach: tuple[int, int, int, int]  # the part it covers: left, top, right and bottom
@@ -42,8 +49,8 @@ class Painter(Struct):
         """`layers`, at least one, as `Stack.of` takes them, and no stroke yet."""
         nothing: Array[f32, 2] = Array.zeros((0, 0), dtype=f32)
         return Painter(
-            Order(Stack.of(layers, size, profile)), Image.new("RGBA", (1, 1)), nothing.copy(),
-            nothing, (0, 0, 0, 0), False, None,
+            Order(Stack.of(layers, size, profile)), Image.new("RGBA", (1, 1)),
+            Array.zeros((0, 0), dtype=bool), nothing.copy(), nothing, (0, 0, 0, 0), False, None,
         )
 
     def begin(self: InOut[Self]) -> None:
@@ -62,7 +69,7 @@ class Painter(Struct):
             self._mask_base = part_of(self.layers[self.chosen], (0, 0, columns, rows)).before
         else:
             self._mask_base = Array.zeros((0, 0), dtype=f32)
-            self._base = self.layers[self.chosen].image.copy()
+            self._kept = Array.zeros((0, 0), dtype=bool)
         self._cover = Array.zeros((rows, columns), dtype=f32)
         self._reach = (columns, rows, 0, 0)
         self._last = None
@@ -99,6 +106,7 @@ class Painter(Struct):
             return box
         source, target = self._from_offset(box, offset)
         chosen = Selection.from_array(self._shares(box))
+        self._keep_source(box, offset)
         return self._put(box, clone(self._before(box), chosen, source, target, self._base))
 
     def heal(
@@ -115,6 +123,8 @@ class Painter(Struct):
         whole = (max(left - 1, 0), max(top - 1, 0), min(right + 1, columns), min(bottom + 1, rows))
         source, target = self._from_offset(whole, offset)
         chosen = Selection.from_array(self._shares(whole))
+        self._keep(whole)
+        self._keep_source(whole, offset)
         made = heal(self._before(whole), chosen, source, target, self._base)
         self._put(whole, made)
         # Turning the step back needs only what was there before all of it.
@@ -194,6 +204,7 @@ class Painter(Struct):
         )
         if area[0] >= area[2] or area[1] >= area[3]:
             return (0, 0, 0, 0)
+        self._keep(area)  # for a tool that may take over in the same stroke
         now = self._now(area)
         left, top = float(area[0]), float(area[1])
         touches = [Touch(x0 - left, y0 - top), Touch(end[0] - left, end[1] - top)]
@@ -234,6 +245,7 @@ class Painter(Struct):
         if not self._has_base:
             self._base = image_from(self._mask_base)
             self._has_base = True
+        self._keep(box)
         return box
 
     def _shares(self, box: tuple[int, int, int, int]) -> Array[f32, 2]:
@@ -246,8 +258,45 @@ class Painter(Struct):
 
     def _before(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
         """The part `box` of what the stroke changes, as it was before: the layer, or its mask as
-        greys."""
+        greys. `_keep` must have seen it."""
         return self._base.crop(box)
+
+    def _keep(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
+        """Copies the tiles of the stroke's layer that `box` touches to `_base`, those that are not
+        there yet. A stroke does this before it changes them, so it begins at once on a large
+        picture. The base of a mask is whole from the start."""
+        if self._mask_base.size > 0:
+            return
+        layer = self._done[-1].layer
+        columns, rows = self.size
+        if self._kept.size == 0:
+            self._base = clear_image(self.size, self.mode)
+            self._kept = Array.zeros((rows // _SIDE + 1, columns // _SIDE + 1), dtype=bool)
+        for down in range(box[1] // _SIDE, (box[3] + _SIDE - 1) // _SIDE):
+            for along in range(box[0] // _SIDE, (box[2] + _SIDE - 1) // _SIDE):
+                if self._kept[down, along]:
+                    continue
+                left, top = along * _SIDE, down * _SIDE
+                tile = (left, top, min(left + _SIDE, columns), min(top + _SIDE, rows))
+                self._base.paste(self.layers[layer].image.crop(tile), (left, top))
+                self._kept[down, along] = True
+
+    def _keep_source(
+        self: InOut[Self], box: tuple[int, int, int, int], offset: tuple[f64, f64]
+    ) -> Raises[None, ValueError]:
+        """The same for what lies `offset` away from `box`, with the pixels around it that a place
+        between two of them needs."""
+        if not (isfinite(offset[0]) and isfinite(offset[1])):
+            return
+        columns, rows = self.size
+        right = int(min(max(offset[0], -float(columns)), float(columns)))
+        down = int(min(max(offset[1], -float(rows)), float(rows)))
+        source = (
+            max(box[0] + right - _AROUND, 0), max(box[1] + down - _AROUND, 0),
+            min(box[2] + right + _AROUND, columns), min(box[3] + down + _AROUND, rows),
+        )
+        if source[0] < source[2] and source[1] < source[3]:
+            self._keep(source)
 
     def _now(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
         """The same as it is now."""
@@ -275,6 +324,7 @@ class Painter(Struct):
         around = ceil(min(max(3.0 * radius, 0.0), float(columns + rows))) + 1
         left, top = max(box[0] - around, 0), max(box[1] - around, 0)
         right, bottom = min(box[2] + around, columns), min(box[3] + around, rows)
+        self._keep((left, top, right, bottom))
         made = change(self._before((left, top, right, bottom)))
         inner = (box[0] - left, box[1] - top, box[2] - left, box[3] - top)
         chosen = Selection.from_array(self._shares(box))
@@ -321,6 +371,7 @@ class Painter(Struct):
             made = mixed_mask(before, shares_from(ink), shares)
             put_part(self.layers[layer], MaskPart(left, top, made))
             return self._refresh(box)
+        self._keep(box)
         now = self.layers[layer].image.crop(box)
         mixed = Selection.from_array(shares).apply(self._base.crop(box), ink)
         self.layers[layer].image.paste(mixed, (left, top))
