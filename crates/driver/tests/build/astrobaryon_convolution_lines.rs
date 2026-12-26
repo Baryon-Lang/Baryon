@@ -205,7 +205,7 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
                    size, are present in the input array. Increase the kernel size to avoid this.\n";
     prints_and_warns("convolution-wide-gaps", program, expected, warning).unwrap();
     // The sum of three of these weights overflows beside the gap, not in it.
-    let program = r#"from astrobaryon.convolution import KernelSizeError, interpolate_replace_nans
+    let program = r"from astrobaryon.convolution import KernelSizeError, interpolate_replace_nans
 from math import nan
 
 
@@ -213,7 +213,7 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
     line = Array.fill(40, 1.0)
     line[7] = nan
     print(interpolate_replace_nans(line, Array.fill(3, 6e307))[6:9])
-"#;
+";
     prints_and_warns(
         "convolution-large-weights",
         program,
