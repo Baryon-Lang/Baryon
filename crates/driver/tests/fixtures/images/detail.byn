@@ -155,6 +155,16 @@ def measured() -> Raises[None, ValueError]:
                 step = first.to_array(u16).astype(int) - second.to_array(u16).astype(int)
                 misses += (abs(step) > 1).astype(int).sum()
         print("sobel of", mode, "apart from floats:", misses)
+        # `deinterlace` copies the samples of the rows that stay, and not a clear pixel's colour.
+        misses = 0
+        for rows in [40, 39, 2, 1]:
+            part = whole.crop((0, 0, 50, rows))
+            for keep_even in [True, False]:
+                first = deinterlace(part, keep_even)
+                second = deinterlace(floats.crop((0, 0, 50, rows)), keep_even).convert(mode)
+                step = first.to_array(u16).astype(int) - second.to_array(u16).astype(int)
+                misses += (abs(step) > 1).astype(int).sum()
+        print("deinterlace of", mode, "apart from floats:", misses)
 
     slope: Array[f32, 2] = Array.zeros((9, 9), f32)
     for row in range(9):
