@@ -7,7 +7,8 @@
 
 use crate::shards::{self, Shard};
 use crate::{
-    Outcome, architecture, cargo, conflicts, dependencies, examples, links, roadmap, workspace_root,
+    Outcome, architecture, cargo, conflicts, dependencies, examples, links, notices, roadmap,
+    workspace_root,
 };
 use std::process::Command;
 
@@ -28,6 +29,8 @@ enum Check {
     Architecture,
     /// Every relative link in the Markdown documentation resolves.
     Links,
+    /// `THIRD-PARTY-NOTICES.md` names every file that points to it, and no file that is gone.
+    Notices,
     /// `ROADMAP.md` is well formed and updated by the current change.
     Roadmap,
     /// Every example program is valid Python syntax.
@@ -51,6 +54,7 @@ const CHECKS: &[Check] = &[
     Check::Roadmap,
     Check::Architecture,
     Check::Links,
+    Check::Notices,
     Check::Examples,
     Check::Dependencies,
     Check::Cargo {
@@ -119,6 +123,7 @@ impl Check {
             Self::Conflicts => "conflicts",
             Self::Architecture => "architecture",
             Self::Links => "links",
+            Self::Notices => "notices",
             Self::Roadmap => "roadmap",
             Self::Examples => "examples",
             Self::Dependencies => "dependencies",
@@ -148,6 +153,7 @@ impl Check {
             Self::Conflicts => conflicts::check(),
             Self::Architecture => architecture::check(),
             Self::Links => links::check(),
+            Self::Notices => notices::check(),
             Self::Roadmap => roadmap::check(),
             Self::Examples => examples::check(),
             Self::Dependencies => dependencies::check(),
