@@ -29,10 +29,13 @@ def distance_p(side: f64, p: f64) -> f64:
     return side ** p
 
 
-def point_distance(tree: Tree, point: int, x: Array[f64, 1], p: f64, bound: f64) -> f64:
-    """The `p`-th power of the distance from data point `point` to `x`, with SciPy's sums:
-    for `p` 2 four running sums over each run of four axes, added, then the axes left one by
-    one; for other `p` one sum that may stop once it passes `bound`."""
+def point_distance(
+    rows: Array[f64, 2], place: int, x: Array[f64, 1], p: f64, bound: f64,
+) -> f64:
+    """The `p`-th power of the distance from row `place` of `rows` to `x`, with SciPy's sums: for
+    `p` 2 four running sums over each run of four axes, added, then the axes left one by one; for
+    other `p` one sum that may stop once it passes `bound`. A tree holds its points twice: `rows` in
+    node order, as a search meets them, and `data` as they were given."""
     m = len(x)
     if p == 2.0:
         sum0 = 0.0
@@ -41,10 +44,10 @@ def point_distance(tree: Tree, point: int, x: Array[f64, 1], p: f64, bound: f64)
         sum3 = 0.0
         i = 0
         while i + 4 <= m:
-            d0 = tree.data[point, i] - x[i]
-            d1 = tree.data[point, i + 1] - x[i + 1]
-            d2 = tree.data[point, i + 2] - x[i + 2]
-            d3 = tree.data[point, i + 3] - x[i + 3]
+            d0 = rows[place, i] - x[i]
+            d1 = rows[place, i + 1] - x[i + 1]
+            d2 = rows[place, i + 2] - x[i + 2]
+            d3 = rows[place, i + 3] - x[i + 3]
             sum0 += d0 * d0
             sum1 += d1 * d1
             sum2 += d2 * d2
@@ -52,13 +55,13 @@ def point_distance(tree: Tree, point: int, x: Array[f64, 1], p: f64, bound: f64)
             i += 4
         total = sum0 + sum1 + sum2 + sum3
         while i < m:
-            difference = tree.data[point, i] - x[i]
+            difference = rows[place, i] - x[i]
             total += difference * difference
             i += 1
         return total
     total = 0.0
     for i in range(m):
-        side = abs(tree.data[point, i] - x[i])
+        side = abs(rows[place, i] - x[i])
         if isinf(p):
             total = max(total, side)
         elif p == 1.0:
@@ -207,12 +210,11 @@ def nearest(
         axis = tree.axes[node]
         if axis == LEAF:
             for j in range(tree.starts[node], tree.ends[node]):
-                point = tree.indices[j]
-                distance = point_distance(tree, point, x, p, bound)
+                distance = point_distance(tree.rows, j, x, p, bound)
                 if distance < bound:
                     if len(found.items) == kmax:
                         remove(found)
-                    push(found, -distance, point)
+                    push(found, -distance, tree.indices[j])
                     if len(found.items) == kmax:
                         bound = -found.priorities[0]
             if len(queue.items) == 0:

@@ -141,6 +141,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- `KDTree` is built on every core, and in 0.6 of the time on one: 200,000 points in 30 ms on four
+  cores, from 114. Matching 20,000 stars to 200,000 takes 29 ms, from 48, with the same matches
+  ([Nearest neighbours](docs/reference/spatial.md#cost), roadmap 3.22.16).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

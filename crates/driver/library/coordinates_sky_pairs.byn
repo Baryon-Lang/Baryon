@@ -70,12 +70,11 @@ def _gather(
     axis = tree.axes[node]
     if axis == LEAF:
         for j in range(tree.starts[node], tree.ends[node]):
-            point = tree.indices[j]
-            d0 = tree.data[point, 0] - ball.x0
-            d1 = tree.data[point, 1] - ball.x1
-            d2 = tree.data[point, 2] - ball.x2
+            d0 = tree.rows[j, 0] - ball.x0
+            d1 = tree.rows[j, 1] - ball.x1
+            d2 = tree.rows[j, 2] - ball.x2
             if d0 * d0 + d1 * d1 + d2 * d2 <= ball.bound:
-                found.append(point)
+                found.append(tree.indices[j])
         return
     split = tree.splits[node]
     cut = high
