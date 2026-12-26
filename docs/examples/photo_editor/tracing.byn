@@ -10,8 +10,10 @@ import gui
 import math
 from arranging import refusal
 from brushes import Brushes
+from images import Image
 from images.editing import Editor
 from images.paths import Curve, Node, Path
+from images.selections import Selection
 from selecting import Selecting
 
 # How near the mouse has to be to a point to take it, and half the side of the box that shows one,
@@ -101,7 +103,7 @@ class Tracing(Struct):
     def panel(
         self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], selecting: Selecting,
         tips: InOut[Brushes], ink: str
-    ) -> Raises[tuple[int, int, int, int], ValueError]:
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
         """Shows which path it is and what to do with it, and gives the part of the picture that
         changed. `selecting` says how a selection joins the one there was, and `tips` paints in the
         colour `ink`."""
@@ -118,8 +120,9 @@ class Tracing(Struct):
         self.selects = False
         ui.beside()
         paints = ui.button("Paint along")
-        traces = ui.button("From selection")
+        follows = ui.button("Along edges")
         ui.beside()
+        traces = ui.button("From selection")
         removes = ui.button("Remove")
         path = self.path(editor)
         if traces:
@@ -130,6 +133,10 @@ class Tracing(Struct):
             self._put(editor, Path([]))
         elif selects:
             selecting.join(editor, path.to_selection(editor.size))
+            columns, rows = editor.size
+            return (0, 0, columns, rows)
+        elif follows and self._has(path) and len(path.curves[self.curve].nodes) > 2:
+            selecting.join(editor, _along_edges(editor, path.curves[self.curve]))
             columns, rows = editor.size
             return (0, 0, columns, rows)
         elif paints and refusal(editor) != "":
@@ -313,6 +320,19 @@ class Tracing(Struct):
                 name = f"Path {count}"
             paths[name] = path
         editor.put_paths(paths)
+
+
+def _along_edges(
+    editor: Editor, curve: Curve
+) -> Raises[Selection, RuntimeError | ValueError]:
+    """What an outline goes round that follows the edges in the picture from each point of `curve`
+    to the next. It takes 3 points or more."""
+    columns, rows = editor.size
+    points: list[tuple[int, int]] = []
+    for node in curve.nodes:
+        column = min(max(math.floor(node.point[0]), 0), columns - 1)
+        points.append((column, min(max(math.floor(node.point[1]), 0), rows - 1)))
+    return Selection.scissors(Image.fromarray(editor.flat), points)
 
 
 def _painted(

@@ -192,6 +192,9 @@ each may carry new features as well as fixes.
   keeps one with the picture, and `editor.channels` has those that a file of GIMP's or Photoshop's
   brings along, where an `Editor` dropped them. The example photo editor has a menu for them
   ([reference](docs/reference/image-editing.md#kept-selections), roadmap 4.8.157).
+- **Edges in the example photo editor**: its tool Path selects along the edges between a few points,
+  as GIMP's Scissors Select does, and its tool Select finds hair and soft edges near a rough
+  selection, as Foreground Select does ([reference](docs/reference/gui.md), roadmap 4.8.160).
 - **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
   `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
   `merge_layers` mixes them as Photoshop does

@@ -75,3 +75,55 @@ fn the_example_photo_editor_draws_paths() -> io::Result<()> {
     running.wait()?;
     Ok(())
 }
+
+/// A path with four points on the edge of an ellipse selects the whole ellipse along its edge, and a
+/// rough selection round it draws in to the edge.
+#[test]
+fn the_example_photo_editor_finds_edges() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-edges", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(305, 440)], [BACKGROUND])?;
+    // In the ellipse but not between straight lines from point to point, and right beside it.
+    let places = [(562, 371), (396, 325)];
+    let night = screen.colors(places)?;
+    let yellow = [255, 208, 96];
+    let white = [255, 255, 255];
+    let fill = "mousemove 118 22 click 1 mousemove 118 169 click 1";
+    screen.act("key e mousemove 400 250 mousedown 1 mousemove 600 400 mouseup 1")?;
+    let drawn = [yellow, night[1]];
+    let filled = [white, night[1]];
+    let steps = [
+        (fill, drawn),
+        (
+            "key b mousemove 500 251 click 1 mousemove 599 325 click 1 mousemove 500 399 click 1 \
+             mousemove 430 378 click 1",
+            drawn,
+        ),
+        // Along edges, and then white.
+        ("mousemove 50 238 click 1 key x", drawn),
+        (fill, filled),
+        ("key ctrl+z", drawn),
+        // Change: Fine edges.
+        (
+            "key e mousemove 394 244 mousedown 1 mousemove 606 406 mouseup 1 \
+             mousemove 240 58 click 1 mousemove 240 253 click 1",
+            drawn,
+        ),
+        (fill, filled),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        let found = wait_for(&screen, places, expected)?;
+        assert_eq!(found, expected, "after {action}");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
