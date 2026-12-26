@@ -13,6 +13,7 @@ from images_editing_colors import Colors
 from images_editing_depth import mode_of
 from images_editing_masks import copied_mask
 from images_editing_small import small_layer, small_mask, small_size
+from images_editing_starts import Start, sent, shifted, start_at, starts_of, turned_start
 from images_editing_steps import (
     Change, Look, Step, changed_layer, exchange, look_of, put_together, show_as, turn_back,
     with_image,
@@ -207,7 +208,9 @@ class Stack(Struct):
         if right <= left or bottom <= top:
             raise ValueError("a picture has at least one pixel")
         texts = [moved_text(layer.text, (-left, -top)) for layer in self.layers]
-        self._change_all(lambda image: image.crop(box), "Crop")
+        self._change_all(
+            lambda image: image.crop(box), lambda x, y: shifted((x, y), (-left, -top)), "Crop"
+        )
         for k in range(len(texts)):
             self.layers[k].text = copied_text(texts[k])
 
@@ -218,11 +221,19 @@ class Stack(Struct):
 
         `ValueError` when a side is less than 1.
         """
-        self._change_all(lambda image: image.resize(size), "Resize")
+        columns, rows = self.size
+        across, down = f64(size[0]) / f64(columns), f64(size[1]) / f64(rows)
+        self._change_all(
+            lambda image: image.resize(size), lambda x, y: (x * across, y * down), "Resize"
+        )
 
     def transpose(self: InOut[Self], method: Transpose) -> Raises[None, ValueError]:
         """Turns the picture by quarters or mirrors it, as `Image.transpose` does, as one step."""
-        self._change_all(lambda image: image.transpose(method), "Turn")
+        before = self.size
+        self._change_all(
+            lambda image: image.transpose(method),
+            lambda x, y: turned_start((x, y), method, before), "Turn",
+        )
 
     def convert(self: InOut[Self], mode: str) -> Raises[None, ValueError]:
         """Gives all layers another `mode`, `"RGBA"`, `"RGBA;16"` or `"RGBA;F"`, as one step. More
@@ -391,6 +402,7 @@ class Stack(Struct):
         layer whose pixels change is no text any more, unless the caller says so again."""
         if step.change == Change.PAINT or step.change == Change.MASK:
             step.text = copied_text(self.layers[step.layer].text)
+            step.starts = starts_of(self.layers[step.layer].effects)
             if step.change == Change.PAINT and not self.is_on_mask:
                 self.layers[step.layer].text = None
         step.title = title.copy()
@@ -432,13 +444,16 @@ class Stack(Struct):
         self._refresh_all()
 
     def _change_all(
-        self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]], title: str
+        self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]],
+        way: Callable[[f64, f64], Start], title: str,
     ) -> Raises[None, ValueError]:
-        """Does `change` to each layer and its mask, all to one size, as a step called `title`."""
+        """Does `change` to each layer and its mask, all to one size, as a step called `title`. A
+        pattern that follows its layer starts where `way` takes its start."""
         self._finish()
         layers: list[Layer] = []
         for layer in self.layers:
             layers.append(changed_layer(layer, change))
+            start_at(layers[-1].effects, sent(starts_of(layer.effects), way))
         step = Step(Change.SIZE, self.chosen, self.look())
         exchange(self.layers, layers)
         self._fit()

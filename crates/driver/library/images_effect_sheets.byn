@@ -18,6 +18,7 @@ from images_blend import Blend
 from images_colors import linear
 from images_effects import Effect, EffectKind, Ramp, Rgb, StrokeSide
 from images_ramps import Box, ramp_colors
+from images_tiles import Pattern, pattern_colors
 
 _FAR: Final = 1e9  # the distance of a pixel from a shape that has none
 _HALF: Final = 0.5 + 1e-9  # rounds up a half that a cosine misses by its last digit
@@ -27,8 +28,8 @@ class Sheet(Struct):
     """One effect of a layer, over the same region as the others."""
 
     cover: Array[f32, 2]  # how much of it there is, 0 to 1, or no rows for all of the layer
-    colors: Array[f32, 3]  # red, green, blue and alpha of a ramp, or no rows
-    color: Rgb  # without a ramp; light when the layer mixes light
+    colors: Array[f32, 3]  # red, green, blue and alpha of each pixel, or no rows
+    color: Rgb  # otherwise; light when the layer mixes light
     opacity: f64
     mode: Blend
     kind: EffectKind
@@ -74,10 +75,10 @@ def sheets_of(
             made.sheets.append(_sheet(effects[i], _shadow(shape, at, region, effects[i]), True,
                                       as_light))
     # The higher ones go last, and the first of a kind is its highest.
-    for order in range(1, 6):
+    for order in range(1, 7):
         for i in range(len(effects) - 1, -1, -1):
             if effects[i].visible:
-                _add(made, effects[i], order, inside, box, as_light)
+                _add(made, effects[i], order, inside, (box, at), as_light)
     _knock_out(made)
     return made
 
@@ -104,17 +105,21 @@ def _knock_out(made: InOut[Sheets]) -> None:
 
 
 def _add(
-    made: InOut[Sheets], effect: Effect, order: int, shape: Array[f32, 2], box: Box, as_light: bool
+    made: InOut[Sheets], effect: Effect, order: int, shape: Array[f32, 2],
+    place: tuple[Box, tuple[int, int]], as_light: bool,
 ) -> None:
     """Adds the sheets of `effect` that come in this place of the `order`, which starts above the
-    shadows at 1. `box` is that of the layer, and `shape` what it covers in the region of `made`."""
+    shadows at 1. `place` is the box of what the layer covers and its upper left corner, and `shape`
+    what it covers in the region of `made`."""
     kind = effect.kind
     if kind == EffectKind.OUTER_GLOW and order == 1:
         made.sheets.append(_sheet(effect, _glow(shape, effect), True, as_light))
-    elif kind == EffectKind.GRADIENT_OVERLAY and order == 3:
+    elif (kind == EffectKind.PATTERN_OVERLAY and order == 3) or (
+        kind == EffectKind.GRADIENT_OVERLAY and order == 4
+    ):
         made.sheets.append(_sheet(effect, _all(), False, as_light))
-        _paint(made, effect, box, 0, as_light)
-    elif kind == EffectKind.COLOR_OVERLAY and order == 4:
+        _paint(made, effect, place, 0, as_light)
+    elif kind == EffectKind.COLOR_OVERLAY and order == 5:
         made.sheets.append(_sheet(effect, _all(), False, as_light))
     elif kind == EffectKind.STROKE:
         outside = 0.0 if effect.side == StrokeSide.INSIDE else effect.size
@@ -124,10 +129,10 @@ def _add(
         more = max(1, int(ceil(outside)))
         if order == 2 and outside > 0.0:
             made.sheets.append(_sheet(effect, _grown(shape, outside), True, as_light))
-            _paint(made, effect, box, more, as_light)
-        elif order == 5 and inside > 0.0:
+            _paint(made, effect, place, more, as_light)
+        elif order == 6 and inside > 0.0:
             made.sheets.append(_sheet(effect, _edge(shape, inside), False, as_light))
-            _paint(made, effect, box, more, as_light)
+            _paint(made, effect, place, more, as_light)
 
 
 def _sheet(effect: Effect, cover: Owned[Array[f32, 2]], is_outside: bool, as_light: bool) -> Sheet:
@@ -140,13 +145,22 @@ def _sheet(effect: Effect, cover: Owned[Array[f32, 2]], is_outside: bool, as_lig
     return Sheet(cover, none, color, effect.opacity, effect.mode, effect.kind, is_outside, is_cut)
 
 
-def _paint(made: InOut[Sheets], effect: Effect, box: Box, more: int, as_light: bool) -> None:
-    """Gives the last sheet the colours of the ramp of `effect`, if it has one, which runs over the
-    `box` of the layer and so many pixels `more` on each side."""
+def _paint(
+    made: InOut[Sheets], effect: Effect, place: tuple[Box, tuple[int, int]], more: int,
+    as_light: bool,
+) -> None:
+    """Gives the last sheet the colours of the ramp or the pattern of `effect`, if it has one. A
+    ramp runs over the box in `place` and so many pixels `more` on each side."""
+    box = place[0]
     match effect.ramp:
         case Ramp() as ramp:
             wider = (box[0] - more, box[1] - more, box[2] + more, box[3] + more)
             made.sheets[-1].colors = ramp_colors(ramp, wider, made.region, as_light)
+        case None:
+            pass
+    match effect.pattern:
+        case Pattern() as pattern:
+            made.sheets[-1].colors = pattern_colors(pattern, place[1], made.region, as_light)
         case None:
             pass
 
