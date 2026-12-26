@@ -166,6 +166,10 @@ pieces of a line longer than 4096 values and the rows of a kernel or a `discreti
 8,192 samples or more run on every core. `Gaussian2DKernel(20.0, mode="oversample")`, 161 by 161
 pixels of 100 samples, takes 10 ms on one core and 3 on four, where AstroPy takes 50.
 
+A model of your own, in `Model2DKernel` or `discretize_model`, is given the points of one row of
+pixels at a time, several rows at once: its value at a point must depend on that point alone, and
+what it prints comes in any order.
+
 `convolve_fft` takes five transforms of the padded size n, three with `nan_treatment="fill"`, each
 about 5 n log₂ n operations, and holds three complex arrays of n with two more during a transform.
 Rows that are equal are transformed once: the zeros above and below the kernel, and the weights of

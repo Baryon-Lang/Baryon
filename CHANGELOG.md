@@ -140,6 +140,9 @@ each may carry new features as well as fixes.
 
 ### What may need a change in your program
 
+- `Model2DKernel` and `discretize_model` give a model of your own the points of one row of pixels at
+  a time, several rows at once, where it was given all of them together: its value at a point must
+  depend on that point alone, and what it prints comes in any order (roadmap 4.2.9.14).
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
